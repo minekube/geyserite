@@ -61,6 +61,11 @@ pub enum BedrockEnchantment {
 }
 
 impl BedrockEnchantment {
+    /// Bedrock's sentinel used to render an enchantment which exists only on Java Edition.
+    ///
+    /// Matches Java's `BedrockEnchantment.INVALID = values().length + 1` rather than a
+    /// hard-coded protocol number, so adding a real Bedrock enchantment preserves the gap.
+    pub const INVALID: u8 = ALL_ENCHANTMENTS.len() as u8 + 1;
     /// Get the Bedrock enchantment ID (same as enum ordinal)
     pub fn id(self) -> u8 {
         self as u8
@@ -234,12 +239,19 @@ mod tests {
         assert_eq!(BedrockEnchantment::Sharpness.id(), 9);
         assert_eq!(BedrockEnchantment::Mending.id(), 26);
         assert_eq!(BedrockEnchantment::Lunge.id(), 41);
+        assert_eq!(BedrockEnchantment::INVALID, 43);
     }
 
     #[test]
     fn test_from_id() {
-        assert_eq!(BedrockEnchantment::from_id(0), Some(BedrockEnchantment::Protection));
-        assert_eq!(BedrockEnchantment::from_id(9), Some(BedrockEnchantment::Sharpness));
+        assert_eq!(
+            BedrockEnchantment::from_id(0),
+            Some(BedrockEnchantment::Protection)
+        );
+        assert_eq!(
+            BedrockEnchantment::from_id(9),
+            Some(BedrockEnchantment::Sharpness)
+        );
         assert_eq!(BedrockEnchantment::from_id(42), None);
     }
 

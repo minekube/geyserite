@@ -226,18 +226,29 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
             TransactionType::Normal => {
                 // Normal inventory transactions are handled by ItemStackRequest on modern clients
                 // For legacy clients, this would process inventory slot changes
-                tracing::trace!("Normal inventory transaction: {} actions", packet.actions.len());
+                tracing::trace!(
+                    "Normal inventory transaction: {} actions",
+                    packet.actions.len()
+                );
 
                 // Handle drop item from hotbar
                 if packet.actions.len() == 2 {
-                    let world_action = &packet.actions[0];
-                    let container_action = &packet.actions[1];
+                    // Bedrock protocol 1001 (26.30) reverses the order of the normal
+                    // transaction's world and container actions. Matches
+                    // `GameProtocol.is26_30orHigher(session.protocolVersion())`.
+                    let (world_action, container_action) =
+                        if normal_actions_are_reversed(session.protocol_version()) {
+                            (&packet.actions[1], &packet.actions[0])
+                        } else {
+                            (&packet.actions[0], &packet.actions[1])
+                        };
 
                     if world_action.source_type == inventory_source::WORLD_INTERACTION
                         && world_action.source_flags == inventory_flag::DROP_ITEM
                     {
                         // Determine if dropping full stack or single item
-                        let drop_count = world_action.new_item.as_ref().map(|i| i.count).unwrap_or(0);
+                        let drop_count =
+                            world_action.new_item.as_ref().map(|i| i.count).unwrap_or(0);
                         let drop_all = drop_count > 1;
 
                         // Get the hotbar slot being dropped from
@@ -409,10 +420,7 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
                             }
                         }
                     } else {
-                        tracing::debug!(
-                            "Item use on unknown entity {}",
-                            data.entity_runtime_id
-                        );
+                        tracing::debug!("Item use on unknown entity {}", data.entity_runtime_id);
                     }
                 }
             }
@@ -434,6 +442,11 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
             }
         }
     }
+}
+
+/// Bedrock 26.30 / protocol 1001 changed NORMAL transaction action ordering.
+fn normal_actions_are_reversed(protocol_version: i32) -> bool {
+    protocol_version >= 1001
 }
 
 fn current_time_millis() -> u64 {
@@ -517,7 +530,10 @@ fn process_entity_interaction(
     session.send_entity_interaction_sequence(entity.entity_id(), click_position, hands, swing);
 }
 
-fn relative_entity_click(click: (f32, f32, f32), bedrock_position: crate::entity::Vec3f) -> (f64, f64, f64) {
+fn relative_entity_click(
+    click: (f32, f32, f32),
+    bedrock_position: crate::entity::Vec3f,
+) -> (f64, f64, f64) {
     (
         f64::from(click.0 - bedrock_position.x),
         f64::from(click.1 - bedrock_position.y),
@@ -552,11 +568,24 @@ mod tests {
     }
 
     #[test]
+    fn normal_transaction_action_order_changes_at_protocol_1001() {
+        assert!(!normal_actions_are_reversed(1000));
+        assert!(normal_actions_are_reversed(1001));
+        assert!(normal_actions_are_reversed(1002));
+    }
+
+    #[test]
     fn duplicate_click_requires_same_position_face_and_short_interval() {
         let position = (4, 64, -2);
-        assert!(is_duplicate_block_click(1_100, 1_000, position, position, 3, 3));
-        assert!(!is_duplicate_block_click(1_110, 1_000, position, position, 3, 3));
-        assert!(!is_duplicate_block_click(1_100, 1_000, position, position, 3, 2));
+        assert!(is_duplicate_block_click(
+            1_100, 1_000, position, position, 3, 3
+        ));
+        assert!(!is_duplicate_block_click(
+            1_110, 1_000, position, position, 3, 3
+        ));
+        assert!(!is_duplicate_block_click(
+            1_100, 1_000, position, position, 3, 2
+        ));
         assert!(!is_duplicate_block_click(
             1_100,
             1_000,
@@ -592,11 +621,12 @@ mod tests {
     #[test]
     fn test_item_use_on_entity_interact_sends_interact_packet_not_attack() {
         use bytes::BytesMut;
-        use geyserite_protocol_java::MinecraftPacket;
         use geyserite_protocol_java::packets::serverbound::{Hand, ServerboundInteractPacket};
+        use geyserite_protocol_java::MinecraftPacket;
 
         // Mirrors `session.send_entity_interact_at(...)` from `process_entity_interaction`.
-        let packet = ServerboundInteractPacket::interact_at(99, 1.25, -0.5, 3.0, Hand::MainHand, true);
+        let packet =
+            ServerboundInteractPacket::interact_at(99, 1.25, -0.5, 3.0, Hand::MainHand, true);
 
         // `processEntityInteraction` carries the actual relative click position and selected hand.
         assert_eq!(packet.entity_id, 99);
@@ -611,8 +641,7 @@ mod tests {
         let mut buf = BytesMut::new();
         packet.encode(&mut buf);
         let mut frozen = buf.freeze();
-        let decoded =
-            ServerboundInteractPacket::deserialize(&mut frozen).expect("should decode");
+        let decoded = ServerboundInteractPacket::deserialize(&mut frozen).expect("should decode");
         assert_eq!(decoded.entity_id, 99);
         assert_eq!(decoded.hand, Hand::MainHand);
         assert!((decoded.location.0 - 1.25).abs() < 0.001);
@@ -633,8 +662,8 @@ mod tests {
     #[test]
     fn test_item_use_on_entity_attack_sends_attack_packet_with_no_hand_or_sneaking_payload() {
         use bytes::BytesMut;
-        use geyserite_protocol_java::MinecraftPacket;
         use geyserite_protocol_java::packets::serverbound::ServerboundAttackPacket;
+        use geyserite_protocol_java::MinecraftPacket;
 
         // Mirrors `session.send_entity_attack(entity_id)` from the `ItemUseOnEntityAction::Attack`
         // arm. Note there is no hand or sneaking parameter at all anymore - the split packet

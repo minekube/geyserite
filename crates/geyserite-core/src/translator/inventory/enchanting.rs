@@ -10,7 +10,8 @@
 //! Also tracks the 3 enchantment options with their XP cost, enchantment type, and level.
 
 use crate::inventory::{
-    BedrockContainerSlot, ContainerSlotType, ContainerType, Inventory, SlotType,
+    BedrockContainerSlot, BedrockEnchantment, ContainerSlotType, ContainerType, EnchantOptionField,
+    EnchantOptionState, Inventory, SlotType,
 };
 use crate::session::GeyserSession;
 use crate::translator::inventory::{
@@ -45,12 +46,6 @@ impl Default for EnchantingInventoryTranslator {
     }
 }
 
-// Property key bases for enchantment data
-// Each slot (0, 1, 2) uses base + slot_index
-const PROP_ENCHANT_XP_BASE: i32 = 100;    // 100, 101, 102 for slots 0, 1, 2
-const PROP_ENCHANT_TYPE_BASE: i32 = 103;  // 103, 104, 105 for slots 0, 1, 2
-const PROP_ENCHANT_LEVEL_BASE: i32 = 106; // 106, 107, 108 for slots 0, 1, 2
-
 impl InventoryTranslator for EnchantingInventoryTranslator {
     fn size(&self) -> usize {
         self.base.size()
@@ -61,7 +56,9 @@ impl InventoryTranslator for EnchantingInventoryTranslator {
     }
 
     fn open_inventory(&self, session: &GeyserSession, inventory: &mut Inventory) {
-        use bedrock_protocol_rs::packet::{ContainerOpenPacket, ContainerType as BedrockContainerType};
+        use bedrock_protocol_rs::packet::{
+            ContainerOpenPacket, ContainerType as BedrockContainerType,
+        };
 
         let pos = inventory.holder_position();
 
@@ -74,14 +71,6 @@ impl InventoryTranslator for EnchantingInventoryTranslator {
         );
         session.send_packet(&packet);
 
-        // Initialize enchant options storage using numeric property keys
-        // Layout: 100-102 = XP cost, 103-105 = type, 106-108 = level
-        for i in 0..3 {
-            inventory.set_property(PROP_ENCHANT_XP_BASE + i, 0);
-            inventory.set_property(PROP_ENCHANT_TYPE_BASE + i, -1);
-            inventory.set_property(PROP_ENCHANT_LEVEL_BASE + i, 0);
-        }
-
         inventory.set_displayed(true);
         tracing::debug!(
             "Opened enchanting table inventory {} at {:?}",
@@ -93,76 +82,62 @@ impl InventoryTranslator for EnchantingInventoryTranslator {
     fn close_inventory(&self, _: &GeyserSession, inventory: &mut Inventory, _: bool) {
         // Enchanting table doesn't send ContainerClosePacket - session and force unused.
         inventory.set_displayed(false);
-        tracing::debug!("Closed enchanting table inventory {}", inventory.bedrock_id());
+        tracing::debug!(
+            "Closed enchanting table inventory {}",
+            inventory.bedrock_id()
+        );
     }
 
-    fn update_property(&self, session: &GeyserSession, inventory: &mut Inventory, key: i32, value: i32) {
+    fn update_property(
+        &self,
+        session: &GeyserSession,
+        inventory: &mut Inventory,
+        key: i32,
+        value: i32,
+    ) {
         // Java properties:
         // 0, 1, 2 = XP cost for enchant slots 0, 1, 2
         // 4, 5, 6 = Enchantment type for slots 0, 1, 2
         // 7, 8, 9 = Enchantment level for slots 0, 1, 2
-        let (slot_index, prop_base, should_update) = match key {
-            0 => (0, PROP_ENCHANT_XP_BASE, false),
-            1 => (1, PROP_ENCHANT_XP_BASE, false),
-            2 => (2, PROP_ENCHANT_XP_BASE, false),
-            4 => (0, PROP_ENCHANT_TYPE_BASE, false),
-            5 => (1, PROP_ENCHANT_TYPE_BASE, false),
-            6 => (2, PROP_ENCHANT_TYPE_BASE, false),
-            7 => (0, PROP_ENCHANT_LEVEL_BASE, true), // Update after level is set
-            8 => (1, PROP_ENCHANT_LEVEL_BASE, true),
-            9 => (2, PROP_ENCHANT_LEVEL_BASE, true),
+        let (slot_index, field, should_update) = match key {
+            0 => (0, EnchantOptionField::XpCost, false),
+            1 => (1, EnchantOptionField::XpCost, false),
+            2 => (2, EnchantOptionField::XpCost, false),
+            4 => (0, EnchantOptionField::BedrockEnchantIndex, false),
+            5 => (1, EnchantOptionField::BedrockEnchantIndex, false),
+            6 => (2, EnchantOptionField::BedrockEnchantIndex, false),
+            7 => (0, EnchantOptionField::Level, true), // Java emits after level arrives
+            8 => (1, EnchantOptionField::Level, true),
+            9 => (2, EnchantOptionField::Level, true),
             _ => return,
         };
 
         // For enchantment type, we need to convert Java enchant ID to Bedrock
-        let stored_value = if prop_base == PROP_ENCHANT_TYPE_BASE {
+        let stored_value = if matches!(field, EnchantOptionField::BedrockEnchantIndex) {
             // Convert Java enchantment registry ID to Bedrock enchantment ID
             // Returns -1 if no Bedrock equivalent exists
-            session.registry_cache().read().bedrock_enchantment_id(value)
+            session
+                .registry_cache()
+                .read()
+                .bedrock_enchantment_id(value)
         } else {
             value
         };
 
-        // Store the property using numeric key
-        inventory.set_property(prop_base + slot_index, stored_value);
+        inventory.update_enchant_option(slot_index, field, stored_value);
 
         // Only send update packet after the level property is set
         // Java sends properties individually, so we batch them
-        if should_update {
-            use bedrock_protocol_rs::packet::{
-                PlayerEnchantOptionsPacket, EnchantOptionData, EnchantData,
-            };
+        if should_update && inventory.take_enchant_option(slot_index).is_some() {
+            use bedrock_protocol_rs::packet::PlayerEnchantOptionsPacket;
 
-            let mut options = Vec::new();
-
-            // Build the 3 enchantment options
-            for i in 0..3 {
-                let xp_cost = inventory.get_property(PROP_ENCHANT_XP_BASE + i);
-                let enchant_type = inventory.get_property(PROP_ENCHANT_TYPE_BASE + i);
-                let enchant_level = inventory.get_property(PROP_ENCHANT_LEVEL_BASE + i);
-
-                if xp_cost > 0 && enchant_type >= 0 {
-                    // Create enchant data for the primary enchantment
-                    let enchant = EnchantData::new(
-                        enchant_type as u32,
-                        enchant_level as u8,
-                    );
-
-                    // Create the option - using enchant net ID based on slot
-                    let option = EnchantOptionData::new(
-                        xp_cost as u32,
-                        i, // primary_slot
-                        vec![enchant], // enchants0 = primary enchant
-                        vec![],        // enchants1 = empty
-                        vec![],        // enchants2 = empty
-                        String::new(), // enchant_name - not shown on Bedrock
-                        (i + 1) as u32, // enchant_net_id
-                    );
-                    options.push(option);
-                }
-            }
-
-            let packet = PlayerEnchantOptionsPacket::with_options(options);
+            // Java replaces the changed entry but always sends its fixed three-option cache.
+            // In particular, Java-only enchantments remain selectable via INVALID instead of
+            // disappearing from this packet.
+            let state = inventory.enchant_options()[slot_index];
+            inventory.set_enchant_option_data(slot_index, build_enchant_option(session, state));
+            let packet =
+                PlayerEnchantOptionsPacket::with_options(inventory.enchant_option_data().to_vec());
             session.send_packet(&packet);
 
             tracing::debug!(
@@ -196,7 +171,11 @@ impl InventoryTranslator for EnchantingInventoryTranslator {
         }
     }
 
-    fn java_slot_to_bedrock_container(&self, slot: i32, inventory: &Inventory) -> BedrockContainerSlot {
+    fn java_slot_to_bedrock_container(
+        &self,
+        slot: i32,
+        inventory: &Inventory,
+    ) -> BedrockContainerSlot {
         match slot {
             0 => BedrockContainerSlot::new(ContainerSlotType::EnchantingInput, 14),
             1 => BedrockContainerSlot::new(ContainerSlotType::EnchantingMaterial, 15),
@@ -216,6 +195,92 @@ impl InventoryTranslator for EnchantingInventoryTranslator {
         window_id: i32,
         container_type: ContainerType,
     ) -> Inventory {
-        self.base.create_inventory(session, name, window_id, container_type)
+        self.base
+            .create_inventory(session, name, window_id, container_type)
     }
+}
+
+const ENCHANT_NAMES: [&str; 42] = [
+    "tougher armor",
+    "lukeeey",
+    "fall better",
+    "explode less",
+    "camo toy",
+    "armor stab",
+    "breathe better",
+    "water walk",
+    "rtm five one six",
+    "oof ouch owie",
+    "enemy on fire",
+    "spider sad",
+    "aj ferguson",
+    "redned",
+    "more items thx",
+    "fast tool",
+    "give me block",
+    "less breaky break",
+    "cube craft",
+    "strong arrow",
+    "fist arrow",
+    "spicy arrow",
+    "many many arrows",
+    "geyser",
+    "come here fish",
+    "you are elsa",
+    "xp heals tools",
+    "tim two zero three",
+    "dragon proxy waz here",
+    "stabby stab",
+    "supreme mortal",
+    "i like this",
+    "avatar i guess",
+    "more arrows",
+    "in and out",
+    "irauri ingot",
+    "fly finder seventeen",
+    "fast walk nether",
+    "davchoo",
+    "onechris",
+    "death bringer thirteen",
+    "kastle",
+];
+
+/// Port of `GeyserEnchantOption.build`.
+fn build_enchant_option(
+    session: &GeyserSession,
+    option: EnchantOptionState,
+) -> bedrock_protocol_rs::packet::EnchantOptionData {
+    use bedrock_protocol_rs::packet::{EnchantData, EnchantOptionData};
+    let enchants = if option.level == -1 {
+        vec![]
+    } else if option.bedrock_enchant_index == -1 {
+        vec![EnchantData::new(BedrockEnchantment::INVALID as u32, 1)]
+    } else {
+        vec![EnchantData::new(
+            option.bedrock_enchant_index as u32,
+            option.level as u8,
+        )]
+    };
+    let name = if option.bedrock_enchant_index == -1 {
+        "eclipselikesshells".to_string()
+    } else {
+        ENCHANT_NAMES
+            .get(option.bedrock_enchant_index as usize)
+            .copied()
+            .unwrap_or("eclipselikesshells")
+            .to_string()
+    };
+    EnchantOptionData::new(
+        option.xp_cost as u32,
+        option.java_index as i32 + 16,
+        vec![],
+        enchants,
+        vec![],
+        name,
+        if option.level == -1 {
+            0
+        } else {
+            session.next_item_net_id() as u32
+        },
+    )
 }

@@ -313,6 +313,9 @@ pub enum DataComponentValue {
     UseCooldown(UseCooldown),
     /// Enchantments list
     Enchantments(ItemEnchantments),
+    /// Per-stack Java attribute modifiers. These remain distinct from gathered base components:
+    /// Geyser only creates modifier lore for this patch value.
+    AttributeModifiers(ItemAttributeModifiers),
     /// Writable book content (book and quill)
     WritableBookContent(WritableBookContent),
     /// Written book content (written book)
@@ -361,6 +364,22 @@ pub struct ItemEnchantments {
     pub enchantments: Vec<Enchantment>,
     pub show_in_tooltip: bool,
 }
+
+/// Ported from MCProtocolLib's `ItemAttributeModifiers`.
+#[derive(Debug, Clone)]
+pub struct ItemAttributeModifiers { pub modifiers: Vec<ItemAttributeModifierEntry> }
+#[derive(Debug, Clone)]
+pub struct ItemAttributeModifierEntry {
+    pub attribute: i32, pub id: String, pub amount: f64,
+    pub operation: AttributeModifierOperation, pub slot: EquipmentSlotGroup,
+    pub display: AttributeModifierDisplay,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttributeModifierOperation { Add, AddMultipliedBase, AddMultipliedTotal }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum EquipmentSlotGroup { Any, MainHand, OffHand, Hand, Feet, Legs, Chest, Head, Armor, Body, Saddle }
+#[derive(Debug, Clone)]
+pub enum AttributeModifierDisplay { Default, Hidden, Override(String) }
 
 /// A single enchantment
 #[derive(Debug, Clone)]
@@ -750,6 +769,13 @@ impl DataComponents {
     pub fn get_enchantments(&self) -> Option<&ItemEnchantments> {
         match self.get(DataComponentType::Enchantments)? {
             DataComponentValue::Enchantments(e) => Some(e),
+            _ => None,
+        }
+    }
+
+    pub fn get_attribute_modifiers(&self) -> Option<&ItemAttributeModifiers> {
+        match self.get(DataComponentType::AttributeModifiers)? {
+            DataComponentValue::AttributeModifiers(modifiers) => Some(modifiers),
             _ => None,
         }
     }
@@ -1521,7 +1547,10 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
             // MaxStackSize
             1 => {
                 let value = read_varint(buf)?;
-                components.put(DataComponentType::MaxStackSize, DataComponentValue::Int(value));
+                components.put(
+                    DataComponentType::MaxStackSize,
+                    DataComponentValue::Int(value),
+                );
             }
             // MaxDamage
             2 => {
@@ -1561,7 +1590,10 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
             6 => {
                 let tag = read_nbt(buf)?;
                 let json = NbtComponentSerializer::tag_component_to_json(&tag);
-                components.put(DataComponentType::CustomName, DataComponentValue::TextComponent(json));
+                components.put(
+                    DataComponentType::CustomName,
+                    DataComponentValue::TextComponent(json),
+                );
             }
             // Lore - VarInt-counted list of NBT text components, same conversion as CustomName.
             11 => {
@@ -1571,7 +1603,10 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
                     let tag = read_nbt(buf)?;
                     lore.push(NbtComponentSerializer::tag_component_to_json(&tag));
                 }
-                components.put(DataComponentType::Lore, DataComponentValue::StringList(lore));
+                components.put(
+                    DataComponentType::Lore,
+                    DataComponentValue::StringList(lore),
+                );
             }
             // TooltipDisplay - hide-tooltip flag followed by the component types whose
             // derived tooltip sections are hidden.
@@ -1619,6 +1654,22 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
                         show_in_tooltip: true,
                     }),
                 );
+            }
+            // `ItemTypes.readItemAttributeModifiers`, including the per-entry display value.
+            16 => {
+                let count = read_varint(buf)? as usize;
+                let mut modifiers = Vec::with_capacity(count);
+                for _ in 0..count {
+                    let attribute = read_varint(buf)?;
+                    let id = read_string(buf)?;
+                    if buf.remaining() < 8 { return Err(ComponentReadError::BufferTooShort); }
+                    let amount = buf.get_f64();
+                    let operation = match read_varint(buf)? { 0 => AttributeModifierOperation::Add, 1 => AttributeModifierOperation::AddMultipliedBase, 2 => AttributeModifierOperation::AddMultipliedTotal, other => return Err(ComponentReadError::InvalidData(format!("invalid attribute modifier operation {other}"))) };
+                    let slot = match read_varint(buf)? { 0 => EquipmentSlotGroup::Any, 1 => EquipmentSlotGroup::MainHand, 2 => EquipmentSlotGroup::OffHand, 3 => EquipmentSlotGroup::Hand, 4 => EquipmentSlotGroup::Feet, 5 => EquipmentSlotGroup::Legs, 6 => EquipmentSlotGroup::Chest, 7 => EquipmentSlotGroup::Head, 8 => EquipmentSlotGroup::Armor, 9 => EquipmentSlotGroup::Body, 10 => EquipmentSlotGroup::Saddle, other => return Err(ComponentReadError::InvalidData(format!("invalid equipment slot group {other}"))) };
+                    let display = match read_varint(buf)? { 0 => AttributeModifierDisplay::Default, 1 => AttributeModifierDisplay::Hidden, 2 => AttributeModifierDisplay::Override(NbtComponentSerializer::tag_component_to_json(&read_nbt(buf)?)), other => return Err(ComponentReadError::InvalidData(format!("invalid attribute modifier display {other}"))) };
+                    modifiers.push(ItemAttributeModifierEntry { attribute, id, amount, operation, slot, display });
+                }
+                components.put(DataComponentType::AttributeModifiers, DataComponentValue::AttributeModifiers(ItemAttributeModifiers { modifiers }));
             }
             // Equippable - complete ItemTypes.readEquippable wire layout. Retained for
             // LivingEntity equip-on-interact and shearable-equipment decisions.
@@ -1698,7 +1749,10 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
 
                 components.put(
                     DataComponentType::PotionContents,
-                    DataComponentValue::PotionContents(PotionContents { potion_id, custom_color }),
+                    DataComponentValue::PotionContents(PotionContents {
+                        potion_id,
+                        custom_color,
+                    }),
                 );
             }
             // ChargedProjectiles - a VarInt-counted list of item-stack templates. Preserve
@@ -2683,8 +2737,9 @@ fn read_trim_material_holder(buf: &mut Bytes) -> Result<TrimMaterialHolder, Comp
 pub fn read_instrument_holder(buf: &mut Bytes) -> Result<InstrumentHolder, ComponentReadError> {
     let registry_id = read_varint(buf)?;
     if registry_id == 0 {
-        let sound_event = crate::data::Sound::read(buf)
-            .map_err(|e| ComponentReadError::InvalidData(format!("failed to read instrument sound: {e}")))?;
+        let sound_event = crate::data::Sound::read(buf).map_err(|e| {
+            ComponentReadError::InvalidData(format!("failed to read instrument sound: {e}"))
+        })?;
         if buf.remaining() < 8 {
             return Err(ComponentReadError::BufferTooShort);
         }
@@ -2692,7 +2747,12 @@ pub fn read_instrument_holder(buf: &mut Bytes) -> Result<InstrumentHolder, Compo
         let range = buf.get_f32();
         let description_tag = read_nbt(buf)?;
         let description = NbtComponentSerializer::tag_component_to_json(&description_tag);
-        Ok(InstrumentHolder::Custom(Instrument { sound_event, use_duration, range, description }))
+        Ok(InstrumentHolder::Custom(Instrument {
+            sound_event,
+            use_duration,
+            range,
+            description,
+        }))
     } else {
         Ok(InstrumentHolder::RegistryId(registry_id - 1))
     }
@@ -2712,8 +2772,9 @@ pub fn read_instrument_holder(buf: &mut Bytes) -> Result<InstrumentHolder, Compo
 pub fn read_jukebox_song_holder(buf: &mut Bytes) -> Result<JukeboxSongHolder, ComponentReadError> {
     let registry_id = read_varint(buf)?;
     if registry_id == 0 {
-        let sound_event = crate::data::Sound::read(buf)
-            .map_err(|e| ComponentReadError::InvalidData(format!("failed to read jukebox song sound: {e}")))?;
+        let sound_event = crate::data::Sound::read(buf).map_err(|e| {
+            ComponentReadError::InvalidData(format!("failed to read jukebox song sound: {e}"))
+        })?;
         let description_tag = read_nbt(buf)?;
         let description = NbtComponentSerializer::tag_component_to_json(&description_tag);
         if buf.remaining() < 4 {
@@ -2721,7 +2782,12 @@ pub fn read_jukebox_song_holder(buf: &mut Bytes) -> Result<JukeboxSongHolder, Co
         }
         let length_in_seconds = buf.get_f32();
         let comparator_output = read_varint(buf)?;
-        Ok(JukeboxSongHolder::Custom(JukeboxSong { sound_event, description, length_in_seconds, comparator_output }))
+        Ok(JukeboxSongHolder::Custom(JukeboxSong {
+            sound_event,
+            description,
+            length_in_seconds,
+            comparator_output,
+        }))
     } else {
         Ok(JukeboxSongHolder::RegistryId(registry_id - 1))
     }
@@ -2950,6 +3016,29 @@ mod tests {
         assert_eq!(retrieved.enchantments[0].level, 5);
     }
 
+    #[test]
+    fn attribute_modifiers_are_retained_as_a_typed_component() {
+        let modifiers = ItemAttributeModifiers {
+            modifiers: vec![ItemAttributeModifierEntry {
+                attribute: 2,
+                id: "minecraft:base_attack_damage".to_string(),
+                amount: 3.0,
+                operation: AttributeModifierOperation::Add,
+                slot: EquipmentSlotGroup::MainHand,
+                display: AttributeModifierDisplay::Default,
+            }],
+        };
+        let mut components = DataComponents::new();
+        components.put(
+            DataComponentType::AttributeModifiers,
+            DataComponentValue::AttributeModifiers(modifiers),
+        );
+        let entry = &components.get_attribute_modifiers().unwrap().modifiers[0];
+        assert_eq!(entry.attribute, 2);
+        assert_eq!(entry.id, "minecraft:base_attack_damage");
+        assert_eq!(entry.slot, EquipmentSlotGroup::MainHand);
+    }
+
     /// VarInt-length-prefixed UTF-8 string, matching `read_string`/`MinecraftTypes.writeString`
     /// for the short ASCII strings these tests use (length always < 128, so a single length
     /// byte is correct).
@@ -3106,7 +3195,9 @@ mod tests {
         assert!(components.contains(DataComponentType::Rarity));
         assert_eq!(components.get_int(DataComponentType::Rarity), None);
 
-        let trim = components.get_trim().expect("trim should have been decoded");
+        let trim = components
+            .get_trim()
+            .expect("trim should have been decoded");
         match trim.material {
             TrimMaterialHolder::RegistryId(id) => assert_eq!(id, 5),
             TrimMaterialHolder::Custom(_) => panic!("expected registry id material"),
@@ -3197,7 +3288,10 @@ mod tests {
         let holder = read_instrument_holder(&mut buf).expect("parse instrument holder");
         match holder {
             InstrumentHolder::Custom(instrument) => {
-                assert!(matches!(instrument.sound_event, crate::data::Sound::Builtin(2)));
+                assert!(matches!(
+                    instrument.sound_event,
+                    crate::data::Sound::Builtin(2)
+                ));
                 assert_eq!(instrument.use_duration, 4.0);
                 assert_eq!(instrument.range, 16.0);
             }
@@ -3298,7 +3392,10 @@ mod tests {
         let components = read_data_component_patch(&mut buf).expect("parse patch");
         assert_eq!(buf.remaining(), 0);
 
-        match components.get_instrument().expect("instrument should be decoded") {
+        match components
+            .get_instrument()
+            .expect("instrument should be decoded")
+        {
             InstrumentHolder::RegistryId(id) => assert_eq!(*id, 7),
             InstrumentHolder::Custom(_) => panic!("expected registry id instrument"),
         }
@@ -3323,9 +3420,15 @@ mod tests {
         let components = read_data_component_patch(&mut buf).expect("parse patch");
         assert_eq!(buf.remaining(), 0);
 
-        match components.get_instrument().expect("instrument should be decoded") {
+        match components
+            .get_instrument()
+            .expect("instrument should be decoded")
+        {
             InstrumentHolder::Custom(instrument) => {
-                assert!(matches!(instrument.sound_event, crate::data::Sound::Builtin(4)));
+                assert!(matches!(
+                    instrument.sound_event,
+                    crate::data::Sound::Builtin(4)
+                ));
                 assert_eq!(instrument.range, 32.0);
             }
             InstrumentHolder::RegistryId(_) => panic!("expected custom instrument"),
@@ -3448,10 +3551,7 @@ mod tests {
             components.get_tooltip_display(),
             Some(&TooltipDisplay {
                 hide_tooltip: false,
-                hidden_components: vec![
-                    DataComponentType::Lore,
-                    DataComponentType::Unbreakable,
-                ],
+                hidden_components: vec![DataComponentType::Lore, DataComponentType::Unbreakable,],
             })
         );
     }

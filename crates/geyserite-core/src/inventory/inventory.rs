@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicI32, Ordering};
 
 use super::item_stack::GeyserItemStack;
+use bedrock_protocol_rs::packet::EnchantOptionData;
 
 /// Java container types
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -45,6 +46,38 @@ pub enum ContainerType {
     // Entity-based
     Merchant,
     Lectern,
+}
+
+/// One mutable `GeyserEnchantOption` state entry.
+///
+/// Ported from: `org.geysermc.geyser.inventory.GeyserEnchantOption`.
+#[derive(Debug, Clone, Copy)]
+pub struct EnchantOptionState {
+    pub java_index: usize,
+    pub xp_cost: i32,
+    pub bedrock_enchant_index: i32,
+    pub level: i32,
+    changed: bool,
+}
+
+impl EnchantOptionState {
+    fn new(java_index: usize) -> Self {
+        Self {
+            java_index,
+            xp_cost: 0,
+            bedrock_enchant_index: -1,
+            level: -1,
+            changed: false,
+        }
+    }
+}
+
+/// Field being updated by Java's enchanting-container property stream.
+#[derive(Debug, Clone, Copy)]
+pub enum EnchantOptionField {
+    XpCost,
+    BedrockEnchantIndex,
+    Level,
 }
 
 impl ContainerType {
@@ -132,6 +165,12 @@ pub struct Inventory {
     items: Vec<GeyserItemStack>,
     /// Container properties (furnace progress, brewing stand fuel, etc.)
     properties: HashMap<i32, i32>,
+    /// Mutable Java enchanting-option state. Java's `GeyserEnchantOption` tracks each field
+    /// independently so a level update only emits a new Bedrock option when something changed.
+    enchant_options: [EnchantOptionState; 3],
+    /// The three options last exposed to Bedrock. Java initializes these with invalid options
+    /// and replaces only the changed entry before sending the complete fixed-size array.
+    enchant_option_data: [EnchantOptionData; 3],
     /// Holder position (for block inventories)
     holder_position: (i32, i32, i32),
     /// Holder entity ID (for entity inventories)
@@ -212,6 +251,18 @@ impl Inventory {
             title,
             items,
             properties: HashMap::new(),
+            enchant_options: std::array::from_fn(EnchantOptionState::new),
+            enchant_option_data: std::array::from_fn(|index| {
+                EnchantOptionData::new(
+                    0,
+                    index as i32 + 16,
+                    vec![],
+                    vec![],
+                    vec![],
+                    "eclipselikesshells".to_string(),
+                    0,
+                )
+            }),
             holder_position: (0, 0, 0),
             holder_id: -1,
             displayed: false,
@@ -222,6 +273,55 @@ impl Inventory {
             is_barrel: false,
             current_book_hash: AtomicI32::new(0),
         }
+    }
+
+    /// Update one property of a Java enchanting option and return whether it changed.
+    pub fn update_enchant_option(
+        &mut self,
+        slot: usize,
+        field: EnchantOptionField,
+        value: i32,
+    ) -> bool {
+        let Some(option) = self.enchant_options.get_mut(slot) else {
+            return false;
+        };
+        let target = match field {
+            EnchantOptionField::XpCost => &mut option.xp_cost,
+            EnchantOptionField::BedrockEnchantIndex => &mut option.bedrock_enchant_index,
+            EnchantOptionField::Level => &mut option.level,
+        };
+        if *target == value {
+            false
+        } else {
+            *target = value;
+            option.changed = true;
+            true
+        }
+    }
+
+    /// Consume the changed marker and return a snapshot of a Java enchanting option.
+    pub fn take_enchant_option(&mut self, slot: usize) -> Option<EnchantOptionState> {
+        let option = self.enchant_options.get_mut(slot)?;
+        if !option.changed {
+            return None;
+        }
+        option.changed = false;
+        Some(*option)
+    }
+
+    /// Snapshot all Java enchanting options, preserving Java's fixed three-option order.
+    pub fn enchant_options(&self) -> &[EnchantOptionState; 3] {
+        &self.enchant_options
+    }
+
+    pub fn set_enchant_option_data(&mut self, slot: usize, data: EnchantOptionData) {
+        if let Some(option) = self.enchant_option_data.get_mut(slot) {
+            *option = data;
+        }
+    }
+
+    pub fn enchant_option_data(&self) -> &[EnchantOptionData; 3] {
+        &self.enchant_option_data
     }
 
     /// Get the Java inventory ID
@@ -285,7 +385,11 @@ impl Inventory {
     /// Get an item at a slot
     pub fn get_item(&self, slot: usize) -> &GeyserItemStack {
         if slot >= self.size {
-            tracing::debug!("Tried to get item out of bounds: slot {} in size {}", slot, self.size);
+            tracing::debug!(
+                "Tried to get item out of bounds: slot {} in size {}",
+                slot,
+                self.size
+            );
             return &GeyserItemStack::EMPTY;
         }
         &self.items[slot]
@@ -294,7 +398,11 @@ impl Inventory {
     /// Set an item at a slot
     pub fn set_item(&mut self, slot: usize, item: GeyserItemStack) {
         if slot >= self.size {
-            tracing::debug!("Tried to set item out of bounds: slot {} in size {}", slot, self.size);
+            tracing::debug!(
+                "Tried to set item out of bounds: slot {} in size {}",
+                slot,
+                self.size
+            );
             return;
         }
         self.items[slot] = item;

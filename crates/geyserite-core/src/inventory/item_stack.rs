@@ -10,11 +10,11 @@ use geyserite_protocol_java::data::{
 use crate::inventory::banner::DyeColor;
 use crate::inventory::potion::Potion;
 use crate::inventory::recipe::SlotDisplay;
-use crate::registry::ItemMapping;
 use crate::registry::populator::data_component_registry_populator::default_components_for_item;
+use crate::registry::ItemMapping;
 use crate::session::cache::bundle_cache::BundleData;
-use crate::session::cache::ComponentCache;
 use crate::session::cache::tag_cache::{registry as tag_registry, TagCache};
+use crate::session::cache::ComponentCache;
 use crate::translator::item::ItemMappings;
 use crate::util::color_utils;
 
@@ -145,10 +145,14 @@ impl ItemComponents {
         // Enchantments
         if let Some(enchants) = data.get_enchantments() {
             components.enchantments = Some(
-                enchants.enchantments
+                enchants
+                    .enchantments
                     .iter()
-                    .map(|e| Enchantment { id: e.id, level: e.level })
-                    .collect()
+                    .map(|e| Enchantment {
+                        id: e.id,
+                        level: e.level,
+                    })
+                    .collect(),
             );
         }
 
@@ -172,7 +176,7 @@ impl ItemComponents {
 
     /// Convert to protocol DataComponents
     pub fn to_data_components(&self) -> DataComponents {
-        use geyserite_protocol_java::data::{ItemEnchantments, Enchantment as ProtoEnchantment};
+        use geyserite_protocol_java::data::{Enchantment as ProtoEnchantment, ItemEnchantments};
 
         let mut data = DataComponents::new();
 
@@ -192,7 +196,10 @@ impl ItemComponents {
         }
 
         if let Some(max_damage) = self.max_damage {
-            data.put(DataComponentType::MaxDamage, DataComponentValue::Int(max_damage));
+            data.put(
+                DataComponentType::MaxDamage,
+                DataComponentValue::Int(max_damage),
+            );
         }
 
         if self.unbreakable == Some(true) {
@@ -203,7 +210,10 @@ impl ItemComponents {
             data.set_enchantments(ItemEnchantments {
                 enchantments: enchants
                     .iter()
-                    .map(|e| ProtoEnchantment { id: e.id, level: e.level })
+                    .map(|e| ProtoEnchantment {
+                        id: e.id,
+                        level: e.level,
+                    })
                     .collect(),
                 show_in_tooltip: true,
             });
@@ -214,7 +224,10 @@ impl ItemComponents {
         }
 
         if let Some(ref lore) = self.lore {
-            data.put(DataComponentType::Lore, DataComponentValue::StringList(lore.clone()));
+            data.put(
+                DataComponentType::Lore,
+                DataComponentValue::StringList(lore.clone()),
+            );
         }
 
         if let Some(ref trim) = self.trim {
@@ -266,7 +279,11 @@ impl GeyserItemStack {
 
     /// Creates a stack from a protocol `DataComponentsPatch` without losing null removals or
     /// component values that the legacy `ItemComponents` projection does not expose.
-    pub fn with_data_components(java_id: i32, amount: i32, component_patch: DataComponents) -> Self {
+    pub fn with_data_components(
+        java_id: i32,
+        amount: i32,
+        component_patch: DataComponents,
+    ) -> Self {
         let components = ItemComponents::from_data_components(&component_patch);
         Self {
             java_id,
@@ -368,6 +385,12 @@ impl GeyserItemStack {
         self.components.as_mut().unwrap()
     }
 
+    /// Exact per-stack Java data-component patch, before static/default components are gathered.
+    /// ItemTranslator uses this for attribute lore to avoid duplicating default modifiers.
+    pub fn component_patch(&self) -> Option<&DataComponents> {
+        self.component_patch.as_ref()
+    }
+
     /// Gathers static item defaults, this session's resolved defaults, and the stack patch in
     /// Java's `Item.gatherComponents(componentGetter, patch)` order.
     pub fn gather_components(
@@ -385,7 +408,9 @@ impl GeyserItemStack {
             patch.apply_patch_to(&mut gathered);
         }
         if let Some(components) = &self.components {
-            components.to_data_components().apply_patch_to(&mut gathered);
+            components
+                .to_data_components()
+                .apply_patch_to(&mut gathered);
         }
         gathered
     }
@@ -488,8 +513,14 @@ impl GeyserItemStack {
         match slot_display {
             SlotDisplay::Empty => GeyserItemStack::EMPTY,
             SlotDisplay::Item(item_id) => GeyserItemStack::new(*item_id, 1),
-            SlotDisplay::ItemStack { item_id, count, components } => match components {
-                Some(components) => GeyserItemStack::with_components(*item_id, *count, components.clone()),
+            SlotDisplay::ItemStack {
+                item_id,
+                count,
+                components,
+            } => match components {
+                Some(components) => {
+                    GeyserItemStack::with_components(*item_id, *count, components.clone())
+                }
                 None => GeyserItemStack::new(*item_id, *count),
             },
             // Just create the first display - matches Java's comment verbatim.
@@ -520,9 +551,13 @@ impl GeyserItemStack {
                 target_stack.components_mut().dyed_color = Some(mixed);
                 target_stack
             }
-            SlotDisplay::OnlyWithComponent { source, component_id } => {
+            SlotDisplay::OnlyWithComponent {
+                source,
+                component_id,
+            } => {
                 let stack = Self::from_slot_display(tag_cache, item_mappings, source);
-                let has = DataComponentType::from_id(*component_id).is_some_and(|component| stack.has_component(component));
+                let has = DataComponentType::from_id(*component_id)
+                    .is_some_and(|component| stack.has_component(component));
                 if has {
                     stack
                 } else {
@@ -598,7 +633,11 @@ impl GeyserItemStack {
         format!("{:?}", self.components).hash(&mut hasher);
 
         let hash = hasher.finish() as i32;
-        if hash == 0 { 1 } else { hash }
+        if hash == 0 {
+            1
+        } else {
+            hash
+        }
     }
 
     /// Get the equippable slot if this item has an equippable component
@@ -709,7 +748,10 @@ impl GeyserItemStack {
 
     /// Get the bundle ID (-1 if not a bundle)
     pub fn bundle_id(&self) -> i32 {
-        self.bundle_data.as_ref().map(|d| d.bundle_id()).unwrap_or(-1)
+        self.bundle_data
+            .as_ref()
+            .map(|d| d.bundle_id())
+            .unwrap_or(-1)
     }
 
     /// Set potion contents for this item
@@ -756,9 +798,7 @@ impl Default for GeyserItemStack {
 
 impl PartialEq for GeyserItemStack {
     fn eq(&self, other: &Self) -> bool {
-        self.java_id == other.java_id
-            && self.amount == other.amount
-            && self.net_id == other.net_id
+        self.java_id == other.java_id && self.amount == other.amount && self.net_id == other.net_id
     }
 }
 
@@ -780,7 +820,10 @@ impl PartialEq for GeyserItemStack {
 /// any stack that has no `DYE` component at all).
 fn dye_color_of(item_mappings: &ItemMappings, stack: &GeyserItemStack) -> Option<DyeColor> {
     let mapping: &ItemMapping = item_mappings.get_mapping(stack.java_id())?;
-    let identifier = mapping.java_identifier.strip_prefix("minecraft:")?.strip_suffix("_dye")?;
+    let identifier = mapping
+        .java_identifier
+        .strip_prefix("minecraft:")?
+        .strip_suffix("_dye")?;
     DyeColor::from_java_identifier(identifier)
 }
 
@@ -806,9 +849,9 @@ mod tests {
 
     #[test]
     fn test_gather_components_merges_resource_defaults_resolved_values_and_patch_removals() {
-        use geyserite_protocol_java::data::TrimMaterialHolder;
         use crate::registry::populator::DataComponentRegistryPopulator;
         use crate::session::cache::registry_cache::TrimMaterial;
+        use geyserite_protocol_java::data::TrimMaterialHolder;
 
         DataComponentRegistryPopulator::populate();
         DataComponentRegistryPopulator::load_resolvable_components();
@@ -845,7 +888,9 @@ mod tests {
                 &cache,
                 DataComponentType::ProvidesTrimMaterial,
             ),
-            Some(DataComponentValue::ProvidesTrimMaterial(TrimMaterialHolder::RegistryId(7)))
+            Some(DataComponentValue::ProvidesTrimMaterial(
+                TrimMaterialHolder::RegistryId(7)
+            ))
         ));
         assert!(base_stack.has_gathered_component(
             "minecraft:redstone",
@@ -876,9 +921,14 @@ mod tests {
     #[test]
     fn test_from_data_components_reads_potion_contents() {
         let mut data = DataComponents::new();
-        assert!(ItemComponents::from_data_components(&data).potion_contents.is_none());
+        assert!(ItemComponents::from_data_components(&data)
+            .potion_contents
+            .is_none());
 
-        data.set_potion_contents(PotionContents { potion_id: 21, custom_color: -1 });
+        data.set_potion_contents(PotionContents {
+            potion_id: 21,
+            custom_color: -1,
+        });
 
         let components = ItemComponents::from_data_components(&data);
         let potion_contents = components
@@ -891,7 +941,10 @@ mod tests {
     #[test]
     fn test_to_data_components_round_trips_potion_contents() {
         let mut components = ItemComponents::default();
-        components.potion_contents = Some(PotionContents { potion_id: 25, custom_color: -1 });
+        components.potion_contents = Some(PotionContents {
+            potion_id: 25,
+            custom_color: -1,
+        });
 
         let data = components.to_data_components();
         let potion_contents = data
@@ -903,7 +956,10 @@ mod tests {
     #[test]
     fn test_set_potion_contents_stores_on_item_stack() {
         let mut item = GeyserItemStack::new(1, 1);
-        item.set_potion_contents(PotionContents { potion_id: 25, custom_color: -1 });
+        item.set_potion_contents(PotionContents {
+            potion_id: 25,
+            custom_color: -1,
+        });
 
         let potion_contents = item
             .components()
@@ -953,7 +1009,10 @@ mod tests {
 
     #[test]
     fn test_as_ingredient_empty() {
-        assert_eq!(GeyserItemStack::EMPTY.as_ingredient(), crate::inventory::recipe::SlotDisplay::Empty);
+        assert_eq!(
+            GeyserItemStack::EMPTY.as_ingredient(),
+            crate::inventory::recipe::SlotDisplay::Empty
+        );
     }
 
     #[test]
@@ -1194,7 +1253,10 @@ mod tests {
             target: Box::new(SlotDisplay::Item(200)),
         };
         let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &display);
-        let dyed_color = stack.components().and_then(|c| c.dyed_color).expect("dyed_color set");
+        let dyed_color = stack
+            .components()
+            .and_then(|c| c.dyed_color)
+            .expect("dyed_color set");
         assert_eq!(
             dyed_color,
             color_utils::argb_color(
@@ -1266,6 +1328,9 @@ mod tests {
             .components()
             .and_then(|c| c.potion_contents.as_ref())
             .expect("WithAnyPotion must set potion_contents");
-        assert_eq!(potion_contents.potion_id, Potion::Water.to_component().potion_id);
+        assert_eq!(
+            potion_contents.potion_id,
+            Potion::Water.to_component().potion_id
+        );
     }
 }

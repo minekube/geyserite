@@ -29,16 +29,22 @@ pub mod trim_recipe;
 pub mod updater;
 
 // Re-exports for convenience
+pub use banner::{
+    convert_banner_pattern, convert_banner_patterns_from_nbt, get_loom_button_index,
+    is_ominous_banner, is_ominous_banner_nbt, BannerPattern, DyeColor, NO_ITEM_REQUIRED_PATTERNS,
+};
 pub use click::{
-    Click, ClickAction, ClickPlan, ContainerAction, ContainerActionType,
-    get_click_for_hotbar_swap,
+    get_click_for_hotbar_swap, Click, ClickAction, ClickPlan, ContainerAction, ContainerActionType,
 };
 pub use container::{
     AnvilContainer, BeaconContainer, CartographyContainer, Container, EnchantingContainer,
     Generic9X3Container, LecternContainer, MerchantContainer, MerchantTrade,
 };
+pub use enchantment::BedrockEnchantment;
 pub use holder::InventoryHolder;
-pub use inventory::{ContainerType, Inventory};
+pub use instrument::{BedrockInstrument, GeyserInstrument};
+pub use inventory::{ContainerType, EnchantOptionField, EnchantOptionState, Inventory};
+pub use item::StoredItemMappings;
 pub use item_stack::{can_stack, Enchantment, GeyserItemStack, ItemComponents};
 pub use player_inventory::PlayerInventory;
 pub use potion::Potion;
@@ -48,15 +54,9 @@ pub use recipe::{
     SlotDisplay,
 };
 pub use slot::{
-    BedrockContainerName, BedrockContainerSlot, ContainerSlotType, JavaSlotResult, SlotType,
-    bedrock_to_java_container_slot, bedrock_to_java_player_slot,
+    bedrock_to_java_container_slot, bedrock_to_java_player_slot, BedrockContainerName,
+    BedrockContainerSlot, ContainerSlotType, JavaSlotResult, SlotType,
 };
-pub use enchantment::BedrockEnchantment;
-pub use banner::{
-    BannerPattern, DyeColor, get_loom_button_index, NO_ITEM_REQUIRED_PATTERNS,
-    convert_banner_pattern, convert_banner_patterns_from_nbt,
-    is_ominous_banner, is_ominous_banner_nbt,
+pub use updater::{
+    DefaultInventoryUpdater, InventoryUpdater, UIInventoryUpdater, UI_INVENTORY_UPDATER,
 };
-pub use instrument::{BedrockInstrument, GeyserInstrument};
-pub use updater::{DefaultInventoryUpdater, InventoryUpdater, UIInventoryUpdater, UI_INVENTORY_UPDATER};
-pub use item::StoredItemMappings;

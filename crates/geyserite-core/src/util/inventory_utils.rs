@@ -9,9 +9,9 @@
 use std::sync::atomic::Ordering;
 
 use crate::inventory::recipe::{RecipeCache, RecipeData, SlotDisplay};
-use crate::inventory::{InventoryHolder, GeyserItemStack};
-use crate::session::GeyserSession;
+use crate::inventory::{GeyserItemStack, InventoryHolder};
 use crate::session::cache::tag_cache::TagCache;
+use crate::session::GeyserSession;
 use geyserite_protocol_java::data::ResourceKey;
 
 /// Stores the last used recipe network ID.
@@ -156,8 +156,8 @@ pub fn send_java_container_close(session: &GeyserSession, holder: &InventoryHold
 ///
 /// Based on InventoryUtils.updateCursor() from Java Geyser.
 pub fn update_cursor(session: &GeyserSession) {
-    use bedrock_protocol_rs::packet::InventorySlotPacket;
     use crate::translator::item::ItemTranslator;
+    use bedrock_protocol_rs::packet::InventorySlotPacket;
 
     // Container ID for UI is 124 (ContainerId.UI)
     const CONTAINER_ID_UI: u32 = 124;
@@ -174,7 +174,10 @@ pub fn update_cursor(session: &GeyserSession) {
 /// Based on InventoryUtils.closeInventory() from Java Geyser.
 pub fn close_inventory(session: &GeyserSession, java_id: i32, confirm: bool) {
     // Clear cursor
-    session.player_inventory().write().set_cursor(GeyserItemStack::EMPTY);
+    session
+        .player_inventory()
+        .write()
+        .set_cursor(GeyserItemStack::EMPTY);
     update_cursor(session);
 
     // Check if this is the open inventory
@@ -242,18 +245,28 @@ pub fn reset_recipe_net_id() {
 /// dependency lets this run in plain unit tests without constructing a full session (which
 /// needs a live network `Connection` - not practical to mock in this crate; see
 /// `crates/bedrock-protocol-rs/CLAUDE.md`).
-pub fn accepts_as_input(tag_cache: &TagCache, slot_display: &SlotDisplay, item_stack: &GeyserItemStack) -> bool {
+pub fn accepts_as_input(
+    tag_cache: &TagCache,
+    slot_display: &SlotDisplay,
+    item_stack: &GeyserItemStack,
+) -> bool {
     match slot_display {
         SlotDisplay::Empty => item_stack.is_empty(),
         SlotDisplay::Composite(contents) => {
             if contents.len() == 1 {
                 return accepts_as_input(tag_cache, &contents[0], item_stack);
             }
-            contents.iter().any(|display| accepts_as_input(tag_cache, display, item_stack))
+            contents
+                .iter()
+                .any(|display| accepts_as_input(tag_cache, display, item_stack))
         }
         SlotDisplay::WithRemainder { input, .. } => accepts_as_input(tag_cache, input, item_stack),
         SlotDisplay::Item(item_id) => item_stack.java_id() == *item_id,
-        SlotDisplay::ItemStack { item_id, count, components } => {
+        SlotDisplay::ItemStack {
+            item_id,
+            count,
+            components,
+        } => {
             // Amount check might be flimsy? (matches Java's own comment)
             item_stack.java_id() == *item_id
                 && item_stack.amount() >= *count
@@ -263,20 +276,42 @@ pub fn accepts_as_input(tag_cache: &TagCache, slot_display: &SlotDisplay, item_s
             let key = ResourceKey::parse(tag);
             tag_cache.is_item_in_tag(&key, item_stack.java_id())
         }
-        SlotDisplay::OnlyWithComponent { source, component_id } => {
-            let has_component = geyserite_protocol_java::data::DataComponentType::from_id(*component_id)
-                .is_some_and(|component| item_stack.has_component(component));
+        SlotDisplay::OnlyWithComponent {
+            source,
+            component_id,
+        } => {
+            let has_component =
+                geyserite_protocol_java::data::DataComponentType::from_id(*component_id)
+                    .is_some_and(|component| item_stack.has_component(component));
             has_component && accepts_as_input(tag_cache, source, item_stack)
         }
-        // Matches Java's `InventoryUtils.acceptsAsInput`: it has no branch for `DyedSlotDisplay`
-        // OR `WithAnyPotionSlotDisplay` (the latter has an explicit `// TODO WithAnyPotion?`
-        // comment in Java itself) - both fall straight through to the trailing
-        // `session.getGeyser().getLogger().warning(...); return false;`. This is Java's own
-        // documented incompleteness, not a gap introduced by this port - do not "fix" it here.
-        SlotDisplay::Dyed { .. } | SlotDisplay::WithAnyPotion(_) => {
-            tracing::warn!("Unknown slot display type: {slot_display:?}");
-            false
-        }
+        // The dye is an output transformation; inputs match the target display.
+        SlotDisplay::Dyed { target, .. } => accepts_as_input(tag_cache, target, item_stack),
+        // Potion variants only differ in POTION_CONTENTS. This port's ItemComponents is the
+        // exact tracked projection of the patch used by ItemStack matching, so clone both
+        // displays and remove that component before reusing the normal ItemStack comparison.
+        SlotDisplay::WithAnyPotion(display) => match display.as_ref() {
+            SlotDisplay::ItemStack {
+                item_id,
+                count,
+                components,
+            } => {
+                let mut expected = components.clone().unwrap_or_default();
+                expected.potion_contents = None;
+                let mut actual = item_stack.copy();
+                actual.components_mut().potion_contents = None;
+                accepts_as_input(
+                    tag_cache,
+                    &SlotDisplay::ItemStack {
+                        item_id: *item_id,
+                        count: *count,
+                        components: Some(expected),
+                    },
+                    &actual,
+                )
+            }
+            other => accepts_as_input(tag_cache, other, item_stack),
+        },
     }
 }
 
@@ -319,7 +354,10 @@ pub fn get_valid_recipe(
                     }
                 }
                 let ingredients = &shaped.ingredients;
-                if shaped.width != width || shaped.height != height || (width * height) as usize != ingredients.len() {
+                if shaped.width != width
+                    || shaped.height != height
+                    || (width * height) as usize != ingredients.len()
+                {
                     continue;
                 }
 
@@ -434,7 +472,9 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
-    use crate::inventory::recipe::{GeyserShapedRecipe, GeyserShapelessRecipe, GeyserSmithingRecipe};
+    use crate::inventory::recipe::{
+        GeyserShapedRecipe, GeyserShapelessRecipe, GeyserSmithingRecipe,
+    };
 
     #[test]
     fn test_magic_constant() {
@@ -455,17 +495,37 @@ mod tests {
     #[test]
     fn test_accepts_empty_slot_display() {
         let tags = TagCache::new();
-        assert!(accepts_as_input(&tags, &SlotDisplay::Empty, &GeyserItemStack::EMPTY));
-        assert!(!accepts_as_input(&tags, &SlotDisplay::Empty, &GeyserItemStack::new(1, 1)));
+        assert!(accepts_as_input(
+            &tags,
+            &SlotDisplay::Empty,
+            &GeyserItemStack::EMPTY
+        ));
+        assert!(!accepts_as_input(
+            &tags,
+            &SlotDisplay::Empty,
+            &GeyserItemStack::new(1, 1)
+        ));
     }
 
     #[test]
     fn test_accepts_item_matches_by_id_only() {
         let tags = TagCache::new();
         let display = SlotDisplay::Item(5);
-        assert!(accepts_as_input(&tags, &display, &GeyserItemStack::new(5, 1)));
-        assert!(accepts_as_input(&tags, &display, &GeyserItemStack::new(5, 64)));
-        assert!(!accepts_as_input(&tags, &display, &GeyserItemStack::new(6, 1)));
+        assert!(accepts_as_input(
+            &tags,
+            &display,
+            &GeyserItemStack::new(5, 1)
+        ));
+        assert!(accepts_as_input(
+            &tags,
+            &display,
+            &GeyserItemStack::new(5, 64)
+        ));
+        assert!(!accepts_as_input(
+            &tags,
+            &display,
+            &GeyserItemStack::new(6, 1)
+        ));
     }
 
     #[test]
@@ -477,12 +537,28 @@ mod tests {
             components: None,
         };
         // Same id, enough count, matching (absent) components.
-        assert!(accepts_as_input(&tags, &display, &GeyserItemStack::new(5, 2)));
-        assert!(accepts_as_input(&tags, &display, &GeyserItemStack::new(5, 3)));
+        assert!(accepts_as_input(
+            &tags,
+            &display,
+            &GeyserItemStack::new(5, 2)
+        ));
+        assert!(accepts_as_input(
+            &tags,
+            &display,
+            &GeyserItemStack::new(5, 3)
+        ));
         // Not enough count.
-        assert!(!accepts_as_input(&tags, &display, &GeyserItemStack::new(5, 1)));
+        assert!(!accepts_as_input(
+            &tags,
+            &display,
+            &GeyserItemStack::new(5, 1)
+        ));
         // Wrong id.
-        assert!(!accepts_as_input(&tags, &display, &GeyserItemStack::new(6, 2)));
+        assert!(!accepts_as_input(
+            &tags,
+            &display,
+            &GeyserItemStack::new(6, 2)
+        ));
 
         // Components must match too.
         let mut components = crate::inventory::ItemComponents::default();
@@ -495,22 +571,38 @@ mod tests {
             count: 2,
             components: Some(components),
         };
-        assert!(accepts_as_input(&tags, &display_with_components, &named_stack));
+        assert!(accepts_as_input(
+            &tags,
+            &display_with_components,
+            &named_stack
+        ));
     }
 
     #[test]
     fn test_accepts_composite_any_match() {
         let tags = TagCache::new();
         let display = SlotDisplay::Composite(vec![SlotDisplay::Item(1), SlotDisplay::Item(2)]);
-        assert!(accepts_as_input(&tags, &display, &GeyserItemStack::new(2, 1)));
-        assert!(!accepts_as_input(&tags, &display, &GeyserItemStack::new(3, 1)));
+        assert!(accepts_as_input(
+            &tags,
+            &display,
+            &GeyserItemStack::new(2, 1)
+        ));
+        assert!(!accepts_as_input(
+            &tags,
+            &display,
+            &GeyserItemStack::new(3, 1)
+        ));
     }
 
     #[test]
     fn test_accepts_composite_single_content_unwraps() {
         let tags = TagCache::new();
         let display = SlotDisplay::Composite(vec![SlotDisplay::Item(1)]);
-        assert!(accepts_as_input(&tags, &display, &GeyserItemStack::new(1, 1)));
+        assert!(accepts_as_input(
+            &tags,
+            &display,
+            &GeyserItemStack::new(1, 1)
+        ));
     }
 
     #[test]
@@ -520,27 +612,40 @@ mod tests {
             input: Box::new(SlotDisplay::Item(1)),
             remainder: Box::new(SlotDisplay::Item(999)),
         };
-        assert!(accepts_as_input(&tags, &display, &GeyserItemStack::new(1, 1)));
-        assert!(!accepts_as_input(&tags, &display, &GeyserItemStack::new(999, 1)));
+        assert!(accepts_as_input(
+            &tags,
+            &display,
+            &GeyserItemStack::new(1, 1)
+        ));
+        assert!(!accepts_as_input(
+            &tags,
+            &display,
+            &GeyserItemStack::new(999, 1)
+        ));
     }
 
     #[test]
     fn test_accepts_tag_checks_membership() {
         let tags = TagCache::new();
         let mut item_tags = HashMap::new();
-        item_tags.insert(
-            crate::session::cache::tag_registry::item(),
-            {
-                let mut m = HashMap::new();
-                m.insert(ResourceKey::minecraft("planks"), vec![10, 11, 12]);
-                m
-            },
-        );
+        item_tags.insert(crate::session::cache::tag_registry::item(), {
+            let mut m = HashMap::new();
+            m.insert(ResourceKey::minecraft("planks"), vec![10, 11, 12]);
+            m
+        });
         tags.load_tags(item_tags);
 
         let display = SlotDisplay::Tag("minecraft:planks".to_string());
-        assert!(accepts_as_input(&tags, &display, &GeyserItemStack::new(11, 1)));
-        assert!(!accepts_as_input(&tags, &display, &GeyserItemStack::new(99, 1)));
+        assert!(accepts_as_input(
+            &tags,
+            &display,
+            &GeyserItemStack::new(11, 1)
+        ));
+        assert!(!accepts_as_input(
+            &tags,
+            &display,
+            &GeyserItemStack::new(99, 1)
+        ));
     }
 
     #[test]
@@ -552,7 +657,11 @@ mod tests {
         };
 
         // Right item id, but the component isn't present.
-        assert!(!accepts_as_input(&tags, &display, &GeyserItemStack::new(5, 1)));
+        assert!(!accepts_as_input(
+            &tags,
+            &display,
+            &GeyserItemStack::new(5, 1)
+        ));
 
         // Component present, but wrong item id (source doesn't match).
         let mut components = crate::inventory::ItemComponents::default();
@@ -578,22 +687,34 @@ mod tests {
         assert!(!accepts_as_input(&tags, &display, &stack));
     }
 
-    /// Regression coverage for Java's own documented incompleteness: `InventoryUtils
-    /// .acceptsAsInput` has no branch for `DyedSlotDisplay` or `WithAnyPotionSlotDisplay`
-    /// (`// TODO WithAnyPotion?`) - both fall through to the trailing warning + `false`. This
-    /// port must match that exactly, not "fix" it.
+    /// Dyed inputs match their target, and potion variants compare after potion contents are
+    /// removed, matching Java's 8b0640a9c fix.
     #[test]
-    fn test_accepts_dyed_and_with_any_potion_are_unhandled_matching_java() {
+    fn test_accepts_dyed_and_with_any_potion() {
         let tags = TagCache::new();
 
         let dyed = SlotDisplay::Dyed {
             dye: Box::new(SlotDisplay::Item(1)),
             target: Box::new(SlotDisplay::Item(2)),
         };
-        assert!(!accepts_as_input(&tags, &dyed, &GeyserItemStack::new(2, 1)));
+        assert!(accepts_as_input(&tags, &dyed, &GeyserItemStack::new(2, 1)));
 
-        let with_any_potion = SlotDisplay::WithAnyPotion(Box::new(SlotDisplay::Item(3)));
-        assert!(!accepts_as_input(&tags, &with_any_potion, &GeyserItemStack::new(3, 1)));
+        let mut required = crate::inventory::ItemComponents::default();
+        required.custom_name = Some("custom".to_string());
+        required.potion_contents = Some(geyserite_protocol_java::data::PotionContents::new(1));
+        let with_any_potion = SlotDisplay::WithAnyPotion(Box::new(SlotDisplay::ItemStack {
+            item_id: 3,
+            count: 1,
+            components: Some(required),
+        }));
+        let mut actual = crate::inventory::ItemComponents::default();
+        actual.custom_name = Some("custom".to_string());
+        actual.potion_contents = Some(geyserite_protocol_java::data::PotionContents::new(25));
+        assert!(accepts_as_input(
+            &tags,
+            &with_any_potion,
+            &GeyserItemStack::with_components(3, 1, actual)
+        ));
     }
 
     // ==================== get_valid_recipe ====================
@@ -746,11 +867,15 @@ mod tests {
 
         // Output matches the recipe's declared result (item 100).
         let matching_output = GeyserItemStack::new(100, 1);
-        assert!(get_valid_recipe(&cache, &tags, Some(&matching_output), &inv, 2, 0, 1, 0, 2).is_some());
+        assert!(
+            get_valid_recipe(&cache, &tags, Some(&matching_output), &inv, 2, 0, 1, 0, 2).is_some()
+        );
 
         // Output does not match - should not report this recipe as already known.
         let other_output = GeyserItemStack::new(200, 1);
-        assert!(get_valid_recipe(&cache, &tags, Some(&other_output), &inv, 2, 0, 1, 0, 2).is_none());
+        assert!(
+            get_valid_recipe(&cache, &tags, Some(&other_output), &inv, 2, 0, 1, 0, 2).is_none()
+        );
     }
 
     #[test]

@@ -7,7 +7,7 @@
 //! It uses item mappings to convert item IDs and translates item components (NBT data)
 //! to the appropriate format for each platform.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::inventory::{GeyserItemStack, ItemComponents};
 use crate::item::tooltip_options::{self, TooltipOptions};
@@ -59,10 +59,8 @@ impl ItemTranslator {
         // Java gathers the item's static defaults, this session's registry-resolved defaults,
         // and the per-stack patch before translating. Do this even when there is no patch: e.g.
         // default max damage, trim material, and item flags are real item state too.
-        let gathered = item.gather_components(
-            &mapping.java_identifier,
-            &session.component_cache().read(),
-        );
+        let gathered =
+            item.gather_components(&mapping.java_identifier, &session.component_cache().read());
         let components = ItemComponents::from_data_components(&gathered);
         let tooltip = tooltip_options::from_components(&gathered);
         translate_components_to_bedrock(
@@ -71,6 +69,7 @@ impl ItemTranslator {
             &components,
             &gathered,
             tooltip.as_ref(),
+            item.component_patch().and_then(DataComponents::get_attribute_modifiers),
             &mut result,
         );
 
@@ -226,6 +225,7 @@ fn translate_components_to_bedrock(
     components: &ItemComponents,
     data_components: &DataComponents,
     tooltip: &dyn TooltipOptions,
+    stack_attribute_modifiers: Option<&geyserite_protocol_java::data::ItemAttributeModifiers>,
     result: &mut BedrockItemData,
 ) {
     // Build NBT tag from components
@@ -255,6 +255,7 @@ fn translate_components_to_bedrock(
         || components.unbreakable == Some(true)
         || components.repair_cost.is_some()
         || components.dyed_color.is_some()
+        || stack_attribute_modifiers.is_some()
         || has_trim
         || (java_identifier == "minecraft:writable_book"
             && data_components.get_writable_book().is_some())
@@ -270,6 +271,7 @@ fn translate_components_to_bedrock(
             components,
             data_components,
             tooltip,
+            stack_attribute_modifiers,
         );
         if !nbt.is_empty() {
             result.nbt = Some(nbt);
@@ -386,13 +388,19 @@ fn build_bedrock_nbt(
     components: &ItemComponents,
     data_components: &DataComponents,
     tooltip: &dyn TooltipOptions,
+    stack_attribute_modifiers: Option<&geyserite_protocol_java::data::ItemAttributeModifiers>,
 ) -> Vec<u8> {
     use std::collections::HashMap;
 
     let mut tag: HashMap<String, nbtx::Value> = HashMap::new();
 
     let hide_tooltip = tooltip_options::hide_tooltip(data_components);
-    let lore = translated_lore(components, tooltip, &session.locale());
+    let mut lore = translated_lore(components, tooltip, &session.locale());
+    if tooltip.show_in_tooltip(DataComponentType::AttributeModifiers) {
+        if let Some(modifiers) = stack_attribute_modifiers {
+            lore.extend(attribute_lore(session, modifiers, &session.locale()));
+        }
+    }
 
     // Build display compound for name and lore. A fully hidden tooltip receives an explicit
     // empty custom name, matching ItemTranslator.getCustomName's empty-string result.
@@ -427,7 +435,10 @@ fn build_bedrock_nbt(
             .map(|ench_data| {
                 let mut ench: HashMap<String, nbtx::Value> = HashMap::new();
                 ench.insert("id".to_string(), nbtx::Value::Short(ench_data.id as i16));
-                ench.insert("lvl".to_string(), nbtx::Value::Short(ench_data.level as i16));
+                ench.insert(
+                    "lvl".to_string(),
+                    nbtx::Value::Short(ench_data.level as i16),
+                );
                 nbtx::Value::Compound(ench)
             })
             .collect();
@@ -498,8 +509,7 @@ fn apply_book_components_to_bedrock_nbt(
                         (
                             "text".to_string(),
                             nbtx::Value::String(crate::translator::text::convert_message_lenient(
-                                &page.raw,
-                                locale,
+                                &page.raw, locale,
                             )),
                         ),
                     ]))
@@ -523,8 +533,14 @@ fn apply_book_components_to_bedrock_nbt(
                 })
                 .collect();
             tag.insert("pages".to_string(), nbtx::Value::List(pages));
-            tag.insert("title".to_string(), nbtx::Value::String(book.title.raw.clone()));
-            tag.insert("author".to_string(), nbtx::Value::String(book.author.clone()));
+            tag.insert(
+                "title".to_string(),
+                nbtx::Value::String(book.title.raw.clone()),
+            );
+            tag.insert(
+                "author".to_string(),
+                nbtx::Value::String(book.author.clone()),
+            );
             tag.insert("generation".to_string(), nbtx::Value::Int(book.generation));
         }
     }
@@ -560,6 +576,78 @@ fn translated_lore(
         ));
     }
     lore
+}
+
+/// Port of Java `ItemTranslator.addAttributeLore`/`attributeToLore`.
+fn attribute_lore(
+    session: &GeyserSession,
+    modifiers: &geyserite_protocol_java::data::ItemAttributeModifiers,
+    locale: &str,
+) -> Vec<String> {
+    use geyserite_protocol_java::data::{AttributeModifierDisplay, EquipmentSlotGroup};
+    const SLOTS: [(EquipmentSlotGroup, &str); 10] = [
+        (EquipmentSlotGroup::Any, "any"), (EquipmentSlotGroup::MainHand, "mainhand"),
+        (EquipmentSlotGroup::OffHand, "offhand"), (EquipmentSlotGroup::Hand, "hand"),
+        (EquipmentSlotGroup::Feet, "feet"), (EquipmentSlotGroup::Legs, "legs"),
+        (EquipmentSlotGroup::Chest, "chest"), (EquipmentSlotGroup::Head, "head"),
+        (EquipmentSlotGroup::Armor, "armor"), (EquipmentSlotGroup::Body, "body"),
+    ];
+    let mut by_slot: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+    for entry in &modifiers.modifiers {
+        let text = match &entry.display {
+            AttributeModifierDisplay::Hidden => None,
+            AttributeModifierDisplay::Override(component) => Some(convert_message(component, locale)),
+            AttributeModifierDisplay::Default => attribute_modifier_text(session, entry, locale),
+        };
+        if let Some(text) = text { by_slot.entry(slot_order(entry.slot)).or_default().push(text); }
+    }
+    let mut result = Vec::new();
+    for (index, (_, slot_name)) in SLOTS.iter().enumerate() {
+        let Some(entries) = by_slot.get(&index) else { continue };
+        result.push(convert_message(&format!(r#"{{"color":"gray","extra":[{{"text":"\\n"}},{{"translate":"item.modifiers.{slot_name}"}}],"text":""}}"#), locale));
+        result.extend(entries.iter().cloned());
+    }
+    result
+}
+
+fn slot_order(slot: geyserite_protocol_java::data::EquipmentSlotGroup) -> usize {
+    use geyserite_protocol_java::data::EquipmentSlotGroup::*;
+    match slot { Any => 0, MainHand => 1, OffHand => 2, Hand => 3, Feet => 4, Legs => 5, Chest => 6, Head => 7, Armor => 8, Body => 9, Saddle => 10 }
+}
+
+fn attribute_modifier_text(
+    session: &GeyserSession,
+    entry: &geyserite_protocol_java::data::ItemAttributeModifierEntry,
+    locale: &str,
+) -> Option<String> {
+    use geyserite_protocol_java::data::AttributeModifierOperation;
+    let mut amount = entry.amount;
+    if amount == 0.0 { return None; }
+    let name = geyserite_protocol_java::data::AttributeType::from_id(entry.attribute as u32)?.identifier().trim_start_matches("minecraft:");
+    let mut base = false;
+    let value = match entry.operation {
+        AttributeModifierOperation::Add => {
+            if name == "knockback_resistance" { amount *= 10.0; }
+            if entry.id == "minecraft:base_attack_damage" || entry.id == "base_attack_damage" {
+                amount += session.player_entity().attributes().get(&crate::entity::AttributeType::AttackDamage).map(|a| a.current as f64).unwrap_or(1.0);
+                base = true;
+            } else if entry.id == "minecraft:base_attack_speed" || entry.id == "base_attack_speed" {
+                amount += session.attack_speed(); base = true;
+            }
+            format_decimal(amount)
+        }
+        AttributeModifierOperation::AddMultipliedBase | AttributeModifierOperation::AddMultipliedTotal => format!("{}%", format_decimal(amount * 100.0)),
+    };
+    let prefix = if amount > 0.0 && !base { "+" } else { "" };
+    let color = if base { "dark_green" } else if amount > 0.0 { "blue" } else { "red" };
+    Some(convert_message(&format!(r#"{{"color":"{color}","extra":[{{"text":"{prefix}{value} "}},{{"translate":"attribute.name.{name}"}}],"text":""}}"#), locale))
+}
+
+fn format_decimal(value: f64) -> String {
+    let mut out = format!("{value:.5}");
+    while out.contains('.') && out.ends_with('0') { out.pop(); }
+    if out.ends_with('.') { out.pop(); }
+    out
 }
 
 /// Translate Bedrock NBT to Java item components
@@ -684,7 +772,9 @@ fn get_block_runtime_id_for_item(
     // Get the block state ID from item components if available
     // Some items store their block state (e.g., different wood types)
     let block_state_id = if let Some(components) = item.components() {
-        components.block_state_id.unwrap_or(mapping.default_block_state_id)
+        components
+            .block_state_id
+            .unwrap_or(mapping.default_block_state_id)
     } else {
         mapping.default_block_state_id
     };
@@ -836,8 +926,8 @@ impl ItemMappings {
         if let Some(mapping) = self.get_by_identifier("minecraft:totem_of_undying") {
             bedrock_protocol_rs::packet::ItemData::new(
                 mapping.bedrock_runtime_id,
-                1,  // count
-                0,  // damage
+                1, // count
+                0, // damage
             )
         } else {
             // Fallback: create with hardcoded Bedrock runtime ID for totem
@@ -934,7 +1024,10 @@ mod tests {
     fn test_resolve_item_damage_none_when_nothing_set() {
         let components = ItemComponents::default();
         assert_eq!(resolve_item_damage("minecraft:potion", &components), None);
-        assert_eq!(resolve_item_damage("minecraft:diamond_sword", &components), None);
+        assert_eq!(
+            resolve_item_damage("minecraft:diamond_sword", &components),
+            None
+        );
     }
 
     #[test]
@@ -989,8 +1082,14 @@ mod tests {
         let nbtx::Value::Compound(page) = &pages[0] else {
             panic!("expected page compound");
         };
-        assert_eq!(page.get("text"), Some(&nbtx::Value::String("First page".to_string())));
-        assert_eq!(page.get("photoname"), Some(&nbtx::Value::String(String::new())));
+        assert_eq!(
+            page.get("text"),
+            Some(&nbtx::Value::String("First page".to_string()))
+        );
+        assert_eq!(
+            page.get("photoname"),
+            Some(&nbtx::Value::String(String::new()))
+        );
     }
 
     #[test]
@@ -1014,8 +1113,14 @@ mod tests {
             &mut tag,
         );
 
-        assert_eq!(tag.get("title"), Some(&nbtx::Value::String("A title".to_string())));
-        assert_eq!(tag.get("author"), Some(&nbtx::Value::String("An author".to_string())));
+        assert_eq!(
+            tag.get("title"),
+            Some(&nbtx::Value::String("A title".to_string()))
+        );
+        assert_eq!(
+            tag.get("author"),
+            Some(&nbtx::Value::String("An author".to_string()))
+        );
         assert_eq!(tag.get("generation"), Some(&nbtx::Value::Int(2)));
         let nbtx::Value::List(pages) = tag.get("pages").unwrap() else {
             panic!("expected pages list");
@@ -1023,6 +1128,9 @@ mod tests {
         let nbtx::Value::Compound(page) = &pages[0] else {
             panic!("expected page compound");
         };
-        assert_eq!(page.get("text"), Some(&nbtx::Value::String("Hello".to_string())));
+        assert_eq!(
+            page.get("text"),
+            Some(&nbtx::Value::String("Hello".to_string()))
+        );
     }
 }

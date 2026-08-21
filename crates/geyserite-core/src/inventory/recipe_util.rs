@@ -66,8 +66,8 @@ use crate::inventory::item_stack::GeyserItemStack;
 use crate::inventory::potion::Potion;
 use crate::inventory::recipe::SlotDisplay;
 use crate::registry::Registries;
-use crate::session::GeyserSession;
 use crate::session::cache::tag_cache::registry as tag_registry;
+use crate::session::GeyserSession;
 use crate::translator::item::{BedrockItemData, ItemTranslator};
 use geyserite_protocol_java::data::ResourceKey;
 
@@ -170,7 +170,10 @@ pub fn translate_to_input(
                 Some(out)
             }
         }
-        SlotDisplay::OnlyWithComponent { source, component_id: _ } => {
+        SlotDisplay::OnlyWithComponent {
+            source,
+            component_id: _,
+        } => {
             // FIXME I don't think there's a proper way to do this? How do we tell bedrock that
             // the item has to have a certain component? (Matches Java's comment verbatim - the
             // component is deliberately ignored here, unlike `GeyserItemStack::from_slot_display`'s
@@ -179,7 +182,11 @@ pub fn translate_to_input(
         }
         SlotDisplay::WithAnyPotion(display) => {
             // Not sure how I feel about this... (matches Java's comment verbatim)
-            let mut stack = GeyserItemStack::from_slot_display(session.tag_cache(), session.item_mappings(), display);
+            let mut stack = GeyserItemStack::from_slot_display(
+                session.tag_cache(),
+                session.item_mappings(),
+                display,
+            );
             let mut item_descriptors = Vec::with_capacity(Potion::VALUES.len());
             for potion in Potion::VALUES {
                 stack.set_potion_contents(potion.to_component());
@@ -188,13 +195,9 @@ pub fn translate_to_input(
             }
             Some(item_descriptors)
         }
-        // Java's `RecipeUtil.translateToInput` has no branch for `DyedSlotDisplay` either -
-        // it falls straight through to the trailing `session.getGeyser().getLogger().warning(...);
-        // return null;`, same as any other unrecognized display.
-        SlotDisplay::Dyed { .. } => {
-            tracing::warn!("Unimplemented slot display type for input: {slot_display:?}");
-            None
-        }
+        // The dye affects the result; the recipe input is its target item.
+        // Ported from `RecipeUtil.translateToInput(DyedSlotDisplay)`.
+        SlotDisplay::Dyed { target, .. } => translate_to_input(session, target),
     }
 }
 
@@ -211,7 +214,10 @@ pub fn translate_to_output(
         SlotDisplay::Empty => None,
         SlotDisplay::Item(item_id) => {
             let stack = GeyserItemStack::new(*item_id, 1);
-            Some((*item_id, ItemTranslator::translate_to_bedrock(session, &stack)))
+            Some((
+                *item_id,
+                ItemTranslator::translate_to_bedrock(session, &stack),
+            ))
         }
         SlotDisplay::ItemStack {
             item_id,
@@ -219,14 +225,26 @@ pub fn translate_to_output(
             components,
         } => {
             let stack = live_stack(*item_id, *count, components);
-            Some((*item_id, ItemTranslator::translate_to_bedrock(session, &stack)))
+            Some((
+                *item_id,
+                ItemTranslator::translate_to_bedrock(session, &stack),
+            ))
         }
-        SlotDisplay::Dyed { .. } | SlotDisplay::OnlyWithComponent { .. } | SlotDisplay::WithAnyPotion(_) => {
-            let stack = GeyserItemStack::from_slot_display(session.tag_cache(), session.item_mappings(), slot_display);
+        SlotDisplay::Dyed { .. }
+        | SlotDisplay::OnlyWithComponent { .. }
+        | SlotDisplay::WithAnyPotion(_) => {
+            let stack = GeyserItemStack::from_slot_display(
+                session.tag_cache(),
+                session.item_mappings(),
+                slot_display,
+            );
             if stack.is_empty() {
                 None
             } else {
-                Some((stack.java_id(), ItemTranslator::translate_to_bedrock(session, &stack)))
+                Some((
+                    stack.java_id(),
+                    ItemTranslator::translate_to_bedrock(session, &stack),
+                ))
             }
         }
         _ => {
@@ -243,7 +261,10 @@ pub fn combinations(
     session: &GeyserSession,
     result: &SlotDisplay,
     ingredients: &[SlotDisplay],
-) -> Option<(Vec<Vec<ItemDescriptorWithCount>>, bedrock_protocol_rs::packet::ItemData)> {
+) -> Option<(
+    Vec<Vec<ItemDescriptorWithCount>>,
+    bedrock_protocol_rs::packet::ItemData,
+)> {
     let (output_java_id, output_bedrock) = translate_to_output(session, result)?;
     if output_bedrock.is_empty() {
         // Likely a modded item Bedrock will complain about.
@@ -316,7 +337,11 @@ pub fn combinations(
 
 /// Build a live `GeyserItemStack` from a `SlotDisplay::ItemStack`'s fields, for feeding into
 /// `ItemTranslator::translate_to_bedrock`.
-fn live_stack(item_id: i32, count: i32, components: &Option<crate::inventory::ItemComponents>) -> GeyserItemStack {
+fn live_stack(
+    item_id: i32,
+    count: i32,
+    components: &Option<crate::inventory::ItemComponents>,
+) -> GeyserItemStack {
     match components {
         Some(components) => GeyserItemStack::with_components(item_id, count, components.clone()),
         None => GeyserItemStack::new(item_id, count),
@@ -334,9 +359,11 @@ fn composite_to_sorted_item_ids(contents: &[SlotDisplay]) -> Option<Vec<i32>> {
     for sub in contents {
         let id = match sub {
             SlotDisplay::Item(item_id) => Some(*item_id),
-            SlotDisplay::ItemStack { item_id, count, components } if *count == 1 && components.is_none() => {
-                Some(*item_id)
-            }
+            SlotDisplay::ItemStack {
+                item_id,
+                count,
+                components,
+            } if *count == 1 && components.is_none() => Some(*item_id),
             _ => None,
         };
         match id {
@@ -356,7 +383,10 @@ fn composite_to_sorted_item_ids(contents: &[SlotDisplay]) -> Option<Vec<i32>> {
 ///
 /// Returns `Some` with a single collapsed `ItemTagDescriptor` on an exact match, `None` otherwise
 /// (matches Java's `@Nullable` return - callers fall back to per-item expansion).
-fn lookup_bedrock_tag(session: &GeyserSession, items: &[i32]) -> Option<Vec<ItemDescriptorWithCount>> {
+fn lookup_bedrock_tag(
+    session: &GeyserSession,
+    items: &[i32],
+) -> Option<Vec<ItemDescriptorWithCount>> {
     let bedrock_tags = Registries::tags().get(session.protocol_version())?;
     let bedrock_tag = bedrock_tags.get(items)?;
     Some(vec![ItemDescriptorWithCount::item_tag(bedrock_tag, 1)])
@@ -420,7 +450,9 @@ fn descriptor_cmp(a: &ItemDescriptorWithCount, b: &ItemDescriptorWithCount) -> s
 
 /// Expand ingredient-position candidate lists into their full cartesian product. Only called
 /// when the product is already known to be `<= 500` (checked by the caller).
-fn cartesian_product(positions: &[Vec<ItemDescriptorWithCount>]) -> Vec<Vec<ItemDescriptorWithCount>> {
+fn cartesian_product(
+    positions: &[Vec<ItemDescriptorWithCount>],
+) -> Vec<Vec<ItemDescriptorWithCount>> {
     positions.iter().fold(vec![Vec::new()], |acc, position| {
         acc.into_iter()
             .flat_map(|combo| {
@@ -489,15 +521,26 @@ mod tests {
 
     #[test]
     fn test_composite_to_sorted_item_ids_plain_items() {
-        let contents = vec![SlotDisplay::Item(30), SlotDisplay::Item(10), SlotDisplay::Item(20)];
-        assert_eq!(composite_to_sorted_item_ids(&contents), Some(vec![10, 20, 30]));
+        let contents = vec![
+            SlotDisplay::Item(30),
+            SlotDisplay::Item(10),
+            SlotDisplay::Item(20),
+        ];
+        assert_eq!(
+            composite_to_sorted_item_ids(&contents),
+            Some(vec![10, 20, 30])
+        );
     }
 
     #[test]
     fn test_composite_to_sorted_item_ids_accepts_componentless_single_item_stacks() {
         let contents = vec![
             SlotDisplay::Item(5),
-            SlotDisplay::ItemStack { item_id: 1, count: 1, components: None },
+            SlotDisplay::ItemStack {
+                item_id: 1,
+                count: 1,
+                components: None,
+            },
         ];
         assert_eq!(composite_to_sorted_item_ids(&contents), Some(vec![1, 5]));
     }
@@ -519,13 +562,23 @@ mod tests {
     #[test]
     fn test_composite_to_sorted_item_ids_rejects_stack_with_count_other_than_one() {
         // Matches Java's `itemStack.getAmount() == 1` check.
-        let contents = vec![SlotDisplay::Item(1), SlotDisplay::ItemStack { item_id: 2, count: 2, components: None }];
+        let contents = vec![
+            SlotDisplay::Item(1),
+            SlotDisplay::ItemStack {
+                item_id: 2,
+                count: 2,
+                components: None,
+            },
+        ];
         assert_eq!(composite_to_sorted_item_ids(&contents), None);
     }
 
     #[test]
     fn test_composite_to_sorted_item_ids_rejects_nested_composite() {
-        let contents = vec![SlotDisplay::Item(1), SlotDisplay::Composite(vec![SlotDisplay::Item(2)])];
+        let contents = vec![
+            SlotDisplay::Item(1),
+            SlotDisplay::Composite(vec![SlotDisplay::Item(2)]),
+        ];
         assert_eq!(composite_to_sorted_item_ids(&contents), None);
     }
 
@@ -538,8 +591,8 @@ mod tests {
     /// protocol-specific `item_tags.26_*.json` resource files).
     #[test]
     fn test_bedrock_tag_lookup_against_real_registry_data() {
-        use crate::registry::{DEFAULT_BEDROCK_PROTOCOL, ItemRegistries, Registries};
         use crate::registry::populator::TagRegistryPopulator;
+        use crate::registry::{ItemRegistries, Registries, DEFAULT_BEDROCK_PROTOCOL};
 
         ItemRegistries::load();
         TagRegistryPopulator::populate();
@@ -557,7 +610,10 @@ mod tests {
         planks.sort_unstable();
 
         // Matches `lookup_bedrock_tag`'s exact logic: `bedrock_tags.get(items)`.
-        assert_eq!(bedrock_tags.get(planks.as_slice()).map(String::as_str), Some("minecraft:planks"));
+        assert_eq!(
+            bedrock_tags.get(planks.as_slice()).map(String::as_str),
+            Some("minecraft:planks")
+        );
 
         // An arbitrary, definitely-not-a-tag item ID set must miss.
         assert_eq!(bedrock_tags.get([i32::MAX - 1, i32::MAX].as_slice()), None);

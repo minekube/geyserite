@@ -31,7 +31,7 @@ use std::sync::OnceLock;
 
 pub use banner::BannerBlockEntityTranslator;
 pub use beacon::BeaconBlockEntityTranslator;
-pub use bed::{BedBlockEntityTranslator, bed_color_from_java_identifier, get_bed_tag};
+pub use bed::{bed_color_from_java_identifier, get_bed_tag, BedBlockEntityTranslator};
 pub use brushable::BrushableBlockEntityTranslator;
 pub use campfire::CampfireBlockEntityTranslator;
 pub use command_block::CommandBlockBlockEntityTranslator;
@@ -45,7 +45,9 @@ pub use shulker_box::{BlockFacing, ShulkerBoxBlockEntityTranslator};
 pub use sign::SignBlockEntityTranslator;
 pub use skull::SkullBlockEntityTranslator;
 pub use spawner::SpawnerBlockEntityTranslator;
-pub use structure_block::{StructureBlockBlockEntityTranslator, StructureMirror, StructureRotation};
+pub use structure_block::{
+    StructureBlockBlockEntityTranslator, StructureMirror, StructureRotation,
+};
 pub use trial_spawner::TrialSpawnerBlockEntityTranslator;
 pub use vault::VaultBlockEntityTranslator;
 
@@ -102,6 +104,7 @@ pub fn from_java_block_entity_type(
         JavaType::TrialSpawner => Some(BlockEntityType::TrialSpawner),
         JavaType::Vault => Some(BlockEntityType::Vault),
         JavaType::TestBlock => Some(BlockEntityType::TestBlock),
+        JavaType::PotentSulfur => Some(BlockEntityType::PotentSulfur),
         // Types not in our enum (newer entries)
         _ => None,
     }
@@ -160,6 +163,7 @@ pub enum BlockEntityType {
     TrialSpawner = 44,
     Vault = 45,
     TestBlock = 46,
+    PotentSulfur = 49,
 }
 
 impl BlockEntityType {
@@ -213,6 +217,7 @@ impl BlockEntityType {
             44 => Some(Self::TrialSpawner),
             45 => Some(Self::Vault),
             46 => Some(Self::TestBlock),
+            49 => Some(Self::PotentSulfur),
             _ => None,
         }
     }
@@ -283,6 +288,7 @@ impl BlockEntityType {
             BlockEntityType::TrialSpawner => "TrialSpawner",
             BlockEntityType::Vault => "Vault",
             BlockEntityType::TestBlock => "TestBlock",
+            BlockEntityType::PotentSulfur => "PotentSulfurBlock",
         }
     }
 }
@@ -353,7 +359,12 @@ impl dyn BlockEntityTranslator {
 ///
 /// # Returns
 /// A builder with id, x, y, z fields set
-pub fn get_constant_bedrock_tag_from_type(entity_type: BlockEntityType, x: i32, y: i32, z: i32) -> BlockEntityNbtBuilder {
+pub fn get_constant_bedrock_tag_from_type(
+    entity_type: BlockEntityType,
+    x: i32,
+    y: i32,
+    z: i32,
+) -> BlockEntityNbtBuilder {
     get_constant_bedrock_tag(entity_type.bedrock_id(), x, y, z)
 }
 
@@ -365,7 +376,10 @@ pub fn get_constant_bedrock_tag_from_type(entity_type: BlockEntityType, x: i32, 
 ///
 /// # Returns
 /// A builder with id, x, y, z fields set
-pub fn get_constant_bedrock_tag_vec(bedrock_id: &str, position: (i32, i32, i32)) -> BlockEntityNbtBuilder {
+pub fn get_constant_bedrock_tag_vec(
+    bedrock_id: &str,
+    position: (i32, i32, i32),
+) -> BlockEntityNbtBuilder {
     get_constant_bedrock_tag(bedrock_id, position.0, position.1, position.2)
 }
 
@@ -490,7 +504,8 @@ impl BlockEntityNbtBuilder {
 
     /// Add a string field
     pub fn put_string(&mut self, name: impl Into<String>, value: impl Into<String>) {
-        self.fields.push((name.into(), NbtValue::String(value.into())));
+        self.fields
+            .push((name.into(), NbtValue::String(value.into())));
     }
 
     /// Add a boolean field (stored as byte)
@@ -573,7 +588,9 @@ impl BlockEntityTranslator for EmptyBlockEntityTranslator {
 }
 
 /// Get the block entity translator for a given type
-pub fn get_block_entity_translator(block_entity_type: BlockEntityType) -> &'static dyn BlockEntityTranslator {
+pub fn get_block_entity_translator(
+    block_entity_type: BlockEntityType,
+) -> &'static dyn BlockEntityTranslator {
     static EMPTY: EmptyBlockEntityTranslator = EmptyBlockEntityTranslator;
     static BANNER: BannerBlockEntityTranslator = BannerBlockEntityTranslator;
     static BEACON: BeaconBlockEntityTranslator = BeaconBlockEntityTranslator;
@@ -591,7 +608,8 @@ pub fn get_block_entity_translator(block_entity_type: BlockEntityType) -> &'stat
     static SIGN: SignBlockEntityTranslator = SignBlockEntityTranslator;
     static SKULL: SkullBlockEntityTranslator = SkullBlockEntityTranslator;
     static SPAWNER: SpawnerBlockEntityTranslator = SpawnerBlockEntityTranslator;
-    static STRUCTURE_BLOCK: StructureBlockBlockEntityTranslator = StructureBlockBlockEntityTranslator;
+    static STRUCTURE_BLOCK: StructureBlockBlockEntityTranslator =
+        StructureBlockBlockEntityTranslator;
     static TRIAL_SPAWNER: TrialSpawnerBlockEntityTranslator = TrialSpawnerBlockEntityTranslator;
     static VAULT: VaultBlockEntityTranslator = VaultBlockEntityTranslator;
 
@@ -627,17 +645,31 @@ mod tests {
     fn test_block_entity_type_from_id() {
         assert_eq!(BlockEntityType::from_id(0), Some(BlockEntityType::Furnace));
         assert_eq!(BlockEntityType::from_id(1), Some(BlockEntityType::Chest));
-        assert_eq!(BlockEntityType::from_id(23), Some(BlockEntityType::CommandBlock));
+        assert_eq!(
+            BlockEntityType::from_id(23),
+            Some(BlockEntityType::CommandBlock)
+        );
+        assert_eq!(
+            BlockEntityType::from_id(49),
+            Some(BlockEntityType::PotentSulfur)
+        );
         assert_eq!(BlockEntityType::from_id(255), None);
     }
 
     #[test]
     fn test_bedrock_id() {
         assert_eq!(BlockEntityType::Chest.bedrock_id(), "Chest");
-        assert_eq!(BlockEntityType::EnchantingTable.bedrock_id(), "EnchantTable");
+        assert_eq!(
+            BlockEntityType::EnchantingTable.bedrock_id(),
+            "EnchantTable"
+        );
         assert_eq!(BlockEntityType::Jigsaw.bedrock_id(), "JigsawBlock");
         assert_eq!(BlockEntityType::Piston.bedrock_id(), "PistonArm");
         assert_eq!(BlockEntityType::TrappedChest.bedrock_id(), "Chest");
+        assert_eq!(
+            BlockEntityType::PotentSulfur.bedrock_id(),
+            "PotentSulfurBlock"
+        );
     }
 
     #[test]

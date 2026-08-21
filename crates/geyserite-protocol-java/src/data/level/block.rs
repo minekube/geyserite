@@ -59,6 +59,7 @@ pub enum BlockEntityType {
     TestBlock = 46,
     TestInstanceBlock = 47,
     CopperGolemStatue = 48,
+    PotentSulfur = 49,
 }
 
 impl BlockEntityType {
@@ -114,6 +115,7 @@ impl BlockEntityType {
             46 => Some(Self::TestBlock),
             47 => Some(Self::TestInstanceBlock),
             48 => Some(Self::CopperGolemStatue),
+            49 => Some(Self::PotentSulfur),
             _ => None,
         }
     }

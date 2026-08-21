@@ -507,11 +507,7 @@ impl<'a> InventoryHolderRef<'a> {
     ) {
         match self {
             InventoryHolderRef::Player(inv) => {
-                session.handle_player_inventory_item_update(
-                    slot,
-                    inv.held_item_slot(),
-                    &item,
-                );
+                session.handle_player_inventory_item_update(slot, inv.held_item_slot(), &item);
                 inv.set_item(slot, item);
             }
             InventoryHolderRef::Container(guard) => {
@@ -673,9 +669,10 @@ impl<'a> InventoryHolderRef<'a> {
             InventoryHolderRef::Player(_) => {
                 crate::translator::inventory::player::PlayerInventoryTranslator::grid_size() as i32
             }
-            InventoryHolderRef::Container(guard) => {
-                guard.as_ref().map(|holder| holder.translator().grid_size()).unwrap_or(-1)
-            }
+            InventoryHolderRef::Container(guard) => guard
+                .as_ref()
+                .map(|holder| holder.translator().grid_size())
+                .unwrap_or(-1),
         }
     }
 
@@ -688,9 +685,10 @@ impl<'a> InventoryHolderRef<'a> {
     pub fn is_smithing(&self) -> bool {
         match self {
             InventoryHolderRef::Player(_) => false,
-            InventoryHolderRef::Container(guard) => {
-                guard.as_ref().map(|holder| holder.translator().is_smithing()).unwrap_or(false)
-            }
+            InventoryHolderRef::Container(guard) => guard
+                .as_ref()
+                .map(|holder| holder.translator().is_smithing())
+                .unwrap_or(false),
         }
     }
 
@@ -901,6 +899,8 @@ pub struct GeyserSession {
     logged_in: AtomicBool,
     /// Whether the session is currently logging in
     logging_in: AtomicBool,
+    /// Whether resource-pack negotiation permits Bedrock vibrant visuals.
+    allow_vibrant_visuals: AtomicBool,
 
     /// The downstream connection to the Java server
     /// Based on Java's `private DownstreamSession downstream;`
@@ -1100,6 +1100,9 @@ pub struct GeyserSession {
     // ==================== Recipe System ====================
     /// Last recipe network ID (incremented for each recipe sent)
     last_recipe_net_id: AtomicI32,
+    /// Next Bedrock item network ID. Java starts this counter at 2 and uses it for dynamic
+    /// item-like UI entries such as enchanting options.
+    item_net_id: AtomicI32,
     /// Whether using old smithing table (pre-1.20 style, no templates)
     old_smithing_table: AtomicBool,
     /// Generation counter used to "cancel" a previously-scheduled container-output recipe check.
@@ -1278,6 +1281,7 @@ impl GeyserSession {
             spawned: AtomicBool::new(false),
             logged_in: AtomicBool::new(false),
             logging_in: AtomicBool::new(false),
+            allow_vibrant_visuals: AtomicBool::new(true),
             // Default to 10 chunks - will be updated when Bedrock client sends RequestChunkRadius
             // IMPORTANT: Must not be 0 or Java server won't send chunks!
             client_render_distance: AtomicI32::new(10),
@@ -1348,6 +1352,7 @@ impl GeyserSession {
             // `translator/protocol/java/finish_configuration.rs`), so per-session dynamic
             // recipes start numbering from 5.
             last_recipe_net_id: AtomicI32::new(5),
+            item_net_id: AtomicI32::new(2),
             old_smithing_table: AtomicBool::new(false),
             container_output_generation: AtomicU64::new(0),
             using_experimental_minecart_logic: AtomicBool::new(false),
@@ -1360,14 +1365,13 @@ impl GeyserSession {
             world_name: RwLock::new(String::new()),
             bedrock_dimension: AtomicI32::new(0),
             item_mappings: {
-                let mut mappings: HashMap<_, _> =
-                    crate::network::protocol::SUPPORTED_PROTOCOLS
-                        .iter()
-                        .filter_map(|protocol| {
-                            crate::registry::ItemRegistries::get_mappings(protocol.protocol)
-                                .map(|mappings| (protocol.protocol, mappings))
-                        })
-                        .collect();
+                let mut mappings: HashMap<_, _> = crate::network::protocol::SUPPORTED_PROTOCOLS
+                    .iter()
+                    .filter_map(|protocol| {
+                        crate::registry::ItemRegistries::get_mappings(protocol.protocol)
+                            .map(|mappings| (protocol.protocol, mappings))
+                    })
+                    .collect();
                 if mappings.is_empty() {
                     tracing::warn!("Item mappings not yet populated, using empty mappings");
                     mappings.insert(
@@ -1493,6 +1497,16 @@ impl GeyserSession {
     /// Get client data
     pub fn client_data(&self) -> Option<crate::auth::ClientData> {
         self.client_data.read().clone()
+    }
+
+    /// Sets whether the client may enable Bedrock vibrant visuals during resource-pack loading.
+    pub fn set_allow_vibrant_visuals(&self, allowed: bool) {
+        self.allow_vibrant_visuals.store(allowed, Ordering::Release);
+    }
+
+    /// Returns the resource-pack event's vibrant-visuals policy for this session.
+    pub fn allow_vibrant_visuals(&self) -> bool {
+        self.allow_vibrant_visuals.load(Ordering::Acquire)
     }
 
     /// Get the device OS from client data
@@ -2328,7 +2342,8 @@ impl GeyserSession {
     }
 
     pub fn set_last_interaction_block_face(&self, face: i32) {
-        self.last_interaction_block_face.store(face, Ordering::Release);
+        self.last_interaction_block_face
+            .store(face, Ordering::Release);
     }
 
     /// Get the player position when they last interacted
@@ -2481,11 +2496,7 @@ impl GeyserSession {
 
     /// Store an item in the player inventory while applying player-specific item transition
     /// behavior.
-    pub fn set_player_inventory_item(
-        &self,
-        slot: usize,
-        item: crate::inventory::GeyserItemStack,
-    ) {
+    pub fn set_player_inventory_item(&self, slot: usize, item: crate::inventory::GeyserItemStack) {
         let mut inventory = self.player_inventory.write();
         self.handle_player_inventory_item_update(slot, inventory.held_item_slot(), &item);
         inventory.set_item(slot, item);
@@ -2948,7 +2959,12 @@ impl GeyserSession {
     pub fn handle_inventory_destroy(&self, count: u8, container: String, slot: i32) -> bool {
         use crate::inventory::{bedrock_to_java_player_slot, BedrockContainerName};
 
-        tracing::trace!("Inventory destroy: {} items from {}:{}", count, container, slot);
+        tracing::trace!(
+            "Inventory destroy: {} items from {}:{}",
+            count,
+            container,
+            slot
+        );
 
         let Some(container_name) = BedrockContainerName::from_debug_str(&container) else {
             tracing::warn!("Unknown container for destroy: {}", container);
@@ -3724,10 +3740,12 @@ impl GeyserSession {
                     mappings
                         .custom_block_properties
                         .iter()
-                        .map(|(name, nbt)| bedrock_protocol_rs::packet::BlockPropertyData {
-                            name: name.clone(),
-                            nbt: nbt.clone(),
-                        })
+                        .map(
+                            |(name, nbt)| bedrock_protocol_rs::packet::BlockPropertyData {
+                                name: name.clone(),
+                                nbt: nbt.clone(),
+                            },
+                        )
                         .collect()
                 })
                 .unwrap_or_default(),
@@ -4090,7 +4108,10 @@ impl GeyserSession {
             // state ID, not specifically "stone"; see ChunkUtils.sendEmptyChunk).
             let bedrock_runtime_id = self
                 .block_mappings()
-                .and_then(|m| m.get_by_java_id(1).map(|mapping| mapping.bedrock_runtime_id as u32))
+                .and_then(|m| {
+                    m.get_by_java_id(1)
+                        .map(|mapping| mapping.bedrock_runtime_id as u32)
+                })
                 .unwrap_or(0);
 
             // No `.getFlags().addAll(...)` call in Java here - flags are left at their default
@@ -4595,7 +4616,10 @@ impl GeyserSession {
     pub fn item_mappings(&self) -> &crate::translator::item::ItemMappings {
         self.item_mappings
             .get(&self.protocol_version())
-            .or_else(|| self.item_mappings.get(&crate::registry::DEFAULT_BEDROCK_PROTOCOL))
+            .or_else(|| {
+                self.item_mappings
+                    .get(&crate::registry::DEFAULT_BEDROCK_PROTOCOL)
+            })
             .or_else(|| self.item_mappings.values().next())
             .expect("item mappings must be populated before creating a session")
     }
@@ -5395,10 +5419,7 @@ impl GeyserSession {
             crate::util::inventory_utils::close_inventory(self, java_id, true);
         }
 
-        if can_send_cached_forms(
-            self.is_closing_inventory(),
-            self.is_upstream_initialized(),
-        ) {
+        if can_send_cached_forms(self.is_closing_inventory(), self.is_upstream_initialized()) {
             self.resend_all_forms();
         }
     }
@@ -5585,18 +5606,12 @@ impl GeyserSession {
 
         // Standalone commands are resolved here so TextPacket, CommandRequestPacket, dialogs,
         // and internal callers all receive Java's shared `sendCommand` behavior.
-        if command
-            .split_whitespace()
-            .next()
-            .is_some_and(|root| {
-                root.eq_ignore_ascii_case(crate::command::geyser_command::DEFAULT_ROOT_COMMAND)
-            })
-        {
+        if command.split_whitespace().next().is_some_and(|root| {
+            root.eq_ignore_ascii_case(crate::command::geyser_command::DEFAULT_ROOT_COMMAND)
+        }) {
             let registry = crate::command::CommandRegistry::new();
             crate::translator::protocol::bedrock::command_request::run_geyser_command(
-                &registry,
-                self,
-                command,
+                &registry, self, command,
             );
             return;
         }
@@ -6094,10 +6109,7 @@ impl GeyserSession {
     /// Bedrock normally supplies the main-hand animation itself, but Java's entity
     /// interaction loop explicitly emits an off-hand swing after an off-hand
     /// `InteractionResult::Success`.
-    pub fn send_swing_hand(
-        &self,
-        hand: geyserite_protocol_java::packets::serverbound::Hand,
-    ) {
+    pub fn send_swing_hand(&self, hand: geyserite_protocol_java::packets::serverbound::Hand) {
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
             let client = ds.client();
@@ -6199,12 +6211,7 @@ impl GeyserSession {
                 let mut client_guard = client.lock().await;
                 if client_guard.is_connected() {
                     let packet = ServerboundInteractPacket::interact_at(
-                        entity_id,
-                        location.0,
-                        location.1,
-                        location.2,
-                        hand,
-                        sneaking,
+                        entity_id, location.0, location.1, location.2, hand, sneaking,
                     );
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
@@ -6249,12 +6256,7 @@ impl GeyserSession {
 
                 for hand in hands {
                     let packet = ServerboundInteractPacket::interact_at(
-                        entity_id,
-                        location.0,
-                        location.1,
-                        location.2,
-                        hand,
-                        sneaking,
+                        entity_id, location.0, location.1, location.2, hand, sneaking,
                     );
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
@@ -6275,7 +6277,9 @@ impl GeyserSession {
                 }
             });
         } else {
-            tracing::warn!("Cannot send entity interaction sequence - not connected to Java server");
+            tracing::warn!(
+                "Cannot send entity interaction sequence - not connected to Java server"
+            );
         }
     }
 
@@ -6297,10 +6301,8 @@ impl GeyserSession {
                     let packet = ServerboundSpectatorActionPacket::new(Some(entity_id));
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
-                    let raw = RawPacket::new(
-                        ServerboundSpectatorActionPacket::PACKET_ID,
-                        buf.freeze(),
-                    );
+                    let raw =
+                        RawPacket::new(ServerboundSpectatorActionPacket::PACKET_ID, buf.freeze());
                     if let Err(error) = client_guard.send_raw(&raw) {
                         tracing::error!("Failed to send spectator entity action: {}", error);
                     }
@@ -6355,8 +6357,7 @@ impl GeyserSession {
         self.disable_blocking();
 
         let last_charged = self.last_charged_projectiles_time.load(Ordering::Acquire);
-        if hand == Hand::MainHand
-            && Self::current_time_millis().saturating_sub(last_charged) < 450
+        if hand == Hand::MainHand && Self::current_time_millis().saturating_sub(last_charged) < 450
         {
             self.last_charged_projectiles_time
                 .store(0, Ordering::Release);
@@ -6465,7 +6466,10 @@ impl GeyserSession {
 
         let (main_hand, off_hand) = {
             let inventory = self.player_inventory.read();
-            (inventory.item_in_hand().clone(), inventory.offhand().clone())
+            (
+                inventory.item_in_hand().clone(),
+                inventory.offhand().clone(),
+            )
         };
 
         if self.is_shield(&main_hand) && !self.world_cache.has_cooldown(self, &main_hand) {
@@ -7132,7 +7136,12 @@ impl GeyserSession {
         #[cfg(feature = "packet-capture")]
         if let Some(recorder) = self.packet_recorder() {
             let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
-            recorder.record_bedrock_egress(packet_id, packet_name, self.debug_session_state_label(), &data);
+            recorder.record_bedrock_egress(
+                packet_id,
+                packet_name,
+                self.debug_session_state_label(),
+                &data,
+            );
         }
 
         // Get connection Arc while holding parking_lot lock briefly
@@ -7301,6 +7310,11 @@ impl GeyserSession {
         self.last_recipe_net_id.fetch_add(1, Ordering::AcqRel) + 1
     }
 
+    /// Return the next Bedrock item network ID, matching Java's `getAndIncrement()`.
+    pub fn next_item_net_id(&self) -> i32 {
+        self.item_net_id.fetch_add(1, Ordering::AcqRel)
+    }
+
     /// Schedule a task 150ms from now, canceling (no-op'ing) any previously-scheduled
     /// container-output check.
     ///
@@ -7313,7 +7327,10 @@ impl GeyserSession {
     where
         F: FnOnce(Arc<GeyserSession>) + Send + 'static,
     {
-        let generation = self.container_output_generation.fetch_add(1, Ordering::AcqRel) + 1;
+        let generation = self
+            .container_output_generation
+            .fetch_add(1, Ordering::AcqRel)
+            + 1;
         self.schedule_in_event_loop(std::time::Duration::from_millis(150), move |session| {
             if session.container_output_generation.load(Ordering::Acquire) == generation {
                 task(session);
@@ -8856,10 +8873,12 @@ impl GeyserSession {
         // the trait requiring object-safe methods that conflict with our async design.
         // The event is fired with just the disconnect reason. The connection abstraction
         // will be updated to pass `self` when the trait design is finalized.
-        let event = geyserite_api::SessionDisconnectEvent::new_simple(
+        let mut event = geyserite_api::SessionDisconnectEvent::new_simple(
             crate::translator::text::convert_to_plain_text(reason),
         );
-        crate::geyser::Geyser::instance().event_bus().fire(&event);
+        crate::geyser::Geyser::instance()
+            .event_bus()
+            .fire(&mut event);
     }
 
     // ==================== Configuration Accessors ====================
