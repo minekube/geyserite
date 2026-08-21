@@ -298,6 +298,9 @@ pub enum DataComponentValue {
     Bool(bool),
     /// String value
     String(String),
+    /// Java's `minecraft:custom_model_data` lists used by resource-pack and
+    /// custom-item predicates.
+    CustomModelData(CustomModelData),
     /// Text component (JSON)
     TextComponent(String),
     /// List of strings
@@ -339,6 +342,17 @@ pub enum DataComponentValue {
     Unit,
     /// Raw bytes for unknown components
     Raw(Vec<u8>),
+}
+
+/// Value of Java's `minecraft:custom_model_data` component.
+///
+/// Ported from: org.geysermc.mcprotocollib.protocol.data.game.item.component.CustomModelData
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CustomModelData {
+    pub floats: Vec<f32>,
+    pub bools: Vec<bool>,
+    pub strings: Vec<String>,
+    pub colors: Vec<i32>,
 }
 
 /// Java `TooltipDisplay` item component.
@@ -729,6 +743,14 @@ impl DataComponents {
     pub fn get_string(&self, component_type: DataComponentType) -> Option<&str> {
         match self.get(component_type)? {
             DataComponentValue::String(v) => Some(v),
+            _ => None,
+        }
+    }
+
+    /// Gets the full custom-model-data predicate payload, if present.
+    pub fn get_custom_model_data(&self) -> Option<&CustomModelData> {
+        match self.get(DataComponentType::CustomModelData)? {
+            DataComponentValue::CustomModelData(value) => Some(value),
             _ => None,
         }
     }
@@ -1595,6 +1617,14 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
                     DataComponentValue::TextComponent(json),
                 );
             }
+            // ItemModel - a resource location. This is the primary lookup key for v2 custom
+            // item definitions, so retaining it is required rather than merely skipping it.
+            10 => {
+                components.put(
+                    DataComponentType::ItemModel,
+                    DataComponentValue::String(read_string(buf)?),
+                );
+            }
             // Lore - VarInt-counted list of NBT text components, same conversion as CustomName.
             11 => {
                 let count = read_varint(buf)? as usize;
@@ -1670,6 +1700,36 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
                     modifiers.push(ItemAttributeModifierEntry { attribute, id, amount, operation, slot, display });
                 }
                 components.put(DataComponentType::AttributeModifiers, DataComponentValue::AttributeModifiers(ItemAttributeModifiers { modifiers }));
+            }
+            // CustomModelData - four wire lists in MCProtocolLib's exact order.
+            17 => {
+                let float_count = read_varint(buf)? as usize;
+                if buf.remaining() < float_count.saturating_mul(4) {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let mut floats = Vec::with_capacity(float_count);
+                for _ in 0..float_count { floats.push(buf.get_f32()); }
+
+                let bool_count = read_varint(buf)? as usize;
+                if buf.remaining() < bool_count { return Err(ComponentReadError::BufferTooShort); }
+                let mut bools = Vec::with_capacity(bool_count);
+                for _ in 0..bool_count { bools.push(buf.get_u8() != 0); }
+
+                let string_count = read_varint(buf)? as usize;
+                let mut strings = Vec::with_capacity(string_count);
+                for _ in 0..string_count { strings.push(read_string(buf)?); }
+
+                let color_count = read_varint(buf)? as usize;
+                if buf.remaining() < color_count.saturating_mul(4) {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let mut colors = Vec::with_capacity(color_count);
+                for _ in 0..color_count { colors.push(buf.get_i32()); }
+
+                components.put(
+                    DataComponentType::CustomModelData,
+                    DataComponentValue::CustomModelData(CustomModelData { floats, bools, strings, colors }),
+                );
             }
             // Equippable - complete ItemTypes.readEquippable wire layout. Retained for
             // LivingEntity equip-on-interact and shearable-equipment decisions.
@@ -3552,6 +3612,39 @@ mod tests {
             Some(&TooltipDisplay {
                 hide_tooltip: false,
                 hidden_components: vec![DataComponentType::Lore, DataComponentType::Unbreakable,],
+            })
+        );
+    }
+
+    #[test]
+    fn test_read_data_component_patch_preserves_item_model_and_custom_model_data() {
+        let mut bytes = Vec::new();
+        bytes.extend(wire_varint(2)); // two non-null components
+        bytes.extend(wire_varint(0)); // no removals
+        bytes.extend(wire_varint(10)); // ItemModel
+        bytes.extend(wire_string("example:wand"));
+        bytes.extend(wire_varint(17)); // CustomModelData
+        bytes.extend(wire_varint(2));
+        bytes.extend_from_slice(&2.0f32.to_be_bytes());
+        bytes.extend_from_slice(&4.0f32.to_be_bytes());
+        bytes.extend(wire_varint(2));
+        bytes.extend_from_slice(&[1, 0]);
+        bytes.extend(wire_varint(1));
+        bytes.extend(wire_string("selected"));
+        bytes.extend(wire_varint(1));
+        bytes.extend_from_slice(&(0xff00ff00u32 as i32).to_be_bytes());
+
+        let mut buf = Bytes::from(bytes);
+        let components = read_data_component_patch(&mut buf).expect("parse custom item patch");
+        assert_eq!(buf.remaining(), 0);
+        assert_eq!(components.get_string(DataComponentType::ItemModel), Some("example:wand"));
+        assert_eq!(
+            components.get_custom_model_data(),
+            Some(&CustomModelData {
+                floats: vec![2.0, 4.0],
+                bools: vec![true, false],
+                strings: vec!["selected".to_string()],
+                colors: vec![0xff00ff00u32 as i32],
             })
         );
     }

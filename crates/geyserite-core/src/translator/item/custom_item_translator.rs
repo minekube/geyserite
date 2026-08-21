@@ -6,7 +6,7 @@
 use std::sync::Arc;
 use geyserite_api::{CustomItemDefinition, ItemPredicateContext, PredicateStrategy};
 use geyserite_api::util::TriState;
-use geyserite_protocol_java::data::component::{DataComponentType, DataComponents};
+use geyserite_protocol_java::data::component::{CustomModelData, DataComponentType, DataComponents};
 
 /// Custom item translator for mapping data components to custom item definitions
 ///
@@ -172,12 +172,8 @@ impl CustomItemTranslator {
 ///
 /// Returns a default CustomModelData if the component is present, enabling
 /// basic detection while predicate matching defaults to 0.0 for float comparisons.
-fn get_custom_model_data(components: &DataComponents) -> Option<CustomModelData> {
-    if components.get(DataComponentType::CustomModelData).is_some() {
-        Some(CustomModelData::default())
-    } else {
-        None
-    }
+fn get_custom_model_data(components: &DataComponents) -> Option<&CustomModelData> {
+    components.get_custom_model_data()
 }
 
 /// Get damage value from data components
@@ -192,18 +188,6 @@ fn get_damage(components: &DataComponents) -> Option<i32> {
 /// Custom model data component value
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/CustomModelData.java
-#[derive(Debug, Clone, Default)]
-pub struct CustomModelData {
-    /// Float predicates
-    pub floats: Vec<f32>,
-    /// Boolean predicates
-    pub bools: Vec<bool>,
-    /// String predicates
-    pub strings: Vec<String>,
-    /// Color predicates
-    pub colors: Vec<i32>,
-}
-
 /// Item definition from Bedrock protocol
 ///
 /// This represents a Bedrock item that should be displayed when all
