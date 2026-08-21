@@ -18,6 +18,10 @@ use serde_json::{Map, Value};
 use crate::item::custom_v2::{
     GeyserCustomItemBedrockOptionsBuilder, GeyserCustomItemDefinitionBuilder,
 };
+use crate::item::custom_v2_predicates::{
+    GeyserChargeTypePredicate, GeyserFlagPredicate, GeyserHasComponentPredicate,
+    GeyserRangeDispatchPredicate, GeyserStringPredicate, GeyserTrimMaterialPredicate,
+};
 
 type ReadResult<T> = Result<T, String>;
 
@@ -89,30 +93,50 @@ fn read_predicate(builder: &mut GeyserCustomItemDefinitionBuilder, object: &Map<
     let expected = object.get("expected").and_then(Value::as_bool).unwrap_or(true);
     let predicate: ItemPredicateRef = match kind {
         "condition" => match property {
-            "unbreakable" => Arc::new(move |context: &dyn geyserite_api::ItemPredicateContext| context.unbreakable() == expected),
-            "damageable" => Arc::new(move |context: &dyn geyserite_api::ItemPredicateContext| (!context.unbreakable() && context.max_damage() > 0) == expected),
             "broken" => Arc::new(move |context: &dyn geyserite_api::ItemPredicateContext| (!context.unbreakable() && context.max_damage() > 0 && context.damage() >= context.max_damage() - 1) == expected),
             "damaged" => Arc::new(move |context: &dyn geyserite_api::ItemPredicateContext| (!context.unbreakable() && context.max_damage() > 0 && context.damage() >= 0) == expected),
             "fishing_rod_cast" => Arc::new(move |context: &dyn geyserite_api::ItemPredicateContext| context.has_fishing_rod_cast() == expected),
-            "custom_model_data" => { let index = object.get("index").map(|v| value_i32(v, "index")).transpose()?.unwrap_or(0); Arc::new(move |context: &dyn geyserite_api::ItemPredicateContext| context.custom_model_data_flag(index as usize) == expected) }
-            "has_component" => { let component = required_identifier(object, "component")?; Arc::new(move |context: &dyn geyserite_api::ItemPredicateContext| context.components().contains(&component) == expected) }
+            "custom_model_data" => {
+                let index = non_negative_index(object, "index")?;
+                Arc::new(GeyserFlagPredicate { index, negated: !expected })
+            }
+            "has_component" => {
+                let component = required_identifier(object, "component")?;
+                Arc::new(GeyserHasComponentPredicate { component, negated: !expected })
+            }
             other => return Err(format!("unknown condition property {other}")),
         },
         "match" => match property {
-            "custom_model_data" => { let index = object.get("index").map(|v| value_i32(v, "index")).transpose()?.unwrap_or(0); let string = object.get("value").and_then(Value::as_str).map(ToOwned::to_owned); Arc::new(move |context: &dyn geyserite_api::ItemPredicateContext| context.custom_model_data_string(index as usize) == string.as_deref()) }
-            "trim_material" => { let material = required_identifier(object, "material")?; Arc::new(move |context: &dyn geyserite_api::ItemPredicateContext| context.trim_material() == Some(&material)) }
-            "charge_type" => { let charge_type = match required_str(object, "charge_type")? { "arrow" => geyserite_api::ChargeType::Arrow, "rocket" => geyserite_api::ChargeType::Rocket, other => return Err(format!("unknown charge type {other}")) }; Arc::new(move |context: &dyn geyserite_api::ItemPredicateContext| context.charged_projectiles().iter().any(|projectile| projectile.charge_type() == charge_type)) }
+            "custom_model_data" => {
+                let index = non_negative_index(object, "index")?;
+                let string = object.get("value").and_then(Value::as_str).map(ToOwned::to_owned);
+                Arc::new(GeyserStringPredicate { string, index, negated: false })
+            }
+            "trim_material" => {
+                let trim_material = required_identifier_value(object)?;
+                Arc::new(GeyserTrimMaterialPredicate { trim_material, negated: false })
+            }
+            "charge_type" => {
+                let charge_type = match required_str(object, "value")? {
+                    "arrow" => geyserite_api::ChargeType::Arrow,
+                    "rocket" => geyserite_api::ChargeType::Rocket,
+                    other => return Err(format!("unknown charge type {other}")),
+                };
+                Arc::new(GeyserChargeTypePredicate { charge_type, negated: false })
+            }
             other => return Err(format!("unknown match property {other}")),
         },
         "range_dispatch" => {
-            let threshold = object.get("threshold").and_then(Value::as_f64).ok_or("range dispatch requires numeric threshold")?;
-            let index = object.get("index").map(|v| value_i32(v, "index")).transpose()?.unwrap_or(0) as usize;
+            let scale = object.get("scale").and_then(Value::as_f64).unwrap_or(1.0);
+            if scale == 0.0 { return Err("range dispatch scale cannot be zero".into()); }
+            let threshold = object.get("threshold").and_then(Value::as_f64).ok_or("range dispatch requires numeric threshold")? / scale;
+            let index = non_negative_index(object, "index")?;
             let normalized = object.get("normalize").and_then(Value::as_bool).unwrap_or(false);
             match property {
-                "damage" => Arc::new(move |context: &dyn geyserite_api::ItemPredicateContext| { let value = if normalized && context.max_damage() != 0 { context.damage() as f64 / context.max_damage() as f64 } else if normalized { return false } else { context.damage() as f64 }; value >= threshold }),
-                "count" => Arc::new(move |context: &dyn geyserite_api::ItemPredicateContext| { let value = if normalized && context.max_stack_size() != 0 { context.count() as f64 / context.max_stack_size() as f64 } else if normalized { return false } else { context.count() as f64 }; value >= threshold }),
-                "bundle_fullness" => Arc::new(move |context: &dyn geyserite_api::ItemPredicateContext| context.bundle_fullness() as f64 >= threshold),
-                "custom_model_data" => Arc::new(move |context: &dyn geyserite_api::ItemPredicateContext| context.custom_model_data_float(index) as f64 >= threshold),
+                "damage" => Arc::new(GeyserRangeDispatchPredicate { property: geyserite_api::RangeDispatchProperty::Damage, threshold: if normalized { threshold } else { threshold as i32 as f64 }, index: 0, normalized, negated: false }),
+                "count" => Arc::new(GeyserRangeDispatchPredicate { property: geyserite_api::RangeDispatchProperty::Count, threshold: if normalized { threshold } else { threshold as i32 as f64 }, index: 0, normalized, negated: false }),
+                "bundle_fullness" => Arc::new(GeyserRangeDispatchPredicate { property: geyserite_api::RangeDispatchProperty::BundleFullness, threshold, index: 0, normalized: false, negated: false }),
+                "custom_model_data" => Arc::new(GeyserRangeDispatchPredicate { property: geyserite_api::RangeDispatchProperty::CustomModelData, threshold, index, normalized: false, negated: false }),
                 other => return Err(format!("unknown range dispatch property {other}")),
             }
         }
@@ -166,10 +190,43 @@ fn required_str<'a>(object: &'a Map<String, Value>, key: &str) -> ReadResult<&'a
 fn value_i32(value: &Value, key: &str) -> ReadResult<i32> { value.as_i64().and_then(|value| i32::try_from(value).ok()).ok_or_else(|| format!("{key} must be integer")) }
 fn required_i32(object: &Map<String, Value>, key: &str) -> ReadResult<i32> { object.get(key).ok_or_else(|| format!("missing {key}")).and_then(|value| value_i32(value, key)) }
 fn value_string(value: &Value, key: &str) -> ReadResult<String> { value.as_str().filter(|value| !value.is_empty()).map(ToOwned::to_owned).ok_or_else(|| format!("{key} must be non-empty string")) }
+fn non_negative_index(object: &Map<String, Value>, key: &str) -> ReadResult<usize> {
+    match object.get(key) {
+        Some(value) => usize::try_from(value_i32(value, key)?).map_err(|_| format!("{key} must be non-negative")),
+        None => Ok(0),
+    }
+}
+fn required_identifier_value(object: &Map<String, Value>) -> ReadResult<Identifier> {
+    Identifier::parse(required_str(object, "value")?).map_err(|error| error.to_string())
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Context {
+        float: f32,
+        string: Option<String>,
+    }
+    impl geyserite_api::MinecraftPredicateContext for Context {
+        fn dimension(&self) -> &Identifier { panic!("item mapping predicates do not query dimension") }
+    }
+    impl geyserite_api::ItemPredicateContext for Context {
+        fn count(&self) -> i32 { 1 }
+        fn max_stack_size(&self) -> i32 { 64 }
+        fn damage(&self) -> i32 { 0 }
+        fn max_damage(&self) -> i32 { 0 }
+        fn has_fishing_rod_cast(&self) -> bool { false }
+        fn unbreakable(&self) -> bool { false }
+        fn bundle_fullness(&self) -> f32 { 0.0 }
+        fn trim_material(&self) -> Option<&Identifier> { None }
+        fn charged_projectiles(&self) -> &[geyserite_api::ChargedProjectile] { &[] }
+        fn components(&self) -> &[Identifier] { &[] }
+        fn custom_model_data_flag(&self, _: usize) -> bool { false }
+        fn custom_model_data_string(&self, _: usize) -> Option<&str> { self.string.as_deref() }
+        fn custom_model_data_float(&self, _: usize) -> f32 { self.float }
+    }
+
     #[test]
     fn v2_single_definition_preserves_components_and_predicate() {
         let data: Value = serde_json::json!({"name":"example:wand", "model":"example:wand", "predicate":{"type":"range_dispatch","property":"custom_model_data","threshold":2}, "components":{"minecraft:max_stack_size":1,"minecraft:food":{"nutrition":3,"saturation":1.5}}});
@@ -177,5 +234,21 @@ mod tests {
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].bedrock_identifier().to_string(), "example:wand");
         assert!(result[0].components().get(&java::food()).is_some());
+    }
+
+    #[test]
+    fn predicates_use_java_value_keys_and_range_scale() {
+        let data: Value = serde_json::json!({
+            "name":"example:wand", "model":"example:wand",
+            "predicate":[
+                {"type":"match", "property":"custom_model_data", "index":1, "value":"selected"},
+                {"type":"range_dispatch", "property":"custom_model_data", "index":0, "threshold":8.0, "scale":2.0}
+            ]
+        });
+        let definition = read_definition(&data, Identifier::parse("minecraft:stick").unwrap(), None).unwrap().remove(0);
+        let matching = Context { float: 4.0, string: Some("selected".into()) };
+        assert!(definition.predicates().iter().all(|predicate| predicate.test(&matching)));
+        let below_threshold = Context { float: 3.9, string: Some("selected".into()) };
+        assert!(!definition.predicates().iter().all(|predicate| predicate.test(&below_threshold)));
     }
 }
