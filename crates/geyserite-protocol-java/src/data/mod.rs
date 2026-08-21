@@ -56,6 +56,7 @@ pub use component::{
     Instrument,
     InstrumentHolder,
     ItemEnchantments,
+    ItemStackTemplate,
     ItemAttributeModifierEntry,
     ItemAttributeModifiers,
     JukeboxSong,

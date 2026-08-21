@@ -71,7 +71,7 @@ impl ItemTranslator {
                 geyserite_api::Identifier::parse(item_model),
                 geyserite_api::Identifier::parse(&session.dimension().unwrap_or_else(|| "minecraft:overworld".to_string())),
             ) {
-                let context = GeyserItemPredicateContext::new(&gathered, item.amount(), dimension);
+                let context = GeyserItemPredicateContext::new(session, &gathered, item.amount(), dimension);
                 if let Some(definition) = geyser.custom_item_registry().select_definition_for_model(
                     &java_identifier,
                     Some(&model),

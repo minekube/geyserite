@@ -29,6 +29,9 @@ impl PacketTranslator<ClientboundRemoveEntitiesPacket> for JavaRemoveEntitiesTra
                 // local player. A later teleport for that Java entity must be interpreted as
                 // the player's recovery teleport rather than dropped as an unknown entity.
                 if let Some(vehicle) = session.get_entity_by_java_id(entity_id) {
+                    if vehicle.java_entity_type() == Some(crate::entity::JavaEntityType::FishingBobber) {
+                        session.remove_local_fishing_hook(entity_id);
+                    }
                     if vehicle
                         .base()
                         .passengers()

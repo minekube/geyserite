@@ -157,7 +157,11 @@ mod tests {
         let mut components = DataComponents::new();
         components.put(
             DataComponentType::ChargedProjectiles,
-            DataComponentValue::ItemStackListCount(1),
+            DataComponentValue::ItemStackList(vec![geyserite_protocol_java::data::ItemStackTemplate {
+                item_id: 7,
+                count: 1,
+                data_components: DataComponents::new(),
+            }]),
         );
         let item = ItemStackJava {
             item_id: 7,
@@ -172,7 +176,7 @@ mod tests {
                 &crate::session::cache::ComponentCache::new(),
                 DataComponentType::ChargedProjectiles,
             ),
-            Some(DataComponentValue::ItemStackListCount(1))
+            Some(DataComponentValue::ItemStackList(stacks)) if stacks.len() == 1
         ));
     }
 }

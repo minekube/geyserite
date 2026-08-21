@@ -12,39 +12,11 @@ use std::collections::{HashMap, HashSet};
 
 use crate::data::nbt_component::NbtComponentSerializer;
 
-/// Type ID for data components
+/// Wire IDs of fac896ef3's MCProtocolLib `DataComponentTypes.register()` order.
 ///
-/// # Known ID drift vs. current Java (verified against `upstream/GeyserMC/Geyser` @ `ee8e3d5c0`,
-/// i.e. current `upstream/GeyserMC/MCProtocolLib`'s `DataComponentTypes.java` registration order)
-///
-/// This table was ported from an earlier Java registration order and has NOT been fully
-/// re-derived against the current one (a large, separate effort - see `CLAUDE.md`'s "diamond
-/// merge" task history). Directly comparing this enum's discriminants against the current Java
-/// `register()` call order (which assigns wire IDs strictly by call sequence, including
-/// `IntComponentType`-typed entries interleaved with `DataComponentType<T>`-typed ones) shows two
-/// insertions before [`Trim`](Self::Trim) that are not modeled here at all:
-/// - `ADDITIONAL_TRADE_COST` at Java id 41 (between `SwingAnimation`=40 and `StoredEnchantments`)
-/// - `DYE` at Java id 43 (between `StoredEnchantments` and `DyedColor`)
-///
-/// and four more further down (`PIG_SOUND_VARIANT`, `COW_SOUND_VARIANT`,
-/// `CHICKEN_SOUND_VARIANT`, `CAT_SOUND_VARIANT`, interleaved among the entity-variant tail).
-/// Net effect: every variant from [`StoredEnchantments`](Self::StoredEnchantments) through
-/// [`PigVariant`](Self::PigVariant) here sits **2 lower** than its real current Java id (e.g.
-/// [`Trim`](Self::Trim) is really id 56, not 54; [`Instrument`](Self::Instrument) is really id
-/// 61, not 59; [`ProvidesTrimMaterial`](Self::ProvidesTrimMaterial) is really id 62, not 60), and
-/// variants from [`VillagerVariant`](Self::VillagerVariant) onward drift further still.
-///
-/// Fully re-deriving this table (renumbering ~60 variants and every raw-integer match arm in
-/// [`skip_component_value`]/[`read_data_component_patch`] that dispatches on them) is explicitly
-/// out of scope for the task that added this note - see the "26.1 diamond merge" plan. What *is*
-/// in scope, and done: [`Instrument`](Self::Instrument)/[`ProvidesTrimMaterial`](Self::ProvidesTrimMaterial)
-/// have real, wire-format-correct value-producing decoders
-/// ([`read_instrument_holder`]/[`read_trim_material_holder`]), reachable today at these stale
-/// (pre-drift) ids. Renumbering them alone to their real ids (61/62) without also shifting
-/// everything between [`Trim`](Self::Trim) and them would collide with
-/// [`OminousBottleAmplifier`](Self::OminousBottleAmplifier) (currently coded at the stale id 61)
-/// and [`JukeboxPlayable`](Self::JukeboxPlayable) (stale id 62) - a strictly worse regression -
-/// so the ids are intentionally left as-is pending the full re-derivation.
+/// The order includes every `IntComponentType` entry, not only object components. Keeping this
+/// complete is essential because a component patch is an untagged sequence: one stale ID makes
+/// the decoder consume the wrong number of bytes and corrupts every following component.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(i32)]
 pub enum DataComponentType {
@@ -89,70 +61,76 @@ pub enum DataComponentType {
     PiercingWeapon = 38,
     KineticWeapon = 39,
     SwingAnimation = 40,
-    StoredEnchantments = 41,
-    DyedColor = 42,
-    MapColor = 43,
-    MapId = 44,
-    MapDecorations = 45,
-    MapPostProcessing = 46,
-    ChargedProjectiles = 47,
-    BundleContents = 48,
-    PotionContents = 49,
-    PotionDurationScale = 50,
-    SuspiciousStewEffects = 51,
-    WritableBookContent = 52,
-    WrittenBookContent = 53,
-    Trim = 54,
-    DebugStickState = 55,
-    EntityData = 56,
-    BucketEntityData = 57,
-    BlockEntityData = 58,
-    Instrument = 59,
-    ProvidesTrimMaterial = 60,
-    OminousBottleAmplifier = 61,
-    JukeboxPlayable = 62,
-    ProvidesBannerPatterns = 63,
-    Recipes = 64,
-    LodestoneTracker = 65,
-    FireworkExplosion = 66,
-    Fireworks = 67,
-    Profile = 68,
-    NoteBlockSound = 69,
-    BannerPatterns = 70,
-    BaseColor = 71,
-    PotDecorations = 72,
-    Container = 73,
-    BlockState = 74,
-    Bees = 75,
-    Lock = 76,
-    ContainerLoot = 77,
-    BreakSound = 78,
+    AdditionalTradeCost = 41,
+    StoredEnchantments = 42,
+    Dye = 43,
+    DyedColor = 44,
+    MapColor = 45,
+    MapId = 46,
+    MapDecorations = 47,
+    MapPostProcessing = 48,
+    ChargedProjectiles = 49,
+    BundleContents = 50,
+    PotionContents = 51,
+    PotionDurationScale = 52,
+    SuspiciousStewEffects = 53,
+    WritableBookContent = 54,
+    WrittenBookContent = 55,
+    Trim = 56,
+    DebugStickState = 57,
+    EntityData = 58,
+    BucketEntityData = 59,
+    BlockEntityData = 60,
+    Instrument = 61,
+    ProvidesTrimMaterial = 62,
+    OminousBottleAmplifier = 63,
+    JukeboxPlayable = 64,
+    ProvidesBannerPatterns = 65,
+    Recipes = 66,
+    LodestoneTracker = 67,
+    FireworkExplosion = 68,
+    Fireworks = 69,
+    Profile = 70,
+    NoteBlockSound = 71,
+    BannerPatterns = 72,
+    BaseColor = 73,
+    PotDecorations = 74,
+    Container = 75,
+    BlockState = 76,
+    Bees = 77,
+    Lock = 78,
+    ContainerLoot = 79,
+    BreakSound = 80,
     // Entity variant components (for mob spawn eggs/buckets)
-    VillagerVariant = 79,
-    WolfVariant = 80,
-    WolfSoundVariant = 81,
-    WolfCollar = 82,
-    FoxVariant = 83,
-    SalmonSize = 84,
-    ParrotVariant = 85,
-    TropicalFishPattern = 86,
-    TropicalFishBaseColor = 87,
-    TropicalFishPatternColor = 88,
-    MooshroomVariant = 89,
-    RabbitVariant = 90,
-    PigVariant = 91,
-    CowVariant = 92,
-    ChickenVariant = 93,
-    ZombieNautilusVariant = 94,
-    FrogVariant = 95,
-    HorseVariant = 96,
-    PaintingVariant = 97,
-    LlamaVariant = 98,
-    AxolotlVariant = 99,
-    CatVariant = 100,
-    CatCollar = 101,
-    SheepColor = 102,
-    ShulkerColor = 103,
+    VillagerVariant = 81,
+    WolfVariant = 82,
+    WolfSoundVariant = 83,
+    WolfCollar = 84,
+    FoxVariant = 85,
+    SalmonSize = 86,
+    ParrotVariant = 87,
+    TropicalFishPattern = 88,
+    TropicalFishBaseColor = 89,
+    TropicalFishPatternColor = 90,
+    MooshroomVariant = 91,
+    RabbitVariant = 92,
+    PigVariant = 93,
+    PigSoundVariant = 94,
+    CowVariant = 95,
+    CowSoundVariant = 96,
+    ChickenVariant = 97,
+    ChickenSoundVariant = 98,
+    ZombieNautilusVariant = 99,
+    FrogVariant = 100,
+    HorseVariant = 101,
+    PaintingVariant = 102,
+    LlamaVariant = 103,
+    AxolotlVariant = 104,
+    CatVariant = 105,
+    CatSoundVariant = 106,
+    CatCollar = 107,
+    SheepColor = 108,
+    ShulkerColor = 109,
 }
 
 impl DataComponentType {
@@ -200,75 +178,81 @@ impl DataComponentType {
             38 => Some(Self::PiercingWeapon),
             39 => Some(Self::KineticWeapon),
             40 => Some(Self::SwingAnimation),
-            41 => Some(Self::StoredEnchantments),
-            42 => Some(Self::DyedColor),
-            43 => Some(Self::MapColor),
-            44 => Some(Self::MapId),
-            45 => Some(Self::MapDecorations),
-            46 => Some(Self::MapPostProcessing),
-            47 => Some(Self::ChargedProjectiles),
-            48 => Some(Self::BundleContents),
-            49 => Some(Self::PotionContents),
-            50 => Some(Self::PotionDurationScale),
-            51 => Some(Self::SuspiciousStewEffects),
-            52 => Some(Self::WritableBookContent),
-            53 => Some(Self::WrittenBookContent),
-            54 => Some(Self::Trim),
-            55 => Some(Self::DebugStickState),
-            56 => Some(Self::EntityData),
-            57 => Some(Self::BucketEntityData),
-            58 => Some(Self::BlockEntityData),
-            59 => Some(Self::Instrument),
-            60 => Some(Self::ProvidesTrimMaterial),
-            61 => Some(Self::OminousBottleAmplifier),
-            62 => Some(Self::JukeboxPlayable),
-            63 => Some(Self::ProvidesBannerPatterns),
-            64 => Some(Self::Recipes),
-            65 => Some(Self::LodestoneTracker),
-            66 => Some(Self::FireworkExplosion),
-            67 => Some(Self::Fireworks),
-            68 => Some(Self::Profile),
-            69 => Some(Self::NoteBlockSound),
-            70 => Some(Self::BannerPatterns),
-            71 => Some(Self::BaseColor),
-            72 => Some(Self::PotDecorations),
-            73 => Some(Self::Container),
-            74 => Some(Self::BlockState),
-            75 => Some(Self::Bees),
-            76 => Some(Self::Lock),
-            77 => Some(Self::ContainerLoot),
-            78 => Some(Self::BreakSound),
-            79 => Some(Self::VillagerVariant),
-            80 => Some(Self::WolfVariant),
-            81 => Some(Self::WolfSoundVariant),
-            82 => Some(Self::WolfCollar),
-            83 => Some(Self::FoxVariant),
-            84 => Some(Self::SalmonSize),
-            85 => Some(Self::ParrotVariant),
-            86 => Some(Self::TropicalFishPattern),
-            87 => Some(Self::TropicalFishBaseColor),
-            88 => Some(Self::TropicalFishPatternColor),
-            89 => Some(Self::MooshroomVariant),
-            90 => Some(Self::RabbitVariant),
-            91 => Some(Self::PigVariant),
-            92 => Some(Self::CowVariant),
-            93 => Some(Self::ChickenVariant),
-            94 => Some(Self::ZombieNautilusVariant),
-            95 => Some(Self::FrogVariant),
-            96 => Some(Self::HorseVariant),
-            97 => Some(Self::PaintingVariant),
-            98 => Some(Self::LlamaVariant),
-            99 => Some(Self::AxolotlVariant),
-            100 => Some(Self::CatVariant),
-            101 => Some(Self::CatCollar),
-            102 => Some(Self::SheepColor),
-            103 => Some(Self::ShulkerColor),
+            41 => Some(Self::AdditionalTradeCost),
+            42 => Some(Self::StoredEnchantments),
+            43 => Some(Self::Dye),
+            44 => Some(Self::DyedColor),
+            45 => Some(Self::MapColor),
+            46 => Some(Self::MapId),
+            47 => Some(Self::MapDecorations),
+            48 => Some(Self::MapPostProcessing),
+            49 => Some(Self::ChargedProjectiles),
+            50 => Some(Self::BundleContents),
+            51 => Some(Self::PotionContents),
+            52 => Some(Self::PotionDurationScale),
+            53 => Some(Self::SuspiciousStewEffects),
+            54 => Some(Self::WritableBookContent),
+            55 => Some(Self::WrittenBookContent),
+            56 => Some(Self::Trim),
+            57 => Some(Self::DebugStickState),
+            58 => Some(Self::EntityData),
+            59 => Some(Self::BucketEntityData),
+            60 => Some(Self::BlockEntityData),
+            61 => Some(Self::Instrument),
+            62 => Some(Self::ProvidesTrimMaterial),
+            63 => Some(Self::OminousBottleAmplifier),
+            64 => Some(Self::JukeboxPlayable),
+            65 => Some(Self::ProvidesBannerPatterns),
+            66 => Some(Self::Recipes),
+            67 => Some(Self::LodestoneTracker),
+            68 => Some(Self::FireworkExplosion),
+            69 => Some(Self::Fireworks),
+            70 => Some(Self::Profile),
+            71 => Some(Self::NoteBlockSound),
+            72 => Some(Self::BannerPatterns),
+            73 => Some(Self::BaseColor),
+            74 => Some(Self::PotDecorations),
+            75 => Some(Self::Container),
+            76 => Some(Self::BlockState),
+            77 => Some(Self::Bees),
+            78 => Some(Self::Lock),
+            79 => Some(Self::ContainerLoot),
+            80 => Some(Self::BreakSound),
+            81 => Some(Self::VillagerVariant),
+            82 => Some(Self::WolfVariant),
+            83 => Some(Self::WolfSoundVariant),
+            84 => Some(Self::WolfCollar),
+            85 => Some(Self::FoxVariant),
+            86 => Some(Self::SalmonSize),
+            87 => Some(Self::ParrotVariant),
+            88 => Some(Self::TropicalFishPattern),
+            89 => Some(Self::TropicalFishBaseColor),
+            90 => Some(Self::TropicalFishPatternColor),
+            91 => Some(Self::MooshroomVariant),
+            92 => Some(Self::RabbitVariant),
+            93 => Some(Self::PigVariant),
+            94 => Some(Self::PigSoundVariant),
+            95 => Some(Self::CowVariant),
+            96 => Some(Self::CowSoundVariant),
+            97 => Some(Self::ChickenVariant),
+            98 => Some(Self::ChickenSoundVariant),
+            99 => Some(Self::ZombieNautilusVariant),
+            100 => Some(Self::FrogVariant),
+            101 => Some(Self::HorseVariant),
+            102 => Some(Self::PaintingVariant),
+            103 => Some(Self::LlamaVariant),
+            104 => Some(Self::AxolotlVariant),
+            105 => Some(Self::CatVariant),
+            106 => Some(Self::CatSoundVariant),
+            107 => Some(Self::CatCollar),
+            108 => Some(Self::SheepColor),
+            109 => Some(Self::ShulkerColor),
             _ => None,
         }
     }
 
     /// Total number of known component types
-    pub const COUNT: usize = 104;
+    pub const COUNT: usize = 110;
 }
 
 /// A collection of data components attached to an item
@@ -308,10 +292,10 @@ pub enum DataComponentValue {
     /// Controls whether the whole item tooltip, or individual component-derived sections, are
     /// visible to the player.
     TooltipDisplay(TooltipDisplay),
-    /// Count of a list of item stacks. The full stacks are intentionally consumed by the
-    /// packet decoder; callers that need the component's semantic state only need whether
-    /// the list is empty (notably a charged crossbow's hand-state metadata).
-    ItemStackListCount(usize),
+    /// Java's item-stack-template lists, used by `charged_projectiles` and
+    /// `bundle_contents`. These must retain the item IDs, counts, and patches: custom item
+    /// predicates inspect both projectile kind/count and the exact bundle fullness.
+    ItemStackList(Vec<ItemStackTemplate>),
     /// Cooldown duration and optional shared cooldown group.
     UseCooldown(UseCooldown),
     /// Enchantments list
@@ -353,6 +337,17 @@ pub struct CustomModelData {
     pub bools: Vec<bool>,
     pub strings: Vec<String>,
     pub colors: Vec<i32>,
+}
+
+/// An always-present Java item stack template embedded in a component value.
+///
+/// Ported from `MinecraftTypes.readItemStackTemplate` in MCProtocolLib. Unlike optional
+/// inventory stacks it has no empty sentinel; it is encoded as item id, count, then patch.
+#[derive(Debug, Clone)]
+pub struct ItemStackTemplate {
+    pub item_id: i32,
+    pub count: i32,
+    pub data_components: DataComponents,
 }
 
 /// Java `TooltipDisplay` item component.
@@ -757,6 +752,14 @@ impl DataComponents {
     pub fn get_custom_model_data(&self) -> Option<&CustomModelData> {
         match self.get(DataComponentType::CustomModelData)? {
             DataComponentValue::CustomModelData(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    /// Gets a decoded component-owned item stack list.
+    pub fn get_item_stack_list(&self, component_type: DataComponentType) -> Option<&[ItemStackTemplate]> {
+        match self.get(component_type)? {
+            DataComponentValue::ItemStackList(stacks) => Some(stacks),
             _ => None,
         }
     }
@@ -1485,6 +1488,14 @@ pub fn skip_item_stack_template(buf: &mut Bytes) -> Result<(), ComponentReadErro
     skip_data_component_patch(buf)
 }
 
+/// Reads a component-owned item-stack template without discarding its patch.
+fn read_item_stack_template(buf: &mut Bytes) -> Result<ItemStackTemplate, ComponentReadError> {
+    let item_id = read_varint(buf)?;
+    let count = read_varint(buf)?;
+    let data_components = read_data_component_patch(buf)?;
+    Ok(ItemStackTemplate { item_id, count, data_components })
+}
+
 /// Skip a data component patch (list of components)
 pub fn skip_data_component_patch(buf: &mut Bytes) -> Result<(), ComponentReadError> {
     let non_null_count = read_varint(buf)? as usize;
@@ -1821,17 +1832,25 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
                     }),
                 );
             }
-            // ChargedProjectiles - a VarInt-counted list of item-stack templates. Preserve
-            // the count for the LivingEntity hand-state check while consuming each exact
-            // MinecraftTypes.readOptionalItemStack wire value.
+            // ChargedProjectiles is a VarInt-counted list of item-stack templates. Preserve
+            // the exact templates; predicates distinguish rockets from arrows and inspect
+            // their counts, while living hand state only needs the list's non-empty state.
             49 => {
                 let count = read_varint(buf)? as usize;
-                for _ in 0..count {
-                    skip_item_stack_template(buf)?;
-                }
+                let stacks = (0..count).map(|_| read_item_stack_template(buf)).collect::<Result<Vec<_>, _>>()?;
                 components.put(
                     DataComponentType::ChargedProjectiles,
-                    DataComponentValue::ItemStackListCount(count),
+                    DataComponentValue::ItemStackList(stacks),
+                );
+            }
+            // BUNDLE_CONTENTS immediately follows CHARGED_PROJECTILES in the fac896ef3
+            // wire registry. Its value has the identical template-list encoding.
+            50 => {
+                let count = read_varint(buf)? as usize;
+                let stacks = (0..count).map(|_| read_item_stack_template(buf)).collect::<Result<Vec<_>, _>>()?;
+                components.put(
+                    DataComponentType::BundleContents,
+                    DataComponentValue::ItemStackList(stacks),
                 );
             }
             other => {
@@ -1862,19 +1881,9 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
     Ok(components)
 }
 
-/// Maps the fac896ef3 / Java 26.2 wire registration IDs to the locally stored component kind.
-/// The local enum intentionally retains pre-26.2 discriminants for broader codec compatibility,
-/// so the packet decoder must not use `DataComponentType::from_id` directly for shifted values.
+/// Maps a fac896ef3 wire registration ID to its component kind.
 fn data_component_type_from_wire_id(component_id: i32) -> Option<DataComponentType> {
-    match component_id {
-        49 => Some(DataComponentType::ChargedProjectiles),
-        51 => Some(DataComponentType::PotionContents),
-        56 => Some(DataComponentType::Trim),
-        61 => Some(DataComponentType::Instrument),
-        62 => Some(DataComponentType::ProvidesTrimMaterial),
-        64 => Some(DataComponentType::JukeboxPlayable),
-        other => DataComponentType::from_id(other),
-    }
+    DataComponentType::from_id(component_id)
 }
 
 /// Skip a component value based on its type ID
@@ -1895,16 +1904,16 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         22 => skip_nbt(buf),
 
         // VarInt types
-        // Note: 93, 94, 97 are excluded as they have special Holder handling
-        // IDs 79-103 are animal variant types (wolf, parrot, fish, mooshroom,
+        // Sound/holder-bearing variants are excluded below for their custom-holder payloads.
+        // IDs 81-109 are animal variant types (wolf, parrot, fish, mooshroom,
         // rabbit, pig, cow, frog, horse, llama, axolotl, cat variants, sheep/shulker colors)
-        1 | 2 | 3 | 12 | 19 | 31 | 44 | 46 | 61 | 71 | 79..=92 | 95 | 96 | 98..=103 => {
+        1 | 2 | 3 | 12 | 19 | 31 | 41 | 43 | 46 | 63 | 73 | 81..=93 | 95 | 97 | 100 | 101 | 103..=105 | 107..=109 => {
             let _ = read_varint(buf)?;
             Ok(())
         }
 
         // Raw Int types (4 bytes)
-        42 | 43 => {
+        44 | 45 => {
             // DyedColor, MapColor
             if buf.remaining() < 4 {
                 return Err(ComponentReadError::BufferTooShort);
@@ -1914,7 +1923,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // Float types
-        7 | 50 => {
+        7 | 52 => {
             // MinimumAttackCharge, PotionDurationScale
             if buf.remaining() < 4 {
                 return Err(ComponentReadError::BufferTooShort);
@@ -1934,13 +1943,13 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // NBT/CompoundTag types
-        0 | 45 | 55 | 57 | 76 | 77 => {
+        0 | 47 | 57 | 59 | 78 | 79 => {
             // CustomData, MapDecorations, DebugStickState, BucketEntityData, Lock, ContainerLoot
             skip_nbt(buf)
         }
 
         // ResourceLocation types
-        10 | 27 | 35 | 63 | 69 => {
+        10 | 27 | 35 | 65 | 71 => {
             // ItemModel, DamageResistant, TooltipStyle, ProvidesBannerPatterns, NoteBlockSound
             skip_resource_location(buf)
         }
@@ -1984,7 +1993,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // Enchantments, StoredEnchantments
-        13 | 41 => {
+        13 | 42 => {
             let count = read_varint(buf)? as usize;
             for _ in 0..count {
                 let _ = read_varint(buf)?; // enchantment ID
@@ -2367,7 +2376,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // ChargedProjectiles, BundleContents, Container - list of ItemStack
-        47 | 48 | 73 => {
+        49 | 50 | 75 => {
             let count = read_varint(buf)? as usize;
             for _ in 0..count {
                 skip_optional_item_stack(buf)?;
@@ -2376,7 +2385,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // PotionContents
-        49 => {
+        51 => {
             // Optional potion ID
             if !buf.has_remaining() {
                 return Err(ComponentReadError::BufferTooShort);
@@ -2413,7 +2422,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // SuspiciousStewEffects
-        51 => {
+        53 => {
             let count = read_varint(buf)? as usize;
             for _ in 0..count {
                 let _ = read_varint(buf)?; // effect ID
@@ -2423,7 +2432,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // WritableBookContent
-        52 => {
+        54 => {
             let page_count = read_varint(buf)? as usize;
             for _ in 0..page_count {
                 let _ = read_string(buf)?; // raw
@@ -2440,7 +2449,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // WrittenBookContent
-        53 => {
+        55 => {
             // Title filterable
             let _ = read_string(buf)?;
             if !buf.has_remaining() {
@@ -2488,17 +2497,17 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         // trim material/pattern. Verified against the pinned source: see
         // `ItemTypes.readTrimMaterial`/`readTrimPattern` in
         // `upstream/GeyserMC/MCProtocolLib/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data/game/item/component/ItemTypes.java`.
-        54 => read_armor_trim(buf).map(|_| ()),
+        56 => read_armor_trim(buf).map(|_| ()),
 
         // EntityData
-        56 => {
+        58 => {
             // TypedEntityData<EntityType>
             let _ = read_varint(buf)?; // entity type
             skip_nbt(buf) // data
         }
 
         // BlockEntityData
-        58 => {
+        60 => {
             // TypedEntityData<BlockEntityType>
             let _ = read_varint(buf)?; // block entity type
             skip_nbt(buf) // data
@@ -2514,7 +2523,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         // `read_instrument_holder` by inspection, so this refactor changes no parsed byte
         // counts) - see `ItemTypes.readInstrument` in the pinned `upstream/GeyserMC/MCProtocolLib`
         // source.
-        59 => read_instrument_holder(buf).map(|_| ()),
+        61 => read_instrument_holder(buf).map(|_| ()),
 
         // ProvidesTrimMaterial (`DataComponentTypes.PROVIDES_TRIM_MATERIAL`, stale id - see
         // `DataComponentType`'s doc comment for the real current id, 62).
@@ -2528,10 +2537,10 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         // `read_trim_material_holder` (the real, value-producing parser
         // `read_data_component_patch`'s own arm 60 uses), same rationale as the `Trim`/54 arm.
         // See `ItemTypes.readTrimMaterial` in the pinned `upstream/GeyserMC/MCProtocolLib` source.
-        60 => read_trim_material_holder(buf).map(|_| ()),
+        62 => read_trim_material_holder(buf).map(|_| ()),
 
         // JukeboxPlayable
-        62 => {
+        64 => {
             // Holder<JukeboxSong>
             let holder_id = read_varint(buf)?;
             if holder_id == 0 {
@@ -2547,10 +2556,10 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // Recipes (NbtList)
-        64 => skip_nbt(buf),
+        66 => skip_nbt(buf),
 
         // LodestoneTracker
-        65 => {
+        67 => {
             // Optional GlobalPos
             if !buf.has_remaining() {
                 return Err(ComponentReadError::BufferTooShort);
@@ -2572,7 +2581,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // FireworkExplosion
-        66 => {
+        68 => {
             let _ = read_varint(buf)?; // shape
                                        // Colors (int array)
             let color_count = read_varint(buf)? as usize;
@@ -2595,17 +2604,17 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // Fireworks
-        67 => {
+        69 => {
             let _ = read_varint(buf)?; // flightDuration
             let explosion_count = read_varint(buf)? as usize;
             for _ in 0..explosion_count {
-                skip_component_value(buf, 66)?; // FireworkExplosion
+                skip_component_value(buf, 68)?; // FireworkExplosion
             }
             Ok(())
         }
 
         // Profile
-        68 => {
+        70 => {
             // Optional name
             if !buf.has_remaining() {
                 return Err(ComponentReadError::BufferTooShort);
@@ -2643,7 +2652,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // BannerPatterns
-        70 => {
+        72 => {
             let count = read_varint(buf)? as usize;
             for _ in 0..count {
                 // Holder<BannerPattern>
@@ -2659,7 +2668,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // PotDecorations
-        72 => {
+        74 => {
             let count = read_varint(buf)? as usize;
             for _ in 0..count {
                 let _ = read_varint(buf)?;
@@ -2668,7 +2677,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // BlockState
-        74 => {
+        76 => {
             let prop_count = read_varint(buf)? as usize;
             for _ in 0..prop_count {
                 let _ = read_string(buf)?; // name
@@ -2678,7 +2687,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // Bees
-        75 => {
+        77 => {
             let count = read_varint(buf)? as usize;
             for _ in 0..count {
                 skip_nbt(buf)?; // entityData
@@ -2689,10 +2698,10 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // BreakSound
-        78 => skip_sound(buf),
+        80 => skip_sound(buf),
 
-        // ChickenVariant, ZombieNautilusVariant - Holder<Key>
-        93 | 94 => {
+        // Sound variants, ZombieNautilusVariant - Holder<Key>
+        94 | 96 | 98 | 99 | 106 => {
             let holder_id = read_varint(buf)?;
             if holder_id == 0 {
                 skip_resource_location(buf)?;
@@ -2701,7 +2710,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // PaintingVariant - Holder<PaintingVariant>
-        97 => {
+        102 => {
             let holder_id = read_varint(buf)?;
             if holder_id == 0 {
                 // Custom painting
@@ -2998,8 +3007,24 @@ mod tests {
         assert_eq!(buf.remaining(), 0);
         assert!(matches!(
             components.get(DataComponentType::ChargedProjectiles),
-            Some(DataComponentValue::ItemStackListCount(1))
+            Some(DataComponentValue::ItemStackList(stacks)) if stacks.len() == 1 && stacks[0].item_id == 7 && stacks[0].count == 1
         ));
+    }
+
+    #[test]
+    fn fac_component_registration_boundaries_include_every_interleaved_type() {
+        use DataComponentType::*;
+        for (id, expected) in [
+            (40, SwingAnimation), (41, AdditionalTradeCost), (42, StoredEnchantments),
+            (43, Dye), (44, DyedColor), (49, ChargedProjectiles), (50, BundleContents),
+            (51, PotionContents), (56, Trim), (61, Instrument), (62, ProvidesTrimMaterial),
+            (63, OminousBottleAmplifier), (64, JukeboxPlayable), (80, BreakSound),
+            (81, VillagerVariant), (93, PigVariant), (94, PigSoundVariant),
+            (106, CatSoundVariant), (109, ShulkerColor),
+        ] {
+            assert_eq!(DataComponentType::from_id(id), Some(expected));
+        }
+        assert_eq!(DataComponentType::COUNT, 110);
     }
 
     #[test]
@@ -3173,7 +3198,7 @@ mod tests {
     #[test]
     fn test_skip_component_value_trim_matches_real_parser_byte_length() {
         // Fully custom material + custom pattern, exercising every branch of both readers, to
-        // prove `skip_component_value(_, 54)` (the byte-skipper used on the live packet-parsing
+        // prove `skip_component_value(_, 56)` (the byte-skipper used on the live packet-parsing
         // path) consumes exactly as many bytes as the real `read_armor_trim` parser - i.e. the
         // skip path can no longer desync from the real one now that it delegates to it.
         let mut bytes = vec![0u8]; // material: custom
@@ -3191,7 +3216,7 @@ mod tests {
         let parsed_consumed = bytes.len() - for_parse.remaining();
 
         let mut for_skip = Bytes::from(bytes.clone());
-        skip_component_value(&mut for_skip, 54).expect("skip trim component");
+        skip_component_value(&mut for_skip, 56).expect("skip trim component");
         let skipped_consumed = bytes.len() - for_skip.remaining();
 
         assert_eq!(parsed_consumed, skipped_consumed);
@@ -3555,7 +3580,7 @@ mod tests {
         }
     }
 
-    /// Proves `skip_component_value(_, 59)` (the byte-skipper on the live packet-parsing path)
+    /// Proves `skip_component_value(_, 61)` (the byte-skipper on the live packet-parsing path)
     /// consumes exactly as many bytes as [`read_instrument_holder`], for both branches.
     #[test]
     fn test_skip_component_value_instrument_matches_real_parser_byte_length() {
@@ -3570,13 +3595,13 @@ mod tests {
         read_instrument_holder(&mut for_parse).expect("parse instrument holder");
 
         let mut for_skip = Bytes::from(bytes.clone());
-        skip_component_value(&mut for_skip, 59).expect("skip instrument component");
+        skip_component_value(&mut for_skip, 61).expect("skip instrument component");
 
         assert_eq!(for_parse.remaining(), for_skip.remaining());
         assert_eq!(for_parse.remaining(), 3);
     }
 
-    /// Proves `skip_component_value(_, 60)` (the byte-skipper on the live packet-parsing path,
+    /// Proves `skip_component_value(_, 62)` (the byte-skipper on the live packet-parsing path,
     /// previously wrongly implemented as `skip_resource_location`) now consumes exactly as many
     /// bytes as [`read_trim_material_holder`], for both branches.
     #[test]
@@ -3593,7 +3618,7 @@ mod tests {
         read_trim_material_holder(&mut for_parse).expect("parse trim material holder");
 
         let mut for_skip = Bytes::from(bytes.clone());
-        skip_component_value(&mut for_skip, 60).expect("skip provides_trim_material component");
+        skip_component_value(&mut for_skip, 62).expect("skip provides_trim_material component");
 
         assert_eq!(for_parse.remaining(), for_skip.remaining());
         assert_eq!(for_parse.remaining(), 3);

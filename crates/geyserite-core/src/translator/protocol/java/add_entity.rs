@@ -1500,6 +1500,7 @@ impl JavaAddEntityTranslator {
                 return false;
             }
         };
+        let cast_by_session_player = owner_id == session.player_entity().entity_id();
 
         // Get next Geyser entity ID
         let geyser_id = session.entity_cache().read().next_entity_id();
@@ -1526,6 +1527,9 @@ impl JavaAddEntityTranslator {
                 tracing::debug!("Entity {} already exists in cache", packet.entity_id);
                 return false;
             }
+        }
+        if cast_by_session_player {
+            session.add_local_fishing_hook(packet.entity_id);
         }
         session.waypoint_add_entity(entity.as_ref());
 

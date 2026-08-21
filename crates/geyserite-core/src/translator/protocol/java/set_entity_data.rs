@@ -771,7 +771,7 @@ fn apply_living_hand_state(
                 DataComponentType::ChargedProjectiles,
             )
         })
-        .is_some_and(|component| matches!(component, DataComponentValue::ItemStackListCount(count) if count != 0));
+        .is_some_and(|component| matches!(component, DataComponentValue::ItemStackList(stacks) if !stacks.is_empty()));
 
     entity.base().set_flag(
         EntityFlag::UsingItem,

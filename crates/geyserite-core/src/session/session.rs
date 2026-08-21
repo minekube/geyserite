@@ -6,7 +6,7 @@
 //! This is one of the largest files in Geyser (~3000 lines). The Rust version
 //! uses composition and splits functionality across multiple modules.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -969,6 +969,12 @@ pub struct GeyserSession {
     ///
     /// Ported from Geyser's `lastChargedProjectilesTime` at `fac896ef3`.
     last_charged_projectiles_time: AtomicI64,
+    /// Whether the player's own fishing bobber is currently in the world.
+    /// Ported from Java `GeyserSession.hasFishingRodCast`; custom item predicates query it.
+    has_fishing_rod_cast: AtomicBool,
+    /// Java IDs of fishing hooks owned by the local player. A server can remove another
+    /// player's hook while ours remains cast, so a bare boolean is insufficient for despawn.
+    local_fishing_hook_ids: RwLock<HashSet<i32>>,
 
     // Block interaction state
     /// Sequence number for block break actions (ServerboundPlayerActionPacket)
@@ -1317,6 +1323,8 @@ impl GeyserSession {
             attack_speed: RwLock::new(4.0),         // Default attack speed
             last_hit_time: AtomicI64::new(0),
             last_charged_projectiles_time: AtomicI64::new(0),
+            has_fishing_rod_cast: AtomicBool::new(false),
+            local_fishing_hook_ids: RwLock::new(HashSet::new()),
             block_break_sequence: AtomicI32::new(0),
             held_item_slot: AtomicI32::new(0),
             open_container_id: AtomicI32::new(-1),
@@ -2667,7 +2675,7 @@ impl GeyserSession {
                 DataComponentType::ChargedProjectiles,
             )
             .is_some_and(|component| {
-                matches!(component, DataComponentValue::ItemStackListCount(count) if count != 0)
+                matches!(component, DataComponentValue::ItemStackList(stacks) if !stacks.is_empty())
             });
         if !charged {
             return;
@@ -4818,6 +4826,40 @@ impl GeyserSession {
     /// The player entity has Geyser ID 1 and represents the Bedrock client's player.
     pub fn player_entity(&self) -> &SessionPlayerEntity {
         &self.player_entity
+    }
+
+    /// Returns whether the session player's fishing bobber is currently cast.
+    ///
+    /// Ported from Java `GeyserSession.hasFishingRodCast()`; this is predicate state, not
+    /// an inference from an arbitrary fishing-hook entity.
+    pub fn has_fishing_rod_cast(&self) -> bool {
+        self.has_fishing_rod_cast.load(Ordering::Acquire)
+    }
+
+    /// Updates fishing-bobber predicate state and refreshes the held stack exactly as Java
+    /// does, because a `fishing_rod_cast` custom predicate can change its Bedrock runtime ID.
+    fn set_fishing_rod_cast(&self, cast: bool) {
+        self.has_fishing_rod_cast.store(cast, Ordering::Release);
+        let held_slot = self.player_inventory.read().held_item_slot();
+        if let Some(holder) = self.get_inventory(0) {
+            holder.update_slot(self, PlayerInventory::HOTBAR_START + held_slot);
+        }
+    }
+
+    /// Registers a local player's fishing hook and refreshes custom-item predicate state.
+    pub fn add_local_fishing_hook(&self, java_entity_id: i32) {
+        self.local_fishing_hook_ids.write().insert(java_entity_id);
+        self.set_fishing_rod_cast(true);
+    }
+
+    /// Removes a locally owned hook. The predicate turns false only after the final owned hook
+    /// disappears, matching the session state represented by Java's fishing hook entities.
+    pub fn remove_local_fishing_hook(&self, java_entity_id: i32) {
+        let mut hooks = self.local_fishing_hook_ids.write();
+        if hooks.remove(&java_entity_id) && hooks.is_empty() {
+            drop(hooks);
+            self.set_fishing_rod_cast(false);
+        }
     }
 
     /// Get the entity currently being spectated (via a server-sent `ClientboundSetCameraPacket`),
