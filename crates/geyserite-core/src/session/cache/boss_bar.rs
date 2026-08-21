@@ -18,7 +18,27 @@ use crate::translator::text::convert_message;
 /// Matches Java's `BossBar.add` and `BossBar.updateTitle`: a literal percent needs four percent
 /// signs because the title is interpreted twice by the Bedrock client.
 fn boss_bar_title(title: &str, locale: &str) -> String {
-    convert_message(title, locale).replace('%', "%%%%")
+    let message = convert_message(title, locale).replace('%', "%%%%");
+
+    // Java's String.length()/substring() measure UTF-16 code units, not Unicode scalar values.
+    // Keep the Bedrock title at Java's 256-unit limit, reserving three units for the ellipsis.
+    if message.encode_utf16().count() > 256 {
+        tracing::debug!("Bossbar with a length higher than 256! Limiting length.");
+        let mut truncated = String::new();
+        let mut utf16_units = 0;
+        for character in message.chars() {
+            let character_units = character.len_utf16();
+            if utf16_units + character_units > 253 {
+                break;
+            }
+            truncated.push(character);
+            utf16_units += character_units;
+        }
+        truncated.push_str("...");
+        return truncated;
+    }
+
+    message
 }
 
 /// A boss bar instance
@@ -299,6 +319,23 @@ mod tests {
             boss_bar_title(r#"{"text":"Boss 50%"}"#, "en_us"),
             "Boss 50%%%%"
         );
+    }
+
+    #[test]
+    fn title_is_limited_to_256_utf16_units() {
+        let title = "a".repeat(257);
+        let result = boss_bar_title(&title, "en_us");
+        assert_eq!(result, format!("{}...", "a".repeat(253)));
+        assert_eq!(result.encode_utf16().count(), 256);
+    }
+
+    #[test]
+    fn title_limit_counts_astral_characters_as_two_utf16_units() {
+        let title = format!("{}😀😀😀", "a".repeat(252));
+        let result = boss_bar_title(&title, "en_us");
+
+        assert_eq!(result, format!("{}...", "a".repeat(252)));
+        assert_eq!(result.encode_utf16().count(), 255);
     }
 
     #[test]

@@ -6,11 +6,12 @@
 use std::path::PathBuf;
 
 use async_trait::async_trait;
-use tracing::info;
+use tracing::{info, warn};
 
 use geyserite_api::PlatformType;
 use geyserite_core::{Geyser, GeyserBootstrap};
 use geyserite_core::config::GeyserConfig;
+use geyserite_core::text::MinecraftLocale;
 
 /// Standalone bootstrap implementation
 pub struct StandaloneBootstrap {
@@ -31,6 +32,12 @@ impl GeyserBootstrap for StandaloneBootstrap {
 
         // Initialize the global Geyser instance
         Geyser::init(self.config.clone());
+
+        // Java always loads the en_us Minecraft locale after its asset cache is ready, even when
+        // the configured default locale differs. It is the translation fallback for every player.
+        if let Err(error) = MinecraftLocale::ensure_en_us(&self.config_folder()) {
+            warn!(%error, "Unable to initialize the en_us Minecraft locale cache");
+        }
 
         Ok(())
     }

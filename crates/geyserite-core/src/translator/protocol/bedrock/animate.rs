@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use bedrock_protocol_rs::packet::AnimateAction;
 use bedrock_protocol_rs::packet::AnimatePacket;
+use geyserite_protocol_java::packets::serverbound::GameMode;
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -61,6 +62,7 @@ impl PacketTranslator<AnimatePacket> for BedrockAnimateTranslator {
                     // See https://github.com/GeyserMC/Geyser/issues/2875
                     if session.arm_animation_ticks() != 0
                         && (session.ticks().saturating_sub(session.last_air_hit_tick()) > 2)
+                        && session.game_mode() != GameMode::Spectator.id() as u32
                     {
                         session.send_arm_swing();
                         session.activate_arm_animation_ticking();

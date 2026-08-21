@@ -10,6 +10,7 @@
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use bitflags::bitflags;
+use geyserite_protocol_java::packets::serverbound::GameMode;
 
 bitflags! {
     /// Input flags sent with PlayerAuthInput
@@ -288,7 +289,10 @@ impl PacketTranslator<ServerboundPlayerAuthInputPacket> for BedrockPlayerAuthInp
         if input_flags.contains(InputFlag::MISSED_SWING) {
             // Only send swing if arm animation allows it
             let arm_ticks = session.arm_animation_ticks();
-            if arm_ticks != 0 && arm_ticks != 1 {
+            if arm_ticks != 0
+                && arm_ticks != 1
+                && session.game_mode() != GameMode::Spectator.id() as u32
+            {
                 session.send_swing_arm();
                 session.activate_arm_animation_ticking();
             }

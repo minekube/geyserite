@@ -195,28 +195,7 @@ impl MinecraftLocale {
     /// Falls back to the default locale (en_us) if the key isn't found in the requested locale.
     /// Returns the original key if not found in any locale.
     pub fn get_locale_string(key: &str, locale: &str) -> String {
-        let locale = Self::normalize_locale(locale);
-
-        let mappings = LOCALE_MAPPINGS.read().unwrap();
-
-        // Try the requested locale first
-        if let Some(translations) = mappings.get(&locale) {
-            if let Some(value) = translations.get(key) {
-                return value.clone();
-            }
-        }
-
-        // Fall back to default locale
-        if locale != DEFAULT_LOCALE {
-            if let Some(translations) = mappings.get(DEFAULT_LOCALE) {
-                if let Some(value) = translations.get(key) {
-                    return value.clone();
-                }
-            }
-        }
-
-        // Return the key itself if no translation found
-        key.to_string()
+        Self::get_locale_string_if_present(key, locale).unwrap_or_else(|| key.to_string())
     }
 
     /// Get a translated string if present, or None
@@ -225,6 +204,12 @@ impl MinecraftLocale {
         let mappings = LOCALE_MAPPINGS.read().unwrap();
 
         if let Some(translations) = mappings.get(&locale) {
+            if let Some(value) = translations.get(key) {
+                return Some(value.clone());
+            }
+        }
+
+        if let Some(translations) = mappings.get(DEFAULT_LOCALE) {
             if let Some(value) = translations.get(key) {
                 return Some(value.clone());
             }
@@ -285,6 +270,17 @@ impl MinecraftLocale {
         }
 
         Ok(loaded)
+    }
+
+    /// Ensure the American English locale cache is available and load it when present.
+    ///
+    /// `en_us` is Java Geyser's unconditional fallback locale. The Java implementation extracts
+    /// it from the Minecraft client JAR; standalone Rust deployments use the same local locale
+    /// cache path, so this method creates that cache layout and loads its `en_us.json` regardless
+    /// of the configured default locale.
+    pub fn ensure_en_us(config_folder: &Path) -> std::io::Result<bool> {
+        fs::create_dir_all(Self::get_locale_folder(config_folder).join("overrides"))?;
+        Self::load_locale_from_folder(config_folder, DEFAULT_LOCALE)
     }
 
     /// Clear all loaded locales (useful for tests or reloading)
@@ -392,6 +388,42 @@ mod tests {
         assert_eq!(
             MinecraftLocale::get_locale_string_if_present("unknown.key", "en_us"),
             None
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn test_get_locale_string_if_present_falls_back_to_en_us() {
+        MinecraftLocale::clear();
+
+        MinecraftLocale::load_locale_from_string("en_us", r#"{"key.fallback":"English"}"#)
+            .unwrap();
+        MinecraftLocale::load_locale_from_string("fr_fr", r#"{"key.local":"Français"}"#)
+            .unwrap();
+
+        assert_eq!(
+            MinecraftLocale::get_locale_string_if_present("key.fallback", "fr_fr"),
+            Some("English".to_string())
+        );
+        assert_eq!(
+            MinecraftLocale::get_locale_string_if_present("key.missing", "fr_fr"),
+            None
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn test_ensure_en_us_loads_regardless_of_default_locale() {
+        MinecraftLocale::clear();
+        let directory = tempfile::tempdir().unwrap();
+        let locales = MinecraftLocale::get_locale_folder(directory.path());
+        fs::create_dir_all(&locales).unwrap();
+        fs::write(locales.join("en_us.json"), r#"{"key.fallback":"English"}"#).unwrap();
+
+        assert!(MinecraftLocale::ensure_en_us(directory.path()).unwrap());
+        assert_eq!(
+            MinecraftLocale::get_locale_string_if_present("key.fallback", "fr_fr"),
+            Some("English".to_string())
         );
     }
 
