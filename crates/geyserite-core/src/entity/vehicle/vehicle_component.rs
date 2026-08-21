@@ -23,6 +23,19 @@ const MIN_VELOCITY: f32 = 0.003;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VehicleEffect { Levitation, SlowFalling, Weaving, JumpBoost }
 
+/// Java attributes consumed by `VehicleComponent` and its specializations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VehicleAttribute {
+    MovementSpeed,
+    FlyingSpeed,
+    JumpStrength,
+    StepHeight,
+    Gravity,
+    Scale,
+    WaterMovementEfficiency,
+    MovementEfficiency,
+}
+
 /// State shared by all Java `VehicleComponent<T>` specializations.
 #[derive(Debug, Clone)]
 pub struct VehicleComponent {
@@ -185,6 +198,26 @@ impl VehicleController {
         None
     }
     pub fn start_boost(&mut self, length: i32) { self.boostable.start_boost(length); }
+
+    pub fn set_attribute(&mut self, attribute: VehicleAttribute, value: f64) {
+        match attribute {
+            VehicleAttribute::MovementSpeed => self.component.move_speed = value as f32,
+            VehicleAttribute::FlyingSpeed => self.happy_ghast.flying_speed = value as f32,
+            VehicleAttribute::JumpStrength => match self.kind {
+                VehicleKind::Horse => self.horse.horse_jump_strength = value as f32,
+                VehicleKind::Camel => self.camel.horse_jump_strength = value as f32,
+                _ => {}
+            },
+            VehicleAttribute::StepHeight => self.component.step_height = (value as f32).clamp(1.0, 10.0),
+            VehicleAttribute::Gravity => self.component.gravity = value.clamp(-1.0, 1.0),
+            VehicleAttribute::Scale => self.component.scale = value,
+            VehicleAttribute::WaterMovementEfficiency => self.component.water_movement_efficiency = value,
+            VehicleAttribute::MovementEfficiency => {
+                self.component.movement_efficiency = value;
+                self.nautilus.movement_efficiency = value;
+            }
+        }
+    }
 
     pub fn set_effect(&mut self, effect: VehicleEffect, amplifier: i32) {
         match (self.kind, effect) {
@@ -407,5 +440,16 @@ mod tests {
         let boat = VehicleController::new(VehicleKind::Boat, 2, Vec3f::zero(), 1.0, 1.0);
         assert_eq!(horse.component.step_height, 1.5);
         assert_eq!(boat.component.gravity, 0.04);
+    }
+
+    #[test]
+    fn vehicle_attributes_update_physics_not_only_bedrock_presentation() {
+        let mut camel = VehicleController::new(VehicleKind::Camel, 1, Vec3f::zero(), 1.7, 2.375);
+        camel.set_attribute(VehicleAttribute::JumpStrength, 0.91);
+        camel.set_attribute(VehicleAttribute::Gravity, 3.0);
+        camel.set_attribute(VehicleAttribute::StepHeight, 0.25);
+        assert!((camel.camel.horse_jump_strength - 0.91).abs() < f32::EPSILON);
+        assert_eq!(camel.component.gravity, 1.0);
+        assert_eq!(camel.component.step_height, 1.0);
     }
 }

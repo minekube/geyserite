@@ -327,6 +327,23 @@ impl PacketTranslator<ClientboundUpdateAttributesPacket> for JavaUpdateAttribute
         let mut bedrock_attributes: Vec<BedrockAttribute> = Vec::new();
 
         for java_attr in &java_attrs {
+            // `VehicleComponent` consumes movement attributes independently of
+            // Bedrock's presentation attribute packet. Java concrete vehicle
+            // classes update these fields in their attribute handlers.
+            let vehicle_attribute = match java_attr.attribute_type {
+                JavaAttributeType::MovementSpeed => Some(crate::entity::vehicle::VehicleAttribute::MovementSpeed),
+                JavaAttributeType::FlyingSpeed => Some(crate::entity::vehicle::VehicleAttribute::FlyingSpeed),
+                JavaAttributeType::JumpStrength => Some(crate::entity::vehicle::VehicleAttribute::JumpStrength),
+                JavaAttributeType::StepHeight => Some(crate::entity::vehicle::VehicleAttribute::StepHeight),
+                JavaAttributeType::Gravity => Some(crate::entity::vehicle::VehicleAttribute::Gravity),
+                JavaAttributeType::Scale => Some(crate::entity::vehicle::VehicleAttribute::Scale),
+                JavaAttributeType::WaterMovementEfficiency => Some(crate::entity::vehicle::VehicleAttribute::WaterMovementEfficiency),
+                JavaAttributeType::MovementEfficiency => Some(crate::entity::vehicle::VehicleAttribute::MovementEfficiency),
+                _ => None,
+            };
+            if let Some(vehicle_attribute) = vehicle_attribute {
+                session.set_vehicle_attribute(entity.geyser_id(), vehicle_attribute, java_attr.calculate_value());
+            }
             // Check if this attribute maps to a Bedrock attribute
             if let Some(geyser_type) = java_attr
                 .attribute_type

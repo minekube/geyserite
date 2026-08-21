@@ -29,7 +29,7 @@ use super::cache::{
 };
 use crate::entity::spectate::SpectateMode;
 use crate::entity::{Entity, EntityFlag, SessionPlayerEntity};
-use crate::entity::vehicle::{ClientVehicle, VehicleController, VehicleEffect, VehicleKind};
+use crate::entity::vehicle::{ClientVehicle, VehicleAttribute, VehicleController, VehicleEffect, VehicleKind};
 use crate::inventory::{Inventory, InventoryHolder, PlayerInventory, RecipeCache};
 use crate::network::{DownstreamSession, UpstreamSession};
 use crate::translator::inventory::{InventoryTranslator, InventoryTranslatorRegistry};
@@ -2253,6 +2253,14 @@ impl GeyserSession {
         if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
             if vehicle.vehicle_geyser_id() == geyser_id {
                 vehicle.remove_effect(effect);
+            }
+        }
+    }
+
+    pub fn set_vehicle_attribute(&self, geyser_id: u64, attribute: VehicleAttribute, value: f64) {
+        if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
+            if vehicle.vehicle_geyser_id() == geyser_id {
+                vehicle.set_attribute(attribute, value);
             }
         }
     }
