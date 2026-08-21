@@ -24,7 +24,7 @@ impl PacketTranslator<ClientboundPlayerCombatKillPacket> for JavaPlayerCombatKil
         // Only send death info if this is the session player
         if packet.player_id == session.player_entity().entity_id() {
             // Convert the death message to Bedrock format
-            let death_cause = convert_message(&packet.message, &session.locale());
+            let death_cause = death_cause(&packet.message, &session.locale());
 
             let death_info_packet = DeathInfoPacket {
                 cause_attack_name: death_cause,
@@ -33,5 +33,24 @@ impl PacketTranslator<ClientboundPlayerCombatKillPacket> for JavaPlayerCombatKil
 
             session.send_packet(&death_info_packet);
         }
+    }
+}
+
+/// Convert a Java death component and escape Bedrock's format placeholders.
+/// Matches Java's `JavaPlayerCombatKillTranslator`.
+fn death_cause(message: &str, locale: &str) -> String {
+    convert_message(message, locale).replace('%', "%%")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::death_cause;
+
+    #[test]
+    fn death_cause_converts_components_and_escapes_percent_signs() {
+        assert_eq!(
+            death_cause(r#"{"text":"100% fatal"}"#, "en_us"),
+            "100%% fatal"
+        );
     }
 }

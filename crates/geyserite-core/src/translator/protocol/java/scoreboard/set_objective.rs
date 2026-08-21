@@ -7,6 +7,7 @@
 
 use crate::session::cache::ObjectiveRenderType;
 use crate::session::GeyserSession;
+use crate::translator::text::convert_message;
 use crate::translator::PacketTranslator;
 
 // Re-export protocol packet for java_handler
@@ -20,6 +21,14 @@ fn convert_score_type(score_type: ScoreType) -> ObjectiveRenderType {
         ScoreType::Integer => ObjectiveRenderType::Integer,
         ScoreType::Hearts => ObjectiveRenderType::Hearts,
     }
+}
+
+/// Convert a Java objective component to the Bedrock scoreboard string format.
+///
+/// Bedrock treats percent signs as format placeholders in scoreboard objective text, so each
+/// literal percent must be escaped once. Matches Java's `Objective.updateProperties`.
+fn objective_display_name(display_name: &str, locale: &str) -> String {
+    convert_message(display_name, locale).replace('%', "%%")
 }
 
 /// Translator for Java set objective packets
@@ -42,8 +51,9 @@ impl PacketTranslator<ClientboundSetObjectivePacket> for JavaSetObjectiveTransla
                     (packet.display_name.as_ref(), packet.score_type)
                 {
                     let render_type = convert_score_type(score_type);
+                    let display_name = objective_display_name(display_name, &session.locale());
                     scoreboard.update_objective(&packet.name, |obj| {
-                        obj.update_properties(display_name.clone(), render_type);
+                        obj.update_properties(display_name, render_type);
                     });
                 }
             }
@@ -53,8 +63,9 @@ impl PacketTranslator<ClientboundSetObjectivePacket> for JavaSetObjectiveTransla
                     (packet.display_name.as_ref(), packet.score_type)
                 {
                     let render_type = convert_score_type(score_type);
+                    let display_name = objective_display_name(display_name, &session.locale());
                     scoreboard.update_objective(&packet.name, |obj| {
-                        obj.update_properties(display_name.clone(), render_type);
+                        obj.update_properties(display_name, render_type);
                     });
                 }
 
@@ -124,6 +135,14 @@ mod tests {
 
         assert_eq!(packet.name, "kills");
         assert_eq!(packet.action, ObjectiveAction::Add);
+    }
+
+    #[test]
+    fn objective_display_name_converts_components_and_escapes_percent_signs() {
+        assert_eq!(
+            objective_display_name(r#"{"text":"Progress: 50%"}"#, "en_us"),
+            "Progress: 50%%"
+        );
     }
 
     #[test]

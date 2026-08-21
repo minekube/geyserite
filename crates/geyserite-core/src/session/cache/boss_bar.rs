@@ -11,6 +11,15 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::session::GeyserSession;
+use crate::translator::text::convert_message;
+
+/// Convert a Java boss-bar component and escape Bedrock's two formatting passes.
+///
+/// Matches Java's `BossBar.add` and `BossBar.updateTitle`: a literal percent needs four percent
+/// signs because the title is interpreted twice by the Bedrock client.
+fn boss_bar_title(title: &str, locale: &str) -> String {
+    convert_message(title, locale).replace('%', "%%%%")
+}
 
 /// A boss bar instance
 #[derive(Debug, Clone)]
@@ -59,11 +68,12 @@ impl BossBar {
     pub fn update_boss_bar(&self, session: &GeyserSession) {
         use bedrock_protocol_rs::packet::{BossEventAction, BossEventPacket};
 
+        let title = boss_bar_title(&self.title, &session.locale());
         let packet = BossEventPacket {
             boss_unique_entity_id: self.entity_id as i64,
             action: BossEventAction::Create,
             player_unique_entity_id: 0,
-            title: self.title.clone(),
+            title,
             filtered_title: String::new(),
             health_percentage: self.health,
             darken_sky: self.darken_sky as i16,
@@ -80,6 +90,7 @@ impl BossBar {
 
         use bedrock_protocol_rs::packet::BossEventPacket;
 
+        let title = boss_bar_title(&title, &session.locale());
         let packet = BossEventPacket::update_name(self.entity_id as i64, &title);
 
         session.send_packet(&packet);
@@ -281,6 +292,14 @@ impl Default for BossBarCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn title_converts_components_and_quadruples_percent_signs() {
+        assert_eq!(
+            boss_bar_title(r#"{"text":"Boss 50%"}"#, "en_us"),
+            "Boss 50%%%%"
+        );
+    }
 
     #[test]
     fn test_boss_bar_cache() {
