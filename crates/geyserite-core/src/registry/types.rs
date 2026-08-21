@@ -51,6 +51,12 @@ pub struct ItemMapping {
     pub stack_size: i32,
     /// Whether this is a block item
     pub is_block: bool,
+    /// Whether this mapping represents a Bedrock entity placer (principally spawn eggs).
+    ///
+    /// Sourced from `items.json`'s `is_entity_placer` flag and consumed while creating
+    /// palette-local custom-item v2 component NBT, matching Java's
+    /// `GeyserMappingItem.isEntityPlacer()` fallback.
+    pub is_entity_placer: bool,
     /// Default block state ID for block items (Java block state)
     pub default_block_state_id: i32,
     /// Bedrock item data/damage value (pre-flattening aux value).

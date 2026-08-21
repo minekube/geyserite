@@ -1481,6 +1481,38 @@ fn skip_sound(buf: &mut Bytes) -> Result<(), ComponentReadError> {
     Ok(())
 }
 
+/// Walks MCProtocolLib's boolean-prefixed nullable `Sound` encoding.
+fn skip_optional_sound(buf: &mut Bytes) -> Result<(), ComponentReadError> {
+    if !buf.has_remaining() {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    if buf.get_u8() != 0 {
+        skip_sound(buf)?;
+    }
+    Ok(())
+}
+
+/// Reads MCProtocolLib's boolean-prefixed nullable kinetic condition encoding.
+fn read_optional_kinetic_condition(
+    buf: &mut Bytes,
+) -> Result<Option<KineticWeaponCondition>, ComponentReadError> {
+    if !buf.has_remaining() {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    if buf.get_u8() == 0 {
+        return Ok(None);
+    }
+    let max_duration_ticks = read_varint(buf)?;
+    if buf.remaining() < 8 {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    Ok(Some(KineticWeaponCondition {
+        max_duration_ticks,
+        min_speed: buf.get_f32(),
+        min_relative_speed: buf.get_f32(),
+    }))
+}
+
 /// Skip an optional item stack (recursive structure)
 ///
 /// New format since 1.20.5+:
@@ -1710,6 +1742,38 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
                 components.put(DataComponentType::AttackRange, DataComponentValue::AttackRange(range));
             }
             31 => components.put(DataComponentType::Enchantable, DataComponentValue::Int(read_varint(buf)?)),
+            // Keep raw repairable holders. Registry IDs cannot be expanded to identifiers here,
+            // but their presence remains observable after gathering default components.
+            33 => components.put(DataComponentType::Repairable, DataComponentValue::Repairable(read_holder_set(buf)?)),
+            // Bedrock only consumes piercing weapon presence; still walk MCProtocolLib's exact
+            // booleans plus two nullable Sound values.
+            38 => {
+                if buf.remaining() < 2 { return Err(ComponentReadError::BufferTooShort); }
+                buf.advance(2);
+                skip_optional_sound(buf)?;
+                skip_optional_sound(buf)?;
+                components.put(DataComponentType::PiercingWeapon, DataComponentValue::Unit);
+            }
+            // Preserve the KineticWeapon values used by Geyser's component NBT conversion,
+            // while consuming the unused condition and sound fields exactly.
+            39 => {
+                let _contact_cooldown_ticks = read_varint(buf)?;
+                let delay_ticks = read_varint(buf)?;
+                let dismount_conditions = read_optional_kinetic_condition(buf)?;
+                let _knockback_conditions = read_optional_kinetic_condition(buf)?;
+                let _damage_conditions = read_optional_kinetic_condition(buf)?;
+                if buf.remaining() < 8 { return Err(ComponentReadError::BufferTooShort); }
+                buf.advance(8); // forwardMovement + damageMultiplier
+                skip_optional_sound(buf)?;
+                skip_optional_sound(buf)?;
+                components.put(DataComponentType::KineticWeapon, DataComponentValue::KineticWeapon(KineticWeapon { delay_ticks, dismount_conditions }));
+            }
+            // Swing type is Java-only; Geyser converts the duration to Bedrock seconds.
+            40 => {
+                let _type = read_varint(buf)?;
+                let duration = read_varint(buf)?;
+                components.put(DataComponentType::SwingAnimation, DataComponentValue::SwingAnimation(SwingAnimation { duration }));
+            }
             // CustomName - NBT text component, converted to JSON the same way advancement
             // titles/descriptions are (see packets/clientbound.rs).
             6 => {
@@ -2297,10 +2361,10 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
 
         // AttackRange
         30 => {
-            if buf.remaining() < 8 {
+            if buf.remaining() < 24 {
                 return Err(ComponentReadError::BufferTooShort);
             }
-            buf.advance(8); // attackRange + attackRangeMelee
+            buf.advance(24); // six AttackRange floats
             Ok(())
         }
 
@@ -2432,32 +2496,31 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
 
         // PiercingWeapon
         38 => {
-            // Optional HolderSet
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let has_holder_set = buf.get_u8() != 0;
-            if has_holder_set {
-                skip_holder_set(buf)?;
-            }
+            if buf.remaining() < 2 { return Err(ComponentReadError::BufferTooShort); }
+            buf.advance(2); // dealsKnockback + dismounts
+            skip_optional_sound(buf)?;
+            skip_optional_sound(buf)?;
             Ok(())
         }
 
         // KineticWeapon
         39 => {
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
+            let _ = read_varint(buf)?; // contactCooldownTicks
+            let _ = read_varint(buf)?; // delayTicks
+            for _ in 0..3 {
+                let _ = read_optional_kinetic_condition(buf)?;
             }
-            buf.advance(4); // damagePerSpeedTick
+            if buf.remaining() < 8 { return Err(ComponentReadError::BufferTooShort); }
+            buf.advance(8); // forwardMovement + damageMultiplier
+            skip_optional_sound(buf)?;
+            skip_optional_sound(buf)?;
             Ok(())
         }
 
         // SwingAnimation
         40 => {
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(4); // speedFactor
+            let _ = read_varint(buf)?; // type
+            let _ = read_varint(buf)?; // duration
             Ok(())
         }
 
@@ -3764,5 +3827,39 @@ mod tests {
                 colors: vec![0xff00ff00u32 as i32],
             })
         );
+    }
+
+    #[test]
+    fn test_read_data_component_patch_decodes_custom_item_weapon_defaults() {
+        let mut bytes = Vec::new();
+        bytes.extend(wire_varint(4)); // non-null components
+        bytes.extend(wire_varint(0)); // removals
+        bytes.extend(wire_varint(33)); // repairable: direct holder set with one registry ID
+        bytes.extend(wire_varint(2));
+        bytes.extend(wire_varint(99));
+        bytes.extend(wire_varint(38)); // piercing: booleans + no sounds
+        bytes.extend_from_slice(&[1, 0, 0, 0]);
+        bytes.extend(wire_varint(39)); // kinetic
+        bytes.extend(wire_varint(2)); // contact cooldown
+        bytes.extend(wire_varint(3)); // delay
+        bytes.push(1); // dismount condition present
+        bytes.extend(wire_varint(4));
+        bytes.extend_from_slice(&1.5f32.to_be_bytes());
+        bytes.extend_from_slice(&2.5f32.to_be_bytes());
+        bytes.extend_from_slice(&[0, 0]); // no knockback/damage conditions
+        bytes.extend_from_slice(&0.0f32.to_be_bytes());
+        bytes.extend_from_slice(&1.0f32.to_be_bytes());
+        bytes.extend_from_slice(&[0, 0]); // no sounds
+        bytes.extend(wire_varint(40)); // swing
+        bytes.extend(wire_varint(1)); // type
+        bytes.extend(wire_varint(8)); // duration
+
+        let mut buf = Bytes::from(bytes);
+        let components = read_data_component_patch(&mut buf).expect("parse weapon defaults");
+        assert_eq!(buf.remaining(), 0);
+        assert!(matches!(components.get(DataComponentType::Repairable), Some(DataComponentValue::Repairable(HolderSet::Direct(ids))) if ids == &vec![99]));
+        assert!(matches!(components.get(DataComponentType::PiercingWeapon), Some(DataComponentValue::Unit)));
+        assert!(matches!(components.get(DataComponentType::KineticWeapon), Some(DataComponentValue::KineticWeapon(KineticWeapon { delay_ticks: 3, dismount_conditions: Some(condition) })) if condition.max_duration_ticks == 4 && condition.min_speed == 1.5 && condition.min_relative_speed == 2.5));
+        assert!(matches!(components.get(DataComponentType::SwingAnimation), Some(DataComponentValue::SwingAnimation(SwingAnimation { duration: 8 }))));
     }
 }

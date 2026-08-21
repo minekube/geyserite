@@ -25,6 +25,16 @@ pub struct RegisteredCustomItem {
     pub bedrock_identifier: Identifier,
     pub runtime_id: i32,
     pub definition: Arc<dyn CustomItemDefinition>,
+    /// The protocol palette's vanilla mapping. Java carries this through
+    /// `CustomItemContext`; its Bedrock identity decides the compatibility components below.
+    vanilla_mapping: Option<VanillaItemMapping>,
+}
+
+#[derive(Clone)]
+struct VanillaItemMapping {
+    bedrock_identifier: String,
+    first_block_runtime_id: i32,
+    is_entity_placer: bool,
 }
 
 /// Standalone registry populated from `custom_mappings` and lifecycle listeners.
@@ -83,6 +93,7 @@ impl CustomItemRegistry {
         let mut seen_bedrock = HashSet::new();
         let mut entries = Vec::new();
         let mut next = first_runtime_id;
+        let mappings = crate::registry::ItemRegistries::get_mappings(protocol_version);
         for (java_identifier, definitions) in self.definitions.read().iter() {
             for definition in definitions {
                 // Java creates a CustomItemContext before registering each palette-local
@@ -99,7 +110,15 @@ impl CustomItemRegistry {
                     continue;
                 }
                 if seen_bedrock.insert(definition.bedrock_identifier().clone()) {
-                    entries.push(RegisteredCustomItem { java_identifier: java_identifier.clone(), bedrock_identifier: definition.bedrock_identifier().clone(), runtime_id: next, definition: definition.clone() });
+                    let vanilla_mapping = mappings
+                        .as_ref()
+                        .and_then(|mappings| mappings.get_by_identifier(&java_identifier.to_string()))
+                        .map(|mapping| VanillaItemMapping {
+                            bedrock_identifier: mapping.bedrock_identifier.clone(),
+                            first_block_runtime_id: mapping.default_block_state_id,
+                            is_entity_placer: mapping.is_entity_placer,
+                        });
+                    entries.push(RegisteredCustomItem { java_identifier: java_identifier.clone(), bedrock_identifier: definition.bedrock_identifier().clone(), runtime_id: next, definition: definition.clone(), vanilla_mapping });
                     next += 1;
                 }
             }
@@ -136,7 +155,20 @@ impl CustomItemRegistry {
                 1,
             ),
         );
-        let block_placer = components.get(&geyser::block_placer());
+        // Java uses the palette's `GeyserMappingItem` before any API component. In particular,
+        // remapped vanilla items must inherit their *Bedrock* identity rather than their Java
+        // identifier.
+        let vanilla_block_placer = registered.vanilla_mapping.as_ref().and_then(|mapping| {
+            let block = if matches!(mapping.bedrock_identifier.as_str(), "minecraft:fire_charge" | "minecraft:flint_and_steel") {
+                Identifier::parse("minecraft:fire").ok()
+            } else if mapping.first_block_runtime_id != 0 {
+                Identifier::parse(&mapping.bedrock_identifier).ok()
+            } else {
+                None
+            };
+            block.map(|block| geyser::GeyserBlockPlacer::new(block, false))
+        });
+        let block_placer = vanilla_block_placer.as_ref().or(components.get(&geyser::block_placer()));
         if !block_placer.is_some_and(|placer| placer.use_block_icon) {
             let mut icon = valence_nbt::Compound::new();
             let mut textures = valence_nbt::Compound::new();
@@ -220,7 +252,8 @@ impl CustomItemRegistry {
         // Java synthesizes a long spear consumable for an unpatched trident so Bedrock renders
         // the third-person charging animation. This happens after gathered data components,
         // exactly like `CustomItemRegistryPopulator.createComponentNbt`.
-        let vanilla_consumable = (registered.java_identifier.to_string() == "minecraft:trident")
+        let vanilla_consumable = registered.vanilla_mapping.as_ref()
+            .is_some_and(|mapping| mapping.bedrock_identifier == "minecraft:trident")
             .then(|| java::JavaConsumable {
                 consume_seconds: 1000.0,
                 animation: java::ConsumeAnimation::Spear,
@@ -255,13 +288,13 @@ impl CustomItemRegistry {
         }
         // These are Geyser-side compatibility components, not Java data components. Java
         // derives them from the vanilla Bedrock mapping before consulting an API override.
-        let vanilla_chargeable = match registered.java_identifier.to_string().as_str() {
-            "minecraft:bow" => Some(geyser::GeyserChargeable::new(
+        let vanilla_chargeable = match registered.vanilla_mapping.as_ref().map(|mapping| mapping.bedrock_identifier.as_str()) {
+            Some("minecraft:bow") => Some(geyser::GeyserChargeable::new(
                 1.0,
                 false,
                 vec![Identifier::parse("minecraft:arrow").expect("vanilla identifier")],
             ).expect("valid vanilla bow chargeable")),
-            "minecraft:crossbow" => Some(geyser::GeyserChargeable::new(
+            Some("minecraft:crossbow") => Some(geyser::GeyserChargeable::new(
                 0.0,
                 true,
                 vec![Identifier::parse("minecraft:arrow").expect("vanilla identifier")],
@@ -285,14 +318,14 @@ impl CustomItemRegistry {
             ]));
         }
         let vanilla_throwable = matches!(
-            registered.java_identifier.to_string().as_str(),
-            "minecraft:experience_bottle"
-                | "minecraft:egg"
-                | "minecraft:ender_pearl"
-                | "minecraft:ender_eye"
-                | "minecraft:lingering_potion"
-                | "minecraft:snowball"
-                | "minecraft:splash_potion"
+            registered.vanilla_mapping.as_ref().map(|mapping| mapping.bedrock_identifier.as_str()),
+            Some("minecraft:experience_bottle")
+                | Some("minecraft:egg")
+                | Some("minecraft:ender_pearl")
+                | Some("minecraft:ender_eye")
+                | Some("minecraft:lingering_potion")
+                | Some("minecraft:snowball")
+                | Some("minecraft:splash_potion")
         ).then(|| geyser::GeyserThrowableComponent::new(true));
         let throwable = components.get(&geyser::throwable()).or(vanilla_throwable.as_ref());
         if let Some(throwable) = throwable {
@@ -301,7 +334,8 @@ impl CustomItemRegistry {
         } else if components.get(&geyser::projectile()).is_some() {
             add_projectile(&mut bedrock_components);
         }
-        if components.get(&geyser::entity_placer()).is_some() {
+        if registered.vanilla_mapping.as_ref().is_some_and(|mapping| mapping.is_entity_placer)
+            || components.get(&geyser::entity_placer()).is_some() {
             bedrock_components.insert("minecraft:entity_placer", compound([
                 ("dispense_on", valence_nbt::Value::List(valence_nbt::List::String(Vec::new()))),
                 ("entity", valence_nbt::Value::String("minecraft:minecart".to_string())),
@@ -314,7 +348,18 @@ impl CustomItemRegistry {
         }).unwrap_or(java::JavaAttackRange {
             min_reach: 0.0, max_reach: 3.0, min_creative_reach: 0.0, max_creative_reach: 5.0, hitbox_margin: 0.3,
         });
-        if let Some(weapon) = components.get(&java::kinetic_weapon()) {
+        let default_kinetic = match effective_default_value(registered, definition.as_ref(), java::kinetic_weapon().identifier(), DataComponentType::KineticWeapon) {
+            Some(DataComponentValue::KineticWeapon(value)) => java::JavaKineticWeapon::new(
+                value.delay_ticks,
+                value.dismount_conditions.as_ref().map(|condition| java::JavaKineticWeaponCondition {
+                    max_duration_ticks: condition.max_duration_ticks,
+                    min_speed: condition.min_speed,
+                    min_relative_speed: condition.min_relative_speed,
+                }),
+            ).ok(),
+            _ => None,
+        };
+        if let Some(weapon) = components.get(&java::kinetic_weapon()).or(default_kinetic.as_ref()) {
             let mut kinetic = compound([
                 ("delay", valence_nbt::Value::Short(weapon.delay_ticks as i16)),
                 ("damage_modifier", valence_nbt::Value::Float(0.0)),
@@ -330,12 +375,17 @@ impl CustomItemRegistry {
             }
             bedrock_components.insert("minecraft:kinetic_weapon", valence_nbt::Value::Compound(kinetic));
         }
-        if components.get(&java::piercing_weapon()).is_some() {
+        let has_default_piercing = effective_default_value(registered, definition.as_ref(), java::piercing_weapon().identifier(), DataComponentType::PiercingWeapon).is_some();
+        if components.get(&java::piercing_weapon()).is_some() || has_default_piercing {
             let mut piercing = valence_nbt::Compound::new();
             add_attack_range(&mut piercing, &attack_range);
             bedrock_components.insert("minecraft:piercing_weapon", valence_nbt::Value::Compound(piercing));
         }
-        if let Some(swing) = components.get(&java::swing_animation()) {
+        let default_swing = match effective_default_value(registered, definition.as_ref(), java::swing_animation().identifier(), DataComponentType::SwingAnimation) {
+            Some(DataComponentValue::SwingAnimation(value)) => java::JavaSwingAnimation::new(value.duration).ok(),
+            _ => None,
+        };
+        if let Some(swing) = components.get(&java::swing_animation()).or(default_swing.as_ref()) {
             bedrock_components.insert("minecraft:swing_duration", compound([("value", valence_nbt::Value::Float(swing.duration as f32 / 20.0))]));
         }
         if throwable.is_some() || chargeable.is_some() || consumable.is_some() {
@@ -647,5 +697,42 @@ mod tests {
         registry.freeze_for_protocol(DEFAULT_BEDROCK_PROTOCOL, 5000);
         let data = CustomItemRegistry::bedrock_component_data(&registry.registered()[0]);
         assert!(data.windows(b"max_durability".len()).any(|window| window == b"max_durability"));
+        assert!(data.windows(b"minecraft:swing_duration".len()).any(|window| window == b"minecraft:swing_duration"));
+    }
+
+    #[test]
+    fn palette_mapping_context_drives_vanilla_placer_components() {
+        // This registers through the same versioned `ItemRegistries` production boundary used
+        // by standalone startup, then freezes a custom-item definition against that palette.
+        // The Java item name intentionally differs from its Bedrock mapping to prove the NBT
+        // fallback follows `GeyserMappingItem`, not guessed identifier names.
+        let protocol = 123_456;
+        let mut mappings = crate::translator::item::ItemMappings::new();
+        mappings.add(crate::registry::ItemMapping {
+            java_id: 1,
+            bedrock_runtime_id: 12,
+            java_identifier: "minecraft:test_placer".to_string(),
+            bedrock_identifier: "minecraft:remapped_placer".to_string(),
+            stack_size: 64,
+            is_block: true,
+            is_entity_placer: true,
+            default_block_state_id: 1,
+            bedrock_data: 0,
+        });
+        crate::registry::ItemRegistries::items().register(protocol, mappings);
+
+        let registry = Arc::new(CustomItemRegistry::default());
+        let definition = crate::item::custom_v2::GeyserCustomItemDefinitionBuilder::new(
+            Identifier::parse("example:placer").unwrap(),
+            Identifier::parse("example:placer").unwrap(),
+        );
+        registry.register(Identifier::parse("minecraft:test_placer").unwrap(), Box::new(definition).build().unwrap()).unwrap();
+        registry.freeze_for_protocol(protocol, 9000);
+
+        let entry = registry.registered_for_protocol(protocol).pop().unwrap();
+        let data = CustomItemRegistry::bedrock_component_data(&entry);
+        assert!(data.windows(b"minecraft:block_placer".len()).any(|window| window == b"minecraft:block_placer"));
+        assert!(data.windows(b"minecraft:remapped_placer".len()).any(|window| window == b"minecraft:remapped_placer"));
+        assert!(data.windows(b"minecraft:entity_placer".len()).any(|window| window == b"minecraft:entity_placer"));
     }
 }

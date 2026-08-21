@@ -216,6 +216,12 @@ pub struct JavaItemEntry {
     #[serde(rename = "isBlock")]
     #[serde(default)]
     pub is_block: Option<bool>,
+    /// Whether this vanilla item places an entity. This is intentionally distinct from a
+    /// block item: Java uses it to synthesize the Bedrock entity-placer component for custom
+    /// item v2 overrides.
+    #[serde(rename = "is_entity_placer")]
+    #[serde(default)]
+    pub is_entity_placer: bool,
 }
 
 /// Creative items/groups file structure
@@ -513,6 +519,7 @@ impl ItemMappingsBuilder {
                     java_identifier: java_identifier.clone(),
                     stack_size,
                     is_block,
+                    is_entity_placer: entry.is_entity_placer,
                     default_block_state_id: entry.first_block_runtime_id,
                     bedrock_data: mapped_entry.bedrock_data,
                 };
@@ -541,6 +548,7 @@ impl ItemMappingsBuilder {
                     java_identifier: java_identifier.to_string(),
                     stack_size: get_stack_size(java_identifier),
                     is_block: is_block_item(java_identifier),
+                    is_entity_placer: false,
                     default_block_state_id: 0,
                     // Fallback list has no source JSON entry to read a data value from;
                     // matches Java's default of 0 for items without an explicit bedrock_data.

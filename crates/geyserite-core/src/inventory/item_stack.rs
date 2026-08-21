@@ -1100,6 +1100,7 @@ mod tests {
             java_identifier: format!("minecraft:{dye_name}_dye"),
             stack_size: 64,
             is_block: false,
+            is_entity_placer: false,
             default_block_state_id: 0,
             bedrock_data: 0,
         }
@@ -1206,6 +1207,7 @@ mod tests {
             java_identifier: "minecraft:stick".to_string(),
             stack_size: 64,
             is_block: false,
+            is_entity_placer: false,
             default_block_state_id: 0,
             bedrock_data: 0,
         });

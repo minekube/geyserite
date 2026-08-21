@@ -190,6 +190,7 @@ mod tests {
                 java_identifier: identifier.to_string(),
                 stack_size: 64,
                 is_block: false,
+                is_entity_placer: false,
                 default_block_state_id: 0,
                 bedrock_data: 2000 + i as i32,
             });
