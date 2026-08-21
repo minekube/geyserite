@@ -18,39 +18,44 @@ impl PacketTranslator<ClientboundCooldownPacket> for JavaCooldownTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundCooldownPacket) {
         use bedrock_protocol_rs::packet::PlayerStartItemCooldownPacket;
 
-        // Determine the Bedrock cooldown category based on the Java cooldown group
-        // Only certain items have server-driven cooldowns that Bedrock supports
-        let cooldown_category = match packet.cooldown_group.as_str() {
-            "minecraft:goat_horn" => Some("goat_horn"),
-            "minecraft:shield" => Some("shield"),
-            "minecraft:ender_pearl" => Some("ender_pearl"),
-            "minecraft:chorus_fruit" => Some("chorus_fruit"),
-            _ => None,
-        };
+        // Bedrock accepts custom cooldown category strings. Vanilla goat horns and shields use
+        // their short built-in categories; every other group is forwarded unchanged.
+        let cooldown_category = cooldown_category(&packet.cooldown_group);
 
-        if let Some(category) = cooldown_category {
-            // Bedrock uses ticks directly like Java
-            let cooldown_packet = PlayerStartItemCooldownPacket::new(
-                category.to_string(),
-                packet.cooldown_ticks,
-            );
+        let bedrock_ticks = bedrock_cooldown_ticks(
+            packet.cooldown_ticks,
+            session.milliseconds_per_tick(),
+        );
+        let cooldown_packet =
+            PlayerStartItemCooldownPacket::new(cooldown_category.to_string(), bedrock_ticks);
+        session.send_packet(&cooldown_packet);
 
-            session.send_packet(&cooldown_packet);
+        session.world_cache().set_cooldown(
+            packet.cooldown_group.clone(),
+            packet.cooldown_ticks,
+            session.ticks(),
+        );
 
-            tracing::debug!(
-                "Item cooldown: {} ({}) for {} ticks",
-                packet.cooldown_group,
-                category,
-                packet.cooldown_ticks
-            );
-        } else {
-            tracing::trace!(
-                "Item cooldown: {} for {} ticks (no Bedrock equivalent)",
-                packet.cooldown_group,
-                packet.cooldown_ticks
-            );
-        }
+        tracing::debug!(
+            "Item cooldown: {} ({}) for {} Java ticks / {} Bedrock ticks",
+            packet.cooldown_group,
+            cooldown_category,
+            packet.cooldown_ticks,
+            bedrock_ticks
+        );
     }
+}
+
+fn cooldown_category(group: &str) -> &str {
+    match group {
+        "minecraft:goat_horn" => "goat_horn",
+        "minecraft:shield" => "shield",
+        group => group,
+    }
+}
+
+fn bedrock_cooldown_ticks(java_ticks: i32, milliseconds_per_tick: f32) -> i32 {
+    (java_ticks as f32 * (milliseconds_per_tick / 50.0)).round() as i32
 }
 
 impl JavaCooldownTranslator {
@@ -78,5 +83,26 @@ mod tests {
 
         assert_eq!(packet.cooldown_group, "minecraft:shield");
         assert_eq!(packet.cooldown_ticks, 100);
+    }
+
+    #[test]
+    fn test_only_vanilla_built_in_categories_are_shortened() {
+        assert_eq!(cooldown_category("minecraft:goat_horn"), "goat_horn");
+        assert_eq!(cooldown_category("minecraft:shield"), "shield");
+        assert_eq!(
+            cooldown_category("example:shared_cooldown"),
+            "example:shared_cooldown"
+        );
+        assert_eq!(
+            cooldown_category("minecraft:ender_pearl"),
+            "minecraft:ender_pearl"
+        );
+    }
+
+    #[test]
+    fn test_cooldown_duration_tracks_server_tick_rate() {
+        assert_eq!(bedrock_cooldown_ticks(20, 50.0), 20);
+        assert_eq!(bedrock_cooldown_ticks(20, 25.0), 10);
+        assert_eq!(bedrock_cooldown_ticks(3, 25.0), 2);
     }
 }

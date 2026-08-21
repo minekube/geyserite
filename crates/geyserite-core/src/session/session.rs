@@ -2027,6 +2027,40 @@ impl GeyserSession {
         self.sneaking.store(sneaking, Ordering::Release);
     }
 
+    /// Start sneaking, activating an available shield when no swing animation is active.
+    pub fn start_sneaking(&self, update_metadata: bool) {
+        if self.arm_animation_ticks() >= 3 {
+            self.attempt_to_block();
+        }
+        self.set_sneaking_state(true, update_metadata);
+    }
+
+    /// Stop sneaking and release an active shield block.
+    pub fn stop_sneaking(&self, update_metadata: bool) {
+        self.disable_blocking();
+        self.set_sneaking_state(false, update_metadata);
+    }
+
+    fn set_sneaking_state(&self, sneaking: bool, update_metadata: bool) {
+        self.set_sneaking(sneaking);
+        self.player_entity
+            .base()
+            .set_flag(EntityFlag::Sneaking, sneaking);
+        if update_metadata {
+            self.player_entity.update_bedrock_metadata(self);
+        }
+
+        if let Some(geyser_id) = self.mouseover_entity() {
+            let entity = self
+                .entity_cache()
+                .read()
+                .get_entity_by_geyser_id(geyser_id);
+            if let Some(entity) = entity {
+                entity.update_interactive_tag(self);
+            }
+        }
+    }
+
     /// Check if player is sprinting
     pub fn sprinting(&self) -> bool {
         self.sprinting.load(Ordering::Acquire)
@@ -4753,6 +4787,9 @@ impl GeyserSession {
         // Tick waypoint cache
         self.waypoint_cache.write().tick(self);
 
+        // Expire Java item cooldown groups.
+        self.world_cache.tick_cooldowns(self.ticks());
+
         // Flush all queued immediately packets (entity lerping, etc.)
         // Based on Java's: upstream.getSession().getPeer().sendPacketsImmediately(...)
         // Added in upstream commit 192c7551f for entity lerping
@@ -6192,6 +6229,46 @@ impl GeyserSession {
             .base()
             .set_flag(EntityFlag::Blocking, false);
         true
+    }
+
+    /// Try to activate a non-cooling-down shield in either hand.
+    pub fn attempt_to_block(&self) -> bool {
+        if self
+            .player_entity
+            .base()
+            .get_flag(EntityFlag::InScaffolding)
+        {
+            return false;
+        }
+
+        let (main_hand, off_hand) = {
+            let inventory = self.player_inventory.read();
+            (inventory.item_in_hand().clone(), inventory.offhand().clone())
+        };
+
+        if self.is_shield(&main_hand) && !self.world_cache.has_cooldown(self, &main_hand) {
+            self.use_item(geyserite_protocol_java::packets::serverbound::Hand::MainHand);
+            self.player_entity
+                .base()
+                .set_flag(EntityFlag::Blocking, true);
+            return true;
+        }
+
+        if self.is_shield(&off_hand) && !self.world_cache.has_cooldown(self, &off_hand) {
+            self.use_item(geyserite_protocol_java::packets::serverbound::Hand::OffHand);
+            self.player_entity
+                .base()
+                .set_flag(EntityFlag::Blocking, true);
+            return true;
+        }
+
+        false
+    }
+
+    fn is_shield(&self, item: &crate::inventory::GeyserItemStack) -> bool {
+        self.item_mappings()
+            .get_mapping(item.java_id())
+            .is_some_and(|mapping| mapping.java_identifier == "minecraft:shield")
     }
 
     fn current_time_millis() -> i64 {

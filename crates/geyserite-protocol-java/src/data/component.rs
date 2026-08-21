@@ -306,6 +306,8 @@ pub enum DataComponentValue {
     /// packet decoder; callers that need the component's semantic state only need whether
     /// the list is empty (notably a charged crossbow's hand-state metadata).
     ItemStackListCount(usize),
+    /// Cooldown duration and optional shared cooldown group.
+    UseCooldown(UseCooldown),
     /// Enchantments list
     Enchantments(ItemEnchantments),
     /// Writable book content (book and quill)
@@ -331,6 +333,13 @@ pub enum DataComponentValue {
     Unit,
     /// Raw bytes for unknown components
     Raw(Vec<u8>),
+}
+
+/// Java `UseCooldown` item component.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UseCooldown {
+    pub seconds: f32,
+    pub cooldown_group: Option<String>,
 }
 
 /// Enchantments on an item
@@ -1432,6 +1441,25 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
             // Unbreakable - unit type, no bytes on the wire; presence alone is the value.
             4 => {
                 components.put(DataComponentType::Unbreakable, DataComponentValue::Unit);
+            }
+            // UseCooldown - seconds followed by an optional resource location.
+            26 => {
+                if buf.remaining() < 5 {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let seconds = buf.get_f32();
+                let cooldown_group = if buf.get_u8() != 0 {
+                    Some(read_string(buf)?)
+                } else {
+                    None
+                };
+                components.put(
+                    DataComponentType::UseCooldown,
+                    DataComponentValue::UseCooldown(UseCooldown {
+                        seconds,
+                        cooldown_group,
+                    }),
+                );
             }
             // CustomName - NBT text component, converted to JSON the same way advancement
             // titles/descriptions are (see packets/clientbound.rs).
@@ -2708,6 +2736,49 @@ mod tests {
         assert!(matches!(
             components.get(DataComponentType::ChargedProjectiles),
             Some(DataComponentValue::ItemStackListCount(1))
+        ));
+    }
+
+    #[test]
+    fn test_use_cooldown_decodes_duration_and_optional_group() {
+        let mut bytes = Vec::new();
+        bytes.extend(wire_varint(1)); // non-null component count
+        bytes.extend(wire_varint(0)); // null component count
+        bytes.extend(wire_varint(26)); // USE_COOLDOWN in Java 26.2
+        bytes.extend_from_slice(&1.5f32.to_be_bytes());
+        bytes.push(1); // custom cooldown group present
+        bytes.extend(wire_string("example:shared_shield"));
+
+        let mut buf = Bytes::from(bytes);
+        let components = read_data_component_patch(&mut buf).expect("parse use cooldown");
+        assert_eq!(buf.remaining(), 0);
+        assert!(matches!(
+            components.get(DataComponentType::UseCooldown),
+            Some(DataComponentValue::UseCooldown(UseCooldown {
+                seconds,
+                cooldown_group: Some(group),
+            })) if *seconds == 1.5 && group == "example:shared_shield"
+        ));
+    }
+
+    #[test]
+    fn test_use_cooldown_decodes_missing_group() {
+        let mut bytes = Vec::new();
+        bytes.extend(wire_varint(1));
+        bytes.extend(wire_varint(0));
+        bytes.extend(wire_varint(26));
+        bytes.extend_from_slice(&0.5f32.to_be_bytes());
+        bytes.push(0); // no custom cooldown group
+
+        let mut buf = Bytes::from(bytes);
+        let components = read_data_component_patch(&mut buf).expect("parse use cooldown");
+        assert_eq!(buf.remaining(), 0);
+        assert!(matches!(
+            components.get(DataComponentType::UseCooldown),
+            Some(DataComponentValue::UseCooldown(UseCooldown {
+                seconds,
+                cooldown_group: None,
+            })) if *seconds == 0.5
         ));
     }
 

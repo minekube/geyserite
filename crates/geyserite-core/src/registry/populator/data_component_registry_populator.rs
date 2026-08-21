@@ -151,6 +151,7 @@ fn component_is_consumed_by_live_item_path(component_key: &str) -> bool {
             | "minecraft:max_damage"
             | "minecraft:damage"
             | "minecraft:unbreakable"
+            | "minecraft:use_cooldown"
             | "minecraft:custom_name"
             | "minecraft:lore"
             | "minecraft:enchantments"
@@ -369,5 +370,17 @@ mod tests {
         let redstone = default_components_for_item("minecraft:redstone")
             .expect("fac896ef3 mapping contains redstone defaults");
         assert!(redstone.get_provides_trim_material().is_some());
+
+        let ender_pearl = default_components_for_item("minecraft:ender_pearl")
+            .expect("fac896ef3 mapping contains ender_pearl defaults");
+        assert!(matches!(
+            ender_pearl.get(geyserite_protocol_java::data::DataComponentType::UseCooldown),
+            Some(geyserite_protocol_java::data::DataComponentValue::UseCooldown(
+                geyserite_protocol_java::data::UseCooldown {
+                    seconds,
+                    cooldown_group: None,
+                }
+            )) if *seconds == 1.0
+        ));
     }
 }

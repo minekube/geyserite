@@ -980,6 +980,33 @@ impl PacketHandler {
             return PacketResult::Handled;
         }
 
+        // Keep the local sneak/block state in sync before movement or spectating handling.
+        // This is the live equivalent of InputCache.processInputs(): while the sneak state is
+        // unchanged it also lets a shield resume blocking as soon as its Java cooldown expires.
+        let player = self.session.player_entity();
+        let input = &packet.input_data;
+        let sneaking = player_auth_input_sneaking(
+            input,
+            packet.input_mode,
+            self.session.sneaking(),
+            self.session.flying(),
+            player.base().get_flag(crate::entity::EntityFlag::InScaffolding),
+        );
+
+        if self.session.sneaking() != sneaking {
+            if sneaking {
+                self.session.start_sneaking(true);
+            } else {
+                self.session.stop_sneaking(true);
+            }
+        } else if sneaking
+            && !player.base().get_flag(crate::entity::EntityFlag::Blocking)
+            && !player.base().get_flag(crate::entity::EntityFlag::UsingItem)
+            && self.session.attempt_to_block()
+        {
+            player.update_bedrock_metadata(&self.session);
+        }
+
         // Check for pending teleport confirmation before forwarding movement.
         // Ported from: Java Geyser's BedrockMovePlayerTranslator — blocks all movement
         // while unconfirmedTeleport != null, only calling confirmTeleport().
@@ -2199,6 +2226,42 @@ fn player_auth_input_on_ground(
     }
 }
 
+/// Resolves the local sneak state from one Bedrock authoritative-input packet.
+///
+/// Ported from `InputCache.isSneaking()`. Start and stop may coexist; Bedrock's enum-set order
+/// processes `STOP_SNEAKING` after `START_SNEAKING`, so stop wins. Touch clients descending
+/// scaffolding use the persistent/raw flags instead of repeatedly toggling start and stop.
+fn player_auth_input_sneaking(
+    input: &std::collections::HashSet<bedrock_protocol_rs::packet::PlayerAuthInputData>,
+    input_mode: bedrock_protocol_rs::packet::InputMode,
+    current_sneaking: bool,
+    flying: bool,
+    in_scaffolding: bool,
+) -> bool {
+    use bedrock_protocol_rs::packet::{InputMode, PlayerAuthInputData};
+
+    if flying {
+        return input.contains(&PlayerAuthInputData::Descend)
+            || input.contains(&PlayerAuthInputData::SneakDown);
+    }
+
+    if input_mode == InputMode::Touch
+        && in_scaffolding
+        && input.contains(&PlayerAuthInputData::PersistSneak)
+    {
+        return input.contains(&PlayerAuthInputData::DescendBlock)
+            && input.contains(&PlayerAuthInputData::SneakCurrentRaw);
+    }
+
+    if input.contains(&PlayerAuthInputData::StopSneaking) {
+        false
+    } else if input.contains(&PlayerAuthInputData::StartSneaking) {
+        true
+    } else {
+        current_sneaking
+    }
+}
+
 /// Converts a wire-format `InteractPacket` (bedrock-protocol-rs) into the
 /// `BedrockInteractTranslator`'s translator-local `ServerboundInteractPacket`.
 ///
@@ -2610,5 +2673,96 @@ mod player_auth_input_on_ground_tests {
         // Matches Java's `hasVehicle -> isOnGround = false` branch: VERTICAL_COLLISION is not
         // reliable while riding a vehicle, so it must never be used to derive ground state.
         assert!(!player_auth_input_on_ground(true, true, -0.5));
+    }
+}
+
+#[cfg(test)]
+mod player_auth_input_sneaking_tests {
+    use std::collections::HashSet;
+
+    use bedrock_protocol_rs::packet::{InputMode, PlayerAuthInputData};
+
+    use super::player_auth_input_sneaking;
+
+    fn inputs(flags: &[PlayerAuthInputData]) -> HashSet<PlayerAuthInputData> {
+        flags.iter().copied().collect()
+    }
+
+    #[test]
+    fn start_and_stop_in_same_tick_resolves_to_stop() {
+        let input = inputs(&[
+            PlayerAuthInputData::StartSneaking,
+            PlayerAuthInputData::StopSneaking,
+        ]);
+        assert!(!player_auth_input_sneaking(
+            &input,
+            InputMode::Mouse,
+            true,
+            false,
+            false,
+        ));
+    }
+
+    #[test]
+    fn flying_uses_descend_inputs_instead_of_toggle_inputs() {
+        let input = inputs(&[
+            PlayerAuthInputData::StartSneaking,
+            PlayerAuthInputData::Descend,
+        ]);
+        assert!(player_auth_input_sneaking(
+            &input,
+            InputMode::Gamepad,
+            false,
+            true,
+            false,
+        ));
+
+        let input = inputs(&[PlayerAuthInputData::StartSneaking]);
+        assert!(!player_auth_input_sneaking(
+            &input,
+            InputMode::Gamepad,
+            true,
+            true,
+            false,
+        ));
+    }
+
+    #[test]
+    fn touch_scaffolding_uses_persistent_raw_descend_state() {
+        let input = inputs(&[
+            PlayerAuthInputData::PersistSneak,
+            PlayerAuthInputData::DescendBlock,
+            PlayerAuthInputData::SneakCurrentRaw,
+        ]);
+        assert!(player_auth_input_sneaking(
+            &input,
+            InputMode::Touch,
+            false,
+            false,
+            true,
+        ));
+
+        let input = inputs(&[
+            PlayerAuthInputData::PersistSneak,
+            PlayerAuthInputData::DescendBlock,
+        ]);
+        assert!(!player_auth_input_sneaking(
+            &input,
+            InputMode::Touch,
+            true,
+            false,
+            true,
+        ));
+    }
+
+    #[test]
+    fn no_change_flags_preserve_current_state() {
+        assert!(player_auth_input_sneaking(
+            &HashSet::new(),
+            InputMode::Mouse,
+            true,
+            false,
+            false,
+        ));
     }
 }

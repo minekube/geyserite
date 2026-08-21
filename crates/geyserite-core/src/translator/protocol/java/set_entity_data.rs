@@ -620,6 +620,11 @@ fn translate_metadata_for_player(
         8 => {
             if let MetadataType::Byte(flags) = metadata.metadata_type {
                 let inventory = session.player_inventory().read();
+                let active_item = if flags & 0x02 != 0 {
+                    inventory.offhand().clone()
+                } else {
+                    inventory.item_in_hand().clone()
+                };
                 apply_living_hand_state(
                     session,
                     player,
@@ -627,6 +632,9 @@ fn translate_metadata_for_player(
                     inventory.item_in_hand().clone(),
                     inventory.offhand().clone(),
                 );
+                if session.world_cache().has_cooldown(session, &active_item) {
+                    player.base().set_flag(EntityFlag::Blocking, false);
+                }
             }
         }
         _ => {

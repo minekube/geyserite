@@ -162,12 +162,12 @@ impl PacketTranslator<ServerboundPlayerActionPacket> for BedrockPlayerActionTran
             }
             PlayerActionType::StartSneak => {
                 session.send_player_command(PlayerState::StartSneaking);
-                session.set_sneaking(true);
+                session.start_sneaking(true);
                 tracing::trace!("Player started sneaking");
             }
             PlayerActionType::StopSneak => {
                 session.send_player_command(PlayerState::StopSneaking);
-                session.set_sneaking(false);
+                session.stop_sneaking(true);
                 tracing::trace!("Player stopped sneaking");
             }
             PlayerActionType::StartSprint => {

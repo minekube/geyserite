@@ -43,6 +43,9 @@ pub struct WorldCache {
     /// Used to track playing records so they can be stopped later
     active_records: RwLock<HashMap<(i32, i32, i32), String>>,
 
+    /// Active Java item cooldown groups mapped to their expiration session tick.
+    active_cooldowns: RwLock<HashMap<String, u64>>,
+
     /// Prediction sequence counter for block placement/interaction
     /// Used to track which actions the server has acknowledged
     prediction_sequence: AtomicI64,
@@ -151,6 +154,7 @@ impl WorldCache {
             difficulty: RwLock::new(Difficulty::Easy),
             editing_sign_on_front: AtomicBool::new(false),
             active_records: RwLock::new(HashMap::new()),
+            active_cooldowns: RwLock::new(HashMap::new()),
             prediction_sequence: AtomicI64::new(0),
             unverified_predictions: RwLock::new(HashMap::new()),
             game_ticks: AtomicI64::new(0),
@@ -162,6 +166,56 @@ impl WorldCache {
             game_rules_int: RwLock::new(game_rules_int),
             scoreboard_session: RwLock::new(None),
         }
+    }
+
+    /// Set or clear an active Java item cooldown group.
+    pub fn set_cooldown(&self, cooldown_group: String, ticks: i32, current_tick: u64) {
+        let mut cooldowns = self.active_cooldowns.write();
+        if ticks == 0 {
+            cooldowns.remove(&cooldown_group);
+        } else {
+            cooldowns.insert(
+                cooldown_group,
+                current_tick.saturating_add(ticks.max(0) as u64),
+            );
+        }
+    }
+
+    /// Whether this stack's Java cooldown group is currently active.
+    pub fn has_cooldown(
+        &self,
+        session: &GeyserSession,
+        item: &crate::inventory::GeyserItemStack,
+    ) -> bool {
+        use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
+
+        let Some(identifier) = session
+            .item_mappings()
+            .get_mapping(item.java_id())
+            .map(|mapping| mapping.java_identifier.as_str())
+        else {
+            return false;
+        };
+        let cooldown_group = match item.get_component(
+            identifier,
+            &session.component_cache().read(),
+            DataComponentType::UseCooldown,
+        ) {
+            Some(DataComponentValue::UseCooldown(cooldown)) => {
+                cooldown
+                    .cooldown_group
+                    .unwrap_or_else(|| identifier.to_string())
+            }
+            _ => identifier.to_string(),
+        };
+        self.active_cooldowns.read().contains_key(&cooldown_group)
+    }
+
+    /// Remove cooldowns that have expired at `current_tick`.
+    pub fn tick_cooldowns(&self, current_tick: u64) {
+        self.active_cooldowns
+            .write()
+            .retain(|_, expiration_tick| *expiration_tick > current_tick);
     }
 
     /// Mark that title times are incorrect and need to be reset
@@ -738,6 +792,29 @@ mod tests {
         cache.next_prediction_sequence();
         cache.reset_prediction_sequence();
         assert_eq!(cache.next_prediction_sequence(), 1);
+    }
+
+    #[test]
+    fn test_cooldown_expires_on_its_target_session_tick() {
+        let cache = WorldCache::new();
+        cache.set_cooldown("minecraft:shield".to_string(), 5, 10);
+
+        assert_eq!(
+            cache.active_cooldowns.read().get("minecraft:shield"),
+            Some(&15)
+        );
+        cache.tick_cooldowns(14);
+        assert!(cache.active_cooldowns.read().contains_key("minecraft:shield"));
+        cache.tick_cooldowns(15);
+        assert!(!cache.active_cooldowns.read().contains_key("minecraft:shield"));
+    }
+
+    #[test]
+    fn test_zero_tick_cooldown_clears_existing_group() {
+        let cache = WorldCache::new();
+        cache.set_cooldown("example:shared".to_string(), 20, 3);
+        cache.set_cooldown("example:shared".to_string(), 0, 4);
+        assert!(!cache.active_cooldowns.read().contains_key("example:shared"));
     }
 
     #[test]
