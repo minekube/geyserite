@@ -87,6 +87,10 @@ impl ResourcePack for GeyserResourcePack {
     fn content_key(&self) -> &str {
         &self.content_key
     }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
 }
 
 /// Builder for GeyserResourcePack

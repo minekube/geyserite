@@ -3,6 +3,8 @@
 //! Ported from: org/geysermc/geyser/api/pack/ResourcePack.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/pack/ResourcePack.java
 
+use std::any::Any;
+
 use super::{PackCodec, ResourcePackManifestVersion};
 use uuid::Uuid;
 
@@ -36,7 +38,7 @@ pub trait ResourcePackHeader {
 /// Geyser requires to send it to the client.
 ///
 /// Ported from: org/geysermc/geyser/api/pack/ResourcePack.java
-pub trait ResourcePack: Send + Sync {
+pub trait ResourcePack: Any + Send + Sync {
     /// The PackCodec for this pack
     fn codec(&self) -> &dyn PackCodec;
 
@@ -46,6 +48,10 @@ pub trait ResourcePack: Send + Sync {
     /// Gets the content key of the resource pack.
     /// Lack of a content key is represented by an empty String.
     fn content_key(&self) -> &str;
+
+    /// Enables core event implementations to reject foreign resource-pack implementations,
+    /// matching Java's `instanceof GeyserResourcePack` guard.
+    fn as_any(&self) -> &dyn Any;
 
     /// Shortcut for getting the UUID from the ResourcePackManifest
     fn uuid(&self) -> Uuid {

@@ -9,7 +9,7 @@
 //! 3. ResourcePackClientResponse → ResourcePackStack (resource pack handling)
 //! 4. Eventually connects to Java server
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::io::{Read, Seek, SeekFrom};
 use std::sync::Arc;
 use std::time::Duration;
@@ -50,9 +50,7 @@ use bedrock_protocol_rs::packet::{
     ResourcePackChunkRequestPacket,
     ResourcePackClientResponsePacket,
     ResourcePackDataInfoPacket,
-    ResourcePackEntry,
     ResourcePackResponse,
-    ResourcePackStackEntry,
     ResourcePackStackPacket,
     ResourcePackType,
     ResourcePacksInfoPacket,
@@ -76,8 +74,8 @@ use bedrock_protocol_rs::packet::{
 use super::protocol::{all_supported_versions, is_supported, DEFAULT_BEDROCK_PROTOCOL};
 use crate::geyser::Geyser;
 use crate::geyser_impl::GeyserImpl;
-use crate::pack::{ResourcePackHolder, CHUNK_SIZE};
-use crate::registry::Registries;
+use crate::event::r#type::SessionLoadResourcePacksEventImpl;
+use crate::pack::CHUNK_SIZE;
 use crate::session::GeyserSession;
 use crate::translator::protocol::bedrock::{
     BedrockAnimateTranslator, BedrockBlockEntityDataTranslator, BedrockCommandRequestTranslator,
@@ -96,8 +94,8 @@ use crate::translator::protocol::bedrock::{
     ServerboundToggleCrafterSlotRequestPacket,
 };
 use crate::translator::PacketTranslator;
-use crate::util::INTEGRATED_PACK_UUID;
 use geyserite_api::pack::ResourcePackOptionType;
+use geyserite_api::EventBus;
 
 /// Packet IDs for quick matching
 pub mod packet_ids {
@@ -405,9 +403,8 @@ pub struct PacketHandler {
     received_login: bool,
     /// Prevents duplicate or out-of-stage resource-pack response processing.
     finished_resource_pack_sending: bool,
-    /// Packs offered to this specific session. This is cloned at login so pack requests cannot
-    /// reach packs that were not advertised to the client.
-    resource_packs: HashMap<uuid::Uuid, ResourcePackHolder>,
+    /// Mutable session pack event, retained after listener dispatch for negotiation and chunks.
+    resource_pack_load_event: Option<SessionLoadResourcePacksEventImpl>,
     packs_to_send: VecDeque<String>,
     chunk_request_queue: VecDeque<ResourcePackChunkRequestPacket>,
     currently_sending_chunks: bool,
@@ -424,7 +421,7 @@ impl PacketHandler {
             network_settings_requested: false,
             received_login: false,
             finished_resource_pack_sending: false,
-            resource_packs: HashMap::new(),
+            resource_pack_load_event: None,
             packs_to_send: VecDeque::new(),
             chunk_request_queue: VecDeque::new(),
             currently_sending_chunks: false,
@@ -851,14 +848,15 @@ impl PacketHandler {
             return PacketResult::Disconnect;
         }
 
-        // Snapshot advertised packs for this session. Reloads must not make unadvertised packs
-        // requestable by an already-connected client.
-        self.resource_packs = Registries::resource_packs().get().clone();
+        // Fire and retain the mutable per-session event before negotiating packs. Listener
+        // mutations must be used for every later advertisement and chunk request.
+        let mut resource_pack_load_event = SessionLoadResourcePacksEventImpl::new(self.session.clone());
+        Geyser::instance().event_bus().fire(&mut resource_pack_load_event);
         let integrated_pack_active = GeyserImpl::instance()
             .config()
             .gameplay()
             .enable_integrated_pack()
-            && self.resource_packs.contains_key(&INTEGRATED_PACK_UUID);
+            && resource_pack_load_event.integrated_pack_registered();
 
         // Use send_packet_async to ensure ordered delivery during login.
         let resource_packs_info = ResourcePacksInfoPacket {
@@ -871,15 +869,17 @@ impl PacketHandler {
             scripting_enabled: false,
             forcing_server_packs_enabled: false,
             behavior_pack_infos: Vec::new(),
-            resource_pack_infos: self.resource_pack_info_entries(),
+            resource_pack_infos: resource_pack_load_event.info_packet_entries(),
             world_template_id: uuid::Uuid::new_v4(),
             world_template_version: "*".to_string(),
-            vibrant_visuals_force_disabled: false,
+            vibrant_visuals_force_disabled: !self.session.allow_vibrant_visuals(),
         };
         if let Err(e) = self.session.send_packet_async(&resource_packs_info).await {
             warn!("Failed to send ResourcePacksInfo: {:?}", e);
             return PacketResult::Disconnect;
         }
+
+        self.resource_pack_load_event = Some(resource_pack_load_event);
 
         self.state = LoginState::WaitingForResourcePackResponse;
 
@@ -933,9 +933,12 @@ impl PacketHandler {
                         .config()
                         .gameplay()
                         .force_resource_packs()
-                        || self.resource_packs.contains_key(&INTEGRATED_PACK_UUID),
+                        || self.integrated_pack_active(),
                     behavior_packs: Vec::new(),
-                    resource_packs: self.resource_pack_stack_entries(),
+                    resource_packs: self
+                        .resource_pack_load_event
+                        .as_ref()
+                        .map_or_else(Vec::new, SessionLoadResourcePacksEventImpl::ordered_packs),
                     game_version: self
                         .session
                         .client_data()
@@ -979,66 +982,16 @@ impl PacketHandler {
         PacketResult::Handled
     }
 
-    fn resource_pack_info_entries(&self) -> Vec<ResourcePackEntry> {
-        let mut holders: Vec<_> = self.resource_packs.values().collect();
-        holders.sort_by_key(|holder| holder.uuid());
-        holders
-            .into_iter()
-            .map(|holder| ResourcePackEntry {
-                pack_id: holder.uuid(),
-                pack_version: holder.version().to_string(),
-                pack_size: holder.codec().size(),
-                content_key: holder.pack().content_key().to_string(),
-                sub_pack_name: holder
-                    .option_holder()
-                    .get::<String>(ResourcePackOptionType::Subpack)
-                    .cloned()
-                    .unwrap_or_default(),
-                content_id: holder.uuid().to_string(),
-                scripting: false,
-                raytracing_capable: false,
-                addon_pack: false,
-                cdn_url: holder.codec().url().unwrap_or_default().to_string(),
-            })
-            .collect()
-    }
-
-    fn resource_pack_stack_entries(&self) -> Vec<ResourcePackStackEntry> {
-        let mut holders: Vec<_> = self.resource_packs.values().collect();
-        holders.sort_by(|left, right| {
-            let left_priority = left
-                .option_holder()
-                .get::<i32>(ResourcePackOptionType::Priority)
-                .copied()
-                .unwrap_or(0);
-            let right_priority = right
-                .option_holder()
-                .get::<i32>(ResourcePackOptionType::Priority)
-                .copied()
-                .unwrap_or(0);
-            right_priority
-                .cmp(&left_priority)
-                .then_with(|| left.uuid().cmp(&right.uuid()))
-        });
-        holders
-            .into_iter()
-            .map(|holder| ResourcePackStackEntry {
-                pack_id: holder.uuid().to_string(),
-                version: holder.version().to_string(),
-                sub_pack_name: holder
-                    .option_holder()
-                    .get::<String>(ResourcePackOptionType::Subpack)
-                    .cloned()
-                    .unwrap_or_default(),
-            })
-            .collect()
-    }
-
     fn parse_requested_pack_id(&self, requested: &str) -> Option<(uuid::Uuid, String)> {
         let (uuid, version) = requested.split_once('_')?;
         let uuid = uuid::Uuid::parse_str(uuid).ok()?;
-        let holder = self.resource_packs.get(&uuid)?;
+        let holder = self.resource_pack_load_event.as_ref()?.packs().get(&uuid)?;
         (holder.version().to_string() == version).then(|| (uuid, version.to_string()))
+    }
+
+    fn integrated_pack_active(&self) -> bool {
+        GeyserImpl::instance().config().gameplay().enable_integrated_pack()
+            && self.resource_pack_load_event.as_ref().is_some_and(SessionLoadResourcePacksEventImpl::integrated_pack_registered)
     }
 
     async fn send_resource_pack_data_info(&self, requested: &str) -> bool {
@@ -1046,7 +999,7 @@ impl PacketHandler {
             self.session.close("disconnectionScreen.resourcePack").await;
             return false;
         };
-        let holder = &self.resource_packs[&uuid];
+        let holder = &self.resource_pack_load_event.as_ref().expect("resource-pack event exists after login").packs()[&uuid];
         let size = holder.codec().size();
         let packet = ResourcePackDataInfoPacket {
             pack_id: uuid.to_string(),
@@ -1098,7 +1051,12 @@ impl PacketHandler {
             self.session.close("disconnectionScreen.resourcePack").await;
             return false;
         };
-        let Some(holder) = self.resource_packs.get(&request.pack_id).cloned() else {
+        let Some(holder) = self
+            .resource_pack_load_event
+            .as_ref()
+            .and_then(|event| event.packs().get(&request.pack_id))
+            .cloned()
+        else {
             self.session.close("disconnectionScreen.resourcePack").await;
             return false;
         };
@@ -1110,11 +1068,10 @@ impl PacketHandler {
             return false;
         }
         if holder.codec().is_url_codec()
-            && !holder
-                .option_holder()
-                .get::<bool>(ResourcePackOptionType::Fallback)
-                .copied()
-                .unwrap_or(true)
+            && !self
+                .resource_pack_load_event
+                .as_ref()
+                .map_or(true, |event| event.value(request.pack_id, ResourcePackOptionType::Fallback, true))
         {
             self.session.close("disconnectionScreen.resourcePack").await;
             return false;
