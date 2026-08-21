@@ -11,8 +11,8 @@
 
 use super::{BedrockCodec, PacketRecipient, VersionedSerializer};
 use crate::packet::{
-    ClientCacheBlobStatusPacket, DebugDrawerPacket, MovementPredictionSyncPacket,
-    ServerboundDiagnosticsPacket, UpdateClientOptionsPacket,
+    BiomeDefinitionListPacket, ClientCacheBlobStatusPacket, DebugDrawerPacket,
+    MovementPredictionSyncPacket, ServerboundDiagnosticsPacket, UpdateClientOptionsPacket,
 };
 
 /// Create the v859 codec by inheriting from v291
@@ -23,6 +23,11 @@ pub fn create_codec(base: &BedrockCodec) -> BedrockCodec {
     BedrockCodec::from_base(base, 859)
         .minecraft_version("1.21.120")
         .raknet_protocol_version(11)
+        .register_packet::<BiomeDefinitionListPacket, _>(
+            122,
+            PacketRecipient::Client,
+            VersionedSerializer::<BiomeDefinitionListPacket>::new(),
+        )
         .register_packet::<ClientCacheBlobStatusPacket, _>(
             135,
             PacketRecipient::Server,
@@ -56,8 +61,9 @@ mod tests {
     use super::*;
     use crate::codec::v291;
     use crate::packet::{
-        AnimatePacket, ClientCacheBlobStatusPacket, DebugDrawerPacket, MovementPredictionSyncPacket,
-        ServerboundDiagnosticsPacket, SetTitlePacket, TextPacket, UpdateClientOptionsPacket,
+        AnimatePacket, BiomeDefinitionListPacket, ClientCacheBlobStatusPacket, DebugDrawerPacket,
+        MovementPredictionSyncPacket, ServerboundDiagnosticsPacket, SetTitlePacket, TextPacket,
+        UpdateClientOptionsPacket,
     };
 
     #[test]
@@ -73,6 +79,7 @@ mod tests {
         assert_eq!(codec.get_packet_id::<AnimatePacket>(), Some(44));
         assert_eq!(codec.get_packet_id::<SetTitlePacket>(), Some(88));
         assert_eq!(codec.get_packet_id::<ClientCacheBlobStatusPacket>(), Some(135));
+        assert_eq!(codec.get_packet_id::<BiomeDefinitionListPacket>(), Some(122));
         assert_eq!(codec.get_packet_id::<ServerboundDiagnosticsPacket>(), Some(315));
         assert_eq!(codec.get_packet_id::<MovementPredictionSyncPacket>(), Some(322));
         assert_eq!(codec.get_packet_id::<UpdateClientOptionsPacket>(), Some(323));

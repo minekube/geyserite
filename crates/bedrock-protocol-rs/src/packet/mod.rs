@@ -187,7 +187,16 @@ pub use available_commands::{
     CommandPermissionLevel,
 };
 pub use available_entity_identifiers::AvailableEntityIdentifiersPacket;
-pub use biome_definition_list::BiomeDefinitionListPacket;
+pub use biome_definition_list::{
+    BiomeCappedSurfaceData, BiomeClimateData, BiomeConditionalTransformationData,
+    BiomeConsolidatedFeatureData, BiomeCoordinateData, BiomeDefinitionChunkGenData,
+    BiomeDefinitionData, BiomeDefinitionListPacket, BiomeDefinitions, BiomeElementData,
+    BiomeLegacyWorldGenRulesData, BiomeMesaSurfaceData, BiomeMountainParamsData,
+    BiomeMultinoiseGenRulesData, BiomeNoiseGradientSurfaceData, BiomeOverworldGenRulesData,
+    BiomeReplacementData, BiomeScatterParamData, BiomeSurfaceBuilderData,
+    BiomeSurfaceMaterialAdjustmentData, BiomeSurfaceMaterialData, BiomeWeightedData,
+    BiomeString, BiomeWeightedTemperatureData, IndexedBiomeDefinition, NoiseBlockSpecifier,
+};
 pub use block_entity_data::BlockEntityDataPacket;
 pub use block_event::BlockEventPacket;
 pub use boss_event::{BossEventAction, BossEventPacket};
@@ -543,6 +552,7 @@ pub enum BedrockPacketType {
     SetScoreboardIdentity = 112,
     SetLocalPlayerAsInitialized = 113,
     NetworkStackLatency = 115,
+    BiomeDefinitionList = 122,
 
     // Emote and misc (130-160)
     ClientCacheBlobStatus = 135,

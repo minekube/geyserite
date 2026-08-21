@@ -18,9 +18,8 @@
 //! from Cloudburst's inherited `TypeMap` chain and bundled as a protocol
 //! resource, including the new/replaced IDs 599 through 611.
 //!
-//! The remaining codec-wide gap is the non-null biome chunk-generation payload.
-//! It is not currently reached by standalone Geyserite, but still prevents a
-//! generic Cloudburst v1001 parity claim.
+//! The non-null biome chunk-generation model, including v1001 noise-gradient
+//! block specifiers, is implemented in `packet/biome_definition_list.rs`.
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/codec/v1001/Bedrock_v1001.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v1001/Bedrock_v1001.java

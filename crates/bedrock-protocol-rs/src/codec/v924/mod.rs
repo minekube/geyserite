@@ -16,8 +16,6 @@
 //! checked 2026-08-19, so they don't block the current upstream Geyser sync
 //! batch, but a real client's wire traffic will still hit these paths):
 //!
-//! - `BiomeDefinitionListSerializer_v924` - adds an optional `villageType` byte
-//!   to the per-biome chunk-gen data structure (small, well-scoped delta from v859).
 //! - `BookEditSerializer_v924`, `CameraInstructionSerializer_v924`,
 //!   `GraphicsParameterOverrideSerializer_v924`,
 //!   `CameraAimAssistPresetsSerializer_v924`, `ServerboundDataStoreSerializer_v924`,
@@ -30,8 +28,9 @@
 //!   `VoxelShapesPacket`, `CameraSplinePacket`, `CameraAimAssistActorPriorityPacket` -
 //!   none of these Rust types exist yet.
 //!
-//! `DebugDrawerSerializer_v924` is implemented in
-//! `packet/debug_drawer.rs`, including its v859, v975, and v1001 boundaries.
+//! `BiomeDefinitionListSerializer_v924` and `DebugDrawerSerializer_v924` are
+//! implemented in their packet modules, including their later v975/v1001
+//! boundaries.
 //!
 //! ## Update 2026-08-20 (Geyser 26.2 diamond merge, `ee8e3d5c0..fac896ef3`)
 //!
