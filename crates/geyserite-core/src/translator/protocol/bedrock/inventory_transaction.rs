@@ -282,6 +282,41 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
                 if let Some(data) = &packet.item_use_data {
                     match data.action {
                         ItemUseAction::ClickBlock => {
+                            let now = current_time_millis();
+                            let already_clicked = is_duplicate_block_click(
+                                now,
+                                session.last_interaction_time(),
+                                data.block_position,
+                                session.last_interaction_block_position(),
+                                data.block_face,
+                                session.last_interaction_block_face(),
+                            );
+
+                            session.set_last_interaction_block_position(data.block_position);
+                            let player_position = session.player_entity().base().position();
+                            session.set_last_interaction_player_position((
+                                player_position.x,
+                                player_position.y,
+                                player_position.z,
+                            ));
+                            session.set_last_interaction_block_face(data.block_face);
+
+                            if already_clicked {
+                                if (0..=8).contains(&data.hotbar_slot) {
+                                    let java_slot = session
+                                        .player_inventory()
+                                        .read()
+                                        .offset_for_hotbar(data.hotbar_slot as usize);
+                                    if let Some(holder) = session.get_inventory(0) {
+                                        holder.update_slot(session, java_slot);
+                                    }
+                                }
+                                return;
+                            }
+                            // Only update the timestamp for an accepted click, so holding the
+                            // button continues to produce interactions at Java's cadence.
+                            session.set_last_interaction_time(now);
+
                             // Place block or interact with block
                             // Convert Bedrock block face (0-5) to Java direction
                             let face = match data.block_face {
@@ -294,6 +329,10 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
                                 _ => Direction::Up,
                             };
 
+                            let cursor_x = fix_cursor_value(data.click_position.0);
+                            let cursor_y = fix_cursor_value(data.click_position.1);
+                            let cursor_z = fix_cursor_value(data.click_position.2);
+
                             // Send UseItemOnPacket to Java server
                             session.use_item_on(
                                 Hand::MainHand,
@@ -301,9 +340,9 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
                                 data.block_position.1,
                                 data.block_position.2,
                                 face,
-                                data.click_position.0,
-                                data.click_position.1,
-                                data.click_position.2,
+                                cursor_x,
+                                cursor_y,
+                                cursor_z,
                             );
 
                             tracing::debug!(
@@ -397,6 +436,36 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
     }
 }
 
+fn current_time_millis() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_millis() as u64)
+}
+
+fn is_duplicate_block_click(
+    now: u64,
+    last_time: u64,
+    block_position: (i32, i32, i32),
+    last_block_position: (i32, i32, i32),
+    block_face: i32,
+    last_block_face: i32,
+) -> bool {
+    now.saturating_sub(last_time) < 110
+        && block_position == last_block_position
+        && block_face == last_block_face
+}
+
+/// Clamp Bedrock's foot-relative scaffolding cursor values into the range Java servers accept.
+fn fix_cursor_value(value: f32) -> f32 {
+    if value <= -0.5 {
+        -0.25
+    } else if value >= 2.0 {
+        1.25
+    } else {
+        value
+    }
+}
+
 /// Process a Bedrock right-click, using Java's exact two-hand ordering when the
 /// target has a ported interaction-result hierarchy.
 ///
@@ -471,6 +540,32 @@ impl Default for BedrockInventoryTransactionTranslator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cursor_clamp_matches_scaffolding_bridge_fix() {
+        assert_eq!(fix_cursor_value(-2.0), -0.25);
+        assert_eq!(fix_cursor_value(-0.5), -0.25);
+        assert_eq!(fix_cursor_value(-0.49), -0.49);
+        assert_eq!(fix_cursor_value(1.99), 1.99);
+        assert_eq!(fix_cursor_value(2.0), 1.25);
+        assert_eq!(fix_cursor_value(3.0), 1.25);
+    }
+
+    #[test]
+    fn duplicate_click_requires_same_position_face_and_short_interval() {
+        let position = (4, 64, -2);
+        assert!(is_duplicate_block_click(1_100, 1_000, position, position, 3, 3));
+        assert!(!is_duplicate_block_click(1_110, 1_000, position, position, 3, 3));
+        assert!(!is_duplicate_block_click(1_100, 1_000, position, position, 3, 2));
+        assert!(!is_duplicate_block_click(
+            1_100,
+            1_000,
+            position,
+            (5, 64, -2),
+            3,
+            3,
+        ));
+    }
 
     #[test]
     fn test_mismatch_transaction() {

@@ -1198,6 +1198,8 @@ pub struct GeyserSession {
     /// Position of the last block the player interacted with
     /// Based on Java's `private Vector3i lastInteractionBlockPosition = Vector3i.ZERO;`
     last_interaction_block_position: RwLock<(i32, i32, i32)>,
+    /// Face of the last interacted block, or -1 before the first interaction.
+    last_interaction_block_face: AtomicI32,
     /// Position of the player when they last interacted
     /// Based on Java's `private Vector3f lastInteractionPlayerPosition = Vector3f.ZERO;`
     last_interaction_player_position: RwLock<(f32, f32, f32)>,
@@ -1390,6 +1392,7 @@ impl GeyserSession {
             last_block_placed_item_id: RwLock::new(None),
             interacting: AtomicBool::new(false),
             last_interaction_block_position: RwLock::new((0, 0, 0)),
+            last_interaction_block_face: AtomicI32::new(-1),
             last_interaction_player_position: RwLock::new((0.0, 0.0, 0.0)),
             last_interaction_time: AtomicU64::new(0),
             placed_bucket: AtomicBool::new(false),
@@ -2319,6 +2322,14 @@ impl GeyserSession {
     /// Set the position of the last block the player interacted with
     pub fn set_last_interaction_block_position(&self, pos: (i32, i32, i32)) {
         *self.last_interaction_block_position.write() = pos;
+    }
+
+    pub fn last_interaction_block_face(&self) -> i32 {
+        self.last_interaction_block_face.load(Ordering::Acquire)
+    }
+
+    pub fn set_last_interaction_block_face(&self, face: i32) {
+        self.last_interaction_block_face.store(face, Ordering::Release);
     }
 
     /// Get the player position when they last interacted
