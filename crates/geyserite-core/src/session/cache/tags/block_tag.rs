@@ -136,6 +136,10 @@ impl BlockTag {
     pub fn beneath_tree_podzol_replaceable() -> Self { Self::new("beneath_tree_podzol_replaceable") }
     pub fn beneath_bamboo_podzol_replaceable() -> Self { Self::new("beneath_bamboo_podzol_replaceable") }
     pub fn cannot_replace_below_tree_trunk() -> Self { Self::new("cannot_replace_below_tree_trunk") }
+    /// Blocks that a Java sulfur spike may replace while growing.
+    ///
+    /// Matches `BlockTag.SULFUR_SPIKE_REPLACEABLE_BLOCKS` added for Minecraft Java 26.2.
+    pub fn sulfur_spike_replaceable_blocks() -> Self { Self::new("sulfur_spike_replaceable_blocks") }
     pub fn ice_spike_replaceable() -> Self { Self::new("ice_spike_replaceable") }
     pub fn forest_rock_can_place_on() -> Self { Self::new("forest_rock_can_place_on") }
     pub fn huge_brown_mushroom_can_place_on() -> Self { Self::new("huge_brown_mushroom_can_place_on") }
@@ -202,7 +206,7 @@ pub const ALL_BLOCK_TAGS: &[&str] = &[
     "fall_damage_resetting", "enchantment_power_provider",
     // Substrate / placement-support tags added in the 26.1 diamond merge
     "substrate_overworld", "beneath_tree_podzol_replaceable", "beneath_bamboo_podzol_replaceable",
-    "cannot_replace_below_tree_trunk", "ice_spike_replaceable", "forest_rock_can_place_on",
+    "cannot_replace_below_tree_trunk", "sulfur_spike_replaceable_blocks", "ice_spike_replaceable", "forest_rock_can_place_on",
     "huge_brown_mushroom_can_place_on", "huge_red_mushroom_can_place_on",
     "enables_bubble_column_drag_down", "enables_bubble_column_push_up", "supports_vegetation",
     "supports_dry_vegetation", "supports_crops", "supports_stem_crops", "supports_stem_fruit",
@@ -276,6 +280,15 @@ mod tests {
         ] {
             assert!(ALL_BLOCK_TAGS.contains(&name), "missing tag: {name}");
         }
+    }
+
+    /// `BlockTag.SULFUR_SPIKE_REPLACEABLE_BLOCKS`, introduced by the 26.2 Chaos Cubed merge,
+    /// must be addressable by the tag cache when the Java server supplies its entries.
+    #[test]
+    fn test_26_2_sulfur_spike_replaceable_blocks_tag() {
+        let tag = BlockTag::sulfur_spike_replaceable_blocks();
+        assert_eq!(tag.identifier(), "minecraft:sulfur_spike_replaceable_blocks");
+        assert!(ALL_BLOCK_TAGS.contains(&"sulfur_spike_replaceable_blocks"));
     }
 
     /// Tags removed by the same Java diff that this port never had in its (pre-existing, partial)
