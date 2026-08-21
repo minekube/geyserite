@@ -82,6 +82,17 @@ impl BlockRegistries {
         &REGISTRY
     }
 
+    /// Java `Properties.EXTENDED` for normal and sticky piston states.
+    ///
+    /// `BlockStateValues.canPistonMoveBlock` needs this exact property: an
+    /// extended piston is immovable, while the same base block in its
+    /// retracted state can be pushed. Populated from the Bedrock palette's
+    /// piston-state equivalent when block mappings are loaded.
+    pub fn piston_extended() -> &'static MappedRegistry<i32, bool> {
+        static REGISTRY: Lazy<MappedRegistry<i32, bool>> = Lazy::new(MappedRegistry::new);
+        &REGISTRY
+    }
+
     /// Lectern `has_book` block state property (Java block state ID -> `Properties.HAS_BOOK`)
     ///
     /// Presence of a Java block state ID in this map means that state is a `minecraft:lectern`

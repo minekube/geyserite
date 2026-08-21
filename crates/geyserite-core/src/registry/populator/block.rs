@@ -693,6 +693,28 @@ impl BlockRegistryPopulator {
                     BlockRegistries::waterlogged_states().insert(java_runtime_id as i32, true);
                 }
 
+                // Java's PistonBlock uses `Properties.EXTENDED` to decide
+                // whether this state can itself be moved. The corresponding
+                // Bedrock palette property is `piston_state` (0=retracted,
+                // 1=extended); retain it by Java state ID instead of trying
+                // to infer it from the identifier later.
+                if identifier == "minecraft:piston" || identifier == "minecraft:sticky_piston" {
+                    let extended = nbt_entry
+                        .get("state")
+                        .and_then(|value| match value {
+                            vnbt::Value::Compound(compound) => compound.get("piston_state"),
+                            _ => None,
+                        })
+                        .map(|value| match value {
+                            vnbt::Value::Byte(value) => *value != 0,
+                            vnbt::Value::Int(value) => *value != 0,
+                            vnbt::Value::String(value) => value != "0" && value != "false",
+                            _ => false,
+                        })
+                        .unwrap_or(false);
+                    BlockRegistries::piston_extended().insert(java_runtime_id as i32, extended);
+                }
+
                 // Derive `Properties.HAS_BOOK` for lecterns.
                 //
                 // `blocks.nbt`'s per-state "state" compound holds *Bedrock* palette properties

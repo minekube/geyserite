@@ -271,12 +271,11 @@ fn handle_piston_event(session: &GeyserSession, x: i32, y: i32, z: i32, directio
     );
 }
 
-/// Finds the bounded, in-line group moved by a standalone Java piston event.
+/// Finds the bounded group moved by a standalone Java piston event.
 ///
-/// This is the reachable `PistonBlockEntity#findAffectedBlocks` branch for a
-/// standalone session. Sticky side-attachment rules are evaluated by the
-/// registry helper in the full block-state implementation; the in-line scan is
-/// still required for every normal piston and is capped at Java's 12 blocks.
+/// Ported directly from `PistonBlockEntity#findAffectedBlocks`, including
+/// slime/honey side attachment, destroyable blockers and Java's twelve-block
+/// limit.
 fn find_affected_blocks(
     session: &GeyserSession,
     piston_pos: (i32, i32, i32),
@@ -296,26 +295,74 @@ fn find_affected_blocks(
     } else {
         facing
     };
-    let mut pos = if action == PistonAction::Pulling {
-        (piston_pos.0 + facing.0 * 2, piston_pos.1 + facing.1 * 2, piston_pos.2 + facing.2 * 2)
+    let mut checked = std::collections::HashSet::new();
+    let mut to_check = std::collections::VecDeque::new();
+    checked.insert(piston_pos);
+    if action == PistonAction::Pulling {
+        checked.insert((piston_pos.0 + facing.0, piston_pos.1 + facing.1, piston_pos.2 + facing.2));
+        to_check.push_back((piston_pos.0 + facing.0 * 2, piston_pos.1 + facing.1 * 2, piston_pos.2 + facing.2 * 2));
     } else {
-        (piston_pos.0 + facing.0, piston_pos.1 + facing.1, piston_pos.2 + facing.2)
-    };
+        to_check.push_back((piston_pos.0 + facing.0, piston_pos.1 + facing.1, piston_pos.2 + facing.2));
+    }
     let mut blocks = std::collections::HashMap::new();
-    for _ in 0..=12 {
+    while let Some(pos) = to_check.pop_front() {
+        if blocks.len() > 12 {
+            return std::collections::HashMap::new();
+        }
+        if !checked.insert(pos) {
+            continue;
+        }
         let state = session.chunk_cache().read().get_block_at(pos.0, pos.1, pos.2);
         if state == 0 {
-            break;
+            continue;
         }
-        // Java abandons the whole movement when a non-movable block blocks
-        // the line. The standalone registry has no per-state piston-reaction
-        // table yet, but bedrock-only moving pistons and the piston base itself
-        // are never valid attached states.
-        if crate::level::block::is_piston(state) {
+        if !crate::level::block::can_piston_move_block(state, action == PistonAction::Pushing) {
+            if crate::level::block::can_piston_destroy_block(state) {
+                continue;
+            }
             return std::collections::HashMap::new();
         }
         blocks.insert(pos, state);
-        pos = (pos.0 + movement.0, pos.1 + movement.1, pos.2 + movement.2);
+        if crate::level::block::is_block_sticky(state) {
+            for offset in [
+                (0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0),
+            ] {
+                // The block directly in the direction of travel is examined
+                // by the normal line scan below.
+                if offset == movement {
+                    continue;
+                }
+                let adjacent_pos = (pos.0 + offset.0, pos.1 + offset.1, pos.2 + offset.2);
+                if adjacent_pos == piston_pos
+                    || (action == PistonAction::Pulling
+                        && adjacent_pos == (piston_pos.0 + facing.0, piston_pos.1 + facing.1, piston_pos.2 + facing.2))
+                {
+                    continue;
+                }
+                let adjacent = session.chunk_cache().read().get_block_at(
+                    adjacent_pos.0,
+                    adjacent_pos.1,
+                    adjacent_pos.2,
+                );
+                if adjacent != 0
+                    && crate::level::block::is_block_attached(state, adjacent)
+                    && crate::level::block::can_piston_move_block(adjacent, false)
+                {
+                    if crate::level::block::is_block_sticky(adjacent) {
+                        to_check.push_back(adjacent_pos);
+                    } else {
+                        blocks.insert(adjacent_pos, adjacent);
+                        checked.insert(adjacent_pos);
+                        to_check.push_back((
+                            adjacent_pos.0 + movement.0,
+                            adjacent_pos.1 + movement.1,
+                            adjacent_pos.2 + movement.2,
+                        ));
+                    }
+                }
+            }
+        }
+        to_check.push_back((pos.0 + movement.0, pos.1 + movement.1, pos.2 + movement.2));
     }
     if blocks.len() > 12 { std::collections::HashMap::new() } else { blocks }
 }
