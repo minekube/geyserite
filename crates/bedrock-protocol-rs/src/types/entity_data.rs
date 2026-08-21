@@ -346,6 +346,8 @@ pub mod entity_data_id {
     pub const EFFECT_COLOR: u32 = 8;
     /// Effect ambient (Byte - boolean)
     pub const EFFECT_AMBIENT: u32 = 9;
+    /// Display firework item (NBT)
+    pub const DISPLAY_FIREWORK: u32 = 16;
     /// Visible mob effects (Long) - v685+, replaces EFFECT_COLOR for effect display
     pub const VISIBLE_MOB_EFFECTS: u32 = 131;
     /// Hurt ticks (Int)

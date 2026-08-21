@@ -133,6 +133,10 @@ pub struct SessionPlayerEntity {
     /// The vehicle this player is riding (if any)
     vehicle_geyser_id: RwLock<Option<u64>>,
 
+    /// Java entity ID of the vehicle that was removed while carrying this player.
+    /// Ported from `SessionPlayerEntity.removedPlayerVehicleId`.
+    removed_player_vehicle_id: RwLock<Option<i32>>,
+
     /// If the player is colliding on the vertical axis according to the client.
     ///
     /// Ported from: SessionPlayerEntity.collidingVertically
@@ -201,6 +205,7 @@ impl SessionPlayerEntity {
             experience_progress: RwLock::new(0.0),
             total_experience: AtomicI32::new(0),
             vehicle_geyser_id: RwLock::new(None),
+            removed_player_vehicle_id: RwLock::new(None),
             colliding_vertically: AtomicBool::new(false),
             last_tick_end_velocity: RwLock::new(Vec3f::zero()),
         }
@@ -375,6 +380,17 @@ impl SessionPlayerEntity {
     /// Set the vehicle this player is riding
     pub fn set_vehicle(&self, vehicle_id: Option<u64>) {
         *self.vehicle_geyser_id.write() = vehicle_id;
+        if vehicle_id.is_some() {
+            *self.removed_player_vehicle_id.write() = None;
+        }
+    }
+
+    pub fn removed_player_vehicle_id(&self) -> Option<i32> {
+        *self.removed_player_vehicle_id.read()
+    }
+
+    pub fn set_removed_player_vehicle_id(&self, entity_id: Option<i32>) {
+        *self.removed_player_vehicle_id.write() = entity_id;
     }
 
     /// Check if player is in a vehicle

@@ -25,6 +25,20 @@ impl PacketTranslator<ClientboundRemoveEntitiesPacket> for JavaRemoveEntitiesTra
             };
 
             if let Some(geyser_id) = geyser_id {
+                // `Entity.despawnEntity` remembers a vehicle removed while carrying the
+                // local player. A later teleport for that Java entity must be interpreted as
+                // the player's recovery teleport rather than dropped as an unknown entity.
+                if let Some(vehicle) = session.get_entity_by_java_id(entity_id) {
+                    if vehicle
+                        .base()
+                        .passengers()
+                        .contains(&session.player_entity().geyser_id())
+                    {
+                        session
+                            .player_entity()
+                            .set_removed_player_vehicle_id(Some(entity_id));
+                    }
+                }
                 // If the entity being removed is the one currently being spectated, stop
                 // spectating immediately (restores the spectator's own visibility and hands the
                 // camera back) rather than waiting for the next tick's `EntitySpectateHelper::tick`

@@ -24,6 +24,11 @@ impl PacketTranslator<ClientboundRotateHeadPacket> for JavaRotateHeadTranslator 
         // Convert from protocol rotation (steps of 1/256 of a full turn) to degrees
         let head_yaw = (packet.head_yaw as f32) * (360.0 / 256.0);
 
+        if session.is_session_player(packet.entity_id) && session.player_entity().vehicle().is_some() {
+            entity.base().set_head_yaw(head_yaw);
+            return;
+        }
+
         // Java: updateHeadLookRotation → moveRelativeRaw(0,0,0, yaw, pitch, headYaw, onGround)
         entity.move_relative(
             0.0,

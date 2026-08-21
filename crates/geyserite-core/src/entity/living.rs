@@ -54,6 +54,9 @@ pub enum GeyserAttributeType {
     HorseJumpStrength,
     FlyingSpeed,
     Scale,
+    FrictionModifier,
+    Bounciness,
+    AirDragModifier,
 }
 
 impl GeyserAttributeType {
@@ -68,6 +71,9 @@ impl GeyserAttributeType {
             Self::HorseJumpStrength => "minecraft:horse.jump_strength",
             Self::FlyingSpeed => "minecraft:flying_speed",
             Self::Scale => "minecraft:scale",
+            Self::FrictionModifier => "minecraft:friction_modifier",
+            Self::Bounciness => "minecraft:bounciness",
+            Self::AirDragModifier => "minecraft:air_drag_modifier",
         }
     }
 
@@ -82,6 +88,9 @@ impl GeyserAttributeType {
             Self::HorseJumpStrength => 0.0,
             Self::FlyingSpeed => 0.0,
             Self::Scale => 0.0625,
+            Self::FrictionModifier => 0.0,
+            Self::Bounciness => 0.0,
+            Self::AirDragModifier => 0.0,
         }
     }
 
@@ -96,6 +105,9 @@ impl GeyserAttributeType {
             Self::HorseJumpStrength => 2.0,
             Self::FlyingSpeed => 1024.0,
             Self::Scale => 16.0,
+            Self::FrictionModifier => 2048.0,
+            Self::Bounciness => 2048.0,
+            Self::AirDragModifier => 1.0,
         }
     }
 }

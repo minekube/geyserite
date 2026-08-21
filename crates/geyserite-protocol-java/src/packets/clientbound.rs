@@ -4734,8 +4734,8 @@ pub enum EntityMetadataValue {
     Component(String),
     /// ID 6: Optional component
     OptionalComponent(Option<String>),
-    /// ID 7: Item stack (raw NBT bytes)
-    ItemStack(Vec<u8>),
+    /// ID 7: Item stack
+    ItemStack(ItemStackJava),
     /// ID 8: Boolean
     Boolean(bool),
     /// ID 9: Rotations (3 floats)
@@ -4850,22 +4850,7 @@ fn read_entity_metadata_value(buf: &mut Bytes, type_id: i32) -> Result<EntityMet
                 EntityMetadataValue::OptionalComponent(None)
             }
         }
-        7 => {
-            // Item stack - read count, then item data if present
-            let count = read_varint(buf)?;
-            if count == 0 {
-                EntityMetadataValue::ItemStack(vec![])
-            } else {
-                // Read item ID
-                let _item_id = read_varint(buf)?;
-                // Skip component data patch
-                crate::data::skip_data_component_patch(buf)
-                    .map_err(|e| crate::error::JavaProtocolError::Decoding(format!(
-                        "Failed to skip entity metadata item components: {e}"
-                    )))?;
-                EntityMetadataValue::ItemStack(vec![])
-            }
-        }
+        7 => EntityMetadataValue::ItemStack(read_optional_item_stack(buf)?),
         8 => EntityMetadataValue::Boolean(buf.get_u8() != 0),
         9 => EntityMetadataValue::Rotations {
             x: buf.get_f32(),
@@ -5522,6 +5507,10 @@ fn write_entity_metadata_value(buf: &mut BytesMut, value: &EntityMetadataValue) 
             } else {
                 buf.put_u8(0);
             }
+        }
+        EntityMetadataValue::ItemStack(item) => {
+            write_varint(buf, 7);
+            write_optional_item_stack(buf, item);
         }
         EntityMetadataValue::Boolean(v) => {
             write_varint(buf, 8);

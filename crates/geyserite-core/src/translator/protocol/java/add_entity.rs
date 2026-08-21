@@ -29,6 +29,9 @@ pub struct JavaAddEntityTranslator;
 
 impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundAddEntityPacket) {
+        if session.player_entity().removed_player_vehicle_id() == Some(packet.entity_id) {
+            session.player_entity().set_removed_player_vehicle_id(None);
+        }
         // Look up entity definition
         let definition = match ENTITY_DEFINITIONS.get_by_id(packet.entity_type) {
             Some(def) => def,
@@ -113,6 +116,7 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             entity_type.is_living(),
             definition.offset,
         ));
+        entity.set_java_entity_type(entity_type);
 
         // Seed this entity's Bedrock entity-property manager (e.g. the `climate_variant`
         // property for pigs/cows/chickens, `variant` for zombie nautiluses) with its default
@@ -449,6 +453,11 @@ impl CachedEntityWithType {
         *self.java_type.write() = Some(java_type);
     }
 
+    /// Set the Java entity type retained for metadata dispatch.
+    pub fn set_java_entity_type(&self, java_type: JavaEntityType) {
+        *self.java_type.write() = Some(java_type);
+    }
+
     /// Whether this entity is an arrow/trident using `ProjectileEntity`/
     /// `AbstractArrowEntity`'s client-side physics simulation.
     fn is_projectile(&self) -> bool {
@@ -675,6 +684,17 @@ impl Entity for CachedEntityWithType {
         }
         self.equipment.write().insert(slot, item);
         true
+    }
+
+    fn equipment_item(
+        &self,
+        slot: crate::entity::EquipmentSlot,
+    ) -> crate::inventory::GeyserItemStack {
+        self.equipment
+            .read()
+            .get(&slot)
+            .cloned()
+            .unwrap_or(crate::inventory::GeyserItemStack::EMPTY)
     }
 
     fn update_main_hand(&self, session: &GeyserSession) {

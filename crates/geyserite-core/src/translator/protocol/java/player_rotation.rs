@@ -27,6 +27,12 @@ impl PacketTranslator<ClientboundPlayerRotationPacket> for JavaPlayerRotationTra
         let player = session.player_entity();
         player.update_own_rotation(packet.y_rot, packet.x_rot, packet.y_rot);
 
+        // Bedrock dismounts the local player when its head is rotated while riding.
+        // Java's SessionPlayerEntity only updates its cached rotation in this case.
+        if player.vehicle().is_some() {
+            return;
+        }
+
         // Get current position from entity
         let pos = player.base().position();
 
@@ -35,10 +41,10 @@ impl PacketTranslator<ClientboundPlayerRotationPacket> for JavaPlayerRotationTra
             runtime_entity_id: session.geyser_id(),
             position: Vector3f::new(pos.x, pos.y, pos.z),
             rotation: Vector3f::new(packet.x_rot, packet.y_rot, packet.y_rot), // pitch, yaw, head_yaw
-            mode: MoveMode::Normal,
+            mode: MoveMode::Teleport,
             on_ground: player.base().is_on_ground(),
             riding_runtime_entity_id: player.vehicle().unwrap_or(0),
-            teleportation_cause: TeleportationCause::Unknown,
+            teleportation_cause: TeleportationCause::Behavior,
             entity_type: 0,
             tick: 0, // Server doesn't provide tick, use 0
         };

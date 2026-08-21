@@ -61,6 +61,7 @@ impl JavaAttribute {
 /// Java attribute types
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum JavaAttributeType {
+    AirDragModifier,
     MaxHealth,
     FollowRange,
     KnockbackResistance,
@@ -80,6 +81,7 @@ pub enum JavaAttributeType {
     SafeFallDistance,
     FallDamageMultiplier,
     BlockInteractionRange,
+    Bounciness,
     EntityInteractionRange,
     BlockBreakSpeed,
     MiningEfficiency,
@@ -91,6 +93,7 @@ pub enum JavaAttributeType {
     OxygenBonus,
     BurningTime,
     ExplosionKnockbackResistance,
+    FrictionModifier,
     /// Unknown/unhandled attribute
     Unknown,
 }
@@ -101,41 +104,40 @@ impl JavaAttributeType {
     /// org/geysermc/mcprotocollib/protocol/data/game/entity/attribute/AttributeType.java
     pub fn from_registry_id(id: i32) -> Self {
         match id {
-            0 => Self::Armor,
-            1 => Self::ArmorToughness,
-            2 => Self::AttackDamage,
-            3 => Self::AttackKnockback,
-            4 => Self::AttackSpeed,
-            5 => Self::BlockBreakSpeed,
-            6 => Self::BlockInteractionRange,
-            7 => Self::BurningTime,
-            // 8: CameraDistance (not handled yet)
-            9 => Self::ExplosionKnockbackResistance,
-            10 => Self::EntityInteractionRange,
-            11 => Self::FallDamageMultiplier,
-            12 => Self::FlyingSpeed,
-            13 => Self::FollowRange,
-            14 => Self::Gravity,
-            15 => Self::JumpStrength,
-            16 => Self::KnockbackResistance,
-            17 => Self::Luck,
-            // 18: MaxAbsorption (not handled yet)
-            19 => Self::MaxHealth,
-            20 => Self::MiningEfficiency,
-            21 => Self::MovementEfficiency,
-            22 => Self::MovementSpeed,
-            23 => Self::OxygenBonus,
-            24 => Self::SafeFallDistance,
-            25 => Self::Scale,
-            26 => Self::SneakingSpeed,
-            27 => Self::SpawnReinforcements,
-            28 => Self::StepHeight,
-            29 => Self::SubmergedMiningSpeed,
-            // 30: SweepingDamageRatio (not handled yet)
-            // 31: TemptRange (not handled yet)
-            32 => Self::WaterMovementEfficiency,
-            // 33: WaypointTransmitRange (not handled yet)
-            // 34: WaypointReceiveRange (not handled yet)
+            // AttributeType.Builtin in the MCProtocolLib 26.2 revision used by
+            // Geyser@fac896ef3. The wire value is the enum ordinal.
+            0 => Self::AirDragModifier,
+            1 => Self::Armor,
+            2 => Self::ArmorToughness,
+            3 => Self::AttackDamage,
+            4 => Self::AttackKnockback,
+            5 => Self::AttackSpeed,
+            7 => Self::BlockBreakSpeed,
+            8 => Self::BlockInteractionRange,
+            9 => Self::Bounciness,
+            10 => Self::BurningTime,
+            12 => Self::ExplosionKnockbackResistance,
+            13 => Self::EntityInteractionRange,
+            14 => Self::FallDamageMultiplier,
+            15 => Self::FlyingSpeed,
+            16 => Self::FollowRange,
+            17 => Self::FrictionModifier,
+            18 => Self::Gravity,
+            19 => Self::JumpStrength,
+            20 => Self::KnockbackResistance,
+            21 => Self::Luck,
+            23 => Self::MaxHealth,
+            24 => Self::MiningEfficiency,
+            25 => Self::MovementEfficiency,
+            26 => Self::MovementSpeed,
+            28 => Self::OxygenBonus,
+            29 => Self::SafeFallDistance,
+            30 => Self::Scale,
+            31 => Self::SneakingSpeed,
+            32 => Self::SpawnReinforcements,
+            33 => Self::StepHeight,
+            34 => Self::SubmergedMiningSpeed,
+            37 => Self::WaterMovementEfficiency,
             _ => Self::Unknown,
         }
     }
@@ -198,6 +200,9 @@ impl JavaAttributeType {
             "minecraft:generic.burning_time" | "generic.burning_time" => Self::BurningTime,
             "minecraft:generic.explosion_knockback_resistance"
             | "generic.explosion_knockback_resistance" => Self::ExplosionKnockbackResistance,
+            "minecraft:friction_modifier" => Self::FrictionModifier,
+            "minecraft:bounciness" => Self::Bounciness,
+            "minecraft:air_drag_modifier" => Self::AirDragModifier,
             _ => Self::Unknown,
         }
     }
@@ -213,6 +218,9 @@ impl JavaAttributeType {
             Self::JumpStrength => Some(GeyserAttributeType::HorseJumpStrength),
             Self::FlyingSpeed => Some(GeyserAttributeType::FlyingSpeed),
             Self::Scale => Some(GeyserAttributeType::Scale),
+            Self::FrictionModifier => Some(GeyserAttributeType::FrictionModifier),
+            Self::Bounciness => Some(GeyserAttributeType::Bounciness),
+            Self::AirDragModifier => Some(GeyserAttributeType::AirDragModifier),
             _ => None, // Many Java attributes don't have Bedrock equivalents
         }
     }
@@ -467,11 +475,13 @@ mod tests {
     #[test]
     fn test_from_registry_id() {
         // Test known attribute IDs (ordinals from MCProtocolLib AttributeType.Builtin)
-        assert_eq!(JavaAttributeType::from_registry_id(0), JavaAttributeType::Armor);
-        assert_eq!(JavaAttributeType::from_registry_id(2), JavaAttributeType::AttackDamage);
-        assert_eq!(JavaAttributeType::from_registry_id(19), JavaAttributeType::MaxHealth);
-        assert_eq!(JavaAttributeType::from_registry_id(22), JavaAttributeType::MovementSpeed);
-        assert_eq!(JavaAttributeType::from_registry_id(25), JavaAttributeType::Scale);
+        assert_eq!(JavaAttributeType::from_registry_id(0), JavaAttributeType::AirDragModifier);
+        assert_eq!(JavaAttributeType::from_registry_id(3), JavaAttributeType::AttackDamage);
+        assert_eq!(JavaAttributeType::from_registry_id(9), JavaAttributeType::Bounciness);
+        assert_eq!(JavaAttributeType::from_registry_id(17), JavaAttributeType::FrictionModifier);
+        assert_eq!(JavaAttributeType::from_registry_id(23), JavaAttributeType::MaxHealth);
+        assert_eq!(JavaAttributeType::from_registry_id(26), JavaAttributeType::MovementSpeed);
+        assert_eq!(JavaAttributeType::from_registry_id(30), JavaAttributeType::Scale);
         // Unknown ID
         assert_eq!(JavaAttributeType::from_registry_id(999), JavaAttributeType::Unknown);
     }

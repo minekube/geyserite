@@ -62,6 +62,7 @@ impl EntityMetadata {
                 MetadataType::OptionalGlobalPos(v.clone())
             }
             EntityMetadataValue::Rotations { x, y, z } => MetadataType::Vector3f { x: *x, y: *y, z: *z },
+            EntityMetadataValue::ItemStack(v) => MetadataType::ItemStack(v.clone()),
             _ => MetadataType::Int(0), // Fallback for unhandled types
         };
 
@@ -133,6 +134,8 @@ pub enum MetadataType {
     Vector3f { x: f32, y: f32, z: f32 },
     /// Quaternion (rotation)
     Quaternionf { x: f32, y: f32, z: f32, w: f32 },
+    /// Java item stack metadata.
+    ItemStack(geyserite_protocol_java::packets::ItemStackJava),
 }
 
 /// Translator for Java entity data packets
@@ -287,6 +290,19 @@ fn translate_metadata(
     // Handle special cases that require session access (e.g., sound effects)
     handle_session_dependent_metadata(session, entity.as_ref(), entity_type, metadata);
 
+    if metadata.id == 8 && entity.is_living_entity() {
+        if let MetadataType::Byte(flags) = metadata.metadata_type {
+            apply_living_hand_state(
+                session,
+                entity.as_ref(),
+                flags,
+                entity.equipment_item(crate::entity::EquipmentSlot::MainHand),
+                entity.equipment_item(crate::entity::EquipmentSlot::OffHand),
+            );
+        }
+        return;
+    }
+
     // First, try entity-type-specific translator
     if let Some(translator) = ENTITY_METADATA_REGISTRY.get(entity_type, metadata.id) {
         translator(entity.as_ref(), &metadata.metadata_type);
@@ -327,11 +343,13 @@ fn translate_metadata(
                 MetadataType::OptionalTextComponent(Some(ref name)) => {
                     let owned_ctx = crate::entity::OwnedNametagContext::for_session(session);
                     entity.set_custom_name(Some(name.clone()), &owned_ctx.as_context(session.scoreboard()));
+                    suppress_spectated_living_nametag(session, entity.as_ref());
                     tracing::trace!("Entity {} custom name: {}", entity.entity_id(), name);
                 }
                 MetadataType::OptionalTextComponent(None) => {
                     let owned_ctx = crate::entity::OwnedNametagContext::for_session(session);
                     entity.set_custom_name(None, &owned_ctx.as_context(session.scoreboard()));
+                    suppress_spectated_living_nametag(session, entity.as_ref());
                 }
                 _ => {}
             }
@@ -443,10 +461,12 @@ fn translate_metadata_common(
                 MetadataType::OptionalTextComponent(Some(ref name)) => {
                     let owned_ctx = crate::entity::OwnedNametagContext::for_session(session);
                     entity.set_custom_name(Some(name.clone()), &owned_ctx.as_context(session.scoreboard()));
+                    suppress_spectated_living_nametag(session, entity.as_ref());
                 }
                 MetadataType::OptionalTextComponent(None) => {
                     let owned_ctx = crate::entity::OwnedNametagContext::for_session(session);
                     entity.set_custom_name(None, &owned_ctx.as_context(session.scoreboard()));
+                    suppress_spectated_living_nametag(session, entity.as_ref());
                 }
                 _ => {}
             }
@@ -493,6 +513,40 @@ fn translate_metadata_common(
             }
         }
         _ => {}
+    }
+}
+
+/// `LivingEntity.setCustomName` clears a spectated entity's own nametag so it
+/// cannot float in front of the local first-person camera.
+fn suppress_spectated_living_nametag(
+    session: &GeyserSession,
+    entity: &dyn crate::entity::Entity,
+) {
+    if entity.is_living_entity()
+        && session
+            .spectated_entity()
+            .is_some_and(|spectated| spectated.entity_id() == entity.entity_id())
+    {
+        entity.base().set_nametag(String::new());
+        entity.base().set_nametag_always_show(false);
+    }
+}
+
+/// Same Java item-stack conversion used by the equipment translator, retained here because
+/// `OminousItemSpawnerEntity` receives its item through metadata rather than equipment.
+fn item_stack_from_metadata(
+    item: &geyserite_protocol_java::packets::ItemStackJava,
+) -> crate::inventory::GeyserItemStack {
+    if item.is_empty() {
+        crate::inventory::GeyserItemStack::EMPTY
+    } else if item.data_components.is_empty() {
+        crate::inventory::GeyserItemStack::new(item.item_id, item.count)
+    } else {
+        crate::inventory::GeyserItemStack::with_data_components(
+            item.item_id,
+            item.count,
+            item.data_components.clone(),
+        )
     }
 }
 
@@ -563,6 +617,18 @@ fn translate_metadata_for_player(
                 player.base().set_freezing_effect_strength(strength);
             }
         }
+        8 => {
+            if let MetadataType::Byte(flags) = metadata.metadata_type {
+                let inventory = session.player_inventory().read();
+                apply_living_hand_state(
+                    session,
+                    player,
+                    flags,
+                    inventory.item_in_hand().clone(),
+                    inventory.offhand().clone(),
+                );
+            }
+        }
         _ => {
             // Player-specific metadata could be handled here
             tracing::trace!(
@@ -584,6 +650,57 @@ fn handle_session_dependent_metadata_for_player(
     // Currently the player entity type doesn't have special sound effects like Enderman
 }
 
+/// Ported from `LivingEntity.setLivingEntityFlags` and
+/// `SessionPlayerEntity.setLivingEntityFlags` at Geyser@fac896ef3.
+fn apply_living_hand_state(
+    session: &GeyserSession,
+    entity: &dyn crate::entity::Entity,
+    flags: i8,
+    main_hand: crate::inventory::GeyserItemStack,
+    off_hand: crate::inventory::GeyserItemStack,
+) {
+    use crate::entity::EntityFlag;
+    use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
+
+    let using_item = flags & 0x01 != 0;
+    let using_offhand = flags & 0x02 != 0;
+    let active_item = if using_offhand { &off_hand } else { &main_hand };
+    let identifier = session
+        .item_mappings()
+        .get_mapping(active_item.java_id())
+        .map(|mapping| mapping.java_identifier.as_str());
+    let shield = identifier == Some("minecraft:shield");
+    let ender_eye = identifier == Some("minecraft:ender_eye");
+
+    let main_identifier = session
+        .item_mappings()
+        .get_mapping(main_hand.java_id())
+        .map(|mapping| mapping.java_identifier.as_str());
+    let charged_crossbow = main_identifier
+        .and_then(|id| {
+            main_hand.get_component(
+                id,
+                &session.component_cache().read(),
+                DataComponentType::ChargedProjectiles,
+            )
+        })
+        .is_some_and(|component| matches!(component, DataComponentValue::ItemStackListCount(count) if count != 0));
+
+    entity.base().set_flag(
+        EntityFlag::UsingItem,
+        using_item && !shield && !ender_eye && !charged_crossbow,
+    );
+    entity
+        .base()
+        .set_flag(EntityFlag::Blocking, using_item && shield);
+    entity
+        .base()
+        .set_flag(EntityFlag::DamageNearbyMobs, flags & 0x04 != 0);
+    entity
+        .base()
+        .set_flag(EntityFlag::Emerging, using_item && using_offhand);
+}
+
 /// Handle metadata that requires session access for side effects
 ///
 /// Some metadata translations need to send additional packets (e.g., sounds)
@@ -599,6 +716,32 @@ fn handle_session_dependent_metadata(
     use bedrock_protocol_rs::packet::LevelSoundEventPacket;
 
     match (entity_type, metadata.id) {
+        // OminousItemSpawnerEntity.setItem: translate Java's ITEM_STACK metadata into
+        // the DISPLAY_FIREWORK NBT compound Bedrock renders above the spawner.
+        (JavaEntityType::OminousItemSpawner, 8) => {
+            if let MetadataType::ItemStack(item) = &metadata.metadata_type {
+                let item = item_stack_from_metadata(item);
+                let translated = crate::translator::item::ItemTranslator::translate_to_bedrock(session, &item);
+                let Some(mapping) = session.item_mappings().get_mapping(item.java_id()) else {
+                    return;
+                };
+                let mut firework = std::collections::HashMap::new();
+                firework.insert("Name".to_string(), nbtx::Value::String(mapping.bedrock_identifier.clone()));
+                firework.insert("Count".to_string(), nbtx::Value::Byte(translated.count as i8));
+                firework.insert("Damage".to_string(), nbtx::Value::Short(translated.damage));
+                if let Some(nbt) = translated.nbt {
+                    if let Ok(nbtx::Value::Compound(tag)) = nbtx::from_le_bytes(&mut nbt.as_slice()) {
+                        firework.insert("tag".to_string(), nbtx::Value::Compound(tag));
+                    }
+                }
+                if let Ok(nbt) = nbtx::to_le_bytes(&nbtx::Value::Compound(firework)) {
+                    entity.base().set_entity_data(
+                        bedrock_protocol_rs::types::entity_data_id::DISPLAY_FIREWORK,
+                        bedrock_protocol_rs::types::EntityDataValue::Nbt(nbt),
+                    );
+                }
+            }
+        }
         // Enderman screaming (ID 17) - plays the STARE sound
         (JavaEntityType::Enderman, 17) => {
             if let MetadataType::Boolean(screaming) = &metadata.metadata_type {

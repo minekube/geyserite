@@ -1133,11 +1133,17 @@ pub trait Entity: Send + Sync {
     /// Ported from: Java's `Entity.spectateHiddenFlags()`. Java's base implementation copies
     /// `flags` into a fresh `EnumMap` and overrides `INVISIBLE`; `ShulkerEntity`/`SpiderEntity`
     /// additionally force `RENDER_WHEN_INVISIBLE` off there so their invisibility-surviving
-    /// shell/eyes overlay also disappears. Neither of those entity types has a dedicated Rust
-    /// type in this port yet (see `crate::entity` module docs), so there is no override to add
-    /// here - only the base behavior exists.
+    /// shell/eyes overlay also disappears. The live Rust path stores those as generic cached
+    /// entities, so the exact type override is dispatched here.
     fn spectate_hidden_flags(&self) -> u128 {
-        self.base().combined_flags() | (1u128 << (EntityFlag::Invisible as u8))
+        let mut flags = self.base().combined_flags() | (1u128 << (EntityFlag::Invisible as u8));
+        if matches!(
+            self.java_entity_type(),
+            Some(super::JavaEntityType::Shulker | super::JavaEntityType::Spider)
+        ) {
+            flags &= !(1u128 << (EntityFlag::RenderWhenInvisible as u8));
+        }
+        flags
     }
 
     /// Per-viewer invisibility toggle that doesn't mutate the cached flags: sends a
@@ -1553,6 +1559,12 @@ pub trait Entity: Send + Sync {
     ) -> bool {
         // Default: entity doesn't support equipment
         false
+    }
+
+    /// Returns the item currently cached in a living entity equipment slot.
+    /// Generic entities without equipment return the canonical empty stack.
+    fn equipment_item(&self, _slot: crate::entity::EquipmentSlot) -> crate::inventory::GeyserItemStack {
+        crate::inventory::GeyserItemStack::EMPTY
     }
 
     /// Update armor on Bedrock client.
