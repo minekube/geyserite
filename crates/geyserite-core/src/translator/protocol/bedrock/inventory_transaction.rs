@@ -22,27 +22,13 @@
 //! `BedrockInventoryTransactionTranslator.java` (translate ItemUse/ClickBlock
 //! branch) for the full validation to port.
 //!
-//! KNOWN GAP: `ItemUseOnEntityAction::Interact` (action byte 0) here sends a
-//! single `ServerboundInteractPacket` for `Hand::MainHand` only, with a
-//! zeroed location. Java's real handler for this case,
-//! `processEntityInteraction`, loops over `EntityUtils.HANDS` (main hand,
-//! then off hand), sending a location-carrying `ServerboundInteractPacket`
-//! per hand (the click position relative to the entity, world-border-checked
-//! first), and locally calls the entity's `interactAt(hand)`/`interact(hand)`
-//! overrides to decide whether to stop after the first hand and whether to
-//! send a client-side `ServerboundSwingPacket` for off-hand successes. None
-//! of that per-entity `InteractionResult` override system
-//! (`Entity#interact`/`interactAt`, overridden per mob for leashing,
-//! feeding, boat/vehicle boarding, villager trading, etc.) exists in the
-//! Rust port yet - it is a separate, large porting effort (same class of gap
-//! as `BlockBreakHandler` being unwired, see `block_break.rs`'s module doc),
-//! not something introduced or fixed by the protocol 775 (26.1)
-//! `ServerboundInteractPacket`/`ServerboundAttackPacket` split. This
-//! single-hand/zero-location call is a pre-existing simplification that
-//! predates that split; it is wire-format-correct for what it does send, just
-//! not feature-complete relative to Java. See
-//! `BedrockInventoryTransactionTranslator.java#processEntityInteraction` for
-//! the full logic to port.
+//! Entity interactions with a ported result handler use Java's
+//! `processEntityInteraction` ordering: reject targets outside the world border,
+//! send location-bearing packets for main hand then off hand, evaluate
+//! `interactAt`/`interact` after each packet, and synthesize the off-hand swing
+//! Java expects when that hand succeeds. Other entity types retain the historical
+//! single-main-hand behavior until their own Java override hierarchy is ported;
+//! treating an unknown override as `PASS` would incorrectly send duplicate actions.
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -357,14 +343,14 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
                         let entity_id = entity.entity_id();
                         drop(entity_cache);
 
+                        if session.game_mode() == 3 {
+                            session.send_spectator_entity_action(entity_id);
+                            return;
+                        }
+
                         match data.action {
                             ItemUseOnEntityAction::Interact => {
-                                // Right-click entity - send interact packet.
-                                // Simplified: sends one Hand::MainHand packet with a zeroed
-                                // location, rather than Java's real per-hand loop with the
-                                // actual click position - see this file's module-level
-                                // KNOWN GAP note above (processEntityInteraction) for why.
-                                session.send_entity_interact(entity_id, Hand::MainHand);
+                                process_entity_interaction(session, data, entity.as_ref());
 
                                 tracing::debug!("Entity interact: {}", entity_id);
                             }
@@ -411,6 +397,65 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
     }
 }
 
+/// Process a Bedrock right-click, using Java's exact two-hand ordering when the
+/// target has a ported interaction-result hierarchy.
+///
+/// Ported from: `BedrockInventoryTransactionTranslator.processEntityInteraction`.
+fn process_entity_interaction(
+    session: &GeyserSession,
+    packet: &ItemUseOnEntityData,
+    entity: &dyn crate::entity::Entity,
+) {
+    use geyserite_protocol_java::packets::serverbound::Hand;
+
+    let entity_position = entity.position();
+    if !session
+        .world_border()
+        .is_inside_boundaries(entity_position.x, entity_position.z)
+    {
+        return;
+    }
+
+    let click_position = relative_entity_click(packet.click_position, entity.bedrock_position());
+    const SPECTATOR_GAME_MODE: u32 = 3;
+    let spectator = session.game_mode() == SPECTATOR_GAME_MODE;
+    let mut hands = Vec::with_capacity(2);
+    let mut swing = None;
+
+    for hand in [Hand::MainHand, Hand::OffHand] {
+        hands.push(hand);
+
+        if !entity.handles_interaction_results() {
+            break;
+        }
+
+        if spectator {
+            continue;
+        }
+
+        let mut result = entity.interact_at(session, hand);
+        if !result.consumes_action() {
+            result = entity.interact(session, hand);
+        }
+        if result.consumes_action() {
+            if result.should_swing() && hand == Hand::OffHand {
+                swing = Some(hand);
+            }
+            break;
+        }
+    }
+
+    session.send_entity_interaction_sequence(entity.entity_id(), click_position, hands, swing);
+}
+
+fn relative_entity_click(click: (f32, f32, f32), bedrock_position: crate::entity::Vec3f) -> (f64, f64, f64) {
+    (
+        f64::from(click.0 - bedrock_position.x),
+        f64::from(click.1 - bedrock_position.y),
+        f64::from(click.2 - bedrock_position.z),
+    )
+}
+
 impl BedrockInventoryTransactionTranslator {
     pub fn new() -> Self {
         Self
@@ -445,8 +490,8 @@ mod tests {
 
     // Protocol 775 (26.1) split `ServerboundInteractPacket`'s old `ATTACK` action into its own
     // `ServerboundAttackPacket`. These tests lock in the wire-level shape of what
-    // `GeyserSession::send_entity_interact`/`send_entity_attack` (called from the
-    // `ItemUseOnEntityAction::Interact`/`Attack` match arms above) actually construct, matching
+    // `GeyserSession::send_entity_interaction_sequence`/`send_entity_attack` (called from the
+    // `ItemUseOnEntityAction::Interact`/`Attack` paths above) actually construct, matching
     // MCProtocolLib's `ServerboundInteractPacket`/`ServerboundAttackPacket.java` exactly.
 
     #[test]
@@ -455,16 +500,13 @@ mod tests {
         use geyserite_protocol_java::MinecraftPacket;
         use geyserite_protocol_java::packets::serverbound::{Hand, ServerboundInteractPacket};
 
-        // Mirrors `session.send_entity_interact(entity_id, Hand::MainHand)` from the
-        // `ItemUseOnEntityAction::Interact` arm.
-        let packet = ServerboundInteractPacket::interact(99, Hand::MainHand, true);
+        // Mirrors `session.send_entity_interact_at(...)` from `process_entity_interaction`.
+        let packet = ServerboundInteractPacket::interact_at(99, 1.25, -0.5, 3.0, Hand::MainHand, true);
 
-        // Matches Java's `new ServerboundInteractPacket(entityId, Vector3d.ZERO,
-        // session.isSneaking())` 3-arg constructor, which defaults hand to MAIN_HAND and leaves
-        // location at zero for the non-INTERACT_AT case.
+        // `processEntityInteraction` carries the actual relative click position and selected hand.
         assert_eq!(packet.entity_id, 99);
         assert_eq!(packet.hand, Hand::MainHand);
-        assert_eq!(packet.location, (0.0, 0.0, 0.0));
+        assert_eq!(packet.location, (1.25, -0.5, 3.0));
         assert!(packet.sneaking);
 
         // Round-trip through the wire to prove the encoding matches what a Java-side decoder
@@ -478,8 +520,19 @@ mod tests {
             ServerboundInteractPacket::deserialize(&mut frozen).expect("should decode");
         assert_eq!(decoded.entity_id, 99);
         assert_eq!(decoded.hand, Hand::MainHand);
-        assert_eq!(decoded.location, (0.0, 0.0, 0.0));
+        assert!((decoded.location.0 - 1.25).abs() < 0.001);
+        assert!((decoded.location.1 + 0.5).abs() < 0.001);
+        assert!((decoded.location.2 - 3.0).abs() < 0.001);
         assert!(decoded.sneaking);
+    }
+
+    #[test]
+    fn entity_click_is_relative_to_bedrock_offset_position() {
+        let relative = relative_entity_click(
+            (10.0, 65.0, -3.0),
+            crate::entity::Vec3f::new(8.5, 64.25, -5.0),
+        );
+        assert_eq!(relative, (1.5, 0.75, 2.0));
     }
 
     #[test]

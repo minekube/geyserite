@@ -6,7 +6,7 @@
 //! Uses composition instead of Java's inheritance. Each entity type
 //! contains an EntityBase and implements the Entity trait.
 
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
 
 use parking_lot::RwLock;
 use uuid::Uuid;
@@ -296,6 +296,11 @@ pub struct EntityBase {
     /// Set when entity mounts another entity.
     vehicle: RwLock<Option<u64>>,
 
+    /// Bedrock runtime ID of this mob's current leash holder, or `-1` when
+    /// un-leashed. Java's `MobEntity.leashHolderBedrockId` is updated by the
+    /// set-entity-link translator and consulted by base entity interactions.
+    leash_holder_bedrock_id: AtomicI64,
+
     /// List of passengers riding this entity (Geyser entity IDs)
     /// Tracked for proper dismount handling - we need to know previous passengers
     /// to send EntityLinkType::Remove when they dismount.
@@ -375,6 +380,7 @@ impl EntityBase {
             metadata_dirty: AtomicBool::new(false),
             extra_entity_data: RwLock::new(std::collections::HashMap::new()),
             vehicle: RwLock::new(None),
+            leash_holder_bedrock_id: AtomicI64::new(-1),
             passengers: RwLock::new(Vec::new()),
             property_manager: RwLock::new(None),
         }
@@ -460,6 +466,17 @@ impl EntityBase {
     /// Set the vehicle this entity is riding
     pub fn set_vehicle(&self, vehicle_id: Option<u64>) {
         *self.vehicle.write() = vehicle_id;
+    }
+
+    /// Get this mob's Bedrock leash-holder runtime ID (`-1` when absent).
+    pub fn leash_holder_bedrock_id(&self) -> i64 {
+        self.leash_holder_bedrock_id.load(Ordering::Acquire)
+    }
+
+    /// Update this mob's Bedrock leash-holder runtime ID.
+    pub fn set_leash_holder_bedrock_id(&self, holder_id: i64) {
+        self.leash_holder_bedrock_id
+            .store(holder_id, Ordering::Release);
     }
 
     /// Get the list of passengers riding this entity (Geyser IDs)
@@ -1082,6 +1099,14 @@ pub trait Entity: Send + Sync {
     /// Get position
     fn position(&self) -> Vec3f {
         self.base().position()
+    }
+
+    /// Get the position used on the Bedrock side.
+    ///
+    /// Most entities use their Java position unchanged. Entity definitions with a
+    /// render offset override this (matching Java's `Entity.bedrockPosition()`).
+    fn bedrock_position(&self) -> Vec3f {
+        self.position()
     }
 
     /// Get motion
@@ -1742,6 +1767,41 @@ pub trait Entity: Send + Sync {
         // Default: no special interaction
         // Living entities override this for leash/feed/tame/etc.
         crate::util::InteractiveTag::None
+    }
+
+    /// Simulate interacting at a specific point on this entity.
+    ///
+    /// Java only gives this distinct behavior to armor stands; the base entity
+    /// result is `PASS`.
+    fn interact_at(
+        &self,
+        _session: &crate::session::GeyserSession,
+        _hand: geyserite_protocol_java::packets::serverbound::Hand,
+    ) -> crate::util::InteractionResult {
+        crate::util::InteractionResult::Pass
+    }
+
+    /// Whether this live entity implementation has ported enough of its Java
+    /// interaction hierarchy to safely drive the main/off-hand stop decision.
+    fn handles_interaction_results(&self) -> bool {
+        false
+    }
+
+    /// Simulate the Java-side interaction result used to decide whether the
+    /// translator should try the player's off hand.
+    ///
+    /// The live Rust spawn path uses generic cached entities, so entity-specific
+    /// behavior is dispatched by [`Self::java_entity_type`]. The Mooshroom branch
+    /// ports the complete priority ordering relevant to `MooshroomEntity.mobInteract`:
+    /// dead mobs pass, named name tags and spawn eggs consume before the species
+    /// interaction, and bowl/shears/suspicious-effect-holder successes stop the
+    /// two-hand loop.
+    fn interact(
+        &self,
+        session: &crate::session::GeyserSession,
+        hand: geyserite_protocol_java::packets::serverbound::Hand,
+    ) -> crate::util::InteractionResult {
+        super::interaction::interact(self, session, hand)
     }
 
     /// Check if this entity is alive (can be interacted with)

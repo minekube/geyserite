@@ -53,6 +53,7 @@
 pub mod base;
 pub mod definitions;
 pub mod item_frame;
+pub mod interaction;
 pub mod living;
 pub mod metadata;
 pub mod painting;

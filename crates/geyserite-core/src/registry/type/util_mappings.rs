@@ -13,11 +13,13 @@ use std::sync::OnceLock;
 /// - Game master blocks (creative-only blocks)
 /// - Dangerous block entities (that can crash clients if not handled properly)
 /// - Dangerous entities (that can crash clients if not handled properly)
+/// - Suspicious-effect holders accepted by brown Mooshrooms
 #[derive(Debug, Clone)]
 pub struct UtilMappings {
     pub game_master_blocks: Vec<Identifier>,
     pub dangerous_block_entities: Vec<Identifier>,
     pub dangerous_entities: Vec<Identifier>,
+    pub suspicious_effect_holders: Vec<Identifier>,
 }
 
 #[derive(Deserialize)]
@@ -25,6 +27,7 @@ struct UtilMappingsJson {
     game_master_blocks: Vec<String>,
     dangerous_block_entities: Vec<String>,
     dangerous_entities: Vec<String>,
+    suspicious_effect_holders: Vec<String>,
 }
 
 static LOADED: OnceLock<UtilMappings> = OnceLock::new();
@@ -68,10 +71,17 @@ impl UtilMappings {
             .filter_map(|s| Identifier::parse(s).ok())
             .collect();
 
+        let suspicious_effect_holders = parsed
+            .suspicious_effect_holders
+            .iter()
+            .filter_map(|s| Identifier::parse(s).ok())
+            .collect();
+
         Ok(UtilMappings {
             game_master_blocks,
             dangerous_block_entities,
             dangerous_entities,
+            suspicious_effect_holders,
         })
     }
 
@@ -88,6 +98,28 @@ impl UtilMappings {
     /// Get dangerous entities
     pub fn dangerous_entities(&self) -> &[Identifier] {
         &self.dangerous_entities
+    }
+
+    /// Items that can provide a suspicious-stew effect to a brown Mooshroom.
+    ///
+    /// Ported from: `UtilMappings.suspiciousEffectHolders` and
+    /// `Registries.SUSPICIOUS_EFFECT_HOLDERS`.
+    pub fn suspicious_effect_holders(&self) -> &[Identifier] {
+        &self.suspicious_effect_holders
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::UtilMappings;
+
+    #[test]
+    fn loads_exact_26_2_suspicious_effect_holders() {
+        let holders = UtilMappings::get().suspicious_effect_holders();
+        assert_eq!(holders.len(), 17);
+        assert!(holders.iter().any(|id| id.as_string() == "minecraft:golden_dandelion"));
+        assert!(holders.iter().any(|id| id.as_string() == "minecraft:closed_eyeblossom"));
+        assert!(!holders.iter().any(|id| id.as_string() == "minecraft:brown_mushroom"));
     }
 }
 

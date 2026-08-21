@@ -155,6 +155,7 @@ fn component_is_consumed_by_live_item_path(component_key: &str) -> bool {
             | "minecraft:custom_name"
             | "minecraft:lore"
             | "minecraft:enchantments"
+            | "minecraft:equippable"
             | "minecraft:trim"
             | "minecraft:potion_contents"
             | "minecraft:instrument"
@@ -381,6 +382,23 @@ mod tests {
                     cooldown_group: None,
                 }
             )) if *seconds == 1.0
+        ));
+
+        let carpet = default_components_for_item("minecraft:white_carpet")
+            .expect("fac896ef3 mapping contains white_carpet defaults");
+        let equippable = carpet
+            .get_equippable()
+            .expect("white carpet's equippable default must be typed");
+        assert_eq!(
+            equippable.slot,
+            geyserite_protocol_java::data::EquipmentSlot::Body
+        );
+        assert!(!equippable.equip_on_interact);
+        assert!(equippable.can_be_sheared);
+        assert!(matches!(
+            &equippable.allowed_entities,
+            Some(geyserite_protocol_java::data::HolderSet::Direct(ids))
+                if ids == &[78, 135]
         ));
     }
 }

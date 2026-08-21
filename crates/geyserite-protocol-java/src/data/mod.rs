@@ -28,7 +28,7 @@ pub use component::{
     Enchantment, Filterable, ItemEnchantments,
     WritableBookContent, WrittenBookContent,
     ResolvableProfile, ProfileProperty,
-    Equippable, EquipmentSlot,
+    Equippable, EquipmentSlot, HolderSet,
     PotionContents, UseCooldown,
     ArmorTrim, TrimMaterialHolder, TrimMaterial,
     // New in protocol 775 (26.1) - see doc comments for wiring status

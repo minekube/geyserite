@@ -483,11 +483,21 @@ impl EquipmentSlot {
 #[derive(Debug, Clone)]
 pub struct Equippable {
     pub slot: EquipmentSlot,
+    pub allowed_entities: Option<HolderSet>,
     pub dispensable: bool,
     pub swappable: bool,
     pub damage_on_hurt: bool,
     pub equip_on_interact: bool,
     pub can_be_sheared: bool,
+}
+
+/// A registry holder set encoded either as a tag or as explicit numeric IDs.
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/HolderSet.java
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HolderSet {
+    Tag(String),
+    Direct(Vec<i32>),
 }
 
 /// A property in a player profile (like textures)
@@ -1285,6 +1295,67 @@ fn skip_holder_set(buf: &mut Bytes) -> Result<(), ComponentReadError> {
     Ok(())
 }
 
+/// Read a holder set, preserving either its tag key or its explicit registry IDs.
+fn read_holder_set(buf: &mut Bytes) -> Result<HolderSet, ComponentReadError> {
+    let size = read_varint(buf)?;
+    if size == 0 {
+        Ok(HolderSet::Tag(read_string(buf)?))
+    } else {
+        let count = usize::try_from(size - 1)
+            .map_err(|_| ComponentReadError::InvalidData("negative holder-set size".to_string()))?;
+        let mut holders = Vec::with_capacity(count);
+        for _ in 0..count {
+            holders.push(read_varint(buf)?);
+        }
+        Ok(HolderSet::Direct(holders))
+    }
+}
+
+/// Read the semantic fields Geyser consumes from an Equippable component while
+/// walking the complete MCProtocolLib wire representation.
+fn read_equippable(buf: &mut Bytes) -> Result<Equippable, ComponentReadError> {
+    let slot = EquipmentSlot::from_network_id(read_varint(buf)?);
+    skip_sound(buf)?;
+
+    for _ in 0..2 {
+        if !buf.has_remaining() {
+            return Err(ComponentReadError::BufferTooShort);
+        }
+        if buf.get_u8() != 0 {
+            skip_resource_location(buf)?;
+        }
+    }
+
+    if !buf.has_remaining() {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    let allowed_entities = if buf.get_u8() != 0 {
+        Some(read_holder_set(buf)?)
+    } else {
+        None
+    };
+
+    if buf.remaining() < 5 {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    let dispensable = buf.get_u8() != 0;
+    let swappable = buf.get_u8() != 0;
+    let damage_on_hurt = buf.get_u8() != 0;
+    let equip_on_interact = buf.get_u8() != 0;
+    let can_be_sheared = buf.get_u8() != 0;
+    skip_sound(buf)?;
+
+    Ok(Equippable {
+        slot,
+        allowed_entities,
+        dispensable,
+        swappable,
+        damage_on_hurt,
+        equip_on_interact,
+        can_be_sheared,
+    })
+}
+
 /// Skip a sound reference
 fn skip_sound(buf: &mut Bytes) -> Result<(), ComponentReadError> {
     let is_direct = read_varint(buf)? == 0;
@@ -1390,6 +1461,9 @@ pub fn skip_data_component_patch(buf: &mut Bytes) -> Result<(), ComponentReadErr
 ///   (`ItemTypes.readItemEnchantments`) - matches `skip_component_value`'s handling of the same
 ///   ID exactly (see there for why 41/`StoredEnchantments` is *not* included: nothing in
 ///   `ItemComponents` reads it yet).
+/// - `Equippable` (32): slot, allowed-entity holder set, and behavior flags from
+///   `ItemTypes.readEquippable`; sound/model fields are walked but not retained because no
+///   current translator consumes them.
 /// - `Trim` (54): delegates to [`read_armor_trim`], the pre-existing value-producing parser
 ///   `skip_component_value`'s own TRIM arm already uses (ported in the trim-NBT PR).
 /// - `Instrument` (59, stale id - see [`DataComponentType`]'s doc comment): delegates to
@@ -1497,6 +1571,15 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
                         // enchantments back out, since nothing currently reads this flag.
                         show_in_tooltip: true,
                     }),
+                );
+            }
+            // Equippable - complete ItemTypes.readEquippable wire layout. Retained for
+            // LivingEntity equip-on-interact and shearable-equipment decisions.
+            32 => {
+                let equippable = read_equippable(buf)?;
+                components.put(
+                    DataComponentType::Equippable,
+                    DataComponentValue::Equippable(equippable),
                 );
             }
             // Trim - id 56 in the fac896ef3/26.2 registration order.
@@ -1991,6 +2074,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
                 return Err(ComponentReadError::BufferTooShort);
             }
             buf.advance(5); // dispensable + swappable + damageOnHurt + equipOnInteract + canBeSheared
+            skip_sound(buf)?; // shearingSound
             Ok(())
         }
 
@@ -3105,6 +3189,39 @@ mod tests {
             JukeboxSongHolder::RegistryId(_) => panic!("expected custom song"),
         }
         assert_eq!(buf.remaining(), 0);
+    }
+
+    #[test]
+    fn test_read_data_component_patch_equippable() {
+        let mut bytes = Vec::new();
+        bytes.extend(wire_varint(1)); // non-null component count
+        bytes.extend(wire_varint(0)); // null component count
+        bytes.extend(wire_varint(32)); // Equippable
+        bytes.extend(wire_varint(6)); // BODY slot
+        bytes.extend(wire_varint(1)); // registry sound id 0
+        bytes.push(0); // no model
+        bytes.push(0); // no camera overlay
+        bytes.push(1); // allowedEntities present
+        bytes.extend(wire_varint(3)); // two explicit holder IDs
+        bytes.extend(wire_varint(78)); // llama
+        bytes.extend(wire_varint(135)); // trader llama
+        bytes.extend_from_slice(&[1, 1, 1, 0, 1]);
+        bytes.extend(wire_varint(2)); // shearing sound registry id 1
+
+        let mut buf = Bytes::from(bytes);
+        let components = read_data_component_patch(&mut buf).expect("parse equippable patch");
+        assert_eq!(buf.remaining(), 0);
+
+        let equippable = components
+            .get_equippable()
+            .expect("equippable should be retained");
+        assert_eq!(equippable.slot, EquipmentSlot::Body);
+        assert!(!equippable.equip_on_interact);
+        assert!(equippable.can_be_sheared);
+        assert_eq!(
+            equippable.allowed_entities,
+            Some(HolderSet::Direct(vec![78, 135]))
+        );
     }
 
     #[test]

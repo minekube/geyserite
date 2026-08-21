@@ -3356,6 +3356,9 @@ pub struct ServerboundSpectatorActionPacket {
 }
 
 impl ServerboundSpectatorActionPacket {
+    /// Protocol 776 (26.2) play-state serverbound packet ID.
+    pub const PACKET_ID: i32 = 0x3E;
+
     pub fn new(entity_id: Option<i32>) -> Self {
         Self { entity_id }
     }
@@ -3454,6 +3457,11 @@ mod interact_attack_spectate_tests {
         let mut frozen: Bytes = buf.freeze();
         let raw = read_varint(&mut frozen).expect("should decode varint");
         assert_eq!(raw, 1);
+    }
+
+    #[test]
+    fn spectator_action_packet_uses_26_2_id() {
+        assert_eq!(ServerboundSpectatorActionPacket::PACKET_ID, 0x3E);
     }
 }
 

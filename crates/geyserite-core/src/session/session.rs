@@ -5988,17 +5988,29 @@ impl GeyserSession {
 
     /// Send a swing arm packet (attack animation)
     pub fn send_swing_arm(&self) {
+        self.send_swing_hand(geyserite_protocol_java::packets::serverbound::Hand::MainHand);
+    }
+
+    /// Send a swing packet for the specified hand.
+    ///
+    /// Bedrock normally supplies the main-hand animation itself, but Java's entity
+    /// interaction loop explicitly emits an off-hand swing after an off-hand
+    /// `InteractionResult::Success`.
+    pub fn send_swing_hand(
+        &self,
+        hand: geyserite_protocol_java::packets::serverbound::Hand,
+    ) {
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
             let client = ds.client();
             tokio::spawn(async move {
                 use bytes::BytesMut;
                 use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::{Hand, ServerboundSwingPacket};
+                use geyserite_protocol_java::packets::serverbound::ServerboundSwingPacket;
 
                 let mut client_guard = client.lock().await;
                 if client_guard.is_connected() {
-                    let packet = ServerboundSwingPacket::new(Hand::MainHand);
+                    let packet = ServerboundSwingPacket::new(hand);
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundSwingPacket::PACKET_ID, buf.freeze());
@@ -6064,6 +6076,19 @@ impl GeyserSession {
         entity_id: i32,
         hand: geyserite_protocol_java::packets::serverbound::Hand,
     ) {
+        self.send_entity_interact_at(entity_id, hand, (0.0, 0.0, 0.0));
+    }
+
+    /// Send an entity interaction with the click position relative to the entity's
+    /// Bedrock-space position.
+    ///
+    /// Ported from `BedrockInventoryTransactionTranslator.processEntityInteraction`.
+    pub fn send_entity_interact_at(
+        &self,
+        entity_id: i32,
+        hand: geyserite_protocol_java::packets::serverbound::Hand,
+        location: (f64, f64, f64),
+    ) {
         let downstream = self.downstream.read();
         let sneaking = self.sneaking.load(std::sync::atomic::Ordering::Acquire);
         if let Some(ref ds) = *downstream {
@@ -6075,7 +6100,14 @@ impl GeyserSession {
 
                 let mut client_guard = client.lock().await;
                 if client_guard.is_connected() {
-                    let packet = ServerboundInteractPacket::interact(entity_id, hand, sneaking);
+                    let packet = ServerboundInteractPacket::interact_at(
+                        entity_id,
+                        location.0,
+                        location.1,
+                        location.2,
+                        hand,
+                        sneaking,
+                    );
                     let mut buf = BytesMut::new();
                     packet.encode(&mut buf);
                     let raw = RawPacket::new(ServerboundInteractPacket::PACKET_ID, buf.freeze());
@@ -6086,6 +6118,98 @@ impl GeyserSession {
             });
         } else {
             tracing::warn!("Cannot send entity interact - not connected to Java server");
+        }
+    }
+
+    /// Send the ordered packet sequence produced by one Bedrock entity interaction.
+    ///
+    /// All packets are written while holding one downstream lock so the main-hand,
+    /// off-hand, and optional off-hand swing order cannot be reordered by separately
+    /// scheduled async tasks.
+    pub fn send_entity_interaction_sequence(
+        &self,
+        entity_id: i32,
+        location: (f64, f64, f64),
+        hands: Vec<geyserite_protocol_java::packets::serverbound::Hand>,
+        swing: Option<geyserite_protocol_java::packets::serverbound::Hand>,
+    ) {
+        let downstream = self.downstream.read();
+        let sneaking = self.sneaking.load(std::sync::atomic::Ordering::Acquire);
+        if let Some(ref ds) = *downstream {
+            let client = ds.client();
+            tokio::spawn(async move {
+                use bytes::BytesMut;
+                use geyserite_protocol_java::packet::RawPacket;
+                use geyserite_protocol_java::packets::serverbound::{
+                    ServerboundInteractPacket, ServerboundSwingPacket,
+                };
+
+                let mut client_guard = client.lock().await;
+                if !client_guard.is_connected() {
+                    return;
+                }
+
+                for hand in hands {
+                    let packet = ServerboundInteractPacket::interact_at(
+                        entity_id,
+                        location.0,
+                        location.1,
+                        location.2,
+                        hand,
+                        sneaking,
+                    );
+                    let mut buf = BytesMut::new();
+                    packet.encode(&mut buf);
+                    let raw = RawPacket::new(ServerboundInteractPacket::PACKET_ID, buf.freeze());
+                    if let Err(error) = client_guard.send_raw(&raw) {
+                        tracing::error!("Failed to send entity interact: {}", error);
+                    }
+                }
+
+                if let Some(hand) = swing {
+                    let packet = ServerboundSwingPacket::new(hand);
+                    let mut buf = BytesMut::new();
+                    packet.encode(&mut buf);
+                    let raw = RawPacket::new(ServerboundSwingPacket::PACKET_ID, buf.freeze());
+                    if let Err(error) = client_guard.send_raw(&raw) {
+                        tracing::error!("Failed to send interaction swing: {}", error);
+                    }
+                }
+            });
+        } else {
+            tracing::warn!("Cannot send entity interaction sequence - not connected to Java server");
+        }
+    }
+
+    /// Send Java's spectator action targeting an entity.
+    ///
+    /// Ported from the spectator branch of
+    /// `BedrockInventoryTransactionTranslator`'s item-use-on-entity handling.
+    pub fn send_spectator_entity_action(&self, entity_id: i32) {
+        let downstream = self.downstream.read();
+        if let Some(ref ds) = *downstream {
+            let client = ds.client();
+            tokio::spawn(async move {
+                use bytes::BytesMut;
+                use geyserite_protocol_java::packet::RawPacket;
+                use geyserite_protocol_java::packets::serverbound::ServerboundSpectatorActionPacket;
+
+                let mut client_guard = client.lock().await;
+                if client_guard.is_connected() {
+                    let packet = ServerboundSpectatorActionPacket::new(Some(entity_id));
+                    let mut buf = BytesMut::new();
+                    packet.encode(&mut buf);
+                    let raw = RawPacket::new(
+                        ServerboundSpectatorActionPacket::PACKET_ID,
+                        buf.freeze(),
+                    );
+                    if let Err(error) = client_guard.send_raw(&raw) {
+                        tracing::error!("Failed to send spectator entity action: {}", error);
+                    }
+                }
+            });
+        } else {
+            tracing::warn!("Cannot send spectator entity action - not connected to Java server");
         }
     }
 

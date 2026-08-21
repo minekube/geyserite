@@ -651,12 +651,25 @@ impl Entity for CachedEntityWithType {
         self.entity_type
     }
 
+    fn bedrock_position(&self) -> Vec3f {
+        let position = self.base.position();
+        Vec3f::new(position.x, position.y + self.offset, position.z)
+    }
+
     fn is_living_entity(&self) -> bool {
         self.is_living
     }
 
+    fn is_alive(&self) -> bool {
+        self.base.is_valid() && (!self.is_living || *self.health.read() > 0.0)
+    }
+
     fn java_entity_type(&self) -> Option<JavaEntityType> {
         *self.java_type.read()
+    }
+
+    fn handles_interaction_results(&self) -> bool {
+        self.java_entity_type() == Some(JavaEntityType::Mooshroom)
     }
 
     fn set_projectile_in_ground(&self, in_ground: bool) {

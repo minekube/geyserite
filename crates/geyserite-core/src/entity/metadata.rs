@@ -311,6 +311,23 @@ fn register_ageable_entity_translators(registry: &EntityMetadataRegistry) {
         // ID 16: Is baby (boolean)
         registry.register(entity_type, 16, translate_is_baby);
     }
+
+    // Mooshroom's sole own metadata entry follows the inherited ageable metadata.
+    // Java stores the same integer both as its `isBrown` interaction state and as
+    // Bedrock's VARIANT metadata.
+    registry.register(JavaEntityType::Mooshroom, 17, translate_mooshroom_variant);
+}
+
+/// Translate the red/brown Mooshroom variant.
+///
+/// Ported from: `MooshroomEntity.setMooshroomVariant(IntEntityMetadata)`.
+fn translate_mooshroom_variant(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Int(variant) = metadata {
+        entity.base().set_entity_data(
+            bedrock_protocol_rs::types::entity_data_id::VARIANT,
+            bedrock_protocol_rs::types::EntityDataValue::Int(*variant),
+        );
+    }
 }
 
 /// Translate baby flag for ageable entities
@@ -1095,6 +1112,7 @@ fn translate_arrow_in_ground(entity: &dyn Entity, metadata: &MetadataType) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::entity::EntityBase;
 
     #[test]
     fn test_registry_register_and_get() {
@@ -1111,5 +1129,29 @@ mod tests {
         // Just accessing the registry should initialize it
         assert!(ENTITY_METADATA_REGISTRY.has_translator(JavaEntityType::Creeper, 17));
         assert!(ENTITY_METADATA_REGISTRY.has_translator(JavaEntityType::Sheep, 17));
+        assert!(ENTITY_METADATA_REGISTRY.has_translator(JavaEntityType::Mooshroom, 17));
+    }
+
+    #[test]
+    fn mooshroom_variant_updates_bedrock_variant_data() {
+        struct TestEntity(EntityBase);
+        impl Entity for TestEntity {
+            fn base(&self) -> &EntityBase {
+                &self.0
+            }
+        }
+
+        let entity = TestEntity(EntityBase::new(2));
+        let translator = ENTITY_METADATA_REGISTRY
+            .get(JavaEntityType::Mooshroom, 17)
+            .expect("Mooshroom variant translator must be registered");
+        translator(&entity, &MetadataType::Int(1));
+
+        assert!(matches!(
+            entity
+                .base()
+                .get_entity_data(bedrock_protocol_rs::types::entity_data_id::VARIANT),
+            Some(bedrock_protocol_rs::types::EntityDataValue::Int(1))
+        ));
     }
 }
