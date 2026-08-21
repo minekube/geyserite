@@ -4,12 +4,9 @@
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/StartGamePacket.java
 //!
 //! This is the most complex packet in the Bedrock protocol with 80+ fields.
-//! Serializers exist for many versions: v313, v407, v465, v503, v527, v534, v544, v567, v589, v776, v827, v898.
+//! Serializers exist for many versions, including v924/v944/v1001.
 //!
 //! Packet ID: 11
-//!
-//! Tier 2 packet: Extremely complex with many version-specific fields.
-//! This implementation provides the essential structure - additional fields should be added as needed.
 //!
 //! ## Version-specific NetworkPermissions handling
 //!
@@ -22,6 +19,8 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 use crate::packet::game_rules_changed::{GameRuleData, GameRuleValue};
 use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite, Vector2f, Vector3f, Vector3i};
+use crate::types::nbt::{read_network_nbt_compound_raw, write_network_nbt_compound_raw};
+use uuid::Uuid;
 
 /// Game type enumeration
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -166,6 +165,226 @@ pub enum ChatRestrictionLevel {
     Disabled = 2,
 }
 
+/// Ported from Cloudburst's `WorldType`; v671+ writes this ordinal as a VarInt.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[repr(i32)]
+pub enum WorldType {
+    #[default]
+    NonEditor = 0,
+    EditorProject = 1,
+    EditorTestLevel = 2,
+    EditorRealmsUpload = 3,
+}
+
+impl WorldType {
+    fn from_id(id: i32) -> Result<Self, ProtocolError> {
+        match id {
+            0 => Ok(Self::NonEditor),
+            1 => Ok(Self::EditorProject),
+            2 => Ok(Self::EditorTestLevel),
+            3 => Ok(Self::EditorRealmsUpload),
+            _ => Err(ProtocolError::InvalidEnumValue(id)),
+        }
+    }
+
+    fn id(self) -> i32 {
+        self as i32
+    }
+}
+
+/// v944 StartGame server-join configuration, ported from Cloudburst data models/helpers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GatheringsConfigurationJoinInfo {
+    pub experience_id: Uuid,
+    pub experience_name: String,
+    pub world_id: Uuid,
+    pub world_name: String,
+    pub creator_id: String,
+    pub target_id: Uuid,
+    pub scenario_id: String,
+    pub server_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClientStoreEntrypointConfiguration {
+    pub store_id: String,
+    pub store_name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PresenceConfiguration {
+    pub experience_name: Option<String>,
+    pub world_name: Option<String>,
+    pub rich_presence_id: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ServerConfigurationJoinInfo {
+    pub gatherings_configuration_join_info: Option<GatheringsConfigurationJoinInfo>,
+    pub client_store_entrypoint_configuration: Option<ClientStoreEntrypointConfiguration>,
+    pub presence_configuration: Option<PresenceConfiguration>,
+}
+
+fn write_optional<T>(
+    buf: &mut BytesMut,
+    value: &Option<T>,
+    write_value: impl FnOnce(&mut BytesMut, &T) -> Result<(), ProtocolError>,
+) -> Result<(), ProtocolError> {
+    buf.write_bool(value.is_some());
+    if let Some(value) = value {
+        write_value(buf, value)?;
+    }
+    Ok(())
+}
+
+fn read_optional<T>(
+    buf: &mut Bytes,
+    read_value: impl FnOnce(&mut Bytes) -> Result<T, ProtocolError>,
+) -> Result<Option<T>, ProtocolError> {
+    if buf.read_bool()? {
+        Ok(Some(read_value(buf)?))
+    } else {
+        Ok(None)
+    }
+}
+
+fn write_gatherings_configuration(
+    buf: &mut BytesMut,
+    configuration: &GatheringsConfigurationJoinInfo,
+) -> Result<(), ProtocolError> {
+    buf.write_uuid(&configuration.experience_id);
+    buf.write_string(&configuration.experience_name);
+    buf.write_uuid(&configuration.world_id);
+    buf.write_string(&configuration.world_name);
+    buf.write_string(&configuration.creator_id);
+    buf.write_uuid(&configuration.target_id);
+    buf.write_string(&configuration.scenario_id);
+    buf.write_string(&configuration.server_id);
+    Ok(())
+}
+
+fn read_gatherings_configuration(
+    buf: &mut Bytes,
+) -> Result<GatheringsConfigurationJoinInfo, ProtocolError> {
+    Ok(GatheringsConfigurationJoinInfo {
+        experience_id: buf.read_uuid()?,
+        experience_name: buf.read_string()?,
+        world_id: buf.read_uuid()?,
+        world_name: buf.read_string()?,
+        creator_id: buf.read_string()?,
+        target_id: buf.read_uuid()?,
+        scenario_id: buf.read_string()?,
+        server_id: buf.read_string()?,
+    })
+}
+
+fn write_presence_configuration(
+    buf: &mut BytesMut,
+    version: i32,
+    configuration: &PresenceConfiguration,
+) -> Result<(), ProtocolError> {
+    if version >= 1001 {
+        write_optional(buf, &configuration.experience_name, |buf, value| {
+            buf.write_string(value);
+            Ok(())
+        })?;
+        write_optional(buf, &configuration.world_name, |buf, value| {
+            buf.write_string(value);
+            Ok(())
+        })?;
+        buf.write_string(&configuration.rich_presence_id);
+    } else {
+        let experience_name = configuration.experience_name.as_deref().ok_or_else(|| {
+            ProtocolError::SerializeError(
+                "v944-v975 presence configuration requires an experience name".into(),
+            )
+        })?;
+        let world_name = configuration.world_name.as_deref().ok_or_else(|| {
+            ProtocolError::SerializeError(
+                "v944-v975 presence configuration requires a world name".into(),
+            )
+        })?;
+        buf.write_string(experience_name);
+        buf.write_string(world_name);
+    }
+    Ok(())
+}
+
+fn read_presence_configuration(
+    buf: &mut Bytes,
+    version: i32,
+) -> Result<PresenceConfiguration, ProtocolError> {
+    if version >= 1001 {
+        Ok(PresenceConfiguration {
+            experience_name: read_optional(buf, |buf| buf.read_string())?,
+            world_name: read_optional(buf, |buf| buf.read_string())?,
+            rich_presence_id: buf.read_string()?,
+        })
+    } else {
+        Ok(PresenceConfiguration {
+            experience_name: Some(buf.read_string()?),
+            world_name: Some(buf.read_string()?),
+            rich_presence_id: String::new(),
+        })
+    }
+}
+
+fn write_server_configuration_join_info(
+    buf: &mut BytesMut,
+    version: i32,
+    configuration: &Option<ServerConfigurationJoinInfo>,
+) -> Result<(), ProtocolError> {
+    write_optional(buf, configuration, |buf, configuration| {
+        if version < 944 {
+            // v924's extensibility marker has no payload yet.
+            buf.write_bool(false);
+            return Ok(());
+        }
+        write_optional(
+            buf,
+            &configuration.gatherings_configuration_join_info,
+            write_gatherings_configuration,
+        )?;
+        write_optional(
+            buf,
+            &configuration.client_store_entrypoint_configuration,
+            |buf, store| {
+                buf.write_string(&store.store_id);
+                buf.write_string(&store.store_name);
+                Ok(())
+            },
+        )?;
+        write_optional(buf, &configuration.presence_configuration, |buf, presence| {
+            write_presence_configuration(buf, version, presence)
+        })
+    })
+}
+
+fn read_server_configuration_join_info(
+    buf: &mut Bytes,
+    version: i32,
+) -> Result<Option<ServerConfigurationJoinInfo>, ProtocolError> {
+    read_optional(buf, |buf| {
+        if version < 944 {
+            // v924's extensibility marker has no payload yet.
+            let _reserved = buf.read_bool()?;
+            return Ok(ServerConfigurationJoinInfo::default());
+        }
+        Ok(ServerConfigurationJoinInfo {
+            gatherings_configuration_join_info: read_optional(buf, read_gatherings_configuration)?,
+            client_store_entrypoint_configuration: read_optional(buf, |buf| {
+                Ok(ClientStoreEntrypointConfiguration {
+                    store_id: buf.read_string()?,
+                    store_name: buf.read_string()?,
+                })
+            })?,
+            presence_configuration: read_optional(buf, |buf| {
+                read_presence_configuration(buf, version)
+            })?,
+        })
+    })
+}
+
 impl ChatRestrictionLevel {
     pub fn from_id(u8: u8) -> Self {
         match u8 {
@@ -251,7 +470,7 @@ impl ExperimentData {
 }
 
 /// Block property data (custom block properties)
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BlockPropertyData {
     pub name: String,
     /// NBT data for block properties (raw bytes)
@@ -287,9 +506,11 @@ pub struct StartGamePacket {
     pub dimension_id: i32,
     pub generator_id: i32,
     pub level_game_type: GameType,
+    pub hardcore: bool,
     pub difficulty: i32,
     pub default_spawn: Vector3i,
     pub achievements_disabled: bool,
+    pub editor_world_type: WorldType,
     pub day_cycle_stop_time: i32,
     pub edu_edition_offers: i32,
     pub edu_features_enabled: bool,
@@ -378,19 +599,12 @@ pub struct StartGamePacket {
     pub tick_death_systems_enabled: bool,
 
     // v924+ additions
-    pub has_server_join_information: bool,
-    pub server_telemetry_data: ServerTelemetryData,
-}
+    pub server_configuration_join_info: Option<ServerConfigurationJoinInfo>,
 
-/// Server telemetry data sent in StartGame (v924+)
-///
-/// Ported from: org/cloudburstmc/protocol/bedrock/data/ServerTelemetryData.java
-#[derive(Debug, Clone, Default)]
-pub struct ServerTelemetryData {
-    pub server_id: String,
-    pub scenario_id: String,
-    pub world_id: String,
-    pub owner_id: String,
+    // v1001+ additions
+    pub server_editor_connection_policy: i32,
+    pub allow_anonymous_block_drops_in_editor_worlds: bool,
+    pub logging_chat: bool,
 }
 
 impl StartGamePacket {
@@ -458,8 +672,7 @@ impl VersionedPacket for StartGamePacket {
         buf.write_var_int(self.level_game_type.id());
 
         if version >= 671 {
-            // Hardcore mode flag (added in v671, not currently implemented in Geyser)
-            buf.write_bool(false);
+            buf.write_bool(self.hardcore);
         }
 
         buf.write_var_int(self.difficulty);
@@ -467,8 +680,7 @@ impl VersionedPacket for StartGamePacket {
         buf.write_bool(self.achievements_disabled);
 
         if version >= 671 {
-            // v671+: Editor world type as VarInt (0 = not editor, 1 = project, 2 = test_level)
-            buf.write_var_int(0);
+            buf.write_var_int(self.editor_world_type.id());
         } else if version >= 534 {
             // v534-670: Editor world type as boolean
             buf.write_bool(false);
@@ -563,6 +775,11 @@ impl VersionedPacket for StartGamePacket {
             buf.write_bool(self.disabling_player_interactions);
         }
 
+        if version >= 1001 {
+            buf.write_var_int(self.server_editor_connection_policy);
+            buf.write_bool(self.allow_anonymous_block_drops_in_editor_worlds);
+        }
+
         // v685-v923: telemetry strings in level settings
         // v924+: moved to ServerTelemetryData at end of packet
         if version >= 685 && version < 924 {
@@ -602,15 +819,7 @@ impl VersionedPacket for StartGamePacket {
             buf.write_unsigned_var_int(self.block_properties.len() as u32);
             for prop in &self.block_properties {
                 buf.write_string(&prop.name);
-                // Write NBT data for block property definitions (network format)
-                if prop.nbt.is_empty() {
-                    // Empty compound tag in network NBT format
-                    buf.put_u8(10); // TAG_Compound
-                    buf.put_u8(0); // Empty name (VarInt 0)
-                    buf.put_u8(0); // End tag
-                } else {
-                    buf.extend_from_slice(&prop.nbt);
-                }
+                write_network_nbt_compound_raw(buf, &prop.nbt);
             }
         } else {
             // v388: Write full block palette as network NBT
@@ -640,12 +849,7 @@ impl VersionedPacket for StartGamePacket {
         }
 
         if version >= 527 {
-            // Player property data (empty NBT compound in network format)
-            // Network NBT: tag_type (1 byte) + name_length (VarInt) + name + data
-            // For empty compound: 0x0a (compound) + 0x00 (VarInt 0 = empty name) + 0x00 (end tag)
-            buf.put_u8(0x0a); // Compound tag type
-            buf.put_u8(0x00); // Empty name length (VarInt 0)
-            buf.put_u8(0x00); // End tag
+            write_network_nbt_compound_raw(buf, &self.player_property_data);
             buf.put_i64_le(self.block_registry_checksum);
             buf.extend_from_slice(&self.world_template_id); // UUID bytes
         }
@@ -668,18 +872,18 @@ impl VersionedPacket for StartGamePacket {
                 buf.write_bool(self.tick_death_systems_enabled);
             }
             self.network_permissions.serialize(buf);
+            if version >= 1001 {
+                buf.write_bool(self.logging_chat);
+            }
         }
 
-        // v924+ additions: server join information and telemetry data
+        // v924+ additions: server join information and telemetry data.
         if version >= 924 {
-            buf.write_bool(self.has_server_join_information);
-            if self.has_server_join_information {
-                buf.write_bool(false); // unknown field
-            }
-            buf.write_string(&self.server_telemetry_data.server_id);
-            buf.write_string(&self.server_telemetry_data.scenario_id);
-            buf.write_string(&self.server_telemetry_data.world_id);
-            buf.write_string(&self.server_telemetry_data.owner_id);
+            write_server_configuration_join_info(buf, version, &self.server_configuration_join_info)?;
+            buf.write_string(&self.server_id);
+            buf.write_string(&self.scenario_id);
+            buf.write_string(&self.world_id);
+            buf.write_string(&self.owner_id);
         }
 
         Ok(())
@@ -720,16 +924,20 @@ impl VersionedPacket for StartGamePacket {
         packet.generator_id = buf.read_var_int()?;
         packet.level_game_type = GameType::from_id(buf.read_var_int()?);
 
-        if version >= 776 {
-            let _hardcore = buf.read_bool()?;
+        if version >= 671 {
+            packet.hardcore = buf.read_bool()?;
         }
 
         packet.difficulty = buf.read_var_int()?;
         packet.default_spawn = Vector3i::deserialize_var(buf)?;
         packet.achievements_disabled = buf.read_bool()?;
 
-        if version >= 534 {
-            let _editor_world_type = buf.read_var_int()?;
+        if version >= 671 {
+            packet.editor_world_type = WorldType::from_id(buf.read_var_int()?)?;
+        } else if version >= 534 {
+            // v534-v670 encoded editor world state as a boolean. The later
+            // enum has no one-to-one representation beyond the default.
+            let _is_editor_world = buf.read_bool()?;
         }
 
         if version >= 582 {
@@ -760,7 +968,11 @@ impl VersionedPacket for StartGamePacket {
             let type_id = buf.read_unsigned_var_int()?;
             let value = match type_id {
                 1 => GameRuleValue::Bool(buf.read_bool()?),
-                2 => GameRuleValue::Int(buf.read_unsigned_var_int()?),
+                2 => GameRuleValue::Int(if version >= 844 {
+                    buf.read_var_int()? as u32
+                } else {
+                    buf.read_unsigned_var_int()?
+                }),
                 3 => GameRuleValue::Float(buf.read_float_le()?),
                 _ => {
                     return Err(ProtocolError::DeserializeError(format!(
@@ -776,7 +988,10 @@ impl VersionedPacket for StartGamePacket {
         }
 
         // Experiments
-        let exp_count = buf.read_unsigned_var_int()? as usize;
+        if buf.remaining() < 4 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let exp_count = buf.get_i32_le() as usize;
         packet.experiments.reserve(exp_count);
         for _ in 0..exp_count {
             packet.experiments.push(ExperimentData::deserialize(buf)?);
@@ -798,9 +1013,12 @@ impl VersionedPacket for StartGamePacket {
         packet.world_template_option_locked = buf.read_bool()?;
         packet.only_spawning_v1_villagers = buf.read_bool()?;
 
-        if version >= 589 {
+        if version >= 544 {
             packet.disabling_personas = buf.read_bool()?;
             packet.disabling_custom_skins = buf.read_bool()?;
+        }
+        if version >= 567 {
+            packet.emote_chat_muted = buf.read_bool()?;
         }
 
         packet.vanilla_version = buf.read_string()?;
@@ -822,9 +1040,14 @@ impl VersionedPacket for StartGamePacket {
             }
         }
 
-        if version >= 545 {
+        if version >= 544 {
             packet.chat_restriction_level = ChatRestrictionLevel::from_id(buf.read_u8()?);
             packet.disabling_player_interactions = buf.read_bool()?;
+        }
+
+        if version >= 1001 {
+            packet.server_editor_connection_policy = buf.read_var_int()?;
+            packet.allow_anonymous_block_drops_in_editor_worlds = buf.read_bool()?;
         }
 
         // v685-v923: telemetry strings in level settings
@@ -847,8 +1070,10 @@ impl VersionedPacket for StartGamePacket {
         packet.trial = buf.read_bool()?;
 
         // Movement settings
-        packet.authoritative_movement_mode =
-            AuthoritativeMovementMode::from_id(buf.read_var_int()?);
+        if version < 818 {
+            packet.authoritative_movement_mode =
+                AuthoritativeMovementMode::from_id(buf.read_var_int()?);
+        }
         packet.rewind_history_size = buf.read_var_int()?;
         packet.server_authoritative_block_breaking = buf.read_bool()?;
 
@@ -858,14 +1083,17 @@ impl VersionedPacket for StartGamePacket {
         packet.current_tick = buf.get_i64_le();
         packet.enchantment_seed = buf.read_var_int()?;
 
-        // Block palette - reads count and skips NBT entries (raw bytes preserved for roundtrip)
-        let _block_palette_count = buf.read_unsigned_var_int()?;
-
-        // Block properties - custom block property NBT data (raw bytes preserved for roundtrip)
-        let block_prop_count = buf.read_unsigned_var_int()? as usize;
-        for _ in 0..block_prop_count {
-            let _name = buf.read_string()?;
-            // Would need to read NBT here
+        if version >= 419 {
+            let block_prop_count = buf.read_unsigned_var_int()? as usize;
+            packet.block_properties.reserve(block_prop_count);
+            for _ in 0..block_prop_count {
+                packet.block_properties.push(BlockPropertyData {
+                    name: buf.read_string()?,
+                    nbt: read_network_nbt_compound_raw(buf)?,
+                });
+            }
+        } else {
+            packet.block_palette_nbt = read_network_nbt_compound_raw(buf)?;
         }
 
         // Item definitions
@@ -885,31 +1113,19 @@ impl VersionedPacket for StartGamePacket {
         }
 
         if version >= 527 {
-            // Player property data (NBT) - skip for now as we don't have full NBT support
-            // In practice this is an empty NBT compound tag (0x00 end tag)
-            if buf.remaining() > 0 {
-                let _ = buf.get_u8(); // Skip NBT end tag
+            packet.player_property_data = read_network_nbt_compound_raw(buf)?;
+            if buf.remaining() < 24 {
+                return Err(ProtocolError::BufferUnderflow);
             }
-            if buf.remaining() >= 8 {
-                packet.block_registry_checksum = buf.get_i64_le();
-            }
-            if buf.remaining() >= 16 {
-                let mut uuid_bytes = [0u8; 16];
-                uuid_bytes.copy_from_slice(&buf[..16]);
-                buf.advance(16);
-                packet.world_template_id = uuid_bytes;
-            }
+            packet.block_registry_checksum = buf.get_i64_le();
+            buf.copy_to_slice(&mut packet.world_template_id);
         }
 
-        if version >= 545 && buf.remaining() > 0 {
+        if version >= 544 {
             packet.client_side_generation_enabled = buf.read_bool()?;
         }
 
-        if version >= 567 && buf.remaining() > 0 {
-            packet.emote_chat_muted = buf.read_bool()?;
-        }
-
-        if version >= 582 && buf.remaining() > 0 {
+        if version >= 582 {
             packet.block_network_ids_hashed = buf.read_bool()?;
         }
 
@@ -917,26 +1133,24 @@ impl VersionedPacket for StartGamePacket {
         // - v589-826: read only NetworkPermissions
         // - v827-897: read tick_death_systems_enabled THEN NetworkPermissions
         // - v898+: read only NetworkPermissions (tick_death_systems_enabled removed)
-        if version >= 589 && buf.remaining() > 0 {
+        if version >= 589 {
             if version >= 827 && version < 898 {
                 // v827-897: tick_death_systems_enabled comes before network_permissions
                 packet.tick_death_systems_enabled = buf.read_bool()?;
             }
             packet.network_permissions = NetworkPermissions::deserialize(buf)?;
+            if version >= 1001 {
+                packet.logging_chat = buf.read_bool()?;
+            }
         }
 
         // v924+ additions: server join information and telemetry data
-        if version >= 924 && buf.remaining() > 0 {
-            packet.has_server_join_information = buf.read_bool()?;
-            if packet.has_server_join_information {
-                let _ = buf.read_bool()?; // unknown field
-            }
-            packet.server_telemetry_data = ServerTelemetryData {
-                server_id: buf.read_string()?,
-                scenario_id: buf.read_string()?,
-                world_id: buf.read_string()?,
-                owner_id: buf.read_string()?,
-            };
+        if version >= 924 {
+            packet.server_configuration_join_info = read_server_configuration_join_info(buf, version)?;
+            packet.server_id = buf.read_string()?;
+            packet.scenario_id = buf.read_string()?;
+            packet.world_id = buf.read_string()?;
+            packet.owner_id = buf.read_string()?;
         }
 
         Ok(packet)
@@ -1022,7 +1236,160 @@ mod tests {
         assert!(!perms.server_auth_sounds);
     }
 
-    // Note: Full roundtrip tests are limited due to NBT complexity
-    // The packet structure is correct but complete serialization requires
-    // proper NBT handling for block palette and player properties
+    fn packet_with_server_join_info() -> StartGamePacket {
+        StartGamePacket {
+            unique_entity_id: -7,
+            runtime_entity_id: 13,
+            player_game_type: GameType::Creative,
+            player_position: Vector3f::new(1.5, 64.0, -2.5),
+            rotation: Vector2f::new(90.0, 15.0),
+            seed: 99,
+            custom_biome_name: "test:biome".to_string(),
+            dimension_id: -1,
+            generator_id: 2,
+            level_game_type: GameType::Adventure,
+            hardcore: true,
+            difficulty: 3,
+            default_spawn: Vector3i::new(-3, 70, 8),
+            achievements_disabled: true,
+            editor_world_type: WorldType::EditorTestLevel,
+            day_cycle_stop_time: -1,
+            edu_edition_offers: 2,
+            edu_features_enabled: true,
+            education_production_id: "edu".to_string(),
+            rain_level: 0.25,
+            lightning_level: 0.5,
+            platform_locked_content_confirmed: true,
+            multiplayer_game: true,
+            broadcasting_to_lan: true,
+            xbl_broadcast_mode: GamePublishSetting::FriendsOnly,
+            platform_broadcast_mode: GamePublishSetting::Public,
+            commands_enabled: true,
+            texture_packs_required: true,
+            game_rules: vec![GameRuleData::int_rule("randomTickSpeed", 7)],
+            experiments: vec![ExperimentData {
+                name: "data_driven_items".to_string(),
+                enabled: true,
+            }],
+            experiments_previously_toggled: true,
+            bonus_chest_enabled: true,
+            starting_with_map: true,
+            default_player_permission: PlayerPermission::Operator,
+            server_chunk_tick_range: 8,
+            behavior_pack_locked: true,
+            resource_pack_locked: true,
+            from_locked_world_template: true,
+            using_msa_gamertags_only: true,
+            from_world_template: true,
+            world_template_option_locked: true,
+            only_spawning_v1_villagers: true,
+            disabling_personas: true,
+            disabling_custom_skins: true,
+            emote_chat_muted: true,
+            vanilla_version: "1.26.30".to_string(),
+            limited_world_width: 512,
+            limited_world_height: 256,
+            nether_type: true,
+            edu_shared_uri_resource: EduSharedUriResource {
+                button_name: "Learn".to_string(),
+                link_uri: "https://example.invalid".to_string(),
+            },
+            force_experimental_gameplay: Some(true),
+            chat_restriction_level: ChatRestrictionLevel::Dropped,
+            disabling_player_interactions: true,
+            level_id: "level-id".to_string(),
+            level_name: "Level name".to_string(),
+            premium_world_template_id: "template".to_string(),
+            trial: true,
+            rewind_history_size: 4,
+            server_authoritative_block_breaking: true,
+            current_tick: 1_000,
+            enchantment_seed: 42,
+            block_properties: vec![BlockPropertyData {
+                name: "test:block".to_string(),
+                nbt: vec![10, 0, 0],
+            }],
+            multiplayer_correlation_id: "correlation".to_string(),
+            inventories_server_authoritative: true,
+            server_engine: "Geyserite".to_string(),
+            player_property_data: vec![10, 0, 0],
+            block_registry_checksum: -12,
+            world_template_id: [9; 16],
+            client_side_generation_enabled: true,
+            block_network_ids_hashed: true,
+            network_permissions: NetworkPermissions {
+                server_auth_sounds: true,
+            },
+            server_id: "server".to_string(),
+            scenario_id: "scenario".to_string(),
+            world_id: "world".to_string(),
+            owner_id: "owner".to_string(),
+            server_configuration_join_info: Some(ServerConfigurationJoinInfo {
+                gatherings_configuration_join_info: Some(GatheringsConfigurationJoinInfo {
+                    experience_id: Uuid::from_u128(1),
+                    experience_name: "experience".to_string(),
+                    world_id: Uuid::from_u128(2),
+                    world_name: "world".to_string(),
+                    creator_id: "creator".to_string(),
+                    target_id: Uuid::from_u128(3),
+                    scenario_id: "scenario".to_string(),
+                    server_id: "server".to_string(),
+                }),
+                client_store_entrypoint_configuration: Some(ClientStoreEntrypointConfiguration {
+                    store_id: "store".to_string(),
+                    store_name: "Store Name".to_string(),
+                }),
+                presence_configuration: Some(PresenceConfiguration {
+                    experience_name: Some("presence experience".to_string()),
+                    world_name: Some("presence world".to_string()),
+                    rich_presence_id: "rich-presence".to_string(),
+                }),
+            }),
+            server_editor_connection_policy: -7,
+            allow_anonymous_block_drops_in_editor_worlds: true,
+            logging_chat: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn v1001_roundtrip_preserves_new_level_and_join_fields() {
+        let packet = packet_with_server_join_info();
+        let mut bytes = BytesMut::new();
+        packet.serialize(&mut bytes, 1001).unwrap();
+
+        let mut input = bytes.freeze();
+        let decoded = StartGamePacket::deserialize(&mut input, 1001).unwrap();
+        assert!(input.is_empty());
+        assert!(decoded.hardcore);
+        assert_eq!(decoded.editor_world_type, WorldType::EditorTestLevel);
+        assert_eq!(decoded.block_properties, packet.block_properties);
+        assert_eq!(decoded.player_property_data, packet.player_property_data);
+        assert_eq!(decoded.server_configuration_join_info, packet.server_configuration_join_info);
+        assert_eq!(decoded.server_editor_connection_policy, -7);
+        assert!(decoded.allow_anonymous_block_drops_in_editor_worlds);
+        assert!(decoded.logging_chat);
+    }
+
+    #[test]
+    fn v975_excludes_v1001_start_game_fields() {
+        let packet = packet_with_server_join_info();
+        let mut bytes = BytesMut::new();
+        packet.serialize(&mut bytes, 975).unwrap();
+
+        let mut input = bytes.freeze();
+        let decoded = StartGamePacket::deserialize(&mut input, 975).unwrap();
+        assert!(input.is_empty());
+        assert_eq!(decoded.server_editor_connection_policy, 0);
+        assert!(!decoded.allow_anonymous_block_drops_in_editor_worlds);
+        assert!(!decoded.logging_chat);
+        let presence = decoded
+            .server_configuration_join_info
+            .as_ref()
+            .and_then(|info| info.presence_configuration.as_ref())
+            .unwrap();
+        assert_eq!(presence.experience_name.as_deref(), Some("presence experience"));
+        assert_eq!(presence.world_name.as_deref(), Some("presence world"));
+        assert!(presence.rich_presence_id.is_empty());
+    }
 }

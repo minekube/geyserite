@@ -5,7 +5,7 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/BossEventPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/BossEventPacket.java
 //!
-//! Serializers: v291, v486, v776
+//! Serializers: v291, v486, v776, v1001
 //!
 //! Packet ID: 74
 
@@ -175,6 +175,32 @@ impl VersionedPacket for BossEventPacket {
     }
 
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+        // v1001 replaces the action-dependent body with this fixed layout.
+        // The action is a byte rather than a VarInt, and every field is sent.
+        if version >= 1001 {
+            buf.write_var_long(self.boss_unique_entity_id);
+            buf.write_var_long(self.player_unique_entity_id);
+            buf.put_u8(self.action as u8);
+            buf.write_string(&self.title);
+            buf.write_string(&self.filtered_title);
+            buf.put_f32_le(self.health_percentage);
+            let color = u8::try_from(self.color).map_err(|_| {
+                ProtocolError::SerializeError(format!(
+                    "v1001 boss event color {} does not fit in an unsigned byte",
+                    self.color
+                ))
+            })?;
+            let overlay = u8::try_from(self.overlay).map_err(|_| {
+                ProtocolError::SerializeError(format!(
+                    "v1001 boss event overlay {} does not fit in an unsigned byte",
+                    self.overlay
+                ))
+            })?;
+            buf.put_u8(color);
+            buf.put_u8(overlay);
+            return Ok(());
+        }
+
         buf.write_var_long(self.boss_unique_entity_id);
         buf.write_unsigned_var_int(self.action as u32);
 
@@ -228,6 +254,26 @@ impl VersionedPacket for BossEventPacket {
     }
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
+        if version >= 1001 {
+            let boss_unique_entity_id = buf.read_var_long()?;
+            let player_unique_entity_id = buf.read_var_long()?;
+            let action_ordinal = buf.read_u8()?;
+            let action = BossEventAction::from_ordinal(action_ordinal as u32)
+                .ok_or(ProtocolError::InvalidEnumValue(action_ordinal as i32))?;
+            return Ok(Self {
+                boss_unique_entity_id,
+                player_unique_entity_id,
+                action,
+                title: buf.read_string()?,
+                filtered_title: buf.read_string()?,
+                health_percentage: buf.read_float_le()?,
+                color: buf.read_u8()? as u32,
+                overlay: buf.read_u8()? as u32,
+                // Cloudburst's v1001 serializer removes darkenSky from the wire.
+                darken_sky: 0,
+            });
+        }
+
         let boss_unique_entity_id = buf.read_var_long()?;
         let action_ordinal = buf.read_unsigned_var_int()?;
         let action = BossEventAction::from_ordinal(action_ordinal)
@@ -415,5 +461,66 @@ mod tests {
     fn test_packet_id() {
         assert_eq!(BossEventPacket::PACKET_ID, 74);
         assert_eq!(BossEventPacket::packet_id(), 74);
+    }
+
+    #[test]
+    fn v1001_uses_fixed_wire_layout_for_every_action() {
+        let packet = BossEventPacket {
+            boss_unique_entity_id: -42,
+            player_unique_entity_id: 73,
+            action: BossEventAction::UpdateName,
+            title: "Boss".to_string(),
+            filtered_title: "Filtered Boss".to_string(),
+            health_percentage: 0.625,
+            darken_sky: 1,
+            color: 14,
+            overlay: 2,
+        };
+
+        let mut actual = BytesMut::new();
+        packet.serialize(&mut actual, 1001).unwrap();
+
+        let mut expected = BytesMut::new();
+        expected.write_var_long(-42);
+        expected.write_var_long(73);
+        expected.put_u8(BossEventAction::UpdateName as u8);
+        expected.write_string("Boss");
+        expected.write_string("Filtered Boss");
+        expected.put_f32_le(0.625);
+        expected.put_u8(14);
+        expected.put_u8(2);
+        assert_eq!(actual, expected);
+
+        let mut read_buf = actual.freeze();
+        let decoded = BossEventPacket::deserialize(&mut read_buf, 1001).unwrap();
+        assert_eq!(decoded.player_unique_entity_id, 73);
+        assert_eq!(decoded.action, BossEventAction::UpdateName);
+        assert_eq!(decoded.title, "Boss");
+        assert_eq!(decoded.filtered_title, "Filtered Boss");
+        assert_eq!(decoded.health_percentage, 0.625);
+        assert_eq!(decoded.color, 14);
+        assert_eq!(decoded.overlay, 2);
+        assert_eq!(decoded.darken_sky, 0);
+    }
+
+    #[test]
+    fn v975_keeps_action_dependent_legacy_layout() {
+        let packet = BossEventPacket {
+            boss_unique_entity_id: 5,
+            player_unique_entity_id: 99,
+            action: BossEventAction::UpdateName,
+            title: "Legacy".to_string(),
+            filtered_title: "Legacy Filtered".to_string(),
+            ..Default::default()
+        };
+
+        let mut bytes = BytesMut::new();
+        packet.serialize(&mut bytes, 975).unwrap();
+        let mut expected = BytesMut::new();
+        expected.write_var_long(5);
+        expected.write_unsigned_var_int(BossEventAction::UpdateName as u32);
+        expected.write_string("Legacy");
+        expected.write_string("Legacy Filtered");
+        assert_eq!(bytes, expected);
     }
 }
