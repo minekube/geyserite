@@ -1806,6 +1806,9 @@ pub trait Entity: Send + Sync {
     }
 
     // ==================== Tickable Entity Support ====================
+    //
+    // Ported from: org/geysermc/geyser/entity/type/Tickable.java
+    // Link: https://github.com/GeyserMC/Geyser/blob/8f6a9d20b/core/src/main/java/org/geysermc/geyser/entity/type/Tickable.java
 
     /// Whether this entity requires per-tick updates
     ///

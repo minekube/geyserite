@@ -364,7 +364,9 @@ impl PacketTranslator<ClientboundUpdateAttributesPacket> for JavaUpdateAttribute
                         let current_health = entity.health().min(max_health);
 
                         bedrock_attributes.push(BedrockAttribute::new(
-                            geyser_type.bedrock_identifier(),
+                            geyser_type
+                                .bedrock_identifier()
+                                .expect("MAX_HEALTH maps to Bedrock HEALTH"),
                             0.0,
                             max_health,
                             current_health.ceil(), // Round up so Bedrock doesn't think entity is dead
@@ -392,7 +394,9 @@ impl PacketTranslator<ClientboundUpdateAttributesPacket> for JavaUpdateAttribute
                     }
                     _ => {
                         // Standard attribute conversion
-                        bedrock_attributes.push(BedrockAttribute::from_type(geyser_type, value));
+                        if let Some(attribute) = BedrockAttribute::from_type(geyser_type, value) {
+                            bedrock_attributes.push(attribute);
+                        }
                     }
                 }
             }

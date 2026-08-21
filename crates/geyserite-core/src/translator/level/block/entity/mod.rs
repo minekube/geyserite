@@ -1,10 +1,14 @@
 //! Block entity translators
 //!
 //! Ported from: org/geysermc/geyser/translator/level/block/entity/
+//! Ported from: org/geysermc/geyser/registry/loader/BlockEntityRegistryLoader.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/translator/level/block/entity
 //!
 //! Block entities are Minecraft's way of storing extra data for blocks that
 //! can't fit in the block state alone (signs, chests, command blocks, etc.).
+//! `get_block_entity_translator` is the Rust static equivalent of Java's annotation-scanned
+//! registry: it maps every annotated type to one shared translator and returns the Java loader's
+//! `EmptyBlockEntityTranslator` default for all remaining types.
 
 mod banner;
 mod beacon;
@@ -670,6 +674,18 @@ mod tests {
             BlockEntityType::PotentSulfur.bedrock_id(),
             "PotentSulfurBlock"
         );
+    }
+
+    #[test]
+    fn static_lookup_matches_loader_registration_and_empty_default() {
+        let chest = get_block_entity_translator(BlockEntityType::Chest);
+        let trapped_chest = get_block_entity_translator(BlockEntityType::TrappedChest);
+        let furnace = get_block_entity_translator(BlockEntityType::Furnace);
+        let enchantment_table = get_block_entity_translator(BlockEntityType::EnchantingTable);
+
+        assert!(std::ptr::eq(chest, trapped_chest));
+        assert!(std::ptr::eq(furnace, enchantment_table));
+        assert!(!std::ptr::eq(chest, furnace));
     }
 
     #[test]

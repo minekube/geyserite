@@ -57,7 +57,7 @@ pub use entity::{
     entity_definition_of, install_entity_definition_provider, CustomEntityDefinition, CustomEntityDefinitionError,
     EntityDefinitionProvider, EntityPropertyDescriptor, EntityPropertyValue,
     GeyserBooleanEntityProperty, GeyserEntityDataType, GeyserEntityDefinition,
-    GeyserEntity,
+    GeyserEntity, GeyserPlayerEntity,
     GeyserEntityProperty, GeyserEnumEntityProperty, GeyserFloatEntityProperty,
     GeyserIntEntityProperty, GeyserListEntityDataType, GeyserStringEnumProperty, Hitbox,
     HitboxBuilder, JavaEntityType, Vector3f,

@@ -10,6 +10,9 @@ use uuid::Uuid;
 use super::{EntityPropertyValue, GeyserEntityDefinition, Vector3f};
 use crate::Identifier;
 
+pub mod player;
+pub use player::GeyserPlayerEntity;
+
 /// A unique entity visible to one Bedrock connection.
 ///
 /// The trait deliberately exposes the definition, location, and property

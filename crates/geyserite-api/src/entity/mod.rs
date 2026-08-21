@@ -21,4 +21,4 @@ pub use property::{
     GeyserEntityProperty, GeyserEnumEntityProperty, GeyserFloatEntityProperty,
     GeyserIntEntityProperty, GeyserStringEnumProperty,
 };
-pub use r#type::GeyserEntity;
+pub use r#type::{GeyserEntity, GeyserPlayerEntity};
