@@ -9,8 +9,8 @@
 use std::sync::Arc;
 
 use geyserite_api::{
-    add_component, item::custom::v2::component::{geyser, java},
-    CreativeCategory, CustomItemBedrockOptionsBuilder, CustomItemDefinition,
+    add_component, item::custom::v2::component::java,
+    CreativeCategory, CustomItemBedrockOptionsBuilder, CustomItemDefinition, Holders,
     CustomItemDefinitionBuilder, Identifier, ItemPredicateRef, PredicateStrategy,
 };
 use serde_json::{Map, Value};
@@ -166,28 +166,32 @@ fn read_component(builder: &mut GeyserCustomItemDefinitionBuilder, name: &str, v
         "minecraft:enchantable" => { let value = value.as_i64().or_else(|| value.get("value").and_then(Value::as_i64)).ok_or("enchantable must be int or object value")? as i32; add_component(builder, &java::enchantable(), value) }
         "minecraft:enchantment_glint_override" => add_component(builder, &java::enchantment_glint_override(), value.as_bool().ok_or("glint override must be boolean")?),
         "minecraft:piercing_weapon" => add_component(builder, &java::piercing_weapon(), java::JavaPiercingWeapon),
-        "minecraft:consumable" => { let object = value.as_object().ok_or("consumable must be object")?; let seconds = object.get("consume_seconds").and_then(Value::as_f64).unwrap_or(1.6) as f32; let animation = parse_animation(object.get("animation").and_then(Value::as_str).unwrap_or("eat"))?; add_component(builder, &java::consumable(), java::JavaConsumable::new(seconds, animation).map_err(str::to_owned)?) }
+        "minecraft:consumable" => { let object = value.as_object().ok_or("consumable must be object")?; let seconds = positive_number(object, "consume_seconds", 1.6)?; let animation = parse_animation(object.get("animation").map(|v| value_string(v, "animation")).transpose()?.as_deref().unwrap_or("eat"))?; add_component(builder, &java::consumable(), java::JavaConsumable::new(seconds, animation).map_err(str::to_owned)?) }
         "minecraft:equippable" => { let slot = match required_str(value.as_object().ok_or("equippable must be object")?, "slot")? { "head" => java::EquipmentSlot::Head, "chest" => java::EquipmentSlot::Chest, "legs" => java::EquipmentSlot::Legs, "feet" => java::EquipmentSlot::Feet, "body" => java::EquipmentSlot::Body, "saddle" => java::EquipmentSlot::Saddle, other => return Err(format!("unknown equipment slot {other}")) }; add_component(builder, &java::equippable(), java::JavaEquippable { slot }) }
-        "minecraft:food" => { let object = value.as_object().ok_or("food must be object")?; add_component(builder, &java::food(), java::JavaFoodProperties::new(object.get("nutrition").map(|v| value_i32(v, "nutrition")).transpose()?.unwrap_or(0), object.get("saturation").and_then(Value::as_f64).unwrap_or(0.0) as f32, object.get("can_always_eat").and_then(Value::as_bool).unwrap_or(false)).map_err(str::to_owned)?) }
-        "minecraft:use_cooldown" => { let object = value.as_object().ok_or("use cooldown must be object")?; let group = object.get("cooldown_group").and_then(Value::as_str).map(Identifier::parse).transpose().map_err(|e| e.to_string())?; add_component(builder, &java::use_cooldown(), java::JavaUseCooldown::new(object.get("seconds").and_then(Value::as_f64).ok_or("use cooldown requires seconds")? as f32, group).map_err(str::to_owned)?) }
-        "minecraft:tool" => { let object = value.as_object().ok_or("tool must be object")?; add_component(builder, &java::tool(), java::JavaTool { rules: Vec::new(), default_mining_speed: 0.0, can_destroy_blocks_in_creative: object.get("can_destroy_blocks_in_creative").and_then(Value::as_bool).unwrap_or(true) }) }
-        "minecraft:attack_range" => { let object = value.as_object().ok_or("attack range must be object")?; add_component(builder, &java::attack_range(), java::JavaAttackRange::new(number(object,"min_reach",0.0)?, number(object,"max_reach",3.0)?, number(object,"min_creative_reach",0.0)?, number(object,"max_creative_reach",5.0)?, number(object,"hitbox_margin",0.3)?).map_err(str::to_owned)?) }
+        "minecraft:food" => { let object = value.as_object().ok_or("food must be object")?; let nutrition = object.get("nutrition").map(|v| non_negative_i32(v, "nutrition")).transpose()?.unwrap_or(0); let saturation = non_negative_number(object, "saturation", 0.0)?; let can_always_eat = object.get("can_always_eat").map(|value| value.as_bool().ok_or("can_always_eat must be boolean")).transpose()?.unwrap_or(false); add_component(builder, &java::food(), java::JavaFoodProperties::new(nutrition, saturation, can_always_eat).map_err(str::to_owned)?) }
+        "minecraft:use_cooldown" => { let object = value.as_object().ok_or("use cooldown must be object")?; let group = match object.get("cooldown_group") { Some(value) => Some(Identifier::parse(&value_string(value, "cooldown_group")?).map_err(|error| error.to_string())?), None => None }; add_component(builder, &java::use_cooldown(), java::JavaUseCooldown::new(required_positive_number(object, "seconds")?, group).map_err(str::to_owned)?) }
+        "minecraft:tool" => { let object = value.as_object().ok_or("tool must be object")?; let can_destroy_blocks_in_creative = object.get("can_destroy_blocks_in_creative").map(|value| value.as_bool().ok_or("can_destroy_blocks_in_creative must be boolean")).transpose()?.unwrap_or(true); add_component(builder, &java::tool(), java::JavaTool { rules: Vec::new(), default_mining_speed: 0.0, can_destroy_blocks_in_creative }) }
+        "minecraft:repairable" => add_component(builder, &java::repairable(), java::JavaRepairable { items: read_repairable(value)? }),
+        "minecraft:attack_range" => { let object = value.as_object().ok_or("attack range must be object")?; add_component(builder, &java::attack_range(), java::JavaAttackRange::new(bounded_number(object,"min_reach",0.0,0.0,64.0)?, bounded_number(object,"max_reach",3.0,0.0,64.0)?, bounded_number(object,"min_creative_reach",0.0,0.0,64.0)?, bounded_number(object,"max_creative_reach",5.0,0.0,64.0)?, bounded_number(object,"hitbox_margin",0.3,0.0,1.0)?).map_err(str::to_owned)?) }
         "minecraft:kinetic_weapon" => { let object = value.as_object().ok_or("kinetic weapon must be object")?; let condition = object.get("dismount_conditions").map(|value| { let condition = value.as_object().ok_or("dismount conditions must be object")?; java::JavaKineticWeaponCondition::new(value_i32(condition.get("max_duration_ticks").ok_or("missing max_duration_ticks")?, "max_duration_ticks")?, number(condition,"min_speed",0.0)?, number(condition,"min_relative_speed",0.0)?).map_err(str::to_owned) }).transpose()?; add_component(builder, &java::kinetic_weapon(), java::JavaKineticWeapon::new(object.get("delay_ticks").map(|value| value_i32(value,"delay_ticks")).transpose()?.unwrap_or(0), condition).map_err(str::to_owned)?) }
-        "minecraft:swing_animation" => { let duration = value.as_object().and_then(|o| o.get("duration")).map(|v| value_i32(v,"duration")).transpose()?.unwrap_or(6); add_component(builder, &java::swing_animation(), java::JavaSwingAnimation::new(duration).map_err(str::to_owned)?) }
-        "minecraft:use_effects" => { let speed = value.as_object().and_then(|o| o.get("speed_multiplier")).and_then(Value::as_f64).unwrap_or(0.2) as f32; add_component(builder, &java::use_effects(), java::JavaUseEffects::new(speed).map_err(str::to_owned)?) }
-        "geysermc:chargeable" => add_component(builder, &geyser::chargeable(), geyser::GeyserChargeable::new(0.0, false, Vec::new()).map_err(str::to_owned)?),
-        "geysermc:attack_damage" => add_component(builder, &geyser::attack_damage(), value_i32(value, name)?),
-        "geysermc:block_placer" | "geysermc:throwable" | "geysermc:projectile" | "geysermc:entity_placer" | "minecraft:repairable" => Err(format!("component {name} requires non-vanilla or holder support and cannot be used in a vanilla definition")),
+        "minecraft:swing_animation" => { let object = value.as_object().ok_or("swing animation must be object")?; let duration = object.get("duration").map(|v| positive_i32(v,"duration")).transpose()?.unwrap_or(6); add_component(builder, &java::swing_animation(), java::JavaSwingAnimation::new(duration).map_err(str::to_owned)?) }
+        "minecraft:use_effects" => { let object = value.as_object().ok_or("use effects must be object")?; let speed = bounded_number(object, "speed_multiplier", 0.2, 0.0, 1.0)?; add_component(builder, &java::use_effects(), java::JavaUseEffects::new(speed).map_err(str::to_owned)?) }
         _ => Err(format!("unknown data component {name}")),
     }.map_err(|error| error.to_string())
 }
 
 fn parse_animation(value: &str) -> ReadResult<java::ConsumeAnimation> { Ok(match value { "none" => java::ConsumeAnimation::None, "eat" => java::ConsumeAnimation::Eat, "drink" => java::ConsumeAnimation::Drink, "block" => java::ConsumeAnimation::Block, "bow" => java::ConsumeAnimation::Bow, "spear" => java::ConsumeAnimation::Spear, "crossbow" => java::ConsumeAnimation::Crossbow, "spyglass" => java::ConsumeAnimation::Spyglass, "brush" => java::ConsumeAnimation::Brush, _ => return Err(format!("unknown consume animation {value}")) }) }
 fn number(object: &Map<String, Value>, key: &str, fallback: f32) -> ReadResult<f32> { Ok(object.get(key).map(|value| value.as_f64().ok_or_else(|| format!("{key} must be number")).map(|value| value as f32)).transpose()?.unwrap_or(fallback)) }
+fn bounded_number(object: &Map<String, Value>, key: &str, fallback: f32, min: f32, max: f32) -> ReadResult<f32> { let value = number(object, key, fallback)?; if !(min..=max).contains(&value) { Err(format!("{key} must be in range [{min}, {max}]")) } else { Ok(value) } }
+fn non_negative_number(object: &Map<String, Value>, key: &str, fallback: f32) -> ReadResult<f32> { let value = number(object, key, fallback)?; if value < 0.0 { Err(format!("{key} must be non-negative")) } else { Ok(value) } }
+fn positive_number(object: &Map<String, Value>, key: &str, fallback: f32) -> ReadResult<f32> { let value = number(object, key, fallback)?; if value <= 0.0 { Err(format!("{key} must be positive")) } else { Ok(value) } }
+fn required_positive_number(object: &Map<String, Value>, key: &str) -> ReadResult<f32> { if !object.contains_key(key) { return Err(format!("missing {key}")); } positive_number(object, key, 0.0) }
 fn optional_identifier(object: &Map<String, Value>, key: &str) -> ReadResult<Option<Identifier>> { object.get(key).map(|value| Identifier::parse(value.as_str().ok_or_else(|| format!("{key} must be string"))?).map_err(|error| error.to_string())).transpose() }
 fn required_identifier(object: &Map<String, Value>, key: &str) -> ReadResult<Identifier> { optional_identifier(object, key)?.ok_or_else(|| format!("missing {key}")) }
 fn required_str<'a>(object: &'a Map<String, Value>, key: &str) -> ReadResult<&'a str> { object.get(key).and_then(Value::as_str).ok_or_else(|| format!("missing or invalid {key}")) }
 fn value_i32(value: &Value, key: &str) -> ReadResult<i32> { value.as_i64().and_then(|value| i32::try_from(value).ok()).ok_or_else(|| format!("{key} must be integer")) }
+fn non_negative_i32(value: &Value, key: &str) -> ReadResult<i32> { let value = value_i32(value, key)?; if value < 0 { Err(format!("{key} must be non-negative")) } else { Ok(value) } }
+fn positive_i32(value: &Value, key: &str) -> ReadResult<i32> { let value = value_i32(value, key)?; if value <= 0 { Err(format!("{key} must be positive")) } else { Ok(value) } }
 fn required_i32(object: &Map<String, Value>, key: &str) -> ReadResult<i32> { object.get(key).ok_or_else(|| format!("missing {key}")).and_then(|value| value_i32(value, key)) }
 fn value_string(value: &Value, key: &str) -> ReadResult<String> { value.as_str().filter(|value| !value.is_empty()).map(ToOwned::to_owned).ok_or_else(|| format!("{key} must be non-empty string")) }
 fn non_negative_index(object: &Map<String, Value>, key: &str) -> ReadResult<usize> {
@@ -198,6 +202,22 @@ fn non_negative_index(object: &Map<String, Value>, key: &str) -> ReadResult<usiz
 }
 fn required_identifier_value(object: &Map<String, Value>) -> ReadResult<Identifier> {
     Identifier::parse(required_str(object, "value")?).map_err(|error| error.to_string())
+}
+
+/// Exact `RepairableReader` shape: a single direct item, a direct-item array, or one `#tag`.
+/// Holder invariants are enforced by the shared API type before the component enters conversion.
+fn read_repairable(value: &Value) -> ReadResult<Holders> {
+    let object = value.as_object().ok_or("repairable must be object")?;
+    let items = object.get("items").ok_or("repairable requires items")?;
+    match items {
+        Value::String(item) if item.starts_with('#') => Ok(Holders::of_tag(Identifier::parse(&item[1..]).map_err(|error| error.to_string())?)),
+        Value::String(item) => Ok(Holders::of(Identifier::parse(item).map_err(|error| error.to_string())?)),
+        Value::Array(items) => Holders::of_many(items.iter().map(|item| {
+            Identifier::parse(item.as_str().ok_or("repairable items must be strings")?)
+                .map_err(|error| error.to_string())
+        }).collect::<ReadResult<Vec<_>>>()?).map_err(|error| error.to_string()),
+        _ => Err("repairable items must be a string or array".into()),
+    }
 }
 
 #[cfg(test)]
@@ -250,5 +270,39 @@ mod tests {
         assert!(definition.predicates().iter().all(|predicate| predicate.test(&matching)));
         let below_threshold = Context { float: 3.9, string: Some("selected".into()) };
         assert!(!definition.predicates().iter().all(|predicate| predicate.test(&below_threshold)));
+    }
+
+    #[test]
+    fn repairable_reader_accepts_direct_entries_and_a_single_tag() {
+        let direct: Value = serde_json::json!({
+            "name":"example:tool", "model":"example:tool",
+            "components":{"minecraft:repairable":{"items":["minecraft:iron_ingot", "minecraft:gold_ingot"]}}
+        });
+        let definition = read_definition(&direct, Identifier::parse("minecraft:stick").unwrap(), None)
+            .unwrap().remove(0);
+        assert!(matches!(
+            definition.components().get(&java::repairable()).unwrap().items,
+            Holders::Entries(ref items) if items.len() == 2
+        ));
+
+        let tag: Value = serde_json::json!({
+            "name":"example:tag_tool", "model":"example:tag_tool",
+            "components":{"minecraft:repairable":{"items":"#minecraft:repairs_iron_armor"}}
+        });
+        let definition = read_definition(&tag, Identifier::parse("minecraft:stick").unwrap(), None)
+            .unwrap().remove(0);
+        assert!(matches!(
+            definition.components().get(&java::repairable()).unwrap().items,
+            Holders::Tag(ref tag) if tag.to_string() == "minecraft:repairs_iron_armor"
+        ));
+    }
+
+    #[test]
+    fn component_readers_reject_java_out_of_range_values() {
+        let invalid: Value = serde_json::json!({
+            "name":"example:invalid", "model":"example:invalid",
+            "components":{"minecraft:attack_range":{"max_reach":65.0}}
+        });
+        assert!(read_definition(&invalid, Identifier::parse("minecraft:stick").unwrap(), None).is_err());
     }
 }

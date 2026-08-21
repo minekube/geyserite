@@ -11,6 +11,7 @@ use geyserite_api::{
 };
 use geyserite_api::item::custom::v2::component::{geyser, java};
 use parking_lot::RwLock;
+use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 
 use crate::{
     event::GeyserEventBus,
@@ -84,6 +85,19 @@ impl CustomItemRegistry {
         let mut next = first_runtime_id;
         for (java_identifier, definitions) in self.definitions.read().iter() {
             for definition in definitions {
+                // Java creates a CustomItemContext before registering each palette-local
+                // definition. That context converts the patch, applies it to vanilla defaults,
+                // and rejects invalid combinations. Do this here, after Registries has loaded
+                // the identifier-keyed default component table, rather than validating only the
+                // explicit API patch at file-read time.
+                if let Err(error) = validate_vanilla_component_patch(java_identifier, definition) {
+                    tracing::error!(
+                        custom_item = %definition.bedrock_identifier(),
+                        %error,
+                        "Not registering custom item definition"
+                    );
+                    continue;
+                }
                 if seen_bedrock.insert(definition.bedrock_identifier().clone()) {
                     entries.push(RegisteredCustomItem { java_identifier: java_identifier.clone(), bedrock_identifier: definition.bedrock_identifier().clone(), runtime_id: next, definition: definition.clone() });
                     next += 1;
@@ -110,7 +124,18 @@ impl CustomItemRegistry {
 
         properties.insert("allow_off_hand", definition.bedrock_options().allow_offhand() as i8);
         properties.insert("hand_equipped", definition.bedrock_options().display_handheld() as i8);
-        properties.insert("max_stack_size", components.get(&java::max_stack_size()).copied().unwrap_or(1));
+        // `CustomItemContext` applies a vanilla override's patch to the Java item's defaults.
+        // In particular, an untouched diamond sword must retain max stack size 1 and durability
+        // even though neither value appears in the custom mapping JSON.
+        properties.insert(
+            "max_stack_size",
+            effective_int_component(
+                registered,
+                &java::max_stack_size(),
+                DataComponentType::MaxStackSize,
+                1,
+            ),
+        );
         let block_placer = components.get(&geyser::block_placer());
         if !block_placer.is_some_and(|placer| placer.use_block_icon) {
             let mut icon = valence_nbt::Compound::new();
@@ -135,13 +160,19 @@ impl CustomItemRegistry {
         bedrock_components.insert("item_tags", valence_nbt::Value::List(valence_nbt::List::String(
             std::iter::once("geyser:is_custom".to_string()).chain(tags).collect(),
         )));
-        if let Some(max_damage) = components.get(&java::max_damage()).filter(|value| **value > 0) {
+        let max_damage = effective_int_component(
+            registered,
+            &java::max_damage(),
+            DataComponentType::MaxDamage,
+            0,
+        );
+        if max_damage > 0 {
             let mut chance = valence_nbt::Compound::new();
             chance.insert("max", 1i32);
             chance.insert("min", 1i32);
             let mut durability = valence_nbt::Compound::new();
             durability.insert("damage_chance", valence_nbt::Value::Compound(chance));
-            durability.insert("max_durability", *max_damage);
+            durability.insert("max_durability", max_damage);
             bedrock_components.insert("minecraft:durability", valence_nbt::Value::Compound(durability));
         }
         add_digger(&mut properties, &mut bedrock_components);
@@ -175,15 +206,23 @@ impl CustomItemRegistry {
                 bedrock_components.insert("minecraft:repairable", compound([("repair_items", valence_nbt::Value::List(valence_nbt::List::Compound(vec![repair_amount])))]));
             }
         }
-        if let Some(equippable) = components.get(&java::equippable()) {
-            if let Some(slot) = wearable_slot(equippable.slot) {
+        if let Some(slot) = effective_equippable_slot(registered) {
+            if let Some(slot) = wearable_slot(slot) {
                 bedrock_components.insert("minecraft:wearable", compound([
                     ("slot", valence_nbt::Value::String(format!("slot.{slot}"))),
                     ("protection", valence_nbt::Value::Int(options.protection_value())),
                 ]));
             }
         }
-        let consumable = components.get(&java::consumable());
+        // Java synthesizes a long spear consumable for an unpatched trident so Bedrock renders
+        // the third-person charging animation. This happens after gathered data components,
+        // exactly like `CustomItemRegistryPopulator.createComponentNbt`.
+        let vanilla_consumable = (registered.java_identifier.to_string() == "minecraft:trident")
+            .then(|| java::JavaConsumable {
+                consume_seconds: 1000.0,
+                animation: java::ConsumeAnimation::Spear,
+            });
+        let consumable = components.get(&java::consumable()).or(vanilla_consumable.as_ref());
         if let Some(consumable) = consumable {
             let (animation_name, animation_id) = consume_animation(consumable.animation);
             properties.insert("use_animation", animation_id);
@@ -209,7 +248,22 @@ impl CustomItemRegistry {
             value.insert("use_on", valence_nbt::Value::List(valence_nbt::List::String(Vec::new())));
             bedrock_components.insert("minecraft:block_placer", valence_nbt::Value::Compound(value));
         }
-        let chargeable = components.get(&geyser::chargeable());
+        // These are Geyser-side compatibility components, not Java data components. Java
+        // derives them from the vanilla Bedrock mapping before consulting an API override.
+        let vanilla_chargeable = match registered.java_identifier.to_string().as_str() {
+            "minecraft:bow" => Some(geyser::GeyserChargeable::new(
+                1.0,
+                false,
+                vec![Identifier::parse("minecraft:arrow").expect("vanilla identifier")],
+            ).expect("valid vanilla bow chargeable")),
+            "minecraft:crossbow" => Some(geyser::GeyserChargeable::new(
+                0.0,
+                true,
+                vec![Identifier::parse("minecraft:arrow").expect("vanilla identifier")],
+            ).expect("valid vanilla crossbow chargeable")),
+            _ => None,
+        };
+        let chargeable = components.get(&geyser::chargeable()).or(vanilla_chargeable.as_ref());
         if let Some(chargeable) = chargeable {
             properties.insert("frame_count", if chargeable.charge_on_draw { 10i32 } else { 3i32 });
             let ammunition = chargeable.ammunition.iter().map(|identifier| compound([
@@ -225,7 +279,17 @@ impl CustomItemRegistry {
                 ("scale_power_by_draw_duration", valence_nbt::Value::Byte(1)),
             ]));
         }
-        let throwable = components.get(&geyser::throwable());
+        let vanilla_throwable = matches!(
+            registered.java_identifier.to_string().as_str(),
+            "minecraft:experience_bottle"
+                | "minecraft:egg"
+                | "minecraft:ender_pearl"
+                | "minecraft:ender_eye"
+                | "minecraft:lingering_potion"
+                | "minecraft:snowball"
+                | "minecraft:splash_potion"
+        ).then(|| geyser::GeyserThrowableComponent::new(true));
+        let throwable = components.get(&geyser::throwable()).or(vanilla_throwable.as_ref());
         if let Some(throwable) = throwable {
             bedrock_components.insert("minecraft:throwable", bool_component(throwable.do_swing_animation));
             add_projectile(&mut bedrock_components);
@@ -279,6 +343,131 @@ impl CustomItemRegistry {
         root.insert("components", valence_nbt::Value::Compound(bedrock_components));
         crate::registry::populator::BlockRegistryPopulator::serialize_network_compound(&root)
     }
+}
+
+/// Looks up a component after Java's `Item.gatherComponents(defaults, patch)` merge. API
+/// values are the converted patch's explicit values; identifier-keyed protocol defaults supply
+/// the vanilla base; removals deliberately suppress both.
+fn effective_int_component(
+    registered: &RegisteredCustomItem,
+    api_component: &geyserite_api::item::custom::v2::component::ItemDataComponent<i32>,
+    protocol_component: DataComponentType,
+    fallback: i32,
+) -> i32 {
+    let definition = &registered.definition;
+    if definition
+        .removed_components()
+        .contains(api_component.identifier())
+    {
+        return fallback;
+    }
+    definition
+        .components()
+        .get(api_component)
+        .copied()
+        .or_else(|| {
+            crate::registry::populator::data_component_registry_populator::default_components_for_item(
+                &registered.java_identifier.to_string(),
+            )
+            .and_then(|components| components.get_int(protocol_component))
+        })
+        .unwrap_or(fallback)
+}
+
+fn effective_equippable_slot(registered: &RegisteredCustomItem) -> Option<java::EquipmentSlot> {
+    let definition = &registered.definition;
+    let api_component = java::equippable();
+    if definition.removed_components().contains(api_component.identifier()) {
+        return None;
+    }
+    if let Some(equippable) = definition.components().get(&api_component) {
+        return Some(equippable.slot);
+    }
+    let slot = crate::registry::populator::data_component_registry_populator::default_components_for_item(
+        &registered.java_identifier.to_string(),
+    )?.get_equippable()?.slot;
+    Some(match slot {
+        geyserite_protocol_java::data::EquipmentSlot::Boots => java::EquipmentSlot::Feet,
+        geyserite_protocol_java::data::EquipmentSlot::Leggings => java::EquipmentSlot::Legs,
+        geyserite_protocol_java::data::EquipmentSlot::Chestplate => java::EquipmentSlot::Chest,
+        geyserite_protocol_java::data::EquipmentSlot::Helmet => java::EquipmentSlot::Head,
+        geyserite_protocol_java::data::EquipmentSlot::Body => java::EquipmentSlot::Body,
+        geyserite_protocol_java::data::EquipmentSlot::Saddle => java::EquipmentSlot::Saddle,
+        geyserite_protocol_java::data::EquipmentSlot::MainHand | geyserite_protocol_java::data::EquipmentSlot::OffHand => return None,
+    })
+}
+
+/// Rust equivalent of Java's `ComponentConverters.convertComponentPatch` plus
+/// `CustomItemContext.checkComponents` for a vanilla override. The API builder prevents an
+/// ordinary add/remove conflict, but a provider-backed definition is public API and therefore
+/// still needs this registration-time guard.
+fn validate_vanilla_component_patch(
+    java_identifier: &Identifier,
+    definition: &Arc<dyn CustomItemDefinition>,
+) -> Result<(), String> {
+    let additions = definition.components();
+    let removals = definition.removed_components();
+    if let Some(component) = additions
+        .key_set()
+        .find(|component| removals.contains(*component))
+    {
+        return Err(format!(
+            "Component {component} was present both in the components to add and the components to remove"
+        ));
+    }
+
+    let value_from_defaults = |kind| {
+        crate::registry::populator::data_component_registry_populator::default_components_for_item(
+            &java_identifier.to_string(),
+        )
+        .and_then(|components| components.get(kind))
+        .and_then(|value| match value {
+            DataComponentValue::Int(value) => Some(*value),
+            _ => None,
+        })
+    };
+    let max_stack_size_id = java::max_stack_size().identifier().clone();
+    let max_damage_id = java::max_damage().identifier().clone();
+    let stack_size = if removals.contains(&max_stack_size_id) {
+        0
+    } else {
+        additions
+            .get(&java::max_stack_size())
+            .copied()
+            .or_else(|| value_from_defaults(DataComponentType::MaxStackSize))
+            .unwrap_or(0)
+    };
+    let max_damage = if removals.contains(&max_damage_id) {
+        0
+    } else {
+        additions
+            .get(&java::max_damage())
+            .copied()
+            .or_else(|| value_from_defaults(DataComponentType::MaxDamage))
+            .unwrap_or(0)
+    };
+
+    // Java warns (rather than rejects) stackable equippables. The warning is emitted only on
+    // the first palette pass there; this registry is shared by all palettes, so log once when
+    // its first protocol freezes and retain the definition.
+    let equippable_id = java::equippable().identifier().clone();
+    let has_equippable = !removals.contains(&equippable_id)
+        && (additions.get(&java::equippable()).is_some()
+            || crate::registry::populator::data_component_registry_populator::default_components_for_item(
+                &java_identifier.to_string(),
+            )
+            .and_then(|components| components.get_equippable())
+            .is_some());
+    if has_equippable && stack_size > 1 {
+        tracing::warn!(
+            custom_item = %definition.bedrock_identifier(),
+            stack_size,
+            "Bedrock does not support stackable equippable custom items"
+        );
+    } else if stack_size > 1 && max_damage > 0 {
+        return Err("Stack size must be 1 when max damage is above 0".to_owned());
+    }
+    Ok(())
 }
 
 fn compound(entries: impl IntoIterator<Item = (&'static str, valence_nbt::Value)>) -> valence_nbt::Compound {
@@ -343,6 +532,7 @@ impl CustomItemDefinitionRegistrar for CustomItemRegistry {
 mod tests {
     use super::*;
     use std::fs;
+    use geyserite_api::CustomItemDefinitionBuilder;
 
     struct Context;
     impl geyserite_api::MinecraftPredicateContext for Context {
@@ -389,5 +579,33 @@ mod tests {
         let model = Identifier::parse("example:wand").unwrap();
         assert!(registry.select_definition_for_model(&java, Some(&model), &Context).is_some());
         assert!(registry.select_definition_for_model(&java, Some(&Identifier::parse("example:other").unwrap()), &Context).is_none());
+    }
+
+    #[test]
+    fn vanilla_defaults_participate_in_component_validation_and_nbt() {
+        // The Java context patches the custom definition over this item's real defaults. A
+        // diamond sword is damageable by default, so increasing its stack size is invalid even
+        // though its mapping does not explicitly mention max_damage.
+        crate::registry::populator::DataComponentRegistryPopulator::populate();
+        let registry = Arc::new(CustomItemRegistry::default());
+        let sword = Identifier::parse("minecraft:diamond_sword").unwrap();
+        let mut invalid = crate::item::custom_v2::GeyserCustomItemDefinitionBuilder::new(
+            Identifier::parse("example:stacked_sword").unwrap(),
+            Identifier::parse("example:stacked_sword").unwrap(),
+        );
+        geyserite_api::add_component(&mut invalid, &java::max_stack_size(), 2).unwrap();
+        registry.register(sword.clone(), Box::new(invalid).build().unwrap()).unwrap();
+        registry.freeze_for_protocol(DEFAULT_BEDROCK_PROTOCOL, 5000);
+        assert!(registry.registered().is_empty());
+
+        let registry = Arc::new(CustomItemRegistry::default());
+        let valid = crate::item::custom_v2::GeyserCustomItemDefinitionBuilder::new(
+            Identifier::parse("example:sword").unwrap(),
+            Identifier::parse("example:sword").unwrap(),
+        );
+        registry.register(sword, Box::new(valid).build().unwrap()).unwrap();
+        registry.freeze_for_protocol(DEFAULT_BEDROCK_PROTOCOL, 5000);
+        let data = CustomItemRegistry::bedrock_component_data(&registry.registered()[0]);
+        assert!(data.windows(b"max_durability".len()).any(|window| window == b"max_durability"));
     }
 }
