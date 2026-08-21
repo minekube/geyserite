@@ -19,8 +19,10 @@ mod animate_entity;
 mod available_commands;
 mod available_entity_identifiers;
 mod biome_definition_list;
+mod block_pick_request;
 mod block_entity_data;
 mod block_event;
+mod book_edit;
 mod boss_event;
 mod camera_aim_assist_presets;
 mod camera_instruction;
@@ -38,6 +40,7 @@ mod clientbound_data_store;
 mod clientbound_debug_renderer;
 mod clientbound_map_item_data;
 mod command_output;
+mod command_block_update;
 mod command_request;
 mod container_close;
 mod container_open;
@@ -52,6 +55,7 @@ mod disconnect;
 mod emote;
 mod emote_list;
 mod entity_event;
+mod entity_pick_request;
 mod event;
 mod filter_text;
 mod game_rules_changed;
@@ -146,6 +150,8 @@ mod spawn_particle_effect;
 mod start_game;
 mod stop_sound;
 mod structure_template_data_response;
+mod structure_template_data_request;
+mod structure_block_update;
 mod sub_chunk;
 mod sub_chunk_request;
 mod sync_entity_property;
@@ -199,6 +205,10 @@ pub use biome_definition_list::{
     BiomeSurfaceMaterialAdjustmentData, BiomeSurfaceMaterialData, BiomeWeightedData,
     BiomeWeightedTemperatureData, IndexedBiomeDefinition, NoiseBlockSpecifier,
 };
+pub use block_pick_request::BlockPickRequestPacket;
+pub use book_edit::{BookEditAction, BookEditPacket};
+pub use command_block_update::{CommandBlockMode, CommandBlockUpdatePacket};
+pub use entity_pick_request::EntityPickRequestPacket;
 pub use block_entity_data::BlockEntityDataPacket;
 pub use block_event::BlockEventPacket;
 pub use boss_event::{BossEventAction, BossEventPacket};
@@ -398,6 +408,8 @@ pub use stop_sound::StopSoundPacket;
 pub use structure_template_data_response::{
     StructureTemplateDataResponsePacket, StructureTemplateResponseType,
 };
+pub use structure_template_data_request::StructureTemplateDataRequestPacket;
+pub use structure_block_update::StructureBlockUpdatePacket;
 pub use sub_chunk::{HeightMapDataType, SubChunkData, SubChunkPacket, SubChunkRequestResult};
 pub use sub_chunk_request::{SubChunkOffset, SubChunkRequestPacket};
 pub use sync_entity_property::SyncEntityPropertyPacket;

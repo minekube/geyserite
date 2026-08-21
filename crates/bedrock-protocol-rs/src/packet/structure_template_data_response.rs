@@ -5,7 +5,7 @@
 //!
 //! Serializers: v361, v388
 //!
-//! Packet ID: 132
+//! Packet ID: 133
 //!
 //! ## Version History
 //! - v361: Base version with name, save, tag (conditional)
@@ -43,7 +43,7 @@ impl StructureTemplateResponseType {
     }
 }
 
-/// Packet ID: 132
+/// Packet ID: 133
 ///
 /// Response to a structure template data request, containing structure data as NBT.
 ///
@@ -62,7 +62,7 @@ pub struct StructureTemplateDataResponsePacket {
 
 impl StructureTemplateDataResponsePacket {
     /// Packet ID constant
-    pub const PACKET_ID: u32 = 132;
+    pub const PACKET_ID: u32 = 133;
 
     /// Create a new StructureTemplateDataResponsePacket
     pub fn new() -> Self {
@@ -164,7 +164,7 @@ mod tests {
 
     #[test]
     fn test_packet_id() {
-        assert_eq!(StructureTemplateDataResponsePacket::packet_id(), 132);
+        assert_eq!(StructureTemplateDataResponsePacket::packet_id(), 133);
     }
 
     #[test]
