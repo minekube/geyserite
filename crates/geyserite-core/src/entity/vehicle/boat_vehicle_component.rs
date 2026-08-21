@@ -3,6 +3,11 @@
 //! Ported from: org/geysermc/geyser/entity/vehicle/BoatVehicleComponent.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/vehicle/BoatVehicleComponent.java
 
+use crate::entity::Vec3f;
+use crate::level::block::{get_slipperiness, get_water_height};
+use crate::level::physics::BoundingBox;
+use crate::util::block_utils::BlockUtils;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BoatStatus { InWater, UnderWater, UnderFlowingWater, OnLand, InAir }
 
@@ -38,6 +43,139 @@ impl BoatVehicleComponent {
         let radians = -(new_yaw - 90.0).to_radians();
         (new_yaw, radians.sin() * acceleration, radians.cos() * acceleration, right && !left || up, left && !right || up)
     }
+
+    /// Updates Java's boat water/land status from the complete bounding box,
+    /// rather than sampling only the block under its centre.
+    pub fn update_status<F>(&mut self, bounding_box: &BoundingBox, mut block_at: F)
+    where
+        F: FnMut(i32, i32, i32) -> i32,
+    {
+        self.old_status = self.status;
+        self.status = self.get_status(bounding_box, &mut block_at);
+    }
+
+    /// Java `floatBoat`. The caller has already established status using the
+    /// current bounding box and writes the returned velocity back to the live
+    /// entity before collision correction.
+    pub fn float_boat(&mut self, bounding_box: &BoundingBox, motion: Vec3f) -> Vec3f {
+        let (gravity, buoyancy, friction) = match self.status {
+            BoatStatus::InWater => {
+                (-0.04, ((self.water_level - bounding_box.min_y()) / bounding_box.size_y()) as f32, 0.9)
+            }
+            BoatStatus::UnderFlowingWater => {
+                (-0.0007, 0.0, 0.9)
+            }
+            BoatStatus::UnderWater => {
+                (-0.04, 0.01, 0.45)
+            }
+            BoatStatus::InAir => (-0.04, 0.0, 0.9),
+            BoatStatus::OnLand => {
+                let friction = self.land_friction;
+                self.land_friction *= 0.5;
+                (-0.04, 0.0, friction)
+            }
+        };
+        self.delta_rotation *= friction;
+        let mut result = Vec3f::new(motion.x * friction, motion.y + gravity, motion.z * friction);
+        if buoyancy > 0.0 {
+            result.y = (result.y + buoyancy * (0.04 / 0.65)) * 0.75;
+        }
+        result
+    }
+
+    fn get_status<F>(&mut self, bounding_box: &BoundingBox, block_at: &mut F) -> BoatStatus
+    where
+        F: FnMut(i32, i32, i32) -> i32,
+    {
+        if let Some(status) = self.is_underwater(bounding_box, block_at) {
+            self.water_level = bounding_box.max_y();
+            return status;
+        }
+        if self.check_in_water(bounding_box, block_at) {
+            return BoatStatus::InWater;
+        }
+        let friction = self.ground_friction(bounding_box, block_at);
+        if friction > 0.0 {
+            self.land_friction = friction;
+            BoatStatus::OnLand
+        } else {
+            BoatStatus::InAir
+        }
+    }
+
+    fn is_underwater<F>(&self, bounding_box: &BoundingBox, block_at: &mut F) -> Option<BoatStatus>
+    where
+        F: FnMut(i32, i32, i32) -> i32,
+    {
+        let max_y = bounding_box.max_y() + 0.001;
+        let mut underwater = false;
+        for x in bounding_box.min_x().floor() as i32..bounding_box.max_x().ceil() as i32 {
+            for y in bounding_box.max_y().floor() as i32..max_y.ceil() as i32 {
+                for z in bounding_box.min_z().floor() as i32..bounding_box.max_z().ceil() as i32 {
+                    let height = logical_water_height(block_at(x, y, z));
+                    if height <= 0.0 || max_y > y as f64 + height as f64 {
+                        continue;
+                    }
+                    if height == 1.0 { underwater = true; } else { return Some(BoatStatus::UnderFlowingWater); }
+                }
+            }
+        }
+        underwater.then_some(BoatStatus::UnderWater)
+    }
+
+    fn check_in_water<F>(&mut self, bounding_box: &BoundingBox, block_at: &mut F) -> bool
+    where
+        F: FnMut(i32, i32, i32) -> i32,
+    {
+        self.water_level = f64::MIN;
+        for x in bounding_box.min_x().floor() as i32..bounding_box.max_x().ceil() as i32 {
+            for y in bounding_box.min_y().floor() as i32..(bounding_box.min_y() + 0.001).ceil() as i32 {
+                for z in bounding_box.min_z().floor() as i32..bounding_box.max_z().ceil() as i32 {
+                    let height = logical_water_height(block_at(x, y, z));
+                    if height <= 0.0 { continue; }
+                    let surface = y as f64 + height as f64;
+                    self.water_level = self.water_level.max(surface);
+                    if bounding_box.min_y() < surface { return true; }
+                }
+            }
+        }
+        false
+    }
+
+    fn ground_friction<F>(&self, bounding_box: &BoundingBox, block_at: &mut F) -> f32
+    where
+        F: FnMut(i32, i32, i32) -> i32,
+    {
+        let shape = BoundingBox::from_min_max(
+            bounding_box.min_x(), bounding_box.min_y() - 0.001, bounding_box.min_z(),
+            bounding_box.max_x(), bounding_box.min_y(), bounding_box.max_z(),
+        );
+        let x0 = shape.min_x().floor() as i32 - 1;
+        let x1 = shape.max_x().ceil() as i32 + 1;
+        let y0 = shape.min_y().floor() as i32 - 1;
+        let y1 = shape.max_y().ceil() as i32 + 1;
+        let z0 = shape.min_z().floor() as i32 - 1;
+        let z1 = shape.max_z().ceil() as i32 + 1;
+        let mut friction = 0.0;
+        let mut count = 0;
+        for x in x0..x1 { for z in z0..z1 {
+            let edges = ((x == x0 || x == x1 - 1) as i32) + ((z == z0 || z == z1 - 1) as i32);
+            if edges == 2 { continue; }
+            for y in y0..y1 {
+                if edges > 0 && (y == y0 || y == y1 - 1) { continue; }
+                let state = block_at(x, y, z);
+                if BlockUtils::get_collision(state).is_some_and(|collision| collision.check_intersection_i(x, y, z, &shape)) {
+                    friction += get_slipperiness(state);
+                    count += 1;
+                }
+            }
+        }}
+        if count == 0 { f32::NAN } else { friction / count as f32 }
+    }
+}
+
+fn logical_water_height(block_state: i32) -> f32 {
+    get_water_height(block_state).min(8.0 / 9.0) as f32
 }
 
 #[cfg(test)]
@@ -50,5 +188,27 @@ mod tests {
         assert!(x.abs() < 1e-6);
         assert!((z - 0.04).abs() < 1e-6);
         assert!(left && right);
+    }
+
+    #[test]
+    fn underwater_status_uses_boat_top_not_its_center() {
+        crate::registry::BlockRegistries::water_levels().insert(900, 8);
+        let mut boat = BoatVehicleComponent::default();
+        let box_ = BoundingBox::new(0.5, 1.0, 0.5, 1.0, 1.0, 1.0);
+        // Java caps a falling source to logical 8/9, which still covers this
+        // boat's top face at y=1.5 and therefore selects its flowing-water
+        // status rather than testing only the box centre.
+        boat.update_status(&box_, |_, y, _| if y == 1 { 900 } else { 0 });
+        assert_eq!(boat.status, BoatStatus::UnderFlowingWater);
+    }
+
+    #[test]
+    fn underwater_float_uses_java_drag_and_buoyancy() {
+        let mut boat = BoatVehicleComponent { status: BoatStatus::UnderWater, ..Default::default() };
+        let box_ = BoundingBox::new(0.0, 0.5, 0.0, 1.0, 1.0, 1.0);
+        let motion = boat.float_boat(&box_, Vec3f::new(1.0, 0.0, 1.0));
+        assert!((motion.x - 0.45).abs() < 1.0e-6);
+        assert!((motion.z - 0.45).abs() < 1.0e-6);
+        assert!(motion.y < 0.0 && motion.y > -0.04);
     }
 }

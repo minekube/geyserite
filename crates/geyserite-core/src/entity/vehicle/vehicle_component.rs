@@ -258,18 +258,15 @@ impl VehicleController {
     }
 
     fn tick_boat(&mut self, session: &GeyserSession, base: &crate::entity::EntityBase, motion: &mut Vec3f, yaw: &mut f32, pitch: &mut f32) {
+        self.boat.update_status(&self.component.bounding_box, |x, y, z| {
+            session.chunk_cache().read().get_block_at(x, y, z)
+        });
+        *motion = self.boat.float_boat(&self.component.bounding_box, *motion);
         let (new_yaw, mx, mz, steering_left, steering_right) = self.boat.control(*yaw, self.input);
         *yaw = new_yaw;
         *motion = motion.add(Vec3f::new(mx, 0.0, mz));
         session.set_steering_left(steering_left);
         session.set_steering_right(steering_right);
-        // `floatBoat`: air drag is 0.9; water collision is represented by the
-        // center fluid check below and uses Java's 0.9 horizontal multiplier.
-        let fluid = self.fluid_at_center(session);
-        let friction = if fluid.0 > 0.0 { 0.9 } else { 0.9 };
-        motion.x *= friction;
-        motion.z *= friction;
-        motion.y -= 0.04;
         self.move_with_collision(session, base, motion, *yaw, *pitch, true);
     }
 
