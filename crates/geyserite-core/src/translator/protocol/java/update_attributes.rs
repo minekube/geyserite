@@ -9,6 +9,11 @@ use crate::entity::{BedrockAttribute, GeyserAttributeType};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
+/// Bedrock 26.30 introduced the friction, bounciness, and air-drag attributes.
+///
+/// Matches `GameProtocol.is26_30orHigher(session.protocolVersion())` in Geyser.
+const FRICTION_ATTRIBUTES_PROTOCOL: i32 = 1001;
+
 // Re-export protocol packet for java_handler
 pub use geyserite_protocol_java::packets::{
     AttributeModifierJava, ClientboundUpdateAttributesPacket, EntityAttribute,
@@ -224,6 +229,26 @@ impl JavaAttributeType {
             _ => None, // Many Java attributes don't have Bedrock equivalents
         }
     }
+
+    /// Converts this Java attribute when the negotiated Bedrock protocol supports it.
+    ///
+    /// `minecraft:friction_modifier`, `minecraft:bounciness`, and
+    /// `minecraft:air_drag_modifier` are absent before Bedrock protocol 1001 (26.30),
+    /// so sending them to older clients would produce unsupported attribute updates.
+    pub fn to_geyser_type_for_protocol(
+        &self,
+        protocol_version: i32,
+    ) -> Option<GeyserAttributeType> {
+        if matches!(
+            self,
+            Self::FrictionModifier | Self::Bounciness | Self::AirDragModifier
+        ) && protocol_version < FRICTION_ATTRIBUTES_PROTOCOL
+        {
+            return None;
+        }
+
+        self.to_geyser_type()
+    }
 }
 
 /// Attribute modifier operation
@@ -303,7 +328,10 @@ impl PacketTranslator<ClientboundUpdateAttributesPacket> for JavaUpdateAttribute
 
         for java_attr in &java_attrs {
             // Check if this attribute maps to a Bedrock attribute
-            if let Some(geyser_type) = java_attr.attribute_type.to_geyser_type() {
+            if let Some(geyser_type) = java_attr
+                .attribute_type
+                .to_geyser_type_for_protocol(session.protocol_version())
+            {
                 let value = java_attr.calculate_value() as f32;
 
                 match java_attr.attribute_type {
@@ -470,6 +498,24 @@ mod tests {
             Some(GeyserAttributeType::MovementSpeed)
         );
         assert_eq!(JavaAttributeType::Armor.to_geyser_type(), None);
+    }
+
+    #[test]
+    fn test_new_attributes_are_gated_at_v1001() {
+        for attribute in [
+            JavaAttributeType::FrictionModifier,
+            JavaAttributeType::Bounciness,
+            JavaAttributeType::AirDragModifier,
+        ] {
+            assert_eq!(attribute.to_geyser_type_for_protocol(975), None);
+            assert!(attribute.to_geyser_type_for_protocol(1001).is_some());
+        }
+
+        // Existing attributes are valid for the complete supported range.
+        assert_eq!(
+            JavaAttributeType::MovementSpeed.to_geyser_type_for_protocol(924),
+            Some(GeyserAttributeType::MovementSpeed)
+        );
     }
 
     #[test]

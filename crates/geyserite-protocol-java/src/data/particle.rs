@@ -195,6 +195,7 @@ pub enum ParticleData {
         target_y: f64,
         target_z: f64,
         color: i32,
+        duration: i32,
     },
 }
 
@@ -304,11 +305,13 @@ impl Particle {
                 let target_y = buf.get_f64();
                 let target_z = buf.get_f64();
                 let color = buf.get_i32();
+                let duration = read_varint(buf)?;
                 ParticleData::Trail {
                     target_x,
                     target_y,
                     target_z,
                     color,
+                    duration,
                 }
             }
             ParticleType::Item => {
@@ -409,11 +412,13 @@ impl Particle {
                 target_y,
                 target_z,
                 color,
+                duration,
             } => {
                 buf.put_f64(*target_x);
                 buf.put_f64(*target_y);
                 buf.put_f64(*target_z);
                 buf.put_i32(*color);
+                write_varint(buf, *duration);
             }
             ParticleData::Item(_) => {
                 // Write empty item slot
@@ -447,6 +452,48 @@ impl BlockParticleInfo {
         self.particle.write(buf);
         buf.put_f32(self.scaling);
         buf.put_f32(self.speed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bytes::BytesMut;
+
+    use super::{Particle, ParticleData, ParticleType};
+
+    #[test]
+    fn trail_particle_preserves_duration_on_the_wire() {
+        // MCProtocolLib's TRAIL codec is target (three doubles), RGB int, then duration VarInt.
+        let particle = Particle::with_data(
+            ParticleType::Trail,
+            ParticleData::Trail {
+                target_x: 12.5,
+                target_y: -8.25,
+                target_z: 0.75,
+                color: 0x12_34_56,
+                duration: 47,
+            },
+        );
+
+        let mut encoded = BytesMut::new();
+        particle.write(&mut encoded);
+        let decoded = Particle::read(&mut encoded.freeze()).unwrap();
+
+        assert_eq!(decoded.particle_type, ParticleType::Trail);
+        match decoded.data {
+            ParticleData::Trail {
+                target_x,
+                target_y,
+                target_z,
+                color,
+                duration,
+            } => {
+                assert_eq!((target_x, target_y, target_z), (12.5, -8.25, 0.75));
+                assert_eq!(color, 0x12_34_56);
+                assert_eq!(duration, 47);
+            }
+            data => panic!("expected TRAIL data, got {data:?}"),
+        }
     }
 }
 

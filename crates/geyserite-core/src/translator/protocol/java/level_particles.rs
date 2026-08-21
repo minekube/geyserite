@@ -40,6 +40,52 @@ impl PacketTranslator<ClientboundLevelParticlesPacket> for JavaLevelParticlesTra
         use bedrock_protocol_rs::packet::{LevelEventPacket, SpawnParticleEffectPacket};
         use bedrock_protocol_rs::types::Vector3f;
 
+        if let ParticleType::Trail = packet.particle.particle_type {
+            let ParticleData::Trail {
+                target_x,
+                target_y,
+                target_z,
+                color,
+                duration,
+            } = packet.particle.data
+            else {
+                tracing::warn!("Trail particle did not contain trail data");
+                return;
+            };
+
+            let dimension_id = session.bedrock_dimension() as u8;
+            let amount = packet.amount.min(MAX_PARTICLES);
+            if amount == 0 {
+                let position = Vector3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
+                session.send_packet(&trail_particle_packet(
+                    dimension_id,
+                    position,
+                    target_x,
+                    target_y,
+                    target_z,
+                    color,
+                    duration,
+                ));
+            } else {
+                let mut rng = rand::thread_rng();
+                for _ in 0..amount {
+                    let x = packet.x + (rng.gen::<f64>() * 2.0 - 1.0) * packet.offset_x as f64;
+                    let y = packet.y + (rng.gen::<f64>() * 2.0 - 1.0) * packet.offset_y as f64;
+                    let z = packet.z + (rng.gen::<f64>() * 2.0 - 1.0) * packet.offset_z as f64;
+                    session.send_packet(&trail_particle_packet(
+                        dimension_id,
+                        Vector3f::new(x as f32, y as f32, z as f32),
+                        target_x,
+                        target_y,
+                        target_z,
+                        color,
+                        duration,
+                    ));
+                }
+            }
+            return;
+        }
+
         // Get block state from particle data if applicable
         let block_state = match &packet.particle.data {
             ParticleData::Block(state) => Some(*state),
@@ -195,6 +241,91 @@ impl Default for JavaLevelParticlesTranslator {
     }
 }
 
+/// Creates the Bedrock creaking-heart trail effect used for Java's `TRAIL` particle.
+///
+/// Matches `JavaLevelParticlesTranslator` in Geyser commit `49f773ef`: the target is
+/// encoded as a normalized direction, and the duration (in Java ticks) determines both
+/// the maximum lifetime and the initial speed.
+fn trail_particle_packet(
+    dimension_id: u8,
+    position: bedrock_protocol_rs::types::Vector3f,
+    target_x: f64,
+    target_y: f64,
+    target_z: f64,
+    color: i32,
+    duration: i32,
+) -> bedrock_protocol_rs::packet::SpawnParticleEffectPacket {
+    use bedrock_protocol_rs::packet::SpawnParticleEffectPacket;
+    use bedrock_protocol_rs::types::Vector3f;
+
+    let target = Vector3f::new(target_x as f32, target_y as f32, target_z as f32);
+    let direction = Vector3f::new(
+        target.x - position.x,
+        target.y - position.y,
+        target.z - position.z,
+    );
+    let distance = (direction.x * direction.x
+        + direction.y * direction.y
+        + direction.z * direction.z)
+        .sqrt();
+    let normalized = if distance > 0.0 {
+        Vector3f::new(
+            direction.x / distance,
+            direction.y / distance,
+            direction.z / distance,
+        )
+    } else {
+        Vector3f::new(0.0, 0.0, 0.0)
+    };
+    let red = ((color >> 16) & 0xff) as f32 / 255.0;
+    let green = ((color >> 8) & 0xff) as f32 / 255.0;
+    let blue = (color & 0xff) as f32 / 255.0;
+    let lifetime = duration.max(1) as f32 / 20.0;
+    let direction_x = java_float_literal(normalized.x);
+    let direction_y = java_float_literal(normalized.y);
+    let direction_z = java_float_literal(normalized.z);
+    let color_red = java_float_literal(red);
+    let color_green = java_float_literal(green);
+    let color_blue = java_float_literal(blue);
+    let max_lifetime = java_float_literal(lifetime);
+    let initial_speed = java_float_literal(distance / lifetime);
+
+    SpawnParticleEffectPacket {
+        dimension_id,
+        unique_entity_id: -1,
+        position,
+        identifier: "minecraft:creaking_heart_trail".to_string(),
+        molang_variables_json: Some(format!(
+            r#"[{{ "name": "variable.direction", "value": {{ "type": "member_array", "value": [{{"name": ".x", "value": {{ "type": "float", "value": {}}}}},{{"name": ".y", "value": {{ "type": "float", "value": {}}}}},{{"name": ".z", "value": {{ "type": "float", "value": {}}}}}]}}}},{{ "name": "variable.color", "value": {{ "type": "member_array", "value": [{{"name": ".r", "value": {{ "type": "float", "value": {}}}}},{{"name": ".g", "value": {{"type": "float", "value": {}}}}},{{"name": ".b", "value": {{"type": "float", "value": {}}}}}]}}}},{{ "name": "variable.max_lifetime", "value": {{ "type": "float", "value": {}}}}},{{ "name": "variable.particle_initial_speed", "value": {{ "type": "float", "value": {}}}}}]"#,
+            direction_x,
+            direction_y,
+            direction_z,
+            color_red,
+            color_green,
+            color_blue,
+            max_lifetime,
+            initial_speed,
+        )),
+    }
+}
+
+/// Formats the dynamic values in the same shape as Java's float string conversion.
+///
+/// `Debug` retains the `.0` Java includes for whole floating-point values, unlike Rust's
+/// display formatting. Non-finite values have Java's names because they are inserted directly
+/// into Geyser's MoLang JSON string as well.
+fn java_float_literal(value: f32) -> String {
+    if value.is_nan() {
+        "NaN".to_string()
+    } else if value == f32::INFINITY {
+        "Infinity".to_string()
+    } else if value == f32::NEG_INFINITY {
+        "-Infinity".to_string()
+    } else {
+        format!("{value:?}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -239,5 +370,63 @@ mod tests {
 
         assert_eq!(packet.amount, 10);
         assert_eq!(packet.particle.particle_type, ParticleType::Flame);
+    }
+
+    #[test]
+    fn test_trail_particle_encodes_direction_color_and_lifetime() {
+        use bedrock_protocol_rs::types::Vector3f;
+
+        let packet = trail_particle_packet(
+            2,
+            Vector3f::new(1.0, 2.0, 3.0),
+            4.0,
+            6.0,
+            3.0,
+            0x8040ff,
+            0,
+        );
+
+        assert_eq!(packet.dimension_id, 2);
+        assert_eq!(packet.identifier, "minecraft:creaking_heart_trail");
+        let variables: serde_json::Value =
+            serde_json::from_str(packet.molang_variables_json.as_deref().unwrap()).unwrap();
+        let variables = variables.as_array().unwrap();
+
+        assert_eq!(variables[0]["name"], "variable.direction");
+        assert_eq!(variables[0]["value"]["value"][0]["value"]["value"], 0.6);
+        assert_eq!(variables[0]["value"]["value"][1]["value"]["value"], 0.8);
+        assert_eq!(variables[0]["value"]["value"][2]["value"]["value"], 0.0);
+        for (component, expected) in [
+            (variables[1]["value"]["value"][0]["value"]["value"].as_f64().unwrap(), 128.0 / 255.0),
+            (variables[1]["value"]["value"][1]["value"]["value"].as_f64().unwrap(), 64.0 / 255.0),
+            (variables[1]["value"]["value"][2]["value"]["value"].as_f64().unwrap(), 1.0),
+        ] {
+            assert!((component - expected).abs() < 0.000_001);
+        }
+        // Java clamps a zero duration to one tick, which is 0.05 seconds.
+        assert_eq!(variables[2]["value"]["value"], 0.05);
+        assert_eq!(variables[3]["value"]["value"], 100.0);
+    }
+
+    #[test]
+    fn test_trail_particle_zero_distance_has_zero_direction() {
+        use bedrock_protocol_rs::types::Vector3f;
+
+        let packet = trail_particle_packet(
+            0,
+            Vector3f::new(4.0, 5.0, 6.0),
+            4.0,
+            5.0,
+            6.0,
+            0,
+            20,
+        );
+        let variables: serde_json::Value =
+            serde_json::from_str(packet.molang_variables_json.as_deref().unwrap()).unwrap();
+        let direction = &variables[0]["value"]["value"];
+        assert_eq!(direction[0]["value"]["value"], 0.0);
+        assert_eq!(direction[1]["value"]["value"], 0.0);
+        assert_eq!(direction[2]["value"]["value"], 0.0);
+        assert_eq!(variables[3]["value"]["value"], 0.0);
     }
 }
