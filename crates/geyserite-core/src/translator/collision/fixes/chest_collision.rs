@@ -12,24 +12,14 @@
 //! `ChestCollision` overrides the *outer* `correctPosition(session, x, y, z, playerCollision)`
 //! directly (calling `super.correctPosition(...)` first, then adding its own Y-correction
 //! logic below), which this file already mirrors correctly as a self-contained method. So
-//! there's nothing to "unbreak" here the way there was for the per-box-hook fixes - once the
-//! outer block-ID -> fix-instance registry (still unported, see `lantern_collision.rs`) calls
-//! `ChestCollision::correct_position`, this method's logic runs as-is.
+//! there's nothing to "unbreak" here the way there was for the per-box-hook fixes. The generic
+//! collision registry is resource-backed; live dispatch of this outer fix remains separate from
+//! the 26.2 teleport adjustment, which is stored directly on each registered chest collision.
 //!
 //! `correct_position`'s fall-through check now calls
 //! [`crate::level::physics::CollisionManager::correct_movement_for_collisions`], matching
 //! Java's `session.getCollisionManager().correctMovementForCollisions(...)` (see that method's
-//! doc comment for the world-querying block-ID dispatch it performs). That call is only
-//! *effective* once `BlockRegistries::collisions()` is populated with real per-block-state
-//! collision data (still unported - see the doc comment inside `correct_position` below and
-//! `lantern_collision.rs`'s module doc comment) and once something actually constructs
-//! `ChestCollision` for real chest block states (also still unported, same registry gap) -
-//! until both land, this file is not reachable from the live movement pipeline at all: nothing
-//! in this port currently calls `BlockCollision::correct_position`/`correct_position_with_fix`
-//! from player movement handling (no `GeyserSession` field holds a `CollisionManager`, and no
-//! Bedrock movement translator invokes one), so none of the fix types in `fixes/` execute in
-//! production yet regardless of the registry. That wiring is a separate, broader gap outside
-//! this file's scope.
+//! doc comment for the world-querying block-ID dispatch it performs).
 
 use crate::level::physics::{Axis, BoundingBox, CollisionManager};
 use crate::session::GeyserSession;
@@ -117,17 +107,8 @@ impl ChestCollision {
         // blocks via `session.chunk_cache()`/`session.piston_cache()`, dispatched per block ID
         // through `BlockUtils::get_collision` / `BlockRegistries::collisions()`).
         //
-        // NOTE: `BlockRegistries::collisions()` (see `registry/block.rs`) is not yet populated
-        // in production - there is no `collisions.nbt` loader wired up, and even once one
-        // exists, its value type (`BlockCollision`) can only hold the generic/base collision
-        // shape, not fix-specific subtypes like `ChestCollision` itself (Rust has no runtime
-        // type identity the way Java's `instanceof` does for `CollisionRegistryLoader`'s
-        // per-block-state dispatch - see `lantern_collision.rs`'s module doc comment for the
-        // full picture). Until that's built, this call queries a registry that returns `None`
-        // for every block, which - like Java's own `blockCollision != null` guard - means no
-        // world blocks are found to correct against; the broader query below is nonetheless
-        // wired correctly and becomes fully live the moment that registry is populated, with no
-        // further changes needed in this file.
+        // `BlockRegistries::collisions()` is populated from collisions.nbt and supplies the
+        // shared geometry used by this surrounding-world query.
         let y_velocity = before_y_velocity.max(
             CollisionManager::correct_movement_for_collisions(
                 session,
@@ -153,6 +134,13 @@ impl ChestCollision {
     /// Get the underlying block collision
     pub fn block_collision(&self) -> &BlockCollision {
         &self.collision
+    }
+
+    /// Bedrock chests are 0.075 blocks taller than Java chests.
+    ///
+    /// Ported from `ChestCollision.pushUpForTeleport()`.
+    pub fn push_up_for_teleport(&self) -> f64 {
+        0.075
     }
 
     /// Collision remapper metadata, mirroring Java's `@CollisionRemapper(regex = "^chest$",

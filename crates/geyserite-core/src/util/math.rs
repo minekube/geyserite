@@ -26,6 +26,22 @@ pub fn wrap_degrees_f32(value: f32) -> f32 {
     wrap_degrees(value as f64) as f32
 }
 
+/// Rotate velocity by pitch and then yaw.
+///
+/// Ported exactly from Java Geyser's `MathUtils.xYRot`.
+pub fn x_y_rot(velocity: crate::entity::Vec3f, pitch: f32, yaw: f32) -> crate::entity::Vec3f {
+    let (pitch_sin, pitch_cos) = pitch.sin_cos();
+    let rotated_y = velocity.y * pitch_cos + velocity.z * pitch_sin;
+    let rotated_z = velocity.z * pitch_cos - velocity.y * pitch_sin;
+
+    let (yaw_sin, yaw_cos) = yaw.sin_cos();
+    crate::entity::Vec3f::new(
+        velocity.x * yaw_cos + rotated_z * yaw_sin,
+        rotated_y,
+        rotated_z * yaw_cos - velocity.x * yaw_sin,
+    )
+}
+
 /// Clamp a value between min and max
 #[inline]
 pub fn clamp<T: PartialOrd>(value: T, min: T, max: T) -> T {
@@ -157,6 +173,19 @@ mod tests {
         assert!((wrap_degrees(-360.0) - 0.0).abs() < 0.001);
         assert!((wrap_degrees(90.0) - 90.0).abs() < 0.001);
         assert!((wrap_degrees(-90.0) - (-90.0)).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_x_y_rot_matches_java_operation_order() {
+        let rotated = x_y_rot(
+            crate::entity::Vec3f::new(1.0, 2.0, 3.0),
+            std::f32::consts::FRAC_PI_2,
+            std::f32::consts::FRAC_PI_2,
+        );
+
+        assert!((rotated.x + 2.0).abs() < 1.0e-6);
+        assert!((rotated.y - 3.0).abs() < 1.0e-6);
+        assert!((rotated.z + 1.0).abs() < 1.0e-6);
     }
 
     #[test]

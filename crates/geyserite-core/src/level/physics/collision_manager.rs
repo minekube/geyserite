@@ -9,6 +9,7 @@
 //! - Piston push collision detection
 
 use super::{Axis, BlockPositionIterator, BoundingBox};
+use crate::entity::Vec3f;
 use crate::session::cache::{ChunkCache, PistonCache};
 use crate::session::GeyserSession;
 use crate::translator::collision::block_collision::BlockCollision;
@@ -33,6 +34,11 @@ pub const PLAYER_STEP_UP: f64 = 0.6;
 /// Maximum distance squared before correcting player position
 #[allow(dead_code)]
 pub const INCORRECT_MOVEMENT_THRESHOLD: f64 = 0.08;
+
+/// Margin used when deciding whether a Java teleport lands on top of a collision shape.
+///
+/// Ported from `CollisionManager.POSITION_ADJUSTMENT_MARGIN`.
+const POSITION_ADJUSTMENT_MARGIN: f64 = 0.05;
 
 /// Collision manager for a player session
 pub struct CollisionManager {
@@ -455,6 +461,101 @@ impl CollisionManager {
             walk_on_lava,
         )
     }
+
+    /// Adjust a Java feet-level teleport destination for Bedrock collision differences.
+    ///
+    /// Java chests are 0.875 blocks tall while Bedrock chests are 0.95 blocks tall. Sending
+    /// the unadjusted destination makes Bedrock believe the player is inside the chest and can
+    /// trigger a teleport loop. This mirrors `CollisionManager.adjustPositionForBedrock`.
+    pub fn adjust_position_for_bedrock(session: &GeyserSession, position: Vec3f) -> Vec3f {
+        let player = session.player_entity();
+        let scale = player.base().scale() as f64;
+        let width = player.base().bounding_box_width() as f64 * scale;
+        let height = player.base().bounding_box_height() as f64 * scale;
+        let player_box = BoundingBox::new(0.0, height / 2.0, 0.0, width, height, width);
+        let chunk_cache = session.chunk_cache().read();
+        let piston_cache = session.piston_cache().read();
+        Self::adjust_position_for_bedrock_with(&chunk_cache, &piston_cache, &player_box, position)
+    }
+
+    fn adjust_position_for_bedrock_with(
+        chunk_cache: &ChunkCache,
+        piston_cache: &PistonCache,
+        player_bounding_box: &BoundingBox,
+        position: Vec3f,
+    ) -> Vec3f {
+        Self::adjust_position_for_bedrock_with_lookup(
+            chunk_cache,
+            piston_cache,
+            player_bounding_box,
+            position,
+            BlockUtils::get_collision,
+        )
+    }
+
+    fn adjust_position_for_bedrock_with_lookup(
+        chunk_cache: &ChunkCache,
+        piston_cache: &PistonCache,
+        player_bounding_box: &BoundingBox,
+        position: Vec3f,
+        collision_for: impl Fn(i32) -> Option<BlockCollision>,
+    ) -> Vec3f {
+        let mut player_box = *player_bounding_box;
+        player_box.set_middle_x(position.x as f64);
+        player_box.set_middle_y(position.y as f64 + player_box.size_y() / 2.0);
+        player_box.set_middle_z(position.z as f64);
+
+        let mut iter = Self::collidable_blocks_iterator(piston_cache, &player_box);
+        let mut total_push_up = 0.0_f64;
+        while iter.has_next() {
+            let block_x = iter.x();
+            let block_y = iter.y();
+            let block_z = iter.z();
+            let block_id = chunk_cache.get_block_at(block_x, block_y, block_z);
+
+            if let Some(collision) = collision_for(block_id) {
+                for collision_box in collision.bounding_boxes() {
+                    let overlaps_x =
+                        ((collision_box.middle_x() + block_x as f64) - player_box.middle_x())
+                            .abs()
+                            * 2.0
+                            < collision_box.size_x() + player_box.size_x();
+                    let overlaps_z =
+                        ((collision_box.middle_z() + block_z as f64) - player_box.middle_z())
+                            .abs()
+                            * 2.0
+                            < collision_box.size_z() + player_box.size_z();
+
+                    if overlaps_x && overlaps_z {
+                        let push_up = collision.push_up_for_teleport();
+                        if push_up > 0.0 {
+                            let block_max_y = block_y as f64
+                                + collision_box.middle_y()
+                                + collision_box.size_y() / 2.0;
+                            let player_min_y = player_box.min_y();
+                            if player_min_y >= block_max_y - POSITION_ADJUSTMENT_MARGIN
+                                && player_min_y < block_max_y + push_up
+                            {
+                                total_push_up =
+                                    total_push_up.max(block_max_y + push_up - player_min_y);
+                            }
+                        }
+                    }
+                }
+            }
+            iter.next();
+        }
+
+        if total_push_up > 0.0 {
+            Vec3f::new(
+                position.x,
+                (position.y as f64 + total_push_up) as f32,
+                position.z,
+            )
+        } else {
+            position
+        }
+    }
 }
 
 impl Default for CollisionManager {
@@ -513,6 +614,39 @@ mod tests {
         assert_eq!(bb.size_y(), 1.5);
         // Bottom should stay in same place
         assert!((bb.min_y() - initial_bottom).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_adjust_position_for_taller_bedrock_collision() {
+        const TEST_BLOCK_ID: i32 = 30_000;
+        let chest_collision =
+            BlockCollision::new(vec![BoundingBox::new(0.5, 0.4375, 0.5, 1.0, 0.875, 1.0)])
+                .with_push_up_for_teleport(0.075);
+
+        let mut chunk_cache = ChunkCache::new();
+        chunk_cache.add_chunk(crate::session::cache::CachedChunk::new(
+            crate::session::cache::ChunkPosition::new(0, 0),
+            chunk_cache.section_count(),
+        ));
+        chunk_cache.set_block_at(0, 0, 0, TEST_BLOCK_ID);
+        let piston_cache = PistonCache::new();
+        let player_box = BoundingBox::new(0.0, 0.9, 0.0, 0.6, 1.8, 0.6);
+        let adjusted = CollisionManager::adjust_position_for_bedrock_with_lookup(
+            &chunk_cache,
+            &piston_cache,
+            &player_box,
+            Vec3f::new(0.5, 0.875, 0.5),
+            |block_id| (block_id == TEST_BLOCK_ID).then(|| chest_collision.clone()),
+        );
+
+        assert!(
+            (adjusted.y - 0.95).abs() < 1.0e-6,
+            "expected 0.95, got {} (cached state {})",
+            adjusted.y,
+            chunk_cache.get_block_at(0, 0, 0)
+        );
+        assert_eq!(adjusted.x, 0.5);
+        assert_eq!(adjusted.z, 0.5);
     }
 
     #[test]

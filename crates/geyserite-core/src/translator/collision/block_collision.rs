@@ -27,6 +27,11 @@ pub struct BlockCollision {
     bounding_boxes: Vec<BoundingBox>,
     /// Tolerance for push-away from faces
     push_away_tolerance: f64,
+    /// Distance by which Bedrock's collision is taller than Java's for teleport placement.
+    ///
+    /// Ported from `BlockCollision.pushUpForTeleport()` and
+    /// `ChestCollision.pushUpForTeleport()`.
+    push_up_for_teleport: f64,
 }
 
 impl BlockCollision {
@@ -35,7 +40,19 @@ impl BlockCollision {
         Self {
             bounding_boxes: boxes,
             push_away_tolerance: COLLISION_TOLERANCE * 1.1,
+            push_up_for_teleport: 0.0,
         }
+    }
+
+    /// Mark this collision as requiring an upward Bedrock teleport adjustment.
+    pub fn with_push_up_for_teleport(mut self, distance: f64) -> Self {
+        self.push_up_for_teleport = distance;
+        self
+    }
+
+    /// Distance to push a teleport up when Bedrock's collision is taller than Java's.
+    pub fn push_up_for_teleport(&self) -> f64 {
+        self.push_up_for_teleport
     }
 
     /// Get the bounding boxes

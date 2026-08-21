@@ -46,18 +46,31 @@ use crate::util::statistics::StatisticCategory;
 /// until the teleport is confirmed, matching Java Geyser's behavior.
 #[derive(Debug, Clone)]
 pub struct TeleportCache {
-    /// Target position (Bedrock coordinates, with eye offset applied) for client confirmation
+    /// Original Java target position at feet level.
     pub position: (f32, f32, f32),
+    /// Collision-adjusted Bedrock target position at eye level.
+    pub adjusted_position: (f32, f32, f32),
     /// Original f64 position from the Java server (feet level) for exact echo back
     pub java_position: (f64, f64, f64),
+    /// Velocity to restore after Bedrock processes a teleport.
+    pub velocity: (f32, f32, f32),
     /// Target pitch
     pub pitch: f32,
     /// Target yaw
     pub yaw: f32,
     /// Java teleport ID
     pub teleport_confirm_id: i32,
+    /// Whether velocity must be restored after the teleport.
+    pub teleport_type: TeleportType,
     /// Number of movement packets received without confirmation
     pub unconfirmed_for: u32,
+}
+
+/// How a pending Java teleport should handle player velocity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TeleportType {
+    Normal,
+    KeepVelocity,
 }
 
 impl TeleportCache {
@@ -66,27 +79,36 @@ impl TeleportCache {
     const RESEND_THRESHOLD: u32 = 20; // ~1 second at 20 packets/sec
 
     pub fn new(
-        position: (f32, f32, f32),
+        session: &GeyserSession,
+        position: crate::entity::Vec3f,
         java_position: (f64, f64, f64),
+        velocity: crate::entity::Vec3f,
         pitch: f32,
         yaw: f32,
         teleport_confirm_id: i32,
+        teleport_type: TeleportType,
     ) -> Self {
+        let adjusted =
+            crate::level::physics::CollisionManager::adjust_position_for_bedrock(session, position);
+        let player_offset = crate::entity::player::PLAYER_OFFSET;
         Self {
-            position,
+            position: (position.x, position.y, position.z),
+            adjusted_position: (adjusted.x, adjusted.y + player_offset, adjusted.z),
             java_position,
+            velocity: (velocity.x, velocity.y, velocity.z),
             pitch,
             yaw,
             teleport_confirm_id,
+            teleport_type,
             unconfirmed_for: 0,
         }
     }
 
     /// Check if the given Bedrock client position is close enough to confirm the teleport
     pub fn can_confirm(&self, position: (f32, f32, f32)) -> bool {
-        let dx = (self.position.0 - position.0).abs();
-        let dy = (self.position.1 - position.1).abs();
-        let dz = (self.position.2 - position.2).abs();
+        let dx = (self.adjusted_position.0 - position.0).abs();
+        let dy = (self.adjusted_position.1 - position.1).abs();
+        let dz = (self.adjusted_position.2 - position.2).abs();
         dx < Self::ERROR_X_AND_Z && dy < Self::ERROR_Y && dz < Self::ERROR_X_AND_Z
     }
 
@@ -5610,10 +5632,10 @@ impl GeyserSession {
                 tracing::info!(
                     "[TELEPORT] Blocking movement — client at ({:.2}, {:.2}, {:.2}), teleport target ({:.2}, {:.2}, {:.2}), delta=({:.3}, {:.3}, {:.3})",
                     bedrock_pos.0, bedrock_pos.1, bedrock_pos.2,
-                    cache.position.0, cache.position.1, cache.position.2,
-                    (bedrock_pos.0 - cache.position.0).abs(),
-                    (bedrock_pos.1 - cache.position.1).abs(),
-                    (bedrock_pos.2 - cache.position.2).abs()
+                    cache.adjusted_position.0, cache.adjusted_position.1, cache.adjusted_position.2,
+                    (bedrock_pos.0 - cache.adjusted_position.0).abs(),
+                    (bedrock_pos.1 - cache.adjusted_position.1).abs(),
+                    (bedrock_pos.2 - cache.adjusted_position.2).abs()
                 );
             }
             if cache.increment_and_should_resend() {
@@ -5621,13 +5643,24 @@ impl GeyserSession {
                     "[TELEPORT] Resending id={} to Bedrock — client still at ({:.2}, {:.2}, {:.2}), target ({:.2}, {:.2}, {:.2})",
                     cache.teleport_confirm_id,
                     bedrock_pos.0, bedrock_pos.1, bedrock_pos.2,
-                    cache.position.0, cache.position.1, cache.position.2
+                    cache.adjusted_position.0, cache.adjusted_position.1, cache.adjusted_position.2
                 );
-                let pos = cache.position;
+                let pos = cache.adjusted_position;
                 let pitch = cache.pitch;
                 let yaw = cache.yaw;
+                let velocity = cache.velocity;
+                let teleport_type = cache.teleport_type;
                 drop(teleport);
                 self.resend_teleport_to_bedrock(pos, pitch, yaw);
+                if teleport_type == TeleportType::KeepVelocity {
+                    use bedrock_protocol_rs::packet::SetEntityMotionPacket;
+                    use bedrock_protocol_rs::types::Vector3f;
+
+                    self.send_packet(&SetEntityMotionPacket::new(
+                        self.player_entity().geyser_id(),
+                        Vector3f::new(velocity.0, velocity.1, velocity.2),
+                    ));
+                }
             }
             return true; // Block movement
         }

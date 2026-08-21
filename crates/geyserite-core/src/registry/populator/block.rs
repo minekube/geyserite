@@ -24,7 +24,7 @@ use parking_lot::RwLock;
 use valence_nbt as vnbt;
 
 use crate::level::block::property::ChestType;
-use crate::level::physics::Direction;
+use crate::level::physics::{BoundingBox, Direction};
 use crate::registry::block::{BlockRegistries, DEFAULT_BEDROCK_PROTOCOL};
 use crate::registry::populator::custom_block_registry_populator::{
     CustomBlockRegistryPopulator, Stage as CustomBlockStage,
@@ -186,14 +186,119 @@ impl BlockRegistryPopulator {
         Self::populate(Stage::PreInit);
         CustomBlockRegistryPopulator::populate(CustomBlockStage::Definition);
         Self::populate(Stage::InitJava);
-        // Java loads collision/shape registries here. This port's collision registry is
-        // resource-backed during block processing, so the custom stages retain their ordering
-        // around that already-loaded data.
+        // Java loads collision/shape registries after Java block states and before custom block
+        // registration. Collision geometry is required by movement correction and by the 26.2
+        // teleport-position adjustment for Bedrock's taller chest collision.
+        Self::load_collisions();
         CustomBlockRegistryPopulator::populate(CustomBlockStage::NonVanillaRegistration);
         CustomBlockRegistryPopulator::populate(CustomBlockStage::VanillaRegistration);
         CustomBlockRegistryPopulator::populate(CustomBlockStage::CustomRegistration);
         Self::populate(Stage::InitBedrock);
         Self::populate(Stage::PostInit);
+    }
+
+    /// Load Java block collision geometry from the mappings submodule resource.
+    ///
+    /// Ported from: `CollisionRegistryLoader.load()` at Geyser `fac896ef3`.
+    fn load_collisions() {
+        let collision_data =
+            match Self::load_gzip_nbt_valence("resources/mappings/collisions.nbt") {
+                Ok(nbt) => nbt,
+                Err(error) => {
+                    tracing::error!("Failed to load collisions.nbt: {error}");
+                    return;
+                }
+            };
+        let (indices, collision_shapes) = match Self::parse_collision_data(&collision_data) {
+            Ok(data) => data,
+            Err(error) => {
+                tracing::error!("Failed to parse collisions.nbt: {error}");
+                return;
+            }
+        };
+
+        let Some(identifiers) = JAVA_ID_TO_IDENTIFIER.get() else {
+            tracing::error!("Cannot load collisions before Java block identifiers");
+            return;
+        };
+        let identifiers = identifiers.read();
+        let mut collisions = HashMap::new();
+
+        for (java_state_id, collision_index) in indices.into_iter().enumerate() {
+            // Java reserves collision index zero for blocks without collision.
+            if collision_index == 0 {
+                continue;
+            }
+            let Some(boxes) = collision_shapes.get(collision_index as usize) else {
+                tracing::error!(
+                    "Collision index {collision_index} for Java block state {java_state_id} is out of range"
+                );
+                return;
+            };
+
+            let mut collision = crate::translator::collision::BlockCollision::new(boxes.clone());
+            // `@CollisionRemapper(regex = "^chest$")` selects only the vanilla chest.
+            // Its Bedrock collision is 0.95 high versus Java's 0.875, a 0.075 difference.
+            if identifiers
+                .get(&(java_state_id as i32))
+                .is_some_and(|identifier| identifier == "minecraft:chest")
+            {
+                collision = collision.with_push_up_for_teleport(0.075);
+            }
+            collisions.insert(java_state_id as i32, collision);
+        }
+
+        let loaded = collisions.len();
+        BlockRegistries::collisions().set_data(collisions);
+        tracing::info!("Loaded {loaded} Java block collision mappings");
+    }
+
+    fn parse_collision_data(
+        collision_data: &vnbt::Compound,
+    ) -> Result<(Vec<i32>, Vec<Vec<BoundingBox>>), String> {
+        let indices = match collision_data.get("indices") {
+            Some(vnbt::Value::IntArray(indices)) => indices.clone(),
+            _ => return Err("missing indices int array".to_string()),
+        };
+        let collision_nodes = match collision_data.get("collisions") {
+            Some(vnbt::Value::List(vnbt::List::List(nodes))) => nodes,
+            _ => return Err("missing collisions list".to_string()),
+        };
+
+        let mut collision_shapes = Vec::with_capacity(collision_nodes.len());
+        for (collision_index, collision_node) in collision_nodes.iter().enumerate() {
+            let box_nodes = match collision_node {
+                vnbt::List::List(nodes) => nodes,
+                vnbt::List::End if collision_index == 0 => {
+                    collision_shapes.push(Vec::new());
+                    continue;
+                }
+                _ => {
+                    return Err(format!(
+                        "collision {collision_index} is not a list of bounding boxes"
+                    ));
+                }
+            };
+            let mut boxes = Vec::with_capacity(box_nodes.len());
+            for (box_index, box_node) in box_nodes.iter().enumerate() {
+                let values = match box_node {
+                    vnbt::List::Double(values) if values.len() == 6 => values,
+                    _ => {
+                        return Err(format!(
+                            "collision {collision_index} box {box_index} does not contain six doubles"
+                        ));
+                    }
+                };
+                boxes.push(BoundingBox::new(
+                    values[0], values[1], values[2], values[3], values[4], values[5],
+                ));
+            }
+            // Java sorts by the lowest middle Y to keep correction deterministic.
+            boxes.sort_by(|left, right| left.middle_y().total_cmp(&right.middle_y()));
+            collision_shapes.push(boxes);
+        }
+
+        Ok((indices, collision_shapes))
     }
 
     /// Register Java blocks from mappings/blocks.nbt and items.json
@@ -1315,6 +1420,45 @@ mod tests {
         } else {
             println!("Note: blocks.nbt not found, skipping test");
         }
+    }
+
+    #[test]
+    fn test_collision_resource_and_chest_teleport_adjustment_are_loaded() {
+        let nbt =
+            BlockRegistryPopulator::load_gzip_nbt_valence("resources/mappings/collisions.nbt")
+                .expect("26.2 collisions.nbt should load");
+        let (indices, shapes) = BlockRegistryPopulator::parse_collision_data(&nbt)
+            .expect("26.2 collision data should parse");
+        assert!(indices.len() > 29_000, "expected every Java block state");
+        assert!(shapes.len() > 100, "expected shared collision shapes");
+
+        BlockRegistryPopulator::load_all();
+        let identifiers = JAVA_ID_TO_IDENTIFIER
+            .get()
+            .expect("Java block identifiers should be loaded")
+            .read();
+        let chest_state = identifiers
+            .iter()
+            .find_map(|(id, identifier)| (identifier == "minecraft:chest").then_some(*id))
+            .expect("chest state should exist");
+        let trapped_chest_state = identifiers
+            .iter()
+            .find_map(|(id, identifier)| (identifier == "minecraft:trapped_chest").then_some(*id))
+            .expect("trapped chest state should exist");
+
+        assert_eq!(
+            BlockRegistries::get_collision(chest_state)
+                .expect("chest collision should be registered")
+                .push_up_for_teleport(),
+            0.075
+        );
+        assert_eq!(
+            BlockRegistries::get_collision(trapped_chest_state)
+                .expect("trapped chest collision should be registered")
+                .push_up_for_teleport(),
+            0.0,
+            "the Java ^chest$ collision remapper must not match trapped_chest"
+        );
     }
 
     #[test]

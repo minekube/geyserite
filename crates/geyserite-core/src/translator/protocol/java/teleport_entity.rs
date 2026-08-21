@@ -10,6 +10,7 @@ use geyserite_protocol_java::packets::{ClientboundTeleportEntityPacket, Position
 use crate::entity::Vec3f;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::util::math::x_y_rot;
 
 pub struct JavaTeleportEntityTranslator;
 
@@ -63,7 +64,11 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
         if relatives.is_delta_y_relative() { motion.y += old_motion.y; }
         if relatives.is_delta_z_relative() { motion.z += old_motion.z; }
         if relatives.is_rotate_delta() {
-            motion = rotate_delta(motion, (last_pitch - new_pitch).to_radians(), (last_yaw - new_yaw).to_radians());
+            motion = x_y_rot(
+                motion,
+                (last_pitch - new_pitch).to_radians(),
+                (last_yaw - new_yaw).to_radians(),
+            );
         }
         entity.set_motion(motion);
         if motion.distance_squared(Vec3f::zero()) > 1.0e-8 {
@@ -84,15 +89,6 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
             session.send_position_rotation(position.x as f64, position.y as f64, position.z as f64, new_yaw, new_pitch, false);
         }
     }
-}
-
-/// Ported from `MathUtils.xYRot`.
-fn rotate_delta(vector: Vec3f, pitch: f32, yaw: f32) -> Vec3f {
-    let (sin_yaw, cos_yaw) = yaw.sin_cos();
-    let x = vector.x * cos_yaw - vector.z * sin_yaw;
-    let z = vector.x * sin_yaw + vector.z * cos_yaw;
-    let (sin_pitch, cos_pitch) = pitch.sin_cos();
-    Vec3f::new(x, vector.y * cos_pitch - z * sin_pitch, vector.y * sin_pitch + z * cos_pitch)
 }
 
 impl JavaTeleportEntityTranslator { pub fn new() -> Self { Self } }

@@ -13,18 +13,16 @@
 //! below) is now actually invoked - see `correct_position`, which routes through
 //! `BlockCollision::correct_position_with_fix` (see that method's doc comment in
 //! `block_collision.rs` for why the naive `self.collision.correct_position(...)` delegation
-//! used to silently no-op this). What's still NOT ported is the *outer* dispatch: nothing yet
-//! maps a Java block state ID to "construct a `LanternCollision` with `hanging` read from this
-//! state's `Properties.HANGING` value" - that requires (a) loading collision box data from
-//! `collisions.nbt` (Java: `CollisionRegistryLoader`) and (b) a generic per-block-state property
-//! decoder (Java: `BlockState.getValue(Properties.HANGING)`), neither of which exists in this
-//! port yet (see the ad-hoc, block-specific derivations in
+//! used to silently no-op this). Collision geometry is loaded from `collisions.nbt`; what's
+//! still not ported is the *outer* fix-specific dispatch that maps a Java block state ID to
+//! "construct a `LanternCollision` with `hanging` read from this state's
+//! `Properties.HANGING` value". That requires a generic per-block-state property decoder (see
+//! the ad-hoc, block-specific derivations in
 //! `registry/populator/block.rs`'s `lectern_has_book` handling and
 //! `level/block/chest_block.rs::get_chest_type` for the closest analogues - both hand-roll a
 //! single property from block-state ID ordering rather than a general decoder). Building that
 //! generically enough to cover all 8 parameterized fixes in this directory correctly is a
-//! separate, larger task; `BlockRegistries::collisions()` (`registry/block.rs`) remains
-//! unpopulated in production until it lands.
+//! separate task; `BlockRegistries::collisions()` stores the shared generic geometry.
 
 use crate::level::physics::{BoundingBox, Direction};
 use crate::session::GeyserSession;
