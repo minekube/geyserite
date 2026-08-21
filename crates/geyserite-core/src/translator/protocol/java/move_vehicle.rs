@@ -63,6 +63,7 @@ impl PacketTranslator<ClientboundMoveVehiclePacket> for JavaMoveVehicleTranslato
             on_ground: false,
             teleported: true,
             force_move: false,
+            force_completion: false,
         };
 
         session.send_packet(&move_packet);

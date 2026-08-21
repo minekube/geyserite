@@ -621,6 +621,7 @@ fn play_jukebox_song(
         position: Vector3f::new(pos_x, pos_y, pos_z),
         volume: 4.0, // Jukeboxes have large volume range
         pitch: 1.0,
+        server_sound_handle: None,
     };
 
     session.send_packet(&sound_packet);
@@ -717,6 +718,7 @@ fn play_sound_with_pitch(session: &GeyserSession, sound: &str, pos: Vector3f, vo
         position: pos,
         volume,
         pitch,
+        server_sound_handle: None,
     };
     session.send_packet(&sound_packet);
 }

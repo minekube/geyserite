@@ -45,6 +45,7 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
             on_ground: packet.on_ground,
             teleported: true,
             force_move: false,
+            force_completion: false,
         };
 
         session.send_packet(&move_packet);

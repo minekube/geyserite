@@ -195,6 +195,7 @@ impl PacketTranslator<GameEventPacket> for JavaGameEventTranslator {
                     runtime_entity_id: session.geyser_id(),
                     event_type: EntityEventType::ElderGuardianCurse,
                     data: 0,
+                    fire_at_position: None,
                 };
                 session.send_packet(&packet);
                 tracing::debug!("Sent elder guardian curse effect");
@@ -240,6 +241,7 @@ impl PacketTranslator<GameEventPacket> for JavaGameEventTranslator {
                     },
                     volume: 0.5,
                     pitch: 0.6, // Lower pitch for arrow hit
+                    server_sound_handle: None,
                 };
                 session.send_packet(&sound_packet);
                 tracing::debug!("Sent arrow hit sound");
