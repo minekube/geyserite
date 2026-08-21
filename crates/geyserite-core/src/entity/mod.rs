@@ -51,6 +51,7 @@
 //! left untouched rather than guessed at.
 
 pub mod base;
+pub mod bedrock_definition;
 pub mod definitions;
 pub mod item_frame;
 pub mod interaction;
@@ -67,6 +68,7 @@ pub use base::{
     apply_initial_team_nametag, degrees_to_bedrock_rotation, refresh_nametag_after_passengers_change,
     send_dirty_entity_data, Entity, EntityBase, EntityFlag, NametagContext, OwnedNametagContext, Vec3f,
 };
+pub use bedrock_definition::{BedrockEntityDefinition, BedrockEntityDefinitionRegistry, DefinitionRegistrationError};
 pub use definitions::{EntityDefinition, EntityDefinitions, JavaEntityType, ENTITY_DEFINITIONS};
 pub use metadata::{EntityMetadataRegistry, ENTITY_METADATA_REGISTRY};
 pub use living::{
