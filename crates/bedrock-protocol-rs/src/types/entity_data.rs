@@ -398,10 +398,10 @@ pub mod entity_data_id {
     pub const LEASH_HOLDER_EID: u32 = 41;
     /// Mark variant (Int) - secondary variant, e.g. cat/horse patterns
     pub const MARK_VARIANT: u32 = 43;
-    /// Bounding box width (Float)
-    pub const BOUNDING_BOX_WIDTH: u32 = 54;
-    /// Bounding box height (Float)
-    pub const BOUNDING_BOX_HEIGHT: u32 = 55;
+    /// Entity width (Float). Matches CloudburstMC/Protocol's `EntityDataTypes.WIDTH`.
+    pub const WIDTH: u32 = 53;
+    /// Entity height (Float). Matches CloudburstMC/Protocol's `EntityDataTypes.HEIGHT`.
+    pub const HEIGHT: u32 = 54;
     /// Seat offset relative to the ridden entity (Vector3f)
     pub const SEAT_OFFSET: u32 = 56;
     /// Seat lock rider rotation (Byte as bool)

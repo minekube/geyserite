@@ -618,25 +618,16 @@ impl SessionPlayerEntity {
     ///
     /// Sends bounding box update - required since Bedrock 1.19.40 after respawn
     pub fn update_bounding_box(&self, session: &crate::session::GeyserSession) {
-        use bedrock_protocol_rs::packet::SetEntityDataPacket;
-        use bedrock_protocol_rs::types::{EntityDataMap, EntityDataValue};
-
         // Player bounding box dimensions
         const PLAYER_WIDTH: f32 = 0.6;
         const PLAYER_HEIGHT: f32 = 1.8;
 
-        // BOUNDING_BOX_WIDTH is id 54, BOUNDING_BOX_HEIGHT is id 55
-        let mut metadata = EntityDataMap::default();
-        metadata
-            .entries
-            .insert(54, EntityDataValue::Float(PLAYER_WIDTH));
-        metadata
-            .entries
-            .insert(55, EntityDataValue::Float(PLAYER_HEIGHT));
-
-        let packet = SetEntityDataPacket::new(self.geyser_id()).with_metadata(metadata);
-
-        session.send_packet(&packet);
+        // WIDTH is entity data id 53, HEIGHT is id 54 (CloudburstMC/Protocol
+        // EntityDataTypes.WIDTH/HEIGHT) - EntityBase::set_bounding_box_width/height already
+        // write to those exact IDs.
+        self.base.set_bounding_box_width(PLAYER_WIDTH);
+        self.base.set_bounding_box_height(PLAYER_HEIGHT);
+        crate::entity::send_dirty_entity_data(session, self);
         tracing::trace!(
             "Updated player bounding box: {}x{}",
             PLAYER_WIDTH,
