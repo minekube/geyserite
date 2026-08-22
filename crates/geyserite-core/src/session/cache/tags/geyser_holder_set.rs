@@ -244,6 +244,74 @@ where
     }
 }
 
+impl<T> GeyserHolderSet<T>
+where
+    T: Clone + Send + Sync,
+{
+    /// Resolves this holder set into its raw network IDs, using `tag_cache` to look up a tag
+    /// reference's contents. `None` for inline holder sets, matching Java's
+    /// `resolveRaw`/`IllegalStateException` for that case - inline elements aren't registered
+    /// and have no network ID.
+    ///
+    /// Ported from: `GeyserHolderSet.resolveRaw(TagCache)`.
+    pub fn resolve_raw(&self, tag_cache: &super::super::TagCache) -> Option<Vec<i32>> {
+        if self.inline.is_some() {
+            return None;
+        }
+        if let Some(holders) = &self.holders {
+            return Some(holders.clone());
+        }
+        let tag = self.tag.as_ref().expect(
+            "GeyserHolderSet must have a tag if it doesn't have a list of IDs or inline elements",
+        );
+        let registry_key = identifier_to_resource_key(&self.registry.registry_key);
+        let tag_key = identifier_to_resource_key(&tag.tag);
+        Some(tag_cache.get_raw(&registry_key, &tag_key))
+    }
+
+    /// Resolves this holder set into a list of objects. If this is a list of IDs, `by_id` maps
+    /// each one back to an object (IDs with no match are silently dropped, matching Java's
+    /// `TagCache.mapRawArray` skipping unresolvable IDs). If this is a tag, it's resolved via
+    /// `tag_cache` first. If this is an inline holder set, the inline elements are returned
+    /// directly.
+    ///
+    /// Ported from: `GeyserHolderSet.resolve(GeyserSession)`.
+    pub fn resolve<F>(&self, tag_cache: &super::super::TagCache, by_id: F) -> Vec<T>
+    where
+        F: Fn(i32) -> Option<T>,
+    {
+        if let Some(inline) = &self.inline {
+            return inline.clone();
+        }
+        self.resolve_raw(tag_cache)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(by_id)
+            .collect()
+    }
+
+    /// Checks whether the given network ID is present in this holder set. Callers resolve the
+    /// candidate object's own network ID themselves (this port has no generic, reliable
+    /// object-to-network-ID conversion shared across every `T` this type is used for).
+    ///
+    /// Ported from: `GeyserHolderSet.contains(GeyserSession, Object)`/`TagCache.is(GeyserHolderSet, Object)`.
+    /// Always `false` for inline holder sets, matching Java (inline elements have no network ID
+    /// to compare against).
+    pub fn contains_id(&self, tag_cache: &super::super::TagCache, network_id: i32) -> bool {
+        if self.inline.is_some() {
+            return false;
+        }
+        self.resolve_raw(tag_cache)
+            .unwrap_or_default()
+            .contains(&network_id)
+    }
+}
+
+/// Converts a Java registry/tag `Identifier` to the `ResourceKey` shape `TagCache` is keyed by.
+fn identifier_to_resource_key(identifier: &Identifier) -> geyserite_protocol_java::data::ResourceKey {
+    geyserite_protocol_java::data::ResourceKey::new(identifier.namespace(), identifier.path())
+}
+
 impl<T> PartialEq for GeyserHolderSet<T>
 where
     T: Clone + Send + Sync + PartialEq,
@@ -257,3 +325,80 @@ where
 }
 
 impl<T> Eq for GeyserHolderSet<T> where T: Clone + Send + Sync + PartialEq + Eq {}
+
+#[cfg(test)]
+mod resolution_tests {
+    use super::*;
+    use crate::session::cache::registry::RegistryCacheLookup;
+    use crate::session::cache::TagCache;
+    use std::sync::Arc;
+
+    fn string_registry() -> JavaRegistryKey<String> {
+        JavaRegistryKey::new(
+            Identifier::minecraft("test_registry").unwrap(),
+            Arc::new(RegistryCacheLookup),
+        )
+    }
+
+    #[test]
+    fn holder_list_resolves_raw_ids_directly_without_tag_cache() {
+        let registry = string_registry();
+        let set = GeyserHolderSet::new_holders(registry, vec![1, 2, 3]);
+        let tag_cache = TagCache::new();
+
+        assert_eq!(set.resolve_raw(&tag_cache), Some(vec![1, 2, 3]));
+        assert!(set.contains_id(&tag_cache, 2));
+        assert!(!set.contains_id(&tag_cache, 4));
+    }
+
+    #[test]
+    fn tag_resolves_through_tag_cache() {
+        let registry = string_registry();
+        let tag = Tag::new(registry.clone(), Identifier::minecraft("my_tag").unwrap());
+        let set = GeyserHolderSet::new_tag(registry, tag);
+
+        let tag_cache = TagCache::new();
+        let mut tags = std::collections::HashMap::new();
+        let mut registry_tags = std::collections::HashMap::new();
+        registry_tags.insert(
+            geyserite_protocol_java::data::ResourceKey::minecraft("my_tag"),
+            vec![10, 20],
+        );
+        tags.insert(
+            geyserite_protocol_java::data::ResourceKey::minecraft("test_registry"),
+            registry_tags,
+        );
+        tag_cache.load_tags(tags);
+
+        assert_eq!(set.resolve_raw(&tag_cache), Some(vec![10, 20]));
+        assert!(set.contains_id(&tag_cache, 10));
+        assert!(!set.contains_id(&tag_cache, 30));
+
+        let objects = set.resolve(&tag_cache, |id| Some(format!("item-{id}")));
+        assert_eq!(objects, vec!["item-10".to_string(), "item-20".to_string()]);
+    }
+
+    #[test]
+    fn inline_holder_set_resolves_to_inline_elements_but_has_no_raw_ids() {
+        let registry = string_registry();
+        let set = GeyserHolderSet::new_inline(registry, vec!["a".to_string(), "b".to_string()]);
+        let tag_cache = TagCache::new();
+
+        assert_eq!(set.resolve_raw(&tag_cache), None);
+        assert!(!set.contains_id(&tag_cache, 1));
+        assert_eq!(
+            set.resolve(&tag_cache, |_| None),
+            vec!["a".to_string(), "b".to_string()]
+        );
+    }
+
+    #[test]
+    fn resolve_silently_drops_ids_with_no_match() {
+        let registry = string_registry();
+        let set = GeyserHolderSet::new_holders(registry, vec![1, 2, 3]);
+        let tag_cache = TagCache::new();
+
+        let objects = set.resolve(&tag_cache, |id| if id == 2 { Some("only-two".to_string()) } else { None });
+        assert_eq!(objects, vec!["only-two".to_string()]);
+    }
+}
