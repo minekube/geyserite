@@ -1819,6 +1819,26 @@ pub trait Entity: Send + Sync {
         // Default: no-op for entities without a fuse timer
     }
 
+    /// Set whether this firework rocket was shot at an angle from a crossbow or dispenser, in
+    /// which case it does not self-accelerate. Default is a no-op - only firework rockets track
+    /// this. The `shot_at_angle` parameter is intentionally unused in this default
+    /// implementation.
+    ///
+    /// Ported from: `FireworkEntity.setShotAtAngle(BooleanEntityMetadata)`.
+    fn set_shot_at_angle(&self, _shot_at_angle: bool) {
+        // Default: no-op for entities other than firework rockets
+    }
+
+    /// Set whether this firework rocket currently has an elytra-boost target (any entity, not
+    /// necessarily the local session player) - gates the self-propelling flight simulation in
+    /// `tick()`. Default is a no-op - only firework rockets track this. The `attached_to_entity`
+    /// parameter is intentionally unused in this default implementation.
+    ///
+    /// Ported from: `FireworkEntity.attachedToEntity`'s assignment in `setPlayerGliding()`.
+    fn set_attached_to_entity(&self, _attached_to_entity: bool) {
+        // Default: no-op for entities other than firework rockets
+    }
+
     // ==================== Tickable Entity Support ====================
     //
     // Ported from: org/geysermc/geyser/entity/type/Tickable.java

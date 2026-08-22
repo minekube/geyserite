@@ -872,10 +872,18 @@ fn handle_session_dependent_metadata(
         // Java entity ID (not geyser ID) this rocket is boosting, if any.
         (JavaEntityType::FireworkRocket, 9) => {
             if let MetadataType::OptionalUnsignedInt(gliding_java_entity_id) = &metadata.metadata_type {
+                entity.set_attached_to_entity(gliding_java_entity_id.is_some());
                 session.set_firework_player_gliding(
                     entity.geyser_id(),
                     gliding_java_entity_id.map(|id| id as i32),
                 );
+            }
+        }
+        // FireworkEntity.setShotAtAngle: BOOLEAN immediately after OPTIONAL_UNSIGNED_INT in
+        // FIREWORK_ROCKET's translator chain, so metadata ID 10 (Geyser@5da8f379b).
+        (JavaEntityType::FireworkRocket, 10) => {
+            if let MetadataType::Boolean(shot_at_angle) = &metadata.metadata_type {
+                entity.set_shot_at_angle(*shot_at_angle);
             }
         }
         // Enderman screaming (ID 17) - plays the STARE sound

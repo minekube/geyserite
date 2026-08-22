@@ -355,6 +355,17 @@ pub struct CachedEntityWithType {
     ///
     /// Ported from: `SulfurCubeEntity.previousFuseTickTime`.
     previous_fuse_tick_time: std::sync::atomic::AtomicI32,
+    /// Firework rocket only: whether it was shot at an angle from a crossbow or dispenser, in
+    /// which case it does not self-accelerate in `tick()`.
+    ///
+    /// Ported from: `FireworkEntity.shotAtAngle`.
+    shot_at_angle: std::sync::atomic::AtomicBool,
+    /// Firework rocket only: whether some entity's elytra-boost `OptionalInt` metadata is
+    /// currently present (regardless of which entity it targets) - a rocket attached to any
+    /// entity is moved by that entity instead of self-driving its own flight in `tick()`.
+    ///
+    /// Ported from: `FireworkEntity.attachedToEntity`.
+    attached_to_entity: std::sync::atomic::AtomicBool,
 }
 
 impl CachedEntityWithType {
@@ -455,6 +466,8 @@ impl CachedEntityWithType {
             in_ground: std::sync::atomic::AtomicBool::new(false),
             fuse_tick_time: std::sync::atomic::AtomicI32::new(-1),
             previous_fuse_tick_time: std::sync::atomic::AtomicI32::new(-1),
+            shot_at_angle: std::sync::atomic::AtomicBool::new(false),
+            attached_to_entity: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
@@ -600,6 +613,31 @@ impl CachedEntityWithType {
         (new_position, new_motion)
     }
 
+    /// Pure firework-rocket physics computation, split out so it can be unit tested directly.
+    ///
+    /// Ported from: `FireworkEntity.tick()`:
+    /// ```java
+    /// if (!shotAtAngle) {
+    ///     setMotion(motion.mul(1.15f, 1.0f, 1.15f).add(0.0f, 0.04f, 0.0f));
+    /// }
+    /// float horizontalDistance = Vector2f.from(motion.getX(), motion.getZ()).length();
+    /// float yaw = (float) Math.toDegrees(Math.atan2(motion.getX(), motion.getZ()));
+    /// float pitch = (float) Math.toDegrees(Math.atan2(motion.getY(), horizontalDistance));
+    /// ```
+    /// Returns the (possibly accelerated) motion, yaw, and pitch in degrees.
+    fn firework_physics_step(motion: Vec3f, shot_at_angle: bool) -> (Vec3f, f32, f32) {
+        let motion = if shot_at_angle {
+            motion
+        } else {
+            Vec3f::new(motion.x * 1.15, motion.y + 0.04, motion.z * 1.15)
+        };
+
+        let horizontal_distance = (motion.x * motion.x + motion.z * motion.z).sqrt();
+        let yaw = motion.x.atan2(motion.z).to_degrees();
+        let pitch = motion.y.atan2(horizontal_distance).to_degrees();
+        (motion, yaw, pitch)
+    }
+
     /// Removes the entity if it has fallen 64 blocks below the world minimum Y.
     ///
     /// Ported from: `ProjectileEntity.removedInVoid()`.
@@ -660,6 +698,54 @@ impl CachedEntityWithType {
         }
 
         self.base.set_position(position);
+
+        if packet.flags != 0 {
+            session.queue_packet_immediately(&packet);
+        }
+    }
+
+    /// Sends a `MoveEntityDeltaPacket` for a firework rocket's new self-propelled position and
+    /// rotation - unlike [`Self::move_projectile_immediate`], rotation is included since Java's
+    /// `FireworkEntity.tick()` explicitly derives yaw/pitch from the motion vector every tick.
+    ///
+    /// Ported from: `ProjectileEntity.moveAbsoluteImmediate()`, called from
+    /// `FireworkEntity.tick()` with `isOnGround=false, teleported=false`.
+    fn move_firework_immediate(&self, session: &GeyserSession, position: Vec3f, yaw: f32, pitch: f32) {
+        use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
+
+        let mut packet = MoveEntityDeltaPacket::new(self.base.geyser_id());
+
+        let current = self.base.position();
+        if current.x != position.x {
+            packet.set_flag(MoveEntityDeltaFlag::HasX, true);
+            packet.x = position.x + self.offset;
+        }
+        if current.y != position.y {
+            packet.set_flag(MoveEntityDeltaFlag::HasY, true);
+            packet.y = position.y + self.offset;
+        }
+        if current.z != position.z {
+            packet.set_flag(MoveEntityDeltaFlag::HasZ, true);
+            packet.z = position.z + self.offset;
+        }
+        self.base.set_position(position);
+
+        if self.base.yaw() != yaw {
+            packet.set_flag(MoveEntityDeltaFlag::HasYaw, true);
+            self.base.set_yaw(yaw);
+            packet.yaw = yaw;
+        }
+        if self.base.pitch() != pitch {
+            packet.set_flag(MoveEntityDeltaFlag::HasPitch, true);
+            self.base.set_pitch(pitch);
+            packet.pitch = pitch;
+        }
+        // Java passes `yaw` for `headYaw` too.
+        if self.base.head_yaw() != yaw {
+            packet.set_flag(MoveEntityDeltaFlag::HasHeadYaw, true);
+            self.base.set_head_yaw(yaw);
+            packet.head_yaw = yaw;
+        }
 
         if packet.flags != 0 {
             session.queue_packet_immediately(&packet);
@@ -748,6 +834,16 @@ impl Entity for CachedEntityWithType {
     fn set_fuse_tick_time(&self, fuse_tick_time: i32) {
         self.fuse_tick_time
             .store(fuse_tick_time, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn set_shot_at_angle(&self, shot_at_angle: bool) {
+        self.shot_at_angle
+            .store(shot_at_angle, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn set_attached_to_entity(&self, attached_to_entity: bool) {
+        self.attached_to_entity
+            .store(attached_to_entity, std::sync::atomic::Ordering::Relaxed);
     }
 
     fn set_equipment_slot(
@@ -908,6 +1004,33 @@ impl Entity for CachedEntityWithType {
         // tridents are never living entities. See "Arrow/Trident Projectile Physics" above.
         if self.is_projectile() {
             self.tick_projectile(session);
+            return;
+        }
+
+        // Firework rocket self-propelling flight physics.
+        //
+        // Ported from: `FireworkEntity.tick()` (Geyser@5da8f379b, "Simulate firework rocket
+        // movement to smooth out their flight on Bedrock"). Gated on the Bedrock identifier (not
+        // `java_entity_type()`, same reasoning as the Sulfur Cube case below) since Firework
+        // rockets don't set `java_type` either.
+        if self.entity_type == "minecraft:fireworks_rocket" {
+            use std::sync::atomic::Ordering;
+
+            // A rocket attached to an entity is moved by that entity instead.
+            if self.removed_in_void(session)
+                || self.base.vehicle().is_some()
+                || self.attached_to_entity.load(Ordering::Relaxed)
+            {
+                return;
+            }
+
+            let shot_at_angle = self.shot_at_angle.load(Ordering::Relaxed);
+            let (new_motion, yaw, pitch) =
+                Self::firework_physics_step(self.base.motion(), shot_at_angle);
+            self.base.set_motion(new_motion);
+
+            let new_position = self.base.position().add(new_motion);
+            self.move_firework_immediate(session, new_position, yaw, pitch);
             return;
         }
 
@@ -1791,6 +1914,72 @@ mod projectile_physics_tests {
         assert!((new_motion.x - (1.0 * 0.99)).abs() < 1e-6);
         assert!((new_motion.y - (0.5 * 0.99 - 0.05)).abs() < 1e-6);
         assert!((new_motion.z - (2.0 * 0.99)).abs() < 1e-6);
+    }
+
+    fn firework(position: Vec3f, motion: Vec3f) -> CachedEntityWithType {
+        CachedEntityWithType::new(
+            1,
+            100,
+            uuid::Uuid::nil(),
+            "minecraft:fireworks_rocket",
+            position,
+            motion,
+            0.0,
+            0.0,
+            0.0,
+        )
+    }
+
+    #[test]
+    fn firework_shot_at_angle_and_attached_to_entity_accessors_round_trip() {
+        let entity = firework(Vec3f::zero(), Vec3f::zero());
+        assert!(!entity.shot_at_angle.load(std::sync::atomic::Ordering::Relaxed));
+        assert!(!entity.attached_to_entity.load(std::sync::atomic::Ordering::Relaxed));
+
+        crate::entity::Entity::set_shot_at_angle(&entity, true);
+        crate::entity::Entity::set_attached_to_entity(&entity, true);
+        assert!(entity.shot_at_angle.load(std::sync::atomic::Ordering::Relaxed));
+        assert!(entity.attached_to_entity.load(std::sync::atomic::Ordering::Relaxed));
+
+        crate::entity::Entity::set_shot_at_angle(&entity, false);
+        crate::entity::Entity::set_attached_to_entity(&entity, false);
+        assert!(!entity.shot_at_angle.load(std::sync::atomic::Ordering::Relaxed));
+        assert!(!entity.attached_to_entity.load(std::sync::atomic::Ordering::Relaxed));
+    }
+
+    #[test]
+    fn firework_physics_step_accelerates_and_derives_rotation_when_not_shot_at_angle() {
+        // Ported from: FireworkEntity.tick() -
+        //   setMotion(motion.mul(1.15f, 1.0f, 1.15f).add(0.0f, 0.04f, 0.0f));
+        //   yaw = atan2(motion.x, motion.z), pitch = atan2(motion.y, horizontalDistance)
+        let motion = Vec3f::new(1.0, 0.5, 2.0);
+        let (new_motion, yaw, pitch) = CachedEntityWithType::firework_physics_step(motion, false);
+
+        assert!((new_motion.x - 1.15).abs() < 1e-6);
+        assert!((new_motion.y - 0.54).abs() < 1e-6);
+        assert!((new_motion.z - 2.30).abs() < 1e-6);
+
+        let expected_horizontal = (new_motion.x * new_motion.x + new_motion.z * new_motion.z).sqrt();
+        let expected_yaw = new_motion.x.atan2(new_motion.z).to_degrees();
+        let expected_pitch = new_motion.y.atan2(expected_horizontal).to_degrees();
+        assert!((yaw - expected_yaw).abs() < 1e-6);
+        assert!((pitch - expected_pitch).abs() < 1e-6);
+    }
+
+    #[test]
+    fn firework_physics_step_does_not_accelerate_when_shot_at_angle() {
+        let motion = Vec3f::new(1.0, 0.5, 2.0);
+        let (new_motion, yaw, pitch) = CachedEntityWithType::firework_physics_step(motion, true);
+
+        // Motion is untouched...
+        assert_eq!(new_motion.x, motion.x);
+        assert_eq!(new_motion.y, motion.y);
+        assert_eq!(new_motion.z, motion.z);
+
+        // ...but rotation is still derived from it every tick.
+        let expected_horizontal = (motion.x * motion.x + motion.z * motion.z).sqrt();
+        assert!((yaw - motion.x.atan2(motion.z).to_degrees()).abs() < 1e-6);
+        assert!((pitch - motion.y.atan2(expected_horizontal).to_degrees()).abs() < 1e-6);
     }
 
     #[test]
