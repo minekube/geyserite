@@ -22,7 +22,7 @@ pub use connection::{
 };
 #[allow(deprecated)]
 pub use lifecycle::{
-    GeyserDefineCommandsEvent, GeyserDefineCommandsEventImpl, GeyserDefineCustomBlocksEvent,
+    GeyserDefineCommandsEvent, GeyserDefineCommandsEventImpl,
     GeyserDefineCustomSkullsEvent, GeyserLoadResourcePacksEvent, GeyserPostInitializeEvent,
     GeyserPostReloadEvent, GeyserPreInitializeEvent, GeyserPreReloadEvent,
     GeyserRegisterPermissionCheckersEvent, GeyserRegisterPermissionCheckersEventImpl,

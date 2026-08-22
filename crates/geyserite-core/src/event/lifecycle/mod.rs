@@ -4,7 +4,6 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/event/lifecycle
 
 pub mod define_commands;
-pub mod define_custom_blocks;
 pub mod define_custom_skulls;
 pub mod initialize;
 pub mod load_resource_packs;
@@ -14,7 +13,6 @@ pub mod reload;
 pub mod shutdown;
 
 pub use define_commands::{GeyserDefineCommandsEvent, GeyserDefineCommandsEventImpl};
-pub use define_custom_blocks::GeyserDefineCustomBlocksEvent;
 pub use define_custom_skulls::{GeyserDefineCustomSkullsEvent, SkullTextureType};
 pub use initialize::{GeyserPostInitializeEvent, GeyserPreInitializeEvent};
 #[allow(deprecated)]

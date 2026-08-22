@@ -177,6 +177,12 @@ impl Geyser {
             crate::registry::mappings::built_in_mappings::BuiltInMappings::register_items(event);
         });
 
+        // Ported from: `GeyserImpl.initialize()`'s early
+        // `eventBus.subscribe(this, GeyserDefineCustomBlocksEvent.class, BuiltInMappings::registerBlocks)`.
+        self.event_bus.subscribe(|event: &mut geyserite_api::event::lifecycle::GeyserDefineCustomBlocksEvent| {
+            crate::registry::mappings::built_in_mappings::BuiltInMappings::register_blocks(event);
+        });
+
         if self.config.read().gameplay.enable_custom_content {
             self.custom_item_registry.load(&self.event_bus);
         }

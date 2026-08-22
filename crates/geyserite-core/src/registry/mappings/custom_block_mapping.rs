@@ -105,7 +105,7 @@ impl CustomBlockMapping {
 
     /// Get the custom block identifier
     pub fn block_identifier(&self) -> String {
-        self.data.identifier()
+        self.data.identifier().to_string()
     }
 
     /// Get the custom block data

@@ -3,11 +3,11 @@
 //! Ported from: org/geysermc/geyser/level/block/GeyserCustomBlockData.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java
 
-use crate::level::block::{GeyserCustomBlockProperty, GeyserCustomBlockState, GeyserCustomBlockStateBuilder, GeyserCustomBlockComponents};
+use crate::level::block::{GeyserCustomBlockState, GeyserCustomBlockStateBuilder, GeyserCustomBlockComponents};
 use geyserite_api::block::custom::CustomBlockPermutation;
-use geyserite_api::block::custom::property::{PropertyType, PropertyValue};
+use geyserite_api::block::custom::property::{CustomBlockProperty, PropertyType, PropertyValue};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock, Weak};
 
 /// Creative inventory category for custom blocks
 ///
@@ -25,16 +25,25 @@ pub enum CreativeCategory {
 const GEYSER_CUSTOM_NAMESPACE: &str = "geyser_custom";
 
 /// Geyser custom block data implementation
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct GeyserCustomBlockData {
     name: String,
+    identifier: String,
     included_in_creative_inventory: bool,
     creative_category: Option<CreativeCategory>,
     creative_group: Option<String>,
     components: Option<GeyserCustomBlockComponents>,
-    properties: HashMap<String, GeyserCustomBlockProperty>,
+    properties: HashMap<String, CustomBlockProperty>,
     permutations: Vec<CustomBlockPermutation>,
     default_properties: HashMap<String, PropertyValue>,
+    /// Cache of [`default_block_state`](Self::default_block_state), populated once right after
+    /// construction in [`GeyserCustomBlockDataBuilder::build`] - the state holds an `Arc` back to
+    /// this block, which can only be formed once the block itself is behind an `Arc`.
+    default_block_state: OnceLock<GeyserCustomBlockState>,
+    /// `Arc` back to this block, populated once in [`GeyserCustomBlockDataBuilder::build`] - lets
+    /// `block_state_builder` (part of the `CustomBlockData` trait, which only receives `&self`)
+    /// still construct a [`GeyserCustomBlockStateBuilder`], which needs `Arc<Self>`.
+    self_arc: OnceLock<Weak<GeyserCustomBlockData>>,
 }
 
 impl GeyserCustomBlockData {
@@ -51,8 +60,8 @@ impl GeyserCustomBlockData {
         &self.name
     }
 
-    pub fn identifier(&self) -> String {
-        format!("{}:{}", GEYSER_CUSTOM_NAMESPACE, self.name)
+    pub fn identifier(&self) -> &str {
+        &self.identifier
     }
 
     pub fn included_in_creative_inventory(&self) -> bool {
@@ -71,7 +80,7 @@ impl GeyserCustomBlockData {
         self.components.as_ref()
     }
 
-    pub fn properties(&self) -> &HashMap<String, GeyserCustomBlockProperty> {
+    pub fn properties(&self) -> &HashMap<String, CustomBlockProperty> {
         &self.properties
     }
 
@@ -79,8 +88,10 @@ impl GeyserCustomBlockData {
         &self.permutations
     }
 
-    pub fn default_block_state(self: &Arc<Self>) -> GeyserCustomBlockState {
-        GeyserCustomBlockState::new(Arc::clone(self), self.default_properties.clone())
+    pub fn default_block_state(&self) -> &GeyserCustomBlockState {
+        self.default_block_state
+            .get()
+            .expect("default_block_state is populated in GeyserCustomBlockDataBuilder::build")
     }
 
     pub fn block_state_builder(self: &Arc<Self>) -> GeyserCustomBlockStateBuilder {
@@ -95,7 +106,7 @@ pub struct GeyserCustomBlockDataBuilder {
     creative_category: Option<CreativeCategory>,
     creative_group: Option<String>,
     components: Option<GeyserCustomBlockComponents>,
-    properties: HashMap<String, GeyserCustomBlockProperty>,
+    properties: HashMap<String, CustomBlockProperty>,
     permutations: Vec<CustomBlockPermutation>,
 }
 
@@ -155,7 +166,7 @@ impl GeyserCustomBlockDataBuilder {
         let values = vec![PropertyValue::Boolean(0), PropertyValue::Boolean(1)];
         self.properties.insert(
             property_name.clone(),
-            GeyserCustomBlockProperty::new(property_name, values, PropertyType::Boolean),
+            CustomBlockProperty::new(property_name, values, PropertyType::Boolean),
         );
         self
     }
@@ -167,7 +178,7 @@ impl GeyserCustomBlockDataBuilder {
             .collect();
         self.properties.insert(
             property_name.clone(),
-            GeyserCustomBlockProperty::new(property_name, prop_values, PropertyType::Integer),
+            CustomBlockProperty::new(property_name, prop_values, PropertyType::Integer),
         );
         self
     }
@@ -179,7 +190,7 @@ impl GeyserCustomBlockDataBuilder {
             .collect();
         self.properties.insert(
             property_name.clone(),
-            GeyserCustomBlockProperty::new(property_name, prop_values, PropertyType::String),
+            CustomBlockProperty::new(property_name, prop_values, PropertyType::String),
         );
         self
     }
@@ -220,21 +231,89 @@ impl GeyserCustomBlockDataBuilder {
             default_properties.insert(prop_name.clone(), values[0].clone());
         }
 
-        Ok(Arc::new(GeyserCustomBlockData {
+        let identifier = format!("{}:{}", GEYSER_CUSTOM_NAMESPACE, name);
+        let block = Arc::new(GeyserCustomBlockData {
             name,
+            identifier,
             included_in_creative_inventory: self.included_in_creative_inventory,
             creative_category: self.creative_category,
             creative_group: self.creative_group,
             components: self.components,
             properties: self.properties,
             permutations: self.permutations,
-            default_properties,
-        }))
+            default_properties: default_properties.clone(),
+            default_block_state: OnceLock::new(),
+            self_arc: OnceLock::new(),
+        });
+        let _ = block
+            .default_block_state
+            .set(GeyserCustomBlockState::new(Arc::clone(&block), default_properties));
+        let _ = block.self_arc.set(Arc::downgrade(&block));
+        Ok(block)
     }
 }
 
 impl Default for GeyserCustomBlockDataBuilder {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl geyserite_api::block::custom::CustomBlockData for GeyserCustomBlockData {
+    fn name(&self) -> &str {
+        GeyserCustomBlockData::name(self)
+    }
+
+    fn identifier(&self) -> &str {
+        GeyserCustomBlockData::identifier(self)
+    }
+
+    fn included_in_creative_inventory(&self) -> bool {
+        GeyserCustomBlockData::included_in_creative_inventory(self)
+    }
+
+    fn creative_category(&self) -> Option<geyserite_api::util::CreativeCategory> {
+        GeyserCustomBlockData::creative_category(self).map(CreativeCategory::into_api)
+    }
+
+    fn creative_group(&self) -> Option<&str> {
+        GeyserCustomBlockData::creative_group(self)
+    }
+
+    fn components(&self) -> Option<&dyn geyserite_api::block::custom::component::CustomBlockComponents> {
+        GeyserCustomBlockData::components(self)
+            .map(|components| components as &dyn geyserite_api::block::custom::component::CustomBlockComponents)
+    }
+
+    fn properties(&self) -> &HashMap<String, CustomBlockProperty> {
+        GeyserCustomBlockData::properties(self)
+    }
+
+    fn permutations(&self) -> &[CustomBlockPermutation] {
+        GeyserCustomBlockData::permutations(self)
+    }
+
+    fn default_block_state(&self) -> &dyn geyserite_api::block::custom::CustomBlockState {
+        GeyserCustomBlockData::default_block_state(self)
+    }
+
+    fn block_state_builder(&self) -> Box<dyn geyserite_api::block::custom::CustomBlockStateBuilder> {
+        let self_arc = self
+            .self_arc
+            .get()
+            .and_then(Weak::upgrade)
+            .expect("self_arc is populated in GeyserCustomBlockDataBuilder::build");
+        Box::new(GeyserCustomBlockStateBuilder::new(self_arc))
+    }
+}
+
+impl CreativeCategory {
+    fn into_api(self) -> geyserite_api::util::CreativeCategory {
+        match self {
+            CreativeCategory::Construction => geyserite_api::util::CreativeCategory::Construction,
+            CreativeCategory::Nature => geyserite_api::util::CreativeCategory::Nature,
+            CreativeCategory::Equipment => geyserite_api::util::CreativeCategory::Equipment,
+            CreativeCategory::Items => geyserite_api::util::CreativeCategory::Items,
+        }
     }
 }

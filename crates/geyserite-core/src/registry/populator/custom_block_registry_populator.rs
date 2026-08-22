@@ -8,26 +8,112 @@ use std::sync::{Arc, OnceLock};
 
 use parking_lot::RwLock;
 
-use crate::level::block::{GeyserCustomBlockData, GeyserCustomBlockState};
-use crate::level::block::geyser_custom_block_data::CreativeCategory;
 use crate::registry::mappings::mappings_config_reader::MappingsConfigReader;
 use crate::registry::mappings::MappingsType;
 use crate::registry::BlockRegistries;
 use crate::GeyserImpl;
 use geyserite_api::block::custom::component::{BoxComponent, CustomBlockComponents};
+use geyserite_api::block::custom::nonvanilla::JavaBlockState;
 use geyserite_api::block::custom::property::{PropertyType, PropertyValue};
+use geyserite_api::block::custom::{CustomBlockData, CustomBlockState};
+use geyserite_api::event::lifecycle::{CustomBlockDefinitionRegistrar, GeyserDefineCustomBlocksEvent};
 use valence_nbt as vnbt;
 
 #[derive(Default)]
 struct CustomBlockRegistry {
-    blocks: Vec<Arc<GeyserCustomBlockData>>,
-    vanilla_state_overrides: HashMap<i32, GeyserCustomBlockState>,
+    blocks: Vec<Arc<dyn CustomBlockData>>,
+    item_overrides: HashMap<String, Arc<dyn CustomBlockData>>,
+    /// Java-state-identifier-keyed overrides registered through the event, queued until the Java
+    /// block-state registry exists to resolve identifiers into IDs (Java's `BLOCK_STATE_OVERRIDES_QUEUE`).
+    queued_state_overrides: HashMap<String, Arc<dyn CustomBlockState>>,
+    /// Non-vanilla overrides registered through the event. Kept for API parity and validation
+    /// only - consuming them requires a `GeyserNonVanillaCustomBlockData` producer, which
+    /// Standalone (no extension system) never has, matching `Stage::NonVanillaRegistration`.
+    non_vanilla_state_overrides: Vec<(Box<dyn JavaBlockState>, Arc<dyn CustomBlockState>)>,
+    vanilla_state_overrides: HashMap<i32, Arc<dyn CustomBlockState>>,
     populated_stages: Vec<Stage>,
 }
 
 fn registry() -> &'static RwLock<CustomBlockRegistry> {
     static REGISTRY: OnceLock<RwLock<CustomBlockRegistry>> = OnceLock::new();
     REGISTRY.get_or_init(|| RwLock::new(CustomBlockRegistry::default()))
+}
+
+/// Registrar fed to `GeyserDefineCustomBlocksEvent`, backed by the module-level [`registry`]
+/// singleton. Applies the same validation Java's anonymous event impl does in
+/// `CustomBlockRegistryPopulator.populateBedrock()`.
+struct CustomBlockEventRegistrar;
+
+impl CustomBlockDefinitionRegistrar for CustomBlockEventRegistrar {
+    fn register(&self, custom_block_data: Arc<dyn CustomBlockData>) -> Result<(), String> {
+        if custom_block_data.name().is_empty() {
+            return Err("Custom block name must have at least 1 character.".to_string());
+        }
+        if custom_block_data
+            .name()
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_digit())
+        {
+            return Err(format!("Custom block can not start with a digit. Name: {}", custom_block_data.name()));
+        }
+
+        let mut registry = registry().write();
+        if registry
+            .blocks
+            .iter()
+            .any(|block| block.identifier() == custom_block_data.identifier())
+        {
+            return Err(format!(
+                "Another custom block was already registered under the identifier: {}",
+                custom_block_data.identifier()
+            ));
+        }
+        registry.blocks.push(custom_block_data);
+        Ok(())
+    }
+
+    fn register_override_by_identifier(&self, java_identifier: String, custom_block_state: Box<dyn CustomBlockState>) -> Result<(), String> {
+        let custom_block_state: Arc<dyn CustomBlockState> = Arc::from(custom_block_state);
+        let mut registry = registry().write();
+        if !registry
+            .blocks
+            .iter()
+            .any(|block| block.identifier() == custom_block_state.block().identifier())
+        {
+            return Err(format!("Custom block is unregistered. Name: {}", custom_block_state.name()));
+        }
+        // Matches Java's queue Map: last registration for a given Java identifier wins.
+        registry.queued_state_overrides.insert(java_identifier, custom_block_state);
+        Ok(())
+    }
+
+    fn register_item_override(&self, java_identifier: String, custom_block_data: Arc<dyn CustomBlockData>) -> Result<(), String> {
+        let mut registry = registry().write();
+        if !registry
+            .blocks
+            .iter()
+            .any(|block| block.identifier() == custom_block_data.identifier())
+        {
+            return Err(format!("Custom block is unregistered. Name: {}", custom_block_data.name()));
+        }
+        registry.item_overrides.insert(java_identifier, custom_block_data);
+        Ok(())
+    }
+
+    fn register_override_by_state(&self, java_block_state: Box<dyn JavaBlockState>, custom_block_state: Box<dyn CustomBlockState>) -> Result<(), String> {
+        let custom_block_state: Arc<dyn CustomBlockState> = Arc::from(custom_block_state);
+        let mut registry = registry().write();
+        if !registry
+            .blocks
+            .iter()
+            .any(|block| block.identifier() == custom_block_state.block().identifier())
+        {
+            return Err(format!("Custom block is unregistered. Name: {}", custom_block_state.name()));
+        }
+        registry.non_vanilla_state_overrides.push((java_block_state, custom_block_state));
+        Ok(())
+    }
 }
 
 /// Population stages used by [`CustomBlockRegistryPopulator`]. Their ordering is deliberately
@@ -53,11 +139,19 @@ impl CustomBlockRegistryPopulator {
 
         match stage {
             Stage::Definition => {
-                // Standalone has no extension lifecycle callback. Resetting here has the same
-                // effect as Java's fresh definition collection before that callback is fired.
+                // Standalone has no extension lifecycle callback other than Geyserite's own
+                // built-in mappings, but the event still fires exactly like Java's
+                // `populateBedrock()` so `BuiltInMappings::register_blocks` can subscribe to it.
                 *registry().write() = CustomBlockRegistry::default();
+                // `try_instance` rather than the panicking accessor: tests exercise this stage
+                // without a full Geyser instance, matching how this function is already only
+                // reachable through `enable_custom_content()`'s own default-config fallback.
+                if let Some(geyser) = crate::geyser::Geyser::try_instance() {
+                    let mut event = GeyserDefineCustomBlocksEvent::new(Arc::new(CustomBlockEventRegistrar));
+                    geyserite_api::EventBus::fire(geyser.event_bus().as_ref(), &mut event);
+                }
             }
-            Stage::VanillaRegistration => Self::load_mapping_defined_blocks(),
+            Stage::VanillaRegistration => Self::populate_vanilla(),
             // Non-vanilla Java block-state registrations require a Java server extension to
             // supply GeyserNonVanillaCustomBlockData. Standalone has no such producer, but this
             // stage must remain in sequence before the palette is assembled.
@@ -66,25 +160,59 @@ impl CustomBlockRegistryPopulator {
         registry().write().populated_stages.push(stage);
     }
 
-    fn load_mapping_defined_blocks() {
+    /// Resolves event-registered state overrides into their Java runtime IDs, then layers
+    /// mapping-file-defined blocks/overrides on top - matches the exact order of Java's
+    /// `populateVanilla()`: the event's queue resolves (and warns on same-ID collisions) first,
+    /// then mapping files add further blocks/overrides, silently winning any conflict.
+    fn populate_vanilla() {
         let Some(state_ids) = BlockRegistries::java_block_state_identifier_to_id().get() else {
             tracing::error!("Java block-state registry was not initialized before custom mappings");
             return;
         };
+
+        let queued_state_overrides: Vec<(String, Arc<dyn CustomBlockState>)> = {
+            let registry = registry().read();
+            registry
+                .queued_state_overrides
+                .iter()
+                .map(|(identifier, state)| (identifier.clone(), Arc::clone(state)))
+                .collect()
+        };
+
+        let mut resolved_overrides: HashMap<i32, Arc<dyn CustomBlockState>> = HashMap::new();
+        for (java_identifier, state) in queued_state_overrides {
+            let Some(java_id) = state_ids.get(&java_identifier).copied() else {
+                tracing::warn!(%java_identifier, "Custom block state override could not be registered as it is not a valid block state");
+                continue;
+            };
+            if let Some(old_state) = resolved_overrides.insert(java_id, Arc::clone(&state)) {
+                tracing::warn!(
+                    %java_identifier,
+                    old_override = old_state.name(),
+                    new_override = state.name(),
+                    "Duplicate block state override for Java identifier"
+                );
+            }
+        }
 
         let mut mappings = Vec::new();
         MappingsConfigReader::load_custom_mappings_from_json(&MappingsType::blocks(), &mut |_, mapping| {
             mappings.push(mapping);
         });
 
-        let mut custom_blocks = Vec::new();
-        let mut overrides = HashMap::new();
+        let mut registry = registry().write();
         for mapping in mappings {
-            if !custom_blocks
+            if !registry
+                .blocks
                 .iter()
-                .any(|block: &Arc<GeyserCustomBlockData>| block.identifier() == mapping.data.identifier())
+                .any(|block| block.identifier() == mapping.data.identifier())
             {
-                custom_blocks.push(Arc::clone(&mapping.data));
+                registry.blocks.push(Arc::clone(&mapping.data) as Arc<dyn CustomBlockData>);
+            }
+            if mapping.override_item {
+                registry
+                    .item_overrides
+                    .insert(mapping.java_identifier.clone(), Arc::clone(&mapping.data) as Arc<dyn CustomBlockData>);
             }
             for (java_state, state_mapping) in mapping.states {
                 let Some(java_id) = state_ids.get(&java_state).copied() else {
@@ -93,31 +221,27 @@ impl CustomBlockRegistryPopulator {
                     tracing::warn!(%java_state, "Skipping custom mapping for unknown Java block state");
                     continue;
                 };
-                if overrides.insert(java_id, state_mapping.state).is_some() {
-                    tracing::warn!(java_id, "Multiple custom mappings target the same Java block state; the later file wins");
-                }
+                resolved_overrides.insert(java_id, Arc::new(state_mapping.state));
             }
         }
 
-        let mut registry = registry().write();
-        registry.blocks = custom_blocks;
-        registry.vanilla_state_overrides = overrides;
+        registry.vanilla_state_overrides = resolved_overrides;
     }
 
     /// Java runtime state ID -> custom Bedrock state substitutions assembled during the vanilla
     /// registration stage. The palette builder consumes this before serializing StartGame data.
-    pub(crate) fn vanilla_state_overrides() -> HashMap<i32, GeyserCustomBlockState> {
+    pub(crate) fn vanilla_state_overrides() -> HashMap<i32, Arc<dyn CustomBlockState>> {
         registry().read().vanilla_state_overrides.clone()
     }
 
     /// Custom block definitions that must be emitted through StartGame block properties.
-    pub(crate) fn registered_blocks() -> Vec<Arc<GeyserCustomBlockData>> {
+    pub(crate) fn registered_blocks() -> Vec<Arc<dyn CustomBlockData>> {
         registry().read().blocks.clone()
     }
 
     /// Produces Java's `BlockPropertyData` NBT payload (without its identifier). This is kept
     /// alongside staged registration so palette entries and the declaration cannot diverge.
-    pub(crate) fn block_property_data(block: &GeyserCustomBlockData, block_id: i32) -> vnbt::Compound {
+    pub(crate) fn block_property_data(block: &dyn CustomBlockData, block_id: i32) -> vnbt::Compound {
         let permutations = block
             .permutations()
             .iter()
@@ -160,11 +284,11 @@ impl CustomBlockRegistryPopulator {
         menu_category.insert(
             "category".to_string(),
             vnbt::Value::String(match block.creative_category() {
-                Some(CreativeCategory::Construction) => "construction",
-                Some(CreativeCategory::Nature) => "nature",
-                Some(CreativeCategory::Equipment) => "equipment",
-                Some(CreativeCategory::Items) => "items",
-                None => "none",
+                Some(geyserite_api::util::CreativeCategory::Construction) => "construction",
+                Some(geyserite_api::util::CreativeCategory::Nature) => "nature",
+                Some(geyserite_api::util::CreativeCategory::Equipment) => "equipment",
+                Some(geyserite_api::util::CreativeCategory::Items) => "items",
+                Some(geyserite_api::util::CreativeCategory::None) | None => "none",
             }.to_string()),
         );
         menu_category.insert("group".to_string(), vnbt::Value::String(block.creative_group().unwrap_or_default().to_string()));
@@ -379,7 +503,7 @@ mod tests {
             .components(components)
             .build()
             .unwrap();
-        let payload = CustomBlockRegistryPopulator::block_property_data(&block, 7);
+        let payload = CustomBlockRegistryPopulator::block_property_data(block.as_ref(), 7);
         let boxes = payload
             .get("components")
             .and_then(|value| match value { vnbt::Value::Compound(value) => value.get("minecraft:collision_box"), _ => None })

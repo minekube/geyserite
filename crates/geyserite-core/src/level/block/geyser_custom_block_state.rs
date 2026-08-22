@@ -99,3 +99,56 @@ impl GeyserCustomBlockStateBuilder {
         ))
     }
 }
+
+/// Stringifies a property value the way Java's `CustomBlockState.property`/`properties` do -
+/// `"true"`/`"false"` for booleans (stored as a 0/1 byte, matching `GeyserCustomBlockState`'s
+/// own Bedrock-facing representation), the plain decimal for integers, and the string itself.
+fn stringify_property_value(value: &PropertyValue) -> String {
+    match value {
+        PropertyValue::Boolean(value) => (*value != 0).to_string(),
+        PropertyValue::Integer(value) => value.to_string(),
+        PropertyValue::String(value) => value.clone(),
+    }
+}
+
+impl geyserite_api::block::custom::CustomBlockState for GeyserCustomBlockState {
+    fn block(&self) -> &dyn geyserite_api::block::custom::CustomBlockData {
+        GeyserCustomBlockState::block(self)
+    }
+
+    fn name(&self) -> &str {
+        GeyserCustomBlockState::name(self)
+    }
+
+    fn property(&self, property_name: &str) -> Option<String> {
+        GeyserCustomBlockState::property(self, property_name).map(stringify_property_value)
+    }
+
+    fn properties(&self) -> HashMap<String, String> {
+        GeyserCustomBlockState::properties(self)
+            .iter()
+            .map(|(name, value)| (name.clone(), stringify_property_value(value)))
+            .collect()
+    }
+}
+
+impl geyserite_api::block::custom::CustomBlockStateBuilder for GeyserCustomBlockStateBuilder {
+    fn boolean_property(self: Box<Self>, property_name: &str, value: bool) -> Box<dyn geyserite_api::block::custom::CustomBlockStateBuilder> {
+        Box::new(GeyserCustomBlockStateBuilder::boolean_property(*self, property_name.to_string(), value))
+    }
+
+    fn int_property(self: Box<Self>, property_name: &str, value: i32) -> Box<dyn geyserite_api::block::custom::CustomBlockStateBuilder> {
+        Box::new(GeyserCustomBlockStateBuilder::int_property(*self, property_name.to_string(), value))
+    }
+
+    fn string_property(self: Box<Self>, property_name: &str, value: &str) -> Box<dyn geyserite_api::block::custom::CustomBlockStateBuilder> {
+        Box::new(GeyserCustomBlockStateBuilder::string_property(*self, property_name.to_string(), value.to_string()))
+    }
+
+    fn build(self: Box<Self>) -> Box<dyn geyserite_api::block::custom::CustomBlockState> {
+        match GeyserCustomBlockStateBuilder::build(*self) {
+            Ok(state) => Box::new(state),
+            Err(error) => panic!("{error}"),
+        }
+    }
+}

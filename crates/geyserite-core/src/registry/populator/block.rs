@@ -497,10 +497,10 @@ impl BlockRegistryPopulator {
             let custom_overrides = CustomBlockRegistryPopulator::vanilla_state_overrides();
             let mut palette_blocks = blocks_list.clone();
             let mut custom_states: Vec<_> = custom_overrides.values().cloned().collect();
-            custom_states.sort_by_key(Self::custom_state_key);
-            custom_states.dedup_by(|left, right| Self::custom_state_key(left) == Self::custom_state_key(right));
+            custom_states.sort_by_key(|state| Self::custom_state_key(state.as_ref()));
+            custom_states.dedup_by(|left, right| Self::custom_state_key(left.as_ref()) == Self::custom_state_key(right.as_ref()));
             for custom_state in &custom_states {
-                palette_blocks.push(Self::custom_state_palette_entry(custom_state));
+                palette_blocks.push(Self::custom_state_palette_entry(custom_state.as_ref()));
             }
             if !custom_states.is_empty() {
                 palette_blocks.sort_by_key(|entry| {
@@ -668,8 +668,8 @@ impl BlockRegistryPopulator {
                 };
 
                 if let Some(custom_state) = custom_overrides.get(&(java_runtime_id as i32)) {
-                    let custom_name = custom_state.block().identifier();
-                    let custom_states = Self::custom_state_properties_string(custom_state);
+                    let custom_name = custom_state.block().identifier().to_string();
+                    let custom_states = Self::custom_state_properties_string(custom_state.as_ref());
                     bedrock_runtime_id = state_to_runtime_id
                         .get(&(custom_name, custom_states))
                         .copied()
@@ -703,7 +703,7 @@ impl BlockRegistryPopulator {
                 // Create block mapping - use effective_identifier (from NBT override or items.json)
                 let identifier = custom_overrides
                     .get(&(java_runtime_id as i32))
-                    .map(|state| state.block().identifier())
+                    .map(|state| state.block().identifier().to_string())
                     .or(effective_identifier.clone())
                     .unwrap_or_else(|| bedrock_block.identifier.clone());
                 let mapping = BlockMapping {
@@ -969,9 +969,9 @@ impl BlockRegistryPopulator {
                     .enumerate()
                     .map(|(block_id, block)| {
                         (
-                            block.identifier(),
+                            block.identifier().to_string(),
                             Self::serialize_network_compound(
-                                &CustomBlockRegistryPopulator::block_property_data(block, block_id as i32),
+                                &CustomBlockRegistryPopulator::block_property_data(block.as_ref(), block_id as i32),
                             ),
                         )
                     })
@@ -1021,7 +1021,37 @@ impl BlockRegistryPopulator {
         }
     }
 
-    fn custom_state_key(state: &crate::level::block::GeyserCustomBlockState) -> String {
+    /// Reconstructs each property's typed value from a `CustomBlockState`'s stringified
+    /// `properties()` map, cross-referenced against its parent block's declared `PropertyType`
+    /// schema. The `CustomBlockState` trait only exposes stringified values (`"true"`/`"false"`
+    /// for booleans, matching Java's `CustomBlockState.property()` contract), but the Bedrock
+    /// state-key and NBT-palette formats need the original typed value back - booleans as a
+    /// `0`/`1` digit, not `"true"`/`"false"`, matching `compound_to_state_string`'s
+    /// `Byte -> to_string()` handling.
+    fn custom_state_typed_properties(
+        state: &dyn geyserite_api::block::custom::CustomBlockState,
+    ) -> Vec<(String, geyserite_api::block::custom::property::PropertyValue)> {
+        use geyserite_api::block::custom::property::{PropertyType, PropertyValue};
+
+        let schema = state.block().properties();
+        let mut properties: Vec<_> = state
+            .properties()
+            .into_iter()
+            .map(|(name, value_str)| {
+                let property_type = schema.get(&name).map(|property| property.property_type());
+                let value = match property_type {
+                    Some(PropertyType::Boolean) => PropertyValue::Boolean((value_str == "true") as u8),
+                    Some(PropertyType::Integer) => PropertyValue::Integer(value_str.parse().unwrap_or(0)),
+                    _ => PropertyValue::String(value_str),
+                };
+                (name, value)
+            })
+            .collect();
+        properties.sort_by(|(left, _), (right, _)| left.cmp(right));
+        properties
+    }
+
+    fn custom_state_key(state: &dyn geyserite_api::block::custom::CustomBlockState) -> String {
         format!(
             "{}|{}",
             state.block().identifier(),
@@ -1029,46 +1059,34 @@ impl BlockRegistryPopulator {
         )
     }
 
-    fn custom_state_properties_string(state: &crate::level::block::GeyserCustomBlockState) -> String {
-        let mut properties: Vec<_> = state.properties().iter().collect();
-        properties.sort_by(|(left, _), (right, _)| left.cmp(right));
-        properties
+    fn custom_state_properties_string(state: &dyn geyserite_api::block::custom::CustomBlockState) -> String {
+        use geyserite_api::block::custom::property::PropertyValue;
+
+        Self::custom_state_typed_properties(state)
             .into_iter()
             .map(|(name, value)| match value {
-                geyserite_api::block::custom::property::PropertyValue::Boolean(value) => {
-                    format!("{name}={value}")
-                }
-                geyserite_api::block::custom::property::PropertyValue::Integer(value) => {
-                    format!("{name}={value}")
-                }
-                geyserite_api::block::custom::property::PropertyValue::String(value) => {
-                    format!("{name}={value}")
-                }
+                PropertyValue::Boolean(value) => format!("{name}={value}"),
+                PropertyValue::Integer(value) => format!("{name}={value}"),
+                PropertyValue::String(value) => format!("{name}={value}"),
             })
             .collect::<Vec<_>>()
             .join(",")
     }
 
-    fn custom_state_palette_entry(state: &crate::level::block::GeyserCustomBlockState) -> vnbt::Compound {
-        let mut properties: Vec<_> = state.properties().iter().collect();
-        properties.sort_by(|(left, _), (right, _)| left.cmp(right));
+    fn custom_state_palette_entry(state: &dyn geyserite_api::block::custom::CustomBlockState) -> vnbt::Compound {
+        use geyserite_api::block::custom::property::PropertyValue;
+
         let mut states = vnbt::Compound::new();
-        for (name, value) in properties {
+        for (name, value) in Self::custom_state_typed_properties(state) {
             let value = match value {
-                geyserite_api::block::custom::property::PropertyValue::Boolean(value) => {
-                    vnbt::Value::Byte(*value as i8)
-                }
-                geyserite_api::block::custom::property::PropertyValue::Integer(value) => {
-                    vnbt::Value::Int(*value)
-                }
-                geyserite_api::block::custom::property::PropertyValue::String(value) => {
-                    vnbt::Value::String(value.clone())
-                }
+                PropertyValue::Boolean(value) => vnbt::Value::Byte(value as i8),
+                PropertyValue::Integer(value) => vnbt::Value::Int(value),
+                PropertyValue::String(value) => vnbt::Value::String(value),
             };
-            states.insert(name.clone(), value);
+            states.insert(name, value);
         }
         let mut entry = vnbt::Compound::new();
-        entry.insert("name".to_string(), vnbt::Value::String(state.block().identifier()));
+        entry.insert("name".to_string(), vnbt::Value::String(state.block().identifier().to_string()));
         entry.insert("states".to_string(), vnbt::Value::Compound(states));
         entry
     }
@@ -1343,9 +1361,9 @@ impl BlockRegistryPopulator {
         buf.push(9); // TAG_List
         write_unsigned_varint_vec(&mut buf, 0); // Empty name (network NBT: VarInt)
 
-        // List header: element type (10 = Compound), count (i32 LE)
+        // List header: element type (10 = Compound), count (zigzag32 VarInt)
         buf.push(10); // TAG_Compound elements
-        buf.extend_from_slice(&(blocks.len() as i32).to_le_bytes());
+        write_zigzag32_varint_vec(&mut buf, blocks.len() as i32);
 
         // Write each block entry compound
         for block in blocks {
@@ -1387,17 +1405,25 @@ impl BlockRegistryPopulator {
         }
     }
 
-    /// Write a valence_nbt Value in LE format (value only, no tag type or name).
+    /// Write a valence_nbt Value in **network** NBT format (value only, no tag type or name).
+    ///
+    /// Network NBT (verified against `prismarine-nbt`'s `nbt-varint.json` schema, the exact
+    /// format the e2e mock client decodes) uses zigzag32/zigzag64 VarInt for standalone
+    /// `Int`/`Long` values (and `Int`/`Long`-typed list elements, which route through the same
+    /// per-type switch as standalone fields), and zigzag32 VarInt for every list/array element
+    /// count. `IntArray`/`LongArray` are the odd one out: their *count* is zigzag32 but their
+    /// *elements* stay native fixed-width `i32`/`i64`. Only `Short`/`Float`/`Double`/`Byte` stay
+    /// fixed-width throughout.
     fn write_le_value(buf: &mut Vec<u8>, value: &vnbt::Value) {
         match value {
             vnbt::Value::Byte(v) => buf.push(*v as u8),
             vnbt::Value::Short(v) => buf.extend_from_slice(&v.to_le_bytes()),
-            vnbt::Value::Int(v) => buf.extend_from_slice(&v.to_le_bytes()),
-            vnbt::Value::Long(v) => buf.extend_from_slice(&v.to_le_bytes()),
+            vnbt::Value::Int(v) => write_zigzag32_varint_vec(buf, *v),
+            vnbt::Value::Long(v) => write_zigzag64_varint_vec(buf, *v),
             vnbt::Value::Float(v) => buf.extend_from_slice(&v.to_le_bytes()),
             vnbt::Value::Double(v) => buf.extend_from_slice(&v.to_le_bytes()),
             vnbt::Value::ByteArray(arr) => {
-                buf.extend_from_slice(&(arr.len() as i32).to_le_bytes());
+                write_zigzag32_varint_vec(buf, arr.len() as i32);
                 // valence_nbt ByteArray is Vec<i8>, reinterpret as u8
                 for b in arr {
                     buf.push(*b as u8);
@@ -1412,53 +1438,53 @@ impl BlockRegistryPopulator {
                 match list {
                     vnbt::List::End => {
                         buf.push(0); // TAG_End
-                        buf.extend_from_slice(&0i32.to_le_bytes());
+                        write_zigzag32_varint_vec(buf, 0);
                     }
                     vnbt::List::Byte(items) => {
                         buf.push(1);
-                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        write_zigzag32_varint_vec(buf, items.len() as i32);
                         for v in items {
                             buf.push(*v as u8);
                         }
                     }
                     vnbt::List::Short(items) => {
                         buf.push(2);
-                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        write_zigzag32_varint_vec(buf, items.len() as i32);
                         for v in items {
                             buf.extend_from_slice(&v.to_le_bytes());
                         }
                     }
                     vnbt::List::Int(items) => {
                         buf.push(3);
-                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        write_zigzag32_varint_vec(buf, items.len() as i32);
                         for v in items {
-                            buf.extend_from_slice(&v.to_le_bytes());
+                            write_zigzag32_varint_vec(buf, *v);
                         }
                     }
                     vnbt::List::Long(items) => {
                         buf.push(4);
-                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        write_zigzag32_varint_vec(buf, items.len() as i32);
                         for v in items {
-                            buf.extend_from_slice(&v.to_le_bytes());
+                            write_zigzag64_varint_vec(buf, *v);
                         }
                     }
                     vnbt::List::Float(items) => {
                         buf.push(5);
-                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        write_zigzag32_varint_vec(buf, items.len() as i32);
                         for v in items {
                             buf.extend_from_slice(&v.to_le_bytes());
                         }
                     }
                     vnbt::List::Double(items) => {
                         buf.push(6);
-                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        write_zigzag32_varint_vec(buf, items.len() as i32);
                         for v in items {
                             buf.extend_from_slice(&v.to_le_bytes());
                         }
                     }
                     vnbt::List::String(items) => {
                         buf.push(8);
-                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        write_zigzag32_varint_vec(buf, items.len() as i32);
                         for s in items {
                             let bytes = s.as_bytes();
                             write_unsigned_varint_vec(buf, bytes.len() as u32);
@@ -1467,7 +1493,7 @@ impl BlockRegistryPopulator {
                     }
                     vnbt::List::Compound(items) => {
                         buf.push(10);
-                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        write_zigzag32_varint_vec(buf, items.len() as i32);
                         for c in items {
                             Self::write_le_compound(buf, c);
                             buf.push(0); // End tag
@@ -1475,9 +1501,9 @@ impl BlockRegistryPopulator {
                     }
                     vnbt::List::ByteArray(items) => {
                         buf.push(7);
-                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        write_zigzag32_varint_vec(buf, items.len() as i32);
                         for arr in items {
-                            buf.extend_from_slice(&(arr.len() as i32).to_le_bytes());
+                            write_zigzag32_varint_vec(buf, arr.len() as i32);
                             for b in arr {
                                 buf.push(*b as u8);
                             }
@@ -1485,9 +1511,9 @@ impl BlockRegistryPopulator {
                     }
                     vnbt::List::IntArray(items) => {
                         buf.push(11);
-                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        write_zigzag32_varint_vec(buf, items.len() as i32);
                         for arr in items {
-                            buf.extend_from_slice(&(arr.len() as i32).to_le_bytes());
+                            write_zigzag32_varint_vec(buf, arr.len() as i32);
                             for v in arr {
                                 buf.extend_from_slice(&v.to_le_bytes());
                             }
@@ -1495,9 +1521,9 @@ impl BlockRegistryPopulator {
                     }
                     vnbt::List::LongArray(items) => {
                         buf.push(12);
-                        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+                        write_zigzag32_varint_vec(buf, items.len() as i32);
                         for arr in items {
-                            buf.extend_from_slice(&(arr.len() as i32).to_le_bytes());
+                            write_zigzag32_varint_vec(buf, arr.len() as i32);
                             for v in arr {
                                 buf.extend_from_slice(&v.to_le_bytes());
                             }
@@ -1506,7 +1532,7 @@ impl BlockRegistryPopulator {
                     vnbt::List::List(_) => {
                         // Nested lists - rare, skip for block palette
                         buf.push(9);
-                        buf.extend_from_slice(&0i32.to_le_bytes());
+                        write_zigzag32_varint_vec(buf, 0);
                     }
                 }
             }
@@ -1515,13 +1541,13 @@ impl BlockRegistryPopulator {
                 buf.push(0); // End tag
             }
             vnbt::Value::IntArray(arr) => {
-                buf.extend_from_slice(&(arr.len() as i32).to_le_bytes());
+                write_zigzag32_varint_vec(buf, arr.len() as i32);
                 for v in arr {
                     buf.extend_from_slice(&v.to_le_bytes());
                 }
             }
             vnbt::Value::LongArray(arr) => {
-                buf.extend_from_slice(&(arr.len() as i32).to_le_bytes());
+                write_zigzag32_varint_vec(buf, arr.len() as i32);
                 for v in arr {
                     buf.extend_from_slice(&v.to_le_bytes());
                 }
@@ -1564,9 +1590,75 @@ fn write_unsigned_varint_vec(buf: &mut Vec<u8>, mut value: u32) {
     }
 }
 
+/// Write a list/array element count as a zigzag32-encoded VarInt.
+///
+/// Network NBT (Bedrock's "little varint" NBT variant) encodes every list and array count this
+/// way - not as a raw little-endian `i32` like standard NBT does. Only tag names/strings use a
+/// plain (non-zigzag) VarInt length; confirmed against `prismarine-nbt`'s `nbt-varint.json`
+/// schema (`list`/`byteArray`/`intArray`/`longArray` all declare `countType: "zigzag32"`).
+fn write_zigzag32_varint_vec(buf: &mut Vec<u8>, value: i32) {
+    let zigzag = ((value << 1) ^ (value >> 31)) as u32;
+    write_unsigned_varint_vec(buf, zigzag);
+}
+
+/// Write a signed 64-bit value as a zigzag64-encoded VarInt.
+///
+/// Network NBT encodes standalone `Long` values (and `Long`-typed list elements, which route
+/// through the same per-type switch as standalone fields) this way - confirmed against
+/// `prismarine-nbt`'s `nbt-varint.json` schema (`nbtSwitch.long: "zigzag64"`). `LongArray`
+/// elements are a different tag (11/12) and stay native fixed-width `i64`, unlike this.
+fn write_zigzag64_varint_vec(buf: &mut Vec<u8>, value: i64) {
+    let zigzag = ((value << 1) ^ (value >> 63)) as u64;
+    let mut value = zigzag;
+    loop {
+        let mut byte = (value & 0x7F) as u8;
+        value >>= 7;
+        if value != 0 {
+            byte |= 0x80;
+        }
+        buf.push(byte);
+        if value == 0 {
+            break;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Regression test for a real bug: `write_le_value` used to encode `Int`/`Long` values and
+    /// every list/array count as fixed little-endian `i32`/`i64`, but network NBT (the format
+    /// Bedrock's StartGame packet uses for `BlockProperties`) encodes those as zigzag32/zigzag64
+    /// VarInt instead - confirmed against `prismarine-nbt`'s `nbt-varint.json` schema, the exact
+    /// decoder the e2e mock client uses. Because `custom_block_properties` was always empty
+    /// before the custom-block event pipeline existed, this had never been exercised on the
+    /// wire; the first real custom block (obsidian) desynced the mock client's NBT parser with
+    /// "unexpected tag end". Checks the exact wire bytes against hand-computed zigzag encodings
+    /// (this port's own `nbt.rs` reader doesn't implement zigzag decoding, so it can't serve as
+    /// a round-trip oracle here - `bash e2e/auto-client/converge.sh --mock`, which decodes with
+    /// the real `prismarine-nbt` library, is the end-to-end proof).
+    #[test]
+    fn write_le_value_encodes_int_as_zigzag32_varint() {
+        let mut buf = Vec::new();
+        BlockRegistryPopulator::write_le_value(&mut buf, &vnbt::Value::Int(2));
+        // zigzag32(2) = (2 << 1) ^ (2 >> 31) = 4 -> single VarInt byte 0x04.
+        assert_eq!(buf, vec![0x04]);
+
+        let mut buf = Vec::new();
+        BlockRegistryPopulator::write_le_value(&mut buf, &vnbt::Value::Int(-1));
+        // zigzag32(-1) = (-1 << 1) ^ (-1 >> 31) = -2 ^ -1 = 1 -> single VarInt byte 0x01.
+        assert_eq!(buf, vec![0x01]);
+    }
+
+    #[test]
+    fn write_le_value_encodes_compound_list_count_as_zigzag32_varint_not_fixed_le() {
+        let entry = vnbt::Compound::new();
+        let mut buf = Vec::new();
+        BlockRegistryPopulator::write_le_value(&mut buf, &vnbt::Value::List(vnbt::List::Compound(vec![entry.clone(), entry])));
+        // tag(10) + zigzag32(2)=4 as a single VarInt byte + 2x (empty compound + end tag).
+        assert_eq!(buf, vec![10, 0x04, 0, 0]);
+    }
 
     #[test]
     fn test_load_blocks_nbt() {

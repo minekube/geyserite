@@ -103,7 +103,7 @@ impl BlockMappingsReaderV1 {
             let mut states = HashMap::new();
             states.insert(
                 identifier.to_owned(),
-                CustomBlockStateMapping::new(data.default_block_state(), None),
+                CustomBlockStateMapping::new(data.default_block_state().clone(), None),
             );
             return Ok(CustomBlockMapping::new(data, states, identifier, !only_override_states));
         }
