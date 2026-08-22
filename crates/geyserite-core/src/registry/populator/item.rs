@@ -204,16 +204,14 @@ pub struct JavaItemEntry {
     #[serde(rename = "stackSize")]
     #[serde(default)]
     pub stack_size: Option<i32>,
-    /// Tool type (for tool items)
-    #[serde(rename = "toolType")]
-    #[serde(default)]
-    pub tool_type: Option<String>,
-    /// Tool tier (for tool items)
-    #[serde(rename = "toolTier")]
-    #[serde(default)]
-    pub tool_tier: Option<String>,
     /// Is this item block (if not set, determined by runtime IDs)
-    #[serde(rename = "isBlock")]
+    ///
+    /// Ported from: the mappings-generator datagen-rewrite (upstream commit 172a66e26) - the
+    /// key is genuinely snake_case `is_block` in items.json, matching every other field here.
+    /// (The previous `#[serde(rename = "isBlock")]` was a pre-existing bug: old items.json never
+    /// had this key under either casing, so this field silently always deserialized to `None`
+    /// and every item fell back to the runtime-ID heuristic below - the new items.json actually
+    /// populates it, so the rename had to be fixed for real data to come through.)
     #[serde(default)]
     pub is_block: Option<bool>,
     /// Whether this vanilla item places an entity. This is intentionally distinct from a
@@ -487,8 +485,33 @@ impl ItemMappingsBuilder {
 
         // If we have Java items loaded from items.json, use those
         if !self.java_items.is_empty() {
-            let mut java_id = 0;
+            // Ported from: Java's `ItemRegistryPopulator` assigning each mapping via
+            // `javaItem.javaId()` (upstream commit 172a66e26) rather than insertion order.
+            // items.json itself has no defined row order guarantee (the mappings-generator
+            // rewrite reordered it alphabetically), so java_id must come from this fixed,
+            // independently-sourced ordering instead of a counter over the loaded file's
+            // iteration order. See `item_id_order`'s module doc for provenance.
+            let canonical_order = super::item_id_order::JAVA_ITEM_ID_ORDER;
+            let canonical_index: HashMap<&str, i32> = canonical_order
+                .iter()
+                .enumerate()
+                .map(|(index, id)| (*id, index as i32))
+                .collect();
+            let mut next_unknown_id = canonical_order.len() as i32;
             for (java_identifier, entry) in &self.java_items {
+                let java_id = match canonical_index.get(java_identifier.as_str()) {
+                    Some(&index) => index,
+                    None => {
+                        tracing::warn!(
+                            "Java item {java_identifier} is not in the canonical item ID order \
+                             (item_id_order.rs) - assigning a new trailing ID {next_unknown_id}. \
+                             Append it to JAVA_ITEM_ID_ORDER instead to keep IDs stable."
+                        );
+                        let id = next_unknown_id;
+                        next_unknown_id += 1;
+                        id
+                    }
+                };
                 let mapped_entry = remaps
                     .iter()
                     .find_map(|(source, fallback)| {
@@ -525,7 +548,6 @@ impl ItemMappingsBuilder {
                 };
 
                 mappings.add(mapping);
-                java_id += 1;
             }
 
             tracing::info!(
@@ -1384,5 +1406,82 @@ mod tests {
             decoded.contents.iter().any(|item| !item.item.is_air()),
             "at least some creative items must be non-air"
         );
+    }
+
+    /// Regression test for the mappings-generator datagen-rewrite's items.json reordering
+    /// (upstream commit 172a66e26): java_id must come from the canonical
+    /// `item_id_order::JAVA_ITEM_ID_ORDER` position, not from items.json's row order. Feeds the
+    /// same three real items in reverse-of-canonical order and confirms their assigned java_ids
+    /// still match the canonical positions, not the input order.
+    #[test]
+    fn test_java_id_assignment_is_independent_of_items_json_row_order() {
+        let mut builder = builder_with_bedrock_states();
+        let reordered_json = r#"{
+            "minecraft:granite": {"bedrock_identifier": "minecraft:granite", "firstBlockRuntimeId": 2},
+            "minecraft:stone": {"bedrock_identifier": "minecraft:stone", "firstBlockRuntimeId": 1},
+            "minecraft:air": {"bedrock_identifier": "minecraft:air"}
+        }"#;
+        builder
+            .load_java_items(reordered_json)
+            .expect("Failed to load reordered items.json");
+        let mappings = builder.build();
+
+        let air = mappings.get_by_identifier("minecraft:air").expect("air mapping");
+        let stone = mappings.get_by_identifier("minecraft:stone").expect("stone mapping");
+        let granite = mappings.get_by_identifier("minecraft:granite").expect("granite mapping");
+
+        assert_eq!(air.java_id, 0, "minecraft:air must always be java_id 0");
+        assert_eq!(stone.java_id, 1, "minecraft:stone must always be java_id 1");
+        assert_eq!(granite.java_id, 2, "minecraft:granite must always be java_id 2");
+
+        // And the reverse lookup must agree.
+        assert_eq!(mappings.get_mapping(0).unwrap().java_identifier, "minecraft:air");
+        assert_eq!(mappings.get_mapping(1).unwrap().java_identifier, "minecraft:stone");
+        assert_eq!(mappings.get_mapping(2).unwrap().java_identifier, "minecraft:granite");
+    }
+
+    #[test]
+    fn test_unknown_item_identifier_gets_a_stable_trailing_id_not_a_panic() {
+        let mut builder = builder_with_bedrock_states();
+        let json = r#"{
+            "minecraft:air": {"bedrock_identifier": "minecraft:air"},
+            "minecraft:totally_made_up_future_item": {"bedrock_identifier": "minecraft:air"}
+        }"#;
+        builder.load_java_items(json).expect("Failed to load items.json");
+        let mappings = builder.build();
+
+        let air = mappings.get_by_identifier("minecraft:air").expect("air mapping");
+        assert_eq!(air.java_id, 0);
+
+        let unknown = mappings
+            .get_by_identifier("minecraft:totally_made_up_future_item")
+            .expect("unknown item still gets a mapping");
+        assert_eq!(
+            unknown.java_id,
+            crate::registry::populator::item_id_order::JAVA_ITEM_ID_ORDER.len() as i32,
+            "an item missing from the canonical order gets a stable trailing ID, appended after \
+             every known item rather than colliding with one"
+        );
+    }
+
+    /// End-to-end regression test using the REAL bundled `items.json` (now the reordered
+    /// mappings-generator-rewrite version): every item's assigned java_id must match its
+    /// position in the canonical order exactly, proving the swap didn't scramble any ID.
+    #[test]
+    fn test_all_bundled_items_get_canonical_java_ids() {
+        let mappings = populate_item_mappings().expect("Failed to populate item mappings");
+        let canonical_order = crate::registry::populator::item_id_order::JAVA_ITEM_ID_ORDER;
+
+        for (expected_id, identifier) in canonical_order.iter().enumerate() {
+            let mapping = mappings
+                .get_by_identifier(identifier)
+                .unwrap_or_else(|| panic!("{identifier} should have a mapping"));
+            assert_eq!(
+                mapping.java_id, expected_id as i32,
+                "{identifier} should be java_id {expected_id} (its canonical order position), \
+                 got {}",
+                mapping.java_id
+            );
+        }
     }
 }

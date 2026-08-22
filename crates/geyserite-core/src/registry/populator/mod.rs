@@ -55,6 +55,7 @@ pub mod custom_skull;
 pub mod custom_item;
 pub mod data_component_registry_populator;
 pub mod item;
+pub mod item_id_order;
 pub mod packet_registry_populator;
 pub mod tag_registry_populator;
 
