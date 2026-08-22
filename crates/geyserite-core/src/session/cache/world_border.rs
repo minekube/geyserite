@@ -520,31 +520,60 @@ impl WorldBorder {
         // resizing.
         let inside_border_zone = self.is_inside_border_zone(session);
         if !inside_border_zone || self.is_resizing() {
-            if let Some(entity) = self.x_collision_entity.read().as_ref() {
-                entity.base().set_flag(EntityFlag::Collidable, false);
-                send_dirty_entity_data(session, entity.as_ref());
-            }
-            if let Some(entity) = self.z_collision_entity.read().as_ref() {
-                entity.base().set_flag(EntityFlag::Collidable, false);
-                send_dirty_entity_data(session, entity.as_ref());
-            }
+            self.remove_collision_x(session);
+            self.remove_collision_z(session);
             return;
         }
 
         if let Some(entity) = self.x_collision_entity.read().as_ref() {
             if !entity.base().get_flag(EntityFlag::Collidable) {
                 entity.base().set_flag(EntityFlag::Collidable, true);
+                entity.base().set_bounding_box_height(25.0);
+                entity.base().set_bounding_box_width(10.0);
                 send_dirty_entity_data(session, entity.as_ref());
             }
         }
         if let Some(entity) = self.z_collision_entity.read().as_ref() {
             if !entity.base().get_flag(EntityFlag::Collidable) {
                 entity.base().set_flag(EntityFlag::Collidable, true);
+                entity.base().set_bounding_box_height(25.0);
+                entity.base().set_bounding_box_width(10.0);
                 send_dirty_entity_data(session, entity.as_ref());
             }
         }
 
         self.move_border_collision(session, player_position);
+    }
+
+    /// Removes the X collision placeholder's hitbox (sets it uncollidable and zeroes its
+    /// width/height) when it's no longer needed, rather than leaving a stale full-size hitbox
+    /// behind.
+    ///
+    /// Ported from: `WorldBorder.removeCollisionX()` (upstream commit 2c8380a2b, "Fix: remove
+    /// world border collision hitbox when not needed").
+    fn remove_collision_x(&self, session: &GeyserSession) {
+        if let Some(entity) = self.x_collision_entity.read().as_ref() {
+            if entity.base().get_flag(EntityFlag::Collidable) {
+                entity.base().set_flag(EntityFlag::Collidable, false);
+                entity.base().set_bounding_box_width(0.0);
+                entity.base().set_bounding_box_height(0.0);
+                send_dirty_entity_data(session, entity.as_ref());
+            }
+        }
+    }
+
+    /// Z-axis counterpart of [`Self::remove_collision_x`].
+    ///
+    /// Ported from: `WorldBorder.removeCollisionZ()`.
+    fn remove_collision_z(&self, session: &GeyserSession) {
+        if let Some(entity) = self.z_collision_entity.read().as_ref() {
+            if entity.base().get_flag(EntityFlag::Collidable) {
+                entity.base().set_flag(EntityFlag::Collidable, false);
+                entity.base().set_bounding_box_width(0.0);
+                entity.base().set_bounding_box_height(0.0);
+                send_dirty_entity_data(session, entity.as_ref());
+            }
+        }
     }
 
     /// Moves the border collision placeholder entities to track the player's position.
@@ -572,14 +601,14 @@ impl WorldBorder {
             let px = player_position.x as f64;
             if px < warning_min_x.max(min_x + WORLD_BORDER_COLLISION_RANGE) {
                 position = Some(Vec3f::new(
-                    min_x as f32 - x_distance,
+                    min_x.floor() as f32 - x_distance,
                     player_position.y - BORDER_COLLISION_Y_DISTANCE,
                     player_position.z,
                 ));
             }
             if px > warning_max_x.min(max_x - WORLD_BORDER_COLLISION_RANGE) {
                 position = Some(Vec3f::new(
-                    max_x as f32 + x_distance,
+                    max_x.floor() as f32 + x_distance,
                     player_position.y - BORDER_COLLISION_Y_DISTANCE,
                     player_position.z,
                 ));
@@ -606,6 +635,8 @@ impl WorldBorder {
                 };
                 drop(x_slot);
                 entity.teleport(session, position.to_vek(), 0.0, 0.0, false);
+            } else {
+                self.remove_collision_x(session);
             }
         }
 
@@ -616,14 +647,14 @@ impl WorldBorder {
                 position = Some(Vec3f::new(
                     player_position.x,
                     player_position.y - BORDER_COLLISION_Y_DISTANCE,
-                    max_z as f32 + z_distance,
+                    max_z.floor() as f32 + z_distance,
                 ));
             }
             if pz < warning_min_z.max(min_z + WORLD_BORDER_COLLISION_RANGE) {
                 position = Some(Vec3f::new(
                     player_position.x,
                     player_position.y - BORDER_COLLISION_Y_DISTANCE,
-                    min_z as f32 - z_distance,
+                    min_z.floor() as f32 - z_distance,
                 ));
             }
 
@@ -641,6 +672,8 @@ impl WorldBorder {
                 };
                 drop(z_slot);
                 entity.teleport(session, position.to_vek(), 0.0, 0.0, false);
+            } else {
+                self.remove_collision_z(session);
             }
         }
     }
