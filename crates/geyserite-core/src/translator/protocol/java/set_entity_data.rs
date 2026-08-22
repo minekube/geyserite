@@ -669,7 +669,7 @@ fn update_shoulder_parrot(
 
     use bedrock_protocol_rs::{
         packet::{AddEntityPacket, EntityLinkData, EntityLinkType, EntityProperties, RemoveEntityPacket, SetEntityLinkPacket},
-        types::EntityDataValue,
+        types::{entity_data_id, EntityDataValue},
     };
     use geyserite_api::{EventBus, Identifier, ServerAttachParrotsEvent};
 
@@ -700,6 +700,15 @@ fn update_shoulder_parrot(
     parrot.set_bedrock_definition(definition.clone());
     parrot.base().register_entity_properties(definition.properties());
     parrot.base().set_entity_data(2, EntityDataValue::Int(variant));
+    // Different position whether the parrot is on the left or right shoulder.
+    // Ported from: `PlayerEntity.setParrot` - `isLeft ? 0.4f : -0.4f` (`right` here is `!isLeft`).
+    let offset = if right { -0.4 } else { 0.4 };
+    parrot
+        .base()
+        .set_entity_data(entity_data_id::SEAT_OFFSET, EntityDataValue::Vector3f(offset, -0.22, -0.1));
+    parrot
+        .base()
+        .set_entity_data(entity_data_id::SEAT_LOCK_RIDER_ROTATION, EntityDataValue::Byte(1));
     parrot.base().set_valid(true);
     event.invoke_pre_spawn_consumers(parrot.as_ref());
     let (int_properties, float_properties) = parrot.base().drain_registered_entity_properties();

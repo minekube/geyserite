@@ -402,6 +402,8 @@ pub mod entity_data_id {
     pub const BOUNDING_BOX_WIDTH: u32 = 54;
     /// Bounding box height (Float)
     pub const BOUNDING_BOX_HEIGHT: u32 = 55;
+    /// Seat offset relative to the ridden entity (Vector3f)
+    pub const SEAT_OFFSET: u32 = 56;
     /// Seat lock rider rotation (Byte as bool)
     pub const SEAT_LOCK_RIDER_ROTATION: u32 = 57;
     /// Seat lock rider rotation degrees (Float)
