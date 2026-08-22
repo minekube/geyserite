@@ -261,9 +261,13 @@ impl BlockRegistryPopulator {
             Some(vnbt::Value::IntArray(indices)) => indices.clone(),
             _ => return Err("missing indices int array".to_string()),
         };
-        let collision_nodes = match collision_data.get("collisions") {
+        // Ported from: `CollisionRegistryLoader.load()` (upstream commit 172a66e26, "Update for
+        // changes in the mappings-generator datagen-rewrite") - the mappings-generator rewrite
+        // renamed this NBT key from "collisions" to "shapes"; the bundled collisions.nbt was
+        // regenerated with the new key to match.
+        let collision_nodes = match collision_data.get("shapes") {
             Some(vnbt::Value::List(vnbt::List::List(nodes))) => nodes,
-            _ => return Err("missing collisions list".to_string()),
+            _ => return Err("missing shapes list".to_string()),
         };
 
         let mut collision_shapes = Vec::with_capacity(collision_nodes.len());
