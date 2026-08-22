@@ -159,17 +159,35 @@ async fn run_session_task(session: Arc<GeyserSession>) {
         match recv_packets(&session).await {
             Ok(packets) => {
                 for (packet_id, packet_data) in packets {
-                    match handler.handle_packet_raw(packet_id, packet_data).await {
-                        PacketResult::Handled => {
+                    // Ported from: Java's `InvalidPacketHandler` (a Netty `exceptionCaught`
+                    // handler catching everything at the pipeline boundary). This port has no
+                    // single boundary that every translator call passes through, so a translator
+                    // panic here is caught explicitly instead of silently killing this session's
+                    // task - matching Java's "Exception caught in session of {user}" / "An
+                    // internal error occurred!" path, distinct from a malformed/rejected packet
+                    // (Java's "Illegal packet from {user}" / "Invalid packet received!" path,
+                    // which is what `PacketResult::Disconnect` below already represents).
+                    let dispatch = std::panic::AssertUnwindSafe(
+                        handler.handle_packet_raw(packet_id, packet_data),
+                    );
+                    match futures::FutureExt::catch_unwind(dispatch).await {
+                        Ok(PacketResult::Handled) => {
                             // Packet handled successfully
                         }
-                        PacketResult::Unhandled => {
+                        Ok(PacketResult::Unhandled) => {
                             // Unknown packet, log but continue
                             debug!("Unhandled packet received from {}", addr);
                         }
-                        PacketResult::Disconnect => {
-                            // Session should be disconnected
-                            debug!("Disconnecting {} due to packet handling", addr);
+                        Ok(PacketResult::Disconnect) => {
+                            // Session should be disconnected. Idempotent - a no-op if a more
+                            // specific reason was already set before returning this.
+                            warn!("Illegal packet from {}", addr);
+                            session.close("Invalid packet received!").await;
+                            break;
+                        }
+                        Err(payload) => {
+                            warn!("Exception caught in session of {}: {:?}", addr, panic_message(&payload));
+                            session.close("An internal error occurred!").await;
                             break;
                         }
                     }
@@ -240,6 +258,17 @@ async fn recv_packets(session: &GeyserSession) -> anyhow::Result<Vec<(u32, bytes
     }
 }
 
+/// Extracts a human-readable message from a caught panic payload, for logging only.
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
+    if let Some(s) = payload.downcast_ref::<&str>() {
+        s
+    } else if let Some(s) = payload.downcast_ref::<String>() {
+        s.as_str()
+    } else {
+        "<non-string panic payload>"
+    }
+}
+
 /// Clean up a session after disconnection
 async fn cleanup_session(session: &GeyserSession) {
     let session_manager = Geyser::instance().session_manager();
@@ -259,5 +288,51 @@ async fn cleanup_session(session: &GeyserSession) {
     // Close the session if not already closed
     if !session.is_closed() {
         session.close("Session cleanup").await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_panic_message_extracts_str_and_string_payloads() {
+        let str_payload: Box<dyn std::any::Any + Send> = Box::new("boom");
+        assert_eq!(panic_message(str_payload.as_ref()), "boom");
+
+        let string_payload: Box<dyn std::any::Any + Send> = Box::new(String::from("kaboom"));
+        assert_eq!(panic_message(string_payload.as_ref()), "kaboom");
+
+        let other_payload: Box<dyn std::any::Any + Send> = Box::new(42_i32);
+        assert_eq!(panic_message(other_payload.as_ref()), "<non-string panic payload>");
+    }
+
+    /// Regression test for the exact mechanism `run_session_task`'s per-packet dispatch relies
+    /// on: a panic inside an awaited future must be caught as `Err`, not propagate and kill the
+    /// session task, matching Java's `InvalidPacketHandler` catching translator exceptions at
+    /// the pipeline boundary instead of crashing the connection.
+    #[tokio::test]
+    async fn test_catch_unwind_catches_panic_in_awaited_future() {
+        async fn translate_and_panic() -> u8 {
+            panic!("simulated translator bug");
+        }
+
+        let dispatch = std::panic::AssertUnwindSafe(translate_and_panic());
+        let result = futures::FutureExt::catch_unwind(dispatch).await;
+        assert!(result.is_err());
+        if let Err(payload) = result {
+            assert_eq!(panic_message(payload.as_ref()), "simulated translator bug");
+        }
+    }
+
+    #[tokio::test]
+    async fn test_catch_unwind_passes_through_normal_result() {
+        async fn translate_ok() -> PacketResult {
+            PacketResult::Handled
+        }
+
+        let dispatch = std::panic::AssertUnwindSafe(translate_ok());
+        let result = futures::FutureExt::catch_unwind(dispatch).await;
+        assert!(matches!(result, Ok(PacketResult::Handled)));
     }
 }
