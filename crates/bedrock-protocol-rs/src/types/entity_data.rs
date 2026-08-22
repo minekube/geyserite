@@ -384,8 +384,32 @@ pub mod entity_data_id {
     pub const EFFECT_COLOR: u32 = 8;
     /// Effect ambient (Byte - boolean)
     pub const EFFECT_AMBIENT: u32 = 9;
-    /// Display firework item (NBT)
+    /// Display firework item (NBT). Index 16 is shared by four mutually-exclusive,
+    /// entity-type-specific fields (`DISPLAY_FIREWORK`/`DISPLAY_BLOCK_STATE`/`HORSE_FLAGS`/
+    /// `WITHER_SKULL_DANGEROUS` below) - each entity only ever uses one of them, matching
+    /// `Bedrock_v291.ENTITY_DATA`'s original registration (unchanged in substance by v2168,
+    /// which only re-declares the same union and changes `HORSE_FLAGS`'s wire format).
     pub const DISPLAY_FIREWORK: u32 = 16;
+    /// Custom block a minecart displays inside itself (Int, block runtime ID) - index 16,
+    /// see [`DISPLAY_FIREWORK`] docs above. Used by Geyser's `MinecartEntity` for
+    /// furnace/command-block/spawner minecarts; not yet wired in this crate's entity
+    /// translators (a pre-existing gap, not introduced by v2168).
+    pub const DISPLAY_BLOCK_STATE: u32 = 16;
+    /// Horse-specific flags (rearing, eating, etc. beyond the generic entity flag bitset) -
+    /// index 16, see [`DISPLAY_FIREWORK`] docs above. Format is `Int` through v2167; v2168
+    /// changes it to `Long` (`Long2IntTransformer` packs/unpacks the same int value into a
+    /// long on the wire). This crate's horse translator only ever writes the generic entity
+    /// flag bitset (see `translate_horse_flags` in geyserite-core), not this raw field, so
+    /// the format change has no current effect.
+    pub const HORSE_FLAGS: u32 = 16;
+    /// Whether a wither skull projectile is the "dangerous" (blue) variant (Byte as bool) -
+    /// index 16, see [`DISPLAY_FIREWORK`] docs above.
+    pub const WITHER_SKULL_DANGEROUS: u32 = 16;
+    /// Unknown horse-related int field (Int) - registered at v2168+
+    /// (`Bedrock_v2168.ENTITY_DATA.insert(EntityDataTypes.UNKNOWN_HORSE_INT_25, 25, ...)`),
+    /// a genuinely new index not reused from any prior field. Not currently constructed by
+    /// this crate's horse translators.
+    pub const UNKNOWN_HORSE_INT_25: u32 = 25;
     /// Visible mob effects (Long) - v685+, replaces EFFECT_COLOR for effect display
     pub const VISIBLE_MOB_EFFECTS: u32 = 131;
     /// Hurt ticks (Int)

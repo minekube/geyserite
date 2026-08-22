@@ -770,8 +770,26 @@ pub mod sound_events {
     /// Undefined/unknown sound event in the v975 TypeMap.
     pub const UNDEFINED_V975: u32 = 601;
 
-    /// Undefined/unknown sound event in the v1001 TypeMap.
+    /// Undefined/unknown sound event in the v1001 TypeMap. Superseded at v2168, which
+    /// replaces this ID's meaning with [`MOUNT`] and shifts UNDEFINED to
+    /// [`UNDEFINED_V2168`].
     pub const UNDEFINED_V1001: u32 = 611;
+
+    /// Mounting a rideable entity (v2168+; `Bedrock_v2168.SOUND_EVENTS.replace(611,
+    /// SoundEvent.MOUNT)` - reuses the v1001 UNDEFINED slot's ID for a new meaning). Not
+    /// currently constructed by Geyser's own sound-event translators.
+    pub const MOUNT: u32 = 611;
+    /// Dismounting a rideable entity (v2168+; `Bedrock_v2168.SOUND_EVENTS.insert(612,
+    /// SoundEvent.DISMOUNT)`). Not currently constructed by Geyser's own sound-event
+    /// translators.
+    pub const DISMOUNT: u32 = 612;
+    /// A straw bed breaking/leaving sound (v2168+; `Bedrock_v2168.SOUND_EVENTS.insert(613,
+    /// SoundEvent.STRAW_BED_BREAK_LEAVE)`). Not currently constructed by Geyser's own
+    /// sound-event translators.
+    pub const STRAW_BED_BREAK_LEAVE: u32 = 613;
+    /// Undefined/unknown sound event in the v2168 TypeMap (v1001's UNDEFINED ID, 611, was
+    /// reassigned to [`MOUNT`] above; this is its replacement).
+    pub const UNDEFINED_V2168: u32 = 614;
 
     // Legacy UNDEFINED ID for v898 (before v924 shifted it)
     pub const UNDEFINED_V898: u32 = 578;

@@ -7,7 +7,7 @@
 //! that don't change the wire protocol). Java's `SUPPORTED_BEDROCK_VERSIONS` is a flat
 //! list of `MinecraftVersion` entries (one per alias string), and `DEFAULT_BEDROCK_VERSION`
 //! is the *last* alias registered overall - not just the last codec's first alias.
-//! Updated through Geyser `fac896ef3`, including v944, v975, and v1001.
+//! Updated through Geyser `5da8f379b`, including v944, v975, v1001, and v2168.
 
 /// Protocol version info for a Bedrock version
 #[derive(Debug, Clone)]
@@ -38,15 +38,19 @@ pub static SUPPORTED_PROTOCOLS: &[BedrockProtocol] = &[
         protocol: 1001,
         minecraft_versions: &["26.30", "26.31", "26.32", "26.33"],
     },
+    BedrockProtocol {
+        protocol: 2168,
+        minecraft_versions: &["26.40"],
+    },
 ];
 
 /// Default (latest) protocol version
-pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 1001;
+pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 2168;
 
 /// Default (latest) Minecraft version string
 ///
 /// Matches Java's `DEFAULT_BEDROCK_VERSION`: the last alias of the last registered codec.
-pub const DEFAULT_BEDROCK_VERSION: &str = "26.33";
+pub const DEFAULT_BEDROCK_VERSION: &str = "26.40";
 
 /// Minimum supported protocol version
 pub const MIN_BEDROCK_PROTOCOL: i32 = 924;
@@ -129,6 +133,7 @@ mod tests {
     fn test_protocol_lookup() {
         assert!(is_supported(924));
         assert!(is_supported(1001));
+        assert!(is_supported(2168));
         assert!(!is_supported(999));
     }
 
@@ -141,8 +146,9 @@ mod tests {
     #[test]
     fn test_version_string_picks_last_alias() {
         // The latest registered codec's final alias is the advertised default.
-        assert_eq!(version_string(1001), Some("26.33"));
-        assert_eq!(DEFAULT_BEDROCK_VERSION, "26.33");
+        assert_eq!(version_string(2168), Some("26.40"));
+        assert_eq!(DEFAULT_BEDROCK_VERSION, "26.40");
+        assert_eq!(DEFAULT_BEDROCK_PROTOCOL, 2168);
     }
 
     #[test]
@@ -167,6 +173,7 @@ mod tests {
         assert!(versions.contains("26.10"));
         assert!(versions.contains("26.23"));
         assert!(versions.contains("26.33"));
+        assert!(versions.contains("26.40"));
     }
 
     #[test]

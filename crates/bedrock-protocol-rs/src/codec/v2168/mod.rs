@@ -1,66 +1,88 @@
 //! Protocol version 2168 (Minecraft 1.26.44, includes the `_hotfix4` revision)
 //!
 //! This version inherits from v1001 and is the last commit in Protocol's
-//! previously-tracked gap (`0ff1fbdf`..`8c215aad`). Geyser's own pinned logic
-//! does not reference the `v2168` codec (or anything beyond `codec.v898`) as
-//! of the commit range checked 2026-08-19, so per the "Geyser-driven, not
-//! dependency-driven" rule (see `upstream/CLAUDE.md`) this module only
-//! establishes version identity, not full packet-body parity.
+//! previously-tracked gap (`0ff1fbdf`..`8c215aad`). Geyser's `GameProtocol.java`
+//! registers `Bedrock_v2168.CODEC` (the plain revision, *not* `_hotfix4` - see
+//! below) as "26.40", making 2168 the new `DEFAULT_BEDROCK_PROTOCOL`.
 //!
 //! Unlike v924/v944/v975/v1001, this Java version has no brand-new packet
-//! *types* registered - `Bedrock_v2168.java` only calls `updateSerializer`
-//! for existing packets, no `registerPacket` calls. So there are no new
-//! packet structs to stub out here, only wire-format changes to existing
-//! packets (none applied, for the same Geyser-driven reason as above).
+//! *types* registered via `registerPacket` - `Bedrock_v2168.java` only calls
+//! `updateSerializer` for existing packets. Two packet *types* were added to
+//! this crate as part of this work (`PlayerUpdateEntityOverridesPacket`,
+//! `SetScoreboardIdentityPacket`), but both were introduced by Java at earlier
+//! versions (v786 and v291 respectively) and only get their serializer
+//! *updated* at v2168, matching upstream.
+//!
+//! All 25 of v2168's `updateSerializer` wire-format changes are now ported
+//! directly into each packet's own `VersionedPacket::serialize`/`deserialize`,
+//! branching on `version >= 2168`: `AnvilDamagePacket`,
+//! `ClientboundMapItemDataPacket`, `ClientboundUpdateSoundDataPacket`,
+//! `CraftingDataPacket`, `CreativeContentPacket`, `DimensionDataPacket`,
+//! `ItemStackResponsePacket`, `LevelChunkPacket`, `MoveEntityDeltaPacket`,
+//! `MovePlayerPacket` (byte-identical to v419, verified no change needed),
+//! `PlayerAuthInputPacket` (verified no change needed beyond v944's existing
+//! fields), `PlayerListPacket`, `PlayerLocationPacket`, `PlayerSkinPacket`,
+//! `PlayerUpdateEntityOverridesPacket`, `PlaySoundPacket`,
+//! `ResourcePackClientResponsePacket`, `ResourcePacksInfoPacket`,
+//! `SetScorePacket` (the plain v2168 revision - see hotfix4 note below),
+//! `SetScoreboardIdentityPacket`, `StartGamePacket`,
+//! `StructureBlockUpdatePacket`, `SubChunkPacket`, `TransferPacket`.
+//! `LevelEventPacket`/`LevelEventGenericPacket`/`LevelSoundEventPacket` only
+//! get rewired to updated type maps (see below), not a wire-format change of
+//! their own; `ServerboundDiagnosticsPacket` is out of Standalone scope
+//! (unrelated to any ported feature here).
 //!
 //! This module folds in `Bedrock_v2168_hotfix4.java` (same `protocolVersion`
 //! 2168, `minecraftVersion` bumped from "1.26.40" to "1.26.44", one further
 //! `SetScorePacket` serializer revision) rather than exposing it as a
 //! separate module - CloudburstMC's own hotfixes patch the same protocol
-//! version number, they are not a new negotiable version, so there is no
-//! reason for a caller here to distinguish "v2168 pre-hotfix4" from
-//! "v2168 hotfix4" as separate codec identities.
+//! version number, they are not a new negotiable version. Geyser's own pin
+//! registers the plain (pre-hotfix4) `Bedrock_v2168.CODEC`, so this crate's
+//! `SetScorePacket` v2168 branch implements the plain revision, not
+//! hotfix4's extra outer bool around the `Invalid`-type objective-ID
+//! optional - matching what Geyser actually sends.
 //!
 //! `raknetProtocolVersion` is not overridden by `Bedrock_v2168.java` or its
 //! hotfix (inherits v1001's value of 11 unchanged).
 //!
-//! ## Known gaps - NOT yet ported from Bedrock_v2168.java / Bedrock_v2168_hotfix4.java
+//! ## Type-map deltas
 //!
-//! 25 existing packets get updated serializers at v2168, none ported here -
-//! each keeps its v1001 (or earlier) wire format in this crate until
-//! something actually negotiates v2168: `AnvilDamagePacket`,
-//! `ClientboundMapItemDataPacket`, `ClientboundUpdateSoundDataPacket`,
-//! `CraftingDataPacket`, `CreativeContentPacket`, `DimensionDataPacket`,
-//! `ItemStackResponsePacket`, `LevelChunkPacket`, `LevelEventPacket`,
-//! `LevelEventGenericPacket`, `LevelSoundEventPacket` (rewired to an updated
-//! `SOUND_EVENTS` type map - see below), `MoveEntityDeltaPacket`,
-//! `MovePlayerPacket`, `PlayerAuthInputPacket`, `PlayerListPacket`,
-//! `PlayerLocationPacket`, `PlayerSkinPacket`,
-//! `PlayerUpdateEntityOverridesPacket`, `PlaySoundPacket`,
-//! `ResourcePackClientResponsePacket`, `ResourcePacksInfoPacket`,
-//! `SetScorePacket` (revised twice - once at v2168, again at hotfix4),
-//! `SetScoreboardIdentityPacket`, `ServerboundDiagnosticsPacket`,
-//! `StartGamePacket`, `StructureBlockUpdatePacket`, `SubChunkPacket`,
-//! `TransferPacket`.
-//!
-//! Type-map deltas not reflected in this crate until a v2168 codec actually
-//! negotiates:
-//! - `ENTITY_FLAGS` gains bit 130 (`NOT_PICKABLE_FROM_INSIDE`)
-//! - `PARTICLE_TYPES` gains IDs 102-104 (orange/red/yellow poplar leaves)
-//! - `ENTITY_DATA` changes entity-data index 16 from a single field to a
-//!   union of `DISPLAY_BLOCK_STATE`/`DISPLAY_FIREWORK`/`HORSE_FLAGS`/
-//!   `WITHER_SKULL_DANGEROUS` (format now depends on which one applies), and
-//!   adds index 25 (`UNKNOWN_HORSE_INT_25`)
+//! - `ENTITY_FLAGS` gains bit 130 (`NOT_PICKABLE_FROM_INSIDE`) - already
+//!   present in `types::entity_data::EntityFlag`.
+//! - `PARTICLE_TYPES` gains IDs 102-104 (orange/red/yellow poplar leaves) -
+//!   ported as `ParticleType::{Orange,Red,Yellow}PoplarLeaves` plus a new
+//!   `PARTICLE_TYPES_V2168` id table in `types::enums`.
+//! - `ENTITY_DATA` re-declares entity-data index 16's existing 4-way union
+//!   (`DISPLAY_BLOCK_STATE`/`DISPLAY_FIREWORK`/`HORSE_FLAGS`/
+//!   `WITHER_SKULL_DANGEROUS` - unchanged in substance since v291, this crate
+//!   only had `DISPLAY_FIREWORK` named) and adds index 25
+//!   (`UNKNOWN_HORSE_INT_25`); `HORSE_FLAGS`'s wire format also changes from
+//!   `Int` to `Long` (`Long2IntTransformer`), which has no effect in this
+//!   crate since horse flags are translated into Bedrock's generic entity
+//!   flag bitset, not this raw field. See `types::entity_data`'s
+//!   `EntityDataTypes` constants for all four plus `UNKNOWN_HORSE_INT_25`.
 //! - `LEVEL_EVENTS` wires its particle-type sub-field to the updated
-//!   `PARTICLE_TYPES` map above
+//!   `PARTICLE_TYPES` map above - a consequence of the `ParticleType` change,
+//!   no separate action needed.
 //! - `ITEM_STACK_REQUEST_TYPES` is rebuilt as its own explicit v2168 type map
-//!   (not just extended from v1001's) - IDs 0-17, unchanged mapping vs. prior
-//!   versions as far as this diff shows, but Java re-declares it explicitly
-//! - `SOUND_EVENTS` replaces ID 611 (was some prior sound, now `MOUNT`) and
-//!   inserts 612-614 (`DISMOUNT`, `STRAW_BED_BREAK_LEAVE`, `UNDEFINED`)
+//!   (not just extended from v1001's), but IDs 0-17 and names are unchanged -
+//!   this crate's `ItemStackRequestActionType` already matches exactly, no
+//!   change needed.
+//! - `SOUND_EVENTS` replaces ID 611 (was `UNDEFINED` at v1001) with `MOUNT`
+//!   and inserts 612-614 (`DISMOUNT`, `STRAW_BED_BREAK_LEAVE`, a new
+//!   `UNDEFINED`) - ported as named constants in
+//!   `packet::level_sound_event::sound_events` (not currently constructed by
+//!   any translator, matching Geyser's own lack of usage at this pin).
 //!
-//! `BedrockCodecHelper_v2168` is registered but not ported - takes effect
-//! only once a v2168 codec is actually built and used.
+//! `BedrockCodecHelper_v2168` and this module's own `create_codec` are not
+//! wired to dispatch any of the above: geyserite-core's actual packet
+//! dispatch (`session.rs`) calls each packet's own
+//! `VersionedPacket::serialize`/`deserialize` directly with a raw
+//! `protocol_version: i32`, never through this crate's `BedrockCodec`
+//! registry (confirmed - `try_encode`/`try_decode`/`BedrockCodec` have no
+//! callers outside this crate's own tests). This module exists for codec
+//! identity and packet-ID lookups only; the version branches inside each
+//! packet file above are what actually implement v2168 for the live proxy.
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/codec/v2168/Bedrock_v2168.java,
 //!              org/cloudburstmc/protocol/bedrock/codec/v2168/Bedrock_v2168_hotfix4.java
