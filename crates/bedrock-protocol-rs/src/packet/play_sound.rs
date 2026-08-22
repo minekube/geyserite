@@ -34,6 +34,9 @@ pub struct PlaySoundPacket {
     /// Pitch of the sound (0.5 - 2.0 typically)
     pub pitch: f32,
 
+    /// Number of times to loop the sound, added in v2168.
+    pub loop_count: u32,
+
     /// Optional server-side sound instance handle, added in v975.
     pub server_sound_handle: Option<i64>,
 }
@@ -75,6 +78,10 @@ impl VersionedPacket for PlaySoundPacket {
         buf.write_float_le(self.volume);
         buf.write_float_le(self.pitch);
 
+        if version >= 2168 {
+            buf.write_unsigned_var_int(self.loop_count);
+        }
+
         if version >= 975 {
             match self.server_sound_handle {
                 Some(handle) => {
@@ -107,6 +114,12 @@ impl VersionedPacket for PlaySoundPacket {
         let volume = buf.read_float_le()?;
         let pitch = buf.read_float_le()?;
 
+        let loop_count = if version >= 2168 {
+            buf.read_unsigned_var_int()?
+        } else {
+            0
+        };
+
         let server_sound_handle = if version >= 975 {
             if buf.read_bool()? {
                 Some(buf.read_i64_le()?)
@@ -122,6 +135,7 @@ impl VersionedPacket for PlaySoundPacket {
             position,
             volume,
             pitch,
+            loop_count,
             server_sound_handle,
         })
     }
@@ -135,6 +149,7 @@ impl PlaySoundPacket {
             position,
             volume,
             pitch,
+            loop_count: 0,
             server_sound_handle: None,
         }
     }
@@ -199,5 +214,27 @@ mod tests {
         assert_eq!(v975.len(), pre_v975.len() + 9);
         let decoded = PlaySoundPacket::deserialize(&mut v975.freeze(), 975).unwrap();
         assert_eq!(decoded.server_sound_handle, Some(42));
+    }
+
+    #[test]
+    fn test_v2168_loop_count_boundary() {
+        let packet = PlaySoundPacket {
+            sound: "test".to_owned(),
+            loop_count: 3,
+            server_sound_handle: Some(42),
+            ..Default::default()
+        };
+        let mut pre_v2168 = BytesMut::new();
+        packet.serialize(&mut pre_v2168, 1001).unwrap();
+        let mut v2168 = BytesMut::new();
+        packet.serialize(&mut v2168, 2168).unwrap();
+        assert_eq!(v2168.len(), pre_v2168.len() + 1);
+
+        let decoded = PlaySoundPacket::deserialize(&mut v2168.freeze(), 2168).unwrap();
+        assert_eq!(decoded.loop_count, 3);
+        assert_eq!(decoded.server_sound_handle, Some(42));
+
+        let decoded_pre = PlaySoundPacket::deserialize(&mut pre_v2168.freeze(), 1001).unwrap();
+        assert_eq!(decoded_pre.loop_count, 0);
     }
 }

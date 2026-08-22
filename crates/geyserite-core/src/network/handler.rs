@@ -303,7 +303,7 @@ pub mod packet_ids {
             138 => "NpcDialogue",
             139 => "EduUriResource",
             140 => "CreatePhoto (deprecated)",
-            141 => "UpdateSubChunkBlocks (deprecated)",
+            141 => "AnvilDamage",
             142 => "CodeBuilder",
             143 => "CodeBuilderSource",
             144 => "PlayerAuthInput",

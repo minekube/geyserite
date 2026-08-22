@@ -248,7 +248,9 @@ fn read_optional<T>(
     }
 }
 
-fn write_gatherings_configuration(
+/// Ported from: `BaseBedrockCodecHelper.writeGatheringsConfiguration`. Reused by `TransferPacket`
+/// (v2168+), which shares this exact sub-structure - see `crate::packet::transfer`.
+pub(crate) fn write_gatherings_configuration(
     buf: &mut BytesMut,
     configuration: &GatheringsConfigurationJoinInfo,
 ) -> Result<(), ProtocolError> {
@@ -263,7 +265,7 @@ fn write_gatherings_configuration(
     Ok(())
 }
 
-fn read_gatherings_configuration(
+pub(crate) fn read_gatherings_configuration(
     buf: &mut Bytes,
 ) -> Result<GatheringsConfigurationJoinInfo, ProtocolError> {
     Ok(GatheringsConfigurationJoinInfo {

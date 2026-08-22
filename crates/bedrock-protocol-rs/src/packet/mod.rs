@@ -16,6 +16,7 @@ mod adventure_settings;
 mod agent_animation;
 mod animate;
 mod animate_entity;
+mod anvil_damage;
 mod available_commands;
 mod available_entity_identifiers;
 mod biome_definition_list;
@@ -190,6 +191,7 @@ pub use adventure_settings::{
 pub use agent_animation::AgentAnimationPacket;
 pub use animate::{AnimateAction, AnimatePacket, SwingSource};
 pub use animate_entity::AnimateEntityPacket;
+pub use anvil_damage::AnvilDamagePacket;
 pub use available_commands::{
     AvailableCommandsPacket, CommandData, CommandFlag, CommandOverloadData, CommandParamData,
     CommandPermissionLevel,

@@ -164,11 +164,7 @@ impl JavaCustomPayloadTranslator {
         if let Ok(address) = std::str::from_utf8(&data[4..]) {
             tracing::info!("Transferring client to {}:{}", address, port);
 
-            let transfer_packet = TransferPacket {
-                address: address.to_string(),
-                port: port as u16,
-                reload_world: false,
-            };
+            let transfer_packet = TransferPacket::new(address, port as u16);
 
             session.send_packet(&transfer_packet);
         }

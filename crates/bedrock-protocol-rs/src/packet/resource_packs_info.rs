@@ -235,7 +235,14 @@ impl VersionedPacket for ResourcePacksInfoPacket {
 
 impl ResourcePacksInfoPacket {
     fn write_packs(buf: &mut BytesMut, packs: &[ResourcePackEntry], version: i32, is_resource: bool) -> Result<(), ProtocolError> {
-        buf.put_u16_le(packs.len() as u16);
+        // Pack-count encoding changed from a fixed u16 LE to an unsigned VarInt at v2168
+        // (ResourcePacksInfoSerializer_v2168 overrides readPacks/writePacks to use
+        // BedrockCodecHelper.writeArray/readArray, which count via VarInts.writeUnsignedInt).
+        if version >= 2168 {
+            buf.write_unsigned_var_int(packs.len() as u32);
+        } else {
+            buf.put_u16_le(packs.len() as u16);
+        }
 
         for entry in packs {
             Self::write_entry(buf, entry, version, is_resource)?;
@@ -245,8 +252,12 @@ impl ResourcePacksInfoPacket {
     }
 
     fn read_packs(buf: &mut Bytes, version: i32, is_resource: bool) -> Result<Vec<ResourcePackEntry>, ProtocolError> {
-        let count = buf.get_u16_le() as usize;
-        let mut packs = Vec::with_capacity(count);
+        let count = if version >= 2168 {
+            buf.read_unsigned_var_int()? as usize
+        } else {
+            buf.get_u16_le() as usize
+        };
+        let mut packs = Vec::with_capacity(count.min(4096));
 
         for _ in 0..count {
             packs.push(Self::read_entry(buf, version, is_resource)?);
@@ -552,6 +563,42 @@ mod tests {
         let decoded = ResourcePacksInfoPacket::deserialize(&mut read_buf, 818).unwrap();
 
         assert!(decoded.vibrant_visuals_force_disabled);
+    }
+
+    #[test]
+    fn test_roundtrip_v2168_varint_pack_count() {
+        let packet = ResourcePacksInfoPacket {
+            forced_to_accept: true,
+            has_addon_packs: true,
+            scripting_enabled: true,
+            vibrant_visuals_force_disabled: true,
+            resource_pack_infos: vec![
+                ResourcePackEntry {
+                    pack_id: Uuid::new_v4(),
+                    pack_version: "5.0.0".to_string(),
+                    pack_size: 20000,
+                    cdn_url: "https://example.com/pack.zip".to_string(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2168).unwrap();
+
+        // Pack count encodes as a single VarInt byte (1 pack) instead of 2 bytes (u16 LE).
+        let mut pre_v2168 = BytesMut::new();
+        packet.serialize(&mut pre_v2168, 1001).unwrap();
+        assert_eq!(buf.len(), pre_v2168.len() - 1);
+
+        let mut read_buf = buf.freeze();
+        let decoded = ResourcePacksInfoPacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty());
+
+        assert_eq!(decoded.resource_pack_infos.len(), 1);
+        assert_eq!(decoded.resource_pack_infos[0].pack_version, "5.0.0");
+        assert_eq!(decoded.resource_pack_infos[0].cdn_url, "https://example.com/pack.zip");
     }
 
     #[test]

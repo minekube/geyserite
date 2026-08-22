@@ -241,6 +241,7 @@ impl PacketTranslator<GameEventPacket> for JavaGameEventTranslator {
                     },
                     volume: 0.5,
                     pitch: 0.6, // Lower pitch for arrow hit
+                    loop_count: 0,
                     server_sound_handle: None,
                 };
                 session.send_packet(&sound_packet);

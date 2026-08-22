@@ -223,6 +223,7 @@ fn send_play_sound_packet(
         },
         volume,
         pitch,
+        loop_count: 0,
         server_sound_handle: None,
     };
 

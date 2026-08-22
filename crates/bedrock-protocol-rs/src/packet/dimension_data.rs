@@ -30,6 +30,9 @@ pub struct DimensionDefinition {
 
     /// Dimension type, added by `DimensionDataSerializer_v975`.
     pub dimension_type: i32,
+
+    /// Resource pack this dimension was defined by, added by `DimensionDataSerializer_v2168`.
+    pub pack_id: uuid::Uuid,
 }
 
 impl DimensionDefinition {
@@ -46,6 +49,7 @@ impl DimensionDefinition {
             minimum_height,
             generator_type,
             dimension_type: 0,
+            pack_id: uuid::Uuid::nil(),
         }
     }
 
@@ -111,6 +115,9 @@ impl VersionedPacket for DimensionDataPacket {
             if version >= 975 {
                 buf.write_var_int(def.dimension_type);
             }
+            if version >= 2168 {
+                buf.write_uuid(&def.pack_id);
+            }
         }
         Ok(())
     }
@@ -129,6 +136,11 @@ impl VersionedPacket for DimensionDataPacket {
             } else {
                 0
             };
+            let pack_id = if version >= 2168 {
+                buf.read_uuid()?
+            } else {
+                uuid::Uuid::nil()
+            };
 
             definitions.push(DimensionDefinition {
                 id,
@@ -136,6 +148,7 @@ impl VersionedPacket for DimensionDataPacket {
                 minimum_height,
                 generator_type,
                 dimension_type,
+                pack_id,
             });
         }
 
@@ -205,6 +218,7 @@ mod tests {
                 minimum_height: -64,
                 generator_type: 1,
                 dimension_type: 7,
+                pack_id: uuid::Uuid::nil(),
             }],
         };
         let mut pre_v975 = BytesMut::new();
@@ -214,5 +228,32 @@ mod tests {
         assert_eq!(v975.len(), pre_v975.len() + 1);
         let decoded = DimensionDataPacket::deserialize(&mut v975.freeze(), 975).unwrap();
         assert_eq!(decoded.definitions[0].dimension_type, 7);
+    }
+
+    #[test]
+    fn test_v2168_pack_id_boundary() {
+        let pack_id = uuid::Uuid::from_u128(0x1234_5678_9abc_def0_1234_5678_9abc_def0);
+        let packet = DimensionDataPacket {
+            definitions: vec![DimensionDefinition {
+                id: "minecraft:overworld".to_owned(),
+                maximum_height: 320,
+                minimum_height: -64,
+                generator_type: 1,
+                dimension_type: 7,
+                pack_id,
+            }],
+        };
+
+        let mut pre_v2168 = BytesMut::new();
+        packet.serialize(&mut pre_v2168, 1001).unwrap();
+        let mut v2168 = BytesMut::new();
+        packet.serialize(&mut v2168, 2168).unwrap();
+        assert_eq!(v2168.len(), pre_v2168.len() + 16);
+
+        let decoded = DimensionDataPacket::deserialize(&mut v2168.freeze(), 2168).unwrap();
+        assert_eq!(decoded.definitions[0].pack_id, pack_id);
+
+        let decoded_pre = DimensionDataPacket::deserialize(&mut pre_v2168.freeze(), 1001).unwrap();
+        assert_eq!(decoded_pre.definitions[0].pack_id, uuid::Uuid::nil());
     }
 }

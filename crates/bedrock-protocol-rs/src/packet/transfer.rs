@@ -6,6 +6,7 @@
 //! Packet ID: 85
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
+use crate::packet::start_game::{read_gatherings_configuration, write_gatherings_configuration, GatheringsConfigurationJoinInfo};
 use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
@@ -26,6 +27,9 @@ pub struct TransferPacket {
     /// Whether to reload the world on transfer
     /// Only present in v729+
     pub reload_world: bool,
+
+    /// Gatherings configuration for the join, if any (v2168+).
+    pub gatherings_configuration_join_info: Option<GatheringsConfigurationJoinInfo>,
 }
 
 impl TransferPacket {
@@ -38,6 +42,7 @@ impl TransferPacket {
             address: address.into(),
             port,
             reload_world: false,
+            gatherings_configuration_join_info: None,
         }
     }
 
@@ -47,6 +52,7 @@ impl TransferPacket {
             address: address.into(),
             port,
             reload_world,
+            gatherings_configuration_join_info: None,
         }
     }
 }
@@ -66,6 +72,14 @@ impl VersionedPacket for TransferPacket {
         // reload_world added in v729
         if version >= 729 {
             buf.put_u8(if self.reload_world { 1 } else { 0 });
+        }
+
+        // gatherings_configuration_join_info added in v2168
+        if version >= 2168 {
+            buf.write_bool(self.gatherings_configuration_join_info.is_some());
+            if let Some(configuration) = &self.gatherings_configuration_join_info {
+                write_gatherings_configuration(buf, configuration)?;
+            }
         }
 
         Ok(())
@@ -89,10 +103,22 @@ impl VersionedPacket for TransferPacket {
             false
         };
 
+        // gatherings_configuration_join_info added in v2168
+        let gatherings_configuration_join_info = if version >= 2168 {
+            if buf.read_bool()? {
+                Some(read_gatherings_configuration(buf)?)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
         Ok(Self {
             address,
             port,
             reload_world,
+            gatherings_configuration_join_info,
         })
     }
 }
@@ -129,6 +155,46 @@ mod tests {
         assert_eq!(decoded.address, "hub.example.net");
         assert_eq!(decoded.port, 25565);
         assert!(decoded.reload_world);
+    }
+
+    #[test]
+    fn test_transfer_roundtrip_v2168_with_gatherings_configuration() {
+        let mut original = TransferPacket::with_reload("hub.example.net", 25565, true);
+        original.gatherings_configuration_join_info = Some(GatheringsConfigurationJoinInfo {
+            experience_id: uuid::Uuid::from_u128(1),
+            experience_name: "experience".to_string(),
+            world_id: uuid::Uuid::from_u128(2),
+            world_name: "world".to_string(),
+            creator_id: "creator".to_string(),
+            target_id: uuid::Uuid::from_u128(3),
+            scenario_id: "scenario".to_string(),
+            server_id: "server".to_string(),
+        });
+
+        let mut buf = BytesMut::new();
+        original.serialize(&mut buf, 2168).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = TransferPacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty());
+
+        assert_eq!(decoded.address, "hub.example.net");
+        assert_eq!(decoded.port, 25565);
+        assert!(decoded.reload_world);
+        assert_eq!(decoded.gatherings_configuration_join_info, original.gatherings_configuration_join_info);
+    }
+
+    #[test]
+    fn test_transfer_roundtrip_v2168_without_gatherings_configuration() {
+        let original = TransferPacket::with_reload("hub.example.net", 25565, false);
+
+        let mut buf = BytesMut::new();
+        original.serialize(&mut buf, 2168).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = TransferPacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty());
+        assert_eq!(decoded.gatherings_configuration_join_info, None);
     }
 
     #[test]
