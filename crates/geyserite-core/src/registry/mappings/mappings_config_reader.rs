@@ -48,7 +48,13 @@ impl MappingsConfigReader {
     fn collect_json_files(directory: &Path, files: &mut Vec<PathBuf>) {
         let entries = match fs::read_dir(directory) {
             Ok(entries) => entries,
-            Err(_) => return,
+            Err(error) => {
+                GeyserImpl::instance().logger().error(&format!(
+                    "Failed to gather custom mappings files in directory {}: {error}",
+                    directory.display()
+                ));
+                return;
+            }
         };
 
         for entry in entries.flatten() {

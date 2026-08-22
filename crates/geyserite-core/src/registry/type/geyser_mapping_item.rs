@@ -24,10 +24,6 @@ pub struct GeyserMappingItem {
     #[serde(rename = "lastBlockRuntimeId", skip_serializing_if = "Option::is_none")]
     pub last_block_runtime_id: Option<i32>,
 
-    /// Tool type (e.g., "pickaxe", "axe")
-    #[serde(rename = "tool_type", skip_serializing_if = "Option::is_none")]
-    pub tool_type: Option<String>,
-
     /// Armor type (e.g., "helmet", "chestplate")
     #[serde(rename = "armor_type", skip_serializing_if = "Option::is_none")]
     pub armor_type: Option<String>,
@@ -64,12 +60,6 @@ impl GeyserMappingItem {
     /// Builder pattern: set last block runtime ID
     pub fn with_last_block_runtime_id(mut self, id: i32) -> Self {
         self.last_block_runtime_id = Some(id);
-        self
-    }
-
-    /// Builder pattern: set tool type
-    pub fn with_tool_type(mut self, tool_type: impl Into<String>) -> Self {
-        self.tool_type = Some(tool_type.into());
         self
     }
 
@@ -114,11 +104,9 @@ mod tests {
     #[test]
     fn test_mapping_item_builder() {
         let item = GeyserMappingItem::new("minecraft:diamond_pickaxe", 0)
-            .with_tool_type("pickaxe")
             .with_first_block_runtime_id(100)
             .with_last_block_runtime_id(200);
 
-        assert_eq!(item.tool_type, Some("pickaxe".to_string()));
         assert_eq!(item.first_block_runtime_id, Some(100));
         assert_eq!(item.last_block_runtime_id, Some(200));
     }
@@ -158,14 +146,12 @@ mod tests {
         let json = r#"{
             "bedrock_identifier": "test:item",
             "bedrock_data": 10,
-            "tool_type": "axe",
             "is_edible": false
         }"#;
 
         let item: GeyserMappingItem = serde_json::from_str(json).unwrap();
         assert_eq!(item.bedrock_identifier, "test:item");
         assert_eq!(item.bedrock_data, 10);
-        assert_eq!(item.tool_type, Some("axe".to_string()));
         assert!(!item.edible);
     }
 }

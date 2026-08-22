@@ -888,8 +888,8 @@ impl PacketHandler {
             forcing_server_packs_enabled: false,
             behavior_pack_infos: Vec::new(),
             resource_pack_infos: resource_pack_load_event.info_packet_entries(),
-            world_template_id: uuid::Uuid::new_v4(),
-            world_template_version: "*".to_string(),
+            world_template_id: uuid::Uuid::from_u128(0),
+            world_template_version: String::new(),
             vibrant_visuals_force_disabled: !self.session.allow_vibrant_visuals(),
         };
         if let Err(e) = self.session.send_packet_async(&resource_packs_info).await {
@@ -957,11 +957,7 @@ impl PacketHandler {
                         .resource_pack_load_event
                         .as_ref()
                         .map_or_else(Vec::new, SessionLoadResourcePacksEventImpl::ordered_packs),
-                    game_version: self
-                        .session
-                        .client_data()
-                        .map(|data| data.game_version)
-                        .unwrap_or_default(),
+                    game_version: "*".to_string(),
                     experiments: Vec::new(),
                     experiments_previously_toggled: false,
                     has_editor_packs: false,

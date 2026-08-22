@@ -43,6 +43,24 @@
 //! `event::`, not just `registry::populator::`. Out of scope for a `registry/loader` +
 //! `registry/populator` audit pass; left declared and uncalled rather than forced.
 //!
+//! ## Geyser@5da8f379b: custom-skulls.yml deprecated in favor of JSON mappings (still blocked)
+//!
+//! Geyser@5da8f379b added a `MappingsType.SKULLS`/`SkullMappingsReader_v1` pair (a
+//! `custom_mappings/*.json` `"skulls"` section keyed by `username`/`uuid`/`profile`/`skin_hash`,
+//! read the same way `MappingsType.ITEMS` already is), plus one-time migration in `populate()`
+//! that converts a legacy `custom-skulls.yml` into `custom_mappings/migrated-custom-skulls.json`
+//! and deletes the old file. `GeyserCustomSkullConfiguration` (the config this port's
+//! `config::custom_skulls` already ports) is marked `@Deprecated` but otherwise unchanged - the
+//! new mappings-reader path is additive, feeding the same in-memory `usernames`/`uuids`/
+//! `profiles`/`skinHashes` lists `populate()` already built from the YAML config and the
+//! `GeyserDefineCustomSkullsEvent` fire.
+//!
+//! Not ported here: doing so would add a JSON reader and one-time migration step with no live
+//! caller, since `populate()` itself remains unwired pending `SkullResourcePackManager` above -
+//! this diff doesn't change that blocker, it only adds a second, still-unreachable input path
+//! alongside the first. Port `MappingsType.SKULLS`/`SkullMappingsReader_v1`/the migration helper
+//! together with the rest of `populate()`'s orchestration once `cacheSkullSkin` lands.
+//!
 //! ## Note: `extract_skin_hash_from_url` does not correspond to real Java logic
 //!
 //! Java's skin-hash resolution (`getSkinHash`/`loadHashFromJson`) always goes through a base64

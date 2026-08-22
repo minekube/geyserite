@@ -176,6 +176,8 @@ impl GeyserShapedRecipe {
                 recipe.tag = "crafting_table".to_string();
                 recipe.priority = 0;
                 recipe.net_id = (self.net_id + i as i32) as u32;
+                // Java matches shaped recipes against the mirrored pattern as well.
+                recipe.assume_symmetry = true;
                 recipe.requirement = RecipeUnlockingRequirement::invalid();
                 recipe
             })

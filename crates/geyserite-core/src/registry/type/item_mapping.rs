@@ -131,9 +131,6 @@ pub struct ItemMapping {
     /// Required since 1.16.220.
     pub bedrock_block_definition: Option<BedrockBlockDefinition>,
 
-    /// Tool type (e.g., "pickaxe", "axe")
-    pub tool_type: Option<String>,
-
     /// Translation string for this item
     pub translation_string: Option<String>,
 
@@ -152,7 +149,6 @@ impl ItemMapping {
             bedrock_definition: BedrockItemDefinition::AIR,
             bedrock_data: 0,
             bedrock_block_definition: None,
-            tool_type: None,
             translation_string: None,
             custom_item_options: Vec::new(),
             java_item: JavaItemRef::air(),
@@ -166,7 +162,6 @@ impl ItemMapping {
         bedrock_definition: BedrockItemDefinition,
         bedrock_data: i32,
         bedrock_block_definition: Option<BedrockBlockDefinition>,
-        tool_type: Option<String>,
         translation_string: Option<String>,
         custom_item_options: Vec<(CustomItemOptions, BedrockItemDefinition)>,
         java_item: JavaItemRef,
@@ -176,7 +171,6 @@ impl ItemMapping {
             bedrock_definition,
             bedrock_data,
             bedrock_block_definition,
-            tool_type,
             translation_string,
             custom_item_options,
             java_item,
@@ -191,11 +185,6 @@ impl ItemMapping {
     /// Gets if this item has a translation string present
     pub fn has_translation(&self) -> bool {
         self.translation_string.is_some()
-    }
-
-    /// Gets if this item is a tool
-    pub fn is_tool(&self) -> bool {
-        self.tool_type.is_some()
     }
 
     /// Gets the bedrock identifier
@@ -216,11 +205,6 @@ impl ItemMapping {
     /// Gets the bedrock block definition if this is a block item
     pub fn bedrock_block_definition(&self) -> Option<&BedrockBlockDefinition> {
         self.bedrock_block_definition.as_ref()
-    }
-
-    /// Gets the tool type if this is a tool
-    pub fn tool_type(&self) -> Option<&str> {
-        self.tool_type.as_deref()
     }
 
     /// Gets the translation string
@@ -245,7 +229,6 @@ pub struct ItemMappingBuilder {
     bedrock_definition: Option<BedrockItemDefinition>,
     bedrock_data: i32,
     bedrock_block_definition: Option<BedrockBlockDefinition>,
-    tool_type: Option<String>,
     translation_string: Option<String>,
     custom_item_options: Vec<(CustomItemOptions, BedrockItemDefinition)>,
     java_item: Option<JavaItemRef>,
@@ -258,7 +241,6 @@ impl ItemMappingBuilder {
             bedrock_definition: None,
             bedrock_data: 0,
             bedrock_block_definition: None,
-            tool_type: None,
             translation_string: None,
             custom_item_options: Vec::new(),
             java_item: None,
@@ -282,11 +264,6 @@ impl ItemMappingBuilder {
 
     pub fn bedrock_block_definition(mut self, definition: BedrockBlockDefinition) -> Self {
         self.bedrock_block_definition = Some(definition);
-        self
-    }
-
-    pub fn tool_type(mut self, tool_type: String) -> Self {
-        self.tool_type = Some(tool_type);
         self
     }
 
@@ -318,7 +295,6 @@ impl ItemMappingBuilder {
                 .ok_or("bedrock_definition is required")?,
             bedrock_data: self.bedrock_data,
             bedrock_block_definition: self.bedrock_block_definition,
-            tool_type: self.tool_type,
             translation_string: self.translation_string,
             custom_item_options: self.custom_item_options,
             java_item: self.java_item.ok_or("java_item is required")?,
@@ -346,7 +322,6 @@ mod tests {
         assert_eq!(air.bedrock_identifier, "minecraft:air");
         assert_eq!(air.bedrock_data, 0);
         assert!(!air.is_block());
-        assert!(!air.is_tool());
         assert!(!air.has_translation());
     }
 
