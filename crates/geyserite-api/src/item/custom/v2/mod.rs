@@ -21,6 +21,16 @@ pub trait CustomItemBedrockOptions: Send + Sync {
     fn allow_offhand(&self) -> bool;
     fn display_handheld(&self) -> bool;
     fn protection_value(&self) -> i32;
+    /// The protection value explicitly set on this definition, or `None` if it was left
+    /// unset (in which case a vanilla override should fall back to computing it from the
+    /// vanilla item's own armor attribute modifiers instead of using [`Self::protection_value`]'s
+    /// clamped-to-zero default).
+    ///
+    /// Ported from: `GeyserCustomItemBedrockOptions.protectionValue(CustomItemContext)`'s
+    /// `protectionValue == -1` sentinel check.
+    fn explicit_protection_value(&self) -> Option<i32> {
+        Some(self.protection_value())
+    }
     fn creative_category(&self) -> CreativeCategory;
     fn creative_group(&self) -> Option<&str>;
     fn tags(&self) -> &HashSet<Identifier>;

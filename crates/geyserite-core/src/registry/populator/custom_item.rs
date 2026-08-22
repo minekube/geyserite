@@ -243,10 +243,10 @@ impl CustomItemRegistry {
             }
         }
         if let Some(slot) = effective_equippable_slot(registered) {
-            if let Some(slot) = wearable_slot(slot) {
+            if let Some(slot_name) = wearable_slot(slot) {
                 bedrock_components.insert("minecraft:wearable", compound([
-                    ("slot", valence_nbt::Value::String(format!("slot.{slot}"))),
-                    ("protection", valence_nbt::Value::Int(options.protection_value())),
+                    ("slot", valence_nbt::Value::String(format!("slot.{slot_name}"))),
+                    ("protection", valence_nbt::Value::Int(protection_value(options, registered, slot))),
                 ]));
             }
         }
@@ -593,6 +593,68 @@ fn add_digger(properties: &mut valence_nbt::Compound, components: &mut valence_n
     properties.insert("mining_speed", 1.0f32);
 }
 
+/// Ported from: `GeyserCustomItemBedrockOptions.protectionValue(CustomItemContext)` (upstream
+/// commit 172a66e26). When a custom item overriding a vanilla one doesn't explicitly set a
+/// protection value, Bedrock's armor display value is computed by summing the vanilla item's
+/// own `ATTRIBUTE_MODIFIERS` entries that add to the `ARMOR` attribute for this equipment slot
+/// (or `ANY` slot). `slot` is always an armor slot here (`effective_equippable_slot` already
+/// filters out `MainHand`/`OffHand`, which never reach the "minecraft:wearable" component this
+/// feeds), so Java's additional `HAND` slot-group special case is unreachable and omitted.
+fn protection_value(
+    options: &dyn geyserite_api::item::custom::v2::CustomItemBedrockOptions,
+    registered: &RegisteredCustomItem,
+    slot: java::EquipmentSlot,
+) -> i32 {
+    use geyserite_protocol_java::data::EquipmentSlotGroup;
+
+    if let Some(explicit) = options.explicit_protection_value() {
+        return explicit;
+    }
+    let Some(_vanilla_mapping) = registered.vanilla_mapping.as_ref() else {
+        return options.protection_value();
+    };
+    let Some(DataComponentValue::AttributeModifiers(modifiers)) =
+        crate::registry::populator::data_component_registry_populator::default_components_for_item(
+            &registered.java_identifier.to_string(),
+        )
+        .and_then(|components| components.get(DataComponentType::AttributeModifiers))
+    else {
+        return options.protection_value();
+    };
+
+    let slot_group = match slot {
+        java::EquipmentSlot::Feet => EquipmentSlotGroup::Feet,
+        java::EquipmentSlot::Legs => EquipmentSlotGroup::Legs,
+        java::EquipmentSlot::Chest => EquipmentSlotGroup::Chest,
+        java::EquipmentSlot::Head => EquipmentSlotGroup::Head,
+        java::EquipmentSlot::Body => EquipmentSlotGroup::Body,
+        java::EquipmentSlot::Saddle => EquipmentSlotGroup::Saddle,
+    };
+
+    sum_armor_attribute_modifiers(modifiers, slot_group)
+}
+
+/// Pure part of [`protection_value`]'s computation, split out for unit testing without needing
+/// the data-component registry populated: sums every `ARMOR` attribute modifier in `modifiers`
+/// that applies (via `ADD` operation) to `slot_group` or to `EquipmentSlotGroup::Any`.
+fn sum_armor_attribute_modifiers(
+    modifiers: &geyserite_protocol_java::data::ItemAttributeModifiers,
+    slot_group: geyserite_protocol_java::data::EquipmentSlotGroup,
+) -> i32 {
+    use geyserite_protocol_java::data::{AttributeModifierOperation, AttributeType, EquipmentSlotGroup};
+
+    modifiers
+        .modifiers
+        .iter()
+        .filter(|entry| {
+            entry.attribute == AttributeType::Armor as i32
+                && (entry.slot == EquipmentSlotGroup::Any || entry.slot == slot_group)
+                && entry.operation == AttributeModifierOperation::Add
+        })
+        .map(|entry| entry.amount)
+        .sum::<f64>() as i32
+}
+
 fn wearable_slot(slot: java::EquipmentSlot) -> Option<&'static str> {
     Some(match slot { java::EquipmentSlot::Feet => "armor.feet", java::EquipmentSlot::Legs => "armor.legs", java::EquipmentSlot::Chest => "armor.chest", java::EquipmentSlot::Head => "armor.head", java::EquipmentSlot::Body => "armor", java::EquipmentSlot::Saddle => "saddle" })
 }
@@ -745,5 +807,93 @@ mod tests {
         assert!(data.windows(b"minecraft:block_placer".len()).any(|window| window == b"minecraft:block_placer"));
         assert!(data.windows(b"minecraft:remapped_placer".len()).any(|window| window == b"minecraft:remapped_placer"));
         assert!(data.windows(b"minecraft:entity_placer".len()).any(|window| window == b"minecraft:entity_placer"));
+    }
+
+    /// Regression test for upstream commit 172a66e26 ("Update for changes in the
+    /// mappings-generator datagen-rewrite"): a vanilla item's `ARMOR` attribute modifiers must
+    /// sum correctly per equipment slot, matching
+    /// `GeyserCustomItemBedrockOptions.protectionValue(CustomItemContext)`'s stream filter/sum.
+    #[test]
+    fn test_sum_armor_attribute_modifiers_matches_java_filter() {
+        use geyserite_protocol_java::data::{
+            AttributeModifierDisplay, AttributeModifierOperation, AttributeType, EquipmentSlotGroup,
+            ItemAttributeModifierEntry, ItemAttributeModifiers,
+        };
+
+        fn entry(
+            attribute: AttributeType,
+            amount: f64,
+            operation: AttributeModifierOperation,
+            slot: EquipmentSlotGroup,
+        ) -> ItemAttributeModifierEntry {
+            ItemAttributeModifierEntry {
+                attribute: attribute as i32,
+                id: "test".to_string(),
+                amount,
+                operation,
+                slot,
+                display: AttributeModifierDisplay::Default,
+            }
+        }
+
+        // Diamond leggings: ARMOR +6, ADD, LEGS - the real vanilla values.
+        let diamond_leggings = ItemAttributeModifiers {
+            modifiers: vec![entry(
+                AttributeType::Armor,
+                6.0,
+                AttributeModifierOperation::Add,
+                EquipmentSlotGroup::Legs,
+            )],
+        };
+        assert_eq!(
+            sum_armor_attribute_modifiers(&diamond_leggings, EquipmentSlotGroup::Legs),
+            6
+        );
+        // Wrong slot: doesn't apply.
+        assert_eq!(
+            sum_armor_attribute_modifiers(&diamond_leggings, EquipmentSlotGroup::Feet),
+            0
+        );
+
+        // ANY slot always applies, regardless of the requested slot group.
+        let any_slot = ItemAttributeModifiers {
+            modifiers: vec![entry(
+                AttributeType::Armor,
+                2.0,
+                AttributeModifierOperation::Add,
+                EquipmentSlotGroup::Any,
+            )],
+        };
+        assert_eq!(sum_armor_attribute_modifiers(&any_slot, EquipmentSlotGroup::Head), 2);
+
+        // Non-ARMOR attributes and non-ADD operations must be excluded, matching Java's filter.
+        let mixed = ItemAttributeModifiers {
+            modifiers: vec![
+                entry(AttributeType::Armor, 3.0, AttributeModifierOperation::Add, EquipmentSlotGroup::Chest),
+                entry(AttributeType::ArmorToughness, 5.0, AttributeModifierOperation::Add, EquipmentSlotGroup::Chest),
+                entry(AttributeType::Armor, 100.0, AttributeModifierOperation::AddMultipliedBase, EquipmentSlotGroup::Chest),
+            ],
+        };
+        assert_eq!(sum_armor_attribute_modifiers(&mixed, EquipmentSlotGroup::Chest), 3);
+    }
+
+    #[test]
+    fn test_explicit_protection_value_distinguishes_unset_from_zero() {
+        use geyserite_api::item::custom::v2::{CustomItemBedrockOptions, CustomItemBedrockOptionsBuilder};
+
+        let unset = Box::new(crate::item::custom_v2::GeyserCustomItemBedrockOptionsBuilder::default()).build();
+        assert_eq!(unset.explicit_protection_value(), None);
+        assert_eq!(unset.protection_value(), 0);
+
+        let mut builder = crate::item::custom_v2::GeyserCustomItemBedrockOptionsBuilder::default();
+        builder.protection_value(0);
+        let explicit_zero = Box::new(builder).build();
+        assert_eq!(explicit_zero.explicit_protection_value(), Some(0));
+
+        let mut builder = crate::item::custom_v2::GeyserCustomItemBedrockOptionsBuilder::default();
+        builder.protection_value(4);
+        let explicit_four = Box::new(builder).build();
+        assert_eq!(explicit_four.explicit_protection_value(), Some(4));
+        assert_eq!(explicit_four.protection_value(), 4);
     }
 }

@@ -25,6 +25,9 @@ impl CustomItemBedrockOptions for GeyserCustomItemBedrockOptions {
     fn allow_offhand(&self) -> bool { self.allow_offhand }
     fn display_handheld(&self) -> bool { self.display_handheld }
     fn protection_value(&self) -> i32 { self.protection_value.max(0) }
+    fn explicit_protection_value(&self) -> Option<i32> {
+        (self.protection_value != -1).then_some(self.protection_value)
+    }
     fn creative_category(&self) -> CreativeCategory { self.creative_category }
     fn creative_group(&self) -> Option<&str> { self.creative_group.as_deref() }
     fn tags(&self) -> &HashSet<Identifier> { &self.tags }
