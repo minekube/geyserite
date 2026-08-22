@@ -86,6 +86,21 @@ fn can_send_cached_forms(closing_inventory: bool, upstream_initialized: bool) ->
     !closing_inventory && upstream_initialized
 }
 
+/// Matches Java's `GeyserSession.sendForm()`: the config-stage prepare step (and the
+/// `dialogManager.close()` beside it, applied separately) only runs for the non-dialog path -
+/// `sendDialogForm()` calls `doSendForm()` directly, skipping both.
+fn should_prepare_configuration_form(dialog_form: bool, is_configuration_phase: bool) -> bool {
+    !dialog_form && is_configuration_phase
+}
+
+/// Matches Java's `GeyserSession.disconnect()`: `authData != null && clientData != null` -
+/// firing `SessionDisconnectEvent` for a connection that never completed Bedrock auth (can
+/// occur if the player disconnects before Bedrock auth finishes) would misrepresent a
+/// connection that never had a real player identity.
+fn should_fire_disconnect_event(has_auth_chain_data: bool, has_client_data: bool) -> bool {
+    has_auth_chain_data && has_client_data
+}
+
 impl TeleportCache {
     const ERROR_X_AND_Z: f32 = 0.1;
     const ERROR_Y: f32 = 0.1;
@@ -5665,12 +5680,42 @@ impl GeyserSession {
 
     /// Shared `doSendForm` lifecycle for ordinary forms and dialog-owned forms.
     fn prepare_form_send(&self, dialog_form: bool) {
+        // Check if we're in the config stage, if so, prepare the client for forms.
+        //
+        // Ported from: GeyserSession.java's `sendForm()` (only reached via the non-dialog path,
+        // matching `sendDialogForm()` skipping both this check and `dialogManager.close()`).
+        if should_prepare_configuration_form(dialog_form, self.is_downstream_in_configuration_phase()) {
+            self.prepare_for_configuration_form();
+        }
         if !dialog_form {
             self.close_dialog();
         }
         if self.form_cache.has_form_open() {
             self.close_form();
         }
+    }
+
+    /// Whether the downstream Java connection is still in the pre-play `CONFIGURATION`
+    /// protocol state (forms can be sent to Bedrock before the player has spawned).
+    fn is_downstream_in_configuration_phase(&self) -> bool {
+        use geyserite_protocol_java::ProtocolState;
+
+        self.downstream
+            .read()
+            .as_ref()
+            .is_some_and(|ds| ds.state_sync() == ProtocolState::Configuration)
+    }
+
+    /// Ported from: `GeyserSession.prepareForConfigurationForm()`.
+    ///
+    /// Ensures the client has received `StartGame` (forms cannot be shown to a client that
+    /// hasn't loaded a world yet) and freezes the day/time clock while the form is open, since
+    /// time won't progress correctly server-side until the player actually spawns.
+    fn prepare_for_configuration_form(&self) {
+        if !self.sent_spawn_packet() {
+            self.connect();
+        }
+        self.world_cache().reset_time_parameters(self);
     }
 
     /// Close any open inventory, then show cached forms only once Bedrock is ready.
@@ -9212,18 +9257,25 @@ impl GeyserSession {
             session_manager.remove_session(&uuid);
         }
 
-        // Fire disconnect event
+        // Fire disconnect event - only if Bedrock auth actually completed (matches Java's
+        // `authData != null && clientData != null` guard in `disconnect()`, which can occur if
+        // the player disconnects before Bedrock auth finishes).
+        //
         // Note: In Java, SessionDisconnectEventImpl takes a GeyserConnection parameter.
         // Rust's GeyserSession does not implement the GeyserConnection trait due to
         // the trait requiring object-safe methods that conflict with our async design.
         // The event is fired with just the disconnect reason. The connection abstraction
         // will be updated to pass `self` when the trait design is finalized.
-        let mut event = geyserite_api::SessionDisconnectEvent::new_simple(
-            crate::translator::text::convert_to_plain_text(reason),
-        );
-        crate::geyser::Geyser::instance()
-            .event_bus()
-            .fire(&mut event);
+        let has_auth_chain_data = self.auth_chain_data.read().is_some();
+        let has_client_data = self.client_data.read().is_some();
+        if should_fire_disconnect_event(has_auth_chain_data, has_client_data) {
+            let mut event = geyserite_api::SessionDisconnectEvent::new_simple(
+                crate::translator::text::convert_to_plain_text(reason),
+            );
+            crate::geyser::Geyser::instance()
+                .event_bus()
+                .fire(&mut event);
+        }
     }
 
     // ==================== Configuration Accessors ====================
@@ -9642,7 +9694,7 @@ mod bedrock_position_precision_tests {
 
 #[cfg(test)]
 mod form_send_lifecycle_tests {
-    use super::can_send_cached_forms;
+    use super::{can_send_cached_forms, should_fire_disconnect_event, should_prepare_configuration_form};
 
     #[test]
     fn forms_wait_for_inventory_close_and_client_initialization() {
@@ -9650,6 +9702,22 @@ mod form_send_lifecycle_tests {
         assert!(!can_send_cached_forms(false, false));
         assert!(!can_send_cached_forms(true, false));
         assert!(can_send_cached_forms(false, true));
+    }
+
+    #[test]
+    fn configuration_form_prep_only_runs_for_non_dialog_forms_in_config_phase() {
+        assert!(should_prepare_configuration_form(false, true));
+        assert!(!should_prepare_configuration_form(true, true));
+        assert!(!should_prepare_configuration_form(false, false));
+        assert!(!should_prepare_configuration_form(true, false));
+    }
+
+    #[test]
+    fn disconnect_event_requires_both_auth_chain_and_client_data() {
+        assert!(should_fire_disconnect_event(true, true));
+        assert!(!should_fire_disconnect_event(true, false));
+        assert!(!should_fire_disconnect_event(false, true));
+        assert!(!should_fire_disconnect_event(false, false));
     }
 }
 
