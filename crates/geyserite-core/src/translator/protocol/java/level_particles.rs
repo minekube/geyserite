@@ -86,6 +86,68 @@ impl PacketTranslator<ClientboundLevelParticlesPacket> for JavaLevelParticlesTra
             return;
         }
 
+        // Ported from: JavaLevelParticlesTranslator's TINTED_LEAVES/GLOW/WAX_ON/WAX_OFF/SCRAPE
+        // cases (upstream commit 655be6610, "Tint glow, wax and scrape particles with their Java
+        // colors"). These all spawn a colored SpawnParticleEffectPacket rather than a plain
+        // LevelEventPacket, so (like Trail above) they're handled before the generic match.
+        let tinted_particle = match packet.particle.particle_type {
+            ParticleType::TintedLeaves => {
+                let color = match packet.particle.data {
+                    ParticleData::EntityEffect(color) => color,
+                    _ => 0,
+                };
+                let red = ((color >> 16) & 0xFF) as f32 / 255.0;
+                let green = ((color >> 8) & 0xFF) as f32 / 255.0;
+                let blue = (color & 0xFF) as f32 / 255.0;
+                Some(("minecraft:biome_tinted_leaves_particle", color_molang_json(red, green, blue)))
+            }
+            ParticleType::Glow => {
+                // The Java client randomly picks a light or dark cyan for each particle.
+                let json = if rand::thread_rng().gen_bool(0.5) {
+                    color_molang_json(0.6, 1.0, 0.8)
+                } else {
+                    color_molang_json(0.08, 0.4, 0.4)
+                };
+                Some(("minecraft:glow_particle", json))
+            }
+            ParticleType::WaxOn => Some(("minecraft:wax_particle", color_molang_json(0.91, 0.55, 0.08))),
+            ParticleType::WaxOff => Some(("minecraft:wax_particle", color_molang_json(1.0, 0.9, 1.0))),
+            ParticleType::Scrape => {
+                // The Java client randomly picks a dark or light teal for each particle.
+                let json = if rand::thread_rng().gen_bool(0.5) {
+                    color_molang_json(0.29, 0.58, 0.51)
+                } else {
+                    color_molang_json(0.43, 0.77, 0.62)
+                };
+                Some(("minecraft:wax_particle", json))
+            }
+            _ => None,
+        };
+
+        if let Some((identifier, molang_json)) = tinted_particle {
+            let dimension_id = session.bedrock_dimension() as u8;
+            let amount = packet.amount.min(MAX_PARTICLES);
+            let build = |position: Vector3f| {
+                let mut particle_packet = SpawnParticleEffectPacket::new(dimension_id, position, identifier);
+                particle_packet.molang_variables_json = Some(molang_json.clone());
+                particle_packet
+            };
+
+            if amount == 0 {
+                let position = Vector3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
+                session.send_packet(&build(position));
+            } else {
+                let mut rng = rand::thread_rng();
+                for _ in 0..amount {
+                    let x = packet.x + (rng.gen::<f64>() * 2.0 - 1.0) * packet.offset_x as f64;
+                    let y = packet.y + (rng.gen::<f64>() * 2.0 - 1.0) * packet.offset_y as f64;
+                    let z = packet.z + (rng.gen::<f64>() * 2.0 - 1.0) * packet.offset_z as f64;
+                    session.send_packet(&build(Vector3f::new(x as f32, y as f32, z as f32)));
+                }
+            }
+            return;
+        }
+
         // Get block state from particle data if applicable
         let block_state = match &packet.particle.data {
             ParticleData::Block(state) => Some(*state),
@@ -191,7 +253,11 @@ impl PacketTranslator<ClientboundLevelParticlesPacket> for JavaLevelParticlesTra
             ParticleType::SonicBoom => (bedrock_particles::LARGE_EXPLOSION, 0),
             ParticleType::Flash => (0x02, 0),
             ParticleType::Soul => (bedrock_particles::FLAME, 1),
-            ParticleType::CherryLeaves | ParticleType::PaleOakLeaves | ParticleType::TintedLeaves => (0x15, 0),
+            // TintedLeaves is handled above (colored SpawnParticleEffectPacket) and never reaches
+            // this match. CherryLeaves/PaleOakLeaves have no dedicated Java translator case
+            // either (they fall through to the generic particle-registry mapping there too) -
+            // this hardcoded fallback predates this fix and is out of its scope.
+            ParticleType::CherryLeaves | ParticleType::PaleOakLeaves => (0x15, 0),
             ParticleType::SculkSoul | ParticleType::SculkCharge | ParticleType::SculkChargePop => (bedrock_particles::FLAME, 1),
             ParticleType::DragonBreath => (bedrock_particles::SMOKE, 0),
             // Default for unhandled particles
@@ -306,6 +372,24 @@ impl Default for JavaLevelParticlesTranslator {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// Builds the `variable.color` MoLang variables JSON shared by the tinted-leaves/glow/wax/scrape
+/// particles.
+///
+/// Ported from: `JavaLevelParticlesTranslator.colorMolang(float, float, float)` (upstream commit
+/// 655be6610). Uses [`java_float_literal`] to match Java's `Float.toString()` concatenation
+/// (e.g. `0.6`, not Rust's default `0.6` vs `0.60000002384185791`-style formatting divergence).
+fn color_molang_json(red: f32, green: f32, blue: f32) -> String {
+    format!(
+        "[{{ \"name\": \"variable.color\", \"value\": {{ \"type\": \"member_array\", \"value\": \
+         [{{\"name\": \".r\", \"value\": {{ \"type\": \"float\", \"value\": {}}}}},\
+         {{\"name\": \".g\", \"value\": {{\"type\": \"float\", \"value\": {}}}}},\
+         {{\"name\": \".b\", \"value\": {{\"type\": \"float\", \"value\": {}}}}}]}}}}]",
+        java_float_literal(red),
+        java_float_literal(green),
+        java_float_literal(blue)
+    )
 }
 
 /// Creates the Bedrock creaking-heart trail effect used for Java's `TRAIL` particle.
@@ -501,5 +585,49 @@ mod tests {
         assert_eq!(direction[1]["value"]["value"], 0.0);
         assert_eq!(direction[2]["value"]["value"], 0.0);
         assert_eq!(variables[3]["value"]["value"], 0.0);
+    }
+
+    /// Regression test for upstream commit 655be6610 ("Tint glow, wax and scrape particles with
+    /// their Java colors"): `color_molang_json` must produce the exact `variable.color`
+    /// member-array shape `JavaLevelParticlesTranslator.colorMolang` builds.
+    #[test]
+    fn test_color_molang_json_shape_and_values() {
+        let json = color_molang_json(0.91, 0.55, 0.08);
+        let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let entries = parsed.as_array().unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0]["name"], "variable.color");
+        let members = &entries[0]["value"]["value"];
+        assert_eq!(entries[0]["value"]["type"], "member_array");
+        assert_eq!(members[0]["name"], ".r");
+        assert_eq!(members[0]["value"]["type"], "float");
+        assert_eq!(members[0]["value"]["value"], 0.91);
+        assert_eq!(members[1]["name"], ".g");
+        assert_eq!(members[1]["value"]["value"], 0.55);
+        assert_eq!(members[2]["name"], ".b");
+        assert_eq!(members[2]["value"]["value"], 0.08);
+    }
+
+    /// Regression test for the wire-level half of the same fix: `TintedLeaves` (and `Flash`)
+    /// share `ENTITY_EFFECT`'s packed-RGB `ColorParticleData` wire shape in MCProtocolLib, so the
+    /// decoder must read the 4-byte color int for them too instead of silently dropping it.
+    #[test]
+    fn test_tinted_leaves_and_flash_decode_as_entity_effect_color() {
+        use bytes::{Buf, BufMut, BytesMut};
+        use geyserite_protocol_java::data::Particle;
+
+        for particle_type in [ParticleType::TintedLeaves, ParticleType::Flash, ParticleType::EntityEffect] {
+            let mut buf = BytesMut::new();
+            geyserite_protocol_java::packet::write_varint(&mut buf, particle_type.id());
+            buf.put_i32(0x00_80_40_20); // packed RGB: r=0x80 g=0x40 b=0x20
+            let mut read_buf = buf.freeze();
+            let particle = Particle::read(&mut read_buf).unwrap();
+            assert!(
+                matches!(particle.data, ParticleData::EntityEffect(0x00_80_40_20)),
+                "{particle_type:?} should decode packed color, got {:?}",
+                particle.data
+            );
+            assert!(!read_buf.has_remaining(), "{particle_type:?} should consume exactly the color int");
+        }
     }
 }

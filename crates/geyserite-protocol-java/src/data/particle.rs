@@ -268,7 +268,10 @@ impl Particle {
                     to_blue,
                 }
             }
-            ParticleType::EntityEffect => {
+            // Ported from: MinecraftTypes.java's particle data reader -
+            // `case ENTITY_EFFECT, TINTED_LEAVES, FLASH -> new ColorParticleData(buf.readInt())`.
+            // All three share the same packed-RGB wire shape.
+            ParticleType::EntityEffect | ParticleType::TintedLeaves | ParticleType::Flash => {
                 ParticleData::EntityEffect(buf.get_i32())
             }
             ParticleType::SculkCharge => {
