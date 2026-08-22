@@ -225,6 +225,24 @@ impl ItemStackResponsePacket {
 
         buf.write_var_int(response.request_id);
 
+        if version >= 2168 {
+            // v2168 drops the `result != OK` gate entirely: container presence is now driven
+            // purely by whether there are any containers, regardless of status, behind two
+            // bool-prefixed optionals (the first is a constant `true`, matching CloudburstMC's
+            // own serializer exactly).
+            buf.write_bool(true);
+            if response.containers.is_empty() {
+                buf.write_bool(false);
+                return Ok(());
+            }
+            buf.write_bool(true);
+            buf.write_unsigned_var_int(response.containers.len() as u32);
+            for container in &response.containers {
+                Self::write_container(buf, container, version)?;
+            }
+            return Ok(());
+        }
+
         // Only write containers if successful
         if response.result != ItemStackResponseStatus::Ok {
             return Ok(());
@@ -249,6 +267,24 @@ impl ItemStackResponsePacket {
         };
 
         let request_id = buf.read_var_int()?;
+
+        if version >= 2168 {
+            let containers = if buf.read_bool()? && buf.read_bool()? {
+                let container_count = buf.read_unsigned_var_int()? as usize;
+                let mut containers = Vec::with_capacity(container_count.min(4096));
+                for _ in 0..container_count {
+                    containers.push(Self::read_container(buf, version)?);
+                }
+                containers
+            } else {
+                Vec::new()
+            };
+            return Ok(ItemStackResponse {
+                result,
+                request_id,
+                containers,
+            });
+        }
 
         if result != ItemStackResponseStatus::Ok {
             return Ok(ItemStackResponse {
@@ -443,6 +479,49 @@ mod tests {
         let decoded = ItemStackResponsePacket::deserialize(&mut read_buf, 419).unwrap();
 
         assert_eq!(decoded.entries[0].result, ItemStackResponseStatus::Ok);
+    }
+
+    #[test]
+    fn test_roundtrip_v2168_error_with_containers() {
+        // v2168 drops the `result != OK` gate: container presence is now driven purely by
+        // whether containers are non-empty, regardless of status.
+        let packet = ItemStackResponsePacket::with_entries(vec![
+            ItemStackResponse {
+                result: ItemStackResponseStatus::Error,
+                request_id: 42,
+                containers: vec![ItemStackResponseContainer::new(
+                    ContainerSlotType::Inventory,
+                    vec![ItemStackResponseSlot::new(0, 0, 64, 1001)],
+                )],
+            },
+        ]);
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2168).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = ItemStackResponsePacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty());
+
+        assert_eq!(decoded.entries[0].result, ItemStackResponseStatus::Error);
+        assert_eq!(decoded.entries[0].containers.len(), 1);
+    }
+
+    #[test]
+    fn test_roundtrip_v2168_success_no_containers() {
+        let packet = ItemStackResponsePacket::with_entries(vec![
+            ItemStackResponse::success(789, vec![]),
+        ]);
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2168).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = ItemStackResponsePacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty());
+
+        assert_eq!(decoded.entries[0].result, ItemStackResponseStatus::Ok);
+        assert!(decoded.entries[0].containers.is_empty());
     }
 
     #[test]

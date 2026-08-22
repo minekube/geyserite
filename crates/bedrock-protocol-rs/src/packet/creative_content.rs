@@ -115,17 +115,29 @@ impl CreativeItemGroup {
     ///
     /// Ported from: org/cloudburstmc/protocol/bedrock/codec/v776/serializer/CreativeContentSerializer_v776.java#writeCreativeGroup
     pub fn serialize(&self, buf: &mut BytesMut, version: i32) {
-        buf.put_i32_le(self.category.id());
+        // Category encoding changed from a 4-byte LE int to a single byte at v2168.
+        if version >= 2168 {
+            buf.put_u8(self.category.id() as u8);
+        } else {
+            buf.put_i32_le(self.category.id());
+        }
         buf.write_string(&self.name);
         self.icon.serialize_item_instance(buf, version);
     }
 
     /// Deserialize the group (v776+ format). See [`Self::serialize`].
     pub fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
-        if buf.remaining() < 4 {
-            return Err(ProtocolError::BufferUnderflow);
-        }
-        let category = CreativeItemCategory::from_id(buf.get_i32_le());
+        let category = if version >= 2168 {
+            if buf.remaining() < 1 {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            CreativeItemCategory::from_id(buf.get_u8() as i32)
+        } else {
+            if buf.remaining() < 4 {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            CreativeItemCategory::from_id(buf.get_i32_le())
+        };
         let name = buf.read_string()?;
         let icon = ItemData::deserialize_item_instance(buf, version)?;
         Ok(Self {
@@ -456,6 +468,33 @@ mod tests {
         assert_eq!(decoded.contents[0].group_id, 1);
         assert_eq!(decoded.contents[1].group_id, 2);
         assert_eq!(decoded.contents[2].group_id, 0);
+    }
+
+    #[test]
+    fn test_roundtrip_v2168_category_is_single_byte() {
+        let groups = vec![CreativeItemGroup::new(
+            CreativeItemCategory::Nature,
+            "Nature",
+            ItemData::new(2, 1, 0),
+        )];
+        let contents = vec![CreativeItemData::with_group(ItemData::new(200, 32, 0), 2, 1)];
+        let packet = CreativeContentPacket::with_groups(groups, contents);
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2168).unwrap();
+
+        let mut pre_v2168 = BytesMut::new();
+        packet.serialize(&mut pre_v2168, 776).unwrap();
+        // Category shrinks from a 4-byte LE int to a single byte.
+        assert_eq!(buf.len(), pre_v2168.len() - 3);
+
+        let mut read_buf = buf.freeze();
+        let decoded = CreativeContentPacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty());
+
+        assert_eq!(decoded.groups[0].category, CreativeItemCategory::Nature);
+        assert_eq!(decoded.groups[0].name, "Nature");
+        assert_eq!(decoded.contents[0].group_id, 1);
     }
 
     #[test]

@@ -102,12 +102,22 @@ impl RecipeUnlockingRequirement {
         Self::default()
     }
 
-    fn read(buf: &mut Bytes) -> Result<Self, ProtocolError> {
-        if buf.remaining() < 1 {
-            return Err(ProtocolError::BufferUnderflow);
-        }
-        let context = UnlockingContext::from_id(buf.get_u8())?;
-        let ingredients = if context == UnlockingContext::None {
+    /// `version >= 2168`'s wire format (`CraftingDataSerializer_v2168.readRequirement`) changes
+    /// the context from a fixed byte to a VarInt, and adds an explicit bool-prefixed optional
+    /// for the ingredients list instead of re-deriving presence from `context == NONE` alone.
+    fn read(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
+        let (context, has_ingredients) = if version >= 2168 {
+            let context = UnlockingContext::from_id(buf.read_var_int()? as u8)?;
+            let has_ingredients = buf.read_bool()?;
+            (context, has_ingredients)
+        } else {
+            if buf.remaining() < 1 {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            let context = UnlockingContext::from_id(buf.get_u8())?;
+            (context, context == UnlockingContext::None)
+        };
+        let ingredients = if has_ingredients {
             let count = buf.read_unsigned_var_int()? as usize;
             let mut ingredients = Vec::with_capacity(count);
             for _ in 0..count {
@@ -120,7 +130,20 @@ impl RecipeUnlockingRequirement {
         Ok(Self { context, ingredients })
     }
 
-    fn write(&self, buf: &mut BytesMut) {
+    fn write(&self, buf: &mut BytesMut, version: i32) {
+        if version >= 2168 {
+            buf.write_var_int(self.context.id() as i32);
+            let has_ingredients = self.context == UnlockingContext::None;
+            buf.write_bool(has_ingredients);
+            if has_ingredients {
+                buf.write_unsigned_var_int(self.ingredients.len() as u32);
+                for ingredient in &self.ingredients {
+                    write_ingredient(buf, ingredient);
+                }
+            }
+            return;
+        }
+
         buf.put_u8(self.context.id());
         if self.context == UnlockingContext::None {
             buf.write_unsigned_var_int(self.ingredients.len() as u32);
@@ -582,8 +605,15 @@ impl CraftingDataPacket {
 
         // RecipeUnlockingRequirement: added at v685 for exact SHAPELESS, extended to also
         // cover SHULKER_BOX at v748 (CraftingDataSerializer_v685/v748.writeShapelessRecipe).
-        if Self::shapeless_has_requirement(recipe.recipe_type, version) {
-            recipe.requirement.write(buf);
+        // v2168 additionally writes an explicit presence bool before the requirement itself
+        // (CraftingDataSerializer_v2168.writeShapelessRecipe) - redundant with the type/version
+        // check here, but the reader expects it on the wire regardless.
+        let has_requirement = Self::shapeless_has_requirement(recipe.recipe_type, version);
+        if version >= 2168 {
+            buf.write_bool(has_requirement);
+        }
+        if has_requirement {
+            recipe.requirement.write(buf, version);
         }
 
         // Net ID (v361+)
@@ -602,8 +632,14 @@ impl CraftingDataPacket {
         buf.write_var_int(recipe.width);
         buf.write_var_int(recipe.height);
 
-        // Inputs (width * height items, no length prefix)
+        // Inputs: width * height items. Pre-v2168 has no length prefix at all (the count is
+        // implied by width*height); v2168 adds an explicit VarInt count prefix
+        // (`helper.readArray`/`writeArray` in CraftingDataSerializer_v2168), which must still
+        // equal width*height (the reader throws otherwise).
         let expected_count = (recipe.width * recipe.height) as usize;
+        if version >= 2168 {
+            buf.write_unsigned_var_int(expected_count as u32);
+        }
         for i in 0..expected_count {
             let input = recipe.inputs.get(i).cloned().unwrap_or_default();
             self.write_recipe_item(buf, &input, version);
@@ -636,8 +672,13 @@ impl CraftingDataPacket {
 
         // RecipeUnlockingRequirement: added at v685 for exact SHAPED (CraftingDataSerializer_v685
         // never extends this to SHAPED_CHEMISTRY, unlike SHAPELESS -> SHULKER_BOX at v748).
-        if Self::shaped_has_requirement(recipe.recipe_type, version) {
-            recipe.requirement.write(buf);
+        // v2168 additionally writes an explicit presence bool before the requirement itself.
+        let has_requirement = Self::shaped_has_requirement(recipe.recipe_type, version);
+        if version >= 2168 {
+            buf.write_bool(has_requirement);
+        }
+        if has_requirement {
+            recipe.requirement.write(buf, version);
         }
 
         // Net ID (v361+)
@@ -831,9 +872,15 @@ impl CraftingDataPacket {
             0
         };
 
-        // RecipeUnlockingRequirement (v685+ for SHAPELESS, v748+ also for SHULKER_BOX)
-        let requirement = if Self::shapeless_has_requirement(recipe_type, version) {
-            RecipeUnlockingRequirement::read(buf)?
+        // RecipeUnlockingRequirement (v685+ for SHAPELESS, v748+ also for SHULKER_BOX). v2168
+        // reads an explicit presence bool before the requirement itself.
+        let has_requirement = if version >= 2168 {
+            buf.read_bool()?
+        } else {
+            Self::shapeless_has_requirement(recipe_type, version)
+        };
+        let requirement = if has_requirement {
+            RecipeUnlockingRequirement::read(buf, version)?
         } else {
             RecipeUnlockingRequirement::invalid()
         };
@@ -875,8 +922,20 @@ impl CraftingDataPacket {
         let width = buf.read_var_int()?;
         let height = buf.read_var_int()?;
 
-        // Inputs (width * height items)
-        let input_count = (width * height) as usize;
+        // Inputs (width * height items). v2168 adds an explicit VarInt count prefix that must
+        // equal width*height.
+        let input_count = if version >= 2168 {
+            let prefixed_count = buf.read_unsigned_var_int()? as usize;
+            let expected = (width * height) as usize;
+            if prefixed_count != expected {
+                return Err(ProtocolError::DeserializeError(format!(
+                    "CraftingDataPacket shaped recipe input count {prefixed_count} != width*height {expected}"
+                )));
+            }
+            prefixed_count
+        } else {
+            (width * height) as usize
+        };
         let mut inputs = Vec::with_capacity(input_count);
         for _ in 0..input_count {
             inputs.push(Self::read_recipe_item(buf, version)?);
@@ -913,9 +972,15 @@ impl CraftingDataPacket {
             false
         };
 
-        // RecipeUnlockingRequirement (v685+ for exact SHAPED only)
-        let requirement = if Self::shaped_has_requirement(recipe_type, version) {
-            RecipeUnlockingRequirement::read(buf)?
+        // RecipeUnlockingRequirement (v685+ for exact SHAPED only). v2168 reads an explicit
+        // presence bool before the requirement itself.
+        let has_requirement = if version >= 2168 {
+            buf.read_bool()?
+        } else {
+            Self::shaped_has_requirement(recipe_type, version)
+        };
+        let requirement = if has_requirement {
+            RecipeUnlockingRequirement::read(buf, version)?
         } else {
             RecipeUnlockingRequirement::invalid()
         };
@@ -1463,6 +1528,85 @@ mod tests {
     }
 
     #[test]
+    fn test_roundtrip_v2168_shapeless_requirement_varint_context_and_presence_bool() {
+        // v2168 encodes the requirement context as a VarInt (not a fixed byte) and adds an
+        // explicit has-requirement presence bool before the requirement itself.
+        let mut recipe = RecipeData::shapeless(
+            vec![ItemDescriptorWithCount::default_item(1, 0, 1)],
+            vec![ItemData::new(2, 1, 0)],
+            Uuid::from_u64_pair(1, 1),
+        );
+        recipe.requirement = RecipeUnlockingRequirement {
+            context: UnlockingContext::PlayerHasManyItems,
+            ingredients: Vec::new(),
+        };
+        recipe.net_id = 3;
+
+        let mut packet = CraftingDataPacket::new();
+        packet.crafting_data.push(recipe);
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2168).unwrap();
+        let mut read_buf = buf.freeze();
+        let decoded = CraftingDataPacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty());
+
+        let recipe = &decoded.crafting_data[0];
+        assert_eq!(recipe.requirement.context, UnlockingContext::PlayerHasManyItems);
+        assert!(recipe.requirement.ingredients.is_empty());
+        assert_eq!(recipe.net_id, 3);
+    }
+
+    #[test]
+    fn test_roundtrip_v2168_shapeless_requirement_none_has_ingredients() {
+        let mut recipe = RecipeData::shapeless(
+            vec![ItemDescriptorWithCount::default_item(1, 0, 1)],
+            vec![ItemData::new(2, 1, 0)],
+            Uuid::from_u64_pair(1, 1),
+        );
+        recipe.requirement = RecipeUnlockingRequirement {
+            context: UnlockingContext::None,
+            ingredients: vec![ItemDescriptorWithCount::default_item(5, 0, 1)],
+        };
+        recipe.net_id = 6;
+
+        let mut packet = CraftingDataPacket::new();
+        packet.crafting_data.push(recipe);
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2168).unwrap();
+        let mut read_buf = buf.freeze();
+        let decoded = CraftingDataPacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty());
+
+        let recipe = &decoded.crafting_data[0];
+        assert_eq!(recipe.requirement.context, UnlockingContext::None);
+        assert_eq!(recipe.requirement.ingredients.len(), 1);
+        assert_eq!(
+            recipe.requirement.ingredients[0].descriptor,
+            ItemDescriptor::Default {
+                item_id: 5,
+                aux_value: 0
+            }
+        );
+    }
+
+    #[test]
+    fn test_v2168_shaped_input_count_mismatch_errors() {
+        // A corrupted/mismatched input-count prefix must be rejected, matching Java's
+        // IllegalStateException check in CraftingDataSerializer_v2168.readShapedRecipe.
+        let mut buf = BytesMut::new();
+        buf.write_string("test:mismatch");
+        buf.write_var_int(2); // width
+        buf.write_var_int(2); // height
+        buf.write_unsigned_var_int(3); // wrong: should be width*height == 4
+
+        let mut read_buf = buf.freeze();
+        let result = CraftingDataPacket::read_shaped_recipe(&mut read_buf, CraftingDataType::Shaped, 2168);
+        assert!(matches!(result, Err(ProtocolError::DeserializeError(_))));
+    }
+
+    #[test]
     fn test_roundtrip_v685_shaped_priority_and_requirement() {
         let mut recipe = RecipeData::shaped(
             2,
@@ -1489,12 +1633,15 @@ mod tests {
         packet.crafting_data.push(recipe);
 
         // Regression test for the "priority removed at v748" bug: verify priority survives a
-        // round trip at v924 (the server's DEFAULT_BEDROCK_PROTOCOL), well above 748.
-        for version in [685, 924] {
+        // round trip at v924 (the server's DEFAULT_BEDROCK_PROTOCOL), well above 748. Also
+        // covers v2168's explicit has-requirement bool, VarInt requirement context, and
+        // count-prefixed shaped inputs.
+        for version in [685, 924, 2168] {
             let mut buf = BytesMut::new();
             packet.serialize(&mut buf, version).unwrap();
             let mut read_buf = buf.freeze();
             let decoded = CraftingDataPacket::deserialize(&mut read_buf, version).unwrap();
+            assert!(read_buf.is_empty(), "no trailing bytes at version {version}");
 
             let recipe = &decoded.crafting_data[0];
             assert_eq!(recipe.priority, 7, "priority must survive at version {version}");
