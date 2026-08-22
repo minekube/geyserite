@@ -48,7 +48,7 @@ impl ItemTranslator {
             runtime_id: mapping.bedrock_runtime_id,
             // Java's base `Item.translateToBedrock` universally caps a stack to Bedrock's
             // maximum network count, even when the Java item declares a larger max stack size.
-            count: item.amount().min(64) as u16,
+            count: item.amount().min(crate::item::BEDROCK_MAX_STACK_SIZE) as u16,
             damage: 0,
             net_id: item.net_id(),
             nbt: None,

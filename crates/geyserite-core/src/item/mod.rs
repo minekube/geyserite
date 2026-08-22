@@ -61,3 +61,8 @@ pub use types::{
 
 // Alias for Java-style access
 pub use items as Items;
+
+/// Ported from: `Item.BEDROCK_MAX_STACK_SIZE`. Bedrock rejects item stacks above this count even
+/// when the Java item's own max stack size is larger (e.g. shulker boxes clamp Java stacks of 64
+/// down when translated).
+pub const BEDROCK_MAX_STACK_SIZE: i32 = 64;

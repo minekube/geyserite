@@ -112,6 +112,9 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
         let mut net_id = session.last_recipe_net_id();
         let mut crafting_data_packet = CraftingDataPacket::new();
         let mut unlocked_recipes: Vec<String> = Vec::new();
+        // Hacky fix, see below. Ported from upstream commit 0dbc38fa6.
+        let mut known_furnace_recipes: std::collections::HashSet<FurnaceRecipeType> =
+            std::collections::HashSet::new();
 
         for entry in &packet.entries {
             // Ported from: JavaRecipeBookAddTranslator (upstream commit
@@ -229,6 +232,7 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
                     result_count,
                 } if session.protocol_version() >= BEDROCK_26_20_PROTOCOL => {
                     let furnace_type = FurnaceRecipeType::from_category(entry.category);
+                    known_furnace_recipes.insert(furnace_type);
 
                     let recipe = GeyserShapelessRecipe::new_with_tag(
                         entry.id,
@@ -311,6 +315,34 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
                     // Not handled by this translator - matches Java's JavaRecipeBookAddTranslator,
                     // except for its v975+ furnace workaround above.
                 }
+            }
+        }
+
+        if session.protocol_version() >= BEDROCK_26_20_PROTOCOL {
+            // Bedrock 1.26.20+ crashes if there is no recipe at all for one of the three
+            // furnace stations, so send a bogus stone->stone recipe for any station the
+            // server didn't provide a real furnace recipe for. Very hacky, matches upstream's
+            // own "FIXME please" on this block. Ported from upstream commit 0dbc38fa6.
+            let stone_id = crate::item::items::STONE.java_id().expect("STONE has a Java id");
+            for (i, furnace_type) in missing_furnace_types(&known_furnace_recipes)
+                .into_iter()
+                .enumerate()
+            {
+                let placeholder_id = i32::MIN + i as i32;
+                let recipe = GeyserShapelessRecipe::new_with_tag(
+                    placeholder_id,
+                    net_id,
+                    vec![SlotDisplay::Item(stone_id)],
+                    SlotDisplay::Item(stone_id),
+                    furnace_type.tag(),
+                );
+                register_shapeless_recipe(
+                    session,
+                    recipe,
+                    &mut crafting_data_packet,
+                    &mut unlocked_recipes,
+                    &mut net_id,
+                );
             }
         }
 
@@ -531,6 +563,22 @@ fn first_slot_display(ids: &[i32]) -> SlotDisplay {
     }
 }
 
+/// Which of the three furnace stations still need a placeholder recipe, in Java's
+/// `FurnaceRecipeType.values()` order. Ported from upstream commit 0dbc38fa6's
+/// `knownFurnaceRecipes` gap-fill loop in `JavaRecipeBookAddTranslator`.
+fn missing_furnace_types(
+    known: &std::collections::HashSet<FurnaceRecipeType>,
+) -> Vec<FurnaceRecipeType> {
+    [
+        FurnaceRecipeType::Furnace,
+        FurnaceRecipeType::BlastFurnace,
+        FurnaceRecipeType::Smoker,
+    ]
+    .into_iter()
+    .filter(|t| !known.contains(t))
+    .collect()
+}
+
 impl JavaRecipeBookAddTranslator {
     pub fn new() -> Self {
         Self
@@ -612,5 +660,37 @@ mod tests {
         ];
         let combos = cartesian_product(&positions);
         assert_eq!(combos.len(), 4);
+    }
+
+    /// Regression test for upstream commit 0dbc38fa6 ("Initial 26.30 Support"): Bedrock
+    /// 1.26.20+ crashes if a station is missing a furnace recipe entirely, so every station the
+    /// server didn't provide must get a placeholder.
+    #[test]
+    fn test_missing_furnace_types_fills_every_unseen_station() {
+        let empty = std::collections::HashSet::new();
+        assert_eq!(
+            missing_furnace_types(&empty),
+            vec![
+                FurnaceRecipeType::Furnace,
+                FurnaceRecipeType::BlastFurnace,
+                FurnaceRecipeType::Smoker,
+            ]
+        );
+
+        let mut only_furnace = std::collections::HashSet::new();
+        only_furnace.insert(FurnaceRecipeType::Furnace);
+        assert_eq!(
+            missing_furnace_types(&only_furnace),
+            vec![FurnaceRecipeType::BlastFurnace, FurnaceRecipeType::Smoker]
+        );
+
+        let all: std::collections::HashSet<_> = [
+            FurnaceRecipeType::Furnace,
+            FurnaceRecipeType::BlastFurnace,
+            FurnaceRecipeType::Smoker,
+        ]
+        .into_iter()
+        .collect();
+        assert!(missing_furnace_types(&all).is_empty());
     }
 }

@@ -3979,7 +3979,12 @@ impl GeyserSession {
                 GameRuleData {
                     name: "locatorBar".to_string(),
                     editable: false,
-                    value: GameRuleValue::Bool(false),
+                    // Ported from upstream commit d6d491fbd: on Bedrock 26.10+ the client only
+                    // shows the locator bar once it actually has waypoints on it, so it's safe
+                    // to enable up front there. On older protocols we still disable it until
+                    // we're sure the server wants it (see waypoint_cache's uses_26_10_waypoint_packet
+                    // gate elsewhere, which flips it on/off as waypoints are tracked/cleared).
+                    value: GameRuleValue::Bool(super::cache::waypoint_cache::uses_26_10_waypoint_packet(self)),
                 },
             ],
         };

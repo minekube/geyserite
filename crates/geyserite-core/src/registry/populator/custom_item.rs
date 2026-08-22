@@ -153,7 +153,8 @@ impl CustomItemRegistry {
                 &java::max_stack_size(),
                 DataComponentType::MaxStackSize,
                 1,
-            ),
+            )
+            .min(crate::item::BEDROCK_MAX_STACK_SIZE),
         );
         // Java uses the palette's `GeyserMappingItem` before any API component. In particular,
         // remapped vanilla items must inherit their *Bedrock* identity rather than their Java
@@ -553,6 +554,16 @@ fn validate_vanilla_component_patch(
             custom_item = %definition.bedrock_identifier(),
             stack_size,
             "Bedrock does not support stackable equippable custom items"
+        );
+    } else if stack_size > crate::item::BEDROCK_MAX_STACK_SIZE {
+        // Ported from upstream commit 38fa094ce: custom items with a Java stack size above
+        // Bedrock's max get clamped (see `bedrock_component_data`'s `max_stack_size` insertion),
+        // but that's silent otherwise, so warn about it here.
+        tracing::warn!(
+            custom_item = %definition.bedrock_identifier(),
+            stack_size,
+            max = crate::item::BEDROCK_MAX_STACK_SIZE,
+            "Bedrock doesn't support stack sizes above the max; custom item will be clamped"
         );
     } else if stack_size > 1 && max_damage > 0 {
         return Err("Stack size must be 1 when max damage is above 0".to_owned());

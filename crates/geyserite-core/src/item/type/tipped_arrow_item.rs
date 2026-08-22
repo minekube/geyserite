@@ -38,7 +38,10 @@ impl TippedArrowItem {
                     return ItemData::builder()
                         .definition(mapping.bedrock_definition())
                         .damage(potion.tipped_arrow_id())
-                        .count(count)
+                        // Ported from upstream commit 9b4204538 / 38fa094ce: Bedrock rejects
+                        // stacks above its own max network count even for items whose Java max
+                        // stack size is larger.
+                        .count(count.min(crate::item::BEDROCK_MAX_STACK_SIZE))
                         .build();
                 }
 

@@ -712,6 +712,21 @@ impl RegistryCache {
             .find_map(|(id, entry_key)| (entry_key == key).then_some(*id))
     }
 
+    /// Returns the network ID of `registry_id`'s single entry, or `None` if it has zero or more
+    /// than one entry.
+    ///
+    /// Ported from: `JavaSetTimeTranslator.defaultClockId`'s fallback -
+    /// `clockRegistry.entries().size() == 1` - used when a dimension declares no default clock
+    /// but the `minecraft:world_clock` registry only has one clock to begin with.
+    pub fn single_variant_registry_id(&self, registry_id: &str) -> Option<i32> {
+        let registry = self.variant_registries.get(registry_id)?;
+        if registry.len() == 1 {
+            registry.keys().next().copied()
+        } else {
+            None
+        }
+    }
+
     // ==================== Resolvable component registry dispatch ====================
 
     /// Resolves `reference_key`'s network (registry) ID within the Java registry identified by
@@ -908,6 +923,33 @@ mod tests {
         assert_eq!(cache.variant_registry_id("minecraft:world_clock", "minecraft:the_end"), None);
         // Unknown registry
         assert_eq!(cache.variant_registry_id("minecraft:unknown_registry", "minecraft:overworld"), None);
+    }
+
+    #[test]
+    fn test_single_variant_registry_id() {
+        let mut cache = RegistryCache::new();
+
+        // Zero entries: no fallback possible.
+        assert_eq!(cache.single_variant_registry_id("minecraft:world_clock"), None);
+
+        cache.load_variant_registry(
+            "minecraft:world_clock",
+            vec![("minecraft:overworld".to_string(), 0)],
+        );
+        assert_eq!(cache.single_variant_registry_id("minecraft:world_clock"), Some(0));
+
+        // A second entry means the registry is ambiguous - no fallback.
+        cache.load_variant_registry(
+            "minecraft:world_clock",
+            vec![
+                ("minecraft:overworld".to_string(), 0),
+                ("minecraft:the_nether".to_string(), 1),
+            ],
+        );
+        assert_eq!(cache.single_variant_registry_id("minecraft:world_clock"), None);
+
+        // Unknown registry.
+        assert_eq!(cache.single_variant_registry_id("minecraft:unknown_registry"), None);
     }
 
     #[test]

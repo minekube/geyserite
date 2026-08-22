@@ -9,12 +9,14 @@
 //! ClockNetworkState>` (`clockUpdates`) instead of the old single `dayTime`/`tickDayTime` pair,
 //! as part of Minecraft's client-side clock rework (arbitrary server-defined per-dimension
 //! clocks, not just the day-night cycle). Geyser's own Java translator was updated for this in
-//! upstream commit ee8e3d5c0 - see that commit's `JavaSetTimeTranslator.java` for the reference
-//! this file now ports exactly: only the current dimension's *default* clock (`JavaDimension
-//! .defaultClock()`, looked up in the `minecraft:world_clock` registry to get its network/clock
-//! ID) is translated. This is a deliberate limitation carried over from upstream Java itself
-//! ("We only translate the dimension's default clock right now, which will work for vanilla,
-//! but probably less so for custom dimensions") - not an interim/incomplete port on this side.
+//! upstream commit ee8e3d5c0, then extended by a later commit in this port's range: only the
+//! current dimension's *default* clock (`JavaDimension.defaultClock()`, looked up in the
+//! `minecraft:world_clock` registry to get its network/clock ID) is translated - or, if the
+//! dimension declares no default clock at all, the registry's single clock if it only has one
+//! (see `RegistryCache::single_variant_registry_id`). This is a deliberate limitation carried
+//! over from upstream Java itself ("We only translate the dimension's default clock right now
+//! (or, if only one clock exists, we translate that), which will work for vanilla, but probably
+//! less so for custom dimensions") - not an interim/incomplete port on this side.
 
 use geyserite_protocol_java::packets::clientbound::ClientboundSetTimePacket;
 
@@ -31,17 +33,22 @@ impl PacketTranslator<ClientboundSetTimePacket> for JavaSetTimeTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetTimePacket) {
         session.world_cache().set_game_ticks(packet.game_time);
 
-        // We only translate the dimension's default clock right now, which will work for
-        // vanilla, but probably less so for custom dimensions. Nevertheless, this is the best
-        // effort we can do right now, and better than just translating the overworld clock.
-        let Some(default_clock) = session.dimension_default_clock() else {
-            return;
+        // We only translate the dimension's default clock right now (or, if only one clock
+        // exists, we translate that), which will work for vanilla, but probably less so for
+        // custom dimensions. Nevertheless, this is the best effort we can do right now, and
+        // better than just translating the overworld clock.
+        let default_clock = session.dimension_default_clock();
+        let network_id = if let Some(default_clock) = &default_clock {
+            session
+                .registry_cache()
+                .read()
+                .variant_registry_id("minecraft:world_clock", default_clock)
+        } else {
+            session
+                .registry_cache()
+                .read()
+                .single_variant_registry_id("minecraft:world_clock")
         };
-
-        let network_id = session
-            .registry_cache()
-            .read()
-            .variant_registry_id("minecraft:world_clock", &default_clock);
         let Some(network_id) = network_id else {
             return;
         };
@@ -51,7 +58,7 @@ impl PacketTranslator<ClientboundSetTimePacket> for JavaSetTimeTranslator {
         };
 
         tracing::debug!(
-            "Setting time: default_clock={}, total_ticks={}, partial_tick={}, rate={}",
+            "Setting time: default_clock={:?}, total_ticks={}, partial_tick={}, rate={}",
             default_clock,
             state.total_ticks,
             state.partial_tick,
