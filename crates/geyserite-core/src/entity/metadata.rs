@@ -197,32 +197,15 @@ fn register_living_entity_translators(registry: &EntityMetadataRegistry) {
     ];
 
     for entity_type in living_entities {
-        // ID 8: Living entity hand state (for using items)
-        registry.register(entity_type, 8, translate_living_hand_state);
+        // ID 8 (hand state) is handled unconditionally for all living entities by
+        // `translate_metadata` in set_entity_data.rs, which calls `apply_living_hand_state`
+        // before consulting this registry - no per-type registration needed here.
         // ID 9: Health (float) - stored on entity, UpdateAttributesPacket sent by set_entity_data translator
         registry.register(entity_type, 9, translate_living_health);
         // ID 10: Potion effect color
         registry.register(entity_type, 10, translate_potion_effect_color);
         // ID 11: Is potion effect ambient
         registry.register(entity_type, 11, translate_potion_effect_ambient);
-    }
-}
-
-/// Translate living entity hand state (using item, which hand)
-fn translate_living_hand_state(entity: &dyn Entity, metadata: &MetadataType) {
-    if let MetadataType::Byte(flags) = metadata {
-        // Bit 0: Is hand active (using item)
-        // Bit 1: Active hand (0 = main, 1 = off)
-        // Bit 2: Is in spin attack (riptide)
-        let is_using_item = (*flags & 0x01) != 0;
-        let _active_hand = (*flags & 0x02) != 0; // true = offhand
-        let is_spin_attack = (*flags & 0x04) != 0;
-
-        entity.base().set_flag(EntityFlag::UsingItem, is_using_item);
-
-        // Spin attack (riptide trident) - sets the DAMAGE_NEARBY_MOBS flag
-        // which triggers the spin animation on Bedrock
-        entity.base().set_flag(EntityFlag::DamageNearbyMobs, is_spin_attack);
     }
 }
 
@@ -377,17 +360,15 @@ fn register_slime_translators(registry: &EntityMetadataRegistry) {
 
 /// Translate slime/magma cube size
 ///
-/// Ported from: SlimeEntity.setSize()
+/// Ported from: `AbstractCubeEntity.setCubeScale(IntEntityMetadata)`. Java only calls
+/// `setScale()` here - no separate bounding-box adjustment - since Bedrock's SCALE metadata
+/// field already resizes the entity's hitbox client-side; setting an explicit bounding box
+/// width/height on top of that would fight the scale factor rather than complement it.
 fn translate_slime_size(entity: &dyn Entity, metadata: &MetadataType) {
     if let MetadataType::Int(size) = metadata {
-        // Slime size affects scale - base size is 0.51, multiplied by size
-        let scale = 0.51 * (*size as f32);
+        // Additive, not multiplicative: base scale 0.10 plus the raw size value.
+        let scale = 0.10 + *size as f32;
         entity.base().set_scale(scale);
-
-        // Also affects bounding box
-        let box_size = 0.51 * (*size as f32);
-        entity.base().set_bounding_box_width(box_size);
-        entity.base().set_bounding_box_height(box_size);
 
         tracing::trace!("Entity {} slime size: {}", entity.entity_id(), size);
     }
@@ -1153,5 +1134,37 @@ mod tests {
                 .get_entity_data(bedrock_protocol_rs::types::entity_data_id::VARIANT),
             Some(bedrock_protocol_rs::types::EntityDataValue::Int(1))
         ));
+    }
+
+    /// Regression test: `AbstractCubeEntity.setCubeScale()` (upstream `fac896ef3`) uses
+    /// `setScale(0.10f + size)` - additive, not the `0.51 * size` multiplicative formula this
+    /// port previously (incorrectly) used, and doesn't touch bounding box width/height at all
+    /// (Bedrock's SCALE metadata field already resizes the hitbox client-side).
+    #[test]
+    fn slime_size_uses_additive_scale_formula_not_multiplicative() {
+        struct TestEntity(EntityBase);
+        impl Entity for TestEntity {
+            fn base(&self) -> &EntityBase {
+                &self.0
+            }
+        }
+
+        for (java_type, label) in [
+            (JavaEntityType::Slime, "Slime"),
+            (JavaEntityType::MagmaCube, "MagmaCube"),
+        ] {
+            let entity = TestEntity(EntityBase::new(3));
+            let translator = ENTITY_METADATA_REGISTRY
+                .get(java_type, 18)
+                .unwrap_or_else(|| panic!("{label} cube-scale translator must be registered"));
+
+            // Size 0: Java's setScale(0.10 + 0) = 0.10, NOT 0.51 * 0 = 0.
+            translator(&entity, &MetadataType::Int(0));
+            assert_eq!(entity.base().scale(), 0.10, "{label} size 0");
+
+            // Size 4 (a common vanilla slime split size): 0.10 + 4 = 4.10, NOT 0.51 * 4 = 2.04.
+            translator(&entity, &MetadataType::Int(4));
+            assert_eq!(entity.base().scale(), 4.10, "{label} size 4");
+        }
     }
 }

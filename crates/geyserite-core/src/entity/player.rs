@@ -1394,6 +1394,7 @@ mod player_nametag_tests {
             locale: "en_US",
             scoreboard,
             viewer_identifier: None,
+            spectated_geyser_id: None,
         }
     }
 

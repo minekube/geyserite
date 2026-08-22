@@ -1124,6 +1124,12 @@ pub struct NametagContext<'a> {
     pub locale: &'a str,
     pub scoreboard: &'a crate::session::cache::scoreboard::Scoreboard,
     pub viewer_identifier: Option<&'a str>,
+    /// `geyser_id` of the entity the local session is currently spectating (Bedrock
+    /// `ClientboundSetCameraPacket`-driven ride-along), if any.
+    ///
+    /// Ported from: Java's `session.getSpectatedEntity()`, consulted by
+    /// `LivingEntity.setCustomName()`.
+    pub spectated_geyser_id: Option<u64>,
 }
 
 /// Owned counterpart of `NametagContext`, for call sites (e.g. translators) that only have a
@@ -1132,6 +1138,7 @@ pub struct NametagContext<'a> {
 pub struct OwnedNametagContext {
     locale: String,
     viewer_identifier: String,
+    spectated_geyser_id: Option<u64>,
 }
 
 impl OwnedNametagContext {
@@ -1146,6 +1153,7 @@ impl OwnedNametagContext {
         Self {
             locale: session.locale(),
             viewer_identifier: session.username(),
+            spectated_geyser_id: session.spectated_entity().map(|entity| entity.geyser_id()),
         }
     }
 
@@ -1158,6 +1166,7 @@ impl OwnedNametagContext {
             locale: &self.locale,
             scoreboard,
             viewer_identifier: Some(&self.viewer_identifier),
+            spectated_geyser_id: self.spectated_geyser_id,
         }
     }
 }
@@ -1451,7 +1460,9 @@ pub trait Entity: Send + Sync {
     /// `PlayerEntity`'s `Entity` impl. `LivingEntity`/`ArmorStandEntity` override it to reset
     /// the nametag to empty afterwards when the entity currently has passengers (a living
     /// entity acting as a vehicle has its own name hidden) - see `nametag_hides_for_passengers()`
-    /// and commit 3e9112967 ("Fix: hide living entity name when it is a vehicle (#6290)").
+    /// and commit 3e9112967 ("Fix: hide living entity name when it is a vehicle (#6290)") - or
+    /// when this entity is the one the local session is currently spectating, so its nametag
+    /// doesn't float in the spectator's own first-person view (Geyser@fac896ef3).
     fn set_custom_name(&self, name: Option<String>, ctx: &NametagContext) {
         self.base().set_custom_name_raw(name.clone());
         let nametag = match name {
@@ -1459,7 +1470,10 @@ pub trait Entity: Send + Sync {
             None => self.display_name(self.base().custom_name_visible(), ctx.locale),
         };
         self.apply_nametag(nametag, true, ctx);
-        if self.nametag_hides_for_passengers() && !self.base().passengers().is_empty() {
+        let is_spectated = ctx.spectated_geyser_id == Some(self.geyser_id());
+        if self.nametag_hides_for_passengers()
+            && (!self.base().passengers().is_empty() || is_spectated)
+        {
             self.apply_nametag(Some(String::new()), false, ctx);
         }
     }
@@ -2153,6 +2167,7 @@ mod nametag_tests {
             locale: "en_US",
             scoreboard,
             viewer_identifier: viewer,
+            spectated_geyser_id: None,
         }
     }
 
@@ -2165,6 +2180,43 @@ mod nametag_tests {
 
         assert_eq!(entity.base().nametag(), "Bob");
         assert_eq!(entity.base().custom_name(), Some("Bob".to_string()));
+    }
+
+    /// Regression test: `LivingEntity.setCustomName()` (Geyser@fac896ef3) resets the nametag to
+    /// empty when this entity is the local session's currently spectated entity, even with zero
+    /// passengers - so the name doesn't float in the spectator's own first-person view.
+    #[test]
+    fn set_custom_name_resets_nametag_when_entity_is_spectated() {
+        let entity = TestEntity::new(1).living();
+        let scoreboard = Scoreboard::new();
+        let spectating_ctx = NametagContext {
+            locale: "en_US",
+            scoreboard: &scoreboard,
+            viewer_identifier: None,
+            spectated_geyser_id: Some(1),
+        };
+
+        entity.set_custom_name(Some("Bob".to_string()), &spectating_ctx);
+
+        assert_eq!(entity.base().nametag(), "");
+        assert_eq!(entity.base().custom_name(), Some("Bob".to_string()));
+    }
+
+    /// A different entity being spectated must not clear this entity's nametag.
+    #[test]
+    fn set_custom_name_keeps_nametag_when_a_different_entity_is_spectated() {
+        let entity = TestEntity::new(1).living();
+        let scoreboard = Scoreboard::new();
+        let spectating_ctx = NametagContext {
+            locale: "en_US",
+            scoreboard: &scoreboard,
+            viewer_identifier: None,
+            spectated_geyser_id: Some(2),
+        };
+
+        entity.set_custom_name(Some("Bob".to_string()), &spectating_ctx);
+
+        assert_eq!(entity.base().nametag(), "Bob");
     }
 
     #[test]
