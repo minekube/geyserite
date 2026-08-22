@@ -690,6 +690,17 @@ impl GeyserItemStack {
         0
     }
 
+    /// Get the anvil repair cost (`DataComponentTypes.REPAIR_COST`), or `0` if absent.
+    ///
+    /// Ported from: `GeyserItemStack.getComponentElseGet(DataComponentTypes.REPAIR_COST, () -> 0)`
+    /// (`AnvilInventoryUpdater.getRepairCost`).
+    pub fn repair_cost(&self) -> i32 {
+        self.components
+            .as_ref()
+            .and_then(|components| components.repair_cost)
+            .unwrap_or(0)
+    }
+
     /// Check if the item is damageable
     pub fn is_damageable(&self) -> bool {
         if let Some(ref components) = self.components {

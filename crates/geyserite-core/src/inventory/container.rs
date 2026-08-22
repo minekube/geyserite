@@ -177,12 +177,23 @@ impl std::fmt::Debug for Container {
 // Specialized containers for specific container types
 
 /// Anvil container
+///
+/// Ported from: org/geysermc/geyser/inventory/AnvilContainer.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/AnvilContainer.java
 pub struct AnvilContainer {
     container: Container,
-    /// Rename text from client
+    /// Rename text from client (Java's `newName`)
     rename_text: Option<String>,
-    /// Experience level cost
-    level_cost: i32,
+    /// Level cost received as a window property from Java (Java's `javaLevelCost`)
+    java_level_cost: i32,
+    /// Whether `java_level_cost` can be used - it can be outdated or not sent at all.
+    use_java_level_cost: bool,
+    /// The input item the last time `updateInventoryState` ran, for change detection.
+    last_input: GeyserItemStack,
+    /// The material item the last time `updateInventoryState` ran, for change detection.
+    last_material: GeyserItemStack,
+    /// The Java slot `AnvilInventoryUpdater` last hijacked the repair cost of, or `-1`.
+    last_target_slot: i32,
 }
 
 impl AnvilContainer {
@@ -190,7 +201,11 @@ impl AnvilContainer {
         Self {
             container: Container::new(java_id, 3, ContainerType::Anvil, title),
             rename_text: None,
-            level_cost: 0,
+            java_level_cost: 0,
+            use_java_level_cost: false,
+            last_input: GeyserItemStack::EMPTY,
+            last_material: GeyserItemStack::EMPTY,
+            last_target_slot: -1,
         }
     }
 
@@ -210,12 +225,65 @@ impl AnvilContainer {
         self.rename_text = text;
     }
 
-    pub fn level_cost(&self) -> i32 {
-        self.level_cost
+    pub fn java_level_cost(&self) -> i32 {
+        self.java_level_cost
     }
 
-    pub fn set_level_cost(&mut self, cost: i32) {
-        self.level_cost = cost;
+    pub fn set_java_level_cost(&mut self, cost: i32) {
+        self.java_level_cost = cost;
+    }
+
+    pub fn use_java_level_cost(&self) -> bool {
+        self.use_java_level_cost
+    }
+
+    pub fn set_use_java_level_cost(&mut self, use_it: bool) {
+        self.use_java_level_cost = use_it;
+    }
+
+    pub fn last_input(&self) -> &GeyserItemStack {
+        &self.last_input
+    }
+
+    pub fn set_last_input(&mut self, item: GeyserItemStack) {
+        self.last_input = item;
+    }
+
+    pub fn last_material(&self) -> &GeyserItemStack {
+        &self.last_material
+    }
+
+    pub fn set_last_material(&mut self, item: GeyserItemStack) {
+        self.last_material = item;
+    }
+
+    pub fn last_target_slot(&self) -> i32 {
+        self.last_target_slot
+    }
+
+    pub fn set_last_target_slot(&mut self, slot: i32) {
+        self.last_target_slot = slot;
+    }
+
+    /// The input item (Java slot 0).
+    ///
+    /// Ported from: `AnvilContainer.getInput()`.
+    pub fn input(&self) -> &GeyserItemStack {
+        self.container.inventory.get_item(0)
+    }
+
+    /// The material item (Java slot 1).
+    ///
+    /// Ported from: `AnvilContainer.getMaterial()`.
+    pub fn material(&self) -> &GeyserItemStack {
+        self.container.inventory.get_item(1)
+    }
+
+    /// The result item (Java slot 2).
+    ///
+    /// Ported from: `AnvilContainer.getResult()`.
+    pub fn result(&self) -> &GeyserItemStack {
+        self.container.inventory.get_item(2)
     }
 
     /// Check and process a rename from the Bedrock client
@@ -256,7 +324,7 @@ impl AnvilContainer {
         // which calls this method and then sends the packet. This method just processes
         // the text and determines the correct rename string to send back to Bedrock.
 
-        if original_name != plain_new_name {
+        let corrected = if original_name != plain_new_name {
             // Different name - use plain text version
             plain_new_name
         } else {
@@ -265,7 +333,12 @@ impl AnvilContainer {
                 .custom_name()
                 .map(|s| s.to_string())
                 .unwrap_or_else(|| rename.to_string())
-        }
+        };
+
+        // Matches Java: renaming invalidates any level cost already received as a window
+        // property, since the cost calculation now includes the rename.
+        self.use_java_level_cost = false;
+        corrected
     }
 }
 
@@ -664,8 +737,8 @@ mod tests {
         anvil.set_rename_text(Some("Test Name".to_string()));
         assert_eq!(anvil.rename_text(), Some("Test Name"));
 
-        anvil.set_level_cost(5);
-        assert_eq!(anvil.level_cost(), 5);
+        anvil.set_java_level_cost(5);
+        assert_eq!(anvil.java_level_cost(), 5);
     }
 
     #[test]
