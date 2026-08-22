@@ -1518,3 +1518,61 @@ impl LevelEvent {
         })
     }
 }
+
+/// The Bedrock damage-cause selector carried in a `HURT` `EntityEventPacket`'s `data` field -
+/// decides the hurt sound/animation the client plays.
+///
+/// Unlike [`ParticleType`], this one really is a plain sequential enum: Java sends
+/// `cause.ordinal() - 1` directly as the wire value (`NONE` is `-1` on the wire), so
+/// [`EntityDamageCause::wire_value`] just subtracts one rather than needing a version-specific ID
+/// map.
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/data/entity/EntityDamageCause.java
+/// Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/data/entity/EntityDamageCause.java
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum EntityDamageCause {
+    None,
+    Override,
+    Contact,
+    EntityAttack,
+    Projectile,
+    Suffocation,
+    Fall,
+    Fire,
+    FireTick,
+    Lava,
+    Drowning,
+    BlockExplosion,
+    EntityExplosion,
+    Void,
+    Suicide,
+    Magic,
+    Wither,
+    Starve,
+    Anvil,
+    Thorns,
+    FallingBlock,
+    Piston,
+    FlyIntoWall,
+    Magma,
+    Fireworks,
+    Lightning,
+    Charging,
+    Temperature,
+    Freezing,
+    Stalactite,
+    Stalagmite,
+    RamAttack,
+    SonicBoom,
+    Campfire,
+    SoulCampfire,
+    /// Deprecated since Bedrock v776, but still a valid ordinal.
+    MaceSmash,
+}
+
+impl EntityDamageCause {
+    /// The value sent on the wire (`ordinal() - 1` per Java, so `None` is `-1`).
+    pub fn wire_value(self) -> i32 {
+        self as i32 - 1
+    }
+}

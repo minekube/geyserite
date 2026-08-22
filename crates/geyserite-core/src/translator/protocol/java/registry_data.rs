@@ -453,6 +453,7 @@ fn parse_damage_type(data: &Option<NbtValue>) -> DamageType {
         scaling: get_string(data, "scaling"),
         exhaustion: get_float(data, "exhaustion"),
         message_id: get_string(data, "message_id"),
+        effects: get_string(data, "effects"),
     }
 }
 

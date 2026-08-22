@@ -153,6 +153,12 @@ pub struct DamageType {
     pub exhaustion: f32,
     /// Message ID for death messages
     pub message_id: String,
+    /// Java's damage-type `effects` field (e.g. "burning", "drowning", "freezing", "poking"),
+    /// used to select a Bedrock `EntityDamageCause` for the hurt sound/animation.
+    ///
+    /// Ported from: `JavaDamageEventTranslator.readDamageCause` (upstream commit e17b0ec10,
+    /// "Map Java damage types to Bedrock damage causes for correct hurt sounds").
+    pub effects: String,
 }
 
 /// Parameters for chat type decoration
@@ -1023,6 +1029,7 @@ mod tests {
                 scaling: String::new(),
                 exhaustion: 0.0,
                 message_id: String::new(),
+                effects: String::new(),
             },
         )]);
 

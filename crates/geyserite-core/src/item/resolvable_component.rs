@@ -280,6 +280,7 @@ mod tests {
                 message_id: String::new(),
                 scaling: String::new(),
                 exhaustion: 0.0,
+                effects: String::new(),
             },
         )]);
 
