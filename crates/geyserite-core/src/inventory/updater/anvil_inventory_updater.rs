@@ -53,6 +53,169 @@ pub fn calc_merge_repair_cost(
     }
 }
 
+/// Whether `item_stack` is `minecraft:enchanted_book`.
+///
+/// Ported from: `AnvilInventoryUpdater.isEnchantedBook(GeyserItemStack)` (`itemStack.is(Items.ENCHANTED_BOOK)`).
+fn is_enchanted_book(
+    session: &crate::session::GeyserSession,
+    item_stack: &crate::inventory::GeyserItemStack,
+) -> bool {
+    session
+        .item_mappings()
+        .get_mapping(item_stack.java_id())
+        .is_some_and(|mapping| mapping.java_identifier == "minecraft:enchanted_book")
+}
+
+/// Reads `item_stack`'s enchantments (`STORED_ENCHANTMENTS` for enchanted books,
+/// `ENCHANTMENTS` otherwise) into a map of enchantment registry ID to level. Unknown
+/// enchantment IDs are silently dropped, matching Java's `if (enchantment == null) continue`.
+///
+/// Ported from: `AnvilInventoryUpdater.getEnchantments(GeyserSession, GeyserItemStack)`. Keyed by
+/// registry ID rather than the resolved `Enchantment` object itself (which this port's
+/// `Enchantment` doesn't implement `Hash`/`Eq` for, unlike Java's) - the ID uniquely identifies
+/// an enchantment within a session either way.
+fn get_enchantments(
+    session: &crate::session::GeyserSession,
+    item_stack: &crate::inventory::GeyserItemStack,
+) -> std::collections::HashMap<i32, i32> {
+    use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
+
+    let Some(java_identifier) = session
+        .item_mappings()
+        .get_mapping(item_stack.java_id())
+        .map(|mapping| mapping.java_identifier.clone())
+    else {
+        return std::collections::HashMap::new();
+    };
+
+    let component_type = if is_enchanted_book(session, item_stack) {
+        DataComponentType::StoredEnchantments
+    } else {
+        DataComponentType::Enchantments
+    };
+
+    let component_cache = session.component_cache().read();
+    match item_stack.get_component(&java_identifier, &component_cache, component_type) {
+        Some(DataComponentValue::Enchantments(enchantments)) => {
+            let registry_cache = session.registry_cache().read();
+            enchantments
+                .enchantments
+                .iter()
+                .filter(|entry| registry_cache.enchantment_by_id(entry.id).is_some())
+                .map(|entry| (entry.id, entry.level))
+                .collect()
+        }
+        _ => std::collections::HashMap::new(),
+    }
+}
+
+/// Calculates the levels needed for combining the enchantments of two items.
+///
+/// `bedrock` is `true` to count enchantments like Bedrock (exclusive-set conflicts silently
+/// drop the conflicting enchantment and only count level *deltas*), `false` to count like Java
+/// (conflicts still apply but add 1 level to the cost each, and the full new level counts, not
+/// just the delta - also lets creative-mode players ignore supported-item/conflict
+/// restrictions).
+///
+/// Returns the number of levels needed, or `-1` if no enchantments could be applied at all.
+///
+/// Ported from: `AnvilInventoryUpdater.calcMergeEnchantmentCost(GeyserSession, GeyserItemStack, GeyserItemStack, boolean)`.
+pub fn calc_merge_enchantment_cost(
+    session: &crate::session::GeyserSession,
+    input: &crate::inventory::GeyserItemStack,
+    material: &crate::inventory::GeyserItemStack,
+    bedrock: bool,
+) -> i32 {
+    use crate::inventory::BedrockEnchantment;
+
+    let mut has_compatible = false;
+    let mut combined_enchantments = get_enchantments(session, input);
+    let mut cost = 0;
+
+    let material_enchantments = get_enchantments(session, material);
+    // Iterate in a stable order (sorted by ID) so the result is deterministic - Java's
+    // Object2IntOpenHashMap iteration order is insertion order, which for a component-decoded
+    // map matches ascending registry ID order in practice for this port's decoder too.
+    let mut material_entries: Vec<(i32, i32)> = material_enchantments.into_iter().collect();
+    material_entries.sort_by_key(|&(id, _)| id);
+
+    for (enchantment_id, level) in material_entries {
+        let registry_cache = session.registry_cache().read();
+        let Some(enchantment) = registry_cache.enchantment_by_id(enchantment_id) else {
+            continue;
+        };
+
+        let mut can_apply = is_enchanted_book(session, input)
+            || enchantment
+                .supported_items()
+                .contains_id(session.tag_cache(), input.java_id());
+
+        let incompatible_ids = enchantment
+            .exclusive_set()
+            .resolve_raw(session.tag_cache())
+            .unwrap_or_default();
+        for incompatible_id in incompatible_ids {
+            if incompatible_id != enchantment_id && combined_enchantments.contains_key(&incompatible_id) {
+                can_apply = false;
+                if !bedrock {
+                    cost += 1;
+                }
+            }
+        }
+
+        if can_apply || (!bedrock && session.game_mode() == geyserite_protocol_java::packets::common::GameMode::Creative as u32) {
+            let current_level = *combined_enchantments.get(&enchantment_id).unwrap_or(&0);
+            let mut new_level = level;
+            if new_level == current_level {
+                new_level += 1;
+            }
+            new_level = new_level.max(current_level);
+            if new_level > enchantment.max_level() {
+                new_level = enchantment.max_level();
+            }
+            combined_enchantments.insert(enchantment_id, new_level);
+
+            let mut rarity_multiplier = enchantment.anvil_cost();
+            if is_enchanted_book(session, material) && rarity_multiplier > 1 {
+                rarity_multiplier /= 2;
+            }
+            if bedrock {
+                if new_level > current_level {
+                    has_compatible = true;
+                }
+                if enchantment.bedrock_enchantment() == Some(BedrockEnchantment::Impaling) {
+                    rarity_multiplier /= 2;
+                } else if enchantment.bedrock_enchantment().is_none() {
+                    rarity_multiplier = 0;
+                }
+                cost += rarity_multiplier * (new_level - current_level);
+            } else {
+                has_compatible = true;
+                cost += rarity_multiplier * new_level;
+            }
+        }
+    }
+
+    if !has_compatible {
+        -1
+    } else {
+        cost
+    }
+}
+
+/// Whether `input` and `material` are being combined (as opposed to `material` being used to
+/// repair `input`'s durability) - an enchanted book always combines (its enchantments merge into
+/// `input`); otherwise the two items must be the same damageable item type.
+///
+/// Ported from: `AnvilInventoryUpdater.isCombining(GeyserItemStack, GeyserItemStack)`.
+pub fn is_combining(
+    session: &crate::session::GeyserSession,
+    input: &crate::inventory::GeyserItemStack,
+    material: &crate::inventory::GeyserItemStack,
+) -> bool {
+    is_enchanted_book(session, material) || (input.is_same_item(material) && input.is_damageable())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
