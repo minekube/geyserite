@@ -1,7 +1,8 @@
 //! Trim material/pattern registry entry readers (armor trim smithing recipe support).
 //!
-//! Ported from: org/geysermc/geyser/inventory/recipe/TrimRecipe.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/recipe/TrimRecipe.java
+//! Ported from: org/geysermc/geyser/inventory/recipe/TrimRecipe.java (renamed to
+//! `TrimRecipes.java` by upstream commit range `689f4d7df..fac896ef3`; see below).
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/recipe/TrimRecipes.java
 //!
 //! Only `readTrimMaterial`/`readTrimPattern` (the `RegistryEntryContext`-based readers Java
 //! registers for `JavaRegistries.TRIM_MATERIAL`/`TRIM_PATTERN`) are ported here - the
@@ -9,6 +10,27 @@
 //! already inlined directly at their one use site
 //! (`translator::protocol::java::update_recipes::send_trim_data_packet`), matching this port's
 //! existing convention there.
+//!
+//! # Known drift: functions here match the pre-rename `TrimRecipe.readTrimMaterial`/
+//! `readTrimPattern` signatures, not the current upstream split
+//!
+//! At `fac896ef3` Geyser split this file's per-entry readers in two: `readTrimMaterial`/
+//! `readTrimPattern` now just parse raw `ArmorTrim.TrimMaterial`/`ArmorTrim.TrimPattern` Java data
+//! (no session, no Bedrock translation), and a new `initializeBedrockTrimRecipes(GeyserSession)`
+//! method - called once item mappings are session-final - does the Bedrock `TrimMaterial`/
+//! `TrimPattern` translation this file's `read_trim_material`/`read_trim_pattern` still do inline
+//! at registry-parse time. Upstream made this change so translation runs after custom-item-aware
+//! item mappings are ready, rather than during early registry-data parsing.
+//!
+//! This port keeps the old inline-translation shape deliberately for now: the only behavior the
+//! split would change here is [`material_providers`]'s matching loop, and that function already
+//! always returns an empty `Vec` (a separately tracked, real gap - the Java item-default-
+//! components subsystem this depends on isn't ported yet; see its doc comment). `read_trim_pattern`'s
+//! item lookup uses only vanilla item mappings, which this port populates at startup rather than
+//! per-session, so it isn't affected by the parse-timing concern that motivated the split either.
+//! Adopting the new two-step shape should happen together with porting the item-default-
+//! components subsystem, not before - doing it now would restructure session lifecycle code for
+//! zero observable behavior change.
 
 use geyserite_api::util::Identifier;
 
