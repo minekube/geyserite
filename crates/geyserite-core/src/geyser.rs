@@ -17,8 +17,8 @@ use crate::session::{PendingMicrosoftAuthentication, SessionManager};
 use crate::skin::SkinManager;
 use crate::translator::inventory::{init_registry, InventoryTranslatorRegistry};
 use geyserite_api::{
-    install_custom_item_definition_provider, install_entity_definition_provider, EventBus, GeyserDefineEntitiesEvent,
-    GeyserDefineEntityPropertiesEvent,
+    install_custom_item_definition_provider, install_entity_definition_provider, EventBus, EventRegistrar,
+    GeyserDefineEntitiesEvent, GeyserDefineEntityPropertiesEvent,
     GeyserPostInitializeEvent, GeyserShutdownEvent, Identifier,
 };
 use once_cell::sync::OnceCell;
@@ -170,6 +170,12 @@ impl Geyser {
         let mut define_properties = GeyserDefineEntityPropertiesEvent::new(property_registrar);
         self.event_bus.fire(&mut define_properties);
         self.entity_definitions.freeze();
+
+        // Ported from: `GeyserImpl.initialize()`'s early
+        // `eventBus.subscribe(this, GeyserDefineCustomItemsEvent.class, BuiltInMappings::registerItems)`.
+        self.event_bus.subscribe(|event: &mut geyserite_api::event::lifecycle::GeyserDefineCustomItemsEvent| {
+            crate::registry::mappings::built_in_mappings::BuiltInMappings::register_items(event);
+        });
 
         if self.config.read().gameplay.enable_custom_content {
             self.custom_item_registry.load(&self.event_bus);

@@ -677,7 +677,20 @@ impl CustomItemDefinitionRegistrar for CustomItemRegistry {
     fn definitions(&self) -> HashMap<Identifier, Vec<Arc<dyn CustomItemDefinition>>> { self.definitions.read().clone() }
     fn non_vanilla_definitions(&self) -> HashMap<Identifier, Vec<Arc<dyn NonVanillaCustomItemDefinition>>> { self.non_vanilla.read().clone() }
     fn register(&self, identifier: Identifier, definition: Arc<dyn CustomItemDefinition>) -> Result<(), String> {
-        if identifier.is_vanilla() && definition.model().is_vanilla() && definition.predicates().is_empty() { return Err(format!("custom item {} overrides vanilla model without a predicate", definition.bedrock_identifier())); }
+        // Ported from `CustomItemRegistryPopulator.validateVanillaOverride`: this is a warning,
+        // not a rejection - Java still registers the item. `BuiltInMappings::is_registering()`
+        // suppresses it for Geyser's own built-ins (e.g. `furnace_minecart`, which legitimately
+        // overrides its own vanilla model unconditionally).
+        if *definition.model() == identifier
+            && definition.predicates().is_empty()
+            && !crate::registry::mappings::built_in_mappings::BuiltInMappings::is_registering()
+        {
+            tracing::warn!(
+                "Custom item {} overrides the vanilla item model {} without additional predicates!",
+                definition.bedrock_identifier(),
+                identifier,
+            );
+        }
         let mut definitions = self.definitions.write();
         let entries = definitions.entry(identifier).or_default();
         if entries.iter().any(|existing| existing.bedrock_identifier() == definition.bedrock_identifier()) { return Err(format!("duplicate Bedrock custom item identifier {}", definition.bedrock_identifier())); }

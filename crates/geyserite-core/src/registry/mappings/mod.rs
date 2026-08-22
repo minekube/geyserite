@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/registry/mappings/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/registry/mappings
 
+pub mod built_in_mappings;
 pub mod custom_block_mapping;
 pub mod custom_block_state;
 pub mod custom_block_state_builder;
