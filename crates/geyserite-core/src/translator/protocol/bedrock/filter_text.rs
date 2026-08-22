@@ -99,6 +99,10 @@ fn check_anvil_rename(
 ) -> String {
     let inventory = holder.inventory();
 
+    // Store the raw rename text as received from Bedrock (Java's `AnvilContainer.newName`).
+    inventory.set_anvil_rename_text(Some(rename.to_string()));
+    inventory.set_anvil_use_java_level_cost(false);
+
     // Get the input item from slot 0
     let input_item = inventory.get_item(0);
 

@@ -216,6 +216,266 @@ pub fn is_combining(
     is_enchanted_book(session, material) || (input.is_same_item(material) && input.is_damageable())
 }
 
+/// Whether `material` can repair `input`'s durability, per `input`'s `REPAIRABLE` component
+/// (absent means `input` can't be repaired by anything).
+///
+/// Ported from: `AnvilInventoryUpdater.isRepairing(GeyserItemStack, GeyserItemStack, GeyserSession)`.
+/// `REPAIRABLE`'s `HolderSet` is the raw MCPL wire type (tag name or direct network IDs) here,
+/// not this port's richer `GeyserHolderSet<T>` - resolved directly against `TagCache` since
+/// `HolderSet::Direct` already carries network IDs, needing no ID-mapper.
+pub fn is_repairing(
+    session: &crate::session::GeyserSession,
+    input: &crate::inventory::GeyserItemStack,
+    material: &crate::inventory::GeyserItemStack,
+) -> bool {
+    use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, HolderSet};
+
+    let Some(java_identifier) = session
+        .item_mappings()
+        .get_mapping(input.java_id())
+        .map(|mapping| mapping.java_identifier.clone())
+    else {
+        return false;
+    };
+
+    let component_cache = session.component_cache().read();
+    let Some(DataComponentValue::Repairable(repairable)) =
+        input.get_component(&java_identifier, &component_cache, DataComponentType::Repairable)
+    else {
+        return false;
+    };
+
+    match repairable {
+        HolderSet::Direct(ids) => ids.contains(&material.java_id()),
+        HolderSet::Tag(tag_name) => {
+            let registry_key = geyserite_protocol_java::data::ResourceKey::minecraft("item");
+            let tag_key = geyserite_protocol_java::data::ResourceKey::parse(&tag_name);
+            session
+                .tag_cache()
+                .is_in_tag(&registry_key, &tag_key, material.java_id())
+        }
+    }
+}
+
+/// Whether the anvil result differs in name from the input, i.e. a rename is being applied.
+///
+/// This should really always check the name field, but that requires the localized name of the
+/// item, which can change depending on NBT and Minecraft Edition (matches Java's own comment).
+///
+/// Ported from: `AnvilInventoryUpdater.isRenaming(GeyserSession, AnvilContainer, boolean)`.
+pub fn is_renaming(
+    session: &crate::session::GeyserSession,
+    inventory: &crate::inventory::Inventory,
+    bedrock: bool,
+) -> bool {
+    let result = inventory.get_item(2);
+    if result.is_empty() {
+        return false;
+    }
+
+    let original_name = inventory.get_item(0).custom_name();
+    if bedrock {
+        let rename_text = inventory.anvil_rename_text();
+        if let (Some(original), Some(new_name)) = (original_name, rename_text.as_deref()) {
+            // Check text and formatting.
+            let legacy_original_name = crate::translator::text::convert_message(original, &session.locale());
+            return legacy_original_name != new_name;
+        }
+    }
+    original_name != result.custom_name()
+}
+
+/// The item TYPE's default max damage (`Item.defaultMaxDamage()`), unpatched by any per-stack
+/// component override - used by `calc_repair_level_cost`/`calc_merge_repair_cost`, which must
+/// use the type default even when the stack itself has a custom `MAX_DAMAGE` patch.
+fn default_max_damage_for(item_stack: &crate::inventory::GeyserItemStack, session: &crate::session::GeyserSession) -> i32 {
+    use geyserite_protocol_java::data::DataComponentType;
+
+    session
+        .item_mappings()
+        .get_mapping(item_stack.java_id())
+        .and_then(|mapping| {
+            crate::registry::populator::data_component_registry_populator::default_components_for_item(
+                &mapping.java_identifier,
+            )
+        })
+        .and_then(|components| components.get_int(DataComponentType::MaxDamage))
+        .unwrap_or(0)
+}
+
+/// Calculates the number of XP levels needed to combine/repair/rename the anvil's input and
+/// material items, or `-1` if the operation isn't possible at all.
+///
+/// `bedrock` is `true` to count enchantments like Bedrock does (see `calc_merge_enchantment_cost`).
+///
+/// Ported from: `AnvilInventoryUpdater.calcLevelCost(GeyserSession, AnvilContainer, boolean)`.
+pub fn calc_level_cost(
+    session: &crate::session::GeyserSession,
+    inventory: &crate::inventory::Inventory,
+    bedrock: bool,
+) -> i32 {
+    let input = inventory.get_item(0);
+    let material = inventory.get_item(1);
+
+    if input.is_empty() {
+        return 0;
+    }
+
+    let mut total_repair_cost = input.repair_cost();
+    let mut cost = 0;
+
+    if !material.is_empty() {
+        total_repair_cost += material.repair_cost();
+
+        if is_combining(session, input, material) {
+            if input.is_damageable() && input.is_same_item(material) {
+                cost += calc_merge_repair_cost(
+                    input.damage(),
+                    material.damage(),
+                    default_max_damage_for(material, session),
+                );
+            }
+
+            let enchantment_level_cost = calc_merge_enchantment_cost(session, input, material, bedrock);
+            if enchantment_level_cost != -1 {
+                cost += enchantment_level_cost;
+            } else if cost == 0 {
+                // Can't repair or merge enchantments.
+                return -1;
+            }
+        } else if input.is_damageable() && is_repairing(session, input, material) {
+            cost = calc_repair_level_cost(
+                input.damage(),
+                material.amount(),
+                default_max_damage_for(input, session),
+            );
+            if cost == -1 {
+                // No damage to repair.
+                return -1;
+            }
+        } else {
+            return -1;
+        }
+    }
+
+    let mut total_cost = total_repair_cost + cost;
+    if is_renaming(session, inventory, bedrock) {
+        total_cost += 1;
+        if cost == 0 && total_cost >= MAX_LEVEL_COST {
+            // Items can still be renamed when the level cost for renaming exceeds 40.
+            total_cost = MAX_LEVEL_COST - 1;
+        }
+    }
+    total_cost
+}
+
+/// Updates change-detection state ahead of a repair-cost recalculation, and resets Bedrock's rename
+/// field when the input item changes (Java sends a `ServerboundRenameItemPacket` with the plain
+/// original name; Bedrock clears its own rename text on an input-slot change without a
+/// corresponding `FilterTextPacket`).
+///
+/// Ported from: `AnvilInventoryUpdater.updateInventoryState(GeyserSession, AnvilContainer)`.
+pub fn update_inventory_state(session: &crate::session::GeyserSession, inventory: &crate::inventory::Inventory) {
+    use crate::translator::text::MessageTranslator;
+
+    let input = inventory.get_item(0);
+    if *input != inventory.anvil_last_input() {
+        inventory.set_anvil_last_input(input.clone());
+        inventory.set_anvil_use_java_level_cost(false);
+
+        // Changing the item in the input slot resets the name field on Bedrock, but does not
+        // result in a FilterTextPacket.
+        let original_name = input
+            .custom_name()
+            .map(MessageTranslator::convert_to_plain_text)
+            .unwrap_or_default();
+        session.send_rename_item(&original_name);
+
+        inventory.set_anvil_rename_text(None);
+    }
+
+    let material = inventory.get_item(1);
+    if *material != inventory.anvil_last_material() {
+        inventory.set_anvil_last_material(material.clone());
+        inventory.set_anvil_use_java_level_cost(false);
+    }
+}
+
+/// The Java slot whose repair cost should be hijacked to correct the level-cost display.
+///
+/// Ported from: `AnvilInventoryUpdater.getTargetSlot(AnvilContainer, GeyserSession)`.
+pub fn get_target_slot(session: &crate::session::GeyserSession, inventory: &crate::inventory::Inventory) -> i32 {
+    let input = inventory.get_item(0);
+    let material = inventory.get_item(1);
+
+    if !material.is_empty() {
+        if !input.is_empty() && is_repairing(session, input, material) {
+            // Changing the repair cost on the material item makes it non-stackable.
+            return 0;
+        }
+        // Prefer changing the material item because it does not reset the name field.
+        return 1;
+    }
+    0
+}
+
+/// Patches an outgoing `ItemData`'s `RepairCost` NBT tag so the displayed level cost matches
+/// what Java actually computed, correcting for any difference between Java's and Bedrock's
+/// enchantment-combination rules.
+///
+/// Ported from: `AnvilInventoryUpdater.hijackRepairCost(GeyserSession, AnvilContainer, ItemData)`.
+pub fn hijack_repair_cost(
+    session: &crate::session::GeyserSession,
+    inventory: &crate::inventory::Inventory,
+    item_data: bedrock_protocol_rs::packet::ItemData,
+) -> bedrock_protocol_rs::packet::ItemData {
+    if item_data.is_air() {
+        return item_data;
+    }
+
+    let mut new_repair_cost = if inventory.anvil_use_java_level_cost() {
+        inventory.anvil_java_level_cost()
+    } else {
+        // Did not receive a ServerWindowPropertyPacket with the level cost.
+        calc_level_cost(session, inventory, false)
+    };
+
+    let bedrock_level_cost = calc_level_cost(session, inventory, true);
+    if bedrock_level_cost == -1 {
+        // Bedrock is unable to combine/repair the items.
+        return item_data;
+    }
+
+    new_repair_cost -= bedrock_level_cost;
+    if new_repair_cost == 0 {
+        // No change to the repair cost needed.
+        return item_data;
+    }
+
+    let mut tag = if item_data.nbt_data.is_empty() {
+        std::collections::HashMap::new()
+    } else {
+        let parsed: Result<nbtx::Value, _> = nbtx::from_le_bytes(&mut item_data.nbt_data.as_slice());
+        match parsed {
+            Ok(nbtx::Value::Compound(existing)) => {
+                if let Some(nbtx::Value::Int(existing_cost)) = existing.get("RepairCost") {
+                    new_repair_cost += existing_cost;
+                }
+                existing
+            }
+            _ => std::collections::HashMap::new(),
+        }
+    };
+    tag.insert("RepairCost".to_string(), nbtx::Value::Int(new_repair_cost));
+
+    let mut patched = item_data;
+    match nbtx::to_le_bytes(&nbtx::Value::Compound(tag)) {
+        Ok(bytes) => patched.nbt_data = bytes,
+        Err(e) => tracing::warn!("Failed to serialize hijacked anvil RepairCost NBT: {}", e),
+    }
+    patched
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

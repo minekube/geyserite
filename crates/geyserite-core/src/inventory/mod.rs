@@ -37,7 +37,7 @@ pub use click::{
     get_click_for_hotbar_swap, Click, ClickAction, ClickPlan, ContainerAction, ContainerActionType,
 };
 pub use container::{
-    AnvilContainer, BeaconContainer, CartographyContainer, Container, EnchantingContainer,
+    BeaconContainer, CartographyContainer, Container, EnchantingContainer,
     Generic9X3Container, LecternContainer, MerchantContainer, MerchantTrade,
 };
 pub use enchantment::BedrockEnchantment;

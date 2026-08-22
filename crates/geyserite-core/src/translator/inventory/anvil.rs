@@ -8,6 +8,7 @@
 //! - Slot 1: Material (repair material or second item for combining)
 //! - Slot 2: Output (result)
 
+use crate::inventory::updater::anvil_inventory_updater;
 use crate::inventory::{
     BedrockContainerSlot, ContainerSlotType, ContainerType, Inventory, SlotType,
 };
@@ -15,6 +16,7 @@ use crate::session::GeyserSession;
 use crate::translator::inventory::{
     BaseInventoryTranslator, InventoryTranslator, ItemStackRequestSlotData,
 };
+use crate::translator::item::ItemTranslator;
 
 /// Anvil inventory translator
 ///
@@ -31,6 +33,46 @@ impl AnvilInventoryTranslator {
         Self {
             base: BaseInventoryTranslator::new(3),
         }
+    }
+
+    /// Sends a Java slot's item as-is, without repair-cost hijacking.
+    fn send_plain_slot(&self, session: &GeyserSession, inventory: &Inventory, slot: usize) {
+        use bedrock_protocol_rs::packet::InventorySlotPacket;
+
+        let item = inventory.get_item(slot);
+        let bedrock_item = ItemTranslator::translate_to_bedrock(session, item);
+        let packet = InventorySlotPacket::new(
+            inventory.bedrock_id() as u32,
+            self.java_slot_to_bedrock(slot as i32) as u32,
+            bedrock_item.to_item_data(),
+        );
+        session.send_packet(&packet);
+    }
+
+    /// Sends the anvil's target slot with its repair cost hijacked to correct the displayed
+    /// level cost, unless doing so would reset Bedrock's in-progress rename text.
+    ///
+    /// Ported from: `AnvilInventoryUpdater.updateTargetSlot(InventoryTranslator, GeyserSession, AnvilContainer, int)`.
+    fn update_target_slot(&self, session: &GeyserSession, inventory: &Inventory, slot: i32) {
+        use bedrock_protocol_rs::packet::InventorySlotPacket;
+
+        let item = inventory.get_item(slot as usize);
+        let bedrock_item = ItemTranslator::translate_to_bedrock(session, item);
+        let item_data = anvil_inventory_updater::hijack_repair_cost(session, inventory, bedrock_item.to_item_data());
+
+        if slot == 0 && anvil_inventory_updater::is_renaming(session, inventory, true) {
+            // Can't change the RepairCost because it resets the name field on Bedrock.
+            return;
+        }
+
+        inventory.set_anvil_last_target_slot(slot);
+
+        let packet = InventorySlotPacket::new(
+            inventory.bedrock_id() as u32,
+            self.java_slot_to_bedrock(slot) as u32,
+            item_data,
+        );
+        session.send_packet(&packet);
     }
 }
 
@@ -78,30 +120,50 @@ impl InventoryTranslator for AnvilInventoryTranslator {
     }
 
     fn update_property(&self, session: &GeyserSession, inventory: &mut Inventory, key: i32, value: i32) {
-        // Property key for anvil level cost
-        const PROP_LEVEL_COST: i32 = 100;
-
-        // Key 0 is the level cost
+        // The only property sent by Java is key 0, the level cost.
         if key != 0 {
             return;
         }
 
-        // Store the Java level cost in the inventory
-        // This affects how the material slot is displayed
-        inventory.set_property(PROP_LEVEL_COST, value);
+        inventory.set_anvil_java_level_cost(value);
+        inventory.set_anvil_use_java_level_cost(true);
 
-        // Update the material slot to refresh the display
         self.update_slot(session, inventory, 1);
-
-        tracing::trace!("Anvil level cost updated: {}", value);
     }
 
     fn update_inventory(&self, session: &GeyserSession, inventory: &Inventory) {
-        self.base.update_inventory(session, inventory);
+        anvil_inventory_updater::update_inventory_state(session, inventory);
+        let target_slot = anvil_inventory_updater::get_target_slot(session, inventory);
+
+        for i in 0..self.size() {
+            let bedrock_slot = self.java_slot_to_bedrock(i as i32);
+            if bedrock_slot == 50 {
+                continue;
+            }
+            if i as i32 == target_slot {
+                self.update_target_slot(session, inventory, target_slot);
+            } else {
+                self.send_plain_slot(session, inventory, i);
+            }
+        }
     }
 
     fn update_slot(&self, session: &GeyserSession, inventory: &Inventory, slot: usize) {
-        self.base.update_slot(session, inventory, slot);
+        anvil_inventory_updater::update_inventory_state(session, inventory);
+
+        let last_target_slot = inventory.anvil_last_target_slot();
+        let target_slot = anvil_inventory_updater::get_target_slot(session, inventory);
+        let java_slot = slot as i32;
+
+        if target_slot != java_slot {
+            // Update the requested slot.
+            self.send_plain_slot(session, inventory, slot);
+        } else if last_target_slot != java_slot {
+            // Update the previous target slot to remove repair cost changes.
+            self.send_plain_slot(session, inventory, last_target_slot as usize);
+        }
+
+        self.update_target_slot(session, inventory, target_slot);
     }
 
     fn bedrock_slot_to_java(&self, slot_data: &ItemStackRequestSlotData) -> i32 {

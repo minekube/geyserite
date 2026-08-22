@@ -9,6 +9,39 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use super::item_stack::GeyserItemStack;
 use bedrock_protocol_rs::packet::EnchantOptionData;
 
+/// Mutable Anvil-specific state, matching Java's `AnvilContainer` fields.
+///
+/// Bundled behind one lock (rather than per-field atomics) because
+/// `InventoryTranslator::update_inventory`/`update_slot` only receive `&Inventory`, and
+/// `GeyserItemStack`/`String` aren't atomic-friendly.
+struct AnvilState {
+    /// Rename text from client (Java's `newName`).
+    rename_text: Option<String>,
+    /// Level cost received as a window property from Java (Java's `javaLevelCost`).
+    java_level_cost: i32,
+    /// Whether `java_level_cost` can be used - it can be outdated or not sent at all.
+    use_java_level_cost: bool,
+    /// The input item the last time `updateInventoryState` ran, for change detection.
+    last_input: GeyserItemStack,
+    /// The material item the last time `updateInventoryState` ran, for change detection.
+    last_material: GeyserItemStack,
+    /// The Java slot `AnvilInventoryUpdater` last hijacked the repair cost of, or `-1`.
+    last_target_slot: i32,
+}
+
+impl AnvilState {
+    fn new() -> Self {
+        Self {
+            rename_text: None,
+            java_level_cost: 0,
+            use_java_level_cost: false,
+            last_input: GeyserItemStack::EMPTY,
+            last_material: GeyserItemStack::EMPTY,
+            last_target_slot: -1,
+        }
+    }
+}
+
 /// Java container types
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ContainerType {
@@ -212,6 +245,8 @@ pub struct Inventory {
     /// This is an `AtomicI32` (rather than a plain field mutated via `&mut self`) because
     /// `InventoryTranslator::update_inventory` only receives `&Inventory`.
     current_book_hash: AtomicI32,
+    /// Anvil-specific mutable state, see [`AnvilState`]. Only meaningful for anvil inventories.
+    anvil_state: parking_lot::RwLock<AnvilState>,
 }
 
 impl Inventory {
@@ -272,7 +307,62 @@ impl Inventory {
             using_real_block: false,
             is_barrel: false,
             current_book_hash: AtomicI32::new(0),
+            anvil_state: parking_lot::RwLock::new(AnvilState::new()),
         }
+    }
+
+    /// Java's `AnvilContainer.getNewName()`/`setNewName()`.
+    pub fn anvil_rename_text(&self) -> Option<String> {
+        self.anvil_state.read().rename_text.clone()
+    }
+
+    pub fn set_anvil_rename_text(&self, text: Option<String>) {
+        self.anvil_state.write().rename_text = text;
+    }
+
+    /// Java's `AnvilContainer.getJavaLevelCost()`/`setJavaLevelCost()`.
+    pub fn anvil_java_level_cost(&self) -> i32 {
+        self.anvil_state.read().java_level_cost
+    }
+
+    pub fn set_anvil_java_level_cost(&self, cost: i32) {
+        self.anvil_state.write().java_level_cost = cost;
+    }
+
+    /// Java's `AnvilContainer.isUseJavaLevelCost()`/`setUseJavaLevelCost()`.
+    pub fn anvil_use_java_level_cost(&self) -> bool {
+        self.anvil_state.read().use_java_level_cost
+    }
+
+    pub fn set_anvil_use_java_level_cost(&self, use_it: bool) {
+        self.anvil_state.write().use_java_level_cost = use_it;
+    }
+
+    /// Java's `AnvilContainer.getLastInput()`/`setLastInput()`.
+    pub fn anvil_last_input(&self) -> GeyserItemStack {
+        self.anvil_state.read().last_input.clone()
+    }
+
+    pub fn set_anvil_last_input(&self, item: GeyserItemStack) {
+        self.anvil_state.write().last_input = item;
+    }
+
+    /// Java's `AnvilContainer.getLastMaterial()`/`setLastMaterial()`.
+    pub fn anvil_last_material(&self) -> GeyserItemStack {
+        self.anvil_state.read().last_material.clone()
+    }
+
+    pub fn set_anvil_last_material(&self, item: GeyserItemStack) {
+        self.anvil_state.write().last_material = item;
+    }
+
+    /// Java's `AnvilContainer.getLastTargetSlot()`/`setLastTargetSlot()`.
+    pub fn anvil_last_target_slot(&self) -> i32 {
+        self.anvil_state.read().last_target_slot
+    }
+
+    pub fn set_anvil_last_target_slot(&self, slot: i32) {
+        self.anvil_state.write().last_target_slot = slot;
     }
 
     /// Update one property of a Java enchanting option and return whether it changed.
