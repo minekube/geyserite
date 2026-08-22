@@ -105,6 +105,7 @@ mod player_list;
 mod player_location;
 mod player_skin;
 mod player_start_item_cooldown;
+mod player_update_entity_overrides;
 mod position_tracking_db_client_request;
 mod position_tracking_db_server_broadcast;
 mod refresh_entitlements;
@@ -141,6 +142,7 @@ mod set_local_player_as_initialized;
 mod set_player_game_type;
 mod set_player_inventory_options;
 mod set_score;
+mod set_scoreboard_identity;
 mod set_spawn_position;
 mod set_time;
 mod set_title;
@@ -346,6 +348,7 @@ pub use player_skin::{
     PersonaPieceTintData, PlayerSkinPacket, SerializedSkin,
 };
 pub use player_start_item_cooldown::PlayerStartItemCooldownPacket;
+pub use player_update_entity_overrides::{PlayerUpdateEntityOverrideType, PlayerUpdateEntityOverridesPacket};
 pub use position_tracking_db_client_request::{
     PositionTrackingAction, PositionTrackingDBClientRequestPacket,
 };
@@ -394,6 +397,7 @@ pub use set_player_inventory_options::{
     InventoryLayout, InventoryTabLeft, InventoryTabRight, SetPlayerInventoryOptionsPacket,
 };
 pub use set_score::{ScoreAction, ScoreInfo, ScorerType, SetScorePacket};
+pub use set_scoreboard_identity::{SetScoreboardIdentityAction, SetScoreboardIdentityEntry, SetScoreboardIdentityPacket};
 pub use set_spawn_position::{SetSpawnPositionPacket, SpawnType};
 pub use set_time::SetTimePacket;
 pub use set_title::{SetTitlePacket, TitleType};
