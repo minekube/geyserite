@@ -18,6 +18,12 @@
 //! `crate::translator::inventory::lectern`'s module doc for the itemized list of missing
 //! Rust-side dependencies (confirmed, as of a 2026-08 investigation, not tractable to port in
 //! one pass) before attempting to wire this up.
+//!
+//! The `destruction_stage_cache` field is the one exception: it backs
+//! `crate::translator::protocol::java::block_destruction::JavaBlockDestructionTranslator`,
+//! which *is* fully wired (mirroring `JavaBlockDestructionTranslator.java`'s own narrow use of
+//! `BlockBreakHandler`'s `destructionStageCache` field only - it never calls any of the
+//! unported methods listed above).
 
 use std::collections::HashSet;
 use std::sync::RwLock;
@@ -104,16 +110,22 @@ pub struct DestructionStageEntry {
     pub entity_id: i64,
     /// The break stage
     pub stage: BlockBreakStage,
+    /// The session's client-tick counter (`GeyserSession::client_ticks()`) when this entry was
+    /// recorded. Matches Java's `Pair<Long, BlockBreakStage>` first element - used by
+    /// `JavaBlockDestructionTranslator` to estimate a Bedrock break-time from the ticks elapsed
+    /// between successive stage updates, not wall-clock time.
+    pub client_tick: u64,
     /// When this entry was created
     pub timestamp: Instant,
 }
 
 impl DestructionStageEntry {
     /// Create a new entry
-    pub fn new(entity_id: i64, stage: BlockBreakStage) -> Self {
+    pub fn new(entity_id: i64, stage: BlockBreakStage, client_tick: u64) -> Self {
         Self {
             entity_id,
             stage,
+            client_tick,
             timestamp: Instant::now(),
         }
     }
@@ -281,7 +293,13 @@ impl BlockBreakHandler {
     }
 
     /// Cache a destruction stage
-    pub fn cache_destruction_stage(&self, pos: BlockPos, entity_id: i64, stage: BlockBreakStage) {
+    pub fn cache_destruction_stage(
+        &self,
+        pos: BlockPos,
+        entity_id: i64,
+        stage: BlockBreakStage,
+        client_tick: u64,
+    ) {
         let mut cache = self.destruction_stage_cache.lock();
 
         // Remove expired entries and limit size
@@ -294,10 +312,21 @@ impl BlockBreakHandler {
         if let Some((_, entry)) = cache.iter_mut().find(|(p, _)| *p == pos) {
             entry.entity_id = entity_id;
             entry.stage = stage;
+            entry.client_tick = client_tick;
             entry.timestamp = Instant::now();
         } else {
-            cache.push((pos, DestructionStageEntry::new(entity_id, stage)));
+            cache.push((pos, DestructionStageEntry::new(entity_id, stage, client_tick)));
         }
+    }
+
+    /// Invalidate (remove) a cached destruction stage for a position.
+    ///
+    /// Ported from: `session.getBlockBreakHandler().getDestructionStageCache().invalidate(pos)`
+    /// (`JavaBlockDestructionTranslator`'s `RESET` branch).
+    pub fn invalidate_destruction_stage(&self, pos: &BlockPos) {
+        self.destruction_stage_cache
+            .lock()
+            .retain(|(p, _)| p != pos);
     }
 
     /// Check if break may proceed based on progress
@@ -381,9 +410,39 @@ mod tests {
         let handler = BlockBreakHandler::new();
         handler.set_current_block_pos(Some((10, 64, -20)));
         handler.set_current_progress(0.5);
-        
+
         handler.reset();
         assert!(handler.current_block_pos().is_none());
         assert_eq!(handler.current_progress(), 0.0);
+    }
+
+    #[test]
+    fn test_destruction_stage_cache_roundtrip() {
+        let handler = BlockBreakHandler::new();
+        let pos = (1, 2, 3);
+        assert!(handler.get_destruction_stage(&pos).is_none());
+
+        handler.cache_destruction_stage(pos, 42, BlockBreakStage::Stage3, 100);
+        let entry = handler.get_destruction_stage(&pos).unwrap();
+        assert_eq!(entry.entity_id, 42);
+        assert_eq!(entry.stage, BlockBreakStage::Stage3);
+        assert_eq!(entry.client_tick, 100);
+
+        // Updating the same position overwrites in place.
+        handler.cache_destruction_stage(pos, 42, BlockBreakStage::Stage5, 108);
+        let entry = handler.get_destruction_stage(&pos).unwrap();
+        assert_eq!(entry.stage, BlockBreakStage::Stage5);
+        assert_eq!(entry.client_tick, 108);
+    }
+
+    #[test]
+    fn test_invalidate_destruction_stage() {
+        let handler = BlockBreakHandler::new();
+        let pos = (5, 5, 5);
+        handler.cache_destruction_stage(pos, 1, BlockBreakStage::Stage1, 10);
+        assert!(handler.get_destruction_stage(&pos).is_some());
+
+        handler.invalidate_destruction_stage(&pos);
+        assert!(handler.get_destruction_stage(&pos).is_none());
     }
 }
