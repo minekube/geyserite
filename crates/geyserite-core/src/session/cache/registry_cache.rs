@@ -417,8 +417,11 @@ impl RegistryCache {
         for (id, registry_id, mut biome) in entries {
             biome.id = id.clone();
             biome.registry_id = registry_id;
-            // Look up the Bedrock biome ID from the static mappings
-            biome.bedrock_id = BiomeIdentifiers::get_bedrock_id(&id);
+            // Look up the Bedrock biome ID from the static mappings. Unmapped identifiers get
+            // BiomeIdentifiers::UNKNOWN_BIOME (-1), not silently 0 (ocean) - bedrock_biome_id()
+            // resolves that sentinel to a dimension-appropriate fallback at translate time
+            // instead of baking "ocean" in here regardless of dimension.
+            biome.bedrock_id = BiomeIdentifiers::get_bedrock_id_or_unknown(&id);
             self.biomes_by_id.insert(registry_id, id.clone());
             self.biomes.insert(id, biome);
         }
@@ -446,10 +449,23 @@ impl RegistryCache {
     ///
     /// This is used by the chunk translator to convert biome data.
     /// Returns 0 (ocean) as default if no mapping is found.
-    pub fn bedrock_biome_id(&self, java_registry_id: i32) -> i32 {
-        self.biome_by_id(java_registry_id)
-            .map(|b| b.bedrock_id)
-            .unwrap_or(0)
+    /// Resolves a Java biome network ID to a Bedrock biome ID, never returning an unmapped/
+    /// invalid one. `current_bedrock_dimension` is the session's current Bedrock dimension ID
+    /// (`GeyserSession::bedrock_dimension()`), used to pick a dimension-appropriate fallback
+    /// (nether_wastes/the_end/ocean) for biomes that couldn't be mapped, instead of always
+    /// defaulting to ocean regardless of dimension.
+    ///
+    /// Ported from: `BiomeTranslator.bedrockBiomeId(GeyserSession, JavaRegistry, int)` (upstream
+    /// commit 001b7ce3b).
+    pub fn bedrock_biome_id(&self, java_registry_id: i32, current_bedrock_dimension: i32) -> i32 {
+        let bedrock_id = (java_registry_id >= 0)
+            .then(|| self.biome_by_id(java_registry_id))
+            .flatten()
+            .map(|b| b.bedrock_id);
+        match bedrock_id {
+            Some(id) if id != BiomeIdentifiers::UNKNOWN_BIOME => id,
+            _ => BiomeIdentifiers::fallback_biome_id(current_bedrock_dimension),
+        }
     }
 
     // ==================== Damage Types ====================
