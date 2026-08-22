@@ -829,6 +829,46 @@ fn handle_session_dependent_metadata(
                 }
             }
         }
+        // FireworkEntity.setFireworkItem: same DISPLAY_FIREWORK NBT construction as
+        // OminousItemSpawner above, for the firework rocket entity itself. `entityBase` (8
+        // translators: BYTE/INT/OPTIONAL_COMPONENT/BOOLEAN/BOOLEAN/BOOLEAN/POSE/INT, IDs 0-7)
+        // plus FIREWORK_ROCKET's own `.addTranslator(MetadataTypes.ITEM_STACK, ...)` puts this
+        // at metadata ID 8 too (`EntityDefinitions.java`'s `FIREWORK_ROCKET` builder).
+        (JavaEntityType::FireworkRocket, 8) => {
+            if let MetadataType::ItemStack(item) = &metadata.metadata_type {
+                let item = item_stack_from_metadata(item);
+                let translated = crate::translator::item::ItemTranslator::translate_to_bedrock(session, &item);
+                let Some(mapping) = session.item_mappings().get_mapping(item.java_id()) else {
+                    return;
+                };
+                let mut firework = std::collections::HashMap::new();
+                firework.insert("Name".to_string(), nbtx::Value::String(mapping.bedrock_identifier.clone()));
+                firework.insert("Count".to_string(), nbtx::Value::Byte(translated.count as i8));
+                firework.insert("Damage".to_string(), nbtx::Value::Short(translated.damage));
+                if let Some(nbt) = translated.nbt {
+                    if let Ok(nbtx::Value::Compound(tag)) = nbtx::from_le_bytes(&mut nbt.as_slice()) {
+                        firework.insert("tag".to_string(), nbtx::Value::Compound(tag));
+                    }
+                }
+                if let Ok(nbt) = nbtx::to_le_bytes(&nbtx::Value::Compound(firework)) {
+                    entity.base().set_entity_data(
+                        bedrock_protocol_rs::types::entity_data_id::DISPLAY_FIREWORK,
+                        bedrock_protocol_rs::types::EntityDataValue::Nbt(nbt),
+                    );
+                }
+            }
+        }
+        // FireworkEntity.setPlayerGliding: OPTIONAL_UNSIGNED_INT immediately after ITEM_STACK
+        // in FIREWORK_ROCKET's translator chain, so metadata ID 9. The gliding target is the
+        // Java entity ID (not geyser ID) this rocket is boosting, if any.
+        (JavaEntityType::FireworkRocket, 9) => {
+            if let MetadataType::OptionalUnsignedInt(gliding_java_entity_id) = &metadata.metadata_type {
+                session.set_firework_player_gliding(
+                    entity.geyser_id(),
+                    gliding_java_entity_id.map(|id| id as i32),
+                );
+            }
+        }
         // Enderman screaming (ID 17) - plays the STARE sound
         (JavaEntityType::Enderman, 17) => {
             if let MetadataType::Boolean(screaming) = &metadata.metadata_type {

@@ -74,6 +74,11 @@ impl PacketTranslator<ClientboundRemoveEntitiesPacket> for JavaRemoveEntitiesTra
                 session.send_packet(&remove_packet);
                 if let Some(entity) = removed_entity {
                     session.waypoint_remove_entity(entity.as_ref());
+                    // Ported from: `FireworkEntity.despawnEntity()` override - stop the local
+                    // player's elytra boost if this was the (last) rocket boosting them.
+                    if entity.java_entity_type() == Some(crate::entity::JavaEntityType::FireworkRocket) {
+                        session.despawn_firework_rocket(entity.geyser_id());
+                    }
                 }
 
                 tracing::trace!("Removed entity {} (geyser: {})", entity_id, geyser_id);

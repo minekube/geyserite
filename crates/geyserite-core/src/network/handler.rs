@@ -1162,6 +1162,10 @@ impl PacketHandler {
     /// a position echo to prevent client timeout. After spawn, normal movement
     /// processing happens.
     async fn handle_player_auth_input(&mut self, packet: PlayerAuthInputPacket) -> PacketResult {
+        // Ported from: BedrockPlayerAuthInputTranslator.translate() - set unconditionally,
+        // before any early-return, matching Java exactly.
+        self.session.set_client_ticks(packet.tick);
+
         // During login, show "Please wait" message
         if self.session.is_logging_in() {
             let title_packet = SetTitlePacket {

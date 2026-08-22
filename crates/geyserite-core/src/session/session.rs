@@ -953,6 +953,12 @@ pub struct GeyserSession {
     // Animation timing (from Java's BedrockAnimateTranslator requirements)
     /// Current server tick count
     ticks: AtomicU64,
+    /// The number of ticks that have elapsed since the start of this session according to the
+    /// Bedrock client itself (`PlayerAuthInputPacket.tick`), distinct from [`Self::ticks`] (this
+    /// port's own server-side tick counter).
+    ///
+    /// Ported from: `GeyserSession.clientTicks`.
+    client_ticks: AtomicU64,
     /// Tick when player last hit air (missed swing)
     last_air_hit_tick: AtomicU64,
     /// Arm animation ticks remaining (0 = no animation)
@@ -1100,6 +1106,14 @@ pub struct GeyserSession {
 
     /// Server links (URLs provided by the Java server)
     server_links: RwLock<Vec<ServerLink>>,
+
+    /// Geyser IDs of firework rocket entities currently boosting the local player via elytra
+    /// gliding.
+    ///
+    /// Ported from: `GeyserSession.attachedFireworkRockets` (a `CopyOnWriteArrayList<Long>` in
+    /// Java). In practice this only ever holds 0 or 1 entries - see
+    /// [`Self::set_firework_player_gliding`]'s doc comment.
+    attached_firework_rockets: RwLock<Vec<u64>>,
 
     /// Player statistics
     statistics: RwLock<HashMap<(StatisticCategory, i32), i32>>,
@@ -1318,6 +1332,7 @@ impl GeyserSession {
             ticking_frozen: AtomicBool::new(false),
             step_ticks: AtomicI32::new(0),
             ticks: AtomicU64::new(0),
+            client_ticks: AtomicU64::new(0),
             last_air_hit_tick: AtomicU64::new(0),
             arm_animation_ticks: AtomicU32::new(1), // Start at 1 to allow initial swing
             attack_speed: RwLock::new(4.0),         // Default attack speed
@@ -1364,6 +1379,7 @@ impl GeyserSession {
             container_open_attempts: AtomicI32::new(0),
             inventory_translator_registry,
             server_links: RwLock::new(Vec::new()),
+            attached_firework_rockets: RwLock::new(Vec::new()),
             statistics: RwLock::new(HashMap::new()),
             waiting_for_statistics: AtomicBool::new(false),
             accepted_code_of_conduct: AtomicBool::new(false),
@@ -5190,6 +5206,21 @@ impl GeyserSession {
         self.ticks.fetch_add(1, Ordering::AcqRel);
     }
 
+    /// Get the Bedrock client's own tick counter (from the last `PlayerAuthInputPacket`).
+    ///
+    /// Based on Java's `GeyserSession.getClientTicks()`.
+    pub fn client_ticks(&self) -> u64 {
+        self.client_ticks.load(Ordering::Acquire)
+    }
+
+    /// Set the Bedrock client's own tick counter.
+    ///
+    /// Ported from: `BedrockPlayerAuthInputTranslator.translate()`'s
+    /// `session.setClientTicks(packet.getTick())`.
+    pub fn set_client_ticks(&self, ticks: u64) {
+        self.client_ticks.store(ticks, Ordering::Release);
+    }
+
     /// Get the tick when the player last hit air (missed swing)
     ///
     /// Based on Java's GeyserSession.getLastAirHitTick() method.
@@ -8028,6 +8059,64 @@ impl GeyserSession {
         if super::cache::waypoint_cache::uses_26_10_waypoint_packet(self) {
             self.waypoint_cache.write().remove_entity(self, entity);
         }
+    }
+
+    // ==================== Firework Rocket Elytra Boosting ====================
+
+    /// Ported from: `FireworkEntity.setPlayerGliding(EntityMetadata<OptionalInt, ?>)`.
+    ///
+    /// `gliding_java_entity_id` is the metadata's `OptionalInt` value: `Some(id)` if the rocket
+    /// is boosting some entity's elytra flight, `None` otherwise. In practice
+    /// `attached_firework_rockets` only ever holds 0 or 1 geyser IDs at a time (Java's own
+    /// comment: a rocket only ever boosts the local player), but it's modeled as a list to match
+    /// Java's `CopyOnWriteArrayList` exactly, including its "was I the one that attached"
+    /// semantics without needing a separate per-entity boolean field (this port has no per-type
+    /// `FireworkEntity` struct - `FireworkRocket` lives in the generic entity bucket - so
+    /// "was_attached" is derived from list membership instead of `this.attachedToSession`).
+    pub fn set_firework_player_gliding(&self, rocket_geyser_id: u64, gliding_java_entity_id: Option<i32>) {
+        let was_attached = {
+            let mut rockets = self.attached_firework_rockets.write();
+            let was_attached = rockets.contains(&rocket_geyser_id);
+            rockets.retain(|&id| id != rocket_geyser_id);
+            was_attached
+        };
+
+        if let Some(java_entity_id) = gliding_java_entity_id {
+            if java_entity_id == self.player_entity().base().entity_id() {
+                self.send_firework_elytra_boost(1_000_000);
+                self.attached_firework_rockets.write().push(rocket_geyser_id);
+                return;
+            }
+        }
+
+        if was_attached && self.attached_firework_rockets.read().is_empty() {
+            self.send_firework_elytra_boost(0);
+        }
+    }
+
+    /// Ported from: `FireworkEntity.despawnEntity()`'s attached-rocket cleanup. Called at every
+    /// entity-despawn call site alongside `waypoint_remove_entity`, matching Java's despawn
+    /// override firing regardless of which code path removed the entity.
+    pub fn despawn_firework_rocket(&self, rocket_geyser_id: u64) {
+        let was_attached = {
+            let mut rockets = self.attached_firework_rockets.write();
+            let was_attached = rockets.contains(&rocket_geyser_id);
+            rockets.retain(|&id| id != rocket_geyser_id);
+            was_attached
+        };
+        if was_attached && self.attached_firework_rockets.read().is_empty() {
+            self.send_firework_elytra_boost(0);
+        }
+    }
+
+    /// Ported from: `FireworkEntity.sendElytraBoost(int)`.
+    fn send_firework_elytra_boost(&self, duration: u32) {
+        let packet = bedrock_protocol_rs::packet::MovementEffectPacket::glide_boost(
+            self.player_entity().geyser_id(),
+            duration,
+            self.client_ticks(),
+        );
+        self.send_packet(&packet);
     }
 
     // ==================== Dimension/World State ====================

@@ -159,6 +159,12 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
             };
             for entity in removed_entities {
                 session.waypoint_remove_entity(entity.as_ref());
+                // Ported from: `FireworkEntity.despawnEntity()` override, same as
+                // JavaRemoveEntitiesTranslator's call site - dimension changes despawn every
+                // non-player entity too.
+                if entity.java_entity_type() == Some(crate::entity::JavaEntityType::FireworkRocket) {
+                    session.despawn_firework_rocket(entity.geyser_id());
+                }
             }
 
             // Get target Bedrock dimension
