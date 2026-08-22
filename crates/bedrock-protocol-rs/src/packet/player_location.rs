@@ -104,13 +104,20 @@ impl VersionedPacket for PlayerLocationPacket {
         Self::PACKET_ID
     }
 
-    // Protocol version reserved for future version-specific serialization
-    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
-        // Type as little-endian i32
-        buf.put_i32_le(self.location_type.ordinal());
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+        if version >= 2168 {
+            // v2168 reorders targetEntityId before the type, and writes the type ordinal
+            // twice - once as an unsigned VarInt, once (redundantly) as a signed VarInt.
+            buf.write_var_long(self.target_entity_id);
+            buf.write_unsigned_var_int(self.location_type.ordinal() as u32);
+            buf.write_var_int(self.location_type.ordinal());
+        } else {
+            // Type as little-endian i32
+            buf.put_i32_le(self.location_type.ordinal());
 
-        // Target entity ID as VarLong
-        buf.write_var_long(self.target_entity_id);
+            // Target entity ID as VarLong
+            buf.write_var_long(self.target_entity_id);
+        }
 
         // Position only for Coordinates type
         if self.location_type == PlayerLocationType::Coordinates {
@@ -122,16 +129,24 @@ impl VersionedPacket for PlayerLocationPacket {
         Ok(())
     }
 
-    // Protocol version reserved for future version-specific deserialization
-    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
-        if buf.remaining() < 4 {
-            return Err(ProtocolError::BufferUnderflow);
-        }
-        let type_ordinal = buf.get_i32_le();
-        let location_type = PlayerLocationType::from_ordinal(type_ordinal)
-            .ok_or(ProtocolError::InvalidEnumValue(type_ordinal))?;
-
-        let target_entity_id = buf.read_var_long()?;
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
+        let (target_entity_id, location_type) = if version >= 2168 {
+            let target_entity_id = buf.read_var_long()?;
+            let type_ordinal = buf.read_unsigned_var_int()? as i32;
+            let _duplicate_type_ordinal = buf.read_var_int()?;
+            let location_type = PlayerLocationType::from_ordinal(type_ordinal)
+                .ok_or(ProtocolError::InvalidEnumValue(type_ordinal))?;
+            (target_entity_id, location_type)
+        } else {
+            if buf.remaining() < 4 {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            let type_ordinal = buf.get_i32_le();
+            let location_type = PlayerLocationType::from_ordinal(type_ordinal)
+                .ok_or(ProtocolError::InvalidEnumValue(type_ordinal))?;
+            let target_entity_id = buf.read_var_long()?;
+            (target_entity_id, location_type)
+        };
 
         // Position only for Coordinates type
         let position = if location_type == PlayerLocationType::Coordinates {
@@ -184,6 +199,42 @@ mod tests {
 
         let mut read_buf = buf.freeze();
         let decoded = PlayerLocationPacket::deserialize(&mut read_buf, 800).unwrap();
+
+        assert_eq!(decoded.location_type, PlayerLocationType::Hide);
+        assert_eq!(decoded.target_entity_id, 67890);
+    }
+
+    #[test]
+    fn test_roundtrip_v2168_coordinates() {
+        let packet = PlayerLocationPacket::coordinates(
+            12345,
+            Vector3f::new(100.5, 64.0, -200.25),
+        );
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2168).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = PlayerLocationPacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty());
+
+        assert_eq!(decoded.location_type, PlayerLocationType::Coordinates);
+        assert_eq!(decoded.target_entity_id, 12345);
+        assert_eq!(decoded.position.x, 100.5);
+        assert_eq!(decoded.position.y, 64.0);
+        assert_eq!(decoded.position.z, -200.25);
+    }
+
+    #[test]
+    fn test_roundtrip_v2168_hide() {
+        let packet = PlayerLocationPacket::hide(67890);
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2168).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = PlayerLocationPacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty());
 
         assert_eq!(decoded.location_type, PlayerLocationType::Hide);
         assert_eq!(decoded.target_entity_id, 67890);

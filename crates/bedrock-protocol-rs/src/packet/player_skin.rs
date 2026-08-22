@@ -659,8 +659,8 @@ impl VersionedPacket for PlayerSkinPacket {
             buf.write_string(&self.new_skin_name);
             buf.write_string(&self.old_skin_name);
 
-            // v390+: trustedSkin
-            if version >= 390 {
+            // trustedSkin: added in v390, removed again in v2168 (folded into SerializedSkin).
+            if (390..2168).contains(&version) {
                 buf.put_u8(self.trusted_skin as u8);
             }
         }
@@ -689,7 +689,7 @@ impl VersionedPacket for PlayerSkinPacket {
             let new_skin_name = buf.read_string()?;
             let old_skin_name = buf.read_string()?;
 
-            let trusted_skin = if version >= 390 && buf.remaining() > 0 {
+            let trusted_skin = if (390..2168).contains(&version) && buf.remaining() > 0 {
                 buf.get_u8() != 0
             } else {
                 false
@@ -802,6 +802,35 @@ mod tests {
         assert_eq!(decoded.skin.geometry_data_engine_version, "1.0.0");
         assert!(decoded.skin.primary_user);
         assert!(!decoded.skin.overriding_player_appearance);
+    }
+
+    #[test]
+    fn test_roundtrip_v2168_drops_trusted_skin_from_wire() {
+        let mut skin = SerializedSkin::new();
+        skin.skin_id = "modern_skin".to_string();
+        skin.skin_resource_patch = "{}".to_string();
+        skin.skin_data = ImageData::new(64, 64, vec![0u8; 16384]);
+
+        let packet = PlayerSkinPacket {
+            uuid: Uuid::new_v4(),
+            skin,
+            new_skin_name: "new".to_string(),
+            old_skin_name: "old".to_string(),
+            trusted_skin: true,
+        };
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2168).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = PlayerSkinPacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty());
+
+        assert_eq!(decoded.skin.skin_id, "modern_skin");
+        assert_eq!(decoded.new_skin_name, "new");
+        assert_eq!(decoded.old_skin_name, "old");
+        // trustedSkin is no longer on the wire at v2168+, so it always decodes to the default.
+        assert!(!decoded.trusted_skin);
     }
 
     #[test]

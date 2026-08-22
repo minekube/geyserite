@@ -14,6 +14,12 @@ use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Player list action type
+///
+/// At v2168+ the wire format moved this from the packet to each entry (`Entry.action`,
+/// `PlayerListPacket.action` is deprecated but still present), which would in principle let one
+/// packet mix adds and removes. This port keeps the pre-2168 one-action-per-packet model because
+/// Geyser itself never constructs a mixed packet - it always sets the packet-level action and
+/// every entry's action to the same value (see `PlayerListUtils.java`).
 #[derive(Debug, Clone)]
 pub enum PlayerListAction {
     /// Add players to the list
@@ -199,6 +205,34 @@ impl VersionedPacket for PlayerListPacket {
     }
 
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+        // v2168 moves the action from the packet to each entry, and drops the trailing
+        // trusted-skin boolean array (trustedSkin moved into SerializedSkin). Geyser itself
+        // always sets the packet-level and every entry's action to the same value (see
+        // PlayerListUtils.java), so deriving each entry's action from `self.action` here is
+        // faithful to how this packet is ever actually constructed - see `PlayerListAction`'s
+        // doc comment for why this port doesn't model truly mixed per-entry actions.
+        if version >= 2168 {
+            match &self.action {
+                PlayerListAction::Add(entries) => {
+                    buf.write_unsigned_var_int(entries.len() as u32);
+                    for entry in entries {
+                        buf.write_unsigned_var_int(1); // redundant is-add flag
+                        buf.put_u8(0); // Action::ADD ordinal
+                        serialize_player_entry(buf, entry, version)?;
+                    }
+                }
+                PlayerListAction::Remove(uuids) => {
+                    buf.write_unsigned_var_int(uuids.len() as u32);
+                    for uuid in uuids {
+                        buf.write_unsigned_var_int(0); // redundant is-add flag
+                        buf.put_u8(1); // Action::REMOVE ordinal
+                        write_uuid(buf, uuid);
+                    }
+                }
+            }
+            return Ok(());
+        }
+
         match &self.action {
             PlayerListAction::Add(entries) => {
                 buf.put_u8(0); // Add type
@@ -225,6 +259,30 @@ impl VersionedPacket for PlayerListPacket {
     }
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
+        if version >= 2168 {
+            let count = buf.read_unsigned_var_int()? as usize;
+            let mut entries = Vec::new();
+            let mut uuids = Vec::new();
+            for _ in 0..count {
+                let _is_add_flag = buf.read_unsigned_var_int()?;
+                let action_ordinal = buf.get_u8();
+                if action_ordinal == 0 {
+                    entries.push(deserialize_player_entry(buf, version)?);
+                } else {
+                    uuids.push(read_uuid(buf)?);
+                }
+            }
+            // This port's PlayerListAction doesn't model truly mixed per-entry actions (see the
+            // doc comment on serialize's v2168 branch) - prefer the ADD entries when both are
+            // present, since no real sender mixes them within one packet.
+            let action = if !entries.is_empty() {
+                PlayerListAction::Add(entries)
+            } else {
+                PlayerListAction::Remove(uuids)
+            };
+            return Ok(Self { action });
+        }
+
         let action_type = buf.get_u8();
         let count = buf.read_unsigned_var_int()? as usize;
 
@@ -510,4 +568,77 @@ fn deserialize_skin(buf: &mut Bytes, version: i32) -> Result<SerializedSkin, Pro
         primary_user,
         override_arm_size,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_entry() -> PlayerListEntry {
+        PlayerListEntry {
+            uuid: Uuid::new_v4(),
+            entity_id: 42,
+            name: "Steve".to_string(),
+            xuid: "12345".to_string(),
+            platform_chat_id: String::new(),
+            build_platform: 1,
+            skin: SerializedSkin::default(),
+            teacher: false,
+            host: false,
+            sub_client: false,
+            color: 0xFFAABBCC,
+            trusted_skin: true,
+        }
+    }
+
+    #[test]
+    fn test_roundtrip_v2168_add() {
+        let entry = sample_entry();
+        let original = PlayerListPacket {
+            action: PlayerListAction::Add(vec![entry.clone()]),
+        };
+
+        let mut buf = BytesMut::new();
+        original.serialize(&mut buf, 2168).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = PlayerListPacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty());
+
+        match decoded.action {
+            PlayerListAction::Add(entries) => {
+                assert_eq!(entries.len(), 1);
+                assert_eq!(entries[0].uuid, entry.uuid);
+                assert_eq!(entries[0].entity_id, 42);
+                assert_eq!(entries[0].name, "Steve");
+                assert_eq!(entries[0].color, 0xFFAABBCC);
+            }
+            PlayerListAction::Remove(_) => panic!("expected Add action"),
+        }
+    }
+
+    #[test]
+    fn test_roundtrip_v2168_remove() {
+        let uuid = Uuid::new_v4();
+        let original = PlayerListPacket {
+            action: PlayerListAction::Remove(vec![uuid]),
+        };
+
+        let mut buf = BytesMut::new();
+        original.serialize(&mut buf, 2168).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = PlayerListPacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty());
+
+        match decoded.action {
+            PlayerListAction::Remove(uuids) => assert_eq!(uuids, vec![uuid]),
+            PlayerListAction::Add(_) => panic!("expected Remove action"),
+        }
+    }
+
+    #[test]
+    fn test_packet_id() {
+        assert_eq!(PlayerListPacket::packet_id(), 63);
+    }
 }

@@ -25,6 +25,10 @@ pub enum MoveEntityDeltaFlag {
     OnGround = 6,
     Teleporting = 7,
     ForceMoveLocalEntity = 8,
+    /// Ported from: `MoveEntityDeltaPacket.Flag.FORCE_COMPLETION` - was missing entirely from
+    /// this port; the packet's u16 flags bitmask (v388+) has room for it (bit 9), but pre-v2168
+    /// serialization here never read/wrote it, so it was silently unrepresentable.
+    ForceCompletion = 9,
 }
 
 impl MoveEntityDeltaFlag {
@@ -39,6 +43,7 @@ impl MoveEntityDeltaFlag {
         MoveEntityDeltaFlag::OnGround,
         MoveEntityDeltaFlag::Teleporting,
         MoveEntityDeltaFlag::ForceMoveLocalEntity,
+        MoveEntityDeltaFlag::ForceCompletion,
     ];
 
     /// Get the bit position for this flag
@@ -169,6 +174,18 @@ impl MoveEntityDeltaPacket {
         self.set_flag(MoveEntityDeltaFlag::Teleporting, teleporting);
         self
     }
+
+    /// Set force-move-local-entity flag
+    pub fn with_force_move_local_entity(mut self, force_move_local_entity: bool) -> Self {
+        self.set_flag(MoveEntityDeltaFlag::ForceMoveLocalEntity, force_move_local_entity);
+        self
+    }
+
+    /// Set force-completion flag
+    pub fn with_force_completion(mut self, force_completion: bool) -> Self {
+        self.set_flag(MoveEntityDeltaFlag::ForceCompletion, force_completion);
+        self
+    }
 }
 
 /// Convert angle (0-360) to byte (0-255)
@@ -188,6 +205,42 @@ impl VersionedPacket for MoveEntityDeltaPacket {
 
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         buf.write_unsigned_var_long(self.runtime_entity_id);
+
+        // v2168 drops the u16 flags bitmask entirely: X/Y/Z/pitch/yaw/headYaw each become
+        // their own bool-prefixed optional field, and onGround/forceMove/forceMoveLocalEntity/
+        // forceCompletion become unconditional trailing booleans (previously bits 6-9 of the
+        // same bitmask, with no value payload of their own).
+        if version >= 2168 {
+            buf.write_bool(self.has_flag(MoveEntityDeltaFlag::HasX));
+            if self.has_flag(MoveEntityDeltaFlag::HasX) {
+                buf.put_f32_le(self.x);
+            }
+            buf.write_bool(self.has_flag(MoveEntityDeltaFlag::HasY));
+            if self.has_flag(MoveEntityDeltaFlag::HasY) {
+                buf.put_f32_le(self.y);
+            }
+            buf.write_bool(self.has_flag(MoveEntityDeltaFlag::HasZ));
+            if self.has_flag(MoveEntityDeltaFlag::HasZ) {
+                buf.put_f32_le(self.z);
+            }
+            buf.write_bool(self.has_flag(MoveEntityDeltaFlag::HasPitch));
+            if self.has_flag(MoveEntityDeltaFlag::HasPitch) {
+                buf.put_u8(angle_to_byte(self.pitch));
+            }
+            buf.write_bool(self.has_flag(MoveEntityDeltaFlag::HasYaw));
+            if self.has_flag(MoveEntityDeltaFlag::HasYaw) {
+                buf.put_u8(angle_to_byte(self.yaw));
+            }
+            buf.write_bool(self.has_flag(MoveEntityDeltaFlag::HasHeadYaw));
+            if self.has_flag(MoveEntityDeltaFlag::HasHeadYaw) {
+                buf.put_u8(angle_to_byte(self.head_yaw));
+            }
+            buf.write_bool(self.has_flag(MoveEntityDeltaFlag::OnGround));
+            buf.write_bool(self.has_flag(MoveEntityDeltaFlag::Teleporting));
+            buf.write_bool(self.has_flag(MoveEntityDeltaFlag::ForceMoveLocalEntity));
+            buf.write_bool(self.has_flag(MoveEntityDeltaFlag::ForceCompletion));
+            return Ok(());
+        }
 
         // v388+ uses u16 flags, v291 uses u8
         if version >= 388 {
@@ -239,6 +292,42 @@ impl VersionedPacket for MoveEntityDeltaPacket {
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let runtime_entity_id = buf.read_unsigned_var_long()?;
+
+        if version >= 2168 {
+            let mut packet = Self {
+                runtime_entity_id,
+                ..Default::default()
+            };
+            if buf.read_bool()? {
+                packet.set_flag(MoveEntityDeltaFlag::HasX, true);
+                packet.x = buf.read_float_le()?;
+            }
+            if buf.read_bool()? {
+                packet.set_flag(MoveEntityDeltaFlag::HasY, true);
+                packet.y = buf.read_float_le()?;
+            }
+            if buf.read_bool()? {
+                packet.set_flag(MoveEntityDeltaFlag::HasZ, true);
+                packet.z = buf.read_float_le()?;
+            }
+            if buf.read_bool()? {
+                packet.set_flag(MoveEntityDeltaFlag::HasPitch, true);
+                packet.pitch = byte_to_angle(buf.read_u8()?);
+            }
+            if buf.read_bool()? {
+                packet.set_flag(MoveEntityDeltaFlag::HasYaw, true);
+                packet.yaw = byte_to_angle(buf.read_u8()?);
+            }
+            if buf.read_bool()? {
+                packet.set_flag(MoveEntityDeltaFlag::HasHeadYaw, true);
+                packet.head_yaw = byte_to_angle(buf.read_u8()?);
+            }
+            packet.set_flag(MoveEntityDeltaFlag::OnGround, buf.read_bool()?);
+            packet.set_flag(MoveEntityDeltaFlag::Teleporting, buf.read_bool()?);
+            packet.set_flag(MoveEntityDeltaFlag::ForceMoveLocalEntity, buf.read_bool()?);
+            packet.set_flag(MoveEntityDeltaFlag::ForceCompletion, buf.read_bool()?);
+            return Ok(packet);
+        }
 
         // v388+ uses u16 flags, v291 uses u8
         let flags = if version >= 388 {
@@ -419,5 +508,66 @@ mod tests {
     #[test]
     fn test_packet_id() {
         assert_eq!(MoveEntityDeltaPacket::packet_id(), 111);
+    }
+
+    #[test]
+    fn test_roundtrip_v2168_drops_bitmask_for_optional_fields() {
+        let original = MoveEntityDeltaPacket::new(777)
+            .with_position(12.5, 70.0, -30.25)
+            .with_rotation(10.0, 20.0, 30.0)
+            .with_on_ground(true)
+            .with_teleporting(true)
+            .with_force_move_local_entity(false)
+            .with_force_completion(true);
+
+        let mut buf = BytesMut::new();
+        original.serialize(&mut buf, 2168).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = MoveEntityDeltaPacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty());
+
+        assert_eq!(decoded.runtime_entity_id, 777);
+        assert!((decoded.x - 12.5).abs() < 0.001);
+        assert!((decoded.y - 70.0).abs() < 0.001);
+        assert!((decoded.z - (-30.25)).abs() < 0.001);
+        assert!(decoded.has_flag(MoveEntityDeltaFlag::OnGround));
+        assert!(decoded.has_flag(MoveEntityDeltaFlag::Teleporting));
+        assert!(!decoded.has_flag(MoveEntityDeltaFlag::ForceMoveLocalEntity));
+        assert!(decoded.has_flag(MoveEntityDeltaFlag::ForceCompletion));
+    }
+
+    #[test]
+    fn test_roundtrip_v2168_omits_absent_optional_fields() {
+        let original = MoveEntityDeltaPacket::new(1).with_on_ground(true);
+
+        let mut buf = BytesMut::new();
+        original.serialize(&mut buf, 2168).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = MoveEntityDeltaPacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty());
+
+        assert!(!decoded.has_flag(MoveEntityDeltaFlag::HasX));
+        assert!(!decoded.has_flag(MoveEntityDeltaFlag::HasY));
+        assert!(!decoded.has_flag(MoveEntityDeltaFlag::HasZ));
+        assert!(!decoded.has_flag(MoveEntityDeltaFlag::HasPitch));
+        assert!(decoded.has_flag(MoveEntityDeltaFlag::OnGround));
+        assert!(!decoded.has_flag(MoveEntityDeltaFlag::ForceCompletion));
+    }
+
+    #[test]
+    fn test_force_completion_flag_survives_v388_bitmask() {
+        // Regression check: FORCE_COMPLETION (ordinal 9) was missing from this port entirely
+        // before the v2168 audit, so it was silently unrepresentable even at v388+ (u16 flags
+        // has room for it).
+        let original = MoveEntityDeltaPacket::new(42).with_force_completion(true);
+
+        let mut buf = BytesMut::new();
+        original.serialize(&mut buf, 388).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = MoveEntityDeltaPacket::deserialize(&mut read_buf, 388).unwrap();
+        assert!(decoded.has_flag(MoveEntityDeltaFlag::ForceCompletion));
     }
 }
