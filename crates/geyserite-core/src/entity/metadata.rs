@@ -207,6 +207,25 @@ fn register_living_entity_translators(registry: &EntityMetadataRegistry) {
         registry.register(entity_type, 10, translate_potion_effect_color);
         // ID 11: Is potion effect ambient
         registry.register(entity_type, 11, translate_potion_effect_ambient);
+
+        // ID 15: MobEntity.setMobFlags (NO_AI), for every `living_entities` member except
+        // ArmorStand - Java's VanillaEntities.java confirms only ArmorStand and the player's
+        // AvatarEntity extend `livingEntityBase` directly; every other living entity type
+        // (including all types in this list) extends `mobEntityBase` (directly or via
+        // ageableEntityBase/tameableEntityBase/etc., which themselves extend it), so they all
+        // get this same translator at the same ID.
+        if entity_type != JavaEntityType::ArmorStand {
+            registry.register(entity_type, 15, translate_mob_flags);
+        }
+    }
+}
+
+/// Translate Mob flags (currently just NO_AI).
+///
+/// Ported from: `MobEntity.setMobFlags(ByteEntityMetadata)`.
+fn translate_mob_flags(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Byte(flags) = metadata {
+        entity.base().set_flag(EntityFlag::NoAi, (*flags & 0x01) != 0);
     }
 }
 
@@ -1178,6 +1197,40 @@ mod tests {
         assert!(ENTITY_METADATA_REGISTRY.has_translator(JavaEntityType::Creeper, 17));
         assert!(ENTITY_METADATA_REGISTRY.has_translator(JavaEntityType::Sheep, 17));
         assert!(ENTITY_METADATA_REGISTRY.has_translator(JavaEntityType::Mooshroom, 17));
+    }
+
+    #[test]
+    fn mob_flags_set_no_ai_from_bit_0x01_and_are_registered_for_mob_entities_but_not_armor_stand() {
+        struct TestEntity(EntityBase);
+        impl Entity for TestEntity {
+            fn base(&self) -> &EntityBase {
+                &self.0
+            }
+        }
+
+        // Ported from: MobEntity.setMobFlags(ByteEntityMetadata).
+        let entity = TestEntity(EntityBase::new(3));
+        let translator = ENTITY_METADATA_REGISTRY
+            .get(JavaEntityType::Zombie, 15)
+            .expect("Mob-derived entity types must register NO_AI at ID 15");
+        translator(&entity, &MetadataType::Byte(0x01));
+        assert!(entity.base().get_flag(EntityFlag::NoAi));
+        translator(&entity, &MetadataType::Byte(0x00));
+        assert!(!entity.base().get_flag(EntityFlag::NoAi));
+
+        // ArmorStand extends `livingEntityBase` directly (not `mobEntityBase`) in Java, so its
+        // own translator - not MobEntity::setMobFlags - legitimately owns ID 15 instead.
+        let armor_stand_translator = ENTITY_METADATA_REGISTRY
+            .get(JavaEntityType::ArmorStand, 15)
+            .expect("ArmorStand must still have its own translator at ID 15");
+        let armor_stand = TestEntity(EntityBase::new(4));
+        // Bit 0x01 would set NO_AI if this were (incorrectly) dispatched to
+        // MobEntity::setMobFlags instead of ArmorStandEntity::setArmorStandFlags.
+        armor_stand_translator(&armor_stand, &MetadataType::Byte(0x01));
+        assert!(
+            !armor_stand.base().get_flag(EntityFlag::NoAi),
+            "ArmorStand's own ID-15 translator must not be the generic mob-flags one"
+        );
     }
 
     #[test]
