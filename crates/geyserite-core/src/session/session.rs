@@ -4121,7 +4121,7 @@ impl GeyserSession {
                         runtime_id: registered.runtime_id as i16,
                         component_based: true,
                         version: ItemVersion::DataDriven,
-                        component_data: crate::registry::populator::custom_item::CustomItemRegistry::bedrock_component_data(&registered),
+                        component_data: crate::registry::populator::custom_item::CustomItemRegistry::bedrock_component_data(&registered, self.protocol_version()),
                     }),
             );
         }

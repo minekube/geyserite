@@ -132,7 +132,7 @@ impl CustomItemRegistry {
 
     /// Creates the mandatory data-driven definition root. Java's component converter appends
     /// `item_properties` and `components` beneath this same root for each API component.
-    pub fn bedrock_component_data(registered: &RegisteredCustomItem) -> Vec<u8> {
+    pub fn bedrock_component_data(registered: &RegisteredCustomItem, protocol_version: i32) -> Vec<u8> {
         let mut root = valence_nbt::Compound::new();
         root.insert("name", registered.bedrock_identifier.to_string());
         root.insert("id", registered.runtime_id);
@@ -146,16 +146,24 @@ impl CustomItemRegistry {
         // `CustomItemContext` applies a vanilla override's patch to the Java item's defaults.
         // In particular, an untouched diamond sword must retain max stack size 1 and durability
         // even though neither value appears in the custom mapping JSON.
-        properties.insert(
-            "max_stack_size",
-            effective_int_component(
-                registered,
-                &java::max_stack_size(),
-                DataComponentType::MaxStackSize,
-                1,
-            )
-            .min(crate::item::BEDROCK_MAX_STACK_SIZE),
-        );
+        let bedrock_stack_size = effective_int_component(
+            registered,
+            &java::max_stack_size(),
+            DataComponentType::MaxStackSize,
+            1,
+        )
+        .min(crate::item::BEDROCK_MAX_STACK_SIZE);
+        properties.insert("max_stack_size", bedrock_stack_size);
+        // Before 1.26.30, `minecraft:wearable` overrides this component, leaving equippable
+        // items unstackable (MCPE-176931) - only send it from that version onward.
+        // Ported from: `CustomItemRegistryPopulator.setupBasicItemInfo` (Geyser@5da8f379b).
+        const MAX_STACK_SIZE_COMPONENT_PROTOCOL: i32 = 1001;
+        if protocol_version >= MAX_STACK_SIZE_COMPONENT_PROTOCOL {
+            bedrock_components.insert(
+                "minecraft:max_stack_size",
+                compound([("value", valence_nbt::Value::Byte(bedrock_stack_size as i8))]),
+            );
+        }
         // Java uses the palette's `GeyserMappingItem` before any API component. In particular,
         // remapped vanilla items must inherit their *Bedrock* identity rather than their Java
         // identifier.
@@ -169,7 +177,9 @@ impl CustomItemRegistry {
             };
             block.map(|block| geyser::GeyserBlockPlacer::new(block, false))
         });
-        let block_placer = vanilla_block_placer.as_ref().or(components.get(&geyser::block_placer()));
+        // A block placer specified on the definition wins over the one derived from the vanilla
+        // mapping (Geyser@5da8f379b - previously the vanilla-derived placer always won).
+        let block_placer = components.get(&geyser::block_placer()).or(vanilla_block_placer.as_ref());
         if !block_placer.is_some_and(|placer| placer.use_block_icon) {
             let mut icon = valence_nbt::Compound::new();
             let mut textures = valence_nbt::Compound::new();
@@ -232,15 +242,21 @@ impl CustomItemRegistry {
             properties.insert("can_destroy_in_creative", can_destroy as i8);
             bedrock_components.insert("minecraft:can_destroy_in_creative", bool_component(can_destroy));
         }
-        if let Some(repairable) = components.get(&java::repairable()) {
-            if let java::Holders::Entries(identifiers) = &repairable.items {
-                let repair_items = identifiers.iter().map(|identifier| compound([("name", valence_nbt::Value::String(identifier.to_string()))])).collect();
-                let repair_amount = compound([
-                    ("items", valence_nbt::Value::List(valence_nbt::List::Compound(repair_items))),
-                    ("repair_amount", valence_nbt::Value::Float(0.0)),
-                ]);
-                bedrock_components.insert("minecraft:repairable", compound([("repair_items", valence_nbt::Value::List(valence_nbt::List::Compound(vec![repair_amount])))]));
-            }
+        // Ported from: `CustomItemRegistryPopulator.computeRepairableProperties` (Geyser@5da8f379b).
+        // Previously built an explicit list of Java item identifiers passed straight to Bedrock
+        // (which didn't work for holder sets using a tag, and never actually let items be
+        // repaired - see "Allow custom items with repairable to be repaired", Geyser#6505). Now
+        // uses a `tags` marker instead: TODO upstream to only allow repair by the same Java item
+        // (not Bedrock item) and repair materials, which needs mapping item tags this port
+        // doesn't have yet either.
+        if components.get(&java::repairable()).is_some() {
+            let repair_amount = compound([
+                ("items", valence_nbt::Value::List(valence_nbt::List::Compound(vec![compound([
+                    ("tags", valence_nbt::Value::String("1".to_string())),
+                ])]))),
+                ("repair_amount", valence_nbt::Value::Float(1.0)),
+            ]);
+            bedrock_components.insert("minecraft:repairable", compound([("repair_items", valence_nbt::Value::List(valence_nbt::List::Compound(vec![repair_amount])))]));
         }
         if let Some(slot) = effective_equippable_slot(registered) {
             if let Some(slot_name) = wearable_slot(slot) {
@@ -781,7 +797,7 @@ mod tests {
         );
         registry.register(sword, Box::new(valid).build().unwrap()).unwrap();
         registry.freeze_for_protocol(DEFAULT_BEDROCK_PROTOCOL, 5000);
-        let data = CustomItemRegistry::bedrock_component_data(&registry.registered()[0]);
+        let data = CustomItemRegistry::bedrock_component_data(&registry.registered()[0], DEFAULT_BEDROCK_PROTOCOL);
         assert!(data.windows(b"max_durability".len()).any(|window| window == b"max_durability"));
         assert!(data.windows(b"minecraft:swing_duration".len()).any(|window| window == b"minecraft:swing_duration"));
     }
@@ -816,10 +832,115 @@ mod tests {
         registry.freeze_for_protocol(protocol, 9000);
 
         let entry = registry.registered_for_protocol(protocol).pop().unwrap();
-        let data = CustomItemRegistry::bedrock_component_data(&entry);
+        let data = CustomItemRegistry::bedrock_component_data(&entry, protocol);
         assert!(data.windows(b"minecraft:block_placer".len()).any(|window| window == b"minecraft:block_placer"));
         assert!(data.windows(b"minecraft:remapped_placer".len()).any(|window| window == b"minecraft:remapped_placer"));
         assert!(data.windows(b"minecraft:entity_placer".len()).any(|window| window == b"minecraft:entity_placer"));
+    }
+
+    /// Minimal `CustomItemDefinition` for tests that need a component set without going through
+    /// `CustomItemDefinitionBuilder`'s vanilla/non-vanilla component validation.
+    struct MockCustomItemDefinition {
+        bedrock_identifier: Identifier,
+        model: Identifier,
+        components: geyserite_api::item::custom::v2::component::ItemDataComponentMap,
+    }
+    impl CustomItemDefinition for MockCustomItemDefinition {
+        fn bedrock_identifier(&self) -> &Identifier { &self.bedrock_identifier }
+        fn display_name(&self) -> &str { "mock" }
+        fn model(&self) -> &Identifier { &self.model }
+        fn icon(&self) -> String { "mock".to_string() }
+        fn predicates(&self) -> &[geyserite_api::ItemPredicateRef] { &[] }
+        fn predicate_strategy(&self) -> PredicateStrategy { PredicateStrategy::And }
+        fn priority(&self) -> i32 { 0 }
+        fn bedrock_options(&self) -> &dyn geyserite_api::item::custom::v2::CustomItemBedrockOptions {
+            static OPTIONS: std::sync::OnceLock<Arc<dyn geyserite_api::item::custom::v2::CustomItemBedrockOptions>> = std::sync::OnceLock::new();
+            OPTIONS.get_or_init(|| {
+                use geyserite_api::item::custom::v2::CustomItemBedrockOptionsBuilder as _;
+                Box::new(crate::item::custom_v2::GeyserCustomItemBedrockOptionsBuilder::default()).build()
+            }).as_ref()
+        }
+        fn components(&self) -> &geyserite_api::item::custom::v2::component::ItemDataComponentMap { &self.components }
+        fn removed_components(&self) -> &[Identifier] { &[] }
+    }
+
+    /// Regression test for Geyser@5da8f379b: a block placer explicitly set on the custom item
+    /// definition must win over the one derived from the vanilla mapping (previously the vanilla
+    /// mapping's placer always won, so a custom item could never override it).
+    #[test]
+    fn definition_block_placer_wins_over_vanilla_mapping() {
+        let mut components = geyserite_api::item::custom::v2::component::ItemDataComponentMap::new();
+        components.insert(
+            &geyser::block_placer(),
+            geyser::GeyserBlockPlacer { block: Identifier::parse("minecraft:explicit_block").unwrap(), use_block_icon: false },
+        ).unwrap();
+        let definition: Arc<dyn CustomItemDefinition> = Arc::new(MockCustomItemDefinition {
+            bedrock_identifier: Identifier::parse("geysermc:explicit_placer").unwrap(),
+            model: Identifier::parse("example:explicit_placer").unwrap(),
+            components,
+        });
+
+        let registered = RegisteredCustomItem {
+            java_identifier: Identifier::parse("minecraft:test_placer").unwrap(),
+            bedrock_identifier: definition.bedrock_identifier().clone(),
+            runtime_id: 9000,
+            definition,
+            vanilla_mapping: Some(VanillaItemMapping {
+                bedrock_identifier: "minecraft:remapped_placer".to_string(),
+                first_block_runtime_id: 1,
+                is_entity_placer: false,
+            }),
+        };
+
+        let data = CustomItemRegistry::bedrock_component_data(&registered, DEFAULT_BEDROCK_PROTOCOL);
+        assert!(data.windows(b"minecraft:explicit_block".len()).any(|window| window == b"minecraft:explicit_block"));
+        assert!(!data.windows(b"minecraft:remapped_placer".len()).any(|window| window == b"minecraft:remapped_placer"));
+    }
+
+    /// Regression test for Geyser@5da8f379b's `computeRepairableProperties` rewrite: the
+    /// `minecraft:repairable` component now uses a `tags` marker with `repair_amount: 1.0`,
+    /// not an explicit Java item list with `repair_amount: 0.0` (which never let items repair).
+    #[test]
+    fn repairable_uses_simplified_tags_marker() {
+        let registry = Arc::new(CustomItemRegistry::default());
+        let mut definition = crate::item::custom_v2::GeyserCustomItemDefinitionBuilder::new(
+            Identifier::parse("example:repairable_item").unwrap(),
+            Identifier::parse("example:repairable_item").unwrap(),
+        );
+        geyserite_api::add_component(
+            &mut definition,
+            &java::repairable(),
+            java::JavaRepairable { items: geyserite_api::util::Holders::of(Identifier::parse("minecraft:iron_ingot").unwrap()) },
+        )
+        .unwrap();
+        registry.register(Identifier::parse("example:repairable_item").unwrap(), Box::new(definition).build().unwrap()).unwrap();
+        registry.freeze_for_protocol(DEFAULT_BEDROCK_PROTOCOL, 5000);
+
+        let data = CustomItemRegistry::bedrock_component_data(&registry.registered()[0], DEFAULT_BEDROCK_PROTOCOL);
+        let text = String::from_utf8_lossy(&data);
+        assert!(text.contains("repairable"));
+        assert!(text.contains("tags"));
+    }
+
+    /// Regression test for Geyser@5da8f379b (MCPE-176931 fix): the `minecraft:max_stack_size`
+    /// component must only be sent from Bedrock protocol 1001 (26.30) onward - sending it to
+    /// older clients breaks `minecraft:wearable` items.
+    #[test]
+    fn max_stack_size_component_gated_by_protocol() {
+        let registry = Arc::new(CustomItemRegistry::default());
+        let definition = crate::item::custom_v2::GeyserCustomItemDefinitionBuilder::new(
+            Identifier::parse("example:stack_gate").unwrap(),
+            Identifier::parse("example:stack_gate").unwrap(),
+        );
+        registry.register(Identifier::parse("example:stack_gate").unwrap(), Box::new(definition).build().unwrap()).unwrap();
+        registry.freeze_for_protocol(924, 5000);
+
+        let entry = &registry.registered_for_protocol(924)[0];
+        let pre_1001 = CustomItemRegistry::bedrock_component_data(entry, 924);
+        assert!(!pre_1001.windows(b"minecraft:max_stack_size".len()).any(|window| window == b"minecraft:max_stack_size"));
+
+        let post_1001 = CustomItemRegistry::bedrock_component_data(entry, 1001);
+        assert!(post_1001.windows(b"minecraft:max_stack_size".len()).any(|window| window == b"minecraft:max_stack_size"));
     }
 
     /// Regression test for upstream commit 172a66e26 ("Update for changes in the
@@ -892,7 +1013,7 @@ mod tests {
 
     #[test]
     fn test_explicit_protection_value_distinguishes_unset_from_zero() {
-        use geyserite_api::item::custom::v2::{CustomItemBedrockOptions, CustomItemBedrockOptionsBuilder};
+        use geyserite_api::item::custom::v2::CustomItemBedrockOptionsBuilder;
 
         let unset = Box::new(crate::item::custom_v2::GeyserCustomItemBedrockOptionsBuilder::default()).build();
         assert_eq!(unset.explicit_protection_value(), None);
