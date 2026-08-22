@@ -109,6 +109,7 @@ fn register_all_translators(registry: &EntityMetadataRegistry) {
     register_enderman_translators(registry);
     register_spider_translators(registry);
     register_arrow_translators(registry);
+    register_panda_translators(registry);
 
     tracing::info!("Registered entity metadata translators");
 }
@@ -474,6 +475,72 @@ fn translate_creeper_charged(entity: &dyn Entity, metadata: &MetadataType) {
 fn translate_creeper_ignited(entity: &dyn Entity, metadata: &MetadataType) {
     if let MetadataType::Boolean(ignited) = metadata {
         entity.base().set_flag(EntityFlag::Ignited, *ignited);
+    }
+}
+
+// =============================================================================
+// Panda translators
+// =============================================================================
+//
+// Panda extends AgeableEntity (ends at ID 16) directly, so its own translators start at 17:
+// null (unhappy counter, 17), null (sneeze counter, 18), setEatingCounter (INT, 19),
+// setMainGene (BYTE, 20), setHiddenGene (BYTE, 21), setPandaFlags (BYTE, 22) - confirmed against
+// `VanillaEntities.PANDA`'s builder order and this file's already-established
+// Entity(0-7)/LivingEntity(8-14)/MobEntity(15)/AgeableEntity(16) base convention (see the
+// `set_entity_data.rs` variant-translator doc comment for that convention). Eating counter needs
+// session access (item mappings, sending an EntityEventPacket) so it's handled in
+// `handle_session_dependent_metadata` (set_entity_data.rs) instead of here.
+
+fn register_panda_translators(registry: &EntityMetadataRegistry) {
+    // ID 20: Main gene (recessive-carrier appearance gene)
+    registry.register(JavaEntityType::Panda, 20, translate_panda_main_gene);
+    // ID 21: Hidden gene
+    registry.register(JavaEntityType::Panda, 21, translate_panda_hidden_gene);
+    // ID 22: Panda flags (sneezing, rolling, sitting, laying down)
+    registry.register(JavaEntityType::Panda, 22, translate_panda_flags);
+}
+
+/// Translate Panda's main gene.
+///
+/// Ported from: `PandaEntity.setMainGene(ByteEntityMetadata)`.
+fn translate_panda_main_gene(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Byte(gene_id) = metadata {
+        entity.set_main_gene(*gene_id as i32);
+    }
+}
+
+/// Translate Panda's hidden gene.
+///
+/// Ported from: `PandaEntity.setHiddenGene(ByteEntityMetadata)`.
+fn translate_panda_hidden_gene(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Byte(gene_id) = metadata {
+        entity.set_hidden_gene(*gene_id as i32);
+    }
+}
+
+/// Translate Panda's sneezing/rolling/sitting/laying-down flags.
+///
+/// Ported from: `PandaEntity.setPandaFlags(ByteEntityMetadata)`. Only bits 0x02/0x04/0x08/0x10
+/// are read, matching Java exactly (it does not read bit 0x01 either).
+fn translate_panda_flags(entity: &dyn Entity, metadata: &MetadataType) {
+    use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+
+    if let MetadataType::Byte(flags) = metadata {
+        let sitting = (*flags & 0x08) != 0;
+        entity.base().set_flag(EntityFlag::Sneezing, (*flags & 0x02) != 0);
+        entity.base().set_flag(EntityFlag::Rolling, (*flags & 0x04) != 0);
+        entity.base().set_flag(EntityFlag::Sitting, sitting);
+        // Required to put these both for sitting to actually show, matching Java exactly.
+        let sitting_amount = if sitting { 1.0 } else { 0.0 };
+        entity.base().set_entity_data(
+            entity_data_id::SITTING_AMOUNT,
+            EntityDataValue::Float(sitting_amount),
+        );
+        entity.base().set_entity_data(
+            entity_data_id::SITTING_AMOUNT_PREVIOUS,
+            EntityDataValue::Float(sitting_amount),
+        );
+        entity.base().set_flag(EntityFlag::LayingDown, (*flags & 0x10) != 0);
     }
 }
 

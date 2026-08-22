@@ -1839,6 +1839,41 @@ pub trait Entity: Send + Sync {
         // Default: no-op for entities other than firework rockets
     }
 
+    /// Get this Panda's main gene ordinal (`PandaEntity.Gene`, see
+    /// `crate::translator::protocol::java::add_entity::PandaGene`). Default is `0` (Normal) -
+    /// only Pandas track this.
+    ///
+    /// Ported from: `PandaEntity.mainGene`.
+    fn main_gene(&self) -> i32 {
+        0
+    }
+
+    /// Set this Panda's main gene ordinal and refresh its VARIANT appearance. Default is a
+    /// no-op - only Pandas track this. The `main_gene` parameter is intentionally unused in this
+    /// default implementation.
+    ///
+    /// Ported from: `PandaEntity.setMainGene(ByteEntityMetadata)`.
+    fn set_main_gene(&self, _main_gene: i32) {
+        // Default: no-op for entities other than Pandas
+    }
+
+    /// Get this Panda's hidden (recessive-carrier) gene ordinal. Default is `0` (Normal) - only
+    /// Pandas track this.
+    ///
+    /// Ported from: `PandaEntity.hiddenGene`.
+    fn hidden_gene(&self) -> i32 {
+        0
+    }
+
+    /// Set this Panda's hidden gene ordinal and refresh its VARIANT appearance. Default is a
+    /// no-op - only Pandas track this. The `hidden_gene` parameter is intentionally unused in
+    /// this default implementation.
+    ///
+    /// Ported from: `PandaEntity.setHiddenGene(ByteEntityMetadata)`.
+    fn set_hidden_gene(&self, _hidden_gene: i32) {
+        // Default: no-op for entities other than Pandas
+    }
+
     // ==================== Tickable Entity Support ====================
     //
     // Ported from: org/geysermc/geyser/entity/type/Tickable.java

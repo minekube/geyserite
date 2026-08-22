@@ -886,6 +886,77 @@ fn handle_session_dependent_metadata(
                 entity.set_shot_at_angle(*shot_at_angle);
             }
         }
+        // PandaEntity.setEatingCounter: Panda extends AgeableEntity (ends at ID 16) directly, so
+        // its own translators start at 17 - two `null` (unhappy/sneeze counters, non-Bedrock)
+        // then setEatingCounter at ID 19. Needs session access for the item mapping lookup and
+        // EntityEventPacket send, so it's handled here rather than the plain metadata registry.
+        (JavaEntityType::Panda, 19) => {
+            use bedrock_protocol_rs::packet::{EntityEventPacket, EntityEventType};
+            use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+
+            if let MetadataType::Int(count) = &metadata.metadata_type {
+                entity.base().set_flag(crate::entity::EntityFlag::Eating, *count > 0);
+                entity
+                    .base()
+                    .set_entity_data(entity_data_id::EATING_COUNTER, EntityDataValue::Int(*count));
+                if *count != 0 {
+                    let main_hand = entity.equipment_item(crate::entity::EquipmentSlot::MainHand);
+                    let runtime_id = session
+                        .item_mappings()
+                        .get_mapping(main_hand.java_id())
+                        .map(|mapping| mapping.bedrock_runtime_id)
+                        .unwrap_or(0);
+                    let packet = EntityEventPacket::new(
+                        entity.geyser_id(),
+                        EntityEventType::EatingItem,
+                        runtime_id << 16,
+                    );
+                    session.send_packet(&packet);
+                }
+            }
+        }
+        // WitherEntity.setTarget1/2/3: resolves a Java entity ID head-tracking target to the
+        // Bedrock geyser ID of that entity (or 0 if unknown/not present), matching Java's
+        // `setTargetId` helper. `mobEntityBase`'s own translators (`MobEntity::setMobFlags`)
+        // end at ID 15 - confirmed empirically via two other direct `mobEntityBase` children
+        // already registered in this port: `JavaEntityType::Bat`'s `setBatFlags` at ID 16
+        // (metadata.rs) and `JavaEntityType::Creeper`'s `setState` at ID 16 (metadata.rs) - so
+        // Wither's own translators (`VanillaEntities.WITHER`'s builder: setTarget1, setTarget2,
+        // setTarget3, setInvulnerableTicks, in that order) start at 16.
+        (JavaEntityType::Wither, target_id @ (16 | 17 | 18)) => {
+            use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+
+            if let MetadataType::Int(java_entity_id) = &metadata.metadata_type {
+                let bedrock_field = match target_id {
+                    16 => entity_data_id::WITHER_TARGET_A,
+                    17 => entity_data_id::WITHER_TARGET_B,
+                    _ => entity_data_id::WITHER_TARGET_C,
+                };
+                let geyser_id = session
+                    .get_entity_by_java_id(*java_entity_id)
+                    .map(|target| target.geyser_id() as i64)
+                    .unwrap_or(0);
+                entity
+                    .base()
+                    .set_entity_data(bedrock_field, EntityDataValue::Long(geyser_id));
+            }
+        }
+        // WitherEntity.setInvulnerableTicks: also toggles the aerial-attack shield visual while
+        // the Wither is still invulnerable from spawning (>= 165 ticks remaining).
+        (JavaEntityType::Wither, 19) => {
+            use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+
+            if let MetadataType::Int(value) = &metadata.metadata_type {
+                entity.base().set_entity_data(
+                    entity_data_id::WITHER_INVULNERABLE_TICKS,
+                    EntityDataValue::Int(*value),
+                );
+                entity.base().set_entity_data(
+                    entity_data_id::WITHER_AERIAL_ATTACK,
+                    EntityDataValue::Short(if *value >= 165 { 0 } else { 1 }),
+                );
+            }
+        }
         // Enderman screaming (ID 17) - plays the STARE sound
         (JavaEntityType::Enderman, 17) => {
             if let MetadataType::Boolean(screaming) = &metadata.metadata_type {

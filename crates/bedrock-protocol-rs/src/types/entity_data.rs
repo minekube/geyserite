@@ -402,6 +402,16 @@ pub mod entity_data_id {
     pub const WIDTH: u32 = 53;
     /// Entity height (Float). Matches CloudburstMC/Protocol's `EntityDataTypes.HEIGHT`.
     pub const HEIGHT: u32 = 54;
+    /// Wither invulnerability ticks remaining (Int)
+    pub const WITHER_INVULNERABLE_TICKS: u32 = 48;
+    /// Wither's first head target entity ID (Long)
+    pub const WITHER_TARGET_A: u32 = 49;
+    /// Wither's second head target entity ID (Long)
+    pub const WITHER_TARGET_B: u32 = 50;
+    /// Wither's third head target entity ID (Long)
+    pub const WITHER_TARGET_C: u32 = 51;
+    /// Wither aerial-attack shield visual (Short)
+    pub const WITHER_AERIAL_ATTACK: u32 = 52;
     /// Seat offset relative to the ridden entity (Vector3f)
     pub const SEAT_OFFSET: u32 = 56;
     /// Seat lock rider rotation (Byte as bool)
@@ -434,6 +444,12 @@ pub mod entity_data_id {
     pub const NAMETAG_ALWAYS_SHOW: u32 = 80;
     /// Secondary color (Byte) - used for shulker bullets, tropical fish
     pub const COLOR_2: u32 = 81;
+    /// Sitting animation amount, 0.0-1.0 (Float) - e.g. Panda
+    pub const SITTING_AMOUNT: u32 = 88;
+    /// Previous tick's sitting animation amount (Float)
+    pub const SITTING_AMOUNT_PREVIOUS: u32 = 89;
+    /// Eating animation counter (Int)
+    pub const EATING_COUNTER: u32 = 90;
     /// Trade experience (Int) - for villagers
     pub const TRADE_EXPERIENCE: u32 = 102;
     /// Skin ID (Int) - for player skins

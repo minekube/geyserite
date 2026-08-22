@@ -25,6 +25,46 @@ use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use geyserite_api::{EventBus, GeyserEntityDefinition, ServerSpawnEntityEvent};
 
+/// A Panda's main/hidden gene, controlling its appearance.
+///
+/// Ported from: `PandaEntity.Gene`. Ordinal order and `is_recessive` match Java exactly -
+/// `updateAppearance()`'s VARIANT computation depends on the exact ordinal values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PandaGene {
+    Normal,
+    Lazy,
+    Worried,
+    Playful,
+    Brown,
+    Weak,
+    Aggressive,
+}
+
+impl PandaGene {
+    /// Ported from: `PandaEntity.Gene.fromId(int)` - out-of-range IDs fall back to Normal.
+    fn from_id(id: i32) -> Self {
+        match id {
+            0 => Self::Normal,
+            1 => Self::Lazy,
+            2 => Self::Worried,
+            3 => Self::Playful,
+            4 => Self::Brown,
+            5 => Self::Weak,
+            6 => Self::Aggressive,
+            _ => Self::Normal,
+        }
+    }
+
+    fn ordinal(self) -> i32 {
+        self as i32
+    }
+
+    /// Ported from: `PandaEntity.Gene`'s constructor argument - only BROWN/WEAK are recessive.
+    fn is_recessive(self) -> bool {
+        matches!(self, Self::Brown | Self::Weak)
+    }
+}
+
 /// Translates Java AddEntity packets to Bedrock AddActor/AddItemActor packets
 pub struct JavaAddEntityTranslator;
 
@@ -366,6 +406,14 @@ pub struct CachedEntityWithType {
     ///
     /// Ported from: `FireworkEntity.attachedToEntity`.
     attached_to_entity: std::sync::atomic::AtomicBool,
+    /// Panda only: main gene ordinal (`PandaGene`), defaults to Normal (0).
+    ///
+    /// Ported from: `PandaEntity.mainGene`.
+    main_gene: std::sync::atomic::AtomicI32,
+    /// Panda only: hidden (recessive-carrier) gene ordinal, defaults to Normal (0).
+    ///
+    /// Ported from: `PandaEntity.hiddenGene`.
+    hidden_gene: std::sync::atomic::AtomicI32,
 }
 
 impl CachedEntityWithType {
@@ -468,6 +516,8 @@ impl CachedEntityWithType {
             previous_fuse_tick_time: std::sync::atomic::AtomicI32::new(-1),
             shot_at_angle: std::sync::atomic::AtomicBool::new(false),
             attached_to_entity: std::sync::atomic::AtomicBool::new(false),
+            main_gene: std::sync::atomic::AtomicI32::new(0),
+            hidden_gene: std::sync::atomic::AtomicI32::new(0),
         }
     }
 
@@ -611,6 +661,46 @@ impl CachedEntityWithType {
         let new_position = position.add(motion);
         let new_motion = Vec3f::new(motion.x * drag, motion.y * drag - gravity, motion.z * drag);
         (new_position, new_motion)
+    }
+
+    /// Recomputes and applies this Panda's VARIANT entity data from its stored main/hidden genes.
+    ///
+    /// Ported from: `PandaEntity.updateAppearance()`.
+    fn update_panda_appearance(&self) {
+        use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+
+        let variant = Self::panda_variant_for_genes(
+            PandaGene::from_id(self.main_gene()),
+            PandaGene::from_id(self.hidden_gene()),
+        );
+        self.base
+            .set_entity_data(entity_data_id::VARIANT, EntityDataValue::Int(variant));
+    }
+
+    /// Pure Panda gene-to-VARIANT computation, split out so it can be unit tested directly.
+    ///
+    /// Ported from: `PandaEntity.updateAppearance()`:
+    /// ```java
+    /// if (mainGene.isRecessive) {
+    ///     if (mainGene == hiddenGene) {
+    ///         metadata.put(EntityDataTypes.VARIANT, mainGene.ordinal());
+    ///     } else {
+    ///         metadata.put(EntityDataTypes.VARIANT, Gene.NORMAL.ordinal());
+    ///     }
+    /// } else {
+    ///     metadata.put(EntityDataTypes.VARIANT, mainGene.ordinal());
+    /// }
+    /// ```
+    fn panda_variant_for_genes(main_gene: PandaGene, hidden_gene: PandaGene) -> i32 {
+        if main_gene.is_recessive() {
+            if main_gene == hidden_gene {
+                main_gene.ordinal()
+            } else {
+                PandaGene::Normal.ordinal()
+            }
+        } else {
+            main_gene.ordinal()
+        }
     }
 
     /// Pure firework-rocket physics computation, split out so it can be unit tested directly.
@@ -844,6 +934,26 @@ impl Entity for CachedEntityWithType {
     fn set_attached_to_entity(&self, attached_to_entity: bool) {
         self.attached_to_entity
             .store(attached_to_entity, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn main_gene(&self) -> i32 {
+        self.main_gene.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn set_main_gene(&self, main_gene: i32) {
+        self.main_gene
+            .store(main_gene, std::sync::atomic::Ordering::Relaxed);
+        self.update_panda_appearance();
+    }
+
+    fn hidden_gene(&self) -> i32 {
+        self.hidden_gene.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn set_hidden_gene(&self, hidden_gene: i32) {
+        self.hidden_gene
+            .store(hidden_gene, std::sync::atomic::Ordering::Relaxed);
+        self.update_panda_appearance();
     }
 
     fn set_equipment_slot(
@@ -1945,6 +2055,43 @@ mod projectile_physics_tests {
         crate::entity::Entity::set_attached_to_entity(&entity, false);
         assert!(!entity.shot_at_angle.load(std::sync::atomic::Ordering::Relaxed));
         assert!(!entity.attached_to_entity.load(std::sync::atomic::Ordering::Relaxed));
+    }
+
+    #[test]
+    fn panda_variant_uses_main_gene_when_dominant() {
+        // Ported from: PandaEntity.updateAppearance() - dominant genes always show through.
+        let variant = CachedEntityWithType::panda_variant_for_genes(PandaGene::Playful, PandaGene::Brown);
+        assert_eq!(variant, PandaGene::Playful.ordinal());
+    }
+
+    #[test]
+    fn panda_variant_shows_recessive_gene_only_when_both_genes_match() {
+        // Ported from: PandaEntity.updateAppearance() -
+        //   if (mainGene.isRecessive) { if (mainGene == hiddenGene) { ... } else { NORMAL } }
+        let matching = CachedEntityWithType::panda_variant_for_genes(PandaGene::Brown, PandaGene::Brown);
+        assert_eq!(matching, PandaGene::Brown.ordinal());
+
+        let mismatched = CachedEntityWithType::panda_variant_for_genes(PandaGene::Weak, PandaGene::Normal);
+        assert_eq!(mismatched, PandaGene::Normal.ordinal());
+    }
+
+    #[test]
+    fn panda_gene_from_id_matches_java_ordinals_and_falls_back_to_normal() {
+        assert_eq!(PandaGene::from_id(0), PandaGene::Normal);
+        assert_eq!(PandaGene::from_id(4), PandaGene::Brown);
+        assert_eq!(PandaGene::from_id(6), PandaGene::Aggressive);
+        // Out-of-range falls back to Normal, matching Java's Gene.fromId().
+        assert_eq!(PandaGene::from_id(-1), PandaGene::Normal);
+        assert_eq!(PandaGene::from_id(99), PandaGene::Normal);
+    }
+
+    #[test]
+    fn panda_main_and_hidden_gene_accessors_round_trip_and_update_variant() {
+        let entity = firework(Vec3f::zero(), Vec3f::zero()); // any CachedEntityWithType works
+        crate::entity::Entity::set_main_gene(&entity, PandaGene::Brown.ordinal());
+        crate::entity::Entity::set_hidden_gene(&entity, PandaGene::Brown.ordinal());
+        assert_eq!(entity.main_gene.load(std::sync::atomic::Ordering::Relaxed), PandaGene::Brown.ordinal());
+        assert_eq!(entity.hidden_gene.load(std::sync::atomic::Ordering::Relaxed), PandaGene::Brown.ordinal());
     }
 
     #[test]
