@@ -21,8 +21,9 @@
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::network_chunk_publisher_update::BlockPos;
 use crate::packet::sub_chunk_request::SubChunkOffset;
+use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Height map data length (16x16 = 256)
@@ -113,8 +114,11 @@ pub struct SubChunkData {
     pub render_height_map_type: HeightMapDataType,
     /// Render height map data (v818+)
     pub render_height_map_data: Vec<u8>,
-    /// Cache blob ID (when caching is enabled)
-    pub blob_id: u64,
+    /// Cache blob ID. Pre-v2168 presence is driven by the packet-level `cache_enabled` flag
+    /// (see `SubChunkSerializer_v818`); v2168 makes it a genuine per-subchunk nullable field
+    /// (`SubChunkData.blobId` is `@Nullable Long` in Java) with its own bool-prefixed optional
+    /// on the wire (`SubChunkSerializer_v2168`).
+    pub blob_id: Option<u64>,
 }
 
 /// Packet ID: 174
@@ -128,8 +132,10 @@ pub struct SubChunkPacket {
     pub dimension: i32,
     /// Whether blob caching is enabled
     pub cache_enabled: bool,
-    /// Center position (v486+)
-    pub center_position: SubChunkOffset,
+    /// Center position (v486+). This is an absolute chunk-section coordinate (Java's
+    /// `Vector3i centerPosition`, full `i32` range), not a small relative offset - unlike
+    /// [`SubChunkData::position`], which genuinely is byte-ranged.
+    pub center_position: BlockPos,
     /// Sub-chunk data list
     pub sub_chunks: Vec<SubChunkData>,
 }
@@ -148,7 +154,7 @@ impl SubChunkPacket {
         Self {
             dimension,
             cache_enabled: false,
-            center_position: SubChunkOffset::default(),
+            center_position: BlockPos::default(),
             sub_chunks,
         }
     }
@@ -262,7 +268,7 @@ impl SubChunkPacket {
         Ok(Self {
             dimension,
             cache_enabled: false,
-            center_position: SubChunkOffset::default(),
+            center_position: BlockPos::default(),
             sub_chunks: vec![SubChunkData {
                 position: SubChunkOffset::new(x, y, z),
                 data,
@@ -271,7 +277,7 @@ impl SubChunkPacket {
                 height_map_data,
                 render_height_map_type: HeightMapDataType::NoData,
                 render_height_map_data: Vec::new(),
-                blob_id: 0,
+                blob_id: None,
             }],
         })
     }
@@ -306,7 +312,7 @@ impl SubChunkPacket {
         buf.write_bool(self.cache_enabled);
         if self.cache_enabled {
             if let Some(sub_chunk) = self.sub_chunks.first() {
-                buf.write_i64_le(sub_chunk.blob_id as i64);
+                buf.write_i64_le(sub_chunk.blob_id.unwrap_or(0) as i64);
             } else {
                 buf.write_i64_le(0);
             }
@@ -344,15 +350,15 @@ impl SubChunkPacket {
         // Cache
         let cache_enabled = buf.read_bool()?;
         let blob_id = if cache_enabled {
-            buf.read_i64_le()? as u64
+            Some(buf.read_i64_le()? as u64)
         } else {
-            0
+            None
         };
 
         Ok(Self {
             dimension,
             cache_enabled,
-            center_position: SubChunkOffset::default(),
+            center_position: BlockPos::default(),
             sub_chunks: vec![SubChunkData {
                 position: SubChunkOffset::new(x, y, z),
                 data,
@@ -373,13 +379,26 @@ impl SubChunkPacket {
         buf.write_bool(self.cache_enabled);
         buf.write_var_int(self.dimension);
 
-        // Center position
-        buf.write_var_int(self.center_position.x as i32);
-        buf.write_unsigned_var_int(self.center_position.y as u32);
-        buf.write_var_int(self.center_position.z as i32);
+        // Center position: a real (possibly world-scale) chunk-section coordinate, not a
+        // byte-ranged offset. v2168 switches from VarInt-encoded to fixed-width LE i32
+        // (`SubChunkSerializer_v2168.serialize`).
+        if version >= 2168 {
+            buf.put_i32_le(self.center_position.x);
+            buf.put_i32_le(self.center_position.y);
+            buf.put_i32_le(self.center_position.z);
+        } else {
+            buf.write_var_int(self.center_position.x);
+            buf.write_unsigned_var_int(self.center_position.y as u32);
+            buf.write_var_int(self.center_position.z);
+        }
 
-        // Sub-chunk count
-        buf.put_i32_le(self.sub_chunks.len() as i32);
+        // Sub-chunk count: fixed i32 LE pre-v2168, unsigned VarInt at v2168+
+        // (`BedrockCodecHelper.writeArray`'s default length writer).
+        if version >= 2168 {
+            buf.write_unsigned_var_int(self.sub_chunks.len() as u32);
+        } else {
+            buf.put_i32_le(self.sub_chunks.len() as i32);
+        }
 
         // Each sub-chunk
         for sub_chunk in &self.sub_chunks {
@@ -398,29 +417,60 @@ impl SubChunkPacket {
         // Result as byte
         buf.write_u8(sub_chunk.result.ordinal());
 
-        // Data (conditional on result and cache)
-        if sub_chunk.result != SubChunkRequestResult::SuccessAllAir || !self.cache_enabled {
+        if version >= 2168 {
+            // v2168 replaces the result/cache-driven conditional with an explicit
+            // bool-prefixed optional (`helper.writeOptionalNull`, presence = data != null).
+            // A non-empty `data` Vec is this crate's stand-in for "present".
+            let has_data = !sub_chunk.data.is_empty();
+            buf.write_bool(has_data);
+            if has_data {
+                buf.write_unsigned_var_int(sub_chunk.data.len() as u32);
+                buf.extend_from_slice(&sub_chunk.data);
+            }
+        } else if sub_chunk.result != SubChunkRequestResult::SuccessAllAir || !self.cache_enabled {
             buf.write_unsigned_var_int(sub_chunk.data.len() as u32);
             buf.extend_from_slice(&sub_chunk.data);
         }
 
         // Height map
         buf.write_u8(sub_chunk.height_map_type.ordinal());
-        if sub_chunk.height_map_type == HeightMapDataType::HasData {
+        if version >= 2168 {
+            // v2168 adds an explicit presence bool alongside the type byte
+            // (`helper.writeOptional`, predicate `heightMapData != null`).
+            let has_height_map = sub_chunk.height_map_type == HeightMapDataType::HasData;
+            buf.write_bool(has_height_map);
+            if has_height_map {
+                Self::write_height_map(buf, &sub_chunk.height_map_data);
+            }
+        } else if sub_chunk.height_map_type == HeightMapDataType::HasData {
             Self::write_height_map(buf, &sub_chunk.height_map_data);
         }
 
         // v818+: Render height map
         if version >= 818 {
             buf.write_u8(sub_chunk.render_height_map_type.ordinal());
-            if sub_chunk.render_height_map_type == HeightMapDataType::HasData {
+            if version >= 2168 {
+                let has_render_height_map =
+                    sub_chunk.render_height_map_type == HeightMapDataType::HasData;
+                buf.write_bool(has_render_height_map);
+                if has_render_height_map {
+                    Self::write_height_map(buf, &sub_chunk.render_height_map_data);
+                }
+            } else if sub_chunk.render_height_map_type == HeightMapDataType::HasData {
                 Self::write_height_map(buf, &sub_chunk.render_height_map_data);
             }
         }
 
-        // Blob ID if caching
-        if self.cache_enabled {
-            buf.write_i64_le(sub_chunk.blob_id as i64);
+        if version >= 2168 {
+            // v2168 makes blobId a genuine per-subchunk nullable field
+            // (`helper.writeOptionalNull`, predicate `Objects::nonNull`), independent of the
+            // packet-level `cache_enabled` flag used pre-v2168.
+            buf.write_bool(sub_chunk.blob_id.is_some());
+            if let Some(blob_id) = sub_chunk.blob_id {
+                buf.write_i64_le(blob_id as i64);
+            }
+        } else if self.cache_enabled {
+            buf.write_i64_le(sub_chunk.blob_id.unwrap_or(0) as i64);
         }
 
         Ok(())
@@ -430,15 +480,33 @@ impl SubChunkPacket {
         let cache_enabled = buf.read_bool()?;
         let dimension = buf.read_var_int()?;
 
-        // Center position
-        let center_x = buf.read_var_int()? as i8;
-        let center_y = buf.read_unsigned_var_int()? as i8;
-        let center_z = buf.read_var_int()? as i8;
-        let center_position = SubChunkOffset::new(center_x, center_y, center_z);
+        let center_position = if version >= 2168 {
+            if buf.remaining() < 12 {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            BlockPos {
+                x: buf.get_i32_le(),
+                y: buf.get_i32_le(),
+                z: buf.get_i32_le(),
+            }
+        } else {
+            BlockPos {
+                x: buf.read_var_int()?,
+                y: buf.read_unsigned_var_int()? as i32,
+                z: buf.read_var_int()?,
+            }
+        };
 
         // Sub-chunk count
-        let count = buf.get_i32_le() as usize;
-        let mut sub_chunks = Vec::with_capacity(count);
+        let count = if version >= 2168 {
+            buf.read_unsigned_var_int()? as usize
+        } else {
+            if buf.remaining() < 4 {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            buf.get_i32_le() as usize
+        };
+        let mut sub_chunks = Vec::with_capacity(count.min(4096));
 
         for _ in 0..count {
             let sub_chunk = Self::deserialize_sub_chunk_v486(buf, cache_enabled, version)?;
@@ -462,8 +530,18 @@ impl SubChunkPacket {
         // Result
         let result = SubChunkRequestResult::from_ordinal(buf.read_u8()? as u32);
 
-        // Data (conditional)
-        let data = if result != SubChunkRequestResult::SuccessAllAir || !cache_enabled {
+        // Data
+        let data = if version >= 2168 {
+            if buf.read_bool()? {
+                let data_len = buf.read_unsigned_var_int()? as usize;
+                if buf.len() < data_len {
+                    return Err(ProtocolError::DeserializeError("Not enough data for sub-chunk".into()));
+                }
+                buf.split_to(data_len).to_vec()
+            } else {
+                Vec::new()
+            }
+        } else if result != SubChunkRequestResult::SuccessAllAir || !cache_enabled {
             let data_len = buf.read_unsigned_var_int()? as usize;
             if buf.len() < data_len {
                 return Err(ProtocolError::DeserializeError("Not enough data for sub-chunk".into()));
@@ -475,7 +553,13 @@ impl SubChunkPacket {
 
         // Height map
         let height_map_type = HeightMapDataType::from_ordinal(buf.read_u8()?);
-        let height_map_data = if height_map_type == HeightMapDataType::HasData {
+        let height_map_data = if version >= 2168 {
+            if buf.read_bool()? {
+                Self::read_height_map(buf)?
+            } else {
+                Vec::new()
+            }
+        } else if height_map_type == HeightMapDataType::HasData {
             Self::read_height_map(buf)?
         } else {
             Vec::new()
@@ -484,7 +568,13 @@ impl SubChunkPacket {
         // v818+: Render height map
         let (render_height_map_type, render_height_map_data) = if version >= 818 {
             let render_type = HeightMapDataType::from_ordinal(buf.read_u8()?);
-            let render_data = if render_type == HeightMapDataType::HasData {
+            let render_data = if version >= 2168 {
+                if buf.read_bool()? {
+                    Self::read_height_map(buf)?
+                } else {
+                    Vec::new()
+                }
+            } else if render_type == HeightMapDataType::HasData {
                 Self::read_height_map(buf)?
             } else {
                 Vec::new()
@@ -495,10 +585,16 @@ impl SubChunkPacket {
         };
 
         // Blob ID
-        let blob_id = if cache_enabled {
-            buf.read_i64_le()? as u64
+        let blob_id = if version >= 2168 {
+            if buf.read_bool()? {
+                Some(buf.read_i64_le()? as u64)
+            } else {
+                None
+            }
+        } else if cache_enabled {
+            Some(buf.read_i64_le()? as u64)
         } else {
-            0
+            None
         };
 
         Ok(SubChunkData {
@@ -559,7 +655,7 @@ mod tests {
         let packet = SubChunkPacket {
             dimension: 0,
             cache_enabled: false,
-            center_position: SubChunkOffset::default(),
+            center_position: BlockPos::default(),
             sub_chunks: vec![SubChunkData {
                 position: SubChunkOffset::new(1, 2, 3),
                 data: vec![0x01, 0x02, 0x03, 0x04],
@@ -568,7 +664,7 @@ mod tests {
                 height_map_data: vec![0u8; HEIGHT_MAP_LENGTH],
                 render_height_map_type: HeightMapDataType::NoData,
                 render_height_map_data: Vec::new(),
-                blob_id: 0,
+                blob_id: None,
             }],
         };
 
@@ -589,7 +685,7 @@ mod tests {
         let packet = SubChunkPacket {
             dimension: 1,
             cache_enabled: true,
-            center_position: SubChunkOffset::default(),
+            center_position: BlockPos::default(),
             sub_chunks: vec![SubChunkData {
                 position: SubChunkOffset::new(5, 10, -3),
                 data: vec![0xAA, 0xBB],
@@ -598,7 +694,7 @@ mod tests {
                 height_map_data: vec![42u8; HEIGHT_MAP_LENGTH],
                 render_height_map_type: HeightMapDataType::NoData,
                 render_height_map_data: Vec::new(),
-                blob_id: 123456789,
+                blob_id: Some(123456789),
             }],
         };
 
@@ -610,7 +706,7 @@ mod tests {
 
         assert_eq!(decoded.dimension, 1);
         assert!(decoded.cache_enabled);
-        assert_eq!(decoded.sub_chunks[0].blob_id, 123456789);
+        assert_eq!(decoded.sub_chunks[0].blob_id, Some(123456789));
     }
 
     #[test]
@@ -618,7 +714,7 @@ mod tests {
         let packet = SubChunkPacket {
             dimension: 2,
             cache_enabled: false,
-            center_position: SubChunkOffset::new(10, 20, 30),
+            center_position: BlockPos::new(10, 20, 30),
             sub_chunks: vec![
                 SubChunkData {
                     position: SubChunkOffset::new(0, 0, 0),
@@ -628,7 +724,7 @@ mod tests {
                     height_map_data: Vec::new(),
                     render_height_map_type: HeightMapDataType::NoData,
                     render_height_map_data: Vec::new(),
-                    blob_id: 0,
+                    blob_id: None,
                 },
                 SubChunkData {
                     position: SubChunkOffset::new(1, 0, 0),
@@ -638,7 +734,7 @@ mod tests {
                     height_map_data: vec![1u8; HEIGHT_MAP_LENGTH],
                     render_height_map_type: HeightMapDataType::NoData,
                     render_height_map_data: Vec::new(),
-                    blob_id: 0,
+                    blob_id: None,
                 },
             ],
         };
@@ -660,7 +756,7 @@ mod tests {
         let packet = SubChunkPacket {
             dimension: 0,
             cache_enabled: true,
-            center_position: SubChunkOffset::new(0, 5, 0),
+            center_position: BlockPos::new(0, 5, 0),
             sub_chunks: vec![SubChunkData {
                 position: SubChunkOffset::new(0, 0, 0),
                 data: vec![0xFF],
@@ -669,7 +765,7 @@ mod tests {
                 height_map_data: vec![10u8; HEIGHT_MAP_LENGTH],
                 render_height_map_type: HeightMapDataType::HasData,
                 render_height_map_data: vec![20u8; HEIGHT_MAP_LENGTH],
-                blob_id: 999,
+                blob_id: Some(999),
             }],
         };
 
@@ -682,7 +778,7 @@ mod tests {
         assert!(decoded.cache_enabled);
         assert_eq!(decoded.sub_chunks[0].render_height_map_type, HeightMapDataType::HasData);
         assert_eq!(decoded.sub_chunks[0].render_height_map_data.len(), HEIGHT_MAP_LENGTH);
-        assert_eq!(decoded.sub_chunks[0].blob_id, 999);
+        assert_eq!(decoded.sub_chunks[0].blob_id, Some(999));
     }
 
     #[test]
@@ -690,7 +786,7 @@ mod tests {
         let packet = SubChunkPacket {
             dimension: 0,
             cache_enabled: true,
-            center_position: SubChunkOffset::new(0, 0, 0),
+            center_position: BlockPos::new(0, 0, 0),
             sub_chunks: vec![SubChunkData {
                 position: SubChunkOffset::new(0, 0, 0),
                 data: Vec::new(), // No data for all-air with cache
@@ -699,7 +795,7 @@ mod tests {
                 height_map_data: Vec::new(),
                 render_height_map_type: HeightMapDataType::NoData,
                 render_height_map_data: Vec::new(),
-                blob_id: 12345,
+                blob_id: Some(12345),
             }],
         };
 
@@ -711,6 +807,72 @@ mod tests {
 
         assert_eq!(decoded.sub_chunks[0].result, SubChunkRequestResult::SuccessAllAir);
         assert!(decoded.sub_chunks[0].data.is_empty());
-        assert_eq!(decoded.sub_chunks[0].blob_id, 12345);
+        assert_eq!(decoded.sub_chunks[0].blob_id, Some(12345));
+    }
+
+    #[test]
+    fn test_roundtrip_v2168_center_position_full_i32() {
+        // v2168 writes center position as fixed-width LE i32, and the pre-2168 VarInt scheme
+        // must also carry the full range now that `center_position` is no longer truncated to
+        // `SubChunkOffset`'s i8. Use a coordinate outside i8 range (-128..127) to prove it.
+        let packet = SubChunkPacket {
+            dimension: 0,
+            cache_enabled: false,
+            center_position: BlockPos::new(50_000, -30_000, 12_345),
+            sub_chunks: vec![],
+        };
+
+        for version in [486, 2168] {
+            let mut buf = BytesMut::new();
+            packet.serialize(&mut buf, version).unwrap();
+            let mut read_buf = buf.freeze();
+            let decoded = SubChunkPacket::deserialize(&mut read_buf, version).unwrap();
+            assert!(read_buf.is_empty(), "no trailing bytes at version {version}");
+            assert_eq!(decoded.center_position, BlockPos::new(50_000, -30_000, 12_345));
+        }
+    }
+
+    #[test]
+    fn test_roundtrip_v2168_subchunk_data_and_blob_id_are_independent_optionals() {
+        let packet = SubChunkPacket {
+            dimension: 3,
+            cache_enabled: false,
+            center_position: BlockPos::new(1, 2, 3),
+            sub_chunks: vec![
+                SubChunkData {
+                    position: SubChunkOffset::new(0, 0, 0),
+                    data: vec![0xAA, 0xBB, 0xCC],
+                    result: SubChunkRequestResult::Success,
+                    height_map_type: HeightMapDataType::HasData,
+                    height_map_data: vec![7u8; HEIGHT_MAP_LENGTH],
+                    render_height_map_type: HeightMapDataType::HasData,
+                    render_height_map_data: vec![8u8; HEIGHT_MAP_LENGTH],
+                    blob_id: Some(42),
+                },
+                SubChunkData {
+                    position: SubChunkOffset::new(1, 0, 0),
+                    data: Vec::new(),
+                    result: SubChunkRequestResult::SuccessAllAir,
+                    height_map_type: HeightMapDataType::NoData,
+                    height_map_data: Vec::new(),
+                    render_height_map_type: HeightMapDataType::NoData,
+                    render_height_map_data: Vec::new(),
+                    blob_id: None,
+                },
+            ],
+        };
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2168).unwrap();
+        let mut read_buf = buf.freeze();
+        let decoded = SubChunkPacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty());
+
+        assert_eq!(decoded.sub_chunks.len(), 2);
+        assert_eq!(decoded.sub_chunks[0].data, vec![0xAA, 0xBB, 0xCC]);
+        assert_eq!(decoded.sub_chunks[0].blob_id, Some(42));
+        assert_eq!(decoded.sub_chunks[0].render_height_map_data.len(), HEIGHT_MAP_LENGTH);
+        assert!(decoded.sub_chunks[1].data.is_empty());
+        assert_eq!(decoded.sub_chunks[1].blob_id, None);
     }
 }

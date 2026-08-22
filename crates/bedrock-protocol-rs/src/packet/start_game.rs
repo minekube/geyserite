@@ -874,7 +874,9 @@ impl VersionedPacket for StartGamePacket {
                 buf.write_bool(self.tick_death_systems_enabled);
             }
             self.network_permissions.serialize(buf);
-            if version >= 1001 {
+            // v2168 (`StartGameSerializer_v2168.writeBeforeNetworkPermissions`) removes
+            // `loggingChat` again after its v1001 addition.
+            if (1001..2168).contains(&version) {
                 buf.write_bool(self.logging_chat);
             }
         }
@@ -1141,7 +1143,7 @@ impl VersionedPacket for StartGamePacket {
                 packet.tick_death_systems_enabled = buf.read_bool()?;
             }
             packet.network_permissions = NetworkPermissions::deserialize(buf)?;
-            if version >= 1001 {
+            if (1001..2168).contains(&version) {
                 packet.logging_chat = buf.read_bool()?;
             }
         }
@@ -1371,6 +1373,23 @@ mod tests {
         assert_eq!(decoded.server_editor_connection_policy, -7);
         assert!(decoded.allow_anonymous_block_drops_in_editor_worlds);
         assert!(decoded.logging_chat);
+    }
+
+    #[test]
+    fn v2168_removes_logging_chat() {
+        // v2168 (`StartGameSerializer_v2168.writeBeforeNetworkPermissions`) drops `loggingChat`
+        // again after its v1001 addition; all other v1001+ fields are unaffected.
+        let packet = packet_with_server_join_info();
+        let mut bytes = BytesMut::new();
+        packet.serialize(&mut bytes, 2168).unwrap();
+
+        let mut input = bytes.freeze();
+        let decoded = StartGamePacket::deserialize(&mut input, 2168).unwrap();
+        assert!(input.is_empty());
+        assert_eq!(decoded.server_editor_connection_policy, -7);
+        assert!(decoded.allow_anonymous_block_drops_in_editor_worlds);
+        assert!(!decoded.logging_chat);
+        assert_eq!(decoded.server_configuration_join_info, packet.server_configuration_join_info);
     }
 
     #[test]

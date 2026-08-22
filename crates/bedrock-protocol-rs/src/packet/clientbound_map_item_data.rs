@@ -150,6 +150,10 @@ impl VersionedPacket for ClientboundMapItemDataPacket {
     }
 
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+        if version >= 2168 {
+            return self.serialize_v2168(buf);
+        }
+
         // Write unique map ID
         buf.write_var_long(self.unique_map_id);
 
@@ -230,6 +234,10 @@ impl VersionedPacket for ClientboundMapItemDataPacket {
     }
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
+        if version >= 2168 {
+            return Self::deserialize_v2168(buf);
+        }
+
         let unique_map_id = buf.read_var_long()?;
         let flags = buf.read_unsigned_var_int()?;
         let dimension_id = buf.read_u8()?;
@@ -325,6 +333,214 @@ impl VersionedPacket for ClientboundMapItemDataPacket {
     }
 }
 
+impl ClientboundMapItemDataPacket {
+    /// v2168 (`ClientboundMapItemDataSerializer_v2168`) replaces the single combined type-flags
+    /// VarInt with one independent bool-prefixed optional per section (creation data, scale,
+    /// tracked objects, decorations, and each texture field). This crate has no nullable
+    /// counterpart for these fields, so - matching Geyser's own `JavaMapItemDataTranslator`,
+    /// which always sets creation/scale/texture data together whenever it sends this packet at
+    /// all, and only ever sets decorations/tracked objects together - presence is derived from
+    /// non-emptiness, the same convention the pre-v2168 flag bits already used.
+    fn serialize_v2168(&self, buf: &mut BytesMut) -> Result<(), ProtocolError> {
+        buf.write_var_long(self.unique_map_id);
+        buf.put_u8(self.dimension_id);
+        buf.write_bool(self.locked);
+
+        buf.write_var_int(self.origin.x);
+        buf.write_var_int(self.origin.y);
+        buf.write_var_int(self.origin.z);
+
+        let has_creation_data = self.has_creation_data();
+        buf.write_bool(has_creation_data);
+        if has_creation_data {
+            buf.write_unsigned_var_int(self.tracked_entity_ids.len() as u32);
+            for &entity_id in &self.tracked_entity_ids {
+                buf.write_var_long(entity_id);
+            }
+        }
+
+        // Scale has no null representation in this crate; Geyser always provides one whenever
+        // it sends this packet, so presence is unconditionally true.
+        buf.write_bool(true);
+        buf.put_u8(self.scale);
+
+        let has_tracked_objects = !self.tracked_objects.is_empty();
+        buf.write_bool(has_tracked_objects);
+        if has_tracked_objects {
+            buf.write_unsigned_var_int(self.tracked_objects.len() as u32);
+            for obj in &self.tracked_objects {
+                match obj {
+                    MapTrackedObject::Entity { entity_id } => {
+                        buf.put_i32_le(MapTrackedObjectType::Entity as i32);
+                        buf.write_bool(true);
+                        buf.write_var_long(*entity_id);
+                        buf.write_bool(false);
+                    }
+                    MapTrackedObject::Block { x, y, z } => {
+                        buf.put_i32_le(MapTrackedObjectType::Block as i32);
+                        buf.write_bool(false);
+                        buf.write_bool(true);
+                        buf.write_var_int(*x);
+                        buf.write_unsigned_var_int(*y as u32);
+                        buf.write_var_int(*z);
+                    }
+                }
+            }
+        }
+
+        let has_decorations = !self.decorations.is_empty();
+        buf.write_bool(has_decorations);
+        if has_decorations {
+            buf.write_unsigned_var_int(self.decorations.len() as u32);
+            for dec in &self.decorations {
+                buf.put_u8(dec.image);
+                buf.put_u8(dec.rotation);
+                buf.put_i8(dec.x_offset);
+                buf.put_i8(dec.y_offset);
+                buf.write_string(&dec.label);
+                // v2168 switches decoration color from an unsigned VarInt to a fixed LE i32.
+                buf.put_i32_le(dec.color as i32);
+            }
+        }
+
+        let has_texture = self.has_texture();
+        buf.write_bool(has_texture);
+        if has_texture {
+            buf.write_var_int(self.width);
+        }
+        buf.write_bool(has_texture);
+        if has_texture {
+            buf.write_var_int(self.height);
+        }
+        buf.write_bool(has_texture);
+        if has_texture {
+            buf.write_var_int(self.x_offset);
+        }
+        buf.write_bool(has_texture);
+        if has_texture {
+            buf.write_var_int(self.y_offset);
+        }
+
+        buf.write_bool(has_texture);
+        if has_texture {
+            buf.write_unsigned_var_int(self.colors.len() as u32);
+            // v2168 switches each color from an unsigned VarInt to a fixed LE i32.
+            for &color in &self.colors {
+                buf.put_i32_le(color as i32);
+            }
+        }
+
+        Ok(())
+    }
+
+    fn deserialize_v2168(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+        let unique_map_id = buf.read_var_long()?;
+        let dimension_id = buf.read_u8()?;
+        let locked = buf.read_bool()?;
+
+        let origin = MapOrigin {
+            x: buf.read_var_int()?,
+            y: buf.read_var_int()?,
+            z: buf.read_var_int()?,
+        };
+
+        let mut packet = Self {
+            unique_map_id,
+            dimension_id,
+            locked,
+            origin,
+            ..Default::default()
+        };
+
+        if buf.read_bool()? {
+            let count = buf.read_unsigned_var_int()? as usize;
+            for _ in 0..count {
+                packet.tracked_entity_ids.push(buf.read_var_long()?);
+            }
+        }
+
+        if buf.read_bool()? {
+            packet.scale = buf.read_u8()?;
+        }
+
+        if buf.read_bool()? {
+            let count = buf.read_unsigned_var_int()? as usize;
+            for _ in 0..count {
+                let _type_ordinal = buf.get_i32_le();
+
+                // Java reads two independent, unconditional optionals here (not an else-if
+                // chain): an entity-payload bool, then a block-payload bool. Exactly one is
+                // ever `true` in practice, but both must always be consumed in order.
+                let mut obj = None;
+                if buf.read_bool()? {
+                    obj = Some(MapTrackedObject::Entity {
+                        entity_id: buf.read_var_long()?,
+                    });
+                }
+                if buf.read_bool()? {
+                    obj = Some(MapTrackedObject::Block {
+                        x: buf.read_var_int()?,
+                        y: buf.read_unsigned_var_int()? as i32,
+                        z: buf.read_var_int()?,
+                    });
+                }
+                let obj = obj.ok_or_else(|| {
+                    ProtocolError::DeserializeError(
+                        "ClientboundMapItemDataPacket tracked object had neither entity nor block payload".into(),
+                    )
+                })?;
+                packet.tracked_objects.push(obj);
+            }
+        }
+
+        if buf.read_bool()? {
+            let count = buf.read_unsigned_var_int()? as usize;
+            for _ in 0..count {
+                let image = buf.read_u8()?;
+                let rotation = buf.read_u8()?;
+                let x_offset = buf.read_i8()?;
+                let y_offset = buf.read_i8()?;
+                let label = buf.read_string()?;
+                let color = buf.get_i32_le() as u32;
+
+                packet.decorations.push(MapDecoration {
+                    image,
+                    rotation,
+                    x_offset,
+                    y_offset,
+                    label,
+                    color,
+                });
+            }
+        }
+
+        if buf.read_bool()? {
+            packet.width = buf.read_var_int()?;
+        }
+        if buf.read_bool()? {
+            packet.height = buf.read_var_int()?;
+        }
+        if buf.read_bool()? {
+            packet.x_offset = buf.read_var_int()?;
+        }
+        if buf.read_bool()? {
+            packet.y_offset = buf.read_var_int()?;
+        }
+
+        if buf.read_bool()? {
+            let color_count = buf.read_unsigned_var_int()? as usize;
+            if buf.remaining() < color_count * 4 {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            for _ in 0..color_count {
+                packet.colors.push(buf.get_i32_le() as u32);
+            }
+        }
+
+        Ok(packet)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -387,5 +603,86 @@ mod tests {
         assert_eq!(decoded.width, 64);
         assert_eq!(decoded.height, 64);
         assert_eq!(decoded.colors.len(), 64 * 64);
+    }
+
+    #[test]
+    fn test_roundtrip_v2168_full_packet() {
+        let mut packet = ClientboundMapItemDataPacket::new(-7);
+        packet.dimension_id = 1;
+        packet.locked = true;
+        packet.origin = MapOrigin { x: 10, y: -20, z: 30 };
+        packet.tracked_entity_ids = vec![-7];
+        packet.scale = 3;
+        packet.tracked_objects = vec![
+            MapTrackedObject::Entity { entity_id: 99 },
+            MapTrackedObject::Block { x: 5, y: 64, z: -5 },
+        ];
+        packet.decorations = vec![MapDecoration {
+            image: 4,
+            rotation: 8,
+            x_offset: -1,
+            y_offset: 1,
+            label: "icon".to_string(),
+            color: 0xFF00FF00,
+        }];
+        packet.width = 16;
+        packet.height = 16;
+        packet.x_offset = 2;
+        packet.y_offset = -2;
+        packet.colors = vec![0xFF112233, 0x00445566];
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2168).unwrap();
+
+        let mut bytes = buf.freeze();
+        let decoded = ClientboundMapItemDataPacket::deserialize(&mut bytes, 2168).unwrap();
+        assert!(bytes.is_empty());
+
+        assert_eq!(decoded.unique_map_id, -7);
+        assert_eq!(decoded.dimension_id, 1);
+        assert!(decoded.locked);
+        assert_eq!(decoded.origin.x, 10);
+        assert_eq!(decoded.origin.y, -20);
+        assert_eq!(decoded.origin.z, 30);
+        assert_eq!(decoded.tracked_entity_ids, vec![-7]);
+        assert_eq!(decoded.scale, 3);
+        assert_eq!(decoded.tracked_objects.len(), 2);
+        match decoded.tracked_objects[0] {
+            MapTrackedObject::Entity { entity_id } => assert_eq!(entity_id, 99),
+            _ => panic!("expected entity"),
+        }
+        match decoded.tracked_objects[1] {
+            MapTrackedObject::Block { x, y, z } => {
+                assert_eq!((x, y, z), (5, 64, -5));
+            }
+            _ => panic!("expected block"),
+        }
+        assert_eq!(decoded.decorations.len(), 1);
+        assert_eq!(decoded.decorations[0].label, "icon");
+        assert_eq!(decoded.decorations[0].color, 0xFF00FF00);
+        assert_eq!(decoded.width, 16);
+        assert_eq!(decoded.height, 16);
+        assert_eq!(decoded.x_offset, 2);
+        assert_eq!(decoded.y_offset, -2);
+        assert_eq!(decoded.colors, vec![0xFF112233, 0x00445566]);
+    }
+
+    #[test]
+    fn test_roundtrip_v2168_empty_map_all_absent() {
+        let packet = ClientboundMapItemDataPacket::new(1);
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2168).unwrap();
+
+        let mut bytes = buf.freeze();
+        let decoded = ClientboundMapItemDataPacket::deserialize(&mut bytes, 2168).unwrap();
+        assert!(bytes.is_empty());
+
+        assert!(decoded.tracked_entity_ids.is_empty());
+        assert!(decoded.tracked_objects.is_empty());
+        assert!(decoded.decorations.is_empty());
+        assert!(decoded.colors.is_empty());
+        // Scale is unconditionally present at v2168 in this crate's model.
+        assert_eq!(decoded.scale, 0);
     }
 }
