@@ -36,7 +36,10 @@ Execute applicable tiers in order:
 5. **Golden replay**: validate the capture structure, replay the same inputs, and
    compare Geyserite output to a current Java Geyser golden capture.
 6. **Real client/backend**: test Java 21+ Paper and an Xbox-authenticated Bedrock
-   client only when explicitly authorized and credentials/environment exist.
+   client only when explicitly authorized and credentials/environment exist. If
+   a real client stalls/disconnects in a way mock convergence does not
+   reproduce, see [real-client wire debugging](references/real-client-wire-debugging.md)
+   for a repeatable, no-sudo diagnostic technique.
 
 Mock convergence proves the automated join path, not exact Java Geyser packet
 equivalence, real Paper compatibility, or Xbox authentication.
