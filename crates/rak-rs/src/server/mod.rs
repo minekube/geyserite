@@ -17,7 +17,7 @@ use std::{net::SocketAddr, sync::Arc};
 use async_std::{
     channel::{bounded, Receiver, Sender},
     net::UdpSocket,
-    sync::Mutex,
+    sync::{Mutex, RwLock},
     task::{self},
 };
 #[cfg(feature = "async_std")]
@@ -33,9 +33,11 @@ use tokio::{
     sync::mpsc::channel as bounded,
     sync::mpsc::{Receiver, Sender},
     sync::Mutex,
+    sync::RwLock,
     task::{self},
 };
 
+use crate::connection::queue::SendQueue;
 use crate::connection::{ConnMeta, Connection};
 use crate::error::server::ServerError;
 use crate::notify::Notify;
@@ -48,7 +50,7 @@ use crate::protocol::Magic;
 use crate::rakrs_debug;
 use crate::util::to_address_token;
 
-pub(crate) type Session = (ConnMeta, Sender<Vec<u8>>);
+pub(crate) type Session = (ConnMeta, Sender<Vec<u8>>, Arc<RwLock<SendQueue>>);
 
 /// The largest MTU size this listener will accept from a client's
 /// `OpenConnectRequest`. Requests above this are clamped down to it.
@@ -559,10 +561,15 @@ impl Listener {
                                             Connection::new(origin, &socket, net_recv, client_close_send.clone(), pk.mtu_size).await;
                                         rakrs_debug!(true, "Created Session for {}", origin);
 
+                                        // Grab a handle to the connection's live send queue before it's
+                                        // moved into the connection communicator below, so later
+                                        // `SessionInfoRequest` retries (MTU discovery) can update it.
+                                        let send_queue = connection.send_queue_handle();
+
                                         // Add the connection to the available connections list.
                                         // we're using the name "sessions" here to differeniate
                                         // for some reason the reciever likes to be dropped, so we're saving it here.
-                                        sessions.insert(origin, (meta, net_send));
+                                        sessions.insert(origin, (meta, net_send, send_queue));
 
                                         // notify the connection communicator
                                         if let Err(err) = send_comm.send(connection).await {
@@ -574,10 +581,15 @@ impl Listener {
                                         }
                                     }
 
-                                    // update the sessions mtuSize, this is referred to internally, we also will send this event to the client
-                                    // event channel. However we are not expecting a response.
-
-                                    sessions.get_mut(&origin).unwrap().0.mtu_size = pk.mtu_size;
+                                    // Update the session's tracked mtuSize, and propagate it into the
+                                    // connection's live send queue. A client may retry `SessionInfoRequest`
+                                    // during MTU discovery with a smaller, final value than the one used to
+                                    // create the connection; if the send queue keeps using the stale, larger
+                                    // MTU, outgoing fragments get sized too large for the client's own receive
+                                    // buffer and are silently truncated by the OS, corrupting reassembly.
+                                    let session = sessions.get_mut(&origin).unwrap();
+                                    session.0.mtu_size = pk.mtu_size;
+                                    session.2.write().await.set_mtu_size(pk.mtu_size);
                                     rakrs_debug!(
                                         true,
                                         "[{}] Updated mtu size to {}",

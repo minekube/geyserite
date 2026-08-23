@@ -248,6 +248,14 @@ impl Connection {
         return c;
     }
 
+    /// Returns a handle to this connection's live send queue, so that the server
+    /// can push a corrected MTU into it when a client renegotiates (e.g. a later
+    /// `SessionInfoRequest` reports a smaller, final MTU than the one used to
+    /// create this connection).
+    pub(crate) fn send_queue_handle(&self) -> Arc<RwLock<SendQueue>> {
+        self.send_queue.clone()
+    }
+
     /// Initializes the client ticking process!
     pub(crate) fn init_tick(&self, notifier: Arc<Sender<SocketAddr>>) -> task::JoinHandle<()> {
         let address = self.address;

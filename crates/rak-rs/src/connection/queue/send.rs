@@ -112,6 +112,18 @@ impl SendQueue {
         }
     }
 
+    /// Updates the MTU used to size outgoing fragments.
+    ///
+    /// A RakNet client may send several `SessionInfoRequest` retries during MTU
+    /// discovery, each declaring a different `mtu_size` as it narrows in on the
+    /// value its own receive buffer actually supports. The server must honor the
+    /// client's most recently declared MTU for all subsequent sends, or fragments
+    /// sized for a stale, larger MTU get silently truncated by the client's UDP
+    /// receive buffer, corrupting split-packet reassembly.
+    pub(crate) fn set_mtu_size(&mut self, mtu_size: u16) {
+        self.mtu_size = mtu_size;
+    }
+
     /// Create a new SendQueue with specific initial sequence numbers.
     /// Used to continue from handshake sequence numbers.
     pub fn with_sequences(
