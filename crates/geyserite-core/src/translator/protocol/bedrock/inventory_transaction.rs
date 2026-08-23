@@ -9,12 +9,16 @@
 //! KNOWN GAP: `ItemUseAction::ClickBlock` here forwards straight to
 //! `use_item_on` without porting Java's anti-cheat validation that guards
 //! block placement/interaction: `isIncorrectHeldItem`, `isGodBridging`,
-//! click-distance checks, `canInteractWithBlock`, and the world border
-//! checks (`WorldBorder.isInsideBorderBoundaries`) - each of which calls
+//! click-distance checks, and the world border checks
+//! (`WorldBorder.isInsideBorderBoundaries`) - each of which calls
 //! `BlockUtils.restoreCorrectBlock`/`restoreCorrectBlockAndItem` to visually
 //! roll back the client's speculative placement. Neither
 //! `BlockUtils.restoreCorrectBlock` nor this validation exists in the Rust
 //! port yet (pre-existing gap, not introduced by any single upstream commit).
+//! `canInteractWithBlock` itself is ported (see [`can_interact_with_block`]
+//! below), consumed so far only by `BlockBreakHandler`'s block-*breaking*
+//! path (`crate::session::cache::block_break`), not yet by this
+//! block-*placement* validation chain.
 //! Upstream commit cb3e60fa3 (world border shrink/grow fix, ported in
 //! b3cb9ffb9..53a0ed514 batch) extended `restoreCorrectBlock` with a hotbar
 //! `slot` parameter for `PlayerInventoryHolder.updateSlot` - that change is
@@ -468,6 +472,52 @@ fn is_duplicate_block_click(
         && block_face == last_block_face
 }
 
+/// Whether the player (at `player_position`, already raised to eye height by the caller - see
+/// `BlockBreakHandler.canBreak`'s `session.getPlayerEntity().position().up(session.getEyeHeight())`
+/// call site) is within block-interaction range of the block at `block_position`.
+///
+/// Ported from: `BedrockInventoryTransactionTranslator.canInteractWithBlock`.
+pub fn can_interact_with_block(
+    session: &GeyserSession,
+    player_position: crate::entity::Vec3f,
+    block_position: (i32, i32, i32),
+) -> bool {
+    use crate::entity::player::AttributeType;
+
+    // ViaVersion sends this 1.20.5+ attribute also, so older servers will have correct range
+    // checks.
+    let block_interaction_range = session
+        .player_entity()
+        .attribute_value(AttributeType::BlockInteractionRange) as f64;
+
+    is_within_interaction_range(player_position, block_position, block_interaction_range)
+}
+
+/// Pure geometry underlying [`can_interact_with_block`], split out for direct testing.
+fn is_within_interaction_range(
+    player_position: crate::entity::Vec3f,
+    block_position: (i32, i32, i32),
+    block_interaction_range: f64,
+) -> bool {
+    // Mojmap Player#canInteractWithBlock
+    let additional_range_check = block_interaction_range + 1.0;
+
+    // AABB.<init>(BlockPos)
+    let min_x = block_position.0 as f32;
+    let min_y = block_position.1 as f32;
+    let min_z = block_position.2 as f32;
+    let max_x = block_position.0 as f32 + 1.0;
+    let max_y = block_position.1 as f32 + 1.0;
+    let max_z = block_position.2 as f32 + 1.0;
+
+    // AABB#distanceToSqr
+    let diff_x = (min_x - player_position.x).max(player_position.x - max_x).max(0.0);
+    let diff_y = (min_y - player_position.y).max(player_position.y - max_y).max(0.0);
+    let diff_z = (min_z - player_position.z).max(player_position.z - max_z).max(0.0);
+
+    ((diff_x * diff_x + diff_y * diff_y + diff_z * diff_z) as f64) < (additional_range_check * additional_range_check)
+}
+
 /// Clamp Bedrock's foot-relative scaffolding cursor values into the range Java servers accept.
 fn fix_cursor_value(value: f32) -> f32 {
     if value <= -0.5 {
@@ -565,6 +615,31 @@ mod tests {
         assert_eq!(fix_cursor_value(1.99), 1.99);
         assert_eq!(fix_cursor_value(2.0), 1.25);
         assert_eq!(fix_cursor_value(3.0), 1.25);
+    }
+
+    #[test]
+    fn interaction_range_accepts_adjacent_block_at_default_reach() {
+        // Vanilla default block interaction range is 4.5.
+        let player = crate::entity::Vec3f::new(0.0, 1.62, 0.0);
+        assert!(is_within_interaction_range(player, (1, 0, 0), 4.5));
+    }
+
+    #[test]
+    fn interaction_range_rejects_block_far_outside_reach() {
+        let player = crate::entity::Vec3f::new(0.0, 1.62, 0.0);
+        assert!(!is_within_interaction_range(player, (20, 0, 0), 4.5));
+    }
+
+    #[test]
+    fn interaction_range_boundary_is_range_plus_one() {
+        // additionalRangeCheck = blockInteractionRange + 1.0; the AABB itself extends the
+        // block's own 1x1x1 volume, so the true edge sits at roughly range + 2 blocks away
+        // from the player for a block directly ahead.
+        let range = 4.5_f64;
+        let just_inside = crate::entity::Vec3f::new((range + 1.9) as f32, 0.5, 0.5);
+        let just_outside = crate::entity::Vec3f::new((range + 2.1) as f32, 0.5, 0.5);
+        assert!(is_within_interaction_range(just_inside, (0, 0, 0), range));
+        assert!(!is_within_interaction_range(just_outside, (0, 0, 0), range));
     }
 
     #[test]

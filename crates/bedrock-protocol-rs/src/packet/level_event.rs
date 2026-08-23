@@ -223,6 +223,13 @@ pub mod level_events {
     pub const BLOCK_START_BREAK: i32 = 3600;
     pub const BLOCK_STOP_BREAK: i32 = 3601;
     pub const BLOCK_UPDATE_BREAK: i32 = 3602;
+    // `LEVEL_EVENT_BLOCK` (3500) + 103..108, inserted by `Bedrock_v582.LEVEL_EVENTS`.
+    pub const PARTICLE_BREAK_BLOCK_DOWN: i32 = 3603;
+    pub const PARTICLE_BREAK_BLOCK_UP: i32 = 3604;
+    pub const PARTICLE_BREAK_BLOCK_NORTH: i32 = 3605;
+    pub const PARTICLE_BREAK_BLOCK_SOUTH: i32 = 3606;
+    pub const PARTICLE_BREAK_BLOCK_WEST: i32 = 3607;
+    pub const PARTICLE_BREAK_BLOCK_EAST: i32 = 3608;
 
     // Particle events (3610+)
     pub const PARTICLE_ELECTRIC_SPARK: i32 = 3610;

@@ -306,6 +306,110 @@ pub fn calculate_block_mining_progress_per_tick(
     get_block_mining_progress_per_tick(block.destroy_time(), has_correct_tool, destroy_speed)
 }
 
+/// Send the directional block-breaking particle burst. Ported from:
+/// `BlockUtils.spawnBlockBreakParticles`.
+pub fn spawn_block_break_particles(
+    session: &crate::session::GeyserSession,
+    direction: Direction,
+    position: BlockPos,
+    java_block_state: i32,
+) {
+    use bedrock_protocol_rs::packet::{level_events, LevelEventPacket};
+    use bedrock_protocol_rs::types::Vector3f;
+
+    let event_type = match direction {
+        Direction::Up => level_events::PARTICLE_BREAK_BLOCK_UP,
+        Direction::Down => level_events::PARTICLE_BREAK_BLOCK_DOWN,
+        Direction::North => level_events::PARTICLE_BREAK_BLOCK_NORTH,
+        Direction::East => level_events::PARTICLE_BREAK_BLOCK_EAST,
+        Direction::South => level_events::PARTICLE_BREAK_BLOCK_SOUTH,
+        Direction::West => level_events::PARTICLE_BREAK_BLOCK_WEST,
+    };
+    let (x, y, z) = position.to_float();
+    let runtime_id = session.get_bedrock_block(java_block_state).runtime_id;
+    let packet = LevelEventPacket::new(event_type, Vector3f::new(x, y, z), runtime_id);
+    session.send_packet(&packet);
+}
+
+/// Ported from: `BlockUtils.sendBedrockStopBlockBreak`.
+pub fn send_bedrock_stop_block_break(session: &crate::session::GeyserSession, position: BlockPos) {
+    use bedrock_protocol_rs::packet::{level_events, LevelEventPacket};
+    use bedrock_protocol_rs::types::Vector3f;
+
+    let (x, y, z) = position.to_float();
+    let packet = LevelEventPacket::new(level_events::BLOCK_STOP_BREAK, Vector3f::new(x, y, z), 0);
+    session.send_packet(&packet);
+}
+
+/// Ported from: `BlockUtils.sendBedrockBlockDestroy`.
+pub fn send_bedrock_block_destroy(session: &crate::session::GeyserSession, position: BlockPos, java_block_state: i32) {
+    use bedrock_protocol_rs::packet::{level_events, LevelEventPacket};
+    use bedrock_protocol_rs::types::Vector3f;
+
+    let (x, y, z) = position.to_float();
+    let runtime_id = session.get_bedrock_block(java_block_state).runtime_id;
+    let packet = LevelEventPacket::new(level_events::PARTICLE_DESTROY_BLOCK, Vector3f::new(x, y, z), runtime_id);
+    session.send_packet(&packet);
+}
+
+/// Restores the Bedrock client's view of a block (and its waterlogged layer) to match the real
+/// Java block state, then re-syncs the given hotbar slot to correct any "missing item" ghosting
+/// from a rejected speculative action.
+///
+/// Ported from: `BlockUtils.restoreCorrectBlockAndItem`.
+pub fn restore_correct_block_and_item(
+    session: &crate::session::GeyserSession,
+    position: BlockPos,
+    java_block_state: i32,
+    hotbar_slot: i32,
+) {
+    use bedrock_protocol_rs::packet::UpdateBlockPacket;
+
+    // Java additionally substitutes a custom skull's `BlockDefinition` (a resource-pack-driven
+    // per-skull-texture custom block) here when one is registered for this position
+    // (`SkullCache.Skull.getBlockDefinition()`). This crate's `session::cache::skull_cache`
+    // tracks only the Java block state per skull, not a Bedrock custom-block override, so that
+    // substitution has no equivalent to perform yet (a narrower, separate pre-existing gap -
+    // custom skull textures-as-blocks - not introduced by this port).
+    let runtime_id = session.get_bedrock_block(java_block_state).runtime_id as u32;
+
+    let update_packet = UpdateBlockPacket::new(position.x, position.y, position.z, runtime_id);
+    session.send_packet(&update_packet);
+
+    let is_waterlogged = crate::registry::BlockRegistries::waterlogged_states()
+        .get(&java_block_state)
+        .unwrap_or(false);
+    let water_runtime_id = if is_waterlogged {
+        session
+            .block_mappings()
+            .map(|m| m.bedrock_water_id as u32)
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    let update_water_packet = UpdateBlockPacket::waterlog(position.x, position.y, position.z, water_runtime_id);
+    session.send_packet(&update_water_packet);
+
+    // Reset the item in hand to prevent "missing" blocks.
+    let offset = session.player_inventory().read().offset_for_hotbar(hotbar_slot as usize);
+    if let Some(holder) = session.get_inventory(0) {
+        holder.update_slot(session, offset);
+    }
+}
+
+/// Ported from: `BlockUtils.restoreCorrectBlock(session, Vector3i, BlockState)` - restores using
+/// the player's currently held hotbar slot.
+pub fn restore_correct_block(session: &crate::session::GeyserSession, position: BlockPos, java_block_state: i32) {
+    let slot = session.held_item_slot();
+    restore_correct_block_and_item(session, position, java_block_state, slot);
+}
+
+/// Ported from: `BlockUtils.stopBreakAndRestoreBlock`.
+pub fn stop_break_and_restore_block(session: &crate::session::GeyserSession, position: BlockPos, java_block_state: i32) {
+    send_bedrock_stop_block_break(session, position);
+    restore_correct_block(session, position, java_block_state);
+}
+
 /// BlockUtils struct for Java-style static method access
 pub struct BlockUtils;
 
