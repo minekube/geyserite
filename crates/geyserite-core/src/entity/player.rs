@@ -470,6 +470,19 @@ impl SessionPlayerEntity {
         self.attributes.write().insert(attr_type, data);
     }
 
+    /// Get an attribute's current value, falling back to its default if unset.
+    ///
+    /// Ported from: Java attribute accessors like `getMiningEfficiency()`/`getBlockBreakSpeed()`/
+    /// `getSubmergedMiningSpeed()`, which all read the underlying Java attribute instance's
+    /// current value.
+    pub fn attribute_value(&self, attr_type: AttributeType) -> f32 {
+        self.attributes
+            .read()
+            .get(&attr_type)
+            .map(|data| data.current)
+            .unwrap_or_else(|| attr_type.default_value())
+    }
+
     /// Reset all attributes to defaults
     pub fn reset_attributes(&self) {
         let mut attrs = self.attributes.write();

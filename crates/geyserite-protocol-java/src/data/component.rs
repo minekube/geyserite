@@ -302,6 +302,8 @@ pub enum DataComponentValue {
     Food(FoodProperties),
     Consumable(Consumable),
     Tool(ToolData),
+    /// `CanBreak`/`CanPlaceOn` (both use the same `AdventureModePredicate` wire shape).
+    AdventureModePredicate(AdventureModePredicate),
     AttackRange(AttackRange),
     KineticWeapon(KineticWeapon),
     SwingAnimation(SwingAnimation),
@@ -382,10 +384,54 @@ pub struct UseEffects { pub can_sprint: bool, pub interact_vibrations: bool, pub
 pub struct FoodProperties { pub nutrition: i32, pub saturation: f32, pub can_always_eat: bool }
 #[derive(Debug, Clone)]
 pub struct Consumable { pub consume_seconds: f32, pub animation: i32 }
+/// One entry in `ToolData.rules`.
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/ToolData.Rule.java
 #[derive(Debug, Clone)]
-pub struct ToolData { pub can_destroy_blocks_in_creative: bool }
+pub struct ToolRule {
+    pub blocks: HolderSet,
+    pub speed: Option<f32>,
+    pub correct_for_drops: Option<bool>,
+}
+
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/ToolData.java
+#[derive(Debug, Clone)]
+pub struct ToolData {
+    pub rules: Vec<ToolRule>,
+    pub default_mining_speed: f32,
+    pub damage_per_block: i32,
+    pub can_destroy_blocks_in_creative: bool,
+}
 #[derive(Debug, Clone)]
 pub struct AttackRange { pub min_reach: f32, pub max_reach: f32, pub min_creative_reach: f32, pub max_creative_reach: f32, pub hitbox_margin: f32 }
+
+/// A single block-state property constraint within a [`BlockPredicate`].
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/AdventureModePredicate.PropertyMatcher.java
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PropertyMatcher {
+    pub name: String,
+    pub value: Option<String>,
+    pub min_value: Option<String>,
+    pub max_value: Option<String>,
+}
+
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/AdventureModePredicate.BlockPredicate.java
+///
+/// `nbt`/`components` are read off the wire (so byte alignment stays correct) but not stored:
+/// Geyser's own `BlockUtils.blockMatchesPredicate` deliberately does not check them either
+/// ("Not checking NBT or data components - assume the predicate matches").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockPredicate {
+    pub blocks: Option<HolderSet>,
+    pub properties: Option<Vec<PropertyMatcher>>,
+}
+
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/AdventureModePredicate.java
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdventureModePredicate {
+    pub predicates: Vec<BlockPredicate>,
+}
 #[derive(Debug, Clone)]
 pub struct KineticWeaponCondition { pub max_duration_ticks: i32, pub min_speed: f32, pub min_relative_speed: f32 }
 #[derive(Debug, Clone)]
@@ -1415,6 +1461,57 @@ fn read_holder_set(buf: &mut Bytes) -> Result<HolderSet, ComponentReadError> {
     }
 }
 
+/// Read one `AdventureModePredicate.BlockPredicate` entry.
+///
+/// Ported from: `ItemTypes.readBlockPredicate`. `nbt`/`components` are walked byte-for-byte
+/// (via [`skip_nbt`]/[`skip_data_component_matchers`]) but not retained - see
+/// [`BlockPredicate`]'s doc comment.
+fn read_block_predicate(buf: &mut Bytes) -> Result<BlockPredicate, ComponentReadError> {
+    if !buf.has_remaining() {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    let blocks = if buf.get_u8() != 0 {
+        Some(read_holder_set(buf)?)
+    } else {
+        None
+    };
+
+    if !buf.has_remaining() {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    let properties = if buf.get_u8() != 0 {
+        let count = read_varint(buf)? as usize;
+        let mut matchers = Vec::with_capacity(count);
+        for _ in 0..count {
+            let name = read_string(buf)?;
+            if !buf.has_remaining() {
+                return Err(ComponentReadError::BufferTooShort);
+            }
+            let matcher = if buf.get_u8() != 0 {
+                PropertyMatcher { name, value: Some(read_string(buf)?), min_value: None, max_value: None }
+            } else {
+                let min_value = Some(read_string(buf)?);
+                let max_value = Some(read_string(buf)?);
+                PropertyMatcher { name, value: None, min_value, max_value }
+            };
+            matchers.push(matcher);
+        }
+        Some(matchers)
+    } else {
+        None
+    };
+
+    if !buf.has_remaining() {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    if buf.get_u8() != 0 {
+        skip_nbt(buf)?;
+    }
+    skip_data_component_matchers(buf)?;
+
+    Ok(BlockPredicate { blocks, properties })
+}
+
 /// Read the semantic fields Geyser consumes from an Equippable component while
 /// walking the complete MCProtocolLib wire representation.
 fn read_equippable(buf: &mut Bytes) -> Result<Equippable, ComponentReadError> {
@@ -1718,21 +1815,38 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
                 for _ in 0..effect_count { skip_consume_effect(buf)?; }
                 components.put(DataComponentType::Consumable, DataComponentValue::Consumable(Consumable { consume_seconds, animation }));
             }
-            // Tool rules are Java-side break-speed logic; only this boolean is sent in custom NBT.
             28 => {
                 let rule_count = read_varint(buf)? as usize;
+                let mut rules = Vec::with_capacity(rule_count);
                 for _ in 0..rule_count {
-                    skip_holder_set(buf)?;
+                    let blocks = read_holder_set(buf)?;
                     if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
-                    if buf.get_u8() != 0 { if buf.remaining() < 4 { return Err(ComponentReadError::BufferTooShort); } buf.advance(4); }
+                    let speed = if buf.get_u8() != 0 {
+                        if buf.remaining() < 4 { return Err(ComponentReadError::BufferTooShort); }
+                        Some(buf.get_f32())
+                    } else {
+                        None
+                    };
                     if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
-                    if buf.get_u8() != 0 { if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); } buf.advance(1); }
+                    let correct_for_drops = if buf.get_u8() != 0 {
+                        if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
+                        Some(buf.get_u8() != 0)
+                    } else {
+                        None
+                    };
+                    rules.push(ToolRule { blocks, speed, correct_for_drops });
                 }
                 if buf.remaining() < 4 { return Err(ComponentReadError::BufferTooShort); }
-                buf.advance(4);
-                let _ = read_varint(buf)?;
+                let default_mining_speed = buf.get_f32();
+                let damage_per_block = read_varint(buf)?;
                 if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
-                components.put(DataComponentType::Tool, DataComponentValue::Tool(ToolData { can_destroy_blocks_in_creative: buf.get_u8() != 0 }));
+                let can_destroy_blocks_in_creative = buf.get_u8() != 0;
+                components.put(DataComponentType::Tool, DataComponentValue::Tool(ToolData {
+                    rules,
+                    default_mining_speed,
+                    damage_per_block,
+                    can_destroy_blocks_in_creative,
+                }));
             }
             // AttackRange is six Java floats; only the first five are used by Geyser's Bedrock NBT.
             30 => {
@@ -1850,6 +1964,26 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
                         // enchantments back out, since nothing currently reads this flag.
                         show_in_tooltip: true,
                     }),
+                );
+            }
+            // AdventureModePredicate (CanPlaceOn=14, CanBreak=15) - both use the same wire
+            // shape (`ItemTypes.readAdventureModePredicate`). NBT/DataComponentMatchers are
+            // still walked for byte alignment (see `read_block_predicate`) but not retained,
+            // matching Java's own `BlockUtils.blockMatchesPredicate`, which never checks them.
+            14 | 15 => {
+                let predicate_count = read_varint(buf)? as usize;
+                let mut predicates = Vec::with_capacity(predicate_count);
+                for _ in 0..predicate_count {
+                    predicates.push(read_block_predicate(buf)?);
+                }
+                let component_type = if component_id == 14 {
+                    DataComponentType::CanPlaceOn
+                } else {
+                    DataComponentType::CanBreak
+                };
+                components.put(
+                    component_type,
+                    DataComponentValue::AdventureModePredicate(AdventureModePredicate { predicates }),
                 );
             }
             // `ItemTypes.readItemAttributeModifiers`, including the per-entry display value.
@@ -3794,6 +3928,82 @@ mod tests {
                 hidden_components: vec![DataComponentType::Lore, DataComponentType::Unbreakable,],
             })
         );
+    }
+
+    #[test]
+    fn test_read_data_component_patch_tool_with_rules() {
+        let mut bytes = Vec::new();
+        bytes.extend(wire_varint(1)); // one non-null component
+        bytes.extend(wire_varint(0)); // no removals
+        bytes.extend(wire_varint(28)); // Tool
+
+        bytes.extend(wire_varint(2)); // 2 rules
+        // Rule 1: explicit block IDs [5, 6], speed 4.0, correctForDrops = true
+        bytes.extend(wire_varint(3)); // holder set: 2 holders + 1
+        bytes.extend(wire_varint(5));
+        bytes.extend(wire_varint(6));
+        bytes.push(1); // has speed
+        bytes.extend_from_slice(&4.0f32.to_be_bytes());
+        bytes.push(1); // has correctForDrops
+        bytes.push(1); // true
+        // Rule 2: tag reference, no speed, no correctForDrops
+        bytes.extend(wire_varint(0)); // holder set: tag
+        bytes.extend(wire_string("minecraft:mineable/pickaxe"));
+        bytes.push(0); // no speed
+        bytes.push(0); // no correctForDrops
+
+        bytes.extend_from_slice(&1.5f32.to_be_bytes()); // defaultMiningSpeed
+        bytes.extend(wire_varint(2)); // damagePerBlock
+        bytes.push(1); // canDestroyBlocksInCreative = true
+
+        let mut buf = Bytes::from(bytes);
+        let components = read_data_component_patch(&mut buf).expect("parse tool component");
+        assert_eq!(buf.remaining(), 0);
+
+        let tool = match components.get(DataComponentType::Tool) {
+            Some(DataComponentValue::Tool(tool)) => tool,
+            other => panic!("expected Tool component, got {other:?}"),
+        };
+        assert_eq!(tool.rules.len(), 2);
+        assert_eq!(tool.rules[0].blocks, HolderSet::Direct(vec![5, 6]));
+        assert_eq!(tool.rules[0].speed, Some(4.0));
+        assert_eq!(tool.rules[0].correct_for_drops, Some(true));
+        assert_eq!(tool.rules[1].blocks, HolderSet::Tag("minecraft:mineable/pickaxe".to_string()));
+        assert_eq!(tool.rules[1].speed, None);
+        assert_eq!(tool.rules[1].correct_for_drops, None);
+        assert_eq!(tool.default_mining_speed, 1.5);
+        assert_eq!(tool.damage_per_block, 2);
+        assert!(tool.can_destroy_blocks_in_creative);
+    }
+
+    #[test]
+    fn test_read_data_component_patch_can_break_predicate() {
+        let mut bytes = Vec::new();
+        bytes.extend(wire_varint(1)); // one non-null component
+        bytes.extend(wire_varint(0)); // no removals
+        bytes.extend(wire_varint(15)); // CanBreak
+
+        bytes.extend(wire_varint(1)); // 1 predicate
+        bytes.push(1); // has blocks
+        bytes.extend(wire_varint(2)); // 1 holder + 1
+        bytes.extend(wire_varint(42));
+        bytes.push(0); // no properties
+        bytes.push(0); // no nbt
+        // DataComponentMatchers: exact (0 count) + partial (0 count)
+        bytes.extend(wire_varint(0));
+        bytes.extend(wire_varint(0));
+
+        let mut buf = Bytes::from(bytes);
+        let components = read_data_component_patch(&mut buf).expect("parse can_break component");
+        assert_eq!(buf.remaining(), 0);
+
+        let predicate = match components.get(DataComponentType::CanBreak) {
+            Some(DataComponentValue::AdventureModePredicate(p)) => p,
+            other => panic!("expected AdventureModePredicate component, got {other:?}"),
+        };
+        assert_eq!(predicate.predicates.len(), 1);
+        assert_eq!(predicate.predicates[0].blocks, Some(HolderSet::Direct(vec![42])));
+        assert_eq!(predicate.predicates[0].properties, None);
     }
 
     #[test]

@@ -27,6 +27,14 @@ pub struct Block {
     pub is_air: bool,
     /// Whether this block has block entity
     pub has_block_entity: bool,
+    /// Block hardness / break time. `-1.0` means unbreakable; Java's `float` field default of
+    /// `0.0` (never explicitly set) means an instant break. See `Block.destroyTime()`.
+    pub destroy_time: f32,
+    /// Whether the correct tool must be used to get drops from this block.
+    pub requires_correct_tool_for_drops: bool,
+    /// Block (not block-state) registry ID, used for tag/`HolderSet` membership checks (see
+    /// `Block.is(session, HolderSet)`). `-1` means unassigned/unknown.
+    pub java_id: i32,
 }
 
 impl Block {
@@ -37,6 +45,9 @@ impl Block {
             requires_special_handling: false,
             is_air: false,
             has_block_entity: false,
+            destroy_time: 0.0,
+            requires_correct_tool_for_drops: false,
+            java_id: -1,
         }
     }
 
@@ -47,6 +58,33 @@ impl Block {
             requires_special_handling: builder.requires_special_handling,
             is_air: builder.is_air,
             has_block_entity: builder.has_block_entity,
+            destroy_time: builder.destroy_time,
+            requires_correct_tool_for_drops: builder.requires_correct_tool_for_drops,
+            java_id: -1,
+        }
+    }
+
+    /// Block hardness / break time. Ported from: `Block.destroyTime()`.
+    pub fn destroy_time(&self) -> f32 {
+        self.destroy_time
+    }
+
+    /// Ported from: `Block.requiresCorrectToolForDrops()`.
+    pub fn requires_correct_tool_for_drops(&self) -> bool {
+        self.requires_correct_tool_for_drops
+    }
+
+    /// Whether this block is a member of the given `HolderSet` (direct block-registry IDs, or
+    /// a resolved tag). Ported from: `Block.is(GeyserSession, HolderSet)`.
+    pub fn is(&self, session: &crate::session::GeyserSession, holder_set: &geyserite_protocol_java::data::component::HolderSet) -> bool {
+        use geyserite_protocol_java::data::component::HolderSet;
+        use geyserite_protocol_java::data::ResourceKey;
+
+        match holder_set {
+            HolderSet::Direct(ids) => ids.contains(&self.java_id),
+            HolderSet::Tag(tag) => session
+                .tag_cache()
+                .is_block_in_tag(&ResourceKey::parse(tag), self.java_id),
         }
     }
 }

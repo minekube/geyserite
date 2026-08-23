@@ -179,6 +179,133 @@ pub fn get_block_mining_progress_per_tick(
     destroy_speed / destroy_time / speed_multiplier as f32
 }
 
+/// Whether `stack` is the correct tool to get drops from `block`.
+///
+/// Ported from: `BlockUtils.hasCorrectTool`.
+pub fn has_correct_tool(
+    session: &crate::session::GeyserSession,
+    block: &crate::level::block::Block,
+    stack: &crate::inventory::GeyserItemStack,
+) -> bool {
+    !block.requires_correct_tool_for_drops() || is_correct_item_for_drops(session, block, stack)
+}
+
+/// Ported from: `BlockUtils.isCorrectItemForDrops`.
+fn is_correct_item_for_drops(
+    session: &crate::session::GeyserSession,
+    block: &crate::level::block::Block,
+    stack: &crate::inventory::GeyserItemStack,
+) -> bool {
+    use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
+
+    let Some(java_identifier) = session
+        .item_mappings()
+        .get_mapping(stack.java_id())
+        .map(|mapping| mapping.java_identifier.clone())
+    else {
+        return false;
+    };
+    let component_cache = session.component_cache().read();
+    let Some(DataComponentValue::Tool(tool)) =
+        stack.get_component(&java_identifier, &component_cache, DataComponentType::Tool)
+    else {
+        return false;
+    };
+
+    for rule in &tool.rules {
+        if let Some(correct_for_drops) = rule.correct_for_drops {
+            if block.is(session, &rule.blocks) {
+                return correct_for_drops;
+            }
+        }
+    }
+    false
+}
+
+/// Ported from: `BlockUtils.getItemDestroySpeed`.
+fn get_item_destroy_speed(
+    session: &crate::session::GeyserSession,
+    block: &crate::level::block::Block,
+    stack: &crate::inventory::GeyserItemStack,
+) -> f32 {
+    use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
+
+    let Some(java_identifier) = session
+        .item_mappings()
+        .get_mapping(stack.java_id())
+        .map(|mapping| mapping.java_identifier.clone())
+    else {
+        return 1.0;
+    };
+    let component_cache = session.component_cache().read();
+    let Some(DataComponentValue::Tool(tool)) =
+        stack.get_component(&java_identifier, &component_cache, DataComponentType::Tool)
+    else {
+        return 1.0;
+    };
+
+    for rule in &tool.rules {
+        if let Some(speed) = rule.speed {
+            if block.is(session, &rule.blocks) {
+                return speed;
+            }
+        }
+    }
+    tool.default_mining_speed
+}
+
+/// Ported from: `BlockUtils.getPlayerDestroySpeed`.
+fn get_player_destroy_speed(
+    session: &crate::session::GeyserSession,
+    block: &crate::level::block::Block,
+    item_in_hand: &crate::inventory::GeyserItemStack,
+) -> f32 {
+    use crate::entity::player::AttributeType;
+
+    let mut destroy_speed = get_item_destroy_speed(session, block, item_in_hand);
+
+    if destroy_speed > 1.0 {
+        destroy_speed += session.player_entity().attribute_value(AttributeType::MiningEfficiency);
+    }
+
+    let effect_cache = session.effect_cache().read();
+    let mining_speed_multiplier = get_mining_speed_amplification(effect_cache.haste(), effect_cache.conduit_power());
+    if mining_speed_multiplier > 0 {
+        destroy_speed *= 1.0 + mining_speed_multiplier as f32 * 0.2;
+    }
+
+    let fatigue = effect_cache.mining_fatigue();
+    if fatigue != 0 {
+        destroy_speed *= get_mining_fatigue_slowdown(fatigue);
+    }
+    drop(effect_cache);
+
+    destroy_speed *= session.player_entity().attribute_value(AttributeType::BlockBreakSpeed);
+    if crate::level::physics::CollisionManager::is_water_in_eyes(session) {
+        destroy_speed *= session.player_entity().attribute_value(AttributeType::SubmergedMiningSpeed);
+    }
+
+    if !session.player_entity().base().is_on_ground() {
+        destroy_speed /= 5.0;
+    }
+
+    destroy_speed
+}
+
+/// Returns the mining progress added by mining `block` (held by `session`'s player, using
+/// `item_in_hand`) in a single tick.
+///
+/// Ported from: `BlockUtils.getBlockMiningProgressPerTick(GeyserSession, Block, GeyserItemStack)`.
+pub fn calculate_block_mining_progress_per_tick(
+    session: &crate::session::GeyserSession,
+    block: &crate::level::block::Block,
+    item_in_hand: &crate::inventory::GeyserItemStack,
+) -> f32 {
+    let destroy_speed = get_player_destroy_speed(session, block, item_in_hand);
+    let has_correct_tool = has_correct_tool(session, block, item_in_hand);
+    get_block_mining_progress_per_tick(block.destroy_time(), has_correct_tool, destroy_speed)
+}
+
 /// BlockUtils struct for Java-style static method access
 pub struct BlockUtils;
 

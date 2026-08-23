@@ -70,6 +70,31 @@ impl CollisionManager {
         &self.player_bounding_box
     }
 
+    /// Whether the player's eyes are currently submerged in water.
+    ///
+    /// Ported from: `CollisionManager.isWaterInEyes()`. The eye position is the player's
+    /// feet-level position plus `session.eyeHeight()`, minus one fluid layer's height (matching
+    /// Java exactly), floored to a block position and looked up in the local chunk cache.
+    pub fn is_water_in_eyes(session: &GeyserSession) -> bool {
+        use crate::level::block::get_water_height;
+
+        const NUM_FLUID_LEVELS: f64 = 9.0;
+
+        let position = session.player_entity().position();
+        let eye_x = position.x as f64;
+        let eye_y = position.y as f64 + session.eye_height() as f64 - 1.0 / NUM_FLUID_LEVELS;
+        let eye_z = position.z as f64;
+
+        let block_state = session.chunk_cache().read().get_block_at(
+            eye_x.floor() as i32,
+            eye_y.floor() as i32,
+            eye_z.floor() as i32,
+        );
+        let water_height = get_water_height(block_state);
+
+        water_height != -1.0 && eye_y < (eye_y.floor() + water_height)
+    }
+
     /// Get mutable reference to player's bounding box
     pub fn player_bounding_box_mut(&mut self) -> &mut BoundingBox {
         &mut self.player_bounding_box

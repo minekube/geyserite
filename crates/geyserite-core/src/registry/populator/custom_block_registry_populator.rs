@@ -234,6 +234,27 @@ impl CustomBlockRegistryPopulator {
         registry().read().vanilla_state_overrides.clone()
     }
 
+    /// Ported from: `BlockRegistries.CUSTOM_BLOCK_STATE_OVERRIDES.get(javaId) != null`.
+    pub(crate) fn has_vanilla_state_override(java_id: i32) -> bool {
+        registry().read().vanilla_state_overrides.contains_key(&java_id)
+    }
+
+    /// Ported from: `BlockRegistries.NON_VANILLA_BLOCK_IDS.get().get(javaId)`.
+    ///
+    /// Always `false` in Standalone: `non_vanilla_state_overrides` is only ever populated by
+    /// `Stage::NonVanillaRegistration`, which requires a Java-server extension to supply
+    /// `GeyserNonVanillaCustomBlockData` (see `populate()`'s doc comment on that stage) - a
+    /// producer Standalone has no equivalent for. This mirrors real Geyser Standalone's own
+    /// behavior (same registration path, same missing producer), not a simplification unique to
+    /// this port.
+    pub(crate) fn is_non_vanilla_block_id(java_id: i32) -> bool {
+        registry()
+            .read()
+            .non_vanilla_state_overrides
+            .iter()
+            .any(|(state, _)| state.java_id() == java_id)
+    }
+
     /// Custom block definitions that must be emitted through StartGame block properties.
     pub(crate) fn registered_blocks() -> Vec<Arc<dyn CustomBlockData>> {
         registry().read().blocks.clone()
@@ -511,5 +532,21 @@ mod tests {
             .and_then(|value| match value { vnbt::Value::List(vnbt::List::Compound(value)) => Some(value), _ => None })
             .expect("custom block property data must contain collision boxes");
         assert_eq!(boxes.len(), 2);
+    }
+
+    #[test]
+    fn non_vanilla_block_id_lookup_is_always_false_in_standalone() {
+        // Standalone never populates non_vanilla_state_overrides (see the accessor's own doc
+        // comment) - this asserts that real, currently-reachable behavior rather than a
+        // hardcoded stand-in.
+        assert!(!CustomBlockRegistryPopulator::is_non_vanilla_block_id(0));
+        assert!(!CustomBlockRegistryPopulator::is_non_vanilla_block_id(-1));
+        assert!(!CustomBlockRegistryPopulator::is_non_vanilla_block_id(i32::MAX));
+    }
+
+    #[test]
+    fn vanilla_state_override_lookup_reflects_registry_contents() {
+        let unregistered_id = -12345;
+        assert!(!CustomBlockRegistryPopulator::has_vanilla_state_override(unregistered_id));
     }
 }

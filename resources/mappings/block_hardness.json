@@ -1,0 +1,5982 @@
+{
+  "air": {
+    "javaId": 0,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "stone": {
+    "javaId": 1,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "granite": {
+    "javaId": 2,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_granite": {
+    "javaId": 3,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "diorite": {
+    "javaId": 4,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_diorite": {
+    "javaId": 5,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "andesite": {
+    "javaId": 6,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_andesite": {
+    "javaId": 7,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "grass_block": {
+    "javaId": 8,
+    "destroyTime": 0.6,
+    "requiresCorrectTool": false
+  },
+  "dirt": {
+    "javaId": 9,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "coarse_dirt": {
+    "javaId": 10,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "podzol": {
+    "javaId": 11,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "cobblestone": {
+    "javaId": 12,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "oak_planks": {
+    "javaId": 13,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "spruce_planks": {
+    "javaId": 14,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "birch_planks": {
+    "javaId": 15,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "jungle_planks": {
+    "javaId": 16,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "acacia_planks": {
+    "javaId": 17,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "cherry_planks": {
+    "javaId": 18,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "dark_oak_planks": {
+    "javaId": 19,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "pale_oak_wood": {
+    "javaId": 20,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "pale_oak_planks": {
+    "javaId": 21,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "mangrove_planks": {
+    "javaId": 22,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "bamboo_planks": {
+    "javaId": 23,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "bamboo_mosaic": {
+    "javaId": 24,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "oak_sapling": {
+    "javaId": 25,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "spruce_sapling": {
+    "javaId": 26,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "birch_sapling": {
+    "javaId": 27,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "jungle_sapling": {
+    "javaId": 28,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "acacia_sapling": {
+    "javaId": 29,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "cherry_sapling": {
+    "javaId": 30,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "dark_oak_sapling": {
+    "javaId": 31,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "pale_oak_sapling": {
+    "javaId": 32,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "mangrove_propagule": {
+    "javaId": 33,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "bedrock": {
+    "javaId": 34,
+    "destroyTime": -1,
+    "requiresCorrectTool": false
+  },
+  "water": {
+    "javaId": 35,
+    "destroyTime": 100,
+    "requiresCorrectTool": false
+  },
+  "lava": {
+    "javaId": 36,
+    "destroyTime": 100,
+    "requiresCorrectTool": false
+  },
+  "sand": {
+    "javaId": 37,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "suspicious_sand": {
+    "javaId": 38,
+    "destroyTime": 0.25,
+    "requiresCorrectTool": false
+  },
+  "red_sand": {
+    "javaId": 39,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "gravel": {
+    "javaId": 40,
+    "destroyTime": 0.6,
+    "requiresCorrectTool": false
+  },
+  "suspicious_gravel": {
+    "javaId": 41,
+    "destroyTime": 0.25,
+    "requiresCorrectTool": false
+  },
+  "gold_ore": {
+    "javaId": 42,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "deepslate_gold_ore": {
+    "javaId": 43,
+    "destroyTime": 4.5,
+    "requiresCorrectTool": true
+  },
+  "iron_ore": {
+    "javaId": 44,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "deepslate_iron_ore": {
+    "javaId": 45,
+    "destroyTime": 4.5,
+    "requiresCorrectTool": true
+  },
+  "coal_ore": {
+    "javaId": 46,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "deepslate_coal_ore": {
+    "javaId": 47,
+    "destroyTime": 4.5,
+    "requiresCorrectTool": true
+  },
+  "nether_gold_ore": {
+    "javaId": 48,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "oak_log": {
+    "javaId": 49,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "spruce_log": {
+    "javaId": 50,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "birch_log": {
+    "javaId": 51,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "jungle_log": {
+    "javaId": 52,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "acacia_log": {
+    "javaId": 53,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "cherry_log": {
+    "javaId": 54,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "dark_oak_log": {
+    "javaId": 55,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "pale_oak_log": {
+    "javaId": 56,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "mangrove_log": {
+    "javaId": 57,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "mangrove_roots": {
+    "javaId": 58,
+    "destroyTime": 0.7,
+    "requiresCorrectTool": false
+  },
+  "muddy_mangrove_roots": {
+    "javaId": 59,
+    "destroyTime": 0.7,
+    "requiresCorrectTool": false
+  },
+  "bamboo_block": {
+    "javaId": 60,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_spruce_log": {
+    "javaId": 61,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_birch_log": {
+    "javaId": 62,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_jungle_log": {
+    "javaId": 63,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_acacia_log": {
+    "javaId": 64,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_cherry_log": {
+    "javaId": 65,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_dark_oak_log": {
+    "javaId": 66,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_pale_oak_log": {
+    "javaId": 67,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_oak_log": {
+    "javaId": 68,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_mangrove_log": {
+    "javaId": 69,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_bamboo_block": {
+    "javaId": 70,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "oak_wood": {
+    "javaId": 71,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "spruce_wood": {
+    "javaId": 72,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "birch_wood": {
+    "javaId": 73,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "jungle_wood": {
+    "javaId": 74,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "acacia_wood": {
+    "javaId": 75,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "cherry_wood": {
+    "javaId": 76,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "dark_oak_wood": {
+    "javaId": 77,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "mangrove_wood": {
+    "javaId": 78,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_oak_wood": {
+    "javaId": 79,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_spruce_wood": {
+    "javaId": 80,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_birch_wood": {
+    "javaId": 81,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_jungle_wood": {
+    "javaId": 82,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_acacia_wood": {
+    "javaId": 83,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_cherry_wood": {
+    "javaId": 84,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_dark_oak_wood": {
+    "javaId": 85,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_pale_oak_wood": {
+    "javaId": 86,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_mangrove_wood": {
+    "javaId": 87,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "oak_leaves": {
+    "javaId": 88,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "spruce_leaves": {
+    "javaId": 89,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "birch_leaves": {
+    "javaId": 90,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "jungle_leaves": {
+    "javaId": 91,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "acacia_leaves": {
+    "javaId": 92,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "cherry_leaves": {
+    "javaId": 93,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "dark_oak_leaves": {
+    "javaId": 94,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "pale_oak_leaves": {
+    "javaId": 95,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "mangrove_leaves": {
+    "javaId": 96,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "azalea_leaves": {
+    "javaId": 97,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "flowering_azalea_leaves": {
+    "javaId": 98,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "sponge": {
+    "javaId": 99,
+    "destroyTime": 0.6,
+    "requiresCorrectTool": false
+  },
+  "wet_sponge": {
+    "javaId": 100,
+    "destroyTime": 0.6,
+    "requiresCorrectTool": false
+  },
+  "glass": {
+    "javaId": 101,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "lapis_ore": {
+    "javaId": 102,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "deepslate_lapis_ore": {
+    "javaId": 103,
+    "destroyTime": 4.5,
+    "requiresCorrectTool": true
+  },
+  "lapis_block": {
+    "javaId": 104,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "dispenser": {
+    "javaId": 105,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "sandstone": {
+    "javaId": 106,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": true
+  },
+  "chiseled_sandstone": {
+    "javaId": 107,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": true
+  },
+  "cut_sandstone": {
+    "javaId": 108,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": true
+  },
+  "note_block": {
+    "javaId": 109,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": false
+  },
+  "white_bed": {
+    "javaId": 110,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "orange_bed": {
+    "javaId": 111,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "magenta_bed": {
+    "javaId": 112,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "light_blue_bed": {
+    "javaId": 113,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "yellow_bed": {
+    "javaId": 114,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "lime_bed": {
+    "javaId": 115,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "pink_bed": {
+    "javaId": 116,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "gray_bed": {
+    "javaId": 117,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "light_gray_bed": {
+    "javaId": 118,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "cyan_bed": {
+    "javaId": 119,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "purple_bed": {
+    "javaId": 120,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "blue_bed": {
+    "javaId": 121,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "brown_bed": {
+    "javaId": 122,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "green_bed": {
+    "javaId": 123,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "red_bed": {
+    "javaId": 124,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "black_bed": {
+    "javaId": 125,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "powered_rail": {
+    "javaId": 126,
+    "destroyTime": 0.7,
+    "requiresCorrectTool": false
+  },
+  "detector_rail": {
+    "javaId": 127,
+    "destroyTime": 0.7,
+    "requiresCorrectTool": false
+  },
+  "sticky_piston": {
+    "javaId": 128,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": false
+  },
+  "cobweb": {
+    "javaId": 129,
+    "destroyTime": 4,
+    "requiresCorrectTool": true
+  },
+  "short_grass": {
+    "javaId": 130,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "fern": {
+    "javaId": 131,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "dead_bush": {
+    "javaId": 132,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "bush": {
+    "javaId": 133,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "short_dry_grass": {
+    "javaId": 134,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "tall_dry_grass": {
+    "javaId": 135,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "seagrass": {
+    "javaId": 136,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "tall_seagrass": {
+    "javaId": 137,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "piston": {
+    "javaId": 138,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": false
+  },
+  "piston_head": {
+    "javaId": 139,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": false
+  },
+  "white_wool": {
+    "javaId": 140,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": false
+  },
+  "orange_wool": {
+    "javaId": 141,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": false
+  },
+  "magenta_wool": {
+    "javaId": 142,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": false
+  },
+  "light_blue_wool": {
+    "javaId": 143,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": false
+  },
+  "yellow_wool": {
+    "javaId": 144,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": false
+  },
+  "lime_wool": {
+    "javaId": 145,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": false
+  },
+  "pink_wool": {
+    "javaId": 146,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": false
+  },
+  "gray_wool": {
+    "javaId": 147,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": false
+  },
+  "light_gray_wool": {
+    "javaId": 148,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": false
+  },
+  "cyan_wool": {
+    "javaId": 149,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": false
+  },
+  "purple_wool": {
+    "javaId": 150,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": false
+  },
+  "blue_wool": {
+    "javaId": 151,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": false
+  },
+  "brown_wool": {
+    "javaId": 152,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": false
+  },
+  "green_wool": {
+    "javaId": 153,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": false
+  },
+  "red_wool": {
+    "javaId": 154,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": false
+  },
+  "black_wool": {
+    "javaId": 155,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": false
+  },
+  "moving_piston": {
+    "javaId": 156,
+    "destroyTime": -1,
+    "requiresCorrectTool": false
+  },
+  "dandelion": {
+    "javaId": 157,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "golden_dandelion": {
+    "javaId": 158,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "torchflower": {
+    "javaId": 159,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "poppy": {
+    "javaId": 160,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "blue_orchid": {
+    "javaId": 161,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "allium": {
+    "javaId": 162,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "azure_bluet": {
+    "javaId": 163,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "red_tulip": {
+    "javaId": 164,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "orange_tulip": {
+    "javaId": 165,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "white_tulip": {
+    "javaId": 166,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "pink_tulip": {
+    "javaId": 167,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "oxeye_daisy": {
+    "javaId": 168,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "cornflower": {
+    "javaId": 169,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "wither_rose": {
+    "javaId": 170,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "lily_of_the_valley": {
+    "javaId": 171,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "brown_mushroom": {
+    "javaId": 172,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "red_mushroom": {
+    "javaId": 173,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "gold_block": {
+    "javaId": 174,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "iron_block": {
+    "javaId": 175,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "bricks": {
+    "javaId": 176,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "tnt": {
+    "javaId": 177,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "bookshelf": {
+    "javaId": 178,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": false
+  },
+  "chiseled_bookshelf": {
+    "javaId": 179,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": false
+  },
+  "acacia_shelf": {
+    "javaId": 180,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "bamboo_shelf": {
+    "javaId": 181,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "birch_shelf": {
+    "javaId": 182,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "cherry_shelf": {
+    "javaId": 183,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "crimson_shelf": {
+    "javaId": 184,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "dark_oak_shelf": {
+    "javaId": 185,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "jungle_shelf": {
+    "javaId": 186,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "mangrove_shelf": {
+    "javaId": 187,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "oak_shelf": {
+    "javaId": 188,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "pale_oak_shelf": {
+    "javaId": 189,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "spruce_shelf": {
+    "javaId": 190,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "warped_shelf": {
+    "javaId": 191,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "mossy_cobblestone": {
+    "javaId": 192,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "obsidian": {
+    "javaId": 193,
+    "destroyTime": 50,
+    "requiresCorrectTool": true
+  },
+  "torch": {
+    "javaId": 194,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "wall_torch": {
+    "javaId": 195,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "fire": {
+    "javaId": 196,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "soul_fire": {
+    "javaId": 197,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "spawner": {
+    "javaId": 198,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "creaking_heart": {
+    "javaId": 199,
+    "destroyTime": 10,
+    "requiresCorrectTool": false
+  },
+  "oak_stairs": {
+    "javaId": 200,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "chest": {
+    "javaId": 201,
+    "destroyTime": 2.5,
+    "requiresCorrectTool": false
+  },
+  "redstone_wire": {
+    "javaId": 202,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "diamond_ore": {
+    "javaId": 203,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "deepslate_diamond_ore": {
+    "javaId": 204,
+    "destroyTime": 4.5,
+    "requiresCorrectTool": true
+  },
+  "diamond_block": {
+    "javaId": 205,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "crafting_table": {
+    "javaId": 206,
+    "destroyTime": 2.5,
+    "requiresCorrectTool": false
+  },
+  "wheat": {
+    "javaId": 207,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "farmland": {
+    "javaId": 208,
+    "destroyTime": 0.6,
+    "requiresCorrectTool": false
+  },
+  "furnace": {
+    "javaId": 209,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "oak_sign": {
+    "javaId": 210,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "spruce_sign": {
+    "javaId": 211,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "birch_sign": {
+    "javaId": 212,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "acacia_sign": {
+    "javaId": 213,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "cherry_sign": {
+    "javaId": 214,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "jungle_sign": {
+    "javaId": 215,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "dark_oak_sign": {
+    "javaId": 216,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "pale_oak_sign": {
+    "javaId": 217,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "mangrove_sign": {
+    "javaId": 218,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "bamboo_sign": {
+    "javaId": 219,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "oak_door": {
+    "javaId": 220,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "ladder": {
+    "javaId": 221,
+    "destroyTime": 0.4,
+    "requiresCorrectTool": false
+  },
+  "rail": {
+    "javaId": 222,
+    "destroyTime": 0.7,
+    "requiresCorrectTool": false
+  },
+  "cobblestone_stairs": {
+    "javaId": 223,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "oak_wall_sign": {
+    "javaId": 224,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "spruce_wall_sign": {
+    "javaId": 225,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "birch_wall_sign": {
+    "javaId": 226,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "acacia_wall_sign": {
+    "javaId": 227,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "cherry_wall_sign": {
+    "javaId": 228,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "jungle_wall_sign": {
+    "javaId": 229,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "dark_oak_wall_sign": {
+    "javaId": 230,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "pale_oak_wall_sign": {
+    "javaId": 231,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "mangrove_wall_sign": {
+    "javaId": 232,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "bamboo_wall_sign": {
+    "javaId": 233,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "oak_hanging_sign": {
+    "javaId": 234,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "spruce_hanging_sign": {
+    "javaId": 235,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "birch_hanging_sign": {
+    "javaId": 236,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "acacia_hanging_sign": {
+    "javaId": 237,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "cherry_hanging_sign": {
+    "javaId": 238,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "jungle_hanging_sign": {
+    "javaId": 239,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "dark_oak_hanging_sign": {
+    "javaId": 240,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "pale_oak_hanging_sign": {
+    "javaId": 241,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "crimson_hanging_sign": {
+    "javaId": 242,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "warped_hanging_sign": {
+    "javaId": 243,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "mangrove_hanging_sign": {
+    "javaId": 244,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "bamboo_hanging_sign": {
+    "javaId": 245,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "oak_wall_hanging_sign": {
+    "javaId": 246,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "spruce_wall_hanging_sign": {
+    "javaId": 247,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "birch_wall_hanging_sign": {
+    "javaId": 248,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "acacia_wall_hanging_sign": {
+    "javaId": 249,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "cherry_wall_hanging_sign": {
+    "javaId": 250,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "jungle_wall_hanging_sign": {
+    "javaId": 251,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "dark_oak_wall_hanging_sign": {
+    "javaId": 252,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "pale_oak_wall_hanging_sign": {
+    "javaId": 253,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "mangrove_wall_hanging_sign": {
+    "javaId": 254,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "crimson_wall_hanging_sign": {
+    "javaId": 255,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "warped_wall_hanging_sign": {
+    "javaId": 256,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "bamboo_wall_hanging_sign": {
+    "javaId": 257,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "lever": {
+    "javaId": 258,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "stone_pressure_plate": {
+    "javaId": 259,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "iron_door": {
+    "javaId": 260,
+    "destroyTime": 5,
+    "requiresCorrectTool": false
+  },
+  "oak_pressure_plate": {
+    "javaId": 261,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "spruce_pressure_plate": {
+    "javaId": 262,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "birch_pressure_plate": {
+    "javaId": 263,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "jungle_pressure_plate": {
+    "javaId": 264,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "acacia_pressure_plate": {
+    "javaId": 265,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "cherry_pressure_plate": {
+    "javaId": 266,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "dark_oak_pressure_plate": {
+    "javaId": 267,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "pale_oak_pressure_plate": {
+    "javaId": 268,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "mangrove_pressure_plate": {
+    "javaId": 269,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "bamboo_pressure_plate": {
+    "javaId": 270,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "redstone_ore": {
+    "javaId": 271,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "deepslate_redstone_ore": {
+    "javaId": 272,
+    "destroyTime": 4.5,
+    "requiresCorrectTool": true
+  },
+  "redstone_torch": {
+    "javaId": 273,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "redstone_wall_torch": {
+    "javaId": 274,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "stone_button": {
+    "javaId": 275,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "snow": {
+    "javaId": 276,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": true
+  },
+  "ice": {
+    "javaId": 277,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "snow_block": {
+    "javaId": 278,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": true
+  },
+  "cactus": {
+    "javaId": 279,
+    "destroyTime": 0.4,
+    "requiresCorrectTool": false
+  },
+  "cactus_flower": {
+    "javaId": 280,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "clay": {
+    "javaId": 281,
+    "destroyTime": 0.6,
+    "requiresCorrectTool": false
+  },
+  "sugar_cane": {
+    "javaId": 282,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "jukebox": {
+    "javaId": 283,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "oak_fence": {
+    "javaId": 284,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "netherrack": {
+    "javaId": 285,
+    "destroyTime": 0.4,
+    "requiresCorrectTool": true
+  },
+  "soul_sand": {
+    "javaId": 286,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "soul_soil": {
+    "javaId": 287,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "basalt": {
+    "javaId": 288,
+    "destroyTime": 1.25,
+    "requiresCorrectTool": true
+  },
+  "polished_basalt": {
+    "javaId": 289,
+    "destroyTime": 1.25,
+    "requiresCorrectTool": true
+  },
+  "soul_torch": {
+    "javaId": 290,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "soul_wall_torch": {
+    "javaId": 291,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "copper_torch": {
+    "javaId": 292,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "copper_wall_torch": {
+    "javaId": 293,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "glowstone": {
+    "javaId": 294,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "nether_portal": {
+    "javaId": 295,
+    "destroyTime": -1,
+    "requiresCorrectTool": false
+  },
+  "carved_pumpkin": {
+    "javaId": 296,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "jack_o_lantern": {
+    "javaId": 297,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "cake": {
+    "javaId": 298,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "repeater": {
+    "javaId": 299,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "white_stained_glass": {
+    "javaId": 300,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "orange_stained_glass": {
+    "javaId": 301,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "magenta_stained_glass": {
+    "javaId": 302,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "light_blue_stained_glass": {
+    "javaId": 303,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "yellow_stained_glass": {
+    "javaId": 304,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "lime_stained_glass": {
+    "javaId": 305,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "pink_stained_glass": {
+    "javaId": 306,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "gray_stained_glass": {
+    "javaId": 307,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "light_gray_stained_glass": {
+    "javaId": 308,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "cyan_stained_glass": {
+    "javaId": 309,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "purple_stained_glass": {
+    "javaId": 310,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "blue_stained_glass": {
+    "javaId": 311,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "brown_stained_glass": {
+    "javaId": 312,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "green_stained_glass": {
+    "javaId": 313,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "red_stained_glass": {
+    "javaId": 314,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "black_stained_glass": {
+    "javaId": 315,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "oak_trapdoor": {
+    "javaId": 316,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "spruce_trapdoor": {
+    "javaId": 317,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "birch_trapdoor": {
+    "javaId": 318,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "jungle_trapdoor": {
+    "javaId": 319,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "acacia_trapdoor": {
+    "javaId": 320,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "cherry_trapdoor": {
+    "javaId": 321,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "dark_oak_trapdoor": {
+    "javaId": 322,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "pale_oak_trapdoor": {
+    "javaId": 323,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "mangrove_trapdoor": {
+    "javaId": 324,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "bamboo_trapdoor": {
+    "javaId": 325,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "stone_bricks": {
+    "javaId": 326,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "mossy_stone_bricks": {
+    "javaId": 327,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "cracked_stone_bricks": {
+    "javaId": 328,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "chiseled_stone_bricks": {
+    "javaId": 329,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "packed_mud": {
+    "javaId": 330,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "mud_bricks": {
+    "javaId": 331,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "infested_stone": {
+    "javaId": 332,
+    "destroyTime": 0.75,
+    "requiresCorrectTool": false
+  },
+  "infested_cobblestone": {
+    "javaId": 333,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "infested_stone_bricks": {
+    "javaId": 334,
+    "destroyTime": 0.75,
+    "requiresCorrectTool": false
+  },
+  "infested_mossy_stone_bricks": {
+    "javaId": 335,
+    "destroyTime": 0.75,
+    "requiresCorrectTool": false
+  },
+  "infested_cracked_stone_bricks": {
+    "javaId": 336,
+    "destroyTime": 0.75,
+    "requiresCorrectTool": false
+  },
+  "infested_chiseled_stone_bricks": {
+    "javaId": 337,
+    "destroyTime": 0.75,
+    "requiresCorrectTool": false
+  },
+  "brown_mushroom_block": {
+    "javaId": 338,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "red_mushroom_block": {
+    "javaId": 339,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "mushroom_stem": {
+    "javaId": 340,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "iron_bars": {
+    "javaId": 341,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "copper_bars": {
+    "javaId": 342,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "exposed_copper_bars": {
+    "javaId": 343,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "weathered_copper_bars": {
+    "javaId": 344,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "oxidized_copper_bars": {
+    "javaId": 345,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "waxed_copper_bars": {
+    "javaId": 346,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "waxed_exposed_copper_bars": {
+    "javaId": 347,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "waxed_weathered_copper_bars": {
+    "javaId": 348,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "waxed_oxidized_copper_bars": {
+    "javaId": 349,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "iron_chain": {
+    "javaId": 350,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "copper_chain": {
+    "javaId": 351,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "exposed_copper_chain": {
+    "javaId": 352,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "weathered_copper_chain": {
+    "javaId": 353,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "oxidized_copper_chain": {
+    "javaId": 354,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "waxed_copper_chain": {
+    "javaId": 355,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "waxed_exposed_copper_chain": {
+    "javaId": 356,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "waxed_weathered_copper_chain": {
+    "javaId": 357,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "waxed_oxidized_copper_chain": {
+    "javaId": 358,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "glass_pane": {
+    "javaId": 359,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "pumpkin": {
+    "javaId": 360,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "melon": {
+    "javaId": 361,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "attached_pumpkin_stem": {
+    "javaId": 362,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "attached_melon_stem": {
+    "javaId": 363,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "pumpkin_stem": {
+    "javaId": 364,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "melon_stem": {
+    "javaId": 365,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "vine": {
+    "javaId": 366,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "glow_lichen": {
+    "javaId": 367,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "resin_clump": {
+    "javaId": 368,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "oak_fence_gate": {
+    "javaId": 369,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "brick_stairs": {
+    "javaId": 370,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "stone_brick_stairs": {
+    "javaId": 371,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "mud_brick_stairs": {
+    "javaId": 372,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "mycelium": {
+    "javaId": 373,
+    "destroyTime": 0.6,
+    "requiresCorrectTool": false
+  },
+  "lily_pad": {
+    "javaId": 374,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "resin_block": {
+    "javaId": 375,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "resin_bricks": {
+    "javaId": 376,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "resin_brick_stairs": {
+    "javaId": 377,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "resin_brick_slab": {
+    "javaId": 378,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "resin_brick_wall": {
+    "javaId": 379,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "chiseled_resin_bricks": {
+    "javaId": 380,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "nether_bricks": {
+    "javaId": 381,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "nether_brick_fence": {
+    "javaId": 382,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "nether_brick_stairs": {
+    "javaId": 383,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "nether_wart": {
+    "javaId": 384,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "enchanting_table": {
+    "javaId": 385,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "brewing_stand": {
+    "javaId": 386,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "cauldron": {
+    "javaId": 387,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "water_cauldron": {
+    "javaId": 388,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "lava_cauldron": {
+    "javaId": 389,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "powder_snow_cauldron": {
+    "javaId": 390,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "end_portal": {
+    "javaId": 391,
+    "destroyTime": -1,
+    "requiresCorrectTool": false
+  },
+  "end_portal_frame": {
+    "javaId": 392,
+    "destroyTime": -1,
+    "requiresCorrectTool": false
+  },
+  "end_stone": {
+    "javaId": 393,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "dragon_egg": {
+    "javaId": 394,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "redstone_lamp": {
+    "javaId": 395,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "cocoa": {
+    "javaId": 396,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "sandstone_stairs": {
+    "javaId": 397,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": true
+  },
+  "emerald_ore": {
+    "javaId": 398,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "deepslate_emerald_ore": {
+    "javaId": 399,
+    "destroyTime": 4.5,
+    "requiresCorrectTool": true
+  },
+  "ender_chest": {
+    "javaId": 400,
+    "destroyTime": 22.5,
+    "requiresCorrectTool": false
+  },
+  "tripwire_hook": {
+    "javaId": 401,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "tripwire": {
+    "javaId": 402,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "emerald_block": {
+    "javaId": 403,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "spruce_stairs": {
+    "javaId": 404,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "birch_stairs": {
+    "javaId": 405,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "jungle_stairs": {
+    "javaId": 406,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "command_block": {
+    "javaId": 407,
+    "destroyTime": -1,
+    "requiresCorrectTool": true
+  },
+  "beacon": {
+    "javaId": 408,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "cobblestone_wall": {
+    "javaId": 409,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "mossy_cobblestone_wall": {
+    "javaId": 410,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "flower_pot": {
+    "javaId": 411,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_torchflower": {
+    "javaId": 412,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_oak_sapling": {
+    "javaId": 413,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_spruce_sapling": {
+    "javaId": 414,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_birch_sapling": {
+    "javaId": 415,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_jungle_sapling": {
+    "javaId": 416,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_acacia_sapling": {
+    "javaId": 417,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_cherry_sapling": {
+    "javaId": 418,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_dark_oak_sapling": {
+    "javaId": 419,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_pale_oak_sapling": {
+    "javaId": 420,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_mangrove_propagule": {
+    "javaId": 421,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_fern": {
+    "javaId": 422,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_dandelion": {
+    "javaId": 423,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_golden_dandelion": {
+    "javaId": 424,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_poppy": {
+    "javaId": 425,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_blue_orchid": {
+    "javaId": 426,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_allium": {
+    "javaId": 427,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_azure_bluet": {
+    "javaId": 428,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_red_tulip": {
+    "javaId": 429,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_orange_tulip": {
+    "javaId": 430,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_white_tulip": {
+    "javaId": 431,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_pink_tulip": {
+    "javaId": 432,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_oxeye_daisy": {
+    "javaId": 433,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_cornflower": {
+    "javaId": 434,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_lily_of_the_valley": {
+    "javaId": 435,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_wither_rose": {
+    "javaId": 436,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_red_mushroom": {
+    "javaId": 437,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_brown_mushroom": {
+    "javaId": 438,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_dead_bush": {
+    "javaId": 439,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_cactus": {
+    "javaId": 440,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "carrots": {
+    "javaId": 441,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potatoes": {
+    "javaId": 442,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "oak_button": {
+    "javaId": 443,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "spruce_button": {
+    "javaId": 444,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "birch_button": {
+    "javaId": 445,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "jungle_button": {
+    "javaId": 446,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "acacia_button": {
+    "javaId": 447,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "cherry_button": {
+    "javaId": 448,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "dark_oak_button": {
+    "javaId": 449,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "pale_oak_button": {
+    "javaId": 450,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "mangrove_button": {
+    "javaId": 451,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "bamboo_button": {
+    "javaId": 452,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "skeleton_skull": {
+    "javaId": 453,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "skeleton_wall_skull": {
+    "javaId": 454,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "wither_skeleton_skull": {
+    "javaId": 455,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "wither_skeleton_wall_skull": {
+    "javaId": 456,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "zombie_head": {
+    "javaId": 457,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "zombie_wall_head": {
+    "javaId": 458,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "player_head": {
+    "javaId": 459,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "player_wall_head": {
+    "javaId": 460,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "creeper_head": {
+    "javaId": 461,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "creeper_wall_head": {
+    "javaId": 462,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "dragon_head": {
+    "javaId": 463,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "dragon_wall_head": {
+    "javaId": 464,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "piglin_head": {
+    "javaId": 465,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "piglin_wall_head": {
+    "javaId": 466,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "anvil": {
+    "javaId": 467,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "chipped_anvil": {
+    "javaId": 468,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "damaged_anvil": {
+    "javaId": 469,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "trapped_chest": {
+    "javaId": 470,
+    "destroyTime": 2.5,
+    "requiresCorrectTool": false
+  },
+  "light_weighted_pressure_plate": {
+    "javaId": 471,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "heavy_weighted_pressure_plate": {
+    "javaId": 472,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "comparator": {
+    "javaId": 473,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "daylight_detector": {
+    "javaId": 474,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "redstone_block": {
+    "javaId": 475,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "nether_quartz_ore": {
+    "javaId": 476,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "hopper": {
+    "javaId": 477,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "quartz_block": {
+    "javaId": 478,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": true
+  },
+  "chiseled_quartz_block": {
+    "javaId": 479,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": true
+  },
+  "quartz_pillar": {
+    "javaId": 480,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": true
+  },
+  "quartz_stairs": {
+    "javaId": 481,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": true
+  },
+  "activator_rail": {
+    "javaId": 482,
+    "destroyTime": 0.7,
+    "requiresCorrectTool": false
+  },
+  "dropper": {
+    "javaId": 483,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "white_terracotta": {
+    "javaId": 484,
+    "destroyTime": 1.25,
+    "requiresCorrectTool": true
+  },
+  "orange_terracotta": {
+    "javaId": 485,
+    "destroyTime": 1.25,
+    "requiresCorrectTool": true
+  },
+  "magenta_terracotta": {
+    "javaId": 486,
+    "destroyTime": 1.25,
+    "requiresCorrectTool": true
+  },
+  "light_blue_terracotta": {
+    "javaId": 487,
+    "destroyTime": 1.25,
+    "requiresCorrectTool": true
+  },
+  "yellow_terracotta": {
+    "javaId": 488,
+    "destroyTime": 1.25,
+    "requiresCorrectTool": true
+  },
+  "lime_terracotta": {
+    "javaId": 489,
+    "destroyTime": 1.25,
+    "requiresCorrectTool": true
+  },
+  "pink_terracotta": {
+    "javaId": 490,
+    "destroyTime": 1.25,
+    "requiresCorrectTool": true
+  },
+  "gray_terracotta": {
+    "javaId": 491,
+    "destroyTime": 1.25,
+    "requiresCorrectTool": true
+  },
+  "light_gray_terracotta": {
+    "javaId": 492,
+    "destroyTime": 1.25,
+    "requiresCorrectTool": true
+  },
+  "cyan_terracotta": {
+    "javaId": 493,
+    "destroyTime": 1.25,
+    "requiresCorrectTool": true
+  },
+  "purple_terracotta": {
+    "javaId": 494,
+    "destroyTime": 1.25,
+    "requiresCorrectTool": true
+  },
+  "blue_terracotta": {
+    "javaId": 495,
+    "destroyTime": 1.25,
+    "requiresCorrectTool": true
+  },
+  "brown_terracotta": {
+    "javaId": 496,
+    "destroyTime": 1.25,
+    "requiresCorrectTool": true
+  },
+  "green_terracotta": {
+    "javaId": 497,
+    "destroyTime": 1.25,
+    "requiresCorrectTool": true
+  },
+  "red_terracotta": {
+    "javaId": 498,
+    "destroyTime": 1.25,
+    "requiresCorrectTool": true
+  },
+  "black_terracotta": {
+    "javaId": 499,
+    "destroyTime": 1.25,
+    "requiresCorrectTool": true
+  },
+  "white_stained_glass_pane": {
+    "javaId": 500,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "orange_stained_glass_pane": {
+    "javaId": 501,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "magenta_stained_glass_pane": {
+    "javaId": 502,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "light_blue_stained_glass_pane": {
+    "javaId": 503,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "yellow_stained_glass_pane": {
+    "javaId": 504,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "lime_stained_glass_pane": {
+    "javaId": 505,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "pink_stained_glass_pane": {
+    "javaId": 506,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "gray_stained_glass_pane": {
+    "javaId": 507,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "light_gray_stained_glass_pane": {
+    "javaId": 508,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "cyan_stained_glass_pane": {
+    "javaId": 509,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "purple_stained_glass_pane": {
+    "javaId": 510,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "blue_stained_glass_pane": {
+    "javaId": 511,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "brown_stained_glass_pane": {
+    "javaId": 512,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "green_stained_glass_pane": {
+    "javaId": 513,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "red_stained_glass_pane": {
+    "javaId": 514,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "black_stained_glass_pane": {
+    "javaId": 515,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "acacia_stairs": {
+    "javaId": 516,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "cherry_stairs": {
+    "javaId": 517,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "dark_oak_stairs": {
+    "javaId": 518,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "pale_oak_stairs": {
+    "javaId": 519,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "mangrove_stairs": {
+    "javaId": 520,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "bamboo_stairs": {
+    "javaId": 521,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "bamboo_mosaic_stairs": {
+    "javaId": 522,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "slime_block": {
+    "javaId": 523,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "barrier": {
+    "javaId": 524,
+    "destroyTime": -1,
+    "requiresCorrectTool": false
+  },
+  "light": {
+    "javaId": 525,
+    "destroyTime": -1,
+    "requiresCorrectTool": false
+  },
+  "iron_trapdoor": {
+    "javaId": 526,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "prismarine": {
+    "javaId": 527,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "prismarine_bricks": {
+    "javaId": 528,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "dark_prismarine": {
+    "javaId": 529,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "prismarine_stairs": {
+    "javaId": 530,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "prismarine_brick_stairs": {
+    "javaId": 531,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "dark_prismarine_stairs": {
+    "javaId": 532,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "prismarine_slab": {
+    "javaId": 533,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "prismarine_brick_slab": {
+    "javaId": 534,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "dark_prismarine_slab": {
+    "javaId": 535,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "sea_lantern": {
+    "javaId": 536,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "hay_block": {
+    "javaId": 537,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "white_carpet": {
+    "javaId": 538,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "orange_carpet": {
+    "javaId": 539,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "magenta_carpet": {
+    "javaId": 540,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "light_blue_carpet": {
+    "javaId": 541,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "yellow_carpet": {
+    "javaId": 542,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "lime_carpet": {
+    "javaId": 543,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "pink_carpet": {
+    "javaId": 544,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "gray_carpet": {
+    "javaId": 545,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "light_gray_carpet": {
+    "javaId": 546,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "cyan_carpet": {
+    "javaId": 547,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "purple_carpet": {
+    "javaId": 548,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "blue_carpet": {
+    "javaId": 549,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "brown_carpet": {
+    "javaId": 550,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "green_carpet": {
+    "javaId": 551,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "red_carpet": {
+    "javaId": 552,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "black_carpet": {
+    "javaId": 553,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "terracotta": {
+    "javaId": 554,
+    "destroyTime": 1.25,
+    "requiresCorrectTool": true
+  },
+  "coal_block": {
+    "javaId": 555,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "packed_ice": {
+    "javaId": 556,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "sunflower": {
+    "javaId": 557,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "lilac": {
+    "javaId": 558,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "rose_bush": {
+    "javaId": 559,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "peony": {
+    "javaId": 560,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "tall_grass": {
+    "javaId": 561,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "large_fern": {
+    "javaId": 562,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "white_banner": {
+    "javaId": 563,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "orange_banner": {
+    "javaId": 564,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "magenta_banner": {
+    "javaId": 565,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "light_blue_banner": {
+    "javaId": 566,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "yellow_banner": {
+    "javaId": 567,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "lime_banner": {
+    "javaId": 568,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "pink_banner": {
+    "javaId": 569,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "gray_banner": {
+    "javaId": 570,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "light_gray_banner": {
+    "javaId": 571,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "cyan_banner": {
+    "javaId": 572,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "purple_banner": {
+    "javaId": 573,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "blue_banner": {
+    "javaId": 574,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "brown_banner": {
+    "javaId": 575,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "green_banner": {
+    "javaId": 576,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "red_banner": {
+    "javaId": 577,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "black_banner": {
+    "javaId": 578,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "white_wall_banner": {
+    "javaId": 579,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "orange_wall_banner": {
+    "javaId": 580,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "magenta_wall_banner": {
+    "javaId": 581,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "light_blue_wall_banner": {
+    "javaId": 582,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "yellow_wall_banner": {
+    "javaId": 583,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "lime_wall_banner": {
+    "javaId": 584,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "pink_wall_banner": {
+    "javaId": 585,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "gray_wall_banner": {
+    "javaId": 586,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "light_gray_wall_banner": {
+    "javaId": 587,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "cyan_wall_banner": {
+    "javaId": 588,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "purple_wall_banner": {
+    "javaId": 589,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "blue_wall_banner": {
+    "javaId": 590,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "brown_wall_banner": {
+    "javaId": 591,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "green_wall_banner": {
+    "javaId": 592,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "red_wall_banner": {
+    "javaId": 593,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "black_wall_banner": {
+    "javaId": 594,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "red_sandstone": {
+    "javaId": 595,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": true
+  },
+  "chiseled_red_sandstone": {
+    "javaId": 596,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": true
+  },
+  "cut_red_sandstone": {
+    "javaId": 597,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": true
+  },
+  "red_sandstone_stairs": {
+    "javaId": 598,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": true
+  },
+  "oak_slab": {
+    "javaId": 599,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "spruce_slab": {
+    "javaId": 600,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "birch_slab": {
+    "javaId": 601,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "jungle_slab": {
+    "javaId": 602,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "acacia_slab": {
+    "javaId": 603,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "cherry_slab": {
+    "javaId": 604,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "dark_oak_slab": {
+    "javaId": 605,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "pale_oak_slab": {
+    "javaId": 606,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "mangrove_slab": {
+    "javaId": 607,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "bamboo_slab": {
+    "javaId": 608,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "bamboo_mosaic_slab": {
+    "javaId": 609,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stone_slab": {
+    "javaId": 610,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "smooth_stone_slab": {
+    "javaId": 611,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "sandstone_slab": {
+    "javaId": 612,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "cut_sandstone_slab": {
+    "javaId": 613,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "petrified_oak_slab": {
+    "javaId": 614,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "cobblestone_slab": {
+    "javaId": 615,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "brick_slab": {
+    "javaId": 616,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "stone_brick_slab": {
+    "javaId": 617,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "mud_brick_slab": {
+    "javaId": 618,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "nether_brick_slab": {
+    "javaId": 619,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "quartz_slab": {
+    "javaId": 620,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "red_sandstone_slab": {
+    "javaId": 621,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "cut_red_sandstone_slab": {
+    "javaId": 622,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "purpur_slab": {
+    "javaId": 623,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "smooth_stone": {
+    "javaId": 624,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "smooth_sandstone": {
+    "javaId": 625,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "smooth_quartz": {
+    "javaId": 626,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "smooth_red_sandstone": {
+    "javaId": 627,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "spruce_fence_gate": {
+    "javaId": 628,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "birch_fence_gate": {
+    "javaId": 629,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "jungle_fence_gate": {
+    "javaId": 630,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "acacia_fence_gate": {
+    "javaId": 631,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "cherry_fence_gate": {
+    "javaId": 632,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "dark_oak_fence_gate": {
+    "javaId": 633,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "pale_oak_fence_gate": {
+    "javaId": 634,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "mangrove_fence_gate": {
+    "javaId": 635,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "bamboo_fence_gate": {
+    "javaId": 636,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "spruce_fence": {
+    "javaId": 637,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "birch_fence": {
+    "javaId": 638,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "jungle_fence": {
+    "javaId": 639,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "acacia_fence": {
+    "javaId": 640,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "cherry_fence": {
+    "javaId": 641,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "dark_oak_fence": {
+    "javaId": 642,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "pale_oak_fence": {
+    "javaId": 643,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "mangrove_fence": {
+    "javaId": 644,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "bamboo_fence": {
+    "javaId": 645,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "spruce_door": {
+    "javaId": 646,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "birch_door": {
+    "javaId": 647,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "jungle_door": {
+    "javaId": 648,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "acacia_door": {
+    "javaId": 649,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "cherry_door": {
+    "javaId": 650,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "dark_oak_door": {
+    "javaId": 651,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "pale_oak_door": {
+    "javaId": 652,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "mangrove_door": {
+    "javaId": 653,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "bamboo_door": {
+    "javaId": 654,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "end_rod": {
+    "javaId": 655,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "chorus_plant": {
+    "javaId": 656,
+    "destroyTime": 0.4,
+    "requiresCorrectTool": false
+  },
+  "chorus_flower": {
+    "javaId": 657,
+    "destroyTime": 0.4,
+    "requiresCorrectTool": false
+  },
+  "purpur_block": {
+    "javaId": 658,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "purpur_pillar": {
+    "javaId": 659,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "purpur_stairs": {
+    "javaId": 660,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "end_stone_bricks": {
+    "javaId": 661,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "torchflower_crop": {
+    "javaId": 662,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "pitcher_crop": {
+    "javaId": 663,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "pitcher_plant": {
+    "javaId": 664,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "beetroots": {
+    "javaId": 665,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "dirt_path": {
+    "javaId": 666,
+    "destroyTime": 0.65,
+    "requiresCorrectTool": false
+  },
+  "end_gateway": {
+    "javaId": 667,
+    "destroyTime": -1,
+    "requiresCorrectTool": false
+  },
+  "repeating_command_block": {
+    "javaId": 668,
+    "destroyTime": -1,
+    "requiresCorrectTool": true
+  },
+  "chain_command_block": {
+    "javaId": 669,
+    "destroyTime": -1,
+    "requiresCorrectTool": true
+  },
+  "frosted_ice": {
+    "javaId": 670,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "magma_block": {
+    "javaId": 671,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": true
+  },
+  "nether_wart_block": {
+    "javaId": 672,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "red_nether_bricks": {
+    "javaId": 673,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "bone_block": {
+    "javaId": 674,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "structure_void": {
+    "javaId": 675,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "observer": {
+    "javaId": 676,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "shulker_box": {
+    "javaId": 677,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "white_shulker_box": {
+    "javaId": 678,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "orange_shulker_box": {
+    "javaId": 679,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "magenta_shulker_box": {
+    "javaId": 680,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "light_blue_shulker_box": {
+    "javaId": 681,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "yellow_shulker_box": {
+    "javaId": 682,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "lime_shulker_box": {
+    "javaId": 683,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "pink_shulker_box": {
+    "javaId": 684,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "gray_shulker_box": {
+    "javaId": 685,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "light_gray_shulker_box": {
+    "javaId": 686,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "cyan_shulker_box": {
+    "javaId": 687,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "purple_shulker_box": {
+    "javaId": 688,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "blue_shulker_box": {
+    "javaId": 689,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "brown_shulker_box": {
+    "javaId": 690,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "green_shulker_box": {
+    "javaId": 691,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "red_shulker_box": {
+    "javaId": 692,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "black_shulker_box": {
+    "javaId": 693,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "white_glazed_terracotta": {
+    "javaId": 694,
+    "destroyTime": 1.4,
+    "requiresCorrectTool": true
+  },
+  "orange_glazed_terracotta": {
+    "javaId": 695,
+    "destroyTime": 1.4,
+    "requiresCorrectTool": true
+  },
+  "magenta_glazed_terracotta": {
+    "javaId": 696,
+    "destroyTime": 1.4,
+    "requiresCorrectTool": true
+  },
+  "light_blue_glazed_terracotta": {
+    "javaId": 697,
+    "destroyTime": 1.4,
+    "requiresCorrectTool": true
+  },
+  "yellow_glazed_terracotta": {
+    "javaId": 698,
+    "destroyTime": 1.4,
+    "requiresCorrectTool": true
+  },
+  "lime_glazed_terracotta": {
+    "javaId": 699,
+    "destroyTime": 1.4,
+    "requiresCorrectTool": true
+  },
+  "pink_glazed_terracotta": {
+    "javaId": 700,
+    "destroyTime": 1.4,
+    "requiresCorrectTool": true
+  },
+  "gray_glazed_terracotta": {
+    "javaId": 701,
+    "destroyTime": 1.4,
+    "requiresCorrectTool": true
+  },
+  "light_gray_glazed_terracotta": {
+    "javaId": 702,
+    "destroyTime": 1.4,
+    "requiresCorrectTool": true
+  },
+  "cyan_glazed_terracotta": {
+    "javaId": 703,
+    "destroyTime": 1.4,
+    "requiresCorrectTool": true
+  },
+  "purple_glazed_terracotta": {
+    "javaId": 704,
+    "destroyTime": 1.4,
+    "requiresCorrectTool": true
+  },
+  "blue_glazed_terracotta": {
+    "javaId": 705,
+    "destroyTime": 1.4,
+    "requiresCorrectTool": true
+  },
+  "brown_glazed_terracotta": {
+    "javaId": 706,
+    "destroyTime": 1.4,
+    "requiresCorrectTool": true
+  },
+  "green_glazed_terracotta": {
+    "javaId": 707,
+    "destroyTime": 1.4,
+    "requiresCorrectTool": true
+  },
+  "red_glazed_terracotta": {
+    "javaId": 708,
+    "destroyTime": 1.4,
+    "requiresCorrectTool": true
+  },
+  "black_glazed_terracotta": {
+    "javaId": 709,
+    "destroyTime": 1.4,
+    "requiresCorrectTool": true
+  },
+  "white_concrete": {
+    "javaId": 710,
+    "destroyTime": 1.8,
+    "requiresCorrectTool": true
+  },
+  "orange_concrete": {
+    "javaId": 711,
+    "destroyTime": 1.8,
+    "requiresCorrectTool": true
+  },
+  "magenta_concrete": {
+    "javaId": 712,
+    "destroyTime": 1.8,
+    "requiresCorrectTool": true
+  },
+  "light_blue_concrete": {
+    "javaId": 713,
+    "destroyTime": 1.8,
+    "requiresCorrectTool": true
+  },
+  "yellow_concrete": {
+    "javaId": 714,
+    "destroyTime": 1.8,
+    "requiresCorrectTool": true
+  },
+  "lime_concrete": {
+    "javaId": 715,
+    "destroyTime": 1.8,
+    "requiresCorrectTool": true
+  },
+  "pink_concrete": {
+    "javaId": 716,
+    "destroyTime": 1.8,
+    "requiresCorrectTool": true
+  },
+  "gray_concrete": {
+    "javaId": 717,
+    "destroyTime": 1.8,
+    "requiresCorrectTool": true
+  },
+  "light_gray_concrete": {
+    "javaId": 718,
+    "destroyTime": 1.8,
+    "requiresCorrectTool": true
+  },
+  "cyan_concrete": {
+    "javaId": 719,
+    "destroyTime": 1.8,
+    "requiresCorrectTool": true
+  },
+  "purple_concrete": {
+    "javaId": 720,
+    "destroyTime": 1.8,
+    "requiresCorrectTool": true
+  },
+  "blue_concrete": {
+    "javaId": 721,
+    "destroyTime": 1.8,
+    "requiresCorrectTool": true
+  },
+  "brown_concrete": {
+    "javaId": 722,
+    "destroyTime": 1.8,
+    "requiresCorrectTool": true
+  },
+  "green_concrete": {
+    "javaId": 723,
+    "destroyTime": 1.8,
+    "requiresCorrectTool": true
+  },
+  "red_concrete": {
+    "javaId": 724,
+    "destroyTime": 1.8,
+    "requiresCorrectTool": true
+  },
+  "black_concrete": {
+    "javaId": 725,
+    "destroyTime": 1.8,
+    "requiresCorrectTool": true
+  },
+  "white_concrete_powder": {
+    "javaId": 726,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "orange_concrete_powder": {
+    "javaId": 727,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "magenta_concrete_powder": {
+    "javaId": 728,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "light_blue_concrete_powder": {
+    "javaId": 729,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "yellow_concrete_powder": {
+    "javaId": 730,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "lime_concrete_powder": {
+    "javaId": 731,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "pink_concrete_powder": {
+    "javaId": 732,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "gray_concrete_powder": {
+    "javaId": 733,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "light_gray_concrete_powder": {
+    "javaId": 734,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "cyan_concrete_powder": {
+    "javaId": 735,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "purple_concrete_powder": {
+    "javaId": 736,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "blue_concrete_powder": {
+    "javaId": 737,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "brown_concrete_powder": {
+    "javaId": 738,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "green_concrete_powder": {
+    "javaId": 739,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "red_concrete_powder": {
+    "javaId": 740,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "black_concrete_powder": {
+    "javaId": 741,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "kelp": {
+    "javaId": 742,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "kelp_plant": {
+    "javaId": 743,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "dried_kelp_block": {
+    "javaId": 744,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "turtle_egg": {
+    "javaId": 745,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "sniffer_egg": {
+    "javaId": 746,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "dried_ghast": {
+    "javaId": 747,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "dead_tube_coral_block": {
+    "javaId": 748,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "dead_brain_coral_block": {
+    "javaId": 749,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "dead_bubble_coral_block": {
+    "javaId": 750,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "dead_fire_coral_block": {
+    "javaId": 751,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "dead_horn_coral_block": {
+    "javaId": 752,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "tube_coral_block": {
+    "javaId": 753,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "brain_coral_block": {
+    "javaId": 754,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "bubble_coral_block": {
+    "javaId": 755,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "fire_coral_block": {
+    "javaId": 756,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "horn_coral_block": {
+    "javaId": 757,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "dead_tube_coral": {
+    "javaId": 758,
+    "destroyTime": 0,
+    "requiresCorrectTool": true
+  },
+  "dead_brain_coral": {
+    "javaId": 759,
+    "destroyTime": 0,
+    "requiresCorrectTool": true
+  },
+  "dead_bubble_coral": {
+    "javaId": 760,
+    "destroyTime": 0,
+    "requiresCorrectTool": true
+  },
+  "dead_fire_coral": {
+    "javaId": 761,
+    "destroyTime": 0,
+    "requiresCorrectTool": true
+  },
+  "dead_horn_coral": {
+    "javaId": 762,
+    "destroyTime": 0,
+    "requiresCorrectTool": true
+  },
+  "tube_coral": {
+    "javaId": 763,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "brain_coral": {
+    "javaId": 764,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "bubble_coral": {
+    "javaId": 765,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "fire_coral": {
+    "javaId": 766,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "horn_coral": {
+    "javaId": 767,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "dead_tube_coral_fan": {
+    "javaId": 768,
+    "destroyTime": 0,
+    "requiresCorrectTool": true
+  },
+  "dead_brain_coral_fan": {
+    "javaId": 769,
+    "destroyTime": 0,
+    "requiresCorrectTool": true
+  },
+  "dead_bubble_coral_fan": {
+    "javaId": 770,
+    "destroyTime": 0,
+    "requiresCorrectTool": true
+  },
+  "dead_fire_coral_fan": {
+    "javaId": 771,
+    "destroyTime": 0,
+    "requiresCorrectTool": true
+  },
+  "dead_horn_coral_fan": {
+    "javaId": 772,
+    "destroyTime": 0,
+    "requiresCorrectTool": true
+  },
+  "tube_coral_fan": {
+    "javaId": 773,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "brain_coral_fan": {
+    "javaId": 774,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "bubble_coral_fan": {
+    "javaId": 775,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "fire_coral_fan": {
+    "javaId": 776,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "horn_coral_fan": {
+    "javaId": 777,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "dead_tube_coral_wall_fan": {
+    "javaId": 778,
+    "destroyTime": 0,
+    "requiresCorrectTool": true
+  },
+  "dead_brain_coral_wall_fan": {
+    "javaId": 779,
+    "destroyTime": 0,
+    "requiresCorrectTool": true
+  },
+  "dead_bubble_coral_wall_fan": {
+    "javaId": 780,
+    "destroyTime": 0,
+    "requiresCorrectTool": true
+  },
+  "dead_fire_coral_wall_fan": {
+    "javaId": 781,
+    "destroyTime": 0,
+    "requiresCorrectTool": true
+  },
+  "dead_horn_coral_wall_fan": {
+    "javaId": 782,
+    "destroyTime": 0,
+    "requiresCorrectTool": true
+  },
+  "tube_coral_wall_fan": {
+    "javaId": 783,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "brain_coral_wall_fan": {
+    "javaId": 784,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "bubble_coral_wall_fan": {
+    "javaId": 785,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "fire_coral_wall_fan": {
+    "javaId": 786,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "horn_coral_wall_fan": {
+    "javaId": 787,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "sea_pickle": {
+    "javaId": 788,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "blue_ice": {
+    "javaId": 789,
+    "destroyTime": 2.8,
+    "requiresCorrectTool": false
+  },
+  "conduit": {
+    "javaId": 790,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "bamboo_sapling": {
+    "javaId": 791,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "bamboo": {
+    "javaId": 792,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "potted_bamboo": {
+    "javaId": 793,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "void_air": {
+    "javaId": 794,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "cave_air": {
+    "javaId": 795,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "bubble_column": {
+    "javaId": 796,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "polished_granite_stairs": {
+    "javaId": 797,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "smooth_red_sandstone_stairs": {
+    "javaId": 798,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "mossy_stone_brick_stairs": {
+    "javaId": 799,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_diorite_stairs": {
+    "javaId": 800,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "mossy_cobblestone_stairs": {
+    "javaId": 801,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "end_stone_brick_stairs": {
+    "javaId": 802,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "stone_stairs": {
+    "javaId": 803,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "smooth_sandstone_stairs": {
+    "javaId": 804,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "smooth_quartz_stairs": {
+    "javaId": 805,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "granite_stairs": {
+    "javaId": 806,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "andesite_stairs": {
+    "javaId": 807,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "red_nether_brick_stairs": {
+    "javaId": 808,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "polished_andesite_stairs": {
+    "javaId": 809,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "diorite_stairs": {
+    "javaId": 810,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_granite_slab": {
+    "javaId": 811,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "smooth_red_sandstone_slab": {
+    "javaId": 812,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "mossy_stone_brick_slab": {
+    "javaId": 813,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_diorite_slab": {
+    "javaId": 814,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "mossy_cobblestone_slab": {
+    "javaId": 815,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "end_stone_brick_slab": {
+    "javaId": 816,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "smooth_sandstone_slab": {
+    "javaId": 817,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "smooth_quartz_slab": {
+    "javaId": 818,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "granite_slab": {
+    "javaId": 819,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "andesite_slab": {
+    "javaId": 820,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "red_nether_brick_slab": {
+    "javaId": 821,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "polished_andesite_slab": {
+    "javaId": 822,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "diorite_slab": {
+    "javaId": 823,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "brick_wall": {
+    "javaId": 824,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "prismarine_wall": {
+    "javaId": 825,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "red_sandstone_wall": {
+    "javaId": 826,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": true
+  },
+  "mossy_stone_brick_wall": {
+    "javaId": 827,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "granite_wall": {
+    "javaId": 828,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "stone_brick_wall": {
+    "javaId": 829,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "mud_brick_wall": {
+    "javaId": 830,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "nether_brick_wall": {
+    "javaId": 831,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "andesite_wall": {
+    "javaId": 832,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "red_nether_brick_wall": {
+    "javaId": 833,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "sandstone_wall": {
+    "javaId": 834,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": true
+  },
+  "end_stone_brick_wall": {
+    "javaId": 835,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "diorite_wall": {
+    "javaId": 836,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "scaffolding": {
+    "javaId": 837,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "loom": {
+    "javaId": 838,
+    "destroyTime": 2.5,
+    "requiresCorrectTool": false
+  },
+  "barrel": {
+    "javaId": 839,
+    "destroyTime": 2.5,
+    "requiresCorrectTool": false
+  },
+  "smoker": {
+    "javaId": 840,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "blast_furnace": {
+    "javaId": 841,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "cartography_table": {
+    "javaId": 842,
+    "destroyTime": 2.5,
+    "requiresCorrectTool": false
+  },
+  "fletching_table": {
+    "javaId": 843,
+    "destroyTime": 2.5,
+    "requiresCorrectTool": false
+  },
+  "grindstone": {
+    "javaId": 844,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "lectern": {
+    "javaId": 845,
+    "destroyTime": 2.5,
+    "requiresCorrectTool": false
+  },
+  "smithing_table": {
+    "javaId": 846,
+    "destroyTime": 2.5,
+    "requiresCorrectTool": false
+  },
+  "stonecutter": {
+    "javaId": 847,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "bell": {
+    "javaId": 848,
+    "destroyTime": 5,
+    "requiresCorrectTool": false
+  },
+  "lantern": {
+    "javaId": 849,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": false
+  },
+  "soul_lantern": {
+    "javaId": 850,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": false
+  },
+  "copper_lantern": {
+    "javaId": 851,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": false
+  },
+  "exposed_copper_lantern": {
+    "javaId": 852,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": false
+  },
+  "weathered_copper_lantern": {
+    "javaId": 853,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": false
+  },
+  "oxidized_copper_lantern": {
+    "javaId": 854,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": false
+  },
+  "waxed_copper_lantern": {
+    "javaId": 855,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": false
+  },
+  "waxed_exposed_copper_lantern": {
+    "javaId": 856,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": false
+  },
+  "waxed_weathered_copper_lantern": {
+    "javaId": 857,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": false
+  },
+  "waxed_oxidized_copper_lantern": {
+    "javaId": 858,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": false
+  },
+  "campfire": {
+    "javaId": 859,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "soul_campfire": {
+    "javaId": 860,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "sweet_berry_bush": {
+    "javaId": 861,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "warped_stem": {
+    "javaId": 862,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_warped_stem": {
+    "javaId": 863,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "warped_hyphae": {
+    "javaId": 864,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_warped_hyphae": {
+    "javaId": 865,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "warped_nylium": {
+    "javaId": 866,
+    "destroyTime": 0.4,
+    "requiresCorrectTool": true
+  },
+  "warped_fungus": {
+    "javaId": 867,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "warped_wart_block": {
+    "javaId": 868,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "warped_roots": {
+    "javaId": 869,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "nether_sprouts": {
+    "javaId": 870,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "crimson_stem": {
+    "javaId": 871,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_crimson_stem": {
+    "javaId": 872,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "crimson_hyphae": {
+    "javaId": 873,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "stripped_crimson_hyphae": {
+    "javaId": 874,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "crimson_nylium": {
+    "javaId": 875,
+    "destroyTime": 0.4,
+    "requiresCorrectTool": true
+  },
+  "crimson_fungus": {
+    "javaId": 876,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "shroomlight": {
+    "javaId": 877,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "weeping_vines": {
+    "javaId": 878,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "weeping_vines_plant": {
+    "javaId": 879,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "twisting_vines": {
+    "javaId": 880,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "twisting_vines_plant": {
+    "javaId": 881,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "crimson_roots": {
+    "javaId": 882,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "crimson_planks": {
+    "javaId": 883,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "warped_planks": {
+    "javaId": 884,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "crimson_slab": {
+    "javaId": 885,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "warped_slab": {
+    "javaId": 886,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "crimson_pressure_plate": {
+    "javaId": 887,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "warped_pressure_plate": {
+    "javaId": 888,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "crimson_fence": {
+    "javaId": 889,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "warped_fence": {
+    "javaId": 890,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "crimson_trapdoor": {
+    "javaId": 891,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "warped_trapdoor": {
+    "javaId": 892,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "crimson_fence_gate": {
+    "javaId": 893,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "warped_fence_gate": {
+    "javaId": 894,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "crimson_stairs": {
+    "javaId": 895,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "warped_stairs": {
+    "javaId": 896,
+    "destroyTime": 2,
+    "requiresCorrectTool": false
+  },
+  "crimson_button": {
+    "javaId": 897,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "warped_button": {
+    "javaId": 898,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "crimson_door": {
+    "javaId": 899,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "warped_door": {
+    "javaId": 900,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "crimson_sign": {
+    "javaId": 901,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "warped_sign": {
+    "javaId": 902,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "crimson_wall_sign": {
+    "javaId": 903,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "warped_wall_sign": {
+    "javaId": 904,
+    "destroyTime": 1,
+    "requiresCorrectTool": false
+  },
+  "structure_block": {
+    "javaId": 905,
+    "destroyTime": -1,
+    "requiresCorrectTool": true
+  },
+  "jigsaw": {
+    "javaId": 906,
+    "destroyTime": -1,
+    "requiresCorrectTool": true
+  },
+  "test_block": {
+    "javaId": 907,
+    "destroyTime": -1,
+    "requiresCorrectTool": false
+  },
+  "test_instance_block": {
+    "javaId": 908,
+    "destroyTime": -1,
+    "requiresCorrectTool": false
+  },
+  "composter": {
+    "javaId": 909,
+    "destroyTime": 0.6,
+    "requiresCorrectTool": false
+  },
+  "target": {
+    "javaId": 910,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "bee_nest": {
+    "javaId": 911,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "beehive": {
+    "javaId": 912,
+    "destroyTime": 0.6,
+    "requiresCorrectTool": false
+  },
+  "honey_block": {
+    "javaId": 913,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "honeycomb_block": {
+    "javaId": 914,
+    "destroyTime": 0.6,
+    "requiresCorrectTool": false
+  },
+  "netherite_block": {
+    "javaId": 915,
+    "destroyTime": 50,
+    "requiresCorrectTool": true
+  },
+  "ancient_debris": {
+    "javaId": 916,
+    "destroyTime": 30,
+    "requiresCorrectTool": true
+  },
+  "crying_obsidian": {
+    "javaId": 917,
+    "destroyTime": 50,
+    "requiresCorrectTool": true
+  },
+  "respawn_anchor": {
+    "javaId": 918,
+    "destroyTime": 50,
+    "requiresCorrectTool": true
+  },
+  "potted_crimson_fungus": {
+    "javaId": 919,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_warped_fungus": {
+    "javaId": 920,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_crimson_roots": {
+    "javaId": 921,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_warped_roots": {
+    "javaId": 922,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "lodestone": {
+    "javaId": 923,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "blackstone": {
+    "javaId": 924,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "blackstone_stairs": {
+    "javaId": 925,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "blackstone_wall": {
+    "javaId": 926,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "blackstone_slab": {
+    "javaId": 927,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "polished_blackstone": {
+    "javaId": 928,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "polished_blackstone_bricks": {
+    "javaId": 929,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "cracked_polished_blackstone_bricks": {
+    "javaId": 930,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "chiseled_polished_blackstone": {
+    "javaId": 931,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_blackstone_brick_slab": {
+    "javaId": 932,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "polished_blackstone_brick_stairs": {
+    "javaId": 933,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_blackstone_brick_wall": {
+    "javaId": 934,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "gilded_blackstone": {
+    "javaId": 935,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_blackstone_stairs": {
+    "javaId": 936,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "polished_blackstone_slab": {
+    "javaId": 937,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "polished_blackstone_pressure_plate": {
+    "javaId": 938,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "polished_blackstone_button": {
+    "javaId": 939,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "polished_blackstone_wall": {
+    "javaId": 940,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "chiseled_nether_bricks": {
+    "javaId": 941,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "cracked_nether_bricks": {
+    "javaId": 942,
+    "destroyTime": 2,
+    "requiresCorrectTool": true
+  },
+  "quartz_bricks": {
+    "javaId": 943,
+    "destroyTime": 0.8,
+    "requiresCorrectTool": true
+  },
+  "candle": {
+    "javaId": 944,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "white_candle": {
+    "javaId": 945,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "orange_candle": {
+    "javaId": 946,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "magenta_candle": {
+    "javaId": 947,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "light_blue_candle": {
+    "javaId": 948,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "yellow_candle": {
+    "javaId": 949,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "lime_candle": {
+    "javaId": 950,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "pink_candle": {
+    "javaId": 951,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "gray_candle": {
+    "javaId": 952,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "light_gray_candle": {
+    "javaId": 953,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "cyan_candle": {
+    "javaId": 954,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "purple_candle": {
+    "javaId": 955,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "blue_candle": {
+    "javaId": 956,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "brown_candle": {
+    "javaId": 957,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "green_candle": {
+    "javaId": 958,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "red_candle": {
+    "javaId": 959,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "black_candle": {
+    "javaId": 960,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "candle_cake": {
+    "javaId": 961,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "white_candle_cake": {
+    "javaId": 962,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "orange_candle_cake": {
+    "javaId": 963,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "magenta_candle_cake": {
+    "javaId": 964,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "light_blue_candle_cake": {
+    "javaId": 965,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "yellow_candle_cake": {
+    "javaId": 966,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "lime_candle_cake": {
+    "javaId": 967,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "pink_candle_cake": {
+    "javaId": 968,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "gray_candle_cake": {
+    "javaId": 969,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "light_gray_candle_cake": {
+    "javaId": 970,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "cyan_candle_cake": {
+    "javaId": 971,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "purple_candle_cake": {
+    "javaId": 972,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "blue_candle_cake": {
+    "javaId": 973,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "brown_candle_cake": {
+    "javaId": 974,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "green_candle_cake": {
+    "javaId": 975,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "red_candle_cake": {
+    "javaId": 976,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "black_candle_cake": {
+    "javaId": 977,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "amethyst_block": {
+    "javaId": 978,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "budding_amethyst": {
+    "javaId": 979,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "amethyst_cluster": {
+    "javaId": 980,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": false
+  },
+  "large_amethyst_bud": {
+    "javaId": 981,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": false
+  },
+  "medium_amethyst_bud": {
+    "javaId": 982,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": false
+  },
+  "small_amethyst_bud": {
+    "javaId": 983,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": false
+  },
+  "tuff": {
+    "javaId": 984,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "tuff_slab": {
+    "javaId": 985,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "tuff_stairs": {
+    "javaId": 986,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "tuff_wall": {
+    "javaId": 987,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_tuff": {
+    "javaId": 988,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_tuff_slab": {
+    "javaId": 989,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_tuff_stairs": {
+    "javaId": 990,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_tuff_wall": {
+    "javaId": 991,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "chiseled_tuff": {
+    "javaId": 992,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "tuff_bricks": {
+    "javaId": 993,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "tuff_brick_slab": {
+    "javaId": 994,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "tuff_brick_stairs": {
+    "javaId": 995,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "tuff_brick_wall": {
+    "javaId": 996,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "chiseled_tuff_bricks": {
+    "javaId": 997,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "sulfur": {
+    "javaId": 998,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "potent_sulfur": {
+    "javaId": 999,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "sulfur_slab": {
+    "javaId": 1000,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "sulfur_stairs": {
+    "javaId": 1001,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "sulfur_wall": {
+    "javaId": 1002,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_sulfur": {
+    "javaId": 1003,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_sulfur_slab": {
+    "javaId": 1004,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_sulfur_stairs": {
+    "javaId": 1005,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_sulfur_wall": {
+    "javaId": 1006,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "sulfur_bricks": {
+    "javaId": 1007,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "sulfur_brick_slab": {
+    "javaId": 1008,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "sulfur_brick_stairs": {
+    "javaId": 1009,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "sulfur_brick_wall": {
+    "javaId": 1010,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "chiseled_sulfur": {
+    "javaId": 1011,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "cinnabar": {
+    "javaId": 1012,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "cinnabar_slab": {
+    "javaId": 1013,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "cinnabar_stairs": {
+    "javaId": 1014,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "cinnabar_wall": {
+    "javaId": 1015,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_cinnabar": {
+    "javaId": 1016,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_cinnabar_slab": {
+    "javaId": 1017,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_cinnabar_stairs": {
+    "javaId": 1018,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "polished_cinnabar_wall": {
+    "javaId": 1019,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "cinnabar_bricks": {
+    "javaId": 1020,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "cinnabar_brick_slab": {
+    "javaId": 1021,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "cinnabar_brick_stairs": {
+    "javaId": 1022,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "cinnabar_brick_wall": {
+    "javaId": 1023,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "chiseled_cinnabar": {
+    "javaId": 1024,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "calcite": {
+    "javaId": 1025,
+    "destroyTime": 0.75,
+    "requiresCorrectTool": true
+  },
+  "tinted_glass": {
+    "javaId": 1026,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "powder_snow": {
+    "javaId": 1027,
+    "destroyTime": 0.25,
+    "requiresCorrectTool": false
+  },
+  "sculk_sensor": {
+    "javaId": 1028,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": false
+  },
+  "calibrated_sculk_sensor": {
+    "javaId": 1029,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": false
+  },
+  "sculk": {
+    "javaId": 1030,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "sculk_vein": {
+    "javaId": 1031,
+    "destroyTime": 0.2,
+    "requiresCorrectTool": false
+  },
+  "sculk_catalyst": {
+    "javaId": 1032,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "sculk_shrieker": {
+    "javaId": 1033,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "copper_block": {
+    "javaId": 1034,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "exposed_copper": {
+    "javaId": 1035,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "weathered_copper": {
+    "javaId": 1036,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "oxidized_copper": {
+    "javaId": 1037,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_copper_block": {
+    "javaId": 1038,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_exposed_copper": {
+    "javaId": 1039,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_weathered_copper": {
+    "javaId": 1040,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_oxidized_copper": {
+    "javaId": 1041,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "copper_ore": {
+    "javaId": 1042,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "deepslate_copper_ore": {
+    "javaId": 1043,
+    "destroyTime": 4.5,
+    "requiresCorrectTool": true
+  },
+  "cut_copper": {
+    "javaId": 1044,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "exposed_cut_copper": {
+    "javaId": 1045,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "weathered_cut_copper": {
+    "javaId": 1046,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "oxidized_cut_copper": {
+    "javaId": 1047,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_cut_copper": {
+    "javaId": 1048,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_exposed_cut_copper": {
+    "javaId": 1049,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_weathered_cut_copper": {
+    "javaId": 1050,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_oxidized_cut_copper": {
+    "javaId": 1051,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "chiseled_copper": {
+    "javaId": 1052,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "exposed_chiseled_copper": {
+    "javaId": 1053,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "weathered_chiseled_copper": {
+    "javaId": 1054,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "oxidized_chiseled_copper": {
+    "javaId": 1055,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_chiseled_copper": {
+    "javaId": 1056,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_exposed_chiseled_copper": {
+    "javaId": 1057,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_weathered_chiseled_copper": {
+    "javaId": 1058,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_oxidized_chiseled_copper": {
+    "javaId": 1059,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "cut_copper_stairs": {
+    "javaId": 1060,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "exposed_cut_copper_stairs": {
+    "javaId": 1061,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "weathered_cut_copper_stairs": {
+    "javaId": 1062,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "oxidized_cut_copper_stairs": {
+    "javaId": 1063,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_cut_copper_stairs": {
+    "javaId": 1064,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_exposed_cut_copper_stairs": {
+    "javaId": 1065,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_weathered_cut_copper_stairs": {
+    "javaId": 1066,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_oxidized_cut_copper_stairs": {
+    "javaId": 1067,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "cut_copper_slab": {
+    "javaId": 1068,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "exposed_cut_copper_slab": {
+    "javaId": 1069,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "weathered_cut_copper_slab": {
+    "javaId": 1070,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "oxidized_cut_copper_slab": {
+    "javaId": 1071,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_cut_copper_slab": {
+    "javaId": 1072,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_exposed_cut_copper_slab": {
+    "javaId": 1073,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_weathered_cut_copper_slab": {
+    "javaId": 1074,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_oxidized_cut_copper_slab": {
+    "javaId": 1075,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "copper_door": {
+    "javaId": 1076,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "exposed_copper_door": {
+    "javaId": 1077,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "weathered_copper_door": {
+    "javaId": 1078,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "oxidized_copper_door": {
+    "javaId": 1079,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "waxed_copper_door": {
+    "javaId": 1080,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "waxed_exposed_copper_door": {
+    "javaId": 1081,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "waxed_weathered_copper_door": {
+    "javaId": 1082,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "waxed_oxidized_copper_door": {
+    "javaId": 1083,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "copper_trapdoor": {
+    "javaId": 1084,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "exposed_copper_trapdoor": {
+    "javaId": 1085,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "weathered_copper_trapdoor": {
+    "javaId": 1086,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "oxidized_copper_trapdoor": {
+    "javaId": 1087,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_copper_trapdoor": {
+    "javaId": 1088,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_exposed_copper_trapdoor": {
+    "javaId": 1089,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_weathered_copper_trapdoor": {
+    "javaId": 1090,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_oxidized_copper_trapdoor": {
+    "javaId": 1091,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "copper_grate": {
+    "javaId": 1092,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "exposed_copper_grate": {
+    "javaId": 1093,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "weathered_copper_grate": {
+    "javaId": 1094,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "oxidized_copper_grate": {
+    "javaId": 1095,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_copper_grate": {
+    "javaId": 1096,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_exposed_copper_grate": {
+    "javaId": 1097,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_weathered_copper_grate": {
+    "javaId": 1098,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_oxidized_copper_grate": {
+    "javaId": 1099,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "copper_bulb": {
+    "javaId": 1100,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "exposed_copper_bulb": {
+    "javaId": 1101,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "weathered_copper_bulb": {
+    "javaId": 1102,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "oxidized_copper_bulb": {
+    "javaId": 1103,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_copper_bulb": {
+    "javaId": 1104,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_exposed_copper_bulb": {
+    "javaId": 1105,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_weathered_copper_bulb": {
+    "javaId": 1106,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_oxidized_copper_bulb": {
+    "javaId": 1107,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "copper_chest": {
+    "javaId": 1108,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "exposed_copper_chest": {
+    "javaId": 1109,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "weathered_copper_chest": {
+    "javaId": 1110,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "oxidized_copper_chest": {
+    "javaId": 1111,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_copper_chest": {
+    "javaId": 1112,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_exposed_copper_chest": {
+    "javaId": 1113,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_weathered_copper_chest": {
+    "javaId": 1114,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_oxidized_copper_chest": {
+    "javaId": 1115,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "copper_golem_statue": {
+    "javaId": 1116,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "exposed_copper_golem_statue": {
+    "javaId": 1117,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "weathered_copper_golem_statue": {
+    "javaId": 1118,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "oxidized_copper_golem_statue": {
+    "javaId": 1119,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "waxed_copper_golem_statue": {
+    "javaId": 1120,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "waxed_exposed_copper_golem_statue": {
+    "javaId": 1121,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "waxed_weathered_copper_golem_statue": {
+    "javaId": 1122,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "waxed_oxidized_copper_golem_statue": {
+    "javaId": 1123,
+    "destroyTime": 3,
+    "requiresCorrectTool": false
+  },
+  "lightning_rod": {
+    "javaId": 1124,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "exposed_lightning_rod": {
+    "javaId": 1125,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "weathered_lightning_rod": {
+    "javaId": 1126,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "oxidized_lightning_rod": {
+    "javaId": 1127,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_lightning_rod": {
+    "javaId": 1128,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_exposed_lightning_rod": {
+    "javaId": 1129,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_weathered_lightning_rod": {
+    "javaId": 1130,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "waxed_oxidized_lightning_rod": {
+    "javaId": 1131,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "dripstone_block": {
+    "javaId": 1132,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": true
+  },
+  "pointed_dripstone": {
+    "javaId": 1133,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": false
+  },
+  "sulfur_spike": {
+    "javaId": 1134,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": false
+  },
+  "cave_vines": {
+    "javaId": 1135,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "cave_vines_plant": {
+    "javaId": 1136,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "spore_blossom": {
+    "javaId": 1137,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "azalea": {
+    "javaId": 1138,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "flowering_azalea": {
+    "javaId": 1139,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "moss_carpet": {
+    "javaId": 1140,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "pink_petals": {
+    "javaId": 1141,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "wildflowers": {
+    "javaId": 1142,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "leaf_litter": {
+    "javaId": 1143,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "moss_block": {
+    "javaId": 1144,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "big_dripleaf": {
+    "javaId": 1145,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "big_dripleaf_stem": {
+    "javaId": 1146,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "small_dripleaf": {
+    "javaId": 1147,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "hanging_roots": {
+    "javaId": 1148,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "rooted_dirt": {
+    "javaId": 1149,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "mud": {
+    "javaId": 1150,
+    "destroyTime": 0.5,
+    "requiresCorrectTool": false
+  },
+  "deepslate": {
+    "javaId": 1151,
+    "destroyTime": 3,
+    "requiresCorrectTool": true
+  },
+  "cobbled_deepslate": {
+    "javaId": 1152,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "cobbled_deepslate_stairs": {
+    "javaId": 1153,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "cobbled_deepslate_slab": {
+    "javaId": 1154,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "cobbled_deepslate_wall": {
+    "javaId": 1155,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "polished_deepslate": {
+    "javaId": 1156,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "polished_deepslate_stairs": {
+    "javaId": 1157,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "polished_deepslate_slab": {
+    "javaId": 1158,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "polished_deepslate_wall": {
+    "javaId": 1159,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "deepslate_tiles": {
+    "javaId": 1160,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "deepslate_tile_stairs": {
+    "javaId": 1161,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "deepslate_tile_slab": {
+    "javaId": 1162,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "deepslate_tile_wall": {
+    "javaId": 1163,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "deepslate_bricks": {
+    "javaId": 1164,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "deepslate_brick_stairs": {
+    "javaId": 1165,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "deepslate_brick_slab": {
+    "javaId": 1166,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "deepslate_brick_wall": {
+    "javaId": 1167,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "chiseled_deepslate": {
+    "javaId": 1168,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "cracked_deepslate_bricks": {
+    "javaId": 1169,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "cracked_deepslate_tiles": {
+    "javaId": 1170,
+    "destroyTime": 3.5,
+    "requiresCorrectTool": true
+  },
+  "infested_deepslate": {
+    "javaId": 1171,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": false
+  },
+  "smooth_basalt": {
+    "javaId": 1172,
+    "destroyTime": 1.25,
+    "requiresCorrectTool": true
+  },
+  "raw_iron_block": {
+    "javaId": 1173,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "raw_copper_block": {
+    "javaId": 1174,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "raw_gold_block": {
+    "javaId": 1175,
+    "destroyTime": 5,
+    "requiresCorrectTool": true
+  },
+  "potted_azalea_bush": {
+    "javaId": 1176,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_flowering_azalea_bush": {
+    "javaId": 1177,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "ochre_froglight": {
+    "javaId": 1178,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "verdant_froglight": {
+    "javaId": 1179,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "pearlescent_froglight": {
+    "javaId": 1180,
+    "destroyTime": 0.3,
+    "requiresCorrectTool": false
+  },
+  "frogspawn": {
+    "javaId": 1181,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "reinforced_deepslate": {
+    "javaId": 1182,
+    "destroyTime": 55,
+    "requiresCorrectTool": false
+  },
+  "decorated_pot": {
+    "javaId": 1183,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "crafter": {
+    "javaId": 1184,
+    "destroyTime": 1.5,
+    "requiresCorrectTool": false
+  },
+  "trial_spawner": {
+    "javaId": 1185,
+    "destroyTime": 50,
+    "requiresCorrectTool": false
+  },
+  "vault": {
+    "javaId": 1186,
+    "destroyTime": 50,
+    "requiresCorrectTool": false
+  },
+  "heavy_core": {
+    "javaId": 1187,
+    "destroyTime": 10,
+    "requiresCorrectTool": false
+  },
+  "pale_moss_block": {
+    "javaId": 1188,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "pale_moss_carpet": {
+    "javaId": 1189,
+    "destroyTime": 0.1,
+    "requiresCorrectTool": false
+  },
+  "pale_hanging_moss": {
+    "javaId": 1190,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "open_eyeblossom": {
+    "javaId": 1191,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "closed_eyeblossom": {
+    "javaId": 1192,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_open_eyeblossom": {
+    "javaId": 1193,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "potted_closed_eyeblossom": {
+    "javaId": 1194,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  },
+  "firefly_bush": {
+    "javaId": 1195,
+    "destroyTime": 0,
+    "requiresCorrectTool": false
+  }
+}

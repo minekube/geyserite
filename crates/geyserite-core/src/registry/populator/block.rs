@@ -356,6 +356,86 @@ impl BlockRegistryPopulator {
             count,
             id_count
         );
+
+        Self::register_block_hardness();
+    }
+
+    /// Load per-block destroy time / correct-tool-for-drops / block-registry-ID data into
+    /// `crate::level::block`'s block registry.
+    ///
+    /// Ported from: org/geysermc/geyser/level/block/Blocks.java (via
+    /// `resources/mappings/block_hardness.json`, extracted from that exact file by
+    /// `tools/extract_block_hardness.ts` - Blocks.java itself has no machine-readable form).
+    fn register_block_hardness() {
+        use crate::level::block::blocks::register_block;
+        use crate::level::block::Block;
+
+        let manifest_dir = env!("CARGO_MANIFEST_DIR");
+        let path = std::path::Path::new(manifest_dir)
+            .parent()
+            .and_then(|p| p.parent())
+            .map(|p| p.join("resources/mappings/block_hardness.json"));
+
+        let path = match path {
+            Some(p) => p,
+            None => {
+                tracing::error!("Failed to construct block_hardness.json path");
+                return;
+            }
+        };
+
+        let file_content = match std::fs::read_to_string(&path) {
+            Ok(content) => content,
+            Err(e) => {
+                tracing::error!("Failed to read block_hardness.json: {}", e);
+                return;
+            }
+        };
+
+        let data: serde_json::Value = match serde_json::from_str(&file_content) {
+            Ok(v) => v,
+            Err(e) => {
+                tracing::error!("Failed to parse block_hardness.json: {}", e);
+                return;
+            }
+        };
+
+        let mut count = 0;
+        if let serde_json::Value::Object(entries) = data {
+            for (identifier, entry) in entries {
+                let destroy_time = entry
+                    .get("destroyTime")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0) as f32;
+                let requires_correct_tool = entry
+                    .get("requiresCorrectTool")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let java_id = entry
+                    .get("javaId")
+                    .and_then(|v| v.as_i64())
+                    .map(|v| v as i32)
+                    .unwrap_or(-1);
+
+                // Blocks.java registers bare identifiers (e.g. "stone"); Java's `Key.key(...)`
+                // auto-namespaces those to "minecraft:stone" - match that here so lookups by
+                // the fully-qualified identifier (as used by `items.json`/`BlockState`) hit.
+                let identifier = if identifier.contains(':') {
+                    identifier
+                } else {
+                    format!("minecraft:{identifier}")
+                };
+
+                let mut block = Block::new(identifier);
+                block.destroy_time = destroy_time;
+                block.requires_correct_tool_for_drops = requires_correct_tool;
+                block.java_id = java_id;
+                register_block(block);
+                count += 1;
+            }
+        }
+
+        tracing::info!("Loaded {} block hardness entries from block_hardness.json", count);
     }
 
     /// Load Java block identifiers from items.json
@@ -2236,5 +2316,29 @@ mod tests {
                 "{identifier}"
             );
         }
+    }
+
+    #[test]
+    fn register_block_hardness_loads_known_values() {
+        crate::level::block::blocks::clear_blocks();
+        BlockRegistryPopulator::register_block_hardness();
+
+        let stone = crate::level::block::blocks::get_block("minecraft:stone")
+            .expect("stone must be registered");
+        assert_eq!(stone.destroy_time(), 1.5);
+        assert!(stone.requires_correct_tool_for_drops());
+        assert_eq!(stone.java_id, 1);
+
+        let bedrock = crate::level::block::blocks::get_block("minecraft:bedrock")
+            .expect("bedrock must be registered");
+        assert_eq!(bedrock.destroy_time(), -1.0);
+        assert!(!bedrock.requires_correct_tool_for_drops());
+
+        let air = crate::level::block::blocks::get_block("minecraft:air")
+            .expect("air must be registered");
+        assert_eq!(air.destroy_time(), 0.0);
+        assert!(!air.requires_correct_tool_for_drops());
+
+        assert!(crate::level::block::blocks::block_count() > 1000);
     }
 }

@@ -2172,6 +2172,15 @@ impl GeyserSession {
         self.steering_right.store(right, Ordering::Release);
     }
 
+    /// Whether the player's hands are occupied steering a boat, blocking other item/block
+    /// interactions.
+    ///
+    /// Ported from: `GeyserSession.isHandsBusy()`.
+    pub fn is_hands_busy(&self) -> bool {
+        self.mounted_vehicle_kind() == Some(VehicleKind::Boat)
+            && (self.steering_left() || self.steering_right())
+    }
+
     /// Check if the player is in a client-predicted vehicle (boat, horse, etc.)
     ///
     /// When true, the Bedrock client handles movement locally and sends position
@@ -4862,6 +4871,29 @@ impl GeyserSession {
     /// The player entity has Geyser ID 1 and represents the Bedrock client's player.
     pub fn player_entity(&self) -> &SessionPlayerEntity {
         &self.player_entity
+    }
+
+    /// Get the player's current eye height, based on their pose.
+    ///
+    /// Ported from: `GeyserSession.getEyeHeight()`. Java caches the player's `Pose` on the
+    /// session and derives eye height from that cached enum; this crate has no such cache, so
+    /// eye height is instead computed directly from the same underlying entity flags Java's
+    /// pose-setting logic derives `Pose` from (sneaking/swimming-or-gliding/sleeping).
+    ///
+    /// Java's `Pose.SPIN_ATTACK` (trident Riptide spin attack) is not covered - this crate does
+    /// not yet track that transient player state, and a player mid-spin-attack cannot initiate
+    /// block breaking in the first place, so the omission has no observable effect here.
+    pub fn eye_height(&self) -> f32 {
+        let base = self.player_entity.base();
+        if base.get_flag(EntityFlag::Sneaking) {
+            1.27
+        } else if base.get_flag(EntityFlag::Swimming) || base.get_flag(EntityFlag::Gliding) {
+            0.4
+        } else if base.get_flag(EntityFlag::Sleeping) {
+            0.2
+        } else {
+            crate::entity::player::PLAYER_OFFSET
+        }
     }
 
     /// Returns whether the session player's fishing bobber is currently cast.
