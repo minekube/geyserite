@@ -327,15 +327,25 @@ impl JavaLevelChunkWithLightTranslator {
 
         let pos_before = cursor.position();
 
-        // Read block count (2 bytes)
+        // Read block count and fluid count (2 bytes each). Ported from:
+        // `MinecraftTypes.readChunkSection` - `buf.readShort()` for `blockCount`, then a
+        // second `buf.readShort()` for `fluidCount`. Neither value is read by Geyser's own
+        // `JavaLevelChunkWithLightTranslator` (both are wire-format bookkeeping only), but both
+        // must be consumed to keep the cursor aligned for the block/biome palettes that follow -
+        // omitting `fluidCount` desyncs every subsequent section's `bitsPerEntry` byte.
         let mut block_count_buf = [0u8; 2];
         cursor.read_exact(&mut block_count_buf).ok()?;
         let block_count = i16::from_be_bytes(block_count_buf);
 
+        let mut fluid_count_buf = [0u8; 2];
+        cursor.read_exact(&mut fluid_count_buf).ok()?;
+        let fluid_count = i16::from_be_bytes(fluid_count_buf);
+
         tracing::trace!(
-            "[SECTION READ] pos={}, block_count={}",
+            "[SECTION READ] pos={}, block_count={}, fluid_count={}",
             pos_before,
-            block_count
+            block_count,
+            fluid_count
         );
 
         // Read block palette
@@ -1212,5 +1222,36 @@ mod tests {
         assert_eq!(nbt_int(&value, "x"), 5);
         assert_eq!(nbt_int(&value, "y"), 32);
         assert_eq!(nbt_int(&value, "z"), 0);
+    }
+
+    #[test]
+    fn test_read_java_section_consumes_fluid_count_and_stays_aligned() {
+        // Regression test: `readChunkSection` (MinecraftTypes.java) reads blockCount AND
+        // fluidCount (two shorts), but this port used to read only blockCount, desyncing the
+        // cursor by 2 bytes per section - the next section's `bitsPerEntry` byte would then be
+        // read from the wrong offset, eventually producing a `bitsPerEntry` large enough that
+        // `64 / bits_per_entry` truncated to 0 and the following division panicked
+        // ("attempt to divide by zero"). Reproduced live against a real Paper 26.2 server during
+        // manual real-Xbox-client verification (2026-08-23).
+        let mut data = Vec::new();
+        for (block_state, biome) in [(5i32, 2i32), (9i32, 3i32)] {
+            data.extend_from_slice(&0i16.to_be_bytes()); // blockCount
+            data.extend_from_slice(&0i16.to_be_bytes()); // fluidCount
+            data.push(0); // block palette: bits_per_entry = 0 (singleton)
+            data.push(block_state as u8); // varint block state id (fits in one byte)
+            data.push(0); // biome palette: bits_per_entry = 0 (singleton)
+            data.push(biome as u8); // varint biome id
+        }
+
+        let mut cursor = std::io::Cursor::new(data.as_slice());
+        let (block0, biome0) = JavaLevelChunkWithLightTranslator::read_java_section(&mut cursor)
+            .expect("section 0 should parse");
+        let (block1, biome1) = JavaLevelChunkWithLightTranslator::read_java_section(&mut cursor)
+            .expect("section 1 should parse - proves fluidCount was consumed, not skipped");
+
+        assert_eq!(block0.get(0, 0, 0), 5);
+        assert_eq!(biome0.get(0, 0, 0), 2);
+        assert_eq!(block1.get(0, 0, 0), 9);
+        assert_eq!(biome1.get(0, 0, 0), 3);
     }
 }
