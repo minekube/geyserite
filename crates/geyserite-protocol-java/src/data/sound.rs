@@ -61,7 +61,7 @@ impl SoundCategory {
 /// Sound - can be either a builtin sound or a custom sound
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/data/game/level/sound/Sound.java
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Sound {
     /// Builtin sound referenced by ID
     Builtin(i32),

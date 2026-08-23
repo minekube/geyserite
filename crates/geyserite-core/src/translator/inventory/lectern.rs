@@ -19,93 +19,14 @@
 //!
 //! - Java's `BlockBreakHandler#testForLectern` is the single, unified trigger point (from
 //!   Bedrock `PlayerAuthInputPacket` block actions) for taking a book out of a lectern, shared
-//!   between survival and creative mode. This Rust port doesn't have `BlockBreakHandler`
-//!   wired to real block-break actions yet (see `crate::session::cache::block_break` and
-//!   `GeyserSession::block_break_handler()` - the handler now lives on the session and its
-//!   `current_block_pos()`/`set_updated_server_block_state_id()` "hack" fields are wired into
-//!   `WorldCache::update_server_correct_block_state` and `JavaSectionBlocksUpdateTranslator`,
-//!   but nothing yet feeds it Bedrock `PERFORM_BLOCK_ACTIONS` data - `handlePlayerAuthInputPacket`
-//!   /`handleBlockBreakActions`/`testForLectern` itself are not ported, so `current_block_pos()`
-//!   is always `None` in practice). Instead, this
-//!   port still uses the *older* Geyser mechanism Java had before `BlockBreakHandler` existed:
-//!   `BedrockLevelSoundEventTranslator`'s `HIT` sound (survival) and
-//!   `PlayerActionType::DimensionChangeRequestOrCreativeDestroyBlock` (creative, 1.20.70+), see
-//!   `crate::translator::protocol::bedrock::level_sound_event` and `::player_action`. These
-//!   both still call `GeyserSession::try_retrieve_lectern_book`, so book retrieval keeps
-//!   working.
-//!
-//!   **Investigated (2026-08) and confirmed NOT tractable in one pass** - re-check before
-//!   picking this up again in case dependencies below have since landed. The investigation's
-//!   first, important correction: the Bedrock protocol side is *not* the blocker.
-//!   `bedrock_protocol_rs::packet::player_auth_input::PlayerAuthInputPacket` already fully
-//!   decodes `player_actions: Vec<PlayerBlockActionData>` (each with `action: PlayerActionType`,
-//!   `block_position`, `face`), gated on the `PlayerAuthInputData::PerformBlockActions` flag -
-//!   this has round-trip tests (`test_block_actions_v428`) and needs no further protocol work.
-//!   `NetworkHandler::handle_player_auth_input` in `crate::network::handler` simply never reads
-//!   `packet.player_actions` at all (grep confirms zero references). The real gap is entirely
-//!   Rust-side game-logic infrastructure `BlockBreakHandler::handle_block_break_actions` would
-//!   need to match Java's `handleBlockBreakActions` exactly, none of which exists yet:
-//!
-//!   1. **Reach-distance check** (`BedrockInventoryTransactionTranslator.canInteractWithBlock`) -
-//!      missing. Already independently documented as a gap in
-//!      `crate::translator::protocol::bedrock::inventory_transaction`'s module doc, which also
-//!      notes `BlockUtils.restoreCorrectBlock`/`restoreCorrectBlockAndItem` don't exist either -
-//!      and `handleBlockBreakActions` calls `restoreCorrectBlock`/`stopBreakAndRestoreBlock` on
-//!      every rejected action (out-of-range, wrong game mode, world-border, adventure predicate
-//!      failure), so this alone blocks most of the `canBreak` branches.
-//!   2. **`session.isHandsBusy()`** (boat-steering lock) - missing entirely. Only the raw
-//!      `steering_left`/`steering_right` flags exist on `GeyserSession` (set from boat paddle
-//!      input), with no combining "hands busy" check anywhere.
-//!   3. **World border vehicle clamping** - `crate::session::cache::world_border::WorldBorder`
-//!      has boundary *computation* and (since this repo's port of upstream b84ab9cb4) the
-//!      player-facing collision-placeholder-entity mechanism, but Java's single-argument
-//!      `isPassingIntoBorderBoundaries(Vector3f)`/`correctMovement`/`limitMovement` (vehicle-only
-//!      border detection and movement clamping - the old server-side player push-back these
-//!      names might suggest no longer exists in Java at all) remain a documented gap in that
-//!      module's own doc comment.
-//!   4. **Real break-speed calculation** (`BlockUtils.getBlockMiningProgressPerTick(session,
-//!      Block, GeyserItemStack)`) - only the bottom-level formula is ported
-//!      (`crate::util::block_utils::get_block_mining_progress_per_tick(destroy_time,
-//!      has_correct_tool, destroy_speed)`, taking already-computed inputs). The actual
-//!      tool-material/enchantment/effect/correct-tool-for-block lookup that produces those
-//!      inputs from a real `GeyserItemStack` + `Block` is not ported. Getting this wrong doesn't
-//!      just look slightly off: `handleStartBreak` uses it to decide whether a break is
-//!      *instant* (never sets `current_block_pos`) or *progressive* (sets it and tracks ticks) -
-//!      i.e. an inaccurate formula would make this task's own acceptance bar
-//!      (`current_block_pos()` returning real data "during an in-progress break") wrong in
-//!      exactly the cases that matter.
-//!   5. **`DataComponentTypes.TOOL` / `.CAN_BREAK` structured data** (`ToolData` with
-//!      `isCanDestroyBlocksInCreative()`, `AdventureModePredicate`/`BlockPredicate` for adventure
-//!      mode's `canBreak` gate) - only the raw `DataComponentType` enum tags exist
-//!      (`geyserite_protocol_java::data::component::DataComponentType::Tool` /`::CanBreak`);
-//!      neither is decoded into a `DataComponentValue` variant, and `GeyserItemStack` has no
-//!      `get_component()` accessor at all. This lives in `crate::item` /
-//!      `crate::inventory::item_stack` - both **explicitly off-limits** for concurrent-agent
-//!      reasons on the task that did this investigation, independent of effort.
-//!   6. **`BlockRegistries::NON_VANILLA_BLOCK_IDS` / `CUSTOM_BLOCK_STATE_OVERRIDES`** (used to
-//!      decide `serverSideBlockBreaking`, i.e. whether Geyserite must track break completion
-//!      itself instead of trusting the Bedrock client) - missing; would live in
-//!      `crate::registry::block` / `crate::registry::populator::block`, also **explicitly
-//!      off-limits** on that same task.
-//!   7. **`session.eyeHeight()`** - missing on both `GeyserSession` and the player entity
-//!      (needed by the reach-distance check in #1); only unrelated vehicle-component
-//!      `get_eye_height()` methods exist.
-//!   8. Smaller, additive helpers with no existing home: `BlockUtils.spawnBlockBreakParticles`,
-//!      `sendBedrockBlockDestroy`, `sendBedrockStopBlockBreak` - trivial to add to
-//!      `crate::util::block_utils` on their own, but pointless without #1-#7 feeding them
-//!      correct data.
-//!
-//!   Items #5 and #6 are hard blockers regardless of effort (off-limits files owned by other
-//!   in-flight work); #1-#4 and #7 are large, correctness-critical, and porting them with
-//!   guessed/simplified logic instead of the real Java algorithm would violate this repo's "no
-//!   placeholder code" rule while looking like real support - worse than the current honest gap.
-//!   Once all of #1-#7 exist, wiring `NetworkHandler::handle_player_auth_input` ->
-//!   `BlockBreakHandler::handle_player_auth_input_packet` and unifying lectern retrieval onto
-//!   `testForLectern` (replacing this file's dual-mechanism `try_retrieve_lectern_book` calls)
-//!   should itself be comparatively small, since the packet parsing, `WorldCache` hack, and
-//!   `send_player_action`/`send_entity_interact`/`use_item_on` downstream-send helpers
-//!   `handleBlockBreakActions` needs are already in place (see `GeyserSession::send_player_action`,
-//!   `::send_entity_interact`, `::use_item_on` in `session/session.rs`).
+//!   between survival and creative mode - now ported and wired
+//!   (`crate::session::cache::block_break::BlockBreakHandler::test_for_lectern`, reached via
+//!   `NetworkHandler::handle_player_auth_input` ->
+//!   `BlockBreakHandler::handle_player_auth_input_packet`). The older, narrower mechanisms this
+//!   port previously used to keep book retrieval working while that was unported
+//!   (`BedrockLevelSoundEventTranslator`'s `HIT` sound, `PlayerActionPacket`'s
+//!   `DimensionChangeRequestOrCreativeDestroyBlock`) have been removed, matching current upstream
+//!   (neither translator has any lectern handling any more).
 //! - `LecternBlock#updateBlock`'s "don't resend the block entity tag while this lectern is the
 //!   open inventory" guard (the actual fix for the "visual bugs with lectern closing" report) is
 //!   now wired up in `crate::translator::protocol::java::block_update` (`lectern_update_guard` /
@@ -350,7 +271,10 @@ impl InventoryTranslator for LecternInventoryTranslator {
 ///
 /// Ported from: the `closeLecternRunnable` in `LecternInventoryTranslator#closeInventory`.
 fn restore_lectern(session: &GeyserSession, pos: (i32, i32, i32)) {
-    let has_book = session.is_lectern_with_book(pos.0, pos.1, pos.2);
+    let block_state = session.chunk_cache().read().get_block_at(pos.0, pos.1, pos.2);
+    let has_book = crate::registry::BlockRegistries::lectern_has_book()
+        .get(&block_state)
+        .unwrap_or(false);
     let tag = get_base_lectern_tag(pos, has_book);
     block_entity_utils::update_block_entity(session, &tag, pos);
 }

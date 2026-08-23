@@ -6,30 +6,38 @@
 //! Handles block breaking logic including progress tracking, custom blocks/items,
 //! and synchronization with the Java server.
 //!
-//! # Not yet wired to real input
+//! Wired to real Bedrock input via `NetworkHandler::handle_player_auth_input` ->
+//! [`BlockBreakHandler::handle_player_auth_input_packet`], matching
+//! `BedrockPlayerAuthInputTranslator.translate()`'s
+//! `session.getBlockBreakHandler().handlePlayerAuthInputPacket(packet)` call (placed after the
+//! spectating early-return, before all other `PlayerAuthInputPacket` handling).
 //!
-//! Only the state container below is ported (`BlockBreakStage`, `Direction`,
-//! `DestructionStageEntry`, and this struct's fields/accessors). Java's actual entry points -
-//! `handlePlayerAuthInputPacket`, `handleBlockBreakActions`, `handleStartBreak`,
-//! `handleContinueDestroy`, `handlePredictDestroy`, `handleAbortBreaking`,
-//! `testForItemFrameEntity`, `testForLectern`, `canBreak`, `canDestroyBlock`, `destroyBlock`,
-//! `calculateBreakProgress` - are not ported, and nothing calls into this struct from Bedrock
-//! input, so `current_block_pos()` is always `None` in practice. See
-//! `crate::translator::inventory::lectern`'s module doc for the itemized list of missing
-//! Rust-side dependencies (confirmed, as of a 2026-08 investigation, not tractable to port in
-//! one pass) before attempting to wire this up.
-//!
-//! The `destruction_stage_cache` field is the one exception: it backs
-//! `crate::translator::protocol::java::block_destruction::JavaBlockDestructionTranslator`,
-//! which *is* fully wired (mirroring `JavaBlockDestructionTranslator.java`'s own narrow use of
-//! `BlockBreakHandler`'s `destructionStageCache` field only - it never calls any of the
-//! unported methods listed above).
+//! [`BlockBreakHandler::test_for_lectern`] is also the single, unified trigger point for lectern
+//! book retrieval (matching current upstream), replacing the older, narrower mechanisms this
+//! port previously used (`BedrockLevelSoundEventTranslator`'s `HIT` sound,
+//! `PlayerActionType::DimensionChangeRequestOrCreativeDestroyBlock`) - both removed since current
+//! upstream no longer has lectern handling in either translator.
 
 use std::collections::HashSet;
 use std::sync::RwLock;
 use std::time::{Duration, Instant};
 
+use bedrock_protocol_rs::packet::{
+    level_events, LevelEventPacket, PlayerActionType, PlayerAuthInputData, PlayerAuthInputPacket,
+};
+use bedrock_protocol_rs::types::Vector3f;
+use geyserite_api::GeyserConnection;
+use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
+use geyserite_protocol_java::packets::serverbound::{
+    Direction as JavaDirection, Hand, PlayerActionStatus,
+};
 use parking_lot::Mutex;
+
+use crate::entity::item_frame::BlockPos as ItemFrameBlockPos;
+use crate::inventory::GeyserItemStack;
+use crate::registry::populator::CustomBlockRegistryPopulator;
+use crate::session::GeyserSession;
+use crate::util::block_utils;
 
 /// Block position type
 pub type BlockPos = (i32, i32, i32);
@@ -165,6 +173,62 @@ pub struct BlockBreakHandler {
     item_frame_pos: RwLock<Option<BlockPos>>,
     /// Destruction stage cache for other players
     destruction_stage_cache: Mutex<Vec<(BlockPos, DestructionStageEntry)>>,
+    /// The last item used to break blocks. Used to track whether block breaking should be
+    /// re-started as the held item changed.
+    current_item_stack: RwLock<Option<GeyserItemStack>>,
+    /// Caches adventure-mode `CAN_BREAK` predicate lookups.
+    ///
+    /// Ported from: `BlockBreakHandler.BlockPredicateCache`.
+    block_predicate_cache: Mutex<BlockPredicateCacheState>,
+}
+
+/// Cached adventure-mode `CAN_BREAK` predicate result, keyed on the last-checked block state and
+/// item stack. Ported from: `BlockBreakHandler.BlockPredicateCache`.
+#[derive(Debug, Default)]
+struct BlockPredicateCacheState {
+    last_block_state: Option<i32>,
+    last_item_stack: Option<GeyserItemStack>,
+    last_result: Option<bool>,
+}
+
+/// Whether two item stacks are equal for [`BlockPredicateCacheState`] purposes - Java's
+/// `GeyserItemStack` is a Lombok `@Data` class, so its `equals()` covers `javaId`, `amount`, and
+/// `components` (the per-stack patch - `component_patch()` in this port). `GeyserItemStack`'s own
+/// derived `PartialEq` only covers `java_id`/`amount`/`net_id`, so `component_patch()` is checked
+/// separately here.
+fn full_item_stack_eq(a: &GeyserItemStack, b: &GeyserItemStack) -> bool {
+    a == b && a.component_patch() == b.component_patch()
+}
+
+/// Converts a Bedrock `PlayerBlockActionData::face` (validated to `[0, 6)`, matching Java's
+/// `Direction.getUntrusted`) into a [`block_utils::Direction`].
+fn to_bu_direction(direction: Direction) -> block_utils::Direction {
+    match direction {
+        Direction::Down => block_utils::Direction::Down,
+        Direction::Up => block_utils::Direction::Up,
+        Direction::North => block_utils::Direction::North,
+        Direction::South => block_utils::Direction::South,
+        Direction::West => block_utils::Direction::West,
+        Direction::East => block_utils::Direction::East,
+    }
+}
+
+/// Converts a local [`Direction`] into the MCProtocolLib wire `Direction` used by serverbound
+/// packets. Ported from: `Direction.mcpl()`.
+fn to_java_direction(direction: Direction) -> JavaDirection {
+    match direction {
+        Direction::Down => JavaDirection::Down,
+        Direction::Up => JavaDirection::Up,
+        Direction::North => JavaDirection::North,
+        Direction::South => JavaDirection::South,
+        Direction::West => JavaDirection::West,
+        Direction::East => JavaDirection::East,
+    }
+}
+
+/// Converts this module's local tuple `BlockPos` into [`block_utils::BlockPos`].
+fn bu_pos(position: BlockPos) -> block_utils::BlockPos {
+    block_utils::BlockPos::new(position.0, position.1, position.2)
 }
 
 impl BlockBreakHandler {
@@ -184,6 +248,8 @@ impl BlockBreakHandler {
             restored_blocks: Mutex::new(HashSet::new()),
             item_frame_pos: RwLock::new(None),
             destruction_stage_cache: Mutex::new(Vec::new()),
+            current_item_stack: RwLock::new(None),
+            block_predicate_cache: Mutex::new(BlockPredicateCacheState::default()),
         }
     }
 
@@ -336,14 +402,18 @@ impl BlockBreakHandler {
         (server_side && progress >= 1.0) || (bedrock_destroyed && progress >= 0.65)
     }
 
-    /// Clear current breaking variables
+    /// Clear current breaking variables.
+    ///
+    /// Ported from: `BlockBreakHandler.clearCurrentVariables`. Note Java does *not* reset
+    /// `serverSideBlockBreaking` here - it's only ever reassigned at the top of
+    /// [`Self::handle_start_break`], so its stale value between breaks is never read.
     pub fn clear_current(&self) {
         self.set_current_block_pos(None);
         self.set_current_block_state_id(None);
         self.set_current_block_face(None);
         self.set_current_progress(0.0);
-        self.set_server_side_block_breaking(false);
         self.set_updated_server_block_state_id(None);
+        *self.current_item_stack.write().unwrap() = None;
     }
 
     /// Full reset including last mined position
@@ -351,6 +421,679 @@ impl BlockBreakHandler {
         self.clear_current();
         self.set_last_mined_position(None);
         self.destruction_stage_cache.lock().clear();
+    }
+
+    /// Main entrypoint that handles block breaking actions, if present. Ticks the handler if no
+    /// breaking actions were performed.
+    ///
+    /// Ported from: `BlockBreakHandler.handlePlayerAuthInputPacket`.
+    pub fn handle_player_auth_input_packet(&self, session: &GeyserSession, packet: &PlayerAuthInputPacket) {
+        if packet
+            .input_data
+            .contains(&PlayerAuthInputData::PerformBlockActions)
+        {
+            self.handle_block_break_actions(session, packet);
+            self.restored_blocks.lock().clear();
+            self.set_item_frame_pos(None);
+        } else {
+            self.tick(session);
+        }
+    }
+
+    /// Ported from: `BlockBreakHandler.tick`.
+    fn tick(&self, session: &GeyserSession) {
+        if let (Some(face), Some(pos), Some(_)) = (
+            self.current_block_face(),
+            self.current_block_pos(),
+            self.current_block_state_id(),
+        ) {
+            let state = self.get_current_block_state(session, pos);
+            self.handle_continue_destroy(session, pos, state, face, false, false, session.client_ticks());
+        }
+    }
+
+    /// Ported from: `BlockBreakHandler.handleBlockBreakActions`.
+    fn handle_block_break_actions(&self, session: &GeyserSession, packet: &PlayerAuthInputPacket) {
+        let actions = &packet.player_actions;
+        for i in 0..actions.len() {
+            let action_data = &actions[i];
+            let position: BlockPos = action_data.block_position;
+            // Worth noting: as of Bedrock 1.21.101, the client sends weird values for the face,
+            // outside the [0;6) range, when sending ABORT_BREAK - face isn't used for
+            // ABORT_BREAK, so it's fine; each other branch converts its own face individually.
+            match action_data.action {
+                PlayerActionType::DropItem => {
+                    session.send_player_action(
+                        PlayerActionStatus::DropItem,
+                        position.0,
+                        position.1,
+                        position.2,
+                        to_java_direction(Direction::from_face(action_data.face)),
+                        0,
+                    );
+                }
+                PlayerActionType::StartBreak => {
+                    // New block being broken - ignore previously mined position since that's no
+                    // longer relevant.
+                    self.set_last_mined_position(None);
+
+                    if self.test_for_item_frame_entity(session, position)
+                        || self.abort_due_to_block_restoring(session, position)
+                    {
+                        continue;
+                    }
+
+                    let state = self.get_current_block_state(session, position);
+                    if self.test_for_lectern(session, position, state) {
+                        continue;
+                    }
+
+                    if !self.can_break(session, position, state) {
+                        block_utils::send_bedrock_stop_block_break(session, bu_pos(position));
+                        self.restored_blocks.lock().insert(position);
+                        continue;
+                    }
+
+                    self.handle_start_break(
+                        session,
+                        position,
+                        state,
+                        Direction::from_face(action_data.face),
+                        packet.tick,
+                    );
+                }
+                PlayerActionType::BlockContinueDestroy => {
+                    if self.test_for_item_frame_entity(session, position)
+                        || self.test_for_last_break_pos_or_reset(position)
+                        || self.abort_due_to_block_restoring(session, position)
+                    {
+                        continue;
+                    }
+
+                    // The client loves to send this block action alongside BLOCK_PREDICT_DESTROY
+                    // in the same packet; we can skip handling this action about the current
+                    // position if the next action is also about it.
+                    if self.current_block_pos() == Some(position) && i < actions.len() - 1 {
+                        let next_action = &actions[i + 1];
+                        if next_action.block_position == position {
+                            continue;
+                        }
+                    }
+
+                    let state = self.get_current_block_state(session, position);
+                    if !self.can_break(session, position, state) {
+                        block_utils::send_bedrock_stop_block_break(session, bu_pos(position));
+                        self.restored_blocks.lock().insert(position);
+
+                        // Also abort old / "current" block breaking, if there is one in progress.
+                        if self.current_block_pos() != Some(position) {
+                            self.handle_abort_breaking(session, position);
+                        }
+                        continue;
+                    }
+
+                    self.handle_continue_destroy(
+                        session,
+                        position,
+                        state,
+                        Direction::from_face(action_data.face),
+                        false,
+                        true,
+                        packet.tick,
+                    );
+                }
+                PlayerActionType::BlockPredictDestroy => {
+                    if self.test_for_item_frame_entity(session, position) {
+                        continue;
+                    }
+
+                    // At this point it's safe to assume that we won't get subsequent block
+                    // actions on this position, so reset it and return since we've already
+                    // broken the block.
+                    if self.last_mined_position() == Some(position) {
+                        self.set_last_mined_position(None);
+                        continue;
+                    }
+
+                    // Not using abort_due_to_block_restoring here as we're fully restoring the
+                    // block, to counteract Bedrock's own client-side prediction.
+                    if !self.restored_blocks.lock().is_empty() {
+                        let (x, y, z) = position;
+                        let fresh_state = session.chunk_cache().read().get_block_at(x, y, z);
+                        block_utils::restore_correct_block_and_item(
+                            session,
+                            bu_pos(position),
+                            fresh_state,
+                            session.held_item_slot(),
+                        );
+                        continue;
+                    }
+
+                    let state = self.get_current_block_state(session, position);
+                    let valid = self.current_block_pos() == Some(position);
+                    if !self.can_break(session, position, state) || !valid {
+                        if !valid {
+                            tracing::warn!(
+                                "Player {} tried to break block at {:?} ({:?}), without starting to destroy it!",
+                                session.bedrock_username(),
+                                position,
+                                self.current_block_pos()
+                            );
+                            // Java calls `handleAbortBreaking(currentBlockPos)` unconditionally
+                            // here, which would NPE if `currentBlockPos` is null (matches
+                            // `!valid`'s only other cause). Skip the call in that case instead of
+                            // replicating the crash - still falls through to the restore below.
+                            if let Some(cur) = self.current_block_pos() {
+                                self.handle_abort_breaking(session, cur);
+                            }
+                        }
+                        block_utils::stop_break_and_restore_block(session, bu_pos(position), state);
+                        self.restored_blocks.lock().insert(position);
+                        continue;
+                    }
+
+                    self.handle_predict_destroy(
+                        session,
+                        position,
+                        state,
+                        Direction::from_face(action_data.face),
+                        packet.tick,
+                    );
+                }
+                PlayerActionType::AbortBreak => {
+                    // Also handles item frame interactions in adventure mode.
+                    if self.test_for_item_frame_entity(session, position) {
+                        continue;
+                    }
+
+                    let state = self.get_current_block_state(session, position);
+                    if self.test_for_lectern(session, position, state) {
+                        continue;
+                    }
+
+                    self.handle_abort_breaking(session, position);
+                }
+                other => {
+                    tracing::warn!(
+                        "Unknown block break action ({:?}) received! (origin: {})",
+                        other,
+                        session.bedrock_username()
+                    );
+                    session.disconnect("Invalid block breaking action received!");
+                }
+            }
+        }
+    }
+
+    /// Ported from: `BlockBreakHandler.handleStartBreak`.
+    fn handle_start_break(&self, session: &GeyserSession, position: BlockPos, state: i32, face: Direction, _tick: u64) {
+        let item = session.player_inventory().read().item_in_hand().clone();
+
+        // Account for fire - the client likes to hit the block behind.
+        let fire_pos = block_utils::get_block_position_on_face(bu_pos(position), to_bu_direction(face));
+        let fire_state = session
+            .chunk_cache()
+            .read()
+            .get_block_at(fire_pos.x, fire_pos.y, fire_pos.z);
+        if let Some(fire_block) = block_utils::resolve_block(fire_state) {
+            if fire_block.java_identifier == "minecraft:fire" || fire_block.java_identifier == "minecraft:soul_fire" {
+                let sequence = session.world_cache().next_prediction_sequence();
+                session.send_player_action(
+                    PlayerActionStatus::StartedDigging,
+                    fire_pos.x,
+                    fire_pos.y,
+                    fire_pos.z,
+                    to_java_direction(face),
+                    sequence,
+                );
+            }
+        }
+
+        // % block breaking progress in this tick.
+        let break_progress = self.calculate_break_progress(session, state, &item);
+
+        // Insta-breaking should be treated differently; don't send STOP_BREAK for these.
+        if session.instabuild() || break_progress >= 1.0 {
+            self.destroy_block(session, state, position, face, true);
+            self.set_last_mined_position(Some(position));
+        } else {
+            // If the block is custom or the breaking item is custom, we must keep track of
+            // break time ourselves.
+            //
+            // `CustomItemTranslator` isn't wired to the live `ItemMapping` type anywhere in this
+            // port yet (see `crate::item::types::PotionItem`'s doc comment for the crate-wide
+            // reason) - `customItem` never matches.
+            let custom_item_matches = false;
+            let is_non_vanilla_block =
+                CustomBlockRegistryPopulator::is_non_vanilla_block_id(state);
+            let block_state_override =
+                CustomBlockRegistryPopulator::has_vanilla_state_override(state);
+            // Non-vanilla custom items require a Java-side extension registering them; Standalone
+            // has none (see `is_non_vanilla_block_id`'s doc comment for the parallel block-side
+            // limitation) - never matches.
+            let non_vanilla_custom_item = false;
+            // `SkullCache::Skull` doesn't track a Bedrock custom-block override
+            // (`BlockDefinition`) in this port (see
+            // `block_utils::restore_correct_block_and_item`'s doc comment) - never matches.
+            let skull_block_override = false;
+
+            self.set_server_side_block_breaking(
+                is_non_vanilla_block
+                    || block_state_override
+                    || custom_item_matches
+                    || non_vanilla_custom_item
+                    || skull_block_override,
+            );
+
+            let data = (65535.0 / block_utils::reciprocal(break_progress as f64)) as i32;
+            let start_break = LevelEventPacket::new(
+                level_events::BLOCK_START_BREAK,
+                Vector3f::new(position.0 as f32, position.1 as f32, position.2 as f32),
+                data,
+            );
+            session.send_packet(&start_break);
+
+            block_utils::spawn_block_break_particles(session, to_bu_direction(face), bu_pos(position), state);
+
+            self.set_current_block_face(Some(face));
+            self.set_current_block_pos(Some(position));
+            self.set_current_block_state_id(Some(state));
+            *self.current_item_stack.write().unwrap() = Some(item);
+            // The Java client calls MultiPlayerGameMode#startDestroyBlock which would set this
+            // to zero, but also #continueDestroyBlock in the same tick to advance the break
+            // progress.
+            self.set_current_progress(break_progress);
+
+            let sequence = session.world_cache().next_prediction_sequence();
+            session.send_player_action(
+                PlayerActionStatus::StartedDigging,
+                position.0,
+                position.1,
+                position.2,
+                to_java_direction(face),
+                sequence,
+            );
+        }
+    }
+
+    /// Ported from: `BlockBreakHandler.handleContinueDestroy`.
+    #[allow(clippy::too_many_arguments)]
+    fn handle_continue_destroy(
+        &self,
+        session: &GeyserSession,
+        position: BlockPos,
+        state: i32,
+        face: Direction,
+        bedrock_destroyed: bool,
+        send_particles: bool,
+        tick: u64,
+    ) {
+        // Position mismatch == we break a new block! Bedrock won't send START_BREAK when
+        // continuously mining. That applies in creative mode too! Further: we should also
+        // "start" breaking the block anew if the held item changes.
+        if self.current_block_state_id().is_some()
+            && self.current_block_pos() == Some(position)
+            && self.same_item_stack(session)
+        {
+            self.set_current_block_face(Some(face));
+
+            let item = session.player_inventory().read().item_in_hand().clone();
+            let new_progress = self.calculate_break_progress(session, state, &item);
+            self.add_progress(new_progress);
+            let current_progress = self.current_progress();
+            let total_break_time = block_utils::reciprocal(new_progress as f64);
+
+            if send_particles || (self.is_server_side_block_breaking() && current_progress % 4.0 == 0.0) {
+                block_utils::spawn_block_break_particles(session, to_bu_direction(face), bu_pos(position), state);
+            }
+
+            // Let's be a bit lenient here; the Vanilla server is as well.
+            if self.may_break(current_progress, bedrock_destroyed) {
+                self.destroy_block(session, state, position, face, false);
+                if !bedrock_destroyed {
+                    // Only store it if we need to ignore subsequent Bedrock block actions.
+                    self.set_last_mined_position(Some(position));
+                }
+                return;
+            } else if bedrock_destroyed {
+                block_utils::restore_correct_block(session, bu_pos(position), state);
+            }
+
+            // Update the break time in the event that player conditions changed (jumping,
+            // effects applied).
+            let data = (65535.0 / total_break_time) as i32;
+            let update_break = LevelEventPacket::new(
+                level_events::BLOCK_UPDATE_BREAK,
+                Vector3f::new(position.0 as f32, position.1 as f32, position.2 as f32),
+                data,
+            );
+            session.send_packet(&update_break);
+        } else {
+            // Don't store last mined position; we don't want to ignore any actions now that
+            // we've switched!
+            self.set_last_mined_position(None);
+            // We have switched - either between blocks, or the stack we're using to break the
+            // block.
+            if let Some(cur_pos) = self.current_block_pos() {
+                let update_break = LevelEventPacket::new(
+                    level_events::BLOCK_UPDATE_BREAK,
+                    Vector3f::new(position.0 as f32, position.1 as f32, position.2 as f32),
+                    0,
+                );
+                session.send_packet_immediately(&update_break);
+
+                // Prevent ghost blocks when Bedrock thinks it destroyed a block and wants to
+                // "move on", while it wasn't actually destroyed on our end.
+                if bedrock_destroyed {
+                    let cur_state = self.current_block_state_id().unwrap_or(state);
+                    block_utils::restore_correct_block(session, bu_pos(cur_pos), cur_state);
+                }
+
+                self.handle_abort_breaking(session, cur_pos);
+            }
+
+            self.handle_start_break(session, position, state, face, tick);
+        }
+    }
+
+    /// Ported from: `BlockBreakHandler.handlePredictDestroy`.
+    fn handle_predict_destroy(&self, session: &GeyserSession, position: BlockPos, state: i32, face: Direction, tick: u64) {
+        self.handle_continue_destroy(session, position, state, face, true, true, tick);
+    }
+
+    /// Ported from: `BlockBreakHandler.handleAbortBreaking`.
+    fn handle_abort_breaking(&self, session: &GeyserSession, position: BlockPos) {
+        // Bedrock edition "confirms" it stopped breaking blocks by sending an abort packet - we
+        // don't forward those, as a Java client wouldn't send those either.
+        if let Some(cur_pos) = self.current_block_pos() {
+            session.send_player_action(
+                PlayerActionStatus::CancelledDigging,
+                cur_pos.0,
+                cur_pos.1,
+                cur_pos.2,
+                to_java_direction(Direction::Down),
+                0,
+            );
+        }
+
+        block_utils::send_bedrock_stop_block_break(session, bu_pos(position));
+        self.clear_current();
+    }
+
+    /// Tests for a previous item frame block interaction, or the presence of an item frame at
+    /// the position.
+    ///
+    /// Ported from: `BlockBreakHandler.testForItemFrameEntity`. Returns whether block breaking
+    /// must stop due to an item frame interaction.
+    fn test_for_item_frame_entity(&self, session: &GeyserSession, position: BlockPos) -> bool {
+        // Already interacted with item frame or lectern, skip.
+        if self.item_frame_pos() == Some(position) {
+            return true;
+        }
+
+        let entity_id = session
+            .item_frame_cache()
+            .read()
+            .get(&ItemFrameBlockPos::new(position.0, position.1, position.2))
+            .map(|entity| entity.entity_id());
+        if let Some(entity_id) = entity_id {
+            session.send_entity_attack(entity_id);
+            self.set_item_frame_pos(Some(position));
+            return true;
+        }
+        false
+    }
+
+    /// Ported from: `BlockBreakHandler.testForLectern`.
+    fn test_for_lectern(&self, session: &GeyserSession, position: BlockPos, state: i32) -> bool {
+        // Already interacted with item frame or lectern, skip.
+        if self.item_frame_pos() == Some(position) {
+            return true;
+        }
+
+        // Cannot take out lectern books in adventure mode.
+        if session.game_mode() == 2 {
+            return false;
+        }
+
+        // Client wants to take out books - `lectern_has_book` presence means this is a
+        // `minecraft:lectern` state; its value is `Properties.HAS_BOOK`.
+        if crate::registry::BlockRegistries::lectern_has_book()
+            .get(&state)
+            .unwrap_or(false)
+        {
+            session.set_dropping_lectern_book(true);
+
+            session.use_item_on(
+                Hand::MainHand,
+                position.0,
+                position.1,
+                position.2,
+                JavaDirection::Down,
+                0.0,
+                0.0,
+                0.0,
+            );
+            self.set_item_frame_pos(Some(position));
+            return true;
+        }
+
+        false
+    }
+
+    /// Tests whether the block action should be processed by testing whether this action (or any
+    /// other block action in this tick) was already rejected before.
+    ///
+    /// Ported from: `BlockBreakHandler.abortDueToBlockRestoring`.
+    fn abort_due_to_block_restoring(&self, session: &GeyserSession, position: BlockPos) -> bool {
+        // If it already contains our position, we can assume that a stop / restore was already
+        // sent.
+        if self.restored_blocks.lock().contains(&position) {
+            return true;
+        }
+
+        // We don't want to continue handling even new blocks as those could be e.g. behind a
+        // block which is not broken.
+        if !self.restored_blocks.lock().is_empty() {
+            block_utils::send_bedrock_stop_block_break(session, bu_pos(position));
+            self.restored_blocks.lock().insert(position);
+
+            if let Some(cur_pos) = self.current_block_pos() {
+                if cur_pos != position {
+                    self.restored_blocks.lock().insert(cur_pos);
+                    self.handle_abort_breaking(session, cur_pos);
+                }
+            }
+
+            return true;
+        }
+        false
+    }
+
+    /// Checks whether a block interaction may proceed, or whether it must be interrupted. This
+    /// includes world border, "hands busy" (boat steering), and game mode checks.
+    ///
+    /// Ported from: `BlockBreakHandler.canBreak`.
+    fn can_break(&self, session: &GeyserSession, position: BlockPos, state: i32) -> bool {
+        if session.is_hands_busy() || !session.world_border().is_inside_border_boundaries(session) {
+            return false;
+        }
+
+        // `session.game_mode()`: 0=survival, 1=creative, 2=adventure, 3=spectator.
+        match session.game_mode() {
+            3 => return false,
+            2 => {
+                let item = session.player_inventory().read().item_in_hand().clone();
+                if !self.calculate_predicate(session, state, &item) {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+
+        let player_pos = session.player_entity().position();
+        let eye_pos = crate::entity::Vec3f {
+            x: player_pos.x,
+            y: player_pos.y + session.eye_height(),
+            z: player_pos.z,
+        };
+        crate::translator::protocol::bedrock::inventory_transaction::can_interact_with_block(session, eye_pos, position)
+    }
+
+    /// Ported from: `BlockBreakHandler.canDestroyBlock`.
+    fn can_destroy_block(&self, session: &GeyserSession, state: i32) -> bool {
+        let instabuild = session.instabuild();
+        if instabuild {
+            let item = session.player_inventory().read().item_in_hand().clone();
+            if let Some(java_identifier) = session
+                .item_mappings()
+                .get_mapping(item.java_id())
+                .map(|mapping| mapping.java_identifier.clone())
+            {
+                let component_cache = session.component_cache().read();
+                if let Some(DataComponentValue::Tool(tool)) =
+                    item.get_component(&java_identifier, &component_cache, DataComponentType::Tool)
+                {
+                    if !tool.can_destroy_blocks_in_creative {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        if let Some(block) = block_utils::resolve_block(state) {
+            let is_game_master_block = crate::registry::r#type::UtilMappings::get()
+                .game_master_blocks()
+                .iter()
+                .any(|identifier| identifier.as_string() == block.java_identifier);
+            if is_game_master_block && (!instabuild || session.op_permission_level() < 2) {
+                return false;
+            }
+        }
+
+        state != block_utils::JAVA_AIR_STATE_ID
+    }
+
+    /// Ported from: `BlockBreakHandler.destroyBlock`.
+    fn destroy_block(&self, session: &GeyserSession, state: i32, position: BlockPos, direction: Direction, instamine: bool) {
+        let status = if instamine {
+            PlayerActionStatus::StartedDigging
+        } else {
+            PlayerActionStatus::FinishedDigging
+        };
+        let sequence = session.world_cache().next_prediction_sequence();
+        session.send_player_action(status, position.0, position.1, position.2, to_java_direction(direction), sequence);
+        session.world_cache().mark_position_in_sequence(session, position);
+
+        if self.can_destroy_block(session, state) {
+            block_utils::spawn_block_break_particles(session, to_bu_direction(direction), bu_pos(position), state);
+            block_utils::send_bedrock_block_destroy(session, bu_pos(position), state);
+        } else {
+            block_utils::restore_correct_block(session, bu_pos(position), state);
+        }
+        self.clear_current();
+    }
+
+    /// Ported from: `BlockBreakHandler.calculateBreakProgress`.
+    fn calculate_break_progress(&self, session: &GeyserSession, state: i32, stack: &GeyserItemStack) -> f32 {
+        match block_utils::resolve_block(state) {
+            Some(block) => block_utils::calculate_block_mining_progress_per_tick(session, &block, stack),
+            None => 0.0,
+        }
+    }
+
+    /// Helper method to ignore all insta-break actions that were already sent to the Java
+    /// server. This ensures that Geyserite does not send a FINISH_DIGGING player action for
+    /// instantly mined blocks, or those mined while in creative mode.
+    ///
+    /// Ported from: `BlockBreakHandler.testForLastBreakPosOrReset`.
+    fn test_for_last_break_pos_or_reset(&self, position: BlockPos) -> bool {
+        if self.last_mined_position() == Some(position) {
+            return true;
+        }
+        self.set_last_mined_position(None);
+        false
+    }
+
+    /// Ported from: `BlockBreakHandler.sameItemStack`.
+    fn same_item_stack(&self, session: &GeyserSession) -> bool {
+        let Some(current) = self.current_item_stack.read().unwrap().clone() else {
+            return false;
+        };
+        let stack = session.player_inventory().read().item_in_hand().clone();
+        if current.is_empty() && stack.is_empty() {
+            return true;
+        }
+        if current.java_id() != stack.java_id() {
+            return false;
+        }
+
+        current.component_patch() == stack.component_patch()
+    }
+
+    /// Ported from: `BlockBreakHandler.getCurrentBlockState`.
+    fn get_current_block_state(&self, session: &GeyserSession, position: BlockPos) -> i32 {
+        if self.current_block_pos() == Some(position) {
+            if let Some(updated) = self.updated_server_block_state_id.write().unwrap().take() {
+                return updated;
+            }
+            if let Some(state) = self.current_block_state_id() {
+                return state;
+            }
+        }
+
+        *self.updated_server_block_state_id.write().unwrap() = None;
+        let (x, y, z) = position;
+        session.chunk_cache().read().get_block_at(x, y, z)
+    }
+
+    /// Ported from: `BlockBreakHandler.BlockPredicateCache.calculatePredicate`.
+    fn calculate_predicate(&self, session: &GeyserSession, state: i32, stack: &GeyserItemStack) -> bool {
+        // An empty stack will never pass.
+        if stack.is_empty() {
+            return false;
+        }
+
+        let Some(java_identifier) = session
+            .item_mappings()
+            .get_mapping(stack.java_id())
+            .map(|mapping| mapping.java_identifier.clone())
+        else {
+            return false;
+        };
+
+        let can_break = {
+            let component_cache = session.component_cache().read();
+            match stack.get_component(&java_identifier, &component_cache, DataComponentType::CanBreak) {
+                // Neither will a stack without CAN_BREAK.
+                Some(DataComponentValue::AdventureModePredicate(predicate)) => predicate,
+                _ => return false,
+            }
+        };
+
+        let mut cache = self.block_predicate_cache.lock();
+        if cache.last_block_state == Some(state)
+            && cache.last_result.is_some()
+            && cache
+                .last_item_stack
+                .as_ref()
+                .is_some_and(|last| full_item_stack_eq(last, stack))
+        {
+            return cache.last_result.expect("checked above");
+        }
+
+        cache.last_block_state = Some(state);
+        cache.last_item_stack = Some(stack.clone());
+
+        // Any of the predicates have to match for the stack to match.
+        for predicate in &can_break.predicates {
+            if block_utils::block_matches_predicate(session, state, predicate) {
+                cache.last_result = Some(true);
+                return true;
+            }
+        }
+        cache.last_result = Some(false);
+        false
     }
 }
 
@@ -444,5 +1187,34 @@ mod tests {
 
         handler.invalidate_destruction_stage(&pos);
         assert!(handler.get_destruction_stage(&pos).is_none());
+    }
+
+    #[test]
+    fn test_direction_conversions_round_trip() {
+        for face in 0..6 {
+            let local = Direction::from_face(face);
+            let bu = to_bu_direction(local);
+            let java = to_java_direction(local);
+            assert_eq!(bu.ordinal(), face);
+            assert_eq!(java as i32, face);
+        }
+    }
+
+    #[test]
+    fn test_full_item_stack_eq() {
+        let a = GeyserItemStack::new(1, 1);
+        let b = GeyserItemStack::new(1, 1);
+        let different_id = GeyserItemStack::new(2, 1);
+        let different_amount = GeyserItemStack::new(1, 2);
+
+        assert!(full_item_stack_eq(&a, &b));
+        assert!(!full_item_stack_eq(&a, &different_id));
+        assert!(!full_item_stack_eq(&a, &different_amount));
+    }
+
+    #[test]
+    fn test_bu_pos_conversion() {
+        let converted = bu_pos((1, -2, 3));
+        assert_eq!(converted, block_utils::BlockPos::new(1, -2, 3));
     }
 }

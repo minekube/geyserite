@@ -119,46 +119,15 @@ impl PacketTranslator<ServerboundPlayerActionPacket> for BedrockPlayerActionTran
                 tracing::debug!("Dimension change acknowledged");
             }
             PlayerActionType::DimensionChangeRequestOrCreativeDestroyBlock => {
-                // Creative mode block destruction or getting book from lectern/item from item frame
-                // This was added in Bedrock 1.20.70
-                //
-                // Ported from: BedrockActionTranslator.java handleCreativeBlockBreak()
-
-                let x = packet.block_position.x;
-                let y = packet.block_position.y;
-                let z = packet.block_position.z;
-
-                // First check if this is a lectern - try to retrieve book
-                if session.is_lectern_with_book(x, y, z) {
-                    session.try_retrieve_lectern_book(x, y, z);
-                    tracing::debug!("Creative mode lectern book retrieval at ({}, {}, {})", x, y, z);
-                    return;
-                }
-
-                // Check for item frame entities at this position
-                // Item frames are entities, not blocks, so we need to send an attack
-                // interaction instead of a block destroy
-                {
-                    use crate::entity::Entity;
-
-                    let block_pos = crate::entity::item_frame::BlockPos::new(x, y, z);
-                    if let Some(frame) = session.item_frame_cache().read().get(&block_pos) {
-                        // Found an item frame - send attack interaction to Java server
-                        let entity_id = frame.base().entity_id();
-                        session.send_entity_attack(entity_id);
-                        tracing::debug!(
-                            "Creative attack on item frame entity {} at ({}, {}, {})",
-                            entity_id, x, y, z
-                        );
-                        return;
-                    }
-                }
-
-                // No item frame found, just log the block interaction
-                tracing::debug!(
-                    "Creative destroy block at ({}, {}, {})",
-                    x, y, z
-                );
+                // Current upstream `BedrockPlayerActionTranslator.java` (pin 5da8f379b) has no
+                // case for this action at all - creative-mode block destruction, lectern book
+                // retrieval, and item-frame interaction all now arrive as `StartBreak`/
+                // `AbortBreak` entries in `PlayerAuthInputPacket.player_actions`, unified through
+                // `BlockBreakHandler::handle_block_break_actions`
+                // (`test_for_lectern`/`test_for_item_frame_entity`) - see
+                // `NetworkHandler::handle_player_auth_input`. This arm previously duplicated that
+                // handling via the older standalone `PlayerActionPacket`, which would now
+                // double-fire lectern/item-frame interactions; removed to match upstream.
             }
             PlayerActionType::StartSneak => {
                 session.send_player_command(PlayerState::StartSneaking);

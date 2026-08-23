@@ -306,6 +306,45 @@ pub fn calculate_block_mining_progress_per_tick(
     get_block_mining_progress_per_tick(block.destroy_time(), has_correct_tool, destroy_speed)
 }
 
+/// Java block state ID for air's default state. Matches `Block.JAVA_AIR_ID`
+/// (`org/geysermc/geyser/level/block/type/Block.java`) - air is always registered first, so its
+/// default state is global palette ID `0`.
+pub const JAVA_AIR_STATE_ID: i32 = 0;
+
+/// Resolves a Java block state ID to its registered `Block` (hardness/tool-rule data), via the
+/// state's clean Java identifier. Ported from: `BlockState.block()`.
+pub fn resolve_block(java_state_id: i32) -> Option<crate::level::block::Block> {
+    let identifier = crate::registry::BlockRegistryPopulator::java_identifier_for_state(java_state_id)?;
+    crate::level::block::blocks::get_block(&identifier)
+}
+
+/// Whether the block state at `java_state_id` matches a single `CanBreak`/`CanPlaceOn`
+/// `BlockPredicate` (the `blocks` `HolderSet` refinement).
+///
+/// Ported from: `BlockUtils.blockMatchesPredicate`. That method also refines by `properties`
+/// (`AdventureModePredicate.PropertyMatcher`, keyed against `state.block().propertyKeys()`) -
+/// this port does not model Java's per-block vanilla `Property<T>` schema (a separate, large
+/// subsystem: ~100 property definitions plus per-block-state value decoding), so a predicate's
+/// `properties` refinement is not evaluated here; only its `blocks` check is. A predicate that
+/// Java would reject purely on a property mismatch is therefore treated as matching by this
+/// port - the same, deliberately narrower scope already accepted for `nbt`/`data_components` (see
+/// `geyserite_protocol_java::data::component::BlockPredicate`'s doc comment).
+pub fn block_matches_predicate(
+    session: &crate::session::GeyserSession,
+    java_state_id: i32,
+    predicate: &geyserite_protocol_java::data::component::BlockPredicate,
+) -> bool {
+    if let Some(blocks) = &predicate.blocks {
+        let Some(block) = resolve_block(java_state_id) else {
+            return false;
+        };
+        if !block.is(session, blocks) {
+            return false;
+        }
+    }
+    true
+}
+
 /// Send the directional block-breaking particle burst. Ported from:
 /// `BlockUtils.spawnBlockBreakParticles`.
 pub fn spawn_block_break_particles(

@@ -105,6 +105,11 @@ impl ItemFrameEntity {
         self.bedrock_position
     }
 
+    /// The Java entity ID of this item frame.
+    pub fn entity_id(&self) -> i32 {
+        self.base.entity_id()
+    }
+
     /// Check if this is a glow item frame
     pub fn is_glow(&self) -> bool {
         self.is_glow

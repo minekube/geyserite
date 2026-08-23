@@ -256,7 +256,7 @@ impl DataComponentType {
 }
 
 /// A collection of data components attached to an item
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct DataComponents {
     components: HashMap<DataComponentType, DataComponentValue>,
     /// Component types explicitly removed by a `DataComponentsPatch`.
@@ -268,7 +268,7 @@ pub struct DataComponents {
 }
 
 /// Value that can be stored in a data component
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum DataComponentValue {
     /// Custom NBT data
     CustomData(Vec<u8>),
@@ -353,7 +353,7 @@ pub struct CustomModelData {
 ///
 /// Ported from `MinecraftTypes.readItemStackTemplate` in MCProtocolLib. Unlike optional
 /// inventory stacks it has no empty sentinel; it is encoded as item id, count, then patch.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ItemStackTemplate {
     pub item_id: i32,
     pub count: i32,
@@ -378,16 +378,16 @@ pub struct UseCooldown {
 }
 
 /// Default-item component values used by the custom-item-v2 registration path.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct UseEffects { pub can_sprint: bool, pub interact_vibrations: bool, pub speed_multiplier: f32 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FoodProperties { pub nutrition: i32, pub saturation: f32, pub can_always_eat: bool }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Consumable { pub consume_seconds: f32, pub animation: i32 }
 /// One entry in `ToolData.rules`.
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/ToolData.Rule.java
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ToolRule {
     pub blocks: HolderSet,
     pub speed: Option<f32>,
@@ -395,14 +395,14 @@ pub struct ToolRule {
 }
 
 /// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/ToolData.java
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ToolData {
     pub rules: Vec<ToolRule>,
     pub default_mining_speed: f32,
     pub damage_per_block: i32,
     pub can_destroy_blocks_in_creative: bool,
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct AttackRange { pub min_reach: f32, pub max_reach: f32, pub min_creative_reach: f32, pub max_creative_reach: f32, pub hitbox_margin: f32 }
 
 /// A single block-state property constraint within a [`BlockPredicate`].
@@ -432,24 +432,24 @@ pub struct BlockPredicate {
 pub struct AdventureModePredicate {
     pub predicates: Vec<BlockPredicate>,
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct KineticWeaponCondition { pub max_duration_ticks: i32, pub min_speed: f32, pub min_relative_speed: f32 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct KineticWeapon { pub delay_ticks: i32, pub dismount_conditions: Option<KineticWeaponCondition> }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SwingAnimation { pub duration: i32 }
 
 /// Enchantments on an item
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ItemEnchantments {
     pub enchantments: Vec<Enchantment>,
     pub show_in_tooltip: bool,
 }
 
 /// Ported from MCProtocolLib's `ItemAttributeModifiers`.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ItemAttributeModifiers { pub modifiers: Vec<ItemAttributeModifierEntry> }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ItemAttributeModifierEntry {
     pub attribute: i32, pub id: String, pub amount: f64,
     pub operation: AttributeModifierOperation, pub slot: EquipmentSlotGroup,
@@ -459,18 +459,18 @@ pub struct ItemAttributeModifierEntry {
 pub enum AttributeModifierOperation { Add, AddMultipliedBase, AddMultipliedTotal }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EquipmentSlotGroup { Any, MainHand, OffHand, Hand, Feet, Legs, Chest, Head, Armor, Body, Saddle }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum AttributeModifierDisplay { Default, Hidden, Override(String) }
 
 /// A single enchantment
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Enchantment {
     pub id: i32,
     pub level: i32,
 }
 
 /// Filterable text (can have raw and filtered versions)
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Filterable<T> {
     pub raw: T,
     pub filtered: Option<T>,
@@ -493,13 +493,13 @@ impl<T> Filterable<T> {
 }
 
 /// Writable book content (book and quill)
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct WritableBookContent {
     pub pages: Vec<Filterable<String>>,
 }
 
 /// Written book content (published book)
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct WrittenBookContent {
     pub title: Filterable<String>,
     pub author: String,
@@ -521,7 +521,7 @@ impl Default for WrittenBookContent {
 }
 
 /// Resolvable player profile (for player heads)
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ResolvableProfile {
     pub name: Option<String>,
     pub uuid: Option<uuid::Uuid>,
@@ -593,7 +593,7 @@ impl EquipmentSlot {
 /// Equippable component data
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/Equippable.java
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Equippable {
     pub slot: EquipmentSlot,
     pub allowed_entities: Option<HolderSet>,
@@ -614,7 +614,7 @@ pub enum HolderSet {
 }
 
 /// A property in a player profile (like textures)
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ProfileProperty {
     pub name: String,
     pub value: String,
@@ -698,7 +698,7 @@ pub struct TrimMaterial {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/data/game/Holder.java, as read for
 /// `DataComponentTypes.INSTRUMENT`.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum InstrumentHolder {
     /// The registry (network) ID (already adjusted for the wire's `0 = custom, N = id (N - 1)`
     /// convention).
@@ -709,7 +709,7 @@ pub enum InstrumentHolder {
 
 /// Ported from: `Instrument` record in
 /// org/geysermc/mcprotocollib/protocol/data/game/item/component/Instrument.java
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Instrument {
     pub sound_event: crate::data::Sound,
     pub use_duration: f32,
@@ -727,7 +727,7 @@ pub struct Instrument {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/data/game/Holder.java, as read for
 /// `DataComponentTypes.JUKEBOX_PLAYABLE`.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum JukeboxSongHolder {
     /// The registry (network) ID (already adjusted for the wire's `0 = custom, N = id (N - 1)`
     /// convention).
@@ -738,7 +738,7 @@ pub enum JukeboxSongHolder {
 
 /// Ported from: `JukeboxSong` record in
 /// org/geysermc/mcprotocollib/protocol/data/game/item/component/JukeboxSong.java
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct JukeboxSong {
     pub sound_event: crate::data::Sound,
     /// `description` text component, converted to JSON (see [`crate::data::nbt_component`]).

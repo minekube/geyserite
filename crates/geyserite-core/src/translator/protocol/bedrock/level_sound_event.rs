@@ -5,8 +5,10 @@
 //!
 //! Handles level sound events from Bedrock clients.
 //! Most sounds are server->client, but the client sends attack sounds
-//! which we use to trigger cooldown display, and hit sounds which can be used
-//! to interact with lecterns in survival mode.
+//! which we use to trigger cooldown display.
+//!
+//! Lectern book retrieval no longer lives here (upstream removed it from this translator) - it's
+//! handled by `BlockBreakHandler::test_for_lectern` via `PlayerAuthInputPacket.player_actions`.
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -30,16 +32,6 @@ impl PacketTranslator<LevelSoundEventPacket> for BedrockLevelSoundEventTranslato
                 // by sending a cooldown packet when the client attacks
                 session.send_attack_cooldown();
                 tracing::trace!("Attack sound - sending cooldown");
-            }
-            sound_events::HIT => {
-                // HIT sound can be used to interact with lecterns in survival mode
-                // since Bedrock 1.20.70. Check if hitting a lectern with a book.
-                let x = packet.position.x as i32;
-                let y = packet.position.y as i32;
-                let z = packet.position.z as i32;
-
-                // Try to retrieve a book from a lectern if the player is hitting one
-                session.try_retrieve_lectern_book(x, y, z);
             }
             _ => {
                 // Other sounds are just echoed back for feedback

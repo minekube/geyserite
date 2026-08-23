@@ -1275,6 +1275,14 @@ impl PacketHandler {
             return PacketResult::Handled;
         }
 
+        // Ported from: `BedrockPlayerAuthInputTranslator.translate()`'s
+        // `session.getBlockBreakHandler().handlePlayerAuthInputPacket(packet)` call - placed
+        // here (after the spectating early-return, before all other input handling) to match
+        // Java's exact ordering.
+        self.session
+            .block_break_handler()
+            .handle_player_auth_input_packet(&self.session, &packet);
+
         // Java's `BedrockPlayerAuthInputTranslator.processVehicleInput`: the
         // packet's predicted-vehicle coordinates are only authoritative for
         // Bedrock's client-predicted boats/horses. All other `ClientVehicle`

@@ -438,6 +438,15 @@ impl BlockRegistryPopulator {
         tracing::info!("Loaded {} block hardness entries from block_hardness.json", count);
     }
 
+    /// Resolve a Java block state ID to its clean Java identifier (no state properties), using
+    /// the `items.json`-derived `firstBlockRuntimeId..lastBlockRuntimeId` ranges.
+    ///
+    /// Used to look up the registered `Block` (hardness/tool data) for a given block state, e.g.
+    /// from `BlockBreakHandler`.
+    pub(crate) fn java_identifier_for_state(java_id: i32) -> Option<String> {
+        JAVA_ID_TO_IDENTIFIER.get()?.read().get(&java_id).cloned()
+    }
+
     /// Load Java block identifiers from items.json
     ///
     /// items.json contains firstBlockRuntimeId and lastBlockRuntimeId which tell us

@@ -279,6 +279,14 @@ impl WorldBorder {
             && z < *self.max_z.read()
     }
 
+    /// Whether the session's player is inside the border boundaries.
+    ///
+    /// Ported from: `WorldBorder.isInsideBorderBoundaries()`.
+    pub fn is_inside_border_boundaries(&self, session: &GeyserSession) -> bool {
+        let position = session.player_entity().position();
+        self.is_inside_boundaries(position.x, position.z)
+    }
+
     /// Check if a position is within the warning boundaries
     pub fn is_within_warning(&self, x: f32, z: f32) -> bool {
         let x = x as f64;
