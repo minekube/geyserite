@@ -881,6 +881,58 @@ fn escape_json(s: &str) -> String {
     result
 }
 
+/// Fallback default clock for a dimension that doesn't declare its own `default_clock`.
+///
+/// Ported from: `JavaDimension.COMMON_CLOCKS` (GeyserMC/Geyser@44550dadc's range). Only the
+/// overworld and the end have a sensible implicit clock this way - a dimension with no explicit
+/// `default_clock` and no match here (including the nether) simply has no clock, matching Java.
+///
+/// Java's current version also resolves this for custom (non-`minecraft`-namespace) dimensions
+/// via their `skybox` field's resemblance (e.g. a custom end-like dimension falls back to the
+/// end's clock). This port's live dimension-registry parser (`registry_data.rs`'s
+/// `DimensionType`) doesn't carry a skybox/resemblance field to key that resolution on - a
+/// separate, deeper gap (see `crate::level::java_dimension` for the newer, currently-unwired
+/// Java dimension model that does have it) - so only the unambiguous vanilla-identifier case is
+/// handled here for now.
+fn common_clock_fallback(dimension_id: &str) -> Option<String> {
+    match dimension_id {
+        "minecraft:overworld" | "minecraft:the_end" => Some(dimension_id.to_string()),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod common_clock_fallback_tests {
+    use super::common_clock_fallback;
+
+    #[test]
+    fn test_overworld_falls_back_to_itself() {
+        assert_eq!(
+            common_clock_fallback("minecraft:overworld"),
+            Some("minecraft:overworld".to_string())
+        );
+    }
+
+    #[test]
+    fn test_the_end_falls_back_to_itself() {
+        assert_eq!(
+            common_clock_fallback("minecraft:the_end"),
+            Some("minecraft:the_end".to_string())
+        );
+    }
+
+    #[test]
+    fn test_the_nether_has_no_fallback() {
+        // Matches Java: COMMON_CLOCKS only contains overworld and the_end.
+        assert_eq!(common_clock_fallback("minecraft:the_nether"), None);
+    }
+
+    #[test]
+    fn test_custom_dimension_has_no_fallback() {
+        assert_eq!(common_clock_fallback("custom:mydim"), None);
+    }
+}
+
 /// Represents a connected Bedrock client
 ///
 /// This is the main bridge between the Bedrock client and Java server.
@@ -8150,14 +8202,17 @@ impl GeyserSession {
     ///
     /// Based on Java's `session.getDimensionType().defaultClock()`
     /// (`JavaDimension.defaultClock()`), as read by `JavaSetTimeTranslator`. `None` if there is
-    /// no current dimension, or the current dimension's registry entry didn't declare one.
+    /// no current dimension, or the current dimension's registry entry didn't declare one and it
+    /// has no `COMMON_CLOCKS` fallback (see `common_clock_fallback`).
     pub fn dimension_default_clock(&self) -> Option<String> {
         let dimension = self.dimension()?;
-        self.registry_cache
+        let declared = self
+            .registry_cache
             .read()
             .dimension(&dimension)?
             .default_clock
-            .clone()
+            .clone();
+        declared.or_else(|| common_clock_fallback(&dimension))
     }
 
     /// Get the current world name
