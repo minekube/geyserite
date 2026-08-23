@@ -59,9 +59,12 @@ pub fn wrap_sign_text(text: &str, hanging: bool) -> [String; 4] {
         let char_width = get_character_width(c);
         width_count += char_width;
 
-        // If we hit a newline or exceed width, move to next line
-        if c == '\n' || width_count > width_max {
-            let went_over_max = width_count > width_max && c != '\n';
+        // If we hit a newline or reach/exceed width, move to next line. Matches Java's fix
+        // (GeyserMC/Geyser@ed5438628, "Sign line breaks occurs at a width of 90, stop before"):
+        // a character is only appended while the cumulative width stays strictly below the max,
+        // not merely at-or-below it, so wrapping now happens one character sooner.
+        if c == '\n' || width_count >= width_max {
+            let went_over_max = width_count >= width_max && c != '\n';
             width_count = 0;
 
             // Handle word wrapping
@@ -145,6 +148,27 @@ mod tests {
         assert_eq!(lines[1], "Line2");
         assert_eq!(lines[2], "Line3");
         assert_eq!(lines[3], "Line4");
+    }
+
+    #[test]
+    fn test_wraps_when_width_reaches_max_not_only_when_it_exceeds() {
+        // Matches GeyserMC/Geyser@ed5438628 ("Sign line breaks occurs at a width of 90, stop
+        // before"): a character is appended only while the cumulative width stays strictly below
+        // the max. 15 'a's (width 6 each) sum to exactly 90 (SIGN_WIDTH_MAX) - the 15th char must
+        // wrap to the next line rather than fit on the first, since 90 is not < 90.
+        let text = "a".repeat(15);
+        let lines = wrap_sign_text(&text, false);
+        assert_eq!(lines[0], "a".repeat(14));
+        assert_eq!(lines[1], "a");
+    }
+
+    #[test]
+    fn test_does_not_wrap_one_character_below_max() {
+        // 14 'a's sum to 84, strictly below 90 - should all fit on one line.
+        let text = "a".repeat(14);
+        let lines = wrap_sign_text(&text, false);
+        assert_eq!(lines[0], text);
+        assert_eq!(lines[1], "");
     }
 
     #[test]

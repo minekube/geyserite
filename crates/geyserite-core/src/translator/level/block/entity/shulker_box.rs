@@ -44,22 +44,29 @@ impl BlockFacing {
 pub struct ShulkerBoxBlockEntityTranslator;
 
 impl ShulkerBoxBlockEntityTranslator {
-    /// Extract the facing direction from a shulker box block state
+    /// Extract the facing direction from a shulker box block state.
     ///
-    /// Shulker box block states encode the facing direction in the state value.
-    /// The Java implementation uses `blockState.getValue(Properties.FACING).ordinal()`.
-    ///
-    /// Currently returns default UP facing as we don't have block state property
-    /// parsing. When BlockRegistries is fully populated with block state data,
-    /// this should parse the FACING property from the state.
+    /// Shulker box block states encode the facing direction in the state value. The Java
+    /// implementation uses `blockState.getValue(Properties.FACING).ordinal()`; this port has no
+    /// generic per-property Java block state decoder, so `Properties.FACING` is derived directly
+    /// from the raw combinatorial state ordering at block registry load time and looked up here
+    /// via `BlockRegistries::shulker_box_facing()` - see
+    /// `BlockRegistryPopulator::register_bedrock_blocks`'s shulker box derivation comment for how.
     fn get_facing_direction(block_state: i32) -> BlockFacing {
-        // Block state property parsing would go here when available:
-        // let block_mapping = BlockRegistries::java_blocks().get(&block_state)?;
-        // block_mapping.get_property("facing")?.parse()
+        use crate::level::physics::Direction;
+        use crate::registry::BlockRegistries;
 
-        // Default to UP which is the default shulker box placement direction
-        let _ = block_state;
-        BlockFacing::Up
+        match BlockRegistries::shulker_box_facing().get(&block_state) {
+            Some(Direction::Down) => BlockFacing::Down,
+            Some(Direction::Up) => BlockFacing::Up,
+            Some(Direction::North) => BlockFacing::North,
+            Some(Direction::South) => BlockFacing::South,
+            Some(Direction::West) => BlockFacing::West,
+            Some(Direction::East) => BlockFacing::East,
+            // Matches the pre-existing default when the state isn't tracked (e.g. registry not
+            // yet populated) - UP is the default shulker box placement direction.
+            None => BlockFacing::Up,
+        }
     }
 }
 

@@ -202,6 +202,18 @@ impl BlockRegistries {
         &REGISTRY
     }
 
+    /// Shulker box `Properties.FACING` block state property (Java block state ID -> `Direction`).
+    ///
+    /// Same population scope, derivation approach, and Java source pattern as
+    /// [`BlockRegistries::chest_type`]/[`BlockRegistries::chest_horizontal_facing`], derived in
+    /// `BlockRegistryPopulator::register_bedrock_blocks` for all 17 shulker box color
+    /// identifiers. Consumed by `ShulkerBoxBlockEntityTranslator` to set the block entity's
+    /// "facing" byte (Bedrock stores this in the block actor, not the block state).
+    pub fn shulker_box_facing() -> &'static MappedRegistry<i32, Direction> {
+        static REGISTRY: Lazy<MappedRegistry<i32, Direction>> = Lazy::new(MappedRegistry::new);
+        &REGISTRY
+    }
+
     /// Java block state identifier to ID mapping
     ///
     /// Maps block state strings like "minecraft:stone[variant=granite]" to Java IDs.

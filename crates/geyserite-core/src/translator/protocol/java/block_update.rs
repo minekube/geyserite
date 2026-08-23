@@ -218,8 +218,33 @@ fn resend_bedrock_only_block_entity_tag(
         let pos_tuple = (pos.x, pos.y, pos.z);
         if let Some(tag) = bed_tag_for_block_state(java_block_state, &mappings, pos_tuple) {
             update_block_entity(session, &tag, pos_tuple);
+            return;
         }
     }
+
+    // Ported from `ShulkerBoxBlock#updateBlock` (GeyserMC/Geyser@a00e4aafe, "Fix: Send the
+    // shulker box facing on block updates", #6617). Bedrock keeps a shulker box's facing in the
+    // block actor rather than the block state, so a plain block update alone is a visual no-op -
+    // the facing must be resent via the block-entity tag too.
+    if let Some(tag) = shulker_box_tag_for_block_state(java_block_state, pos) {
+        update_block_entity(session, &tag, (pos.x, pos.y, pos.z));
+    }
+}
+
+/// Resolves the shulker box block-entity tag for a single Java block update, if the state is a
+/// shulker box. Kept separate from packet sending so the dispatch is directly testable without a
+/// live session, matching [`bed_tag_for_block_state`]'s pattern.
+fn shulker_box_tag_for_block_state(java_block_state: i32, pos: &BlockPosition) -> Option<nbtx::Value> {
+    use crate::registry::BlockRegistries;
+    use crate::translator::level::block::entity::{
+        BlockEntityNbtBuilder, BlockEntityTranslator, BlockEntityType, ShulkerBoxBlockEntityTranslator,
+    };
+
+    BlockRegistries::shulker_box_facing().get(&java_block_state)?;
+
+    let mut builder = BlockEntityNbtBuilder::new(BlockEntityType::ShulkerBox, pos.x, pos.y, pos.z);
+    ShulkerBoxBlockEntityTranslator.translate_tag(None, java_block_state, &mut builder);
+    Some(builder.to_nbt_value())
 }
 
 /// Resolves the Bedrock-only tag for a single Java block update when it is a bed.
@@ -589,5 +614,30 @@ mod tests {
             nbtx::Value::Compound(ref c) => assert!(c.get("hasBook").is_none()),
             _ => panic!("expected compound tag"),
         }
+    }
+
+    #[test]
+    fn test_shulker_box_tag_for_block_state_includes_facing() {
+        use crate::level::physics::Direction;
+        use crate::registry::BlockRegistries;
+
+        BlockRegistries::shulker_box_facing().insert(900_101, Direction::East);
+        let pos = BlockPosition::new(1, 2, 3);
+
+        let tag = shulker_box_tag_for_block_state(900_101, &pos).expect("shulker box state must produce a tag");
+        match tag {
+            nbtx::Value::Compound(ref c) => {
+                // East is BlockFacing ordinal 5, matching Java's Direction enum ordinal.
+                assert_eq!(c.get("facing"), Some(&nbtx::Value::Byte(5)));
+                assert_eq!(c.get("x"), Some(&nbtx::Value::Int(1)));
+            }
+            _ => panic!("expected compound tag"),
+        }
+    }
+
+    #[test]
+    fn test_shulker_box_tag_for_block_state_none_for_non_shulker_box() {
+        let pos = BlockPosition::new(0, 0, 0);
+        assert!(shulker_box_tag_for_block_state(900_102, &pos).is_none());
     }
 }

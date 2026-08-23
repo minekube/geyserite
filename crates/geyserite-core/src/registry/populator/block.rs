@@ -44,6 +44,19 @@ const CHEST_FACING_ORDER: [Direction; 4] = [
     Direction::East,
 ];
 
+/// `FACING` value order used by every `ShulkerBoxBlock`'s
+/// `.enumState(FACING, Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST,
+/// Direction.UP, Direction.DOWN)` call in `Blocks.java` (all 17 identifiers - plain plus the 16
+/// dyed colors - use this identical order).
+const SHULKER_BOX_FACING_ORDER: [Direction; 6] = [
+    Direction::North,
+    Direction::East,
+    Direction::South,
+    Direction::West,
+    Direction::Up,
+    Direction::Down,
+];
+
 /// One Bedrock block palette and its protocol-specific Java-to-Bedrock remapper.
 ///
 /// Ported from `BlockRegistryPopulator.registerBedrockBlocks()` at Geyser fac896ef3.
@@ -681,6 +694,9 @@ impl BlockRegistryPopulator {
             // First Java block state ID seen per `ChestBlock`-family identifier (there are ten -
             // see `CHEST_BLOCK_IDENTIFIERS`), used to derive `CHEST_TYPE`/`HORIZONTAL_FACING` below.
             let mut chest_family_base_ids: HashMap<String, i32> = HashMap::new();
+            // First Java block state ID seen per shulker box color identifier (there are 17: plain
+            // + 16 dyed colors), used to derive `Properties.FACING` below.
+            let mut shulker_box_base_ids: HashMap<String, i32> = HashMap::new();
             // First Java block state ID seen per identifier, used to derive `OPEN`/`POWERED` for
             // each door/trapdoor/fence_gate/button block *instance* (e.g. "minecraft:oak_door" and
             // "minecraft:iron_door" each get their own base) below.
@@ -900,6 +916,23 @@ impl BlockRegistryPopulator {
                         .insert(java_runtime_id as i32, ChestType::VALUES[chest_type_idx]);
                     BlockRegistries::chest_horizontal_facing()
                         .insert(java_runtime_id as i32, CHEST_FACING_ORDER[facing_idx]);
+                }
+
+                // Derive `Properties.FACING` for every `ShulkerBoxBlock` instance. Same gap and
+                // same derivation approach as `chest_type`/`chest_horizontal_facing` above: no
+                // generic per-property Java block state decoder exists in this port, so derive
+                // from the raw combinatorial state ordering instead. Every `new
+                // ShulkerBoxBlock(...)` construction in `Blocks.java` registers a single
+                // `.enumState(FACING, NORTH, EAST, SOUTH, WEST, UP, DOWN)` property (6 values),
+                // so each color's 6 consecutive states cycle through `SHULKER_BOX_FACING_ORDER`
+                // directly - no other property to divide out first.
+                if identifier.ends_with("shulker_box") {
+                    let base = *shulker_box_base_ids
+                        .entry(identifier.clone())
+                        .or_insert(java_runtime_id as i32);
+                    let facing_idx = (java_runtime_id as i32 - base).rem_euclid(6) as usize;
+                    BlockRegistries::shulker_box_facing()
+                        .insert(java_runtime_id as i32, SHULKER_BOX_FACING_ORDER[facing_idx]);
                 }
 
                 // Derive `Properties.OPEN`/`Properties.POWERED`/`Properties.MODE_COMPARATOR` for
@@ -2019,6 +2052,51 @@ mod tests {
                 "ender_chest state {id} must not have CHEST_TYPE"
             );
         }
+    }
+
+    #[test]
+    fn test_shulker_box_facing_derivation() {
+        // Initialize the registries (idempotent - other tests in this module do the same).
+        BlockRegistryPopulator::load_all();
+
+        let mappings = BlockRegistries::get_default_mappings()
+            .expect("block mappings must be loaded for this test");
+
+        // Discover each shulker box color's base ID dynamically (the minimum Java state ID for
+        // that identifier) rather than hardcoding global IDs that shift across mappings pin
+        // bumps - see the chest derivation test above for why those need re-deriving each bump.
+        let mut bases_by_identifier: std::collections::HashMap<&str, i32> = std::collections::HashMap::new();
+        for mapping in mappings.blocks.values() {
+            if mapping.identifier.ends_with("shulker_box") {
+                bases_by_identifier
+                    .entry(mapping.identifier.as_str())
+                    .and_modify(|base| *base = (*base).min(mapping.java_id))
+                    .or_insert(mapping.java_id);
+            }
+        }
+
+        // All 17 identifiers (plain + 16 dyed colors) must be present.
+        assert_eq!(
+            bases_by_identifier.len(),
+            17,
+            "expected 17 shulker box identifiers, found {}: {:?}",
+            bases_by_identifier.len(),
+            bases_by_identifier.keys().collect::<Vec<_>>()
+        );
+
+        for (identifier, base) in &bases_by_identifier {
+            for (offset, expected_facing) in SHULKER_BOX_FACING_ORDER.iter().enumerate() {
+                let id = base + offset as i32;
+                assert_eq!(
+                    BlockRegistries::shulker_box_facing().get(&id),
+                    Some(*expected_facing),
+                    "{identifier} state {id} (offset {offset}) facing mismatch"
+                );
+            }
+        }
+
+        // A non-shulker-box block state must never appear in this registry.
+        assert!(BlockRegistries::shulker_box_facing().get(&1).is_none());
     }
 
     #[test]

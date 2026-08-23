@@ -361,7 +361,11 @@ impl CustomBlockRegistryPopulator {
             let mut materials = vnbt::Compound::new();
             for (name, material) in components.material_instances() {
                 let mut entry = vnbt::Compound::new();
-                entry.insert("ambient_occlusion".to_string(), vnbt::Value::Byte(material.ambient_occlusion() as i8));
+                // Bedrock stopped accepting a byte here in 1.26.20; it must be a float.
+                // Ported from GeyserMC/Geyser@0460080aa ("Fix: Serialize custom block
+                // ambient_occlusion as a float").
+                let ambient_occlusion = if material.ambient_occlusion() { 1.0f32 } else { 0.0f32 };
+                entry.insert("ambient_occlusion".to_string(), vnbt::Value::Float(ambient_occlusion));
                 entry.insert("isotropic".to_string(), vnbt::Value::Byte(material.isotropic() as i8));
                 entry.insert("packed_bools".to_string(), vnbt::Value::Byte(material.face_dimming() as i8));
                 if let Some(render_method) = material.render_method() {
