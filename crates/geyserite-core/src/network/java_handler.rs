@@ -1226,6 +1226,7 @@ impl JavaPacketHandler {
         }
     }
 
+    /// Ported from: org/geysermc/geyser/translator/protocol/java/JavaGameRuleValuesTranslator.java
     fn handle_game_rule_values(&self, data: &mut Bytes) {
         match ClientboundGameRuleValuesPacket::deserialize(data) {
             Ok(pkt) => self.session.on_gamerules_received(&pkt),

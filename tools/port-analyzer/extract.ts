@@ -1007,6 +1007,12 @@ function pascalToSnake(str: string): string {
 async function compareTranslators(): Promise<TranslatorStatus[]> {
   const javaTranslators = await findJavaTranslators();
   const rustTranslators = await findRustTranslators();
+  // Fallback for translators consolidated inline into a shared dispatcher (e.g. a login-state
+  // handler or the main packet-handler match) instead of getting their own dedicated
+  // `struct FooTranslator` file - the exact-name/fuzzy-name matching above can't see those, but
+  // they still carry a real "Ported from: <path>.java" citation wherever they were wired in.
+  // Reuses the same content-based reference map Java File Coverage already builds.
+  const portedRefs = await extractPortedFromReferences();
 
   const statuses: TranslatorStatus[] = [];
 
@@ -1026,7 +1032,7 @@ async function compareTranslators(): Promise<TranslatorStatus[]> {
       const coreName = javaName
         .replace(/^(Java|Bedrock)/, "")
         .replace(/Translator$/, "");
-      
+
       // Try snake_case version of core name
       const snakeName = pascalToSnake(coreName);
       if (rustTranslators.has(snakeName)) {
@@ -1035,6 +1041,19 @@ async function compareTranslators(): Promise<TranslatorStatus[]> {
       } else if (rustTranslators.has(coreName)) {
         rustPath = rustTranslators.get(coreName)!;
         rustName = coreName;
+      }
+    }
+
+    // Fall back to a content-based "Ported from: <...>/<JavaName>.java" citation anywhere in
+    // the Rust tree, for translators consolidated into a shared dispatcher rather than given
+    // their own file.
+    if (rustPath === null) {
+      for (const [ref, rPath] of portedRefs) {
+        if (ref.endsWith(`/${javaName}.java`) || ref === `${javaName}.java`) {
+          rustPath = rPath;
+          rustName = basename(rPath, ".rs");
+          break;
+        }
       }
     }
 

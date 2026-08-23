@@ -1095,19 +1095,13 @@ pub struct GeyserSession {
     world_cache: WorldCache,
     /// Block break handler - tracks the position/state of the block currently being broken.
     ///
-    /// Ported from Java's `private final BlockBreakHandler blockBreakHandler;`. Only the
-    /// getter/setter "hack" fields (`current_block_pos` / `updated_server_block_state_id`) used
-    /// by `WorldCache::update_server_correct_block_state` and
-    /// `JavaSectionBlocksUpdateTranslator` are wired to anything right now; nothing in this port
-    /// yet feeds this handler real Bedrock `PERFORM_BLOCK_ACTIONS` data, so `current_block_pos()`
-    /// is always `None` in practice today and the hack is consequently a no-op - exactly
-    /// matching Java's behavior on a session where no block breaking is currently in progress.
-    /// See `crate::session::cache::block_break` for what's ported (state container only, no
-    /// `handleBlockBreakActions` logic) and `crate::translator::inventory::lectern`'s module doc
-    /// for the itemized list of missing Rust-side game-logic dependencies that block wiring this
-    /// up for real (confirmed, as of a 2026-08 investigation, not tractable in one pass - the
-    /// Bedrock protocol side is already fully decoded, it's specifically the game-logic
-    /// dependencies that are missing).
+    /// Ported from Java's `private final BlockBreakHandler blockBreakHandler;`. Now wired to
+    /// real Bedrock `PlayerAuthInputPacket` data: `network/handler.rs`'s
+    /// `handle_player_auth_input` calls `handle_player_auth_input_packet` on every packet
+    /// (matching `BedrockPlayerAuthInputTranslator.translate()`'s exact call site/ordering), so
+    /// `current_block_pos()` reflects a real in-progress break whenever one exists - it is only
+    /// `None` when the player genuinely isn't breaking a block, matching Java. See
+    /// `crate::session::cache::block_break` for the full `handleBlockBreakActions` port.
     block_break_handler: BlockBreakHandler,
     /// World border cache
     world_border: WorldBorder,

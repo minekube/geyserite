@@ -1153,6 +1153,8 @@ impl PacketHandler {
     ///
     /// Based on UpstreamPacketHandler.handle(PlayerAuthInputPacket).
     ///
+    /// Ported from: org/geysermc/geyser/translator/protocol/bedrock/entity/player/input/BedrockPlayerAuthInputTranslator.java
+    ///
     /// During the login phase, movement inputs are ignored and a "Please wait"
     /// message is shown. After login but before spawn (loading screen), we send
     /// a position echo to prevent client timeout. After spawn, normal movement
