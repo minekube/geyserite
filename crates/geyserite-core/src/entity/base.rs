@@ -62,6 +62,67 @@ impl Vec3f {
     }
 }
 
+#[cfg(test)]
+mod vec3f_tests {
+    use super::Vec3f;
+
+    #[test]
+    fn test_distance_squared() {
+        let a = Vec3f::new(0.0, 0.0, 0.0);
+        let b = Vec3f::new(3.0, 0.0, 4.0);
+        assert_eq!(a.distance_squared(b), 25.0);
+    }
+
+    #[test]
+    fn test_distance_squared_matches_entity_position_sync_teleport_threshold() {
+        // GeyserMC/Geyser's JavaEntityPositionSyncTranslator treats a sync farther than 64
+        // blocks (distance-squared > 4096) as a teleport rather than an interpolated move.
+        let a = Vec3f::new(0.0, 64.0, 0.0);
+        let just_inside = Vec3f::new(64.0, 64.0, 0.0);
+        let just_outside = Vec3f::new(64.01, 64.0, 0.0);
+
+        assert!(a.distance_squared(just_inside) <= 4096.0);
+        assert!(a.distance_squared(just_outside) > 4096.0);
+    }
+}
+
+/// The position to use in an entity spawn packet.
+///
+/// Ported from: `Entity#spawnPosition(Vector3f)`.
+///
+/// Bedrock discards an actor added far outside the area it has loaded, and no later movement
+/// brings it back, while Java's entity tracker can legitimately pair an entity at an outdated
+/// position and correct it right afterwards (e.g. a player teleporting into view). If the spawn
+/// position is farther from the local player than the client's loaded radius, clamp it to just
+/// inside that radius, along the real direction, so Bedrock doesn't discard the entity outright -
+/// the first later correction or movement then fixes the real position.
+pub fn spawn_position(session: &crate::session::GeyserSession, packet_position: Vec3f) -> Vec3f {
+    let mut radius = crate::util::square_to_circle(session.server_render_distance());
+    if session.client_render_distance() > 0 {
+        radius = radius.min(session.client_render_distance());
+    }
+    if !session.is_spawned() || radius < 2 {
+        return packet_position;
+    }
+
+    let player_position = session.player_entity().position();
+    let dx = packet_position.x - player_position.x;
+    let dz = packet_position.z - player_position.z;
+    let limit = (radius << 4) as f32;
+    let distance_squared = dx * dx + dz * dz;
+    if distance_squared <= limit * limit {
+        return packet_position;
+    }
+
+    // A chunk inside the edge, along the real direction, so it lands in terrain the client has loaded.
+    let scale = (limit - 16.0) / distance_squared.sqrt();
+    Vec3f::new(
+        player_position.x + dx * scale,
+        packet_position.y,
+        player_position.z + dz * scale,
+    )
+}
+
 /// Bedrock entity flag indices
 ///
 /// Based on ActorFlags enum in Bedrock protocol

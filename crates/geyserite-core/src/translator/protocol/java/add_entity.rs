@@ -299,16 +299,20 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
         };
 
         // Create and send Bedrock AddEntityPacket
+        let spawn_position = crate::entity::base::spawn_position(
+            session,
+            Vec3f::new(
+                packet.x as f32,
+                packet.y as f32 + definition.offset,
+                packet.z as f32,
+            ),
+        );
         let bedrock_packet = AddEntityPacket {
             unique_entity_id: geyser_id as i64,
             runtime_entity_id: geyser_id,
             identifier: selected_definition.identifier().to_string(),
             entity_type: 0, // Not used in v313+
-            position: (
-                packet.x as f32,
-                packet.y as f32 + definition.offset,
-                packet.z as f32,
-            ),
+            position: (spawn_position.x, spawn_position.y, spawn_position.z),
             motion: (
                 packet.velocity_x as f32,
                 packet.velocity_y as f32,
@@ -1641,11 +1645,15 @@ impl JavaAddEntityTranslator {
             .map(|def| def.offset)
             .unwrap_or(0.0);
 
+        let spawn_position = crate::entity::base::spawn_position(
+            session,
+            Vec3f::new(packet.x as f32, packet.y as f32 + offset, packet.z as f32),
+        );
         let bedrock_packet = AddItemEntityPacket {
             unique_entity_id: geyser_id as i64,
             runtime_entity_id: geyser_id,
             item_in_hand: item_data,
-            position: (packet.x as f32, packet.y as f32 + offset, packet.z as f32),
+            position: (spawn_position.x, spawn_position.y, spawn_position.z),
             motion: (
                 packet.velocity_x as f32,
                 packet.velocity_y as f32,

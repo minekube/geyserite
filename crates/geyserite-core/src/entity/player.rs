@@ -861,7 +861,8 @@ impl PlayerEntity {
         }
 
         // Create AddPlayerPacket for Bedrock
-        let position = self.base.position();
+        // No offset applied here, matching Java's AvatarEntity#addPlayerPacket comment.
+        let position = super::base::spawn_position(session, self.base.position());
         let packet = AddPlayerPacket {
             uuid: self.uuid,
             username: self.username().unwrap_or_else(|| "Player".to_string()),
