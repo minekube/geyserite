@@ -90,10 +90,11 @@ impl Objective {
         self.render_type = render_type;
     }
 
-    pub fn set_score(&mut self, owner: String, value: i32, display: Option<String>) {
+    pub fn set_score(&mut self, id: i64, owner: String, value: i32, display: Option<String>) {
         self.scores.insert(
             owner.clone(),
             Score {
+                id,
                 owner,
                 value,
                 display,
@@ -113,6 +114,11 @@ impl Objective {
 /// A score entry
 #[derive(Debug, Clone)]
 pub struct Score {
+    /// Stable scoreboard ID for this entry, assigned once when the score is first created
+    /// and reused across value updates. Bedrock's `SetScorePacket` upserts by this ID; if it
+    /// changed on every send (e.g. from recomputing a positional index each time), the client
+    /// would treat the same player's score as a brand new row and never clean up the old one.
+    pub id: i64,
     /// Score owner (player name or entity name)
     pub owner: String,
     /// Score value
@@ -122,12 +128,15 @@ pub struct Score {
 }
 
 /// A team
+///
+/// Java's `Team` dropped its `name`/display-name field entirely at
+/// GeyserMC/Geyser@67106f0a6's batch - it was never read for any Bedrock-visible behavior
+/// (only `prefix`/`suffix`/`color`, via `formatDisplayName`, are). This port never had a
+/// live use for it either, so the field is intentionally not carried here.
 #[derive(Debug, Clone)]
 pub struct Team {
     /// Team name (identifier)
     pub name: String,
-    /// Display name
-    pub display_name: String,
     /// Prefix for player names
     pub prefix: String,
     /// Suffix for player names
@@ -146,7 +155,6 @@ impl Team {
     pub fn new(name: String) -> Self {
         Self {
             name,
-            display_name: String::new(),
             prefix: String::new(),
             suffix: String::new(),
             color: 15, // White
@@ -270,6 +278,16 @@ pub struct Scoreboard {
     teams: RwLock<HashMap<String, Team>>,
     /// Player to team mapping
     player_to_team: RwLock<HashMap<String, String>>,
+    /// Score IDs last sent to Bedrock for each rendered display slot, used to diff out
+    /// entries that disappeared so an explicit `SetScorePacket` remove can be sent for them.
+    last_sent_score_ids: RwLock<HashMap<ScoreboardPosition, Vec<i64>>>,
+    /// Name of the objective last rendered in each display slot. Ported from:
+    /// `Scoreboard.lastDisplayedSidebarId` (GeyserMC/Geyser@67106f0a6, "Fix: Sidebar scores not
+    /// being re-sent after removal", #6614), generalized to every slot this port renders. When a
+    /// slot's underlying objective changes or is cleared, the old objective's rows must be
+    /// explicitly removed - Bedrock does not clear them on its own just because a new
+    /// `SetDisplayObjectivePacket` was sent, or because a later update omits the slot entirely.
+    last_displayed_objective: RwLock<HashMap<ScoreboardPosition, String>>,
 }
 
 impl Scoreboard {
@@ -280,6 +298,8 @@ impl Scoreboard {
             display_slots: RwLock::new(HashMap::new()),
             teams: RwLock::new(HashMap::new()),
             player_to_team: RwLock::new(HashMap::new()),
+            last_sent_score_ids: RwLock::new(HashMap::new()),
+            last_displayed_objective: RwLock::new(HashMap::new()),
         }
     }
 
@@ -341,10 +361,13 @@ impl Scoreboard {
         self.display_slots.read().get(&position).cloned()
     }
 
-    /// Set a score
+    /// Set a score. Reuses the entry's existing stable ID if it was already present, so
+    /// resending it to Bedrock upserts the same row rather than creating a duplicate.
     pub fn set_score(&self, objective: &str, owner: &str, value: i32, display: Option<String>) {
-        if let Some(obj) = self.objectives.write().get_mut(objective) {
-            obj.set_score(owner.to_string(), value, display);
+        let mut objectives = self.objectives.write();
+        if let Some(obj) = objectives.get_mut(objective) {
+            let id = obj.scores.get(owner).map(|s| s.id).unwrap_or_else(|| self.next_id());
+            obj.set_score(id, owner.to_string(), value, display);
         }
     }
 
@@ -491,68 +514,129 @@ impl Scoreboard {
 
     /// Send scoreboard packets to Bedrock client
     fn send_scoreboard_packets(&self, session: &GeyserSession) {
-        use bedrock_protocol_rs::packet::{ScoreInfo, SetDisplayObjectivePacket, SetScorePacket};
+        use bedrock_protocol_rs::packet::{ScoreInfo, SetDisplayObjectivePacket};
 
         let objectives = self.objectives.read();
         let display_slots = self.display_slots.read();
 
-        // Send display objective packets for sidebar (main scoreboard display)
-        if let Some(obj_name) = display_slots.get(&ScoreboardPosition::Sidebar) {
-            if let Some(objective) = objectives.get(obj_name) {
-                let display_packet = SetDisplayObjectivePacket::new(
+        for position in [
+            ScoreboardPosition::Sidebar,
+            ScoreboardPosition::PlayerList,
+            ScoreboardPosition::BelowName,
+        ] {
+            let current = display_slots
+                .get(&position)
+                .and_then(|name| objectives.get(name).map(|obj| (name, obj)));
+
+            // If the slot's underlying objective changed or was cleared, the old objective's
+            // rows are not implicitly cleared by Bedrock - remove them explicitly first.
+            // Matches GeyserMC/Geyser@67106f0a6 ("Fix: Sidebar scores not being re-sent after
+            // removal", #6614), generalized to every slot instead of just the sidebar.
+            self.sync_displayed_objective(session, position, current.map(|(name, _)| name.as_str()));
+
+            let Some((obj_name, objective)) = current else {
+                continue;
+            };
+
+            let display_packet = match position {
+                ScoreboardPosition::Sidebar => SetDisplayObjectivePacket::new(
                     "sidebar",
                     &objective.name,
                     &objective.display_name,
                     "dummy",
                     1, // Descending sort order
-                );
-                session.send_packet(&display_packet);
-
-                // Send scores for this objective
-                let score_entries: Vec<ScoreInfo> = objective.scores
-                    .iter()
-                    .enumerate()
-                    .map(|(idx, (owner, score))| {
-                        ScoreInfo::for_fake(
-                            idx as i64 + 1,
-                            objective.name.clone(),
-                            score.value,
-                            score.display.as_ref().unwrap_or(owner).clone(),
-                        )
-                    })
-                    .collect();
-
-                if !score_entries.is_empty() {
-                    let score_packet = SetScorePacket::set(score_entries);
-                    session.send_packet(&score_packet);
+                ),
+                ScoreboardPosition::PlayerList => {
+                    SetDisplayObjectivePacket::list(&objective.name, &objective.display_name)
                 }
+                ScoreboardPosition::BelowName => {
+                    SetDisplayObjectivePacket::below_name(&objective.name, &objective.display_name)
+                }
+                ScoreboardPosition::TeamSidebar(_) => continue,
+            };
+            session.send_packet(&display_packet);
 
-                tracing::trace!("Sent scoreboard update for sidebar: {}", obj_name);
-            }
+            self.send_scores_with_diff(
+                session,
+                position,
+                objective,
+                objective.scores.iter().map(|(owner, score)| {
+                    ScoreInfo::for_fake(
+                        score.id,
+                        objective.name.clone(),
+                        score.value,
+                        score.display.as_ref().unwrap_or(owner).clone(),
+                    )
+                }),
+            );
+
+            tracing::trace!("Sent scoreboard update for {:?}: {}", position, obj_name);
+        }
+    }
+
+    /// Removes a display slot's previous objective from Bedrock when it changed or was cleared,
+    /// and updates the tracked "last displayed" state for the slot.
+    fn sync_displayed_objective(
+        &self,
+        session: &GeyserSession,
+        position: ScoreboardPosition,
+        current_name: Option<&str>,
+    ) {
+        use bedrock_protocol_rs::packet::RemoveObjectivePacket;
+
+        let mut last_displayed = self.last_displayed_objective.write();
+        let previous = last_displayed.get(&position).cloned();
+
+        if previous.as_deref() == current_name {
+            return;
         }
 
-        // Send display objective for player list (below names in tab list)
-        if let Some(obj_name) = display_slots.get(&ScoreboardPosition::PlayerList) {
-            if let Some(objective) = objectives.get(obj_name) {
-                let display_packet = SetDisplayObjectivePacket::list(
-                    &objective.name,
-                    &objective.display_name,
-                );
-                session.send_packet(&display_packet);
-                tracing::trace!("Sent scoreboard update for list: {}", obj_name);
+        if let Some(old_name) = previous {
+            session.send_packet(&RemoveObjectivePacket::new(&old_name));
+        }
+        self.last_sent_score_ids.write().remove(&position);
+
+        match current_name {
+            Some(name) => {
+                last_displayed.insert(position, name.to_string());
+            }
+            None => {
+                last_displayed.remove(&position);
             }
         }
+    }
 
-        // Send display objective for below name
-        if let Some(obj_name) = display_slots.get(&ScoreboardPosition::BelowName) {
-            if let Some(objective) = objectives.get(obj_name) {
-                let display_packet = SetDisplayObjectivePacket::below_name(
-                    &objective.name,
-                    &objective.display_name,
-                );
-                session.send_packet(&display_packet);
-                tracing::trace!("Sent scoreboard update for belowname: {}", obj_name);
-            }
+    /// Sends the current scores for a display slot, then diffs against the IDs last sent for
+    /// that slot and explicitly removes any that disappeared (e.g. a player left the scoreboard
+    /// or its score was reset). Bedrock's `SetScorePacket` only ever upserts by ID - it never
+    /// implicitly drops a row just because a later packet omits it - so without this diff, a
+    /// removed score would remain stuck on the client's screen forever.
+    fn send_scores_with_diff(
+        &self,
+        session: &GeyserSession,
+        position: ScoreboardPosition,
+        objective: &Objective,
+        entries: impl Iterator<Item = bedrock_protocol_rs::packet::ScoreInfo>,
+    ) {
+        use bedrock_protocol_rs::packet::{ScoreInfo, SetScorePacket};
+
+        let score_entries: Vec<ScoreInfo> = entries.collect();
+        let current_ids: Vec<i64> = score_entries.iter().map(|s| s.scoreboard_id).collect();
+
+        if !score_entries.is_empty() {
+            session.send_packet(&SetScorePacket::set(score_entries));
+        }
+
+        let mut last_sent = self.last_sent_score_ids.write();
+        let previous_ids = last_sent.insert(position, current_ids.clone());
+
+        let removed_ids = diff_removed_ids(previous_ids, &current_ids);
+        if !removed_ids.is_empty() {
+            let removed: Vec<ScoreInfo> = removed_ids
+                .into_iter()
+                .map(|id| ScoreInfo::for_removal(id, objective.name.clone(), 0))
+                .collect();
+            session.send_packet(&SetScorePacket::remove(removed));
         }
     }
 
@@ -562,6 +646,8 @@ impl Scoreboard {
         self.display_slots.write().clear();
         self.teams.write().clear();
         self.player_to_team.write().clear();
+        self.last_sent_score_ids.write().clear();
+        self.last_displayed_objective.write().clear();
     }
 
     /// Reset the scoreboard (same as clear)
@@ -569,6 +655,19 @@ impl Scoreboard {
     /// Used during configuration phase transition to prepare for new scoreboard data.
     pub fn reset(&self) {
         self.clear();
+    }
+}
+
+/// Computes which previously-sent score IDs are no longer present in the current set, and so
+/// need an explicit `SetScorePacket` remove sent for them. Pulled out as a pure function so the
+/// diffing logic itself is directly testable without a `GeyserSession`.
+fn diff_removed_ids(previous_ids: Option<Vec<i64>>, current_ids: &[i64]) -> Vec<i64> {
+    match previous_ids {
+        Some(previous) => previous
+            .into_iter()
+            .filter(|id| !current_ids.contains(id))
+            .collect(),
+        None => Vec::new(),
     }
 }
 
@@ -889,7 +988,6 @@ mod tests {
     fn test_team_creation_defaults() {
         let team = Team::new("test".to_string());
         assert_eq!(team.name, "test");
-        assert_eq!(team.display_name, "");
         assert_eq!(team.prefix, "");
         assert_eq!(team.suffix, "");
         assert_eq!(team.color, 15); // White
@@ -969,7 +1067,6 @@ mod tests {
         let scoreboard = Scoreboard::new();
         scoreboard.register_team("test");
         scoreboard.update_team("test", |team| {
-            team.display_name = "Test Team".to_string();
             team.prefix = "§6[T] §r".to_string();
             team.suffix = "".to_string();
             team.color = 6; // Gold
@@ -977,7 +1074,6 @@ mod tests {
         });
 
         let team = scoreboard.get_team("test").unwrap();
-        assert_eq!(team.display_name, "Test Team");
         assert_eq!(team.prefix, "§6[T] §r");
         assert_eq!(team.color, 6);
         assert_eq!(
@@ -1224,5 +1320,60 @@ mod tests {
         assert_eq!(chat_color_for(19), ""); // Underlined - unsupported on Bedrock
         assert_eq!(chat_color_for(20), "§o"); // Italic
         assert_eq!(chat_color_for(21), "§r"); // Reset
+    }
+
+    // ==================== Stable score ID Tests ====================
+    // Covers infrastructure added for GeyserMC/Geyser@67106f0a6 ("Fix: Sidebar scores not being
+    // re-sent after removal", #6614): a score's Bedrock scoreboard ID must stay stable across
+    // value updates, or the client sees each update as a brand new row and never cleans up the
+    // old one.
+
+    #[test]
+    fn test_score_id_stable_across_value_updates() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_objective("kills");
+        scoreboard.set_score("kills", "Player1", 5, None);
+        let id1 = scoreboard.get_objective("kills").unwrap().scores["Player1"].id;
+
+        scoreboard.set_score("kills", "Player1", 10, None);
+        let id2 = scoreboard.get_objective("kills").unwrap().scores["Player1"].id;
+
+        assert_eq!(id1, id2, "updating a score's value must not change its stable ID");
+    }
+
+    #[test]
+    fn test_score_ids_unique_per_owner() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_objective("kills");
+        scoreboard.set_score("kills", "Player1", 5, None);
+        scoreboard.set_score("kills", "Player2", 7, None);
+
+        let obj = scoreboard.get_objective("kills").unwrap();
+        assert_ne!(obj.scores["Player1"].id, obj.scores["Player2"].id);
+    }
+
+    // ==================== diff_removed_ids Tests ====================
+
+    #[test]
+    fn test_diff_removed_ids_no_previous_state() {
+        assert_eq!(diff_removed_ids(None, &[1, 2, 3]), Vec::<i64>::new());
+    }
+
+    #[test]
+    fn test_diff_removed_ids_detects_disappeared_entries() {
+        let removed = diff_removed_ids(Some(vec![1, 2, 3]), &[1, 3]);
+        assert_eq!(removed, vec![2]);
+    }
+
+    #[test]
+    fn test_diff_removed_ids_all_present_is_empty() {
+        let removed = diff_removed_ids(Some(vec![1, 2]), &[1, 2, 3]);
+        assert!(removed.is_empty());
+    }
+
+    #[test]
+    fn test_diff_removed_ids_all_removed() {
+        let removed = diff_removed_ids(Some(vec![1, 2, 3]), &[]);
+        assert_eq!(removed, vec![1, 2, 3]);
     }
 }

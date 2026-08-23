@@ -76,9 +76,8 @@ impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTrans
 
                 // Update properties
                 scoreboard.update_team(&packet.team_name, |team| {
-                    if let Some(ref display_name) = packet.display_name {
-                        team.display_name = display_name.clone();
-                    }
+                    // packet.display_name is intentionally unused: matches GeyserMC/Geyser@67106f0a6,
+                    // which dropped Team's display-name field entirely since nothing ever read it.
                     if let Some(ref prefix) = packet.player_prefix {
                         team.prefix = prefix.clone();
                     }
@@ -112,9 +111,8 @@ impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTrans
                 };
 
                 scoreboard.update_team(&packet.team_name, |team| {
-                    if let Some(ref display_name) = packet.display_name {
-                        team.display_name = display_name.clone();
-                    }
+                    // packet.display_name is intentionally unused: matches GeyserMC/Geyser@67106f0a6,
+                    // which dropped Team's display-name field entirely since nothing ever read it.
                     if let Some(ref prefix) = packet.player_prefix {
                         team.prefix = prefix.clone();
                     }
