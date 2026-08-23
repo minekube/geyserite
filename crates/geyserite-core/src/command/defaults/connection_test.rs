@@ -65,6 +65,26 @@ pub fn get_connection_test_motd() -> Option<String> {
     CONNECTION_TEST_MOTD.lock().ok()?.clone()
 }
 
+/// Normalizes a raw address argument: strips stray `<`/`>` (from users pasting a placeholder
+/// literally), and unwraps a bracketed IPv6 literal (`[2001:db8::1]` -> `2001:db8::1`) so it can
+/// be checked/used the same way as any other address.
+///
+/// Ported from GeyserMC/Geyser@5f6d017d0 ("Fix: Accept IPv6 addresses in the connection test
+/// command", #6628). Java's fix also switched the command's argument parser from a typed
+/// string/integer pair to a single greedy string manually split on whitespace, since a typed
+/// string argument maps to Brigadier's word grammar on some platforms and rejects the colons in
+/// an IPv6 literal - this port's command dispatch already splits the raw input on whitespace
+/// itself (see `command::registry`) with no such grammar restriction, so only the actual
+/// argument-content fix applies here.
+fn normalize_ip_argument(raw: &str) -> String {
+    let stripped = raw.replace('<', "").replace('>', "");
+    stripped
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .map(str::to_string)
+        .unwrap_or(stripped)
+}
+
 /// Connection test command - checks if the server is reachable externally
 pub struct ConnectionTestCommand {
     config: Arc<GeyserConfig>,
@@ -188,6 +208,7 @@ impl ConnectionTestCommand {
 
         // Issue: people testing local ip
         if ip == "localhost"
+            || ip == "::1"
             || ip.starts_with("127.")
             || ip.starts_with("10.")
             || ip.starts_with("192.168.")
@@ -274,8 +295,10 @@ impl GeyserCommand for ConnectionTestCommand {
             return;
         }
 
-        // Replace "<" and ">" symbols if they are present to avoid the common issue
-        let ip = args[0].replace('<', "").replace('>', "");
+        // Replace "<" and ">" symbols if they are present to avoid the common issue,
+        // and unwrap a bracketed IPv6 literal. Ported from GeyserMC/Geyser@5f6d017d0 ("Fix:
+        // Accept IPv6 addresses in the connection test command", #6628).
+        let ip = normalize_ip_argument(args[0]);
         let port_specified = args.len() > 1;
         let default_port = self.config.bedrock.address.port();
         let port: u16 = if port_specified {
@@ -360,5 +383,29 @@ impl GeyserCommand for ConnectionTestCommand {
         // Note: In the async model, results will be logged asynchronously
         // The source receives immediate feedback that the test is running
         Self::send_links(source);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_ip_argument;
+
+    #[test]
+    fn test_normalize_ip_argument_unwraps_bracketed_ipv6() {
+        assert_eq!(normalize_ip_argument("[2001:db8::1]"), "2001:db8::1");
+        assert_eq!(normalize_ip_argument("[::1]"), "::1");
+    }
+
+    #[test]
+    fn test_normalize_ip_argument_strips_placeholder_brackets() {
+        assert_eq!(normalize_ip_argument("<ip>"), "ip");
+    }
+
+    #[test]
+    fn test_normalize_ip_argument_leaves_plain_addresses_unchanged() {
+        assert_eq!(normalize_ip_argument("example.com"), "example.com");
+        assert_eq!(normalize_ip_argument("1.2.3.4"), "1.2.3.4");
+        // Unbracketed IPv6 (no ambiguity since there are no spaces to split on).
+        assert_eq!(normalize_ip_argument("2001:db8::1"), "2001:db8::1");
     }
 }

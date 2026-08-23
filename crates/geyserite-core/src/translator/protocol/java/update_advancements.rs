@@ -93,27 +93,27 @@ impl PacketTranslator<ClientboundUpdateAdvancementsPacket> for JavaUpdateAdvance
             advancements_cache.update_progress(&advancement_id, progress);
         }
 
-        // Add new advancements
+        // Add new advancements. The Java server already evaluates visibility and only syncs
+        // advancements the client should see - a hidden advancement is only sent once it is
+        // completed. Filtering hidden ones out here made completed hidden advancements vanish
+        // from the list once resynced (e.g. across a reconnect). Unearned hidden entries from
+        // legacy servers are filtered when the form is built instead (see
+        // `AdvancementsCache::build_form`). Ported from GeyserMC/Geyser@1e448d692 ("Fix: Keep
+        // completed hidden advancements in the advancements list", #6616).
         for advancement in &packet.advancements {
             if let Some(ref display_data) = advancement.display_data {
-                // Only store advancements that are visible or show toasts
-                if !display_data.hidden || display_data.show_toast {
-                    let geyser_advancement = GeyserAdvancement {
-                        id: advancement.id.clone(),
-                        parent_id: advancement.parent_id.clone(),
-                        display_data: AdvancementDisplayData {
-                            title: display_data.title.clone(),
-                            description: display_data.description.clone(),
-                            hidden: display_data.hidden,
-                            advancement_type: display_data.advancement_type.to_internal(),
-                        },
-                        requirements: advancement.requirements.clone(),
-                    };
-                    advancements_cache.add_advancement(geyser_advancement);
-                } else {
-                    // Remove hidden advancements
-                    advancements_cache.remove_advancement(&advancement.id);
-                }
+                let geyser_advancement = GeyserAdvancement {
+                    id: advancement.id.clone(),
+                    parent_id: advancement.parent_id.clone(),
+                    display_data: AdvancementDisplayData {
+                        title: display_data.title.clone(),
+                        description: display_data.description.clone(),
+                        hidden: display_data.hidden,
+                        advancement_type: display_data.advancement_type.to_internal(),
+                    },
+                    requirements: advancement.requirements.clone(),
+                };
+                advancements_cache.add_advancement(geyser_advancement);
             }
         }
 

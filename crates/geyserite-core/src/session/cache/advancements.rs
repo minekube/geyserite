@@ -203,10 +203,16 @@ impl AdvancementsCache {
     pub fn build_form(&self) -> Vec<super::super::FormButton> {
         let advancements = self.stored_advancements.read();
 
-        // Find root advancements (those without parents)
+        // Find root advancements (those without parents). A hidden advancement is only listed
+        // once earned - unearned hidden entries stay invisible even though they're now stored
+        // (see `JavaUpdateAdvancementsTranslator`'s ingest, which no longer filters them out).
+        // Ported from GeyserMC/Geyser@1e448d692 ("Fix: Keep completed hidden advancements in the
+        // advancements list", #6616).
         let mut root_advancements: Vec<_> = advancements
             .values()
-            .filter(|adv| adv.parent_id.is_none())
+            .filter(|adv| {
+                adv.parent_id.is_none() && (self.is_earned(adv) || !adv.display_data.hidden)
+            })
             .collect();
 
         // Sort by ID for consistent ordering
@@ -319,6 +325,56 @@ mod tests {
 
         cache.add_advancement(advancement);
         assert!(cache.stored_advancements.read().contains_key("minecraft:story/root"));
+    }
+
+    fn root_advancement(id: &str, hidden: bool, requirements: Vec<Vec<String>>) -> GeyserAdvancement {
+        GeyserAdvancement {
+            id: id.to_string(),
+            parent_id: None,
+            display_data: AdvancementDisplayData {
+                title: id.to_string(),
+                description: String::new(),
+                hidden,
+                advancement_type: AdvancementType::Task,
+            },
+            requirements,
+        }
+    }
+
+    // ==================== build_form hidden/earned filtering ====================
+    // Covers GeyserMC/Geyser@1e448d692 ("Fix: Keep completed hidden advancements in the
+    // advancements list", #6616).
+
+    #[test]
+    fn test_build_form_excludes_unearned_hidden_root() {
+        let cache = AdvancementsCache::new();
+        cache.add_advancement(root_advancement(
+            "secret",
+            true,
+            vec![vec!["criterion".to_string()]],
+        ));
+        // No progress recorded - unearned.
+        assert!(cache.build_form().is_empty());
+    }
+
+    #[test]
+    fn test_build_form_includes_earned_hidden_root() {
+        let cache = AdvancementsCache::new();
+        cache.add_advancement(root_advancement(
+            "secret",
+            true,
+            vec![vec!["criterion".to_string()]],
+        ));
+        cache.update_progress("secret", HashMap::from([("criterion".to_string(), 1234)]));
+        assert_eq!(cache.build_form().len(), 1);
+    }
+
+    #[test]
+    fn test_build_form_includes_visible_unearned_root() {
+        // Baseline: a non-hidden root is unaffected by the earned check.
+        let cache = AdvancementsCache::new();
+        cache.add_advancement(root_advancement("visible", false, vec![]));
+        assert_eq!(cache.build_form().len(), 1);
     }
 
     #[test]
