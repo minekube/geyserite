@@ -65,7 +65,93 @@ pub fn convert_message(message: &str, locale: &str) -> String {
 /// - {"color": "red", "text": "Hello"}
 fn parse_json_component(json: &str, locale: &str) -> Option<String> {
     let value: serde_json::Value = serde_json::from_str(json).ok()?;
-    Some(component_to_string(&value, locale))
+    Some(restore_formatting_after_newlines(&component_to_string(&value, locale)))
+}
+
+/// Bedrock legacy color codes, indexed 0-15 (matches `TextColor`'s 16 named colors).
+const BEDROCK_COLORS: &str = "0123456789abcdef";
+
+/// Bedrock legacy decoration codes: obfuscated, bold, strikethrough, underline, italic.
+/// Unlike colors, more than one can be active at once.
+const BEDROCK_DECORATIONS: &str = "klmno";
+
+/// Re-applies active color/decoration formatting after every embedded newline, and strips a
+/// dangling trailing paragraph sign or reset.
+///
+/// Ported from: `MessageTranslator`'s `appliedFormatting`/`setFormattingFlag`/
+/// `applyFormattingFlags` (GeyserMC/Geyser@91c8aa7e3, "Optimized message translation", #6562).
+///
+/// Java builds this incrementally while serializing an Adventure `Component` through a
+/// `LegacyComponentSerializer`; this port instead builds the legacy string directly from JSON
+/// component fields (see `component_to_string`), so the equivalent fix is applied here as a
+/// single post-processing pass over the finished string instead of being threaded through the
+/// recursive builder - same end result (Bedrock resets ALL formatting on `\n`, unlike Java, so
+/// whatever was active must be re-emitted right after each one), adapted to this port's
+/// architecture rather than a literal line-for-line port.
+fn restore_formatting_after_newlines(legacy: &str) -> String {
+    let mut output = String::with_capacity(legacy.len());
+    let mut applied: u32 = 0;
+
+    let mut chars = legacy.chars();
+    while let Some(c) = chars.next() {
+        if c == COLOR_ESCAPE {
+            match chars.next() {
+                Some(next) => {
+                    output.push(c);
+                    output.push(next);
+                    applied = apply_formatting_flag(applied, next);
+                }
+                // Dangling escape at the very end of the string - drop it, matching Java's
+                // explicit trailing-BASE removal.
+                None => {}
+            }
+            continue;
+        }
+
+        output.push(c);
+        if c == '\n' && applied != 0 {
+            apply_formatting_flags(applied, &mut output);
+        }
+    }
+
+    if output.ends_with(RESET) {
+        output.truncate(output.len() - RESET.len());
+    }
+
+    output
+}
+
+/// Updates the active-formatting bitset for one legacy format character. Colors (bits
+/// `0..BEDROCK_COLORS.len()`) replace the whole bitset, since setting a color resets all prior
+/// formatting on Java Edition too; decorations (higher bits) accumulate, since several can be
+/// active at once; `r` (reset) clears everything; an unrecognized code is ignored.
+fn apply_formatting_flag(flags: u32, format: char) -> u32 {
+    if format == 'r' {
+        return 0;
+    }
+    if let Some(index) = BEDROCK_COLORS.find(format) {
+        return 1 << index;
+    }
+    if let Some(index) = BEDROCK_DECORATIONS.find(format) {
+        return flags | (1 << (BEDROCK_COLORS.len() + index));
+    }
+    flags
+}
+
+/// Emits the legacy format codes for every bit set in `flags`, in color-then-decoration order.
+fn apply_formatting_flags(flags: u32, output: &mut String) {
+    for (i, code) in BEDROCK_COLORS.chars().enumerate() {
+        if flags & (1 << i) != 0 {
+            output.push(COLOR_ESCAPE);
+            output.push(code);
+        }
+    }
+    for (i, code) in BEDROCK_DECORATIONS.chars().enumerate() {
+        if flags & (1 << (BEDROCK_COLORS.len() + i)) != 0 {
+            output.push(COLOR_ESCAPE);
+            output.push(code);
+        }
+    }
 }
 
 /// Convert a JSON value representing a text component to a string
@@ -108,6 +194,14 @@ fn component_to_string(value: &serde_json::Value, locale: &str) -> String {
             if obj.get("obfuscated") == Some(&serde_json::Value::Bool(true)) {
                 result.push(COLOR_ESCAPE);
                 result.push('k');
+            }
+            if obj.get("strikethrough") == Some(&serde_json::Value::Bool(true)) {
+                result.push(COLOR_ESCAPE);
+                result.push('m');
+            }
+            if obj.get("underlined") == Some(&serde_json::Value::Bool(true)) {
+                result.push(COLOR_ESCAPE);
+                result.push('n');
             }
 
             // Extract text content
@@ -825,6 +919,17 @@ mod tests {
     }
 
     #[test]
+    fn test_convert_message_json_underlined_and_strikethrough() {
+        let result = convert_message(r#"{"text":"Underlined","underlined":true}"#, "en_US");
+        assert!(result.contains("Underlined"));
+        assert!(result.contains("§n"));
+
+        let result = convert_message(r#"{"text":"Struck","strikethrough":true}"#, "en_US");
+        assert!(result.contains("Struck"));
+        assert!(result.contains("§m"));
+    }
+
+    #[test]
     fn test_convert_message_bare_json_string_literal() {
         // Regression: `NbtComponentSerializer.tagComponentToJson` (MCProtocolLib) can
         // legitimately produce a bare JSON string (not wrapped in `{"text": ...}`) for a
@@ -965,5 +1070,76 @@ mod tests {
         let result = convert_message(r##"{"text":"Diamond text","color":"#2CBAA8"}"##, "en_US");
         assert!(result.contains("Diamond text"));
         assert!(result.contains("\u{00A7}s"));
+    }
+
+    // ==================== restore_formatting_after_newlines Tests ====================
+    // Covers GeyserMC/Geyser@91c8aa7e3 ("Optimized message translation", #6562): Bedrock resets
+    // ALL active formatting on a literal newline, unlike Java, so it must be re-applied after.
+
+    #[test]
+    fn test_restore_formatting_reapplies_color_after_newline() {
+        let input = format!("{}cRed\nStill red", COLOR_ESCAPE);
+        let result = restore_formatting_after_newlines(&input);
+        assert_eq!(result, format!("{}cRed\n{}cStill red", COLOR_ESCAPE, COLOR_ESCAPE));
+    }
+
+    #[test]
+    fn test_restore_formatting_reapplies_color_and_decoration_after_newline() {
+        // The bug this fix targets: the old approach only tracked the last COLOR, so a
+        // decoration (bold) active alongside a color would be silently dropped after a newline.
+        let input = format!("{}c{}lBold red\nStill both", COLOR_ESCAPE, COLOR_ESCAPE);
+        let result = restore_formatting_after_newlines(&input);
+        assert_eq!(
+            result,
+            format!("{}c{}lBold red\n{}c{}lStill both", COLOR_ESCAPE, COLOR_ESCAPE, COLOR_ESCAPE, COLOR_ESCAPE)
+        );
+    }
+
+    #[test]
+    fn test_restore_formatting_multiple_decorations_all_reapplied() {
+        let input = format!("{}l{}oBoth\nkept", COLOR_ESCAPE, COLOR_ESCAPE);
+        let result = restore_formatting_after_newlines(&input);
+        assert_eq!(
+            result,
+            format!("{}l{}oBoth\n{}l{}okept", COLOR_ESCAPE, COLOR_ESCAPE, COLOR_ESCAPE, COLOR_ESCAPE)
+        );
+    }
+
+    #[test]
+    fn test_restore_formatting_reset_clears_state_before_newline() {
+        let input = format!("{}cRed{}rPlain\nStays plain", COLOR_ESCAPE, COLOR_ESCAPE);
+        let result = restore_formatting_after_newlines(&input);
+        // No formatting re-applied after the newline, since §r cleared everything first.
+        assert_eq!(result, format!("{}cRed{}rPlain\nStays plain", COLOR_ESCAPE, COLOR_ESCAPE));
+    }
+
+    #[test]
+    fn test_restore_formatting_no_active_formatting_no_op_on_newline() {
+        let input = "Plain\ntext";
+        assert_eq!(restore_formatting_after_newlines(input), "Plain\ntext");
+    }
+
+    #[test]
+    fn test_restore_formatting_strips_dangling_trailing_escape() {
+        let input = format!("Hello{}", COLOR_ESCAPE);
+        assert_eq!(restore_formatting_after_newlines(&input), "Hello");
+    }
+
+    #[test]
+    fn test_restore_formatting_strips_trailing_reset() {
+        let input = format!("Hello{}r", COLOR_ESCAPE);
+        assert_eq!(restore_formatting_after_newlines(&input), "Hello");
+    }
+
+    #[test]
+    fn test_restore_formatting_new_color_replaces_prior_decoration_state() {
+        // Matches Java: setting a new color resets prior decorations too (`1 << index` replaces
+        // the whole bitset, rather than OR-ing in).
+        let input = format!("{}lBold{}cRed only\nkept", COLOR_ESCAPE, COLOR_ESCAPE);
+        let result = restore_formatting_after_newlines(&input);
+        assert_eq!(
+            result,
+            format!("{}lBold{}cRed only\n{}ckept", COLOR_ESCAPE, COLOR_ESCAPE, COLOR_ESCAPE)
+        );
     }
 }
