@@ -190,6 +190,8 @@ pub enum ClientCommand {
     PerformRespawn = 0,
     /// Request statistics
     RequestStats = 1,
+    /// Request current gamerule values (protocol 775+ / MCProtocolLib 26.1-snapshot-3)
+    RequestGameRuleValues = 2,
 }
 
 impl ServerboundClientCommandPacket {
@@ -1498,6 +1500,9 @@ pub struct ServerboundSetGameRulePacket {
 }
 
 impl ServerboundSetGameRulePacket {
+    /// ID 57 (0x39) at protocol 775 - see `minecraft_codec.rs`'s serverbound registration.
+    pub const PACKET_ID: i32 = 0x39;
+
     pub fn new(entries: std::collections::HashMap<crate::data::ResourceKey, String>) -> Self {
         Self { entries }
     }
@@ -2928,6 +2933,7 @@ impl MinecraftPacket for ServerboundClientCommandPacket {
         let action = match action_id {
             0 => ClientCommand::PerformRespawn,
             1 => ClientCommand::RequestStats,
+            2 => ClientCommand::RequestGameRuleValues,
             _ => ClientCommand::PerformRespawn,
         };
         Ok(Self { action })
@@ -4097,5 +4103,43 @@ impl MinecraftPacket for ServerboundFinishConfigurationPacket {
     fn deserialize(_: &mut Bytes) -> Result<Self> {
         // No payload - marker packet per protocol spec
         Ok(Self)
+    }
+}
+
+#[cfg(test)]
+mod gamerule_packet_tests {
+    use super::*;
+
+    #[test]
+    fn client_command_round_trips_request_gamerule_values() {
+        let packet = ServerboundClientCommandPacket::new(ClientCommand::RequestGameRuleValues);
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf);
+        let mut frozen: Bytes = buf.freeze();
+        let decoded =
+            ServerboundClientCommandPacket::deserialize(&mut frozen).expect("should decode");
+        assert_eq!(decoded.action, ClientCommand::RequestGameRuleValues);
+    }
+
+    #[test]
+    fn client_command_all_variants_round_trip() {
+        for action in [
+            ClientCommand::PerformRespawn,
+            ClientCommand::RequestStats,
+            ClientCommand::RequestGameRuleValues,
+        ] {
+            let packet = ServerboundClientCommandPacket::new(action);
+            let mut buf = BytesMut::new();
+            packet.serialize(&mut buf);
+            let mut frozen: Bytes = buf.freeze();
+            let decoded =
+                ServerboundClientCommandPacket::deserialize(&mut frozen).expect("should decode");
+            assert_eq!(decoded.action, action);
+        }
+    }
+
+    #[test]
+    fn set_game_rule_packet_id_matches_protocol_775_registration() {
+        assert_eq!(ServerboundSetGameRulePacket::PACKET_ID, 0x39);
     }
 }

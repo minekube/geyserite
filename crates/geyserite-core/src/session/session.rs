@@ -1119,6 +1119,8 @@ pub struct GeyserSession {
     scoreboard: Scoreboard,
     /// Advancements cache
     advancements_cache: AdvancementsCache,
+    /// Gamerule settings-menu request/response state. Ported from: `GameRuleHandler.state`.
+    game_rule_state: RwLock<crate::level::game_rule::GameRuleRequestState>,
     /// Structure block cache
     structure_block_cache: RwLock<StructureBlockCache>,
     /// Book edit cache for rate-limiting book updates
@@ -1424,6 +1426,7 @@ impl GeyserSession {
             boss_bar_cache: RwLock::new(BossBarCache::new()),
             scoreboard: Scoreboard::new(),
             advancements_cache: AdvancementsCache::new(),
+            game_rule_state: RwLock::new(crate::level::game_rule::GameRuleRequestState::default()),
             structure_block_cache: RwLock::new(StructureBlockCache::new()),
             book_edit_cache: RwLock::new(BookEditCache::new()),
             preferences_cache: RwLock::new(PreferencesCache::new()),
@@ -9533,6 +9536,200 @@ impl GeyserSession {
             "Select an advancement category to view.",
             &advancements,
         );
+    }
+
+    /// Requests current gamerule values from the Java server, to show the settings-menu form.
+    ///
+    /// Ported from: `GameRuleHandler.requestGamerules()`. Triggered by the `/geyser gamerule`
+    /// command. Shows a "downloading" waiting form after 500ms if the server hasn't replied yet
+    /// (matches Java's comment: "otherwise, the waiting form shows up *after* the edit form if
+    /// the server responds too quickly").
+    pub fn request_gamerules(&self) {
+        use bytes::BytesMut;
+        use geyserite_protocol_java::packet::RawPacket;
+        use geyserite_protocol_java::packets::serverbound::{
+            ClientCommand, ServerboundClientCommandPacket,
+        };
+
+        *self.game_rule_state.write() = crate::level::game_rule::GameRuleRequestState::Waiting;
+
+        self.schedule_in_event_loop(std::time::Duration::from_millis(500), |session| {
+            if *session.game_rule_state.read() == crate::level::game_rule::GameRuleRequestState::Waiting {
+                session.show_gamerule_waiting_form();
+            }
+        });
+
+        let downstream = self.downstream.read();
+        if let Some(ref ds) = *downstream {
+            let client = ds.client();
+            tokio::spawn(async move {
+                let client_guard = client.lock().await;
+                if client_guard.is_connected() {
+                    let packet =
+                        ServerboundClientCommandPacket::new(ClientCommand::RequestGameRuleValues);
+                    let mut buf = BytesMut::new();
+                    packet.encode(&mut buf);
+                    let raw =
+                        RawPacket::new(ServerboundClientCommandPacket::PACKET_ID, buf.freeze());
+                    if let Err(e) = client_guard.send_raw(&raw) {
+                        tracing::error!("Failed to request gamerule values: {}", e);
+                    }
+                }
+            });
+        } else {
+            tracing::warn!("Cannot request gamerule values - not connected to Java server");
+        }
+    }
+
+    /// Shows the "downloading gamerules" waiting form.
+    ///
+    /// Ported from: `GameRuleHandler.showWaitingForm()`.
+    pub fn show_gamerule_waiting_form(&self) {
+        use crate::session::cache::FormResponse;
+
+        let title = crate::translator::text::get_translation(
+            "editGamerule.inGame.downloadingGamerules",
+            &self.locale(),
+        );
+
+        let handler: crate::session::cache::FormResponseHandler = Box::new({
+            let session = self.get_arc();
+            move |response: FormResponse| {
+                let Some(session) = session.clone() else { return };
+                match response {
+                    // Resend the waiting form only on submit; allow closing.
+                    FormResponse::SimpleButton(_) | FormResponse::CustomData(_) | FormResponse::ModalChoice(_) => {
+                        session.show_gamerule_waiting_form();
+                    }
+                    FormResponse::Cancelled => {
+                        if *session.game_rule_state.read() != crate::level::game_rule::GameRuleRequestState::Shown {
+                            *session.game_rule_state.write() =
+                                crate::level::game_rule::GameRuleRequestState::NotRequested;
+                        }
+                    }
+                }
+            }
+        });
+
+        self.send_custom_form_with_handler(&title, &[], Some(handler));
+    }
+
+    /// Handles the Java server's response to a gamerule values request, building and sending
+    /// the per-category gamerule settings-menu form.
+    ///
+    /// Ported from: `GameRuleHandler.onGamerulesReceived(ClientboundGameRuleValuesPacket)`.
+    pub fn on_gamerules_received(
+        &self,
+        packet: &geyserite_protocol_java::packets::ClientboundGameRuleValuesPacket,
+    ) {
+        use crate::level::game_rule::{build_gamerule_menu, handle_update, GameRule, GameRuleRequestState};
+        use crate::session::cache::FormResponse;
+
+        if *self.game_rule_state.read() != GameRuleRequestState::Waiting {
+            return;
+        }
+        *self.game_rule_state.write() = GameRuleRequestState::Shown;
+
+        let mut values: Vec<(GameRule, String)> = Vec::with_capacity(packet.values.len());
+        for (key, value) in &packet.values {
+            let key_string = key.to_string();
+            match GameRule::from_key(&key_string) {
+                Some(rule) => values.push((rule, value.clone())),
+                None => tracing::debug!("Unknown gamerule: {}", key_string),
+            }
+        }
+
+        let locale = self.locale();
+        let menu = build_gamerule_menu(&locale, &values);
+        let title = crate::translator::text::get_translation(menu.title_key, &locale);
+
+        // `menu.elements` interleaves category labels with rule components; the form response's
+        // value array has one entry per element (labels included, as a null placeholder) - so
+        // walk elements in lockstep with `ordered_rules`, only consuming a rule on non-label
+        // positions. Matches the same label-skipping index convention as
+        // `util::settings_utils::build_form_elements`'s response handler.
+        let elements_is_label: Vec<bool> = menu
+            .elements
+            .iter()
+            .map(|e| matches!(e, CustomFormElement::Label { .. }))
+            .collect();
+        let previous_by_rule: std::collections::HashMap<GameRule, String> =
+            values.into_iter().collect();
+
+        let handler: crate::session::cache::FormResponseHandler = Box::new({
+            let session = self.get_arc();
+            let ordered_rules = menu.ordered_rules.clone();
+            move |response: FormResponse| {
+                let Some(session) = session.clone() else { return };
+                *session.game_rule_state.write() = GameRuleRequestState::NotRequested;
+
+                let FormResponse::CustomData(form_values) = response else {
+                    return;
+                };
+
+                let mut responses = std::collections::HashMap::new();
+                let mut rule_idx = 0;
+                for (i, is_label) in elements_is_label.iter().enumerate() {
+                    if *is_label {
+                        continue;
+                    }
+                    let Some(rule) = ordered_rules.get(rule_idx).copied() else {
+                        break;
+                    };
+                    rule_idx += 1;
+
+                    let (Some(form_value), Some(previous_value)) =
+                        (form_values.get(i), previous_by_rule.get(&rule))
+                    else {
+                        continue;
+                    };
+                    if let Some((key, new_value)) = handle_update(rule, previous_value, form_value) {
+                        responses.insert(key, new_value);
+                    }
+                }
+
+                if session.op_permission_level() >= 2 && !responses.is_empty() {
+                    session.send_set_gamerules(responses);
+                }
+            }
+        });
+
+        self.send_custom_form_with_handler(&title, &menu.elements, Some(handler));
+    }
+
+    /// Sends updated gamerule values to the Java server.
+    ///
+    /// Ported from: `GameRuleHandler.onGamerulesReceived`'s
+    /// `session.sendDownstreamGamePacket(new ServerboundSetGameRulePacket(responses))` call.
+    fn send_set_gamerules(&self, entries: std::collections::HashMap<String, String>) {
+        use bytes::BytesMut;
+        use geyserite_protocol_java::data::ResourceKey;
+        use geyserite_protocol_java::packet::RawPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundSetGameRulePacket;
+
+        let downstream = self.downstream.read();
+        if let Some(ref ds) = *downstream {
+            let client = ds.client();
+            tokio::spawn(async move {
+                let client_guard = client.lock().await;
+                if client_guard.is_connected() {
+                    let entries = entries
+                        .into_iter()
+                        .map(|(k, v)| (ResourceKey::parse(&k), v))
+                        .collect();
+                    let packet = ServerboundSetGameRulePacket::new(entries);
+                    let mut buf = BytesMut::new();
+                    packet.encode(&mut buf);
+                    let raw =
+                        RawPacket::new(ServerboundSetGameRulePacket::PACKET_ID, buf.freeze());
+                    if let Err(e) = client_guard.send_raw(&raw) {
+                        tracing::error!("Failed to send updated gamerules: {}", e);
+                    }
+                }
+            });
+        } else {
+            tracing::warn!("Cannot send updated gamerules - not connected to Java server");
+        }
     }
 }
 

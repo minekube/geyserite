@@ -15,21 +15,22 @@
 //! gamerule (previously tracked by a `// TODO gamerules with feature flags` comment
 //! on the old enum).
 //!
-//! ## Deferred (out of scope for this port slice)
+//! ## Settings-menu request/response flow
 //!
-//! The actual request/response settings-menu *flow* - `GameRuleHandler.requestGamerules()`
-//! / `onGamerulesReceived()`'s packet plumbing, `GameruleCommand.java`, and
-//! `JavaGameRuleValuesTranslator.java` - is **not** ported. All three depend on
-//! `ClientboundGameRuleValuesPacket`, `ServerboundSetGameRulePacket`, and
-//! `ClientCommand.REQUEST_GAMERULE_VALUES`, which were introduced in MCProtocolLib
-//! commit `39fa9e82` ("26.1-snapshot-3") - part of the MCProtocolLib 26.1 bump this
-//! port has not done. `crates/geyserite-core/src/util/settings_utils.rs` independently
-//! hit and documented the same blocker for the old gamerule section of the `/settings`
-//! form.
+//! The request/response flow itself (`GameRuleHandler.requestGamerules()`/
+//! `onGamerulesReceived()`, `GameruleCommand.java`, `JavaGameRuleValuesTranslator.java`) was
+//! deferred pending `ClientboundGameRuleValuesPacket`/`ServerboundSetGameRulePacket`/
+//! `ClientCommand.REQUEST_GAMERULE_VALUES` (MCProtocolLib `39fa9e82`, "26.1-snapshot-3") - a
+//! blocker also hit independently by `crates/geyserite-core/src/util/settings_utils.rs` for the
+//! old gamerule section of the `/settings` form. All three packet/command pieces now exist
+//! (registered at protocol 775's real IDs 39/57 - see `geyserite-protocol-java`'s
+//! `minecraft_codec.rs`), so the flow is now wired: [`GameRuleRequestState`] plus
+//! `GeyserSession::request_gamerules`/`on_gamerules_received`/`show_gamerule_waiting_form` (in
+//! `session/session.rs`) and the `GameruleCommand` in
+//! `command/defaults/gamerule.rs`.
 //!
-//! What *is* ported here, since it needs no new packets and reuses this port's
-//! existing forms infrastructure (`CustomFormElement`, matching Java's `cumulus`
-//! `Component`/`ToggleComponent`/`InputComponent`):
+//! What's built here (needs no packets, reuses this port's existing forms infrastructure -
+//! `CustomFormElement`, matching Java's `cumulus` `Component`/`ToggleComponent`/`InputComponent`):
 //! - The full data model: [`GameRuleCategory`], the per-rule category/min/max/default,
 //!   and the new `max_minecart_speed` rule ([`GameRule::MaxMinecartSpeed`]).
 //! - [`GameRule::to_component`] - per-rule form component building (`GameRule.toComponent`).
@@ -37,9 +38,6 @@
 //!   (the pure part of `GameRuleHandler.onGamerulesReceived`, minus the packet
 //!   receive/send and `State` scheduling machinery).
 //! - [`handle_update`] - per-entry parse/validate/diff logic (`GameRuleHandler.handleUpdate`).
-//!
-//! These are ready for a future `GameRuleHandler`/`GameruleCommand` port to consume
-//! once the required packets exist downstream.
 //!
 //! ## Note: no separate `TypeAdapter` port
 //!
@@ -150,6 +148,17 @@ impl GameRuleCategory {
 pub enum GameRuleType {
     Boolean,
     Integer,
+}
+
+/// State of the settings-menu request/response flow for gamerules.
+///
+/// Matches Java's `GameRuleHandler.State`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GameRuleRequestState {
+    #[default]
+    NotRequested,
+    Waiting,
+    Shown,
 }
 
 /// Minecraft game rules
@@ -361,6 +370,15 @@ impl GameRule {
     /// the namespace to `minecraft` for an unprefixed value - see adventure's `Key.key(String)`).
     pub fn key(&self) -> String {
         format!("minecraft:{}", self.java_id())
+    }
+
+    /// Look up a gamerule by its namespaced key (the reverse of [`GameRule::key`]).
+    ///
+    /// Matches Java's `Registries.GAME_RULES.get(entry.getKey())` in
+    /// `GameRuleHandler.onGamerulesReceived` - `None` for an unknown key (e.g. a future
+    /// gamerule this port hasn't caught up on yet), matching Java's null-check-and-skip.
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::VALUES.iter().copied().find(|rule| rule.key() == key)
     }
 
     /// Get the category of this gamerule, used to group it in the settings menu.
@@ -756,6 +774,19 @@ mod tests {
     fn test_gamerule_key_format() {
         assert_eq!(GameRule::AdvanceTime.key(), "minecraft:advance_time");
         assert_eq!(GameRule::MaxMinecartSpeed.key(), "minecraft:max_minecart_speed");
+    }
+
+    #[test]
+    fn test_from_key_round_trips_every_gamerule() {
+        for rule in GameRule::VALUES {
+            assert_eq!(GameRule::from_key(&rule.key()), Some(*rule));
+        }
+    }
+
+    #[test]
+    fn test_from_key_unknown_returns_none() {
+        assert_eq!(GameRule::from_key("minecraft:not_a_real_gamerule"), None);
+        assert_eq!(GameRule::from_key("advance_time"), None); // missing namespace
     }
 
     #[test]

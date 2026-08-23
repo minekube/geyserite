@@ -424,6 +424,8 @@ impl JavaPacketHandler {
             self.handle_tracked_waypoint(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundLowDiskSpaceWarningPacket>() {
             self.handle_low_disk_space_warning(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundGameRuleValuesPacket>() {
+            self.handle_game_rule_values(&mut data);
         } else {
             // Unknown or unhandled packet
             tracing::debug!("[JAVA HANDLER] Unhandled Java packet ID: 0x{:02X} ({})", id, id);
@@ -1221,6 +1223,13 @@ impl JavaPacketHandler {
         match ClientboundLowDiskSpaceWarningPacket::deserialize(data) {
             Ok(pkt) => JavaLowDiskSpaceWarningTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode LowDiskSpaceWarning packet: {}", e),
+        }
+    }
+
+    fn handle_game_rule_values(&self, data: &mut Bytes) {
+        match ClientboundGameRuleValuesPacket::deserialize(data) {
+            Ok(pkt) => self.session.on_gamerules_received(&pkt),
+            Err(e) => warn!("Failed to decode GameRuleValues packet: {}", e),
         }
     }
 
