@@ -96,7 +96,7 @@ impl VersionedPacket for MobEquipmentPacket {
         buf.write_unsigned_var_long(self.runtime_entity_id);
 
         if version >= 975 {
-            self.item.serialize_network_item_stack_descriptor_v975(buf)?;
+            self.item.serialize_network_item_stack_descriptor(buf, version)?;
         } else {
             self.item.serialize_v291(buf);
         }
@@ -112,7 +112,7 @@ impl VersionedPacket for MobEquipmentPacket {
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let runtime_entity_id = buf.read_unsigned_var_long()?;
         let item = if version >= 975 {
-            ItemData::deserialize_network_item_stack_descriptor_v975(buf)?
+            ItemData::deserialize_network_item_stack_descriptor(buf, version)?
         } else {
             ItemData::deserialize_v291(buf)?
         };

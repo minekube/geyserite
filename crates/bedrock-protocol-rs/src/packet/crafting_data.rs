@@ -43,6 +43,20 @@ use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 /// the `v291` codec identity, matching this crate's port-parity rule.
 const INGREDIENT_DESCRIPTOR_VERSION: i32 = 554;
 
+/// The version at which `CraftingDataSerializer` stopped writing `craftingData` as a single
+/// combined array with a leading per-recipe `CraftingDataType` VarInt tag, and switched to
+/// writing 8 separate, untagged, type-specific arrays (shaped, shapeless, multi, shulker-box
+/// shapeless, shapeless chemistry, shaped chemistry, smithing transform, smithing trim) in a
+/// fixed order - each recipe's type is then implied by which array it came from. No
+/// `CraftingDataSerializer_v*` file between v291 and v748 overrides `serialize`/`deserialize`
+/// with this shape (`v388`/`v465` only add the trailing potion/container-mix and
+/// material-reducer arrays after the still-combined `craftingData` array); it first appears at
+/// `CraftingDataSerializer_v2168`, which `crates/bedrock-protocol-rs/src/codec/v2168/mod.rs`
+/// already establishes as the direct parent of this crate's v2168 support. `FURNACE`/
+/// `FURNACE_DATA` recipes have no array in the v2168 layout at all - matches upstream, furnace
+/// recipes are no longer sent over `CraftingDataPacket` at this version.
+const CRAFTING_DATA_SPLIT_ARRAYS_VERSION: i32 = 2168;
+
 /// The version at which `RecipeUnlockingRequirement` was added to `SHAPED` and `SHAPELESS`
 /// recipes. Ported from `CraftingDataSerializer_v685`.
 const RECIPE_UNLOCKING_REQUIREMENT_VERSION: i32 = 685;
@@ -121,7 +135,7 @@ impl RecipeUnlockingRequirement {
             let count = buf.read_unsigned_var_int()? as usize;
             let mut ingredients = Vec::with_capacity(count);
             for _ in 0..count {
-                ingredients.push(read_ingredient(buf)?);
+                ingredients.push(read_ingredient(buf, version)?);
             }
             ingredients
         } else {
@@ -130,7 +144,7 @@ impl RecipeUnlockingRequirement {
         Ok(Self { context, ingredients })
     }
 
-    fn write(&self, buf: &mut BytesMut, version: i32) {
+    fn write(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         if version >= 2168 {
             buf.write_var_int(self.context.id() as i32);
             let has_ingredients = self.context == UnlockingContext::None;
@@ -138,19 +152,20 @@ impl RecipeUnlockingRequirement {
             if has_ingredients {
                 buf.write_unsigned_var_int(self.ingredients.len() as u32);
                 for ingredient in &self.ingredients {
-                    write_ingredient(buf, ingredient);
+                    write_ingredient(buf, ingredient, version)?;
                 }
             }
-            return;
+            return Ok(());
         }
 
         buf.put_u8(self.context.id());
         if self.context == UnlockingContext::None {
             buf.write_unsigned_var_int(self.ingredients.len() as u32);
             for ingredient in &self.ingredients {
-                write_ingredient(buf, ingredient);
+                write_ingredient(buf, ingredient, version)?;
             }
         }
+        Ok(())
     }
 }
 
@@ -456,10 +471,18 @@ impl VersionedPacket for CraftingDataPacket {
     }
 
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
-        // Write crafting data array
-        buf.write_unsigned_var_int(self.crafting_data.len() as u32);
-        for recipe in &self.crafting_data {
-            self.write_recipe(buf, recipe, version)?;
+        // Write crafting data. Below CRAFTING_DATA_SPLIT_ARRAYS_VERSION: one combined array,
+        // each recipe prefixed with its own CraftingDataType VarInt tag (CraftingDataSerializer_v291
+        // through _v748 unchanged in this regard). At/above it: 8 separate untagged arrays, one
+        // per recipe category, in CraftingDataSerializer_v2168.serialize's exact order - see
+        // CRAFTING_DATA_SPLIT_ARRAYS_VERSION's doc comment.
+        if version >= CRAFTING_DATA_SPLIT_ARRAYS_VERSION {
+            self.write_crafting_data_v2168(buf, version)?;
+        } else {
+            buf.write_unsigned_var_int(self.crafting_data.len() as u32);
+            for recipe in &self.crafting_data {
+                self.write_recipe(buf, recipe, version)?;
+            }
         }
 
         // Potion mixes (v388+)
@@ -491,12 +514,17 @@ impl VersionedPacket for CraftingDataPacket {
     }
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
-        // Read crafting data array
-        let crafting_count = buf.read_unsigned_var_int()? as usize;
-        let mut crafting_data = Vec::with_capacity(crafting_count);
-        for _ in 0..crafting_count {
-            crafting_data.push(Self::read_recipe(buf, version)?);
-        }
+        // Read crafting data - see the matching comment in `serialize`.
+        let crafting_data = if version >= CRAFTING_DATA_SPLIT_ARRAYS_VERSION {
+            Self::read_crafting_data_v2168(buf, version)?
+        } else {
+            let crafting_count = buf.read_unsigned_var_int()? as usize;
+            let mut crafting_data = Vec::with_capacity(crafting_count);
+            for _ in 0..crafting_count {
+                crafting_data.push(Self::read_recipe(buf, version)?);
+            }
+            crafting_data
+        };
 
         // Potion mixes (v388+)
         let mut potion_mix_data = Vec::new();
@@ -551,10 +579,10 @@ impl CraftingDataPacket {
             CraftingDataType::Shapeless
             | CraftingDataType::ShulkerBox
             | CraftingDataType::ShapelessChemistry => {
-                self.write_shapeless_recipe(buf, recipe, version);
+                self.write_shapeless_recipe(buf, recipe, version)?;
             }
             CraftingDataType::Shaped | CraftingDataType::ShapedChemistry => {
-                self.write_shaped_recipe(buf, recipe, version);
+                self.write_shaped_recipe(buf, recipe, version)?;
             }
             CraftingDataType::Furnace | CraftingDataType::FurnaceData => {
                 self.write_furnace_recipe(buf, recipe, version);
@@ -564,14 +592,84 @@ impl CraftingDataPacket {
             }
             CraftingDataType::SmithingTransform | CraftingDataType::SmithingTrim => {
                 // Smithing recipes have their own format - simplified here
-                self.write_smithing_recipe(buf, recipe, version);
+                self.write_smithing_recipe(buf, recipe, version)?;
             }
         }
 
         Ok(())
     }
 
-    fn write_shapeless_recipe(&self, buf: &mut BytesMut, recipe: &RecipeData, version: i32) {
+    /// Write `craftingData` in the `v2168`+ layout: 8 separate, untagged, per-category arrays
+    /// (each just an unsigned-VarInt count followed by that many recipes, matching
+    /// `BedrockCodecHelper.writeArray`'s default), in `CraftingDataSerializer_v2168.serialize`'s
+    /// exact order. `FURNACE`/`FURNACE_DATA` entries have no array at this version and are
+    /// dropped, matching upstream (see `CRAFTING_DATA_SPLIT_ARRAYS_VERSION`).
+    ///
+    /// Ported from: `CraftingDataSerializer_v2168.serialize`.
+    fn write_crafting_data_v2168(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+        let of = |ty: CraftingDataType| self.crafting_data.iter().filter(move |r| r.recipe_type == ty);
+
+        macro_rules! write_group {
+            ($ty:expr, $writer:ident) => {{
+                let items: Vec<&RecipeData> = of($ty).collect();
+                buf.write_unsigned_var_int(items.len() as u32);
+                for recipe in items {
+                    self.$writer(buf, recipe, version)?;
+                }
+            }};
+        }
+
+        write_group!(CraftingDataType::Shaped, write_shaped_recipe);
+        write_group!(CraftingDataType::Shapeless, write_shapeless_recipe);
+        {
+            let items: Vec<&RecipeData> = of(CraftingDataType::Multi).collect();
+            buf.write_unsigned_var_int(items.len() as u32);
+            for recipe in items {
+                self.write_multi_recipe(buf, recipe, version);
+            }
+        }
+        write_group!(CraftingDataType::ShulkerBox, write_shapeless_recipe);
+        write_group!(CraftingDataType::ShapelessChemistry, write_shapeless_recipe);
+        write_group!(CraftingDataType::ShapedChemistry, write_shaped_recipe);
+        write_group!(CraftingDataType::SmithingTransform, write_smithing_recipe);
+        write_group!(CraftingDataType::SmithingTrim, write_smithing_recipe);
+
+        Ok(())
+    }
+
+    /// Read `craftingData` in the `v2168`+ layout. See [`Self::write_crafting_data_v2168`].
+    ///
+    /// Ported from: `CraftingDataSerializer_v2168.deserialize`.
+    fn read_crafting_data_v2168(buf: &mut Bytes, version: i32) -> Result<Vec<RecipeData>, ProtocolError> {
+        let mut out = Vec::new();
+
+        macro_rules! read_group {
+            ($ty:expr, $reader:ident) => {{
+                let count = buf.read_unsigned_var_int()? as usize;
+                for _ in 0..count {
+                    out.push(Self::$reader(buf, $ty, version)?);
+                }
+            }};
+        }
+
+        read_group!(CraftingDataType::Shaped, read_shaped_recipe);
+        read_group!(CraftingDataType::Shapeless, read_shapeless_recipe);
+        {
+            let count = buf.read_unsigned_var_int()? as usize;
+            for _ in 0..count {
+                out.push(Self::read_multi_recipe(buf, CraftingDataType::Multi, version)?);
+            }
+        }
+        read_group!(CraftingDataType::ShulkerBox, read_shapeless_recipe);
+        read_group!(CraftingDataType::ShapelessChemistry, read_shapeless_recipe);
+        read_group!(CraftingDataType::ShapedChemistry, read_shaped_recipe);
+        read_group!(CraftingDataType::SmithingTransform, read_smithing_recipe);
+        read_group!(CraftingDataType::SmithingTrim, read_smithing_recipe);
+
+        Ok(out)
+    }
+
+    fn write_shapeless_recipe(&self, buf: &mut BytesMut, recipe: &RecipeData, version: i32) -> Result<(), ProtocolError> {
         // Recipe ID (v361+)
         if version >= 361 {
             buf.write_string(&recipe.recipe_id);
@@ -580,13 +678,18 @@ impl CraftingDataPacket {
         // Inputs
         buf.write_unsigned_var_int(recipe.inputs.len() as u32);
         for input in &recipe.inputs {
-            self.write_recipe_item(buf, input, version);
+            self.write_recipe_item(buf, input, version)?;
         }
 
-        // Outputs
+        // Outputs - written via `writeItemInstance` (helper::writeItemInstance in Java), the
+        // same version-aware "ItemInstance" format used elsewhere for inventory contents, NOT
+        // the version-invariant "Item" format furnace recipes use. Using the wrong (fixed v291)
+        // format here previously corrupted every recipe's byte offset from the first output
+        // onward at v2168, since ItemInstance's wire layout changed there (see
+        // ItemData::serialize_item_instance).
         buf.write_unsigned_var_int(recipe.outputs.len() as u32);
         for output in &recipe.outputs {
-            output.serialize_v291(buf);
+            output.serialize_item_instance(buf, version);
         }
 
         // UUID
@@ -613,16 +716,17 @@ impl CraftingDataPacket {
             buf.write_bool(has_requirement);
         }
         if has_requirement {
-            recipe.requirement.write(buf, version);
+            recipe.requirement.write(buf, version)?;
         }
 
         // Net ID (v361+)
         if version >= 361 {
             buf.write_unsigned_var_int(recipe.net_id);
         }
+        Ok(())
     }
 
-    fn write_shaped_recipe(&self, buf: &mut BytesMut, recipe: &RecipeData, version: i32) {
+    fn write_shaped_recipe(&self, buf: &mut BytesMut, recipe: &RecipeData, version: i32) -> Result<(), ProtocolError> {
         // Recipe ID (v361+)
         if version >= 361 {
             buf.write_string(&recipe.recipe_id);
@@ -642,13 +746,14 @@ impl CraftingDataPacket {
         }
         for i in 0..expected_count {
             let input = recipe.inputs.get(i).cloned().unwrap_or_default();
-            self.write_recipe_item(buf, &input, version);
+            self.write_recipe_item(buf, &input, version)?;
         }
 
-        // Outputs
+        // Outputs - see the matching comment in write_shapeless_recipe: this is the
+        // version-aware "ItemInstance" format (writeItemInstance), not the fixed "Item" format.
         buf.write_unsigned_var_int(recipe.outputs.len() as u32);
         for output in &recipe.outputs {
-            output.serialize_v291(buf);
+            output.serialize_item_instance(buf, version);
         }
 
         // UUID
@@ -678,13 +783,14 @@ impl CraftingDataPacket {
             buf.write_bool(has_requirement);
         }
         if has_requirement {
-            recipe.requirement.write(buf, version);
+            recipe.requirement.write(buf, version)?;
         }
 
         // Net ID (v361+)
         if version >= 361 {
             buf.write_unsigned_var_int(recipe.net_id);
         }
+        Ok(())
     }
 
     /// Whether a SHAPELESS-family recipe carries a `RecipeUnlockingRequirement` at this version.
@@ -739,7 +845,7 @@ impl CraftingDataPacket {
     /// `CraftingDataSerializer_v582.{read,write}SmithingTransformRecipe`/
     /// `{read,write}SmithingTrimRecipe`). SMITHING_TRIM has no result item (its output is just
     /// the transformed base item, not sent over the wire) - only SMITHING_TRANSFORM writes one.
-    fn write_smithing_recipe(&self, buf: &mut BytesMut, recipe: &RecipeData, version: i32) {
+    fn write_smithing_recipe(&self, buf: &mut BytesMut, recipe: &RecipeData, version: i32) -> Result<(), ProtocolError> {
         buf.write_string(&recipe.recipe_id);
 
         // Template, base, addition ingredients (air/empty if not specified)
@@ -749,30 +855,34 @@ impl CraftingDataPacket {
                 .get(i)
                 .cloned()
                 .unwrap_or_else(ItemDescriptorWithCount::empty);
-            self.write_recipe_item(buf, &item, version);
+            self.write_recipe_item(buf, &item, version)?;
         }
 
-        // Result item - SMITHING_TRANSFORM only, SMITHING_TRIM has no result field.
+        // Result item - SMITHING_TRANSFORM only, SMITHING_TRIM has no result field. Written via
+        // `writeItemInstance` (CraftingDataSerializer_v582.writeSmithingTransformRecipe) - the
+        // same version-aware format as shaped/shapeless outputs, not the fixed "Item" format.
         if recipe.recipe_type == CraftingDataType::SmithingTransform {
             let result = recipe.outputs.first().cloned().unwrap_or_else(ItemData::air);
-            result.serialize_v291(buf);
+            result.serialize_item_instance(buf, version);
         }
 
         // Tag and net ID
         buf.write_string(&recipe.tag);
         buf.write_unsigned_var_int(recipe.net_id);
+        Ok(())
     }
 
     /// Write a recipe ingredient. Uses the `v554`+ item descriptor format for all versions this
     /// crate actually serves; falls back to the legacy plain-`ItemData` format (as a
     /// `DefaultDescriptor`-equivalent, no NBT/can-place/can-break) for the `v291` codec identity,
     /// since `CraftingDataPacket` predates `ItemDescriptorWithCount` entirely at that version.
-    fn write_recipe_item(&self, buf: &mut BytesMut, item: &ItemDescriptorWithCount, version: i32) {
+    fn write_recipe_item(&self, buf: &mut BytesMut, item: &ItemDescriptorWithCount, version: i32) -> Result<(), ProtocolError> {
         if version >= INGREDIENT_DESCRIPTOR_VERSION {
-            write_ingredient(buf, item);
+            write_ingredient(buf, item, version)?;
         } else {
             legacy_item_data(item).serialize_v291(buf);
         }
+        Ok(())
     }
 
     fn write_potion_mix(&self, buf: &mut BytesMut, mix: &PotionMixData, version: i32) {
@@ -848,11 +958,12 @@ impl CraftingDataPacket {
             inputs.push(Self::read_recipe_item(buf, version)?);
         }
 
-        // Outputs
+        // Outputs - "ItemInstance" format (readItemInstance), version-aware. See the matching
+        // comment in write_shapeless_recipe.
         let output_count = buf.read_unsigned_var_int()? as usize;
         let mut outputs = Vec::with_capacity(output_count);
         for _ in 0..output_count {
-            outputs.push(ItemData::deserialize_v291(buf)?);
+            outputs.push(ItemData::deserialize_item_instance(buf, version)?);
         }
 
         // UUID
@@ -941,11 +1052,12 @@ impl CraftingDataPacket {
             inputs.push(Self::read_recipe_item(buf, version)?);
         }
 
-        // Outputs
+        // Outputs - "ItemInstance" format (readItemInstance), version-aware. See the matching
+        // comment in write_shapeless_recipe.
         let output_count = buf.read_unsigned_var_int()? as usize;
         let mut outputs = Vec::with_capacity(output_count);
         for _ in 0..output_count {
-            outputs.push(ItemData::deserialize_v291(buf)?);
+            outputs.push(ItemData::deserialize_item_instance(buf, version)?);
         }
 
         // UUID
@@ -1076,9 +1188,9 @@ impl CraftingDataPacket {
             inputs.push(Self::read_recipe_item(buf, version)?);
         }
 
-        // Result - SMITHING_TRANSFORM only
+        // Result - SMITHING_TRANSFORM only, "ItemInstance" format (see write_smithing_recipe).
         let outputs = if recipe_type == CraftingDataType::SmithingTransform {
-            vec![ItemData::deserialize_v291(buf)?]
+            vec![ItemData::deserialize_item_instance(buf, version)?]
         } else {
             Vec::new()
         };
@@ -1103,7 +1215,7 @@ impl CraftingDataPacket {
     /// Read a recipe ingredient. Mirrors `write_recipe_item`'s version gating.
     fn read_recipe_item(buf: &mut Bytes, version: i32) -> Result<ItemDescriptorWithCount, ProtocolError> {
         if version >= INGREDIENT_DESCRIPTOR_VERSION {
-            read_ingredient(buf)
+            read_ingredient(buf, version)
         } else {
             let item = ItemData::deserialize_v291(buf)?;
             Ok(from_legacy_item_data(&item))
@@ -1191,7 +1303,7 @@ fn read_uuid(buf: &mut Bytes) -> Result<Uuid, ProtocolError> {
 /// representation and degrade to air, since no client that old could ever produce them).
 fn legacy_item_data(item: &ItemDescriptorWithCount) -> ItemData {
     match &item.descriptor {
-        ItemDescriptor::Default { item_id, aux_value } if *item_id != 0 => {
+        ItemDescriptor::Default { item_id, aux_value, .. } if *item_id != 0 => {
             ItemData::new(*item_id, item.count.clamp(0, u16::MAX as i32) as u16, *aux_value)
         }
         _ => ItemData::air(),
@@ -1231,6 +1343,86 @@ mod tests {
 
         assert!(decoded.crafting_data.is_empty());
         assert!(decoded.clean_recipes);
+    }
+
+    #[test]
+    fn test_v2168_uses_split_untagged_arrays_not_combined_tagged_array() {
+        // Regression test for the bug that made every real v2168 client (and the
+        // gophertunnel probe) fail to decode CraftingDataPacket: v2168 writes 8 separate,
+        // untagged per-category arrays (CraftingDataSerializer_v2168.serialize), not one
+        // combined array with a leading CraftingDataType VarInt tag per recipe (the v291..v748
+        // format). One recipe of each of the first three wire categories (shaped, shapeless,
+        // multi) is enough to distinguish the two layouts unambiguously.
+        let mut packet = CraftingDataPacket::new();
+        packet.crafting_data.push(RecipeData::shaped(
+            1,
+            1,
+            vec![ItemDescriptorWithCount::default_item_with_identifier(1, 0, "minecraft:stone", 1)],
+            vec![ItemData::new(2, 1, 0)],
+            Uuid::nil(),
+        ));
+        packet.crafting_data.push(RecipeData::shapeless(
+            vec![ItemDescriptorWithCount::default_item_with_identifier(3, 0, "minecraft:dirt", 1)],
+            vec![ItemData::new(4, 1, 0)],
+            Uuid::nil(),
+        ));
+        packet.crafting_data.push(RecipeData::multi(Uuid::nil()));
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2168).unwrap();
+        let bytes = buf.freeze();
+
+        // The combined-tagged-array layout would start with a VarInt array count of 3
+        // (encoded 0x03) followed immediately by a CraftingDataType tag byte. The split
+        // layout instead starts with the shaped-array count (1 shaped recipe -> 0x01),
+        // which must NOT be followed by anything resembling a second top-level count of 3 -
+        // concretely, byte 0 must be 1 (one shaped recipe), not 3 (three combined recipes).
+        assert_eq!(
+            bytes[0], 1,
+            "expected the v2168 shaped-recipe array's own count (1), not a combined \
+             3-recipe array count - CraftingDataPacket is still using the pre-2168 layout"
+        );
+
+        let mut read_buf = bytes;
+        let decoded = CraftingDataPacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty(), "trailing bytes left after decode");
+        assert_eq!(decoded.crafting_data.len(), 3);
+        assert_eq!(decoded.crafting_data[0].recipe_type, CraftingDataType::Shaped);
+        assert_eq!(decoded.crafting_data[1].recipe_type, CraftingDataType::Shapeless);
+        assert_eq!(decoded.crafting_data[2].recipe_type, CraftingDataType::Multi);
+        assert!(decoded.clean_recipes == packet.clean_recipes);
+    }
+
+    #[test]
+    fn test_v2168_recipe_order_independent_of_input_order() {
+        // Recipes fed in in reverse category order (multi, shapeless, shaped) must still
+        // round-trip correctly, since v2168 groups by category on the wire regardless of
+        // the order recipes were pushed in.
+        let mut packet = CraftingDataPacket::new();
+        packet.crafting_data.push(RecipeData::multi(Uuid::nil()));
+        packet.crafting_data.push(RecipeData::shapeless(
+            vec![ItemDescriptorWithCount::default_item_with_identifier(3, 0, "minecraft:dirt", 1)],
+            vec![ItemData::new(4, 1, 0)],
+            Uuid::nil(),
+        ));
+        packet.crafting_data.push(RecipeData::shaped(
+            1,
+            1,
+            vec![ItemDescriptorWithCount::default_item_with_identifier(1, 0, "minecraft:stone", 1)],
+            vec![ItemData::new(2, 1, 0)],
+            Uuid::nil(),
+        ));
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2168).unwrap();
+        let mut read_buf = buf.freeze();
+        let decoded = CraftingDataPacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty());
+        assert_eq!(decoded.crafting_data.len(), 3);
+        // Wire order is always shaped, shapeless, multi regardless of push order.
+        assert_eq!(decoded.crafting_data[0].recipe_type, CraftingDataType::Shaped);
+        assert_eq!(decoded.crafting_data[1].recipe_type, CraftingDataType::Shapeless);
+        assert_eq!(decoded.crafting_data[2].recipe_type, CraftingDataType::Multi);
     }
 
     #[test]
@@ -1363,7 +1555,8 @@ mod tests {
             recipe.inputs[0].descriptor,
             ItemDescriptor::Default {
                 item_id: 5,
-                aux_value: 0
+                aux_value: 0,
+                identifier: None,
             }
         );
         assert_eq!(recipe.net_id, 7);
@@ -1427,7 +1620,8 @@ mod tests {
             recipe.requirement.ingredients[0].descriptor,
             ItemDescriptor::Default {
                 item_id: 3,
-                aux_value: 0
+                aux_value: 0,
+                identifier: None,
             }
         );
         assert_eq!(recipe.net_id, 9);
@@ -1532,7 +1726,7 @@ mod tests {
         // v2168 encodes the requirement context as a VarInt (not a fixed byte) and adds an
         // explicit has-requirement presence bool before the requirement itself.
         let mut recipe = RecipeData::shapeless(
-            vec![ItemDescriptorWithCount::default_item(1, 0, 1)],
+            vec![ItemDescriptorWithCount::default_item_with_identifier(1, 0, "minecraft:stone", 1)],
             vec![ItemData::new(2, 1, 0)],
             Uuid::from_u64_pair(1, 1),
         );
@@ -1560,13 +1754,13 @@ mod tests {
     #[test]
     fn test_roundtrip_v2168_shapeless_requirement_none_has_ingredients() {
         let mut recipe = RecipeData::shapeless(
-            vec![ItemDescriptorWithCount::default_item(1, 0, 1)],
+            vec![ItemDescriptorWithCount::default_item_with_identifier(1, 0, "minecraft:stone", 1)],
             vec![ItemData::new(2, 1, 0)],
             Uuid::from_u64_pair(1, 1),
         );
         recipe.requirement = RecipeUnlockingRequirement {
             context: UnlockingContext::None,
-            ingredients: vec![ItemDescriptorWithCount::default_item(5, 0, 1)],
+            ingredients: vec![ItemDescriptorWithCount::default_item_with_identifier(5, 0, "minecraft:dirt", 1)],
         };
         recipe.net_id = 6;
 
@@ -1585,8 +1779,9 @@ mod tests {
         assert_eq!(
             recipe.requirement.ingredients[0].descriptor,
             ItemDescriptor::Default {
-                item_id: 5,
-                aux_value: 0
+                item_id: 0,
+                aux_value: 0,
+                identifier: Some("minecraft:dirt".to_string()),
             }
         );
     }
@@ -1612,10 +1807,10 @@ mod tests {
             2,
             2,
             vec![
-                ItemDescriptorWithCount::default_item(1, 0, 1),
+                ItemDescriptorWithCount::default_item_with_identifier(1, 0, "minecraft:stone", 1),
                 ItemDescriptorWithCount::empty(),
                 ItemDescriptorWithCount::empty(),
-                ItemDescriptorWithCount::default_item(2, 0, 1),
+                ItemDescriptorWithCount::default_item_with_identifier(2, 0, "minecraft:dirt", 1),
             ],
             vec![ItemData::new(3, 1, 0)],
             Uuid::from_u64_pair(5, 5),
@@ -1625,7 +1820,7 @@ mod tests {
         recipe.assume_symmetry = true;
         recipe.requirement = RecipeUnlockingRequirement {
             context: UnlockingContext::None,
-            ingredients: vec![ItemDescriptorWithCount::default_item(9, 0, 1)],
+            ingredients: vec![ItemDescriptorWithCount::default_item_with_identifier(9, 0, "minecraft:cobblestone", 1)],
         };
         recipe.net_id = 11;
 
@@ -1649,13 +1844,29 @@ mod tests {
             assert_eq!(recipe.requirement.context, UnlockingContext::None);
             assert_eq!(recipe.requirement.ingredients.len(), 1);
             assert_eq!(recipe.inputs.len(), 4);
-            assert_eq!(
-                recipe.inputs[0].descriptor,
-                ItemDescriptor::Default {
-                    item_id: 1,
-                    aux_value: 0
-                }
-            );
+            // v2168 encodes DEFAULT descriptors by string identifier, not runtime ID (and this
+            // crate has no item registry to resolve the identifier back to a runtime ID on
+            // decode - see read_ingredient_v2168's doc), so item_id/identifier diverge from the
+            // pre-2168 wire format at that version specifically.
+            if version >= 2168 {
+                assert_eq!(
+                    recipe.inputs[0].descriptor,
+                    ItemDescriptor::Default {
+                        item_id: 0,
+                        aux_value: 0,
+                        identifier: Some("minecraft:stone".to_string()),
+                    }
+                );
+            } else {
+                assert_eq!(
+                    recipe.inputs[0].descriptor,
+                    ItemDescriptor::Default {
+                        item_id: 1,
+                        aux_value: 0,
+                        identifier: None,
+                    }
+                );
+            }
             assert!(recipe.inputs[1].is_empty());
             assert_eq!(recipe.net_id, 11);
         }
@@ -1722,14 +1933,16 @@ mod tests {
             recipe.inputs[0].descriptor,
             ItemDescriptor::Default {
                 item_id: 100,
-                aux_value: 0
+                aux_value: 0,
+                identifier: None,
             }
         );
         assert_eq!(
             recipe.inputs[2].descriptor,
             ItemDescriptor::Default {
                 item_id: 102,
-                aux_value: 0
+                aux_value: 0,
+                identifier: None,
             }
         );
         assert_eq!(recipe.outputs.len(), 1);

@@ -123,35 +123,46 @@ impl VersionedPacket for InventorySlotPacket {
 
         // v729+: Full container name data + dynamic size or storage item
         if version >= 729 {
-            if let Some(ref container_name) = self.container_name_data {
-                container_name.serialize(buf);
-            } else {
-                // Default container name
-                FullContainerName::default().serialize(buf);
-            }
-
             if version >= 975 {
-                if let Some(ref storage) = self.storage_item {
-                    storage.serialize_network_item_stack_descriptor_v975(buf)?;
-                } else {
-                    ItemData::air().serialize_network_item_stack_descriptor_v975(buf)?;
+                // v975 (InventorySlotSerializer_v975): containerNameData and storageItem both
+                // became genuinely optional - `helper.writeOptionalNull(buffer, value, writer)`
+                // writes a presence bool and, only if present, the value; unlike v729-974's
+                // always-write-with-a-default behavior below, absence writes nothing further at
+                // all. Writing a default value here instead of the presence bool desynced every
+                // subsequent field on the wire.
+                buf.write_bool(self.container_name_data.is_some());
+                if let Some(ref container_name) = self.container_name_data {
+                    container_name.serialize(buf);
                 }
-            } else if version >= 748 {
-                // v748+: Storage item (before main item)
+                buf.write_bool(self.storage_item.is_some());
                 if let Some(ref storage) = self.storage_item {
-                    storage.serialize_net_item(buf);
-                } else {
-                    ItemData::air().serialize_net_item(buf);
+                    storage.serialize_network_item_stack_descriptor(buf, version)?;
                 }
             } else {
-                // v729-747: Dynamic container size
-                buf.write_unsigned_var_int(self.dynamic_container_size);
+                if let Some(ref container_name) = self.container_name_data {
+                    container_name.serialize(buf);
+                } else {
+                    // Default container name
+                    FullContainerName::default().serialize(buf);
+                }
+
+                if version >= 748 {
+                    // v748+: Storage item (before main item)
+                    if let Some(ref storage) = self.storage_item {
+                        storage.serialize_net_item(buf);
+                    } else {
+                        ItemData::air().serialize_net_item(buf);
+                    }
+                } else {
+                    // v729-747: Dynamic container size
+                    buf.write_unsigned_var_int(self.dynamic_container_size);
+                }
             }
         }
 
         // Item (always last)
         if version >= 975 {
-            self.item.serialize_network_item_stack_descriptor_v975(buf)?;
+            self.item.serialize_network_item_stack_descriptor(buf, version)?;
         } else if version >= 431 {
             self.item.serialize_v431(buf);
         } else if version >= 407 {
@@ -183,26 +194,35 @@ impl VersionedPacket for InventorySlotPacket {
             });
         }
 
-        // v729+: Full container name data
+        // v729+: Full container name data - see the matching comment in `serialize`.
         if version >= 729 {
-            container_name_data = Some(FullContainerName::deserialize(buf)?);
-
             if version >= 975 {
-                storage_item = Some(
-                    ItemData::deserialize_network_item_stack_descriptor_v975(buf)?,
-                );
-            } else if version >= 748 {
-                // v748+: Storage item
-                storage_item = Some(ItemData::deserialize_net_item(buf)?);
+                container_name_data = if buf.read_bool()? {
+                    Some(FullContainerName::deserialize(buf)?)
+                } else {
+                    None
+                };
+                storage_item = if buf.read_bool()? {
+                    Some(ItemData::deserialize_network_item_stack_descriptor(buf, version)?)
+                } else {
+                    None
+                };
             } else {
-                // v729-747: Dynamic container size
-                dynamic_container_size = buf.read_unsigned_var_int()?;
+                container_name_data = Some(FullContainerName::deserialize(buf)?);
+
+                if version >= 748 {
+                    // v748+: Storage item
+                    storage_item = Some(ItemData::deserialize_net_item(buf)?);
+                } else {
+                    // v729-747: Dynamic container size
+                    dynamic_container_size = buf.read_unsigned_var_int()?;
+                }
             }
         }
 
         // Item (always last)
         let item = if version >= 975 {
-            ItemData::deserialize_network_item_stack_descriptor_v975(buf)?
+            ItemData::deserialize_network_item_stack_descriptor(buf, version)?
         } else if version >= 431 {
             ItemData::deserialize_v431(buf)?
         } else if version >= 407 {
@@ -341,6 +361,42 @@ mod tests {
         assert_eq!(decoded.item.runtime_id, 0x123);
         assert_eq!(decoded.item.count, 300);
         assert_eq!(decoded.storage_item.unwrap().runtime_id, 0x124);
+    }
+
+    #[test]
+    fn test_v975_absent_container_name_and_storage_item_write_only_a_presence_bool() {
+        // Regression test: v975 (InventorySlotSerializer_v975) makes containerNameData and
+        // storageItem genuinely optional via writeOptionalNull - absent means a single `false`
+        // byte and NOTHING else, not a default-valued FullContainerName/NetworkItemStackDescriptor.
+        // A real InventorySlot update for an untouched/air slot (the overwhelmingly common case
+        // during normal play) previously wrote 8 extra unexpected bytes per field this way,
+        // corrupting every InventorySlot packet a real client received for an air-item slot.
+        let packet = InventorySlotPacket::new(124, 28, ItemData::air());
+        assert!(packet.container_name_data.is_none());
+        assert!(packet.storage_item.is_none());
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2168).unwrap();
+        let bytes = buf.freeze();
+
+        // WindowID(1) + Slot(1) + containerName presence bool=false(1) + storageItem presence
+        // bool=false(1) + NewItem air descriptor (non-optional, always present) at v2168's
+        // compact format(8, see serialize_network_item_stack_descriptor_v2168) = 12 bytes exactly.
+        assert_eq!(
+            bytes.len(),
+            12,
+            "expected exactly 12 bytes for WindowID+Slot+2 false presence bools+air NewItem \
+             descriptor, got {} - absent optional fields are writing a default value instead of \
+             just a presence bool",
+            bytes.len()
+        );
+
+        let mut read_buf = bytes;
+        let decoded = InventorySlotPacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty(), "trailing bytes left after decode");
+        assert!(decoded.container_name_data.is_none());
+        assert!(decoded.storage_item.is_none());
+        assert!(decoded.item.is_air());
     }
 
     #[test]

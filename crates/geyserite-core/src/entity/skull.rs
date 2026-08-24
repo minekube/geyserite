@@ -368,6 +368,8 @@ impl SkullPlayerEntity {
             cape_on_classic: false,
             primary_user: false,
             override_arm_size: false,
+            trusted: false,
+            profile_hash: String::new(),
         }
     }
 }

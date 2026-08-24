@@ -26,6 +26,21 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
+/// The one item definition identifier whose user-data blob carries a trailing little-endian
+/// `blockingTicks` long, in every item wire format (`writeItem`, `writeNetItem`,
+/// `writeItemInstance`, `writeNetworkItemStackDescriptor`, `writeIngredient`).
+///
+/// Cloudburst writes that long purely from `definition.getIdentifier().equals(BLOCKING_ID)`,
+/// with no flag on the item itself, so every shield stack on the wire has 8 extra bytes -
+/// zero-valued, since Geyser never assigns a blocking tick. Anything constructing an
+/// [`ItemData`] from a Bedrock item identifier must therefore set
+/// [`ItemData::has_blocking_ticks`] when the identifier matches this constant, or a conforming
+/// reader runs out of user-data bytes and fails the whole packet.
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/codec/v340/BedrockCodecHelper_v340.java#BLOCKING_ID
+/// Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v340/BedrockCodecHelper_v340.java
+pub const BLOCKING_ITEM_IDENTIFIER: &str = "minecraft:shield";
+
 /// Container slot types
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/data/inventory/ContainerSlotType.java
@@ -415,6 +430,190 @@ impl ItemData {
             blocking_ticks,
             has_blocking_ticks,
         })
+    }
+
+    /// Serialize Cloudburst's v2168 `NetworkItemStackDescriptor`.
+    ///
+    /// Wire format change from [`Self::serialize_network_item_stack_descriptor_v975`]: the
+    /// `hasNetId` one-of variant tag `VarInt` (always `0`/`ItemStackNetId` in practice, see the
+    /// v975 Java `// TODO: variant... is there difference in behavior?` comment) is removed -
+    /// v2168 writes a plain `VarInt` net ID directly after the `hasNetId` bool, with no variant
+    /// tag byte. Every other field (runtime ID as `short LE`, count, damage, block runtime ID as
+    /// unsigned `VarInt`, and the NBT/canPlace/canBreak/blockingTicks user-data blob) is
+    /// byte-identical to v975.
+    ///
+    /// Ported from: org/cloudburstmc/protocol/bedrock/codec/v2168/BedrockCodecHelper_v2168.java#writeNetworkItemStackDescriptor
+    /// Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v2168/BedrockCodecHelper_v2168.java
+    pub fn serialize_network_item_stack_descriptor_v2168(
+        &self,
+        buf: &mut BytesMut,
+    ) -> Result<(), ProtocolError> {
+        if !(0..=u16::MAX as i32).contains(&self.runtime_id) {
+            return Err(ProtocolError::SerializeError(format!(
+                "v2168 network item runtime ID {} does not fit in an unsigned short",
+                self.runtime_id
+            )));
+        }
+
+        let air = self.is_air();
+        buf.put_u16_le(if air { 0 } else { self.runtime_id as u16 });
+        buf.put_u16_le(self.count);
+        buf.write_unsigned_var_int(self.damage as u32);
+
+        buf.put_u8(self.using_net_id as u8);
+        if self.using_net_id {
+            // No variant-tag VarInt here (unlike v975) - v2168 writes the net ID directly.
+            buf.write_var_int(self.net_id);
+        }
+
+        buf.write_unsigned_var_int(if air {
+            0
+        } else {
+            self.block_runtime_id as u32
+        });
+
+        if air {
+            buf.write_unsigned_var_int(0);
+            return Ok(());
+        }
+
+        let user_data = self.v975_item_user_data()?;
+        buf.write_unsigned_var_int(user_data.len() as u32);
+        buf.extend_from_slice(&user_data);
+        Ok(())
+    }
+
+    /// Deserialize Cloudburst's v2168 `NetworkItemStackDescriptor`.
+    ///
+    /// Ported from: org/cloudburstmc/protocol/bedrock/codec/v2168/BedrockCodecHelper_v2168.java#readNetworkItemStackDescriptor
+    pub fn deserialize_network_item_stack_descriptor_v2168(
+        buf: &mut Bytes,
+    ) -> Result<Self, ProtocolError> {
+        if buf.remaining() < 4 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+
+        let runtime_id = buf.get_u16_le() as i32;
+        let count = buf.get_u16_le();
+        let damage = buf.read_unsigned_var_int()? as i32;
+
+        if !buf.has_remaining() {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let using_net_id = buf.get_u8() != 0;
+        // No variant-tag VarInt here (unlike v975) - v2168 reads the net ID directly.
+        let net_id = if using_net_id { buf.read_var_int()? } else { 0 };
+
+        let block_runtime_id = buf.read_unsigned_var_int()? as i32;
+        let user_data_len = buf.read_unsigned_var_int()? as usize;
+        if buf.remaining() < user_data_len {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let mut user_data = buf.split_to(user_data_len);
+
+        if user_data.is_empty() {
+            return Ok(Self {
+                runtime_id,
+                count,
+                damage,
+                net_id,
+                using_net_id,
+                block_runtime_id,
+                ..Default::default()
+            });
+        }
+
+        let (nbt_data, can_place, can_break, blocking_ticks, has_blocking_ticks) =
+            Self::read_v975_item_user_data(&mut user_data)?;
+
+        Ok(Self {
+            runtime_id,
+            count,
+            damage,
+            net_id,
+            using_net_id,
+            nbt_data,
+            can_place,
+            can_break,
+            block_runtime_id,
+            blocking_ticks,
+            has_blocking_ticks,
+        })
+    }
+
+    /// Dispatching wrapper for `BedrockCodecHelper#writeItem`/`#readItem`'s own polymorphic
+    /// wire format, for packets whose Java serializer calls the generic `helper.writeItem(...)`
+    /// (not a fixed-format method) - e.g. `AddItemEntitySerializer_v291` (unchanged since v291,
+    /// so its wire format tracks whatever `writeItem` resolves to for the negotiated version).
+    /// `writeItem`'s own override points, confirmed by grepping every
+    /// `BedrockCodecHelper_v*.java` for `public void writeItem(ByteBuf`: v291, v332, v340, v431,
+    /// then no change again until v2168. Every protocol version this crate serves (924+) is
+    /// already >= 431, so only the v431 and v2168 arms are reachable, but the full ladder is
+    /// kept for protocol completeness (matches this crate's `serialize`/`deserialize` dispatch
+    /// convention elsewhere, e.g. `Self::serialize_item_instance`).
+    ///
+    /// Do NOT use this for packets whose own version-specific serializer directly calls
+    /// `writeNetworkItemStackDescriptor`/`readNetworkItemStackDescriptor` (e.g.
+    /// `InventoryContentPacket`, `InventorySlotPacket`, `MobEquipmentPacket`,
+    /// `MobArmorEquipmentPacket`, `InventoryTransactionPacket`'s `InventoryActionData`) - those
+    /// already call that method directly regardless of what generic `writeItem` resolves to, and
+    /// use [`Self::serialize_network_item_stack_descriptor`] instead.
+    pub fn serialize_item(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+        if version >= 2168 {
+            self.serialize_network_item_stack_descriptor_v2168(buf)
+        } else if version >= 431 {
+            self.serialize_v431(buf);
+            Ok(())
+        } else if version >= 407 {
+            self.serialize_net_item_v407(buf);
+            Ok(())
+        } else {
+            self.serialize_v291(buf);
+            Ok(())
+        }
+    }
+
+    /// Deserializing counterpart to [`Self::serialize_item`].
+    pub fn deserialize_item(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
+        if version >= 2168 {
+            Self::deserialize_network_item_stack_descriptor_v2168(buf)
+        } else if version >= 431 {
+            Self::deserialize_v431(buf)
+        } else if version >= 407 {
+            Self::deserialize_net_item_v407(buf)
+        } else {
+            Self::deserialize_v291(buf)
+        }
+    }
+
+    /// Dispatching wrapper for the `NetworkItemStackDescriptor` wire format, matching Java's
+    /// `writeNetworkItemStackDescriptor`'s two override points (v975, then v2168 - see
+    /// [`Self::serialize_network_item_stack_descriptor_v2168`] for the exact field-level delta).
+    /// Every call site that reads/writes this format across the crate should go through this
+    /// dispatcher (or its `deserialize_` counterpart) rather than calling a fixed-version
+    /// variant directly, so a future version bump only needs a new arm here.
+    pub fn serialize_network_item_stack_descriptor(
+        &self,
+        buf: &mut BytesMut,
+        version: i32,
+    ) -> Result<(), ProtocolError> {
+        if version >= 2168 {
+            self.serialize_network_item_stack_descriptor_v2168(buf)
+        } else {
+            self.serialize_network_item_stack_descriptor_v975(buf)
+        }
+    }
+
+    /// Deserializing counterpart to [`Self::serialize_network_item_stack_descriptor`].
+    pub fn deserialize_network_item_stack_descriptor(
+        buf: &mut Bytes,
+        version: i32,
+    ) -> Result<Self, ProtocolError> {
+        if version >= 2168 {
+            Self::deserialize_network_item_stack_descriptor_v2168(buf)
+        } else {
+            Self::deserialize_network_item_stack_descriptor_v975(buf)
+        }
     }
 
     fn v975_item_user_data(&self) -> Result<BytesMut, ProtocolError> {
@@ -868,12 +1067,15 @@ impl ItemData {
         // Block runtime ID
         buf.write_var_int(self.block_runtime_id);
 
-        let user_data = Self::write_item_instance_user_data(self.nbt_data.as_slice(), &self.can_place, &self.can_break);
+        let user_data = Self::write_item_instance_user_data(
+            self.nbt_data.as_slice(),
+            &self.can_place,
+            &self.can_break,
+            self.has_blocking_ticks,
+            self.blocking_ticks,
+        );
         buf.write_unsigned_var_int(user_data.len() as u32);
         buf.extend_from_slice(&user_data);
-
-        // Blocking ticks (shield items only): matches serialize_v431's same intentional gap -
-        // this crate has no shield-item identifier lookup wired to ItemData yet.
     }
 
     /// Read item in "ItemInstance" format (`readItemInstance`), the counterpart to
@@ -901,7 +1103,8 @@ impl ItemData {
             return Err(ProtocolError::BufferUnderflow);
         }
         let mut user_data = buf.split_to(user_data_len);
-        let (nbt_data, can_place, can_break) = Self::read_item_instance_user_data(&mut user_data);
+        let (nbt_data, can_place, can_break, blocking_ticks, has_blocking_ticks) =
+            Self::read_item_instance_user_data(&mut user_data);
 
         Ok(Self {
             runtime_id,
@@ -913,8 +1116,8 @@ impl ItemData {
             can_place,
             can_break,
             block_runtime_id,
-            blocking_ticks: 0,
-            has_blocking_ticks: false,
+            blocking_ticks,
+            has_blocking_ticks,
         })
     }
 
@@ -941,7 +1144,13 @@ impl ItemData {
             return;
         }
 
-        let user_data = Self::write_item_instance_user_data(self.nbt_data.as_slice(), &self.can_place, &self.can_break);
+        let user_data = Self::write_item_instance_user_data(
+            self.nbt_data.as_slice(),
+            &self.can_place,
+            &self.can_break,
+            self.has_blocking_ticks,
+            self.blocking_ticks,
+        );
         buf.write_unsigned_var_int(user_data.len() as u32);
         buf.extend_from_slice(&user_data);
     }
@@ -978,7 +1187,8 @@ impl ItemData {
             });
         }
 
-        let (nbt_data, can_place, can_break) = Self::read_item_instance_user_data(&mut user_data);
+        let (nbt_data, can_place, can_break, blocking_ticks, has_blocking_ticks) =
+            Self::read_item_instance_user_data(&mut user_data);
 
         Ok(Self {
             runtime_id,
@@ -990,14 +1200,24 @@ impl ItemData {
             can_place,
             can_break,
             block_runtime_id,
-            blocking_ticks: 0,
-            has_blocking_ticks: false,
+            blocking_ticks,
+            has_blocking_ticks,
         })
     }
 
     /// Shared user-data blob writer for the `writeItemInstance` family (v431 and v2168 both use
-    /// this exact NBT/canPlace/canBreak encoding - only the surrounding fields differ).
-    fn write_item_instance_user_data(nbt_data: &[u8], can_place: &[String], can_break: &[String]) -> BytesMut {
+    /// this exact NBT/canPlace/canBreak/blockingTicks encoding - only the surrounding fields
+    /// differ). `blocking_ticks` is only written when `has_blocking_ticks` is set, matching
+    /// Java's `if (BLOCKING_ID.equals(definition.getIdentifier()))` guard (`BLOCKING_ID` =
+    /// `"minecraft:shield"`) - the protocol item model here carries the resolved wire-level
+    /// distinction directly rather than a definition registry, see `ItemData::has_blocking_ticks`.
+    fn write_item_instance_user_data(
+        nbt_data: &[u8],
+        can_place: &[String],
+        can_break: &[String],
+        has_blocking_ticks: bool,
+        blocking_ticks: i64,
+    ) -> BytesMut {
         let mut user_data = BytesMut::new();
 
         if !nbt_data.is_empty() {
@@ -1022,12 +1242,22 @@ impl ItemData {
             user_data.extend_from_slice(bytes);
         }
 
+        if has_blocking_ticks {
+            user_data.put_i64_le(blocking_ticks);
+        }
+
         user_data
     }
 
     /// Shared user-data blob reader for the `readItemInstance` family. Mirrors
-    /// [`Self::write_item_instance_user_data`].
-    fn read_item_instance_user_data(user_data: &mut Bytes) -> (Vec<u8>, Vec<String>, Vec<String>) {
+    /// [`Self::write_item_instance_user_data`]. Returns `(nbt_data, can_place, can_break,
+    /// blocking_ticks, has_blocking_ticks)` - `has_blocking_ticks` is true whenever trailing
+    /// bytes remain after canBreak (matching Java's unconditional-but-guarded read: the sender
+    /// only appends the long for `minecraft:shield`, so its presence on the wire is exactly
+    /// the signal this side needs, without a definition registry lookup of its own).
+    fn read_item_instance_user_data(
+        user_data: &mut Bytes,
+    ) -> (Vec<u8>, Vec<String>, Vec<String>, i64, bool) {
         let nbt_data = if user_data.remaining() >= 2 {
             let nbt_marker = user_data.get_i16_le();
             if nbt_marker == -1 {
@@ -1085,7 +1315,13 @@ impl ItemData {
             Vec::new()
         };
 
-        (nbt_data, can_place, can_break)
+        let (blocking_ticks, has_blocking_ticks) = if user_data.remaining() >= 8 {
+            (user_data.get_i64_le(), true)
+        } else {
+            (0, false)
+        };
+
+        (nbt_data, can_place, can_break, blocking_ticks, has_blocking_ticks)
     }
 
     /// Write an item in the `writeItemInstance` wire format for the given protocol version,
@@ -1208,7 +1444,7 @@ impl VersionedPacket for InventoryContentPacket {
         buf.write_unsigned_var_int(self.contents.len() as u32);
         for item in &self.contents {
             if version >= 1001 {
-                item.serialize_network_item_stack_descriptor_v975(buf)?;
+                item.serialize_network_item_stack_descriptor(buf, version)?;
             } else if version >= 431 {
                 item.serialize_v431(buf);
             } else if version >= 407 {
@@ -1238,9 +1474,9 @@ impl VersionedPacket for InventoryContentPacket {
 
             if version >= 1001 {
                 if let Some(ref storage) = self.storage_item {
-                    storage.serialize_network_item_stack_descriptor_v975(buf)?;
+                    storage.serialize_network_item_stack_descriptor(buf, version)?;
                 } else {
-                    ItemData::air().serialize_network_item_stack_descriptor_v975(buf)?;
+                    ItemData::air().serialize_network_item_stack_descriptor(buf, version)?;
                 }
             } else if version >= 748 {
                 // v748+: Storage item
@@ -1267,7 +1503,7 @@ impl VersionedPacket for InventoryContentPacket {
         let mut contents = Vec::with_capacity(count);
         for _ in 0..count {
             let item = if version >= 1001 {
-                ItemData::deserialize_network_item_stack_descriptor_v975(buf)?
+                ItemData::deserialize_network_item_stack_descriptor(buf, version)?
             } else if version >= 431 {
                 ItemData::deserialize_v431(buf)?
             } else if version >= 407 {
@@ -1296,7 +1532,7 @@ impl VersionedPacket for InventoryContentPacket {
             container_name_data = Some(FullContainerName::deserialize(buf)?);
 
             if version >= 1001 {
-                storage_item = Some(ItemData::deserialize_network_item_stack_descriptor_v975(buf)?);
+                storage_item = Some(ItemData::deserialize_network_item_stack_descriptor(buf, version)?);
             } else if version >= 748 {
                 // v748+: Storage item
                 storage_item = Some(ItemData::deserialize_net_item(buf)?);
@@ -1370,6 +1606,53 @@ mod tests {
         assert_eq!(decoded.can_break, item.can_break);
         assert!(decoded.has_blocking_ticks);
         assert_eq!(decoded.blocking_ticks, 123_456);
+    }
+
+    /// Ported from: `BedrockCodecHelper_v2168.writeItemInstance`/`readItemInstance`'s
+    /// `if (BLOCKING_ID.equals(definition.getIdentifier())) { stream.writeLong(...) }` guard
+    /// (`BLOCKING_ID` = `"minecraft:shield"`). This is the "ItemInstance" wire format used by
+    /// CreativeContent/CraftingData/group icons - a distinct format from the
+    /// `NetworkItemStackDescriptor` format covered by
+    /// `test_v975_network_item_descriptor_wire_and_roundtrip` above. Regression test for a real
+    /// bug: this format silently dropped the trailing blocking-ticks long entirely, corrupting
+    /// every item after the first shield in a CreativeContent packet.
+    #[test]
+    fn test_item_instance_v2168_blocking_ticks_roundtrip() {
+        let mut item = ItemData::new(0x123, 1, 1);
+        item.has_blocking_ticks = true;
+        item.blocking_ticks = 42;
+        item.can_place = vec!["minecraft:stone".to_owned()];
+        item.can_break = vec!["minecraft:dirt".to_owned()];
+
+        let mut encoded = BytesMut::new();
+        item.serialize_item_instance_v2168(&mut encoded);
+
+        let mut input = encoded.freeze();
+        let decoded = ItemData::deserialize_item_instance_v2168(&mut input).unwrap();
+        assert!(input.is_empty(), "trailing bytes after decode: {} left", input.len());
+
+        assert_eq!(decoded.runtime_id, item.runtime_id);
+        assert_eq!(decoded.can_place, item.can_place);
+        assert_eq!(decoded.can_break, item.can_break);
+        assert!(decoded.has_blocking_ticks);
+        assert_eq!(decoded.blocking_ticks, 42);
+    }
+
+    /// The same item format, but without blocking ticks (the common case) - must NOT write a
+    /// trailing long that would misalign every subsequent item in a packed array.
+    #[test]
+    fn test_item_instance_v2168_no_blocking_ticks_writes_no_trailing_bytes() {
+        let mut item = ItemData::new(0x123, 1, 1);
+        item.can_break = vec!["minecraft:dirt".to_owned()];
+
+        let mut encoded = BytesMut::new();
+        item.serialize_item_instance_v2168(&mut encoded);
+
+        let mut input = encoded.freeze();
+        let decoded = ItemData::deserialize_item_instance_v2168(&mut input).unwrap();
+        assert!(input.is_empty());
+        assert!(!decoded.has_blocking_ticks);
+        assert_eq!(decoded.blocking_ticks, 0);
     }
 
     #[test]

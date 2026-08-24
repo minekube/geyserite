@@ -405,7 +405,12 @@ fn from_item(session: &GeyserSession, java_item_id: i32) -> ItemDescriptorWithCo
     let Some(mapping) = session.item_mappings().get_mapping(java_item_id) else {
         return ItemDescriptorWithCount::empty();
     };
-    ItemDescriptorWithCount::default_item(mapping.bedrock_runtime_id, 0, 1)
+    ItemDescriptorWithCount::default_item_with_identifier(
+        mapping.bedrock_runtime_id,
+        0,
+        mapping.bedrock_identifier.clone(),
+        1,
+    )
 }
 
 /// Matches `ItemDescriptorWithCount.fromItem(ItemData)` from CloudburstMC/Protocol: a
@@ -415,7 +420,12 @@ fn descriptor_from_bedrock_item(item: &BedrockItemData) -> ItemDescriptorWithCou
     if item.is_empty() {
         return ItemDescriptorWithCount::empty();
     }
-    ItemDescriptorWithCount::default_item(item.runtime_id, item.damage as i32, item.count as i32)
+    ItemDescriptorWithCount::default_item_with_identifier(
+        item.runtime_id,
+        item.damage as i32,
+        item.identifier.clone(),
+        item.count as i32,
+    )
 }
 
 /// Matches `RecipeUtil.ItemDescriptorWithCountComparator`: item-tag descriptors sort first (by
@@ -498,6 +508,7 @@ mod tests {
             runtime_id: 5,
             count: 3,
             damage: 2,
+            identifier: "minecraft:stick".to_string(),
             ..Default::default()
         };
         let descriptor = descriptor_from_bedrock_item(&item);
@@ -506,7 +517,8 @@ mod tests {
             descriptor.descriptor,
             ItemDescriptor::Default {
                 item_id: 5,
-                aux_value: 2
+                aux_value: 2,
+                identifier: Some("minecraft:stick".to_string()),
             }
         );
     }

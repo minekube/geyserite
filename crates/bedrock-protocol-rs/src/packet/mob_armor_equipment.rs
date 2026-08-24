@@ -110,10 +110,10 @@ impl VersionedPacket for MobArmorEquipmentPacket {
         buf.write_unsigned_var_long(self.runtime_entity_id);
 
         if version >= 1001 {
-            self.helmet.serialize_network_item_stack_descriptor_v975(buf)?;
-            self.chestplate.serialize_network_item_stack_descriptor_v975(buf)?;
-            self.leggings.serialize_network_item_stack_descriptor_v975(buf)?;
-            self.boots.serialize_network_item_stack_descriptor_v975(buf)?;
+            self.helmet.serialize_network_item_stack_descriptor(buf, version)?;
+            self.chestplate.serialize_network_item_stack_descriptor(buf, version)?;
+            self.leggings.serialize_network_item_stack_descriptor(buf, version)?;
+            self.boots.serialize_network_item_stack_descriptor(buf, version)?;
         } else {
             self.helmet.serialize_v291(buf);
             self.chestplate.serialize_v291(buf);
@@ -123,7 +123,7 @@ impl VersionedPacket for MobArmorEquipmentPacket {
 
         // v712+: Body slot
         if version >= 1001 {
-            self.body.serialize_network_item_stack_descriptor_v975(buf)?;
+            self.body.serialize_network_item_stack_descriptor(buf, version)?;
         } else if version >= 712 {
             self.body.serialize_v291(buf);
         }
@@ -135,29 +135,29 @@ impl VersionedPacket for MobArmorEquipmentPacket {
         let runtime_entity_id = buf.read_unsigned_var_long()?;
 
         let helmet = if version >= 1001 {
-            ItemData::deserialize_network_item_stack_descriptor_v975(buf)?
+            ItemData::deserialize_network_item_stack_descriptor(buf, version)?
         } else {
             ItemData::deserialize_v291(buf)?
         };
         let chestplate = if version >= 1001 {
-            ItemData::deserialize_network_item_stack_descriptor_v975(buf)?
+            ItemData::deserialize_network_item_stack_descriptor(buf, version)?
         } else {
             ItemData::deserialize_v291(buf)?
         };
         let leggings = if version >= 1001 {
-            ItemData::deserialize_network_item_stack_descriptor_v975(buf)?
+            ItemData::deserialize_network_item_stack_descriptor(buf, version)?
         } else {
             ItemData::deserialize_v291(buf)?
         };
         let boots = if version >= 1001 {
-            ItemData::deserialize_network_item_stack_descriptor_v975(buf)?
+            ItemData::deserialize_network_item_stack_descriptor(buf, version)?
         } else {
             ItemData::deserialize_v291(buf)?
         };
 
         // v712+: Body slot
         let body = if version >= 1001 {
-            ItemData::deserialize_network_item_stack_descriptor_v975(buf)?
+            ItemData::deserialize_network_item_stack_descriptor(buf, version)?
         } else if version >= 712 {
             ItemData::deserialize_v291(buf)?
         } else {

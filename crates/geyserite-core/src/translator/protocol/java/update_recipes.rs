@@ -217,8 +217,12 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
                     continue;
                 };
 
-                let descriptor =
-                    ItemDescriptorWithCount::default_item(mapping.bedrock_runtime_id, 0, 1);
+                let descriptor = ItemDescriptorWithCount::default_item_with_identifier(
+                    mapping.bedrock_runtime_id,
+                    0,
+                    mapping.bedrock_identifier.clone(),
+                    1,
+                );
                 let stack = crate::inventory::GeyserItemStack::new(*item_id, (*count).max(1));
                 let output = ItemTranslator::translate_to_bedrock(session, &stack);
                 if output.is_empty() {
@@ -326,9 +330,10 @@ fn add_smithing_transform_recipes(
 /// Ported from `JavaUpdateRecipesTranslator.getDescriptorFromId`.
 fn descriptor_from_identifier(session: &GeyserSession, identifier: &str) -> Option<ItemDescriptorWithCount> {
     match session.item_mappings().get_by_identifier(identifier) {
-        Some(mapping) => Some(ItemDescriptorWithCount::default_item(
+        Some(mapping) => Some(ItemDescriptorWithCount::default_item_with_identifier(
             mapping.bedrock_runtime_id,
             0,
+            mapping.bedrock_identifier.clone(),
             1,
         )),
         None => {

@@ -152,6 +152,8 @@ pub fn empty_serialized_skin() -> bedrock_protocol_rs::packet::PlayerListSkin {
         cape_on_classic: false,
         primary_user: false,
         override_arm_size: false,
+        trusted: false,
+        profile_hash: String::new(),
     }
 }
 

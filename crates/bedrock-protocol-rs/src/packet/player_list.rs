@@ -112,8 +112,15 @@ pub struct SerializedSkin {
     pub cape_on_classic: bool,
     /// Whether this is a primary user skin
     pub primary_user: bool,
-    /// Override arm size
+    /// Override arm size (v671+; the same wire position becomes "overriding player
+    /// appearance" at v2168, see `serialize_skin`/`deserialize_skin`)
     pub override_arm_size: bool,
+    /// Whether the skin is trusted (v2168+; a `"true"`/`"false"` string on the wire,
+    /// not a boolean - see `SerializedSkin.trusted` / `writeSkin` in
+    /// `BedrockCodecHelper_v2168.java`)
+    pub trusted: bool,
+    /// Profile hash (v2168+)
+    pub profile_hash: String,
 }
 
 /// Animation data
@@ -386,7 +393,52 @@ fn deserialize_player_entry(buf: &mut Bytes, version: i32) -> Result<PlayerListE
     })
 }
 
+/// `PersonaPieceType` enum ordinal -> `serializeName`, in declaration order.
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/data/skin/PersonaPieceType.java
+const PERSONA_PIECE_TYPE_NAMES: [&str; 29] = [
+    "unknown", "skeleton", "body", "skin", "bottom", "feet", "dress", "top",
+    "high_pants", "hands", "outerwear", "facialhair", "mouth", "eyes", "hair",
+    "hood", "back", "faceaccessory", "head", "legs", "leftleg", "rightleg",
+    "arms", "leftarm", "rightarm", "capes", "classicskin", "emote", "unsupported",
+];
+
+fn persona_piece_type_ordinal(name: &str) -> u32 {
+    PERSONA_PIECE_TYPE_NAMES
+        .iter()
+        .position(|n| *n == name)
+        .unwrap_or(0) as u32
+}
+
+fn persona_piece_type_name(ordinal: u32) -> &'static str {
+    PERSONA_PIECE_TYPE_NAMES
+        .get(ordinal as usize)
+        .copied()
+        .unwrap_or("unknown")
+}
+
+/// Parses a `"#RRGGBB"`/`"#AARRGGBB"`-style hex color string (Bedrock's `ClientData`
+/// JSON convention, e.g. `IdentityData.getSkinColor()`) into the raw ARGB int
+/// `Color.getRGB()`/`new Color(int, true)` uses on the v2168+ wire. Defaults to 0
+/// (transparent black) for any unparseable input - matches this crate's existing
+/// tolerant string-field handling elsewhere (e.g. `skin_color: "#0"` default).
+fn parse_hex_argb(s: &str) -> u32 {
+    let hex = s.strip_prefix('#').unwrap_or(s);
+    match hex.len() {
+        6 => u32::from_str_radix(hex, 16).map(|rgb| rgb | 0xFF00_0000).unwrap_or(0),
+        8 => u32::from_str_radix(hex, 16).unwrap_or(0),
+        _ => 0,
+    }
+}
+
+fn format_hex_argb(argb: u32) -> String {
+    format!("#{:08X}", argb)
+}
+
 fn serialize_skin(buf: &mut BytesMut, skin: &SerializedSkin, version: i32) -> Result<(), ProtocolError> {
+    if version >= 2168 {
+        return serialize_skin_v2168(buf, skin);
+    }
     buf.write_string(&skin.skin_id);
     if version >= 390 {
         buf.write_string(&skin.play_fab_id);
@@ -460,7 +512,222 @@ fn serialize_skin(buf: &mut BytesMut, skin: &SerializedSkin, version: i32) -> Re
     Ok(())
 }
 
+/// Ported from: `BedrockCodecHelper_v2168.writeSkin(ByteBuf, SerializedSkin)`
+fn serialize_skin_v2168(buf: &mut BytesMut, skin: &SerializedSkin) -> Result<(), ProtocolError> {
+    buf.write_string(&skin.skin_id);
+    buf.write_string(&skin.play_fab_id);
+    buf.write_string(&skin.skin_resource_patch);
+
+    buf.put_u32_le(skin.skin_width);
+    buf.put_u32_le(skin.skin_height);
+    buf.write_unsigned_var_int(skin.skin_data.len() as u32);
+    buf.put_slice(&skin.skin_data);
+
+    buf.write_unsigned_var_int(skin.animations.len() as u32);
+    for anim in &skin.animations {
+        buf.put_u32_le(anim.width);
+        buf.put_u32_le(anim.height);
+        buf.write_unsigned_var_int(anim.data.len() as u32);
+        buf.put_slice(&anim.data);
+        buf.write_unsigned_var_int(anim.animation_type);
+        buf.put_f32_le(anim.frames);
+        buf.write_unsigned_var_int(anim.expression_type);
+    }
+
+    buf.put_u32_le(skin.cape_width);
+    buf.put_u32_le(skin.cape_height);
+    buf.write_unsigned_var_int(skin.cape_data.len() as u32);
+    buf.put_slice(&skin.cape_data);
+
+    buf.write_string(&skin.geometry_data);
+    buf.write_string(&skin.geometry_data_engine_version);
+    buf.write_string(&skin.animation_data);
+    buf.write_string(&skin.cape_id);
+    buf.write_string(&skin.full_skin_id);
+
+    buf.put_u8(if skin.arm_size == "slim" { 0 } else { 1 });
+    buf.put_u32_le(parse_hex_argb(&skin.skin_color));
+
+    buf.write_unsigned_var_int(skin.persona_pieces.len() as u32);
+    for piece in &skin.persona_pieces {
+        buf.write_string(&piece.id);
+        buf.put_u32_le(persona_piece_type_ordinal(&piece.piece_type));
+        let pack_uuid = Uuid::parse_str(&piece.pack_id).unwrap_or(Uuid::nil());
+        write_uuid(buf, &pack_uuid);
+        buf.put_u8(if piece.default { 1 } else { 0 });
+        buf.write_string(&piece.product_id);
+    }
+
+    buf.write_unsigned_var_int(skin.tint_colors.len() as u32);
+    for tint in &skin.tint_colors {
+        buf.write_string(&tint.piece_type);
+        // Always exactly 4 colors on the wire - no length prefix, unlike every
+        // other array in this packet (PersonaPieceTintData.getColorsNew()).
+        for i in 0..4 {
+            let argb = tint.colors.get(i).map(|c| parse_hex_argb(c)).unwrap_or(0);
+            buf.put_u32_le(argb);
+        }
+    }
+
+    buf.put_u8(if skin.premium { 1 } else { 0 });
+    buf.put_u8(if skin.persona { 1 } else { 0 });
+    buf.put_u8(if skin.cape_on_classic { 1 } else { 0 });
+    buf.put_u8(if skin.primary_user { 1 } else { 0 });
+    buf.put_u8(if skin.override_arm_size { 1 } else { 0 }); // overridingPlayerAppearance
+
+    buf.write_string(if skin.trusted { "true" } else { "false" });
+    buf.write_string(&skin.profile_hash);
+
+    Ok(())
+}
+
+/// Ported from: `BedrockCodecHelper_v2168.readSkin(ByteBuf)`
+fn deserialize_skin_v2168(buf: &mut Bytes) -> Result<SerializedSkin, ProtocolError> {
+    let skin_id = buf.read_string()?;
+    let play_fab_id = buf.read_string()?;
+    let skin_resource_patch = buf.read_string()?;
+
+    if buf.remaining() < 8 {
+        return Err(ProtocolError::BufferUnderflow);
+    }
+    let skin_width = buf.get_u32_le();
+    let skin_height = buf.get_u32_le();
+    let skin_data_len = buf.read_unsigned_var_int()? as usize;
+    if buf.remaining() < skin_data_len {
+        return Err(ProtocolError::BufferUnderflow);
+    }
+    let mut skin_data = vec![0u8; skin_data_len];
+    buf.copy_to_slice(&mut skin_data);
+
+    let anim_count = buf.read_unsigned_var_int()? as usize;
+    let mut animations = Vec::with_capacity(anim_count);
+    for _ in 0..anim_count {
+        if buf.remaining() < 8 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let width = buf.get_u32_le();
+        let height = buf.get_u32_le();
+        let data_len = buf.read_unsigned_var_int()? as usize;
+        if buf.remaining() < data_len {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let mut data = vec![0u8; data_len];
+        buf.copy_to_slice(&mut data);
+        let animation_type = buf.read_unsigned_var_int()?;
+        if buf.remaining() < 4 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let frames = buf.get_f32_le();
+        let expression_type = buf.read_unsigned_var_int()?;
+        animations.push(AnimationData {
+            width,
+            height,
+            data,
+            animation_type,
+            frames,
+            expression_type,
+        });
+    }
+
+    if buf.remaining() < 8 {
+        return Err(ProtocolError::BufferUnderflow);
+    }
+    let cape_width = buf.get_u32_le();
+    let cape_height = buf.get_u32_le();
+    let cape_data_len = buf.read_unsigned_var_int()? as usize;
+    if buf.remaining() < cape_data_len {
+        return Err(ProtocolError::BufferUnderflow);
+    }
+    let mut cape_data = vec![0u8; cape_data_len];
+    buf.copy_to_slice(&mut cape_data);
+
+    let geometry_data = buf.read_string()?;
+    let geometry_data_engine_version = buf.read_string()?;
+    let animation_data = buf.read_string()?;
+    let cape_id = buf.read_string()?;
+    let full_skin_id = buf.read_string()?;
+
+    if buf.remaining() < 5 {
+        return Err(ProtocolError::BufferUnderflow);
+    }
+    let arm_size = if buf.get_u8() == 1 { "wide" } else { "slim" }.to_string();
+    let skin_color = format_hex_argb(buf.get_u32_le());
+
+    let piece_count = buf.read_unsigned_var_int()? as usize;
+    let mut persona_pieces = Vec::with_capacity(piece_count);
+    for _ in 0..piece_count {
+        let id = buf.read_string()?;
+        if buf.remaining() < 4 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let piece_type = persona_piece_type_name(buf.get_u32_le()).to_string();
+        let pack_id = read_uuid(buf)?.to_string();
+        if buf.remaining() < 1 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let default = buf.get_u8() != 0;
+        let product_id = buf.read_string()?;
+        persona_pieces.push(PersonaPieceData { id, piece_type, pack_id, default, product_id });
+    }
+
+    let tint_count = buf.read_unsigned_var_int()? as usize;
+    let mut tint_colors = Vec::with_capacity(tint_count);
+    for _ in 0..tint_count {
+        let piece_type = buf.read_string()?;
+        if buf.remaining() < 16 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let colors = (0..4).map(|_| format_hex_argb(buf.get_u32_le())).collect();
+        tint_colors.push(PersonaPieceTintData { piece_type, colors });
+    }
+
+    if buf.remaining() < 5 {
+        return Err(ProtocolError::BufferUnderflow);
+    }
+    let premium = buf.get_u8() != 0;
+    let persona = buf.get_u8() != 0;
+    let cape_on_classic = buf.get_u8() != 0;
+    let primary_user = buf.get_u8() != 0;
+    let override_arm_size = buf.get_u8() != 0; // overridingPlayerAppearance
+
+    let trusted = buf.read_string()?.eq_ignore_ascii_case("true");
+    let profile_hash = buf.read_string()?;
+
+    Ok(SerializedSkin {
+        skin_id,
+        play_fab_id,
+        skin_resource_patch,
+        skin_width,
+        skin_height,
+        skin_data,
+        animations,
+        cape_width,
+        cape_height,
+        cape_data,
+        geometry_data,
+        geometry_data_engine_version,
+        animation_data,
+        cape_id,
+        full_skin_id,
+        arm_size,
+        skin_color,
+        persona_pieces,
+        tint_colors,
+        premium,
+        persona,
+        cape_on_classic,
+        primary_user,
+        override_arm_size,
+        trusted,
+        profile_hash,
+    })
+}
+
 fn deserialize_skin(buf: &mut Bytes, version: i32) -> Result<SerializedSkin, ProtocolError> {
+    if version >= 2168 {
+        return deserialize_skin_v2168(buf);
+    }
+
     let skin_id = buf.read_string()?;
     let play_fab_id = if version >= 390 { buf.read_string()? } else { String::new() };
     let skin_resource_patch = buf.read_string()?;
@@ -543,6 +810,8 @@ fn deserialize_skin(buf: &mut Bytes, version: i32) -> Result<SerializedSkin, Pro
     let override_arm_size = if version >= 671 { buf.get_u8() != 0 } else { false };
 
     Ok(SerializedSkin {
+        trusted: false,
+        profile_hash: String::new(),
         skin_id,
         play_fab_id,
         skin_resource_patch,
@@ -640,5 +909,78 @@ mod tests {
     #[test]
     fn test_packet_id() {
         assert_eq!(PlayerListPacket::packet_id(), 63);
+    }
+
+    /// Ported from: `BedrockCodecHelper_v2168.writeSkin`/`readSkin` byte layout - v2168
+    /// changes arm_size/color/persona-piece-type/persona-pack-id/tint-colors from the
+    /// pre-2168 string encoding to byte/int/int/uuid/int, and tint colors from a
+    /// length-prefixed array to a fixed 4 entries with no count.
+    #[test]
+    fn test_v2168_skin_uses_typed_wire_encoding_not_strings() {
+        let pack_uuid = Uuid::new_v4();
+        let skin = SerializedSkin {
+            arm_size: "slim".to_string(),
+            skin_color: "#11223344".to_string(),
+            persona_pieces: vec![PersonaPieceData {
+                id: "piece1".to_string(),
+                piece_type: "hair".to_string(),
+                pack_id: pack_uuid.to_string(),
+                default: true,
+                product_id: String::new(),
+            }],
+            tint_colors: vec![PersonaPieceTintData {
+                piece_type: "hair".to_string(),
+                colors: vec![
+                    "#FFAABBCC".to_string(),
+                    "#FFDDEEFF".to_string(),
+                    "#FF001122".to_string(),
+                    "#FF334455".to_string(),
+                ],
+            }],
+            trusted: true,
+            profile_hash: "deadbeef".to_string(),
+            ..Default::default()
+        };
+
+        let mut buf = BytesMut::new();
+        serialize_skin(&mut buf, &skin, 2168).unwrap();
+
+        let mut read_buf = buf.freeze();
+        let decoded = deserialize_skin(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty(), "trailing bytes after decode: {} left", read_buf.len());
+
+        assert_eq!(decoded.arm_size, "slim");
+        assert_eq!(decoded.skin_color, "#11223344");
+        assert_eq!(decoded.persona_pieces.len(), 1);
+        assert_eq!(decoded.persona_pieces[0].piece_type, "hair");
+        assert_eq!(decoded.persona_pieces[0].pack_id, pack_uuid.to_string());
+        assert_eq!(decoded.tint_colors[0].colors.len(), 4);
+        assert_eq!(decoded.tint_colors[0].colors[0], "#FFAABBCC");
+        assert!(decoded.trusted);
+        assert_eq!(decoded.profile_hash, "deadbeef");
+    }
+
+    #[test]
+    fn test_v2168_skin_arm_size_and_color_are_single_byte_and_int_not_strings() {
+        let skin = SerializedSkin {
+            arm_size: "wide".to_string(),
+            skin_color: "#FF808080".to_string(),
+            ..Default::default()
+        };
+
+        let mut buf = BytesMut::new();
+        serialize_skin(&mut buf, &skin, 2168).unwrap();
+        let bytes = buf.freeze();
+
+        // Locate the 4-byte LE color pattern directly instead of hand-counting a
+        // fixed offset through every preceding variable-length string field -
+        // arm_size's single byte immediately precedes it on the wire.
+        let color_le = 0xFF80_8080u32.to_le_bytes();
+        let pos = bytes
+            .windows(4)
+            .position(|w| w == color_le)
+            .expect("color bytes not found on the wire");
+        assert!(pos > 0, "color cannot be the first byte");
+        assert_eq!(bytes[pos - 1], 1, "arm_size 'wide' must be byte value 1 immediately before color");
     }
 }

@@ -19,7 +19,11 @@
 //! `ClientboundMapItemDataPacket`, `ClientboundUpdateSoundDataPacket`,
 //! `CraftingDataPacket`, `CreativeContentPacket`, `DimensionDataPacket`,
 //! `ItemStackResponsePacket`, `LevelChunkPacket`, `MoveEntityDeltaPacket`,
-//! `MovePlayerPacket` (byte-identical to v419, verified no change needed),
+//! `MovePlayerPacket` (contrary to an earlier, incorrect note here:
+//! `MovePlayerSerializer_v2168` is not byte-identical to v419 - it wraps the
+//! teleport-cause/entity-type fields in `helper.writeOptional`, which writes an
+//! explicit presence bool even for non-teleport moves, unlike v291..v2167's
+//! bare `if (mode == TELEPORT)` with no marker at all),
 //! `PlayerAuthInputPacket` (verified no change needed beyond v944's existing
 //! fields), `PlayerListPacket`, `PlayerLocationPacket`, `PlayerSkinPacket`,
 //! `PlayerUpdateEntityOverridesPacket`, `PlaySoundPacket`,

@@ -281,6 +281,7 @@ pub use graphics_parameter_override::{
 pub use interact::{InteractAction, InteractPacket};
 pub use inventory_content::{
     ContainerSlotType, FullContainerName, InventoryContentPacket, ItemData,
+    BLOCKING_ITEM_IDENTIFIER,
 };
 pub use inventory_slot::InventorySlotPacket;
 pub use inventory_transaction::{

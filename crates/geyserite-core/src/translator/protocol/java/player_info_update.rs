@@ -226,5 +226,7 @@ fn convert_to_protocol_skin(skin: &crate::skin::manager::SerializedSkin) -> Play
         cape_on_classic: false,
         primary_user: true,
         override_arm_size: false,
+        trusted: false,
+        profile_hash: String::new(),
     }
 }

@@ -3,7 +3,9 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/AddItemEntityPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/AddItemEntityPacket.java
 //!
-//! Serializers: v291
+//! Serializers: v291 (unchanged since; the item field's own wire format still depends on the
+//! negotiated version via the generic `helper.writeItem`/`readItem` - see
+//! `ItemData::serialize_item`/`deserialize_item`)
 //!
 //! Packet ID: 15
 
@@ -91,8 +93,10 @@ impl VersionedPacket for AddItemEntityPacket {
         // Runtime entity ID (unsigned VarLong)
         buf.write_unsigned_var_long(self.runtime_entity_id);
 
-        // Item data
-        self.item_in_hand.serialize_v291(buf);
+        // Item data - AddItemEntitySerializer_v291 (unchanged since v291) calls the generic
+        // `helper.writeItem`, whose own wire format is version-dependent - see
+        // `ItemData::serialize_item`.
+        self.item_in_hand.serialize_item(buf, version)?;
 
         // Position (Vector3f)
         buf.put_f32_le(self.position.0);
@@ -119,8 +123,8 @@ impl VersionedPacket for AddItemEntityPacket {
         // Runtime entity ID (unsigned VarLong)
         let runtime_entity_id = buf.read_unsigned_var_long()?;
 
-        // Item data
-        let item_in_hand = ItemData::deserialize_v291(buf)?;
+        // Item data - see the matching comment in `serialize` above.
+        let item_in_hand = ItemData::deserialize_item(buf, version)?;
 
         // Position (Vector3f)
         if buf.remaining() < 12 {

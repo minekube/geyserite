@@ -220,8 +220,10 @@ impl ConnectionTestCommand {
             return false;
         }
 
-        // Issue: port out of bounds (already validated by parser, but double check)
-        if port == 0 || port >= 65535 {
+        // Issue: port out of bounds (already validated by parser, but double check).
+        // Java's `port <= 0 || port >= 65535` over an `int`; a `u16` already excludes
+        // everything outside the range, leaving the two rejected endpoints themselves.
+        if port == 0 || port == u16::MAX {
             source.send_message("The port you specified is invalid! Please specify a valid port.");
             return false;
         }

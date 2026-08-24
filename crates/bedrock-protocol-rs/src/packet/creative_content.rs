@@ -498,6 +498,64 @@ mod tests {
     }
 
     #[test]
+    fn test_v2168_shield_creative_item_carries_blocking_ticks() {
+        // `writeItemInstance` appends a little-endian blockingTicks long to the user-data blob
+        // of - and only of - the item whose definition identifier is `minecraft:shield`
+        // (`BLOCKING_ID`). The blob's varint length prefix must grow with it, otherwise a
+        // conforming reader consumes the 8 bytes it is owed from the *next* item and the rest
+        // of the list decodes as garbage until it runs off the end of the packet.
+        let mut shield = ItemData::new(387, 1, 0);
+        shield.has_blocking_ticks = true;
+        let plain = ItemData::new(388, 1, 0);
+
+        let packet = CreativeContentPacket::with_groups(
+            Vec::new(),
+            vec![
+                CreativeItemData::with_group(shield, 1, 4),
+                CreativeItemData::with_group(plain, 2, 4),
+            ],
+        );
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2168).unwrap();
+
+        assert_eq!(
+            buf.as_ref(),
+            &[
+                0x00, // groups: varuint 0
+                0x02, // contents: varuint 2
+                // --- shield ---
+                0x01, // netId 1
+                0x86, 0x06, // runtimeId zigzag varint 387
+                0x01, 0x00, // count u16 LE 1
+                0x00, // damage varuint 0
+                0x00, // blockRuntimeId zigzag varint 0
+                0x12, // user-data length varuint 18 (10 + 8 blockingTicks)
+                0x00, 0x00, // no NBT
+                0x00, 0x00, 0x00, 0x00, // canPlace count i32 LE 0
+                0x00, 0x00, 0x00, 0x00, // canBreak count i32 LE 0
+                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // blockingTicks i64 LE 0
+                0x04, // groupId 4
+                // --- non-shield: identical shape, 10-byte blob, no trailing long ---
+                0x02, // netId 2
+                0x88, 0x06, // runtimeId zigzag varint 388
+                0x01, 0x00, 0x00, 0x00, //
+                0x0a, // user-data length varuint 10
+                0x00, 0x00, //
+                0x00, 0x00, 0x00, 0x00, //
+                0x00, 0x00, 0x00, 0x00, //
+                0x04, // groupId 4
+            ][..]
+        );
+
+        let mut read_buf = buf.freeze();
+        let decoded = CreativeContentPacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty());
+        assert!(decoded.contents[0].item.has_blocking_ticks);
+        assert!(!decoded.contents[1].item.has_blocking_ticks);
+    }
+
+    #[test]
     fn test_v776_item_instance_ignores_embedded_item_net_id() {
         // Regression test for the writeItemInstance bug: real creative item data (see
         // registry/populator/item.rs in geyserite-core) sets a nonzero `net_id` on the

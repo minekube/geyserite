@@ -299,20 +299,20 @@ impl InventoryActionData {
         })
     }
 
-    fn serialize_v1001(&self, buf: &mut BytesMut) -> Result<(), ProtocolError> {
+    fn serialize_v1001(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         self.source.serialize_v1001(buf);
         buf.write_unsigned_var_int(self.slot);
-        self.from_item.serialize_network_item_stack_descriptor_v975(buf)?;
-        self.to_item.serialize_network_item_stack_descriptor_v975(buf)?;
+        self.from_item.serialize_network_item_stack_descriptor(buf, version)?;
+        self.to_item.serialize_network_item_stack_descriptor(buf, version)?;
         Ok(())
     }
 
-    fn deserialize_v1001(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+    fn deserialize_v1001(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         Ok(Self {
             source: InventorySource::deserialize_v1001(buf)?,
             slot: buf.read_unsigned_var_int()?,
-            from_item: ItemData::deserialize_network_item_stack_descriptor_v975(buf)?,
-            to_item: ItemData::deserialize_network_item_stack_descriptor_v975(buf)?,
+            from_item: ItemData::deserialize_network_item_stack_descriptor(buf, version)?,
+            to_item: ItemData::deserialize_network_item_stack_descriptor(buf, version)?,
             stack_network_id: 0,
         })
     }
@@ -559,7 +559,7 @@ impl InventoryTransactionPacket {
         buf.write_var_int(self.hotbar_slot);
 
         if version >= 1001 {
-            self.item_in_hand.serialize_network_item_stack_descriptor_v975(buf)?;
+            self.item_in_hand.serialize_network_item_stack_descriptor(buf, version)?;
         } else if version >= 407 {
             self.item_in_hand.serialize_net_item(buf);
         } else {
@@ -623,7 +623,7 @@ impl InventoryTransactionPacket {
         let hotbar_slot = buf.read_var_int()?;
 
         let item_in_hand = if version >= 1001 {
-            ItemData::deserialize_network_item_stack_descriptor_v975(buf)?
+            ItemData::deserialize_network_item_stack_descriptor(buf, version)?
         } else if version >= 407 {
             ItemData::deserialize_net_item(buf)?
         } else {
@@ -684,7 +684,7 @@ impl InventoryTransactionPacket {
         buf.write_var_int(self.hotbar_slot);
 
         if version >= 1001 {
-            self.item_in_hand.serialize_network_item_stack_descriptor_v975(buf)?;
+            self.item_in_hand.serialize_network_item_stack_descriptor(buf, version)?;
         } else if version >= 407 {
             self.item_in_hand.serialize_net_item(buf);
         } else {
@@ -713,7 +713,7 @@ impl InventoryTransactionPacket {
         let hotbar_slot = buf.read_var_int()?;
 
         let item_in_hand = if version >= 1001 {
-            ItemData::deserialize_network_item_stack_descriptor_v975(buf)?
+            ItemData::deserialize_network_item_stack_descriptor(buf, version)?
         } else if version >= 407 {
             ItemData::deserialize_net_item(buf)?
         } else {
@@ -744,7 +744,7 @@ impl InventoryTransactionPacket {
         buf.write_var_int(self.hotbar_slot);
 
         if version >= 1001 {
-            self.item_in_hand.serialize_network_item_stack_descriptor_v975(buf)?;
+            self.item_in_hand.serialize_network_item_stack_descriptor(buf, version)?;
         } else if version >= 407 {
             self.item_in_hand.serialize_net_item(buf);
         } else {
@@ -768,7 +768,7 @@ impl InventoryTransactionPacket {
         let hotbar_slot = buf.read_var_int()?;
 
         let item_in_hand = if version >= 1001 {
-            ItemData::deserialize_network_item_stack_descriptor_v975(buf)?
+            ItemData::deserialize_network_item_stack_descriptor(buf, version)?
         } else if version >= 407 {
             ItemData::deserialize_net_item(buf)?
         } else {
@@ -844,7 +844,7 @@ impl VersionedPacket for InventoryTransactionPacket {
         buf.write_unsigned_var_int(self.actions.len() as u32);
         for action in &self.actions {
             if version >= 1001 {
-                action.serialize_v1001(buf)?;
+                action.serialize_v1001(buf, version)?;
             } else {
                 action.serialize(buf, version, has_network_ids);
             }
@@ -919,7 +919,7 @@ impl VersionedPacket for InventoryTransactionPacket {
         packet.actions.reserve(action_count);
         for _ in 0..action_count {
             packet.actions.push(if version >= 1001 {
-                InventoryActionData::deserialize_v1001(buf)?
+                InventoryActionData::deserialize_v1001(buf, version)?
             } else {
                 InventoryActionData::deserialize(buf, version, has_network_ids)?
             });

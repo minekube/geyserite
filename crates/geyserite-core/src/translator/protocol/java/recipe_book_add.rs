@@ -462,9 +462,10 @@ fn from_item(session: &GeyserSession, java_item_id: i32) -> Option<ItemDescripto
     // Note: aux_value is always 0 here - the item registry doesn't currently track a
     // Bedrock damage/aux value (Java's `mapping.getBedrockData()`); this only matters for a
     // small number of items (e.g. potions) that need a non-zero aux to render correctly.
-    Some(ItemDescriptorWithCount::default_item(
+    Some(ItemDescriptorWithCount::default_item_with_identifier(
         mapping.bedrock_runtime_id,
         0,
+        mapping.bedrock_identifier.clone(),
         1,
     ))
 }
