@@ -1,14 +1,14 @@
 {
-  "generated": "2026-08-24T02:36:36.501Z",
+  "generated": "2026-08-24T03:05:16.682Z",
   "stats": {
-    "total": 120,
+    "total": 118,
     "todos": 46,
     "skips": 1,
     "placeholders": 47,
-    "incomplete": 8,
+    "incomplete": 6,
     "underscoreArgs": 18,
     "highSeverity": 20,
-    "mediumSeverity": 74,
+    "mediumSeverity": 72,
     "lowSeverity": 26
   },
   "items": [
@@ -526,26 +526,10 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/inventory/chest/double_chest_inventory_translator.rs",
-      "line": 351,
-      "type": "doc",
-      "content": "Not ported: Java's `CUSTOM_BLOCK_STATE_OVERRIDES` guard - see",
-      "category": "incomplete",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/chest/double_chest_inventory_translator.rs",
-      "line": 547,
+      "line": 551,
       "type": "doc",
       "content": "`DoubleChestBlockEntityTranslator#translateChestValue`, not just a placeholder value.",
       "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/chest/single_chest_inventory_translator.rs",
-      "line": 455,
-      "type": "doc",
-      "content": "Not ported: Java's `CUSTOM_BLOCK_STATE_OVERRIDES` guard, which skips real-block reuse if",
-      "category": "incomplete",
       "severity": "medium"
     },
     {

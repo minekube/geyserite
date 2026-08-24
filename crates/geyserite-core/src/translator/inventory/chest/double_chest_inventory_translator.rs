@@ -348,9 +348,9 @@ impl InventoryTranslator for DoubleChestInventoryTranslator {
 ///
 /// Ported from: `DoubleChestInventoryTranslator#canUseRealBlock`.
 ///
-/// Not ported: Java's `CUSTOM_BLOCK_STATE_OVERRIDES` guard - see
+/// Matches Java's `CUSTOM_BLOCK_STATE_OVERRIDES` guard - see
 /// [`single_chest_inventory_translator::can_use_real_block`](super::single_chest_inventory_translator)'s
-/// doc comment for why (same registry, same gap, same reasoning - not duplicated here).
+/// doc comment (same registry, same check, same reasoning - not duplicated here).
 fn can_use_real_block(session: &GeyserSession, inventory: &mut Inventory) -> bool {
     if !check_interaction_position(session) {
         return false;
@@ -358,6 +358,10 @@ fn can_use_real_block(session: &GeyserSession, inventory: &mut Inventory) -> boo
 
     let pos = session.last_interaction_block_position();
     let java_id = session.chunk_cache().read().get_block_at(pos.0, pos.1, pos.2);
+
+    if crate::registry::populator::CustomBlockRegistryPopulator::has_vanilla_state_override(java_id) {
+        return false;
+    }
 
     // Presence in `chest_type()` means this Java block state belongs to a `ChestBlock`-family
     // block (matches Java's `state.block() instanceof ChestBlock`); a value other than `Single`

@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-08-24T02:36:36.500Z
+Generated: 2026-08-24T03:05:16.680Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     120
+Total actionable:     118
   - TODOs/FIXMEs:     46
   - Skips:            1
   - Placeholders:     47
-  - Incomplete:       8
+  - Incomplete:       6
   - Unused args (_):  18
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            20
-  🟡 Medium:          74
+  🟡 Medium:          72
   🟢 Low:             26
 
 ================================================================================
@@ -68,7 +68,7 @@ BY SEVERITY:
    L  62 [TODO      ] enchantment type" hack: it checks the enchantment's actual
 
 ================================================================================
-🟡 MEDIUM SEVERITY (74 items)
+🟡 MEDIUM SEVERITY (72 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/codec/v944/mod.rs
@@ -174,11 +174,7 @@ BY SEVERITY:
    L  23 [PLACEHOLDER] of Java's `handleBundle()` - it is a simplified placeholder that rejects any
 
 📁 crates/geyserite-core/src/translator/inventory/chest/double_chest_inventory_translator.rs
-   L 351 [INCOMPLETE] Not ported: Java's `CUSTOM_BLOCK_STATE_OVERRIDES` guard - see
-   L 547 [PLACEHOLDER] `DoubleChestBlockEntityTranslator#translateChestValue`, not just a placeholder value.
-
-📁 crates/geyserite-core/src/translator/inventory/chest/single_chest_inventory_translator.rs
-   L 455 [INCOMPLETE] Not ported: Java's `CUSTOM_BLOCK_STATE_OVERRIDES` guard, which skips real-block reuse if
+   L 551 [PLACEHOLDER] `DoubleChestBlockEntityTranslator#translateChestValue`, not just a placeholder value.
 
 📁 crates/geyserite-core/src/translator/protocol/java/block_destruction.rs
    L 166 [PLACEHOLDER] No cached prior stage: Java sends a very long placeholder time, expecting an update

@@ -452,10 +452,9 @@ fn is_within_interaction_range(current: (f32, f32, f32), last: (f32, f32, f32)) 
 /// `SingleChestInventoryTranslator`'s Java constructor - see [`is_valid_chest_holder_block`]
 /// for the full `isValidBlock` port.
 ///
-/// Not ported: Java's `CUSTOM_BLOCK_STATE_OVERRIDES` guard, which skips real-block reuse if
-/// the player has a custom-block resource-pack override active at this position. That
-/// registry (`registry/populator/custom_block_registry_populator.rs`) has no accessible
-/// query API in this port yet, and populating one is out of scope for this file.
+/// Matches Java's `CUSTOM_BLOCK_STATE_OVERRIDES` guard: skips real-block reuse if the player
+/// has a custom-block resource-pack override active at this position (via
+/// `CustomBlockRegistryPopulator::has_vanilla_state_override`).
 fn can_use_real_block(session: &GeyserSession, inventory: &mut Inventory) -> bool {
     if !check_interaction_position(session) {
         return false;
@@ -463,6 +462,10 @@ fn can_use_real_block(session: &GeyserSession, inventory: &mut Inventory) -> boo
 
     let pos = session.last_interaction_block_position();
     let java_id = session.chunk_cache().read().get_block_at(pos.0, pos.1, pos.2);
+
+    if crate::registry::populator::CustomBlockRegistryPopulator::has_vanilla_state_override(java_id) {
+        return false;
+    }
 
     let identifier = match session
         .block_mappings()
