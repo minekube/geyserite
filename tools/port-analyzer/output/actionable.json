@@ -1,15 +1,15 @@
 {
-  "generated": "2026-08-24T05:53:06.772Z",
+  "generated": "2026-08-24T06:27:09.478Z",
   "stats": {
-    "total": 112,
-    "todos": 44,
+    "total": 111,
+    "todos": 43,
     "skips": 1,
     "placeholders": 47,
     "incomplete": 4,
     "underscoreArgs": 16,
     "highSeverity": 20,
     "mediumSeverity": 68,
-    "lowSeverity": 24
+    "lowSeverity": 23
   },
   "items": [
     {
@@ -334,7 +334,7 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
-      "line": 52,
+      "line": 50,
       "type": "doc",
       "content": "The \"hack to avoid looking up blockstates for the currently broken position each tick\"",
       "category": "todo",
@@ -342,7 +342,7 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
-      "line": 56,
+      "line": 54,
       "type": "doc",
       "content": "and the break-position hack both run for every entry, before the \"skip unchanged blocks\"",
       "category": "todo",
@@ -350,7 +350,7 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
-      "line": 130,
+      "line": 129,
       "type": "line",
       "content": "and the immediately following break-position hack - both run for *every* entry,",
       "category": "todo",
@@ -358,19 +358,11 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
-      "line": 134,
+      "line": 133,
       "type": "line",
       "content": "Hack to avoid looking up blockstates for the currently broken position each tick.",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
-      "line": 168,
-      "type": "line",
-      "content": "NOTE: Java falls back to `blockState.block().updateBlock(...)` here for",
-      "category": "todo",
-      "severity": "low"
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/player_combat_kill.rs",

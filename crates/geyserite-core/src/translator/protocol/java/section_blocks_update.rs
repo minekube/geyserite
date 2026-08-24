@@ -28,7 +28,7 @@
 //! `bedrock_protocol_rs::packet::UpdateSubChunkBlocksPacket` for the wire
 //! format.
 //!
-//! ## Known gap: per-block-class special handling
+//! ## Per-block-class special handling (beds/shulker boxes/chests/lecterns)
 //!
 //! Java's translator falls back to `blockState.block().updateBlock(session, blockState, position)`
 //! for any Java block state whose backing `Block` is not the generic `Block`
@@ -36,18 +36,16 @@
 //! lecterns) *instead* of emitting a generic `UpdateBlockPacket`/`BlockChangeEntry` for it -
 //! and, critically, `continue`s without ever adding that entry to the batch at all. This port's
 //! single-block-update path (`crate::translator::protocol::java::block_update::update_block`)
-//! now ports that dispatch for beds/shulker boxes/chests/lecterns (see its doc comment), but it
-//! is *not* reusable here: this translator holds `session.chunk_cache()`'s write lock for its
-//! entire loop below to mutate the chunk-section palette directly, and `update_block()` takes
-//! that same lock internally, so calling it from inside this loop would self-deadlock. Porting
-//! the special-case dispatch into this batched path needs its own lock-aware implementation
-//! (compute the tag/packet directly against the already-held `palette`, not through
-//! `update_block()`), which has not been done. Every entry here is therefore still sent through
-//! the generic `standard_blocks` path, same as before this port; only the *transport* (batched
-//! vs. per-block packets) changed, not this pre-existing limitation. In practice this means: a
-//! chest/shulker-box/bed/lectern block state change that arrives via a *batched* section update
-//! (rather than a single `ClientboundBlockUpdatePacket`) still won't get its block-entity tag
-//! resent - only the single-block path is fixed so far.
+//! ports that dispatch for beds/shulker boxes/chests/lecterns (see its doc comment), but that
+//! function itself is *not* reusable here: this translator holds `session.chunk_cache()`'s write
+//! lock for its entire loop below to mutate the chunk-section palette directly, and
+//! `update_block()` takes that same lock internally, so calling it from inside this loop would
+//! self-deadlock. Instead, `is_specially_handled_block_state`/`lectern_update_guard`/
+//! `send_update_block_packet`/`send_waterlogged_update`/`resend_bedrock_only_block_entity_tag`
+//! (all confirmed not to touch `chunk_cache`) are called directly against the already-held
+//! `palette`, matching `update_block()`'s behavior without its locking. Every remaining entry
+//! still goes through the generic `standard_blocks` batch path below, matching Java's `else`
+//! branch exactly.
 //!
 //! The "hack to avoid looking up blockstates for the currently broken position each tick"
 //! (Java's `BlockBreakHandler#getCurrentBlockPos` / `#setUpdatedServerBlockStateId`) and the
@@ -63,6 +61,7 @@
 
 use crate::registry::BlockRegistries;
 use crate::session::GeyserSession;
+use crate::translator::protocol::java::block_update;
 use crate::translator::PacketTranslator;
 
 use crate::entity::item_frame::BlockPos as ItemFrameBlockPos;
@@ -165,12 +164,28 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
                 }
             }
 
-            // NOTE: Java falls back to `blockState.block().updateBlock(...)` here for
-            // specialized Block subclasses (chests, shulker boxes, beds, lecterns, ...) and
-            // `continue`s instead of batching the entry. This port doesn't have that dispatch
-            // wired in here yet (it would deadlock against the write lock held for this whole
-            // loop - see the module-level doc comment "Known gap: per-block-class special
-            // handling"). Every remaining entry goes through the generic path below.
+            // Matches Java's `blockState.block().updateBlock(...)` fallback for specialized
+            // `Block` subclasses (chests, shulker boxes, beds, lecterns) - `continue`s instead
+            // of batching the entry, sending its own single `UpdateBlockPacket` + waterlogged
+            // layer + block-entity tag resend the same way the single-block-update path does.
+            // Deliberately does NOT call `block_update::update_block` (it re-acquires
+            // `session.chunk_cache()`'s write lock internally, which this loop is already
+            // holding via `palette` - see the module-level doc comment "Known gap: per-block-
+            // class special handling" for why); every function called below is confirmed not to
+            // touch that lock.
+            if block_update::is_specially_handled_block_state(entry.block) {
+                let single_pos = block_update::BlockPosition::new(pos.x, pos.y, pos.z);
+                if !block_update::lectern_update_guard(session, &single_pos, entry.block) {
+                    let bedrock_block_id = mappings
+                        .as_ref()
+                        .map(|m| m.get_bedrock_block(entry.block).runtime_id as u32)
+                        .unwrap_or(0);
+                    block_update::send_update_block_packet(session, &single_pos, bedrock_block_id);
+                    block_update::send_waterlogged_update(session, &single_pos, entry.block);
+                    block_update::resend_bedrock_only_block_entity_tag(session, &single_pos, entry.block);
+                }
+                continue;
+            }
 
             // Skull is gone
             session.skull_cache().write().remove_skull(&SkullBlockPos::new(pos.x, pos.y, pos.z));

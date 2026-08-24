@@ -1,15 +1,15 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-08-24T05:53:06.772Z
+Generated: 2026-08-24T06:27:09.476Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     112
-  - TODOs/FIXMEs:     44
+Total actionable:     111
+  - TODOs/FIXMEs:     43
   - Skips:            1
   - Placeholders:     47
   - Incomplete:       4
@@ -19,7 +19,7 @@ BY SEVERITY:
 ----------------------------------------
   🔴 High:            20
   🟡 Medium:          68
-  🟢 Low:             24
+  🟢 Low:             23
 
 ================================================================================
 🔴 HIGH SEVERITY (20 items)
@@ -59,10 +59,10 @@ BY SEVERITY:
    L 325 [TODO      ] own "FIXME please" on this block. Ported from upstream commit 0dbc38fa6.
 
 📁 crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs
-   L  52 [TODO      ] The "hack to avoid looking up blockstates for the currently broken position each tick"
-   L  56 [TODO      ] and the break-position hack both run for every entry, before the "skip unchanged blocks"
-   L 130 [TODO      ] and the immediately following break-position hack - both run for *every* entry,
-   L 134 [TODO      ] Hack to avoid looking up blockstates for the currently broken position each tick.
+   L  50 [TODO      ] The "hack to avoid looking up blockstates for the currently broken position each tick"
+   L  54 [TODO      ] and the break-position hack both run for every entry, before the "skip unchanged blocks"
+   L 129 [TODO      ] and the immediately following break-position hack - both run for *every* entry,
+   L 133 [TODO      ] Hack to avoid looking up blockstates for the currently broken position each tick.
 
 📁 crates/geyserite-core/src/util/item_utils.rs
    L  62 [TODO      ] enchantment type" hack: it checks the enchantment's actual
@@ -210,7 +210,7 @@ BY SEVERITY:
    L 317 [PLACEHOLDER] create a temporary sendq
 
 ================================================================================
-🟢 LOW SEVERITY (24 items)
+🟢 LOW SEVERITY (23 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/packet/level_sound_event.rs
@@ -258,9 +258,6 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/translator/protocol/java/finish_configuration.rs
    L  32 [TODO      ] NOTE: ClientInformation is sent later via send_java_client_settings() in login.rs
-
-📁 crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs
-   L 168 [TODO      ] NOTE: Java falls back to `blockState.block().updateBlock(...)` here for
 
 📁 crates/rak-rs/src/connection/queue/mod.rs
    L 313 [TODO      ] **NOTE:** This structure will NOT update a frame's reliable index!

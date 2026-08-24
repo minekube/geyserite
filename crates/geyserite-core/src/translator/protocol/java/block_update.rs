@@ -166,7 +166,7 @@ pub fn update_block(session: &GeyserSession, pos: &BlockPosition, java_block_sta
 ///
 /// Returns `false` for any block state that isn't a lectern (i.e. every other block type keeps
 /// going through the normal generic-update path).
-fn lectern_update_guard(session: &GeyserSession, pos: &BlockPosition, java_block_state: i32) -> bool {
+pub(crate) fn lectern_update_guard(session: &GeyserSession, pos: &BlockPosition, java_block_state: i32) -> bool {
     use crate::registry::BlockRegistries;
 
     if BlockRegistries::lectern_has_book().get(&java_block_state).is_none() {
@@ -198,6 +198,38 @@ fn lectern_guard_matches(
     open_inventory_is_lectern && open_inventory_holder_pos == update_pos
 }
 
+/// Whether `java_block_state` is one of the block types [`resend_bedrock_only_block_entity_tag`]
+/// handles (lectern-with-book, bed, shulker box, non-single chest) - i.e. Java's
+/// `!(blockState.block().getClass().equals(Block.class))` check, restricted to the subset this
+/// port actually special-cases. Used by `JavaSectionBlocksUpdateTranslator` (the batched path)
+/// to decide whether an entry needs the single-block dispatch instead of the generic batch -
+/// kept separate from `resend_bedrock_only_block_entity_tag` itself so that decision doesn't
+/// require building a tag just to test for one.
+pub(crate) fn is_specially_handled_block_state(java_block_state: i32) -> bool {
+    use crate::registry::BlockRegistries;
+
+    if BlockRegistries::lectern_has_book().get(&java_block_state).is_some() {
+        return true;
+    }
+    if let Some(mappings) = BlockRegistries::get_default_mappings() {
+        if let Some(mapping) = mappings.get_by_java_id(java_block_state) {
+            if bed_color_from_java_identifier(&mapping.identifier).is_some() {
+                return true;
+            }
+        }
+    }
+    if BlockRegistries::shulker_box_facing().get(&java_block_state).is_some() {
+        return true;
+    }
+    // Matches chest_tag_for_block_state's own guard: only non-Single chest states count.
+    use crate::level::block::property::ChestType;
+    use crate::level::block::types::BlockState;
+    matches!(
+        BlockState::from_java_id(java_block_state).get_chest_type(),
+        Some(chest_type) if chest_type != ChestType::Single
+    )
+}
+
 /// Resends the Bedrock-only block-entity NBT for block types that need it after every Java
 /// state change.
 ///
@@ -206,7 +238,10 @@ fn lectern_guard_matches(
 /// flower pots, but nothing in this port depends on that yet (flower pot tag building isn't
 /// ported - see `crate::level::block::types::FlowerPotBlock`), so it's intentionally not wired
 /// up here; add it the same way as lecterns below if/when something needs it.
-fn resend_bedrock_only_block_entity_tag(
+///
+/// Doesn't touch `session.chunk_cache()` (or any other lock `JavaSectionBlocksUpdateTranslator`
+/// might already be holding) - safe to call from either the single-block or batched path.
+pub(crate) fn resend_bedrock_only_block_entity_tag(
     session: &GeyserSession,
     pos: &BlockPosition,
     java_block_state: i32,
@@ -309,7 +344,7 @@ fn bed_tag_for_block_state(
 ///
 /// Uses the block mappings from BlockRegistries when available,
 /// falls back to identity mapping (incorrect but allows basic testing).
-fn java_to_bedrock_block(java_state: i32) -> u32 {
+pub(crate) fn java_to_bedrock_block(java_state: i32) -> u32 {
     use crate::registry::BlockRegistries;
 
     // Air is typically 0 in both systems
@@ -332,7 +367,7 @@ fn java_to_bedrock_block(java_state: i32) -> u32 {
 }
 
 /// Send UpdateBlockPacket to the Bedrock client
-fn send_update_block_packet(session: &GeyserSession, pos: &BlockPosition, bedrock_block_id: u32) {
+pub(crate) fn send_update_block_packet(session: &GeyserSession, pos: &BlockPosition, bedrock_block_id: u32) {
     use bedrock_protocol_rs::packet::UpdateBlockPacket;
 
     // Layer 0 is the main block layer, with FLAG_ALL (Neighbors | Network)
@@ -342,7 +377,7 @@ fn send_update_block_packet(session: &GeyserSession, pos: &BlockPosition, bedroc
 }
 
 /// Send UpdateBlockPacket for the waterlogged layer
-fn send_waterlogged_update(
+pub(crate) fn send_waterlogged_update(
     session: &GeyserSession,
     pos: &BlockPosition,
     java_state: i32,
@@ -721,5 +756,45 @@ mod tests {
     fn test_chest_tag_for_block_state_none_for_non_chest() {
         let pos = BlockPosition::new(0, 0, 0);
         assert!(chest_tag_for_block_state(900_203, &pos).is_none());
+    }
+
+    #[test]
+    fn is_specially_handled_block_state_true_for_shulker_box() {
+        use crate::level::physics::Direction;
+        use crate::registry::BlockRegistries;
+
+        BlockRegistries::shulker_box_facing().insert(900_301, Direction::North);
+        assert!(is_specially_handled_block_state(900_301));
+    }
+
+    #[test]
+    fn is_specially_handled_block_state_true_for_non_single_chest() {
+        use crate::level::block::property::ChestType;
+        use crate::registry::BlockRegistries;
+
+        BlockRegistries::chest_type().insert(900_302, ChestType::Right);
+        assert!(is_specially_handled_block_state(900_302));
+    }
+
+    #[test]
+    fn is_specially_handled_block_state_false_for_single_chest() {
+        use crate::level::block::property::ChestType;
+        use crate::registry::BlockRegistries;
+
+        BlockRegistries::chest_type().insert(900_303, ChestType::Single);
+        assert!(!is_specially_handled_block_state(900_303));
+    }
+
+    #[test]
+    fn is_specially_handled_block_state_true_for_lectern_with_book() {
+        use crate::registry::BlockRegistries;
+
+        BlockRegistries::lectern_has_book().insert(900_304, true);
+        assert!(is_specially_handled_block_state(900_304));
+    }
+
+    #[test]
+    fn is_specially_handled_block_state_false_for_a_plain_block() {
+        assert!(!is_specially_handled_block_state(900_305));
     }
 }
