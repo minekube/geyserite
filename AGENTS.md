@@ -30,7 +30,6 @@ Port Standalone mode only:
   not exist.
 - Preserve unrelated worktree changes. Stage and commit only the current task.
   Never use destructive Git commands to clean shared work.
-- Work single-agent. Do not spawn or delegate to subagents.
 
 ## Workflow skills
 
