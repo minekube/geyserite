@@ -159,14 +159,18 @@ async fn run_session_task(session: Arc<GeyserSession>) {
         match recv_packets(&session).await {
             Ok(packets) => {
                 for (packet_id, packet_data) in packets {
-                    // Ported from: Java's `InvalidPacketHandler` (a Netty `exceptionCaught`
-                    // handler catching everything at the pipeline boundary). This port has no
-                    // single boundary that every translator call passes through, so a translator
-                    // panic here is caught explicitly instead of silently killing this session's
-                    // task - matching Java's "Exception caught in session of {user}" / "An
-                    // internal error occurred!" path, distinct from a malformed/rejected packet
-                    // (Java's "Illegal packet from {user}" / "Invalid packet received!" path,
-                    // which is what `PacketResult::Disconnect` below already represents).
+                    // Ported from: org/geysermc/geyser/network/InvalidPacketHandler.java (a Netty
+                    // `exceptionCaught` handler catching everything at the pipeline boundary).
+                    // This port has no single boundary that every translator call passes
+                    // through, so a translator panic here is caught explicitly instead of
+                    // silently killing this session's task - matching Java's "Exception caught
+                    // in session of {user}" / "An internal error occurred!" path, distinct from
+                    // a malformed/rejected packet (Java's `IllegalPacketException`-driven
+                    // "Illegal packet from {user}" / "Invalid packet received!" path - see
+                    // org/geysermc/geyser/network/netty/IllegalPacketException.java - which is
+                    // what `PacketResult::Disconnect` below already represents; this port uses an
+                    // enum variant instead of a dedicated exception subtype for that
+                    // distinction).
                     let dispatch = std::panic::AssertUnwindSafe(
                         handler.handle_packet_raw(packet_id, packet_data),
                     );

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-08-24T04:28:56.583Z",
+  "generated": "2026-08-24T05:24:33.223Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 23,
@@ -10,8 +10,8 @@
     "portedTranslators": 153,
     "missingTranslators": 0,
     "javaFilesTotal": 763,
-    "javaFilesPorted": 557,
-    "javaFilesMissing": 206
+    "javaFilesPorted": 558,
+    "javaFilesMissing": 205
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1924,13 +1924,6 @@
     {
       "javaFile": "InvalidItemComponentsException",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/exception/InvalidItemComponentsException.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
-      "javaFile": "InvalidPacketHandler",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/InvalidPacketHandler.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -4929,6 +4922,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/exception/InvalidCustomMappingsFileException.java",
       "rustFile": "exception",
       "rustPath": "crates/geyserite-core/src/item/exception.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "InvalidPacketHandler",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/InvalidPacketHandler.java",
+      "rustFile": "connection_handler",
+      "rustPath": "crates/geyserite-core/src/network/connection_handler.rs",
       "ported": true
     },
     {

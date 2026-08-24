@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-08-24T04:28:56.581Z
+Generated: 2026-08-24T05:24:33.220Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
@@ -226,8 +226,8 @@ BY SEVERITY:
    L  15 [TODO      ] NOTE: as of upstream commit ee8e3d5c0 (26.1), this is a `RegistryEntryContext`-based reader
 
 📁 crates/geyserite-core/src/network/connection_handler.rs
-   L 221 [TODO      ] NOTE: No outer Mutex is needed because the Connection handles concurrent
-   L 248 [TODO      ] NOTE: This does NOT block sends - Connection uses a separate recv channel
+   L 225 [TODO      ] NOTE: No outer Mutex is needed because the Connection handles concurrent
+   L 252 [TODO      ] NOTE: This does NOT block sends - Connection uses a separate recv channel
 
 📁 crates/geyserite-core/src/network/handler.rs
    L 630 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
