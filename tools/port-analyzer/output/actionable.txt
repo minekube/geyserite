@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-08-24T03:33:27.196Z
+Generated: 2026-08-24T04:28:56.581Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     117
+Total actionable:     115
   - TODOs/FIXMEs:     46
   - Skips:            1
   - Placeholders:     47
   - Incomplete:       5
-  - Unused args (_):  18
+  - Unused args (_):  16
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            20
-  🟡 Medium:          71
+  🟡 Medium:          69
   🟢 Low:             26
 
 ================================================================================
@@ -68,7 +68,7 @@ BY SEVERITY:
    L  62 [TODO      ] enchantment type" hack: it checks the enchantment's actual
 
 ================================================================================
-🟡 MEDIUM SEVERITY (71 items)
+🟡 MEDIUM SEVERITY (69 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/codec/v944/mod.rs
@@ -130,12 +130,6 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/registry/loader/mod.rs
    L  60 [PLACEHOLDER] `CLAUDE.md`-violating placeholder ("In a real implementation, this would load from
    L  73 [PLACEHOLDER] code). `load_default_collisions()` was the same kind of placeholder as above ("In a real
-
-📁 crates/geyserite-core/src/registry/mappings/versions/item/item_mappings_reader_v1.rs
-   L  17 [UNUSED_ARG] Unused parameter _file in function read - may indicate missing port
-
-📁 crates/geyserite-core/src/registry/mappings/versions/item/item_mappings_reader_v2.rs
-   L  15 [UNUSED_ARG] Unused parameter _file in function read - may indicate missing port
 
 📁 crates/geyserite-core/src/registry/populator/packet_registry_populator.rs
    L  23 [PLACEHOLDER] comments), this `populate()` is not a placeholder for missing logic: the job it does in Java

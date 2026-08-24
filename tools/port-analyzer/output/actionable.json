@@ -1,14 +1,14 @@
 {
-  "generated": "2026-08-24T03:33:27.197Z",
+  "generated": "2026-08-24T04:28:56.582Z",
   "stats": {
-    "total": 117,
+    "total": 115,
     "todos": 46,
     "skips": 1,
     "placeholders": 47,
     "incomplete": 5,
-    "underscoreArgs": 18,
+    "underscoreArgs": 16,
     "highSeverity": 20,
-    "mediumSeverity": 71,
+    "mediumSeverity": 69,
     "lowSeverity": 26
   },
   "items": [
@@ -587,22 +587,6 @@
       "content": "uses a `tags` marker instead: TODO upstream to only allow repair by the same Java item",
       "category": "todo",
       "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/item/item_mappings_reader_v1.rs",
-      "line": 17,
-      "type": "line",
-      "content": "Unused parameter _file in function read - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/versions/item/item_mappings_reader_v2.rs",
-      "line": 15,
-      "type": "line",
-      "content": "Unused parameter _file in function read - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/command/defaults/connection_test.rs",
