@@ -1,16 +1,43 @@
 {
-  "generated": "2026-08-20T10:26:39.245Z",
+  "generated": "2026-08-24T01:01:26.214Z",
   "stats": {
-    "total": 6,
-    "emptyBodies": 0,
-    "defaultReturns": 6,
-    "panicUnimplemented": 0,
+    "total": 10,
+    "emptyBodies": 1,
+    "defaultReturns": 3,
+    "panicUnimplemented": 6,
     "singleLineTrivial": 0,
-    "highSeverity": 0,
+    "highSeverity": 1,
     "mediumSeverity": 3,
-    "lowSeverity": 3
+    "lowSeverity": 6
   },
   "stubs": [
+    {
+      "file": "crates/geyserite-api/src/entity/custom.rs",
+      "line": 96,
+      "name": "vanilla",
+      "signature": "fn vanilla(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/base.rs",
+      "line": 1286,
+      "name": "mark_retrieved_by_client",
+      "signature": "fn mark_retrieved_by_client(&self)",
+      "stubType": "empty",
+      "returnExpr": null,
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/base.rs",
+      "line": 2053,
+      "name": "handles_interaction_results",
+      "signature": "fn handles_interaction_results(&self) -> bool",
+      "stubType": "default_return",
+      "returnExpr": "false",
+      "severity": "medium"
+    },
     {
       "file": "crates/geyserite-core/src/translator/inventory/base.rs",
       "line": 132,
@@ -21,48 +48,57 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 202,
-      "name": "potion_id",
-      "signature": "pub fn potion_id(&self) -> i32",
-      "stubType": "default_return",
-      "returnExpr": "0",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 256,
-      "name": "damage",
-      "signature": "pub fn damage(&self) -> i32",
-      "stubType": "default_return",
-      "returnExpr": "0",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 272,
-      "name": "definition",
-      "signature": "pub fn definition(self, _definition: ItemDefinition) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
+      "file": "crates/geyserite-core/src/item/custom_v2.rs",
+      "line": 111,
+      "name": "predicates",
+      "signature": "fn predicates(&self) -> &[ItemPredicateRef]",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "panic!(\"predicates are not supported for non-vanilla custom item definitions\")",
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 276,
-      "name": "damage",
-      "signature": "pub fn damage(self, _damage: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
+      "file": "crates/geyserite-core/src/item/custom_v2.rs",
+      "line": 112,
+      "name": "predicate_strategy",
+      "signature": "fn predicate_strategy(&self) -> PredicateStrategy",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "panic!(\"predicates are not supported for non-vanilla custom item definitions\")",
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 280,
-      "name": "count",
-      "signature": "pub fn count(self, _count: i32) -> Self",
-      "stubType": "default_return",
-      "returnExpr": "self",
+      "file": "crates/geyserite-core/src/item/custom_v2.rs",
+      "line": 113,
+      "name": "priority",
+      "signature": "fn priority(&self) -> i32",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "panic!(\"predicates are not supported for non-vanilla custom item definitions\")",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/custom_v2.rs",
+      "line": 123,
+      "name": "priority",
+      "signature": "fn priority(&mut self, _: i32) -> &mut dyn CustomItemDefinitionBuilder",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "panic!(\"predicates are not supported for non-vanilla custom item definitions\")",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/custom_v2.rs",
+      "line": 125,
+      "name": "predicate",
+      "signature": "fn predicate(&mut self, _: ItemPredicateRef) -> &mut dyn CustomItemDefinitionBuilder",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "panic!(\"predicates are not supported for non-vanilla custom item definitions\")",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/item/custom_v2.rs",
+      "line": 126,
+      "name": "predicate_strategy",
+      "signature": "fn predicate_strategy(&mut self, _: PredicateStrategy) -> &mut dyn CustomItemDefinitionBuilder",
+      "stubType": "panic_unimplemented",
+      "returnExpr": "panic!(\"predicates are not supported for non-vanilla custom item definitions\")",
       "severity": "low"
     }
   ]

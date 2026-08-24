@@ -12,12 +12,21 @@
 //! `session.getInventoryHolder().translateRequests(packet.getRequests())`, which dispatches
 //! per-request to one of several methods on `InventoryTranslator`
 //! (`org/geysermc/geyser/translator/inventory/InventoryTranslator.java`) depending on the
-//! request's first action and the concrete inventory/container type currently open. That
-//! per-container-type dispatch (`InventoryHolder`, `InventoryTranslator` subclasses like
-//! `AnvilInventoryTranslator`/`CartographyInventoryTranslator`/`LoomInventoryTranslator`) lives
-//! under `crate::translator::inventory` in this port, which is out of scope for this translator
-//! file (owned by other in-flight work as of this writing - see
-//! `crates/geyserite-core/src/translator/inventory/`). This translator instead handles each
+//! request's first action and the concrete inventory/container type currently open. Per-
+//! container-type translators (`AnvilInventoryTranslator`/`CartographyInventoryTranslator`/
+//! `LoomInventoryTranslator`/etc.) are themselves already ported under
+//! `crate::translator::inventory` - **that part is not the gap**. The actual gap is that this
+//! file (and `GeyserSession::handle_inventory_take`/`_place`/`_swap`/`_drop`, which it calls
+//! into) never dispatches to any of them: every `Take`/`Place`/`Swap`/`Drop` action is instead
+//! translated directly into `send_container_click_*` calls against window ID 0 (the player's own
+//! inventory) regardless of what container is actually open, and without building a `ClickPlan`
+//! at all (see the `NOTE` on `GeyserSession`'s "ItemStackRequest Actions" section, above
+//! `handle_inventory_take`). Java's real per-container `Type`/grid-size/slot-mapping dispatch,
+//! and the `ClickPlan` simulation every one of its methods (including
+//! `translateCraftingRequest`/`translateAutoCraftingRequest` below) is built against, is what's
+//! actually missing here - not the per-container translator structs themselves. Wiring that in
+//! means replacing this whole action-dispatch mechanism, not adding isolated match arms; it is
+//! its own substantial port, out of scope for this pass. This translator instead handles each
 //! action directly against the player's own inventory, without knowing what container (if any)
 //! is currently open - see the per-action doc comments below for exactly what that costs each
 //! action.
@@ -37,11 +46,14 @@
 //!    when they appear as later actions within one of those two requests): Java's
 //!    `translateCraftingRequest()`/`translateAutoCraftingRequest()` build a `ClickPlan` and
 //!    replay simulated clicks against a recipe matched from `session.getCraftingRecipes()`.
-//!    This is the one case where `ClickPlan` is genuinely the missing piece - but it needs a
-//!    `Type: Inventory`/`InventoryTranslator` (grid size, slot types) to construct against,
-//!    which is the out-of-scope `crate::translator::inventory` dispatch above, plus the
-//!    `GeyserRecipe`/shaped-and-shapeless matching Java does before touching `ClickPlan` at
-//!    all. Still blocked; `ClickPlan` alone is not sufficient.
+//!    This is the one case where `ClickPlan` is genuinely the missing piece - but replaying it
+//!    needs the currently-open container resolved to its real `crate::translator::inventory`
+//!    type (grid size, slot mapping) the way Java's `InventoryHolder` does, which this
+//!    translator's action dispatch doesn't do for any action today (see the module-level "Known
+//!    gap" section above) - not because those per-container types don't exist, but because
+//!    nothing here constructs one. `GeyserRecipe`/shaped-and-shapeless matching (also already
+//!    ported, see `crate::inventory::recipe`) is available; `ClickPlan` alone still isn't
+//!    sufficient without that container-dispatch replacement.
 //! 2. **Direct local-state + `ServerboundSetCreativeModeSlotPacket`, no `ClickPlan` at all**
 //!    (`Destroy`, and creative-mode `Take`/`Place`/`Swap`/`Drop`/`CraftCreative`): Java's
 //!    `PlayerInventoryTranslator.translateRequest()`/`translateCreativeRequest()` overrides -
@@ -68,16 +80,18 @@
 //!    authoritative mining is confirmed by an entirely separate packet path
 //!    (`ServerboundPlayerActionPacket`, not `ItemStackRequestPacket`); Java sends nothing back
 //!    for it either. The Cartography-specific and crafting-ingredient-consumption halves of
-//!    `Consume` remain unported (the former needs `CartographyContainer`/
-//!    `CartographyInventoryTranslator` from the out-of-scope `crate::translator::inventory`;
-//!    the latter is part of the `ClickPlan`-based crafting pipeline in bucket 1 above).
+//!    `Consume` remain unported (the former needs this dispatch to resolve to
+//!    `CartographyInventoryTranslator` specifically; the latter is part of the `ClickPlan`-based
+//!    crafting pipeline in bucket 1 above) - `CartographyInventoryTranslator` itself already
+//!    exists (`crate::translator::inventory::cartography`), it is just never reached from here.
 //!
 //! `CraftRecipeOptional`/`CraftRepairAndDisenchant`/`CraftLoom` are also a no-op in the generic
 //! `translateRequest()` path (bucket 4's shape) *when reached that way*, but Java only reaches
 //! real handling for them via `shouldHandleRequestFirst()`/`translateSpecialRequest()`
 //! overrides on specific `InventoryTranslator` subclasses (anvils, cartography tables,
-//! grindstones, looms) - out-of-scope `crate::translator::inventory` territory again, not
-//! `ClickPlan`. `CraftLoom` below is a partial exception: it calls
+//! grindstones, looms) - those subclasses are ported (`crate::translator::inventory::{anvil,
+//! cartography, grindstone, loom}`), but again never reached without the same container
+//! dispatch. `CraftLoom` below is a partial exception: it calls
 //! `GeyserSession::send_loom_pattern`, ported separately and pre-existing before this pass.
 
 use crate::session::GeyserSession;
@@ -265,14 +279,15 @@ impl PacketTranslator<ItemStackRequestPacket> for BedrockItemStackRequestTransla
                         );
                     }
                     ItemStackRequestAction::CraftRecipe { recipe_network_id, number_of_requested_crafts } => {
-                        // TODO: Blocked on the recipe-matching pipeline (module doc bucket 1) -
-                        // Java's `translateCraftingRequest()` matches `recipe_network_id`
-                        // against `session.getCraftingRecipes()`, then replays a `ClickPlan`
-                        // (now ported - see `crate::inventory::click::ClickPlan`) against a
-                        // `Type: Inventory`/`InventoryTranslator` for grid size and slot types.
-                        // That per-container dispatch lives in the out-of-scope
-                        // `crate::translator::inventory`; `ClickPlan` alone isn't sufficient
-                        // without it.
+                        // TODO: Blocked on the container-dispatch replacement (module doc bucket
+                        // 1) - Java's `translateCraftingRequest()` matches `recipe_network_id`
+                        // against `session.getCraftingRecipes()` (ported - see
+                        // `crate::inventory::recipe::RecipeCache`), then replays a `ClickPlan`
+                        // (ported - see `crate::inventory::click::ClickPlan`) against the
+                        // currently-open container resolved to its real
+                        // `crate::translator::inventory` type for grid size and slot mapping.
+                        // Both pieces exist; what's missing is this translator resolving "what
+                        // container is open" at all (see the module doc's "Known gap" section).
                         tracing::debug!(
                             "Craft recipe {} x{} (not yet sent to Java - see module doc)",
                             recipe_network_id,
@@ -280,10 +295,11 @@ impl PacketTranslator<ItemStackRequestPacket> for BedrockItemStackRequestTransla
                         );
                     }
                     ItemStackRequestAction::CraftRecipeAuto { recipe_network_id, number_of_requested_crafts, times_crafted, .. } => {
-                        // TODO: Blocked on the same recipe-matching + ClickPlan pipeline as
-                        // CraftRecipe above (module doc bucket 1) - Java's
-                        // `translateAutoCraftingRequest()` additionally needs shaped/shapeless
-                        // ingredient-slot math this port doesn't have yet either.
+                        // TODO: Blocked on the same container-dispatch replacement as CraftRecipe
+                        // above (module doc bucket 1) - Java's `translateAutoCraftingRequest()`
+                        // additionally does shaped/shapeless ingredient-slot math against
+                        // `GeyserShapedRecipe`/`GeyserShapelessRecipe` (both already ported, see
+                        // `crate::inventory::recipe`), so that part is not the blocker either.
                         tracing::debug!(
                             "Auto craft recipe {} x{} (times={}) (not yet sent to Java - see module doc)",
                             recipe_network_id,
@@ -322,8 +338,9 @@ impl PacketTranslator<ItemStackRequestPacket> for BedrockItemStackRequestTransla
                         // only happens when this is the *first* action and the concrete
                         // `AnvilInventoryTranslator`/`CartographyInventoryTranslator` overrides
                         // `shouldHandleRequestFirst()`/`translateSpecialRequest()` to catch it -
-                        // out-of-scope `crate::translator::inventory` territory (module doc
-                        // bucket 3's sibling), not `ClickPlan`.
+                        // both translators are ported (`crate::translator::inventory::{anvil,
+                        // cartography}`), reaching them just needs the same container-dispatch
+                        // replacement as bucket 1 above, not `ClickPlan`.
                         tracing::debug!(
                             "Craft recipe optional {} (filter_idx={}) (not yet sent to Java - see module doc)",
                             recipe_network_id,

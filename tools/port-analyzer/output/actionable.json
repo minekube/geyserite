@@ -1,15 +1,15 @@
 {
-  "generated": "2026-08-20T10:26:39.241Z",
+  "generated": "2026-08-24T01:01:26.209Z",
   "stats": {
-    "total": 83,
-    "todos": 40,
-    "skips": 2,
-    "placeholders": 10,
-    "incomplete": 14,
-    "underscoreArgs": 17,
-    "highSeverity": 15,
-    "mediumSeverity": 43,
-    "lowSeverity": 25
+    "total": 122,
+    "todos": 48,
+    "skips": 1,
+    "placeholders": 47,
+    "incomplete": 8,
+    "underscoreArgs": 18,
+    "highSeverity": 22,
+    "mediumSeverity": 74,
+    "lowSeverity": 26
   },
   "items": [
     {
@@ -61,6 +61,30 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
+      "line": 298,
+      "type": "line",
+      "content": "Unused parameter _buf in function serialize - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
+      "line": 302,
+      "type": "line",
+      "content": "Unused parameter _buf in function deserialize - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
+      "line": 7365,
+      "type": "line",
+      "content": "Unused parameter _buf in function serialize - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-debug/src/writer.rs",
       "line": 30,
       "type": "line",
@@ -69,11 +93,11 @@
       "severity": "medium"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/codec/v1001/mod.rs",
-      "line": 36,
+      "file": "crates/bedrock-protocol-rs/src/types/entity_data.rs",
+      "line": 494,
       "type": "doc",
-      "content": "`BedrockCodecHelper_v1001` is registered but not ported - takes effect only",
-      "category": "incomplete",
+      "content": "current target protocol. Used by `WorldBorder`'s invisible collision placeholder",
+      "category": "placeholder",
       "severity": "medium"
     },
     {
@@ -89,30 +113,6 @@
       "line": 47,
       "type": "doc",
       "content": "are themselves already-documented gaps in the `v924` module; not ported.",
-      "category": "incomplete",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/codec/v975/mod.rs",
-      "line": 27,
-      "type": "doc",
-      "content": "command suggestions on 26.20+ as a temporary crash workaround. Since we",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/codec/v975/mod.rs",
-      "line": 63,
-      "type": "doc",
-      "content": "stack wire format tweak) - not ported, only takes effect once a v975 codec",
-      "category": "incomplete",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/codec/v2168/mod.rs",
-      "line": 62,
-      "type": "doc",
-      "content": "`BedrockCodecHelper_v2168` is registered but not ported - takes effect",
       "category": "incomplete",
       "severity": "medium"
     },
@@ -149,16 +149,24 @@
       "severity": "medium"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/v944_new_packets.rs",
-      "line": 8,
+      "file": "crates/bedrock-protocol-rs/src/packet/set_scoreboard_identity.rs",
+      "line": 4,
       "type": "doc",
-      "content": "`ClientboundAttributeLayerSyncPacket` (345) - are intentionally NOT ported here.",
-      "category": "incomplete",
+      "content": "the client can render the correct name in place of a fake-player placeholder.",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/packet/v975_v1001_packets.rs",
+      "line": 156,
+      "type": "doc",
+      "content": "sound-control variants, each also preceded by an always-zero VarInt placeholder.",
+      "category": "placeholder",
       "severity": "medium"
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/v944_new_packets.rs",
-      "line": 62,
+      "line": 56,
       "type": "line",
       "content": "Unused parameter _buf in function serialize - may indicate missing port",
       "category": "underscore_arg",
@@ -166,7 +174,7 @@
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/v944_new_packets.rs",
-      "line": 62,
+      "line": 56,
       "type": "line",
       "content": "Unused parameter _version in function serialize - may indicate missing port",
       "category": "underscore_arg",
@@ -174,7 +182,7 @@
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/v944_new_packets.rs",
-      "line": 66,
+      "line": 60,
       "type": "line",
       "content": "Unused parameter _buf in function deserialize - may indicate missing port",
       "category": "underscore_arg",
@@ -182,7 +190,7 @@
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/v944_new_packets.rs",
-      "line": 66,
+      "line": 60,
       "type": "line",
       "content": "Unused parameter _version in function deserialize - may indicate missing port",
       "category": "underscore_arg",
@@ -190,7 +198,7 @@
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/v944_new_packets.rs",
-      "line": 118,
+      "line": 224,
       "type": "line",
       "content": "Unused parameter _version in function serialize - may indicate missing port",
       "category": "underscore_arg",
@@ -198,82 +206,42 @@
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/v944_new_packets.rs",
-      "line": 129,
+      "line": 230,
       "type": "line",
       "content": "Unused parameter _version in function deserialize - may indicate missing port",
       "category": "underscore_arg",
       "severity": "medium"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/v944_new_packets.rs",
-      "line": 221,
+      "file": "crates/bedrock-protocol-rs/src/packet/level_sound_event.rs",
+      "line": 193,
       "type": "line",
-      "content": "Unused parameter _version in function serialize - may indicate missing port",
-      "category": "underscore_arg",
+      "content": "deprecated placeholders named \"undefined\", followed by UNDEFINED.",
+      "category": "placeholder",
       "severity": "medium"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/v944_new_packets.rs",
-      "line": 227,
+      "file": "crates/bedrock-protocol-rs/src/packet/level_sound_event.rs",
+      "line": 384,
       "type": "line",
-      "content": "Unused parameter _version in function deserialize - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/v944_new_packets.rs",
-      "line": 464,
-      "type": "line",
-      "content": "Unused parameter _version in function serialize - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/v944_new_packets.rs",
-      "line": 474,
-      "type": "line",
-      "content": "Unused parameter _version in function deserialize - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
+      "content": "NOTE: DOOR_OPEN/DOOR_CLOSE/TRAPDOOR_OPEN/TRAPDOOR_CLOSE/FENCE_GATE_OPEN/FENCE_GATE_CLOSE",
+      "category": "todo",
+      "severity": "low"
     },
     {
       "file": "crates/bedrock-protocol-rs/src/packet/start_game.rs",
-      "line": 377,
+      "line": 600,
       "type": "line",
       "content": "v827+ additions (NOTE: removed in v898, see serialization)",
       "category": "todo",
       "severity": "low"
     },
     {
-      "file": "crates/bedrock-protocol-rs/src/packet/start_game.rs",
-      "line": 888,
-      "type": "line",
-      "content": "Player property data (NBT) - skip for now as we don't have full NBT support",
-      "category": "skip",
-      "severity": "medium"
-    },
-    {
       "file": "crates/bedrock-protocol-rs/src/packet/inventory_content.rs",
-      "line": 448,
+      "line": 720,
       "type": "line",
       "content": "Blocking ticks (only for shield items - skip for now)",
       "category": "skip",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/graphics_parameter_override.rs",
-      "line": 133,
-      "type": "line",
-      "content": "Unused parameter _version in function serialize - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/graphics_parameter_override.rs",
-      "line": 156,
-      "type": "line",
-      "content": "Unused parameter _version in function deserialize - may indicate missing port",
-      "category": "underscore_arg",
       "severity": "medium"
     },
     {
@@ -293,6 +261,14 @@
       "severity": "medium"
     },
     {
+      "file": "crates/geyserite-core/src/util/item_utils.rs",
+      "line": 62,
+      "type": "doc",
+      "content": "enchantment type\" hack: it checks the enchantment's actual",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
       "file": "crates/geyserite-core/src/auth/chain.rs",
       "line": 42,
       "type": "doc",
@@ -302,7 +278,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/connection_handler.rs",
-      "line": 203,
+      "line": 221,
       "type": "doc",
       "content": "NOTE: No outer Mutex is needed because the Connection handles concurrent",
       "category": "todo",
@@ -310,7 +286,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/connection_handler.rs",
-      "line": 230,
+      "line": 248,
       "type": "line",
       "content": "NOTE: This does NOT block sends - Connection uses a separate recv channel",
       "category": "todo",
@@ -318,11 +294,35 @@
     },
     {
       "file": "crates/geyserite-core/src/network/handler.rs",
-      "line": 530,
+      "line": 630,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
       "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/handler.rs",
+      "line": 1358,
+      "type": "line",
+      "content": "Spawn/move/despawn the invisible collision placeholder entities that let the",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/handler.rs",
+      "line": 1522,
+      "type": "doc",
+      "content": "`VersionedPacket::deserialize` wire path) - see the `TODO` comment further down in this",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/downstream.rs",
+      "line": 623,
+      "type": "line",
+      "content": "Unused parameter _sneaking in function send_attack - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/network/upstream.rs",
@@ -342,11 +342,19 @@
     },
     {
       "file": "crates/geyserite-core/src/network/java_handler.rs",
-      "line": 844,
+      "line": 853,
       "type": "line",
       "content": "NOTE: Do NOT send ChunkBatchReceived here - wait for ChunkBatchFinished from server",
       "category": "todo",
       "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/network/java_handler.rs",
+      "line": 1836,
+      "type": "doc",
+      "content": "previous `skip_clientbound(1)` placeholder) that dispatch depends on resolving.",
+      "category": "placeholder",
+      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
@@ -366,15 +374,7 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
-      "line": 58,
-      "type": "doc",
-      "content": "`None` today and this hack is consequently a no-op in practice - but it is now honestly",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
-      "line": 128,
+      "line": 125,
       "type": "line",
       "content": "and the immediately following break-position hack - both run for *every* entry,",
       "category": "todo",
@@ -382,7 +382,7 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
-      "line": 132,
+      "line": 129,
       "type": "line",
       "content": "Hack to avoid looking up blockstates for the currently broken position each tick.",
       "category": "todo",
@@ -390,15 +390,31 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
-      "line": 166,
+      "line": 163,
       "type": "line",
       "content": "NOTE: Java falls back to `blockState.block().updateBlock(...)` here for",
       "category": "todo",
       "severity": "low"
     },
     {
+      "file": "crates/geyserite-core/src/translator/protocol/java/player_combat_kill.rs",
+      "line": 39,
+      "type": "doc",
+      "content": "Convert a Java death component and escape Bedrock's format placeholders.",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/respawn.rs",
+      "line": 148,
+      "type": "line",
+      "content": "Drop the world border's collision placeholder entity references before removing",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/translator/protocol/java/block_update.rs",
-      "line": 66,
+      "line": 67,
       "type": "line",
       "content": "position\" hack, then updates the block via the shared `update_block()` logic below.",
       "category": "todo",
@@ -406,31 +422,119 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/block_update.rs",
-      "line": 95,
+      "line": 96,
       "type": "doc",
       "content": "position\" hack applied first - see that method's doc comment.",
       "category": "todo",
       "severity": "high"
     },
     {
+      "file": "crates/geyserite-core/src/translator/protocol/java/block_destruction.rs",
+      "line": 166,
+      "type": "line",
+      "content": "No cached prior stage: Java sends a very long placeholder time, expecting an update",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/scoreboard/set_objective.rs",
+      "line": 28,
+      "type": "doc",
+      "content": "Bedrock treats percent signs as format placeholders in scoreboard objective text, so each",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
       "file": "crates/geyserite-core/src/translator/protocol/java/finish_configuration.rs",
-      "line": 66,
+      "line": 32,
       "type": "line",
       "content": "NOTE: ClientInformation is sent later via send_java_client_settings() in login.rs",
       "category": "todo",
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-core/src/translator/protocol/bedrock/player_auth_input.rs",
-      "line": 146,
+      "file": "crates/geyserite-core/src/translator/protocol/java/finish_configuration.rs",
+      "line": 150,
       "type": "line",
-      "content": "NOTE: `BedrockPlayerAuthInputTranslator::translate` below is currently DEAD CODE. Real",
+      "content": "(\"This MUST be called after components are resolved\") - not ported here, as it's an",
+      "category": "incomplete",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/recipe_book_add.rs",
+      "line": 325,
+      "type": "line",
+      "content": "own \"FIXME please\" on this block. Ported from upstream commit 0dbc38fa6.",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/recipe_book_add.rs",
+      "line": 566,
+      "type": "doc",
+      "content": "Which of the three furnace stations still need a placeholder recipe, in Java's",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/java/recipe_book_add.rs",
+      "line": 667,
+      "type": "doc",
+      "content": "server didn't provide must get a placeholder.",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/bedrock/item_stack_request.rs",
+      "line": 23,
+      "type": "doc",
+      "content": "at all (see the `NOTE` on `GeyserSession`'s \"ItemStackRequest Actions\" section, above",
       "category": "todo",
       "severity": "low"
     },
     {
+      "file": "crates/geyserite-core/src/translator/protocol/bedrock/item_stack_request.rs",
+      "line": 282,
+      "type": "line",
+      "content": "TODO: Blocked on the container-dispatch replacement (module doc bucket",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/bedrock/item_stack_request.rs",
+      "line": 298,
+      "type": "line",
+      "content": "TODO: Blocked on the same container-dispatch replacement as CraftRecipe",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/protocol/bedrock/item_stack_request.rs",
+      "line": 320,
+      "type": "line",
+      "content": "TODO: Blocked on the Bedrock creative item list lookup",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/inventory/bundle.rs",
+      "line": 23,
+      "type": "doc",
+      "content": "of Java's `handleBundle()` - it is a simplified placeholder that rejects any",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/translator/inventory/bundle.rs",
+      "line": 42,
+      "type": "doc",
+      "content": "TODO: Once `ClickPlan`'s `Click::LeftBundle`/`LeftBundleFromCursor`/`RightBundle` execution",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
       "file": "crates/geyserite-core/src/translator/inventory/chest/double_chest_inventory_translator.rs",
-      "line": 210,
+      "line": 351,
       "type": "doc",
       "content": "Not ported: Java's `CUSTOM_BLOCK_STATE_OVERRIDES` guard - see",
       "category": "incomplete",
@@ -438,7 +542,7 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/inventory/chest/double_chest_inventory_translator.rs",
-      "line": 406,
+      "line": 547,
       "type": "doc",
       "content": "`DoubleChestBlockEntityTranslator#translateChestValue`, not just a placeholder value.",
       "category": "placeholder",
@@ -446,33 +550,9 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/inventory/chest/single_chest_inventory_translator.rs",
-      "line": 324,
+      "line": 455,
       "type": "doc",
       "content": "Not ported: Java's `CUSTOM_BLOCK_STATE_OVERRIDES` guard, which skips real-block reuse if",
-      "category": "incomplete",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/lectern.rs",
-      "line": 25,
-      "type": "doc",
-      "content": "`current_block_pos()`/`set_updated_server_block_state_id()` \"hack\" fields are wired into",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/inventory/lectern.rs",
-      "line": 28,
-      "type": "doc",
-      "content": "/`handleBlockBreakActions`/`testForLectern` itself are not ported, so `current_block_pos()`",
-      "category": "incomplete",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/level/block/entity/piston.rs",
-      "line": 26,
-      "type": "doc",
-      "content": "map / moving-block animation it operates on) is not ported here at all yet",
       "category": "incomplete",
       "severity": "medium"
     },
@@ -486,9 +566,9 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/collision/fixes/lantern_collision.rs",
-      "line": 16,
+      "line": 17,
       "type": "doc",
-      "content": "used to silently no-op this). What's still NOT ported is the *outer* dispatch: nothing yet",
+      "content": "still not ported is the *outer* fix-specific dispatch that maps a Java block state ID to",
       "category": "incomplete",
       "severity": "medium"
     },
@@ -501,48 +581,112 @@
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-core/src/translator/collision/fixes/chest_collision.rs",
-      "line": 120,
+      "file": "crates/geyserite-core/src/inventory/recipe_util.rs",
+      "line": 177,
       "type": "line",
-      "content": "NOTE: `BlockRegistries::collisions()` (see `registry/block.rs`) is not yet populated",
+      "content": "FIXME I don't think there's a proper way to do this? How do we tell bedrock that",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/mod.rs",
+      "line": 60,
+      "type": "doc",
+      "content": "`CLAUDE.md`-violating placeholder (\"In a real implementation, this would load from",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/mod.rs",
+      "line": 73,
+      "type": "doc",
+      "content": "code). `load_default_collisions()` was the same kind of placeholder as above (\"In a real",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/loader/mod.rs",
+      "line": 115,
+      "type": "doc",
+      "content": "this repo's TODO policy: it's unstarted work, not a blocking dependency, so no `TODO`",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/populator/packet_registry_populator.rs",
+      "line": 23,
+      "type": "doc",
+      "content": "comments), this `populate()` is not a placeholder for missing logic: the job it does in Java",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/populator/custom_item.rs",
+      "line": 249,
+      "type": "line",
+      "content": "uses a `tags` marker instead: TODO upstream to only allow repair by the same Java item",
+      "category": "todo",
+      "severity": "high"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/mappings/versions/item/item_mappings_reader_v1.rs",
+      "line": 17,
+      "type": "line",
+      "content": "Unused parameter _file in function read - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/registry/mappings/versions/item/item_mappings_reader_v2.rs",
+      "line": 15,
+      "type": "line",
+      "content": "Unused parameter _file in function read - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/command/defaults/connection_test.rs",
+      "line": 68,
+      "type": "doc",
+      "content": "Normalizes a raw address argument: strips stray `<`/`>` (from users pasting a placeholder",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/java_dimension.rs",
+      "line": 15,
+      "type": "doc",
+      "content": "NOTE: as of upstream commit ee8e3d5c0 (26.1), this is a `RegistryEntryContext`-based reader",
       "category": "todo",
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 11,
+      "file": "crates/geyserite-core/src/level/game_rule.rs",
+      "line": 15,
       "type": "doc",
-      "content": "local placeholder types (`Item`, `ItemBuilder`, `ItemMapping`, `ItemData`, `ItemDataBuilder`,",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/item/potion_item.rs",
-      "line": 16,
-      "type": "doc",
-      "content": "`ItemData::damage() -> 0`) are on these local placeholder types, not on any type the rest of",
-      "category": "placeholder",
-      "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 948,
-      "type": "doc",
-      "content": "getter/setter \"hack\" fields (`current_block_pos` / `updated_server_block_state_id`) used",
+      "content": "gamerule (previously tracked by a `// TODO gamerules with feature flags` comment",
       "category": "todo",
       "severity": "high"
     },
     {
-      "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 954,
-      "type": "doc",
-      "content": "practice today and the hack is consequently a no-op - exactly matching Java's behavior on",
-      "category": "todo",
-      "severity": "high"
+      "file": "crates/geyserite-core/src/level/game_rule.rs",
+      "line": 639,
+      "type": "line",
+      "content": "placeholder and default text are both the current value.",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/level/block/cauldron_block.rs",
+      "line": 52,
+      "type": "line",
+      "content": "Unused parameter _block_state in function create_tag - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 1554,
+      "line": 1745,
       "type": "doc",
       "content": "Based on Java's GeyserSession.bedrockUsername(). Falls back to a descriptive placeholder",
       "category": "placeholder",
@@ -550,7 +694,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 2510,
+      "line": 2914,
       "type": "line",
       "content": "NOTE: the handlers in this section translate Bedrock `ItemStackRequest` actions directly",
       "category": "todo",
@@ -558,7 +702,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6383,
+      "line": 7503,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -566,7 +710,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6402,
+      "line": 7522,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -574,7 +718,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6494,
+      "line": 7614,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -582,7 +726,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 6833,
+      "line": 7970,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -590,7 +734,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7702,
+      "line": 8937,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -598,7 +742,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7737,
+      "line": 8972,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -606,7 +750,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7772,
+      "line": 9007,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -614,7 +758,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7928,
+      "line": 9163,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -622,15 +766,23 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 8016,
+      "line": 9251,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
       "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/session.rs",
+      "line": 9654,
+      "type": "line",
+      "content": "value array has one entry per element (labels included, as a null placeholder) - so",
+      "category": "placeholder",
+      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/session/cache/world_cache.rs",
-      "line": 260,
+      "line": 340,
       "type": "doc",
       "content": "// Cheap hack",
       "category": "todo",
@@ -638,7 +790,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/cache/world_cache.rs",
-      "line": 284,
+      "line": 364,
       "type": "doc",
       "content": "// Hack to avoid looking up blockstates for the currently broken position each tick",
       "category": "todo",
@@ -646,7 +798,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/cache/world_cache.rs",
-      "line": 301,
+      "line": 381,
       "type": "line",
       "content": "Hack to avoid looking up blockstates for the currently broken position each tick.",
       "category": "todo",
@@ -654,7 +806,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/cache/world_cache.rs",
-      "line": 476,
+      "line": 703,
       "type": "doc",
       "content": "Pure decision logic for the \"hack to avoid looking up blockstates for the currently broken",
       "category": "todo",
@@ -662,10 +814,170 @@
     },
     {
       "file": "crates/geyserite-core/src/session/cache/world_border.rs",
-      "line": 16,
+      "line": 9,
       "type": "doc",
-      "content": "into collision handling) are not ported. Only boundary computation",
-      "category": "incomplete",
+      "content": "placeholder entities near the player when close to the border, so the Bedrock client's own",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_border.rs",
+      "line": 40,
+      "type": "doc",
+      "content": "placeholder entities' references before the client implicitly clears all entities on",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_border.rs",
+      "line": 72,
+      "type": "doc",
+      "content": "Range (in blocks, on each axis independently) within which a border-collision placeholder",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_border.rs",
+      "line": 78,
+      "type": "doc",
+      "content": "Vertical offset (in blocks, downward) applied to a collision placeholder entity's position",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_border.rs",
+      "line": 85,
+      "type": "doc",
+      "content": "Bedrock identifier used for the invisible collision placeholder entities. Armor stand is",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_border.rs",
+      "line": 86,
+      "type": "doc",
+      "content": "just a placeholder - any entity type would work here, matching Java's comment.",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_border.rs",
+      "line": 143,
+      "type": "doc",
+      "content": "Invisible, `COLLIDABLE`-flagged placeholder entity simulating the border wall on the X",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_border.rs",
+      "line": 149,
+      "type": "doc",
+      "content": "placeholders are purely session-local Bedrock-side objects the Java server never knows",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_border.rs",
+      "line": 152,
+      "type": "doc",
+      "content": "Invisible, `COLLIDABLE`-flagged placeholder entity simulating the border wall on the Z",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_border.rs",
+      "line": 390,
+      "type": "line",
+      "content": "==================== Border collision placeholder entities ====================",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_border.rs",
+      "line": 445,
+      "type": "doc",
+      "content": "Whether an X-axis collision placeholder should be spawned for a player at X coordinate",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_border.rs",
+      "line": 460,
+      "type": "doc",
+      "content": "Drops this session's border-collision placeholder entity references without sending a",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_border.rs",
+      "line": 465,
+      "type": "doc",
+      "content": "these placeholders are never registered in `EntityCache`'s maps (see",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_border.rs",
+      "line": 470,
+      "type": "doc",
+      "content": "`ChangeDimensionPacket`/respawn, so the stale placeholders vanish client-side regardless.",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_border.rs",
+      "line": 480,
+      "type": "doc",
+      "content": "Spawns, despawns, and moves the invisible collision placeholder entities to track the",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_border.rs",
+      "line": 556,
+      "type": "doc",
+      "content": "Removes the X collision placeholder's hitbox (sets it uncollidable and zeroes its",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_border.rs",
+      "line": 587,
+      "type": "doc",
+      "content": "Moves the border collision placeholder entities to track the player's position.",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_border.rs",
+      "line": 689,
+      "type": "doc",
+      "content": "Builds and spawns a fresh border collision placeholder entity, sending its",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_border.rs",
+      "line": 716,
+      "type": "line",
+      "content": "These values should be safe? (Java's own comment - HEIGHT/WIDTH make the placeholder",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_border.rs",
+      "line": 755,
+      "type": "doc",
+      "content": "Despawns a border collision placeholder entity, sending its `RemoveEntityPacket` directly",
+      "category": "placeholder",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/world_border.rs",
+      "line": 776,
+      "type": "doc",
+      "content": "Unit tests for the border-collision placeholder entity mechanism (upstream b84ab9cb4).",
+      "category": "placeholder",
       "severity": "medium"
     },
     {

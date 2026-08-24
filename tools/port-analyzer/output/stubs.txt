@@ -1,40 +1,52 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-08-20T10:26:39.245Z
+Generated: 2026-08-24T01:01:26.213Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     6
-  - Empty bodies:         0
-  - Default returns:      6
-  - panic!/todo!:         0
+Total stub functions:     10
+  - Empty bodies:         1
+  - Default returns:      3
+  - panic!/todo!:         6
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                0
+  🔴 High:                1
   🟡 Medium:              3
-  🟢 Low:                 3
+  🟢 Low:                 6
+
+================================================================================
+🔴 HIGH SEVERITY (1 stubs)
+================================================================================
+
+📁 crates/geyserite-core/src/entity/base.rs
+   L1286 fn mark_retrieved_by_client() → EMPTY
 
 ================================================================================
 🟡 MEDIUM SEVERITY (3 stubs)
 ================================================================================
 
-📁 crates/geyserite-core/src/item/potion_item.rs
-   L 202 fn potion_id() → RETURNS 0
-   L 256 fn damage() → RETURNS 0
+📁 crates/geyserite-api/src/entity/custom.rs
+   L  96 fn vanilla() → RETURNS false
+
+📁 crates/geyserite-core/src/entity/base.rs
+   L2053 fn handles_interaction_results() → RETURNS false
 
 📁 crates/geyserite-core/src/translator/inventory/base.rs
    L 132 fn is_smithing() → RETURNS false
 
 ================================================================================
-🟢 LOW SEVERITY (3 stubs)
+🟢 LOW SEVERITY (6 stubs)
 ================================================================================
 
-📁 crates/geyserite-core/src/item/potion_item.rs
-   L 272 fn definition() → RETURNS self
-   L 276 fn damage() → RETURNS self
-   L 280 fn count() → RETURNS self
+📁 crates/geyserite-core/src/item/custom_v2.rs
+   L 111 fn predicates() → PANIC/TODO
+   L 112 fn predicate_strategy() → PANIC/TODO
+   L 113 fn priority() → PANIC/TODO
+   L 123 fn priority() → PANIC/TODO
+   L 125 fn predicate() → PANIC/TODO
+   L 126 fn predicate_strategy() → PANIC/TODO
