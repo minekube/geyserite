@@ -4908,6 +4908,19 @@ impl GeyserSession {
         }
     }
 
+    /// Marks every locally-owned fishing hook as reeled in by the Bedrock client on its own,
+    /// so it gets respawned under a fresh id if the Java server never confirms the retrieve.
+    ///
+    /// Ported from: the `BedrockInventoryTransactionTranslator#translate` `ITEM_USE` gate that
+    /// calls `FishingHookEntity#markRetrievedByClient` (GeyserMC/Geyser@506f8b179, #6665).
+    pub fn mark_fishing_hooks_retrieved_by_client(&self) {
+        for java_entity_id in self.local_fishing_hook_ids.read().iter().copied() {
+            if let Some(entity) = self.entity_cache().read().get_entity_by_java_id(java_entity_id) {
+                entity.mark_retrieved_by_client();
+            }
+        }
+    }
+
     /// Get the entity currently being spectated (via a server-sent `ClientboundSetCameraPacket`),
     /// or `None` if not spectating.
     ///

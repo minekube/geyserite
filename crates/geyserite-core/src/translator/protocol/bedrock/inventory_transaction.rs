@@ -295,6 +295,22 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
             }
             TransactionType::ItemUse => {
                 if let Some(data) = &packet.item_use_data {
+                    // Using a rod on a block or in the air reels the client's own bobber in
+                    // right away; see `GeyserSession::mark_fishing_hooks_retrieved_by_client`.
+                    // Uses the session's own tracked held item (Java-side, already kept in sync
+                    // via the hotbar-slot switch above) rather than the packet's Bedrock-network
+                    // item id, since there's no Bedrock-network-id -> Java-identifier lookup.
+                    // Ported from GeyserMC/Geyser@506f8b179 (#6665).
+                    let is_rod = session
+                        .item_mappings()
+                        .get_mapping(session.player_inventory().read().item_in_hand().java_id())
+                        .is_some_and(|mapping| mapping.java_identifier == "minecraft:fishing_rod");
+                    if is_rod
+                        && matches!(data.action, ItemUseAction::ClickBlock | ItemUseAction::ClickAir)
+                    {
+                        session.mark_fishing_hooks_retrieved_by_client();
+                    }
+
                     match data.action {
                         ItemUseAction::ClickBlock => {
                             let now = current_time_millis();

@@ -226,6 +226,39 @@ impl EntityCache {
         true
     }
 
+    /// Moves a cached entity to a fresh Geyser id and returns the new id.
+    ///
+    /// Ported from: `EntityCache.reassignGeyserId(Entity)` (GeyserMC/Geyser@506f8b179, "Fix:
+    /// Respawn the fishing bobber the Bedrock client reels in on its own", #6665). For an entity
+    /// the Bedrock client removed on its own while Java still has it: the client ignores a spawn
+    /// for an id it already removed, so the entity has to be spawned again under a new one. The
+    /// caller stores the id and sends the spawn.
+    pub fn reassign_geyser_id(&self, entity: &Arc<dyn Entity>) -> u64 {
+        let old_geyser_id = entity.geyser_id();
+        let new_geyser_id = self.next_entity_id();
+        entity.base().set_geyser_id(new_geyser_id);
+
+        self.entities.write().remove(&old_geyser_id);
+        self.entities.write().insert(new_geyser_id, entity.clone());
+
+        let java_id = entity.entity_id();
+        self.java_to_geyser_id.write().insert(java_id, new_geyser_id);
+        self.geyser_to_java_id.write().remove(&old_geyser_id);
+        self.geyser_to_java_id.write().insert(new_geyser_id, java_id);
+
+        if !entity.uuid().is_nil() {
+            self.uuid_to_geyser_id
+                .write()
+                .insert(entity.uuid(), new_geyser_id);
+        }
+
+        if self.tickable_entity_ids.write().remove(&old_geyser_id) {
+            self.tickable_entity_ids.write().insert(new_geyser_id);
+        }
+
+        new_geyser_id
+    }
+
     /// Spawn an entity - caches it and marks as valid
     ///
     /// Returns true if the entity was spawned.
@@ -604,6 +637,43 @@ mod tests {
         }
         assert!(cache.get_entity_by_uuid(&Uuid::nil()).is_none());
         assert_eq!(cache.len(), 2);
+    }
+
+    #[test]
+    fn reassign_geyser_id_moves_entity_to_a_fresh_id() {
+        // Covers GeyserMC/Geyser@506f8b179 ("Fix: Respawn the fishing bobber the Bedrock client
+        // reels in on its own", #6665): a fishing hook the Bedrock client removed on its own
+        // must be findable under a fresh id, and no longer under the old one.
+        let cache = EntityCache::new();
+        let uuid = Uuid::new_v4();
+        let entity: Arc<dyn Entity> = Arc::new(CachedEntity::new(42, "minecraft:fishing_hook"));
+        entity.base().set_entity_id(7);
+        entity.base().set_uuid(uuid);
+        assert!(cache.cache_entity(entity.clone()));
+        assert!(cache.tickable_entity_ids.write().insert(42));
+
+        let new_id = cache.reassign_geyser_id(&entity);
+
+        assert_ne!(new_id, 42);
+        assert_eq!(entity.geyser_id(), new_id, "the entity's own id must be updated too");
+        assert!(cache.get_entity_by_geyser_id(42).is_none(), "old id must no longer resolve");
+        assert_eq!(
+            cache.get_entity_by_geyser_id(new_id).map(|e| e.entity_id()),
+            Some(7)
+        );
+        assert_eq!(
+            cache.get_entity_by_java_id(7).map(|e| e.geyser_id()),
+            Some(new_id)
+        );
+        assert_eq!(
+            cache.get_entity_by_uuid(&uuid).map(|e| e.geyser_id()),
+            Some(new_id)
+        );
+        assert!(
+            !cache.tickable_entity_ids.read().contains(&42)
+                && cache.tickable_entity_ids.read().contains(&new_id),
+            "tick registration must follow the entity to its new id"
+        );
     }
 
     #[test]

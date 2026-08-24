@@ -418,6 +418,19 @@ pub struct CachedEntityWithType {
     ///
     /// Ported from: `PandaEntity.hiddenGene`.
     hidden_gene: std::sync::atomic::AtomicI32,
+    /// Fishing hook only, `-1` when not applicable: the owner's Bedrock/Geyser id, so a respawn
+    /// (after the client reels its own hook in without server confirmation) can rebuild the
+    /// line-drawing link. Only set via `mark_as_fishing_hook()`, matching Java's `castByPlayer`
+    /// gate - a hook not cast by the local session player never gets one.
+    ///
+    /// Ported from: `FishingHookEntity.bedrockOwnerId` (GeyserMC/Geyser@506f8b179, "Fix: Respawn
+    /// the fishing bobber the Bedrock client reels in on its own", #6665).
+    fishing_owner_geyser_id: std::sync::atomic::AtomicI64,
+    /// Fishing hook only: set when the Bedrock client used its rod to reel this hook in on its
+    /// own; cleared once the resulting respawn (on the next move) has happened.
+    ///
+    /// Ported from: `FishingHookEntity.retrievedByClient`.
+    fishing_retrieved_by_client: std::sync::atomic::AtomicBool,
 }
 
 impl CachedEntityWithType {
@@ -522,6 +535,8 @@ impl CachedEntityWithType {
             attached_to_entity: std::sync::atomic::AtomicBool::new(false),
             main_gene: std::sync::atomic::AtomicI32::new(0),
             hidden_gene: std::sync::atomic::AtomicI32::new(0),
+            fishing_owner_geyser_id: std::sync::atomic::AtomicI64::new(-1),
+            fishing_retrieved_by_client: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
@@ -579,6 +594,92 @@ impl CachedEntityWithType {
     /// Set the Java entity type retained for metadata dispatch.
     pub fn set_java_entity_type(&self, java_type: JavaEntityType) {
         *self.java_type.write() = Some(java_type);
+    }
+
+    /// Marks this entity as a fishing hook cast by the local session player, recording the
+    /// owner's Bedrock/Geyser id for later respawn use. Only called for a hook where
+    /// `cast_by_session_player` is true - every other fishing hook (other players' bobbers)
+    /// keeps this at `-1` and is unaffected, matching Java's `castByPlayer` gate.
+    ///
+    /// Ported from: `FishingHookEntity`'s constructor storing `bedrockOwnerId`
+    /// (GeyserMC/Geyser@506f8b179, #6665).
+    pub fn mark_as_fishing_hook(&self, owner_geyser_id: u64) {
+        self.fishing_owner_geyser_id
+            .store(owner_geyser_id as i64, std::sync::atomic::Ordering::Release);
+    }
+
+    /// Called when the Bedrock client uses its rod while this hook is out. The client removes
+    /// its own hook right away and assumes the retrieve succeeds. When the Java server never
+    /// confirms it (e.g. a plugin cancels the retrieve), the hook is respawned on the next move
+    /// Java sends for it - see [`Self::respawn_if_retrieved_by_client`].
+    ///
+    /// Ported from: `FishingHookEntity#markRetrievedByClient`. No-op for a hook not cast by the
+    /// local session player (`fishing_owner_geyser_id == -1`).
+    pub fn mark_retrieved_by_client(&self) {
+        if self.fishing_owner_geyser_id.load(std::sync::atomic::Ordering::Acquire) >= 0 {
+            self.fishing_retrieved_by_client.store(true, std::sync::atomic::Ordering::Release);
+        }
+    }
+
+    /// Spawns this hook again under a fresh Bedrock id, at the position the move that triggered
+    /// this call just applied. The client treats the id it reeled in as gone and only links its
+    /// rod and line to a hook it sees spawn.
+    ///
+    /// Ported from: `FishingHookEntity#respawnIfRetrievedByClient`. Height/owner/hooked-target
+    /// metadata restoration is not needed here: this port's fishing hook spawn never baked those
+    /// into the `AddEntityPacket` metadata to begin with (see `spawn_fishing_bobber`), and hook
+    /// target tracking (`setHookedEntity`) isn't ported at all - both are pre-existing gaps this
+    /// fix doesn't need to touch.
+    fn respawn_if_retrieved_by_client(&self, session: &GeyserSession) {
+        if !self.fishing_retrieved_by_client.swap(false, std::sync::atomic::Ordering::AcqRel) {
+            return;
+        }
+        let owner_geyser_id = self.fishing_owner_geyser_id.load(std::sync::atomic::Ordering::Acquire);
+        if owner_geyser_id < 0 {
+            return;
+        }
+
+        let old_geyser_id = self.base.geyser_id();
+        let Some(entity_arc) = session
+            .entity_cache()
+            .read()
+            .get_entity_by_geyser_id(old_geyser_id)
+        else {
+            return;
+        };
+        let new_geyser_id = session
+            .entity_cache()
+            .read()
+            .reassign_geyser_id(&entity_arc);
+
+        let position = self.base.position();
+        let link = EntityLinkData::new(
+            new_geyser_id as i64,
+            owner_geyser_id,
+            EntityLinkType::Rider,
+        );
+        let bedrock_packet = AddEntityPacket {
+            unique_entity_id: new_geyser_id as i64,
+            runtime_entity_id: new_geyser_id,
+            identifier: self.entity_type.clone(),
+            entity_type: 0,
+            position: (position.x, position.y + self.offset, position.z),
+            motion: (0.0, 0.0, 0.0),
+            rotation: (self.base.pitch(), self.base.yaw()),
+            head_rotation: self.base.head_yaw(),
+            body_rotation: self.base.yaw(),
+            attributes: Vec::new(),
+            metadata: EntityDataMap::default(),
+            properties: EntityProperties::default(),
+            entity_links: vec![link],
+        };
+        session.send_packet(&bedrock_packet);
+
+        tracing::debug!(
+            "Respawned fishing bobber under new geyser id {} (was {})",
+            new_geyser_id,
+            old_geyser_id
+        );
     }
 
     /// Whether this entity is an arrow/trident using `ProjectileEntity`/
@@ -892,6 +993,10 @@ impl Entity for CachedEntityWithType {
         &self,
     ) -> Option<Arc<dyn geyserite_api::GeyserEntityDefinition>> {
         self.bedrock_definition.read().clone()
+    }
+
+    fn mark_retrieved_by_client(&self) {
+        CachedEntityWithType::mark_retrieved_by_client(self);
     }
 
     fn bedrock_position(&self) -> Vec3f {
@@ -1401,6 +1506,8 @@ impl Entity for CachedEntityWithType {
         self.base.set_position(new_pos);
         self.base.set_rotation(yaw, pitch, head_yaw);
         self.base.set_on_ground(on_ground);
+
+        self.respawn_if_retrieved_by_client(session);
     }
 
     fn move_absolute(
@@ -1505,6 +1612,8 @@ impl Entity for CachedEntityWithType {
         self.base.set_position(position);
         self.base.set_rotation(yaw, pitch, head_yaw);
         self.base.set_on_ground(on_ground);
+
+        self.respawn_if_retrieved_by_client(session);
     }
 }
 
@@ -1771,6 +1880,7 @@ impl JavaAddEntityTranslator {
         }
         if cast_by_session_player {
             session.add_local_fishing_hook(packet.entity_id);
+            entity.mark_as_fishing_hook(owner_geyser_id);
         }
         session.waypoint_add_entity(entity.as_ref());
 
@@ -2203,6 +2313,34 @@ mod projectile_physics_tests {
         entity.mark_as_projectile(JavaEntityType::Trident);
         assert_eq!(entity.java_entity_type(), Some(JavaEntityType::Trident));
         assert!(entity.is_projectile());
+    }
+
+    #[test]
+    fn mark_as_fishing_hook_records_owner_and_gates_retrieval() {
+        let entity = CachedEntityWithType::new(
+            1,
+            2,
+            uuid::Uuid::nil(),
+            "minecraft:fishing_hook",
+            Vec3f::zero(),
+            Vec3f::zero(),
+            0.0,
+            0.0,
+            0.0,
+        );
+
+        // A hook not cast by the local session player (owner never set): marking retrieval
+        // must be a no-op, matching Java's `castByPlayer` gate.
+        entity.mark_retrieved_by_client();
+        assert!(!entity
+            .fishing_retrieved_by_client
+            .load(std::sync::atomic::Ordering::Acquire));
+
+        entity.mark_as_fishing_hook(42);
+        entity.mark_retrieved_by_client();
+        assert!(entity
+            .fishing_retrieved_by_client
+            .load(std::sync::atomic::Ordering::Acquire));
     }
 
     #[test]
