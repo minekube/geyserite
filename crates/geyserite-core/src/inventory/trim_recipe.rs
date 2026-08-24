@@ -91,10 +91,11 @@ pub(crate) fn as_minimal_string(id: &str) -> String {
 ///   Falls back to [`chat_color::WHITE`] when no color is present, matching Java's
 ///   `legacy.isBlank() ? ChatColor.WHITE : ...` branch.
 /// - `item_name`: the Bedrock identifier of the Java item that "provides" this trim material
-///   (e.g. `minecraft:iron_ingot` for the `iron` material), resolved via `materialProviders()` -
-///   see [`material_providers`]'s doc comment for why this always returns
-///   [`crate::registry::r#type::ItemMapping::air`]'s identifier today (a real, pre-existing,
-///   separately-scoped gap - not a shortcut taken here).
+///   (e.g. `minecraft:iron_ingot` for the `iron` material), resolved via [`material_providers`].
+///   Falls back to [`crate::registry::r#type::ItemMapping::air`]'s identifier when no provider
+///   is found, matching Java's own `trimItem == null -> ItemMapping.AIR` handling (upstream
+///   commit 19798b238) - an expected outcome for materials with no matching item, not just a
+///   missing-data fallback.
 pub fn read_trim_material(context: &RegistryEntryContext) -> ResolvedTrimMaterial {
     let key = as_minimal_string(context.id());
     let color = trim_description_color(context.data());
@@ -109,7 +110,7 @@ pub fn read_trim_material(context: &RegistryEntryContext) -> ResolvedTrimMateria
 
     let mut item_name: Option<String> = None;
     if let Some(session) = context.session() {
-        for provider in material_providers() {
+        for provider in material_providers(&session.component_cache().read()) {
             let matches = match &provider.holder {
                 TrimMaterialProviderHolder::Custom { asset_base } => asset_base == context.id(),
                 TrimMaterialProviderHolder::RegistryId(id) => *id == network_id,
@@ -179,14 +180,6 @@ fn trim_description_color(data: &nbtx::Value) -> String {
 /// comment. Mirrors [`geyserite_protocol_java::data::TrimMaterialHolder`]'s two variants, but
 /// only carries the one field each branch of `read_trim_material`'s matching logic needs
 /// (`assetBase`/registry id), rather than the full inline `TrimMaterial` payload.
-///
-/// Both variants are currently never constructed (only matched against) because
-/// [`material_providers`] always returns an empty `Vec` - see its doc comment. Not
-/// `#[allow(dead_code)]`d away: this is real, load-bearing shape for the matching logic in
-/// [`read_trim_material`], which starts actually running the moment `material_providers` returns
-/// real entries. The lint is silenced narrowly (constructors only) rather than hiding a genuinely
-/// unused type.
-#[allow(dead_code)]
 enum TrimMaterialProviderHolder {
     RegistryId(i32),
     Custom { asset_base: String },
@@ -199,35 +192,58 @@ struct TrimMaterialProvider {
     java_item_identifier: String,
 }
 
-/// Ported from: `TrimRecipe.materialProviders()` - lazily builds a
-/// `Map<Holder<ArmorTrim.TrimMaterial>, Item>` by scanning every registered Java item's
-/// `PROVIDES_TRIM_MATERIAL` *default* (base, not per-stack-patched) data component.
+/// Ported from: `TrimRecipe.materialProviders()` - builds a `Map<Holder<ArmorTrim.TrimMaterial>,
+/// Item>` by scanning every registered Java item's `PROVIDES_TRIM_MATERIAL` *default* (base, not
+/// per-stack-patched) data component.
 ///
-/// # Known gap: always returns an empty list
+/// The item-default-components store this needs
+/// (`crate::registry::populator::data_component_registry_populator::default_components_for_item`,
+/// backed by `resources/mappings/item_data_components.json`) was assessed as a real, substantial,
+/// separately-scoped task when this function was first written - and has since been ported (for
+/// an unrelated change), closing that gap. This function was previously a stub that always
+/// returned an empty list; wired up for real now that its prerequisite exists.
 ///
-/// Java resolves each item's default components from `Registries.DEFAULT_DATA_COMPONENTS`,
-/// itself populated by `DataComponentRegistryPopulator` from the generated
-/// `mappings/item_data_components.json` resource (~28K lines, 1505 item entries per that file's
-/// own doc comment). Neither the resource file nor a per-item default-component store exists in
-/// this Rust port yet - see
-/// `crate::registry::populator::data_component_registry_populator`'s doc comment, which already
-/// assessed this as "a real, substantial task... not force-wired this pass" for an unrelated
-/// change. Porting that whole subsystem is out of scope here too (this task's scope is `Holder<
-/// Instrument>`/`Holder<ArmorTrim.TrimMaterial>` field-level *decoding* and their consumers, not
-/// a general item-default-components store).
+/// Unlike Java (which builds this map once in `initializeBedrockTrimRecipes` and reuses it for
+/// every material), this port rebuilds it on every call since `read_trim_material` is invoked
+/// per registry entry rather than once per connection - an O(items) scan repeated a handful of
+/// times at configuration time, not a hot path.
 ///
-/// This function therefore always returns an empty list, which is **not an invented shortcut**:
-/// it is the exact same "no provider found for this material" case
-/// [`read_trim_material`]'s caller-side loop already has to handle when Java's own
-/// `materialProviders()` genuinely finds no match for some material (`trimItem == null ->
-/// ItemMapping.AIR`, per upstream commit 19798b238's "Fix: NPE in TrimRecipe reading" - this
-/// fallback exists precisely because "no provider found" is an expected, handled outcome, not
-/// exceptional). Once the item-default-components system referenced above is ported, this
-/// function should scan it and start returning real entries - no other code here needs to
-/// change to pick that up (`read_trim_material`'s matching loop is written to Java's real
-/// algorithm already, not to this gap).
-fn material_providers() -> Vec<TrimMaterialProvider> {
-    Vec::new()
+/// Takes `&ComponentCache` rather than `&GeyserSession` so it's directly testable without a live
+/// session, matching the same pattern `GeyserItemStack::get_component`'s own tests use.
+fn material_providers(component_cache: &crate::session::cache::ComponentCache) -> Vec<TrimMaterialProvider> {
+    use crate::inventory::item_stack::GeyserItemStack;
+    use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, TrimMaterialHolder};
+
+    // `crate::item::items::all_items()` only returns items whose `Lazy` static has already
+    // been dereferenced somewhere; unlike Java's eagerly-populated `Registries.JAVA_ITEMS`,
+    // nothing else in this port forces every item constant to register. `ITEMS` exists
+    // specifically to force that (touches every item constant in its initializer) - force it
+    // here so this scan is actually complete, matching Java's guarantee.
+    once_cell::sync::Lazy::force(&crate::item::items::ITEMS);
+
+    let mut providers = Vec::new();
+    for item in crate::item::items::all_items() {
+        let Some(java_id) = item.java_id() else { continue };
+        let identifier = &item.java_identifier;
+        let stack = GeyserItemStack::new(java_id, 1);
+        if let Some(DataComponentValue::ProvidesTrimMaterial(holder)) = stack.get_component(
+            identifier,
+            component_cache,
+            DataComponentType::ProvidesTrimMaterial,
+        ) {
+            let holder = match holder {
+                TrimMaterialHolder::RegistryId(id) => TrimMaterialProviderHolder::RegistryId(id),
+                TrimMaterialHolder::Custom(material) => {
+                    TrimMaterialProviderHolder::Custom { asset_base: material.asset_base }
+                }
+            };
+            providers.push(TrimMaterialProvider {
+                holder,
+                java_item_identifier: identifier.clone(),
+            });
+        }
+    }
+    providers
 }
 
 #[cfg(test)]
@@ -258,7 +274,9 @@ mod tests {
         let material = read_trim_material(&context);
         assert_eq!(material.material_id, "iron"); // minimal string - "minecraft:" stripped
         assert_eq!(material.color, "\u{00A7}7"); // gray -> §7
-        // No session and an empty `material_providers()` -> falls back to AIR's identifier.
+        // No session in this context -> material_providers() is never consulted -> falls back
+        // to AIR's identifier (real provider resolution is covered by
+        // material_providers_finds_redstones_registered_provider below).
         assert_eq!(material.item_name, "minecraft:air");
     }
 
@@ -311,5 +329,42 @@ mod tests {
         assert_eq!(material.material_id, "diamond");
         assert_eq!(material.color, chat_color::WHITE);
         assert_eq!(material.item_name, "minecraft:air");
+    }
+
+    /// Proves `material_providers()` now finds real entries from the item-default-components
+    /// store (previously always returned an empty `Vec` pending that store's port). Uses the
+    /// exact same setup as `item_stack::tests::
+    /// test_gather_components_merges_resource_defaults_resolved_values_and_patch_removals`,
+    /// which already establishes that `minecraft:redstone` (Java id 745) has a real
+    /// `PROVIDES_TRIM_MATERIAL` default component resolving to registry id 7.
+    #[test]
+    fn material_providers_finds_redstones_registered_provider() {
+        use crate::registry::populator::DataComponentRegistryPopulator;
+        use crate::session::cache::registry_cache::TrimMaterial;
+        use crate::session::cache::{ComponentCache, RegistryCache};
+
+        DataComponentRegistryPopulator::populate();
+        DataComponentRegistryPopulator::load_resolvable_components();
+
+        let mut registries = RegistryCache::new();
+        registries.load_trim_materials(vec![(
+            "redstone".to_string(),
+            7,
+            TrimMaterial {
+                id: String::new(),
+                registry_id: 7,
+                color: String::new(),
+                trim_item: String::new(),
+            },
+        )]);
+        let mut cache = ComponentCache::new();
+        cache.resolve_components(&registries);
+
+        let providers = material_providers(&cache);
+        let redstone = providers
+            .iter()
+            .find(|p| p.java_item_identifier == "minecraft:redstone")
+            .expect("minecraft:redstone must be found as a trim material provider");
+        assert!(matches!(redstone.holder, TrimMaterialProviderHolder::RegistryId(7)));
     }
 }
