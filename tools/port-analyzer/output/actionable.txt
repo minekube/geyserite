@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-08-24T07:00:54.710Z
+Generated: 2026-08-24T07:31:29.461Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     111
+Total actionable:     112
   - TODOs/FIXMEs:     43
   - Skips:            1
-  - Placeholders:     47
+  - Placeholders:     48
   - Incomplete:       4
   - Unused args (_):  16
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            20
-  🟡 Medium:          68
+  🟡 Medium:          69
   🟢 Low:             23
 
 ================================================================================
@@ -68,7 +68,7 @@ BY SEVERITY:
    L  62 [TODO      ] enchantment type" hack: it checks the enchantment's actual
 
 ================================================================================
-🟡 MEDIUM SEVERITY (68 items)
+🟡 MEDIUM SEVERITY (69 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/codec/v944/mod.rs
@@ -160,6 +160,9 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/session/session.rs
    L1756 [PLACEHOLDER] Based on Java's GeyserSession.bedrockUsername(). Falls back to a descriptive placeholder
    L9588 [PLACEHOLDER] value array has one entry per element (labels included, as a null placeholder) - so
+
+📁 crates/geyserite-core/src/skin/provider.rs
+   L 485 [PLACEHOLDER] address and this server would fetch it (SSRF). Java returns a blank placeholder image
 
 📁 crates/geyserite-core/src/translator/collision/fixes/lantern_collision.rs
    L  17 [INCOMPLETE] still not ported is the *outer* fix-specific dispatch that maps a Java block state ID to

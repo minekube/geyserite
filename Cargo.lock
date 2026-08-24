@@ -1434,6 +1434,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "tracing",
+ "url",
  "uuid",
  "valence_nbt",
  "vek",

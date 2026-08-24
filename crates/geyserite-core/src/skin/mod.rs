@@ -17,6 +17,7 @@ pub mod provided;
 pub mod provider;
 pub mod skull_skin;
 pub mod texture;
+pub mod texture_url_checker;
 pub mod types;
 pub mod uploader;
 

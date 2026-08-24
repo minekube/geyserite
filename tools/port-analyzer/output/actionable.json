@@ -1,14 +1,14 @@
 {
-  "generated": "2026-08-24T07:00:54.711Z",
+  "generated": "2026-08-24T07:31:29.463Z",
   "stats": {
-    "total": 111,
+    "total": 112,
     "todos": 43,
     "skips": 1,
-    "placeholders": 47,
+    "placeholders": 48,
     "incomplete": 4,
     "underscoreArgs": 16,
     "highSeverity": 20,
-    "mediumSeverity": 68,
+    "mediumSeverity": 69,
     "lowSeverity": 23
   },
   "items": [
@@ -242,6 +242,14 @@
       "type": "line",
       "content": "Blocking ticks (only for shield items - skip for now)",
       "category": "skip",
+      "severity": "medium"
+    },
+    {
+      "file": "crates/geyserite-core/src/skin/provider.rs",
+      "line": 485,
+      "type": "line",
+      "content": "address and this server would fetch it (SSRF). Java returns a blank placeholder image",
+      "category": "placeholder",
       "severity": "medium"
     },
     {

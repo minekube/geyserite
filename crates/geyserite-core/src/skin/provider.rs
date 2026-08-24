@@ -478,6 +478,17 @@ impl SkinProvider {
 
     /// Download image from URL and convert to RGBA bytes
     async fn download_image(&self, url: &str, is_cape: bool) -> Result<Vec<u8>, SkinDownloadError> {
+        // Ported from: `SkinProvider.downloadImage`'s `TextureUrlChecker.isAllowedTextureDomain`
+        // guard. The texture URL is fully controlled by whichever Java server this session is
+        // connected to (via the player's `textures` game profile property) - without this
+        // check, a malicious or compromised server could point it at an internal/private
+        // address and this server would fetch it (SSRF). Java returns a blank placeholder image
+        // on rejection instead of erroring; this port's callers already fall back to
+        // `empty_skin`/`empty_cape` on any `Err`, which is the same observable outcome.
+        if !super::texture_url_checker::is_allowed_texture_domain(url) {
+            return Err(SkinDownloadError::DisallowedDomain(url.to_string()));
+        }
+
         // Use reqwest for HTTP download
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(10))
@@ -603,6 +614,8 @@ pub enum SkinDownloadError {
     HttpError(String),
     #[error("Image error: {0}")]
     ImageError(String),
+    #[error("texture URL domain not allowed: {0}")]
+    DisallowedDomain(String),
 }
 
 /// Global skin provider instance

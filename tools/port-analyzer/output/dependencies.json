@@ -1,5 +1,5 @@
 {
-  "generated": "2026-08-24T07:00:54.713Z",
+  "generated": "2026-08-24T07:31:29.465Z",
   "stats": {
     "totalFiles": 763,
     "ported": 559,
@@ -18729,7 +18729,7 @@
           "javaPath": "org/geysermc/mcprotocollib/auth/util/TextureUrlChecker.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
@@ -27331,7 +27331,7 @@
           "javaPath": "org/geysermc/mcprotocollib/auth/util/TextureUrlChecker.java",
           "upstream": "GeyserMC/MCProtocolLib",
           "rustCrate": "geyserite-protocol-java",
-          "ported": false
+          "ported": true
         }
       ],
       "importedBy": [
