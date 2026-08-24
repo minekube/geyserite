@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-08-24T01:01:26.208Z
+Generated: 2026-08-24T01:38:56.227Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
@@ -65,10 +65,10 @@ BY SEVERITY:
    L 325 [TODO      ] own "FIXME please" on this block. Ported from upstream commit 0dbc38fa6.
 
 📁 crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs
-   L  47 [TODO      ] The "hack to avoid looking up blockstates for the currently broken position each tick"
-   L  51 [TODO      ] and the break-position hack both run for every entry, before the "skip unchanged blocks"
-   L 125 [TODO      ] and the immediately following break-position hack - both run for *every* entry,
-   L 129 [TODO      ] Hack to avoid looking up blockstates for the currently broken position each tick.
+   L  52 [TODO      ] The "hack to avoid looking up blockstates for the currently broken position each tick"
+   L  56 [TODO      ] and the break-position hack both run for every entry, before the "skip unchanged blocks"
+   L 130 [TODO      ] and the immediately following break-position hack - both run for *every* entry,
+   L 134 [TODO      ] Hack to avoid looking up blockstates for the currently broken position each tick.
 
 📁 crates/geyserite-core/src/util/item_utils.rs
    L  62 [TODO      ] enchantment type" hack: it checks the enchantment's actual
@@ -283,7 +283,7 @@ BY SEVERITY:
    L  32 [TODO      ] NOTE: ClientInformation is sent later via send_java_client_settings() in login.rs
 
 📁 crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs
-   L 163 [TODO      ] NOTE: Java falls back to `blockState.block().updateBlock(...)` here for
+   L 168 [TODO      ] NOTE: Java falls back to `blockState.block().updateBlock(...)` here for
 
 📁 crates/geyserite-core/src/util/cooldown_utils.rs
    L  10 [TODO      ] NOTE: GeyserMC/Geyser@850d4deed ("Config V7") rewrote this class to be

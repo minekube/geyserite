@@ -1,5 +1,5 @@
 {
-  "generated": "2026-08-24T01:01:26.209Z",
+  "generated": "2026-08-24T01:38:56.227Z",
   "stats": {
     "total": 122,
     "todos": 48,
@@ -358,7 +358,7 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
-      "line": 47,
+      "line": 52,
       "type": "doc",
       "content": "The \"hack to avoid looking up blockstates for the currently broken position each tick\"",
       "category": "todo",
@@ -366,7 +366,7 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
-      "line": 51,
+      "line": 56,
       "type": "doc",
       "content": "and the break-position hack both run for every entry, before the \"skip unchanged blocks\"",
       "category": "todo",
@@ -374,7 +374,7 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
-      "line": 125,
+      "line": 130,
       "type": "line",
       "content": "and the immediately following break-position hack - both run for *every* entry,",
       "category": "todo",
@@ -382,7 +382,7 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
-      "line": 129,
+      "line": 134,
       "type": "line",
       "content": "Hack to avoid looking up blockstates for the currently broken position each tick.",
       "category": "todo",
@@ -390,7 +390,7 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs",
-      "line": 163,
+      "line": 168,
       "type": "line",
       "content": "NOTE: Java falls back to `blockState.block().updateBlock(...)` here for",
       "category": "todo",
