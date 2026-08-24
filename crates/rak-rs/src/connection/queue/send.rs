@@ -4,10 +4,14 @@ use std::sync::Arc;
 
 #[cfg(feature = "async_std")]
 use async_std::net::UdpSocket;
+#[cfg(feature = "async_std")]
+use async_std::task::sleep as pace_sleep;
 
 use binary_util::interfaces::Writer;
 #[cfg(feature = "async_tokio")]
 use tokio::net::UdpSocket;
+#[cfg(feature = "async_tokio")]
+use tokio::time::sleep as pace_sleep;
 
 use crate::protocol::ack::{Ack, Ackable, Record, SingleRecord};
 use crate::protocol::frame::{Frame, FramePacket};
@@ -232,7 +236,27 @@ impl SendQueue {
                     frag_id
                 );
 
+                // Unlike unfragmented frames (which respect `immediate` and can be paced
+                // across ticks via `self.ready` + `update()`), every fragment of a split
+                // packet is always sent right here, synchronously, regardless of
+                // `immediate`. A single large Bedrock packet (e.g. StartGame with an
+                // embedded block palette, tens to well over a hundred KB) splits into
+                // dozens to hundreds of MTU-sized fragments, all written to the UDP
+                // socket back-to-back with no yield point in between. UDP has no flow
+                // control: bursting that many datagrams faster than the OS/receiver can
+                // drain its receive buffer risks silent packet loss, which stalls the
+                // client's split-packet reassembly for that packet. Yielding briefly
+                // every FRAGMENT_PACE_WINDOW frames gives the runtime and network stack
+                // room to actually flush the socket between chunks of the burst, at a
+                // negligible added-latency cost for the (rare) packets large enough to
+                // fragment at all.
+                const FRAGMENT_PACE_WINDOW: usize = 16;
+
                 for (fi, frame) in frames_to_send.iter().enumerate() {
+                    if fi > 0 && fi % FRAGMENT_PACE_WINDOW == 0 {
+                        pace_sleep(std::time::Duration::from_millis(1)).await;
+                    }
+
                     let mut pk = FramePacket::new();
                     pk.sequence = self.send_seq.next();
                     pk.reliability = reliability;
