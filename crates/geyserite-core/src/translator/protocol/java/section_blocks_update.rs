@@ -32,17 +32,22 @@
 //!
 //! Java's translator falls back to `blockState.block().updateBlock(session, blockState, position)`
 //! for any Java block state whose backing `Block` is not the generic `Block`
-//! class (e.g. pistons mid-extension, trapdoors, walls with skulls) *instead*
-//! of emitting a generic `UpdateBlockPacket`/`BlockChangeEntry` for it. This
-//! port does not yet have a generic Java-block-state -> specialized-block-type
-//! dispatch (the individual `ChestBlock::update_block`, `DoorBlock::update_block`,
-//! `LecternBlock::update_block`, `SkullBlock` etc. exist under
-//! `crate::level::block` but aren't wired into any translator yet - this is
-//! the same gap already documented on `update_block()` in
-//! `crate::translator::protocol::java::block_update`, which the single-block
-//! path shares). Every entry here is therefore sent through the generic
-//! `standard_blocks` path, same as before this port; only the *transport*
-//! (batched vs. per-block packets) changed, not this pre-existing limitation.
+//! class (e.g. pistons mid-extension, trapdoors, walls with skulls, chests, shulker boxes,
+//! lecterns) *instead* of emitting a generic `UpdateBlockPacket`/`BlockChangeEntry` for it -
+//! and, critically, `continue`s without ever adding that entry to the batch at all. This port's
+//! single-block-update path (`crate::translator::protocol::java::block_update::update_block`)
+//! now ports that dispatch for beds/shulker boxes/chests/lecterns (see its doc comment), but it
+//! is *not* reusable here: this translator holds `session.chunk_cache()`'s write lock for its
+//! entire loop below to mutate the chunk-section palette directly, and `update_block()` takes
+//! that same lock internally, so calling it from inside this loop would self-deadlock. Porting
+//! the special-case dispatch into this batched path needs its own lock-aware implementation
+//! (compute the tag/packet directly against the already-held `palette`, not through
+//! `update_block()`), which has not been done. Every entry here is therefore still sent through
+//! the generic `standard_blocks` path, same as before this port; only the *transport* (batched
+//! vs. per-block packets) changed, not this pre-existing limitation. In practice this means: a
+//! chest/shulker-box/bed/lectern block state change that arrives via a *batched* section update
+//! (rather than a single `ClientboundBlockUpdatePacket`) still won't get its block-entity tag
+//! resent - only the single-block path is fixed so far.
 //!
 //! The "hack to avoid looking up blockstates for the currently broken position each tick"
 //! (Java's `BlockBreakHandler#getCurrentBlockPos` / `#setUpdatedServerBlockStateId`) and the
@@ -161,9 +166,11 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
             }
 
             // NOTE: Java falls back to `blockState.block().updateBlock(...)` here for
-            // specialized Block subclasses. This port doesn't have that dispatch yet -
-            // see the module-level doc comment "Known gap: per-block-class special
-            // handling". Every remaining entry goes through the generic path below.
+            // specialized Block subclasses (chests, shulker boxes, beds, lecterns, ...) and
+            // `continue`s instead of batching the entry. This port doesn't have that dispatch
+            // wired in here yet (it would deadlock against the write lock held for this whole
+            // loop - see the module-level doc comment "Known gap: per-block-class special
+            // handling"). Every remaining entry goes through the generic path below.
 
             // Skull is gone
             session.skull_cache().write().remove_skull(&SkullBlockPos::new(pos.x, pos.y, pos.z));

@@ -99,9 +99,20 @@ impl PacketTranslator<ClientboundBlockUpdatePacket> for JavaBlockUpdateTranslato
 /// virtual call (see
 /// `upstream/GeyserMC/Geyser/core/src/main/java/org/geysermc/geyser/level/block/type/Block.java`):
 /// base `Block#updateBlock` just sends the generic packets this function always sends, but
-/// specific block types can override it. Currently only `LecternBlock`'s override is ported
-/// (see `lectern_update_guard` / `resend_bedrock_only_block_entity_tag` below) since it's the
-/// only one anything in this port depends on; see those functions' docs for exact scope.
+/// specific block types can override it. `LecternBlock`, `BedBlock`-family, `ShulkerBoxBlock`,
+/// and `ChestBlock`'s overrides are ported this way (see `lectern_update_guard` /
+/// `resend_bedrock_only_block_entity_tag` below); `DoorBlock`'s and `FlowerPotBlock`'s are not -
+/// nothing in this port depends on them yet, see `resend_bedrock_only_block_entity_tag`'s doc
+/// comment.
+///
+/// This function is *not* reused by `JavaSectionBlocksUpdateTranslator` (the batched
+/// multi-block path) even though Java's per-entry loop there calls the exact same
+/// `blockState.block().updateBlock(...)` virtual dispatch - that translator holds
+/// `session.chunk_cache()`'s write lock for its entire loop (to mutate the chunk section
+/// palette directly), and this function also takes that same write lock internally, so calling
+/// it from inside that loop would self-deadlock. Porting the special-case dispatch into the
+/// batched path therefore needs its own, lock-aware implementation, not a call to this
+/// function - see that module's "Known gap" doc comment.
 pub fn update_block(session: &GeyserSession, pos: &BlockPosition, java_block_state: i32) {
     // Update the chunk cache with the new block state.
     //
@@ -228,7 +239,38 @@ fn resend_bedrock_only_block_entity_tag(
     // the facing must be resent via the block-entity tag too.
     if let Some(tag) = shulker_box_tag_for_block_state(java_block_state, pos) {
         update_block_entity(session, &tag, (pos.x, pos.y, pos.z));
+        return;
     }
+
+    // Ported from `ChestBlock#updateBlock`. Bedrock keeps a double chest's pair position
+    // (`pairx`/`pairz`/`pairlead`) in the block actor rather than the block state, so a plain
+    // block update alone leaves the two halves visually disconnected until this resends.
+    if let Some(tag) = chest_tag_for_block_state(java_block_state, pos) {
+        update_block_entity(session, &tag, (pos.x, pos.y, pos.z));
+    }
+}
+
+/// Resolves the double-chest pair block-entity tag for a single Java block update, if the state
+/// is a non-single chest. Kept separate from packet sending so the dispatch is directly testable
+/// without a live session, matching [`shulker_box_tag_for_block_state`]'s pattern.
+///
+/// Ported from: `ChestBlock#updateBlock`'s `state.getValue(Properties.CHEST_TYPE) !=
+/// ChestType.SINGLE` guard plus `DoubleChestBlockEntityTranslator#translateTag`.
+pub(crate) fn chest_tag_for_block_state(java_block_state: i32, pos: &BlockPosition) -> Option<nbtx::Value> {
+    use crate::level::block::property::ChestType;
+    use crate::level::block::types::BlockState;
+    use crate::translator::level::block::entity::{
+        BlockEntityNbtBuilder, BlockEntityTranslator, BlockEntityType, DoubleChestBlockEntityTranslator,
+    };
+
+    let state = BlockState::from_java_id(java_block_state);
+    if state.get_chest_type()? == ChestType::Single {
+        return None;
+    }
+
+    let mut builder = BlockEntityNbtBuilder::new(BlockEntityType::Chest, pos.x, pos.y, pos.z);
+    DoubleChestBlockEntityTranslator.translate_tag(None, java_block_state, &mut builder);
+    Some(builder.to_nbt_value())
 }
 
 /// Resolves the shulker box block-entity tag for a single Java block update, if the state is a
@@ -639,5 +681,43 @@ mod tests {
     fn test_shulker_box_tag_for_block_state_none_for_non_shulker_box() {
         let pos = BlockPosition::new(0, 0, 0);
         assert!(shulker_box_tag_for_block_state(900_102, &pos).is_none());
+    }
+
+    #[test]
+    fn test_chest_tag_for_block_state_includes_pair_position() {
+        use crate::level::block::property::ChestType;
+        use crate::level::physics::Direction;
+        use crate::registry::BlockRegistries;
+
+        // Left half of a double chest facing east - pair is at z+1 (see calculate_pair_position).
+        BlockRegistries::chest_type().insert(900_201, ChestType::Left);
+        BlockRegistries::chest_horizontal_facing().insert(900_201, Direction::East);
+        let pos = BlockPosition::new(5, 64, 10);
+
+        let tag = chest_tag_for_block_state(900_201, &pos).expect("double chest state must produce a tag");
+        match tag {
+            nbtx::Value::Compound(ref c) => {
+                assert_eq!(c.get("pairx"), Some(&nbtx::Value::Int(5)));
+                assert_eq!(c.get("pairz"), Some(&nbtx::Value::Int(11)));
+                assert_eq!(c.get("pairlead"), None);
+            }
+            _ => panic!("expected compound tag"),
+        }
+    }
+
+    #[test]
+    fn test_chest_tag_for_block_state_none_for_single_chest() {
+        use crate::level::block::property::ChestType;
+        use crate::registry::BlockRegistries;
+
+        BlockRegistries::chest_type().insert(900_202, ChestType::Single);
+        let pos = BlockPosition::new(0, 0, 0);
+        assert!(chest_tag_for_block_state(900_202, &pos).is_none());
+    }
+
+    #[test]
+    fn test_chest_tag_for_block_state_none_for_non_chest() {
+        let pos = BlockPosition::new(0, 0, 0);
+        assert!(chest_tag_for_block_state(900_203, &pos).is_none());
     }
 }

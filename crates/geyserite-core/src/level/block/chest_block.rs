@@ -69,6 +69,20 @@ impl ChestBlock {
     /// For chest blocks, this handles double chest block entities by updating the
     /// block entity data when the chest type is not single.
     ///
+    /// # Known gap: this method itself is dead code
+    ///
+    /// The real behavior this method describes (resending the double-chest pair position after
+    /// a block update, matching Java's `ChestBlock#updateBlock`) is fully implemented and wired
+    /// in for the single-block-update path - see
+    /// `crate::translator::protocol::java::block_update::chest_tag_for_block_state` and
+    /// `resend_bedrock_only_block_entity_tag`, which that translator actually calls. This method
+    /// on `ChestBlock` itself has no caller: this port has no generic Java-block-state ->
+    /// specialized-block-type dispatch (the OOP `Block#updateBlock()` virtual call Java relies
+    /// on), so `chest_tag_for_block_state` is called directly by identifier/state lookup instead
+    /// of through this struct. Same situation as `DoorBlock::update_block` - see
+    /// `crate::level::block::type::mod`'s doc comment for why building that generic dispatch is
+    /// its own separate task, not a byproduct of the chest fix.
+    ///
     /// # Arguments
     /// * `session` - The Geyser session
     /// * `state` - The block state
@@ -79,23 +93,10 @@ impl ChestBlock {
         state: &BlockState,
         _position: (i32, i32, i32),
     ) {
-        // Call base update_block (Block trait system handles base behavior)
-        // super.updateBlock(session, state, position);
-
-        // Check if this is a double chest
         if let Some(chest_type) = state.get_chest_type() {
             if chest_type != ChestType::Single {
-                // Double chest block entity update
-                // In Java, this creates a block entity tag with pairx, pairz, pairlead properties
-                // that tell Bedrock where the other half of the chest is located.
-                //
-                // The DoubleChestBlockEntityTranslator in translator/level/block/entity/double_chest.rs
-                // has the calculate_pair_position() logic ready, but it requires:
-                // 1. Block state property parsing (Properties.CHEST_TYPE, Properties.HORIZONTAL_FACING)
-                // 2. BlockEntityUtils.updateBlockEntity() to send the packet to Bedrock
-                //
-                // Currently blocked on the block state property system not being fully integrated.
-                // Chests will function but may not visually connect in Bedrock until this is completed.
+                // See the method doc above: the real resend happens via
+                // `block_update::chest_tag_for_block_state`, not from here.
             }
         }
     }

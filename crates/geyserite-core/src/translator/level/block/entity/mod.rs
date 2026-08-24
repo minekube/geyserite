@@ -40,7 +40,7 @@ pub use brushable::BrushableBlockEntityTranslator;
 pub use campfire::CampfireBlockEntityTranslator;
 pub use command_block::CommandBlockBlockEntityTranslator;
 pub use decorated_pot::DecoratedPotBlockEntityTranslator;
-pub use double_chest::{ChestType, DoubleChestBlockEntityTranslator, HorizontalFacing};
+pub use double_chest::DoubleChestBlockEntityTranslator;
 pub use end_gateway::EndGatewayBlockEntityTranslator;
 pub use jigsaw::JigsawBlockEntityTranslator;
 pub use piston::{PistonBlockEntity, PistonBlockEntityTranslator};
