@@ -16,6 +16,7 @@ use crate::registry::ItemMapping;
 use crate::session::GeyserSession;
 use crate::translator::text::convert_message;
 use crate::translator::item::custom_item_translator::GeyserItemPredicateContext;
+use bedrock_protocol_rs::packet::BLOCKING_ITEM_IDENTIFIER;
 use geyserite_protocol_java::data::{DataComponentType, DataComponents};
 
 /// Item translator for converting between Java and Bedrock item formats
@@ -55,6 +56,8 @@ impl ItemTranslator {
             block_runtime_id: 0,
             can_place: Vec::new(),
             can_break: Vec::new(),
+            has_blocking_ticks: mapping.bedrock_identifier == BLOCKING_ITEM_IDENTIFIER,
+            identifier: mapping.bedrock_identifier.clone(),
         };
 
         // Java gathers the item's static defaults, this session's registry-resolved defaults,
@@ -199,6 +202,20 @@ pub struct BedrockItemData {
     pub can_place: Vec<String>,
     /// Blocks this item can break
     pub can_break: Vec<String>,
+    /// Whether this item's Bedrock definition is [`BLOCKING_ITEM_IDENTIFIER`], which makes every
+    /// item wire format append a little-endian `blockingTicks` long to its user-data blob.
+    ///
+    /// Cloudburst resolves this from `item.getDefinition().getIdentifier()` at encode time; the
+    /// protocol crate's `ItemData` carries no definition, so the mapping-aware layer resolves it
+    /// here and hands the encoder the finished wire-level fact.
+    pub has_blocking_ticks: bool,
+    /// Bedrock item identifier (e.g. `minecraft:diamond_sword`).
+    ///
+    /// `v2168`'s `ItemDescriptorWithCount.DefaultDescriptor` wire format carries the item as a
+    /// string identifier rather than a runtime ID (`BedrockCodecHelper_v2168.writeIngredient`),
+    /// so `RecipeUtil`'s `ItemDescriptorWithCount.fromItem(ItemData)` callers need this alongside
+    /// the runtime ID - same rationale as `has_blocking_ticks` above.
+    pub identifier: String,
 }
 
 impl BedrockItemData {
@@ -212,6 +229,8 @@ impl BedrockItemData {
         block_runtime_id: 0,
         can_place: Vec::new(),
         can_break: Vec::new(),
+        has_blocking_ticks: false,
+        identifier: String::new(),
     };
 
     /// Check if this is an empty item
@@ -239,6 +258,9 @@ impl BedrockItemData {
         // Set can_place and can_break for adventure mode
         item.can_place = self.can_place.clone();
         item.can_break = self.can_break.clone();
+        // Cloudburst appends blockingTicks to the shield's user-data blob in every item wire
+        // format; the value itself is always Geyser's default zero.
+        item.has_blocking_ticks = self.has_blocking_ticks;
         item
     }
 }

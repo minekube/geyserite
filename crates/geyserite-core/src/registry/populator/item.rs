@@ -13,6 +13,7 @@ use crate::translator::item::ItemMappings;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use bedrock_protocol_rs::packet::{
     CreativeItemCategory, CreativeItemData, CreativeItemGroup, ItemData as BedrockItemData,
+    BLOCKING_ITEM_IDENTIFIER,
 };
 use indexmap::IndexMap;
 use serde::Deserialize;
@@ -22,6 +23,7 @@ const BEDROCK_V924: i32 = 924;
 const BEDROCK_V944: i32 = 944;
 const BEDROCK_V975: i32 = 975;
 const BEDROCK_V1001: i32 = 1001;
+const BEDROCK_V2168: i32 = 2168;
 
 /// One version-specific Bedrock item palette.
 ///
@@ -379,6 +381,11 @@ impl ItemMappingsBuilder {
                 net_id: net_id as i32,
                 nbt_data,
                 block_runtime_id,
+                // writeItemInstance appends a little-endian blockingTicks long to the shield's
+                // user-data blob, keyed off the item definition identifier alone. Omitting it
+                // leaves the shield entry 8 bytes short and every conforming reader - including
+                // a real client - runs off the end of that blob mid-list.
+                has_blocking_ticks: item_json.id == BLOCKING_ITEM_IDENTIFIER,
                 ..Default::default()
             };
 
@@ -908,31 +915,109 @@ static COMMON_JAVA_ITEMS: &[&str] = &[
 // Static storage for item definitions
 use std::sync::OnceLock;
 
-/// Pre-loaded Bedrock item definitions for ItemComponentPacket
-static BEDROCK_ITEM_DEFINITIONS: OnceLock<Vec<BedrockItemState>> = OnceLock::new();
+/// Pre-loaded Bedrock item definitions per palette, for `ItemComponentPacket`.
+static BEDROCK_ITEM_DEFINITIONS: OnceLock<Vec<(i32, Vec<BedrockItemState>)>> = OnceLock::new();
 
-/// Get all Bedrock item definitions for ItemComponentPacket
+/// Every Bedrock palette this build carries item resources for, keyed by the protocol version
+/// that negotiates it.
 ///
-/// For v776+, item definitions must be sent via ItemComponentPacket.
-/// This returns all vanilla Bedrock items with their runtime IDs.
-pub fn get_bedrock_item_definitions() -> &'static [BedrockItemState] {
-    BEDROCK_ITEM_DEFINITIONS.get_or_init(|| {
-        let runtime_states_json =
-            include_str!("../../../../../resources/mappings/runtime_item_states.json");
-        match serde_json::from_str::<Vec<BedrockItemState>>(runtime_states_json) {
-            Ok(states) => {
-                tracing::info!(
-                    "Loaded {} Bedrock item definitions for ItemComponentPacket",
-                    states.len()
-                );
-                states
-            }
-            Err(e) => {
-                tracing::error!("Failed to parse runtime_item_states.json: {}", e);
-                Vec::new()
-            }
-        }
-    })
+/// Ported from: org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java#populate
+/// (`paletteVersions`)
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java
+const PALETTE_VERSIONS: &[PaletteVersion] = &[
+    PaletteVersion {
+        resource_version: "26_0",
+        protocol_version: BEDROCK_V924,
+        creative_resource_version: "26_0",
+        remaps: GOLDEN_DANDELION_AND_CHAOS_CUBED_ITEM_REMAPS,
+    },
+    PaletteVersion {
+        resource_version: "26_10",
+        protocol_version: BEDROCK_V944,
+        creative_resource_version: "26_10",
+        remaps: CHAOS_CUBED_ITEM_REMAPS,
+    },
+    PaletteVersion {
+        resource_version: "26_20",
+        protocol_version: BEDROCK_V975,
+        creative_resource_version: "26_10",
+        remaps: CHAOS_CUBED_ITEM_REMAPS,
+    },
+    PaletteVersion {
+        resource_version: "26_30",
+        protocol_version: BEDROCK_V1001,
+        creative_resource_version: "26_30",
+        remaps: &[],
+    },
+    // Ported from: ItemRegistryPopulator.populate()'s
+    // `paletteVersions.add(new PaletteVersion("26_40", Bedrock_v2168.CODEC.getProtocolVersion()))` -
+    // the simplest constructor overload, so `creativeVersion` defaults to "26_40" itself
+    // (via `PaletteVersion.creativeVersion()`'s null-fallback), `javaOnlyItems` is empty,
+    // and the remapper is identity - matching v1001's shape exactly, just with v2168's own
+    // native resource files.
+    PaletteVersion {
+        resource_version: "26_40",
+        protocol_version: BEDROCK_V2168,
+        creative_resource_version: "26_40",
+        remaps: &[],
+    },
+];
+
+/// The Bedrock item-state resource backing one palette. Runtime IDs are palette-specific: an
+/// identifier's ID moves between releases, so the states that build a session's `ItemMappings`
+/// and the states it announces in `ItemComponentPacket` must come from this same function for
+/// the same `resource_version`. Reading them from two different files desynchronises the
+/// client's item table from every runtime ID the server then sends.
+fn runtime_item_states_json(resource_version: &str) -> &'static str {
+    match resource_version {
+        "26_0" => include_str!("../../../../../resources/bedrock/runtime_item_states.26_0.json"),
+        "26_10" => include_str!("../../../../../resources/bedrock/runtime_item_states.26_10.json"),
+        "26_20" => include_str!("../../../../../resources/bedrock/runtime_item_states.26_20.json"),
+        "26_30" => include_str!("../../../../../resources/bedrock/runtime_item_states.26_30.json"),
+        "26_40" => include_str!("../../../../../resources/bedrock/runtime_item_states.26_40.json"),
+        _ => unreachable!("all palette versions are statically enumerated"),
+    }
+}
+
+/// Get the Bedrock item definitions a session on `protocol_version` must announce in
+/// `ItemComponentPacket`.
+///
+/// Java reads these off the session's own `ItemMappings`
+/// (`componentPacket.getItems().addAll(session.getItemMappings().getItemDefinitions().values())`),
+/// so they are by construction the palette that produced every runtime ID the session goes on
+/// to send. Protocols below the lowest supported palette fall back to that lowest palette,
+/// matching `ItemRegistryPopulator`'s own lowest-entry default.
+pub fn get_bedrock_item_definitions(protocol_version: i32) -> &'static [BedrockItemState] {
+    let palettes = BEDROCK_ITEM_DEFINITIONS.get_or_init(|| {
+        PALETTE_VERSIONS
+            .iter()
+            .map(|palette| {
+                let json = runtime_item_states_json(palette.resource_version);
+                let states = match serde_json::from_str::<Vec<BedrockItemState>>(json) {
+                    Ok(states) => states,
+                    Err(e) => {
+                        tracing::error!(
+                            "Failed to parse runtime_item_states.{}.json: {}",
+                            palette.resource_version,
+                            e
+                        );
+                        Vec::new()
+                    }
+                };
+                (palette.protocol_version, states)
+            })
+            .collect()
+    });
+
+    // Highest palette that this protocol reaches, mirroring how the mappings table itself is
+    // keyed - a protocol never gets item definitions from a newer palette than its own.
+    palettes
+        .iter()
+        .filter(|(version, _)| *version <= protocol_version)
+        .last()
+        .or_else(|| palettes.first())
+        .map(|(_, states)| states.as_slice())
+        .unwrap_or(&[])
 }
 
 /// Populate item mappings for all 26.2 Bedrock palettes.
@@ -941,56 +1026,18 @@ pub fn get_bedrock_item_definitions() -> &'static [BedrockItemState] {
 /// deliberately independent from protocol negotiation: callers can register all mappings now
 /// while the network layer decides which of these protocols it actually accepts.
 pub fn populate_item_mappings_by_protocol() -> Result<Vec<(i32, ItemMappings)>, String> {
-    let palettes = [
-        PaletteVersion {
-            resource_version: "26_0",
-            protocol_version: BEDROCK_V924,
-            creative_resource_version: "26_0",
-            remaps: GOLDEN_DANDELION_AND_CHAOS_CUBED_ITEM_REMAPS,
-        },
-        PaletteVersion {
-            resource_version: "26_10",
-            protocol_version: BEDROCK_V944,
-            creative_resource_version: "26_10",
-            remaps: CHAOS_CUBED_ITEM_REMAPS,
-        },
-        PaletteVersion {
-            resource_version: "26_20",
-            protocol_version: BEDROCK_V975,
-            creative_resource_version: "26_10",
-            remaps: CHAOS_CUBED_ITEM_REMAPS,
-        },
-        PaletteVersion {
-            resource_version: "26_30",
-            protocol_version: BEDROCK_V1001,
-            creative_resource_version: "26_30",
-            remaps: &[],
-        },
-    ];
+    let palettes = PALETTE_VERSIONS;
 
     let items_json = include_str!("../../../../../resources/mappings/items.json");
     let mut mappings = Vec::with_capacity(palettes.len());
 
     for palette in palettes {
-        let runtime_states_json = match palette.resource_version {
-            "26_0" => {
-                include_str!("../../../../../resources/bedrock/runtime_item_states.26_0.json")
-            }
-            "26_10" => {
-                include_str!("../../../../../resources/bedrock/runtime_item_states.26_10.json")
-            }
-            "26_20" => {
-                include_str!("../../../../../resources/bedrock/runtime_item_states.26_20.json")
-            }
-            "26_30" => {
-                include_str!("../../../../../resources/bedrock/runtime_item_states.26_30.json")
-            }
-            _ => unreachable!("all palette versions are statically enumerated"),
-        };
+        let runtime_states_json = runtime_item_states_json(palette.resource_version);
         let creative_items_json = match palette.creative_resource_version {
             "26_0" => include_str!("../../../../../resources/bedrock/creative_items.26_0.json"),
             "26_10" => include_str!("../../../../../resources/bedrock/creative_items.26_10.json"),
             "26_30" => include_str!("../../../../../resources/bedrock/creative_items.26_30.json"),
+            "26_40" => include_str!("../../../../../resources/bedrock/creative_items.26_40.json"),
             _ => unreachable!("all creative palette versions are statically enumerated"),
         };
 
@@ -1212,6 +1259,98 @@ mod tests {
                 .bedrock_identifier,
             "minecraft:cinnabar"
         );
+    }
+
+    /// Every runtime ID a session sends - creative contents, inventory slots, equipment - is
+    /// resolved against its palette's item states, and the client resolves them against the
+    /// table announced in `ItemComponentPacket`. If those two tables come from different
+    /// palettes, an identifier whose ID moved between releases names a *different* item on the
+    /// client. `minecraft:shield` makes that silent corruption fatal rather than cosmetic: its
+    /// item format carries 8 extra bytes, so a stray shield ID desynchronises the reader and
+    /// destroys the rest of the packet.
+    #[test]
+    fn test_announced_item_definitions_match_the_palette_runtime_ids() {
+        let palettes: std::collections::HashMap<_, _> = populate_item_mappings_by_protocol()
+            .expect("item palettes should load")
+            .into_iter()
+            .collect();
+
+        for protocol in [
+            BEDROCK_V924,
+            BEDROCK_V944,
+            BEDROCK_V975,
+            BEDROCK_V1001,
+            BEDROCK_V2168,
+        ] {
+            let palette = palettes.get(&protocol).expect("palette should exist");
+            let announced: HashMap<i32, &str> = get_bedrock_item_definitions(protocol)
+                .iter()
+                .map(|state| (state.id, state.name.as_str()))
+                .collect();
+            assert!(
+                !announced.is_empty(),
+                "protocol {protocol} must announce item definitions"
+            );
+
+            for mapping in palette.iter() {
+                // Java-only items with no Bedrock counterpart map to air (0), which is not in
+                // the announced table under its own name; nothing is sent for them.
+                if mapping.bedrock_runtime_id == 0 {
+                    continue;
+                }
+                assert_eq!(
+                    announced.get(&mapping.bedrock_runtime_id).copied(),
+                    Some(mapping.bedrock_identifier.as_str()),
+                    "protocol {protocol}: {} is sent as runtime ID {}, which the announced \
+                     item table names {:?}",
+                    mapping.bedrock_identifier,
+                    mapping.bedrock_runtime_id,
+                    announced.get(&mapping.bedrock_runtime_id),
+                );
+            }
+        }
+    }
+
+    /// The shield is the one item whose wire format is longer than every other item's, and the
+    /// creative inventory is the first place a session sends one. Both facts have to hold at
+    /// once: the entry must carry the announced shield runtime ID, and it must be the only
+    /// creative entry that writes `blockingTicks`.
+    #[test]
+    fn test_creative_shield_is_the_only_blocking_item_and_uses_the_announced_id() {
+        let palettes: std::collections::HashMap<_, _> = populate_item_mappings_by_protocol()
+            .expect("item palettes should load")
+            .into_iter()
+            .collect();
+        let palette = palettes
+            .get(&BEDROCK_V2168)
+            .expect("26.40 palette should exist");
+
+        let shield_runtime_id = get_bedrock_item_definitions(BEDROCK_V2168)
+            .iter()
+            .find(|state| state.name == BLOCKING_ITEM_IDENTIFIER)
+            .expect("the announced item table must contain the shield")
+            .id;
+
+        let blocking: Vec<&CreativeItemData> = palette
+            .creative_items()
+            .iter()
+            .filter(|entry| entry.item.has_blocking_ticks)
+            .collect();
+        assert_eq!(
+            blocking.len(),
+            1,
+            "exactly one creative entry writes blockingTicks"
+        );
+        assert_eq!(blocking[0].item.runtime_id, shield_runtime_id);
+
+        for entry in palette.creative_items() {
+            assert_eq!(
+                entry.item.runtime_id == shield_runtime_id,
+                entry.item.has_blocking_ticks,
+                "creative entry with runtime ID {} must write blockingTicks iff it is the shield",
+                entry.item.runtime_id,
+            );
+        }
     }
 
     /// Load a builder with just Bedrock item states loaded (no Java items), matching the

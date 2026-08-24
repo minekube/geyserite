@@ -46,7 +46,7 @@ impl TagRegistryPopulator {
     /// leaves the tag registry empty rather than panicking, matching this port's general
     /// "degrade, don't crash" pattern for populate-time ordering issues.
     pub fn populate() {
-        const PALETTES: [(i32, &str, &str); 4] = [
+        const PALETTES: [(i32, &str, &str); 5] = [
             (
                 924,
                 "26_0",
@@ -64,6 +64,15 @@ impl TagRegistryPopulator {
             ),
             (
                 1001,
+                "26_30",
+                include_str!("../../../../../resources/bedrock/item_tags.26_30.json"),
+            ),
+            // Ported from: TagRegistryPopulator.populate()'s `paletteVersions` list -
+            // protocol 2168 ("26.40") reuses the "26_30" item_tags.json verbatim (no
+            // `item_tags.26_40.json` exists upstream; both v1001 and v2168 map to
+            // `ObjectIntPair.of("26_30", ...)`).
+            (
+                2168,
                 "26_30",
                 include_str!("../../../../../resources/bedrock/item_tags.26_30.json"),
             ),

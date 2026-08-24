@@ -988,6 +988,10 @@ pub fn item_to_item_data_with_session(
         item_data.nbt_data = nbt.clone();
     }
 
+    // A shield's user-data blob carries a trailing blockingTicks long in every item wire format,
+    // keyed off its Bedrock definition identifier - dropping it truncates the equipment packet.
+    item_data.has_blocking_ticks = bedrock_data.has_blocking_ticks;
+
     item_data
 }
 

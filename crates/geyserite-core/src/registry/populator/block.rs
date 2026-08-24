@@ -73,6 +73,7 @@ const BEDROCK_V924: i32 = 924;
 const BEDROCK_V944: i32 = 944;
 const BEDROCK_V975: i32 = 975;
 const BEDROCK_V1001: i32 = 1001;
+const BEDROCK_V2168: i32 = 2168;
 
 /// Java's `ChaosCubedConverter.BLOCK_MAPPINGS`.
 ///
@@ -565,6 +566,15 @@ impl BlockRegistryPopulator {
             PaletteVersion {
                 resource_version: "26_30",
                 protocol_version: BEDROCK_V1001,
+                remapper: Self::identity_remap,
+            },
+            // Ported from: BlockRegistryPopulator.registerBedrockBlocks()'s
+            // `PALETTE_CONVERTERS.put(ObjectIntPair.of("26_40", Bedrock_v2168.CODEC.getProtocolVersion()), tag -> tag)` -
+            // v2168 ("26.40") has its own native block_palette.26_40.nbt (distinct from
+            // 26_30) and, like 26_30, is identity-mapped (no block-state conversion).
+            PaletteVersion {
+                resource_version: "26_40",
+                protocol_version: BEDROCK_V2168,
                 remapper: Self::identity_remap,
             },
         ];
@@ -2337,8 +2347,8 @@ mod tests {
     }
 
     /// Regression coverage for Geyser 26.2's `ChaosCubedConverter`: older palettes substitute
-    /// the Sulfur/Cinnabar families rather than silently resolving them to air, while v1001
-    /// keeps the native definitions. This also proves all four `PaletteVersion` tables were
+    /// the Sulfur/Cinnabar families rather than silently resolving them to air, while v1001 and
+    /// v2168 keep the native definitions. This also proves all five `PaletteVersion` tables were
     /// registered rather than one palette being reused for every protocol.
     #[test]
     fn test_26_2_block_palette_remaps_are_versioned_and_non_air() {
@@ -2365,11 +2375,30 @@ mod tests {
                 assert_ne!(mapped.identifier, "minecraft:air", "v{protocol}");
             }
 
-            let native_mappings = BlockRegistries::get_mappings(BEDROCK_V1001)
-                .expect("26.30 block palette should be registered");
-            let native = native_mappings.get_bedrock_block(java_state);
-            assert_eq!(native.identifier, java_identifier, "v1001 should be native");
+            for protocol in [BEDROCK_V1001, BEDROCK_V2168] {
+                let native_mappings = BlockRegistries::get_mappings(protocol)
+                    .expect("native block palette should be registered");
+                let native = native_mappings.get_bedrock_block(java_state);
+                assert_eq!(native.identifier, java_identifier, "v{protocol} should be native");
+            }
         }
+    }
+
+    /// Confirms protocol 2168 ("26.40") is registered by `BlockRegistryPopulator` as its own
+    /// entry - the real bug this test guards against: before the "26_40" `PaletteVersion` was
+    /// added, `BlockRegistries::get_mappings(2168)` returned `None` (no entry registered for
+    /// that key), and call sites like `GeyserSession::block_mappings()` silently fell back to
+    /// `DEFAULT_BEDROCK_PROTOCOL` (1001), serving a real v2168 client the wrong block palette -
+    /// a plausible cause of real clients self-disconnecting after spawn (Bedrock clients
+    /// hard-disconnect on a block palette hash/content mismatch).
+    #[test]
+    fn test_2168_block_palette_is_registered_natively_not_via_fallback() {
+        BlockRegistryPopulator::load_all();
+
+        assert!(
+            BlockRegistries::get_mappings(BEDROCK_V2168).is_some(),
+            "v2168 must have its own registered block mappings entry"
+        );
     }
 
     #[test]
