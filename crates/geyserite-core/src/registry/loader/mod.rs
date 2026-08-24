@@ -106,14 +106,13 @@
 //!   branch could never fire for the 122 `*.place` sounds in `sounds.json` (all of which omit
 //!   `extra_data`). Fixed in `registry::sound::SoundMappingJson` directly (now `Option<i32>` +
 //!   `.unwrap_or(-1)`, matching Java exactly), with regression tests added to
-//!   `registry::sound::tests` (which previously had none at all). Note: this fix only corrects
-//!   the *mapping default*; the `PLACE`-sound block-ID lookup branch itself
-//!   (`util::sound::send_level_sound_event_packet`) still doesn't implement the
+//!   `registry::sound::tests` (which previously had none at all). Note: at the time this was
+//!   written, the `PLACE`-sound block-ID lookup branch itself
+//!   (`util::sound::send_level_sound_event_packet`) didn't yet implement the
 //!   `BlockRegistries.JAVA_BLOCK_STATE_IDENTIFIER_TO_ID` lookup Java performs when
-//!   `extraData() == -1` - that is a separate, real gap in `util/sound.rs` (outside
-//!   `registry/loader/` and `registry/populator/`), left unfixed and undocumented in code (per
-//!   this repo's TODO policy: it's unstarted work, not a blocking dependency, so no `TODO`
-//!   comment was added) - noted here for whoever picks it up next.
+//!   `extraData() == -1` - that has since been implemented (see
+//!   `util::sound::resolve_place_extra_data` and `BlockRegistries::java_block_state_identifier_to_id`,
+//!   both tested), so this is no longer an open gap.
 
 pub mod potion_mix_registry_loader;
 pub mod provider_registry_loader;

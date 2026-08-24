@@ -1515,16 +1515,16 @@ impl PacketHandler {
     /// a no-op arm, not a gap - see its own comment (Bedrock emotes are server-authoritative as
     /// of Geyser@864c62cdd, so the client's emote-piece list is never consumed).
     ///
-    /// Remaining known gap: `BlockPickRequestPacket`, `BookEditPacket`,
-    /// `CommandBlockUpdatePacket`, `EntityPickRequestPacket`, `StructureBlockUpdatePacket`, and
-    /// `StructureTemplateDataRequestPacket` don't exist in `bedrock_protocol_rs::packet` at all
-    /// (only their translators' local `Serverbound*Packet` structs do, with no real
-    /// `VersionedPacket::deserialize` wire path) - see the `TODO` comment further down in this
-    /// match for the full explanation. `BedrockBlockPickRequestTranslator`,
-    /// `BedrockBookEditTranslator`, `BedrockCommandBlockUpdateTranslator`,
-    /// `BedrockEntityPickRequestTranslator`, `BedrockStructureBlockUpdateTranslator`, and
-    /// `BedrockStructureTemplateDataRequestTranslator` remain unreachable until those packets
-    /// are ported into bedrock-protocol-rs.
+    /// `BlockPickRequestPacket`, `BookEditPacket`, `CommandBlockUpdatePacket`,
+    /// `EntityPickRequestPacket`, `StructureBlockUpdatePacket`, and
+    /// `StructureTemplateDataRequestPacket` were once a real gap (missing from
+    /// `bedrock_protocol_rs::packet` entirely) but are not anymore - all six now have real wire
+    /// codecs (`crates/bedrock-protocol-rs/src/packet/{block_pick_request,book_edit,
+    /// command_block_update,entity_pick_request,structure_block_update,
+    /// structure_template_data_request}.rs`) and are dispatched below
+    /// (`packet_ids::BLOCK_PICK_REQUEST` etc.), converted to their translators' local
+    /// `Serverbound*Packet` shapes by the `convert_*_packet` functions further down in this
+    /// file. This paragraph previously claimed otherwise; that was stale, not current.
     async fn translate_packet_raw(&self, packet_id: u32, mut data: Bytes) -> PacketResult {
         match packet_id {
             packet_ids::TEXT => {

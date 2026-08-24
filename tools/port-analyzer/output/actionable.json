@@ -1,13 +1,13 @@
 {
-  "generated": "2026-08-24T02:07:42.105Z",
+  "generated": "2026-08-24T02:36:36.501Z",
   "stats": {
-    "total": 122,
-    "todos": 48,
+    "total": 120,
+    "todos": 46,
     "skips": 1,
     "placeholders": 47,
     "incomplete": 8,
     "underscoreArgs": 18,
-    "highSeverity": 22,
+    "highSeverity": 20,
     "mediumSeverity": 74,
     "lowSeverity": 26
   },
@@ -309,14 +309,6 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-core/src/network/handler.rs",
-      "line": 1522,
-      "type": "doc",
-      "content": "`VersionedPacket::deserialize` wire path) - see the `TODO` comment further down in this",
-      "category": "todo",
-      "severity": "high"
-    },
-    {
       "file": "crates/geyserite-core/src/network/downstream.rs",
       "line": 623,
       "type": "line",
@@ -603,14 +595,6 @@
       "content": "code). `load_default_collisions()` was the same kind of placeholder as above (\"In a real",
       "category": "placeholder",
       "severity": "medium"
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/loader/mod.rs",
-      "line": 115,
-      "type": "doc",
-      "content": "this repo's TODO policy: it's unstarted work, not a blocking dependency, so no `TODO`",
-      "category": "todo",
-      "severity": "high"
     },
     {
       "file": "crates/geyserite-core/src/registry/populator/packet_registry_populator.rs",
