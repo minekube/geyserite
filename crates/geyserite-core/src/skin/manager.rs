@@ -341,15 +341,35 @@ fn calculate_skin_height(data: &[u8]) -> u32 {
     }
 }
 
-/// Get Bedrock skin info for fallback lookups
+/// Get Bedrock skin info for fallback lookups.
 ///
-/// For Bedrock players connected through this server, returns their original
-/// skin/cape IDs. Requires SessionManager lookup by UUID.
-/// Java Geyser: session.getGeyser().getSessionManager().getByUuid(player_uuid)
-fn get_bedrock_skin_info(_: &GeyserSession, _: Uuid) -> Option<BedrockSkinInfo> {
-    // SessionManager lookup would check if this player has an active Bedrock session
-    // and return their skin/cape IDs from the session's client data.
-    None
+/// For Bedrock players connected through this same server, returns their own skin/cape IDs so
+/// `determine_fallback_skin_data` can look up their cached Bedrock textures instead of falling
+/// back to a default skin.
+///
+/// Ported from: `SkinProvider.determineFallbackSkinData`'s `GeyserImpl.getInstance()
+/// .connectionByUuid(uuid)` lookup (current upstream - not the older `SessionManager.getByUuid`
+/// this function's doc previously cited, which no longer exists; `SessionManager` only exposes
+/// `getSessions()` now, matched here by `SessionManager::get_session`). Only meaningful when the
+/// remote Java server isn't online-mode: `uuid` is the Bedrock/Java player identity being
+/// displayed, which only coincides with an active Bedrock session on this server when Java-side
+/// identity isn't independently Xbox/Mojang-verified - matches Java's `authType() !=
+/// AuthType.ONLINE` guard exactly.
+fn get_bedrock_skin_info(_session: &GeyserSession, target_uuid: Uuid) -> Option<BedrockSkinInfo> {
+    use crate::geyser::Geyser;
+    use geyserite_api::AuthType;
+
+    let geyser = Geyser::instance();
+    if geyser.config().remote.auth_type == AuthType::Online {
+        return None;
+    }
+
+    let target_session = geyser.session_manager().get_session(&target_uuid)?;
+    let client_data = target_session.client_data()?;
+    Some(BedrockSkinInfo {
+        skin_id: client_data.skin.skin_id,
+        cape_id: client_data.skin.cape_id,
+    })
 }
 
 /// Get XUID for a player (for Xbox profile pictures)
