@@ -1,14 +1,14 @@
 {
-  "generated": "2026-08-24T03:05:16.682Z",
+  "generated": "2026-08-24T03:33:27.197Z",
   "stats": {
-    "total": 118,
+    "total": 117,
     "todos": 46,
     "skips": 1,
     "placeholders": 47,
-    "incomplete": 6,
+    "incomplete": 5,
     "underscoreArgs": 18,
     "highSeverity": 20,
-    "mediumSeverity": 72,
+    "mediumSeverity": 71,
     "lowSeverity": 26
   },
   "items": [
@@ -443,14 +443,6 @@
       "content": "NOTE: ClientInformation is sent later via send_java_client_settings() in login.rs",
       "category": "todo",
       "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/translator/protocol/java/finish_configuration.rs",
-      "line": 150,
-      "type": "line",
-      "content": "(\"This MUST be called after components are resolved\") - not ported here, as it's an",
-      "category": "incomplete",
-      "severity": "medium"
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/recipe_book_add.rs",

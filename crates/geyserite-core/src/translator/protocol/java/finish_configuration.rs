@@ -147,8 +147,15 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         // packet), matching Java's `session.getComponentCache().resolveComponents()` call here.
         //
         // Java follows this with `session.getTrimRecipes().initializeBedrockTrimRecipes(session)`
-        // ("This MUST be called after components are resolved") - not ported here, as it's an
-        // existing, separately-scoped feature unrelated to this port.
+        // ("This MUST be called after components are resolved"), which eagerly builds and caches
+        // the Bedrock `TrimMaterial`/`TrimPattern` lists here so `JavaUpdateRecipesTranslator` can
+        // later just read `getBedrockTrimMaterials()`/`getBedrockTrimPatterns()`. This port
+        // doesn't cache them here - `translator::protocol::java::update_recipes::
+        // send_trim_data_packet` derives the same lists fresh from
+        // `RegistryCache::trim_materials()`/`trim_patterns()` at the point `TrimDataPacket` is
+        // actually sent (from `JavaUpdateRecipesTranslator`'s handling, matching Java's real send
+        // site) instead of from a separately-populated cache. Functionally equivalent since that
+        // registry data is already resolved by the time update-recipes fires; not a gap.
         session
             .component_cache()
             .write()

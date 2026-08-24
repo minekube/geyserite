@@ -1,24 +1,24 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-08-24T03:05:16.680Z
+Generated: 2026-08-24T03:33:27.196Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     118
+Total actionable:     117
   - TODOs/FIXMEs:     46
   - Skips:            1
   - Placeholders:     47
-  - Incomplete:       6
+  - Incomplete:       5
   - Unused args (_):  18
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            20
-  🟡 Medium:          72
+  🟡 Medium:          71
   🟢 Low:             26
 
 ================================================================================
@@ -68,7 +68,7 @@ BY SEVERITY:
    L  62 [TODO      ] enchantment type" hack: it checks the enchantment's actual
 
 ================================================================================
-🟡 MEDIUM SEVERITY (72 items)
+🟡 MEDIUM SEVERITY (71 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/codec/v944/mod.rs
@@ -178,9 +178,6 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/translator/protocol/java/block_destruction.rs
    L 166 [PLACEHOLDER] No cached prior stage: Java sends a very long placeholder time, expecting an update
-
-📁 crates/geyserite-core/src/translator/protocol/java/finish_configuration.rs
-   L 150 [INCOMPLETE] ("This MUST be called after components are resolved") - not ported here, as it's an
 
 📁 crates/geyserite-core/src/translator/protocol/java/player_combat_kill.rs
    L  39 [PLACEHOLDER] Convert a Java death component and escape Bedrock's format placeholders.
