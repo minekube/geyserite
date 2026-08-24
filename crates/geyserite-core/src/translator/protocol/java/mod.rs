@@ -278,9 +278,7 @@ pub use map_item_data::{
 };
 pub use move_minecart::{ClientboundMoveMinecartPacket, JavaMoveMinecartTranslator, MinecartStep};
 pub use move_vehicle::{ClientboundMoveVehiclePacket, JavaMoveVehicleTranslator};
-pub use show_dialog_game::{
-    ClientboundShowDialogGamePacket, DialogData, DialogButtonData, JavaShowDialogGameTranslator,
-};
+pub use show_dialog_game::{ClientboundShowDialogGamePacket, JavaShowDialogGameTranslator};
 pub use show_dialogue_configuration::{
     ClientboundShowDialogConfigurationPacket, JavaShowDialogueConfigurationTranslator,
 };

@@ -7,6 +7,8 @@
 
 use std::collections::HashMap;
 
+use crate::session::GeyserSession;
+use crate::translator::text::MessageTranslator;
 use crate::util::MinecraftKey;
 use super::button::DialogButton;
 use super::input::{DialogInput, ParsedInputs};
@@ -217,6 +219,140 @@ impl Dialog {
         }
     }
 
+    /// Read a dialog directly from its raw network NBT compound tag - the `Holder<NbtMap>`
+    /// custom payload of `ClientboundShowDialogGamePacket`, or the bare compound tag of
+    /// `ClientboundShowDialogConfigurationPacket`.
+    ///
+    /// Ported from: `Dialog(Optional<GeyserSession>, NbtMap)` (base fields) combined with
+    /// `Dialog.readDialogFromNbt` (type dispatch) and each concrete subclass's constructor
+    /// (`NoticeDialog`, `ConfirmationDialog`, `MultiActionDialog`, `ServerLinksDialog`,
+    /// `DialogListDialog`) for the type-specific button/exit-action fields.
+    ///
+    /// `DialogListDialog`'s `dialogs` field references the `minecraft:dialog` registry
+    /// (`JavaRegistries.DIALOG`), which this port has not yet implemented (see
+    /// `DialogManager::open_dialog_by_key`) - dialog-list entries are not resolvable yet, so
+    /// this returns a dialog with no list buttons and logs that explicitly rather than
+    /// guessing at content.
+    pub fn from_nbt(session: &GeyserSession, nbt: &nbtx::Value) -> Option<Self> {
+        let map = match nbt {
+            nbtx::Value::Compound(map) => map,
+            _ => return None,
+        };
+
+        let type_str = nbt_get_string(map, "type")?;
+        let dialog_type = DialogType::from_str(type_str)?;
+
+        let title =
+            MessageTranslator::convert_from_nullable_nbt_tag(session, map.get("title"))
+                .unwrap_or_default();
+        let external_title =
+            MessageTranslator::convert_from_nullable_nbt_tag(session, map.get("external_title"));
+        let can_close_with_escape = nbt_get_bool(map, "can_close_with_escape", true);
+        let after_action = nbt_get_string(map, "after_action")
+            .map(AfterAction::from_str)
+            .unwrap_or(AfterAction::Close);
+
+        let labels = Self::parse_body_nbt(session, map.get("body"));
+
+        let inputs = nbt_get_list(map, "inputs")
+            .map(|list| {
+                let json_list: Vec<serde_json::Value> = list
+                    .iter()
+                    .filter_map(MessageTranslator::nbt_to_json)
+                    .collect();
+                DialogInput::read_list(&json_list)
+            })
+            .unwrap_or_default();
+        let default_inputs = ParsedInputs::new();
+
+        let exit_action = || map.get("exit_action").and_then(|v| DialogButton::from_nbt(session, v));
+
+        let (buttons, on_cancel) = match dialog_type {
+            DialogType::Notice => {
+                let button = map.get("action").and_then(|v| DialogButton::from_nbt(session, v));
+                (button.clone().into_iter().collect(), button)
+            }
+            DialogType::Confirmation => {
+                let yes = map.get("yes").and_then(|v| DialogButton::from_nbt(session, v));
+                let no = map.get("no").and_then(|v| DialogButton::from_nbt(session, v));
+                (yes.into_iter().chain(no.clone()).collect(), no)
+            }
+            DialogType::MultiAction => {
+                let buttons = nbt_get_list(map, "actions")
+                    .map(|list| DialogButton::read_list_nbt(session, list))
+                    .unwrap_or_default();
+                let exit = exit_action();
+                (buttons, exit)
+            }
+            DialogType::ServerLinks => {
+                let buttons: Vec<DialogButton> = session
+                    .server_links()
+                    .iter()
+                    .map(|link| server_link_button(link))
+                    .collect();
+                let exit = exit_action();
+                (buttons, exit)
+            }
+            DialogType::DialogList => {
+                tracing::warn!(
+                    "dialog_list dialog received but the minecraft:dialog registry isn't ported \
+                     yet - showing it with no list entries"
+                );
+                let exit = exit_action();
+                (Vec::new(), exit)
+            }
+        };
+        let exit_button = on_cancel.clone();
+
+        Some(Self {
+            dialog_type,
+            title,
+            external_title,
+            can_close_with_escape,
+            after_action,
+            labels,
+            inputs,
+            default_inputs,
+            buttons,
+            on_cancel,
+            exit_button,
+        })
+    }
+
+    /// Parse the `body` field from raw NBT (list, single compound, or absent).
+    ///
+    /// Ported from: `Dialog`'s constructor `switch (bodyTag)` and `readBody` - only the
+    /// `minecraft:plain_message` body type is renderable in a Bedrock form (matches Java:
+    /// item-display bodies are dropped).
+    fn parse_body_nbt(session: &GeyserSession, body: Option<&nbtx::Value>) -> Vec<String> {
+        match body {
+            None => Vec::new(),
+            Some(nbtx::Value::List(list)) => list
+                .iter()
+                .filter_map(|tag| Self::parse_body_entry_nbt(session, tag))
+                .collect(),
+            Some(tag @ nbtx::Value::Compound(_)) => {
+                Self::parse_body_entry_nbt(session, tag).into_iter().collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// Ported from: `Dialog.readBody(Optional<GeyserSession>, NbtMap)`.
+    fn parse_body_entry_nbt(session: &GeyserSession, tag: &nbtx::Value) -> Option<String> {
+        let map = match tag {
+            nbtx::Value::Compound(map) => map,
+            _ => return None,
+        };
+        let type_str = nbt_get_string(map, "type")?;
+        let key = MinecraftKey::parse(type_str);
+        if key.path() != "plain_message" {
+            // Other body types (e.g. item display) can't be shown in a Bedrock form.
+            return None;
+        }
+        MessageTranslator::convert_from_nullable_nbt_tag(session, map.get("contents"))
+    }
+
     /// Check if this dialog has inputs
     pub fn has_inputs(&self) -> bool {
         !self.inputs.is_empty()
@@ -231,6 +367,64 @@ impl Dialog {
     pub fn body_text(&self) -> String {
         self.labels.join("\n\n")
     }
+}
+
+/// Ported from: `NbtMap.getString(String)` (returns `""` when absent/wrong type in Java, but
+/// callers here treat absence as `None` since dialog-required keys are checked with `?`).
+fn nbt_get_string<'a>(map: &'a HashMap<String, nbtx::Value>, key: &str) -> Option<&'a str> {
+    match map.get(key) {
+        Some(nbtx::Value::String(s)) => Some(s.as_str()),
+        _ => None,
+    }
+}
+
+/// Ported from: `NbtMap.getBoolean(String, boolean)`.
+fn nbt_get_bool(map: &HashMap<String, nbtx::Value>, key: &str, default: bool) -> bool {
+    match map.get(key) {
+        Some(nbtx::Value::Byte(b)) => *b != 0,
+        _ => default,
+    }
+}
+
+/// Ported from: `NbtMap.getList(String, NbtType)`.
+fn nbt_get_list<'a>(map: &'a HashMap<String, nbtx::Value>, key: &str) -> Option<&'a Vec<nbtx::Value>> {
+    match map.get(key) {
+        Some(nbtx::Value::List(list)) => Some(list),
+        _ => None,
+    }
+}
+
+/// Build the Bedrock form button for one `session.getServerLinks()` entry.
+///
+/// Ported from: `ServerLinksDialog.linkDisplayName` - predefined link types use a locale
+/// key resolved client-side (e.g. `known_server_link.website`); custom links use their
+/// server-provided label text directly.
+fn server_link_button(link: &crate::translator::protocol::java::ServerLink) -> DialogButton {
+    use super::action::{DialogAction, OpenUrl};
+    use crate::translator::protocol::java::ServerLinkType;
+
+    let label = match link.link_type {
+        Some(known) => {
+            // BUG_REPORT is special-cased to "report_bug", every other variant is its
+            // Java enum constant name lowercased.
+            let link_name = match known {
+                ServerLinkType::BugReport => "report_bug",
+                ServerLinkType::CommunityGuidelines => "community_guidelines",
+                ServerLinkType::Support => "support",
+                ServerLinkType::Status => "status",
+                ServerLinkType::Feedback => "feedback",
+                ServerLinkType::Community => "community",
+                ServerLinkType::Website => "website",
+                ServerLinkType::Forums => "forums",
+                ServerLinkType::News => "news",
+                ServerLinkType::Announcements => "announcements",
+            };
+            format!("known_server_link.{link_name}")
+        }
+        None => link.label.clone().unwrap_or_else(|| link.url.clone()),
+    };
+
+    DialogButton::new(label, Some(DialogAction::OpenUrl(OpenUrl { url: link.url.clone() })))
 }
 
 impl Default for Dialog {

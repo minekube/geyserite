@@ -5,17 +5,18 @@
 //!
 //! Handles showing server-side dialogs during configuration phase.
 
-use crate::session::dialog::{Dialog, DialogButton, DialogType};
+use crate::session::dialog::Dialog;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-use super::show_dialog_game::DialogData;
-
 /// Java show dialog configuration packet
+///
+/// Unlike the game-state packet, MCProtocolLib's configuration-phase variant carries a bare
+/// `NbtMap` (no `Holder` wrapper) - dialogs shown during configuration are always inline.
 #[derive(Debug, Clone)]
 pub struct ClientboundShowDialogConfigurationPacket {
-    /// Dialog to show
-    pub dialog: DialogData,
+    /// Inline dialog NBT compound tag
+    pub dialog: nbtx::Value,
 }
 
 /// Translator for Java show dialog configuration packets
@@ -25,40 +26,18 @@ impl PacketTranslator<ClientboundShowDialogConfigurationPacket>
     for JavaShowDialogueConfigurationTranslator
 {
     fn translate(&self, session: &GeyserSession, packet: ClientboundShowDialogConfigurationPacket) {
-        tracing::debug!(
-            "Showing configuration dialog: {:?}",
-            packet.dialog.dialog_type
-        );
-
-        // Convert packet dialog to our Dialog type
-        let dialog_type = DialogType::from_str(&packet.dialog.dialog_type)
-            .unwrap_or(DialogType::Notice);
-
-        let buttons: Vec<DialogButton> = packet.dialog.buttons
-            .into_iter()
-            .map(|b| DialogButton::new(b.text, None))
-            .collect();
-
-        let labels = packet.dialog.body
-            .map(|b| vec![b])
-            .unwrap_or_default();
-
-        let dialog = Dialog {
-            dialog_type,
-            title: packet.dialog.title.unwrap_or_default(),
-            external_title: None,
-            can_close_with_escape: packet.dialog.can_close_with_escape,
-            after_action: Default::default(),
-            labels,
-            inputs: Vec::new(),
-            default_inputs: Default::default(),
-            buttons,
-            on_cancel: None,
-            exit_button: None,
-        };
-
-        // Open the dialog through the dialog manager
-        session.dialog_manager().open_dialog(dialog);
+        match Dialog::from_nbt(session, &packet.dialog) {
+            Some(dialog) => {
+                tracing::debug!("Showing configuration dialog: {:?}", dialog.dialog_type);
+                session.dialog_manager().open_dialog(dialog);
+            }
+            None => {
+                tracing::warn!(
+                    "Failed to parse ShowDialogConfiguration dialog NBT: {:?}",
+                    packet.dialog
+                );
+            }
+        }
     }
 }
 
@@ -71,24 +50,5 @@ impl JavaShowDialogueConfigurationTranslator {
 impl Default for JavaShowDialogueConfigurationTranslator {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_packet_creation() {
-        let packet = ClientboundShowDialogConfigurationPacket {
-            dialog: DialogData {
-                dialog_type: "minecraft:notice".to_string(),
-                title: None,
-                body: None,
-                buttons: vec![],
-                can_close_with_escape: true,
-            },
-        };
-        assert_eq!(packet.dialog.dialog_type, "minecraft:notice");
     }
 }

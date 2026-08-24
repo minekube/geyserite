@@ -245,23 +245,11 @@ impl JavaConfigHandler {
     }
 
     fn handle_show_dialog_configuration(&self, data: &mut Bytes) {
-        use crate::translator::protocol::java::show_dialog_game::{DialogData, DialogButtonData};
-
         match ClientboundShowDialogConfigurationPacket::deserialize(data) {
             Ok(pkt) => {
-                let dialog = DialogData {
-                    dialog_type: pkt.dialog_type,
-                    title: pkt.title,
-                    body: pkt.body,
-                    buttons: pkt.buttons.into_iter().map(|b| {
-                        DialogButtonData {
-                            text: b.text,
-                            id: b.id,
-                        }
-                    }).collect(),
-                    can_close_with_escape: pkt.can_close_with_escape,
+                let translator_pkt = crate::translator::protocol::java::show_dialogue_configuration::ClientboundShowDialogConfigurationPacket {
+                    dialog: pkt.dialog,
                 };
-                let translator_pkt = crate::translator::protocol::java::show_dialogue_configuration::ClientboundShowDialogConfigurationPacket { dialog };
                 JavaShowDialogueConfigurationTranslator.translate(&self.session, translator_pkt);
             }
             Err(e) => warn!("Failed to decode ShowDialogConfiguration packet: {}", e),

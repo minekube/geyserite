@@ -8742,30 +8742,27 @@ impl MinecraftPacket for ClientboundClearDialogPacket {
     }
 }
 
-/// A dialog button
+/// `Holder<NbtMap>` - either a reference to a `minecraft:dialog` registry entry by network
+/// ID, or inline dialog NBT.
+///
+/// Ported from: `MinecraftTypes.readHolder(ByteBuf, Function<ByteBuf, T>)` as used by
+/// `ClientboundShowDialogGamePacket(ByteBuf)` with `MinecraftTypes::readCompoundTag`.
 #[derive(Debug, Clone)]
-pub struct DialogButton {
-    /// Button text (component)
-    pub text: String,
-    /// Button ID/action
-    pub id: String,
+pub enum DialogHolder {
+    /// Reference to a `minecraft:dialog` registry entry by network ID
+    RegistryId(i32),
+    /// Inline dialog NBT compound tag
+    Custom(nbtx::Value),
 }
 
 /// Show dialog game packet - displays a dialog during gameplay
 ///
+/// Ported from: `ClientboundShowDialogGamePacket(ByteBuf)` (MCProtocolLib)
+///
 /// Game state packet (newer feature)
 #[derive(Debug, Clone)]
 pub struct ClientboundShowDialogGamePacket {
-    /// Dialog type key
-    pub dialog_type: String,
-    /// Dialog title (optional component)
-    pub title: Option<String>,
-    /// Dialog body text (optional component)
-    pub body: Option<String>,
-    /// Dialog buttons
-    pub buttons: Vec<DialogButton>,
-    /// Whether dialog can be closed with escape
-    pub can_close_with_escape: bool,
+    pub dialog: DialogHolder,
 }
 
 impl MinecraftPacket for ClientboundShowDialogGamePacket {
@@ -8774,47 +8771,20 @@ impl MinecraftPacket for ClientboundShowDialogGamePacket {
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let dialog_type = read_string(buf)?;
-
-        // Read optional title
-        let has_title = buf.get_u8() != 0;
-        let title = if has_title {
-            Some(read_string(buf)?)
+        let registry_id = read_varint(buf)?;
+        let dialog = if registry_id == 0 {
+            let nbt = crate::data::read_nbt(buf).map_err(|e| {
+                crate::error::JavaProtocolError::Decoding(format!(
+                    "Failed to read ShowDialogGame dialog NBT: {:?}",
+                    e
+                ))
+            })?;
+            DialogHolder::Custom(nbt)
         } else {
-            None
+            DialogHolder::RegistryId(registry_id - 1)
         };
 
-        // Read optional body
-        let has_body = buf.get_u8() != 0;
-        let body = if has_body {
-            Some(read_string(buf)?)
-        } else {
-            None
-        };
-
-        // Read buttons
-        let button_count = read_varint(buf)? as usize;
-        let mut buttons = Vec::with_capacity(button_count);
-        for _ in 0..button_count {
-            let text = read_string(buf)?;
-            let id = read_string(buf)?;
-            buttons.push(DialogButton { text, id });
-        }
-
-        if buf.remaining() < 1 {
-            return Err(crate::error::JavaProtocolError::Decoding(
-                "ShowDialogGame: missing can_close_with_escape".to_string(),
-            ));
-        }
-        let can_close_with_escape = buf.get_u8() != 0;
-
-        Ok(Self {
-            dialog_type,
-            title,
-            body,
-            buttons,
-            can_close_with_escape,
-        })
+        Ok(Self { dialog })
     }
 }
 
@@ -9098,16 +9068,8 @@ impl MinecraftPacket for ClientboundCodeOfConductPacket {
 /// Shows a dialog during configuration phase.
 #[derive(Debug, Clone)]
 pub struct ClientboundShowDialogConfigurationPacket {
-    /// Dialog type key
-    pub dialog_type: String,
-    /// Dialog title
-    pub title: Option<String>,
-    /// Dialog body
-    pub body: Option<String>,
-    /// Dialog buttons
-    pub buttons: Vec<DialogButton>,
-    /// Can close with escape
-    pub can_close_with_escape: bool,
+    /// Inline dialog NBT compound tag
+    pub dialog: nbtx::Value,
 }
 
 impl MinecraftPacket for ClientboundShowDialogConfigurationPacket {
@@ -9116,26 +9078,13 @@ impl MinecraftPacket for ClientboundShowDialogConfigurationPacket {
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let dialog_type = read_string(buf)?;
-        let has_title = buf.get_u8() != 0;
-        let title = if has_title { Some(read_string(buf)?) } else { None };
-        let has_body = buf.get_u8() != 0;
-        let body = if has_body { Some(read_string(buf)?) } else { None };
-        let button_count = read_varint(buf)? as usize;
-        let mut buttons = Vec::with_capacity(button_count);
-        for _ in 0..button_count {
-            let text = read_string(buf)?;
-            let id = read_string(buf)?;
-            buttons.push(DialogButton { text, id });
-        }
-        let can_close_with_escape = buf.get_u8() != 0;
-        Ok(Self {
-            dialog_type,
-            title,
-            body,
-            buttons,
-            can_close_with_escape,
-        })
+        let dialog = crate::data::read_nbt(buf).map_err(|e| {
+            crate::error::JavaProtocolError::Decoding(format!(
+                "Failed to read ShowDialogConfiguration dialog NBT: {:?}",
+                e
+            ))
+        })?;
+        Ok(Self { dialog })
     }
 }
 

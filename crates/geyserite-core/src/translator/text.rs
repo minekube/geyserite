@@ -708,13 +708,23 @@ impl MessageTranslator {
         String::new()
     }
 
+    /// Convert an optional NBT text component tag to a Bedrock-formatted string.
+    ///
+    /// Ported from: MessageTranslator.convertFromNullableNbtTag(Optional<GeyserSession>, Object)
+    pub fn convert_from_nullable_nbt_tag(session: &GeyserSession, tag: Option<&nbtx::Value>) -> Option<String> {
+        tag.map(|value| {
+            let component = Self::component_from_nbt_tag(value);
+            convert_message(&component, &session.locale())
+        })
+    }
+
     /// Convert an NBT tag to a component string representation
     ///
     /// Handles:
     /// - String: used directly
     /// - Compound: converted to JSON for component parsing
     /// - List: converted to JSON array
-    fn component_from_nbt_tag(value: &nbtx::Value) -> String {
+    pub(crate) fn component_from_nbt_tag(value: &nbtx::Value) -> String {
         match value {
             nbtx::Value::String(s) => s.clone(),
             nbtx::Value::Compound(map) => {
@@ -740,7 +750,7 @@ impl MessageTranslator {
     }
 
     /// Convert an NBT value to a JSON value for component parsing
-    fn nbt_to_json(value: &nbtx::Value) -> Option<serde_json::Value> {
+    pub(crate) fn nbt_to_json(value: &nbtx::Value) -> Option<serde_json::Value> {
         match value {
             nbtx::Value::String(s) => Some(serde_json::Value::String(s.clone())),
             nbtx::Value::Byte(b) => Some(serde_json::Value::Number((*b as i64).into())),

@@ -1498,29 +1498,22 @@ impl JavaPacketHandler {
 
     fn handle_show_dialog_game(&self, data: &mut Bytes) {
         match ClientboundShowDialogGamePacket::deserialize(data) {
-            Ok(pkt) => {
-                let buttons: Vec<crate::translator::protocol::java::show_dialog_game::DialogButtonData> = pkt
-                    .buttons
-                    .into_iter()
-                    .map(|b| crate::translator::protocol::java::show_dialog_game::DialogButtonData {
-                        text: b.text,
-                        id: b.id,
-                    })
-                    .collect();
-
-                let dialog_data = crate::translator::protocol::java::show_dialog_game::DialogData {
-                    dialog_type: pkt.dialog_type,
-                    title: pkt.title,
-                    body: pkt.body,
-                    buttons,
-                    can_close_with_escape: pkt.can_close_with_escape,
-                };
-
-                let translator_pkt = crate::translator::protocol::java::show_dialog_game::ClientboundShowDialogGamePacket {
-                    dialog: dialog_data,
-                };
-                JavaShowDialogGameTranslator.translate(&self.session, translator_pkt);
-            }
+            Ok(pkt) => match pkt.dialog {
+                DialogHolder::Custom(nbt) => {
+                    let translator_pkt =
+                        crate::translator::protocol::java::show_dialog_game::ClientboundShowDialogGamePacket {
+                            dialog: nbt,
+                        };
+                    JavaShowDialogGameTranslator.translate(&self.session, translator_pkt);
+                }
+                DialogHolder::RegistryId(id) => {
+                    warn!(
+                        "ShowDialogGame referenced dialog registry entry {} - the \
+                         minecraft:dialog registry isn't ported yet, dropping this dialog",
+                        id
+                    );
+                }
+            },
             Err(e) => warn!("Failed to decode ShowDialogGame packet: {}", e),
         }
     }
