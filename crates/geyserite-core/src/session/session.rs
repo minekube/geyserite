@@ -4112,7 +4112,11 @@ impl GeyserSession {
         // ItemComponentPacket - all item definitions
         // For v776+, item definitions must be sent via ItemComponentPacket
         // Ported from: GeyserSession.connect() - componentPacket.getItems().addAll(itemMappings.getItemDefinitions().values())
-        let bedrock_items = get_bedrock_item_definitions();
+        // Must be this session's negotiated palette: runtime IDs move between Bedrock releases,
+        // so announcing a different palette's table than the one behind `item_mappings()` makes
+        // every ID the server later sends name a different item on the client - including
+        // colliding with minecraft:shield, whose item format is 8 bytes longer than any other's.
+        let bedrock_items = get_bedrock_item_definitions(self.protocol_version());
         let mut item_definitions: Vec<ItemDefinition> = bedrock_items
             .iter()
             .map(|state| ItemDefinition {
@@ -7624,9 +7628,15 @@ impl GeyserSession {
             let packet_id = P::packet_id();
             let protocol_version = self.protocol_version();
 
-            // Serialize: VarInt packet ID + packet data
+            // Serialize: VarInt packet ID + packet data.
+            //
+            // The packet header is an UNSIGNED VarInt, per
+            // BedrockPacketCodec_v3.encodeHeader's `VarInts.writeUnsignedInt(buf, header)`.
+            // Using the signed (zigzag) writer here doubled every packet ID, so
+            // every post-StartGame packet reached the client under a different
+            // packet's ID and failed to parse.
             let mut buf = BytesMut::new();
-            buf.write_var_int(packet_id as i32);
+            buf.write_unsigned_var_int(packet_id);
             if let Err(e) = packet.serialize(&mut buf, protocol_version) {
                 tracing::error!("[QUEUE] Failed to serialize post-start-game packet: {}", e);
                 return;
@@ -8987,7 +8997,8 @@ impl GeyserSession {
 
             // Serialize and send
             let mut packet_buf = BytesMut::new();
-            packet_buf.write_var_int(UpdateAttributesPacket::packet_id() as i32);
+            // Unsigned VarInt header, per BedrockPacketCodec_v3.encodeHeader.
+            packet_buf.write_unsigned_var_int(UpdateAttributesPacket::packet_id());
             if let Err(e) = packet.serialize(&mut packet_buf, protocol_version) {
                 tracing::error!("Failed to serialize UpdateAttributesPacket: {}", e);
                 return;
@@ -9176,7 +9187,10 @@ impl GeyserSession {
 
             // Serialize the packet using bedrock-protocol-rs
             let mut packet_buf = BytesMut::new();
-            packet_buf.write_var_int(DisconnectPacket::packet_id() as i32);
+            // Unsigned VarInt header, per BedrockPacketCodec_v3.encodeHeader. The
+            // signed writer sent Disconnect (5) as ID 10 (SetTime), so clients
+            // never saw a kick reason - only a malformed SetTime.
+            packet_buf.write_unsigned_var_int(DisconnectPacket::packet_id());
             let _ = disconnect_packet.serialize(
                 &mut packet_buf,
                 self.upstream.read().protocol_version() as i32,

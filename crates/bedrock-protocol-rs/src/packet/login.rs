@@ -395,9 +395,19 @@ fn read_auth_jwt_v818(auth_json: &str) -> Result<AuthPayload, ProtocolError> {
         ))
     })?;
 
-    // Check for Certificate payload first (standard Xbox Live auth)
-    // Certificate is used for FULL and SELF_SIGNED auth types
-    // Token is only used for GUEST (split screen)
+    // Token takes precedence over Certificate.
+    //
+    // LoginSerializer_v818.readAuthJwt checks Token first and only falls back to
+    // Certificate when Token is absent or empty. The writer always emits both
+    // keys, setting the unused one to "", so precedence - not presence - decides
+    // which payload a login carries. Checking Certificate first misreads any
+    // login that carries a Token alongside a placeholder certificate.
+    if let Some(token) = json.get("Token").and_then(|v| v.as_str()) {
+        if !token.is_empty() {
+            return Ok(AuthPayload::token(token.to_string(), auth_type));
+        }
+    }
+
     if let Some(cert_str) = json.get("Certificate").and_then(|v| v.as_str()) {
         if !cert_str.is_empty() {
             let cert_json: serde_json::Value = serde_json::from_str(cert_str).map_err(|e| {
@@ -417,13 +427,6 @@ fn read_auth_jwt_v818(auth_json: &str) -> Result<AuthPayload, ProtocolError> {
                 .collect();
 
             return Ok(AuthPayload::certificate_chain(chain, auth_type));
-        }
-    }
-
-    // Token payload is used for split screen guests only
-    if let Some(token) = json.get("Token").and_then(|v| v.as_str()) {
-        if !token.is_empty() {
-            return Ok(AuthPayload::token(token.to_string(), auth_type));
         }
     }
 

@@ -16,6 +16,13 @@ use std::collections::HashMap;
 
 use super::{ProtocolError, VarIntRead, VarIntWrite};
 
+/// First protocol version that repeats the entity-data format ordinal as a raw
+/// byte after the varint ordinal.
+///
+/// Introduced by `BedrockCodecHelper_v2168`, which overrides
+/// `readEntityData`/`writeEntityData` from `BedrockCodecHelper_v975`.
+pub const ENTITY_DATA_REPEATED_FORMAT_VERSION: i32 = 2168;
+
 /// Entity data format - wire format for each value type
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/data/entity/EntityDataFormat.java
@@ -570,9 +577,26 @@ impl EntityDataMap {
     /// For each entry:
     ///   [id: VarUInt] - data type ID
     ///   [format: VarUInt] - EntityDataFormat ordinal
+    ///   [format: u8] - v2168+ only: the same ordinal repeated as a raw byte
     ///   [value: varies] - based on format
-    // Version parameter unused: entity data format is consistent across all protocol versions
-    pub fn serialize(&self, buf: &mut BytesMut, _: i32) {
+    ///
+    /// The repeated format byte is new in v2168
+    /// (`BedrockCodecHelper_v2168.writeEntityData` writes
+    /// `VarInts.writeUnsignedInt(buffer, ordinal)` immediately followed by
+    /// `buffer.writeByte(ordinal)`). The matching reader rejects the packet
+    /// outright when the two disagree (`if (oneOf != type) throw`), so omitting
+    /// the byte makes every metadata-bearing packet unparseable to a v2168
+    /// client.
+    pub fn serialize(&self, buf: &mut BytesMut, version: i32) {
+        // Write an entry header, repeating the format byte on v2168+.
+        fn write_entry_header(buf: &mut BytesMut, id: u32, format: EntityDataFormat, version: i32) {
+            buf.write_unsigned_var_int(id);
+            buf.write_unsigned_var_int(format as u32);
+            if version >= ENTITY_DATA_REPEATED_FORMAT_VERSION {
+                buf.put_u8(format as u8);
+            }
+        }
+
         // Count entries including flags
         let mut count = self.entries.len();
 
@@ -591,29 +615,27 @@ impl EntityDataMap {
 
         // Write FLAGS (id=0) if set
         if has_flags {
-            buf.write_unsigned_var_int(0); // FLAGS ID
-            buf.write_unsigned_var_int(EntityDataFormat::Long as u32);
+            write_entry_header(buf, 0, EntityDataFormat::Long, version); // FLAGS ID
             buf.write_var_long(self.flags as i64);
         }
 
         // Write other entries
         for (&id, value) in &self.entries {
-            buf.write_unsigned_var_int(id);
-            buf.write_unsigned_var_int(value.format() as u32);
+            write_entry_header(buf, id, value.format(), version);
             value.serialize(buf);
         }
 
         // Write FLAGS_2 (id=92) if set - mirrors FLAGS
         if has_flags_2 {
-            buf.write_unsigned_var_int(92); // FLAGS_2 ID
-            buf.write_unsigned_var_int(EntityDataFormat::Long as u32);
+            write_entry_header(buf, 92, EntityDataFormat::Long, version); // FLAGS_2 ID
             buf.write_var_long(self.flags as i64);
         }
     }
 
     /// Deserialize an entity data map
-    // Version parameter unused: entity data format is consistent across all protocol versions
-    pub fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
+    ///
+    /// See [`EntityDataMap::serialize`] for the v2168 repeated-format byte.
+    pub fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let count = buf.read_unsigned_var_int()? as usize;
 
         let mut map = EntityDataMap::new();
@@ -621,6 +643,14 @@ impl EntityDataMap {
         for _ in 0..count.min(256) {
             let id = buf.read_unsigned_var_int()?;
             let format_id = buf.read_unsigned_var_int()?;
+            if version >= ENTITY_DATA_REPEATED_FORMAT_VERSION {
+                // `BedrockCodecHelper_v2168.readEntityData` throws when the
+                // repeated byte disagrees with the varint ordinal.
+                let repeated = buf.read_u8()? as u32;
+                if repeated != format_id {
+                    return Err(ProtocolError::InvalidEnumValue(repeated as i32));
+                }
+            }
             let format = EntityDataFormat::from_u32(format_id)
                 .ok_or(ProtocolError::InvalidEnumValue(format_id as i32))?;
 
@@ -709,6 +739,54 @@ mod tests {
         assert_eq!(
             decoded.entries.get(&4),
             Some(&EntityDataValue::String("TestEntity".to_string()))
+        );
+    }
+
+    /// v2168 repeats the entity-data format ordinal as a raw byte after the
+    /// varint ordinal, and its reader rejects the entry when the two disagree.
+    ///
+    /// Asserts exact bytes on both sides of the boundary: v2167 must not emit
+    /// the extra byte, v2168 must.
+    #[test]
+    fn entity_data_repeated_format_byte_v2168_boundary() {
+        let mut map = EntityDataMap::new();
+        map.entries.insert(38, EntityDataValue::Float(0.5)); // SCALE
+
+        // count=1, id=38, format=Float(3), value=0.5f LE
+        let mut old_buf = BytesMut::new();
+        map.serialize(&mut old_buf, ENTITY_DATA_REPEATED_FORMAT_VERSION - 1);
+        assert_eq!(
+            &old_buf[..],
+            &[0x01, 0x26, 0x03, 0x00, 0x00, 0x00, 0x3f][..],
+            "v2167 must not emit the repeated format byte"
+        );
+
+        // Same, with the format ordinal repeated as a raw byte.
+        let mut new_buf = BytesMut::new();
+        map.serialize(&mut new_buf, ENTITY_DATA_REPEATED_FORMAT_VERSION);
+        assert_eq!(
+            &new_buf[..],
+            &[0x01, 0x26, 0x03, 0x03, 0x00, 0x00, 0x00, 0x3f][..],
+            "v2168 must repeat the format ordinal as a raw byte"
+        );
+
+        let mut read = new_buf.freeze();
+        let decoded = EntityDataMap::deserialize(&mut read, ENTITY_DATA_REPEATED_FORMAT_VERSION)
+            .expect("v2168 payload must round-trip");
+        assert_eq!(decoded.entries.get(&38), Some(&EntityDataValue::Float(0.5)));
+        assert_eq!(read.len(), 0, "decode must consume the whole payload");
+    }
+
+    /// The v2168 reader throws when the repeated byte disagrees with the varint
+    /// ordinal, so a mismatched payload must be rejected rather than silently
+    /// misparsed.
+    #[test]
+    fn entity_data_mismatched_repeated_format_byte_is_rejected() {
+        // count=1, id=38, format=Float(3), repeated byte=Byte(0) -> mismatch
+        let mut bad = Bytes::from_static(&[0x01, 0x26, 0x03, 0x00, 0x00, 0x00, 0x00, 0x3f]);
+        assert!(
+            EntityDataMap::deserialize(&mut bad, ENTITY_DATA_REPEATED_FORMAT_VERSION).is_err(),
+            "mismatched repeated format byte must be rejected"
         );
     }
 }
