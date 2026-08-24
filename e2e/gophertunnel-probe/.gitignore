@@ -1,0 +1,2 @@
+# Built binary; the tool is run via run.sh or `go run .`
+/gophertunnel-probe
