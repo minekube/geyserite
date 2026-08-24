@@ -1,15 +1,15 @@
 {
-  "generated": "2026-08-24T05:24:33.222Z",
+  "generated": "2026-08-24T05:53:06.772Z",
   "stats": {
-    "total": 115,
-    "todos": 46,
+    "total": 112,
+    "todos": 44,
     "skips": 1,
     "placeholders": 47,
-    "incomplete": 5,
+    "incomplete": 4,
     "underscoreArgs": 16,
     "highSeverity": 20,
-    "mediumSeverity": 69,
-    "lowSeverity": 26
+    "mediumSeverity": 68,
+    "lowSeverity": 24
   },
   "items": [
     {
@@ -245,22 +245,6 @@
       "severity": "medium"
     },
     {
-      "file": "crates/geyserite-core/src/util/cooldown_utils.rs",
-      "line": 10,
-      "type": "doc",
-      "content": "NOTE: GeyserMC/Geyser@850d4deed (\"Config V7\") rewrote this class to be",
-      "category": "todo",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/util/cooldown_utils.rs",
-      "line": 14,
-      "type": "doc",
-      "content": "is NOT ported here - this file still implements the pre-850d4deed self-scheduling",
-      "category": "incomplete",
-      "severity": "medium"
-    },
-    {
       "file": "crates/geyserite-core/src/util/item_utils.rs",
       "line": 62,
       "type": "doc",
@@ -278,7 +262,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/connection_handler.rs",
-      "line": 225,
+      "line": 224,
       "type": "doc",
       "content": "NOTE: No outer Mutex is needed because the Connection handles concurrent",
       "category": "todo",
@@ -286,7 +270,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/connection_handler.rs",
-      "line": 252,
+      "line": 251,
       "type": "line",
       "content": "NOTE: This does NOT block sends - Connection uses a separate recv channel",
       "category": "todo",
@@ -302,7 +286,7 @@
     },
     {
       "file": "crates/geyserite-core/src/network/handler.rs",
-      "line": 1358,
+      "line": 1362,
       "type": "line",
       "content": "Spawn/move/despawn the invisible collision placeholder entities that let the",
       "category": "placeholder",
@@ -630,7 +614,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 1745,
+      "line": 1756,
       "type": "doc",
       "content": "Based on Java's GeyserSession.bedrockUsername(). Falls back to a descriptive placeholder",
       "category": "placeholder",
@@ -638,7 +622,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 2914,
+      "line": 2925,
       "type": "line",
       "content": "NOTE: the handlers in this section translate Bedrock `ItemStackRequest` actions directly",
       "category": "todo",
@@ -646,7 +630,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7503,
+      "line": 7563,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -654,7 +638,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7522,
+      "line": 7582,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -662,7 +646,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7614,
+      "line": 7674,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -670,7 +654,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 7970,
+      "line": 8030,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -678,7 +662,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 8937,
+      "line": 8997,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -686,7 +670,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 8972,
+      "line": 9032,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -694,7 +678,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 9007,
+      "line": 9067,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -702,7 +686,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 9163,
+      "line": 9185,
       "type": "line",
       "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
       "category": "todo",
@@ -710,15 +694,7 @@
     },
     {
       "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 9251,
-      "type": "line",
-      "content": "NOTE: No outer lock needed - Connection handles concurrency internally",
-      "category": "todo",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/session/session.rs",
-      "line": 9654,
+      "line": 9588,
       "type": "line",
       "content": "value array has one entry per element (labels included, as a null placeholder) - so",
       "category": "placeholder",

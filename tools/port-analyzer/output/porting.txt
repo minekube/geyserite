@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-08-24T05:24:33.222Z
+Generated: 2026-08-24T05:53:06.773Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    763
-  - With Rust port ref:   558 (73%)
-  - No Rust port found:   205
+  - With Rust port ref:   559 (73%)
+  - No Rust port found:   204
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (23)
@@ -232,7 +232,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (205):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (204):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/entity/
      - EntityData.java
@@ -458,8 +458,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - InvalidItemComponentsException.java
   📁 core/src/main/java/org/geysermc/geyser/network/
      - CodecProcessor.java
-  📁 core/src/main/java/org/geysermc/geyser/network/netty/
-     - IllegalPacketException.java
   📁 core/src/main/java/org/geysermc/geyser/registry/loader/
      - BlockShapeRegistryLoader.java
      - CollisionRegistryLoader.java
@@ -483,7 +481,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/util/
      - InternalPlatformType.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (558):
+✅ JAVA FILES WITH RUST PORT REFERENCE (559):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/translator/protocol/java/add_entity.rs
   AbstractGeyserboundPacketHandler.java → crates/geyserite-core/src/erosion/handler.rs
@@ -801,6 +799,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   Identifier.java → crates/geyserite-api/src/util/identifier.rs
   IdentifierImpl.java → crates/geyserite-core/src/impl_types/identifier_impl.rs
   IGeyserPingPassthrough.java → crates/geyserite-core/src/ping/geyser_ping_passthrough.rs
+  IllegalPacketException.java → crates/geyserite-core/src/network/connection_handler.rs
   InputCache.java → crates/geyserite-core/src/session/cache/input_cache.rs
   InputLocksFlag.java → crates/geyserite-core/src/input/locks_flag.rs
   IntegerProperty.java → crates/geyserite-core/src/level/block/property/integer_property.rs

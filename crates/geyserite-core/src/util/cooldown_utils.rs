@@ -7,16 +7,20 @@
 //! as Bedrock doesn't natively support attack cooldown display.
 //! Based on ViaRewind's implementation.
 //!
-//! NOTE: GeyserMC/Geyser@850d4deed ("Config V7") rewrote this class to be
-//! tick-driven (`setCooldownHitTime`/`tickCooldown`/`clearCooldown`, called every
-//! game tick) and to render the cooldown via the integrated resource pack's JSON UI
-//! when active, instead of self-scheduling `SetTitlePacket` updates. That refactor
-//! is NOT ported here - this file still implements the pre-850d4deed self-scheduling
-//! title/actionbar approach. Only the config-facing rename (TITLE/ACTIONBAR ->
-//! CROSSHAIR/HOTBAR) from that commit has been applied so the config schema matches
-//! upstream.
+//! Matches upstream commit GeyserMC/Geyser@850d4deed ("Config V7"): tick-driven
+//! (`set_cooldown_hit_time`/`tick_cooldown`/`clear_cooldown`, called every game tick via
+//! `GeyserSession::tick`) instead of self-scheduling `SetTitlePacket` updates, and renders via
+//! the integrated resource pack's JSON UI (`GeyserSession::send_json_ui_data`) when active. The
+//! pre-850d4deed self-scheduling approach this file used to implement had a real bug beyond
+//! just being architecturally different: `GeyserSession::schedule_cooldown_animation` spawned an
+//! independent `tokio::spawn` task per hit that captured `attack_speed`/`last_hit_time` once and
+//! never re-read them, so a second hit before the first animation finished spawned a second,
+//! concurrently-running task racing the first to send conflicting title packets. The tick-driven
+//! model re-reads session state fresh every tick from the single existing tick loop, which
+//! doesn't have that failure mode.
 
 use bedrock_protocol_rs::packet::{SetTitlePacket, TitleType};
+use geyserite_protocol_java::packets::serverbound::GameMode;
 
 use crate::session::cache::CooldownType;
 use crate::session::GeyserSession;
@@ -27,56 +31,145 @@ mod chat_color {
     pub const GRAY: &str = "§7";
 }
 
-/// Starts sending the fake cooldown to the Bedrock client.
+/// Records the last-hit time for use when ticking the attack cooldown.
 ///
-/// This sends the initial cooldown display setup packets.
-/// The full animated cooldown requires scheduled task support which will be
-/// implemented when we have proper session Arc access in translators.
-///
-/// Based on CooldownUtils.sendCooldown() from Java Geyser.
-pub fn send_cooldown(session: &GeyserSession) {
-    use crate::config::CooldownType as ConfigCooldownType;
-    use crate::geyser::Geyser;
-
-    // Check if cooldown display is disabled in config
-    let config = Geyser::instance().config();
-    if config.gameplay.cooldown_type == ConfigCooldownType::Disabled {
+/// Ported from: `CooldownUtils.setCooldownHitTime`. Called whenever the player attacks
+/// something (from the various translators that detect an attack).
+pub fn set_cooldown_hit_time(session: &GeyserSession) {
+    if session.preferences_cache().read().cooldown_preference() == CooldownType::Disabled {
+        return;
+    }
+    let attack_speed = session.attack_speed();
+    if attack_speed == 0.0 || attack_speed > 20.0 {
+        // 0.0 usually happens on login and causes issues with visuals; anything above 20 means
+        // a plugin like OldCombatMechanics is being used.
         return;
     }
 
-    let session_preference = session.preferences_cache().read().cooldown_preference();
-    if session_preference == CooldownType::Disabled {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    session.set_last_hit_time(now);
+}
+
+/// Advances the attack cooldown display by one game tick.
+///
+/// Ported from: `CooldownUtils.tickCooldown`. Called every game tick from
+/// `GeyserSession::tick`.
+pub fn tick_cooldown(session: &GeyserSession) {
+    if session.game_mode() == GameMode::Spectator.id() as u32 {
+        return; // No attack indicator in spectator
+    }
+
+    let preference = session.preferences_cache().read().cooldown_preference();
+    if preference == CooldownType::Disabled {
         return;
     }
 
     let attack_speed = session.attack_speed();
     if attack_speed == 0.0 || attack_speed > 20.0 {
-        // 0.0 usually happens on login and causes issues with visuals
-        // Anything above 20 means a plugin like OldCombatMechanics is being used
+        clear_cooldown(session); // Clear in the off chance there is something already displayed
         return;
     }
 
-    // Set the times to stay a bit with no fade in nor out
-    let times_packet = SetTitlePacket {
-        title_type: TitleType::Times,
-        text: String::new(),
-        fade_in_time: 0,
-        stay_time: 1000,
-        fade_out_time: 0,
-        xuid: String::new(),
-        platform_online_id: String::new(),
-        filtered_title_text: String::new(),
-    };
-    session.send_packet(&times_packet);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    let time_since_hit = now - session.last_hit_time();
+    let cooldown = compute_cooldown_fraction(
+        time_since_hit,
+        attack_speed,
+        session.milliseconds_per_tick() as f64,
+    );
 
-    // Mark title times as incorrect (they need to be reset after cooldown)
-    session.world_cache().mark_title_times_as_incorrect();
+    if cooldown < 1.0 {
+        send_cooldown(session, preference, cooldown);
+    } else if session.need_attack_cooldown_clear() {
+        clear_cooldown(session);
+    }
+}
 
-    // Actionbars don't need an empty title
-    if session_preference == CooldownType::Crosshair {
-        // Needs to be sent or no subtitle packet is recognized by the client
-        let title_packet = SetTitlePacket {
-            title_type: TitleType::Title,
+/// Pure decision logic for [`tick_cooldown`]'s progress calculation, split out so it's testable
+/// without a full `GeyserSession`.
+///
+/// Ported from: `CooldownUtils.tickCooldown`'s `cooldown` computation -
+/// `MathUtils.restrain(((double) time) * attackSpeed / (tickrateMultiplier * 1000.0), 1.0)`,
+/// where `tickrateMultiplier = Math.max(session.getMillisecondsPerTick() / 50, 1.0)`.
+fn compute_cooldown_fraction(time_since_hit_ms: i64, attack_speed: f64, milliseconds_per_tick: f64) -> f64 {
+    let tickrate_multiplier = (milliseconds_per_tick / 50.0).max(1.0);
+    restrain((time_since_hit_ms as f64) * attack_speed / (tickrate_multiplier * 1000.0), 1.0)
+}
+
+/// Sends the current cooldown progress to the Bedrock client.
+///
+/// Ported from: `CooldownUtils.sendCooldown`.
+fn send_cooldown(session: &GeyserSession, preference: CooldownType, cooldown: f64) {
+    if session.integrated_pack_active() {
+        let value = if preference == CooldownType::Crosshair { "crs" } else { "htb" };
+        session.send_json_ui_data("cooldown", &format!("{value}:{}", (cooldown * 16.0).round() as i64));
+    } else {
+        // They must be incorrect here for cooldown's sake.
+        if !session.world_cache().title_times_need_reset() {
+            // Set the times to stay a bit with no fade in nor out.
+            session.send_packet(&SetTitlePacket {
+                title_type: TitleType::Times,
+                text: String::new(),
+                fade_in_time: 0,
+                stay_time: 1000,
+                fade_out_time: 0,
+                xuid: String::new(),
+                platform_online_id: String::new(),
+                filtered_title_text: String::new(),
+            });
+            session.world_cache().mark_title_times_as_incorrect();
+        }
+
+        // Actionbars don't need an empty title.
+        if preference == CooldownType::Crosshair {
+            // Needs to be sent or no subtitle packet is recognized by the client.
+            session.send_packet(&SetTitlePacket {
+                title_type: TitleType::Title,
+                text: " ".to_string(),
+                fade_in_time: 0,
+                stay_time: 0,
+                fade_out_time: 0,
+                xuid: String::new(),
+                platform_online_id: String::new(),
+                filtered_title_text: String::new(),
+            });
+        }
+
+        let title_type = if preference == CooldownType::Hotbar {
+            TitleType::Actionbar
+        } else {
+            TitleType::Subtitle
+        };
+        session.send_packet(&SetTitlePacket {
+            title_type,
+            text: get_title_text(cooldown),
+            fade_in_time: 0,
+            stay_time: 0,
+            fade_out_time: 0,
+            xuid: String::new(),
+            platform_online_id: String::new(),
+            filtered_title_text: String::new(),
+        });
+    }
+
+    session.set_need_attack_cooldown_clear(true);
+}
+
+/// Clears the attack cooldown display.
+///
+/// Ported from: `CooldownUtils.clearCooldown`.
+pub fn clear_cooldown(session: &GeyserSession) {
+    if session.integrated_pack_active() {
+        session.send_json_ui_data("cooldown", "non");
+    } else {
+        session.send_packet(&SetTitlePacket {
+            title_type: TitleType::Clear,
             text: " ".to_string(),
             fade_in_time: 0,
             stay_time: 0,
@@ -84,49 +177,13 @@ pub fn send_cooldown(session: &GeyserSession) {
             xuid: String::new(),
             platform_online_id: String::new(),
             filtered_title_text: String::new(),
-        };
-        session.send_packet(&title_packet);
+        });
     }
 
-    // Record hit time for cooldown tracking
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as i64;
-    session.set_last_hit_time(now);
-
-    // Send the initial cooldown bar (empty = just started)
-    let title_type = if session_preference == CooldownType::Hotbar {
-        TitleType::Actionbar
-    } else {
-        TitleType::Subtitle
-    };
-
-    let cooldown_packet = SetTitlePacket {
-        title_type,
-        text: get_title_text(0.0),
-        fade_in_time: 0,
-        stay_time: 0,
-        fade_out_time: 0,
-        xuid: String::new(),
-        platform_online_id: String::new(),
-        filtered_title_text: String::new(),
-    };
-    session.send_packet(&cooldown_packet);
-
-    tracing::debug!(
-        "Sent cooldown: attack_speed={}, preference={:?}",
-        attack_speed,
-        session_preference
-    );
-
-    // Schedule the animated cooldown updates
-    // This spawns a background task that updates the progress bar until complete
-    session.schedule_cooldown_animation();
+    session.set_need_attack_cooldown_clear(false);
 }
 
 /// Restrain a value to be between 0 and max.
-#[allow(dead_code)]
 fn restrain(x: f64, max: f64) -> f64 {
     if x < 0.0 {
         0.0
@@ -191,5 +248,34 @@ mod tests {
         let title = get_title_text(1.0);
         assert!(title.contains(chat_color::DARK_GRAY));
         assert_eq!(title.matches('˙').count(), 10);
+    }
+
+    #[test]
+    fn compute_cooldown_fraction_zero_at_time_of_hit() {
+        // 4.0 attacks/sec, standard 50ms tick, no time has passed yet.
+        assert_eq!(compute_cooldown_fraction(0, 4.0, 50.0), 0.0);
+    }
+
+    #[test]
+    fn compute_cooldown_fraction_half_progress_at_half_the_swing_time() {
+        // 1 attack/sec (1000ms full cooldown), standard tick rate - 500ms elapsed is 50%.
+        assert_eq!(compute_cooldown_fraction(500, 1.0, 50.0), 0.5);
+    }
+
+    #[test]
+    fn compute_cooldown_fraction_clamps_to_one_once_swing_completes() {
+        // 4.0 attacks/sec (250ms full cooldown) - well past completion clamps to 1.0, matching
+        // Java's MathUtils.restrain upper bound.
+        assert_eq!(compute_cooldown_fraction(10_000, 4.0, 50.0), 1.0);
+    }
+
+    #[test]
+    fn compute_cooldown_fraction_slower_tickrate_extends_the_cooldown() {
+        // A slower server tick rate (100ms/tick = tickrate_multiplier 2.0) takes twice as long
+        // in wall-clock time to reach the same progress as the standard 50ms tick.
+        let standard = compute_cooldown_fraction(500, 1.0, 50.0);
+        let slower_tickrate = compute_cooldown_fraction(500, 1.0, 100.0);
+        assert!(slower_tickrate < standard);
+        assert_eq!(slower_tickrate, 0.25);
     }
 }

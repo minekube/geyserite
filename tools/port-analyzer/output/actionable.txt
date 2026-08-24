@@ -1,25 +1,25 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-08-24T05:24:33.220Z
+Generated: 2026-08-24T05:53:06.772Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     115
-  - TODOs/FIXMEs:     46
+Total actionable:     112
+  - TODOs/FIXMEs:     44
   - Skips:            1
   - Placeholders:     47
-  - Incomplete:       5
+  - Incomplete:       4
   - Unused args (_):  16
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:            20
-  🟡 Medium:          69
-  🟢 Low:             26
+  🟡 Medium:          68
+  🟢 Low:             24
 
 ================================================================================
 🔴 HIGH SEVERITY (20 items)
@@ -68,7 +68,7 @@ BY SEVERITY:
    L  62 [TODO      ] enchantment type" hack: it checks the enchantment's actual
 
 ================================================================================
-🟡 MEDIUM SEVERITY (69 items)
+🟡 MEDIUM SEVERITY (68 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/codec/v944/mod.rs
@@ -122,7 +122,7 @@ BY SEVERITY:
    L 623 [UNUSED_ARG] Unused parameter _sneaking in function send_attack - may indicate missing port
 
 📁 crates/geyserite-core/src/network/handler.rs
-   L1358 [PLACEHOLDER] Spawn/move/despawn the invisible collision placeholder entities that let the
+   L1362 [PLACEHOLDER] Spawn/move/despawn the invisible collision placeholder entities that let the
 
 📁 crates/geyserite-core/src/network/java_handler.rs
    L1836 [PLACEHOLDER] previous `skip_clientbound(1)` placeholder) that dispatch depends on resolving.
@@ -158,8 +158,8 @@ BY SEVERITY:
    L 776 [PLACEHOLDER] Unit tests for the border-collision placeholder entity mechanism (upstream b84ab9cb4).
 
 📁 crates/geyserite-core/src/session/session.rs
-   L1745 [PLACEHOLDER] Based on Java's GeyserSession.bedrockUsername(). Falls back to a descriptive placeholder
-   L9654 [PLACEHOLDER] value array has one entry per element (labels included, as a null placeholder) - so
+   L1756 [PLACEHOLDER] Based on Java's GeyserSession.bedrockUsername(). Falls back to a descriptive placeholder
+   L9588 [PLACEHOLDER] value array has one entry per element (labels included, as a null placeholder) - so
 
 📁 crates/geyserite-core/src/translator/collision/fixes/lantern_collision.rs
    L  17 [INCOMPLETE] still not ported is the *outer* fix-specific dispatch that maps a Java block state ID to
@@ -186,9 +186,6 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/translator/protocol/java/scoreboard/set_objective.rs
    L  28 [PLACEHOLDER] Bedrock treats percent signs as format placeholders in scoreboard objective text, so each
 
-📁 crates/geyserite-core/src/util/cooldown_utils.rs
-   L  14 [INCOMPLETE] is NOT ported here - this file still implements the pre-850d4deed self-scheduling
-
 📁 crates/geyserite-debug/src/writer.rs
    L  30 [UNUSED_ARG] Unused parameter _buffer_size in function new - may indicate missing port
 
@@ -213,7 +210,7 @@ BY SEVERITY:
    L 317 [PLACEHOLDER] create a temporary sendq
 
 ================================================================================
-🟢 LOW SEVERITY (26 items)
+🟢 LOW SEVERITY (24 items)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/packet/level_sound_event.rs
@@ -226,8 +223,8 @@ BY SEVERITY:
    L  15 [TODO      ] NOTE: as of upstream commit ee8e3d5c0 (26.1), this is a `RegistryEntryContext`-based reader
 
 📁 crates/geyserite-core/src/network/connection_handler.rs
-   L 225 [TODO      ] NOTE: No outer Mutex is needed because the Connection handles concurrent
-   L 252 [TODO      ] NOTE: This does NOT block sends - Connection uses a separate recv channel
+   L 224 [TODO      ] NOTE: No outer Mutex is needed because the Connection handles concurrent
+   L 251 [TODO      ] NOTE: This does NOT block sends - Connection uses a separate recv channel
 
 📁 crates/geyserite-core/src/network/handler.rs
    L 630 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
@@ -240,16 +237,15 @@ BY SEVERITY:
    L 322 [TODO      ] NOTE: The Connection handles concurrency internally - no outer Mutex needed.
 
 📁 crates/geyserite-core/src/session/session.rs
-   L2914 [TODO      ] NOTE: the handlers in this section translate Bedrock `ItemStackRequest` actions directly
-   L7503 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L7522 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L7614 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L7970 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L8937 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L8972 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L9007 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L9163 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L9251 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
+   L2925 [TODO      ] NOTE: the handlers in this section translate Bedrock `ItemStackRequest` actions directly
+   L7563 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
+   L7582 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
+   L7674 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
+   L8030 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
+   L8997 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
+   L9032 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
+   L9067 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
+   L9185 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
 
 📁 crates/geyserite-core/src/translator/collision/fixes/chest_collision.rs
    L   9 [TODO      ] NOTE on dispatch: unlike Lantern/Bell/Conduit/EndPortal/SeaPickle/Door/Trapdoor/GlassPane
@@ -265,9 +261,6 @@ BY SEVERITY:
 
 📁 crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs
    L 168 [TODO      ] NOTE: Java falls back to `blockState.block().updateBlock(...)` here for
-
-📁 crates/geyserite-core/src/util/cooldown_utils.rs
-   L  10 [TODO      ] NOTE: GeyserMC/Geyser@850d4deed ("Config V7") rewrote this class to be
 
 📁 crates/rak-rs/src/connection/queue/mod.rs
    L 313 [TODO      ] **NOTE:** This structure will NOT update a frame's reliable index!

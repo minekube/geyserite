@@ -166,11 +166,10 @@ async fn run_session_task(session: Arc<GeyserSession>) {
                     // silently killing this session's task - matching Java's "Exception caught
                     // in session of {user}" / "An internal error occurred!" path, distinct from
                     // a malformed/rejected packet (Java's `IllegalPacketException`-driven
-                    // "Illegal packet from {user}" / "Invalid packet received!" path - see
-                    // org/geysermc/geyser/network/netty/IllegalPacketException.java - which is
+                    // "Illegal packet from {user}" / "Invalid packet received!" path, which is
                     // what `PacketResult::Disconnect` below already represents; this port uses an
-                    // enum variant instead of a dedicated exception subtype for that
-                    // distinction).
+                    // enum variant instead of a dedicated exception subtype for that distinction.
+                    // Ported from: org/geysermc/geyser/network/netty/IllegalPacketException.java).
                     let dispatch = std::panic::AssertUnwindSafe(
                         handler.handle_packet_raw(packet_id, packet_data),
                     );

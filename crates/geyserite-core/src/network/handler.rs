@@ -875,6 +875,10 @@ impl PacketHandler {
             .gameplay()
             .enable_integrated_pack()
             && resource_pack_load_event.integrated_pack_registered();
+        // Matches Java's `this.integratedPackActive = ...` assignment at the same point in
+        // login - persisted on the session so later code (e.g. cooldown_utils::send_cooldown)
+        // can read it via `GeyserSession::integrated_pack_active()`.
+        self.session.set_integrated_pack_active(integrated_pack_active);
 
         // Use send_packet_async to ensure ordered delivery during login.
         let resource_packs_info = ResourcePacksInfoPacket {

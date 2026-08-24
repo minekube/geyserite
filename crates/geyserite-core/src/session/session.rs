@@ -1038,6 +1038,15 @@ pub struct GeyserSession {
     /// Timestamp when the player last hit something (for cooldown tracking)
     /// Based on Java's `private long lastHitTime`
     last_hit_time: AtomicI64,
+    /// Whether the attack cooldown indicator currently needs a `CLEAR`/`non` reset sent once
+    /// the cooldown finishes, so `tick_cooldown` only clears it once instead of every tick.
+    /// Based on Java's `private boolean needAttackCooldownClear`.
+    need_attack_cooldown_clear: AtomicBool,
+    /// Whether Geyser's integrated resource pack is active for this session, so the cooldown
+    /// (and other integrated-pack-aware UI) renders via `send_json_ui_data` instead of title
+    /// packets. Set once during resource pack negotiation.
+    /// Based on Java's `@Setter @Accessors(fluent = true) private boolean integratedPackActive`.
+    integrated_pack_active: AtomicBool,
     /// Last time a projectile finished charging in the held crossbow.
     ///
     /// Ported from Geyser's `lastChargedProjectilesTime` at `fac896ef3`.
@@ -1400,6 +1409,8 @@ impl GeyserSession {
             arm_animation_ticks: AtomicU32::new(1), // Start at 1 to allow initial swing
             attack_speed: RwLock::new(4.0),         // Default attack speed
             last_hit_time: AtomicI64::new(0),
+            need_attack_cooldown_clear: AtomicBool::new(false),
+            integrated_pack_active: AtomicBool::new(false),
             last_charged_projectiles_time: AtomicI64::new(0),
             has_fishing_rod_cast: AtomicBool::new(false),
             local_fishing_hook_ids: RwLock::new(HashSet::new()),
@@ -2745,7 +2756,7 @@ impl GeyserSession {
         }
 
         if !old_item.is_same_item(&new_item) {
-            crate::util::cooldown_utils::send_cooldown(self);
+            crate::util::cooldown_utils::set_cooldown_hit_time(self);
         }
 
         if let Some(geyser_id) = self.mouseover_entity() {
@@ -5140,6 +5151,10 @@ impl GeyserSession {
         // Added in upstream commit 192c7551f for entity lerping
         self.flush_queued_immediately_packets();
 
+        // Advance the fake attack cooldown indicator. Matches Java's placement: unconditional
+        // (not gated on `game_should_update`), right before the tick counter increments.
+        crate::util::cooldown_utils::tick_cooldown(self);
+
         // Increment tick counter
         self.increment_ticks();
 
@@ -5215,6 +5230,50 @@ impl GeyserSession {
     /// Based on Java's `setLastHitTime(long lastHitTime)`.
     pub fn set_last_hit_time(&self, time: i64) {
         self.last_hit_time.store(time, Ordering::Release);
+    }
+
+    /// Whether the attack cooldown indicator needs a clear/reset sent once it finishes.
+    ///
+    /// Based on Java's `isNeedAttackCooldownClear()`.
+    pub fn need_attack_cooldown_clear(&self) -> bool {
+        self.need_attack_cooldown_clear.load(Ordering::Acquire)
+    }
+
+    /// Based on Java's `setNeedAttackCooldownClear(boolean)`.
+    pub fn set_need_attack_cooldown_clear(&self, value: bool) {
+        self.need_attack_cooldown_clear.store(value, Ordering::Release);
+    }
+
+    /// Whether Geyser's integrated resource pack is active for this session.
+    ///
+    /// Based on Java's `integratedPackActive()`.
+    pub fn integrated_pack_active(&self) -> bool {
+        self.integrated_pack_active.load(Ordering::Acquire)
+    }
+
+    /// Based on Java's `integratedPackActive(boolean)`.
+    pub fn set_integrated_pack_active(&self, value: bool) {
+        self.integrated_pack_active.store(value, Ordering::Release);
+    }
+
+    /// Sends a key/value pair to the integrated resource pack's JSON UI, encoded as a `TIP`-type
+    /// `TextPacket` the pack's client-side script parses.
+    ///
+    /// Ported from: `GeyserSession#sendJsonUIData`.
+    pub fn send_json_ui_data(&self, key: &str, value: &str) {
+        use bedrock_protocol_rs::packet::{TextPacket, TextType};
+
+        let packet = TextPacket {
+            text_type: TextType::Tip,
+            needs_translation: false,
+            source_name: String::new(),
+            message: format!("geyseropt:{key}:{value}"),
+            parameters: vec![],
+            xuid: String::new(),
+            platform_chat_id: String::new(),
+            filtered_message: String::new(),
+        };
+        self.send_packet(&packet);
     }
 
     /// Check if ticking is frozen
@@ -7058,15 +7117,16 @@ impl GeyserSession {
         }
     }
 
-    /// Send attack cooldown indicator to the Bedrock client
+    /// Records that the player attacked, for the attack cooldown indicator ticked in
+    /// `GeyserSession::tick`.
     ///
-    /// Bedrock doesn't natively support attack cooldown, so we fake it
-    /// by sending a subtitle/actionbar message with a progress indicator.
-    /// This is triggered when the player attacks.
+    /// Bedrock doesn't natively support attack cooldown, so we fake it by sending a
+    /// subtitle/actionbar message (or integrated-pack JSON UI update) with a progress
+    /// indicator, every tick, until the cooldown finishes.
     ///
-    /// Based on CooldownUtils.sendCooldown from Java Geyser.
+    /// Ported from: `CooldownUtils.setCooldownHitTime`.
     pub fn send_attack_cooldown(&self) {
-        crate::util::cooldown_utils::send_cooldown(self);
+        crate::util::cooldown_utils::set_cooldown_hit_time(self);
     }
 
     /// Broadcast an emote to all other sessions
@@ -9072,132 +9132,6 @@ impl GeyserSession {
         self.schedule_in_event_loop(delay, task);
     }
 
-    /// Schedule the animated cooldown display
-    ///
-    /// This spawns a background task that updates the cooldown progress bar
-    /// every tick (50ms) until the cooldown is complete.
-    ///
-    /// Based on Java's CooldownUtils.computeCooldown() method.
-    pub fn schedule_cooldown_animation(&self) {
-        use crate::session::cache::CooldownType;
-        use bedrock_protocol_rs::packet::{SetTitlePacket, TitleType, VersionedPacket};
-        use bedrock_protocol_rs::types::VarIntWrite;
-        use bytes::BytesMut;
-        use std::time::Duration;
-
-        // Capture all values needed for the animation loop
-        let attack_speed = self.attack_speed();
-        let last_hit_time = self.last_hit_time();
-        let milliseconds_per_tick = self.milliseconds_per_tick();
-        let cooldown_preference = self.preferences_cache().read().cooldown_preference();
-
-        // Skip if disabled or invalid attack speed
-        if cooldown_preference == CooldownType::Disabled {
-            return;
-        }
-        if attack_speed == 0.0 || attack_speed > 20.0 {
-            return;
-        }
-
-        // Get the upstream connection Arc and protocol version
-        let (conn_arc, protocol_version) = {
-            let upstream_guard = self.upstream.read();
-            (
-                upstream_guard.connection(),
-                upstream_guard.protocol_version() as i32,
-            )
-        };
-
-        // Determine title type based on preference
-        let title_type = if cooldown_preference == CooldownType::Hotbar {
-            TitleType::Actionbar
-        } else {
-            TitleType::Subtitle
-        };
-
-        tokio::spawn(async move {
-            // Calculate tick interval (constrained between 25ms and 50ms)
-            let tick_interval =
-                Duration::from_millis(milliseconds_per_tick.max(25.0).min(50.0) as u64);
-
-            loop {
-                // Wait for one tick
-                tokio::time::sleep(tick_interval).await;
-
-                // Calculate current cooldown progress
-                let now = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap()
-                    .as_millis() as i64;
-
-                let time_elapsed = now - last_hit_time;
-                let tickrate_multiplier = ((milliseconds_per_tick as f64) / 50.0).max(1.0);
-                let cooldown = ((time_elapsed as f64) * (attack_speed as f64)
-                    / (tickrate_multiplier * 1000.0))
-                    .max(0.0)
-                    .min(1.0);
-
-                // Build the progress bar title
-                let title_text = build_cooldown_title(cooldown);
-
-                // Create and serialize the title packet
-                let packet = SetTitlePacket {
-                    title_type: title_type.clone(),
-                    text: title_text,
-                    fade_in_time: 0,
-                    stay_time: 0,
-                    fade_out_time: 0,
-                    xuid: String::new(),
-                    platform_online_id: String::new(),
-                    filtered_title_text: String::new(),
-                };
-
-                let mut packet_buf = BytesMut::new();
-                packet_buf.write_var_int(SetTitlePacket::packet_id() as i32);
-                if let Err(e) = packet.serialize(&mut packet_buf, protocol_version) {
-                    tracing::error!("Failed to serialize cooldown packet: {}", e);
-                    break;
-                }
-
-                // Send the packet
-                // NOTE: No outer lock needed - Connection handles concurrency internally
-                if conn_arc.is_closed() {
-                    break; // Session closed
-                }
-                if let Err(e) = conn_arc.send_raw(packet_buf.freeze()).await {
-                    tracing::debug!("Failed to send cooldown packet: {}", e);
-                    break;
-                }
-
-                // Check if cooldown is complete
-                if cooldown >= 1.0 {
-                    // Send clear title packet
-                    let clear_packet = SetTitlePacket {
-                        title_type: TitleType::Clear,
-                        text: " ".to_string(),
-                        fade_in_time: 0,
-                        stay_time: 0,
-                        fade_out_time: 0,
-                        xuid: String::new(),
-                        platform_online_id: String::new(),
-                        filtered_title_text: String::new(),
-                    };
-
-                    let mut clear_buf = BytesMut::new();
-                    clear_buf.write_var_int(SetTitlePacket::packet_id() as i32);
-                    if let Ok(()) = clear_packet.serialize(&mut clear_buf, protocol_version) {
-                        if !conn_arc.is_closed() {
-                            let _ = conn_arc.send_raw(clear_buf.freeze()).await;
-                        }
-                    }
-                    break;
-                }
-            }
-        });
-
-        tracing::trace!("Cooldown animation scheduled");
-    }
-
     /// Close this session and disconnect the client
     ///
     /// Based on Java's GeyserSession.disconnect() method
@@ -9827,29 +9761,6 @@ impl GeyserSession {
     pub fn packet_recorder(&self) -> Option<std::sync::Arc<geyserite_debug::PacketRecorder>> {
         self.packet_recorder.read().clone()
     }
-}
-
-/// Build the cooldown progress bar title
-///
-/// Uses ˙ (dot above) characters: dark gray for filled, gray for remaining.
-fn build_cooldown_title(cooldown: f64) -> String {
-    const DARK_GRAY: &str = "§8";
-    const GRAY: &str = "§7";
-
-    let dark_grey = (10.0 * cooldown).floor() as usize;
-    let grey = 10 - dark_grey;
-
-    let mut builder = String::with_capacity(40);
-    builder.push_str(DARK_GRAY);
-    for _ in 0..dark_grey {
-        builder.push('˙');
-    }
-    builder.push_str(GRAY);
-    for _ in 0..grey {
-        builder.push('˙');
-    }
-
-    builder
 }
 
 /// Position of the single forced `UpdateBlockPacket` in [`GeyserSession::send_empty_chunk`]'s
