@@ -64,14 +64,26 @@ pub struct IdentityData {
 }
 
 /// JWT payload structure for identity claims
+///
+/// Covers both shapes CloudburstMC's `ChainValidationResult` distinguishes (see
+/// `ChainValidationResult#createLegacyClaims`/`#createClaims`):
+/// - **Legacy** (3-hop Mojang-signed chain): identity lives under the nested `extraData` map
+///   (`XUID`/`displayName`/`identity`).
+/// - **Compact** (modern single-JWT PlayFab-issued login - what current real Bedrock clients
+///   actually send, confirmed against a real device: `chain` has exactly one JWT with `xname`/
+///   `xid`/`cpk`/`mid`/`sub` claims directly on the payload, no `extraData` at all): identity
+///   lives in these top-level claims instead. Before this fix, this port only read `extraData`,
+///   so every real client hit `xuid.is_empty() || display_name.is_empty()` in
+///   `network::handler::handle_login` and was rejected as `invalid_xbox_account` regardless of
+///   how valid their actual Xbox/PlayFab login was.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[allow(dead_code)]
 struct JwtPayload {
-    /// Extra data containing identity info
+    /// Extra data containing identity info (legacy chain shape)
     #[serde(default)]
     extra_data: Option<ExtraData>,
-    /// Identity public key
+    /// Identity public key (legacy chain shape)
     #[serde(default)]
     identity_public_key: Option<String>,
     /// Issuer
@@ -80,6 +92,19 @@ struct JwtPayload {
     /// Certificate authority (for Xbox chain validation)
     #[serde(default, rename = "certificateAuthority")]
     certificate_authority: Option<bool>,
+    /// Display name (compact claim shape - `ChainValidationResult#createClaims`'s `xname`)
+    #[serde(default)]
+    xname: Option<String>,
+    /// XUID (compact claim shape - `xid`)
+    #[serde(default)]
+    xid: Option<String>,
+    /// Identity public key (compact claim shape - `cpk`)
+    #[serde(default)]
+    cpk: Option<String>,
+    /// PlayFab Minecraft ID (compact claim shape - `mid`, `GeyserConnection#playFabId()`'s
+    /// source since upstream commit 0aa7f22b3)
+    #[serde(default)]
+    mid: Option<String>,
 }
 
 /// Extra data in JWT containing player identity
@@ -222,7 +247,7 @@ fn parse_identity_chain(chain: &[String]) -> Result<(IdentityData, bool), AuthEr
             xbox_authed = true;
         }
 
-        // Extract identity from extra_data
+        // Extract identity from extra_data (legacy 3-hop chain shape)
         if let Some(extra) = payload.extra_data {
             if let Some(xuid) = extra.xuid {
                 identity.xuid = xuid;
@@ -235,17 +260,32 @@ fn parse_identity_chain(chain: &[String]) -> Result<(IdentityData, bool), AuthEr
                     identity.uuid = uuid;
                 }
             }
+        } else if payload.xname.is_some() || payload.xid.is_some() {
+            // Compact claim shape (modern single-JWT PlayFab login - see JwtPayload's doc
+            // comment). Matches ChainValidationResult#createClaims exactly.
+            if let Some(xuid) = payload.xid {
+                identity.xuid = xuid;
+            }
+            if let Some(name) = payload.xname {
+                identity.display_name = name;
+            }
+            if let Some(key) = payload.cpk.clone() {
+                identity.identity_public_key = Some(key);
+            }
         }
 
-        // Store public key
+        // Store public key (legacy shape's field name; compact shape's `cpk` is handled above)
         if let Some(key) = payload.identity_public_key {
             identity.identity_public_key = Some(key);
         }
     }
 
-    // Generate UUID from XUID if not set
+    // Generate UUID from XUID if not set. Matches ChainValidationResult#createClaims exactly
+    // for the compact shape (`UUID.nameUUIDFromBytes(("pocket-auth-1-xuid:" + xuid).getBytes(...))`,
+    // a raw name-hash - not the same derivation as the legacy shape's `xuid_to_uuid` bit-packing,
+    // which only applies when the legacy `extraData.identity` field was itself absent/invalid).
     if identity.uuid.is_nil() && !identity.xuid.is_empty() {
-        identity.uuid = xuid_to_uuid(&identity.xuid);
+        identity.uuid = name_uuid_from_bytes(&format!("pocket-auth-1-xuid:{}", identity.xuid));
     }
 
     // Generate offline UUID from username if still not set
@@ -274,44 +314,16 @@ fn decode_jwt_payload(jwt: &str) -> Result<JwtPayload, AuthError> {
         .map_err(|e| AuthError::InvalidJwt(format!("JSON parse failed: {}", e)))
 }
 
-/// Convert Xbox User ID (XUID) to UUID
-///
-/// This creates a deterministic UUID from the XUID by using it as the lower 64 bits
-fn xuid_to_uuid(xuid: &str) -> Uuid {
-    // Parse XUID as number
-    let xuid_num: u64 = xuid.parse().unwrap_or(0);
-
-    // Create UUID with XUID as lower bits
-    // Upper bits set to indicate Bedrock player
-    let bytes = [
-        0, 0, 0, 0, 0, 0, 0, 0, // Upper 64 bits (zeros)
-        ((xuid_num >> 56) & 0xFF) as u8,
-        ((xuid_num >> 48) & 0xFF) as u8,
-        ((xuid_num >> 40) & 0xFF) as u8,
-        ((xuid_num >> 32) & 0xFF) as u8,
-        ((xuid_num >> 24) & 0xFF) as u8,
-        ((xuid_num >> 16) & 0xFF) as u8,
-        ((xuid_num >> 8) & 0xFF) as u8,
-        (xuid_num & 0xFF) as u8,
-    ];
-
-    Uuid::from_bytes(bytes)
-}
-
-/// Generate offline-mode UUID from username
-///
-/// This matches Minecraft's offline UUID generation using Java's
-/// `UUID.nameUUIDFromBytes("OfflinePlayer:<name>".getBytes(StandardCharsets.UTF_8))`
-///
-/// The algorithm:
-/// 1. MD5 hash the string "OfflinePlayer:<name>"
-/// 2. Set version bits to 3 (name-based MD5 UUID)
-/// 3. Set variant bits to RFC 4122
-fn offline_uuid(name: &str) -> Uuid {
+/// Replicates Java's `UUID.nameUUIDFromBytes(bytes)` exactly: a raw MD5 hash of `input`'s UTF-8
+/// bytes with version (3, name-based MD5) and RFC 4122 variant bits set - *not* standard
+/// RFC 4122 v3 (which mixes in a namespace UUID first via `MD5(namespace || name)`). Java's
+/// convenience method skips the namespace entirely, so `uuid::Uuid::new_v3` (which always mixes
+/// one in) can't be used to replicate it; several call sites in this port need the exact
+/// Java-compatible derivation (offline player UUIDs, Bedrock XUID-derived UUIDs) since it's part
+/// of the persistent player identity a Java server (and this port's own caches) key on.
+fn name_uuid_from_bytes(input: &str) -> Uuid {
     use md5::{Md5, Digest};
 
-    // Hash "OfflinePlayer:<name>" with MD5
-    let input = format!("OfflinePlayer:{}", name);
     let mut hasher = Md5::new();
     hasher.update(input.as_bytes());
     let mut md5_bytes: [u8; 16] = hasher.finalize().into();
@@ -325,6 +337,12 @@ fn offline_uuid(name: &str) -> Uuid {
     md5_bytes[8] = (md5_bytes[8] & 0x3f) | 0x80;
 
     Uuid::from_bytes(md5_bytes)
+}
+
+/// Generate offline-mode UUID from username, matching Minecraft's offline UUID generation:
+/// Java's `UUID.nameUUIDFromBytes("OfflinePlayer:<name>".getBytes(StandardCharsets.UTF_8))`.
+fn offline_uuid(name: &str) -> Uuid {
+    name_uuid_from_bytes(&format!("OfflinePlayer:{}", name))
 }
 
 /// Authentication errors
@@ -520,9 +538,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_xuid_to_uuid() {
-        let uuid = xuid_to_uuid("2535428581850712");
+    fn test_compact_claim_xuid_uuid_matches_java_name_uuid_from_bytes() {
+        // ChainValidationResult#createClaims: UUID.nameUUIDFromBytes(("pocket-auth-1-xuid:" + xuid)...)
+        let uuid = name_uuid_from_bytes("pocket-auth-1-xuid:2535428581850712");
         assert!(!uuid.is_nil());
+        assert_eq!(uuid.get_version_num(), 3);
     }
 
     #[test]
