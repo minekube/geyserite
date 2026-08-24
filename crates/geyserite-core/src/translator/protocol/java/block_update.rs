@@ -237,6 +237,8 @@ fn resend_bedrock_only_block_entity_tag(
     // shulker box facing on block updates", #6617). Bedrock keeps a shulker box's facing in the
     // block actor rather than the block state, so a plain block update alone is a visual no-op -
     // the facing must be resent via the block-entity tag too.
+    //
+    // Ported from: org/geysermc/geyser/level/block/type/ShulkerBoxBlock.java
     if let Some(tag) = shulker_box_tag_for_block_state(java_block_state, pos) {
         update_block_entity(session, &tag, (pos.x, pos.y, pos.z));
         return;

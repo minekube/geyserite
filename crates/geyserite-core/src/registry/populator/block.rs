@@ -1117,6 +1117,8 @@ impl BlockRegistryPopulator {
 
     /// Port of `ChaosCubedConverter.convertBlock`. `potent_sulfur` is the one mapping whose
     /// fallback cannot retain states, matching Java's `withoutStates(replacement)` call.
+    ///
+    /// Ported from: org/geysermc/geyser/registry/populator/conversion/ChaosCubedConverter.java
     fn chaos_cubed_remap(identifier: &str, states: String) -> (String, String) {
         let Some((_, replacement)) = CHAOS_CUBED_BLOCK_MAPPINGS
             .iter()
@@ -1135,6 +1137,8 @@ impl BlockRegistryPopulator {
 
     /// Port of `GoldenDandelionConverter.convertBlock`, which delegates to Chaos Cubed for all
     /// other state names.
+    ///
+    /// Ported from: org/geysermc/geyser/registry/populator/conversion/GoldenDandelionConverter.java
     fn golden_dandelion_remap(identifier: &str, states: String) -> (String, String) {
         if identifier == "minecraft:golden_dandelion" {
             ("minecraft:dandelion".to_owned(), String::new())

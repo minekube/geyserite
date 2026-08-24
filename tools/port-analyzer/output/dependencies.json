@@ -1,9 +1,9 @@
 {
-  "generated": "2026-08-24T01:38:56.230Z",
+  "generated": "2026-08-24T02:07:42.107Z",
   "stats": {
     "totalFiles": 763,
-    "ported": 555,
-    "readyToPort": 27,
+    "ported": 557,
+    "readyToPort": 25,
     "blocked": 181
   },
   "readyToPort": [
@@ -205,15 +205,6 @@
       ]
     },
     {
-      "javaFile": "ChaosCubedConverter",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/conversion/ChaosCubedConverter.java",
-      "priority": 2,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java",
-        "core/src/main/java/org/geysermc/geyser/registry/populator/BlockRegistryPopulator.java"
-      ]
-    },
-    {
       "javaFile": "CustomWaypointStyleRegisterException",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/waypoint/CustomWaypointStyleRegisterException.java",
       "priority": 2,
@@ -292,14 +283,6 @@
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/registry/populator/CustomItemRegistryPopulator.java",
         "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/geyser/GeyserItemDataComponents.java"
-      ]
-    },
-    {
-      "javaFile": "ShulkerBoxBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/ShulkerBoxBlock.java",
-      "priority": 1,
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java"
       ]
     }
   ],
@@ -1575,33 +1558,6 @@
       "priority": 3
     },
     {
-      "javaFile": "ChaosCubedConverter",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/conversion/ChaosCubedConverter.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/item/Items.java",
-        "core/src/main/java/org/geysermc/geyser/item/type/Item.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
-        "core/src/main/java/org/geysermc/geyser/level/block/type/Block.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": true
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java",
-        "core/src/main/java/org/geysermc/geyser/registry/populator/BlockRegistryPopulator.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 2
-    },
-    {
       "javaFile": "CustomWaypointStyleRegisterException",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/waypoint/CustomWaypointStyleRegisterException.java",
       "ported": false,
@@ -1756,42 +1712,6 @@
       "unportedExternalDeps": [],
       "readyToPort": true,
       "priority": 2
-    },
-    {
-      "javaFile": "ShulkerBoxBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/ShulkerBoxBlock.java",
-      "ported": false,
-      "imports": [
-        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
-        "core/src/main/java/org/geysermc/geyser/util/BlockEntityUtils.java"
-      ],
-      "externalImports": [
-        {
-          "javaPath": "org/cloudburstmc/math/vector/Vector3i.java",
-          "upstream": "CloudburstMC/math",
-          "rustCrate": "bedrock-protocol-rs",
-          "ported": true
-        },
-        {
-          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
-          "upstream": "CloudburstMC/Protocol",
-          "rustCrate": "bedrock/nbtx",
-          "ported": true
-        },
-        {
-          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/block/BlockEntityType.java",
-          "upstream": "GeyserMC/MCProtocolLib",
-          "rustCrate": "geyserite-protocol-java",
-          "ported": true
-        }
-      ],
-      "importedBy": [
-        "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java"
-      ],
-      "unportedDeps": [],
-      "unportedExternalDeps": [],
-      "readyToPort": true,
-      "priority": 1
     },
     {
       "javaFile": "EntitySpawnContext",
@@ -23344,6 +23264,33 @@
       "priority": 2
     },
     {
+      "javaFile": "ChaosCubedConverter",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/conversion/ChaosCubedConverter.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/item/Items.java",
+        "core/src/main/java/org/geysermc/geyser/item/type/Item.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
+        "core/src/main/java/org/geysermc/geyser/level/block/type/Block.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": true
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java",
+        "core/src/main/java/org/geysermc/geyser/registry/populator/BlockRegistryPopulator.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 2
+    },
+    {
       "javaFile": "ChatDecoration",
       "javaPath": "core/src/main/java/org/geysermc/geyser/text/ChatDecoration.java",
       "ported": true,
@@ -31981,6 +31928,42 @@
       ],
       "importedBy": [
         "core/src/main/java/org/geysermc/geyser/item/Items.java"
+      ],
+      "unportedDeps": [],
+      "unportedExternalDeps": [],
+      "readyToPort": false,
+      "priority": 1
+    },
+    {
+      "javaFile": "ShulkerBoxBlock",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/ShulkerBoxBlock.java",
+      "ported": true,
+      "imports": [
+        "core/src/main/java/org/geysermc/geyser/session/GeyserSession.java",
+        "core/src/main/java/org/geysermc/geyser/util/BlockEntityUtils.java"
+      ],
+      "externalImports": [
+        {
+          "javaPath": "org/cloudburstmc/math/vector/Vector3i.java",
+          "upstream": "CloudburstMC/math",
+          "rustCrate": "bedrock-protocol-rs",
+          "ported": true
+        },
+        {
+          "javaPath": "org/cloudburstmc/nbt/NbtMap.java",
+          "upstream": "CloudburstMC/Protocol",
+          "rustCrate": "bedrock/nbtx",
+          "ported": true
+        },
+        {
+          "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/level/block/BlockEntityType.java",
+          "upstream": "GeyserMC/MCProtocolLib",
+          "rustCrate": "geyserite-protocol-java",
+          "ported": true
+        }
+      ],
+      "importedBy": [
+        "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java"
       ],
       "unportedDeps": [],
       "unportedExternalDeps": [],

@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-08-24T01:38:56.228Z
+Generated: 2026-08-24T02:07:42.105Z
 
 SUMMARY:
 ----------------------------------------
@@ -18,8 +18,8 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    763
-  - With Rust port ref:   555 (73%)
-  - No Rust port found:   208
+  - With Rust port ref:   557 (73%)
+  - No Rust port found:   206
 
 ================================================================================
 🚧 UNIMPLEMENTED MACROS (23)
@@ -232,7 +232,7 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (208):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (206):
 ----------------------------------------
   📁 api/src/main/java/org/geysermc/geyser/api/entity/
      - EntityData.java
@@ -456,8 +456,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - GeyserTrimMaterialPredicate.java
   📁 core/src/main/java/org/geysermc/geyser/item/exception/
      - InvalidItemComponentsException.java
-  📁 core/src/main/java/org/geysermc/geyser/level/block/type/
-     - ShulkerBoxBlock.java
   📁 core/src/main/java/org/geysermc/geyser/network/
      - CodecProcessor.java
      - InvalidPacketHandler.java
@@ -478,8 +476,6 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
      - SkullMappingsReader_v1.java
   📁 core/src/main/java/org/geysermc/geyser/registry/mappings/versions/waypoint/
      - WaypointStyleMappingsReader_v1.java
-  📁 core/src/main/java/org/geysermc/geyser/registry/populator/conversion/
-     - ChaosCubedConverter.java
   📁 core/src/main/java/org/geysermc/geyser/registry/populator/custom/
      - CustomItemContext.java
   📁 core/src/main/java/org/geysermc/geyser/session/cache/waypoint/
@@ -488,7 +484,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   📁 core/src/main/java/org/geysermc/geyser/util/
      - InternalPlatformType.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (555):
+✅ JAVA FILES WITH RUST PORT REFERENCE (557):
 ----------------------------------------
   AbstractArrowEntity.java → crates/geyserite-core/src/translator/protocol/java/add_entity.rs
   AbstractGeyserboundPacketHandler.java → crates/geyserite-core/src/erosion/handler.rs
@@ -572,6 +568,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   CartographyContainer.java → crates/geyserite-core/src/inventory/cartography_container.rs
   CatEntity.java → crates/geyserite-core/src/entity/variant.rs
   CauldronBlock.java → crates/geyserite-core/src/level/block/cauldron_block.rs
+  ChaosCubedConverter.java → crates/geyserite-core/src/registry/populator/block.rs
   ChargedProjectile.java → crates/geyserite-api/src/predicate/context/item.rs
   ChatColor.java → crates/geyserite-core/src/text/chat_color.rs
   ChatDecoration.java → crates/geyserite-core/src/text/chat_decoration.rs
@@ -794,7 +791,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserUrlPackCodec.java → crates/geyserite-core/src/pack/url/geyser_url_pack_codec.rs
   GeyserWorldManager.java → crates/geyserite-core/src/level/geyser_world_manager.rs
   GoatHornItem.java → crates/geyserite-core/src/item/type/goat_horn_item.rs
-  GoldenDandelionConverter.java → crates/geyserite-core/src/registry/populator/item.rs
+  GoldenDandelionConverter.java → crates/geyserite-core/src/registry/populator/block.rs
   GuiElement.java → crates/geyserite-api/src/bedrock/camera.rs
   HappyGhastVehicleComponent.java → crates/geyserite-core/src/entity/vehicle/happy_ghast_vehicle_component.rs
   HelpCommand.java → crates/geyserite-core/src/command/defaults/help.rs
@@ -971,6 +968,7 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   SettingsCommand.java → crates/geyserite-core/src/command/defaults/settings.rs
   SettingsUtils.java → crates/geyserite-core/src/util/settings_utils.rs
   ShieldItem.java → crates/geyserite-core/src/item/type/shield_item.rs
+  ShulkerBoxBlock.java → crates/geyserite-core/src/translator/protocol/java/block_update.rs
   ShulkerBoxItem.java → crates/geyserite-core/src/item/type/shulker_box_item.rs
   SidebarDisplayScore.java → crates/geyserite-core/src/scoreboard/display/score/sidebar_display_score.rs
   SidebarDisplaySlot.java → crates/geyserite-core/src/scoreboard/display/slot/sidebar_display_slot.rs

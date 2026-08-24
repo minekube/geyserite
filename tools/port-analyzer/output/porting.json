@@ -1,5 +1,5 @@
 {
-  "generated": "2026-08-24T01:38:56.229Z",
+  "generated": "2026-08-24T02:07:42.106Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 23,
@@ -10,8 +10,8 @@
     "portedTranslators": 153,
     "missingTranslators": 0,
     "javaFilesTotal": 763,
-    "javaFilesPorted": 555,
-    "javaFilesMissing": 208
+    "javaFilesPorted": 557,
+    "javaFilesMissing": 206
   },
   "missingHeaders": [],
   "macroCalls": [
@@ -1404,13 +1404,6 @@
       "ported": false
     },
     {
-      "javaFile": "ChaosCubedConverter",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/conversion/ChaosCubedConverter.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "ChargeTypePredicate",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/predicate/item/ChargeTypePredicate.java",
       "rustFile": null,
@@ -2384,13 +2377,6 @@
       "ported": false
     },
     {
-      "javaFile": "ShulkerBoxBlock",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/ShulkerBoxBlock.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "ShulkerEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/ShulkerEntity.java",
       "rustFile": null,
@@ -3256,6 +3242,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/CauldronBlock.java",
       "rustFile": "cauldron_block",
       "rustPath": "crates/geyserite-core/src/level/block/cauldron_block.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ChaosCubedConverter",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/conversion/ChaosCubedConverter.java",
+      "rustFile": "block",
+      "rustPath": "crates/geyserite-core/src/registry/populator/block.rs",
       "ported": true
     },
     {
@@ -4815,8 +4808,8 @@
     {
       "javaFile": "GoldenDandelionConverter",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/conversion/GoldenDandelionConverter.java",
-      "rustFile": "item",
-      "rustPath": "crates/geyserite-core/src/registry/populator/item.rs",
+      "rustFile": "block",
+      "rustPath": "crates/geyserite-core/src/registry/populator/block.rs",
       "ported": true
     },
     {
@@ -6049,6 +6042,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/ShieldItem.java",
       "rustFile": "shield_item",
       "rustPath": "crates/geyserite-core/src/item/type/shield_item.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ShulkerBoxBlock",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/type/ShulkerBoxBlock.java",
+      "rustFile": "block_update",
+      "rustPath": "crates/geyserite-core/src/translator/protocol/java/block_update.rs",
       "ported": true
     },
     {
