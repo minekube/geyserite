@@ -1,0 +1,6 @@
+# Built binary; run via `go run .`
+/mcwss-probe
+
+# Runtime output
+*.log
+*.jsonl
