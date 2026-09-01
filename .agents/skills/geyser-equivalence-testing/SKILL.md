@@ -76,3 +76,10 @@ ordinary local testing.
 For every tier, report command, exit status, relevant counts/timing, artifact
 paths, and result. End with separate **Proven** and **Not yet proven** sections so
 a mock-only success can never be mistaken for broad production parity.
+
+## Minimum validation ladder
+
+Use the relevant skill to select the complete validation ladder. At minimum, run
+focused tests and `cargo check --workspace`. Run mock convergence after protocol,
+login, registry, resource-pack, session, inventory, entity, or world changes. Run
+the port analyzer before and after porting work and treat a nonzero check honestly.

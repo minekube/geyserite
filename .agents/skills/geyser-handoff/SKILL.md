@@ -67,7 +67,12 @@ Only when explicitly authorized:
 ## Commit and push
 
 Only when explicitly authorized, stage the handoff and deliberate supporting
-files—not unrelated source or incidental analyzer churn. Run `git diff --check`,
+files - not unrelated source or incidental analyzer churn. Run `git diff --check`,
 commit with a documentation subject, push normally, and verify local/remote
 tracking. Report clickable document, commit, and issue links plus any remaining
 local modifications.
+
+## Report contents
+
+Report exact commands and outcomes, analyzer state, upstream/dependency SHAs,
+remaining blockers, commit SHA, and whether work is local or pushed.

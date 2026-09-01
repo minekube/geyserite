@@ -1,8 +1,5 @@
 # Geyserite agent instructions
 
-Geyserite is a Rust port of GeyserMC/Geyser, translating Minecraft Bedrock
-clients to Java Edition servers.
-
 ## Scope
 
 Port Standalone mode only:
@@ -50,8 +47,7 @@ Use the matching repository skill for procedural detail:
 
 The skill index is `.agents/skills/README.md`. Detailed manuals live in each
 skill's `references/` directory and are loaded only when that workflow needs
-them. `CLAUDE.md` files symlink to the concise `AGENTS.md` instructions for tool
-compatibility; they are not the detailed manuals.
+them.
 
 ## Source and pin integrity
 
@@ -71,26 +67,17 @@ compatibility; they are not the detailed manuals.
   reached is not a complete feature.
 - Preserve field order, IDs, state transitions, conditionals, limits, resource
   coupling, and version gates from source.
-- Add the exact Java origin header to the Rust file containing the implementation:
-
-  ```rust
-  //! Short module description.
-  //!
-  //! Ported from: org/geysermc/geyser/path/Source.java
-  //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/path/Source.java
-  ```
-
+- Add the exact Java origin header to the Rust file containing the implementation;
+  the template is in `.agents/skills/geyser-port-batch/SKILL.md`.
 - Tests must execute observable behavior, bytes, state, output, or failure modes.
   Source greps and textual implementation snapshots are not behavioral proof.
 
 ## Validation and delivery
 
-Use the relevant skill to select the complete validation ladder. At minimum, run
-focused tests and `cargo check --workspace`. Run mock convergence after protocol,
-login, registry, resource-pack, session, inventory, entity, or world changes. Run
-the port analyzer before and after porting work and treat a nonzero check honestly.
+Use the relevant skill to select the complete validation ladder; the minimum
+ladder is in `.agents/skills/geyser-equivalence-testing/SKILL.md`. Treat a nonzero
+analyzer check honestly.
 
-Commit completed ports as `port: <area> - <what>`. Report exact commands and
-outcomes, analyzer state, upstream/dependency SHAs, remaining blockers, commit SHA,
-and whether work is local or pushed. Do not claim real Paper, Xbox-authenticated,
+Commit completed ports as `port: <area> - <what>`. Report contents are listed in
+`.agents/skills/geyser-handoff/SKILL.md`. Do not claim real Paper, Xbox-authenticated,
 or golden-file parity unless that exact tier ran successfully.

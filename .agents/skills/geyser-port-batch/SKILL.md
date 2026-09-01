@@ -59,7 +59,7 @@ For every selected Java file:
 5. Add the exact `Ported from:` header to the Rust file containing the behavior.
    Do not claim Java files from unrelated `mod.rs` files.
 6. Add behavioral tests at the narrowest executable boundary. Tests must assert
-   observable behavior, wire bytes, state, or output—not source-code strings.
+   observable behavior, wire bytes, state, or output - not source-code strings.
 7. Do not leave placeholders, silent defaults, incomplete branches, or comments
    that disguise unfinished work. A blocked dependency is explicit and prevents
    claiming the target complete.
@@ -97,3 +97,14 @@ Report:
 - Analyzer outcome
 - Remaining blockers that prevent advancing the pin
 - Commit SHA and push state
+
+## Origin header template
+
+Add the exact Java origin header to the Rust file containing the implementation:
+
+```rust
+//! Short module description.
+//!
+//! Ported from: org/geysermc/geyser/path/Source.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/path/Source.java
+```
