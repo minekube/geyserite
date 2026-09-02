@@ -1,0 +1,187 @@
+//! Stateful Bedrock batch encryption.
+//!
+//! Ported from: org.cloudburstmc.protocol.bedrock.util.EncryptionUtils,
+//! org.cloudburstmc.protocol.bedrock.netty.codec.encryption.BedrockEncryptionEncoder,
+//! and BedrockEncryptionDecoder in the pinned CloudburstMC/Protocol source.
+
+use aes::Aes256;
+use bytes::{Bytes, BytesMut};
+use cipher::{KeyIvInit, StreamCipher};
+use ctr::Ctr128BE;
+use sha2::{Digest, Sha256};
+
+use super::ConnectionError;
+
+type BedrockCtr = Ctr128BE<Aes256>;
+
+/// Bidirectional, stateful AES-CTR transform used after the Bedrock handshake.
+///
+/// Cloudburst enables CTR for protocol v428 and newer. Every protocol supported by
+/// Geyserite is newer than that boundary, so CFB8 is deliberately not selectable here.
+pub(crate) struct BedrockEncryption {
+    key: [u8; 32],
+    encryptor: BedrockCtr,
+    decryptor: BedrockCtr,
+    outgoing_counter: u64,
+}
+
+impl BedrockEncryption {
+    pub(crate) fn new(key: [u8; 32]) -> Self {
+        // Cloudburst EncryptionUtils#createCipher: first 12 key bytes, then 00 00 00 02.
+        let mut iv = [0u8; 16];
+        iv[..12].copy_from_slice(&key[..12]);
+        iv[15] = 2;
+        Self {
+            key,
+            encryptor: BedrockCtr::new((&key).into(), (&iv).into()),
+            decryptor: BedrockCtr::new((&key).into(), (&iv).into()),
+            outgoing_counter: 0,
+        }
+    }
+
+    /// Encrypt a compressed batch and append Cloudburst's encrypted 8-byte checksum.
+    pub(crate) fn encrypt(&mut self, batch: Bytes) -> Bytes {
+        let mut checksum = Sha256::new();
+        checksum.update(self.outgoing_counter.to_le_bytes());
+        checksum.update(&batch);
+        checksum.update(self.key);
+        self.outgoing_counter = self.outgoing_counter.wrapping_add(1);
+
+        let digest = checksum.finalize();
+        let mut encrypted = BytesMut::with_capacity(batch.len() + 8);
+        encrypted.extend_from_slice(&batch);
+        encrypted.extend_from_slice(&digest[..8]);
+        self.encryptor.apply_keystream(&mut encrypted);
+        encrypted.freeze()
+    }
+
+    /// Decrypt one incoming batch. Cloudburst's checksum validation is opt-in and disabled by
+    /// default, so this faithfully strips but does not reject the encrypted checksum trailer.
+    pub(crate) fn decrypt(&mut self, ciphertext: Bytes) -> Result<Bytes, ConnectionError> {
+        if ciphertext.len() < 8 {
+            return Err(ConnectionError::EncryptionError(
+                "encrypted Bedrock batch is shorter than its checksum".to_owned(),
+            ));
+        }
+        let mut plaintext = ciphertext.to_vec();
+        self.decryptor.apply_keystream(&mut plaintext);
+        plaintext.truncate(plaintext.len() - 8);
+        Ok(Bytes::from(plaintext))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encrypted_batches_round_trip_at_every_supported_wire_version() {
+        // The v428 cipher boundary lies below all supported versions; retain the explicit
+        // matrix so a future old-protocol addition cannot silently use the wrong cipher.
+        for version in [924, 944, 975, 1001, 2168] {
+            let key = [version as u8; 32];
+            let first = Bytes::from_static(b"compressed-bedrock-batch-one");
+            let second = Bytes::from_static(b"compressed-bedrock-batch-two");
+            let mut sender = BedrockEncryption::new(key);
+            let mut receiver = BedrockEncryption::new(key);
+            assert_eq!(
+                receiver.decrypt(sender.encrypt(first.clone())).unwrap(),
+                first,
+                "v{version}"
+            );
+            assert_eq!(
+                receiver.decrypt(sender.encrypt(second.clone())).unwrap(),
+                second,
+                "v{version}"
+            );
+        }
+    }
+
+    #[test]
+    fn outgoing_checksum_is_counter_key_and_plaintext_bound() {
+        let key = [7u8; 32];
+        let plain = Bytes::from_static(b"batch");
+        let mut sender = BedrockEncryption::new(key);
+        let encrypted = sender.encrypt(plain.clone());
+
+        let mut reference = Sha256::new();
+        reference.update(0u64.to_le_bytes());
+        reference.update(&plain);
+        reference.update(key);
+        let mut expected = plain.to_vec();
+        expected.extend_from_slice(&reference.finalize()[..8]);
+        let mut iv = [0u8; 16];
+        iv[..12].copy_from_slice(&key[..12]);
+        iv[15] = 2;
+        BedrockCtr::new((&key).into(), (&iv).into()).apply_keystream(&mut expected);
+        assert_eq!(encrypted.as_ref(), expected.as_slice());
+    }
+
+    #[test]
+    fn cloudburst_ctr_golden_vectors_preserve_counter_across_frames() {
+        // Pinned CloudburstMC/Protocol's BedrockEncryptionEncoder uses the AES-CTR IV
+        // key[..12] || 00 00 00 02 and SHA-256(LE counter || batch || key)[..8]. These
+        // fixed frames prevent a Rust-only encrypt/decrypt round-trip from hiding a wire drift.
+        let key = [0u8; 32];
+        let first = Bytes::from_static(b"cloudburst-one");
+        let second = Bytes::from_static(b"cloudburst-two");
+        let mut encryption = BedrockEncryption::new(key);
+        assert_eq!(
+            to_hex(&encryption.encrypt(first)),
+            "adcb2f4829021e1c743ae8bcd496a3d8b37ddfc5b43a"
+        );
+        assert_eq!(
+            to_hex(&encryption.encrypt(second)),
+            "4918bed791ec007446faf03ec6479db2facd75f189d7"
+        );
+    }
+
+    #[test]
+    fn cloudburst_inbound_ctr_golden_vectors_decrypt_without_rust_round_trip() {
+        // These are the fixed Cloudburst encoder outputs above, intentionally pasted as wire
+        // bytes. A sender/receiver round trip alone cannot catch a matching Rust-side drift in
+        // IV layout, checksum ordering, or counter advancement.
+        let mut inbound = BedrockEncryption::new([0u8; 32]);
+        assert_eq!(
+            inbound
+                .decrypt(Bytes::from(hex_bytes(
+                    "adcb2f4829021e1c743ae8bcd496a3d8b37ddfc5b43a",
+                )))
+                .unwrap(),
+            Bytes::from_static(b"cloudburst-one")
+        );
+        assert_eq!(
+            inbound
+                .decrypt(Bytes::from(hex_bytes(
+                    "4918bed791ec007446faf03ec6479db2facd75f189d7",
+                )))
+                .unwrap(),
+            Bytes::from_static(b"cloudburst-two")
+        );
+    }
+
+    #[test]
+    fn two_ordered_frames_decrypt_in_enqueue_order() {
+        // Models the Connection outbound critical section: frame A's counter allocation and
+        // enqueue complete before B begins, so a peer decrypts both frames deterministically.
+        let key = [9u8; 32];
+        let mut outbound = BedrockEncryption::new(key);
+        let first = outbound.encrypt(Bytes::from_static(b"first"));
+        let second = outbound.encrypt(Bytes::from_static(b"second"));
+        let mut peer = BedrockEncryption::new(key);
+        assert_eq!(peer.decrypt(first).unwrap(), Bytes::from_static(b"first"));
+        assert_eq!(peer.decrypt(second).unwrap(), Bytes::from_static(b"second"));
+    }
+
+    fn to_hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    fn hex_bytes(input: &str) -> Vec<u8> {
+        input
+            .as_bytes()
+            .chunks_exact(2)
+            .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+            .collect()
+    }
+}

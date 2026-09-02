@@ -1,18 +1,169 @@
 //! Individual Bedrock client connection
 
+use std::future::Future;
 use std::net::SocketAddr;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use bytes::{Bytes, BytesMut};
 use rak_rs::connection::{ConnNetChan, Connection as RakConnection};
-use tokio::sync::Mutex;
+use tokio::sync::{mpsc, oneshot, Mutex};
 use tracing::{debug, info, trace, warn};
 
+use super::encryption::BedrockEncryption;
 use super::error::ConnectionError;
 use super::packet_codec::PacketCodec;
 use crate::packet::VersionedPacket;
 use crate::types::{VarIntRead, VarIntWrite};
+
+/// The narrow boundary between Bedrock batch encoding and RakNet's reliable enqueue.
+///
+/// Keeping this boundary explicit is important: AES-CTR advances when the frame is built,
+/// so the same critical section must also own the enqueue that establishes peer ordering.
+/// The production implementation is deliberately just a thin `rak-rs` adapter; tests use a
+/// recording implementation to force interleavings without replacing Connection behaviour.
+trait OutboundFrameSink: Send + Sync {
+    fn enqueue<'a>(
+        &'a self,
+        frame: Bytes,
+    ) -> Pin<Box<dyn Future<Output = Result<(), ConnectionError>> + Send + 'a>>;
+}
+
+/// A deliberately bounded queue: it bounds retained encoded packet input as well as the
+/// number of callers that can be waiting behind a slow RakNet peer.  The writer is the sole
+/// owner of the stateful AES-CTR send half, which makes packet order independent of caller
+/// cancellation.
+const OUTBOUND_QUEUE_CAPACITY: usize = 64;
+
+struct OutboundWriterState {
+    inner: Arc<Mutex<RakConnection>>,
+    codec: Arc<Mutex<PacketCodec>>,
+    encryption: Arc<Mutex<Option<BedrockEncryption>>>,
+    sink: Arc<dyn OutboundFrameSink>,
+    closed: Arc<AtomicBool>,
+}
+
+enum OutboundRequest {
+    Batch {
+        packets: Vec<Bytes>,
+        enable_encryption_after_send: Option<[u8; 32]>,
+        completed: oneshot::Sender<Result<(), ConnectionError>>,
+    },
+    EnableEncryption {
+        key: [u8; 32],
+        completed: oneshot::Sender<Result<(), ConnectionError>>,
+    },
+}
+
+async fn terminally_close_outbound(state: &OutboundWriterState) {
+    if !state.closed.swap(true, Ordering::AcqRel) {
+        state.inner.lock().await.close().await;
+    }
+}
+
+async fn run_outbound_writer(
+    mut receiver: mpsc::Receiver<OutboundRequest>,
+    state: OutboundWriterState,
+) {
+    while let Some(request) = receiver.recv().await {
+        let result = match request {
+            OutboundRequest::EnableEncryption { key, completed } => {
+                let result = if state.closed.load(Ordering::Acquire) {
+                    Err(ConnectionError::Closed)
+                } else {
+                    let mut encryption = state.encryption.lock().await;
+                    if encryption.is_some() {
+                        Err(ConnectionError::EncryptionError(
+                            "encryption already enabled".to_owned(),
+                        ))
+                    } else {
+                        *encryption = Some(BedrockEncryption::new(key));
+                        debug!("Enabled Bedrock AES-CTR encryption");
+                        Ok(())
+                    }
+                };
+                let _ = completed.send(result);
+                continue;
+            }
+            OutboundRequest::Batch {
+                packets,
+                enable_encryption_after_send,
+                completed,
+            } => (packets, enable_encryption_after_send, completed),
+        };
+
+        let (packets, enable_encryption_after_send, completed) = result;
+        let send_result = if state.closed.load(Ordering::Acquire) {
+            Err(ConnectionError::Closed)
+        } else {
+            // Check before serializing a byte. A duplicate transition is a zero-write and
+            // zero-counter-advance error even when requests were queued concurrently.
+            let duplicate =
+                enable_encryption_after_send.is_some() && state.encryption.lock().await.is_some();
+            if duplicate {
+                Err(ConnectionError::EncryptionError(
+                    "encryption already enabled".to_owned(),
+                ))
+            } else {
+                match state.codec.lock().await.encode_batch(&packets) {
+                    Ok(encoded) => {
+                        let encoded = {
+                            let mut encryption = state.encryption.lock().await;
+                            match encryption.as_mut() {
+                                Some(encryption) => encryption.encrypt(encoded),
+                                None => encoded,
+                            }
+                        };
+                        let mut frame = BytesMut::with_capacity(1 + encoded.len());
+                        frame.extend_from_slice(&[0xFE]);
+                        frame.extend_from_slice(&encoded);
+                        match state.sink.enqueue(frame.freeze()).await {
+                            Ok(()) => {
+                                if let Some(key) = enable_encryption_after_send {
+                                    let mut encryption = state.encryption.lock().await;
+                                    debug_assert!(encryption.is_none());
+                                    *encryption = Some(BedrockEncryption::new(key));
+                                }
+                                Ok(())
+                            }
+                            Err(error) => {
+                                // CTR was advanced before the final enqueue boundary. No
+                                // outbound-sink error is recoverable, regardless of the
+                                // concrete error variant supplied by a future adapter.
+                                terminally_close_outbound(&state).await;
+                                Err(error)
+                            }
+                        }
+                    }
+                    Err(error) => Err(ConnectionError::CompressionError(error.to_string())),
+                }
+            }
+        };
+
+        // Validation and encoding errors are pre-CTR and leave the connection usable; an
+        // enqueue error is closed at the exact boundary above.
+        let _ = completed.send(send_result);
+    }
+}
+
+struct RakNetOutboundFrameSink {
+    inner: Arc<Mutex<RakConnection>>,
+}
+
+impl OutboundFrameSink for RakNetOutboundFrameSink {
+    fn enqueue<'a>(
+        &'a self,
+        frame: Bytes,
+    ) -> Pin<Box<dyn Future<Output = Result<(), ConnectionError>> + Send + 'a>> {
+        Box::pin(async move {
+            let conn = self.inner.lock().await;
+            conn.send(&frame, true)
+                .await
+                .map_err(|e| ConnectionError::RakNet(format!("{e:?}")))
+        })
+    }
+}
 
 /// A connection to a Bedrock client
 ///
@@ -27,8 +178,13 @@ pub struct Connection {
     address: SocketAddr,
     /// Packet codec for compression/decompression
     codec: Arc<Mutex<PacketCodec>>,
+    /// Enabled only after the plaintext ServerToClientHandshake packet was sent.
+    encryption: Arc<Mutex<Option<BedrockEncryption>>>,
+    /// Bounded command queue for the single per-connection outbound writer.
+    /// Requests only enter it before any compression or CTR state is mutated.
+    outbound_sender: mpsc::Sender<OutboundRequest>,
     /// Whether the connection is closed
-    closed: AtomicBool,
+    closed: Arc<AtomicBool>,
     /// Protocol version (set after negotiation)
     protocol_version: std::sync::atomic::AtomicI32,
 }
@@ -40,14 +196,58 @@ impl Connection {
         // Extract the recv channel before wrapping in Mutex
         // This allows receiving packets without holding the main connection lock
         let recv_channel = rak_conn.recv_channel();
+        let inner = Arc::new(Mutex::new(rak_conn));
+        Self::from_rak_parts(inner, recv_channel, address, None)
+    }
+
+    fn from_rak_parts(
+        inner: Arc<Mutex<RakConnection>>,
+        recv_channel: ConnNetChan,
+        address: SocketAddr,
+        #[cfg_attr(not(test), allow(unused_variables))] outbound_sink: Option<
+            Arc<dyn OutboundFrameSink>,
+        >,
+    ) -> Self {
+        let outbound_sink = outbound_sink.unwrap_or_else(|| {
+            Arc::new(RakNetOutboundFrameSink {
+                inner: inner.clone(),
+            })
+        });
+        let codec = Arc::new(Mutex::new(PacketCodec::uncompressed()));
+        let encryption = Arc::new(Mutex::new(None));
+        let closed = Arc::new(AtomicBool::new(false));
+        let (outbound_sender, outbound_receiver) = mpsc::channel(OUTBOUND_QUEUE_CAPACITY);
+        tokio::spawn(run_outbound_writer(
+            outbound_receiver,
+            OutboundWriterState {
+                inner: inner.clone(),
+                codec: codec.clone(),
+                encryption: encryption.clone(),
+                sink: outbound_sink.clone(),
+                closed: closed.clone(),
+            },
+        ));
+
         Self {
-            inner: Arc::new(Mutex::new(rak_conn)),
+            inner,
             recv_channel,
             address,
-            codec: Arc::new(Mutex::new(PacketCodec::uncompressed())),
-            closed: AtomicBool::new(false),
+            codec,
+            encryption,
+            outbound_sender,
+            closed,
             protocol_version: std::sync::atomic::AtomicI32::new(0),
         }
+    }
+
+    /// Enable bidirectional Bedrock AES-CTR batch encryption after the handshake.
+    pub async fn enable_encryption(&self, key: [u8; 32]) -> Result<(), ConnectionError> {
+        let (completed, receiver) = oneshot::channel();
+        self.submit(
+            OutboundRequest::EnableEncryption { key, completed },
+            receiver,
+        )
+        .await
     }
 
     /// Get the client's socket address
@@ -95,8 +295,7 @@ impl Connection {
             threshold,
             level,
         );
-        debug!("Enabled compression for {} (threshold: {}, level: {})",
-               self.address, threshold, level);
+        debug!(threshold, level, "Enabled Bedrock compression");
     }
 
     /// Send a single packet
@@ -105,7 +304,10 @@ impl Connection {
     }
 
     /// Send a batch of packets
-    pub async fn send_batch<P: VersionedPacket>(&self, packets: &[&P]) -> Result<(), ConnectionError> {
+    pub async fn send_batch<P: VersionedPacket>(
+        &self,
+        packets: &[&P],
+    ) -> Result<(), ConnectionError> {
         if self.is_closed() {
             return Err(ConnectionError::Closed);
         }
@@ -128,25 +330,8 @@ impl Connection {
             serialized_packets.push(buf.freeze());
         }
 
-        // Encode the batch with compression
-        let codec = self.codec.lock().await;
-        let encoded = codec
-            .encode_batch(&serialized_packets)
-            .map_err(|e| ConnectionError::CompressionError(e.to_string()))?;
-        drop(codec);
-
-        // Send via RakNet (0xFE is the game packet wrapper)
-        let mut frame = BytesMut::with_capacity(1 + encoded.len());
-        frame.extend_from_slice(&[0xFE]);
-        frame.extend_from_slice(&encoded);
-
-        let conn = self.inner.lock().await;
-        conn.send(&frame, true)
-            .await
-            .map_err(|e| ConnectionError::RakNet(format!("{e:?}")))?;
-
-        trace!("Sent {} packets to {}", packets.len(), self.address);
-        Ok(())
+        // Keep every outbound API on the same compress -> encrypt -> 0xFE path.
+        self.send_raw_batch(&serialized_packets).await
     }
 
     /// Send raw packet bytes (already serialized)
@@ -163,21 +348,55 @@ impl Connection {
             return Err(ConnectionError::Closed);
         }
 
-        // Encode all packets into a single compressed batch
-        let codec = self.codec.lock().await;
-        let encoded = codec
-            .encode_batch(packets)
-            .map_err(|e| ConnectionError::CompressionError(e.to_string()))?;
-        drop(codec);
+        self.submit_raw_batch(packets.to_vec(), None).await
+    }
 
-        // Wrap with 0xFE game packet header
-        let mut frame = BytesMut::with_capacity(1 + encoded.len());
-        frame.extend_from_slice(&[0xFE]);
-        frame.extend_from_slice(&encoded);
+    /// Writes the final plaintext handshake and enables encryption without permitting an
+    /// interleaving outbound frame. Callers must use this transition instead of send+enable.
+    pub async fn send_raw_and_enable_encryption(
+        &self,
+        packet: Bytes,
+        key: [u8; 32],
+    ) -> Result<(), ConnectionError> {
+        self.submit_raw_batch(vec![packet], Some(key)).await
+    }
 
-        let conn = self.inner.lock().await;
-        conn.send(&frame, true).await
-            .map_err(|e| ConnectionError::RakNet(format!("{e:?}")))
+    /// Submit work to the long-lived connection-owned writer. Once this bounded queue accepts
+    /// a request it completes independently of the caller's future, so cancellation cannot
+    /// release an AES-CTR segment midway through its corresponding RakNet enqueue.
+    async fn submit_raw_batch(
+        &self,
+        packets: Vec<Bytes>,
+        enable_encryption_after_send: Option<[u8; 32]>,
+    ) -> Result<(), ConnectionError> {
+        let (completed, receiver) = oneshot::channel();
+        self.submit(
+            OutboundRequest::Batch {
+                packets,
+                enable_encryption_after_send,
+                completed,
+            },
+            receiver,
+        )
+        .await
+    }
+
+    async fn submit(
+        &self,
+        request: OutboundRequest,
+        receiver: oneshot::Receiver<Result<(), ConnectionError>>,
+    ) -> Result<(), ConnectionError> {
+        if self.closed.load(Ordering::Acquire) {
+            return Err(ConnectionError::Closed);
+        }
+        // Awaiting capacity is deliberately before encode/encrypt. Cancelling here drops the
+        // request with no emitted frame and no CTR advancement; after acceptance the writer
+        // owns the operation even if this caller drops its acknowledgement receiver.
+        self.outbound_sender
+            .send(request)
+            .await
+            .map_err(|_| ConnectionError::Closed)?;
+        receiver.await.unwrap_or(Err(ConnectionError::Closed))
     }
 
     /// Receive raw packet bytes
@@ -223,19 +442,33 @@ impl Connection {
 
             if data[0] != 0xFE {
                 // RakNet control packet, skip and try again
-                info!("Skipping non-game packet from {}: 0x{:02X} (len={})", self.address, data[0], data.len());
+                info!(
+                    packet_type = data[0],
+                    packet_len = data.len(),
+                    "Skipping non-game packet"
+                );
                 continue;
             }
 
             // Got a game packet! Decode the batch
-            info!("Got game packet from {}: {} bytes, batch data={:02x?}",
-                self.address, data.len(), &data[..data.len().min(32)]);
+            debug!(batch_len = data.len(), "Received Bedrock game packet");
+            let encrypted_batch = Bytes::from(data[1..].to_vec());
+            let batch = {
+                let mut encryption = self.encryption.lock().await;
+                match encryption.as_mut() {
+                    Some(encryption) => encryption.decrypt(encrypted_batch)?,
+                    None => encrypted_batch,
+                }
+            };
             let codec = self.codec.lock().await;
             let packets = codec
-                .decode_batch(Bytes::from(data[1..].to_vec()))
+                .decode_batch(batch)
                 .map_err(|e| ConnectionError::CompressionError(e.to_string()))?;
 
-            trace!("Received {} packets from {}", packets.len(), self.address);
+            trace!(
+                packet_count = packets.len(),
+                "Received Bedrock game packet batch"
+            );
             return Ok(packets);
         }
 
@@ -274,7 +507,7 @@ impl Connection {
             return; // Already closed
         }
 
-        debug!("Closing connection to {}", self.address);
+        debug!("Closing Bedrock connection");
         let conn = self.inner.lock().await;
         conn.close().await;
     }
@@ -301,5 +534,452 @@ impl Connection {
     /// Get a clone of the inner connection Arc for sharing
     pub fn inner(&self) -> Arc<Mutex<RakConnection>> {
         self.inner.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::packet::{DisconnectPacket, ServerToClientHandshakePacket, VersionedPacket};
+    use std::sync::Arc;
+    use tokio::sync::{mpsc, oneshot};
+    use tokio::time::{timeout, Duration};
+
+    /// A permit-controlled implementation of the exact production RakNet enqueue boundary.
+    /// It lets tests stop the first enqueue *after* CTR has been applied and prove that a
+    /// concurrent caller cannot allocate a later CTR segment or overtake that frame.
+    struct RecordingOutbound {
+        frames: Mutex<Vec<Bytes>>,
+        first_enqueue: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
+        fail_enqueue: AtomicBool,
+    }
+
+    impl RecordingOutbound {
+        fn immediate() -> Arc<Self> {
+            Arc::new(Self {
+                frames: Mutex::new(Vec::new()),
+                first_enqueue: Mutex::new(None),
+                fail_enqueue: AtomicBool::new(false),
+            })
+        }
+
+        fn gated() -> (Arc<Self>, oneshot::Receiver<()>, oneshot::Sender<()>) {
+            let (entered_tx, entered_rx) = oneshot::channel();
+            let (permit_tx, permit_rx) = oneshot::channel();
+            (
+                Arc::new(Self {
+                    frames: Mutex::new(Vec::new()),
+                    first_enqueue: Mutex::new(Some((entered_tx, permit_rx))),
+                    fail_enqueue: AtomicBool::new(false),
+                }),
+                entered_rx,
+                permit_tx,
+            )
+        }
+
+        async fn frames(&self) -> Vec<Bytes> {
+            self.frames.lock().await.clone()
+        }
+
+        fn failing() -> Arc<Self> {
+            Arc::new(Self {
+                frames: Mutex::new(Vec::new()),
+                first_enqueue: Mutex::new(None),
+                fail_enqueue: AtomicBool::new(true),
+            })
+        }
+    }
+
+    impl OutboundFrameSink for RecordingOutbound {
+        fn enqueue<'a>(
+            &'a self,
+            frame: Bytes,
+        ) -> Pin<Box<dyn Future<Output = Result<(), ConnectionError>> + Send + 'a>> {
+            Box::pin(async move {
+                if let Some((entered, permit)) = self.first_enqueue.lock().await.take() {
+                    let _ = entered.send(());
+                    // A dropped permit is a test failure, but must not leave a spawned send
+                    // permanently blocked while Tokio unwinds the assertion.
+                    let _ = permit.await;
+                }
+                if self.fail_enqueue.load(Ordering::Acquire) {
+                    return Err(ConnectionError::RakNet("test enqueue failure".to_owned()));
+                }
+                self.frames.lock().await.push(frame);
+                Ok(())
+            })
+        }
+    }
+
+    /// Builds a real Connection and replaces only the final RakNet enqueue adapter. The
+    /// Rak connection is intentionally live (with its normal task/lifecycle state); no packet
+    /// serialization, encryption, locks, or Connection methods are mocked.
+    async fn test_connection(sink: Arc<dyn OutboundFrameSink>) -> Connection {
+        let socket = Arc::new(tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let peer: SocketAddr = "127.0.0.1:9".parse().unwrap();
+        let (_network_tx, network_rx) = mpsc::channel(1);
+        let (close_tx, _close_rx) = mpsc::channel(1);
+        let rak = RakConnection::new(peer, &socket, network_rx, Arc::new(close_tx), 576).await;
+        let address = rak.address;
+        let recv_channel = rak.recv_channel();
+        Connection::from_rak_parts(Arc::new(Mutex::new(rak)), recv_channel, address, Some(sink))
+    }
+
+    fn decode_frame(frame: &Bytes, decryptor: Option<&mut BedrockEncryption>) -> Vec<Bytes> {
+        assert_eq!(
+            frame[0], 0xFE,
+            "Bedrock batches retain the RakNet game wrapper"
+        );
+        let batch = Bytes::copy_from_slice(&frame[1..]);
+        let batch = match decryptor {
+            Some(decryptor) => decryptor.decrypt(batch).unwrap(),
+            None => batch,
+        };
+        PacketCodec::uncompressed().decode_batch(batch).unwrap()
+    }
+
+    #[tokio::test]
+    async fn concurrent_encrypted_connection_sends_cannot_overtake_ctr_enqueue() {
+        let key = [0x42; 32];
+        let (sink, entered, permit) = RecordingOutbound::gated();
+        let connection = Arc::new(test_connection(sink.clone()).await);
+        connection.enable_encryption(key).await.unwrap();
+
+        let first = connection.clone();
+        let first_send = tokio::spawn(async move {
+            first
+                .send_raw(Bytes::from_static(b"\x11first"))
+                .await
+                .unwrap();
+        });
+        entered
+            .await
+            .expect("first frame reaches the RakNet enqueue boundary");
+
+        let second = connection.clone();
+        let second_send = tokio::spawn(async move {
+            second
+                .send_raw(Bytes::from_static(b"\x12second"))
+                .await
+                .unwrap();
+        });
+        tokio::task::yield_now().await;
+        assert!(
+            sink.frames().await.is_empty(),
+            "the gated first frame is not enqueued yet"
+        );
+
+        permit.send(()).unwrap();
+        first_send.await.unwrap();
+        second_send.await.unwrap();
+
+        let frames = sink.frames().await;
+        assert_eq!(frames.len(), 2);
+        let mut peer = BedrockEncryption::new(key);
+        assert_eq!(
+            decode_frame(&frames[0], Some(&mut peer)),
+            vec![Bytes::from_static(b"\x11first")]
+        );
+        assert_eq!(
+            decode_frame(&frames[1], Some(&mut peer)),
+            vec![Bytes::from_static(b"\x12second")]
+        );
+        connection.close().await;
+    }
+
+    #[tokio::test]
+    async fn handshake_transition_keeps_plaintext_before_all_encrypted_frames() {
+        let key = [0x77; 32];
+        let (sink, entered, permit) = RecordingOutbound::gated();
+        let connection = Arc::new(test_connection(sink.clone()).await);
+
+        let handshake_connection = connection.clone();
+        let handshake = tokio::spawn(async move {
+            handshake_connection
+                .send_raw_and_enable_encryption(Bytes::from_static(b"\x03plaintext-handshake"), key)
+                .await
+                .unwrap();
+        });
+        entered
+            .await
+            .expect("plaintext handshake reaches the enqueue boundary");
+
+        let successor = connection.clone();
+        let successor_send = tokio::spawn(async move {
+            successor
+                .send_raw(Bytes::from_static(b"\x02encrypted-successor"))
+                .await
+                .unwrap();
+        });
+        tokio::task::yield_now().await;
+        assert!(
+            connection.encryption.lock().await.is_none(),
+            "encryption is enabled only after the plaintext enqueue"
+        );
+        assert!(
+            sink.frames().await.is_empty(),
+            "the successor cannot interleave before the handshake"
+        );
+
+        permit.send(()).unwrap();
+        handshake.await.unwrap();
+        successor_send.await.unwrap();
+
+        let frames = sink.frames().await;
+        assert_eq!(
+            decode_frame(&frames[0], None),
+            vec![Bytes::from_static(b"\x03plaintext-handshake")]
+        );
+        let mut peer = BedrockEncryption::new(key);
+        assert_eq!(
+            decode_frame(&frames[1], Some(&mut peer)),
+            vec![Bytes::from_static(b"\x02encrypted-successor")]
+        );
+        connection.close().await;
+    }
+
+    #[tokio::test]
+    async fn cancelling_a_sender_cannot_cancel_its_already_encrypted_enqueue() {
+        let key = [0x55; 32];
+        let (sink, entered, permit) = RecordingOutbound::gated();
+        let connection = Arc::new(test_connection(sink.clone()).await);
+        connection.enable_encryption(key).await.unwrap();
+
+        let cancelled_connection = connection.clone();
+        let cancelled = tokio::spawn(async move {
+            cancelled_connection
+                .send_raw(Bytes::from_static(b"\x21cancelled-caller"))
+                .await
+        });
+        entered.await.unwrap();
+        cancelled.abort();
+        assert!(cancelled.await.unwrap_err().is_cancelled());
+
+        // The caller is gone, but the connection-owned writer must finish the exact frame whose
+        // CTR segment was already allocated before allowing the next frame to use the stream.
+        permit.send(()).unwrap();
+        tokio::task::yield_now().await;
+        connection
+            .send_raw(Bytes::from_static(b"\x22after-cancel"))
+            .await
+            .unwrap();
+
+        let frames = sink.frames().await;
+        assert_eq!(frames.len(), 2);
+        let mut peer = BedrockEncryption::new(key);
+        assert_eq!(
+            decode_frame(&frames[0], Some(&mut peer)),
+            vec![Bytes::from_static(b"\x21cancelled-caller")]
+        );
+        assert_eq!(
+            decode_frame(&frames[1], Some(&mut peer)),
+            vec![Bytes::from_static(b"\x22after-cancel")]
+        );
+        connection.close().await;
+    }
+
+    #[tokio::test]
+    async fn bounded_writer_applies_backpressure_and_cancelled_unaccepted_work_has_no_frame() {
+        let (sink, entered, permit) = RecordingOutbound::gated();
+        let connection = Arc::new(test_connection(sink.clone()).await);
+
+        let first_connection = connection.clone();
+        let first = tokio::spawn(async move {
+            first_connection
+                .send_raw(Bytes::from_static(b"\x41first"))
+                .await
+        });
+        entered.await.unwrap();
+
+        // The writer is blocked inside the first real enqueue. Fill its bounded input queue;
+        // none of these requests has been encoded or assigned an AES-CTR segment yet.
+        let mut accepted = Vec::with_capacity(OUTBOUND_QUEUE_CAPACITY);
+        for value in 0..OUTBOUND_QUEUE_CAPACITY {
+            let connection = connection.clone();
+            accepted.push(tokio::spawn(async move {
+                connection
+                    .send_raw(Bytes::from(vec![0x42, value as u8]))
+                    .await
+            }));
+        }
+        tokio::task::yield_now().await;
+
+        let blocked_connection = connection.clone();
+        let mut blocked = tokio::spawn(async move {
+            blocked_connection
+                .send_raw(Bytes::from_static(b"\x43cancelled-before-accept"))
+                .await
+        });
+        assert!(
+            timeout(Duration::from_millis(25), &mut blocked)
+                .await
+                .is_err(),
+            "a full bounded queue must exert backpressure"
+        );
+        blocked.abort();
+        assert!(blocked.await.unwrap_err().is_cancelled());
+
+        permit.send(()).unwrap();
+        first.await.unwrap().unwrap();
+        for send in accepted {
+            send.await.unwrap().unwrap();
+        }
+        connection
+            .send_raw(Bytes::from_static(b"\x44after-backpressure"))
+            .await
+            .unwrap();
+
+        let frames = sink.frames().await;
+        assert_eq!(frames.len(), OUTBOUND_QUEUE_CAPACITY + 2);
+        let decoded: Vec<Bytes> = frames
+            .iter()
+            .flat_map(|frame| decode_frame(frame, None))
+            .collect();
+        assert!(
+            !decoded
+                .iter()
+                .any(|packet| packet.as_ref() == b"\x43cancelled-before-accept"),
+            "a caller cancelled while awaiting queue capacity must not emit a frame"
+        );
+        connection.close().await;
+    }
+
+    /// Manual throughput/allocation regression probe for the long-lived writer. Run with
+    /// `cargo test -p bedrock-protocol-rs outbound_writer_throughput_benchmark -- --ignored`.
+    /// It intentionally reuses one Connection and sink, so allocations/tasks per send regress
+    /// visibly in a profiler without turning timing into a flaky CI assertion.
+    #[tokio::test]
+    #[ignore = "manual outbound writer throughput/allocation benchmark"]
+    async fn outbound_writer_throughput_benchmark() {
+        let sink = RecordingOutbound::immediate();
+        let connection = test_connection(sink.clone()).await;
+        let started = std::time::Instant::now();
+        for sequence in 0..10_000u32 {
+            connection
+                .send_raw(Bytes::from(sequence.to_le_bytes().to_vec()))
+                .await
+                .unwrap();
+        }
+        eprintln!(
+            "outbound writer: {} frames in {:?}",
+            sink.frames().await.len(),
+            started.elapsed()
+        );
+        connection.close().await;
+    }
+
+    #[tokio::test]
+    async fn enqueue_failure_terminally_closes_the_ctr_connection() {
+        let connection = test_connection(RecordingOutbound::failing()).await;
+        connection.enable_encryption([0x66; 32]).await.unwrap();
+        assert!(matches!(
+            connection
+                .send_raw(Bytes::from_static(b"\x31will-fail"))
+                .await,
+            Err(ConnectionError::RakNet(_))
+        ));
+        assert!(
+            connection.is_closed(),
+            "a failed encrypted enqueue is terminal"
+        );
+        assert!(matches!(
+            connection
+                .send_raw(Bytes::from_static(b"\x32must-not-send"))
+                .await,
+            Err(ConnectionError::Closed)
+        ));
+    }
+
+    #[tokio::test]
+    async fn duplicate_handshake_transition_writes_no_plaintext_frame_or_ctr_segment() {
+        let key = [0x88; 32];
+        let sink = RecordingOutbound::immediate();
+        let connection = test_connection(sink.clone()).await;
+        connection
+            .send_raw_and_enable_encryption(Bytes::from_static(b"\x03handshake"), key)
+            .await
+            .unwrap();
+        assert!(matches!(
+            connection
+                .send_raw_and_enable_encryption(Bytes::from_static(b"\x03duplicate"), key)
+                .await,
+            Err(ConnectionError::EncryptionError(_))
+        ));
+        assert_eq!(
+            sink.frames().await.len(),
+            1,
+            "duplicate transition emits zero frames"
+        );
+
+        connection
+            .send_raw(Bytes::from_static(b"\x32first-encrypted"))
+            .await
+            .unwrap();
+        let frames = sink.frames().await;
+        assert_eq!(frames.len(), 2);
+        let mut peer = BedrockEncryption::new(key);
+        assert_eq!(
+            decode_frame(&frames[1], Some(&mut peer)),
+            vec![Bytes::from_static(b"\x32first-encrypted")],
+            "the first encrypted frame still uses counter zero"
+        );
+        connection.close().await;
+    }
+
+    #[tokio::test]
+    async fn connection_send_raw_batch_and_disconnect_share_the_encrypted_wire_boundary() {
+        let sink = RecordingOutbound::immediate();
+        let connection = test_connection(sink.clone()).await;
+        connection.set_protocol_version(924);
+
+        connection
+            .send(&ServerToClientHandshakePacket::new("plain"))
+            .await
+            .unwrap();
+        let key = [0x19; 32];
+        connection.enable_encryption(key).await.unwrap();
+        connection
+            .send_raw(Bytes::from_static(b"\x11raw"))
+            .await
+            .unwrap();
+        connection
+            .send_raw_batch(&[
+                Bytes::from_static(b"\x12one"),
+                Bytes::from_static(b"\x13two"),
+            ])
+            .await
+            .unwrap();
+        connection.disconnect("encrypted disconnect").await;
+
+        let frames = sink.frames().await;
+        assert_eq!(
+            frames.len(),
+            4,
+            "send, send_raw, send_raw_batch, and disconnect all enqueue exactly once"
+        );
+
+        let plaintext = decode_frame(&frames[0], None);
+        assert_eq!(plaintext.len(), 1);
+        assert_eq!(
+            plaintext[0][0],
+            ServerToClientHandshakePacket::packet_id() as u8
+        );
+
+        let mut peer = BedrockEncryption::new(key);
+        assert_eq!(
+            decode_frame(&frames[1], Some(&mut peer)),
+            vec![Bytes::from_static(b"\x11raw")]
+        );
+        assert_eq!(
+            decode_frame(&frames[2], Some(&mut peer)),
+            vec![
+                Bytes::from_static(b"\x12one"),
+                Bytes::from_static(b"\x13two")
+            ]
+        );
+        let disconnect = decode_frame(&frames[3], Some(&mut peer));
+        assert_eq!(disconnect.len(), 1);
+        assert_eq!(disconnect[0][0], DisconnectPacket::packet_id() as u8);
+        assert!(connection.is_closed());
     }
 }

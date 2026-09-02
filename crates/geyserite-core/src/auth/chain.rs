@@ -9,21 +9,41 @@
 //!
 //! Each JWT has header.payload.signature format where payload is base64-encoded JSON.
 
-use serde::Deserialize;
-use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD, engine::general_purpose::URL_SAFE_NO_PAD};
+use base64::{
+    engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE_NO_PAD},
+    Engine,
+};
+use bedrock_protocol_rs::packet::AuthPayload;
+use p384::ecdh::diffie_hellman;
+use p384::ecdsa::{
+    signature::{Signer, Verifier},
+    Signature, SigningKey, VerifyingKey,
+};
+use p384::pkcs8::{DecodePublicKey, EncodePublicKey};
+use rand::{rngs::OsRng, RngCore};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
-use p384::ecdsa::{Signature, VerifyingKey, signature::Verifier};
-use p384::elliptic_curve::sec1::FromEncodedPoint;
-use p384::EncodedPoint;
 
 /// Mojang's root public key for Xbox Live authentication
 /// This is the base64-encoded X.509 SubjectPublicKeyInfo for the ECDSA P-384 key
 /// Used to verify the first JWT in the authentication chain
-const MOJANG_ROOT_PUBLIC_KEY: &str = "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE8ELkixyLcwlZryUQcu1TvPOmI2B7vX83ndnWRUaXm74wFfa5f/lwQNTfrLVHa2PmenpGI6JhIMUJaWZrjmMj90NoKNFSNBuKdm8rYiXsfaz3K36x/1U26HpG0ZxK/V1V";
+const MOJANG_ROOT_PUBLIC_KEY: &str = "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAECRXueJeTDqNRRgJi/vlRufByu/2G0i2Ebt6YMar5QX/R0DIIyrJMcUpruK4QveTfJSTp3Shlq4Gk34cD/4GUWwkv0DVuzeuB+tXija7HBxii03NHDbPAD0AKnLr2wdAp";
+
+/// The plaintext ServerToClientHandshake JWT and the AES key it establishes.
+pub struct BedrockHandshake {
+    pub jwt: String,
+    pub encryption_key: [u8; 32],
+}
 
 /// Parsed authentication chain data from LoginPacket
 #[derive(Debug, Clone)]
 pub struct AuthChainData {
+    /// The concrete v818+ wire payload that supplied these claims.  Cloudburst deliberately
+    /// gives CertificateChainPayload and TokenPayload different validation/identity paths;
+    /// keeping this fact prevents a token from being shape-sniffed into a legacy chain.
+    pub payload_kind: AuthPayloadKind,
     /// Player identity from the chain
     pub identity: IdentityData,
     /// Whether this is from Xbox Live (authenticated)
@@ -32,6 +52,13 @@ pub struct AuthChainData {
     pub chain: Vec<String>,
     /// Raw client data JWT
     pub client_data_jwt: String,
+}
+
+/// Concrete Bedrock login payload kind, retained from decoding through identity parsing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AuthPayloadKind {
+    CertificateChain,
+    Token,
 }
 
 /// Player identity extracted from auth chain
@@ -65,17 +92,9 @@ pub struct IdentityData {
 
 /// JWT payload structure for identity claims
 ///
-/// Covers both shapes CloudburstMC's `ChainValidationResult` distinguishes (see
-/// `ChainValidationResult#createLegacyClaims`/`#createClaims`):
-/// - **Legacy** (3-hop Mojang-signed chain): identity lives under the nested `extraData` map
-///   (`XUID`/`displayName`/`identity`).
-/// - **Compact** (modern single-JWT PlayFab-issued login - what current real Bedrock clients
-///   actually send, confirmed against a real device: `chain` has exactly one JWT with `xname`/
-///   `xid`/`cpk`/`mid`/`sub` claims directly on the payload, no `extraData` at all): identity
-///   lives in these top-level claims instead. Before this fix, this port only read `extraData`,
-///   so every real client hit `xuid.is_empty() || display_name.is_empty()` in
-///   `network::handler::handle_login` and was rejected as `invalid_xbox_account` regardless of
-///   how valid their actual Xbox/PlayFab login was.
+/// Holds both Cloudburst claim families so they can be decoded strictly by their decoded wire
+/// payload class: CertificateChainPayload uses legacy `extraData`; TokenPayload uses compact
+/// `xname`/`xid`/`cpk` claims. The parser never chooses a family by shape alone.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[allow(dead_code)]
@@ -89,9 +108,6 @@ struct JwtPayload {
     /// Issuer
     #[serde(default)]
     iss: Option<String>,
-    /// Certificate authority (for Xbox chain validation)
-    #[serde(default, rename = "certificateAuthority")]
-    certificate_authority: Option<bool>,
     /// Display name (compact claim shape - `ChainValidationResult#createClaims`'s `xname`)
     #[serde(default)]
     xname: Option<String>,
@@ -119,7 +135,9 @@ struct ExtraData {
     #[serde(default, rename = "displayName")]
     display_name: Option<String>,
     /// Identity (UUID string)
-    #[serde(default)]
+    // `extraData` uses uppercase XUID but the legacy identity key is camelCase/lowercase.
+    // Do not let the struct-level XUID rename rule turn this into `IDENTITY`.
+    #[serde(default, rename = "identity")]
     identity: Option<String>,
     /// Title ID (for Xbox)
     #[serde(default, rename = "titleId")]
@@ -157,11 +175,12 @@ pub fn parse_login_chain(connection_request: &str) -> Result<AuthChainData, Auth
     }
 
     // Parse identity from chain
-    let (identity, xbox_authed) = parse_identity_chain(&conn_req.chain)?;
+    let identity = parse_legacy_certificate_identity(&conn_req.chain)?;
 
     Ok(AuthChainData {
+        payload_kind: AuthPayloadKind::CertificateChain,
         identity,
-        xbox_authed,
+        xbox_authed: false,
         chain: conn_req.chain,
         client_data_jwt: client_jwt,
     })
@@ -175,20 +194,57 @@ pub fn parse_login_chain(connection_request: &str) -> Result<AuthChainData, Auth
 /// # Arguments
 /// * `chain` - The certificate chain (list of JWT strings)
 /// * `client_data_jwt` - The client data JWT
-pub fn parse_auth_chain(chain: Vec<String>, client_data_jwt: String) -> Result<AuthChainData, AuthError> {
+pub fn parse_auth_chain(
+    chain: Vec<String>,
+    client_data_jwt: String,
+) -> Result<AuthChainData, AuthError> {
     if chain.is_empty() {
         return Err(AuthError::EmptyChain);
     }
 
     // Parse identity from chain
-    let (identity, xbox_authed) = parse_identity_chain(&chain)?;
+    let identity = parse_legacy_certificate_identity(&chain)?;
 
     Ok(AuthChainData {
+        payload_kind: AuthPayloadKind::CertificateChain,
         identity,
-        xbox_authed,
+        xbox_authed: false,
         chain,
         client_data_jwt,
     })
+}
+
+/// Parse v818+ authentication while preserving the decoded Cloudburst payload class.
+///
+/// Certificate chains carry Cloudburst's legacy `extraData` identity claims. Token payloads
+/// are validated as jose JWT claims and use the compact `xname`/`xid`/`cpk` identity shape.
+/// Do not infer this from a JSON shape: a valid-looking claim family in the wrong payload type
+/// is rejected before any identity or client-data verification key is selected.
+pub fn parse_auth_payload(
+    payload: &AuthPayload,
+    client_data_jwt: String,
+) -> Result<AuthChainData, AuthError> {
+    match payload {
+        AuthPayload::CertificateChain { chain, .. } => {
+            if chain.is_empty() {
+                return Err(AuthError::EmptyChain);
+            }
+            Ok(AuthChainData {
+                payload_kind: AuthPayloadKind::CertificateChain,
+                identity: parse_legacy_certificate_identity(chain)?,
+                chain: chain.clone(),
+                client_data_jwt,
+                xbox_authed: false,
+            })
+        }
+        AuthPayload::Token { token, .. } => Ok(AuthChainData {
+            payload_kind: AuthPayloadKind::Token,
+            identity: parse_compact_token_identity(token)?,
+            chain: Vec::new(),
+            client_data_jwt,
+            xbox_authed: false,
+        }),
+    }
 }
 
 /// Split the connection request into chain JSON and client data JWT
@@ -224,7 +280,9 @@ fn split_connection_request(data: &str) -> Result<(String, String), AuthError> {
     }
 
     if json_end == 0 {
-        return Err(AuthError::InvalidJson("Could not find end of JSON".to_string()));
+        return Err(AuthError::InvalidJson(
+            "Could not find end of JSON".to_string(),
+        ));
     }
 
     let chain_json = data[..json_end].to_string();
@@ -233,67 +291,75 @@ fn split_connection_request(data: &str) -> Result<(String, String), AuthError> {
     Ok((chain_json, client_jwt))
 }
 
-/// Parse identity information from the JWT chain
-fn parse_identity_chain(chain: &[String]) -> Result<(IdentityData, bool), AuthError> {
-    let mut identity = IdentityData::default();
-    let mut xbox_authed = false;
-
-    for jwt in chain {
-        let payload = decode_jwt_payload(jwt)?;
-
-        // Check for Xbox authentication marker
-        if payload.certificate_authority == Some(true) {
-            // This is the Mojang root certificate in the chain
-            xbox_authed = true;
-        }
-
-        // Extract identity from extra_data (legacy 3-hop chain shape)
-        if let Some(extra) = payload.extra_data {
-            if let Some(xuid) = extra.xuid {
-                identity.xuid = xuid;
-            }
-            if let Some(name) = extra.display_name {
-                identity.display_name = name;
-            }
-            if let Some(id) = extra.identity {
-                if let Ok(uuid) = Uuid::parse_str(&id) {
-                    identity.uuid = uuid;
-                }
-            }
-        } else if payload.xname.is_some() || payload.xid.is_some() {
-            // Compact claim shape (modern single-JWT PlayFab login - see JwtPayload's doc
-            // comment). Matches ChainValidationResult#createClaims exactly.
-            if let Some(xuid) = payload.xid {
-                identity.xuid = xuid;
-            }
-            if let Some(name) = payload.xname {
-                identity.display_name = name;
-            }
-            if let Some(key) = payload.cpk.clone() {
-                identity.identity_public_key = Some(key);
-            }
-        }
-
-        // Store public key (legacy shape's field name; compact shape's `cpk` is handled above)
-        if let Some(key) = payload.identity_public_key {
-            identity.identity_public_key = Some(key);
-        }
+/// Parse the final CertificateChainPayload certificate exactly as Cloudburst's
+/// `ChainValidationResult#createLegacyClaims` does. Certificate identity is always legacy;
+/// accepting compact token claims here would erase the payload boundary after decoding.
+fn parse_legacy_certificate_identity(chain: &[String]) -> Result<IdentityData, AuthError> {
+    // Cloudburst's ChainValidationResult creates the connection identity from the final,
+    // verified certificate payload. Never merge claims across hops: an earlier untrusted
+    // certificate must not be able to supply a name, XUID, or client-data verification key.
+    let payload = decode_jwt_payload(chain.last().ok_or(AuthError::EmptyChain)?)?;
+    if payload.xname.is_some()
+        || payload.xid.is_some()
+        || payload.cpk.is_some()
+        || payload.mid.is_some()
+    {
+        return Err(AuthError::InvalidJwt(
+            "compact token claims are not valid in CertificateChainPayload".to_owned(),
+        ));
     }
+    let extra = payload.extra_data.ok_or_else(|| {
+        AuthError::InvalidJwt("CertificateChainPayload is missing legacy extraData".to_owned())
+    })?;
+    let xuid = extra
+        .xuid
+        .ok_or_else(|| AuthError::InvalidJwt("legacy extraData.XUID is missing".to_owned()))?;
+    let display_name = extra.display_name.ok_or_else(|| {
+        AuthError::InvalidJwt("legacy extraData.displayName is missing".to_owned())
+    })?;
+    let id = extra.identity.ok_or_else(|| {
+        AuthError::InvalidJwt("legacy extraData.identity UUID is missing".to_owned())
+    })?;
+    let uuid = Uuid::parse_str(&id).map_err(|_| {
+        AuthError::InvalidJwt("legacy extraData.identity UUID is invalid".to_owned())
+    })?;
+    let identity_public_key = payload
+        .identity_public_key
+        .ok_or_else(|| AuthError::InvalidJwt("legacy identityPublicKey is missing".to_owned()))?;
+    Ok(IdentityData {
+        xuid,
+        display_name,
+        uuid,
+        identity_public_key: Some(identity_public_key),
+    })
+}
 
-    // Generate UUID from XUID if not set. Matches ChainValidationResult#createClaims exactly
-    // for the compact shape (`UUID.nameUUIDFromBytes(("pocket-auth-1-xuid:" + xuid).getBytes(...))`,
-    // a raw name-hash - not the same derivation as the legacy shape's `xuid_to_uuid` bit-packing,
-    // which only applies when the legacy `extraData.identity` field was itself absent/invalid).
-    if identity.uuid.is_nil() && !identity.xuid.is_empty() {
-        identity.uuid = name_uuid_from_bytes(&format!("pocket-auth-1-xuid:{}", identity.xuid));
+/// Parse a TokenPayload with Cloudburst's `ChainValidationResult#createClaims` compact schema.
+/// Signature/expiry validation is intentionally separate: TokenPayload validation chooses the
+/// relevant jose consumer first, and this function only consumes its payload-kind-specific
+/// identity claims.
+fn parse_compact_token_identity(token: &str) -> Result<IdentityData, AuthError> {
+    let payload = decode_jwt_payload(token)?;
+    if payload.extra_data.is_some() || payload.identity_public_key.is_some() {
+        return Err(AuthError::InvalidJwt(
+            "legacy certificate claims are not valid in TokenPayload".to_owned(),
+        ));
     }
-
-    // Generate offline UUID from username if still not set
-    if identity.uuid.is_nil() && !identity.display_name.is_empty() {
-        identity.uuid = offline_uuid(&identity.display_name);
-    }
-
-    Ok((identity, xbox_authed))
+    let xuid = payload
+        .xid
+        .ok_or_else(|| AuthError::InvalidJwt("TokenPayload is missing compact xid".to_owned()))?;
+    let display_name = payload
+        .xname
+        .ok_or_else(|| AuthError::InvalidJwt("TokenPayload is missing compact xname".to_owned()))?;
+    let identity_public_key = payload
+        .cpk
+        .ok_or_else(|| AuthError::InvalidJwt("TokenPayload is missing compact cpk".to_owned()))?;
+    Ok(IdentityData {
+        uuid: name_uuid_from_bytes(&format!("pocket-auth-1-xuid:{xuid}")),
+        xuid,
+        display_name,
+        identity_public_key: Some(identity_public_key),
+    })
 }
 
 /// Decode the payload portion of a JWT (without verification)
@@ -304,7 +370,8 @@ fn decode_jwt_payload(jwt: &str) -> Result<JwtPayload, AuthError> {
     }
 
     // Decode payload (second part)
-    let payload_bytes = STANDARD_NO_PAD.decode(parts[1])
+    let payload_bytes = URL_SAFE_NO_PAD
+        .decode(parts[1])
         .map_err(|e| AuthError::InvalidJwt(format!("Base64 decode failed: {}", e)))?;
 
     let payload_str = String::from_utf8(payload_bytes)
@@ -322,7 +389,7 @@ fn decode_jwt_payload(jwt: &str) -> Result<JwtPayload, AuthError> {
 /// Java-compatible derivation (offline player UUIDs, Bedrock XUID-derived UUIDs) since it's part
 /// of the persistent player identity a Java server (and this port's own caches) key on.
 fn name_uuid_from_bytes(input: &str) -> Uuid {
-    use md5::{Md5, Digest};
+    use md5::{Digest, Md5};
 
     let mut hasher = Md5::new();
     hasher.update(input.as_bytes());
@@ -341,6 +408,7 @@ fn name_uuid_from_bytes(input: &str) -> Uuid {
 
 /// Generate offline-mode UUID from username, matching Minecraft's offline UUID generation:
 /// Java's `UUID.nameUUIDFromBytes("OfflinePlayer:<name>".getBytes(StandardCharsets.UTF_8))`.
+#[cfg(test)]
 fn offline_uuid(name: &str) -> Uuid {
     name_uuid_from_bytes(&format!("OfflinePlayer:{}", name))
 }
@@ -358,6 +426,69 @@ pub enum AuthError {
     XboxAuthFailed(String),
     #[error("Signature verification failed: {0}")]
     SignatureInvalid(String),
+}
+
+/// Verify `client_data_jwt` with the already validated identity key from the certificate chain.
+/// Cloudburst rejects the connection when this JWS validation fails, independently of the
+/// `validate-bedrock-login` configuration switch.
+pub fn verify_client_data_jwt(jwt: &str, identity_public_key: &str) -> Result<(), AuthError> {
+    let key = parse_public_key(identity_public_key)?;
+    if verify_jwt_signature(jwt, &key)? {
+        Ok(())
+    } else {
+        Err(AuthError::SignatureInvalid(
+            "client data JWT signature verification failed".to_owned(),
+        ))
+    }
+}
+
+/// Port of Cloudburst `EncryptionUtils#createHandshakeJwt` and `getSecretKey`.
+pub fn create_encryption_handshake(
+    identity_public_key: &str,
+) -> Result<BedrockHandshake, AuthError> {
+    let identity_key = parse_ec_public_key(identity_public_key)?;
+    let server_secret = p384::SecretKey::random(&mut OsRng);
+    let server_public = server_secret.public_key();
+    let public_der = server_public.to_public_key_der().map_err(|e| {
+        AuthError::InvalidJwt(format!("server public key DER encoding failed: {e}"))
+    })?;
+    let mut salt = [0u8; 16];
+    OsRng.fill_bytes(&mut salt);
+
+    #[derive(Serialize)]
+    struct HandshakeHeader<'a> {
+        alg: &'a str,
+        x5u: String,
+    }
+    #[derive(Serialize)]
+    struct HandshakePayload {
+        salt: String,
+    }
+    let header = HandshakeHeader {
+        alg: "ES384",
+        x5u: STANDARD.encode(public_der.as_bytes()),
+    };
+    let payload = HandshakePayload {
+        salt: STANDARD.encode(salt),
+    };
+    let header =
+        URL_SAFE_NO_PAD.encode(serde_json::to_vec(&header).expect("serializable handshake header"));
+    let payload = URL_SAFE_NO_PAD
+        .encode(serde_json::to_vec(&payload).expect("serializable handshake payload"));
+    let signed = format!("{header}.{payload}");
+    let signing_key = SigningKey::from(&server_secret);
+    let signature: Signature = signing_key.sign(signed.as_bytes());
+    let jwt = format!("{signed}.{}", URL_SAFE_NO_PAD.encode(signature.to_bytes()));
+
+    let shared = diffie_hellman(server_secret.to_nonzero_scalar(), identity_key.as_affine());
+    let mut digest = Sha256::new();
+    digest.update(salt);
+    digest.update(shared.raw_secret_bytes());
+    let encryption_key: [u8; 32] = digest.finalize().into();
+    Ok(BedrockHandshake {
+        jwt,
+        encryption_key,
+    })
 }
 
 /// JWT header structure
@@ -393,33 +524,126 @@ pub fn verify_jwt_chain(chain: &[String]) -> Result<bool, AuthError> {
         return Err(AuthError::EmptyChain);
     }
 
-    // Start with Mojang's root public key
-    let mut current_key = parse_public_key(MOJANG_ROOT_PUBLIC_KEY)?;
-    let mut has_certificate_authority = false;
+    // Cloudburst accepts a single certificate as unsigned (offline/proxied) and validates
+    // exactly three certificate hops for an authenticated Bedrock certificate chain.
+    if chain.len() == 1 {
+        decode_jwt_payload(&chain[0])?;
+        return Ok(false);
+    }
+    if chain.len() != 3 {
+        return Err(AuthError::SignatureInvalid(
+            "certificate chain must contain one or three JWTs".to_owned(),
+        ));
+    }
+    verify_jwt_chain_with_root(chain, &parse_public_key(MOJANG_ROOT_PUBLIC_KEY)?)
+}
 
-    for (i, jwt) in chain.iter().enumerate() {
-        // Verify this JWT with the current key
-        if !verify_jwt_signature(jwt, &current_key)? {
+/// Validate the SELF_SIGNED TokenPayload boundary.
+///
+/// Cloudburst's `OFFLINE_CONSUMER` skips signature verification and requires `exp`. We keep
+/// that expiry policy, but deliberately require a structurally valid ES384 compact JWS with a
+/// non-empty signature segment before accepting an unsigned token. This is a *stricter security
+/// policy* than jose4j's skip-signature consumer, not a claim of byte-for-byte jose4j parity.
+/// FULL/JWKS validation remains fail-closed pending an authenticated JWKS implementation.
+pub fn validate_self_signed_token(token: &str) -> Result<(), AuthError> {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| AuthError::InvalidJwt(format!("system clock before Unix epoch: {error}")))?
+        .as_secs();
+    validate_self_signed_token_at(token, now)
+}
+
+fn validate_self_signed_token_at(token: &str, now: u64) -> Result<(), AuthError> {
+    let parts: Vec<&str> = token.split('.').collect();
+    if parts.len() != 3 || parts.iter().any(|part| part.is_empty()) {
+        return Err(AuthError::InvalidJwt(
+            "SELF_SIGNED token must be a non-empty compact JWS".to_owned(),
+        ));
+    }
+    let header_bytes = URL_SAFE_NO_PAD.decode(parts[0]).map_err(|error| {
+        AuthError::InvalidJwt(format!("SELF_SIGNED header base64 decode failed: {error}"))
+    })?;
+    let header: serde_json::Value = serde_json::from_slice(&header_bytes).map_err(|error| {
+        AuthError::InvalidJwt(format!("SELF_SIGNED header JSON parse failed: {error}"))
+    })?;
+    let algorithm = header
+        .get("alg")
+        .and_then(serde_json::Value::as_str)
+        .filter(|algorithm| !algorithm.is_empty())
+        .ok_or_else(|| AuthError::InvalidJwt("SELF_SIGNED token is missing JOSE alg".to_owned()))?;
+    if algorithm != "ES384" {
+        return Err(AuthError::InvalidJwt(
+            "SELF_SIGNED token must use ES384".to_owned(),
+        ));
+    }
+    URL_SAFE_NO_PAD.decode(parts[2]).map_err(|error| {
+        AuthError::InvalidJwt(format!(
+            "SELF_SIGNED signature base64 decode failed: {error}"
+        ))
+    })?;
+    let payload_bytes = URL_SAFE_NO_PAD
+        .decode(parts[1])
+        .map_err(|error| AuthError::InvalidJwt(format!("Base64 decode failed: {error}")))?;
+    let claims: serde_json::Value = serde_json::from_slice(&payload_bytes)
+        .map_err(|error| AuthError::InvalidJwt(format!("JSON parse failed: {error}")))?;
+    let expiration = claims
+        .get("exp")
+        .and_then(serde_json::Value::as_u64)
+        .ok_or_else(|| {
+            AuthError::InvalidJwt("SELF_SIGNED token is missing numeric exp".to_owned())
+        })?;
+    if expiration <= now {
+        return Err(AuthError::InvalidJwt(
+            "SELF_SIGNED token is expired".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+fn verify_jwt_chain_with_root(
+    chain: &[String],
+    mojang_root: &VerifyingKey,
+) -> Result<bool, AuthError> {
+    let mut current_key: Option<VerifyingKey> = None;
+    for (index, jwt) in chain.iter().enumerate() {
+        let header = decode_jwt_header(jwt)?;
+        let x5u = header
+            .x5u
+            .ok_or_else(|| AuthError::InvalidJwt("certificate JWT is missing x5u".to_owned()))?;
+        let header_key = parse_public_key(&x5u)?;
+        if let Some(previous) = &current_key {
+            if previous.to_encoded_point(false).as_bytes()
+                != header_key.to_encoded_point(false).as_bytes()
+            {
+                return Err(AuthError::SignatureInvalid(format!(
+                    "certificate JWT {index} x5u does not continue the chain"
+                )));
+            }
+        }
+        if !verify_jwt_signature(jwt, &header_key)? {
             return Err(AuthError::SignatureInvalid(format!(
-                "JWT {} signature verification failed", i
+                "certificate JWT {index} signature verification failed"
             )));
         }
-
-        // Extract the public key for the next JWT
+        // Cloudburst verifies the second certificate's signing key against Mojang's pinned
+        // root. The JWT's identityPublicKey is the key for the *next* certificate/client data.
+        if index == 1
+            && header_key.to_encoded_point(false).as_bytes()
+                != mojang_root.to_encoded_point(false).as_bytes()
+        {
+            return Err(AuthError::SignatureInvalid(
+                "certificate chain does not terminate at Mojang's root key".to_owned(),
+            ));
+        }
         let payload = decode_jwt_payload(jwt)?;
-
-        // Check for certificate authority marker
-        if payload.certificate_authority == Some(true) {
-            has_certificate_authority = true;
-        }
-
-        // Get the next public key from this JWT's payload
-        if let Some(ref key_b64) = payload.identity_public_key {
-            current_key = parse_public_key(key_b64)?;
-        }
+        let next = payload.identity_public_key.ok_or_else(|| {
+            AuthError::InvalidJwt(format!(
+                "certificate JWT {index} is missing identityPublicKey"
+            ))
+        })?;
+        current_key = Some(parse_public_key(&next)?);
     }
-
-    Ok(has_certificate_authority)
+    Ok(true)
 }
 
 /// Verify a JWT's signature using ECDSA P-384
@@ -429,11 +653,19 @@ fn verify_jwt_signature(jwt: &str, public_key: &VerifyingKey) -> Result<bool, Au
         return Err(AuthError::InvalidJwt("JWT must have 3 parts".to_string()));
     }
 
+    let header = decode_jwt_header(jwt)?;
+    if header.alg.as_deref() != Some("ES384") {
+        return Err(AuthError::SignatureInvalid(
+            "JWT algorithm must be ES384".to_owned(),
+        ));
+    }
+
     // The signed data is header.payload (without the signature)
     let signed_data = format!("{}.{}", parts[0], parts[1]);
 
     // Decode the signature (base64url)
-    let signature_bytes = URL_SAFE_NO_PAD.decode(parts[2])
+    let signature_bytes = URL_SAFE_NO_PAD
+        .decode(parts[2])
         .map_err(|e| AuthError::InvalidJwt(format!("Signature base64 decode failed: {}", e)))?;
 
     // Parse as ECDSA signature (P-384 uses 96 bytes: r=48, s=48)
@@ -447,95 +679,437 @@ fn verify_jwt_signature(jwt: &str, public_key: &VerifyingKey) -> Result<bool, Au
     }
 }
 
+fn decode_jwt_header(jwt: &str) -> Result<JwtHeader, AuthError> {
+    let header = jwt
+        .split('.')
+        .next()
+        .ok_or_else(|| AuthError::InvalidJwt("JWT is missing a header".to_owned()))?;
+    let bytes = URL_SAFE_NO_PAD
+        .decode(header)
+        .map_err(|e| AuthError::InvalidJwt(format!("header base64 decode failed: {e}")))?;
+    serde_json::from_slice(&bytes)
+        .map_err(|e| AuthError::InvalidJwt(format!("header JSON parse failed: {e}")))
+}
+
 /// Parse a base64-encoded public key into a VerifyingKey
 fn parse_public_key(key_b64: &str) -> Result<VerifyingKey, AuthError> {
+    Ok(VerifyingKey::from(parse_ec_public_key(key_b64)?))
+}
+
+fn parse_ec_public_key(key_b64: &str) -> Result<p384::PublicKey, AuthError> {
     // Decode base64
-    let key_der = STANDARD_NO_PAD.decode(key_b64)
+    let key_der = STANDARD_NO_PAD
+        .decode(key_b64)
         .or_else(|_| STANDARD_NO_PAD.decode(key_b64.trim()))
         .map_err(|e| AuthError::InvalidJwt(format!("Public key base64 decode failed: {}", e)))?;
 
-    // The key is in X.509 SubjectPublicKeyInfo format
-    // For ECDSA P-384, this is:
-    // - SEQUENCE (outer)
-    //   - SEQUENCE (algorithm identifier)
-    //     - OID (1.2.840.10045.2.1 = ecPublicKey)
-    //     - OID (1.3.132.0.34 = secp384r1)
-    //   - BIT STRING (public key point)
-    //
-    // The raw public key point starts after the header (typically 23 bytes for P-384)
-
-    // Extract the public key point from SPKI format
-    // The structure is: SEQUENCE { AlgorithmIdentifier, BIT STRING { point } }
-    // For P-384, the point is 97 bytes (0x04 + 48 bytes X + 48 bytes Y)
-
-    let point_bytes = extract_ec_point_from_spki(&key_der)?;
-
-    // Parse as uncompressed point (0x04 prefix + coordinates)
-    let encoded_point = EncodedPoint::from_bytes(&point_bytes)
-        .map_err(|e| AuthError::InvalidJwt(format!("Invalid EC point: {:?}", e)))?;
-
-    // Convert to verifying key
-    let public_key = p384::PublicKey::from_encoded_point(&encoded_point);
-
-    if public_key.is_some().into() {
-        Ok(VerifyingKey::from(public_key.unwrap()))
-    } else {
-        Err(AuthError::InvalidJwt("Failed to parse public key".to_string()))
-    }
-}
-
-/// Extract the EC point bytes from an X.509 SubjectPublicKeyInfo structure
-fn extract_ec_point_from_spki(der: &[u8]) -> Result<Vec<u8>, AuthError> {
-    // Simple DER parser for SPKI structure
-    // We need to find the BIT STRING at the end containing the EC point
-
-    if der.len() < 26 {
-        return Err(AuthError::InvalidJwt("SPKI too short".to_string()));
-    }
-
-    // Check for SEQUENCE tag
-    if der[0] != 0x30 {
-        return Err(AuthError::InvalidJwt("Expected SEQUENCE".to_string()));
-    }
-
-    // For P-384 SPKI, the structure is typically 120 bytes:
-    // - SEQUENCE header (4 bytes)
-    // - AlgorithmIdentifier SEQUENCE (~20 bytes)
-    // - BIT STRING header (4 bytes)
-    // - Point data (97 bytes: 0x04 + 48 + 48)
-
-    // Find the BIT STRING by looking for 0x03 tag followed by length
-    let mut i = 0;
-    while i < der.len() - 2 {
-        if der[i] == 0x03 { // BIT STRING tag
-            let len_byte = der[i + 1];
-            let (content_start, content_len) = if len_byte < 0x80 {
-                (i + 2, len_byte as usize)
-            } else if len_byte == 0x81 {
-                (i + 3, der[i + 2] as usize)
-            } else {
-                return Err(AuthError::InvalidJwt("Unsupported DER length encoding".to_string()));
-            };
-
-            if content_start + content_len <= der.len() {
-                // Skip the unused bits byte (should be 0x00)
-                let point_start = content_start + 1;
-                let point_len = content_len - 1;
-
-                if point_start + point_len <= der.len() {
-                    return Ok(der[point_start..point_start + point_len].to_vec());
-                }
-            }
-        }
-        i += 1;
-    }
-
-    Err(AuthError::InvalidJwt("Could not find EC point in SPKI".to_string()))
+    p384::PublicKey::from_public_key_der(&key_der)
+        .map_err(|_| AuthError::InvalidJwt("Invalid P-384 SubjectPublicKeyInfo key".to_string()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn public_key_b64(key: &SigningKey) -> String {
+        let public = p384::PublicKey::from_sec1_bytes(
+            key.verifying_key().to_encoded_point(false).as_bytes(),
+        )
+        .unwrap();
+        STANDARD.encode(public.to_public_key_der().unwrap().as_bytes())
+    }
+
+    fn signed_jwt(
+        key: &SigningKey,
+        header: serde_json::Value,
+        payload: serde_json::Value,
+    ) -> String {
+        let header = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&header).unwrap());
+        let payload = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&payload).unwrap());
+        let signed = format!("{header}.{payload}");
+        let signature: Signature = key.sign(signed.as_bytes());
+        format!("{signed}.{}", URL_SAFE_NO_PAD.encode(signature.to_bytes()))
+    }
+
+    #[test]
+    fn compact_claims_keep_the_client_data_verification_key() {
+        let client = SigningKey::random(&mut OsRng);
+        let client_key = public_key_b64(&client);
+        let certificate = signed_jwt(
+            &client,
+            serde_json::json!({"alg": "ES384", "x5u": client_key}),
+            serde_json::json!({"xname": "CompactPlayer", "xid": "2535428581850712", "cpk": public_key_b64(&client)}),
+        );
+        let client_data = signed_jwt(
+            &client,
+            serde_json::json!({"alg": "ES384"}),
+            serde_json::json!({"DeviceOS": 1}),
+        );
+        let parsed = parse_auth_payload(
+            &AuthPayload::Token {
+                token: certificate,
+                auth_type: bedrock_protocol_rs::packet::AuthType::SelfSigned,
+            },
+            client_data.clone(),
+        )
+        .unwrap();
+        assert_eq!(parsed.payload_kind, AuthPayloadKind::Token);
+        assert_eq!(parsed.identity.display_name, "CompactPlayer");
+        verify_client_data_jwt(
+            &client_data,
+            parsed.identity.identity_public_key.as_deref().unwrap(),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn identity_is_taken_only_from_the_final_certificate_payload() {
+        let key = SigningKey::random(&mut OsRng);
+        let first = signed_jwt(
+            &key,
+            serde_json::json!({"alg": "ES384", "x5u": public_key_b64(&key)}),
+            serde_json::json!({"extraData": {"XUID": "1", "displayName": "untrusted-earlier-name", "identity": "00000000-0000-0000-0000-000000000001"}, "identityPublicKey": public_key_b64(&key)}),
+        );
+        let final_jwt = signed_jwt(
+            &key,
+            serde_json::json!({"alg": "ES384", "x5u": public_key_b64(&key)}),
+            serde_json::json!({"extraData": {"XUID": "2", "displayName": "final-name", "identity": "00000000-0000-0000-0000-000000000002"}, "identityPublicKey": public_key_b64(&key)}),
+        );
+        let identity = parse_legacy_certificate_identity(&[first, final_jwt]).unwrap();
+        assert_eq!(identity.display_name, "final-name");
+        assert_eq!(identity.xuid, "2");
+    }
+
+    #[test]
+    fn unverified_certificate_authority_claim_does_not_mark_xbox_authenticated() {
+        let key = SigningKey::random(&mut OsRng);
+        let certificate = signed_jwt(
+            &key,
+            serde_json::json!({"alg": "ES384", "x5u": public_key_b64(&key)}),
+            serde_json::json!({"certificateAuthority": true, "extraData": {"XUID": "1", "displayName": "claim-spoof", "identity": "00000000-0000-0000-0000-000000000001"}, "identityPublicKey": public_key_b64(&key)}),
+        );
+        assert!(
+            !parse_auth_chain(vec![certificate], "client-data".to_owned())
+                .unwrap()
+                .xbox_authed
+        );
+    }
+
+    #[test]
+    fn self_signed_token_has_documented_stricter_structural_boundary_and_expiry_requirement() {
+        let token = |exp| {
+            format!(
+                "{}.{}.{}",
+                URL_SAFE_NO_PAD.encode(br#"{"alg":"ES384"}"#),
+                URL_SAFE_NO_PAD
+                    .encode(serde_json::to_vec(&serde_json::json!({"exp": exp})).unwrap()),
+                URL_SAFE_NO_PAD.encode(b"not-verified")
+            )
+        };
+        validate_self_signed_token_at(&token(101), 100).unwrap();
+        assert!(validate_self_signed_token_at(&token(100), 100).is_err());
+        assert!(validate_self_signed_token_at("header.e30.signature", 100).is_err());
+        assert!(validate_self_signed_token_at("e30.eyJleHAiOjEwMX0.c2ln", 100).is_err());
+        assert!(
+            validate_self_signed_token_at("eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjEwMX0.c2ln", 100)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn legacy_identity_uuid_is_required_and_strict() {
+        let key = SigningKey::random(&mut OsRng);
+        for identity in [serde_json::Value::Null, serde_json::json!("not-a-uuid")] {
+            let mut extra = serde_json::json!({"XUID": "1", "displayName": "legacy"});
+            if !identity.is_null() {
+                extra["identity"] = identity;
+            }
+            let certificate = signed_jwt(
+                &key,
+                serde_json::json!({"alg": "ES384", "x5u": public_key_b64(&key)}),
+                serde_json::json!({"extraData": extra, "identityPublicKey": public_key_b64(&key)}),
+            );
+            assert!(parse_auth_chain(vec![certificate], "client-data".to_owned()).is_err());
+        }
+    }
+
+    #[test]
+    fn legacy_lowercase_identity_uuid_is_preserved() {
+        let key = SigningKey::random(&mut OsRng);
+        let uuid = "adfcf5ca-206c-404a-aec4-f59fff264c9b";
+        let certificate = signed_jwt(
+            &key,
+            serde_json::json!({"alg": "ES384", "x5u": public_key_b64(&key)}),
+            serde_json::json!({"extraData": {"XUID": "0", "displayName": "offline", "identity": uuid}, "identityPublicKey": public_key_b64(&key)}),
+        );
+        let parsed = parse_auth_chain(vec![certificate], "client-data".to_owned()).unwrap();
+        assert_eq!(parsed.identity.uuid.to_string(), uuid);
+    }
+
+    #[test]
+    fn payload_kind_rejects_cross_family_identity_claims() {
+        let key = SigningKey::random(&mut OsRng);
+        let compact = signed_jwt(
+            &key,
+            serde_json::json!({"alg": "ES384", "x5u": public_key_b64(&key)}),
+            serde_json::json!({"xname": "token-player", "xid": "42", "cpk": public_key_b64(&key)}),
+        );
+        let legacy = signed_jwt(
+            &key,
+            serde_json::json!({"alg": "ES384", "x5u": public_key_b64(&key)}),
+            serde_json::json!({"extraData": {"XUID": "42", "displayName": "chain-player", "identity": "00000000-0000-0000-0000-000000000042"}, "identityPublicKey": public_key_b64(&key)}),
+        );
+        assert!(parse_auth_payload(
+            &AuthPayload::CertificateChain {
+                chain: vec![compact.clone()],
+                auth_type: bedrock_protocol_rs::packet::AuthType::SelfSigned
+            },
+            "client".to_owned(),
+        )
+        .is_err());
+        assert!(parse_auth_payload(
+            &AuthPayload::Token {
+                token: legacy,
+                auth_type: bedrock_protocol_rs::packet::AuthType::SelfSigned
+            },
+            "client".to_owned(),
+        )
+        .is_err());
+
+        let parsed = parse_auth_payload(
+            &AuthPayload::Token {
+                token: compact,
+                auth_type: bedrock_protocol_rs::packet::AuthType::SelfSigned,
+            },
+            "client".to_owned(),
+        )
+        .unwrap();
+        assert_eq!(parsed.payload_kind, AuthPayloadKind::Token);
+        assert_eq!(parsed.identity.display_name, "token-player");
+        assert_eq!(parsed.identity.xuid, "42");
+    }
+
+    #[test]
+    fn pinned_cloudburst_payload_kind_vectors_use_the_matching_identity_constructor() {
+        // Pinned to Cloudburst Protocol 8c215aade: EncryptionUtils#validatePayload dispatches
+        // CertificateChainPayload -> ChainValidationResult#createLegacyClaims and TokenPayload
+        // -> validateToken -> ChainValidationResult#createClaims. These are fixed compact-JWS
+        // vectors (signature is intentionally not consulted by the identity parser).
+        const LEGACY_CERTIFICATE: &str = "eyJhbGciOiJFUzM4NCJ9.eyJpZGVudGl0eVB1YmxpY0tleSI6InBpbm5lZC1jbGllbnQta2V5IiwiZXh0cmFEYXRhIjp7IlhVSUQiOiIyNTM1NDI4NTgxODUwNzEyIiwiZGlzcGxheU5hbWUiOiJQaW5uZWRMZWdhY3kiLCJpZGVudGl0eSI6ImFkZmNmNWNhLTIwNmMtNDA0YS1hZWM0LWY1OWZmZjI2NGM5YiIsInRpdGxlSWQiOiI4OTY5Mjg3NyJ9fQ.c2ln";
+        const COMPACT_TOKEN: &str = "eyJhbGciOiJFUzM4NCJ9.eyJ4bmFtZSI6IlBpbm5lZFRva2VuIiwieGlkIjoiMjUzNTQyODU4MTg1MDcxMiIsImNwayI6InBpbm5lZC1jbGllbnQta2V5IiwibWlkIjoicGlubmVkLXBsYXlmYWIiLCJleHAiOjQxMDI0NDQ4MDB9.c2ln";
+
+        let legacy = parse_auth_payload(
+            &AuthPayload::CertificateChain {
+                chain: vec![LEGACY_CERTIFICATE.to_owned()],
+                auth_type: bedrock_protocol_rs::packet::AuthType::SelfSigned,
+            },
+            "client".to_owned(),
+        )
+        .unwrap();
+        assert_eq!(legacy.payload_kind, AuthPayloadKind::CertificateChain);
+        assert_eq!(legacy.identity.display_name, "PinnedLegacy");
+        assert_eq!(
+            legacy.identity.uuid.to_string(),
+            "adfcf5ca-206c-404a-aec4-f59fff264c9b"
+        );
+
+        let compact = parse_auth_payload(
+            &AuthPayload::Token {
+                token: COMPACT_TOKEN.to_owned(),
+                auth_type: bedrock_protocol_rs::packet::AuthType::SelfSigned,
+            },
+            "client".to_owned(),
+        )
+        .unwrap();
+        assert_eq!(compact.payload_kind, AuthPayloadKind::Token);
+        assert_eq!(compact.identity.display_name, "PinnedToken");
+        assert_eq!(compact.identity.xuid, "2535428581850712");
+        assert_eq!(
+            compact.identity.identity_public_key.as_deref(),
+            Some("pinned-client-key")
+        );
+    }
+
+    #[test]
+    fn jwt_payload_uses_base64url_not_standard_base64() {
+        // A byte sequence that encodes with '-' and '_' is valid base64url but invalid
+        // standard base64. This proves the JWT boundary is URL-safe/no-padding.
+        let payload_json = format!(r#"{{"xname":"{}","xid":"1","cpk":"-__-"}}"#, '\u{0fff}');
+        let payload = URL_SAFE_NO_PAD.encode(payload_json.as_bytes());
+        assert!(payload.contains('_'));
+        let jwt = format!("eyJhbGciOiJFUzM4NCJ9.{payload}.signature");
+        let parsed = decode_jwt_payload(&jwt).unwrap();
+        assert_eq!(parsed.xname.as_deref(), Some("\u{0fff}"));
+    }
+
+    #[test]
+    fn rejects_non_es384_jwt_even_if_the_signature_is_well_formed() {
+        let key = SigningKey::random(&mut OsRng);
+        let jwt = signed_jwt(
+            &key,
+            serde_json::json!({"alg": "ES256"}),
+            serde_json::json!({"DeviceOS": 1}),
+        );
+        assert!(verify_jwt_signature(&jwt, key.verifying_key()).is_err());
+    }
+
+    #[test]
+    fn tampered_client_data_jwt_is_rejected_at_the_wire_boundary() {
+        let key = SigningKey::random(&mut OsRng);
+        let jwt = signed_jwt(
+            &key,
+            serde_json::json!({"alg": "ES384"}),
+            serde_json::json!({"DeviceOS": 1}),
+        );
+        let tampered = format!("{}A", jwt);
+        assert!(verify_client_data_jwt(&tampered, &public_key_b64(&key)).is_err());
+    }
+
+    #[test]
+    fn complete_chain_and_tampered_chain_follow_cloudburst_rules() {
+        let first = SigningKey::random(&mut OsRng);
+        let mojang_root = SigningKey::random(&mut OsRng);
+        let third = SigningKey::random(&mut OsRng);
+        let client = SigningKey::random(&mut OsRng);
+        let first_jwt = signed_jwt(
+            &first,
+            serde_json::json!({"alg": "ES384", "x5u": public_key_b64(&first)}),
+            serde_json::json!({"identityPublicKey": public_key_b64(&mojang_root)}),
+        );
+        let second_jwt = signed_jwt(
+            &mojang_root,
+            serde_json::json!({"alg": "ES384", "x5u": public_key_b64(&mojang_root)}),
+            serde_json::json!({"identityPublicKey": public_key_b64(&third)}),
+        );
+        let third_jwt = signed_jwt(
+            &third,
+            serde_json::json!({"alg": "ES384", "x5u": public_key_b64(&third)}),
+            serde_json::json!({"identityPublicKey": public_key_b64(&client)}),
+        );
+        let chain = vec![first_jwt, second_jwt, third_jwt];
+        verify_jwt_chain_with_root(&chain, mojang_root.verifying_key()).unwrap();
+        let mut tampered = chain;
+        tampered[2].push('A');
+        assert!(verify_jwt_chain_with_root(&tampered, mojang_root.verifying_key()).is_err());
+    }
+
+    #[test]
+    fn complete_three_hop_chain_uses_only_final_verified_identity_and_client_key() {
+        // A full certificate chain can contain plausible but conflicting claims in each hop.
+        // Cloudburst creates identity from the final verified certificate only; accepting an
+        // earlier name/XUID/key would let an intermediary claim another player's identity.
+        let first = SigningKey::random(&mut OsRng);
+        let mojang_root = SigningKey::random(&mut OsRng);
+        let third = SigningKey::random(&mut OsRng);
+        let client = SigningKey::random(&mut OsRng);
+        let client_key = public_key_b64(&client);
+        let first_jwt = signed_jwt(
+            &first,
+            serde_json::json!({"alg": "ES384", "x5u": public_key_b64(&first)}),
+            serde_json::json!({
+                "identityPublicKey": public_key_b64(&mojang_root),
+                "xname": "earlier-one", "xid": "100", "cpk": public_key_b64(&first)
+            }),
+        );
+        let second_jwt = signed_jwt(
+            &mojang_root,
+            serde_json::json!({"alg": "ES384", "x5u": public_key_b64(&mojang_root)}),
+            serde_json::json!({
+                "identityPublicKey": public_key_b64(&third),
+                "xname": "earlier-two", "xid": "200", "cpk": public_key_b64(&mojang_root)
+            }),
+        );
+        let final_jwt = signed_jwt(
+            &third,
+            serde_json::json!({"alg": "ES384", "x5u": public_key_b64(&third)}),
+            serde_json::json!({
+                "identityPublicKey": public_key_b64(&client),
+                "extraData": {
+                    "XUID": "300", "displayName": "final-player",
+                    "identity": "00000000-0000-0000-0000-000000000300"
+                },
+                "certificateAuthority": true
+            }),
+        );
+        let chain = vec![first_jwt, second_jwt, final_jwt];
+        verify_jwt_chain_with_root(&chain, mojang_root.verifying_key()).unwrap();
+
+        let client_data = signed_jwt(
+            &client,
+            serde_json::json!({"alg": "ES384"}),
+            serde_json::json!({"DeviceOS": 7}),
+        );
+        let parsed = parse_auth_chain(chain, client_data.clone()).unwrap();
+        assert_eq!(parsed.identity.display_name, "final-player");
+        assert_eq!(parsed.identity.xuid, "300");
+        assert_eq!(
+            parsed.identity.identity_public_key.as_deref(),
+            Some(client_key.as_str())
+        );
+        verify_client_data_jwt(
+            &client_data,
+            parsed.identity.identity_public_key.as_deref().unwrap(),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn malformed_spki_inputs_are_errors_not_panics() {
+        // The RustCrypto DER parser is deliberately used as the single strict boundary.
+        // Exercise malformed lengths, tags, truncation, and arbitrary deterministic bytes to
+        // ensure malformed login certificates cannot turn an authentication failure into a
+        // process panic.
+        let cases = [
+            Vec::new(),
+            vec![0x30],
+            vec![0x30, 0x82, 0xff, 0xff],
+            vec![0xff; 16],
+            (0u8..=255).collect::<Vec<_>>(),
+        ];
+        for der in cases {
+            let encoded = STANDARD_NO_PAD.encode(der);
+            assert!(
+                std::panic::catch_unwind(|| parse_ec_public_key(&encoded)).is_ok(),
+                "malformed SPKI must not panic"
+            );
+            assert!(parse_ec_public_key(&encoded).is_err());
+        }
+
+        // A short deterministic corpus catches parser edge cases without relying on an
+        // external fuzz target in the normal unit-test path.
+        for length in 0..128usize {
+            let bytes: Vec<u8> = (0..length)
+                .map(|index| (index as u8).wrapping_mul(37).wrapping_add(length as u8))
+                .collect();
+            let encoded = STANDARD_NO_PAD.encode(bytes);
+            assert!(std::panic::catch_unwind(|| parse_ec_public_key(&encoded)).is_ok());
+        }
+    }
+
+    #[test]
+    fn handshake_jwt_and_ecdh_key_match_the_client_derivation() {
+        let client_secret = p384::SecretKey::random(&mut OsRng);
+        let client_public = client_secret.public_key();
+        let client_b64 = STANDARD.encode(client_public.to_public_key_der().unwrap().as_bytes());
+        let handshake = create_encryption_handshake(&client_b64).unwrap();
+        let header = decode_jwt_header(&handshake.jwt).unwrap();
+        let server_key = parse_ec_public_key(header.x5u.as_deref().unwrap()).unwrap();
+        assert!(verify_jwt_signature(&handshake.jwt, &VerifyingKey::from(server_key)).unwrap());
+        let payload = decode_jwt_payload(&handshake.jwt).unwrap();
+        // Handshake payload has only a salt, so inspect it as a generic JSON value.
+        let body = handshake.jwt.split('.').nth(1).unwrap();
+        let body: serde_json::Value =
+            serde_json::from_slice(&URL_SAFE_NO_PAD.decode(body).unwrap()).unwrap();
+        let salt = STANDARD.decode(body["salt"].as_str().unwrap()).unwrap();
+        assert_eq!(salt.len(), 16);
+        let shared = diffie_hellman(client_secret.to_nonzero_scalar(), server_key.as_affine());
+        let mut digest = Sha256::new();
+        digest.update(salt);
+        digest.update(shared.raw_secret_bytes());
+        let expected: [u8; 32] = digest.finalize().into();
+        assert_eq!(handshake.encryption_key, expected);
+        let _ = payload; // verifies the compact JWT payload parser accepts the signed envelope.
+    }
 
     #[test]
     fn test_compact_claim_xuid_uuid_matches_java_name_uuid_from_bytes() {
@@ -584,6 +1158,10 @@ mod tests {
     fn test_parse_mojang_public_key() {
         // Test that we can parse Mojang's root public key
         let result = parse_public_key(MOJANG_ROOT_PUBLIC_KEY);
-        assert!(result.is_ok(), "Failed to parse Mojang's public key: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "Failed to parse Mojang's public key: {:?}",
+            result.err()
+        );
     }
 }

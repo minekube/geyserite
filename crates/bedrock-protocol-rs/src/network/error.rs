@@ -25,6 +25,10 @@ pub enum ConnectionError {
     #[error("Compression error: {0}")]
     CompressionError(String),
 
+    /// Bedrock encrypted batch error
+    #[error("Bedrock encryption error: {0}")]
+    EncryptionError(String),
+
     /// IO error
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),

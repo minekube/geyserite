@@ -30,6 +30,7 @@ mod connection;
 mod listener;
 mod error;
 mod packet_codec;
+mod encryption;
 
 pub use connection::Connection;
 pub use listener::Listener;

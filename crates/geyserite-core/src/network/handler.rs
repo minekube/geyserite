@@ -23,6 +23,7 @@ use bedrock_protocol_rs::packet::{
     BlockPickRequestPacket,
     BookEditPacket,
     ClientToServerHandshakePacket,
+    ServerToClientHandshakePacket,
     CommandBlockUpdatePacket,
     CommandRequestPacket,
     ContainerClosePacket,
@@ -105,6 +106,14 @@ use crate::translator::protocol::bedrock::{
     ServerboundStructureBlockUpdatePacket, ServerboundStructureTemplateDataRequestPacket,
     ServerboundToggleCrafterSlotRequestPacket,
 };
+
+/// FULL/UNKNOWN login claims are not safely discoverable without the complete
+/// certificate/JWKS validation implementation, so they are fail-closed even if an operator
+/// disables general Bedrock validation. Only an explicit SELF_SIGNED payload may use that
+/// compatibility switch. GUEST payloads are rejected before this policy is reached.
+fn permits_unsigned_chain(auth_type: bedrock_protocol_rs::packet::AuthType, validate_bedrock_login: bool) -> bool {
+    auth_type == bedrock_protocol_rs::packet::AuthType::SelfSigned && !validate_bedrock_login
+}
 use crate::translator::PacketTranslator;
 use geyserite_api::pack::ResourcePackOptionType;
 use geyserite_api::EventBus;
@@ -663,7 +672,10 @@ impl PacketHandler {
     ///
     /// Based on UpstreamPacketHandler.handle(LoginPacket)
     async fn handle_login(&mut self, packet: LoginPacket) -> PacketResult {
-        use crate::auth::{parse_auth_chain, parse_client_data, verify_jwt_chain};
+        use crate::auth::{
+            create_encryption_handshake, parse_auth_payload, parse_client_data, validate_self_signed_token,
+            verify_client_data_jwt, verify_jwt_chain,
+        };
         use bedrock_protocol_rs::packet::{AuthPayload, AuthType};
 
         // Check that network settings were requested first
@@ -705,23 +717,28 @@ impl PacketHandler {
             return PacketResult::Disconnect;
         }
 
-        // Extract certificate chain from auth payload
-        let chain = match &packet.auth_payload {
-            AuthPayload::CertificateChain { chain, .. } => chain.clone(),
-            AuthPayload::Token { token, auth_type } => {
-                // Token payloads are used for split screen guests (v818+)
-                // The token itself is a JWT that contains identity claims
-                // Treat it as a single-element chain for identity extraction
-                debug!("Received Token auth payload, auth_type: {:?}", auth_type);
-
-                // In offline mode, we can accept Token auth and extract identity from it
-                // The Token JWT has the same claims structure as identity JWTs
-                vec![token.clone()]
+        // Keep Cloudburst's concrete payload type through validation and identity parsing.
+        // FULL TokenPayload requires remote JWKS validation, which is not implemented here and
+        // remains fail-closed. SELF_SIGNED follows OFFLINE_CONSUMER structural/expiry checks.
+        let token_signed = match &packet.auth_payload {
+            AuthPayload::CertificateChain { .. } => None,
+            AuthPayload::Token { token, auth_type: AuthType::SelfSigned } => {
+                if let Err(error) = validate_self_signed_token(token) {
+                    warn!("Rejected expired or malformed SELF_SIGNED TokenPayload: {error}");
+                    self.session.close(&crate::text::GeyserLocale::get_locale_string_log("geyser.network.remote.invalid_xbox_account")).await;
+                    return PacketResult::Disconnect;
+                }
+                Some(false)
+            }
+            AuthPayload::Token { .. } => {
+                warn!("Rejected Bedrock TokenPayload: FULL/JWKS validation is unavailable");
+                self.session.close(&crate::text::GeyserLocale::get_locale_string_log("geyser.network.remote.invalid_xbox_account")).await;
+                return PacketResult::Disconnect;
             }
         };
 
         // Parse the JWT identity chain
-        let auth_chain = match parse_auth_chain(chain, packet.client_data_jwt.clone()) {
+        let mut auth_chain = match parse_auth_payload(&packet.auth_payload, packet.client_data_jwt.clone()) {
             Ok(chain) => chain,
             Err(e) => {
                 warn!("Failed to parse login chain: {}", e);
@@ -732,7 +749,51 @@ impl PacketHandler {
             }
         };
 
-        // Parse client data (device info, skin)
+        // Cloudburst validates the certificate payload independently of the configuration flag:
+        // a one-hop certificate is an unsigned offline/proxied login; a three-hop certificate
+        // must be a complete Mojang chain. It never uses remote auth type as a validation gate.
+        let chain_signed = match token_signed {
+            Some(signed) => signed,
+            None => match verify_jwt_chain(&auth_chain.chain) {
+                Ok(signed) => signed,
+                Err(error) => {
+                    warn!("Rejected invalid Bedrock certificate chain: {error}");
+                    self.session
+                        .close(&crate::text::GeyserLocale::get_locale_string_log(
+                            "geyser.network.remote.invalid_xbox_account",
+                        ))
+                        .await;
+                    return PacketResult::Disconnect;
+                }
+            },
+        };
+        auth_chain.xbox_authed = chain_signed;
+
+        // The client-data JWS is always signed with the final identity key. Decoding it without
+        // this verification would let an attacker choose another device/skin/identity payload.
+        let identity_key = match auth_chain.identity.identity_public_key.as_deref() {
+            Some(key) => key,
+            None => {
+                warn!("Rejected Bedrock login without an identity public key");
+                self.session
+                    .close(&crate::text::GeyserLocale::get_locale_string_log(
+                        "geyser.network.remote.invalid_xbox_account",
+                    ))
+                    .await;
+                return PacketResult::Disconnect;
+            }
+        };
+        if let Err(error) = verify_client_data_jwt(&auth_chain.client_data_jwt, identity_key) {
+            warn!("Rejected invalid Bedrock client-data JWT: {error}");
+            self.session
+                .close(&crate::text::GeyserLocale::get_locale_string_log(
+                    "geyser.network.remote.invalid_xbox_account",
+                ))
+                .await;
+            return PacketResult::Disconnect;
+        }
+
+        // Parse client data (device info, skin) only after its signature has been checked.
         let client_data = match parse_client_data(&auth_chain.client_data_jwt) {
             Ok(data) => data,
             Err(e) => {
@@ -753,10 +814,7 @@ impl PacketHandler {
         // `LoginEncryptionUtils.encryptConnectionWithCert`'s `extraIdentityData`/`xuid`/
         // `displayName` null check.
         if auth_chain.identity.xuid.is_empty() || auth_chain.identity.display_name.is_empty() {
-            debug!(
-                "Missing identity data in login identity claims! xuid={:?} display_name={:?}",
-                auth_chain.identity.xuid, auth_chain.identity.display_name
-            );
+            debug!("Missing identity data in login identity claims");
             self.session
                 .close(&crate::text::GeyserLocale::get_locale_string_log(
                     "geyser.network.remote.invalid_xbox_account",
@@ -765,76 +823,54 @@ impl PacketHandler {
             return PacketResult::Disconnect;
         }
 
-        // Log player info
-        info!(
-            "Player login: {} (XUID: {}, UUID: {}, Xbox auth: {}, Device: {})",
-            auth_chain.identity.display_name,
-            auth_chain.identity.xuid,
-            auth_chain.identity.uuid,
-            auth_chain.xbox_authed,
-            client_data.device_os.display_name()
-        );
+        info!(xbox_authenticated = auth_chain.xbox_authed, "Bedrock player login accepted");
 
-        // Online mode check: require valid Xbox Live authentication
-        // Check both auth_type (requires Xbox) AND advanced.bedrock.validate-bedrock-login
+        // This flag alone controls whether unsigned (offline/proxied) certificate payloads are
+        // permitted, exactly as Java LoginEncryptionUtils#encryptConnectionWithCert does.
         let validate_bedrock_login = Geyser::try_instance()
             .map(|g| {
                 let config = g.config();
-                let requires_xbox = config.remote.auth_type.requires_xbox_auth();
                 let validate_cfg = config.advanced.bedrock.validate_bedrock_login;
-                debug!(
-                    "Login validation: auth_type={:?}, requires_xbox={}, validate_bedrock_login={}",
-                    config.remote.auth_type, requires_xbox, validate_cfg
-                );
-                requires_xbox && validate_cfg
+                debug!("Login validation: validate_bedrock_login={validate_cfg}");
+                validate_cfg
             })
             .unwrap_or(false);
 
-        if validate_bedrock_login {
-            // Perform full cryptographic chain verification using ECDSA P-384
-            // This verifies that:
-            // 1. The first JWT is signed by Mojang's root public key
-            // 2. Each subsequent JWT is signed by the public key from the previous JWT
-            // 3. The chain contains a certificateAuthority marker (Xbox Live authenticated)
-            match verify_jwt_chain(&auth_chain.chain) {
-                Ok(true) => {
-                    debug!(
-                        "Player {} authenticated via Xbox Live (chain verified)",
-                        auth_chain.identity.display_name
-                    );
-                }
-                Ok(false) => {
-                    warn!(
-                        "Player {} rejected: Xbox Live authentication required (chain valid but no certificateAuthority)",
-                        auth_chain.identity.display_name
-                    );
-                    self.session
-                        .close("disconnectionScreen.notAuthenticated")
-                        .await;
-                    return PacketResult::Disconnect;
-                }
-                Err(e) => {
-                    warn!(
-                        "Player {} rejected: JWT chain verification failed: {}",
-                        auth_chain.identity.display_name, e
-                    );
-                    self.session
-                        .close("disconnectionScreen.notAuthenticated")
-                        .await;
-                    return PacketResult::Disconnect;
-                }
-            }
-        } else if !auth_chain.xbox_authed {
-            // Offline mode: just log that the player isn't Xbox authenticated
-            debug!(
-                "Player {} connecting without Xbox Live authentication (offline mode)",
-                auth_chain.identity.display_name
-            );
+        let auth_type = packet.auth_payload.auth_type();
+        if !chain_signed && !permits_unsigned_chain(auth_type, validate_bedrock_login) {
+            warn!("Rejected unsigned Bedrock certificate");
+            self.session
+                .close(&crate::text::GeyserLocale::get_locale_string_log(
+                    "geyser.network.remote.invalid_xbox_account",
+                ))
+                .await;
+            return PacketResult::Disconnect;
+        } else if !chain_signed {
+            // Only explicit SELF_SIGNED payloads may use this configuration-controlled mode.
+            debug!("Accepted configured self-signed Bedrock certificate");
         }
 
         // Store auth and client data in session
         self.session.set_auth_chain_data(auth_chain.clone());
         self.session.set_client_data(client_data.clone());
+
+        // This packet is the final plaintext batch. Only after it has been written can the
+        // stateful AES-CTR transport be enabled; all subsequent client/server batches encrypt.
+        let handshake = match create_encryption_handshake(identity_key) {
+            Ok(handshake) => handshake,
+            Err(error) => {
+                warn!("Unable to create Bedrock encryption handshake: {error}");
+                self.session
+                    .close("Authentication error: encryption handshake")
+                    .await;
+                return PacketResult::Disconnect;
+            }
+        };
+        if let Err(error) = self.session.send_handshake_and_enable_encryption(
+            &ServerToClientHandshakePacket::new(handshake.jwt), handshake.encryption_key).await {
+            warn!("Failed to send Bedrock encryption handshake: {error}");
+            return PacketResult::Disconnect;
+        }
 
         // Process player skin via SkinManager
         // This converts the Bedrock skin and optionally uploads it via WebSocket
@@ -850,11 +886,7 @@ impl PacketHandler {
                 Some(auth_chain.client_data_jwt.clone()),
                 None, // Original client data JSON not available here
             );
-            tracing::debug!(
-                "Processed skin for player {}: success={}",
-                auth_chain.identity.display_name,
-                success
-            );
+            tracing::debug!(success, "Processed Bedrock player skin");
         }
 
         // Send PlayStatus LOGIN_SUCCESS (await to ensure delivery before next packet)
@@ -2002,7 +2034,10 @@ impl PacketHandler {
             .parse()
             .map_err(|e| anyhow::anyhow!("Invalid remote server address: {}", e))?;
 
-        info!("Connecting to Java server at {}", remote_addr);
+        // The configured backend address may identify private infrastructure. Connection
+        // diagnostics deliberately retain the outcome but never publish topology or player
+        // identity in normal logs.
+        info!("Connecting to configured Java server");
 
         // Connect to Java server
         #[cfg(feature = "packet-capture")]
@@ -2068,8 +2103,8 @@ impl PacketHandler {
         login_hello.encode(&mut buf);
 
         debug!(
-            "[JAVA -> SERVER] Packet ID=0 (0x00) Name=LoginHello State=Login DataLen={} (username={}, uuid={})",
-            buf.len(), username, uuid
+            "[JAVA -> SERVER] Packet ID=0 (0x00) Name=LoginHello State=Login DataLen={}",
+            buf.len()
         );
 
         let login_raw = RawPacket::new(0, buf.freeze()); // Login Hello is ID 0 in Login state
@@ -2086,10 +2121,7 @@ impl PacketHandler {
                 .map_err(|e| anyhow::anyhow!("Failed to send login hello: {:?}", e))?;
         }
 
-        info!(
-            "Sent login request for player {} (UUID: {})",
-            username, uuid
-        );
+        info!("Sent Java login request");
 
         // Start Java packet handling loop
         let session = self.session.clone();
@@ -2278,6 +2310,25 @@ impl PacketHandler {
         );
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod authentication_policy_tests {
+    use super::permits_unsigned_chain;
+    use bedrock_protocol_rs::packet::AuthType;
+
+    #[test]
+    fn unsigned_full_and_unknown_are_fail_closed_when_validation_is_disabled() {
+        assert!(!permits_unsigned_chain(AuthType::Full, false));
+        assert!(!permits_unsigned_chain(AuthType::Unknown, false));
+        assert!(!permits_unsigned_chain(AuthType::Guest, false));
+    }
+
+    #[test]
+    fn only_self_signed_obeys_the_validation_switch() {
+        assert!(permits_unsigned_chain(AuthType::SelfSigned, false));
+        assert!(!permits_unsigned_chain(AuthType::SelfSigned, true));
     }
 }
 

@@ -421,12 +421,11 @@ fn read_auth_jwt_v818(auth_json: &str) -> Result<AuthPayload, ProtocolError> {
                     ProtocolError::DeserializeError("Invalid Certificate chain in JWT".to_string())
                 })?;
 
-            let chain: Vec<String> = chain
-                .iter()
-                .filter_map(|v| v.as_str().map(|s| s.to_string()))
-                .collect();
+            let chain: Result<Vec<String>, ProtocolError> = chain.iter().map(|value| {
+                value.as_str().map(str::to_owned).ok_or_else(|| ProtocolError::DeserializeError("Certificate chain contains a non-string entry".to_owned()))
+            }).collect();
 
-            return Ok(AuthPayload::certificate_chain(chain, auth_type));
+            return Ok(AuthPayload::certificate_chain(chain?, auth_type));
         }
     }
 
@@ -521,6 +520,16 @@ mod tests {
             }
             _ => panic!("Expected Token payload"),
         }
+    }
+
+    #[test]
+    fn cloudburst_v818_token_precedence_and_malformed_chain_vectors() {
+        let token_first = r#"{"AuthenticationType":2,"Token":"self-signed-token","Certificate":"{\"chain\":[\"certificate\"]}"}"#;
+        assert!(matches!(read_auth_jwt_v818(token_first).unwrap(), AuthPayload::Token { token, auth_type: AuthType::SelfSigned } if token == "self-signed-token"));
+        let non_string_chain = r#"{"AuthenticationType":0,"Token":"","Certificate":"{\"chain\":[\"certificate\",7]}"}"#;
+        assert!(read_auth_jwt_v818(non_string_chain).is_err());
+        let certificate_fallback = r#"{"AuthenticationType":0,"Token":"","Certificate":"{\"chain\":[\"certificate\"]}"}"#;
+        assert!(matches!(read_auth_jwt_v818(certificate_fallback).unwrap(), AuthPayload::CertificateChain { chain, auth_type: AuthType::Full } if chain == vec!["certificate"]));
     }
 
     #[test]

@@ -7591,6 +7591,39 @@ impl GeyserSession {
         conn.enable_compression(threshold, level).await;
     }
 
+    /// Enable Bedrock AES-CTR batch encryption after the plaintext handshake packet.
+    pub async fn enable_upstream_encryption(&self, key: [u8; 32]) -> anyhow::Result<()> {
+        let conn = {
+            let upstream = self.upstream.read();
+            upstream.connection()
+        };
+        conn.enable_encryption(key).await?;
+        Ok(())
+    }
+
+    /// Atomically sends the final plaintext handshake then enables Bedrock encryption.
+    pub async fn send_handshake_and_enable_encryption(
+        &self,
+        packet: &bedrock_protocol_rs::packet::ServerToClientHandshakePacket,
+        key: [u8; 32],
+    ) -> anyhow::Result<()> {
+        use bedrock_protocol_rs::packet::VersionedPacket;
+        use bedrock_protocol_rs::types::VarIntWrite;
+        use bytes::BytesMut;
+        let mut buf = BytesMut::new();
+        buf.write_unsigned_var_int(bedrock_protocol_rs::packet::ServerToClientHandshakePacket::packet_id());
+        packet.serialize(&mut buf, self.upstream.read().protocol_version() as i32)?;
+        let data = buf.freeze();
+        #[cfg(feature = "packet-capture")]
+        if let Some(recorder) = self.packet_recorder() {
+            let (packet_id, packet_name) = atomic_handshake_capture_metadata();
+            recorder.record_bedrock_egress(packet_id, packet_name, self.debug_session_state_label(), &data);
+        }
+        let conn = self.upstream.read().connection();
+        conn.send_raw_and_enable_encryption(data, key).await?;
+        Ok(())
+    }
+
     /// Send a filter text response to the Bedrock client
     ///
     /// Based on Java's Geyser filter text handling.
@@ -9796,6 +9829,22 @@ fn session_state_label(spawned: bool, logged_in: bool, logging_in: bool) -> &'st
         "Configuration"
     } else {
         "Login"
+    }
+}
+
+#[cfg(feature = "packet-capture")]
+fn atomic_handshake_capture_metadata() -> (u32, &'static str) {
+    use bedrock_protocol_rs::packet::VersionedPacket;
+    (bedrock_protocol_rs::packet::ServerToClientHandshakePacket::packet_id(), "ServerToClientHandshake")
+}
+
+#[cfg(all(test, feature = "packet-capture"))]
+mod atomic_handshake_capture_tests {
+    use super::atomic_handshake_capture_metadata;
+    use bedrock_protocol_rs::packet::{ServerToClientHandshakePacket, VersionedPacket};
+    #[test]
+    fn atomic_handshake_uses_the_normalized_egress_capture_identity() {
+        assert_eq!(atomic_handshake_capture_metadata(), (ServerToClientHandshakePacket::packet_id(), "ServerToClientHandshake"));
     }
 }
 

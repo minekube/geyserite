@@ -34,7 +34,11 @@ pub struct PacketRecorder {
 
 impl PacketRecorder {
     /// Create a new packet recorder
-    pub fn new(session_id: String, client_info: ClientInfo, config: CaptureConfig) -> CaptureResult<Arc<Self>> {
+    pub fn new(
+        session_id: String,
+        client_info: ClientInfo,
+        config: CaptureConfig,
+    ) -> CaptureResult<Arc<Self>> {
         if !config.enabled {
             return Err(CaptureError::Disabled);
         }
@@ -156,13 +160,9 @@ impl PacketRecorder {
             }
             CaptureMode::Summary => {
                 // Create summary with basic info
-                PacketData::summary([
-                    ("size", serde_json::Value::from(data.len())),
-                ])
+                PacketData::summary([("size", serde_json::Value::from(data.len()))])
             }
-            CaptureMode::Raw => {
-                PacketData::Raw(data.to_vec())
-            }
+            CaptureMode::Raw => PacketData::Raw(data.to_vec()),
         };
 
         // Create packet entry
@@ -213,5 +213,81 @@ impl Drop for PacketRecorder {
             self.session_id,
             self.packet_count()
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{CaptureMode, OutputFormat};
+    use crate::timeline::ClientInfo;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    #[tokio::test]
+    async fn recorder_and_async_sink_preserve_exactly_once_bytes_and_order() {
+        // This uses the production PacketRecorder -> PacketWriter async sink, rather than a
+        // mock recorder. It pins the capture contract used by the handshake/send boundary:
+        // one record per egress submit, raw bytes unchanged, and FIFO order in JSONL.
+        let output_dir = std::env::temp_dir().join(format!(
+            "geyserite-recorder-sink-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let config = CaptureConfig {
+            enabled: true,
+            mode: CaptureMode::Raw,
+            output_dir: output_dir.clone(),
+            format: OutputFormat::Jsonl,
+            filter: Default::default(),
+            buffer_size: 2,
+        };
+        let recorder = PacketRecorder::new(
+            "egress-order".to_owned(),
+            ClientInfo {
+                username: None,
+                address: "redacted".to_owned(),
+                protocol_version: 924,
+                platform: None,
+                version: None,
+            },
+            config,
+        )
+        .unwrap();
+        let first = [0x03, 0x10, 0x20];
+        let second = [0x04, 0x30, 0x40, 0x50];
+        recorder.record_bedrock_egress(3, "ServerToClientHandshake", "Login", &first);
+        recorder.record_bedrock_egress(4, "AfterHandshake", "Login", &second);
+        recorder.flush().unwrap();
+
+        let path = recorder.file_path().to_path_buf();
+        let mut contents = None;
+        for _ in 0..50 {
+            if let Ok(value) = std::fs::read_to_string(&path) {
+                if value.lines().count() == 2 {
+                    contents = Some(value);
+                    break;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let contents = contents.expect("production async sink must flush two JSONL records");
+        // PacketData is intentionally untagged for backwards-compatible JSONL. Decode this
+        // raw capture as JSON here so the assertion pins the bytes written by the real sink,
+        // rather than relying on serde's ambiguous untagged enum round-trip order.
+        let entries: Vec<serde_json::Value> = contents
+            .lines()
+            .map(serde_json::from_str)
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(entries.len(), 2, "each egress capture appears exactly once");
+        assert_eq!(entries[0]["name"], "ServerToClientHandshake");
+        assert_eq!(entries[1]["name"], "AfterHandshake");
+        assert_eq!(entries[0]["data"], serde_json::json!(first));
+        assert_eq!(entries[1]["data"], serde_json::json!(second));
+
+        drop(recorder);
+        std::fs::remove_dir_all(output_dir).unwrap();
     }
 }
