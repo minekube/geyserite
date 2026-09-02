@@ -1,0 +1,833 @@
+//! Verification of v818+ FULL Bedrock TokenPayloads.
+//!
+//! Ported from: org/cloudburstmc/protocol/bedrock/util/EncryptionUtils.java
+//! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-connection/src/main/java/org/cloudburstmc/protocol/bedrock/util/EncryptionUtils.java
+//!
+//! Cloudburst resolves the Minecraft auth environment through discovery, then
+//! validates FULL tokens with that environment's OpenID issuer and JWKS. This
+//! module deliberately keeps those network inputs bounded and injectable.
+
+use async_trait::async_trait;
+use jsonwebtoken::{
+    decode, decode_header,
+    jwk::{AlgorithmParameters, Jwk, JwkSet, KeyAlgorithm, PublicKeyUse},
+    Algorithm, DecodingKey, Validation,
+};
+use once_cell::sync::OnceCell;
+use serde::Deserialize;
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use thiserror::Error;
+use tokio::sync::Mutex;
+
+const DISCOVERY_URL: &str =
+    "https://client.discovery.minecraft-services.net/api/v1.0/discovery/MinecraftPE/builds/1.0.0.0";
+const REQUIRED_AUDIENCE: &str = "api://auth-minecraft-services/multiplayer";
+const MAX_DOCUMENT_BYTES: usize = 256 * 1024;
+const MAX_TOKEN_BYTES: usize = 32 * 1024;
+const MAX_KID_BYTES: usize = 128;
+const CACHE_TTL: Duration = Duration::from_secs(300);
+const UNKNOWN_KID_REFRESH_COOLDOWN: Duration = Duration::from_secs(30);
+
+#[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
+pub enum TokenValidationError {
+    #[error("authentication metadata request failed")]
+    Fetch,
+    #[error("authentication metadata response was invalid")]
+    Metadata,
+    #[error("FULL token header was invalid")]
+    Header,
+    #[error("FULL token uses a disallowed signing algorithm")]
+    Algorithm,
+    #[error("FULL token did not select a known signing key")]
+    UnknownKey,
+    #[error("FULL token validation failed")]
+    Invalid,
+}
+
+/// Bounded JSON fetch abstraction. Tests provide deterministic discovery/JWKS
+/// documents without reaching Microsoft; production uses `HttpJsonFetcher`.
+#[async_trait]
+pub trait JsonFetcher: Send + Sync + 'static {
+    async fn get_json(&self, url: &str) -> Result<Vec<u8>, TokenValidationError>;
+}
+
+/// Time source for deterministic validation and tests.
+pub trait Clock: Send + Sync + 'static {
+    fn unix_seconds(&self) -> Result<u64, TokenValidationError>;
+}
+
+#[derive(Default)]
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn unix_seconds(&self) -> Result<u64, TokenValidationError> {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_secs())
+            .map_err(|_| TokenValidationError::Invalid)
+    }
+}
+
+pub struct HttpJsonFetcher {
+    client: reqwest::Client,
+}
+
+impl HttpJsonFetcher {
+    pub fn new() -> Result<Self, TokenValidationError> {
+        let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(5))
+            .https_only(true)
+            // Metadata must never cross an unvalidated redirect hop. Microsoft
+            // does not require redirects for these canonical endpoints.
+            .redirect(reqwest::redirect::Policy::none())
+            .user_agent("geyserite/bedrock-full-token")
+            .build()
+            .map_err(|_| TokenValidationError::Fetch)?;
+        Ok(Self { client })
+    }
+}
+
+#[async_trait]
+impl JsonFetcher for HttpJsonFetcher {
+    async fn get_json(&self, url: &str) -> Result<Vec<u8>, TokenValidationError> {
+        let parsed = reqwest::Url::parse(url).map_err(|_| TokenValidationError::Metadata)?;
+        if !is_trusted_metadata_url(&parsed) {
+            return Err(TokenValidationError::Metadata);
+        }
+        let mut response = self
+            .client
+            .get(parsed.clone())
+            .header(reqwest::header::ACCEPT, "application/json")
+            .send()
+            .await
+            .map_err(|_| TokenValidationError::Fetch)?;
+        if !is_same_trusted_url(&parsed, response.url())
+            || !response.status().is_success()
+            || response
+                .content_length()
+                .is_some_and(|length| length as usize > MAX_DOCUMENT_BYTES)
+        {
+            return Err(TokenValidationError::Fetch);
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|_| TokenValidationError::Fetch)?
+        {
+            if bytes.len().saturating_add(chunk.len()) > MAX_DOCUMENT_BYTES {
+                return Err(TokenValidationError::Fetch);
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        Ok(bytes)
+    }
+}
+
+fn is_minecraft_services_host(host: Option<&str>) -> bool {
+    matches!(host, Some("minecraft-services.net"))
+        || host.is_some_and(|value| value.ends_with(".minecraft-services.net"))
+}
+
+fn is_trusted_metadata_url(url: &reqwest::Url) -> bool {
+    url.scheme() == "https"
+        && url.port_or_known_default() == Some(443)
+        && url.username().is_empty()
+        && url.password().is_none()
+        && is_minecraft_services_host(url.host_str())
+}
+
+fn is_same_trusted_url(requested: &reqwest::Url, response: &reqwest::Url) -> bool {
+    is_trusted_metadata_url(response) && requested == response
+}
+
+#[derive(Clone)]
+struct Metadata {
+    issuer: String,
+    jwks: JwkSet,
+    loaded_at: u64,
+    generation: u64,
+}
+
+#[derive(Default)]
+struct CacheState {
+    metadata: Option<Metadata>,
+    generation: u64,
+    last_unknown_kid_refresh: Option<u64>,
+}
+
+pub struct FullTokenValidator<F: JsonFetcher> {
+    fetcher: F,
+    clock: Arc<dyn Clock>,
+    cache: Mutex<CacheState>,
+    // Serializes only metadata I/O. Cached-key validation never acquires this
+    // lock and therefore remains prompt while an unknown kid is refreshing.
+    refresh: Mutex<()>,
+}
+
+impl<F: JsonFetcher> FullTokenValidator<F> {
+    pub fn new(fetcher: F) -> Self {
+        Self::with_clock(fetcher, Arc::new(SystemClock))
+    }
+
+    pub fn with_clock(fetcher: F, clock: Arc<dyn Clock>) -> Self {
+        Self {
+            fetcher,
+            clock,
+            cache: Mutex::new(CacheState::default()),
+            refresh: Mutex::new(()),
+        }
+    }
+
+    pub async fn validate(&self, token: &str) -> Result<(), TokenValidationError> {
+        if token.len() > MAX_TOKEN_BYTES {
+            return Err(TokenValidationError::Header);
+        }
+        let header = decode_header(token).map_err(|_| TokenValidationError::Header)?;
+        // Microsoft's current endpoint publishes RSA signing keys. Restricting
+        // the JWT header first prevents `none`, HMAC, and alg-confusion paths.
+        if header.alg != Algorithm::RS256 {
+            return Err(TokenValidationError::Algorithm);
+        }
+        let kid = header
+            .kid
+            .filter(|value| !value.is_empty() && value.len() <= MAX_KID_BYTES)
+            .ok_or(TokenValidationError::Header)?;
+        let metadata = self.metadata().await?;
+        let metadata = if metadata
+            .jwks
+            .keys
+            .iter()
+            .all(|key| key.common.key_id.as_deref() != Some(&kid))
+        {
+            // An unknown kid may be a normal Microsoft key rotation. Reload
+            // discovery and JWKS once, then fail closed if it remains absent.
+            let refreshed = self.refresh_for_unknown_kid(metadata.generation).await?;
+            if refreshed
+                .jwks
+                .keys
+                .iter()
+                .all(|key| key.common.key_id.as_deref() != Some(&kid))
+            {
+                return Err(TokenValidationError::UnknownKey);
+            }
+            refreshed
+        } else {
+            metadata
+        };
+        let jwk = metadata
+            .jwks
+            .keys
+            .iter()
+            .find(|key| key.common.key_id.as_deref() == Some(&kid))
+            .ok_or(TokenValidationError::UnknownKey)?;
+        // Read after every metadata wait and immediately before the signature
+        // and claim checks, so an expired token cannot ride a slow refresh.
+        verify(token, jwk, &metadata.issuer, self.clock.unix_seconds()?)
+    }
+
+    async fn metadata(&self) -> Result<Metadata, TokenValidationError> {
+        let now = self.clock.unix_seconds()?;
+        if let Some(value) = self.cached_metadata(now).await {
+            return Ok(value);
+        }
+        let _refresh = self.refresh.lock().await;
+        let now = self.clock.unix_seconds()?;
+        if let Some(value) = self.cached_metadata(now).await {
+            return Ok(value);
+        }
+        self.load_and_store_metadata().await
+    }
+
+    async fn refresh_for_unknown_kid(
+        &self,
+        observed_generation: u64,
+    ) -> Result<Metadata, TokenValidationError> {
+        let now = self.clock.unix_seconds()?;
+        if let Some(metadata) = self
+            .metadata_after_generation_or_cooldown(observed_generation, now)
+            .await
+        {
+            return Ok(metadata);
+        }
+        let _refresh = self.refresh.lock().await;
+        let now = self.clock.unix_seconds()?;
+        if let Some(metadata) = self
+            .metadata_after_generation_or_cooldown(observed_generation, now)
+            .await
+        {
+            return Ok(metadata);
+        }
+        // Reserve the *global* negative-refresh budget before any I/O. A
+        // failing endpoint must not let each arbitrary, attacker-selected kid
+        // trigger another discovery/JWKS fan-out.
+        self.reserve_unknown_kid_refresh(now).await;
+        self.load_and_store_metadata().await
+    }
+
+    async fn cached_metadata(&self, now: u64) -> Option<Metadata> {
+        self.cache
+            .lock()
+            .await
+            .metadata
+            .as_ref()
+            .filter(|value| now.saturating_sub(value.loaded_at) < CACHE_TTL.as_secs())
+            .cloned()
+    }
+
+    async fn metadata_after_generation_or_cooldown(
+        &self,
+        observed_generation: u64,
+        now: u64,
+    ) -> Option<Metadata> {
+        let state = self.cache.lock().await;
+        let metadata = state.metadata.as_ref()?.clone();
+        if state.generation != observed_generation
+            || state.last_unknown_kid_refresh.is_some_and(|last| {
+                now.saturating_sub(last) < UNKNOWN_KID_REFRESH_COOLDOWN.as_secs()
+            })
+        {
+            Some(metadata)
+        } else {
+            None
+        }
+    }
+
+    async fn reserve_unknown_kid_refresh(&self, now: u64) {
+        self.cache.lock().await.last_unknown_kid_refresh = Some(now);
+    }
+
+    async fn load_and_store_metadata(&self) -> Result<Metadata, TokenValidationError> {
+        let discovery: Discovery =
+            serde_json::from_slice(&self.fetcher.get_json(DISCOVERY_URL).await?)
+                .map_err(|_| TokenValidationError::Metadata)?;
+        let service_uri = discovery.result.service_environments.auth.prod.service_uri;
+        let service =
+            reqwest::Url::parse(&service_uri).map_err(|_| TokenValidationError::Metadata)?;
+        if !is_trusted_metadata_url(&service) {
+            return Err(TokenValidationError::Metadata);
+        }
+        let openid_url = format!(
+            "{}/.well-known/openid-configuration",
+            service_uri.trim_end_matches('/')
+        );
+        let openid: OpenId = serde_json::from_slice(&self.fetcher.get_json(&openid_url).await?)
+            .map_err(|_| TokenValidationError::Metadata)?;
+        let jwks_url =
+            reqwest::Url::parse(&openid.jwks_uri).map_err(|_| TokenValidationError::Metadata)?;
+        if !is_trusted_metadata_url(&jwks_url) || !is_trusted_issuer(&openid.issuer) {
+            return Err(TokenValidationError::Metadata);
+        }
+        let jwks = serde_json::from_slice(&self.fetcher.get_json(jwks_url.as_str()).await?)
+            .map_err(|_| TokenValidationError::Metadata)?;
+        let value = Metadata {
+            issuer: openid.issuer,
+            jwks,
+            loaded_at: self.clock.unix_seconds()?,
+            generation: 0,
+        };
+        let mut state = self.cache.lock().await;
+        state.generation = state.generation.wrapping_add(1);
+        let mut value = value;
+        value.generation = state.generation;
+        state.metadata = Some(value.clone());
+        Ok(value)
+    }
+}
+
+fn is_trusted_issuer(issuer: &str) -> bool {
+    reqwest::Url::parse(issuer).is_ok_and(|url| is_trusted_metadata_url(&url))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Discovery {
+    result: DiscoveryResult,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DiscoveryResult {
+    service_environments: ServiceEnvironments,
+}
+#[derive(Deserialize)]
+struct ServiceEnvironments {
+    auth: AuthEnvironment,
+}
+#[derive(Deserialize)]
+struct AuthEnvironment {
+    prod: ProductionEnvironment,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProductionEnvironment {
+    service_uri: String,
+}
+#[derive(Deserialize)]
+struct OpenId {
+    issuer: String,
+    jwks_uri: String,
+}
+
+#[derive(Clone, Deserialize)]
+struct Claims {
+    sub: String,
+    exp: u64,
+    #[serde(default)]
+    nbf: Option<u64>,
+    aud: serde_json::Value,
+    iss: String,
+}
+
+fn verify(token: &str, jwk: &Jwk, issuer: &str, now: u64) -> Result<(), TokenValidationError> {
+    if !matches!(jwk.algorithm, AlgorithmParameters::RSA(_))
+        || !matches!(jwk.common.public_key_use, Some(PublicKeyUse::Signature))
+        || jwk
+            .common
+            .key_algorithm
+            .is_some_and(|algorithm| algorithm != KeyAlgorithm::RS256)
+    {
+        return Err(TokenValidationError::UnknownKey);
+    }
+    let key = DecodingKey::from_jwk(jwk).map_err(|_| TokenValidationError::UnknownKey)?;
+    let mut validation = Validation::new(Algorithm::RS256);
+    // Clock handling is below so tests and runtime use the same exact boundary.
+    validation.validate_exp = false;
+    validation.validate_nbf = false;
+    validation.set_issuer(&[issuer]);
+    validation.set_audience(&[REQUIRED_AUDIENCE]);
+    let data =
+        decode::<Claims>(token, &key, &validation).map_err(|_| TokenValidationError::Invalid)?;
+    if !claims_are_valid(&data.claims, issuer, now) {
+        return Err(TokenValidationError::Invalid);
+    }
+    Ok(())
+}
+
+fn claims_are_valid(claims: &Claims, issuer: &str, now: u64) -> bool {
+    !claims.sub.is_empty()
+        && claims.iss == issuer
+        && audience_contains(&claims.aud)
+        && claims.exp > now
+        && claims.nbf.is_none_or(|not_before| not_before <= now)
+}
+
+fn audience_contains(audience: &serde_json::Value) -> bool {
+    audience
+        .as_str()
+        .is_some_and(|value| value == REQUIRED_AUDIENCE)
+        || audience.as_array().is_some_and(|values| {
+            values
+                .iter()
+                .any(|value| value.as_str() == Some(REQUIRED_AUDIENCE))
+        })
+}
+
+static DEFAULT_VALIDATOR: OnceCell<Arc<FullTokenValidator<HttpJsonFetcher>>> = OnceCell::new();
+
+pub async fn validate_full_token(token: &str) -> Result<(), TokenValidationError> {
+    let validator = DEFAULT_VALIDATOR.get_or_try_init(|| {
+        Ok::<_, TokenValidationError>(Arc::new(FullTokenValidator::new(HttpJsonFetcher::new()?)))
+    })?;
+    validator.validate(token).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+    use std::collections::{HashMap, VecDeque};
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use tokio::sync::Notify;
+
+    const SERVICE: &str = "https://authorization.franchise.minecraft-services.net";
+    const ISSUER: &str = "https://authorization.franchise.minecraft-services.net/";
+    const JWKS: &str = "https://authorization.franchise.minecraft-services.net/.well-known/keys";
+    // A test-only, pinned RS256 vector. It has no player identity data.
+    const TOKEN: &str = "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6InBpbm5lZC1rZXkifQ.eyJzdWIiOiJzdWJqZWN0IiwiaXNzIjoiaHR0cHM6Ly9hdXRob3JpemF0aW9uLmZyYW5jaGlzZS5taW5lY3JhZnQtc2VydmljZXMubmV0LyIsImF1ZCI6ImFwaTovL2F1dGgtbWluZWNyYWZ0LXNlcnZpY2VzL211bHRpcGxheWVyIiwibmJmIjoxMDAsImV4cCI6MjAwfQ.iDwdkntHWd4wPIVyvBzN7qk5dL8WBdObkr4yECNHYL5tn8XSQvkZogK-Hb12VA0v089ydei1Y9_ZZ9RR3zQEJ6wUh39n4TYwXAEyqd6wUwTBbUkRp-G2_VyiRvsFde0jjxdz9-JwGlwgnES9f1MXKCQtxsWxqWfXWFb42SagygXCaJ3tkX-PF-y-K9KfjIgRAYNwpeq4WSOL7MQpIEe-wxxpb_jVEP5sVL0_-60kmp9IclLC-lmya9lIppEXoqIXjTOIkHN3itQjG8YuPWDYOyDcXrWClNzCj_ZAEiIf0W3YWbto7PwrHuGF3RW6RuziMnbJJnC3HTyO0dbUFgIRdQ";
+    const MODULUS: &str = "wKfZvinXIUXR8HxpK7PK4AEMZeMJdX30oSfHJeqIBNxxcbrG2_W8-CHlBCGgJz-rYWW9uj40Za8TG61xEXYgQ19pacWeqZaJYElQsTZZKzSUyG6ApTEMHWMstCKODiHfrRVSFRCoxcsiEixZRe3Avefi16t-e4A3_7RY5iSK5LXGwm1tfDFI3B4u2vlKeAfuKG6dQHE8WHhvrVGiXB7jPu5m5RbB4_n3ZXONgyyninhLCa3beIIRnEtuYOi1tZjbMN_0VS4-u5QrV5RlckG0ndrWP3sUcLQnncIGW2RfI1eYgRFUIRxxUfbCoHQKuw3hiF8VMN6FeQsdzYuwW4Sxew";
+    const NBF_MODULUS: &str = "sQ6v6MeEaDlJYn--zy9LCSxRY6l-1objLtG5V7a0Ciiz9lNEUOZMCZr3WsFIpLZ3QpjBB7OYNIkCWkS6_heF4Zg7pwv_BWU3fJ5K6I3nGCLCpHcPEr8CDGoBEGf4SS1_sCnyc8h7hYRvAxOSnpa5pzzqqJUhSSTLFv3jBXaHmjqYGkykbLdSybKEuEEY9NS2A_95UxG5qwYgj51kh2aSFd_QyvwsFIRRJ0BQ-K-NWlhnYOj350iFG00rs5E5cm1Y1Xegk4kMbnMLR8t1-y79_UUO26PoTE7pPXeaZ_PIo8GT5V11lcDDWFdoWH-I0IrUZen0aM5YG8ryY86kahvwKw";
+    const NBF_ABSENT_TOKEN: &str = "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6Im5iZi1rZXkifQ.eyJzdWIiOiJzdWJqZWN0IiwiaXNzIjoiaHR0cHM6Ly9hdXRob3JpemF0aW9uLmZyYW5jaGlzZS5taW5lY3JhZnQtc2VydmljZXMubmV0LyIsImF1ZCI6ImFwaTovL2F1dGgtbWluZWNyYWZ0LXNlcnZpY2VzL211bHRpcGxheWVyIiwiZXhwIjoyMDB9.a-YXlEc4tdluYMz8JlHovce0B64ZQEvhO74nVcIhxLz06w1423GNRkBQZk40va7olYYXYmv1LDknYL0SVFU4981WrzWbbKL8uDYnSQ9NBph02BkcQUQq3BB73EQ-okOVlZFHyL8e3JCC1jE9-Ocw2HBlqnWD6Ck8NkbTuBjmwpzZaajDvpgL7TN8uOWbQCg8Wyk13hgukZZwCroeelDdeSOkxwKzLPpuQyAzcTbY3OXmMHWmgqYTE9C-i0Js5Vng4cw2MGwXaJh3Hu973SBSk74SBmkNn7lsosojeIoiGr7GilLEor5jIk5qwVavcCWywk7t2mvJy8-EVAavvwJDYw";
+    const NBF_BOUNDARY_TOKEN: &str = "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6Im5iZi1rZXkifQ.eyJzdWIiOiJzdWJqZWN0IiwiaXNzIjoiaHR0cHM6Ly9hdXRob3JpemF0aW9uLmZyYW5jaGlzZS5taW5lY3JhZnQtc2VydmljZXMubmV0LyIsImF1ZCI6ImFwaTovL2F1dGgtbWluZWNyYWZ0LXNlcnZpY2VzL211bHRpcGxheWVyIiwibmJmIjoxNTAsImV4cCI6MjAwfQ.oqRZKpuxXVyGazN0O1yPdlEuMIjioywH0-F2wHRG5mBFpS2Z3_aCm53OyAeUeFh6JLeggjCiaGRGDYrDCV40XCSKCR__fodclpDncY75CVm04U4oMNliMfXY4LpXxdqDgPEDhRS6TUD8SRJeJxKOqjo0OhPCA0v1de5sdBLJfhGA8C8ULDy0Oc_Jpb5v3QOnE39H9OV6WNELdeyeFctnevurkb68EDDDE37oCzMmHk4AJ7aOFxDy-dUaaV7_QsgQ1IXChtxNrD9pwohjaG1fG8PL213x6Y3-a5bB2f7CEqcjqQjU9AaEcF8TMjrOofbWmpqpSXkl9Q1NlR6R3db8MQ";
+    const NBF_FUTURE_TOKEN: &str = "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6Im5iZi1rZXkifQ.eyJzdWIiOiJzdWJqZWN0IiwiaXNzIjoiaHR0cHM6Ly9hdXRob3JpemF0aW9uLmZyYW5jaGlzZS5taW5lY3JhZnQtc2VydmljZXMubmV0LyIsImF1ZCI6ImFwaTovL2F1dGgtbWluZWNyYWZ0LXNlcnZpY2VzL211bHRpcGxheWVyIiwibmJmIjoxNTEsImV4cCI6MjAwfQ.lbbZFlGhywB1zN_ORNqD3hdanr4DXGfnX44z3RoOGAC8WmKRscVPG_5OBNyQ4vX8hShw_XvV5KuXpm_ixid75H8ySkBVUVwXyyLryFjDksd0SFBlpDP5Pk7bqDo4b_W3lDba-dzBT4A6ANAGVYMmpNcskDnfws8EM9KWQu7xzH9GoMYF7o_IKv2WpRjwAdyD0o7pPzRv4FmX_somKPyaQwAtroY50kbiHVKorDwfbWp1IRQXid4mqYWfzDaU2qjaL833CndJxtS6c3xXofIpBhTDJOcpzYuCtOkGQa3FI-emFm08WpUt0LVZGeRj6E_c1w35tEg1Z8IHFPmMgUmhew";
+
+    struct FixedClock;
+    impl Clock for FixedClock {
+        fn unix_seconds(&self) -> Result<u64, TokenValidationError> {
+            Ok(150)
+        }
+    }
+
+    struct MockFetcher {
+        responses: Mutex<HashMap<String, VecDeque<Result<Vec<u8>, TokenValidationError>>>>,
+        calls: Mutex<usize>,
+    }
+    #[async_trait]
+    impl JsonFetcher for MockFetcher {
+        async fn get_json(&self, url: &str) -> Result<Vec<u8>, TokenValidationError> {
+            *self.calls.lock().await += 1;
+            self.responses
+                .lock()
+                .await
+                .get_mut(url)
+                .and_then(VecDeque::pop_front)
+                .unwrap_or(Err(TokenValidationError::Fetch))
+        }
+    }
+
+    struct BlockingFetcher {
+        inner: MockFetcher,
+        block_next: AtomicBool,
+        entered: Notify,
+        release: Notify,
+    }
+    #[async_trait]
+    impl JsonFetcher for BlockingFetcher {
+        async fn get_json(&self, url: &str) -> Result<Vec<u8>, TokenValidationError> {
+            if self.block_next.swap(false, Ordering::SeqCst) {
+                self.entered.notify_one();
+                self.release.notified().await;
+            }
+            self.inner.get_json(url).await
+        }
+    }
+
+    struct AtomicClock(AtomicU64);
+    impl AtomicClock {
+        fn new(now: u64) -> Self {
+            Self(AtomicU64::new(now))
+        }
+        fn set(&self, now: u64) {
+            self.0.store(now, Ordering::SeqCst);
+        }
+    }
+    impl Clock for AtomicClock {
+        fn unix_seconds(&self) -> Result<u64, TokenValidationError> {
+            Ok(self.0.load(Ordering::SeqCst))
+        }
+    }
+
+    fn documents(
+        kids: &[&str],
+    ) -> HashMap<String, VecDeque<Result<Vec<u8>, TokenValidationError>>> {
+        let discovery = format!(
+            r#"{{"result":{{"serviceEnvironments":{{"auth":{{"prod":{{"serviceUri":"{SERVICE}"}}}}}}}}}}"#
+        );
+        let openid = format!(r#"{{"issuer":"{ISSUER}","jwks_uri":"{JWKS}"}}"#);
+        let keys = kids
+            .iter()
+            .map(|kid| {
+                let modulus = if *kid == "nbf-key" {
+                    NBF_MODULUS
+                } else {
+                    MODULUS
+                };
+                format!(r#"{{"kty":"RSA","use":"sig","kid":"{kid}","n":"{modulus}","e":"AQAB"}}"#)
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        HashMap::from([
+            (
+                DISCOVERY_URL.to_owned(),
+                VecDeque::from([Ok(discovery.into_bytes())]),
+            ),
+            (
+                format!("{SERVICE}/.well-known/openid-configuration"),
+                VecDeque::from([Ok(openid.into_bytes())]),
+            ),
+            (
+                JWKS.to_owned(),
+                VecDeque::from([Ok(format!(r#"{{"keys":[{keys}]}}"#).into_bytes())]),
+            ),
+        ])
+    }
+
+    fn validator(fetcher: MockFetcher) -> FullTokenValidator<MockFetcher> {
+        FullTokenValidator::with_clock(fetcher, Arc::new(FixedClock))
+    }
+
+    #[tokio::test]
+    async fn accepts_pinned_rs256_vector() {
+        let fetcher = MockFetcher {
+            responses: Mutex::new(documents(&["pinned-key"])),
+            calls: Mutex::new(0),
+        };
+        assert_eq!(validator(fetcher).validate(TOKEN).await, Ok(()));
+    }
+
+    #[tokio::test]
+    async fn signed_nbf_absent_boundary_and_future_vectors() {
+        for token in [NBF_ABSENT_TOKEN, NBF_BOUNDARY_TOKEN] {
+            let fetcher = MockFetcher {
+                responses: Mutex::new(documents(&["nbf-key"])),
+                calls: Mutex::new(0),
+            };
+            assert_eq!(validator(fetcher).validate(token).await, Ok(()));
+        }
+        let fetcher = MockFetcher {
+            responses: Mutex::new(documents(&["nbf-key"])),
+            calls: Mutex::new(0),
+        };
+        assert_eq!(
+            validator(fetcher).validate(NBF_FUTURE_TOKEN).await,
+            Err(TokenValidationError::Invalid)
+        );
+    }
+
+    fn unknown_kid_token(kid: &str) -> String {
+        let header =
+            URL_SAFE_NO_PAD.encode(format!(r#"{{"alg":"RS256","typ":"JWT","kid":"{kid}"}}"#));
+        format!("{header}.{}", TOKEN.split_once('.').unwrap().1)
+    }
+
+    #[tokio::test]
+    async fn concurrent_random_unknown_kids_share_one_global_rotation_refresh() {
+        let mut docs = documents(&["pinned-key"]);
+        for (url, mut responses) in documents(&["pinned-key"]) {
+            docs.get_mut(&url).unwrap().append(&mut responses);
+        }
+        let validator = Arc::new(validator(MockFetcher {
+            responses: Mutex::new(docs),
+            calls: Mutex::new(0),
+        }));
+        assert_eq!(validator.validate(TOKEN).await, Ok(()));
+        let tasks = (0..16).map(|index| {
+            let validator = Arc::clone(&validator);
+            tokio::spawn(async move {
+                validator
+                    .validate(&unknown_kid_token(&format!("random-{index}")))
+                    .await
+            })
+        });
+        for task in tasks {
+            assert_eq!(task.await.unwrap(), Err(TokenValidationError::UnknownKey));
+        }
+        // A later, different random kid remains within the same global
+        // cooldown; this is deliberately not a per-kid negative cache.
+        assert_eq!(
+            validator.validate(&unknown_kid_token("later-random")).await,
+            Err(TokenValidationError::UnknownKey)
+        );
+        // Three initial documents plus exactly one three-document rotation reload.
+        assert_eq!(*validator.fetcher.calls.lock().await, 6);
+    }
+
+    #[tokio::test]
+    async fn failed_unknown_kid_refresh_is_still_globally_rate_limited() {
+        let mut docs = documents(&["old-key"]);
+        docs.get_mut(DISCOVERY_URL)
+            .unwrap()
+            .push_back(Err(TokenValidationError::Fetch));
+        let validator = validator(MockFetcher {
+            responses: Mutex::new(docs),
+            calls: Mutex::new(0),
+        });
+        assert_eq!(
+            validator.validate(TOKEN).await,
+            Err(TokenValidationError::Fetch)
+        );
+        assert_eq!(
+            validator
+                .validate(&unknown_kid_token("different-random"))
+                .await,
+            Err(TokenValidationError::UnknownKey)
+        );
+        // Initial discovery/JWKS plus the single failed rotation discovery;
+        // the second attacker-controlled kid cannot fan out another request.
+        assert_eq!(*validator.fetcher.calls.lock().await, 4);
+    }
+
+    #[tokio::test]
+    async fn cached_known_key_verifies_while_unknown_kid_refresh_is_in_flight() {
+        let mut docs = documents(&["pinned-key"]);
+        for (url, mut responses) in documents(&["pinned-key"]) {
+            docs.get_mut(&url).unwrap().append(&mut responses);
+        }
+        let fetcher = BlockingFetcher {
+            inner: MockFetcher {
+                responses: Mutex::new(docs),
+                calls: Mutex::new(0),
+            },
+            block_next: AtomicBool::new(false),
+            entered: Notify::new(),
+            release: Notify::new(),
+        };
+        let validator = Arc::new(FullTokenValidator::with_clock(
+            fetcher,
+            Arc::new(FixedClock),
+        ));
+        assert_eq!(validator.validate(TOKEN).await, Ok(()));
+        validator.fetcher.block_next.store(true, Ordering::SeqCst);
+        let refresh_entered = validator.fetcher.entered.notified();
+        let unknown_validator = Arc::clone(&validator);
+        let unknown = tokio::spawn(async move {
+            unknown_validator
+                .validate(&unknown_kid_token("random"))
+                .await
+        });
+        refresh_entered.await;
+        assert_eq!(
+            tokio::time::timeout(Duration::from_millis(50), validator.validate(TOKEN)).await,
+            Ok(Ok(()))
+        );
+        validator.fetcher.release.notify_one();
+        assert_eq!(
+            unknown.await.unwrap(),
+            Err(TokenValidationError::UnknownKey)
+        );
+    }
+
+    #[tokio::test]
+    async fn clock_is_read_after_blocking_refresh_before_claim_validation() {
+        let mut docs = documents(&["old-key"]);
+        for (url, mut responses) in documents(&["pinned-key"]) {
+            docs.get_mut(&url).unwrap().append(&mut responses);
+        }
+        let clock = Arc::new(AtomicClock::new(150));
+        let fetcher = BlockingFetcher {
+            inner: MockFetcher {
+                responses: Mutex::new(docs),
+                calls: Mutex::new(0),
+            },
+            block_next: AtomicBool::new(false),
+            entered: Notify::new(),
+            release: Notify::new(),
+        };
+        let validator = Arc::new(FullTokenValidator::with_clock(fetcher, clock.clone()));
+        // Prime a cache that does not contain the token's kid, then block the
+        // resulting rotation refresh rather than the ordinary initial load.
+        assert_eq!(validator.metadata().await.unwrap().generation, 1);
+        validator.fetcher.block_next.store(true, Ordering::SeqCst);
+        let entered = validator.fetcher.entered.notified();
+        let task_validator = Arc::clone(&validator);
+        let task = tokio::spawn(async move { task_validator.validate(TOKEN).await });
+        entered.await;
+        clock.set(200);
+        validator.fetcher.release.notify_one();
+        assert_eq!(task.await.unwrap(), Err(TokenValidationError::Invalid));
+    }
+
+    #[test]
+    fn redirect_targets_downgrades_and_loops_are_rejected_without_following() {
+        let trusted = reqwest::Url::parse(
+            "https://authorization.franchise.minecraft-services.net/.well-known/keys",
+        )
+        .unwrap();
+        let untrusted = reqwest::Url::parse("https://attacker.example/.well-known/keys").unwrap();
+        let downgrade = reqwest::Url::parse(
+            "http://authorization.franchise.minecraft-services.net/.well-known/keys",
+        )
+        .unwrap();
+        let redirect_loop =
+            reqwest::Url::parse("https://authorization.franchise.minecraft-services.net/redirect")
+                .unwrap();
+        assert!(is_same_trusted_url(&trusted, &trusted));
+        assert!(!is_same_trusted_url(&trusted, &untrusted));
+        assert!(!is_same_trusted_url(&trusted, &downgrade));
+        // Redirect policy is `none`, so a trusted-host loop is rejected on its
+        // first changed response URL rather than consuming a redirect limit.
+        assert!(!is_same_trusted_url(&trusted, &redirect_loop));
+        assert!(!is_trusted_metadata_url(
+            &reqwest::Url::parse("https://authorization.franchise.minecraft-services.net:444/keys")
+                .unwrap()
+        ));
+    }
+
+    #[tokio::test]
+    async fn unknown_kid_refreshes_metadata_for_key_rotation() {
+        let mut docs = documents(&["old-key"]);
+        for (url, mut responses) in documents(&["pinned-key"]) {
+            docs.get_mut(&url).unwrap().append(&mut responses);
+        }
+        let fetcher = MockFetcher {
+            responses: Mutex::new(docs),
+            calls: Mutex::new(0),
+        };
+        let validator = validator(fetcher);
+        assert_eq!(validator.validate(TOKEN).await, Ok(()));
+        assert_eq!(*validator.fetcher.calls.lock().await, 6);
+    }
+
+    #[tokio::test]
+    async fn rejects_unknown_kid_after_one_reload() {
+        let mut docs = documents(&["old-key"]);
+        for (url, mut responses) in documents(&["still-old"]) {
+            docs.get_mut(&url).unwrap().append(&mut responses);
+        }
+        let fetcher = MockFetcher {
+            responses: Mutex::new(docs),
+            calls: Mutex::new(0),
+        };
+        assert_eq!(
+            validator(fetcher).validate(TOKEN).await,
+            Err(TokenValidationError::UnknownKey)
+        );
+    }
+
+    #[tokio::test]
+    async fn rejects_algorithm_confusion_before_fetching_metadata() {
+        let confused = TOKEN.replacen("eyJhbGciOiJSUzI1Ni", "eyJhbGciOiJIUzI1Ni", 1);
+        let fetcher = MockFetcher {
+            responses: Mutex::new(documents(&["pinned-key"])),
+            calls: Mutex::new(0),
+        };
+        let validator = validator(fetcher);
+        assert_eq!(
+            validator.validate(&confused).await,
+            Err(TokenValidationError::Algorithm)
+        );
+        assert_eq!(*validator.fetcher.calls.lock().await, 0);
+    }
+
+    #[test]
+    fn claims_require_subject_issuer_audience_expiry_and_not_before() {
+        let valid = Claims {
+            sub: "subject".into(),
+            iss: ISSUER.into(),
+            aud: serde_json::json!(REQUIRED_AUDIENCE),
+            exp: 200,
+            nbf: Some(100),
+        };
+        assert!(claims_are_valid(&valid, ISSUER, 150));
+        for invalid in [
+            Claims {
+                sub: String::new(),
+                ..valid.clone()
+            },
+            Claims {
+                iss: "wrong".into(),
+                ..valid.clone()
+            },
+            Claims {
+                aud: serde_json::json!("wrong"),
+                ..valid.clone()
+            },
+            Claims {
+                exp: 150,
+                ..valid.clone()
+            },
+            Claims {
+                nbf: Some(151),
+                ..valid
+            },
+        ] {
+            assert!(!claims_are_valid(&invalid, ISSUER, 150));
+        }
+    }
+
+    #[tokio::test]
+    async fn fails_closed_on_network_error() {
+        let fetcher = MockFetcher {
+            responses: Mutex::new(HashMap::from([(
+                DISCOVERY_URL.to_owned(),
+                VecDeque::from([Err(TokenValidationError::Fetch)]),
+            )])),
+            calls: Mutex::new(0),
+        };
+        assert_eq!(
+            validator(fetcher).validate(TOKEN).await,
+            Err(TokenValidationError::Fetch)
+        );
+    }
+}

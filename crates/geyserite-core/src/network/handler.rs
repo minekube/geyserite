@@ -674,7 +674,7 @@ impl PacketHandler {
     async fn handle_login(&mut self, packet: LoginPacket) -> PacketResult {
         use crate::auth::{
             create_encryption_handshake, parse_auth_payload, parse_client_data, validate_self_signed_token,
-            verify_client_data_jwt, verify_jwt_chain,
+            validate_full_token, verify_client_data_jwt, verify_jwt_chain,
         };
         use bedrock_protocol_rs::packet::{AuthPayload, AuthType};
 
@@ -718,8 +718,8 @@ impl PacketHandler {
         }
 
         // Keep Cloudburst's concrete payload type through validation and identity parsing.
-        // FULL TokenPayload requires remote JWKS validation, which is not implemented here and
-        // remains fail-closed. SELF_SIGNED follows OFFLINE_CONSUMER structural/expiry checks.
+        // FULL TokenPayload is verified against the discovered Microsoft issuer/JWKS;
+        // SELF_SIGNED follows OFFLINE_CONSUMER structural/expiry checks.
         let token_signed = match &packet.auth_payload {
             AuthPayload::CertificateChain { .. } => None,
             AuthPayload::Token { token, auth_type: AuthType::SelfSigned } => {
@@ -730,8 +730,16 @@ impl PacketHandler {
                 }
                 Some(false)
             }
+            AuthPayload::Token { token, auth_type: AuthType::Full } => {
+                if let Err(error) = validate_full_token(token).await {
+                    warn!("Rejected FULL Bedrock TokenPayload: {error}");
+                    self.session.close(&crate::text::GeyserLocale::get_locale_string_log("geyser.network.remote.invalid_xbox_account")).await;
+                    return PacketResult::Disconnect;
+                }
+                Some(true)
+            }
             AuthPayload::Token { .. } => {
-                warn!("Rejected Bedrock TokenPayload: FULL/JWKS validation is unavailable");
+                warn!("Rejected unsupported Bedrock TokenPayload auth type");
                 self.session.close(&crate::text::GeyserLocale::get_locale_string_log("geyser.network.remote.invalid_xbox_account")).await;
                 return PacketResult::Disconnect;
             }

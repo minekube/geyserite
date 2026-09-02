@@ -78,6 +78,7 @@ sha2 = "0.10"
 sha1 = "0.10"
 p384 = { version = "0.13", features = ["ecdh", "pkcs8"] }
 ecdsa = { version = "0.16", features = ["verifying"] }
+jsonwebtoken = "9.3"
 
 # HTTP date parsing
 httpdate = "1.0"

@@ -544,7 +544,7 @@ pub fn verify_jwt_chain(chain: &[String]) -> Result<bool, AuthError> {
 /// that expiry policy, but deliberately require a structurally valid ES384 compact JWS with a
 /// non-empty signature segment before accepting an unsigned token. This is a *stricter security
 /// policy* than jose4j's skip-signature consumer, not a claim of byte-for-byte jose4j parity.
-/// FULL/JWKS validation remains fail-closed pending an authenticated JWKS implementation.
+/// FULL TokenPayloads are validated separately against the discovered Microsoft JWKS.
 pub fn validate_self_signed_token(token: &str) -> Result<(), AuthError> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
