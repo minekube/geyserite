@@ -46,30 +46,52 @@ pub enum CommandOriginType {
 }
 
 impl CommandOriginType {
-    fn from_id(id: u32) -> Self {
+    fn from_id(id: u32) -> Result<Self, ProtocolError> {
         match id {
-            0 => Self::Player,
-            1 => Self::Block,
-            2 => Self::MinecartBlock,
-            3 => Self::DevConsole,
-            4 => Self::Test,
-            5 => Self::AutomationPlayer,
-            6 => Self::ClientAutomation,
-            7 => Self::DedicatedServer,
-            8 => Self::Entity,
-            9 => Self::Virtual,
-            10 => Self::GameArgument,
-            11 => Self::EntityServer,
-            12 => Self::Precompiled,
-            13 => Self::GameDirectorEntityServer,
-            14 => Self::Script,
-            15 => Self::ExecuteContext,
-            _ => Self::Player,
+            0 => Ok(Self::Player),
+            1 => Ok(Self::Block),
+            2 => Ok(Self::MinecartBlock),
+            3 => Ok(Self::DevConsole),
+            4 => Ok(Self::Test),
+            5 => Ok(Self::AutomationPlayer),
+            6 => Ok(Self::ClientAutomation),
+            7 => Ok(Self::DedicatedServer),
+            8 => Ok(Self::Entity),
+            9 => Ok(Self::Virtual),
+            10 => Ok(Self::GameArgument),
+            11 => Ok(Self::EntityServer),
+            12 => Ok(Self::Precompiled),
+            13 => Ok(Self::GameDirectorEntityServer),
+            14 => Ok(Self::Script),
+            15 => Ok(Self::ExecuteContext),
+            _ => Err(ProtocolError::DeserializeError(
+                "Unknown legacy command origin type".to_string(),
+            )),
         }
     }
 
-    /// Returns true if this origin type requires player ID serialization
-    fn requires_player_id(&self) -> bool {
+    fn wire_name(self) -> &'static str {
+        match self {
+            Self::Player => "player",
+            Self::Block => "commandblock",
+            Self::MinecartBlock => "minecartcommandblock",
+            Self::DevConsole => "devconsole",
+            Self::Test => "test",
+            Self::AutomationPlayer => "automationplayer",
+            Self::ClientAutomation => "clientautomation",
+            Self::DedicatedServer => "dedicatedserver",
+            Self::Entity => "entity",
+            Self::Virtual => "virtual",
+            Self::GameArgument => "gameargument",
+            Self::EntityServer => "entityserver",
+            Self::Precompiled => "precompiled",
+            Self::GameDirectorEntityServer => "gamedirectorentityserver",
+            Self::Script => "scripting",
+            Self::ExecuteContext => "executecontext",
+        }
+    }
+
+    fn requires_player_id(self) -> bool {
         matches!(self, Self::DevConsole | Self::Test)
     }
 }
@@ -121,8 +143,15 @@ impl CommandOriginData {
         }
     }
 
-    pub fn serialize(&self, buf: &mut BytesMut) {
-        buf.write_unsigned_var_int(self.origin as u32);
+    pub fn serialize(&self, buf: &mut BytesMut, version: i32) {
+        if version >= 898 {
+            // Cloudburst v898 writes a literal player string and a fixed-width
+            // actor ID. Command origins were no longer represented on this
+            // wire shape, so the enum is intentionally not emitted.
+            buf.write_string(CommandOriginType::Player.wire_name());
+        } else {
+            buf.write_unsigned_var_int(self.origin as u32);
+        }
         // Write UUID as two LE longs
         let bytes = self.uuid.as_bytes();
         let part1 = i64::from_le_bytes(bytes[0..8].try_into().unwrap());
@@ -130,13 +159,23 @@ impl CommandOriginData {
         buf.put_i64_le(part1);
         buf.put_i64_le(part2);
         buf.write_string(&self.request_id);
-        if self.origin.requires_player_id() {
+        if version >= 898 {
+            buf.put_i64_le(self.player_id);
+        } else if self.origin.requires_player_id() {
             buf.write_var_long(self.player_id);
         }
     }
 
-    pub fn deserialize(buf: &mut Bytes) -> Result<Self, ProtocolError> {
-        let origin = CommandOriginType::from_id(buf.read_unsigned_var_int()?);
+    pub fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
+        let origin = if version >= 898 {
+            // Cloudburst v898 deliberately discards this string and hardcodes
+            // Player. It may be opaque or forward-compatible, but must still
+            // be a valid length-prefixed string for the buffer cursor.
+            let _opaque_origin = buf.read_string()?;
+            CommandOriginType::Player
+        } else {
+            CommandOriginType::from_id(buf.read_unsigned_var_int()?)?
+        };
 
         // Read UUID as two LE longs
         if buf.remaining() < 16 {
@@ -151,7 +190,12 @@ impl CommandOriginData {
 
         let request_id = buf.read_string()?;
 
-        let player_id = if origin.requires_player_id() {
+        let player_id = if version >= 898 {
+            if buf.remaining() < 8 {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            buf.get_i64_le()
+        } else if origin.requires_player_id() {
             buf.read_var_long()?
         } else {
             -1
@@ -206,7 +250,7 @@ impl VersionedPacket for CommandRequestPacket {
 
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         buf.write_string(&self.command);
-        self.command_origin_data.serialize(buf);
+        self.command_origin_data.serialize(buf, version);
         buf.put_u8(if self.internal { 1 } else { 0 });
 
         // Version field added in v567, changed to string in v898
@@ -223,7 +267,7 @@ impl VersionedPacket for CommandRequestPacket {
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let command = buf.read_string()?;
-        let command_origin_data = CommandOriginData::deserialize(buf)?;
+        let command_origin_data = CommandOriginData::deserialize(buf, version)?;
 
         if buf.remaining() < 1 {
             return Err(ProtocolError::BufferUnderflow);
@@ -254,6 +298,7 @@ impl VersionedPacket for CommandRequestPacket {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bytes::Buf;
 
     #[test]
     fn test_command_request_v291() {
@@ -342,5 +387,99 @@ mod tests {
         assert!(!decoded.internal);
         // v898 hardcodes version to 48 regardless of input
         assert_eq!(decoded.version, 48);
+    }
+
+    #[test]
+    fn player_origin_uses_current_string_wire_shape_and_fixed_actor_id() {
+        let uuid = Uuid::from_u128(0x00112233445566778899aabbccddeeff);
+        let original = CommandRequestPacket {
+            command: "/geyseritee2e marker-v1".to_string(),
+            command_origin_data: CommandOriginData {
+                origin: CommandOriginType::Player,
+                uuid,
+                request_id: "m1-request-id".to_string(),
+                player_id: 0x0102_0304_0506_0708,
+            },
+            internal: false,
+            version: 0,
+        };
+
+        let mut buf = BytesMut::new();
+        original.serialize(&mut buf, 2168).unwrap();
+        let mut wire = buf.clone().freeze();
+        assert_eq!(wire.read_string().unwrap(), "/geyseritee2e marker-v1");
+        assert_eq!(wire.read_string().unwrap(), "player");
+        wire.advance(16); // UUID is two little-endian i64 values.
+        assert_eq!(wire.read_string().unwrap(), "m1-request-id");
+        assert_eq!(wire.get_i64_le(), 0x0102_0304_0506_0708);
+
+        let mut decoded_wire = buf.freeze();
+        let decoded = CommandRequestPacket::deserialize(&mut decoded_wire, 2168).unwrap();
+        assert_eq!(decoded.command_origin_data, original.command_origin_data);
+    }
+
+    #[test]
+    fn opaque_current_wire_origin_is_discarded_as_player() {
+        let mut wire = BytesMut::new();
+        wire.write_string("not-a-command-origin");
+        wire.put_slice(&[0; 16]);
+        wire.write_string("opaque-request");
+        wire.put_i64_le(17);
+
+        let origin = CommandOriginData::deserialize(&mut wire.freeze(), 2168).unwrap();
+        assert_eq!(origin.origin, CommandOriginType::Player);
+        assert_eq!(origin.request_id, "opaque-request");
+        assert_eq!(origin.player_id, 17);
+    }
+
+    #[test]
+    fn out_of_range_legacy_origin_is_rejected() {
+        let mut wire = BytesMut::new();
+        wire.write_unsigned_var_int(99);
+
+        let err = CommandOriginData::deserialize(&mut wire.freeze(), 844).unwrap_err();
+        assert!(matches!(
+            err,
+            ProtocolError::DeserializeError(message)
+                if message == "Unknown legacy command origin type"
+        ));
+    }
+
+    #[test]
+    fn command_origin_uses_the_v898_wire_boundary() {
+        let uuid = Uuid::from_u128(0x00112233445566778899aabbccddeeff);
+        for origin in [CommandOriginType::DevConsole, CommandOriginType::Test] {
+            let original = CommandOriginData {
+                origin,
+                uuid,
+                request_id: "legacy-request".to_string(),
+                player_id: 42,
+            };
+
+            let mut legacy = BytesMut::new();
+            original.serialize(&mut legacy, 844);
+            let mut legacy_wire = legacy.clone().freeze();
+            assert_eq!(legacy_wire.read_unsigned_var_int().unwrap(), origin as u32);
+            legacy_wire.advance(16);
+            assert_eq!(legacy_wire.read_string().unwrap(), "legacy-request");
+            assert_eq!(legacy_wire.read_var_long().unwrap(), 42);
+            assert!(!legacy_wire.has_remaining());
+            let legacy_decoded = CommandOriginData::deserialize(&mut legacy.freeze(), 844).unwrap();
+            assert_eq!(legacy_decoded, original);
+
+            let mut current = BytesMut::new();
+            original.serialize(&mut current, 898);
+            let mut current_wire = current.clone().freeze();
+            assert_eq!(current_wire.read_string().unwrap(), "player");
+            current_wire.advance(16);
+            assert_eq!(current_wire.read_string().unwrap(), "legacy-request");
+            assert_eq!(current_wire.get_i64_le(), 42);
+            assert!(!current_wire.has_remaining());
+            let current_decoded =
+                CommandOriginData::deserialize(&mut current.freeze(), 898).unwrap();
+            assert_eq!(current_decoded.origin, CommandOriginType::Player);
+            assert_eq!(current_decoded.player_id, 42);
+            assert_eq!(current_decoded.request_id, "legacy-request");
+        }
     }
 }

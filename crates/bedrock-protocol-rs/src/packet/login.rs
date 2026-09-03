@@ -380,7 +380,16 @@ fn read_auth_jwt_v818(auth_json: &str) -> Result<AuthPayload, ProtocolError> {
         ProtocolError::DeserializeError(format!("Failed to parse auth JSON: {}", e))
     })?;
 
-    // Parse AuthenticationType
+    // Current clients use AuthenticationType. gophertunnel's explicit
+    // offline/legacy mode is a narrow compatibility exception: it negotiates
+    // the current network protocol but emits the old self-signed
+    // `{"chain":[...]}` certificate envelope. Preserve only that envelope as
+    // SELF_SIGNED, so the normal handler still applies its
+    // `validate-bedrock-login: false` gate. A Token without AuthenticationType
+    // remains invalid.
+    if json.get("AuthenticationType").is_none() {
+        return legacy_v818_self_signed(read_auth_jwt_v291(auth_json)?);
+    }
     let auth_type_ordinal = json
         .get("AuthenticationType")
         .and_then(|v| v.as_i64())
@@ -432,6 +441,17 @@ fn read_auth_jwt_v818(auth_json: &str) -> Result<AuthPayload, ProtocolError> {
     Err(ProtocolError::DeserializeError(
         "Invalid AuthPayload in JWT: neither Token nor Certificate provided".to_string(),
     ))
+}
+
+fn legacy_v818_self_signed(legacy: AuthPayload) -> Result<AuthPayload, ProtocolError> {
+    match legacy {
+        AuthPayload::CertificateChain { chain, .. } => {
+            Ok(AuthPayload::certificate_chain(chain, AuthType::SelfSigned))
+        }
+        AuthPayload::Token { .. } => Err(ProtocolError::DeserializeError(
+            "Legacy v818 login fallback requires a certificate chain".to_string(),
+        )),
+    }
 }
 
 #[cfg(test)]
@@ -530,6 +550,31 @@ mod tests {
         assert!(read_auth_jwt_v818(non_string_chain).is_err());
         let certificate_fallback = r#"{"AuthenticationType":0,"Token":"","Certificate":"{\"chain\":[\"certificate\"]}"}"#;
         assert!(matches!(read_auth_jwt_v818(certificate_fallback).unwrap(), AuthPayload::CertificateChain { chain, auth_type: AuthType::Full } if chain == vec!["certificate"]));
+    }
+
+    #[test]
+    fn v818_accepts_only_legacy_certificate_envelope_as_self_signed() {
+        let legacy = r#"{"chain":["self-signed-certificate"]}"#;
+        assert!(matches!(
+            read_auth_jwt_v818(legacy).unwrap(),
+            AuthPayload::CertificateChain { chain, auth_type: AuthType::SelfSigned }
+                if chain == vec!["self-signed-certificate"]
+        ));
+        assert!(read_auth_jwt_v818(r#"{"Token":"not-allowed-without-auth-type"}"#).is_err());
+    }
+
+    #[test]
+    fn v818_legacy_fallback_rejects_a_token_without_panicking() {
+        let err = legacy_v818_self_signed(AuthPayload::token(
+            "not-a-certificate-chain".to_string(),
+            AuthType::SelfSigned,
+        ))
+        .unwrap_err();
+        assert!(matches!(
+            err,
+            ProtocolError::DeserializeError(message)
+                if message == "Legacy v818 login fallback requires a certificate chain"
+        ));
     }
 
     #[test]

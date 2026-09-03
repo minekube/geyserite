@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sandertv/gophertunnel/minecraft"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -116,7 +117,16 @@ type Recorder struct {
 
 	records  []Record
 	findings []Record
+	internal []minecraft.InternalPacket
 	err      error
+}
+
+// InternalPacketFunc records only the fork's metadata-only observation of
+// packets consumed inside gophertunnel's login/spawn state machine.
+func (r *Recorder) InternalPacketFunc(event minecraft.InternalPacket) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.internal = append(r.internal, event)
 }
 
 // NewRecorder builds a Recorder writing human-readable lines to out.
@@ -231,7 +241,7 @@ func (r *Recorder) record(dir string, pool packet.Pool, header packet.Header, pa
 // emit validates complete output strings before writing either representation.
 func (r *Recorder) emit(rec Record) error {
 	if err := validateTraceRecord(rec); err != nil {
-		return err
+		return fmt.Errorf("safe trace rejected packet metadata name=%s id=%d", rec.Name, rec.ID)
 	}
 
 	marker := "  "
@@ -248,7 +258,7 @@ func (r *Recorder) emit(rec Record) error {
 	}
 	fmt.Fprintln(&human)
 	if err := scanForSecrets(human.Bytes()); err != nil {
-		return err
+		return fmt.Errorf("safe text trace rejected packet metadata name=%s id=%d", rec.Name, rec.ID)
 	}
 	if _, err := r.out.Write(human.Bytes()); err != nil {
 		return errors.New("write safe text trace failed; destination redacted")
@@ -260,7 +270,7 @@ func (r *Recorder) emit(rec Record) error {
 			return errors.New("marshal safe JSONL trace failed")
 		}
 		if err := scanForSecrets(line); err != nil {
-			return err
+			return fmt.Errorf("safe JSONL trace rejected packet metadata name=%s id=%d", rec.Name, rec.ID)
 		}
 		if _, err := r.jsonl.Write(append(line, '\n')); err != nil {
 			return errors.New("write safe JSONL trace failed; path redacted")
@@ -319,7 +329,7 @@ func (r *Recorder) roundTrip(pool packet.Pool, id uint32, payload []byte) (pk pa
 		return pk, VerdictReencodeDiff, reencodeErr
 	}
 	if !bytes.Equal(buf.Bytes(), payload) {
-		return pk, VerdictReencodeDiff, fmt.Sprintf("re-encoded %d bytes vs %d received, first diff at offset %d",
+		return pk, VerdictReencodeDiff, fmt.Sprintf("re-encoded %d bytes vs %d received first diff at offset %d",
 			buf.Len(), len(payload), firstDiff(buf.Bytes(), payload))
 	}
 	return pk, VerdictOK, ""
@@ -386,6 +396,46 @@ func (r *Recorder) Findings() []Record {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return append([]Record(nil), r.findings...)
+}
+
+// Count returns the number of recorded packets with the supplied direction and
+// protocol packet name.  It exposes only bounded protocol metadata, never a
+// decoded field or payload, so scenarios can assert their spawn contract
+// without weakening trace-v2's redaction boundary.
+func (r *Recorder) Count(direction, name string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := 0
+	for _, record := range r.records {
+		if record.Dir == direction && record.Name == name {
+			n++
+		}
+	}
+	return n
+}
+
+// InternalCount is limited to concrete packet names emitted by the pinned
+// gophertunnel observer fork. No payload, address, identity or error text is
+// retained.
+func (r *Recorder) InternalCount(name string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := 0
+	for _, event := range r.internal {
+		if event.Name == name {
+			n++
+		}
+	}
+	return n
+}
+
+// InternalPackets returns a copy of the metadata-only packet sequence from
+// the pinned observer fork. The packet values themselves, their payloads and
+// decoded fields never leave gophertunnel.
+func (r *Recorder) InternalPackets() []minecraft.InternalPacket {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]minecraft.InternalPacket(nil), r.internal...)
 }
 
 // Err returns a persistence-policy or writer error without exposing captured data.

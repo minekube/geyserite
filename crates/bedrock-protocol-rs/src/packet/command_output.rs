@@ -182,7 +182,7 @@ impl VersionedPacket for CommandOutputPacket {
     }
 
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
-        self.command_origin_data.serialize(buf);
+        self.command_origin_data.serialize(buf, version);
 
         if version >= 898 {
             // v898+: Type as string, success count as i32 LE
@@ -223,7 +223,7 @@ impl VersionedPacket for CommandOutputPacket {
     }
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
-        let command_origin_data = CommandOriginData::deserialize(buf)?;
+        let command_origin_data = CommandOriginData::deserialize(buf, version)?;
 
         if version >= 898 {
             // v898+: Type as string, success count as i32 LE
@@ -296,6 +296,7 @@ impl VersionedPacket for CommandOutputPacket {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::packet::command_request::CommandOriginType;
     use uuid::Uuid;
 
     #[test]
@@ -415,6 +416,43 @@ mod tests {
         assert_eq!(decoded.output_type, CommandOutputType::DataSet);
         assert_eq!(decoded.success_count, 10);
         assert_eq!(decoded.data, Some("{\"result\": \"success\"}".to_string()));
+    }
+
+    #[test]
+    fn command_output_origin_uses_the_v898_boundary() {
+        let uuid = Uuid::from_u128(0x00112233445566778899aabbccddeeff);
+        for origin in [CommandOriginType::DevConsole, CommandOriginType::Test] {
+            let original = CommandOutputPacket {
+                command_origin_data: CommandOriginData {
+                    origin,
+                    uuid,
+                    request_id: "output-request".to_string(),
+                    player_id: 73,
+                },
+                output_type: CommandOutputType::None,
+                success_count: 0,
+                messages: vec![],
+                data: None,
+            };
+
+            let mut legacy = BytesMut::new();
+            original.serialize(&mut legacy, 844).unwrap();
+            let mut legacy_wire = legacy.clone().freeze();
+            assert_eq!(legacy_wire.read_unsigned_var_int().unwrap(), origin as u32);
+            legacy_wire.advance(16);
+            assert_eq!(legacy_wire.read_string().unwrap(), "output-request");
+            assert_eq!(legacy_wire.read_var_long().unwrap(), 73);
+            let legacy_decoded = CommandOutputPacket::deserialize(&mut legacy.freeze(), 844).unwrap();
+            assert_eq!(legacy_decoded.command_origin_data, original.command_origin_data);
+
+            let mut current = BytesMut::new();
+            original.serialize(&mut current, 2168).unwrap();
+            let current_decoded =
+                CommandOutputPacket::deserialize(&mut current.freeze(), 2168).unwrap();
+            assert_eq!(current_decoded.command_origin_data.origin, CommandOriginType::Player);
+            assert_eq!(current_decoded.command_origin_data.player_id, 73);
+            assert_eq!(current_decoded.command_origin_data.request_id, "output-request");
+        }
     }
 
     #[test]

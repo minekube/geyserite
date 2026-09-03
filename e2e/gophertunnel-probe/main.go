@@ -64,6 +64,9 @@ func main() {
 		hexBytes    = flag.Int("hex-bytes", 0, "deprecated compatibility flag; payload bytes are never persisted")
 		tailN       = flag.Int("tail", 30, "how many trailing packets to replay in the summary")
 		clientCache = flag.Bool("client-cache", false, "advertise chunk cache support (real clients do; changes chunk encoding)")
+		scenario    = flag.String("scenario", "join", "bounded scenario: join or basic-actions")
+		resultPath  = flag.String("result", "", "write a metadata-only scenario result JSON")
+		nonce       = flag.String("nonce", "", "optional bounded per-run marker nonce (not persisted)")
 		// gophertunnel's modern offline login sends an empty certificate chain and
 		// carries identity in the Token field instead. Geyserite parses identity
 		// only from the chain, so offline runs must use the legacy shape, which
@@ -78,14 +81,14 @@ func main() {
 	_ = maxFields
 	_ = hexBytes
 
-	if err := run(*addr, !*xbox, *dialTimeout, *spawnTO, *hold, *jsonlPath, *tailN, *clientCache, *legacyAuth, *name, *xuid); err != nil {
+	if err := run(*addr, !*xbox, *dialTimeout, *spawnTO, *hold, *jsonlPath, *tailN, *clientCache, *legacyAuth, *name, *xuid, *scenario, *resultPath, *nonce); err != nil {
 		fmt.Fprintf(os.Stderr, "\nPROBE RESULT: FAIL\n%v\n", err)
 		os.Exit(1)
 	}
 }
 
 func run(addr string, offline bool, dialTimeout, spawnTO, hold time.Duration,
-	jsonlPath string, tailN int, clientCache, legacyAuth bool, offlineName, offlineXUID string) error {
+	jsonlPath string, tailN int, clientCache, legacyAuth bool, offlineName, offlineXUID, scenario, resultPath, nonce string) error {
 
 	rec, err := NewRecorder(os.Stdout, jsonlPath)
 	if err != nil {
@@ -102,8 +105,9 @@ func run(addr string, offline bool, dialTimeout, spawnTO, hold time.Duration,
 		ErrorLog: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		// PacketFunc sees every packet after decompression and decryption, in
 		// both directions - the same bytes the codec consumes.
-		PacketFunc:        rec.PacketFunc,
-		EnableClientCache: clientCache,
+		PacketFunc:         rec.PacketFunc,
+		InternalPacketFunc: rec.InternalPacketFunc,
+		EnableClientCache:  clientCache,
 		// Do not silently tolerate a packet the protocol does not define: an
 		// unknown or invalid packet is exactly the class of bug being hunted,
 		// so make it loud instead of swallowing it.
@@ -172,6 +176,39 @@ func run(addr string, offline bool, dialTimeout, spawnTO, hold time.Duration,
 	}
 	fmt.Printf("--- SPAWNED OK at %s ---\n", time.Now().Format(time.RFC3339Nano))
 
+	result := NewScenarioResult(scenario)
+	// DoSpawnContext returns as soon as the library's spawn state is reached;
+	// current Paper can flush the initial chunk/radius in the immediately
+	// following batch. Drain that bounded window before asserting the observable
+	// spawn contract rather than racing an otherwise valid join.
+	if err := drainSpawnPackets(conn, rec, 5*time.Second); err != nil {
+		result.Fail("spawn_packets")
+		_ = result.Write(resultPath)
+		return err
+	}
+	if err := assertSpawnContract(rec); err != nil {
+		result.Fail("spawn_contract")
+		_ = result.Write(resultPath)
+		return err
+	}
+	result.Pass("spawn_contract")
+	if scenario == scenarioBasicActions {
+		if err := runBasicActions(conn, nonce); err != nil {
+			result.Fail("basic_actions")
+			_ = result.Write(resultPath)
+			return err
+		}
+		result.Action("player_auth_input_x3")
+		result.Action("animate")
+		result.Action("interact")
+		result.Action("marker_command")
+		result.Pass("basic_actions")
+	} else if scenario != scenarioJoin {
+		result.Fail("scenario")
+		_ = result.Write(resultPath)
+		return errors.New("unsupported scenario")
+	}
+
 	// A real client that spawns can still be kicked moments later. Keep reading
 	// so a late Disconnect lands in the log rather than being missed.
 	if hold > 0 {
@@ -208,6 +245,10 @@ func run(addr string, offline bool, dialTimeout, spawnTO, hold time.Duration,
 	if n := len(rec.Findings()); n > 0 {
 		fmt.Printf("\nPROBE RESULT: JOINED, but %d wire-format violation(s) observed (see above)\n", n)
 		os.Exit(2)
+	}
+	result.Pass("clean_hold_disconnect")
+	if err := result.Write(resultPath); err != nil {
+		return err
 	}
 	fmt.Printf("\nPROBE RESULT: PASS - protocol-equivalent client %d joined cleanly\n", protocol.CurrentProtocol)
 	return nil

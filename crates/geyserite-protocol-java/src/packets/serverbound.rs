@@ -130,46 +130,20 @@ impl ServerboundChatPacket {
 pub struct ServerboundChatCommandPacket {
     /// Command without leading slash
     pub command: String,
-    /// Timestamp when command was sent
-    pub timestamp: i64,
-    /// Salt for signature
-    pub salt: i64,
-    /// Argument signatures (empty for unsigned)
-    pub argument_signatures: Vec<(String, Vec<u8>)>,
-    /// Message count for acknowledgement
-    pub message_count: i32,
-    /// Acknowledged messages bitset
-    pub acknowledged: Vec<u8>,
 }
 
 impl ServerboundChatCommandPacket {
     pub const PACKET_ID: i32 = 0x07; // ID 7 in game state registry
 
     pub fn new(command: String) -> Self {
-        Self {
-            command,
-            timestamp: std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_millis() as i64,
-            salt: 0,
-            argument_signatures: vec![],
-            message_count: 0,
-            acknowledged: vec![0; 3],
-        }
+        Self { command }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
+        // Protocol 776 (Minecraft 26.2) reduced the unsigned command shape to
+        // its command string. Sending the old timestamp/signature/ack fields
+        // makes Paper reject the packet as trailing data.
         write_string(buf, &self.command);
-        buf.put_i64(self.timestamp);
-        buf.put_i64(self.salt);
-        write_varint(buf, self.argument_signatures.len() as i32);
-        for (name, sig) in &self.argument_signatures {
-            write_string(buf, name);
-            buf.put_slice(sig);
-        }
-        write_varint(buf, self.message_count);
-        buf.put_slice(&self.acknowledged);
     }
 }
 
@@ -2858,27 +2832,7 @@ impl MinecraftPacket for ServerboundChatCommandPacket {
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let command = read_string(buf)?;
-        let timestamp = buf.get_i64();
-        let salt = buf.get_i64();
-        let sig_count = read_varint(buf)?;
-        let mut argument_signatures = Vec::new();
-        for _ in 0..sig_count {
-            let name = read_string(buf)?;
-            let mut sig = vec![0u8; 256];
-            buf.copy_to_slice(&mut sig);
-            argument_signatures.push((name, sig));
-        }
-        let message_count = read_varint(buf)?;
-        let mut acknowledged = vec![0u8; 3];
-        buf.copy_to_slice(&mut acknowledged);
-        Ok(Self {
-            command,
-            timestamp,
-            salt,
-            argument_signatures,
-            message_count,
-            acknowledged,
-        })
+        Ok(Self { command })
     }
 }
 
@@ -4141,5 +4095,18 @@ mod gamerule_packet_tests {
     #[test]
     fn set_game_rule_packet_id_matches_protocol_775_registration() {
         assert_eq!(ServerboundSetGameRulePacket::PACKET_ID, 0x39);
+    }
+
+    #[test]
+    fn chat_command_776_contains_only_the_command_string() {
+        let packet = ServerboundChatCommandPacket::new("geyseritee2e marker-v1".to_string());
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf);
+        assert_eq!(buf.len(), 23); // one-byte string length plus 22 ASCII bytes
+
+        let mut frozen = buf.freeze();
+        let decoded = ServerboundChatCommandPacket::deserialize(&mut frozen).expect("should decode");
+        assert_eq!(decoded.command, "geyseritee2e marker-v1");
+        assert!(!frozen.has_remaining());
     }
 }

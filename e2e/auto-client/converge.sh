@@ -69,6 +69,14 @@ fi
 
 # --- Paper server management ---
 
+compose() {
+  docker compose -f "$E2E_DIR/docker-compose.yml" "$@"
+}
+
+paper_container() {
+  compose ps -q paper
+}
+
 start_paper_docker() {
   echo "--- Starting Paper server via Docker Compose ---"
 
@@ -78,8 +86,9 @@ start_paper_docker() {
   fi
 
   # Check if already running and healthy
-  if docker compose -f "$E2E_DIR/docker-compose.yml" ps --format json 2>/dev/null | grep -q '"paper"'; then
-    HEALTH=$(docker inspect --format='{{.State.Health.Status}}' geyserite-e2e-paper 2>/dev/null || echo "unknown")
+  PAPER_CONTAINER="$(paper_container)"
+  if [ -n "$PAPER_CONTAINER" ]; then
+    HEALTH=$(docker inspect --format='{{.State.Health.Status}}' "$PAPER_CONTAINER" 2>/dev/null || echo "unknown")
     if [ "$HEALTH" = "healthy" ]; then
       echo "Paper server already running and healthy."
       return 0
@@ -87,24 +96,25 @@ start_paper_docker() {
   fi
 
   # Start Paper service
-  docker compose -f "$E2E_DIR/docker-compose.yml" up -d paper
+  compose up -d paper
 
   # Wait for health check to pass
   echo "Waiting for Paper server to become healthy (this may take up to 2 minutes on first run)..."
   WAIT_START=$(date +%s)
   while true; do
-    HEALTH=$(docker inspect --format='{{.State.Health.Status}}' geyserite-e2e-paper 2>/dev/null || echo "unknown")
+    PAPER_CONTAINER="$(paper_container)"
+    HEALTH=$(docker inspect --format='{{.State.Health.Status}}' "$PAPER_CONTAINER" 2>/dev/null || echo "unknown")
     if [ "$HEALTH" = "healthy" ]; then
       echo "Paper server is healthy."
       return 0
     fi
 
     # Check if container died
-    STATE=$(docker inspect --format='{{.State.Status}}' geyserite-e2e-paper 2>/dev/null || echo "unknown")
+    STATE=$(docker inspect --format='{{.State.Status}}' "$PAPER_CONTAINER" 2>/dev/null || echo "unknown")
     if [ "$STATE" = "exited" ] || [ "$STATE" = "dead" ]; then
       echo "ERROR: Paper container exited unexpectedly."
       echo "--- Container logs (last 30 lines) ---"
-      docker compose -f "$E2E_DIR/docker-compose.yml" logs --tail=30 paper
+      compose logs --tail=30 paper
       exit 3
     fi
 
@@ -112,7 +122,7 @@ start_paper_docker() {
     if (( NOW - WAIT_START > 180 )); then
       echo "ERROR: Paper server did not become healthy within 3 minutes."
       echo "--- Container logs (last 30 lines) ---"
-      docker compose -f "$E2E_DIR/docker-compose.yml" logs --tail=30 paper
+      compose logs --tail=30 paper
       exit 3
     fi
 

@@ -4,12 +4,16 @@
 services:
   # Basic Paper server (offline mode, no Floodgate)
   paper:
-    image: itzg/minecraft-server:java21
-    container_name: geyserite-e2e-paper
+    build:
+      context: ./paper-observer
+    image: geyserite-e2e-paper:local
     environment:
       EULA: "TRUE"
       TYPE: PAPER
-      VERSION: "1.21.4"
+      # Must follow geyserite_protocol_java::MINECRAFT_VERSION.  The Rust
+      # codec currently speaks Java 26.2/protocol 776; using the former 1.21.4
+      # fixture disconnects before configuration and proves no gameplay path.
+      VERSION: "26.2"
       ONLINE_MODE: "FALSE"
       ENFORCE_SECURE_PROFILE: "FALSE"
       MOTD: "Geyserite E2E Test Server"
@@ -26,8 +30,15 @@ services:
       # Memory settings
       MEMORY: 1G
       INIT_MEMORY: 1G
+      # A bounded synthetic run nonce, set only by paper-proof.sh. The
+      # observer writes it only after Paper handles the fixed marker command.
+      E2E_MARKER_NONCE: "${GEYSERITE_E2E_NONCE:-}"
+      E2E_MARKER_NOT_BEFORE_UNIX_MS: "${GEYSERITE_E2E_MARKER_NOT_BEFORE_UNIX_MS:-0}"
     ports:
-      - "25565:25565"
+      # The regular E2E harness retains 25565 by default. paper-proof.sh
+      # explicitly selects Docker's dynamic host port so concurrent proof
+      # projects cannot collide.
+      - "${GEYSERITE_E2E_PAPER_HOST_PORT:-25565}:25565"
     volumes:
       - paper-data:/data
     healthcheck:

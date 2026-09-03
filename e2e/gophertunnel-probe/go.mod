@@ -3,6 +3,8 @@ module github.com/minekube/geyserite/e2e/gophertunnel-probe
 go 1.25.0
 
 require (
+	github.com/go-gl/mathgl v1.1.0
+	github.com/google/uuid v1.6.0
 	github.com/sandertv/gophertunnel v1.59.0
 	golang.org/x/oauth2 v0.36.0
 )
@@ -14,9 +16,7 @@ require (
 	github.com/df-mc/go-playfab/v2 v2.0.2 // indirect
 	github.com/df-mc/go-xsapi/v2 v2.0.3 // indirect
 	github.com/df-mc/jsonc v1.0.5 // indirect
-	github.com/go-gl/mathgl v1.1.0 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.4 // indirect
-	github.com/google/uuid v1.6.0 // indirect
 	github.com/klauspost/compress v1.18.1 // indirect
 	github.com/pion/datachannel v1.6.2 // indirect
 	github.com/pion/dtls/v3 v3.1.4 // indirect
@@ -44,3 +44,8 @@ require (
 	golang.org/x/text v0.34.0 // indirect
 	golang.org/x/time v0.14.0 // indirect
 )
+
+// The observer API is an upstream-friendly, metadata-only fork pinned to the
+// immutable commit below. It exists because gophertunnel consumes spawn-state
+// packets internally before Conn.ReadPacket can expose them to this proof.
+replace github.com/sandertv/gophertunnel v1.59.0 => github.com/robinbraemer/gophertunnel v1.59.1-0.20260903092318-6a799baba9e7

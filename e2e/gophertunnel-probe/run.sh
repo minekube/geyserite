@@ -76,7 +76,12 @@ for _ in $(seq 1 60); do
 done
 
 echo "==> probing"
-PROBE_ARGS=(-addr "127.0.0.1:$PORT" -jsonl "$RUN_DIR/packets.jsonl" -legacy-auth=false)
+# Offline is deliberately the normal mode for unattended CI.  It needs the
+# legacy self-signed certificate *chain* (rather than gophertunnel's modern
+# token-only shape) and KeepXBLIdentityData, which main.go enables for the
+# offline dialer.  Do not override this to false: that silently bypasses the
+# login path a real Bedrock client uses.
+PROBE_ARGS=(-addr "127.0.0.1:$PORT" -jsonl "$RUN_DIR/packets.jsonl" -legacy-auth=true)
 [[ $XBOX -eq 1 ]] && PROBE_ARGS+=(-xbox)
 "$RUN_DIR/probe" "${PROBE_ARGS[@]}" "$@" > "$RUN_DIR/probe.txt" 2>&1
 PROBE_STATUS=$?
