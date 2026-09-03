@@ -269,6 +269,13 @@ jq '[.allDependencies[].unportedExternalDeps[]] | group_by(.javaPath) | map({fil
 
 ## Testing Workflow: Replay-Based Equivalence Testing
 
+> **SECURITY HOLD (M0):** The raw Java capture launcher, legacy converter, and
+> protocol-898 fixtures described in this historical section are disabled or
+> quarantined. Do not run these commands or restore their artifacts. There is
+> currently no CI-eligible golden corpus. Follow `CAPTURE_ARTIFACT_POLICY.md`;
+> metadata-only trace-v2 supports sequence diagnostics, not byte replay. A
+> current, provenance-pinned, safe-field-allowlisted corpus is future work.
+
 **Primary testing method: Compare Geyserite packet output against Java Geyser golden file.**
 
 ### Overview

@@ -1,5 +1,10 @@
 # Geyserite E2E Tests
 
+> **Capture safety:** automated artifacts are restricted to metadata-only
+> `geyserite.trace-v2`. Raw packet payloads, decoded fields, authentication data,
+> and server/client logs must not be published. The protocol-898 goldens are
+> quarantined and are not a CI reference. See `CAPTURE_ARTIFACT_POLICY.md`.
+
 End-to-end tests for the Geyserite proxy using PrismarineJS bedrock-protocol client.
 
 ## Purpose

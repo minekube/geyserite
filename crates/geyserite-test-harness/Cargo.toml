@@ -40,3 +40,4 @@ geyserite-protocol-java = { workspace = true }
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 tracing-subscriber = { workspace = true }
+geyserite-core = { workspace = true }

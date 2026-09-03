@@ -1,11 +1,15 @@
 //! Async file writer for packet timelines
 
 use crate::error::{CaptureError, CaptureResult};
-use crate::timeline::PacketEntry;
-use tokio::sync::mpsc::{unbounded_channel, UnboundedSender, UnboundedReceiver};
+use crate::security::scan_for_secrets;
+use crate::timeline::{
+    PacketData, PacketEntry, PayloadClassification, RedactionKind, TRACE_V2_SCHEMA,
+    TRACE_V2_VERSION,
+};
 use std::path::{Path, PathBuf};
 use tokio::fs::OpenOptions;
 use tokio::io::{AsyncWriteExt, BufWriter};
+use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tracing::{debug, error};
 
 /// Async packet writer that buffers packets and writes to a JSONL file
@@ -18,7 +22,9 @@ pub struct PacketWriter {
 }
 
 enum WriterCommand {
-    WritePacket(PacketEntry),
+    /// A fully validated and secret-scanned JSON line. Raw packet bytes never
+    /// enter the asynchronous writer queue.
+    WriteLine(String),
     Flush,
     Close,
 }
@@ -30,7 +36,7 @@ impl PacketWriter {
     pub fn new(file_path: PathBuf, _buffer_size: usize) -> CaptureResult<Self> {
         let (sender, receiver) = unbounded_channel();
 
-        tracing::info!("[WRITER] Creating packet writer for: {}", file_path.display());
+        tracing::info!("[WRITER] Creating metadata-only packet writer");
 
         // Spawn the writer task
         let file_path_clone = file_path.clone();
@@ -42,29 +48,30 @@ impl PacketWriter {
             tracing::info!("[WRITER TASK] Writer task exited");
         });
 
-        tracing::info!("[WRITER] Started packet writer for: {}", file_path.display());
+        tracing::info!("[WRITER] Started metadata-only packet writer");
 
-        Ok(Self {
-            sender,
-            file_path,
-        })
+        Ok(Self { sender, file_path })
     }
 
     /// Write a packet entry (non-blocking)
     pub fn write_packet(&self, packet: PacketEntry) -> CaptureResult<()> {
-        self.sender.send(WriterCommand::WritePacket(packet))
+        let line = serialize_safe_trace(packet)?;
+        self.sender
+            .send(WriterCommand::WriteLine(line))
             .map_err(|_| CaptureError::ChannelSend)
     }
 
     /// Flush buffered packets to disk
     pub fn flush(&self) -> CaptureResult<()> {
-        self.sender.send(WriterCommand::Flush)
+        self.sender
+            .send(WriterCommand::Flush)
             .map_err(|_| CaptureError::ChannelSend)
     }
 
     /// Close the writer and flush all remaining packets
     pub fn close(self) -> CaptureResult<()> {
-        self.sender.send(WriterCommand::Close)
+        self.sender
+            .send(WriterCommand::Close)
             .map_err(|_| CaptureError::ChannelSend)
     }
 
@@ -74,8 +81,49 @@ impl PacketWriter {
     }
 }
 
+/// Validate and serialize a trace record before it can reach the file task.
+fn serialize_safe_trace(packet: PacketEntry) -> CaptureResult<String> {
+    if packet.schema != TRACE_V2_SCHEMA || packet.schema_version != TRACE_V2_VERSION {
+        return Err(CaptureError::UnsafeMetadata);
+    }
+    if packet.sequence == 0 || packet.bedrock_protocol_version <= 0 {
+        return Err(CaptureError::UnsafeMetadata);
+    }
+    if !safe_label(&packet.packet_name, 128) || !safe_label(&packet.session_state, 64) {
+        return Err(CaptureError::UnsafeMetadata);
+    }
+    if packet.classification != PayloadClassification::PayloadRedacted {
+        return Err(CaptureError::UnsafePacketData);
+    }
+    match &packet.data {
+        PacketData::Redacted {
+            kind: RedactionKind::PayloadRemoved,
+            byte_length,
+        } if *byte_length == packet.size_bytes => {}
+        _ => return Err(CaptureError::UnsafePacketData),
+    }
+
+    let line = serde_json::to_string(&packet)?;
+    scan_for_secrets(&line).map_err(|kind| CaptureError::SecretDetected {
+        kind: kind.as_str(),
+    })?;
+    Ok(line)
+}
+
+fn safe_label(value: &str, max_len: usize) -> bool {
+    !value.is_empty()
+        && value.len() <= max_len
+        && value.chars().all(|character| {
+            character.is_ascii_alphanumeric()
+                || matches!(character, '_' | '-' | '.' | ':' | '#' | '(' | ')')
+        })
+}
+
 /// Background task that writes packets to file
-async fn writer_task(file_path: PathBuf, mut receiver: UnboundedReceiver<WriterCommand>) -> CaptureResult<()> {
+async fn writer_task(
+    file_path: PathBuf,
+    mut receiver: UnboundedReceiver<WriterCommand>,
+) -> CaptureResult<()> {
     tracing::info!("[WRITER TASK] Step 1: Ensuring parent directory exists");
 
     // Ensure parent directory exists
@@ -86,20 +134,20 @@ async fn writer_task(file_path: PathBuf, mut receiver: UnboundedReceiver<WriterC
         }
     }
 
-    tracing::info!("[WRITER TASK] Step 2: Opening file: {}", file_path.display());
+    tracing::info!("[WRITER TASK] Step 2: Opening trace file");
 
     // Open file for writing (create or append)
-    let file = match OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&file_path)
-        .await {
-            Ok(f) => f,
-            Err(e) => {
-                error!("[WRITER TASK] Failed to open file: {}", e);
-                return Err(e.into());
-            }
-        };
+    let mut options = OpenOptions::new();
+    options.create(true).append(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    let file = match options.open(&file_path).await {
+        Ok(f) => f,
+        Err(e) => {
+            error!("[WRITER TASK] Failed to open file: {}", e);
+            return Err(e.into());
+        }
+    };
 
     tracing::info!("[WRITER TASK] Step 3: File opened successfully, creating buffer writer");
 
@@ -113,29 +161,21 @@ async fn writer_task(file_path: PathBuf, mut receiver: UnboundedReceiver<WriterC
         match receiver.recv().await {
             Some(command) => {
                 match command {
-                    WriterCommand::WritePacket(packet) => {
-                        // Serialize packet to JSON and write as single line
-                        match serde_json::to_string(&packet) {
-                            Ok(json) => {
-                                if let Err(e) = writer.write_all(json.as_bytes()).await {
-                                    error!("Failed to write packet: {}", e);
-                                    continue;
-                                }
-                                if let Err(e) = writer.write_all(b"\n").await {
-                                    error!("Failed to write newline: {}", e);
-                                    continue;
-                                }
-                                packet_count += 1;
+                    WriterCommand::WriteLine(line) => {
+                        if let Err(e) = writer.write_all(line.as_bytes()).await {
+                            error!("Failed to write packet trace: {}", e);
+                            continue;
+                        }
+                        if let Err(e) = writer.write_all(b"\n").await {
+                            error!("Failed to terminate packet trace line: {}", e);
+                            continue;
+                        }
+                        packet_count += 1;
 
-                                // Flush periodically (every 100 packets) instead of every packet
-                                if packet_count % 100 == 0 {
-                                    if let Err(e) = writer.flush().await {
-                                        error!("Failed to flush after {} packets: {}", packet_count, e);
-                                    }
-                                }
-                            }
-                            Err(e) => {
-                                error!("Failed to serialize packet: {}", e);
+                        // Flush periodically (every 100 packets) instead of every packet
+                        if packet_count % 100 == 0 {
+                            if let Err(e) = writer.flush().await {
+                                error!("Failed to flush after {} packets: {}", packet_count, e);
                             }
                         }
                     }
@@ -163,7 +203,72 @@ async fn writer_task(file_path: PathBuf, mut receiver: UnboundedReceiver<WriterC
     // Final flush
     tracing::info!("[WRITER TASK] Flushing before exit");
     writer.flush().await?;
-    debug!("Writer task completed: {} packets written to {}", packet_count, file_path.display());
+    debug!("Writer task completed: {} packets written", packet_count);
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::timeline::{Direction, Protocol};
+
+    fn safe_entry(data: PacketData) -> PacketEntry {
+        PacketEntry {
+            schema: TRACE_V2_SCHEMA.to_owned(),
+            schema_version: TRACE_V2_VERSION,
+            sequence: 1,
+            timestamp_us: 10,
+            direction: Direction::ClientToProxy,
+            protocol: Protocol::Bedrock,
+            bedrock_protocol_version: 2168,
+            packet_id: 193,
+            packet_name: "RequestNetworkSettings".to_owned(),
+            session_state: "Login".to_owned(),
+            size_bytes: 4,
+            classification: PayloadClassification::PayloadRedacted,
+            data,
+        }
+    }
+
+    #[test]
+    fn writer_boundary_rejects_raw_and_full_packet_data() {
+        for data in [
+            PacketData::Raw(vec![1, 2, 3, 4]),
+            PacketData::Full(serde_json::json!({"access_token": "secret"})),
+        ] {
+            assert!(matches!(
+                serialize_safe_trace(safe_entry(data)),
+                Err(CaptureError::UnsafePacketData)
+            ));
+        }
+    }
+
+    #[test]
+    fn writer_boundary_rejects_secret_shaped_metadata_without_echoing_it() {
+        let mut entry = safe_entry(PacketData::redacted(4));
+        let secret =
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijklmnopqr";
+        entry.packet_name = secret.to_owned();
+        let error = serialize_safe_trace(entry).expect_err("secret must be rejected");
+        let message = error.to_string();
+        assert!(!message.contains(secret));
+        assert!(matches!(
+            error,
+            CaptureError::SecretDetected {
+                kind: "opaque-token"
+            }
+        ));
+    }
+
+    #[test]
+    fn writer_boundary_accepts_only_canonical_trace_v2() {
+        let line = serialize_safe_trace(safe_entry(PacketData::redacted(4))).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(value["schema"], TRACE_V2_SCHEMA);
+        assert_eq!(value["v"], TRACE_V2_VERSION);
+        assert_eq!(value["classification"], "payload-redacted");
+        assert_eq!(value["data"]["kind"], "payload-removed");
+        assert_eq!(value["data"]["byte_length"], 4);
+    }
 }

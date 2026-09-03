@@ -10,7 +10,7 @@ pub struct CaptureConfig {
     /// Whether packet capture is enabled
     pub enabled: bool,
 
-    /// Capture mode: full packet data, summary (key fields only), or raw bytes
+    /// Capture mode. Only `summary` is safe and accepted for persistence.
     pub mode: CaptureMode,
 
     /// Output directory for capture files
@@ -40,24 +40,24 @@ impl Default for CaptureConfig {
 }
 
 /// Capture mode determines how much packet data is recorded
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum CaptureMode {
-    /// Capture full deserialized packet data (high overhead, complete information)
+    /// Legacy unsafe mode. Retained for configuration compatibility but rejected at startup.
     Full,
-    /// Capture only key fields (low overhead, sufficient for most debugging)
+    /// Persist trace-v2 metadata while removing packet payloads before the writer boundary.
     Summary,
-    /// Capture raw bytes only (minimal overhead, requires re-parsing)
+    /// Legacy unsafe mode. Retained for configuration compatibility but rejected at startup.
     Raw,
 }
 
 /// Output format for captured data
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum OutputFormat {
     /// JSON Lines format (one JSON object per line)
     Jsonl,
-    /// MessagePack binary format (more compact, not human-readable)
+    /// Reserved legacy value. It is not implemented and is rejected at startup.
     MessagePack,
 }
 
@@ -88,7 +88,9 @@ impl FilterConfig {
     /// Check if a packet should be captured based on filter rules
     pub fn should_capture(&self, packet_name: &str) -> bool {
         // If include list is specified, packet must be in it
-        if !self.include_packets.is_empty() && !self.include_packets.contains(&packet_name.to_string()) {
+        if !self.include_packets.is_empty()
+            && !self.include_packets.contains(&packet_name.to_string())
+        {
             return false;
         }
 

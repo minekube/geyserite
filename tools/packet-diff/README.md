@@ -1,5 +1,10 @@
 # Packet Diff Tool
 
+> This is a local diagnostic reader, not an artifact producer. Never give it
+> authentication-bearing/raw captures in CI, and do not publish its terminal or
+> HTML output. There is currently no CI-eligible golden corpus. See
+> [`CAPTURE_ARTIFACT_POLICY.md`](../../CAPTURE_ARTIFACT_POLICY.md).
+
 Compare packet capture timelines to find divergences between Geyserite and reference implementations.
 
 ## Installation

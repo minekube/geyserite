@@ -57,6 +57,12 @@ equivalence, real Paper compatibility, or Xbox authentication.
 
 ## Golden replay rules
 
+M0 has no active CI-eligible golden corpus. The removed protocol-898 raw
+fixtures and tests under `tests/quarantine/protocol-898/` are historical
+migration material only. Do not restore, publish, or execute them. Any future
+golden must first satisfy `CAPTURE_ARTIFACT_POLICY.md` and its trace-v2 manifest
+gate; metadata-only trace-v2 is not byte-replay evidence.
+
 - Use a Java Geyser capture from the same supported Java and Bedrock protocol
   versions as the Rust run.
 - Require all four directions: C→P, P→C, P→S, and S→P.

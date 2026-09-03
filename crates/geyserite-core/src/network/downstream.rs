@@ -294,9 +294,9 @@ impl DownstreamSession {
                 _ => "Unknown",
             };
             tracing::info!(
-                "[WIRE→JAVA] {} (id={:#x}) data=[{}] len={}",
-                name, packet.id,
-                packet.data.iter().take(40).map(|b| format!("{:02x}", b)).collect::<Vec<_>>().join(" "),
+                "[WIRE→JAVA] {} (id={:#x}) payload=redacted len={}",
+                name,
+                packet.id,
                 packet.data.len()
             );
         }

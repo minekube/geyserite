@@ -13,8 +13,9 @@
 # reconnecting to a long-lived process within that window silently collides with
 # the stale entry and the client receives nothing.
 #
-# Artifacts land in a run directory under $TMPDIR, never in the repo, because a
-# -xbox run's logs can contain identity material.
+# Artifacts land in a run directory under $TMPDIR, never in the repo. Only
+# packets.jsonl follows trace-v2; server logs remain local diagnostics and must
+# not be uploaded without an independent secret scan.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -100,12 +101,12 @@ if not counts:
     print("    none: every packet decoded cleanly against protocol 2168")
 for (name, verdict), n in counts.most_common():
     r = first[(name, verdict)]
-    print(f"{n:5d}  {name:28s} {verdict:14s} first@{r['offset_ms']:.0f}ms  {r['detail'][:90]}")
+    print(f"{n:5d}  {name:28s} {verdict:14s} first@{r['ts'] / 1000:.0f}ms  {r['detail'][:90]}")
 PY
 
 echo
-echo "full packet log : $RUN_DIR/probe.txt"
-echo "machine-readable: $RUN_DIR/packets.jsonl"
-echo "server log      : $RUN_DIR/geyserite.log"
+echo "safe probe log  : $RUN_DIR/probe.txt"
+echo "safe trace-v2   : $RUN_DIR/packets.jsonl"
+echo "local-only log  : $RUN_DIR/geyserite.log (not artifact-safe)"
 tail -3 "$RUN_DIR/probe.txt"
 exit $PROBE_STATUS

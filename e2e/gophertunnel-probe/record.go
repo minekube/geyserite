@@ -2,14 +2,13 @@ package main
 
 import (
 	"bytes"
-	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"os"
 	"reflect"
-	"strings"
 	"sync"
 	"time"
 
@@ -49,31 +48,50 @@ func (v Verdict) bad() bool {
 
 // Direction of a captured packet.
 const (
-	dirS2C = "S2C" // server (Geyserite) -> client (this probe)
-	dirC2S = "C2S" // client (this probe) -> server (Geyserite)
+	dirS2C = "P→C" // server (Geyserite) -> client (this probe)
+	dirC2S = "C→P" // client (this probe) -> server (Geyserite)
+
+	traceSchema         = "geyserite.trace-v2"
+	traceVersion        = 2
+	payloadClass        = "payload-redacted"
+	payloadRemoved      = "payload-removed"
+	bedrockProtocolName = "Bedrock"
+	connectionState     = "Connection"
 )
 
-// Record is one captured packet with its decode verdict.
-type Record struct {
-	Seq      int     `json:"seq"`
-	OffsetMs float64 `json:"offset_ms"`
-	Dir      string  `json:"dir"`
-	ID       uint32  `json:"id"`
-	Name     string  `json:"name"`
-	Len      int     `json:"len"`
-	Verdict  Verdict `json:"verdict"`
-	Detail   string  `json:"detail,omitempty"`
-	Fields   string  `json:"fields,omitempty"`
-	HexHead  string  `json:"hex_head,omitempty"`
+// RedactedData is the only payload representation trace-v2 permits.
+type RedactedData struct {
+	Kind       string `json:"kind"`
+	ByteLength int    `json:"byte_length"`
 }
+
+// Record is one metadata-only packet observation with its decode verdict.
+type Record struct {
+	Schema          string       `json:"schema"`
+	Version         int          `json:"v"`
+	Seq             int          `json:"seq"`
+	TimestampUs     int64        `json:"ts"`
+	Dir             string       `json:"dir"`
+	Protocol        string       `json:"proto"`
+	BedrockProtocol int          `json:"bedrock_protocol"`
+	ID              uint32       `json:"id"`
+	Name            string       `json:"name"`
+	State           string       `json:"state"`
+	Size            int          `json:"size"`
+	Classification  string       `json:"classification"`
+	Data            RedactedData `json:"data"`
+	Verdict         Verdict      `json:"verdict"`
+	Detail          string       `json:"detail,omitempty"`
+}
+
+func (r Record) offsetMs() float64 { return float64(r.TimestampUs) / 1000.0 }
 
 // Recorder captures every packet crossing the connection in both directions,
 // decodes it against gophertunnel's protocol-2168 definitions, and validates it
 // round-trips cleanly.
 //
-// This is the ground-truth instrument: a packet Geyserite emits that a real
-// Bedrock client cannot parse shows up here as a non-OK verdict at an exact
-// millisecond offset, with the offending bytes attached.
+// Packet bytes exist only for the in-memory round-trip check. Trace-v2 removes
+// them, decoded fields, and panic text before stdout or JSONL persistence.
 type Recorder struct {
 	mu sync.Mutex
 
@@ -82,11 +100,8 @@ type Recorder struct {
 	// it is known before the dial starts, whereas the local ephemeral address
 	// only exists once Dial returns - and the login exchange being classified
 	// happens before that.
-	remote    string
-	seq       int
-	maxFields int
-	hexBytes  int
-	verbose   bool
+	remote string
+	seq    int
 
 	out   io.Writer
 	jsonl io.WriteCloser
@@ -101,23 +116,21 @@ type Recorder struct {
 
 	records  []Record
 	findings []Record
+	err      error
 }
 
 // NewRecorder builds a Recorder writing human-readable lines to out.
-func NewRecorder(out io.Writer, jsonlPath string, maxFields, hexBytes int, verbose bool) (*Recorder, error) {
+func NewRecorder(out io.Writer, jsonlPath string) (*Recorder, error) {
 	r := &Recorder{
 		start:      time.Now(),
 		out:        out,
-		maxFields:  maxFields,
-		hexBytes:   hexBytes,
-		verbose:    verbose,
 		clientPool: packet.NewClientPool(),
 		serverPool: packet.NewServerPool(),
 	}
 	if jsonlPath != "" {
-		f, err := os.Create(jsonlPath)
+		f, err := os.OpenFile(jsonlPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 		if err != nil {
-			return nil, fmt.Errorf("create jsonl log: %w", err)
+			return nil, errors.New("create safe JSONL trace failed; path redacted")
 		}
 		r.jsonl = f
 	}
@@ -139,10 +152,15 @@ func (r *Recorder) Reset() {
 	r.start = time.Now()
 }
 
-func (r *Recorder) Close() {
+func (r *Recorder) Close() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if r.jsonl != nil {
-		_ = r.jsonl.Close()
+		if err := r.jsonl.Close(); err != nil && r.err == nil {
+			r.err = errors.New("close safe JSONL trace failed; path redacted")
+		}
 	}
+	return r.err
 }
 
 // PacketFunc is installed as minecraft.Dialer.PacketFunc. gophertunnel calls it
@@ -165,14 +183,27 @@ func (r *Recorder) PacketFunc(header packet.Header, payload []byte, src, dst net
 func (r *Recorder) record(dir string, pool packet.Pool, header packet.Header, payload []byte) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.err != nil {
+		return
+	}
 
 	r.seq++
 	rec := Record{
-		Seq:      r.seq,
-		OffsetMs: float64(time.Since(r.start).Microseconds()) / 1000.0,
-		Dir:      dir,
-		ID:       header.PacketID,
-		Len:      len(payload),
+		Schema:          traceSchema,
+		Version:         traceVersion,
+		Seq:             r.seq,
+		TimestampUs:     time.Since(r.start).Microseconds(),
+		Dir:             dir,
+		Protocol:        bedrockProtocolName,
+		BedrockProtocol: protocol.CurrentProtocol,
+		ID:              header.PacketID,
+		State:           connectionState,
+		Size:            len(payload),
+		Classification:  payloadClass,
+		Data: RedactedData{
+			Kind:       payloadRemoved,
+			ByteLength: len(payload),
+		},
 	}
 
 	pk, verdict, detail := r.roundTrip(pool, header.PacketID, payload)
@@ -181,13 +212,13 @@ func (r *Recorder) record(dir string, pool packet.Pool, header packet.Header, pa
 	if pk != nil {
 		rec.Name = reflect.TypeOf(pk).Elem().Name()
 		r.learn(pk)
-		rec.Fields = truncate(fmt.Sprintf("%+v", pk), r.maxFields)
 	} else {
 		rec.Name = fmt.Sprintf("Unknown(0x%02X)", header.PacketID)
 	}
-	if verdict.bad() || r.verbose {
-		n := min(len(payload), r.hexBytes)
-		rec.HexHead = hex.EncodeToString(payload[:n])
+
+	if err := r.emit(rec); err != nil {
+		r.err = err
+		return
 	}
 
 	r.records = append(r.records, rec)
@@ -195,35 +226,47 @@ func (r *Recorder) record(dir string, pool packet.Pool, header packet.Header, pa
 		r.findings = append(r.findings, rec)
 	}
 
-	r.emit(rec)
 }
 
-// emit writes one greppable line per packet, plus detail for findings.
-func (r *Recorder) emit(rec Record) {
+// emit validates complete output strings before writing either representation.
+func (r *Recorder) emit(rec Record) error {
+	if err := validateTraceRecord(rec); err != nil {
+		return err
+	}
+
 	marker := "  "
 	if rec.Verdict.bad() {
 		marker = ">>"
 	} else if rec.Verdict == VerdictReencodeDiff {
 		marker = " ~"
 	}
-	fmt.Fprintf(r.out, "%s [%9.3fms] %s #%-4d id=0x%02X(%-3d) len=%-7d %-40s %s",
-		marker, rec.OffsetMs, rec.Dir, rec.Seq, rec.ID, rec.ID, rec.Len, rec.Name, rec.Verdict)
+	var human bytes.Buffer
+	fmt.Fprintf(&human, "%s [%9.3fms] %s #%-4d id=0x%02X(%-3d) size=%-7d %-40s %s",
+		marker, rec.offsetMs(), rec.Dir, rec.Seq, rec.ID, rec.ID, rec.Size, rec.Name, rec.Verdict)
 	if rec.Detail != "" {
-		fmt.Fprintf(r.out, " | %s", rec.Detail)
+		fmt.Fprintf(&human, " | %s", rec.Detail)
 	}
-	fmt.Fprintln(r.out)
-	if rec.Fields != "" && (r.verbose || rec.Verdict.bad()) {
-		fmt.Fprintf(r.out, "        fields: %s\n", rec.Fields)
+	fmt.Fprintln(&human)
+	if err := scanForSecrets(human.Bytes()); err != nil {
+		return err
 	}
-	if rec.HexHead != "" {
-		fmt.Fprintf(r.out, "        bytes : %s\n", rec.HexHead)
+	if _, err := r.out.Write(human.Bytes()); err != nil {
+		return errors.New("write safe text trace failed; destination redacted")
 	}
 
 	if r.jsonl != nil {
-		if b, err := json.Marshal(rec); err == nil {
-			_, _ = r.jsonl.Write(append(b, '\n'))
+		line, err := json.Marshal(rec)
+		if err != nil {
+			return errors.New("marshal safe JSONL trace failed")
+		}
+		if err := scanForSecrets(line); err != nil {
+			return err
+		}
+		if _, err := r.jsonl.Write(append(line, '\n')); err != nil {
+			return errors.New("write safe JSONL trace failed; path redacted")
 		}
 	}
+	return nil
 }
 
 // roundTrip decodes payload with the authoritative protocol-2168 codec, checks
@@ -246,10 +289,10 @@ func (r *Recorder) roundTrip(pool packet.Pool, id uint32, payload []byte) (pk pa
 	br := bytes.NewBuffer(payload)
 	func() {
 		defer func() {
-			if p := recover(); p != nil {
+			if recover() != nil {
 				consumed := len(payload) - br.Len()
 				verdict = VerdictDecodeError
-				detail = fmt.Sprintf("decode failed after %d/%d bytes: %v", consumed, len(payload), p)
+				detail = fmt.Sprintf("decode failed after %d/%d bytes", consumed, len(payload))
 			}
 		}()
 		pk.Marshal(protocol.NewReader(br, r.shieldID, false))
@@ -266,14 +309,14 @@ func (r *Recorder) roundTrip(pool packet.Pool, id uint32, payload []byte) (pk pa
 	var reencodeErr string
 	func() {
 		defer func() {
-			if p := recover(); p != nil {
-				reencodeErr = fmt.Sprint(p)
+			if recover() != nil {
+				reencodeErr = "re-encode failed"
 			}
 		}()
 		pk.Marshal(protocol.NewWriter(&buf, r.shieldID))
 	}()
 	if reencodeErr != "" {
-		return pk, VerdictReencodeDiff, "re-encode panicked: " + reencodeErr
+		return pk, VerdictReencodeDiff, reencodeErr
 	}
 	if !bytes.Equal(buf.Bytes(), payload) {
 		return pk, VerdictReencodeDiff, fmt.Sprintf("re-encoded %d bytes vs %d received, first diff at offset %d",
@@ -323,24 +366,16 @@ func (r *Recorder) Summary(tailN int) {
 		fmt.Fprintf(w, "well-formed packets) or ordering, not wire format.\n")
 	}
 	for _, rec := range r.findings {
-		fmt.Fprintf(w, "[%9.3fms] %s #%d id=0x%02X %s len=%d\n    %s: %s\n    bytes: %s\n",
-			rec.OffsetMs, rec.Dir, rec.Seq, rec.ID, rec.Name, rec.Len, rec.Verdict, rec.Detail, rec.HexHead)
+		fmt.Fprintf(w, "[%9.3fms] %s #%d id=0x%02X %s size=%d\n    %s: %s\n",
+			rec.offsetMs(), rec.Dir, rec.Seq, rec.ID, rec.Name, rec.Size, rec.Verdict, rec.Detail)
 	}
 
 	if tailN > 0 && len(r.records) > 0 {
 		fmt.Fprintf(w, "\n---- LAST %d PACKETS BEFORE END OF CAPTURE ----\n", tailN)
 		start := max(0, len(r.records)-tailN)
 		for _, rec := range r.records[start:] {
-			fmt.Fprintf(w, "[%9.3fms] %s #%-4d id=0x%02X %-40s len=%-7d %s\n",
-				rec.OffsetMs, rec.Dir, rec.Seq, rec.ID, rec.Name, rec.Len, rec.Verdict)
-		}
-	}
-
-	// Surface any Disconnect the server sent, with its reason string: this is
-	// the server-side counterpart of the message shown on a real client.
-	for _, rec := range r.records {
-		if rec.ID == packet.IDDisconnect {
-			fmt.Fprintf(w, "\n---- SERVER SENT Disconnect AT %.3fms ----\n%s\n", rec.OffsetMs, rec.Fields)
+			fmt.Fprintf(w, "[%9.3fms] %s #%-4d id=0x%02X %-40s size=%-7d %s\n",
+				rec.offsetMs(), rec.Dir, rec.Seq, rec.ID, rec.Name, rec.Size, rec.Verdict)
 		}
 	}
 	fmt.Fprintf(w, "================================================\n")
@@ -353,11 +388,18 @@ func (r *Recorder) Findings() []Record {
 	return append([]Record(nil), r.findings...)
 }
 
+// Err returns a persistence-policy or writer error without exposing captured data.
+func (r *Recorder) Err() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.err
+}
+
 func lastOffset(recs []Record) float64 {
 	if len(recs) == 0 {
 		return 0
 	}
-	return recs[len(recs)-1].OffsetMs
+	return recs[len(recs)-1].offsetMs()
 }
 
 func firstDiff(a, b []byte) int {
@@ -368,12 +410,4 @@ func firstDiff(a, b []byte) int {
 		}
 	}
 	return n
-}
-
-func truncate(s string, n int) string {
-	s = strings.ReplaceAll(s, "\n", " ")
-	if n > 0 && len(s) > n {
-		return s[:n] + fmt.Sprintf("...(+%d bytes truncated)", len(s)-n)
-	}
-	return s
 }

@@ -1,44 +1,13 @@
-# Java Packet Capture Agent
+# Java packet capture agent (disabled)
 
-A Java instrumentation agent that captures packets from Java Geyser with full raw data.
+This legacy agent is intentionally fail-closed. Its former implementation
+persisted complete packet payloads, including login and identity material, and
+therefore cannot produce a CI or shareable artifact.
 
-## Building
+Both `premain` and `recordPacket` abort before creating an output file. The
+checked-in generated classes/JAR have been removed. Do not restore or run an old
+JAR from Git history.
 
-```bash
-cd tools/java-packet-agent
-./gradlew build
-# Output: build/libs/java-packet-agent-1.0-SNAPSHOT.jar
-```
-
-## Usage
-
-```bash
-java -javaagent:java-packet-agent-1.0-SNAPSHOT.jar -jar Geyser-Standalone.jar
-```
-
-## Output
-
-Captures are written to `captures/java-geyser-raw/` in JSONL format:
-
-```json
-{"ts":26549,"dir":"C→P","proto":"Bedrock","id":193,"name":"RequestNetworkSettings","state":"InGame","size":4,"data":"AAADAA=="}
-```
-
-Fields:
-- `ts` - Timestamp in microseconds since session start
-- `dir` - Direction: `C→P`, `P→C`, `P→S`, `S→P`
-- `proto` - Protocol: `Bedrock` or `Java`
-- `id` - Packet ID
-- `name` - Packet class name
-- `state` - Connection state
-- `size` - Data size in bytes
-- `data` - Base64-encoded packet data
-
-## How It Works
-
-The agent uses ByteBuddy to intercept key methods in Geyser:
-
-1. **Bedrock Egress (P→C)**: `GeyserSession.sendUpstreamPacket()`
-2. **Bedrock Ingress (C→P)**: `UpstreamSession.handle()`
-3. **Java Egress (P→S)**: `GeyserSession.sendDownstreamPacket()`
-4. **Java Ingress (S→P)**: Various packet handler `packetReceived()` methods
+A replacement must implement the metadata-only trace-v2 contract and scanner in
+[`CAPTURE_ARTIFACT_POLICY.md`](../../CAPTURE_ARTIFACT_POLICY.md) before this tool
+can be re-enabled.

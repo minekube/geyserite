@@ -10,6 +10,9 @@
 - Golden replay must use a current Java Geyser capture with matching protocol
   versions and all four directions. Never use Geyserite output as the golden
   reference.
+- M0 has no active CI-eligible golden. Protocol-898 fixtures are quarantined;
+  never restore or upload them. Automated artifacts must satisfy the root
+  `CAPTURE_ARTIFACT_POLICY.md` metadata-only trace-v2 boundary.
 - Use bounded timeouts, avoid occupied ports, clean up clients/processes/containers,
   and retain diagnostic artifacts on failure.
 - Diagnose the first missing or malformed packet from logs and source. Do not mask

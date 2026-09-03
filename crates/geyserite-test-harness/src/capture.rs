@@ -231,9 +231,10 @@ impl Capture {
     /// Load a capture, reusing a previously-parsed copy for the same path within
     /// this process instead of re-reading and re-parsing the file from disk.
     ///
-    /// The golden files backing our test suite are tens of megabytes (a single
-    /// `load()` of the main golden file takes ~6.8s) and get loaded from dozens of
-    /// test functions in a single test binary, which by default run concurrently.
+    /// Legacy golden files were tens of megabytes and were loaded from dozens of
+    /// test functions in a single test binary. Those raw fixtures are now
+    /// quarantined, but the cache remains for a future policy-compliant corpus.
+    /// Test binaries run concurrently, so a shared cache is still required.
     /// A plain check-then-insert cache would race under that concurrency - every
     /// test could see a miss before the first load finishes and all pay the full
     /// cost. Each path gets a `tokio::sync::OnceCell` so concurrent callers for the

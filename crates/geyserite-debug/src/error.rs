@@ -18,6 +18,15 @@ pub enum CaptureError {
 
     #[error("Invalid configuration: {0}")]
     InvalidConfig(String),
+
+    #[error("unsafe packet data rejected by trace-v2 persistence policy")]
+    UnsafePacketData,
+
+    #[error("unsafe trace metadata rejected by trace-v2 persistence policy")]
+    UnsafeMetadata,
+
+    #[error("secret-shaped value rejected by trace-v2 scanner ({kind})")]
+    SecretDetected { kind: &'static str },
 }
 
 pub type CaptureResult<T> = Result<T, CaptureError>;

@@ -2,8 +2,7 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
-	"io"
+	"errors"
 	"os"
 	"path/filepath"
 
@@ -25,7 +24,7 @@ func identityHome() (string, error) {
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", fmt.Errorf("resolve home dir: %w", err)
+		return "", errors.New("resolve identity home failed; path redacted")
 	}
 	return filepath.Join(home, ".geyserite-probe"), nil
 }
@@ -40,20 +39,18 @@ func tokenPath() (string, error) {
 }
 
 // cachedTokenSource returns an oauth2.TokenSource backed by a token cached on
-// disk. On the very first run (no cache present) it performs the Microsoft
-// device-code flow, printing the code and URL to prompt. Every later run reads
-// the cache and refreshes silently, so no human interaction is ever needed
-// again.
+// disk. Provisioning is deliberately not performed by the probe: device codes
+// and URLs must never be mixed into packet-test stdout/stderr artifacts.
 //
 // Refreshed tokens are written back to the cache so that the refresh token
 // keeps rolling forward and the cache does not go stale.
-func cachedTokenSource(prompt io.Writer) (oauth2.TokenSource, error) {
+func cachedTokenSource() (oauth2.TokenSource, error) {
 	path, err := tokenPath()
 	if err != nil {
 		return nil, err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, fmt.Errorf("create identity dir: %w", err)
+		return nil, errors.New("create identity directory failed; path redacted")
 	}
 
 	tok, err := readToken(path)
@@ -61,17 +58,9 @@ func cachedTokenSource(prompt io.Writer) (oauth2.TokenSource, error) {
 		return nil, err
 	}
 	if tok == nil {
-		fmt.Fprintf(prompt, "\n=== ONE-TIME XBOX DEVICE-CODE LOGIN ===\n")
-		fmt.Fprintf(prompt, "No cached identity at %s.\n", path)
-		fmt.Fprintf(prompt, "Follow the instructions below once; the result is cached and reused forever after.\n\n")
-		tok, err = auth.RequestLiveTokenWriter(prompt)
-		if err != nil {
-			return nil, fmt.Errorf("device-code login: %w", err)
-		}
-		if err := writeToken(path, tok); err != nil {
-			return nil, err
-		}
-		fmt.Fprintf(prompt, "\nIdentity cached at %s. Future runs are fully unattended.\n\n", path)
+		return nil, errors.New(
+			"Xbox identity is not provisioned; packet-test processes must not run an interactive device-code flow",
+		)
 	}
 
 	return &persistingSource{
@@ -91,7 +80,7 @@ type persistingSource struct {
 func (p *persistingSource) Token() (*oauth2.Token, error) {
 	tok, err := p.src.Token()
 	if err != nil {
-		return nil, fmt.Errorf("refresh live token (delete %s and re-run to redo device-code login): %w", p.path, err)
+		return nil, errors.New("refresh live token failed; provider response redacted")
 	}
 	if p.last == nil || tok.AccessToken != p.last.AccessToken || tok.RefreshToken != p.last.RefreshToken {
 		if err := writeToken(p.path, tok); err != nil {
@@ -109,11 +98,11 @@ func readToken(path string) (*oauth2.Token, error) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read token cache: %w", err)
+		return nil, errors.New("read token cache failed; path redacted")
 	}
 	tok := new(oauth2.Token)
 	if err := json.Unmarshal(b, tok); err != nil {
-		return nil, fmt.Errorf("parse token cache %s (delete it to redo login): %w", path, err)
+		return nil, errors.New("parse token cache failed; path and contents redacted")
 	}
 	return tok, nil
 }
@@ -121,10 +110,10 @@ func readToken(path string) (*oauth2.Token, error) {
 func writeToken(path string, tok *oauth2.Token) error {
 	b, err := json.MarshalIndent(tok, "", "  ")
 	if err != nil {
-		return fmt.Errorf("encode token: %w", err)
+		return errors.New("encode token cache failed; contents redacted")
 	}
 	if err := os.WriteFile(path, b, 0o600); err != nil {
-		return fmt.Errorf("write token cache: %w", err)
+		return errors.New("write token cache failed; path redacted")
 	}
 	return nil
 }

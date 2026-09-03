@@ -8,8 +8,8 @@ This crate provides systematic debugging tools for the Geyserite protocol transl
 
 ## Features
 
-- **Packet Timeline Recording** - Capture semantic packet data at both protocol boundaries (Bedrock ↔ Geyserite ↔ Java)
-- **JSONL Export** - Human-readable, Git-friendly format for packet captures
+- **Metadata-only packet timelines** - Trace both protocol boundaries without persisting payloads
+- **Fail-closed JSONL export** - Enforce trace-v2 and scan every line before disk I/O
 - **Minimal Overhead** - Zero-cost when disabled via feature flag, <5% overhead when enabled
 - **Configurable Filtering** - Include/exclude specific packet types to reduce noise
 
@@ -27,7 +27,7 @@ geyserite-core = { path = "../geyserite-core", features = ["packet-capture"] }
 advanced:
   packet-capture:
     enabled: true
-    mode: summary  # full | summary | raw
+    mode: summary  # the only accepted persistence mode
     output_dir: captures
     format: jsonl
     filter:
@@ -39,12 +39,11 @@ advanced:
 
 ### Output Format
 
-Packets are written to `{output_dir}/{session_id}_{timestamp}.jsonl`:
+Packets are written to `{output_dir}/trace_{timestamp}_{process_sequence}.jsonl`.
+The caller's session identifier is not copied into the filesystem path:
 
 ```json
-{"ts":0,"dir":"C→P","proto":"Bedrock","id":193,"name":"RequestNetworkSettings","state":"WaitingForNetworkSettings","size":8,"data":{"protocol_version":729}}
-{"ts":1234,"dir":"P→C","proto":"Bedrock","id":194,"name":"NetworkSettings","state":"WaitingForLogin","size":16,"data":{"compression_threshold":512}}
-{"ts":2456,"dir":"P→S","proto":"Java","id":0,"name":"JavaPacket_0x0","state":"Handshake","size":24,"data":{"size":24}}
+{"schema":"geyserite.trace-v2","v":2,"seq":1,"ts":0,"dir":"C→P","proto":"Bedrock","bedrock_protocol":2168,"id":193,"name":"RequestNetworkSettings","state":"WaitingForNetworkSettings","size":4,"classification":"payload-redacted","data":{"kind":"payload-removed","byte_length":4}}
 ```
 
 ### Data Structure
@@ -57,18 +56,21 @@ Each packet entry contains:
 - `name` - Human-readable packet name
 - `state` - Session/protocol state when packet was sent/received
 - `size` - Packet size in bytes
-- `data` - Packet data (varies by capture mode)
+- `bedrock_protocol` - negotiated Bedrock protocol version
+- `classification` - always `payload-redacted`
+- `data` - redaction marker and original byte length; never packet contents
 
 ## Capture Modes
 
-### Summary (Recommended)
-Records only key fields from each packet. Low overhead, sufficient for most debugging.
+### Summary (Required)
+Records the metadata-only trace-v2 shape. Raw bytes and decoded fields are removed
+before the asynchronous writer queue.
 
-### Full
-Records complete deserialized packet data as JSON. Higher overhead, complete information.
+### Full (Rejected)
+Retained as a configuration enum only. Recorder initialization fails before file creation.
 
-### Raw
-Records raw packet bytes. Minimal overhead, requires re-parsing for analysis.
+### Raw (Rejected)
+Retained as a configuration enum only. Recorder initialization fails before file creation.
 
 ## Performance
 
@@ -80,11 +82,12 @@ Records raw packet bytes. Minimal overhead, requires re-parsing for analysis.
 
 This crate is designed to work with:
 
-1. **Automated golden file testing** - Compare packet sequences against known-good captures
+1. **Safe convergence diagnostics** - Compare packet metadata and codec verdicts
 2. **Manual debugging tools** - Analyze captures with packet-diff CLI and TUI inspector
 3. **CI regression detection** - Automatically detect protocol translation changes
 
-See `/path/to/geyserite/tmp/debug.md` for the full debugging methodology.
+See [`CAPTURE_ARTIFACT_POLICY.md`](../../CAPTURE_ARTIFACT_POLICY.md) for the
+artifact trust boundary and golden-reference requirements.
 
 ## Architecture
 
@@ -96,4 +99,6 @@ See `/path/to/geyserite/tmp/debug.md` for the full debugging methodology.
 
 ## Thread Safety
 
-PacketRecorder uses `Arc` for shared ownership and is safe to use across async tasks. The internal writer uses a bounded channel with async file I/O to prevent blocking the protocol handling.
+PacketRecorder uses `Arc` for shared ownership and is safe to use across async
+tasks. Validation, payload removal, serialization, and secret scanning occur
+before a record enters the asynchronous file writer.

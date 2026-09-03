@@ -1,5 +1,10 @@
 # Phase 2 & 3 Progress: Packet Diff & Golden Files
 
+> **Historical document — security hold:** the raw capture commands and
+> protocol-898 golden workflow below are disabled and must not be run or used as
+> CI evidence. Follow `CAPTURE_ARTIFACT_POLICY.md`; M0 permits only metadata-only
+> trace-v2 artifacts.
+
 ## Summary
 
 Built automated testing infrastructure for comparing Geyserite packet timelines against reference implementations.

@@ -5,18 +5,23 @@
 //!
 //! # Features
 //!
-//! - **Packet Timeline Recording** - Capture semantic packet data at both protocol boundaries
-//! - **JSONL Export** - Human-readable, Git-friendly format for packet captures
+//! - **Safe packet timelines** - Persist metadata-only trace-v2 records at both protocol boundaries
+//! - **Fail-closed export** - Reject raw/full payloads and secret-shaped metadata before disk I/O
 //! - **Minimal Overhead** - Zero-cost when disabled, < 5% when enabled
 //! - **Filtering** - Configurable packet inclusion/exclusion rules
 
-pub mod timeline;
-pub mod recorder;
-pub mod writer;
-pub mod error;
 pub mod config;
+pub mod error;
+pub mod recorder;
+pub mod security;
+pub mod timeline;
+pub mod writer;
 
-pub use timeline::{PacketTimeline, PacketEntry, PacketData, Direction, Protocol};
-pub use recorder::PacketRecorder;
 pub use config::CaptureConfig;
 pub use error::{CaptureError, CaptureResult};
+pub use recorder::PacketRecorder;
+pub use security::{scan_for_secrets, SecretKind};
+pub use timeline::{
+    Direction, PacketData, PacketEntry, PacketTimeline, PayloadClassification, Protocol,
+    RedactionKind, TRACE_V2_SCHEMA, TRACE_V2_VERSION,
+};

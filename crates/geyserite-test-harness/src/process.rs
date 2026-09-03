@@ -28,71 +28,11 @@ pub struct JavaGeyserProcess {
 }
 
 impl JavaGeyserProcess {
-    /// Start Java Geyser with packet capture instrumentation
-    pub async fn start(bedrock_port: u16, java_server_port: u16) -> HarnessResult<Self> {
-        let root = project_root();
-        let geyser_jar = root.join("upstream/GeyserMC/Geyser/bootstrap/standalone/build/libs")
-            .read_dir()
-            .ok()
-            .and_then(|mut d| d.find(|e| {
-                e.as_ref().ok()
-                    .map(|e| e.file_name().to_string_lossy().contains("Geyser-Standalone"))
-                    .unwrap_or(false)
-            }))
-            .and_then(|e| e.ok())
-            .map(|e| e.path());
-
-        let geyser_jar = geyser_jar.ok_or_else(|| {
-            HarnessError::ProcessStart("Java Geyser JAR not found. Build with: cd upstream/GeyserMC/Geyser && ./gradlew build".into())
-        })?;
-
-        let agent_jar = root.join("upstream/java-instrumentation/target/packet-capture-agent.jar");
-        if !agent_jar.exists() {
-            return Err(HarnessError::ProcessStart(
-                "Instrumentation agent not found. Build with: cd upstream/java-instrumentation && mvn package".into()
-            ));
-        }
-
-        let capture_dir = root.join("captures/java-geyser-test");
-        std::fs::create_dir_all(&capture_dir)?;
-
-        // Create temporary config for Java Geyser
-        let config_path = capture_dir.join("config.yml");
-        let config_content = format!(r#"
-bedrock:
-  port: {}
-  motd1: "Test Geyser"
-  motd2: "Packet Capture"
-
-remote:
-  address: 127.0.0.1
-  port: {}
-  auth-type: offline
-"#, bedrock_port, java_server_port);
-        std::fs::write(&config_path, config_content)?;
-
-        info!("Starting Java Geyser on port {} with capture...", bedrock_port);
-
-        let process = Command::new("java")
-            .arg(format!("-javaagent:{}={}", agent_jar.display(), capture_dir.display()))
-            .arg("-jar")
-            .arg(&geyser_jar)
-            .arg("--config")
-            .arg(&config_path)
-            .current_dir(&capture_dir)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| HarnessError::ProcessStart(format!("Failed to start Java Geyser: {}", e)))?;
-
-        // Wait for Geyser to start
-        sleep(Duration::from_secs(10)).await;
-
-        Ok(Self {
-            process,
-            port: bedrock_port,
-            capture_dir,
-        })
+    /// Raw Java instrumentation is disabled until it has a reviewed trace-v2 writer.
+    pub async fn start(_bedrock_port: u16, _java_server_port: u16) -> HarnessResult<Self> {
+        Err(HarnessError::ProcessStart(
+            "legacy Java packet capture is disabled by CAPTURE_ARTIFACT_POLICY.md".into(),
+        ))
     }
 
     /// Get the Bedrock port
@@ -130,6 +70,20 @@ remote:
         self.process.kill()
             .map_err(|e| HarnessError::ProcessStop(format!("Failed to stop Java Geyser: {}", e)))?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod java_capture_policy_tests {
+    use super::JavaGeyserProcess;
+
+    #[tokio::test]
+    async fn java_capture_process_fails_before_startup() {
+        let error = match JavaGeyserProcess::start(19132, 25565).await {
+            Ok(_) => panic!("legacy raw capture must be disabled"),
+            Err(error) => error,
+        };
+        assert!(error.to_string().contains("CAPTURE_ARTIFACT_POLICY.md"));
     }
 }
 

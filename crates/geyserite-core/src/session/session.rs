@@ -9187,8 +9187,10 @@ impl GeyserSession {
         // Flush packet capture before closing
         #[cfg(feature = "packet-capture")]
         if let Some(recorder) = self.packet_recorder() {
-            let _ = recorder.flush();
-            tracing::debug!("Flushed packet capture on session close");
+            match recorder.flush() {
+                Ok(()) => tracing::debug!("Flushed metadata-only packet capture"),
+                Err(_) => tracing::warn!("Packet trace is incomplete and must not be published"),
+            }
         }
 
         // Clear queued immediately packets (entity lerping, etc.)
@@ -9778,23 +9780,19 @@ impl GeyserSession {
 
         let session_id = format!("session_{}", self.geyser_id);
 
-        // Gather client info
+        // The recorder retains only the negotiated protocol. Do not copy client
+        // identity or network values across the capture boundary.
         let client_info = ClientInfo {
-            username: self.username.read().clone().into(),
-            address: self.upstream.read().address().to_string(),
+            username: None,
+            address: "redacted".to_owned(),
             protocol_version: self.protocol_version(),
-            platform: self
-                .client_data()
-                .and_then(|d| Some(format!("{:?}", d.device_os))),
-            version: self.client_data().and_then(|d| Some(d.game_version)),
+            platform: None,
+            version: None,
         };
 
         match PacketRecorder::new(session_id, client_info, config.clone()) {
             Ok(recorder) => {
-                tracing::info!(
-                    "Packet capture enabled, writing to: {}",
-                    recorder.file_path().display()
-                );
+                tracing::info!("Metadata-only packet capture enabled");
                 *self.packet_recorder.write() = Some(recorder);
             }
             Err(e) => {
