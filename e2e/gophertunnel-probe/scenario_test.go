@@ -13,6 +13,13 @@ import (
 )
 
 func TestScenarioResultIsBoundedAndCurrentProtocol(t *testing.T) {
+	// The probe is an independent, real Bedrock protocol proof, not merely a
+	// self-consistent fixture. Keep its pinned gophertunnel dependency on the
+	// negotiated Geyserite protocol and Minecraft release.
+	if protocol.CurrentProtocol != 2169 || protocol.CurrentVersion != "1.26.45" {
+		t.Fatalf("unexpected gophertunnel protocol: got %d (%s), want 2169 (1.26.45)", protocol.CurrentProtocol, protocol.CurrentVersion)
+	}
+
 	path := filepath.Join(t.TempDir(), "result.json")
 	r := NewScenarioResult(scenarioBasicActions)
 	r.Pass("spawn_contract")
