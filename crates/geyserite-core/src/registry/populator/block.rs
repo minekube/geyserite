@@ -74,6 +74,7 @@ const BEDROCK_V944: i32 = 944;
 const BEDROCK_V975: i32 = 975;
 const BEDROCK_V1001: i32 = 1001;
 const BEDROCK_V2168: i32 = 2168;
+const BEDROCK_V2169: i32 = 2169;
 
 /// Java's `ChaosCubedConverter.BLOCK_MAPPINGS`.
 ///
@@ -575,6 +576,13 @@ impl BlockRegistryPopulator {
             PaletteVersion {
                 resource_version: "26_40",
                 protocol_version: BEDROCK_V2168,
+                remapper: Self::identity_remap,
+            },
+            // v2169 inherits v2168's plain codec and therefore reuses its 26.40 block palette
+            // until Bedrock publishes a newer one.
+            PaletteVersion {
+                resource_version: "26_40",
+                protocol_version: BEDROCK_V2169,
                 remapper: Self::identity_remap,
             },
         ];
@@ -2375,7 +2383,7 @@ mod tests {
                 assert_ne!(mapped.identifier, "minecraft:air", "v{protocol}");
             }
 
-            for protocol in [BEDROCK_V1001, BEDROCK_V2168] {
+            for protocol in [BEDROCK_V1001, BEDROCK_V2168, BEDROCK_V2169] {
                 let native_mappings = BlockRegistries::get_mappings(protocol)
                     .expect("native block palette should be registered");
                 let native = native_mappings.get_bedrock_block(java_state);
@@ -2384,21 +2392,20 @@ mod tests {
         }
     }
 
-    /// Confirms protocol 2168 ("26.40") is registered by `BlockRegistryPopulator` as its own
-    /// entry - the real bug this test guards against: before the "26_40" `PaletteVersion` was
-    /// added, `BlockRegistries::get_mappings(2168)` returned `None` (no entry registered for
-    /// that key), and call sites like `GeyserSession::block_mappings()` silently fell back to
-    /// `DEFAULT_BEDROCK_PROTOCOL` (1001), serving a real v2168 client the wrong block palette -
-    /// a plausible cause of real clients self-disconnecting after spawn (Bedrock clients
-    /// hard-disconnect on a block palette hash/content mismatch).
+    /// Confirms the current 26.40 protocols are registered by `BlockRegistryPopulator` as their
+    /// own entries. An absent entry makes `GeyserSession::block_mappings()` fall back to a
+    /// different palette (or none at all when it is also the default), which risks a client
+    /// disconnect after spawn on a palette hash/content mismatch.
     #[test]
-    fn test_2168_block_palette_is_registered_natively_not_via_fallback() {
+    fn test_26_40_block_palettes_are_registered_natively_not_via_fallback() {
         BlockRegistryPopulator::load_all();
 
-        assert!(
-            BlockRegistries::get_mappings(BEDROCK_V2168).is_some(),
-            "v2168 must have its own registered block mappings entry"
-        );
+        for protocol in [BEDROCK_V2168, BEDROCK_V2169] {
+            assert!(
+                BlockRegistries::get_mappings(protocol).is_some(),
+                "v{protocol} must have its own registered block mappings entry"
+            );
+        }
     }
 
     #[test]

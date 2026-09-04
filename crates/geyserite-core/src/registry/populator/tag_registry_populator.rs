@@ -46,7 +46,7 @@ impl TagRegistryPopulator {
     /// leaves the tag registry empty rather than panicking, matching this port's general
     /// "degrade, don't crash" pattern for populate-time ordering issues.
     pub fn populate() {
-        const PALETTES: [(i32, &str, &str); 5] = [
+        const PALETTES: [(i32, &str, &str); 6] = [
             (
                 924,
                 "26_0",
@@ -73,6 +73,13 @@ impl TagRegistryPopulator {
             // `ObjectIntPair.of("26_30", ...)`).
             (
                 2168,
+                "26_30",
+                include_str!("../../../../../resources/bedrock/item_tags.26_30.json"),
+            ),
+            // v2169 inherits v2168's codec and current item palette, so it also inherits the
+            // upstream 26.30 tags file.
+            (
+                2169,
                 "26_30",
                 include_str!("../../../../../resources/bedrock/item_tags.26_30.json"),
             ),
@@ -155,7 +162,7 @@ mod tests {
         ItemRegistries::load();
         TagRegistryPopulator::populate();
 
-        for protocol in [924, 944, 975, 1001] {
+        for protocol in [924, 944, 975, 1001, 2168, 2169] {
             let tags = Registries::tags()
                 .get(protocol)
                 .unwrap_or_else(|| panic!("tag registry should be populated for v{protocol}"));

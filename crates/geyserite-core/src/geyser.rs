@@ -203,7 +203,7 @@ impl Geyser {
         info!("Loading registries...");
         Registries::load();
         if self.config.read().gameplay.enable_custom_content {
-            for protocol in [924, 944, 975, 1001] {
+            for protocol in [924, 944, 975, 1001, 2168, 2169] {
                 if let Some(mappings) = ItemRegistries::get_mappings(protocol) {
                     let first_runtime_id = mappings
                         .iter()
