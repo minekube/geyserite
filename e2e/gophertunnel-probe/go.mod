@@ -5,7 +5,7 @@ go 1.25.0
 require (
 	github.com/go-gl/mathgl v1.1.0
 	github.com/google/uuid v1.6.0
-	github.com/sandertv/gophertunnel v1.59.0
+	github.com/sandertv/gophertunnel v1.61.1
 	golang.org/x/oauth2 v0.36.0
 )
 
@@ -48,4 +48,4 @@ require (
 // The observer API is an upstream-friendly, metadata-only fork pinned to the
 // immutable commit below. It exists because gophertunnel consumes spawn-state
 // packets internally before Conn.ReadPacket can expose them to this proof.
-replace github.com/sandertv/gophertunnel v1.59.0 => github.com/robinbraemer/gophertunnel v1.59.1-0.20260903092318-6a799baba9e7
+replace github.com/sandertv/gophertunnel v1.61.1 => github.com/robinbraemer/gophertunnel v1.61.1-0.20260904152920-647f380600a0

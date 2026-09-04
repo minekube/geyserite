@@ -17,7 +17,7 @@ awk '
 test -s "$tmp/ordinary-validator.py"
 
 cat >"$tmp/result.json" <<'EOF'
-{"schema":"geyserite.e2e-result-v1","v":1,"bedrock_protocol":2168,"scenario":"basic-actions","actions":["player_auth_input_x3","animate","interact","marker_command"],"passed":["spawn_contract","basic_actions","clean_hold_disconnect"]}
+{"schema":"geyserite.e2e-result-v1","v":1,"bedrock_protocol":2169,"scenario":"basic-actions","actions":["player_auth_input_x3","animate","interact","marker_command"],"passed":["spawn_contract","basic_actions","clean_hold_disconnect"]}
 EOF
 
 python3 - "$tmp/ordinary-validator.py" "$tmp/result.json" "$tmp" <<'PY'

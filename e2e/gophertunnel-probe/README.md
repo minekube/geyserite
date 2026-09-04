@@ -48,7 +48,7 @@ CI hosts without a local Java runtime.
 
 The proof uses the spaced synthetic gamertag `Flood gate`: its Java LoginHello
 is necessarily `Flood_gate`, while its encrypted Floodgate payload retains the
-original gamertag. It asserts exact Bedrock protocol 2168 and, in order: login, `DoSpawn`,
+original gamertag. It asserts exact Bedrock protocol 2169 and, in order: login, `DoSpawn`,
 internally consumed `StartGame`, `ChunkRadiusUpdated`, and `LevelChunk`; its
 sole action contract is three `PlayerAuthInput` packets, `Animate`, `Interact`,
 and the fixed marker command. The ordinary-Paper contract intentionally has no

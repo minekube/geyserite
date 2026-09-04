@@ -41,7 +41,7 @@ FLOODGATE_EVENT_PARENTS = {
 EXPECTED_RESULT = {
     "schema": "geyserite.e2e-result-v1",
     "v": 1,
-    "bedrock_protocol": 2168,
+    "bedrock_protocol": 2169,
     "scenario": "basic-actions",
     "actions": ["player_auth_input_x3", "animate", "interact", "marker_command"],
     "passed": ["spawn_contract", "basic_actions", "clean_hold_disconnect"],

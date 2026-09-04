@@ -18,7 +18,7 @@ import (
 )
 
 // Verdict is the result of round-tripping a captured packet payload through
-// gophertunnel's authoritative protocol-2168 codec.
+// gophertunnel's authoritative protocol-2169 codec.
 type Verdict string
 
 const (
@@ -26,7 +26,7 @@ const (
 	// re-encoded to a byte-identical payload.
 	VerdictOK Verdict = "OK"
 	// VerdictUnknownID means no packet of this ID exists in this direction's
-	// pool for protocol 2168. A server sending one is either using a stale
+	// pool for protocol 2169. A server sending one is either using a stale
 	// packet ID or sending a client-only packet.
 	VerdictUnknownID Verdict = "UNKNOWN_ID"
 	// VerdictDecodeError means the codec failed or panicked mid-decode. This is
@@ -88,7 +88,7 @@ type Record struct {
 func (r Record) offsetMs() float64 { return float64(r.TimestampUs) / 1000.0 }
 
 // Recorder captures every packet crossing the connection in both directions,
-// decodes it against gophertunnel's protocol-2168 definitions, and validates it
+// decodes it against gophertunnel's protocol-2169 definitions, and validates it
 // round-trips cleanly.
 //
 // Packet bytes exist only for the in-memory round-trip check. Trace-v2 removes
@@ -300,7 +300,7 @@ func (r *Recorder) emit(rec Record) error {
 	return nil
 }
 
-// roundTrip decodes payload with the authoritative protocol-2168 codec, checks
+// roundTrip decodes payload with the authoritative protocol-2169 codec, checks
 // that every byte was consumed, then re-encodes and compares.
 //
 // gophertunnel's protocol.Reader signals malformed input by panicking, which is
@@ -308,7 +308,7 @@ func (r *Recorder) emit(rec Record) error {
 func (r *Recorder) roundTrip(pool packet.Pool, id uint32, payload []byte) (pk packet.Packet, verdict Verdict, detail string) {
 	factory, ok := pool[id]
 	if !ok {
-		return nil, VerdictUnknownID, "no packet with this ID is valid in this direction at protocol 2168"
+		return nil, VerdictUnknownID, "no packet with this ID is valid in this direction at protocol 2169"
 	}
 	pk = factory()
 
@@ -392,7 +392,7 @@ func (r *Recorder) Summary(tailN int) {
 
 	fmt.Fprintf(w, "\n---- WIRE-FORMAT VIOLATIONS (%d) ----\n", len(r.findings))
 	if len(r.findings) == 0 {
-		fmt.Fprintf(w, "none: every packet decoded cleanly against protocol 2168.\n")
+		fmt.Fprintf(w, "none: every packet decoded cleanly against protocol 2169.\n")
 		fmt.Fprintf(w, "If the client still disconnects, the fault is semantic (bad values in\n")
 		fmt.Fprintf(w, "well-formed packets) or ordering, not wire format.\n")
 	}

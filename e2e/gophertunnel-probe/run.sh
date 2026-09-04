@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproduce and diagnose a real protocol-2168 Bedrock join against Geyserite,
+# Reproduce and diagnose a real protocol-2169 Bedrock join against Geyserite,
 # unattended, in one command.
 #
 #   bash e2e/gophertunnel-probe/run.sh              # offline identity (default)
@@ -142,7 +142,7 @@ PROBE_ARGS=(-addr "127.0.0.1:$PORT" -jsonl "$RUN_DIR/packets.jsonl" -legacy-auth
 PROBE_STATUS=$?
 
 # The ranked violation table is the actionable output: each row is a packet
-# Geyserite encodes in a way a real 2168 client cannot parse.
+# Geyserite encodes in a way a real 2169 client cannot parse.
 python3 - "$RUN_DIR/packets.jsonl" <<'PY'
 import collections, json, sys
 
@@ -158,7 +158,7 @@ with open(sys.argv[1]) as f:
 
 print(f"\n==> {total} packets, {sum(counts.values())} wire-format violations")
 if not counts:
-    print("    none: every packet decoded cleanly against protocol 2168")
+    print("    none: every packet decoded cleanly against protocol 2169")
 for (name, verdict), n in counts.most_common():
     r = first[(name, verdict)]
     print(f"{n:5d}  {name:28s} {verdict:14s} first@{r['ts'] / 1000:.0f}ms  {r['detail'][:90]}")

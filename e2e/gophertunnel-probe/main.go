@@ -7,7 +7,7 @@
 // What makes it a useful protocol proof rather than another mock:
 //
 //   - It is gophertunnel, the production Go Bedrock library, pinned to a version
-//     whose protocol.CurrentProtocol is 2168 - the exact protocol the real
+//     whose protocol.CurrentProtocol is 2169 - the exact protocol the real
 //     phone negotiates. It is not a reimplementation; its codec is the same one
 //     real proxies use against real clients.
 //   - When a separately provisioned test identity exists, it can authenticate
