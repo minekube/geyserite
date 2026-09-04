@@ -24,6 +24,7 @@ const BEDROCK_V944: i32 = 944;
 const BEDROCK_V975: i32 = 975;
 const BEDROCK_V1001: i32 = 1001;
 const BEDROCK_V2168: i32 = 2168;
+const BEDROCK_V2169: i32 = 2169;
 
 /// One version-specific Bedrock item palette.
 ///
@@ -961,6 +962,16 @@ const PALETTE_VERSIONS: &[PaletteVersion] = &[
         creative_resource_version: "26_40",
         remaps: &[],
     },
+    // v2169 inherits v2168's plain codec and current resource palette. Register it explicitly:
+    // an exact lookup otherwise falls through to an older mapping while the session announces
+    // current item definitions, which can turn a moved runtime ID into `minecraft:shield` and
+    // desynchronise CreativeContent.
+    PaletteVersion {
+        resource_version: "26_40",
+        protocol_version: BEDROCK_V2169,
+        creative_resource_version: "26_40",
+        remaps: &[],
+    },
 ];
 
 /// The Bedrock item-state resource backing one palette. Runtime IDs are palette-specific: an
@@ -1281,6 +1292,7 @@ mod tests {
             BEDROCK_V975,
             BEDROCK_V1001,
             BEDROCK_V2168,
+            BEDROCK_V2169,
         ] {
             let palette = palettes.get(&protocol).expect("palette should exist");
             let announced: HashMap<i32, &str> = get_bedrock_item_definitions(protocol)
@@ -1321,35 +1333,36 @@ mod tests {
             .expect("item palettes should load")
             .into_iter()
             .collect();
-        let palette = palettes
-            .get(&BEDROCK_V2168)
-            .expect("26.40 palette should exist");
+        for protocol in [BEDROCK_V2168, BEDROCK_V2169] {
+            let palette = palettes
+                .get(&protocol)
+                .expect("26.40 palette should exist");
+            let shield_runtime_id = get_bedrock_item_definitions(protocol)
+                .iter()
+                .find(|state| state.name == BLOCKING_ITEM_IDENTIFIER)
+                .expect("the announced item table must contain the shield")
+                .id;
 
-        let shield_runtime_id = get_bedrock_item_definitions(BEDROCK_V2168)
-            .iter()
-            .find(|state| state.name == BLOCKING_ITEM_IDENTIFIER)
-            .expect("the announced item table must contain the shield")
-            .id;
-
-        let blocking: Vec<&CreativeItemData> = palette
-            .creative_items()
-            .iter()
-            .filter(|entry| entry.item.has_blocking_ticks)
-            .collect();
-        assert_eq!(
-            blocking.len(),
-            1,
-            "exactly one creative entry writes blockingTicks"
-        );
-        assert_eq!(blocking[0].item.runtime_id, shield_runtime_id);
-
-        for entry in palette.creative_items() {
+            let blocking: Vec<&CreativeItemData> = palette
+                .creative_items()
+                .iter()
+                .filter(|entry| entry.item.has_blocking_ticks)
+                .collect();
             assert_eq!(
-                entry.item.runtime_id == shield_runtime_id,
-                entry.item.has_blocking_ticks,
-                "creative entry with runtime ID {} must write blockingTicks iff it is the shield",
-                entry.item.runtime_id,
+                blocking.len(),
+                1,
+                "v{protocol}: exactly one creative entry writes blockingTicks"
             );
+            assert_eq!(blocking[0].item.runtime_id, shield_runtime_id);
+
+            for entry in palette.creative_items() {
+                assert_eq!(
+                    entry.item.runtime_id == shield_runtime_id,
+                    entry.item.has_blocking_ticks,
+                    "v{protocol}: creative entry with runtime ID {} must write blockingTicks iff it is the shield",
+                    entry.item.runtime_id,
+                );
+            }
         }
     }
 
