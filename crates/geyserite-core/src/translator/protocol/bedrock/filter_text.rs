@@ -56,11 +56,7 @@ impl PacketTranslator<ServerboundFilterTextPacket> for BedrockFilterTextTranslat
                     // Update slot 1 (the result preview slot) to show the renamed item
                     holder.update_slot(session, 1);
 
-                    tracing::trace!(
-                        "Anvil rename: '{}' -> '{}'",
-                        truncate_for_log(&packet.text, 30),
-                        truncate_for_log(&response_text, 30)
-                    );
+                    log_anvil_rename(packet.text.len(), response_text.len());
 
                     // Send the corrected text back to client
                     session.send_filter_text_response(response_text);
@@ -73,11 +69,7 @@ impl PacketTranslator<ServerboundFilterTextPacket> for BedrockFilterTextTranslat
         }
 
         // Send the filter text response back to client (approving the text)
-        tracing::trace!(
-            "Filter text approved: {} (len={})",
-            truncate_for_log(&response_text, 50),
-            response_text.len()
-        );
+        log_filter_text_approved(response_text.len());
 
         session.send_filter_text_response(response_text);
     }
@@ -137,13 +129,13 @@ fn check_anvil_rename(
     correct_rename
 }
 
-/// Truncate a string for logging
-fn truncate_for_log(s: &str, max_len: usize) -> String {
-    if s.len() > max_len {
-        format!("{}...", &s[..max_len])
-    } else {
-        s.to_string()
-    }
+/// Rename and filter text are arbitrary player input; diagnostics retain lengths only.
+pub(crate) fn log_anvil_rename(request_len: usize, response_len: usize) {
+    tracing::trace!("Anvil rename (request_len={request_len}, response_len={response_len}, content=redacted)");
+}
+
+pub(crate) fn log_filter_text_approved(response_len: usize) {
+    tracing::trace!("Filter text approved (response_len={response_len}, content=redacted)");
 }
 
 impl BedrockFilterTextTranslator {
@@ -171,9 +163,4 @@ mod tests {
         assert!(!packet.from_server);
     }
 
-    #[test]
-    fn test_truncate_for_log() {
-        assert_eq!(truncate_for_log("Hello", 10), "Hello");
-        assert_eq!(truncate_for_log("Hello World", 5), "Hello...");
-    }
 }

@@ -270,9 +270,10 @@ impl JavaClient {
                 }
             }
             Err(e) => {
-                eprintln!("[JAVA CLIENT RECV] Decode error from buffer: {:?}, buffer_len={}, first_bytes={:02X?}",
-                    e, self.read_buffer.len(),
-                    self.read_buffer.iter().take(32).collect::<Vec<_>>());
+                eprintln!(
+                    "[JAVA CLIENT RECV] Decode error from buffer, buffer_len={}, payload=redacted",
+                    self.read_buffer.len()
+                );
                 return Err(e);
             }
         }
@@ -326,7 +327,7 @@ impl JavaClient {
                 Ok(None)
             }
             Err(e) => {
-                tracing::error!("[JAVA RECV] Decode error after read: {:?}, buffer_len={}", e, self.read_buffer.len());
+                tracing::error!("[JAVA RECV] Decode error after read, buffer_len={}, payload=redacted", self.read_buffer.len());
                 Err(e)
             }
         }
@@ -404,7 +405,7 @@ pub async fn recv_raw_standalone(
             }
         }
         Err(e) => {
-            tracing::error!("[JAVA CLIENT RECV] Decode error from buffer: {:?}, buffer_len={}", e, buffer.len());
+            tracing::error!("[JAVA CLIENT RECV] Decode error from buffer, buffer_len={}, payload=redacted", buffer.len());
             return Err(e);
         }
     }
@@ -451,7 +452,7 @@ pub async fn recv_raw_standalone(
             Ok(None)
         }
         Err(e) => {
-            tracing::error!("[JAVA RECV] Decode error after read: {:?}, buffer_len={}", e, buffer.len());
+            tracing::error!("[JAVA RECV] Decode error after read, buffer_len={}, payload=redacted", buffer.len());
             Err(e)
         }
     }

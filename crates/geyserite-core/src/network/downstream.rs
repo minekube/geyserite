@@ -96,16 +96,7 @@ async fn run_send_task(
             }
         };
 
-        // Log the send
-        let preview: Vec<u8> = encoded.iter().take(16).cloned().collect();
-        tracing::info!(
-            "[JAVA SEND] PacketID={} (0x{:02X}) DataLen={} EncodedLen={} Bytes={:02X?}",
-            packet.id,
-            packet.id,
-            packet.data.len(),
-            encoded.len(),
-            preview
-        );
+        log_java_send_diagnostic(packet.id, packet.data.len(), encoded.len());
 
         // Write to the stream
         let mut writer = writer.lock().await;
@@ -117,6 +108,18 @@ async fn run_send_task(
     }
 
     tracing::debug!("[SEND TASK] Stopped");
+}
+
+/// Packet bytes can contain arbitrary player identity and are never diagnostic output.
+/// This is deliberately independent of the address-logging setting.
+pub(crate) fn log_java_send_diagnostic(packet_id: i32, data_len: usize, encoded_len: usize) {
+    tracing::info!(
+        "[JAVA SEND] PacketID={} (0x{:02X}) DataLen={} EncodedLen={} Payload=redacted",
+        packet_id,
+        packet_id,
+        data_len,
+        encoded_len
+    );
 }
 
 /// Wrapper around the Java server connection (downstream = proxy → server direction)

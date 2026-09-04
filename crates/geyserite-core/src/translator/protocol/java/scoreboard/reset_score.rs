@@ -21,11 +21,10 @@ impl PacketTranslator<ClientboundResetScorePacket> for JavaResetScoreTranslator 
         if let Some(ref objective_name) = packet.objective {
             // Reset score from specific objective
             if scoreboard.get_objective(objective_name).is_none() {
-                tracing::debug!(
-                    "Tried to reset score {} for {} without objective {}",
-                    packet.owner,
-                    session.username(),
-                    objective_name
+                log_reset_without_objective(
+                    crate::privacy::runtime_detail(&packet.owner),
+                    crate::privacy::runtime_detail(&session.username()),
+                    objective_name.len(),
                 );
                 return;
             }
@@ -44,12 +43,29 @@ impl PacketTranslator<ClientboundResetScorePacket> for JavaResetScoreTranslator 
             scoreboard.on_update(session);
         }
 
-        tracing::trace!(
-            "Score reset: {} from {:?}",
-            packet.owner,
-            packet.objective.as_deref().unwrap_or("all objectives")
+        log_score_reset(
+            crate::privacy::runtime_detail(&packet.owner),
+            packet.objective.as_deref().map_or(0, str::len),
         );
     }
+}
+
+pub(crate) fn log_reset_without_objective(
+    owner: impl std::fmt::Display,
+    player: impl std::fmt::Display,
+    objective_len: usize,
+) {
+    tracing::debug!(
+        "Tried to reset score {} for {} without objective (objective_len={})",
+        owner,
+        player,
+        objective_len
+    );
+}
+
+/// The score holder is policy-gated; the free-form objective is metadata-only.
+pub(crate) fn log_score_reset(owner: impl std::fmt::Display, objective_len: usize) {
+    tracing::trace!("Score reset: {} (objective_len={})", owner, objective_len);
 }
 
 impl JavaResetScoreTranslator {

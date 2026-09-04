@@ -49,7 +49,7 @@ impl DialogManager {
         // JavaRegistries.DIALOG registry holds registered dialog definitions.
         // Dialog.getDialogFromKey() looks up the registry entry and creates
         // a Dialog instance for the session.
-        tracing::warn!("Dialog registry not yet implemented - cannot open dialog by key: {}", key);
+        log_unavailable_dialog_key(key.len());
     }
 
     /// Open a new dialog
@@ -59,11 +59,7 @@ impl DialogManager {
     /// This matches Java behavior.
     pub fn open_dialog(&mut self, dialog: Dialog) {
         if let Some(session) = &self.session {
-            tracing::debug!(
-                "Opening dialog: {:?} (title: {})",
-                dialog.dialog_type,
-                dialog.title
-            );
+            log_opening_dialog(dialog.dialog_type, dialog.title.len());
 
             // Close any existing form without running close action
             session.close_form();
@@ -206,6 +202,14 @@ impl DialogManager {
             holder.tick();
         }
     }
+}
+
+pub(crate) fn log_unavailable_dialog_key(key_len: usize) {
+    tracing::warn!("Dialog registry not yet implemented (key_len={key_len}, content=redacted)");
+}
+
+pub(crate) fn log_opening_dialog(dialog_type: impl std::fmt::Debug, title_len: usize) {
+    tracing::debug!("Opening dialog type={dialog_type:?} title_len={title_len}");
 }
 
 impl Default for DialogManager {

@@ -91,11 +91,7 @@ impl DoubleChestInventoryTranslator {
         );
 
         if can_use_real_block(session, inventory) {
-            tracing::debug!(
-                "Reusing real double chest block at {:?} for '{}'",
-                inventory.holder_position(),
-                inventory.title()
-            );
+            log_double_chest_prepare("reusing real block", inventory.holder_position(), None, inventory.title().len());
             return true;
         }
 
@@ -136,12 +132,7 @@ impl DoubleChestInventoryTranslator {
         inventory.set_holder_position(position);
         inventory.set_using_real_block(false);
 
-        tracing::debug!(
-            "Prepared fake double chest block pair at {:?}/{:?} for '{}'",
-            position,
-            pair_position,
-            inventory.title()
-        );
+        log_double_chest_prepare("prepared fake block pair", position, Some(pair_position), inventory.title().len());
 
         true
     }
@@ -203,6 +194,15 @@ impl DoubleChestInventoryTranslator {
     pub fn size(&self) -> usize {
         self.size
     }
+}
+
+pub(crate) fn log_double_chest_prepare(
+    action: &str,
+    position: (i32, i32, i32),
+    pair_position: Option<(i32, i32, i32)>,
+    title_len: usize,
+) {
+    tracing::debug!("Double chest {action} at {position:?}/{pair_position:?} (title_len={title_len})");
 }
 
 impl Default for DoubleChestInventoryTranslator {

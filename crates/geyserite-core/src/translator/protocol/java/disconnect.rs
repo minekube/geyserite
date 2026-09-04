@@ -36,8 +36,8 @@ impl PacketTranslator<ClientboundDisconnectPacket> for JavaDisconnectTranslator 
 
         tracing::info!(
             "Received disconnect from Java server: {} (raw: {})",
-            reason,
-            packet.reason
+            crate::privacy::runtime_detail(&reason),
+            crate::privacy::runtime_detail(&packet.reason)
         );
 
         // Send disconnect packet to Bedrock client

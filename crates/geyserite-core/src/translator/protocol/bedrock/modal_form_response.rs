@@ -82,17 +82,13 @@ impl BedrockModalFormResponseTranslator {
     fn handle_internal_form_response(&self, session: &GeyserSession, packet: &ModalFormResponsePacket) {
         // Use the form cache to handle the response
         let response_data = if packet.is_cancelled() {
-            tracing::debug!(
-                "Form {} was cancelled (reason: {:?})",
-                packet.form_id,
-                packet.cancel_reason
-            );
+            log_modal_form_response(packet.form_id, true, 0);
             None
         } else {
-            tracing::debug!(
-                "Form {} response: {}",
+            log_modal_form_response(
                 packet.form_id,
-                packet.form_data.as_deref().unwrap_or("(none)")
+                false,
+                packet.form_data.as_ref().map_or(0, String::len),
             );
             packet.form_data.as_deref()
         };
@@ -103,6 +99,13 @@ impl BedrockModalFormResponseTranslator {
             tracing::trace!("Form {} had no registered handler", packet.form_id);
         }
     }
+}
+
+/// Form data can contain arbitrary user input. Diagnostics retain response shape only.
+pub(crate) fn log_modal_form_response(form_id: u32, cancelled: bool, response_len: usize) {
+    tracing::debug!(
+        "Modal form response: form_id={form_id} cancelled={cancelled} response_len={response_len}"
+    );
 }
 
 impl Default for BedrockModalFormResponseTranslator {

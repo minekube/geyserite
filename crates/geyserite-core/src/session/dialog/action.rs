@@ -166,9 +166,14 @@ impl ShowDialog {
             // Java uses Holder<NbtMap> which is either a registry ID or inline NBT map.
             // The NBT contains dialog structure (title, body, buttons, inputs, etc.)
             // Requires: Dialog parsing from NBT, DialogManager.openDialog(Dialog)
-            tracing::warn!("Inline dialog not yet supported: {:?}", inline);
+            let _ = inline;
+            log_inline_dialog_unsupported();
         }
     }
+}
+
+pub(crate) fn log_inline_dialog_unsupported() {
+    tracing::warn!("Inline dialog not yet supported (content=redacted)");
 }
 
 /// Custom action sent to the server

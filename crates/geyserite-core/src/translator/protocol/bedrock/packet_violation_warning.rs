@@ -29,11 +29,11 @@ impl PacketTranslator<PacketViolationWarningPacket> for BedrockPacketViolationWa
         if logger.is_debug() {
             logger.error(&format!(
                 "Packet violation warning sent from client ({}): type={:?}, severity={:?}, packet_id={}, context={}",
-                session.bedrock_username(),
+                crate::privacy::runtime_detail(&session.bedrock_username()),
                 packet.violation_type,
                 packet.severity,
                 packet.packet_id,
-                packet.context
+                crate::privacy::runtime_detail(&packet.context)
             ));
             return;
         }
@@ -48,8 +48,8 @@ impl PacketTranslator<PacketViolationWarningPacket> for BedrockPacketViolationWa
             packet.violation_type,
             packet.severity,
             packet.packet_id,
-            session.bedrock_username(),
-            message
+            crate::privacy::runtime_detail(&session.bedrock_username()),
+            crate::privacy::runtime_detail(&message)
         ));
         session.disconnect("An error occurred! Please contact an administrator.");
     }

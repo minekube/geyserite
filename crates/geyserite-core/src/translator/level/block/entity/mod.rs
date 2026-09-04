@@ -48,6 +48,8 @@ pub use shelf::ShelfBlockEntityTranslator;
 pub use shulker_box::{BlockFacing, ShulkerBoxBlockEntityTranslator};
 pub use sign::SignBlockEntityTranslator;
 pub use skull::SkullBlockEntityTranslator;
+#[cfg(test)]
+pub(crate) use skull::log_skull_profile;
 pub use spawner::SpawnerBlockEntityTranslator;
 pub use structure_block::{
     StructureBlockBlockEntityTranslator, StructureMirror, StructureRotation,

@@ -43,12 +43,13 @@ impl PacketTranslator<ClientboundPlayerInfoRemovePacket> for JavaPlayerInfoRemov
                     // Don't despawn the entity - the Java server will also take care of that
                     let tab_list_uuid = player.tab_list_uuid();
                     tab_list_uuids.push(tab_list_uuid);
+                    let username = player.username().unwrap_or_default();
 
                     tracing::debug!(
                         "Removed player {} from cache (UUID: {}, Tab UUID: {})",
-                        player.username().unwrap_or_default(),
-                        uuid,
-                        tab_list_uuid
+                        crate::privacy::runtime_detail(&username),
+                        crate::privacy::runtime_detail(uuid),
+                        crate::privacy::runtime_detail(&tab_list_uuid)
                     );
                 }
             }

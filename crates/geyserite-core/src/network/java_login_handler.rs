@@ -33,6 +33,7 @@ use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::state::ProtocolState;
 
 use crate::session::GeyserSession;
+use crate::geyser::Geyser;
 
 /// Handler for Java Login state packets
 ///
@@ -83,7 +84,8 @@ impl JavaLoginHandler {
     fn handle_login_disconnect(&self, data: &mut Bytes) {
         match ClientboundLoginDisconnectPacket::deserialize(data) {
             Ok(pkt) => {
-                warn!("Login disconnect: {}", pkt.reason);
+                let privacy_policy = Geyser::instance().privacy_policy();
+                warn!("Login disconnect: {}", privacy_policy.detail(&pkt.reason));
                 // Close the session
                 let session = self.session.clone();
                 tokio::spawn(async move {
@@ -130,7 +132,12 @@ impl JavaLoginHandler {
         eprintln!("[LOGIN] handle_login_finished called with {} bytes", data.len());
         match ClientboundLoginFinishedPacket::deserialize(data) {
             Ok(pkt) => {
-                eprintln!("[LOGIN] Login successful! Player: {} (UUID: {})", pkt.username, pkt.profile_id);
+                let privacy_policy = Geyser::instance().privacy_policy();
+                info!(
+                    "Java login successful for player {} (UUID: {})",
+                    privacy_policy.detail(&pkt.username),
+                    privacy_policy.detail(&pkt.profile_id)
+                );
 
                 // Store the Java profile info in session
                 // These will be used to identify the player on the Java server

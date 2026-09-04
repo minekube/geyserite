@@ -603,13 +603,13 @@ fn handle_custom_skull(
         }
     });
 
-    let _name = profile.get("name").and_then(|v| {
+    let profile_name_len = profile.get("name").and_then(|v| {
         if let nbtx::Value::String(s) = v {
-            Some(s.clone())
+            Some(s.len())
         } else {
             None
         }
-    });
+    }).unwrap_or(0);
 
     // Extract texture properties if available
     let textures = profile.get("properties").and_then(|v| {
@@ -654,14 +654,15 @@ fn handle_custom_skull(
         }
     };
 
-    tracing::debug!(
-        "Custom skull at ({}, {}, {}), uuid={:?}, has_textures={}, spawn={}",
-        x,
-        y,
-        z,
-        skull_uuid,
+    let skull_uuid_detail = skull_uuid
+        .as_ref()
+        .map(ToString::to_string)
+        .unwrap_or_else(|| "<none>".to_owned());
+    log_custom_skull(
+        crate::privacy::runtime_detail(&skull_uuid_detail),
+        profile_name_len,
         textures.is_some(),
-        should_spawn
+        should_spawn,
     );
 
     if !should_spawn {
@@ -681,6 +682,19 @@ fn handle_custom_skull(
 
     // Spawn the entity
     skull_entity.spawn_entity(session);
+}
+
+/// Skull profile names are player identities. The UUID is deferred to the runtime policy;
+/// all other profile content remains metadata-only.
+pub(crate) fn log_custom_skull(
+    uuid: impl std::fmt::Display,
+    profile_name_len: usize,
+    has_textures: bool,
+    should_spawn: bool,
+) {
+    tracing::debug!(
+        "Custom skull uuid={uuid} profile_name_len={profile_name_len} has_textures={has_textures} spawn={should_spawn}"
+    );
 }
 
 /// Determine skull placement from block state

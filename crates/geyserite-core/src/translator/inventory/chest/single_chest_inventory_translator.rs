@@ -116,11 +116,7 @@ impl SingleChestInventoryTranslator {
         // interacted with, avoiding the need for a fake block entirely - see
         // `can_use_real_block`'s doc comment for exactly what this does and does not cover.
         if can_use_real_block(session, inventory) {
-            tracing::debug!(
-                "Reusing real block at {:?} for '{}'",
-                inventory.holder_position(),
-                inventory.title()
-            );
+            log_single_chest_prepare("reusing real block", inventory.holder_position(), inventory.title().len());
             return true;
         }
 
@@ -156,11 +152,7 @@ impl SingleChestInventoryTranslator {
         inventory.set_holder_position(position);
         inventory.set_using_real_block(false);
 
-        tracing::debug!(
-            "Prepared fake chest block at {:?} for '{}'",
-            position,
-            inventory.title()
-        );
+        log_single_chest_prepare("prepared fake block", position, inventory.title().len());
 
         true
     }
@@ -277,6 +269,10 @@ impl SingleChestInventoryTranslator {
     ) -> Generic9X3Container {
         Generic9X3Container::new(window_id, name, container_type)
     }
+}
+
+pub(crate) fn log_single_chest_prepare(action: &str, position: (i32, i32, i32), title_len: usize) {
+    tracing::debug!("Single chest {action} at {position:?} (title_len={title_len})");
 }
 
 impl Default for SingleChestInventoryTranslator {

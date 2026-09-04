@@ -80,7 +80,10 @@ impl PacketTranslator<AnimatePacket> for BedrockAnimateTranslator {
                 // Player is leaving a bed
                 // Send ClientCommandPacket with LEAVE_BED action to Java server
                 session.send_leave_bed();
-                tracing::debug!("Player {} is waking up from bed", session.username());
+                tracing::debug!(
+                    "Player {} is waking up from bed",
+                    crate::geyser::Geyser::instance().privacy_policy().detail(&session.username())
+                );
             }
             AnimateAction::CriticalHit | AnimateAction::MagicCriticalHit => {
                 // Critical hit animations are handled by the server

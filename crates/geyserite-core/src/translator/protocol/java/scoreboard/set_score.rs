@@ -7,6 +7,7 @@
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use std::fmt::Display;
 
 // Re-export protocol packet for java_handler
 pub use geyserite_protocol_java::packets::ClientboundSetScorePacket;
@@ -20,11 +21,10 @@ impl PacketTranslator<ClientboundSetScorePacket> for JavaSetScoreTranslator {
 
         // Check if objective exists
         if scoreboard.get_objective(&packet.objective).is_none() {
-            tracing::debug!(
-                "Tried to update score {} for {} without objective {}",
-                packet.owner,
-                session.username(),
-                packet.objective
+            log_score_without_objective(
+                crate::privacy::runtime_detail(&packet.owner),
+                crate::privacy::runtime_detail(&session.username()),
+                packet.objective.len(),
             );
             return;
         }
@@ -44,14 +44,43 @@ impl PacketTranslator<ClientboundSetScorePacket> for JavaSetScoreTranslator {
             }
         }
 
-        tracing::trace!(
-            "Score set: {} = {} in {} (display: {:?})",
-            packet.owner,
+        log_score_set(
+            crate::privacy::runtime_detail(&packet.owner),
             packet.value,
-            packet.objective,
-            packet.display
+            packet.objective.len(),
+            packet.display.as_deref().map_or(0, str::len),
         );
     }
+}
+
+/// Production log boundary for score-owner and session identities.
+pub(crate) fn log_score_without_objective(
+    owner: impl Display,
+    player: impl Display,
+    objective_len: usize,
+) {
+    tracing::debug!(
+        "Tried to update score {} for {} without objective (objective_len={})",
+        owner,
+        player,
+        objective_len
+    );
+}
+
+/// Score objective/display components remain metadata-only; owner identity is policy-gated.
+pub(crate) fn log_score_set(
+    owner: impl Display,
+    value: i32,
+    objective_len: usize,
+    display_len: usize,
+) {
+    tracing::trace!(
+        "Score set: {} = {} (objective_len={}, display_len={})",
+        owner,
+        value,
+        objective_len,
+        display_len
+    );
 }
 
 impl JavaSetScoreTranslator {

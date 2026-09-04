@@ -23,6 +23,8 @@ pub use session::{
     CustomFormElement, EntityRef, FormButton, FormButtonImage, GeyserSession,
     InventoryHolderRef, TeleportCache, TeleportType,
 };
+#[cfg(test)]
+pub(crate) use session::{log_command_delivery, log_sent_chat_message};
 pub use session_disconnect_listener::{
     DisconnectComponent, SessionDisconnectEventImpl, SessionDisconnectListener,
 };

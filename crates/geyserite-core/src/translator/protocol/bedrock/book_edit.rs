@@ -146,10 +146,15 @@ impl PacketTranslator<ServerboundBookEditPacket> for BedrockBookEditTranslator {
                 // Clear the book state since it's been signed
                 session.book_edit_cache().write().clear_book();
 
-                tracing::debug!("Book signed: \"{}\" by {}", title, packet.author);
+                log_book_signed(title.len(), packet.author.len());
             }
         }
     }
+}
+
+/// Book metadata is client-controlled; diagnostic output intentionally carries lengths only.
+pub(crate) fn log_book_signed(title_len: usize, author_len: usize) {
+    tracing::debug!("Book signed (title_len={title_len}, author_len={author_len})");
 }
 
 /// Convert Bedrock formatting codes in incoming book text to plain text.

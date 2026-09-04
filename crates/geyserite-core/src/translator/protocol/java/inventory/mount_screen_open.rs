@@ -235,13 +235,12 @@ impl PacketTranslator<ClientboundMountScreenOpenPacket> for JavaMountScreenOpenT
             holder.update_inventory(session);
         }
 
-        tracing::debug!(
-            "Opened mount inventory for {} (entity {}) with {} slots",
-            nametag,
-            packet.entity_id,
-            slot_count
-        );
+        log_mount_inventory_opened(packet.entity_id, nametag.len(), slot_count);
     }
+}
+
+pub(crate) fn log_mount_inventory_opened(entity_id: i32, nametag_len: usize, slot_count: i32) {
+    tracing::debug!("Opened mount inventory entity_id={entity_id} nametag_len={nametag_len} slot_count={slot_count}");
 }
 
 /// Build NBT for saddle slot (slot 0)

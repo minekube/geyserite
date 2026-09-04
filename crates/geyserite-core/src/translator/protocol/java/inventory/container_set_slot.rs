@@ -56,7 +56,7 @@ impl PacketTranslator<ClientboundContainerSetSlotPacket> for JavaContainerSetSlo
         if slot >= holder.size() {
             tracing::warn!(
                 "ContainerSetSlotPacket sent to {} with slot {} out of bounds (size: {})",
-                session.username(),
+                crate::privacy::runtime_detail(&session.username()),
                 packet.slot,
                 holder.size()
             );

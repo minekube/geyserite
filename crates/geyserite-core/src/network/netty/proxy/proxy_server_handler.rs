@@ -7,6 +7,7 @@
 //! Supports both PROXY protocol v1 (text) and v2 (binary).
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::fmt::Display;
 
 /// PROXY protocol v2 signature (12 bytes)
 const PROXY_V2_SIGNATURE: &[u8; 12] = b"\x0D\x0A\x0D\x0A\x00\x0D\x0A\x51\x55\x49\x54\x0A";
@@ -83,7 +84,11 @@ impl ProxyServerHandler {
                 let src_ip = match parts[2].parse::<IpAddr>() {
                     Ok(ip) => ip,
                     Err(e) => {
-                        tracing::warn!("PROXY v1: Invalid source IP '{}': {}", parts[2], e);
+                        tracing::warn!(
+                            "PROXY v1: Invalid source IP {}: {}",
+                            crate::privacy::runtime_detail(parts[2]),
+                            e
+                        );
                         return 0;
                     }
                 };
@@ -91,19 +96,26 @@ impl ProxyServerHandler {
                 let src_port = match parts[4].parse::<u16>() {
                     Ok(port) => port,
                     Err(e) => {
-                        tracing::warn!("PROXY v1: Invalid source port '{}': {}", parts[4], e);
+                        tracing::warn!(
+                            "PROXY v1: Invalid source port {}: {}",
+                            crate::privacy::runtime_detail(parts[4]),
+                            e
+                        );
                         return 0;
                     }
                 };
 
                 self.proxy_address = Some(SocketAddr::new(src_ip, src_port));
-                tracing::debug!("PROXY v1: Client address is {}", self.proxy_address.unwrap());
+                tracing::debug!(
+                    "PROXY v1: Client address is {}",
+                    crate::privacy::runtime_address(self.proxy_address.expect("just assigned"))
+                );
             }
             "UNKNOWN" => {
                 tracing::debug!("PROXY v1: UNKNOWN protocol");
             }
             other => {
-                tracing::warn!("PROXY v1: Unknown protocol '{}'", other);
+                log_unknown_protocol(crate::privacy::runtime_detail(other));
                 return 0;
             }
         }
@@ -181,7 +193,7 @@ impl ProxyServerHandler {
                 self.proxy_address = Some(SocketAddr::new(IpAddr::V4(src_ip), src_port));
                 tracing::debug!(
                     "PROXY v2: IPv4 client address is {} (proto={})",
-                    self.proxy_address.unwrap(),
+                    crate::privacy::runtime_address(self.proxy_address.expect("just assigned")),
                     protocol
                 );
             }
@@ -208,7 +220,7 @@ impl ProxyServerHandler {
                 self.proxy_address = Some(SocketAddr::new(IpAddr::V6(src_ip), src_port));
                 tracing::debug!(
                     "PROXY v2: IPv6 client address is {} (proto={})",
-                    self.proxy_address.unwrap(),
+                    crate::privacy::runtime_address(self.proxy_address.expect("just assigned")),
                     protocol
                 );
             }
@@ -234,6 +246,12 @@ impl ProxyServerHandler {
     pub fn reset(&mut self) {
         self.proxy_address = None;
     }
+}
+
+/// Log an untrusted PROXY protocol token only through a deferred privacy wrapper.
+/// Kept separate so tests exercise the production emission boundary.
+pub(crate) fn log_unknown_protocol(protocol: impl Display) {
+    tracing::warn!("PROXY v1: Unknown protocol '{}'", protocol);
 }
 
 impl Default for ProxyServerHandler {

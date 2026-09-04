@@ -75,7 +75,11 @@ pub trait GeyserLogger: GeyserCommandSource + Send + Sync {
     /// * `message` - The message to log
     fn debug_session(&self, session: &crate::session::GeyserSession, message: &str) {
         if self.is_debug() {
-            let prefixed = format!("({}) {}", session.bedrock_username(), message);
+            let prefixed = format!(
+                "({}) {}",
+                crate::privacy::runtime_detail(&session.bedrock_username()),
+                message
+            );
             self.debug(&prefixed);
         }
     }

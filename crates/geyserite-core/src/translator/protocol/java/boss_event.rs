@@ -84,7 +84,11 @@ impl PacketTranslator<ClientboundBossEventPacket> for JavaBossEventTranslator {
                     boss_bar.update_flags(flags, session);
                     cache.write().add(packet.uuid, boss_bar);
                 }
-                tracing::trace!("Boss bar flag update for {:?}: flags={}", packet.uuid, flags);
+                tracing::trace!(
+                    "Boss bar flag update for {}: flags={}",
+                    crate::privacy::runtime_detail(&packet.uuid),
+                    flags
+                );
             }
         }
     }

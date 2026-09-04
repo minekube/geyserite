@@ -29,6 +29,7 @@ pub mod network;
 pub mod pack;
 pub mod permissions;
 pub mod ping;
+pub(crate) mod privacy;
 pub mod registry;
 pub mod scoreboard;
 pub mod session;

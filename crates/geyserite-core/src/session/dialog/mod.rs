@@ -18,5 +18,11 @@ pub use built_in::BuiltInDialog;
 pub use button::DialogButton;
 pub use dialog::{AfterAction, Dialog, DialogType};
 pub use holder::DialogHolder;
+#[cfg(test)]
+pub(crate) use action::log_inline_dialog_unsupported;
+#[cfg(test)]
+pub(crate) use manager::{log_opening_dialog, log_unavailable_dialog_key};
+#[cfg(test)]
+pub(crate) use holder::{log_command_confirmation, log_dialog_form, log_url_form};
 pub use input::{DialogInput, DialogInputType, ParsedInputs};
 pub use manager::DialogManager;

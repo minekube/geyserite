@@ -34,10 +34,15 @@ impl PacketTranslator<ClientboundShowDialogGamePacket> for JavaShowDialogGameTra
                 session.dialog_manager().open_dialog(dialog);
             }
             None => {
-                tracing::warn!("Failed to parse ShowDialogGame dialog NBT: {:?}", packet.dialog);
+                log_invalid_game_dialog();
             }
         }
     }
+}
+
+/// Inline dialog NBT can contain arbitrary server/player text; do not debug-print it.
+pub(crate) fn log_invalid_game_dialog() {
+    tracing::warn!("Failed to parse ShowDialogGame dialog NBT (content=redacted)");
 }
 
 impl JavaShowDialogGameTranslator {

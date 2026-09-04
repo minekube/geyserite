@@ -288,11 +288,10 @@ impl GeyserWaypoint {
         payload: WaypointPayload,
     ) {
         if !self.kind.matches(payload) {
+            let _ = waypoint_id;
             tracing::warn!(
-                "Received incorrect waypoint data {:?} for {} waypoint '{}'",
-                payload,
+                "Received incorrect waypoint data for {} waypoint (identifier=redacted)",
                 self.kind.name(),
-                waypoint_id
             );
             return;
         }
@@ -337,10 +336,7 @@ impl GeyserWaypoint {
             let icon_size = self.style.texture_size(&self.style_identifier, distance);
             self.texture_path = Some(format!("textures/{texture}"));
             self.icon_size = Some(if icon_size.0 < 0.0 || icon_size.1 < 0.0 {
-                tracing::warn!(
-                    "Custom waypoint style {} returned a negative texture size",
-                    self.style_identifier
-                );
+                tracing::warn!("Custom waypoint style returned a negative texture size");
                 (0.0, 0.0)
             } else {
                 icon_size
@@ -619,11 +615,8 @@ impl WaypointCache {
                 let group_uuid = waypoint_group_uuid(&waypoint);
                 let style_identifier =
                     Identifier::parse(&waypoint.icon.style).unwrap_or_else(|error| {
-                        tracing::warn!(
-                            "Invalid waypoint style identifier {:?}: {}",
-                            waypoint.icon.style,
-                            error
-                        );
+                        let _ = error;
+                        tracing::warn!("Invalid waypoint style identifier (identifier=redacted)");
                         Identifier::minecraft("default").expect("the vanilla identifier is valid")
                     });
                 let style = self

@@ -102,8 +102,8 @@ impl SkinManager {
 
         tracing::debug!(
             "Handled skin for player {}: skin_id={}, persona={}",
-            username,
-            skin.skin_id,
+            crate::privacy::runtime_detail(username),
+            crate::privacy::runtime_detail(&skin.skin_id),
             skin.persona_skin
         );
 
@@ -250,9 +250,9 @@ impl SkinManager {
 
         tracing::debug!(
             "Stored Bedrock skin for player {}: skin_id={}, cape_id={}, persona={}",
-            player_uuid,
-            skin_id,
-            cape_id,
+            crate::privacy::runtime_detail(&player_uuid),
+            crate::privacy::runtime_detail(skin_id),
+            crate::privacy::runtime_detail(cape_id),
             is_persona
         );
     }

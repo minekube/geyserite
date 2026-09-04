@@ -459,11 +459,7 @@ impl InventoryTranslator for BlockInventoryTranslator {
         inventory.set_holder_position(position);
         inventory.set_using_real_block(false);
 
-        tracing::debug!(
-            "Prepared fake block inventory at {:?} for {}",
-            position,
-            inventory.title()
-        );
+        log_fake_block_inventory(position, inventory.title().len());
 
         true
     }
@@ -555,6 +551,10 @@ impl InventoryTranslator for BlockInventoryTranslator {
     ) -> Inventory {
         self.base.create_inventory(session, name, window_id, container_type)
     }
+}
+
+pub(crate) fn log_fake_block_inventory(position: (i32, i32, i32), title_len: usize) {
+    tracing::debug!("Prepared fake block inventory at {position:?} (title_len={title_len})");
 }
 
 /// Registry of inventory translators

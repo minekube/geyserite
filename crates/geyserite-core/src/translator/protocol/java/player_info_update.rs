@@ -55,7 +55,10 @@ impl PacketTranslator<ClientboundPlayerInfoUpdatePacket> for JavaPlayerInfoUpdat
                     if let Some(ref name) = name {
                         session.player_entity().base().set_nametag(name.clone());
                     }
-                    tracing::debug!("Updated session player info: {:?}", name);
+                    tracing::debug!(
+                        "Updated session player info: {}",
+                        crate::privacy::runtime_detail(name.as_deref().unwrap_or("<missing>"))
+                    );
                 } else {
                     // Create a new player entity for other players
                     let entity_cache = session.entity_cache().read();
@@ -73,8 +76,8 @@ impl PacketTranslator<ClientboundPlayerInfoUpdatePacket> for JavaPlayerInfoUpdat
 
                     tracing::debug!(
                         "Added player entity: {} (UUID: {}, Geyser ID: {})",
-                        name.as_deref().unwrap_or("Unknown"),
-                        uuid,
+                        crate::privacy::runtime_detail(name.as_deref().unwrap_or("Unknown")),
+                        crate::privacy::runtime_detail(&uuid),
                         geyser_id
                     );
                 }
@@ -135,7 +138,7 @@ impl PacketTranslator<ClientboundPlayerInfoUpdatePacket> for JavaPlayerInfoUpdat
 
                         tracing::debug!(
                             "Player {} added to tab list",
-                            username
+                            crate::privacy::runtime_detail(&username)
                         );
                     } else if !entry.listed && was_listed {
                         // Player was removed from tab list
@@ -150,13 +153,13 @@ impl PacketTranslator<ClientboundPlayerInfoUpdatePacket> for JavaPlayerInfoUpdat
 
                         tracing::debug!(
                             "Player {} removed from tab list",
-                            username
+                            crate::privacy::runtime_detail(&username)
                         );
                     }
                 } else {
                     tracing::debug!(
                         "Ignoring player info update for unknown player: {}",
-                        uuid
+                        crate::privacy::runtime_detail(&uuid)
                     );
                 }
             }
@@ -170,7 +173,7 @@ impl PacketTranslator<ClientboundPlayerInfoUpdatePacket> for JavaPlayerInfoUpdat
             for entry in &packet.entries {
                 tracing::trace!(
                     "Player {} game mode updated to {:?}",
-                    entry.profile_id,
+                    crate::privacy::runtime_detail(&entry.profile_id),
                     entry.game_mode
                 );
             }

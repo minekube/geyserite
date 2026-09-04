@@ -16,7 +16,7 @@ pub struct JavaOpenScreenTranslator;
 
 impl PacketTranslator<ClientboundOpenScreenPacket> for JavaOpenScreenTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundOpenScreenPacket) {
-        tracing::debug!("OpenScreen: {:?}", packet);
+        log_open_screen(packet.container_id, packet.container_type, packet.title.len());
 
         // Window ID 0 is the player inventory, which is always open
         if packet.container_id == 0 {
@@ -81,6 +81,13 @@ impl PacketTranslator<ClientboundOpenScreenPacket> for JavaOpenScreenTranslator 
         // Open the new inventory
         session.open_new_inventory(inventory, translator);
     }
+}
+
+/// Inventory titles are free-form components and must not be rendered in diagnostics.
+pub(crate) fn log_open_screen(container_id: i32, container_type: i32, title_len: usize) {
+    tracing::debug!(
+        "OpenScreen container_id={container_id} container_type={container_type} title_len={title_len}"
+    );
 }
 
 impl JavaOpenScreenTranslator {

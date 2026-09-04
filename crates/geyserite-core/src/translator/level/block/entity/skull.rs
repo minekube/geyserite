@@ -47,11 +47,15 @@ impl BlockEntityTranslator for SkullBlockEntityTranslator {
                 // Profile contains: id (UUID), name (String), properties (List)
                 // properties[0] contains: name="textures", value=<base64 texture data>
                 if let Some(nbtx::Value::String(name)) = profile.get("name") {
-                    tracing::trace!("Skull profile name: {}", name);
+                    log_skull_profile(name.len());
                 }
             }
         }
     }
+}
+
+pub(crate) fn log_skull_profile(profile_name_len: usize) {
+    tracing::trace!("Skull profile received (profile_name_len={profile_name_len}, content=redacted)");
 }
 
 /// Get the rotation value from a skull block state

@@ -1700,7 +1700,7 @@ impl JavaAddEntityTranslator {
         } else {
             tracing::error!(
                 "Received add entity packet for player {} but player not in player list",
-                packet.uuid
+                crate::privacy::runtime_detail(&packet.uuid)
             );
         }
     }

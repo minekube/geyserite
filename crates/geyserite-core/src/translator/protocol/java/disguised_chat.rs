@@ -73,13 +73,15 @@ impl PacketTranslator<ClientboundDisguisedChatPacket> for JavaDisguisedChatTrans
             filtered_message: String::new(),
         };
 
-        tracing::debug!(
-            "Sending disguised chat to Bedrock: {}",
-            &formatted_message[..formatted_message.len().min(50)]
-        );
+        log_disguised_chat_send(formatted_message.len());
 
         session.send_packet(&text_packet);
     }
+}
+
+/// Chat content may include names, addresses, or arbitrary player text; never preview it.
+pub(crate) fn log_disguised_chat_send(message_len: usize) {
+    tracing::debug!("Sending disguised chat to Bedrock (message_len={message_len}, content=redacted)");
 }
 
 /// Format a message using a chat decoration pattern

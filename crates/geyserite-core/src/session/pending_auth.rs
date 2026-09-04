@@ -16,9 +16,10 @@ use tokio::sync::oneshot;
 use crate::auth::microsoft::{
     authenticate_device_code, JavaAuthManager, MicrosoftAuthError, MsaDeviceCode,
 };
+use crate::privacy::PrivacyPolicy;
 
 /// Authentication result after successful Microsoft login
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct AuthenticationResult {
     /// The JavaAuthManager containing all tokens
     pub auth_manager: Arc<RwLock<JavaAuthManager>>,
@@ -33,7 +34,6 @@ pub struct AuthenticationResult {
 }
 
 /// Authentication task state
-#[derive(Debug)]
 pub enum AuthTaskState {
     /// Waiting for device code
     Pending,
@@ -47,6 +47,30 @@ pub enum AuthTaskState {
     Failed(String),
     /// Task was cancelled
     Cancelled,
+}
+
+// These types carry access tokens and player identities. Keep their Debug output bounded so a
+// future diagnostic cannot bypass the runtime logging policy by formatting task state directly.
+impl std::fmt::Debug for AuthenticationResult {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AuthenticationResult")
+            .field("player_details", &"<withheld>")
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for AuthTaskState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let state = match self {
+            Self::Pending => "Pending",
+            Self::WaitingForUser(_) => "WaitingForUser",
+            Self::Polling => "Polling",
+            Self::Completed(_) => "Completed",
+            Self::Failed(_) => "Failed",
+            Self::Cancelled => "Cancelled",
+        };
+        f.write_str(state)
+    }
 }
 
 impl Clone for AuthTaskState {
@@ -216,7 +240,6 @@ impl AuthenticationTask {
 impl std::fmt::Debug for AuthenticationTask {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AuthenticationTask")
-            .field("user_key", &self.user_key)
             .field("timeout_sec", &self.timeout_sec)
             .field("expired", &self.is_expired())
             .finish()
@@ -232,6 +255,8 @@ impl std::fmt::Debug for AuthenticationTask {
 pub struct PendingMicrosoftAuthentication {
     /// Timeout in seconds for authentication tasks
     timeout_sec: u32,
+    /// Shared runtime policy for XUID diagnostics.
+    privacy_policy: Arc<PrivacyPolicy>,
     /// Cache of authentication tasks by user key (XUID)
     tasks: RwLock<HashMap<String, Arc<AuthenticationTask>>>,
     /// Whether to store server information (for GeyserConnect)
@@ -240,9 +265,19 @@ pub struct PendingMicrosoftAuthentication {
 
 impl PendingMicrosoftAuthentication {
     /// Create a new pending authentication cache
+    /// Compatibility constructor. Standalone caches fail closed; Geyser uses
+    /// [`Self::new_with_privacy_policy`] to share its live runtime policy.
     pub fn new(timeout_seconds: u32) -> Self {
+        Self::new_with_privacy_policy(timeout_seconds, Arc::new(PrivacyPolicy::new(false)))
+    }
+
+    pub(crate) fn new_with_privacy_policy(
+        timeout_seconds: u32,
+        privacy_policy: Arc<PrivacyPolicy>,
+    ) -> Self {
         Self {
             timeout_sec: timeout_seconds,
+            privacy_policy,
             tasks: RwLock::new(HashMap::new()),
             store_server_info: RwLock::new(false),
         }
@@ -281,7 +316,7 @@ impl PendingMicrosoftAuthentication {
     pub fn remove_task(&self, user_key: &str) {
         let mut tasks = self.tasks.write();
         if let Some(task) = tasks.remove(user_key) {
-            tracing::debug!("Cleaned up authentication task for {}", user_key);
+            tracing::debug!("Cleaned up authentication task for {}", self.privacy_policy.detail(user_key));
             task.cancel();
         }
     }
@@ -291,7 +326,7 @@ impl PendingMicrosoftAuthentication {
         let mut tasks = self.tasks.write();
         tasks.retain(|key, task| {
             if task.is_expired() {
-                tracing::debug!("Removing expired authentication task for {}", key);
+                tracing::debug!("Removing expired authentication task for {}", self.privacy_policy.detail(key));
                 task.cancel();
                 false
             } else {
@@ -318,7 +353,6 @@ impl PendingMicrosoftAuthentication {
 
 impl Default for PendingMicrosoftAuthentication {
     fn default() -> Self {
-        // Default timeout of 120 seconds (2 minutes)
         Self::new(120)
     }
 }
@@ -334,6 +368,19 @@ mod tests {
         assert_eq!(task.timeout_sec(), 60);
         assert!(!task.is_expired());
         assert!(matches!(task.state(), AuthTaskState::Pending));
+    }
+
+    #[test]
+    fn task_debug_output_never_exposes_identity_or_failure_detail() {
+        let task = AuthenticationTask::new("2533274791234567".to_string(), 60);
+        task.fail("Alex at 203.0.113.42:19132".to_string());
+
+        let task_debug = format!("{task:?}");
+        let state_debug = format!("{:?}", task.state());
+        assert!(!task_debug.contains("2533274791234567"));
+        assert!(!state_debug.contains("Alex"));
+        assert!(!state_debug.contains("203.0.113.42"));
+        assert_eq!(state_debug, "Failed");
     }
 
     #[test]

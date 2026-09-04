@@ -32,13 +32,14 @@ impl PacketTranslator<ClientboundShowDialogConfigurationPacket>
                 session.dialog_manager().open_dialog(dialog);
             }
             None => {
-                tracing::warn!(
-                    "Failed to parse ShowDialogConfiguration dialog NBT: {:?}",
-                    packet.dialog
-                );
+                log_invalid_configuration_dialog();
             }
         }
     }
+}
+
+pub(crate) fn log_invalid_configuration_dialog() {
+    tracing::warn!("Failed to parse ShowDialogConfiguration dialog NBT (content=redacted)");
 }
 
 impl JavaShowDialogueConfigurationTranslator {

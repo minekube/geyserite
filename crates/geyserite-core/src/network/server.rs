@@ -14,6 +14,7 @@ use tracing::{debug, error, info, warn};
 
 use super::protocol::{DEFAULT_BEDROCK_PROTOCOL, DEFAULT_BEDROCK_VERSION};
 use crate::config::GeyserConfig;
+use crate::privacy::PrivacyPolicy;
 use crate::util::cidr::{parse_cidr_list, CIDRMatcher};
 
 /// Server name used in ping responses
@@ -45,8 +46,8 @@ pub struct GeyserServer {
     /// Channel to send new connections to the session manager
     connection_tx: Option<mpsc::Sender<Connection>>,
 
-    /// Whether to log player IP addresses
-    log_player_ips: bool,
+    /// Shared runtime policy for player diagnostics.
+    privacy_policy: Arc<PrivacyPolicy>,
 
     /// Pre-parsed CIDR matchers for proxy protocol IP whitelist
     proxy_whitelist_matchers: Vec<CIDRMatcher>,
@@ -59,7 +60,20 @@ impl GeyserServer {
     /// - Sets up the listener configuration
     /// - Parses proxy whitelist CIDR addresses
     /// - Prepares for binding (but doesn't bind yet)
-    pub fn new(config: Arc<GeyserConfig>, log_player_ips: bool) -> Self {
+    /// Compatibility constructor for embedders that previously supplied the
+    /// address-logging flag directly. The runtime uses [`Self::new_with_privacy_policy`]
+    /// so every active Bedrock path shares its policy instance.
+    pub fn new(config: Arc<GeyserConfig>, log_player_ip_addresses: bool) -> Self {
+        Self::new_with_privacy_policy(
+            config,
+            Arc::new(PrivacyPolicy::new(log_player_ip_addresses)),
+        )
+    }
+
+    pub(crate) fn new_with_privacy_policy(
+        config: Arc<GeyserConfig>,
+        privacy_policy: Arc<PrivacyPolicy>,
+    ) -> Self {
         let address = config.bedrock.address;
         let broadcast_port = address.port(); // Use bind port by default
 
@@ -80,7 +94,7 @@ impl GeyserServer {
             broadcast_port,
             running: RwLock::new(false),
             connection_tx: None,
-            log_player_ips,
+            privacy_policy,
             proxy_whitelist_matchers,
         }
     }
@@ -131,6 +145,7 @@ impl GeyserServer {
     ///
     /// This should be spawned as a separate task.
     pub async fn accept_loop(&mut self) {
+        let privacy_policy = self.privacy_policy.clone();
         let tx = match self.connection_tx.clone() {
             Some(tx) => tx,
             None => {
@@ -162,19 +177,21 @@ impl GeyserServer {
                     let addr = connection.address();
 
                     if self.on_connection_request(&addr) {
-                        debug!("Accepted connection from {}", addr);
+                        debug!("Accepted connection from {}", privacy_policy.address(addr));
 
                         if let Err(e) = tx.send(connection).await {
                             error!("Failed to send connection to session manager: {}", e);
                         }
                     } else {
-                        debug!("Rejected connection from {}", addr);
+                        debug!("Rejected connection from {}", privacy_policy.address(addr));
                         connection.close().await;
                     }
                 }
                 Err(e) => {
                     if *self.running.read() {
-                        warn!("Error accepting connection: {:?}", e);
+                        // Accept errors can include a peer socket address, so keep their
+                        // detail behind the same privacy policy as connection diagnostics.
+                        warn!("Error accepting connection: {}", privacy_policy.detail(&e));
                     }
                 }
             }
@@ -226,6 +243,8 @@ impl GeyserServer {
         use crate::util::cidr::matches_any;
         use geyserite_api::EventBus;
 
+        let privacy_policy = &self.privacy_policy;
+
         // Check HAProxy whitelist if proxy protocol is enabled
         // Java: if config.useHaproxyProtocol() && !allowedProxyIPs.isEmpty()
         //       check if address matches whitelistedIPsMatchers (CIDRMatcher list)
@@ -234,7 +253,7 @@ impl GeyserServer {
                 self.connection_attempts.fetch_add(1, Ordering::Relaxed);
                 debug!(
                     "Rejecting connection from {} - not in proxy protocol whitelist",
-                    address
+                    privacy_policy.address(*address)
                 );
                 return false;
             }
@@ -247,16 +266,12 @@ impl GeyserServer {
         if event.is_cancelled() {
             debug!(
                 "Connection request from {} was cancelled by event handler",
-                address
+                privacy_policy.address(*address)
             );
             return false;
         }
 
-        if self.log_player_ips {
-            debug!("Connection request from {}", address);
-        } else {
-            debug!("Connection request from <IP address withheld>");
-        }
+        debug!("Connection request from {}", privacy_policy.address(*address));
 
         true
     }

@@ -113,9 +113,8 @@ impl Listener {
 
         debug!("Waiting for connection on {}", self.address);
         let rak_conn = self.inner.accept().await?;
-        let addr = rak_conn.address;
-
-        debug!("Accepted connection from {}", addr);
+        // Player-address diagnostics are owned by the embedding server, which has the
+        // configured privacy policy. This lower-level crate must not log a peer address.
         Ok(Connection::from_rak(rak_conn))
     }
 

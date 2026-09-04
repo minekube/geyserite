@@ -311,7 +311,9 @@ impl FloodgateSkinUploader {
 
         // Check for errors
         if let Some(error) = json.get("error").and_then(|v| v.as_str()) {
-            tracing::error!("Skin uploader error: {}", error);
+            log_skin_uploader_remote_error(crate::privacy::runtime_detail(
+                &crate::privacy::bounded_player_text(error, 256),
+            ));
             return;
         }
 
@@ -377,11 +379,7 @@ impl FloodgateSkinUploader {
                     signature,
                 };
 
-                if !success {
-                    tracing::info!("Failed to upload skin for XUID {}", response.xuid);
-                } else {
-                    tracing::debug!("Skin uploaded for XUID {}", response.xuid);
-                }
+                log_skin_upload_result(success, crate::privacy::runtime_detail(&response.xuid));
 
                 let _ = response_tx.send(response);
             }
@@ -392,12 +390,10 @@ impl FloodgateSkinUploader {
                     .unwrap_or("(no message)");
                 let priority = json.get("priority").and_then(|v| v.as_i64()).unwrap_or(0);
 
-                match priority {
-                    -1 => tracing::debug!("Skin uploader: {}", message),
-                    0 => tracing::info!("Skin uploader: {}", message),
-                    1 => tracing::error!("Skin uploader: {}", message),
-                    _ => tracing::info!("Skin uploader: {}", message),
-                }
+                log_skin_uploader_remote_message(
+                    priority,
+                    crate::privacy::runtime_detail(&crate::privacy::bounded_player_text(message, 256)),
+                );
             }
             WebsocketEventType::AddedToQueue => {
                 tracing::debug!("Skin added to upload queue");
@@ -410,6 +406,36 @@ impl FloodgateSkinUploader {
                 // This matches Java Geyser's behavior where news events are ignored.
             }
         }
+    }
+}
+
+/// Production log boundary for remote errors; accepts a privacy wrapper rather than raw text.
+pub(crate) fn log_skin_uploader_remote_error(error: impl crate::privacy::PrivacySafeDisplay) {
+    tracing::error!("Skin uploader remote error: {}", error);
+}
+
+/// Production log boundary for skin upload identities.
+pub(crate) fn log_skin_upload_result(
+    success: bool,
+    xuid: impl crate::privacy::PrivacySafeDisplay,
+) {
+    if success {
+        tracing::debug!("Skin uploaded for XUID {}", xuid);
+    } else {
+        tracing::info!("Failed to upload skin for XUID {}", xuid);
+    }
+}
+
+/// Production log boundary for arbitrary text sent by the remote skin service.
+pub(crate) fn log_skin_uploader_remote_message(
+    priority: i64,
+    message: impl crate::privacy::PrivacySafeDisplay,
+) {
+    match priority {
+        -1 => tracing::debug!("Skin uploader: {}", message),
+        0 => tracing::info!("Skin uploader: {}", message),
+        1 => tracing::error!("Skin uploader: {}", message),
+        _ => tracing::info!("Skin uploader: {}", message),
     }
 }
 

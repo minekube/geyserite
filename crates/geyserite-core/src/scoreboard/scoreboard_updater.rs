@@ -151,7 +151,7 @@ impl ScoreboardUpdater {
 
                                     tracing::info!(
                                         "Scoreboard throttling for {}: threshold={}, pps={}, interval={}s",
-                                        session.bedrock_username(),
+                                        Geyser::instance().privacy_policy().detail(&session.bedrock_username()),
                                         threshold,
                                         pps,
                                         millis_between_updates as f64 / 1000.0

@@ -11,6 +11,7 @@ use crate::session::cache::{
 };
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use std::fmt::Debug;
 
 // Re-export protocol packet and types for java_handler
 pub use geyserite_protocol_java::packets::{
@@ -42,12 +43,7 @@ pub struct JavaSetPlayerTeamTranslator;
 
 impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetPlayerTeamPacket) {
-        tracing::debug!(
-            "Team packet {} {:?} players={:?}",
-            packet.team_name,
-            packet.action,
-            packet.players
-        );
+        log_team_packet(packet.action, packet.team_name.len(), packet.players.len());
 
         // Skip empty player lists for add/remove actions
         if (packet.action == TeamAction::AddPlayer || packet.action == TeamAction::RemovePlayer)
@@ -70,7 +66,7 @@ impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTrans
             TeamAction::Create => {
                 // Register the new team
                 if !scoreboard.register_team(&packet.team_name) {
-                    tracing::warn!("Tried to register duplicate team: {}", packet.team_name);
+                    log_team_lookup_failure("register duplicate", packet.team_name.len());
                     return;
                 }
 
@@ -103,10 +99,7 @@ impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTrans
             }
             TeamAction::Update => {
                 let Some(team) = scoreboard.get_team(&packet.team_name) else {
-                    tracing::debug!(
-                        "Tried to update non-existent team: {}",
-                        packet.team_name
-                    );
+                    log_team_lookup_failure("update missing", packet.team_name.len());
                     return;
                 };
 
@@ -134,10 +127,7 @@ impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTrans
             }
             TeamAction::AddPlayer => {
                 if scoreboard.get_team(&packet.team_name).is_none() {
-                    tracing::debug!(
-                        "Tried to add players to non-existent team: {}",
-                        packet.team_name
-                    );
+                    log_team_lookup_failure("add players to missing", packet.team_name.len());
                     return;
                 }
 
@@ -146,10 +136,7 @@ impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTrans
             }
             TeamAction::RemovePlayer => {
                 if scoreboard.get_team(&packet.team_name).is_none() {
-                    tracing::debug!(
-                        "Tried to remove players from non-existent team: {}",
-                        packet.team_name
-                    );
+                    log_team_lookup_failure("remove players from missing", packet.team_name.len());
                     return;
                 }
 
@@ -172,6 +159,17 @@ impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTrans
 
         refresh_nametags_after_team_change(session, &affected_identifiers);
     }
+}
+
+/// Team names and members are server-controlled player identifiers. Log only bounded metadata.
+pub(crate) fn log_team_packet(action: impl Debug, team_name_len: usize, player_count: usize) {
+    tracing::debug!(
+        "Team packet action={action:?} team_name_len={team_name_len} player_count={player_count}"
+    );
+}
+
+pub(crate) fn log_team_lookup_failure(operation: &str, team_name_len: usize) {
+    tracing::debug!("Team {operation} failed (team_name_len={team_name_len})");
 }
 
 /// Recomputes and re-sends nametags for every entity affected by a team change.

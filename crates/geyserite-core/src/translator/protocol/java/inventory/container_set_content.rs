@@ -6,6 +6,7 @@
 use crate::inventory::GeyserItemStack;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use std::fmt::Display;
 
 // Re-export protocol packet for java_handler
 pub use geyserite_protocol_java::packets::ClientboundContainerSetContentPacket;
@@ -28,9 +29,8 @@ impl PacketTranslator<ClientboundContainerSetContentPacket> for JavaContainerSet
         let inventory_size = holder.size();
         for (i, java_item) in packet.items.iter().enumerate() {
             if i >= inventory_size {
-                tracing::warn!(
-                    "ContainerSetContentPacket sent to {} exceeds inventory size! Slot {} >= Size {}",
-                    session.username(),
+                log_container_content_overflow(
+                    crate::privacy::runtime_detail(&session.username()),
                     i,
                     inventory_size
                 );
@@ -65,6 +65,16 @@ impl PacketTranslator<ClientboundContainerSetContentPacket> for JavaContainerSet
             session.player_inventory_mut().set_cursor(cursor);
         }
     }
+}
+
+/// Production log boundary for the session identity in a malformed inventory update.
+pub(crate) fn log_container_content_overflow(player: impl Display, slot: usize, inventory_size: usize) {
+    tracing::warn!(
+        "ContainerSetContentPacket sent to {} exceeds inventory size! Slot {} >= Size {}",
+        player,
+        slot,
+        inventory_size
+    );
 }
 
 /// Convert a Java ItemStack to GeyserItemStack

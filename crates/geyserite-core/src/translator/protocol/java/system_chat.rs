@@ -55,14 +55,17 @@ impl PacketTranslator<ClientboundSystemChatPacket> for JavaSystemChatTranslator 
             filtered_message: String::new(),
         };
 
-        tracing::debug!(
-            "Sending system chat to Bedrock (overlay: {}): {}",
-            packet.overlay,
-            &message[..message.len().min(50)]
-        );
+        log_system_chat_send(packet.overlay, message.len());
 
         // Queue or send based on spawn state
         // Full implementation would check session.sent_spawn_packet() and queue if not
         session.send_packet(&text_packet);
     }
+}
+
+/// System-chat content can still contain player identity; retain only safe metadata.
+pub(crate) fn log_system_chat_send(overlay: bool, message_len: usize) {
+    tracing::debug!(
+        "Sending system chat to Bedrock (overlay={overlay}, message_len={message_len}, content=redacted)"
+    );
 }

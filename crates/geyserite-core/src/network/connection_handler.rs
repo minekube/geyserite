@@ -8,6 +8,7 @@
 //! - Spawns packet receive tasks
 //! - Integrates with SessionManager for tracking
 
+use std::fmt;
 use std::sync::Arc;
 
 use bedrock_protocol_rs::network::Connection;
@@ -19,6 +20,7 @@ use crate::geyser::Geyser;
 use crate::session::GeyserSession;
 use super::handler::{PacketHandler, PacketResult};
 use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
+use crate::privacy::PrivacyPolicy;
 
 /// Handles incoming connections and spawns session tasks
 ///
@@ -28,14 +30,26 @@ pub struct ConnectionHandler {
     connection_rx: mpsc::Receiver<Connection>,
     /// Whether the handler is running
     running: bool,
+    /// Shared runtime policy for player diagnostics.
+    privacy_policy: Arc<PrivacyPolicy>,
 }
 
 impl ConnectionHandler {
     /// Create a new connection handler with the given receiver
+    /// Compatibility constructor for embedders. Standalone handlers fail closed;
+    /// Geyser uses [`Self::new_with_privacy_policy`] to share its live policy.
     pub fn new(connection_rx: mpsc::Receiver<Connection>) -> Self {
+        Self::new_with_privacy_policy(connection_rx, Arc::new(PrivacyPolicy::new(false)))
+    }
+
+    pub(crate) fn new_with_privacy_policy(
+        connection_rx: mpsc::Receiver<Connection>,
+        privacy_policy: Arc<PrivacyPolicy>,
+    ) -> Self {
         Self {
             connection_rx,
             running: false,
+            privacy_policy,
         }
     }
 
@@ -69,7 +83,8 @@ impl ConnectionHandler {
     /// Based on GeyserServerInitializer.initSession()
     async fn handle_connection(&self, connection: Connection) {
         let addr = connection.address();
-        info!("Initializing session for connection from {}", addr);
+        let privacy_policy = &self.privacy_policy;
+        info!("Initializing session for connection from {}", privacy_policy.address(addr));
 
         // Get the inventory translator registry from Geyser
         let inventory_registry = Geyser::instance().inventory_translator_registry().clone();
@@ -95,7 +110,7 @@ impl ConnectionHandler {
         // Check rate limiting
         let session_manager = Geyser::instance().session_manager();
         if session_manager.reached_max_connections(&session) {
-            warn!("Too many connections from {}, rejecting", addr);
+            warn!("Too many connections from {}, rejecting", privacy_policy.address(addr));
             session.close("Too many connections from your IP").await;
             return;
         }
@@ -105,11 +120,13 @@ impl ConnectionHandler {
 
         // Spawn the packet receive task
         let session_for_task = session.clone();
+        let privacy_policy = self.privacy_policy.clone();
+        let task_privacy_policy = privacy_policy.clone();
         tokio::spawn(async move {
-            run_session_task(session_for_task).await;
+            run_session_task(session_for_task, task_privacy_policy).await;
         });
 
-        debug!("Session task spawned for {}", addr);
+        debug!("Session task spawned for {}", privacy_policy.address(addr));
     }
 
     /// Stop the connection handler
@@ -126,9 +143,9 @@ impl ConnectionHandler {
 /// 2. Continuously receives packets from the connection
 /// 3. Dispatches packets to the handler
 /// 4. Handles disconnection
-async fn run_session_task(session: Arc<GeyserSession>) {
+async fn run_session_task(session: Arc<GeyserSession>, privacy_policy: Arc<PrivacyPolicy>) {
     let addr = session.address();
-    info!("Starting packet receive loop for {}", addr);
+    info!("Starting packet receive loop for {}", privacy_policy.address(addr));
 
     // Spawn a tick loop (20 TPS = 50ms interval) for entity lerping and other periodic updates
     let tick_session = session.clone();
@@ -156,7 +173,7 @@ async fn run_session_task(session: Arc<GeyserSession>) {
 
         // Try to receive packets
         // We receive (packet_id, raw_data) tuples
-        match recv_packets(&session).await {
+        match recv_packets(&session, &privacy_policy).await {
             Ok(packets) => {
                 for (packet_id, packet_data) in packets {
                     // Ported from: org/geysermc/geyser/network/InvalidPacketHandler.java (a Netty
@@ -179,17 +196,21 @@ async fn run_session_task(session: Arc<GeyserSession>) {
                         }
                         Ok(PacketResult::Unhandled) => {
                             // Unknown packet, log but continue
-                            debug!("Unhandled packet received from {}", addr);
+                            debug!("Unhandled packet received from {}", privacy_policy.address(addr));
                         }
                         Ok(PacketResult::Disconnect) => {
                             // Session should be disconnected. Idempotent - a no-op if a more
                             // specific reason was already set before returning this.
-                            warn!("Illegal packet from {}", addr);
+                            warn!("Illegal packet from {}", privacy_policy.address(addr));
                             session.close("Invalid packet received!").await;
                             break;
                         }
                         Err(payload) => {
-                            warn!("Exception caught in session of {}: {:?}", addr, panic_message(&payload));
+                            warn!(
+                                "Exception caught in session of {}: {}",
+                                privacy_policy.address(addr),
+                                privacy_policy.detail(panic_message(&payload))
+                            );
                             session.close("An internal error occurred!").await;
                             break;
                         }
@@ -198,7 +219,12 @@ async fn run_session_task(session: Arc<GeyserSession>) {
             }
             Err(e) => {
                 // Connection error, disconnect - always log, even if session closed
-                warn!("Connection error from {}: {}", addr, e);
+                warn!(
+                    "Connection error from {}: {} ({})",
+                    privacy_policy.address(addr),
+                    privacy_policy.detail(&e),
+                    e.reason()
+                );
                 if !session.is_closed() {
                     session.close("Connection error").await;
                 }
@@ -212,7 +238,7 @@ async fn run_session_task(session: Arc<GeyserSession>) {
 
     // Clean up session
     cleanup_session(&session).await;
-    debug!("Session task ended for {}", addr);
+    debug!("Session task ended for {}", privacy_policy.address(addr));
 }
 
 /// Receive packets from the session's connection
@@ -224,8 +250,12 @@ async fn run_session_task(session: Arc<GeyserSession>) {
 /// NOTE: No outer Mutex is needed because the Connection handles concurrent
 /// send/recv internally. The recv path uses a separate channel that doesn't
 /// block the send path.
-async fn recv_packets(session: &GeyserSession) -> anyhow::Result<Vec<(u32, bytes::Bytes)>> {
-    trace!("recv_packets: called for {}", session.address());
+async fn recv_packets(
+    session: &GeyserSession,
+    privacy_policy: &Arc<PrivacyPolicy>,
+) -> Result<Vec<(u32, bytes::Bytes)>, PacketReceiveError> {
+    let addr = session.address();
+    trace!("recv_packets: called");
     // Get the connection Arc while holding the upstream lock briefly
     // We must release the parking_lot guard before any await
     let conn = {
@@ -238,13 +268,13 @@ async fn recv_packets(session: &GeyserSession) -> anyhow::Result<Vec<(u32, bytes
     // Check if closed (synchronous check)
     if conn.is_closed() {
         debug!("Connection already closed before recv");
-        return Err(anyhow::anyhow!("Connection already closed"));
+        return Err(PacketReceiveError::AlreadyClosed);
     }
 
     // Check if closed async (checks underlying rak-rs state)
     if conn.is_closed_async().await {
         debug!("Connection closed (async check) before recv");
-        return Err(anyhow::anyhow!("Connection closed (async)"));
+        return Err(PacketReceiveError::AlreadyClosedAsync);
     }
 
     // Receive packets - returns (packet_id, raw_data) pairs
@@ -255,8 +285,40 @@ async fn recv_packets(session: &GeyserSession) -> anyhow::Result<Vec<(u32, bytes
             Ok(packets)
         }
         Err(e) => {
-            warn!("recv() failed: {:?}", e);
-            Err(anyhow::anyhow!("Recv error: {:?}", e))
+            // Preserve the existing debug-level transport detail when enabled. It is
+            // potentially address-bearing, so it must never leave this function without
+            // the redacting logging context.
+            let detail = format!("{e:?}");
+            warn!("recv() failed for {}: {}", privacy_policy.address(addr), privacy_policy.detail(&detail));
+            Err(PacketReceiveError::ReceiveFailed(detail))
+        }
+    }
+}
+
+/// A bounded receive failure class safe to log when player details are disabled.
+#[derive(Clone)]
+enum PacketReceiveError {
+    AlreadyClosed,
+    AlreadyClosedAsync,
+    ReceiveFailed(String),
+}
+
+impl PacketReceiveError {
+    const fn reason(&self) -> &'static str {
+        match self {
+            Self::AlreadyClosed => "connection already closed",
+            Self::AlreadyClosedAsync => "connection closed during receive",
+            Self::ReceiveFailed(_) => "packet receive failed",
+        }
+    }
+}
+
+impl fmt::Display for PacketReceiveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::AlreadyClosed => f.write_str("Connection already closed"),
+            Self::AlreadyClosedAsync => f.write_str("Connection closed (async)"),
+            Self::ReceiveFailed(detail) => write!(f, "Recv error: {detail}"),
         }
     }
 }
@@ -308,6 +370,32 @@ mod tests {
 
         let other_payload: Box<dyn std::any::Any + Send> = Box::new(42_i32);
         assert_eq!(panic_message(other_payload.as_ref()), "<non-string panic payload>");
+    }
+
+    #[test]
+    fn connection_handler_source_uses_the_redacting_context_for_every_address_log() {
+        let source = include_str!("connection_handler.rs");
+        let production_source = source
+            .split("#[cfg(test)]")
+            .next()
+            .expect("connection handler has production source");
+
+        // `session.address()` must never be formatted directly in this module. Every
+        // client address logging site goes through the shared atomic policy instead.
+        assert!(!production_source.contains("session.address())"));
+        assert!(!production_source.contains("{addr}"));
+        assert!(!production_source.contains(", addr,"));
+        assert_eq!(
+            production_source
+                .matches("privacy_policy.address(addr)")
+                .count(),
+            10
+        );
+
+        // Transport errors and panic text can embed the peer address, so those must
+        // take the same safe formatting path rather than be logged directly.
+        assert!(production_source.contains("privacy_policy.detail(panic_message(&payload))"));
+        assert!(production_source.contains("privacy_policy.detail(&e)"));
     }
 
     /// Regression test for the exact mechanism `run_session_task`'s per-packet dispatch relies

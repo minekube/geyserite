@@ -123,17 +123,27 @@ pub struct JavaTrackedWaypointTranslator;
 
 impl PacketTranslator<ClientboundTrackedWaypointPacket> for JavaTrackedWaypointTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundTrackedWaypointPacket) {
-        tracing::debug!(
-            "Tracked waypoint '{}' ({:?}, payload={:?})",
-            packet.waypoint.identity.cache_key(),
-            packet.operation,
-            packet.waypoint.payload
-        );
+        log_tracked_waypoint(packet.operation, &packet.waypoint);
 
         // Ported from: JavaTrackedWaypointTranslator.translate() -
         // `session.getWaypointCache().handlePacket(packet)`.
         session.handle_waypoint(packet.operation, packet.waypoint);
     }
+}
+
+/// Waypoint identities and positions can identify or locate a player. Keep diagnostics structural.
+pub(crate) fn log_tracked_waypoint(operation: WaypointOperation, waypoint: &WaypointData) {
+    let identity_kind = match &waypoint.identity {
+        WaypointIdentity::Uuid(_) => "uuid",
+        WaypointIdentity::Id(_) => "string",
+    };
+    let payload_kind = match waypoint.payload {
+        None => "empty",
+        Some(WaypointPayload::Vec3i { .. }) => "coordinates",
+        Some(WaypointPayload::Chunk { .. }) => "chunk",
+        Some(WaypointPayload::Azimuth { .. }) => "azimuth",
+    };
+    tracing::debug!("Tracked waypoint operation={operation:?} identity_kind={identity_kind} payload_kind={payload_kind}");
 }
 
 impl JavaTrackedWaypointTranslator {

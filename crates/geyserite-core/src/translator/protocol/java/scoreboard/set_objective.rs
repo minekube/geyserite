@@ -9,6 +9,7 @@ use crate::session::cache::ObjectiveRenderType;
 use crate::session::GeyserSession;
 use crate::translator::text::convert_message;
 use crate::translator::PacketTranslator;
+use std::fmt::Debug;
 
 // Re-export protocol packet for java_handler
 pub use geyserite_protocol_java::packets::{
@@ -42,7 +43,7 @@ impl PacketTranslator<ClientboundSetObjectivePacket> for JavaSetObjectiveTransla
             ObjectiveAction::Add => {
                 // Register the new objective
                 if !scoreboard.register_objective(&packet.name) {
-                    tracing::warn!("Tried to register duplicate objective: {}", packet.name);
+                    log_duplicate_objective(packet.name.len());
                     return;
                 }
 
@@ -91,13 +92,27 @@ impl PacketTranslator<ClientboundSetObjectivePacket> for JavaSetObjectiveTransla
             }
         }
 
-        tracing::debug!(
-            "Objective {:?}: {} (display: {:?})",
+        log_objective_packet(
             packet.action,
-            packet.name,
-            packet.display_name
+            packet.name.len(),
+            packet.display_name.as_deref().map_or(0, str::len),
         );
     }
+}
+
+/// Objective and display components are server-provided free-form text, not diagnostics.
+pub(crate) fn log_duplicate_objective(objective_len: usize) {
+    tracing::warn!("Tried to register duplicate objective (objective_len={objective_len})");
+}
+
+pub(crate) fn log_objective_packet(
+    action: impl Debug,
+    objective_len: usize,
+    display_len: usize,
+) {
+    tracing::debug!(
+        "Objective action={action:?} objective_len={objective_len} display_len={display_len}"
+    );
 }
 
 impl JavaSetObjectiveTranslator {

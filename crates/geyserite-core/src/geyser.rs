@@ -12,6 +12,7 @@ use crate::event::GeyserEventBus;
 use crate::extension::GeyserExtensionManager;
 use crate::item::GeyserCustomItemDefinitionProvider;
 use crate::network::{ConnectionHandler, GeyserServer};
+use crate::privacy::{install_panic_hook, PrivacyPolicy};
 use crate::registry::{populator::custom_item::CustomItemRegistry, ItemRegistries, Registries};
 use crate::session::{PendingMicrosoftAuthentication, SessionManager};
 use crate::skin::SkinManager;
@@ -51,6 +52,8 @@ pub struct Geyser {
     skin_manager: Arc<RwLock<SkinManager>>,
     /// Configuration
     config: RwLock<GeyserConfig>,
+    /// Runtime source of truth for player-identifying diagnostics.
+    privacy_policy: Arc<PrivacyPolicy>,
     /// Whether Geyser has been started
     started: RwLock<bool>,
     /// Handle to the accept loop task (set after start)
@@ -78,12 +81,15 @@ impl Geyser {
         GEYSER.get_or_init(|| {
             info!("Initializing Geyserite...");
 
+            let privacy_policy = Arc::new(PrivacyPolicy::new(config.log_player_ip_addresses));
+            install_panic_hook(privacy_policy.clone());
+
             // Create skin manager with WebSocket uploader enabled
             let skin_manager = SkinManager::with_uploader();
 
             // Create pending auth cache with configured timeout
             let auth_timeout = config.pending_authentication_timeout;
-            let pending_auth = PendingMicrosoftAuthentication::new(auth_timeout);
+            let pending_auth = PendingMicrosoftAuthentication::new_with_privacy_policy(auth_timeout, privacy_policy.clone());
 
             let extension_manager =
                 Arc::new(RwLock::new(GeyserExtensionManager::with_default_directory()));
@@ -111,6 +117,7 @@ impl Geyser {
                 inventory_translator_registry: Arc::new(init_registry()),
                 skin_manager: Arc::new(RwLock::new(skin_manager)),
                 config: RwLock::new(config),
+                privacy_policy,
                 started: RwLock::new(false),
                 accept_task: RwLock::new(None),
                 connection_handler_task: RwLock::new(None),
@@ -212,7 +219,7 @@ impl Geyser {
         let (connection_tx, connection_rx) = mpsc::channel(16);
 
         // Create and bind the Bedrock server
-        let mut server = GeyserServer::new(Arc::new(config.clone()), true);
+        let mut server = GeyserServer::new_with_privacy_policy(Arc::new(config.clone()), self.privacy_policy.clone());
         server.bind().await?;
 
         let address = config.bedrock.address;
@@ -227,7 +234,7 @@ impl Geyser {
         });
 
         // Spawn the connection handler task
-        let mut handler = ConnectionHandler::new(connection_rx);
+        let mut handler = ConnectionHandler::new_with_privacy_policy(connection_rx, self.privacy_policy.clone());
         let handler_task = tokio::spawn(async move {
             handler.run().await;
         });
@@ -328,7 +335,13 @@ impl Geyser {
 
     /// Update the configuration
     pub fn set_config(&self, config: GeyserConfig) {
+        self.privacy_policy.update(config.log_player_ip_addresses);
         *self.config.write() = config;
+    }
+
+    /// Get the shared, atomically updatable diagnostics privacy policy.
+    pub(crate) fn privacy_policy(&self) -> &Arc<PrivacyPolicy> {
+        &self.privacy_policy
     }
 
     /// Check if Geyser has been started
@@ -363,7 +376,7 @@ impl Geyser {
             self.saved_auth_chains
                 .write()
                 .insert(bedrock_username.to_string(), auth_chain_json);
-            tracing::debug!("Saved auth chain for {}", bedrock_username);
+            tracing::debug!("Saved auth chain for {}", self.privacy_policy.detail(bedrock_username));
         }
     }
 
@@ -377,7 +390,7 @@ impl Geyser {
             .remove(bedrock_username)
             .is_some()
         {
-            tracing::debug!("Removed saved auth chain for {}", bedrock_username);
+            tracing::debug!("Removed saved auth chain for {}", self.privacy_policy.detail(bedrock_username));
         }
     }
 

@@ -8,6 +8,7 @@
 use crate::session::cache::ScoreboardPosition;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use std::fmt::Debug;
 
 // Re-export protocol packet for java_handler
 pub use geyserite_protocol_java::packets::{
@@ -56,16 +57,16 @@ impl PacketTranslator<ClientboundSetDisplayObjectivePacket> for JavaSetDisplayOb
         // Trigger update to send packets to Bedrock client
         scoreboard.on_update(session);
 
-        tracing::debug!(
-            "Display objective {:?} -> {:?}",
-            position,
-            if packet.name.is_empty() {
-                "(cleared)"
-            } else {
-                &packet.name
-            }
-        );
+        log_display_objective(position, packet.name.len(), packet.name.is_empty());
     }
+}
+
+pub(crate) fn log_display_objective(
+    position: impl Debug,
+    objective_len: usize,
+    cleared: bool,
+) {
+    tracing::debug!("Display objective position={position:?} objective_len={objective_len} cleared={cleared}");
 }
 
 impl JavaSetDisplayObjectiveTranslator {

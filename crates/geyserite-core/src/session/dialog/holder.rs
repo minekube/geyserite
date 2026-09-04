@@ -222,7 +222,7 @@ impl DialogHolder {
 
         // Note: The actual response handling happens in modal_form_response.rs
         // The command execution is handled there, not stored here
-        tracing::debug!("Showing command confirmation for: {} (unknown: {})", command, unknown);
+        log_command_confirmation(command.len(), unknown);
     }
 
     /// Show URL form
@@ -238,7 +238,7 @@ impl DialogHolder {
 
         self.session
             .send_dialog_simple_form(&title, &content, &buttons);
-        tracing::debug!("Showing URL form: {}", url);
+        log_url_form(url.len());
     }
 
     /// Show "waiting for response" form
@@ -315,13 +315,25 @@ impl DialogHolder {
             }
         }
 
-        tracing::debug!(
-            "Sent dialog form: {} (type: {:?}, {} buttons)",
-            title,
-            self.dialog.dialog_type,
-            buttons.len()
-        );
+        log_dialog_form(title.len(), self.dialog.dialog_type, buttons.len());
     }
+}
+
+/// A substituted command may contain form input or credentials; log its shape only.
+pub(crate) fn log_command_confirmation(command_len: usize, unknown: bool) {
+    tracing::debug!(
+        "Showing command confirmation (command_len={command_len}, unknown={unknown}, content=redacted)"
+    );
+}
+
+pub(crate) fn log_url_form(url_len: usize) {
+    tracing::debug!("Showing URL form (url_len={url_len}, content=redacted)");
+}
+
+pub(crate) fn log_dialog_form(dialog_title_len: usize, dialog_type: DialogType, button_count: usize) {
+    tracing::debug!(
+        "Sent dialog form (title_len={dialog_title_len}, type={dialog_type:?}, button_count={button_count})"
+    );
 }
 
 #[cfg(test)]

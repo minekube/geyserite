@@ -325,7 +325,7 @@ impl ResourcePackLoader {
 
         GeyserImpl::instance().logger().warning(&format!(
             "Bedrock client ({}, playing on {}) was not able to download the resource pack at {}!",
-            session.bedrock_username(),
+            crate::privacy::runtime_detail(&session.bedrock_username()),
             device_os,
             codec.url()
         ));

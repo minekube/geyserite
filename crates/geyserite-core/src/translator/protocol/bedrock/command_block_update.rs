@@ -80,18 +80,14 @@ impl PacketTranslator<ServerboundCommandBlockUpdatePacket> for BedrockCommandBlo
             let automatic = !packet.redstone_mode;
 
             tracing::debug!(
-                "Command block update at ({}, {}, {}): {:?} mode, conditional={}, automatic={}, command: {}",
+                "Command block update at ({}, {}, {}): {:?} mode, conditional={}, automatic={}, command_len={}",
                 packet.block_x,
                 packet.block_y,
                 packet.block_z,
                 mode,
                 is_conditional,
                 automatic,
-                if command.len() > 50 {
-                    format!("{}...", &command[..50])
-                } else {
-                    command.clone()
-                }
+                command.len(),
             );
 
             session.send_set_command_block(
@@ -113,14 +109,10 @@ impl PacketTranslator<ServerboundCommandBlockUpdatePacket> for BedrockCommandBlo
                 let java_id = entity.base().entity_id();
 
                 tracing::debug!(
-                    "Minecart command block update for entity {} (java={}): {}",
+                    "Minecart command block update for entity {} (java={}): command_len={}",
                     packet.minecart_entity_id,
                     java_id,
-                    if command.len() > 50 {
-                        format!("{}...", &command[..50])
-                    } else {
-                        command.clone()
-                    }
+                    command.len(),
                 );
 
                 session.send_set_command_minecart(java_id, command, output_tracked);

@@ -5986,8 +5986,8 @@ impl GeyserSession {
                 let client_guard = client.lock().await;
                 if client_guard.is_connected() {
                     drop(client_guard);
-                    // Note: Chat packet sending uses async - message logged for debugging
-                    tracing::debug!("Sent chat message: {}", message);
+                    // Chat content is arbitrary player input; retain only its size.
+                    log_sent_chat_message(message.len());
                 }
             });
         } else {
@@ -6017,10 +6017,10 @@ impl GeyserSession {
 
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
-            if let Err(error) = ds.send_command(command.to_string()) {
-                tracing::error!("Failed to send command /{command}: {error}");
+            if ds.send_command(command.to_string()).is_err() {
+                log_command_delivery(command.len(), false);
             } else {
-                tracing::debug!("Sent command: /{}", command);
+                log_command_delivery(command.len(), true);
             }
         } else {
             tracing::warn!("Cannot send command - not connected to Java server");
@@ -9257,7 +9257,10 @@ impl GeyserSession {
             }
         }
 
-        tracing::info!("Session closed: {}", reason);
+        tracing::info!(
+            "Session closed: {}",
+            crate::geyser::Geyser::instance().privacy_policy().detail(reason)
+        );
 
         // Remove from session manager
         let uuid = self.player_uuid();
@@ -9720,6 +9723,20 @@ impl GeyserSession {
         } else {
             tracing::warn!("Cannot send updated gamerules - not connected to Java server");
         }
+    }
+}
+
+/// Chat text is never diagnostic output, regardless of address-logging configuration.
+pub(crate) fn log_sent_chat_message(message_len: usize) {
+    tracing::debug!("Sent chat message (message_len={message_len}, content=redacted)");
+}
+
+/// Commands can contain tokens or player-provided values, so diagnostics never include them.
+pub(crate) fn log_command_delivery(command_len: usize, succeeded: bool) {
+    if succeeded {
+        tracing::debug!("Sent command (command_len={command_len}, content=redacted)");
+    } else {
+        tracing::error!("Failed to send command (command_len={command_len}, content=redacted)");
     }
 }
 

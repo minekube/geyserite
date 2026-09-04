@@ -1710,7 +1710,7 @@ impl PacketHandler {
                 }
             }
             packet_ids::INVENTORY_TRANSACTION => {
-                let raw_bytes = data.clone();
+                let packet_len = data.len();
                 match InventoryTransactionPacket::deserialize(&mut data, self.protocol_version) {
                     Ok(pkt) => {
                         use crate::translator::protocol::bedrock::inventory_transaction::*;
@@ -1841,14 +1841,8 @@ impl PacketHandler {
                         };
                         BedrockInventoryTransactionTranslator.translate(&self.session, serverbound);
                     }
-                    Err(e) => {
-                        warn!(
-                        "Failed to deserialize InventoryTransaction: {:?} (version={}, {} bytes, hex={:02X?})",
-                        e,
-                        self.protocol_version,
-                        raw_bytes.len(),
-                        &raw_bytes[..raw_bytes.len().min(80)]
-                    );
+                    Err(_) => {
+                        log_inventory_transaction_decode_failure(self.protocol_version, packet_len);
                     }
                 }
             }
@@ -2319,6 +2313,16 @@ impl PacketHandler {
 
         Ok(())
     }
+}
+
+/// Bedrock packet bytes and decoder text can contain client-controlled identity.
+/// Never expose either merely because address logging is enabled.
+pub(crate) fn log_inventory_transaction_decode_failure(protocol_version: i32, packet_len: usize) {
+    warn!(
+        "Failed to deserialize InventoryTransaction (version={}, {} bytes, payload=redacted)",
+        protocol_version,
+        packet_len
+    );
 }
 
 #[cfg(test)]
