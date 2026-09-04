@@ -7,7 +7,8 @@
 //! that don't change the wire protocol). Java's `SUPPORTED_BEDROCK_VERSIONS` is a flat
 //! list of `MinecraftVersion` entries (one per alias string), and `DEFAULT_BEDROCK_VERSION`
 //! is the *last* alias registered overall - not just the last codec's first alias.
-//! Updated through Geyser `5da8f379b`, including v944, v975, v1001, and v2168.
+//! Updated through Geyser `b2dab3c73`, including v944, v975, v1001, v2168,
+//! and the metadata-only v2169 successor.
 
 /// Protocol version info for a Bedrock version
 #[derive(Debug, Clone)]
@@ -20,7 +21,7 @@ pub struct BedrockProtocol {
 }
 
 /// All supported Bedrock protocol versions
-/// Strict ascending order, matching `GameProtocol` at Geyser `fac896ef3`.
+/// Strict ascending order, matching `GameProtocol` at Geyser `b2dab3c73`.
 pub static SUPPORTED_PROTOCOLS: &[BedrockProtocol] = &[
     BedrockProtocol {
         protocol: 924,
@@ -36,21 +37,25 @@ pub static SUPPORTED_PROTOCOLS: &[BedrockProtocol] = &[
     },
     BedrockProtocol {
         protocol: 1001,
-        minecraft_versions: &["26.30", "26.31", "26.32", "26.33"],
+        minecraft_versions: &["26.30", "26.31", "26.32", "26.33", "26.34"],
     },
     BedrockProtocol {
         protocol: 2168,
-        minecraft_versions: &["26.40"],
+        minecraft_versions: &["26.40", "26.41", "26.42", "26.43", "26.44"],
+    },
+    BedrockProtocol {
+        protocol: 2169,
+        minecraft_versions: &["26.45"],
     },
 ];
 
 /// Default (latest) protocol version
-pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 2168;
+pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 2169;
 
 /// Default (latest) Minecraft version string
 ///
 /// Matches Java's `DEFAULT_BEDROCK_VERSION`: the last alias of the last registered codec.
-pub const DEFAULT_BEDROCK_VERSION: &str = "26.40";
+pub const DEFAULT_BEDROCK_VERSION: &str = "26.45";
 
 /// Minimum supported protocol version
 pub const MIN_BEDROCK_PROTOCOL: i32 = 924;
@@ -134,6 +139,7 @@ mod tests {
         assert!(is_supported(924));
         assert!(is_supported(1001));
         assert!(is_supported(2168));
+        assert!(is_supported(2169));
         assert!(!is_supported(999));
     }
 
@@ -146,9 +152,10 @@ mod tests {
     #[test]
     fn test_version_string_picks_last_alias() {
         // The latest registered codec's final alias is the advertised default.
-        assert_eq!(version_string(2168), Some("26.40"));
-        assert_eq!(DEFAULT_BEDROCK_VERSION, "26.40");
-        assert_eq!(DEFAULT_BEDROCK_PROTOCOL, 2168);
+        assert_eq!(version_string(2168), Some("26.44"));
+        assert_eq!(version_string(2169), Some("26.45"));
+        assert_eq!(DEFAULT_BEDROCK_VERSION, "26.45");
+        assert_eq!(DEFAULT_BEDROCK_PROTOCOL, 2169);
     }
 
     #[test]
@@ -165,6 +172,30 @@ mod tests {
     }
 
     #[test]
+    fn supported_protocol_table_matches_geyser_b2dab3c73() {
+        // Geyser's GameProtocol registers these rows in this exact order. Keep
+        // this complete value assertion rather than spot-checking aliases: the
+        // listener advertisement and the unsupported-client message both
+        // derive from this same table.
+        let rows = SUPPORTED_PROTOCOLS
+            .iter()
+            .map(|entry| (entry.protocol, entry.minecraft_versions))
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            rows,
+            vec![
+                (924, &["26.0", "26.1", "26.2", "26.3"] as &[_]),
+                (944, &["26.10"]),
+                (975, &["26.20", "26.21", "26.22", "26.23"]),
+                (1001, &["26.30", "26.31", "26.32", "26.33", "26.34"]),
+                (2168, &["26.40", "26.41", "26.42", "26.43", "26.44"]),
+                (2169, &["26.45"]),
+            ]
+        );
+    }
+
+    #[test]
     fn test_all_versions() {
         let versions = all_supported_versions();
         assert!(versions.contains("26.1"));
@@ -174,6 +205,8 @@ mod tests {
         assert!(versions.contains("26.23"));
         assert!(versions.contains("26.33"));
         assert!(versions.contains("26.40"));
+        assert!(versions.contains("26.44"));
+        assert!(versions.contains("26.45"));
     }
 
     #[test]

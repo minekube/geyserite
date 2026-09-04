@@ -35,6 +35,7 @@ pub mod v944;
 pub mod v975;
 pub mod v1001;
 pub mod v2168;
+pub mod v2169;
 
 pub use bedrock_codec::{BedrockCodec, BedrockCodecBuilder, PacketDefinition, PacketRecipient};
 pub use helper::BedrockCodecHelper;
@@ -71,4 +72,9 @@ lazy_static! {
     /// and full Bedrock_v2168.java/Bedrock_v2168_hotfix4.java parity. This is
     /// the last version in Protocol's previously-tracked gap.
     pub static ref CODEC_V2168: BedrockCodec = v2168::create_codec(&CODEC_V1001);
+
+    /// Protocol version 2169 (Minecraft 1.26.45). Cloudburst's v2169 codec
+    /// deliberately inherits every packet serializer and helper from v2168;
+    /// only the negotiated protocol and advertised game version change.
+    pub static ref CODEC_V2169: BedrockCodec = v2169::create_codec(&CODEC_V2168);
 }

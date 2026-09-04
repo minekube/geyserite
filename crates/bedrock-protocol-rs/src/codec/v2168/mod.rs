@@ -1,9 +1,10 @@
 //! Protocol version 2168 (Minecraft 1.26.44, includes the `_hotfix4` revision)
 //!
 //! This version inherits from v1001 and is the last commit in Protocol's
-//! previously-tracked gap (`0ff1fbdf`..`8c215aad`). Geyser's `GameProtocol.java`
-//! registers `Bedrock_v2168.CODEC` (the plain revision, *not* `_hotfix4` - see
-//! below) as "26.40", making 2168 the new `DEFAULT_BEDROCK_PROTOCOL`.
+//! previously-tracked gap (`0ff1fbdf`..`8c215aad`). Geyser's current
+//! `GameProtocol.java` registers `Bedrock_v2168_hotfix4.CODEC` for all 26.40
+//! through 26.44 aliases. The same protocol number therefore uses the hotfix4
+//! SetScore serializer in live Geyserite dispatch; see `packet::set_score`.
 //!
 //! Unlike v924/v944/v975/v1001, this Java version has no brand-new packet
 //! *types* registered via `registerPacket` - `Bedrock_v2168.java` only calls
@@ -28,7 +29,7 @@
 //! fields), `PlayerListPacket`, `PlayerLocationPacket`, `PlayerSkinPacket`,
 //! `PlayerUpdateEntityOverridesPacket`, `PlaySoundPacket`,
 //! `ResourcePackClientResponsePacket`, `ResourcePacksInfoPacket`,
-//! `SetScorePacket` (the plain v2168 revision - see hotfix4 note below),
+//! `SetScorePacket` (hotfix4 for negotiated protocol 2168; see below),
 //! `SetScoreboardIdentityPacket`, `StartGamePacket`,
 //! `StructureBlockUpdatePacket`, `SubChunkPacket`, `TransferPacket`.
 //! `LevelEventPacket`/`LevelEventGenericPacket`/`LevelSoundEventPacket` only
@@ -41,10 +42,12 @@
 //! `SetScorePacket` serializer revision) rather than exposing it as a
 //! separate module - CloudburstMC's own hotfixes patch the same protocol
 //! version number, they are not a new negotiable version. Geyser's own pin
-//! registers the plain (pre-hotfix4) `Bedrock_v2168.CODEC`, so this crate's
-//! `SetScorePacket` v2168 branch implements the plain revision, not
-//! hotfix4's extra outer bool around the `Invalid`-type objective-ID
-//! optional - matching what Geyser actually sends.
+//! registers hotfix4 for the negotiated v2168 aliases, so the live
+//! `SetScorePacket` path implements its extra inner presence boolean around
+//! an `Invalid` entry's optional objective ID. Cloudburst v2169 deliberately
+//! inherits the *plain* v2168 codec, so that packet's version branch returns
+//! to the plain layout for protocol 2169; this metadata module itself retains
+//! the v2168 hotfix4 identity.
 //!
 //! `raknetProtocolVersion` is not overridden by `Bedrock_v2168.java` or its
 //! hotfix (inherits v1001's value of 11 unchanged).

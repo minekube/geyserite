@@ -180,7 +180,7 @@ impl VersionedPacket for SetScorePacket {
 
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         if version >= 2168 {
-            return self.serialize_v2168(buf);
+            return self.serialize_v2168(buf, version == 2168);
         }
 
         // Action type
@@ -223,7 +223,7 @@ impl VersionedPacket for SetScorePacket {
         Self: Sized,
     {
         if version >= 2168 {
-            return Self::deserialize_v2168(buf);
+            return Self::deserialize_v2168(buf, version == 2168);
         }
 
         if !buf.has_remaining() {
@@ -283,10 +283,13 @@ impl SetScorePacket {
     /// v2168 (`SetScoreSerializer_v2168`) removes the packet-level `action` field entirely
     /// (deprecated in Java); each entry's own `scorer_type` now drives serialization, so a
     /// single packet can mix `Invalid` (removal) and `Player`/`Entity`/`Fake` (set) entries.
-    /// This matches the exact revision Geyser registers for protocol 2168
-    /// (`GameProtocol.register(Bedrock_v2168.CODEC, "26.40")`), not the later
-    /// `Bedrock_v2168_hotfix4` revision, which Geyser does not use at this pin.
-    fn serialize_v2168(&self, buf: &mut BytesMut) -> Result<(), ProtocolError> {
+    /// Geyser registers `Bedrock_v2168_hotfix4.CODEC` for protocol 2168, but
+    /// Cloudburst's v2169 codec inherits the *plain* `Bedrock_v2168.CODEC`.
+    /// The hotfix adds one inner presence boolean for an `Invalid` entry's
+    /// optional objective ID. The negotiated number is therefore the complete
+    /// wire boundary: exactly 2168 is hotfix4, while 2169+ returns to plain
+    /// v2168 layout.
+    fn serialize_v2168(&self, buf: &mut BytesMut, hotfix4: bool) -> Result<(), ProtocolError> {
         buf.write_unsigned_var_int(self.infos.len() as u32);
 
         for info in &self.infos {
@@ -299,6 +302,11 @@ impl SetScorePacket {
                     let has_objective = !info.objective_id.is_empty();
                     buf.write_bool(has_objective);
                     if has_objective {
+                        if hotfix4 {
+                            // `SetScoreSerializer_v2168_hotfix4` wraps the
+                            // inherited optional string in a second optional.
+                            buf.write_bool(true);
+                        }
                         buf.write_string(&info.objective_id);
                     }
                 }
@@ -329,7 +337,7 @@ impl SetScorePacket {
         Ok(())
     }
 
-    fn deserialize_v2168(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+    fn deserialize_v2168(buf: &mut Bytes, hotfix4: bool) -> Result<Self, ProtocolError> {
         let count = buf.read_unsigned_var_int()? as usize;
         let mut infos = Vec::with_capacity(count.min(4096));
 
@@ -342,7 +350,10 @@ impl SetScorePacket {
 
             let (objective_id, score, entity_id, name) = match scorer_type {
                 ScorerType::Invalid => {
-                    let objective_id = if buf.read_bool()? {
+                    let outer_present = buf.read_bool()?;
+                    let objective_id = if outer_present
+                        && (!hotfix4 || buf.read_bool()?)
+                    {
                         buf.read_string()?
                     } else {
                         String::new()
@@ -480,5 +491,52 @@ mod tests {
         assert_eq!(decoded.infos[0].scoreboard_id, 9);
         assert_eq!(decoded.infos[0].objective_id, "");
         assert_eq!(decoded.infos[0].scorer_type, ScorerType::Invalid);
+    }
+
+    #[test]
+    fn v2168_hotfix4_invalid_objective_has_the_extra_inner_presence_boolean() {
+        // Cloudburst SetScoreSerializer_v2168_hotfix4 writes, in order:
+        // array length, type, type name, scoreboard ID, outer optional bool,
+        // inner optional bool, objective string. The current Geyser pin uses
+        // this codec for every negotiated v2168 client.
+        let packet = SetScorePacket::new(
+            ScoreAction::Remove,
+            vec![ScoreInfo::for_removal(1, "obj".to_owned(), 0)],
+        );
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2168).unwrap();
+        assert_eq!(
+            &buf[..],
+            &[1, 0, 6, b'r', b'e', b'm', b'o', b'v', b'e', 2, 1, 1, 3, b'o', b'b', b'j']
+        );
+
+        let mut bytes = buf.freeze();
+        let decoded = SetScorePacket::deserialize(&mut bytes, 2168).unwrap();
+        assert!(bytes.is_empty());
+        assert_eq!(decoded.infos[0].objective_id, "obj");
+    }
+
+    #[test]
+    fn v2169_returns_to_plain_v2168_invalid_objective_layout() {
+        // Bedrock_v2169 is built from the plain Bedrock_v2168.CODEC, not its
+        // hotfix4 variant. The extra inner presence boolean must therefore not
+        // leak across the new negotiated protocol boundary.
+        let packet = SetScorePacket::new(
+            ScoreAction::Remove,
+            vec![ScoreInfo::for_removal(1, "obj".to_owned(), 0)],
+        );
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2169).unwrap();
+        assert_eq!(
+            &buf[..],
+            &[1, 0, 6, b'r', b'e', b'm', b'o', b'v', b'e', 2, 1, 3, b'o', b'b', b'j']
+        );
+
+        let mut bytes = buf.freeze();
+        let decoded = SetScorePacket::deserialize(&mut bytes, 2169).unwrap();
+        assert!(bytes.is_empty());
+        assert_eq!(decoded.infos[0].objective_id, "obj");
     }
 }
