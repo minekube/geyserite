@@ -3936,7 +3936,11 @@ impl GeyserSession {
             ..Default::default()
         };
 
-        self.send_packet(&start_game);
+        if self.send_packet(&start_game) {
+            crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::StartGameQueued,
+            );
+        }
         self.set_sent_spawn_packet(true);
 
         // Sync entity properties - must be sent right after StartGame
@@ -4102,7 +4106,7 @@ impl GeyserSession {
         use bedrock_protocol_rs::packet::{
             AvailableEntityIdentifiersPacket, BiomeDefinitionListPacket, CameraAudioListener,
             CameraPreset, CameraPresetsPacket, CreativeContentPacket, ItemComponentPacket,
-            ItemDefinition, ItemVersion,
+            ItemDefinition, ItemRegistryPacket, ItemVersion,
         };
 
         // Embedded registry data files from resources/bedrock/
@@ -4142,10 +4146,15 @@ impl GeyserSession {
                     }),
             );
         }
-        let item_component = ItemComponentPacket::with_items(item_definitions);
-        self.send_packet(&item_component);
+        // v2168's current client calls the ID-162 item-definition payload
+        // ItemRegistry and holds login state until it consumes it after StartGame.
+        if self.protocol_version() >= 2168 {
+            self.send_packet(&ItemRegistryPacket::with_items(item_definitions));
+        } else {
+            self.send_packet(&ItemComponentPacket::with_items(item_definitions));
+        }
         tracing::info!(
-            "Sent ItemComponentPacket with {} item definitions",
+            "Sent current item registry with {} item definitions",
             bedrock_items.len()
         );
 
@@ -4464,69 +4473,11 @@ impl GeyserSession {
     pub fn send_java_client_settings(&self) {
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
-            let client = ds.client();
             let locale = self.locale().to_lowercase();
             let view_distance = self.client_render_distance.load(Ordering::Acquire) as i8;
-
-            // IMPORTANT: Read state_sync() NOW (before spawning) because it's set synchronously
-            // in finish_configuration.rs via set_state_sync(). The client's internal state
-            // (client_guard.state()) is only updated later in the async task, which creates
-            // a race condition where we might send the wrong packet ID.
-            let current_state = ds.state_sync();
-
-            tracing::info!(
-                "[CLIENT SETTINGS] Sending Java client settings: locale={}, view_distance={}, state={:?}",
-                locale, view_distance, current_state
-            );
-
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundClientInformationPacket;
-                use geyserite_protocol_java::ProtocolState;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let mut packet = ServerboundClientInformationPacket::new(locale, view_distance);
-                    // All skin parts visible (127 = 0x7F = all 7 bits set)
-                    packet.displayed_skin_parts = 0x7F;
-                    // Enable chat colors
-                    packet.chat_colors = true;
-                    // Right hand preference
-                    packet.main_hand = 1;
-                    // Allow server listings
-                    packet.allow_server_listings = true;
-                    // All particles
-                    packet.particle_status = 0;
-
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-
-                    // Use correct packet ID based on protocol state captured before spawn:
-                    // - Configuration state: ID 0
-                    // - Game state: ID 0x0D (13)
-                    let packet_id = match current_state {
-                        ProtocolState::Configuration => 0, // Configuration state ClientInformation ID
-                        _ => ServerboundClientInformationPacket::PACKET_ID, // Game state ID (0x0D = 13)
-                    };
-
-                    tracing::info!(
-                        "[CLIENT SETTINGS] Using packet ID {} for captured state {:?}",
-                        packet_id,
-                        current_state
-                    );
-
-                    let raw = RawPacket::new(packet_id, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send client settings: {}", e);
-                    } else {
-                        tracing::debug!(
-                            "Sent Java client settings (render distance: {})",
-                            view_distance
-                        );
-                    }
-                }
-            });
+            if let Err(e) = ds.send_client_information(locale, view_distance) {
+                tracing::error!("Failed to queue Java client settings: {}", e);
+            }
         } else {
             tracing::warn!("Cannot send client settings - not connected to Java server");
         }
@@ -4539,29 +4490,9 @@ impl GeyserSession {
     pub fn send_brand(&self) {
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundCustomPayloadPacket::brand("Geyserite");
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    // Use configuration packet ID since this is sent during config phase
-                    let raw = RawPacket::new(
-                        ServerboundCustomPayloadPacket::CONFIG_PACKET_ID,
-                        buf.freeze(),
-                    );
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send brand packet: {}", e);
-                    } else {
-                        tracing::debug!("Sent brand packet to Java server");
-                    }
-                }
-            });
+            if let Err(e) = ds.send_configuration_brand() {
+                tracing::error!("Failed to queue Java brand packet: {}", e);
+            }
         } else {
             tracing::warn!("Cannot send brand packet - not connected to Java server");
         }
@@ -7443,12 +7374,12 @@ impl GeyserSession {
 
     // ==================== Upstream (Bedrock Client) Packet Sending ====================
 
-    /// Send a packet to the Bedrock client
+    /// Queue a packet to the Bedrock client and report whether serialization and enqueueing worked.
     ///
     /// This method uses the new packet types from bedrock-protocol-rs crate.
     /// Packets are queued to a channel and sent asynchronously by a dedicated
     /// background task, ensuring reliable delivery and proper ordering.
-    pub fn send_packet<P: bedrock_protocol_rs::packet::VersionedPacket>(&self, packet: &P) {
+    pub fn send_packet<P: bedrock_protocol_rs::packet::VersionedPacket>(&self, packet: &P) -> bool {
         use bedrock_protocol_rs::types::VarIntWrite;
         use bytes::BytesMut;
 
@@ -7462,7 +7393,7 @@ impl GeyserSession {
         buf.write_unsigned_var_int(packet_id);
         if let Err(e) = packet.serialize(&mut buf, protocol_version) {
             tracing::error!("Failed to serialize packet {}: {}", packet_id, e);
-            return;
+            return false;
         }
 
         let data_len = buf.len();
@@ -7507,6 +7438,9 @@ impl GeyserSession {
                 "[P→C] Failed to queue packet {} - send channel closed",
                 packet_id
             );
+            false
+        } else {
+            true
         }
     }
 
@@ -8915,51 +8849,37 @@ impl GeyserSession {
         );
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tracing::info!("[SELECT KNOWN PACKS] Got downstream, spawning send task");
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::{
-                    KnownPackEntry, ServerboundSelectKnownPacksPacket,
-                };
+            use bytes::BytesMut;
+            use geyserite_protocol_java::packet::RawPacket;
+            use geyserite_protocol_java::packets::serverbound::{
+                KnownPackEntry, ServerboundSelectKnownPacksPacket,
+            };
 
-                tracing::debug!("[SELECT KNOWN PACKS] Task started, acquiring client lock");
-                let mut client_guard = client.lock().await;
-                tracing::debug!(
-                    "[SELECT KNOWN PACKS] Got client lock, connected={}",
-                    client_guard.is_connected()
+            // Use the shared sender queue so this response cannot overtake a configuration
+            // acknowledgement emitted by the same receive loop.
+            let entries: Vec<KnownPackEntry> = packs
+                .into_iter()
+                .map(|p| KnownPackEntry {
+                    namespace: p.namespace,
+                    id: p.id,
+                    version: p.version,
+                })
+                .collect();
+            let packet = ServerboundSelectKnownPacksPacket::new(entries);
+            let mut buf = BytesMut::new();
+            packet.encode(&mut buf);
+            let raw = RawPacket::new(ServerboundSelectKnownPacksPacket::PACKET_ID, buf.freeze());
+            if let Err(e) = ds.send_packet(&raw) {
+                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::DownstreamSendFailed,
                 );
-                if client_guard.is_connected() {
-                    // Convert our KnownPack to the protocol KnownPackEntry
-                    let entries: Vec<KnownPackEntry> = packs
-                        .into_iter()
-                        .map(|p| KnownPackEntry {
-                            namespace: p.namespace,
-                            id: p.id,
-                            version: p.version,
-                        })
-                        .collect();
-
-                    let num_entries = entries.len();
-                    let packet = ServerboundSelectKnownPacksPacket::new(entries);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundSelectKnownPacksPacket::PACKET_ID, buf.freeze());
-                    tracing::debug!(
-                        "[SELECT KNOWN PACKS] Sending packet with {} entries",
-                        num_entries
-                    );
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send select known packs: {}", e);
-                    } else {
-                        tracing::info!("[SELECT KNOWN PACKS] Successfully sent to Java server");
-                    }
-                } else {
-                    tracing::warn!("[SELECT KNOWN PACKS] Client not connected, skipping send");
-                }
-            });
+                tracing::error!("Failed to queue select known packs: {}", e);
+            } else {
+                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::KnownPacksResponseQueued,
+                );
+                tracing::info!("[SELECT KNOWN PACKS] Queued response to Java server");
+            }
         } else {
             tracing::warn!("Cannot send select known packs - not connected to Java server");
         }

@@ -147,6 +147,51 @@ impl ServerboundChatCommandPacket {
     }
 }
 
+/// Signed chat command packet used by current Java servers.
+///
+/// Protocol 776 keeps the compact, unsigned `ChatCommand` at ID 7, while
+/// Geyser sends Bedrock commands through `ChatCommandSigned` at ID 8. Its
+/// layout is command, timestamp, salt, signature list, acknowledgement
+/// offset, fixed 20-bit acknowledgement set, and checksum.
+#[derive(Debug, Clone)]
+pub struct ServerboundChatCommandSignedPacket {
+    pub command: String,
+    pub timestamp: i64,
+    pub salt: i64,
+    pub offset: i32,
+    pub acknowledged: [u8; 3],
+    pub checksum: u8,
+}
+
+impl ServerboundChatCommandSignedPacket {
+    pub const PACKET_ID: i32 = 0x08;
+
+    pub fn new(command: String) -> Self {
+        Self {
+            command,
+            timestamp: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("system clock must be after Unix epoch")
+                .as_millis() as i64,
+            salt: 0,
+            offset: 0,
+            acknowledged: [0; 3],
+            checksum: 0,
+        }
+    }
+
+    pub fn encode(&self, buf: &mut BytesMut) {
+        write_string(buf, &self.command);
+        buf.put_i64(self.timestamp);
+        buf.put_i64(self.salt);
+        // Bedrock has no Java chat signatures, matching Geyser's empty list.
+        write_varint(buf, 0);
+        write_varint(buf, self.offset);
+        buf.put_slice(&self.acknowledged);
+        buf.put_u8(self.checksum);
+    }
+}
+
 /// Client command packet - respawn, request stats
 ///
 /// Reference: https://wiki.vg/Protocol#Client_Command
@@ -2836,6 +2881,53 @@ impl MinecraftPacket for ServerboundChatCommandPacket {
     }
 }
 
+impl MinecraftPacket for ServerboundChatCommandSignedPacket {
+    fn serialize(&self, buf: &mut BytesMut) {
+        self.encode(buf);
+    }
+    fn deserialize(buf: &mut Bytes) -> Result<Self> {
+        let command = read_string(buf)?;
+        if buf.remaining() < 16 {
+            return Err(crate::error::JavaProtocolError::Decoding(
+                "Signed chat command packet missing timestamp or salt".to_string(),
+            ));
+        }
+        let timestamp = buf.get_i64();
+        let salt = buf.get_i64();
+        let signature_count = read_varint(buf)?;
+        if !(0..=8).contains(&signature_count) {
+            return Err(crate::error::JavaProtocolError::Decoding(
+                "Signed chat command has too many argument signatures".to_string(),
+            ));
+        }
+        for _ in 0..signature_count {
+            let _name = read_string(buf)?;
+            if buf.remaining() < 256 {
+                return Err(crate::error::JavaProtocolError::Decoding(
+                    "Signed chat command argument signature is truncated".to_string(),
+                ));
+            }
+            buf.advance(256);
+        }
+        let offset = read_varint(buf)?;
+        if buf.remaining() < 4 {
+            return Err(crate::error::JavaProtocolError::Decoding(
+                "Signed chat command acknowledgement is truncated".to_string(),
+            ));
+        }
+        let mut acknowledged = [0; 3];
+        buf.copy_to_slice(&mut acknowledged);
+        Ok(Self {
+            command,
+            timestamp,
+            salt,
+            offset,
+            acknowledged,
+            checksum: buf.get_u8(),
+        })
+    }
+}
+
 impl MinecraftPacket for ServerboundChatPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         self.encode(buf);
@@ -4100,6 +4192,7 @@ mod gamerule_packet_tests {
     #[test]
     fn chat_command_776_contains_only_the_command_string() {
         let packet = ServerboundChatCommandPacket::new("geyseritee2e marker-v1".to_string());
+        assert_eq!(ServerboundChatCommandPacket::PACKET_ID, 0x07);
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf);
         assert_eq!(buf.len(), 23); // one-byte string length plus 22 ASCII bytes
@@ -4107,6 +4200,34 @@ mod gamerule_packet_tests {
         let mut frozen = buf.freeze();
         let decoded = ServerboundChatCommandPacket::deserialize(&mut frozen).expect("should decode");
         assert_eq!(decoded.command, "geyseritee2e marker-v1");
+        assert!(!frozen.has_remaining());
+    }
+
+    #[test]
+    fn signed_chat_command_776_matches_geyser_fixture_including_checksum() {
+        let packet = ServerboundChatCommandSignedPacket {
+            command: "marker".to_string(),
+            timestamp: 0x0102_0304_0506_0708,
+            salt: 0x1112_1314_1516_1718,
+            offset: 0,
+            acknowledged: [0, 0, 0],
+            checksum: 0xa5,
+        };
+        assert_eq!(ServerboundChatCommandSignedPacket::PACKET_ID, 0x08);
+        let mut encoded = BytesMut::new();
+        packet.serialize(&mut encoded);
+        assert_eq!(
+            encoded.as_ref(),
+            [
+                0x06, b'm', b'a', b'r', b'k', b'e', b'r',
+                0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+                0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18,
+                0x00, 0x00, 0x00, 0x00, 0x00, 0xa5,
+            ]
+        );
+        let mut frozen = encoded.freeze();
+        let decoded = ServerboundChatCommandSignedPacket::deserialize(&mut frozen).unwrap();
+        assert_eq!(decoded.checksum, 0xa5);
         assert!(!frozen.has_remaining());
     }
 }

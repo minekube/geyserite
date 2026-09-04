@@ -24,6 +24,9 @@ pub struct JavaLoginTranslator;
 
 impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundLoginPacket) {
+        crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+            crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::GameLoginSeen,
+        );
         tracing::debug!(
             "Received login packet: entity_id={}, hardcore={}, game_mode={:?}",
             packet.entity_id,

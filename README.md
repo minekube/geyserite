@@ -43,6 +43,37 @@ cargo build --release
 ./target/release/geyserite-standalone --config config.yml
 ```
 
+### Test-only downstream lifecycle diagnostic
+
+For a one-run, PII-free view of downstream progress, pass an explicit new filename. The artifact
+is created in Geyserite's current directory; directories, absolute paths, `.`/`..`, and every
+other parent component are rejected so CLI input cannot traverse a symlinked parent.
+
+```bash
+./target/release/geyserite-standalone --config config.yml \
+  --downstream-lifecycle-diagnostic downstream-lifecycle.jsonl
+```
+
+The path must not already exist. Geyserite creates it with mode `0600`, writes each record and
+syncs it before continuing, and stops after 256 records or 16 KiB. This option is intentionally
+standalone-only and test-only; it is not read from an environment variable or saved in `config.yml`.
+
+Each JSONL line has exactly this fixed schema:
+
+```json
+{"schema_version":1,"sequence":1,"event":"tcp_connected"}
+```
+
+`event` is a closed enum: `tcp_connected`, `tcp_connect_failed`, `handshake_queued`,
+`login_hello_queued`, `login_compression_seen`, `login_finished_seen`, `login_ack_queued`,
+`config_entered`, `client_info_queued`, `known_packs_seen`, `known_packs_response_queued`,
+`finish_config_seen`, `finish_config_ack_queued`, `game_entered`, `game_login_seen`,
+`start_game_queued`, `downstream_send_failed`, `downstream_receive_failed`, or
+`downstream_closed`. `sequence` is global to the artifact and preserves the mutex-serialized
+record order across tasks. The artifact intentionally contains no timestamps, error text, packet
+IDs or names, addresses, identities, names, UUIDs, XUIDs, locales, or payloads.
+An event ending in `_seen` means the corresponding lifecycle packet was decoded successfully.
+
 ## Architecture
 
 ```

@@ -977,8 +977,8 @@ impl PacketHandler {
 
                 // Connect to Java server (downstream)
                 // Ported from: GeyserSession.connectDownstream() / authenticate()
-                if let Err(e) = self.connect_downstream().await {
-                    warn!("Failed to connect to Java server: {:?}", e);
+                if let Err(_) = self.connect_downstream().await {
+                    warn!("Failed to connect to configured Java server");
                     self.session.close("Failed to connect to Java server").await;
                     return PacketResult::Disconnect;
                 }
@@ -1465,6 +1465,17 @@ impl PacketHandler {
                 packet.rotation.0, // pitch
                 on_ground,
             );
+        }
+
+        // `BedrockPlayerAuthInputTranslator` in the pinned Java Geyser sends a
+        // client-tick boundary for every spawned PlayerAuthInput, not only for
+        // inputs which happen to move the player.  A stationary Bedrock client
+        // still advances its tick, and Paper uses those boundaries while it
+        // schedules subsequent game packets such as chat commands.
+        //
+        // Keep this after the optional movement packet so a changed position
+        // and its tick marker remain in the same order as upstream.
+        if player_auth_input_needs_tick_end(self.session.is_spawned()) {
             self.session.send_client_tick_end();
         }
 
@@ -1577,8 +1588,14 @@ impl PacketHandler {
                 }
             }
             packet_ids::COMMAND_REQUEST => {
+                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::BedrockCommandRequestIngress,
+                );
                 if let Ok(pkt) = CommandRequestPacket::deserialize(&mut data, self.protocol_version)
                 {
+                    crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                        crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::BedrockCommandRequestDecoded,
+                    );
                     BedrockCommandRequestTranslator.translate(&self.session, pkt);
                 }
             }
@@ -2034,7 +2051,18 @@ impl PacketHandler {
         let config = geyser.config();
         let remote_addr: SocketAddr = format!("{}:{}", config.remote.address, config.remote.port)
             .parse()
-            .map_err(|e| anyhow::anyhow!("Invalid remote server address: {}", e))?;
+            .map_err(|_| anyhow::anyhow!("Invalid remote server address"))?;
+        let proxy_preamble = if config.advanced.java.use_haproxy_protocol {
+            if !remote_addr.ip().is_loopback() {
+                return Err(anyhow::anyhow!("HAProxy protocol requires a loopback Gate backend"));
+            }
+            Some(crate::network::downstream::proxy_protocol_v1(
+                self.session.address(),
+                remote_addr,
+            ))
+        } else {
+            None
+        };
 
         // The configured backend address may identify private infrastructure. Connection
         // diagnostics deliberately retain the outcome but never publish topology or player
@@ -2043,14 +2071,27 @@ impl PacketHandler {
 
         // Connect to Java server
         #[cfg(feature = "packet-capture")]
-        let downstream = DownstreamSession::connect(remote_addr, Arc::downgrade(&self.session))
-            .await
-            .map_err(|e| anyhow::anyhow!("Failed to connect: {:?}", e))?;
+        let downstream_result =
+            DownstreamSession::connect(remote_addr, Arc::downgrade(&self.session), proxy_preamble)
+                .await;
 
         #[cfg(not(feature = "packet-capture"))]
-        let downstream = DownstreamSession::connect(remote_addr)
-            .await
-            .map_err(|e| anyhow::anyhow!("Failed to connect: {:?}", e))?;
+        let downstream_result = DownstreamSession::connect(remote_addr, proxy_preamble).await;
+
+        let downstream = match downstream_result {
+            Ok(downstream) => {
+                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::TcpConnected,
+                );
+                downstream
+            }
+            Err(_) => {
+                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::TcpConnectFailed,
+                );
+                return Err(anyhow::anyhow!("Java backend connection failed"));
+            }
+        };
 
         // Store the downstream session
         self.session.set_downstream(downstream);
@@ -2058,7 +2099,37 @@ impl PacketHandler {
         // === Send handshake packet ===
         // Ported from: MCProtocolLib ClientSession.connect()
         let protocol_version = geyserite_protocol_java::client::PROTOCOL_VERSION;
-        let hostname = config.remote.address.clone();
+        let client_data = self.session.client_data()
+            .ok_or_else(|| anyhow::anyhow!("Floodgate client data is unavailable"))?;
+        let auth_chain = self.session.auth_chain_data();
+        let mut hostname = if config.remote.forward_hostname && !client_data.server_address.is_empty() {
+            client_data.server_address.clone()
+        } else {
+            config.remote.address.clone()
+        };
+        if config.remote.auth_type == geyserite_api::AuthType::Floodgate {
+            let cipher = Geyser::instance().floodgate_cipher()
+                .ok_or_else(|| anyhow::anyhow!("Floodgate cipher is unavailable"))?;
+            let auth = auth_chain.as_ref().ok_or_else(|| anyhow::anyhow!("Floodgate identity is unavailable"))?;
+            hostname = cipher.hostname_suffix(
+                &hostname,
+                &client_data.game_version,
+                &auth.identity.display_name,
+                &auth.identity.xuid,
+                client_data.device_os as i32,
+                &client_data.language_code,
+                client_data.ui_profile as i32,
+                client_data.current_input_mode as i32,
+                self.session.address().ip(),
+            ).map_err(|_| anyhow::anyhow!("Floodgate hostname encryption failed"))?;
+        }
+        let validate_hostname = if config.remote.auth_type == geyserite_api::AuthType::Floodgate {
+            crate::util::floodgate::validate_floodgate_java_handshake_hostname(&hostname)
+        } else {
+            crate::util::floodgate::validate_java_handshake_hostname(&hostname)
+        };
+        validate_hostname
+            .map_err(|_| anyhow::anyhow!("Java handshake hostname is invalid"))?;
         let port = config.remote.port as u16;
 
         let handshake = ClientIntentionPacket::login(protocol_version, hostname, port);
@@ -2080,8 +2151,15 @@ impl PacketHandler {
         };
 
         if let Some(ds) = downstream_clone {
-            ds.send_packet(&handshake_raw)
-                .map_err(|e| anyhow::anyhow!("Failed to send handshake: {:?}", e))?;
+            if let Err(e) = ds.send_packet(&handshake_raw) {
+                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::DownstreamSendFailed,
+                );
+                return Err(anyhow::anyhow!("Failed to send handshake: {:?}", e));
+            }
+            crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::HandshakeQueued,
+            );
             // Transition to Login state
             ds.set_state(ProtocolState::Login).await;
         }
@@ -2093,7 +2171,10 @@ impl PacketHandler {
         let (username, uuid) = {
             let auth_chain = self.session.auth_chain_data();
             match auth_chain.as_ref() {
-                Some(auth) => (auth.identity.display_name.clone(), auth.identity.uuid),
+                Some(auth) => (
+                    crate::util::floodgate::java_login_username(&auth.identity.display_name),
+                    auth.identity.uuid,
+                ),
                 None => {
                     return Err(anyhow::anyhow!("No auth data available for login"));
                 }
@@ -2119,8 +2200,15 @@ impl PacketHandler {
         };
 
         if let Some(ds) = downstream_clone {
-            ds.send_packet(&login_raw)
-                .map_err(|e| anyhow::anyhow!("Failed to send login hello: {:?}", e))?;
+            if let Err(e) = ds.send_packet(&login_raw) {
+                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::DownstreamSendFailed,
+                );
+                return Err(anyhow::anyhow!("Failed to send login hello: {:?}", e));
+            }
+            crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::LoginHelloQueued,
+            );
         }
 
         info!("Sent Java login request");
@@ -2176,11 +2264,13 @@ impl PacketHandler {
                 match downstream.take_recv_components().await {
                     Some(components) => components,
                     None => {
+                        crate::downstream_lifecycle_diagnostic::record_downstream_receive_failure_terminal();
                         eprintln!("[JAVA HANDLER] Failed to take recv components");
                         return Err(anyhow::anyhow!("Failed to take recv components"));
                     }
                 }
             } else {
+                crate::downstream_lifecycle_diagnostic::record_downstream_receive_failure_terminal();
                 eprintln!("[JAVA HANDLER] No downstream session");
                 return Err(anyhow::anyhow!("No downstream session"));
             }
@@ -2295,6 +2385,9 @@ impl PacketHandler {
                     continue;
                 }
                 Err(e) => {
+                    crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                        crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::DownstreamReceiveFailed,
+                    );
                     eprintln!(
                         "[JAVA RECV LOOP] Error after {} packets: {:?}",
                         packet_count, e
@@ -2305,6 +2398,9 @@ impl PacketHandler {
         }
 
         // Clean up
+        crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+            crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::DownstreamClosed,
+        );
         session.clear_downstream();
         info!(
             "[JAVA] Java packet handler stopped after {} packets",
@@ -2565,6 +2661,14 @@ fn player_auth_input_on_ground(
     } else {
         colliding_vertically && last_tick_end_velocity_y < 0.0
     }
+}
+
+/// Java Geyser closes every spawned Bedrock `PlayerAuthInput` with a Java
+/// `ServerboundClientTickEndPacket`, including stationary inputs.  This must
+/// remain independent of movement-delta filtering: a Bedrock client advances
+/// its tick even when its position did not change.
+fn player_auth_input_needs_tick_end(is_spawned: bool) -> bool {
+    is_spawned
 }
 
 /// Resolves the local sneak state from one Bedrock authoritative-input packet.
@@ -3105,6 +3209,135 @@ mod player_auth_input_on_ground_tests {
         // Matches Java's `hasVehicle -> isOnGround = false` branch: VERTICAL_COLLISION is not
         // reliable while riding a vehicle, so it must never be used to derive ground state.
         assert!(!player_auth_input_on_ground(true, true, -0.5));
+    }
+}
+
+#[cfg(test)]
+mod player_auth_input_tick_end_tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use bedrock_protocol_rs::packet::PlayerAuthInputPacket;
+    use bytes::BytesMut;
+    use geyserite_protocol_java::codec::PacketCodec;
+    use geyserite_protocol_java::packet::RawPacket;
+    use geyserite_protocol_java::packets::serverbound::{
+        ServerboundClientTickEndPacket, ServerboundMovePlayerPosRotPacket,
+    };
+    use tokio::io::AsyncReadExt;
+    use tokio::net::{TcpListener, TcpStream};
+
+    use super::PacketHandler;
+    use crate::network::{DownstreamSession, DEFAULT_BEDROCK_PROTOCOL};
+    use crate::session::GeyserSession;
+    use crate::translator::inventory::InventoryTranslatorRegistry;
+
+    /// Make the real handler write through the real `DownstreamSession` TCP send task and
+    /// capture the decoded Java wire packets. `set_self_ref` is intentionally omitted: this
+    /// keeps the session's unrelated idle-tick task out of the deterministic capture while
+    /// preserving the exact handler/downstream send path under test.
+    async fn handler_with_java_wire_capture(spawned: bool) -> (PacketHandler, TcpStream) {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("test Java TCP listener must bind");
+        let downstream = DownstreamSession::connect(listener.local_addr().unwrap(), None)
+            .await
+            .expect("test downstream must connect to local TCP listener");
+        let (capture, _) = listener
+            .accept()
+            .await
+            .expect("test Java TCP listener must accept downstream");
+
+        let session = Arc::new(GeyserSession::new(
+            bedrock_protocol_rs::Connection::for_test().await,
+            DEFAULT_BEDROCK_PROTOCOL,
+            Arc::new(InventoryTranslatorRegistry::new()),
+        ));
+        session.set_spawned(spawned);
+        session.set_downstream(downstream);
+
+        (PacketHandler::new(session), capture)
+    }
+
+    async fn read_java_wire_packets(capture: &mut TcpStream, expected: usize) -> Vec<RawPacket> {
+        let codec = PacketCodec::new();
+        let mut buffer = BytesMut::new();
+        let mut packets = Vec::with_capacity(expected);
+
+        while packets.len() < expected {
+            let read = tokio::time::timeout(Duration::from_secs(1), capture.read_buf(&mut buffer))
+                .await
+                .expect("timed out waiting for a Java downstream packet")
+                .expect("failed to read Java downstream packet");
+            assert_ne!(read, 0, "Java downstream closed before the expected packets arrived");
+
+            while let Some(packet) = codec
+                .decode(&mut buffer)
+                .expect("Java downstream wire packet must decode")
+            {
+                packets.push(packet);
+            }
+        }
+
+        packets
+    }
+
+    fn player_auth_input(position: (f32, f32, f32)) -> PlayerAuthInputPacket {
+        PlayerAuthInputPacket {
+            position,
+            ..PlayerAuthInputPacket::new()
+        }
+    }
+
+    #[tokio::test]
+    async fn spawned_stationary_input_writes_exact_empty_java_tick_end_packet() {
+        let (mut handler, mut capture) = handler_with_java_wire_capture(true).await;
+
+        // SessionPlayerEntity's default position is the origin, so this is a genuine stationary
+        // PlayerAuthInput: the handler must still close the Java client tick.
+        handler
+            .handle_player_auth_input(player_auth_input((0.0, 0.0, 0.0)))
+            .await;
+
+        let packets = read_java_wire_packets(&mut capture, 1).await;
+        assert_eq!(packets.len(), 1);
+        assert_eq!(packets[0].id, ServerboundClientTickEndPacket::PACKET_ID);
+        assert!(packets[0].data.is_empty(), "ClientTickEnd must have an empty payload");
+    }
+
+    #[tokio::test]
+    async fn spawned_movement_writes_position_rotation_then_java_tick_end() {
+        let (mut handler, mut capture) = handler_with_java_wire_capture(true).await;
+
+        handler
+            .handle_player_auth_input(player_auth_input((1.0, 0.0, 0.0)))
+            .await;
+
+        let packets = read_java_wire_packets(&mut capture, 2).await;
+        assert_eq!(
+            packets.iter().map(|packet| packet.id).collect::<Vec<_>>(),
+            vec![
+                ServerboundMovePlayerPosRotPacket::PACKET_ID,
+                ServerboundClientTickEndPacket::PACKET_ID,
+            ],
+            "the Java tick marker must close, never precede, its movement packet"
+        );
+        assert!(packets[1].data.is_empty(), "ClientTickEnd must have an empty payload");
+    }
+
+    #[tokio::test]
+    async fn pre_spawn_input_writes_no_java_tick_or_movement_packets() {
+        let (mut handler, mut capture) = handler_with_java_wire_capture(false).await;
+
+        handler
+            .handle_player_auth_input(player_auth_input((1.0, 0.0, 0.0)))
+            .await;
+
+        let unexpected = tokio::time::timeout(Duration::from_millis(100), capture.read_u8()).await;
+        assert!(
+            unexpected.is_err(),
+            "pre-spawn PlayerAuthInput must not write Java ClientTickEnd or movement packets"
+        );
     }
 }
 

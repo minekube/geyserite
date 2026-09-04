@@ -29,16 +29,11 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
 
         tracing::info!("[CONFIG] Received FinishConfiguration from Java server");
 
-        // NOTE: ClientInformation is sent later via send_java_client_settings() in login.rs
-        // after we receive the Login packet and know the server's render distance.
-        // We don't send it here to avoid race conditions with state transitions.
-
         // Send the acknowledgement packet to the Java server
         // This is required to transition from Configuration to Game state
         {
             let downstream = session.downstream().read();
             if let Some(ref ds) = *downstream {
-                let client = ds.client();
                 let ack = ServerboundFinishConfigurationPacket::new();
                 let mut buf = BytesMut::new();
                 ack.encode(&mut buf);
@@ -49,25 +44,25 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
                     ServerboundFinishConfigurationPacket::PACKET_ID, ServerboundFinishConfigurationPacket::PACKET_ID
                 );
 
-                // Update atomic state immediately for lock-free reads
-                ds.set_state_sync(geyserite_protocol_java::ProtocolState::Game);
+                if let Err(e) = ds.send_packet(&raw) {
+                    crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                        crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::DownstreamSendFailed,
+                    );
+                    tracing::error!("Failed to queue FinishConfiguration ack: {}", e);
+                    return;
+                }
+                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::FinishConfigAckQueued,
+                );
 
-                tokio::spawn({
-                    let client = client.clone();
-                    async move {
-                        let mut client_guard = client.lock().await;
-                        if client_guard.is_connected() {
-                            // Send the ack and transition to Game state
-                            if let Err(e) = client_guard.send_raw(&raw) {
-                                tracing::error!("Failed to send FinishConfiguration ack: {}", e);
-                            } else {
-                                // Transition to Game state on the client
-                                client_guard.set_state(geyserite_protocol_java::ProtocolState::Game);
-                                tracing::info!("[JAVA] State transition: Configuration -> Game");
-                            }
-                        }
-                    }
-                });
+                // The acknowledgement is already ordered on the sender channel, so later
+                // ClientInformation calls use the Game registry without allowing a delayed
+                // Configuration packet to overtake this transition.
+                ds.set_state_sync(geyserite_protocol_java::ProtocolState::Game);
+                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::GameEntered,
+                );
+                tracing::info!("[JAVA] State transition: Configuration -> Game");
             }
         }
 

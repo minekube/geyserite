@@ -6,6 +6,11 @@
 # server errors.
 set -euo pipefail
 
+if [[ "${1:-}" == "--floodgate" ]]; then
+  shift
+  exec "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/paper-floodgate-proof.sh" "$@"
+fi
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 COMPOSE="$ROOT/e2e/docker-compose.yml"
 RUN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/geyserite-paper-proof.XXXXXX")"
@@ -64,12 +69,13 @@ fi
 GEYSERITE_JAVA_HOST=127.0.0.1 GEYSERITE_JAVA_PORT="$PAPER_PORT" GEYSERITE_PROBE_PORT="$PROBE_PORT" \
   "$ROOT/e2e/gophertunnel-probe/run.sh" -- "${PROBE_SCENARIO_ARGS[@]}"
 
-# Only static event labels are allowed. A missing joined/animation/marker event
-# fails the proof. `interact` is intentionally captured when Paper emits it but
-# is not mandatory: modern Bedrock OpenInventory is not a Bukkit interaction.
+# Only static event labels are allowed. A missing joined/animation/command
+# boundary/marker event fails the proof. `interact` is intentionally captured
+# when Paper emits it but is not mandatory: modern Bedrock OpenInventory is not
+# a Bukkit interaction.
 compose exec -T paper sh -c 'cat /data/plugins/GeyseriteE2EObserver/events.jsonl' > "$RUN_DIR/observer.jsonl"
 python3 - "$RUN_DIR/result.json" "$RUN_DIR/observer.jsonl" "$PROOF_NONCE" "$PROOF_NOT_BEFORE_UNIX_MS" <<'PY'
-import json, sys
+import json, sys, time
 result = json.load(open(sys.argv[1]))
 if result.get("schema") != "geyserite.e2e-result-v1" or result.get("v") != 1:
     raise SystemExit("invalid result schema")
@@ -80,22 +86,53 @@ if not {"spawn_contract", "basic_actions", "clean_hold_disconnect"} <= set(resul
 events = [json.loads(line) for line in open(sys.argv[2]) if line.strip()]
 expected_nonce = sys.argv[3]
 not_before = int(sys.argv[4])
-allowed = {"joined", "animation", "interact", "marker"}
+CLOCK_SKEW_TOLERANCE_MS = 120_000
+local_now = time.time_ns() // 1_000_000
+required = ("paper_ready", "joined", "animation", "command_preprocess", "command_dispatch", "marker_sender_player", "marker_args_exact", "marker_nonce_valid", "marker_time_fresh", "marker")
+allowed = set(required) | {"interact"}
+# This ordinary Paper fixture intentionally has no Floodgate plugin, so no
+# Floodgate identity event belongs to this contract. BedrockAnimateTranslator
+# schedules a Java arm swing half a tick later, and the immediate command
+# chain can therefore reach Paper first. Enforce this ordinary causal graph,
+# not a false total order between independent actions.
+ordinary_event_parents = {
+    "joined": ("paper_ready",),
+    "animation": ("joined",),
+    "command_preprocess": ("joined",),
+    "command_dispatch": ("command_preprocess",),
+    "marker_sender_player": ("command_dispatch",),
+    "marker_args_exact": ("marker_sender_player",),
+    "marker_nonce_valid": ("marker_args_exact",),
+    "marker_time_fresh": ("marker_nonce_valid",),
+    "marker": ("marker_time_fresh",),
+}
+def marker_time_is_fresh(observed_at):
+    if observed_at < 0 or not_before < 0 or local_now < 0:
+        return False
+    if observed_at > local_now and observed_at - local_now > CLOCK_SKEW_TOLERANCE_MS:
+        return False
+    return observed_at >= not_before or not_before - observed_at <= CLOCK_SKEW_TOLERANCE_MS
 def valid_event(e):
     if e.get("schema") != "geyserite.paper-observer-v1" or e.get("v") != 1 or e.get("event") not in allowed:
         return False
     if e["event"] == "marker":
-        return set(e) == {"schema", "v", "event", "nonce", "observed_at_unix_ms"} and e.get("nonce") == expected_nonce and type(e.get("observed_at_unix_ms")) is int and e["observed_at_unix_ms"] >= not_before
+        return set(e) == {"schema", "v", "event", "nonce", "observed_at_unix_ms"} and e.get("nonce") == expected_nonce and type(e.get("observed_at_unix_ms")) is int and marker_time_is_fresh(e["observed_at_unix_ms"])
     return set(e) == {"schema", "v", "event"}
 if any(not valid_event(e) for e in events):
     raise SystemExit("unsafe observer record")
-seen = {e["event"] for e in events}
-if not {"joined", "animation", "marker"} <= seen:
+counts = {event: 0 for event in allowed}
+seen = set()
+for event in events:
+    name = event["event"]
+    counts[name] += 1
+    if counts[name] > 1:
+        raise SystemExit("Paper observer emitted a duplicate bounded event")
+    if not all(parent in seen for parent in ordinary_event_parents.get(name, ())):
+        raise SystemExit("Paper observer progression was out of order")
+    seen.add(name)
+if any(counts[event] != 1 for event in required) or counts["interact"] > 1:
     raise SystemExit("Paper did not observe required bounded events")
-markers = [e for e in events if e["event"] == "marker"]
-if len(markers) != 1:
-    raise SystemExit("Paper did not observe exactly one marker command")
-print("Paper observer proof: PASS (joined, animation, marker)")
+print("Paper observer proof: PASS (paper_ready, joined, animation, command_preprocess, command_dispatch, marker gates, marker)")
 PY
 echo "safe result: $RUN_DIR/result.json"
 echo "safe observer: $RUN_DIR/observer.jsonl"

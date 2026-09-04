@@ -190,6 +190,30 @@ pub struct Connection {
 }
 
 impl Connection {
+    /// Build a live, local RakNet-backed connection for deterministic embedding tests.
+    ///
+    /// This is only available behind the opt-in `test-utils` feature. The normal
+    /// writer, codec and lifecycle are retained; the unbound peer is never used by
+    /// tests that exercise a purely downstream operation.
+    #[cfg(feature = "test-utils")]
+    #[doc(hidden)]
+    pub async fn for_test() -> Self {
+        let socket = Arc::new(
+            tokio::net::UdpSocket::bind("127.0.0.1:0")
+                .await
+                .expect("test Connection must bind a loopback UDP socket"),
+        );
+        let peer: SocketAddr = "127.0.0.1:9"
+            .parse()
+            .expect("test peer socket address must parse");
+        let (_network_tx, network_rx) = mpsc::channel(1);
+        let (close_tx, _close_rx) = mpsc::channel(1);
+        let rak = RakConnection::new(peer, &socket, network_rx, Arc::new(close_tx), 576).await;
+        let address = rak.address;
+        let recv_channel = rak.recv_channel();
+        Self::from_rak_parts(Arc::new(Mutex::new(rak)), recv_channel, address, None)
+    }
+
     /// Create a Connection from a RakNet connection
     pub(crate) fn from_rak(rak_conn: RakConnection) -> Self {
         let address = rak_conn.address;

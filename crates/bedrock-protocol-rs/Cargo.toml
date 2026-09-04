@@ -7,6 +7,9 @@ license = "Apache-2.0"
 
 [features]
 default = []
+# Exposes a transport-backed connection factory for downstream crates' deterministic
+# protocol tests. It is intentionally opt-in and never enabled by production targets.
+test-utils = []
 
 [dependencies]
 # Buffer operations

@@ -22,28 +22,65 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PORT="${GEYSERITE_PROBE_PORT:-19133}"
 JAVA_HOST="${GEYSERITE_JAVA_HOST:-127.0.0.1}"
 JAVA_PORT="${GEYSERITE_JAVA_PORT:-25565}"
+REMOVE_RUN_DIR="${GEYSERITE_PROBE_REMOVE_RUN_DIR:-false}"
 
 XBOX=0
-if [[ "${1:-}" == "--xbox" ]]; then XBOX=1; shift; fi
+READY_FILE=""
+CONTINUE_FILE=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --xbox) XBOX=1; shift ;;
+    --ready-file) READY_FILE="${2:?--ready-file requires a path}"; shift 2 ;;
+    --continue-file) CONTINUE_FILE="${2:?--continue-file requires a path}"; shift 2 ;;
+    --) shift; break ;;
+    *) break ;;
+  esac
+done
+[[ -z "$CONTINUE_FILE" || -n "$READY_FILE" ]] || { echo "--continue-file requires --ready-file" >&2; exit 2; }
 if [[ "${1:-}" == "--" ]]; then shift; fi
 
+valid_port() {
+  [[ "$1" =~ ^[0-9]{1,5}$ ]] && ((10#$1 >= 1 && 10#$1 <= 65535))
+}
+[[ "$JAVA_HOST" =~ ^[A-Za-z0-9.:-]{1,255}$ ]] || { echo "Java backend host is invalid" >&2; exit 2; }
+valid_port "$PORT" || { echo "Bedrock port is invalid" >&2; exit 2; }
+valid_port "$JAVA_PORT" || { echo "Java backend port is invalid" >&2; exit 2; }
+case "$REMOVE_RUN_DIR" in true|false) ;; *) echo "probe cleanup mode is invalid" >&2; exit 2;; esac
+
 RUN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/geyserite-probe.XXXXXX")"
-echo "run dir: $RUN_DIR"
 
 cleanup() {
-  [[ -n "${GEYSERITE_PID:-}" ]] && kill "$GEYSERITE_PID" 2>/dev/null
+  if [[ -n "${GEYSERITE_PID:-}" ]]; then
+    kill "$GEYSERITE_PID" 2>/dev/null || true
+    wait "$GEYSERITE_PID" 2>/dev/null || true
+  fi
+  [[ "$REMOVE_RUN_DIR" == true ]] && rm -rf "$RUN_DIR"
   return 0
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 echo "==> building"
-( cd "$ROOT" && cargo build --release -p geyserite-standalone ) || exit 1
-( cd "$ROOT/e2e/gophertunnel-probe" && go build -o "$RUN_DIR/probe" . ) || exit 1
+( cd "$ROOT" && cargo build --locked --release -p geyserite-standalone ) || exit 1
+( cd "$ROOT/e2e/gophertunnel-probe" && go build -mod=readonly -o "$RUN_DIR/probe" . ) || exit 1
 
 # validate-bedrock-login must be false for an offline identity and true for a
 # real Xbox one, so the config follows the auth mode rather than the reverse.
 VALIDATE=false
 [[ $XBOX -eq 1 ]] && VALIDATE=true
+AUTH_TYPE="${GEYSERITE_AUTH_TYPE:-offline}"
+FLOODGATE_KEY_FILE="${GEYSERITE_FLOODGATE_KEY_FILE:-}"
+case "$AUTH_TYPE" in
+  offline) ;;
+  Floodgate|floodgate)
+    AUTH_TYPE="floodgate"
+    [[ -n "$FLOODGATE_KEY_FILE" && -f "$FLOODGATE_KEY_FILE" ]] || { echo "Floodgate key is unavailable" >&2; exit 2; }
+    KEY_BYTES="$(wc -c < "$FLOODGATE_KEY_FILE" | tr -d '[:space:]')"
+    case "$KEY_BYTES" in 16|24|32) ;; *) echo "Floodgate key has an invalid length" >&2; exit 2;; esac
+    ;;
+  *) echo "Unsupported synthetic auth mode" >&2; exit 2 ;;
+esac
 cat > "$RUN_DIR/config.yml" <<EOF
 bedrock:
   address: 0.0.0.0:$PORT
@@ -53,10 +90,11 @@ bedrock:
 remote:
   address: $JAVA_HOST
   port: $JAVA_PORT
-  auth-type: offline
+  auth-type: $AUTH_TYPE
 advanced:
   bedrock:
     validate-bedrock-login: $VALIDATE
+  floodgate-key-file: $FLOODGATE_KEY_FILE
   packet-capture:
     enabled: false
 EOF
@@ -69,11 +107,28 @@ echo "==> starting Geyserite on udp/$PORT (java $JAVA_HOST:$JAVA_PORT)"
     --config "$RUN_DIR/config.yml" > "$RUN_DIR/geyserite.log" 2>&1 ) &
 GEYSERITE_PID=$!
 
+STARTED=0
 for _ in $(seq 1 60); do
-  grep -q "started successfully" "$RUN_DIR/geyserite.log" 2>/dev/null && break
-  kill -0 "$GEYSERITE_PID" 2>/dev/null || { echo "Geyserite exited early:"; tail -30 "$RUN_DIR/geyserite.log"; exit 1; }
+  if grep -q "started successfully" "$RUN_DIR/geyserite.log" 2>/dev/null; then
+    STARTED=1
+    break
+  fi
+  kill -0 "$GEYSERITE_PID" 2>/dev/null || { echo "Geyserite exited before readiness" >&2; exit 1; }
   sleep 0.5
 done
+[[ "$STARTED" -eq 1 ]] || { echo "Geyserite did not report readiness" >&2; exit 1; }
+
+if [[ -n "$READY_FILE" ]]; then
+  : > "$READY_FILE"
+fi
+if [[ -n "$CONTINUE_FILE" ]]; then
+  for _ in $(seq 1 120); do
+    [[ -e "$CONTINUE_FILE" ]] && break
+    kill -0 "$GEYSERITE_PID" 2>/dev/null || { echo "Geyserite exited before the login barrier" >&2; exit 1; }
+    sleep 0.5
+  done
+  [[ -e "$CONTINUE_FILE" ]] || { echo "Timed out waiting for the login barrier" >&2; exit 1; }
+fi
 
 echo "==> probing"
 # Offline is deliberately the normal mode for unattended CI.  It needs the

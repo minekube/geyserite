@@ -724,8 +724,17 @@ mod tests {
             let mut offset = 0;
             while let Some(start) = source[offset..].find("tracing::") {
                 let start = offset + start;
-                let Some(open) = source[start..].find("!(") else { break };
-                let open = start + open + 1;
+                let macro_start = start + "tracing::".len();
+                let Some(open) = source[macro_start..].find("!(") else { break };
+                let open = macro_start + open;
+                if !source[macro_start..open]
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || character == '_')
+                {
+                    offset = macro_start;
+                    continue;
+                }
+                let open = open + 1;
                 let bytes = source.as_bytes();
                 let mut depth = 0usize;
                 let mut quoted = false;

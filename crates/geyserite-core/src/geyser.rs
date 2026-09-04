@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::config::GeyserConfig;
+use crate::util::floodgate::FloodgateCipher;
 use crate::entity::{BedrockEntityDefinition, BedrockEntityDefinitionRegistry, ENTITY_DEFINITIONS};
 use crate::event::GeyserEventBus;
 use crate::extension::GeyserExtensionManager;
@@ -54,6 +55,9 @@ pub struct Geyser {
     config: RwLock<GeyserConfig>,
     /// Runtime source of truth for player-identifying diagnostics.
     privacy_policy: Arc<PrivacyPolicy>,
+    /// Startup-validated Floodgate cipher. It is opaque, immutable after initialization, and
+    /// never re-read from disk per login.
+    floodgate_cipher: Option<Arc<FloodgateCipher>>,
     /// Whether Geyser has been started
     started: RwLock<bool>,
     /// Handle to the accept loop task (set after start)
@@ -77,7 +81,7 @@ impl Geyser {
     /// Initialize the global Geyser instance
     ///
     /// This should only be called once during bootstrap initialization.
-    pub fn init(config: GeyserConfig) -> &'static Self {
+    pub fn init(config: GeyserConfig, floodgate_cipher: Option<FloodgateCipher>) -> &'static Self {
         GEYSER.get_or_init(|| {
             info!("Initializing Geyserite...");
 
@@ -118,6 +122,7 @@ impl Geyser {
                 skin_manager: Arc::new(RwLock::new(skin_manager)),
                 config: RwLock::new(config),
                 privacy_policy,
+                floodgate_cipher: floodgate_cipher.map(Arc::new),
                 started: RwLock::new(false),
                 accept_task: RwLock::new(None),
                 connection_handler_task: RwLock::new(None),
@@ -342,6 +347,10 @@ impl Geyser {
     /// Get the shared, atomically updatable diagnostics privacy policy.
     pub(crate) fn privacy_policy(&self) -> &Arc<PrivacyPolicy> {
         &self.privacy_policy
+    }
+
+    pub fn floodgate_cipher(&self) -> Option<Arc<FloodgateCipher>> {
+        self.floodgate_cipher.clone()
     }
 
     /// Check if Geyser has been started

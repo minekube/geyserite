@@ -132,6 +132,9 @@ impl JavaLoginHandler {
         eprintln!("[LOGIN] handle_login_finished called with {} bytes", data.len());
         match ClientboundLoginFinishedPacket::deserialize(data) {
             Ok(pkt) => {
+                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::LoginFinishedSeen,
+                );
                 let privacy_policy = Geyser::instance().privacy_policy();
                 info!(
                     "Java login successful for player {} (UUID: {})",
@@ -172,25 +175,24 @@ impl JavaLoginHandler {
                 };
 
                 if let Some(ds) = downstream_clone {
-                    if let Err(e) = ds.send_packet(&raw) {
-                        warn!("Failed to send LoginAcknowledged: {:?}", e);
+                    // Enqueue LoginAcknowledged, Configuration brand, and ClientInformation as
+                    // one no-yield FIFO sequence. Do not place an await between these sends.
+                    let locale = self.session.locale().to_lowercase();
+                    let view_distance = self.session.client_render_distance() as i8;
+                    if let Err(e) =
+                        ds.send_login_finished_configuration(&raw, locale, view_distance)
+                    {
+                        crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                            crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::DownstreamSendFailed,
+                        );
+                        warn!("Failed to queue LoginFinished configuration packets: {:?}", e);
                         return false;
                     }
 
-                    // Transition to CONFIGURATION state
+                    // The atomic state was set synchronously inside the enqueue sequence. Update
+                    // JavaClient after all three packets have entered that same FIFO.
                     ds.set_state(ProtocolState::Configuration).await;
                     debug!("Transitioned to CONFIGURATION state");
-
-                    // Send the client brand plugin message now that we're in the
-                    // CONFIGURATION state, matching JavaLoginFinishedTranslator.java:
-                    // "configuration phase stuff that the vanilla client replies with
-                    // after receiving the GameProfilePacket" -
-                    // session.sendDownstreamPacket(new ServerboundCustomPayloadPacket(
-                    //     Key.key("brand"), PluginMessageUtils.getGeyserBrandData()),
-                    //     ProtocolState.CONFIGURATION);
-                    // Without this, the Java server never learns the client brand,
-                    // which anti-cheat / Geyser-detection plugins rely on.
-                    self.session.send_brand();
                 }
 
                 true // Login complete
@@ -208,6 +210,9 @@ impl JavaLoginHandler {
     async fn handle_login_compression(&self, data: &mut Bytes) {
         match ClientboundLoginCompressionPacket::deserialize(data) {
             Ok(pkt) => {
+                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::LoginCompressionSeen,
+                );
                 eprintln!("[LOGIN] Decoded LoginCompression: threshold={}", pkt.threshold);
                 if pkt.threshold >= 0 {
                     eprintln!("[LOGIN] Enabling compression with threshold: {}", pkt.threshold);

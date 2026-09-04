@@ -6,7 +6,6 @@ services:
   paper:
     build:
       context: ./paper-observer
-    image: geyserite-e2e-paper:local
     environment:
       EULA: "TRUE"
       TYPE: PAPER
@@ -30,6 +29,7 @@ services:
       # Memory settings
       MEMORY: 1G
       INIT_MEMORY: 1G
+      E2E_FLOODGATE: "false"
       # A bounded synthetic run nonce, set only by paper-proof.sh. The
       # observer writes it only after Paper handles the fixed marker command.
       E2E_MARKER_NONCE: "${GEYSERITE_E2E_NONCE:-}"
@@ -42,7 +42,7 @@ services:
     volumes:
       - paper-data:/data
     healthcheck:
-      test: mc-health
+      test: ["CMD-SHELL", "grep -Fx '{\"schema\":\"geyserite.paper-observer-v1\",\"v\":1,\"event\":\"paper_ready\"}' /data/plugins/GeyseriteE2EObserver/events.jsonl"]
       start_period: 120s
       interval: 10s
       timeout: 5s
@@ -50,36 +50,21 @@ services:
 
   # Paper server with Floodgate plugin
   paper-floodgate:
-    image: itzg/minecraft-server:java21
-    container_name: geyserite-e2e-paper-floodgate
+    build:
+      context: ./paper-observer
     environment:
-      EULA: "TRUE"
-      TYPE: PAPER
-      VERSION: "1.21.4"
-      ONLINE_MODE: "FALSE"
-      ENFORCE_SECURE_PROFILE: "FALSE"
-      MOTD: "Geyserite E2E Test Server (Floodgate)"
-      MAX_PLAYERS: 20
-      SPAWN_PROTECTION: 0
-      VIEW_DISTANCE: 4
-      SIMULATION_DISTANCE: 4
-      GENERATE_STRUCTURES: "FALSE"
-      SPAWN_ANIMALS: "FALSE"
-      SPAWN_MONSTERS: "FALSE"
-      SPAWN_NPCS: "FALSE"
-      MEMORY: 1G
-      INIT_MEMORY: 1G
-      # Auto-download Floodgate plugin
-      SPIGET_RESOURCES: "82192"
-      # Alternative: use modrinth
-      # MODRINTH_PROJECTS: "floodgate"
+      # Build inputs are verified in paper-observer/Dockerfile. The key directory
+      # is a per-run tmpfs bind mount supplied by paper-floodgate-proof.sh.
+      E2E_FLOODGATE: "true"
+      E2E_MARKER_NONCE: "${GEYSERITE_E2E_NONCE:-}"
+      E2E_MARKER_NOT_BEFORE_UNIX_MS: "${GEYSERITE_E2E_MARKER_NOT_BEFORE_UNIX_MS:-0}"
     ports:
-      - "25566:25565"
+      - "${GEYSERITE_E2E_FLOODGATE_PAPER_HOST_PORT:-25566}:25565"
     volumes:
       - paper-floodgate-data:/data
-      - ./fixtures/floodgate:/data/plugins/floodgate
+      - "${GEYSERITE_E2E_FLOODGATE_DIR:-./fixtures/floodgate-unconfigured}:/data/plugins/floodgate"
     healthcheck:
-      test: mc-health
+      test: ["CMD-SHELL", "grep -Fx '{\"schema\":\"geyserite.paper-observer-v1\",\"v\":1,\"event\":\"paper_ready\"}' /data/plugins/GeyseriteE2EObserver/events.jsonl"]
       start_period: 120s
       interval: 10s
       timeout: 5s

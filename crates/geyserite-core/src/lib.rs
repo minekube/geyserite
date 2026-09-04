@@ -12,6 +12,7 @@ pub mod config;
 pub mod configuration;
 pub mod constants;
 pub mod dump;
+pub mod downstream_lifecycle_diagnostic;
 pub mod entity;
 pub mod erosion;
 pub mod event;
@@ -44,3 +45,6 @@ pub use geyser::Geyser;
 pub use geyser_impl::GeyserImpl;
 pub use geyser_logger::{ConsoleLogger, GeyserLogger};
 pub use permissions::Permissions;
+pub use downstream_lifecycle_diagnostic::{
+    configure_downstream_lifecycle_diagnostic, validate_downstream_lifecycle_diagnostic_filename,
+};

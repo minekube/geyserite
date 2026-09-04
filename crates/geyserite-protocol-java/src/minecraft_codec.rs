@@ -465,8 +465,8 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .skip_serverbound(1)
         // ID 7: ChatCommand
         .register_serverbound::<ServerboundChatCommandPacket>()
-        // ID 8: Skip (ChatCommandSigned)
-        .skip_serverbound(1)
+        // ID 8: ChatCommandSigned
+        .register_serverbound::<ServerboundChatCommandSignedPacket>()
         // ID 9: Chat
         .register_serverbound::<ServerboundChatPacket>()
         // ID 10: Skip (ChatSessionUpdate)
@@ -616,6 +616,14 @@ mod tests {
         assert_eq!(
             registry.get_clientbound_id::<ClientboundChangeDifficultyPacket>(),
             Some(10)
+        );
+        assert_eq!(
+            registry.get_serverbound_id::<ServerboundChatCommandPacket>(),
+            Some(7)
+        );
+        assert_eq!(
+            registry.get_serverbound_id::<ServerboundChatCommandSignedPacket>(),
+            Some(8)
         );
         assert_eq!(
             registry.get_clientbound_id::<ClientboundChunkBatchFinishedPacket>(),

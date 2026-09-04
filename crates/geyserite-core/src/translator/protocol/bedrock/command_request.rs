@@ -156,4 +156,10 @@ mod tests {
             Some("/say hello".to_string())
         );
     }
+
+    #[test]
+    fn fixed_marker_command_remains_a_java_command_without_its_slash() {
+        let command = validated_command_request("/geyseritee2e marker-v1").unwrap();
+        assert_eq!(&command[1..], "geyseritee2e marker-v1");
+    }
 }

@@ -111,6 +111,11 @@ impl JavaConfigHandler {
     fn handle_finish_configuration(&self, data: &mut Bytes) {
         match ClientboundFinishConfigurationPacket::deserialize(data) {
             Ok(_pkt) => {
+                // `finish_config_seen` means this packet was successfully decoded, not merely
+                // that an incoming frame selected this handler.
+                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::FinishConfigSeen,
+                );
                 let translator_pkt = crate::translator::protocol::java::finish_configuration::ClientboundFinishConfigurationPacket;
                 JavaFinishConfigurationTranslator.translate(&self.session, translator_pkt);
             }
@@ -121,6 +126,9 @@ impl JavaConfigHandler {
     fn handle_select_known_packs(&self, data: &mut Bytes) {
         match ClientboundSelectKnownPacksPacket::deserialize(data) {
             Ok(pkt) => {
+                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::KnownPacksSeen,
+                );
                 let known_packs: Vec<crate::translator::protocol::java::select_known_packs::KnownPack> = pkt
                     .known_packs
                     .into_iter()

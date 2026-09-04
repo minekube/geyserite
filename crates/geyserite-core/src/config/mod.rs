@@ -324,7 +324,7 @@ pub struct AdvancedConfig {
     /// List of remote resource pack URLs to send to Bedrock clients
     #[serde(rename = "resource-pack-urls", default)]
     pub resource_pack_urls: Vec<String>,
-    /// Path to Floodgate public key file
+    /// Path to the shared raw Floodgate AES key file (16, 24, or 32 bytes).
     #[serde(rename = "floodgate-key-file")]
     pub floodgate_key_file: String,
     /// Advanced Java server connection settings

@@ -41,6 +41,135 @@ type ScenarioResult struct {
 	Failed   []string `json:"failed,omitempty"`
 }
 
+const (
+	diagnosticSchema = "geyserite.probe-diagnostic-v1"
+
+	diagnosticOutcomePass = "pass"
+	diagnosticOutcomeFail = "fail"
+
+	diagnosticStageDialDeadline   = "dial_deadline"
+	diagnosticStageDialError      = "dial_error"
+	diagnosticStageSpawnDeadline  = "spawn_deadline"
+	diagnosticStageSpawnError     = "spawn_error"
+	diagnosticStageSpawnPackets   = "spawn_packets"
+	diagnosticStageSpawnContract  = "spawn_contract"
+	diagnosticStageActions        = "actions"
+	diagnosticStageHoldDisconnect = "hold_disconnect"
+	diagnosticStageWireViolation  = "wire_violation"
+	diagnosticStageResultWrite    = "result_write"
+	diagnosticStageTraceError     = "trace_error"
+	diagnosticStagePass           = "pass"
+
+	diagnosticScenarioJoin         = scenarioJoin
+	diagnosticScenarioBasicActions = scenarioBasicActions
+	diagnosticScenarioInvalid      = "invalid"
+)
+
+// ProbeDiagnostic is a schema-locked, identity-free result for automation.
+// It captures progress through fixed protocol stages and fixed allowlisted
+// observer milestones. It must never gain an address, timestamp, error,
+// packet name/ID, payload, identity, or caller-controlled string field.
+type ProbeDiagnostic struct {
+	Schema     string                    `json:"schema"`
+	Version    int                       `json:"v"`
+	Protocol   int                       `json:"bedrock_protocol"`
+	Scenario   string                    `json:"scenario"`
+	Outcome    string                    `json:"outcome"`
+	Stage      string                    `json:"stage"`
+	Stages     ProbeDiagnosticStages     `json:"stages"`
+	Counters   ProbeDiagnosticCounters   `json:"counters"`
+	Milestones ProbeDiagnosticMilestones `json:"milestones"`
+}
+
+// ProbeDiagnosticStages represents completed phases, never durations or raw
+// errors. A failed phase remains false, making a timeout location clear while
+// keeping the artifact non-sensitive.
+type ProbeDiagnosticStages struct {
+	DialCompleted       bool `json:"dial_completed"`
+	SpawnCompleted      bool `json:"spawn_completed"`
+	SpawnPacketsPassed  bool `json:"spawn_packets_passed"`
+	SpawnContractPassed bool `json:"spawn_contract_passed"`
+	ActionsPassed       bool `json:"actions_passed"`
+	HoldCompleted       bool `json:"hold_completed"`
+	WireClean           bool `json:"wire_clean"`
+}
+
+// ProbeDiagnosticCounters are aggregate counts only. Individual packet
+// metadata is intentionally unavailable from this contract.
+type ProbeDiagnosticCounters struct {
+	PacketsTotal      int `json:"packets_total"`
+	PacketsClientToSV int `json:"packets_client_to_server"`
+	PacketsServerToCL int `json:"packets_server_to_client"`
+	InternalTotal     int `json:"internal_packets_total"`
+	WireViolations    int `json:"wire_violations"`
+}
+
+// ProbeDiagnosticMilestones are fixed 0/1 protocol observations. They are
+// intentionally not a map: an unreviewed milestone cannot silently appear in
+// CI output.
+type ProbeDiagnosticMilestones struct {
+	NetworkSettingsSeen    uint8 `json:"network_settings_seen"`
+	ServerHandshakeSeen    uint8 `json:"server_handshake_seen"`
+	PlayStatusLoginSeen    uint8 `json:"play_status_login_seen"`
+	ResourcePacksInfoSeen  uint8 `json:"resource_packs_info_seen"`
+	ResourcePackStackSeen  uint8 `json:"resource_pack_stack_seen"`
+	StartGameSeen          uint8 `json:"start_game_seen"`
+	ChunkRadiusUpdatedSeen uint8 `json:"chunk_radius_updated_seen"`
+	LevelChunkSeen         uint8 `json:"level_chunk_seen"`
+}
+
+func NewProbeDiagnostic(scenario string) *ProbeDiagnostic {
+	boundedScenario := diagnosticScenarioInvalid
+	switch scenario {
+	case diagnosticScenarioJoin, diagnosticScenarioBasicActions:
+		boundedScenario = scenario
+	}
+	return &ProbeDiagnostic{
+		Schema: diagnosticSchema, Version: 1, Protocol: protocol.CurrentProtocol,
+		Scenario: boundedScenario, Outcome: diagnosticOutcomeFail,
+	}
+}
+
+func (d *ProbeDiagnostic) Fail(stage string) {
+	d.Outcome = diagnosticOutcomeFail
+	d.Stage = stage
+}
+
+func (d *ProbeDiagnostic) Pass() {
+	d.Outcome = diagnosticOutcomePass
+	d.Stage = diagnosticStagePass
+}
+
+// Capture refreshes the bounded counters and milestones immediately before
+// persistence. It cannot serialise a packet's dynamic name, ID or fields.
+func (d *ProbeDiagnostic) Capture(rec *Recorder) {
+	if rec == nil {
+		return
+	}
+	snapshot := rec.DiagnosticSnapshot()
+	d.Counters = ProbeDiagnosticCounters{
+		PacketsTotal: snapshot.PacketsTotal, PacketsClientToSV: snapshot.PacketsClientToSV,
+		PacketsServerToCL: snapshot.PacketsServerToCL, InternalTotal: snapshot.InternalTotal,
+		WireViolations: snapshot.WireViolations,
+	}
+	d.Milestones = ProbeDiagnosticMilestones{
+		NetworkSettingsSeen: snapshot.NetworkSettingsSeen, ServerHandshakeSeen: snapshot.ServerHandshakeSeen,
+		PlayStatusLoginSeen: snapshot.PlayStatusLoginSeen, ResourcePacksInfoSeen: snapshot.ResourcePacksInfoSeen,
+		ResourcePackStackSeen: snapshot.ResourcePackStackSeen, StartGameSeen: snapshot.StartGameSeen,
+		ChunkRadiusUpdatedSeen: snapshot.ChunkRadiusUpdatedSeen, LevelChunkSeen: snapshot.LevelChunkSeen,
+	}
+}
+
+func (d *ProbeDiagnostic) Write(path string) error {
+	if path == "" {
+		return nil
+	}
+	if err := validateProbeDiagnostic(*d); err != nil {
+		return errors.New("invalid bounded probe diagnostic")
+	}
+	return writeJSON0600(path, d, "probe diagnostic")
+}
+
 func NewScenarioResult(scenario string) *ScenarioResult {
 	return &ScenarioResult{Schema: "geyserite.e2e-result-v1", Version: 1, Protocol: protocol.CurrentProtocol, Scenario: scenario}
 }
@@ -53,17 +182,129 @@ func (r *ScenarioResult) Write(path string) error {
 	if path == "" {
 		return nil
 	}
+	return writeJSON0600(path, r, "scenario result")
+}
+
+// writeJSON0600 creates a private parent directory only when it is missing,
+// leaves any caller-owned existing directory mode unchanged, and never exposes
+// a partial JSON object to a concurrent CI collector.
+func writeJSON0600(path string, value any, kind string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return errors.New("create scenario result directory failed; path redacted")
+		return fmt.Errorf("create %s directory failed; path redacted", kind)
 	}
-	b, err := json.Marshal(r)
+	b, err := json.Marshal(value)
 	if err != nil {
-		return errors.New("marshal scenario result failed")
+		return fmt.Errorf("marshal %s failed", kind)
 	}
 	if err := scanForSecrets(b); err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(b, '\n'), 0o600)
+	f, err := os.CreateTemp(filepath.Dir(path), ".geyserite-result-*")
+	if err != nil {
+		return fmt.Errorf("create %s temporary file failed; path redacted", kind)
+	}
+	temporaryPath := f.Name()
+	defer func() { _ = os.Remove(temporaryPath) }()
+	if err := f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("set %s mode failed; path redacted", kind)
+	}
+	if _, err := f.Write(append(b, '\n')); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("write %s failed; path redacted", kind)
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("sync %s failed; path redacted", kind)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("close %s failed; path redacted", kind)
+	}
+	if err := os.Rename(temporaryPath, path); err != nil {
+		return fmt.Errorf("commit %s failed; path redacted", kind)
+	}
+	return nil
+}
+
+// resultPathsConflict resolves existing path components (including symlinked
+// directories) before comparing paths. Both values are optional, so an omitted
+// scenario result cannot conflict with a diagnostic result.
+func resultPathsConflict(resultPath, diagnosticPath string) (bool, error) {
+	if resultPath == "" || diagnosticPath == "" {
+		return false, nil
+	}
+	resultResolved, err := resolveOutputPath(resultPath)
+	if err != nil {
+		return false, err
+	}
+	diagnosticResolved, err := resolveOutputPath(diagnosticPath)
+	if err != nil {
+		return false, err
+	}
+	return resultResolved == diagnosticResolved, nil
+}
+
+func resolveOutputPath(path string) (string, error) {
+	abs, err := filepath.Abs(filepath.Clean(path))
+	if err != nil {
+		return "", err
+	}
+	for existing := abs; ; existing = filepath.Dir(existing) {
+		resolved, err := filepath.EvalSymlinks(existing)
+		if err == nil {
+			relative, err := filepath.Rel(existing, abs)
+			if err != nil {
+				return "", err
+			}
+			return filepath.Clean(filepath.Join(resolved, relative)), nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		parent := filepath.Dir(existing)
+		if parent == existing {
+			return abs, nil
+		}
+	}
+}
+
+func validateProbeDiagnostic(d ProbeDiagnostic) error {
+	if d.Schema != diagnosticSchema || d.Version != 1 || d.Protocol != protocol.CurrentProtocol {
+		return errors.New("unexpected diagnostic identity")
+	}
+	if d.Scenario != diagnosticScenarioJoin && d.Scenario != diagnosticScenarioBasicActions && d.Scenario != diagnosticScenarioInvalid {
+		return errors.New("unexpected diagnostic scenario")
+	}
+	if d.Outcome != diagnosticOutcomePass && d.Outcome != diagnosticOutcomeFail {
+		return errors.New("unexpected diagnostic outcome")
+	}
+	validStage := map[string]bool{
+		diagnosticStageDialDeadline: true, diagnosticStageDialError: true,
+		diagnosticStageSpawnDeadline: true, diagnosticStageSpawnError: true,
+		diagnosticStageSpawnPackets: true, diagnosticStageSpawnContract: true,
+		diagnosticStageActions: true, diagnosticStageHoldDisconnect: true,
+		diagnosticStageWireViolation: true, diagnosticStageResultWrite: true,
+		diagnosticStageTraceError: true, diagnosticStagePass: true,
+	}
+	if !validStage[d.Stage] || (d.Outcome == diagnosticOutcomePass) != (d.Stage == diagnosticStagePass) {
+		return errors.New("unexpected diagnostic stage")
+	}
+	if d.Counters.PacketsTotal < 0 || d.Counters.PacketsClientToSV < 0 || d.Counters.PacketsServerToCL < 0 ||
+		d.Counters.InternalTotal < 0 || d.Counters.WireViolations < 0 ||
+		d.Counters.PacketsTotal != d.Counters.PacketsClientToSV+d.Counters.PacketsServerToCL ||
+		d.Counters.WireViolations > d.Counters.PacketsTotal {
+		return errors.New("unexpected diagnostic counters")
+	}
+	for _, value := range []uint8{
+		d.Milestones.NetworkSettingsSeen, d.Milestones.ServerHandshakeSeen, d.Milestones.PlayStatusLoginSeen,
+		d.Milestones.ResourcePacksInfoSeen, d.Milestones.ResourcePackStackSeen, d.Milestones.StartGameSeen,
+		d.Milestones.ChunkRadiusUpdatedSeen, d.Milestones.LevelChunkSeen,
+	} {
+		if value > 1 {
+			return errors.New("unexpected diagnostic milestone")
+		}
+	}
+	return nil
 }
 
 // assertSpawnContract checks the observable current-protocol spawn sequence.

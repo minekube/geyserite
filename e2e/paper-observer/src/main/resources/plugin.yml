@@ -2,6 +2,7 @@ name: GeyseriteE2EObserver
 version: 1.0.0
 main: com.minekube.geyserite.e2e.ObserverPlugin
 api-version: '1.21'
+softdepend: [floodgate]
 commands:
   geyseritee2e:
     description: Bounded E2E marker command

@@ -121,6 +121,27 @@ type Recorder struct {
 	err      error
 }
 
+// DiagnosticSnapshot is the strictly bounded recorder view that a probe
+// diagnostic may persist. It deliberately contains neither packet metadata
+// (names, IDs, sizes or timings) nor any decoded value. The milestone bits are
+// fixed protocol-state observations from the pinned observer fork.
+type DiagnosticSnapshot struct {
+	PacketsTotal      int
+	PacketsClientToSV int
+	PacketsServerToCL int
+	InternalTotal     int
+	WireViolations    int
+
+	NetworkSettingsSeen    uint8
+	ServerHandshakeSeen    uint8
+	PlayStatusLoginSeen    uint8
+	ResourcePacksInfoSeen  uint8
+	ResourcePackStackSeen  uint8
+	StartGameSeen          uint8
+	ChunkRadiusUpdatedSeen uint8
+	LevelChunkSeen         uint8
+}
+
 // InternalPacketFunc records only the fork's metadata-only observation of
 // packets consumed inside gophertunnel's login/spawn state machine.
 func (r *Recorder) InternalPacketFunc(event minecraft.InternalPacket) {
@@ -396,6 +417,52 @@ func (r *Recorder) Findings() []Record {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return append([]Record(nil), r.findings...)
+}
+
+// DiagnosticSnapshot returns only fixed counters and allowlisted 0/1
+// milestones. The concrete packet names below are constants owned by this
+// probe; names observed from the wire are never serialised into diagnostics.
+func (r *Recorder) DiagnosticSnapshot() DiagnosticSnapshot {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	snapshot := DiagnosticSnapshot{
+		PacketsTotal:   len(r.records),
+		InternalTotal:  len(r.internal),
+		WireViolations: len(r.findings),
+	}
+	for _, record := range r.records {
+		switch record.Dir {
+		case dirC2S:
+			snapshot.PacketsClientToSV++
+		case dirS2C:
+			snapshot.PacketsServerToCL++
+		}
+	}
+	for _, event := range r.internal {
+		switch event.Name {
+		case "NetworkSettings":
+			snapshot.NetworkSettingsSeen = 1
+		case "ServerToClientHandshake":
+			snapshot.ServerHandshakeSeen = 1
+		case "PlayStatus":
+			// Do not inspect the status value: it is deliberately unavailable to
+			// this contract. A completed DialContext is the separate fixed signal
+			// that the pinned client reached its initial spawn transition.
+			snapshot.PlayStatusLoginSeen = 1
+		case "ResourcePacksInfo":
+			snapshot.ResourcePacksInfoSeen = 1
+		case "ResourcePackStack":
+			snapshot.ResourcePackStackSeen = 1
+		case "StartGame":
+			snapshot.StartGameSeen = 1
+		case "ChunkRadiusUpdated":
+			snapshot.ChunkRadiusUpdatedSeen = 1
+		case "LevelChunk":
+			snapshot.LevelChunkSeen = 1
+		}
+	}
+	return snapshot
 }
 
 // Count returns the number of recorded packets with the supplied direction and

@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use clap::Parser;
@@ -42,11 +42,19 @@ struct Args {
     /// Override remote server port
     #[arg(long)]
     remote_port: Option<u16>,
+
+    /// Test-only filename for a PII-free downstream lifecycle diagnostic artifact
+    #[arg(long, value_name = "FILENAME")]
+    downstream_lifecycle_diagnostic: Option<PathBuf>,
 }
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse();
+
+    if let Some(path) = diagnostic_filename_from_args(&args)? {
+        geyserite_core::configure_downstream_lifecycle_diagnostic(path)?;
+    }
 
     // Setup logging - respect RUST_LOG env var, fall back to --debug flag or INFO
     let log_level = if args.debug { Level::DEBUG } else { Level::INFO };
@@ -87,24 +95,18 @@ async fn main() -> Result<()> {
         config.remote.auth_type.requires_xbox_auth(),
         config.advanced.bedrock.validate_bedrock_login,
     );
-    // Debug: also log what was in the raw YAML
-    let raw_yaml = std::fs::read_to_string(&args.config).unwrap_or_default();
-    if let Some(line) = raw_yaml.lines().find(|l| l.contains("auth-type")) {
-        info!("Raw config auth-type line: '{}'", line.trim());
-    }
-
     // Apply CLI overrides
     if let Some(port) = args.bedrock_port {
         config.bedrock.address.set_port(port);
         info!("Bedrock port override: {}", port);
     }
     if let Some(addr) = args.remote_address {
-        config.remote.address = addr.clone();
-        info!("Remote address override: {}", addr);
+        config.remote.address = addr;
+        info!("Remote backend address override applied");
     }
     if let Some(port) = args.remote_port {
         config.remote.port = port;
-        info!("Remote port override: {}", port);
+        info!("Remote backend port override applied");
     }
     if args.debug {
         config.debug_mode = true;
@@ -122,10 +124,7 @@ async fn main() -> Result<()> {
 
     info!("Geyserite is now running!");
     info!("Bedrock clients can connect to: {}", Geyser::instance().config().bedrock.address);
-    info!("Proxying to Java server: {}:{}",
-        Geyser::instance().config().remote.address,
-        Geyser::instance().config().remote.port
-    );
+    info!("Java backend configured");
 
     // Wait for shutdown signal
     tokio::signal::ctrl_c().await?;
@@ -150,4 +149,46 @@ fn print_banner() {
                __/ |
               |___/   Rust Edition v{}
 "#, env!("CARGO_PKG_VERSION"));
+}
+
+/// Validate the CLI value before configuration so rejected input never initializes the global
+/// diagnostic singleton.
+fn diagnostic_filename_from_args(args: &Args) -> Result<Option<&Path>> {
+    args.downstream_lifecycle_diagnostic
+        .as_deref()
+        .map(|path| {
+            geyserite_core::validate_downstream_lifecycle_diagnostic_filename(path)?;
+            Ok(path)
+        })
+        .transpose()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_the_explicit_test_only_diagnostic_filename() {
+        let args = Args::try_parse_from([
+            "geyserite",
+            "--downstream-lifecycle-diagnostic",
+            "lifecycle.jsonl",
+        ])
+        .unwrap();
+        assert_eq!(
+            args.downstream_lifecycle_diagnostic,
+            Some(PathBuf::from("lifecycle.jsonl"))
+        );
+    }
+
+    #[test]
+    fn rejects_a_cli_diagnostic_parent_component_before_configuration() {
+        let args = Args::try_parse_from([
+            "geyserite",
+            "--downstream-lifecycle-diagnostic",
+            "../lifecycle.jsonl",
+        ])
+        .unwrap();
+        assert!(diagnostic_filename_from_args(&args).is_err());
+    }
 }

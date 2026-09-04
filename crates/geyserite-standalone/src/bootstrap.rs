@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use async_trait::async_trait;
 use tracing::{info, warn};
 
-use geyserite_api::PlatformType;
+use geyserite_api::{AuthType, PlatformType};
 use geyserite_core::config::GeyserConfig;
 use geyserite_core::registry::loader::ResourcePackLoader;
 use geyserite_core::registry::Registries;
@@ -35,8 +35,33 @@ impl GeyserBootstrap for StandaloneBootstrap {
     async fn on_geyser_initialize(&mut self) -> anyhow::Result<()> {
         info!("Initializing standalone bootstrap...");
 
-        // Initialize the global Geyser instance
-        Geyser::init(self.config.clone());
+        // Gate and Floodgate share a raw AES key (16, 24, or 32 bytes). Resolve a relative configured
+        // path against the standalone config directory and fail before accepting any
+        // player if Floodgate has been selected with an unusable key. Errors are
+        // intentionally sanitized so neither key material nor local paths are logged.
+        let floodgate_cipher = if self.config.remote.auth_type == AuthType::Floodgate {
+            let configured = PathBuf::from(&self.config.advanced.floodgate_key_file);
+            let key_path = if configured.is_absolute() {
+                configured
+            } else {
+                self.config_folder().join(configured)
+            };
+            let key = std::fs::read(&key_path)
+                .map_err(|_| anyhow::anyhow!("Floodgate key could not be loaded"))?;
+            let cipher = geyserite_core::util::floodgate::FloodgateCipher::new(&key)
+                .map_err(|_| anyhow::anyhow!("Floodgate key is invalid"))?;
+            Some(cipher)
+        } else {
+            None
+        };
+        if self.config.advanced.java.use_haproxy_protocol {
+            let remote: std::net::SocketAddr = format!("{}:{}", self.config.remote.address, self.config.remote.port)
+                .parse().map_err(|_| anyhow::anyhow!("Invalid remote server address"))?;
+            if !remote.ip().is_loopback() {
+                return Err(anyhow::anyhow!("HAProxy protocol requires a loopback Gate backend"));
+            }
+        }
+        Geyser::init(self.config.clone(), floodgate_cipher);
 
         // Java always loads the en_us Minecraft locale after its asset cache is ready, even when
         // the configured default locale differs. It is the translation fallback for every player.

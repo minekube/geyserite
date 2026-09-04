@@ -36,6 +36,17 @@ pub enum PacketDirection {
     Clientbound,
 }
 
+/// A fixed, local-only diagnostic tag carried through the outbound sender queue.
+///
+/// This tag is intentionally data-free and is not a protocol field. `PacketCodec` serializes
+/// only [`RawPacket::id`] and [`RawPacket::data`], so the tag cannot alter Java wire framing.
+#[derive(Debug, Clone, Copy, Default, Eq, PartialEq)]
+pub enum OutboundDiagnosticKind {
+    #[default]
+    None,
+    JavaChatCommand,
+}
+
 /// Raw packet data before/after encoding
 #[derive(Debug, Clone)]
 pub struct RawPacket {
@@ -43,17 +54,52 @@ pub struct RawPacket {
     pub id: i32,
     /// Raw packet data (after ID)
     pub data: Bytes,
+    diagnostic_kind: OutboundDiagnosticKind,
 }
 
 impl RawPacket {
     /// Create a new raw packet
     pub fn new(id: i32, data: Bytes) -> Self {
-        Self { id, data }
+        Self {
+            id,
+            data,
+            diagnostic_kind: OutboundDiagnosticKind::None,
+        }
+    }
+
+    /// Mark this packet as the fixed Java-chat-command milestone for the explicit, test-only
+    /// lifecycle artifact. This is local queue metadata, never serialized protocol data.
+    pub fn with_java_chat_command_diagnostic(mut self) -> Self {
+        self.diagnostic_kind = OutboundDiagnosticKind::JavaChatCommand;
+        self
+    }
+
+    /// Return local-only outbound diagnostic metadata.
+    pub fn diagnostic_kind(&self) -> OutboundDiagnosticKind {
+        self.diagnostic_kind
     }
 
     /// Get the total size of this packet (ID varint + data)
     pub fn size(&self) -> usize {
         varint_size(self.id) + self.data.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{OutboundDiagnosticKind, RawPacket};
+    use bytes::Bytes;
+
+    #[test]
+    fn diagnostic_tag_is_explicit_and_defaults_to_none() {
+        let untagged = RawPacket::new(7, Bytes::new());
+        assert_eq!(untagged.diagnostic_kind(), OutboundDiagnosticKind::None);
+
+        let tagged = RawPacket::new(7, Bytes::new()).with_java_chat_command_diagnostic();
+        assert_eq!(
+            tagged.diagnostic_kind(),
+            OutboundDiagnosticKind::JavaChatCommand
+        );
     }
 }
 
@@ -129,7 +175,8 @@ pub fn read_string(buf: &mut impl Buf) -> Result<String> {
 /// Write a string to a buffer
 pub fn write_string(buf: &mut impl BufMut, value: &str) {
     let bytes = value.as_bytes();
-    write_varint(buf, bytes.len() as i32);
+    let length = i32::try_from(bytes.len()).expect("Java protocol string length exceeds i32");
+    write_varint(buf, length);
     buf.put_slice(bytes);
 }
 

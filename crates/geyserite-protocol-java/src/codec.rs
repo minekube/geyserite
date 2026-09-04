@@ -355,13 +355,19 @@ mod tests {
         codec.enable_compression(DEFAULT_COMPRESSION_THRESHOLD);
 
         let payload = vec![0xABu8; 1000]; // above the compression threshold
-        let packet = RawPacket::new(7, Bytes::from(payload.clone()));
+        let packet = RawPacket::new(7, Bytes::from(payload.clone()))
+            .with_java_chat_command_diagnostic();
 
         let mut encoded = BytesMut::from(codec.encode(&packet).unwrap().as_ref());
         let decoded = codec.decode(&mut encoded).unwrap().expect("full packet available");
 
         assert_eq!(decoded.id, 7);
         assert_eq!(decoded.data.as_ref(), payload.as_slice());
+        assert_eq!(
+            decoded.diagnostic_kind(),
+            crate::packet::OutboundDiagnosticKind::None,
+            "local-only diagnostic metadata must not be encoded on the Java wire"
+        );
     }
 
     #[test]

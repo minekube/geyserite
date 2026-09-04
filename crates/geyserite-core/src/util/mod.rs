@@ -40,6 +40,7 @@ pub mod statistics;
 pub mod throwing_bi_consumer;
 pub mod tri_state;
 pub mod file_utils;
+pub mod floodgate;
 pub mod geyser_integrated_pack_util;
 pub mod version_check_utils;
 pub mod web;

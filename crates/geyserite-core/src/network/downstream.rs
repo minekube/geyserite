@@ -16,10 +16,10 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, Ordering};
 use bytes::BytesMut;
 use geyserite_protocol_java::{JavaClient, JavaClientSender, JavaProtocolError, ProtocolState};
 use geyserite_protocol_java::codec::PacketCodec;
-use geyserite_protocol_java::packet::RawPacket;
+use geyserite_protocol_java::packet::{OutboundDiagnosticKind, RawPacket};
 use geyserite_protocol_java::packets::serverbound::{
     ServerboundKeepAlivePacket, ServerboundPongPacket, ServerboundChatPacket,
-    ServerboundChatCommandPacket, ServerboundClientCommandPacket, ServerboundSwingPacket,
+    ServerboundChatCommandSignedPacket, ServerboundClientCommandPacket, ServerboundSwingPacket,
     ServerboundClientInformationPacket, ClientCommand, Hand,
     ServerboundCookieResponsePacket, ServerboundAcceptTeleportationPacket,
     ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
@@ -36,6 +36,31 @@ use tokio::net::TcpStream;
 use tokio::sync::{Mutex, mpsc};
 use tracing::{debug, info};
 
+/// Serialize the mandatory PROXY v1 preamble for a trusted Gate loopback listener.
+/// It is written before the Java handshake and is deliberately never logged. For matching
+/// address families this mirrors MCProtocolLib's actual backend destination and port. For a
+/// mixed-family client/backend pair it uses an unspecified destination in the client's family
+/// and port zero, the compatible MCProtocolLib fallback.
+pub fn proxy_protocol_v1(source: SocketAddr, destination: SocketAddr) -> Vec<u8> {
+    let (family, destination_ip, destination_port) = if source.is_ipv4() == destination.is_ipv4() {
+        if source.is_ipv4() {
+            ("TCP4", destination.ip().to_string(), destination.port())
+        } else {
+            ("TCP6", destination.ip().to_string(), destination.port())
+        }
+    } else if source.is_ipv4() {
+        ("TCP4", "0.0.0.0".to_owned(), 0)
+    } else {
+        ("TCP6", "::".to_owned(), 0)
+    };
+    format!(
+        "PROXY {family} {} {destination_ip} {} {destination_port}\r\n",
+        source.ip(),
+        source.port()
+    )
+    .into_bytes()
+}
+
 /// Convert ProtocolState to u8 for atomic storage
 fn state_to_u8(state: ProtocolState) -> u8 {
     match state {
@@ -44,6 +69,54 @@ fn state_to_u8(state: ProtocolState) -> u8 {
         ProtocolState::Login => 2,
         ProtocolState::Configuration => 3,
         ProtocolState::Game => 4,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::proxy_protocol_v1;
+
+    #[test]
+    fn writes_gate_compatible_proxy_v1_header() {
+        let source = "198.51.100.9:19132".parse().unwrap();
+        let destination = "127.0.0.1:25565".parse().unwrap();
+        assert_eq!(
+            proxy_protocol_v1(source, destination),
+            b"PROXY TCP4 198.51.100.9 127.0.0.1 19132 25565\r\n"
+        );
+    }
+
+    #[test]
+    fn writes_ipv6_source_header_for_ipv4_loopback_gate() {
+        assert_eq!(
+            proxy_protocol_v1(
+                "[2001:db8::9]:19132".parse().unwrap(),
+                "127.0.0.1:25565".parse().unwrap(),
+            ),
+            b"PROXY TCP6 2001:db8::9 :: 19132 0\r\n"
+        );
+    }
+
+    #[test]
+    fn writes_ipv4_source_header_for_ipv6_loopback_gate() {
+        assert_eq!(
+            proxy_protocol_v1(
+                "198.51.100.9:19132".parse().unwrap(),
+                "[::1]:25565".parse().unwrap(),
+            ),
+            b"PROXY TCP4 198.51.100.9 0.0.0.0 19132 0\r\n"
+        );
+    }
+
+    #[test]
+    fn writes_ipv6_backend_destination_for_same_family_gate() {
+        assert_eq!(
+            proxy_protocol_v1(
+                "[2001:db8::9]:19132".parse().unwrap(),
+                "[::1]:25565".parse().unwrap(),
+            ),
+            b"PROXY TCP6 2001:db8::9 ::1 19132 25565\r\n"
+        );
     }
 }
 
@@ -57,6 +130,26 @@ fn u8_to_state(val: u8) -> ProtocolState {
         4 => ProtocolState::Game,
         _ => ProtocolState::Login, // Fallback
     }
+}
+
+/// Lifecycle events derive exclusively from local, fixed queue metadata, never from a wire ID
+/// whose meaning can change by protocol state.
+fn lifecycle_event_after_dequeue(
+    diagnostic_kind: OutboundDiagnosticKind,
+) -> Option<crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent> {
+    (diagnostic_kind == OutboundDiagnosticKind::JavaChatCommand).then_some(
+        crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::JavaChatCommandQueued,
+    )
+}
+
+/// A write failure must never produce a successful-write lifecycle event.
+fn lifecycle_event_after_write(
+    diagnostic_kind: OutboundDiagnosticKind,
+    write_succeeded: bool,
+) -> Option<crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent> {
+    (write_succeeded && diagnostic_kind == OutboundDiagnosticKind::JavaChatCommand).then_some(
+        crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::JavaChatCommandWritten,
+    )
 }
 
 /// Background task that processes outgoing packets from the send channel
@@ -78,6 +171,9 @@ async fn run_send_task(
         if !connected.load(Ordering::Acquire) {
             tracing::debug!("[SEND TASK] Connection closed, stopping");
             break;
+        }
+        if let Some(event) = lifecycle_event_after_dequeue(packet.diagnostic_kind()) {
+            crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(event);
         }
 
         // Check if compression setting changed and update codec
@@ -105,6 +201,9 @@ async fn run_send_task(
             connected.store(false, Ordering::Release);
             break;
         }
+        if let Some(event) = lifecycle_event_after_write(packet.diagnostic_kind(), true) {
+            crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(event);
+        }
     }
 
     tracing::debug!("[SEND TASK] Stopped");
@@ -120,6 +219,184 @@ pub(crate) fn log_java_send_diagnostic(packet_id: i32, data_len: usize, encoded_
         data_len,
         encoded_len
     );
+}
+
+#[cfg(test)]
+mod privacy_regression_tests {
+    use super::{lifecycle_event_after_dequeue, lifecycle_event_after_write};
+    use crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent;
+    use geyserite_protocol_java::packet::{OutboundDiagnosticKind, RawPacket};
+    use geyserite_protocol_java::packets::serverbound::{
+        ServerboundChatCommandPacket, ServerboundSelectKnownPacksPacket,
+    };
+    use bytes::Bytes;
+
+    #[test]
+    fn outbound_java_diagnostics_do_not_format_packet_previews() {
+        let source = include_str!("downstream.rs");
+        let local_copy_needle = ["let", "preview"].join(" ");
+        let byte_format_needle = ["Bytes=", "{:02X?}"].concat();
+        assert!(!source.contains(&local_copy_needle));
+        assert!(!source.contains(&byte_format_needle));
+    }
+
+    #[test]
+    fn same_numeric_id_is_untagged_for_configuration_known_packs() {
+        assert_eq!(
+            ServerboundSelectKnownPacksPacket::PACKET_ID,
+            ServerboundChatCommandPacket::PACKET_ID
+        );
+        let known_packs = RawPacket::new(ServerboundSelectKnownPacksPacket::PACKET_ID, Bytes::new());
+        assert_eq!(known_packs.diagnostic_kind(), OutboundDiagnosticKind::None);
+        assert_eq!(lifecycle_event_after_dequeue(known_packs.diagnostic_kind()), None);
+    }
+
+    #[test]
+    fn tagged_command_has_dequeue_then_successful_write_events_only() {
+        let command = RawPacket::new(ServerboundChatCommandPacket::PACKET_ID, Bytes::new())
+            .with_java_chat_command_diagnostic();
+        assert_eq!(
+            lifecycle_event_after_dequeue(command.diagnostic_kind()),
+            Some(DownstreamLifecycleEvent::JavaChatCommandQueued)
+        );
+        assert_eq!(
+            lifecycle_event_after_write(command.diagnostic_kind(), true),
+            Some(DownstreamLifecycleEvent::JavaChatCommandWritten)
+        );
+
+        // A tagged item which fails to write must not claim the successful-write milestone.
+        assert_eq!(
+            lifecycle_event_after_write(command.diagnostic_kind(), false),
+            None
+        );
+    }
+}
+
+#[cfg(test)]
+mod login_finished_order_tests {
+    use super::*;
+    use std::net::SocketAddr;
+    use std::path::Path;
+    use std::sync::atomic::AtomicU8;
+
+    fn queued_downstream() -> (DownstreamSession, mpsc::UnboundedReceiver<RawPacket>) {
+        let address: SocketAddr = "127.0.0.1:25565".parse().unwrap();
+        let mut client = JavaClient::new(address);
+        // Model the stale JavaClient state after LoginFinished: receive ownership
+        // was transferred during Login, and the client retains Configuration while
+        // later transitions are represented by DownstreamSession's atomic state.
+        client.set_state(ProtocolState::Configuration);
+        let sender = client.sender().unwrap();
+        let receiver = client.take_send_rx().unwrap();
+        let connected = client.connected_flag();
+        connected.store(true, Ordering::Release);
+
+        (
+            DownstreamSession {
+                client: Arc::new(Mutex::new(client)),
+                sender,
+                address,
+                state: Arc::new(AtomicU8::new(state_to_u8(ProtocolState::Configuration))),
+                connected,
+                #[cfg(feature = "packet-capture")]
+                session_ref: std::sync::Weak::new(),
+            },
+            receiver,
+        )
+    }
+
+    #[test]
+    fn login_finished_queues_configuration_before_game_client_information() {
+        let (downstream, mut receiver) = queued_downstream();
+        let login_acknowledged = RawPacket::new(3, bytes::Bytes::new());
+        let mut lifecycle = Vec::new();
+
+        downstream
+            .send_login_finished_configuration_with(
+                &login_acknowledged,
+                "en_us".to_owned(),
+                2,
+                |event| lifecycle.push(event),
+            )
+            .unwrap();
+
+        let configuration_ids: Vec<i32> = (0..3)
+            .map(|_| receiver.try_recv().unwrap().id)
+            .collect();
+        assert_eq!(
+            configuration_ids,
+            vec![3, 2, 0]
+        );
+        assert_eq!(ServerboundCustomPayloadPacket::CONFIG_PACKET_ID, 2);
+        assert_eq!(
+            lifecycle,
+            vec![
+                crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::LoginAckQueued,
+                crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::ConfigEntered,
+                crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::ClientInfoQueued,
+            ]
+        );
+
+        downstream.set_state_sync(ProtocolState::Game);
+        downstream
+            .send_client_information("en_us".to_owned(), 2)
+            .unwrap();
+        assert_eq!(
+            receiver.try_recv().unwrap().id,
+            ServerboundClientInformationPacket::PACKET_ID
+        );
+        assert_eq!(ServerboundClientInformationPacket::PACKET_ID, 14);
+    }
+
+    #[test]
+    fn login_finished_callback_writes_exact_lifecycle_order_to_artifact() {
+        let (downstream, mut receiver) = queued_downstream();
+        let login_acknowledged = RawPacket::new(3, bytes::Bytes::new());
+        let directory = tempfile::tempdir().unwrap();
+        let artifact = directory.path().join("lifecycle.jsonl");
+        let diagnostic = crate::downstream_lifecycle_diagnostic::DownstreamLifecycleDiagnostic::create_in_directory_for_test(
+            directory.path(),
+            Path::new("lifecycle.jsonl"),
+        )
+        .unwrap();
+
+        downstream
+            .send_login_finished_configuration_with(
+                &login_acknowledged,
+                "en_us".to_owned(),
+                2,
+                |event| diagnostic.record(event),
+            )
+            .unwrap();
+
+        let packet_ids: Vec<i32> = (0..3).map(|_| receiver.try_recv().unwrap().id).collect();
+        assert_eq!(packet_ids, vec![3, 2, 0]);
+
+        let events: Vec<String> = std::fs::read_to_string(artifact)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["event"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(
+            events,
+            vec!["login_ack_queued", "config_entered", "client_info_queued"]
+        );
+    }
+
+    #[tokio::test]
+    async fn state_uses_atomic_protocol_state_after_receive_transfer() {
+        let (downstream, _receiver) = queued_downstream();
+        downstream.set_state_sync(ProtocolState::Game);
+
+        // `JavaClient` intentionally retains its Configuration value after the
+        // receive loop has taken ownership. Callers must observe the atomic state.
+        let client = downstream.client();
+        assert_eq!(
+            client.lock().await.state(),
+            ProtocolState::Configuration
+        );
+        assert_eq!(downstream.state().await, ProtocolState::Game);
+    }
 }
 
 /// Wrapper around the Java server connection (downstream = proxy → server direction)
@@ -171,11 +448,11 @@ impl DownstreamSession {
     /// Based on Java's DownstreamSession constructor and connectDownstream() logic.
     /// Spawns a background task to process outgoing packets from the send channel.
     #[cfg(not(feature = "packet-capture"))]
-    pub async fn connect(address: SocketAddr) -> Result<Self, JavaProtocolError> {
-        info!("Connecting to Java server at {}", address);
+    pub async fn connect(address: SocketAddr, preamble: Option<Vec<u8>>) -> Result<Self, JavaProtocolError> {
+        info!("Connecting to configured Java server");
 
         let mut client = JavaClient::new(address);
-        client.connect().await?;
+        client.connect(preamble.as_deref()).await?;
 
         // Get initial state and sender before moving client
         let initial_state = client.state();
@@ -201,7 +478,7 @@ impl DownstreamSession {
             });
         }
 
-        debug!("Connected to Java server at {}", address);
+        debug!("Connected to configured Java server");
 
         Ok(Self {
             client: Arc::new(Mutex::new(client)),
@@ -220,11 +497,12 @@ impl DownstreamSession {
     pub async fn connect(
         address: SocketAddr,
         session_ref: std::sync::Weak<crate::session::GeyserSession>,
+        preamble: Option<Vec<u8>>,
     ) -> Result<Self, JavaProtocolError> {
-        info!("Connecting to Java server at {}", address);
+        info!("Connecting to configured Java server");
 
         let mut client = JavaClient::new(address);
-        client.connect().await?;
+        client.connect(preamble.as_deref()).await?;
 
         // Get initial state and sender before moving client
         let initial_state = client.state();
@@ -250,7 +528,7 @@ impl DownstreamSession {
             });
         }
 
-        debug!("Connected to Java server at {}", address);
+        debug!("Connected to configured Java server");
 
         Ok(Self {
             client: Arc::new(Mutex::new(client)),
@@ -335,7 +613,9 @@ impl DownstreamSession {
     /// Take the recv components for direct ownership by the recv loop.
     ///
     /// This allows the recv loop to receive packets without needing
-    /// to lock the JavaClient, eliminating contention with state changes.
+    /// to lock the JavaClient, eliminating contention with state changes. Once this
+    /// succeeds, `state_sync()` is the authoritative protocol state; the state stored
+    /// on `JavaClient` is no longer updated by receive-loop transitions.
     ///
     /// Returns (read_half, recv_codec, read_buffer, connected_flag, compression_threshold).
     pub async fn take_recv_components(&self) -> Option<(
@@ -355,10 +635,11 @@ impl DownstreamSession {
         !self.connected.load(Ordering::Acquire)
     }
 
-    /// Get protocol state (lock-free read from atomic)
+    /// Get the authoritative protocol state (lock-free read from atomic).
     ///
-    /// This reads the state from an atomic variable that is kept in sync
-    /// with the client's state, avoiding lock contention issues.
+    /// After the receive components are taken, this is intentionally independent
+    /// of `JavaClient::state()`, whose value can remain at the last pre-transfer
+    /// state while the receive loop advances the connection.
     pub fn state_sync(&self) -> ProtocolState {
         u8_to_state(self.state.load(Ordering::Acquire))
     }
@@ -367,7 +648,7 @@ impl DownstreamSession {
     ///
     /// Based on DownstreamSession.disconnect() in Java
     pub async fn disconnect(&self) {
-        debug!("Disconnecting from Java server at {}", self.address);
+        debug!("Disconnecting from configured Java server");
         let mut client = self.client.lock().await;
         client.disconnect().await;
     }
@@ -382,8 +663,7 @@ impl DownstreamSession {
 
     /// Get the current protocol state
     pub async fn state(&self) -> ProtocolState {
-        let client = self.client.lock().await;
-        client.state()
+        self.state_sync()
     }
 
     /// Set the protocol state
@@ -398,10 +678,10 @@ impl DownstreamSession {
         client.set_state(state);
     }
 
-    /// Set the protocol state (sync version for use in handlers)
+    /// Set the authoritative protocol state without locking `JavaClient`.
     ///
-    /// Only updates the atomic state - use this when you're already
-    /// holding the client lock and will update it separately.
+    /// Use this after receive components have been taken. The receive loop then
+    /// owns protocol progression and `JavaClient::state()` is deliberately stale.
     pub fn set_state_sync(&self, state: ProtocolState) {
         self.state.store(state_to_u8(state), Ordering::Release);
     }
@@ -469,21 +749,90 @@ impl DownstreamSession {
     ///
     /// Used by BedrockCommandRequestTranslator
     pub fn send_command(&self, command: String) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundChatCommandPacket::new(command);
+        let packet = ServerboundChatCommandSignedPacket::new(command);
         let mut buf = BytesMut::new();
         packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundChatCommandPacket::PACKET_ID, buf.freeze());
+        let raw = RawPacket::new(ServerboundChatCommandSignedPacket::PACKET_ID, buf.freeze())
+            .with_java_chat_command_diagnostic();
         self.send_packet(&raw)
     }
 
-    /// Send client information (locale, view distance, etc.)
-    ///
-    /// Used by BedrockRequestChunkRadiusTranslator
-    pub fn send_client_information(&self, locale: String, view_distance: i8) -> Result<(), JavaProtocolError> {
+    fn client_information_raw(locale: String, view_distance: i8, packet_id: i32) -> RawPacket {
         let packet = ServerboundClientInformationPacket::new(locale, view_distance);
         let mut buf = BytesMut::new();
         packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundClientInformationPacket::PACKET_ID, buf.freeze());
+        RawPacket::new(packet_id, buf.freeze())
+    }
+
+    /// Queue the Configuration-phase brand message.
+    pub fn send_configuration_brand(&self) -> Result<(), JavaProtocolError> {
+        let packet = ServerboundCustomPayloadPacket::brand("Geyserite");
+        let mut buf = BytesMut::new();
+        packet.encode(&mut buf);
+        let raw = RawPacket::new(ServerboundCustomPayloadPacket::CONFIG_PACKET_ID, buf.freeze());
+        self.send_packet(&raw)
+    }
+
+    /// Queue ClientInformation with the Configuration registry's packet ID.
+    pub fn send_configuration_client_information(
+        &self,
+        locale: String,
+        view_distance: i8,
+    ) -> Result<(), JavaProtocolError> {
+        let raw = Self::client_information_raw(locale, view_distance, 0);
+        self.send_packet(&raw)
+    }
+
+    /// Queue the LoginFinished follow-up sequence without yielding between packets.
+    ///
+    /// The single sender channel preserves LoginAcknowledged, the Configuration brand,
+    /// and Configuration ClientInformation order before the receive loop can process a
+    /// later FinishConfiguration packet and switch to Game.
+    pub fn send_login_finished_configuration(
+        &self,
+        login_acknowledged: &RawPacket,
+        locale: String,
+        view_distance: i8,
+    ) -> Result<(), JavaProtocolError> {
+        self.send_login_finished_configuration_with(
+            login_acknowledged,
+            locale,
+            view_distance,
+            crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle,
+        )
+    }
+
+    fn send_login_finished_configuration_with<F>(
+        &self,
+        login_acknowledged: &RawPacket,
+        locale: String,
+        view_distance: i8,
+        mut record: F,
+    ) -> Result<(), JavaProtocolError>
+    where
+        F: FnMut(crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent),
+    {
+        // Keep this sequence synchronous: each packet enters the one sender FIFO before any
+        // state-update await can let the receive loop observe FinishConfiguration.
+        self.send_packet(login_acknowledged)?;
+        record(crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::LoginAckQueued);
+        self.set_state_sync(ProtocolState::Configuration);
+        record(crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::ConfigEntered);
+        self.send_configuration_brand()?;
+        self.send_configuration_client_information(locale, view_distance)?;
+        record(crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::ClientInfoQueued);
+        Ok(())
+    }
+
+    /// Send client information (locale, view distance, etc.).
+    ///
+    /// Used by BedrockRequestChunkRadiusTranslator and the post-login Game resend.
+    pub fn send_client_information(&self, locale: String, view_distance: i8) -> Result<(), JavaProtocolError> {
+        let packet_id = match self.state_sync() {
+            ProtocolState::Configuration => 0,
+            _ => ServerboundClientInformationPacket::PACKET_ID,
+        };
+        let raw = Self::client_information_raw(locale, view_distance, packet_id);
         self.send_packet(&raw)
     }
 

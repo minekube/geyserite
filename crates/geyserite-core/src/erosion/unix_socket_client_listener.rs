@@ -54,19 +54,18 @@ impl UnixSocketClientListener {
         self.initialize_event_loop_group();
 
         let path = Path::new(address);
-        tracing::debug!("Connecting to Unix socket at: {}", address);
+        tracing::debug!("Connecting to erosion backend via Unix socket");
 
         match UnixStream::connect(path).await {
             Ok(stream) => {
                 let mut conn = self.connection.write().await;
                 *conn = Some(stream);
-                tracing::info!("Connected to erosion backend via Unix socket: {}", address);
+                tracing::info!("Connected to erosion backend via Unix socket");
                 Ok(())
             }
-            Err(e) => {
-                let msg = format!("Failed to connect to Unix socket {}: {}", address, e);
-                tracing::error!("{}", msg);
-                Err(msg)
+            Err(_) => {
+                tracing::error!("Failed to connect to erosion backend via Unix socket");
+                Err("Failed to connect to erosion backend via Unix socket".to_owned())
             }
         }
     }

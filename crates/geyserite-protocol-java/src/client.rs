@@ -127,21 +127,25 @@ impl JavaClient {
     /// Based on MCProtocolLib's connect() method.
     /// Splits the TCP stream into separate read/write halves to allow
     /// concurrent send and receive operations without lock contention.
-    pub async fn connect(&mut self) -> Result<()> {
+    pub async fn connect(&mut self, preamble: Option<&[u8]>) -> Result<()> {
         if self.connected.load(Ordering::Acquire) {
             return Err(JavaProtocolError::Protocol("Already connected".to_string()));
         }
 
-        let stream = TcpStream::connect(self.address).await.map_err(|e| {
-            JavaProtocolError::ConnectionFailed(format!("Failed to connect to {}: {}", self.address, e))
+        let mut stream = TcpStream::connect(self.address).await.map_err(|_| {
+            JavaProtocolError::ConnectionFailed("Java backend connection failed".to_owned())
         })?;
 
         // Disable Nagle's algorithm for lower latency
         stream.set_nodelay(true).ok();
+        if let Some(preamble) = preamble {
+            use tokio::io::AsyncWriteExt;
+            stream.write_all(preamble).await.map_err(|_| {
+                JavaProtocolError::ConnectionFailed("Java backend connection failed".to_owned())
+            })?;
+        }
 
-        let local_addr = stream.local_addr().ok();
-        let peer_addr = stream.peer_addr().ok();
-        eprintln!("[JAVA CLIENT] Connected: local={:?}, peer={:?}", local_addr, peer_addr);
+        tracing::debug!("Connected to configured Java server");
 
         // Split the stream into separate read and write halves
         // This allows concurrent send and receive without lock contention
@@ -356,6 +360,48 @@ impl JavaClient {
     /// Get the server address
     pub fn address(&self) -> SocketAddr {
         self.address
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::JavaClient;
+    use tokio::io::AsyncReadExt;
+    use tokio::net::TcpListener;
+
+    #[tokio::test]
+    async fn writes_proxy_preamble_before_any_java_packet() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let expected = b"PROXY TCP4 198.51.100.9 127.0.0.1 19132 25567\r\n";
+        let accept = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut received = vec![0; expected.len()];
+            stream.read_exact(&mut received).await.unwrap();
+            received
+        });
+
+        let mut client = JavaClient::new(address);
+        client.connect(Some(expected)).await.unwrap();
+        assert_eq!(accept.await.unwrap(), expected);
+        client.disconnect().await;
+    }
+
+    #[tokio::test]
+    async fn connection_failures_do_not_include_the_configured_backend_address() {
+        let mut client = JavaClient::new("127.0.0.1:0".parse().unwrap());
+        let error = client.connect(None).await.unwrap_err().to_string();
+        assert_eq!(error, "Failed to connect: Java backend connection failed");
+        assert!(!error.contains("127.0.0.1"));
+    }
+
+    #[test]
+    fn receive_decode_diagnostics_do_not_include_a_packet_preview() {
+        let source = include_str!("client.rs");
+        let preview_field = ["first", "_bytes"].concat();
+        let byte_window = ["iter()", ".take(32)"].concat();
+        assert!(!source.contains(&preview_field));
+        assert!(!source.contains(&byte_window));
     }
 }
 

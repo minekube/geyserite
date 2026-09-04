@@ -55,18 +55,19 @@ func main() {
 		// must not involve Xbox/Microsoft auth unless explicitly authorised.
 		xbox = flag.Bool("xbox", false, "authenticate against Xbox Live with the cached device-code identity "+
 			"(requires validate-bedrock-login: true and a separately provisioned token cache)")
-		dialTimeout = flag.Duration("dial-timeout", 60*time.Second, "timeout for login + resource pack handshake")
-		spawnTO     = flag.Duration("spawn-timeout", 45*time.Second, "timeout for the post-StartGame spawn sequence")
-		hold        = flag.Duration("hold", 10*time.Second, "after spawn, keep reading packets this long to catch late disconnects")
-		verbose     = flag.Bool("v", false, "deprecated compatibility flag; trace-v2 never emits fields or bytes")
-		jsonlPath   = flag.String("jsonl", "", "write a secret-scanned metadata-only trace-v2 JSONL")
-		maxFields   = flag.Int("max-fields", 0, "deprecated compatibility flag; decoded fields are never persisted")
-		hexBytes    = flag.Int("hex-bytes", 0, "deprecated compatibility flag; payload bytes are never persisted")
-		tailN       = flag.Int("tail", 30, "how many trailing packets to replay in the summary")
-		clientCache = flag.Bool("client-cache", false, "advertise chunk cache support (real clients do; changes chunk encoding)")
-		scenario    = flag.String("scenario", "join", "bounded scenario: join or basic-actions")
-		resultPath  = flag.String("result", "", "write a metadata-only scenario result JSON")
-		nonce       = flag.String("nonce", "", "optional bounded per-run marker nonce (not persisted)")
+		dialTimeout    = flag.Duration("dial-timeout", 60*time.Second, "timeout for login + resource pack handshake")
+		spawnTO        = flag.Duration("spawn-timeout", 45*time.Second, "timeout for the post-StartGame spawn sequence")
+		hold           = flag.Duration("hold", 10*time.Second, "after spawn, keep reading packets this long to catch late disconnects")
+		verbose        = flag.Bool("v", false, "deprecated compatibility flag; trace-v2 never emits fields or bytes")
+		jsonlPath      = flag.String("jsonl", "", "write a secret-scanned metadata-only trace-v2 JSONL")
+		maxFields      = flag.Int("max-fields", 0, "deprecated compatibility flag; decoded fields are never persisted")
+		hexBytes       = flag.Int("hex-bytes", 0, "deprecated compatibility flag; payload bytes are never persisted")
+		tailN          = flag.Int("tail", 30, "how many trailing packets to replay in the summary")
+		clientCache    = flag.Bool("client-cache", false, "advertise chunk cache support (real clients do; changes chunk encoding)")
+		scenario       = flag.String("scenario", "join", "bounded scenario: join or basic-actions")
+		resultPath     = flag.String("result", "", "write a metadata-only scenario result JSON")
+		diagnosticPath = flag.String("diagnostic-result", "", "write a bounded identity-free diagnostic JSON")
+		nonce          = flag.String("nonce", "", "optional bounded per-run marker nonce (not persisted)")
 		// gophertunnel's modern offline login sends an empty certificate chain and
 		// carries identity in the Token field instead. Geyserite parses identity
 		// only from the chain, so offline runs must use the legacy shape, which
@@ -81,20 +82,37 @@ func main() {
 	_ = maxFields
 	_ = hexBytes
 
-	if err := run(*addr, !*xbox, *dialTimeout, *spawnTO, *hold, *jsonlPath, *tailN, *clientCache, *legacyAuth, *name, *xuid, *scenario, *resultPath, *nonce); err != nil {
+	if err := run(*addr, !*xbox, *dialTimeout, *spawnTO, *hold, *jsonlPath, *tailN, *clientCache, *legacyAuth, *name, *xuid, *scenario, *resultPath, *diagnosticPath, *nonce); err != nil {
+		if errors.Is(err, errWireViolation) {
+			fmt.Fprintln(os.Stderr, "\nPROBE RESULT: JOINED WITH WIRE-FORMAT VIOLATION")
+			os.Exit(2)
+		}
 		fmt.Fprintf(os.Stderr, "\nPROBE RESULT: FAIL\n%v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run(addr string, offline bool, dialTimeout, spawnTO, hold time.Duration,
-	jsonlPath string, tailN int, clientCache, legacyAuth bool, offlineName, offlineXUID, scenario, resultPath, nonce string) error {
+var errWireViolation = errors.New("wire-format violation")
 
-	rec, err := NewRecorder(os.Stdout, jsonlPath)
-	if err != nil {
-		return err
+func run(addr string, offline bool, dialTimeout, spawnTO, hold time.Duration,
+	jsonlPath string, tailN int, clientCache, legacyAuth bool, offlineName, offlineXUID, scenario, resultPath, diagnosticPath, nonce string) (runErr error) {
+
+	diagnostic := NewProbeDiagnostic(scenario)
+	var rec *Recorder
+	defer func() {
+		runErr = finalizeProbeDiagnostic(rec, diagnostic, diagnosticPath, runErr)
+	}()
+	if conflicts, err := resultPathsConflict(resultPath, diagnosticPath); err != nil || conflicts {
+		diagnostic.Fail(diagnosticStageResultWrite)
+		return errors.New("scenario and diagnostic result paths conflict")
 	}
-	defer func() { _ = rec.Close() }()
+
+	var err error
+	rec, err = NewRecorder(os.Stdout, jsonlPath)
+	if err != nil {
+		diagnostic.Fail(diagnosticStageTraceError)
+		return errors.New("create safe packet trace failed")
+	}
 
 	fmt.Printf("gophertunnel-probe: protocol %d (%s); target address redacted\n",
 		protocol.CurrentProtocol, protocol.CurrentVersion)
@@ -133,6 +151,7 @@ func run(addr string, offline bool, dialTimeout, spawnTO, hold time.Duration,
 	} else {
 		src, err := cachedTokenSource()
 		if err != nil {
+			diagnostic.Fail(diagnosticStageDialError)
 			return err
 		}
 		d.TokenSource = src
@@ -149,11 +168,18 @@ func run(addr string, offline bool, dialTimeout, spawnTO, hold time.Duration,
 	if err != nil {
 		rec.Summary(tailN)
 		if traceErr := rec.Err(); traceErr != nil {
+			diagnostic.Fail(diagnosticStageTraceError)
 			return fmt.Errorf("safe packet trace failed: %w", traceErr)
+		}
+		if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) {
+			diagnostic.Fail(diagnosticStageDialDeadline)
+		} else {
+			diagnostic.Fail(diagnosticStageDialError)
 		}
 		return errors.New("dial/login failed; transport error redacted")
 	}
 	defer conn.Close()
+	diagnostic.Stages.DialCompleted = true
 
 	gd := conn.GameData()
 	fmt.Printf("--- login OK: gamemode=%d dim=%d items=%d; identity/world/version redacted ---\n",
@@ -170,10 +196,17 @@ func run(addr string, offline bool, dialTimeout, spawnTO, hold time.Duration,
 	if spawnErr != nil {
 		rec.Summary(tailN)
 		if traceErr := rec.Err(); traceErr != nil {
+			diagnostic.Fail(diagnosticStageTraceError)
 			return fmt.Errorf("safe packet trace failed: %w", traceErr)
+		}
+		if spawnCtx.Err() != nil || errors.Is(spawnErr, context.DeadlineExceeded) {
+			diagnostic.Fail(diagnosticStageSpawnDeadline)
+		} else {
+			diagnostic.Fail(diagnosticStageSpawnError)
 		}
 		return errors.New("spawn failed after login; transport error redacted")
 	}
+	diagnostic.Stages.SpawnCompleted = true
 	fmt.Printf("--- SPAWNED OK at %s ---\n", time.Now().Format(time.RFC3339Nano))
 
 	result := NewScenarioResult(scenario)
@@ -183,19 +216,30 @@ func run(addr string, offline bool, dialTimeout, spawnTO, hold time.Duration,
 	// spawn contract rather than racing an otherwise valid join.
 	if err := drainSpawnPackets(conn, rec, 5*time.Second); err != nil {
 		result.Fail("spawn_packets")
-		_ = result.Write(resultPath)
+		diagnostic.Fail(diagnosticStageSpawnPackets)
+		if writeErr := writeScenarioResult(result, resultPath, diagnostic); writeErr != nil {
+			return writeErr
+		}
 		return err
 	}
+	diagnostic.Stages.SpawnPacketsPassed = true
 	if err := assertSpawnContract(rec); err != nil {
 		result.Fail("spawn_contract")
-		_ = result.Write(resultPath)
+		diagnostic.Fail(diagnosticStageSpawnContract)
+		if writeErr := writeScenarioResult(result, resultPath, diagnostic); writeErr != nil {
+			return writeErr
+		}
 		return err
 	}
+	diagnostic.Stages.SpawnContractPassed = true
 	result.Pass("spawn_contract")
 	if scenario == scenarioBasicActions {
 		if err := runBasicActions(conn, nonce); err != nil {
 			result.Fail("basic_actions")
-			_ = result.Write(resultPath)
+			diagnostic.Fail(diagnosticStageActions)
+			if writeErr := writeScenarioResult(result, resultPath, diagnostic); writeErr != nil {
+				return writeErr
+			}
 			return err
 		}
 		result.Action("player_auth_input_x3")
@@ -203,9 +247,13 @@ func run(addr string, offline bool, dialTimeout, spawnTO, hold time.Duration,
 		result.Action("interact")
 		result.Action("marker_command")
 		result.Pass("basic_actions")
+		diagnostic.Stages.ActionsPassed = true
 	} else if scenario != scenarioJoin {
 		result.Fail("scenario")
-		_ = result.Write(resultPath)
+		diagnostic.Fail(diagnosticStageActions)
+		if writeErr := writeScenarioResult(result, resultPath, diagnostic); writeErr != nil {
+			return writeErr
+		}
 		return errors.New("unsupported scenario")
 	}
 
@@ -227,31 +275,67 @@ func run(addr string, offline bool, dialTimeout, spawnTO, hold time.Duration,
 				}
 				rec.Summary(tailN)
 				if traceErr := rec.Err(); traceErr != nil {
+					diagnostic.Fail(diagnosticStageTraceError)
 					return fmt.Errorf("safe packet trace failed: %w", traceErr)
 				}
+				diagnostic.Fail(diagnosticStageHoldDisconnect)
 				return fmt.Errorf("connection dropped during the %s post-spawn hold; error redacted", hold)
 			}
 			if dc, ok := pk.(*packet.Disconnect); ok {
 				rec.Summary(tailN)
+				diagnostic.Fail(diagnosticStageHoldDisconnect)
 				return fmt.Errorf("server disconnected after spawn: reason=%d; messages redacted", dc.Reason)
 			}
 		}
 	}
+	diagnostic.Stages.HoldCompleted = true
 
 	rec.Summary(tailN)
 	if traceErr := rec.Err(); traceErr != nil {
+		diagnostic.Fail(diagnosticStageTraceError)
 		return fmt.Errorf("safe packet trace failed: %w", traceErr)
 	}
 	if n := len(rec.Findings()); n > 0 {
 		fmt.Printf("\nPROBE RESULT: JOINED, but %d wire-format violation(s) observed (see above)\n", n)
-		os.Exit(2)
+		diagnostic.Fail(diagnosticStageWireViolation)
+		if writeErr := writeScenarioResult(result, resultPath, diagnostic); writeErr != nil {
+			return writeErr
+		}
+		return errWireViolation
 	}
+	diagnostic.Stages.WireClean = true
 	result.Pass("clean_hold_disconnect")
-	if err := result.Write(resultPath); err != nil {
+	if err := writeScenarioResult(result, resultPath, diagnostic); err != nil {
 		return err
 	}
+	diagnostic.Pass()
 	fmt.Printf("\nPROBE RESULT: PASS - protocol-equivalent client %d joined cleanly\n", protocol.CurrentProtocol)
 	return nil
+}
+
+func writeScenarioResult(result *ScenarioResult, path string, diagnostic *ProbeDiagnostic) error {
+	if err := result.Write(path); err != nil {
+		diagnostic.Fail(diagnosticStageResultWrite)
+		return errors.New("write scenario result failed")
+	}
+	return nil
+}
+
+// finalizeProbeDiagnostic closes the optional trace before taking its bounded
+// snapshot. A pre-existing probe failure always wins over cleanup/output
+// failures so its fixed stage remains useful to automation.
+func finalizeProbeDiagnostic(rec *Recorder, diagnostic *ProbeDiagnostic, diagnosticPath string, runErr error) error {
+	if rec != nil {
+		if err := rec.Close(); err != nil && runErr == nil {
+			diagnostic.Fail(diagnosticStageTraceError)
+			runErr = errors.New("close safe packet trace failed")
+		}
+		diagnostic.Capture(rec)
+	}
+	if err := diagnostic.Write(diagnosticPath); err != nil && runErr == nil {
+		return errors.New("write bounded probe diagnostic failed")
+	}
+	return runErr
 }
 
 // offlineUUID derives a stable identity UUID from the display name so that

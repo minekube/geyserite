@@ -66,7 +66,9 @@ fn send_brush_dust_for_observers(
         0,
         session.protocol_version(),
     ) {
-        Ok(packet) => session.send_packet(&packet),
+        Ok(packet) => {
+            let _ = session.send_packet(&packet);
+        }
         Err(err) => tracing::debug!("Failed to build brush dust particle: {err}"),
     }
 }
