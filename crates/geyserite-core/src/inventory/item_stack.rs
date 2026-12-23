@@ -64,6 +64,8 @@ pub struct ItemComponents {
     pub unbreakable: Option<bool>,
     /// Enchantments
     pub enchantments: Option<Vec<Enchantment>>,
+    /// Those an enchanted book gives away
+    pub stored_enchantments: Option<Vec<Enchantment>>,
     /// Lore lines
     pub lore: Option<Vec<String>>,
     /// Other NBT data as raw bytes
@@ -143,9 +145,9 @@ impl ItemComponents {
         }
 
         // Enchantments
-        if let Some(enchants) = data.get_enchantments() {
-            components.enchantments = Some(
-                enchants
+        let enchantments = |component| match data.get(component) {
+            Some(DataComponentValue::Enchantments(found)) => Some(
+                found
                     .enchantments
                     .iter()
                     .map(|e| Enchantment {
@@ -153,8 +155,11 @@ impl ItemComponents {
                         level: e.level,
                     })
                     .collect(),
-            );
-        }
+            ),
+            _ => None,
+        };
+        components.enchantments = enchantments(DataComponentType::Enchantments);
+        components.stored_enchantments = enchantments(DataComponentType::StoredEnchantments);
 
         // Lore
         if let Some(DataComponentValue::StringList(lore)) = data.get(DataComponentType::Lore) {
@@ -206,17 +211,24 @@ impl ItemComponents {
             data.put(DataComponentType::Unbreakable, DataComponentValue::Unit);
         }
 
-        if let Some(ref enchants) = self.enchantments {
-            data.set_enchantments(ItemEnchantments {
-                enchantments: enchants
-                    .iter()
-                    .map(|e| ProtoEnchantment {
-                        id: e.id,
-                        level: e.level,
-                    })
-                    .collect(),
-                show_in_tooltip: true,
-            });
+        for (component, enchantments) in [
+            (DataComponentType::Enchantments, &self.enchantments),
+            (DataComponentType::StoredEnchantments, &self.stored_enchantments),
+        ] {
+            let Some(enchantments) = enchantments else { continue };
+            data.put(
+                component,
+                DataComponentValue::Enchantments(ItemEnchantments {
+                    enchantments: enchantments
+                        .iter()
+                        .map(|e| ProtoEnchantment {
+                            id: e.id,
+                            level: e.level,
+                        })
+                        .collect(),
+                    show_in_tooltip: true,
+                }),
+            );
         }
 
         if let Some(ref potion_contents) = self.potion_contents {
@@ -599,6 +611,7 @@ impl GeyserItemStack {
             DataComponentType::MaxDamage => components.max_damage.is_some(),
             DataComponentType::Unbreakable => components.unbreakable.is_some(),
             DataComponentType::Enchantments => components.enchantments.is_some(),
+            DataComponentType::StoredEnchantments => components.stored_enchantments.is_some(),
             DataComponentType::Lore => components.lore.is_some(),
             DataComponentType::DyedColor => components.dyed_color.is_some(),
             DataComponentType::Trim => components.trim.is_some(),
@@ -773,31 +786,6 @@ impl GeyserItemStack {
     /// potion.toComponent())`).
     pub fn set_potion_contents(&mut self, contents: PotionContents) {
         self.components_mut().potion_contents = Some(contents);
-    }
-
-    /// Convert to Bedrock ItemData for network serialization
-    ///
-    /// This creates an ItemData suitable for sending to the Bedrock client.
-    ///
-    /// Note: Currently uses Java ID directly. The full implementation requires
-    /// ItemMappings to convert Java item IDs to Bedrock runtime IDs properly.
-    pub fn to_item_data(&self) -> bedrock_protocol_rs::packet::ItemData {
-        use bedrock_protocol_rs::packet::ItemData;
-
-        if self.is_empty() {
-            return ItemData::air();
-        }
-
-        // Note: Java Geyser uses ItemMappings loaded from item_mappings.json to convert
-        // Java item IDs to Bedrock runtime IDs. Currently uses java_id directly which only
-        // works for items with matching IDs. Full implementation requires loading and
-        // applying ItemMappings.getMapping(javaId).getBedrockId() for proper translation.
-        // See: ItemMappings in registry/item.rs for the mapping structure.
-        let mut data = ItemData::new(self.java_id, self.amount as u16, self.damage());
-        data.net_id = self.net_id;
-        data.using_net_id = self.net_id != 0;
-
-        data
     }
 }
 
@@ -1112,6 +1100,7 @@ mod tests {
             stack_size: 64,
             is_block: false,
             is_entity_placer: false,
+            bedrock_block_runtime_id: None,
             default_block_state_id: 0,
             bedrock_data: 0,
         }
@@ -1219,6 +1208,7 @@ mod tests {
             stack_size: 64,
             is_block: false,
             is_entity_placer: false,
+            bedrock_block_runtime_id: None,
             default_block_state_id: 0,
             bedrock_data: 0,
         });

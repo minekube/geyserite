@@ -113,7 +113,7 @@ pub fn for_skull_player_entity(
         name: username.to_string(),
         xuid: String::new(),
         platform_chat_id: String::new(),
-        build_platform: 0,
+        build_platform: bedrock_protocol_rs::packet::BUILD_PLATFORM_UNKNOWN,
         skin,
         teacher: false,
         host: false,
@@ -142,9 +142,7 @@ pub fn build_entry_manually(
     // If we are building a PlayerListEntry for our own session we use our AuthData UUID
     // instead of the Java UUID as Bedrock expects to get back its own provided UUID
     let entry_uuid = if session.player_uuid() == uuid {
-        session.auth_chain_data()
-            .map(|auth| auth.identity.uuid)
-            .unwrap_or(uuid)
+        session.tab_list_uuid()
     } else {
         uuid
     };
@@ -155,7 +153,7 @@ pub fn build_entry_manually(
         name: username.to_string(),
         xuid,
         platform_chat_id: String::new(),
-        build_platform: 0,
+        build_platform: bedrock_protocol_rs::packet::BUILD_PLATFORM_UNKNOWN,
         skin,
         teacher: false,
         host: false,

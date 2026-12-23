@@ -14,7 +14,7 @@ use crate::registry::BlockRegistries;
 use crate::GeyserImpl;
 use geyserite_api::block::custom::component::{BoxComponent, CustomBlockComponents};
 use geyserite_api::block::custom::nonvanilla::JavaBlockState;
-use geyserite_api::block::custom::property::{PropertyType, PropertyValue};
+use geyserite_api::block::custom::property::{CustomBlockProperty, PropertyType, PropertyValue};
 use geyserite_api::block::custom::{CustomBlockData, CustomBlockState};
 use geyserite_api::event::lifecycle::{CustomBlockDefinitionRegistrar, GeyserDefineCustomBlocksEvent};
 use valence_nbt as vnbt;
@@ -125,6 +125,9 @@ pub enum Stage {
     NonVanillaRegistration,
     CustomRegistration,
 }
+
+/// Custom block IDs start here and count up.
+pub(crate) const START_OFFSET: i32 = 10000;
 
 /// Registers mapping-defined custom blocks and their Java-state substitutions.
 pub struct CustomBlockRegistryPopulator;
@@ -260,6 +263,41 @@ impl CustomBlockRegistryPopulator {
         registry().read().blocks.clone()
     }
 
+    /// A block's properties in the one order used for both its declaration and its palette states.
+    /// The client numbers the states in the declared order, so the two must never differ.
+    fn ordered_properties(block: &dyn CustomBlockData) -> Vec<&CustomBlockProperty> {
+        let mut properties: Vec<_> = block.properties().values().collect();
+        properties.sort_by_key(|property| property.name());
+        properties
+    }
+
+    /// Every state of a custom block as a palette entry, the first property changing fastest.
+    ///
+    /// Ported from: `CustomBlockRegistryPopulator.generateCustomBlockStates(...)`.
+    pub(crate) fn custom_block_states(block: &dyn CustomBlockData) -> Vec<vnbt::Compound> {
+        let properties = Self::ordered_properties(block);
+        let total: usize = properties.iter().map(|property| property.values().len()).product();
+        (0..total)
+            .map(|mut index| {
+                let mut states = vnbt::Compound::new();
+                for property in &properties {
+                    let values = property.values();
+                    let value = match &values[index % values.len()] {
+                        PropertyValue::Boolean(value) => vnbt::Value::Byte(*value as i8),
+                        PropertyValue::Integer(value) => vnbt::Value::Int(*value),
+                        PropertyValue::String(value) => vnbt::Value::String(value.clone()),
+                    };
+                    states.insert(property.name().to_string(), value);
+                    index /= values.len();
+                }
+                let mut entry = vnbt::Compound::new();
+                entry.insert("name".to_string(), vnbt::Value::String(block.identifier().to_string()));
+                entry.insert("states".to_string(), vnbt::Value::Compound(states));
+                entry
+            })
+            .collect()
+    }
+
     /// Produces Java's `BlockPropertyData` NBT payload (without its identifier). This is kept
     /// alongside staged registration so palette entries and the declaration cannot diverge.
     pub(crate) fn block_property_data(block: &dyn CustomBlockData, block_id: i32) -> vnbt::Compound {
@@ -276,9 +314,8 @@ impl CustomBlockRegistryPopulator {
                 entry
             })
             .collect();
-        let properties = block
-            .properties()
-            .values()
+        let properties = Self::ordered_properties(block)
+            .into_iter()
             .map(|property| {
                 let mut entry = vnbt::Compound::new();
                 entry.insert("name".to_string(), vnbt::Value::String(property.name().to_string()));

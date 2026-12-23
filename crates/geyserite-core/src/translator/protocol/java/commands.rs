@@ -3,376 +3,591 @@
 //! Ported from: org/geysermc/geyser/translator/protocol/java/JavaCommandsTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaCommandsTranslator.java
 //!
-//! Handles the server command tree sent during configuration phase.
-//! Converts Java Brigadier command format to Bedrock's AvailableCommandsPacket.
-//!
-//! Updated in upstream 9ab2fd8e8 to truncate command descriptions:
-//! - Truncate at first newline to avoid overlapping text in suggestion list
-//! - Truncate to 950 chars max to comply with 1.21.130 length limits
+//! Converts Java's Brigadier command tree to Bedrock's AvailableCommandsPacket.
 
+use std::cell::OnceCell;
 use std::collections::HashSet;
 
 use bedrock_protocol_rs::packet::{
-    AvailableCommandsPacket, CommandData, CommandOverloadData, CommandParamData,
-    CommandPermissionLevel,
+    AvailableCommandsPacket, CommandData, CommandEnumConstraint, CommandEnumData, CommandFlag,
+    CommandOverloadData, CommandParamData, CommandPermissionLevel,
 };
 
-use geyserite_protocol_java::data::{CommandNode, CommandParser, CommandType};
+use geyserite_protocol_java::data::{
+    AttributeType, CommandNode, CommandParser, CommandProperties,
+};
 use geyserite_protocol_java::packets::ClientboundCommandsPacket;
 
+use crate::command::CommandRegistry;
+use crate::entity::JavaEntityType;
+use crate::registry::populator::BlockRegistryPopulator;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::util::entity_utils::{pascal_to_snake_case, EntityUtils};
+
+/// `NamedTextColor.NAMES`
+const VALID_COLORS: [&str; 16] = [
+    "black",
+    "dark_blue",
+    "dark_green",
+    "dark_aqua",
+    "dark_red",
+    "dark_purple",
+    "gold",
+    "gray",
+    "dark_gray",
+    "blue",
+    "green",
+    "aqua",
+    "red",
+    "light_purple",
+    "yellow",
+    "white",
+];
+
+/// Ids of `CommandParam` in the TypeMap of `Bedrock_v975`.
+mod param {
+    pub const INT: i32 = 1;
+    pub const FLOAT: i32 = 3;
+    pub const OPERATOR: i32 = 6;
+    pub const TARGET: i32 = 8;
+    pub const FILE_PATH: i32 = 17;
+    pub const STRING: i32 = 56;
+    pub const BLOCK_POSITION: i32 = 64;
+    pub const POSITION: i32 = 65;
+    pub const MESSAGE: i32 = 67;
+    pub const JSON: i32 = 74;
+}
 
 /// Translator for Java commands packets
 pub struct JavaCommandsTranslator;
 
 impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundCommandsPacket) {
-        // Check if command suggestions are disabled
-        let command_suggestions_enabled = session.command_suggestions_enabled();
-
-        if !command_suggestions_enabled {
-            tracing::debug!("Not sending command suggestions as they are disabled");
-            // Send empty commands packet
-            let empty_packet = AvailableCommandsPacket::new();
-            session.send_packet(&empty_packet);
+        if !session.command_suggestions_enabled() {
+            tracing::debug!("Not sending translated command suggestions as they are disabled.");
+            // Send a mostly empty packet so Bedrock doesn't override /help with its own, built-in
+            // help command.
+            session.send_packet(&AvailableCommandsPacket::with_commands(vec![
+                fake_help_command(),
+            ]));
             return;
         }
 
-        // Parse command nodes
         let nodes = &packet.nodes;
-        if packet.first_node_index < 0 || packet.first_node_index as usize >= nodes.len() {
+        // Get the first node, it should be a root node
+        let Some(root) = node_at(nodes, packet.first_node_index) else {
             tracing::warn!("Invalid root node index: {}", packet.first_node_index);
             return;
-        }
+        };
 
-        let root_node = &nodes[packet.first_node_index as usize];
-
-        // Track known commands and aliases
-        let mut known_commands = Vec::new();
+        let context = CommandBuilderContext::new(session);
+        let registry = CommandRegistry::new();
         let mut known_aliases = HashSet::new();
-        let mut bedrock_commands = Vec::new();
+        let mut known_commands = Vec::new();
+        let mut restricted_commands = Vec::new();
+        let mut commands = Vec::new();
 
-        // Process child nodes (these are the actual commands)
-        for &child_idx in &root_node.child_indices {
-            if child_idx < 0 || child_idx as usize >= nodes.len() {
+        for node in root.child_indices.iter().filter_map(|&i| node_at(nodes, i)) {
+            // Make sure we don't have duplicated commands (happens if there is more than 1 root node)
+            let name = node.get_name().to_lowercase();
+            if !known_aliases.insert(name.clone()) {
                 continue;
             }
 
-            let child = &nodes[child_idx as usize];
-            if let Some(ref name) = child.name {
-                let lower_name = name.to_lowercase();
-
-                // Skip duplicates
-                if known_aliases.contains(&lower_name) {
-                    continue;
-                }
-                known_aliases.insert(lower_name.clone());
-                known_commands.push(lower_name.clone());
-
-                // Build Bedrock command entry
-                let command_entry = CommandData {
-                    name: name.clone(),
-                    description: String::new(), // Java doesn't send descriptions
-                    flags: HashSet::new(),
-                    permission: if child.allows_restricted {
-                        CommandPermissionLevel::GameDirectors
-                    } else {
-                        CommandPermissionLevel::Any
-                    },
-                    aliases: None,
-                    subcommands: Vec::new(), // Java commands don't have chained subcommands
-                    overloads: build_command_overloads(child, nodes),
-                };
-                bedrock_commands.push(command_entry);
+            known_commands.push(name.clone());
+            if node.allows_restricted {
+                restricted_commands.push(name.clone());
             }
+
+            add_command(
+                &mut commands,
+                BedrockCommandInfo {
+                    description: registry.description(&name, &session.locale()),
+                    overloads: overloads(&context, node, nodes),
+                    names: vec![name],
+                },
+            );
         }
 
-        tracing::debug!(
-            "Sending {} commands to Bedrock client",
-            bedrock_commands.len()
-        );
+        session.set_known_commands(known_commands);
+        session.set_restricted_commands(restricted_commands);
 
-        // Store known commands in session for potential future use
-        session.set_known_commands(known_commands.clone());
+        let mut command_data: Vec<CommandData> =
+            commands.into_iter().map(BedrockCommandInfo::build).collect();
+        if !command_data.iter().any(|command| command.name == "help") {
+            // https://github.com/GeyserMC/Geyser/issues/2573 if Brigadier does not send the help command.
+            command_data.push(fake_help_command());
+        }
 
-        // Store restricted commands
-        let restricted: Vec<String> = nodes
+        registry.export(session, &mut command_data, &mut known_aliases);
+
+        tracing::debug!("Sending command packet of {} commands", command_data.len());
+        session.send_packet(&AvailableCommandsPacket::with_commands(command_data));
+    }
+}
+
+fn node_at(nodes: &[CommandNode], index: i32) -> Option<&CommandNode> {
+    usize::try_from(index).ok().and_then(|index| nodes.get(index))
+}
+
+/// Commands that take the same parameters are sent as one command with aliases.
+///
+/// Ported from: `JavaCommandsTranslator.BedrockCommandInfo` and its `PARAM_STRATEGY`.
+struct BedrockCommandInfo {
+    names: Vec<String>,
+    description: String,
+    overloads: Vec<CommandOverloadData>,
+}
+
+impl BedrockCommandInfo {
+    fn is_help(&self) -> bool {
+        self.names.iter().any(|name| name == "help")
+    }
+
+    /// Merging help causes Bedrock to fall back to its own help command.
+    /// <https://github.com/GeyserMC/Geyser/issues/2573>
+    fn can_be_merged_with(&self, other: &Self) -> bool {
+        self.is_help() == other.is_help()
+            && self.description == other.description
+            && self.overloads == other.overloads
+    }
+
+    fn build(self) -> CommandData {
+        let name = self.names[0].clone();
+        CommandData {
+            description: truncate_description(&self.description),
+            flags: not_cheat(),
+            permission: CommandPermissionLevel::Any,
+            aliases: Some(aliases(&name, &self.names)),
+            subcommands: Vec::new(),
+            overloads: self.overloads,
+            name,
+        }
+    }
+}
+
+fn add_command(commands: &mut Vec<BedrockCommandInfo>, command: BedrockCommandInfo) {
+    match commands.iter_mut().find(|known| known.can_be_merged_with(&command)) {
+        Some(known) => known.names.extend(command.names),
+        None => commands.push(command),
+    }
+}
+
+/// The command flags, set to NOT_CHEAT so known commands can be used while achievements are enabled.
+pub(crate) fn not_cheat() -> HashSet<CommandFlag> {
+    HashSet::from([CommandFlag::NotCheat])
+}
+
+pub(crate) fn aliases(command: &str, names: &[String]) -> CommandEnumData {
+    CommandEnumData {
+        name: format!("{command}Aliases"),
+        values: names
             .iter()
-            .filter(|n| n.allows_restricted)
-            .filter_map(|n| n.name.clone())
-            .map(|s| s.to_lowercase())
-            .collect();
-        session.set_restricted_commands(restricted);
-
-        // Build and send AvailableCommandsPacket
-        let commands_packet = AvailableCommandsPacket::with_commands(bedrock_commands);
-
-        session.send_packet(&commands_packet);
+            .map(|name| (name.clone(), HashSet::from([CommandEnumConstraint::AllowAliases])))
+            .collect(),
+        is_soft: false,
     }
 }
 
-/// Build command overloads (parameter variations) from the command node tree
-fn build_command_overloads(
-    command_node: &CommandNode,
-    all_nodes: &[CommandNode],
-) -> Vec<CommandOverloadData> {
-    let mut overloads = Vec::new();
-
-    // If the command itself is executable without arguments, add an empty overload
-    if command_node.executable {
-        overloads.push(CommandOverloadData {
-            chaining: false,
-            parameters: Vec::new(),
-        });
+/// Ported from: `JavaCommandsTranslator.createFakeHelpCommand()`.
+fn fake_help_command() -> CommandData {
+    BedrockCommandInfo {
+        names: vec!["help".to_string()],
+        description: String::new(),
+        overloads: Vec::new(),
     }
-
-    // Build overloads from children
-    // Each child path represents a different way to use the command
-    for &child_idx in &command_node.child_indices {
-        if child_idx < 0 || child_idx as usize >= all_nodes.len() {
-            continue;
-        }
-
-        let child = &all_nodes[child_idx as usize];
-        let mut params = Vec::new();
-
-        // Build parameter list by walking the tree
-        build_parameter_chain(child, all_nodes, &mut params, &mut overloads);
-    }
-
-    // Ensure at least one overload exists
-    if overloads.is_empty() {
-        overloads.push(CommandOverloadData {
-            chaining: false,
-            parameters: Vec::new(),
-        });
-    }
-
-    overloads
+    .build()
 }
 
-/// Recursively build parameter chains for command overloads
-fn build_parameter_chain(
+/// Every way to use a command.
+///
+/// Ported from: `JavaCommandsTranslator.getParams(GeyserSession, CommandNode, CommandNode[])`.
+fn overloads(
+    context: &CommandBuilderContext,
     node: &CommandNode,
-    all_nodes: &[CommandNode],
-    current_params: &mut Vec<CommandParamData>,
-    overloads: &mut Vec<CommandOverloadData>,
-) {
-    // Add this node's parameter if it's an argument
-    if node.node_type == CommandType::Argument {
-        if let Some(ref name) = node.name {
-            let param_type = java_parser_to_bedrock_param_type(node.parser);
-            let enum_data = (node.parser == Some(CommandParser::Bool)).then(|| {
-                bedrock_protocol_rs::packet::CommandEnumData::hard_enum(
-                    format!("{name}_boolean"),
-                    vec!["true".to_string(), "false".to_string()],
-                )
-            });
+    nodes: &[CommandNode],
+) -> Vec<CommandOverloadData> {
+    // Check if the command is an alias and redirect it
+    let node = node.redirect_index.and_then(|index| node_at(nodes, index)).unwrap_or(node);
+    ParamInfo::children_of(context, node, None, nodes)
+        .iter()
+        .flat_map(ParamInfo::tree)
+        .map(|parameters| CommandOverloadData { chaining: false, parameters })
+        .collect()
+}
 
-            current_params.push(CommandParamData {
-                name: name.clone(),
-                optional: !node.executable && node.child_indices.is_empty(),
-                enum_data,
-                param_type,
-                postfix: None,
-                options: 0,
-            });
-        }
-    } else if node.node_type == CommandType::Literal {
-        // Literals become string parameters with fixed values
-        if let Some(ref name) = node.name {
-            current_params.push(CommandParamData {
-                name: name.clone(),
-                // Literal type in Bedrock (string type)
-                param_type: 56, // STRING in the v662+ and v975 TypeMaps
-                optional: false,
-                enum_data: None,
-                postfix: None,
-                options: 0,
-            });
+/// What Bedrock shows for a Java argument.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ParamKind {
+    Type(i32),
+    /// Values of an enum named after the argument type
+    Values(Vec<String>),
+    Enum(CommandEnumData),
+}
+
+/// Stores command completions so we don't have to rebuild the same values multiple times.
+///
+/// Ported from: `JavaCommandsTranslator.CommandBuilderContext`.
+struct CommandBuilderContext<'a> {
+    session: Option<&'a GeyserSession>,
+    item_names: OnceCell<Vec<String>>,
+    block_names: OnceCell<Vec<String>>,
+    enchantments: OnceCell<Vec<String>>,
+    teams: OnceCell<Vec<String>>,
+}
+
+impl<'a> CommandBuilderContext<'a> {
+    fn new(session: impl Into<Option<&'a GeyserSession>>) -> Self {
+        Self {
+            session: session.into(),
+            item_names: OnceCell::new(),
+            block_names: OnceCell::new(),
+            enchantments: OnceCell::new(),
+            teams: OnceCell::new(),
         }
     }
 
-    // If this node is executable, save current parameter chain as an overload
-    if node.executable {
-        overloads.push(CommandOverloadData {
-            chaining: false,
-            parameters: current_params.clone(),
-        });
+    fn cached(
+        &self,
+        cell: &OnceCell<Vec<String>>,
+        load: impl FnOnce(&GeyserSession) -> Vec<String>,
+    ) -> Vec<String> {
+        cell.get_or_init(|| self.session.map(load).unwrap_or_default()).clone()
     }
 
-    // Continue to children
-    for &child_idx in &node.child_indices {
-        if child_idx < 0 || child_idx as usize >= all_nodes.len() {
-            continue;
+    /// Ported from: `JavaCommandsTranslator.mapCommandType(CommandBuilderContext, CommandNode)`.
+    fn kind(&self, parser: CommandParser, properties: &CommandProperties) -> ParamKind {
+        let strings = |values: &[&str]| ParamKind::Values(values.iter().map(ToString::to_string).collect());
+        match parser {
+            CommandParser::Float | CommandParser::Rotation | CommandParser::Double => {
+                ParamKind::Type(param::FLOAT)
+            }
+            CommandParser::Integer | CommandParser::Long => ParamKind::Type(param::INT),
+            CommandParser::Entity | CommandParser::GameProfile => ParamKind::Type(param::TARGET),
+            CommandParser::BlockPos => ParamKind::Type(param::BLOCK_POSITION),
+            CommandParser::ColumnPos | CommandParser::Vec3 => ParamKind::Type(param::POSITION),
+            CommandParser::Message => ParamKind::Type(param::MESSAGE),
+            CommandParser::NbtCompoundTag | CommandParser::NbtTag | CommandParser::NbtPath => {
+                ParamKind::Type(param::JSON)
+            }
+            CommandParser::ResourceLocation | CommandParser::Function => {
+                ParamKind::Type(param::FILE_PATH)
+            }
+            CommandParser::Bool => strings(&["true", "false"]),
+            CommandParser::Operation => ParamKind::Type(param::OPERATOR),
+            CommandParser::BlockState => ParamKind::Values(
+                self.cached(&self.block_names, |_| {
+                    BlockRegistryPopulator::java_block_identifiers().to_vec()
+                }),
+            ),
+            CommandParser::ItemStack => ParamKind::Values(
+                self.cached(&self.item_names, |session| session.item_mappings().java_identifiers()),
+            ),
+            CommandParser::Color => strings(&VALID_COLORS),
+            CommandParser::ScoreboardSlot => ParamKind::Values(
+                ["list", "sidebar", "belowName"]
+                    .iter()
+                    .map(ToString::to_string)
+                    .chain(VALID_COLORS.iter().map(|color| format!("sidebar.team.{color}")))
+                    .collect(),
+            ),
+            CommandParser::Resource | CommandParser::ResourceOrTag => match properties {
+                CommandProperties::Resource { registry_key } => self.resource(registry_key),
+                _ => ParamKind::Type(param::STRING),
+            },
+            CommandParser::Dimension => {
+                ParamKind::Values(self.session.map(GeyserSession::levels).unwrap_or_default())
+            }
+            // Note: as of Java 1.19.3, objectives are currently parsed from the server
+            CommandParser::Team => ParamKind::Enum(CommandEnumData::soft_enum(
+                "Geyser_Teams",
+                self.cached(&self.teams, |session| session.scoreboard().team_names()),
+            )),
+            _ => ParamKind::Type(param::STRING),
         }
-
-        let child = &all_nodes[child_idx as usize];
-        build_parameter_chain(child, all_nodes, current_params, overloads);
     }
 
-    // Remove this node's parameter when backtracking
-    if node.node_type == CommandType::Argument || node.node_type == CommandType::Literal {
-        current_params.pop();
+    /// Ported from: `JavaCommandsTranslator.handleResource(CommandBuilderContext, Key, boolean)`.
+    ///
+    /// Biomes stay a string: `WorldManager.getBiomeIdentifiers` knows none in standalone.
+    fn resource(&self, registry: &str) -> ParamKind {
+        match registry {
+            "minecraft:attribute" => ParamKind::Values(
+                (0..)
+                    .map_while(AttributeType::from_id)
+                    .map(|attribute| attribute.identifier().to_string())
+                    .collect(),
+            ),
+            "minecraft:enchantment" => ParamKind::Values(self.cached(&self.enchantments, |session| {
+                session.registry_cache().read().enchantment_identifiers()
+            })),
+            "minecraft:entity_type" => ParamKind::Values(
+                (0..)
+                    .map_while(JavaEntityType::from_id)
+                    .map(|entity| format!("minecraft:{}", pascal_to_snake_case(&format!("{entity:?}"))))
+                    .collect(),
+            ),
+            "minecraft:mob_effect" => ParamKind::Values(EntityUtils::get_all_effect_identifiers()),
+            _ => ParamKind::Type(param::STRING),
+        }
     }
 }
 
-/// Convert Java command parser type to Bedrock param type
+/// The name of the enum an argument is shown with.
 ///
-/// Note: The VALID flag (0x100000) is added by the serializer when writing
-/// the param_type to the wire. We only store the base type ID here.
-fn java_parser_to_bedrock_param_type(parser: Option<CommandParser>) -> i32 {
+/// Mitigates <https://github.com/GeyserMC/Geyser/issues/3411>. Not a perfect solution.
+///
+/// Ported from: `ParamInfo.getEnumDataName(CommandNode)`, lower-cased as its only caller does.
+fn enum_name(parser: CommandParser, properties: &CommandProperties) -> String {
+    if let CommandProperties::Resource { registry_key } = properties {
+        return registry_key.split_once(':').map_or(registry_key.as_str(), |(_, value)| value).to_lowercase();
+    }
     match parser {
-        // Boolean arguments use a hard enum in `build_parameter_chain`; this value is ignored.
-        Some(CommandParser::Bool) => 0,
-        Some(CommandParser::Integer) => 1,       // INT
-        Some(CommandParser::Float) => 3,         // FLOAT
-        Some(CommandParser::Double) => 3,        // FLOAT (Bedrock doesn't distinguish)
-        Some(CommandParser::String) => 56,       // STRING
-        Some(CommandParser::Entity) => 8,        // TARGET
-        Some(CommandParser::GameProfile) => 8,   // TARGET
-        Some(CommandParser::BlockPos) => 64,     // BLOCK_POSITION
-        Some(CommandParser::Vec3) => 65,         // POSITION
-        Some(CommandParser::Message) => 67,      // MESSAGE
-        Some(CommandParser::NbtCompoundTag) => 74, // JSON
-        Some(CommandParser::BlockState) => 80,   // BLOCK_STATE
-        Some(CommandParser::ItemStack) => 56,    // STRING (item names)
-        Some(CommandParser::ResourceLocation) => 56, // STRING
-        Some(CommandParser::Operation) => 6,     // OPERATOR
-        Some(CommandParser::Component) => 74,    // JSON
-        Some(CommandParser::Long) => 1,          // INT (Bedrock doesn't have long)
-        _ => 56,                                 // STRING
+        CommandParser::Bool => "bool",
+        CommandParser::BlockState => "block_state",
+        CommandParser::ItemStack => "item_stack",
+        CommandParser::Color => "team_color",
+        CommandParser::ScoreboardSlot => "scoreboard_slot",
+        CommandParser::Dimension => "dimension",
+        _ => unreachable!("{parser:?} is not shown as an enum"),
     }
+    .to_string()
 }
 
-impl JavaCommandsTranslator {
-    pub fn new() -> Self {
-        Self
-    }
-}
-
-impl Default for JavaCommandsTranslator {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// Maximum length for command descriptions (slightly under 1000 to be safe)
+/// A parameter and everything that may follow it.
 ///
-/// Since 1.21.130, the maximum description length is 1000 characters.
-/// As issues are still experienced at that length, truncate at 950 characters.
+/// Ported from: `JavaCommandsTranslator.ParamInfo`.
+struct ParamInfo<'a> {
+    node: &'a CommandNode,
+    data: CommandParamData,
+    children: Vec<ParamInfo<'a>>,
+}
+
+impl<'a> ParamInfo<'a> {
+    /// Ported from: `ParamInfo.buildChildren(CommandBuilderContext, CommandNode[])`.
+    fn children_of(
+        context: &CommandBuilderContext,
+        parent: &CommandNode,
+        parent_data: Option<&CommandParamData>,
+        nodes: &'a [CommandNode],
+    ) -> Vec<Self> {
+        let mut children: Vec<Self> = Vec::new();
+        // `executable` means a node "constitutes a valid command."
+        // Therefore, any children of the parameter must simply be optional.
+        let optional = parent.executable;
+
+        for node in parent.child_indices.iter().filter_map(|&index| node_at(nodes, index)) {
+            if std::ptr::eq(node, parent) {
+                // An argument may have itself as a child
+                continue;
+            }
+            let name = node.get_name().to_string();
+
+            let Some(parser) = node.parser else {
+                // Literals that go on the same way are values of one enum, others get an overload
+                // of their own
+                let known = children.iter_mut().find(|known| is_compatible(nodes, known.node, node));
+                if let Some(known) = known {
+                    known.data.optional = optional;
+                    if let Some(values) = &mut known.data.enum_data {
+                        values.values.insert(name, HashSet::new());
+                    }
+                } else {
+                    children.push(Self {
+                        node,
+                        data: CommandParamData {
+                            enum_data: Some(CommandEnumData::hard_enum(name.clone(), vec![name.clone()])),
+                            name,
+                            optional,
+                            ..Default::default()
+                        },
+                        children: Vec::new(),
+                    });
+                }
+                continue;
+            };
+
+            let mut data = CommandParamData { name, optional, ..Default::default() };
+            match context.kind(parser, &node.properties) {
+                ParamKind::Enum(values) => data.enum_data = Some(values),
+                ParamKind::Values(values) => {
+                    data.enum_data = Some(CommandEnumData::hard_enum(
+                        enum_name(parser, &node.properties),
+                        values,
+                    ));
+                }
+                ParamKind::Type(param_type) => {
+                    data.param_type = param_type;
+                    // Bedrock throws a fit if an optional message comes after a string or target
+                    // Example vanilla commands: ban-ip, ban, and kick
+                    if param_type == param::MESSAGE
+                        && parent_data.is_some_and(|parent| {
+                            parent.enum_data.is_none()
+                                && matches!(parent.param_type, param::STRING | param::TARGET)
+                        })
+                    {
+                        data.optional = false;
+                    }
+                }
+            }
+            children.push(Self { node, data, children: Vec::new() });
+        }
+
+        for child in &mut children {
+            child.children = Self::children_of(context, child.node, Some(&child.data), nodes);
+        }
+        children
+    }
+
+    /// The parameters of every way through this node.
+    ///
+    /// Ported from: `ParamInfo.getTree()`.
+    fn tree(&self) -> Vec<Vec<CommandParamData>> {
+        if self.children.is_empty() {
+            return vec![vec![self.data.clone()]];
+        }
+        self.children
+            .iter()
+            .flat_map(Self::tree)
+            .map(|rest| std::iter::once(self.data.clone()).chain(rest).collect())
+            .collect()
+    }
+}
+
+/// Whether two nodes can be shown as one overload.
+///
+/// `gamerule doDaylightCycle true` and `gamerule announceAdvancements false` can, because both
+/// take a boolean. `gamerule randomTickSpeed 3` takes a number and gets an overload of its own.
+///
+/// Ported from: `ParamInfo.isCompatible(CommandNode[], CommandNode, CommandNode)`.
+fn is_compatible(nodes: &[CommandNode], a: &CommandNode, b: &CommandNode) -> bool {
+    if std::ptr::eq(a, b) {
+        return true;
+    }
+    if a.parser != b.parser || a.child_indices.len() != b.child_indices.len() {
+        return false;
+    }
+    let children = |node: &CommandNode| -> Vec<&CommandNode> {
+        node.child_indices.iter().filter_map(|&index| node_at(nodes, index)).collect()
+    };
+    let of_b = children(b);
+    children(a).iter().all(|a| of_b.iter().any(|b| is_compatible(nodes, a, b)))
+}
+
+/// Since 1.21.130, the maximum description length is 1000 characters. As issues are still
+/// experienced at that length, descriptions are truncated at 950 characters.
 const MAX_DESCRIPTION_LENGTH: usize = 950;
 
-/// Truncate a command description for Bedrock compatibility
-///
-/// Added in upstream 9ab2fd8e8 to fix command suggestion display issues:
-/// - Command suggestion list is illegible if description contains line breaks
-/// - Since 1.21.130, the maximum description length is 1000 characters
-///
-/// # Arguments
-/// * `description` - The original command description
-///
-/// # Returns
-/// The truncated description safe for Bedrock display
-pub fn truncate_description(description: &str) -> String {
-    let mut result = description.to_string();
-
-    // Truncate at first newline to avoid overlapping text in suggestion list
-    if let Some(line_break) = result.find('\n') {
-        result.truncate(line_break);
+/// The command suggestion list is illegible if a description contains line breaks or is too long.
+fn truncate_description(description: &str) -> String {
+    let line = description.split('\n').next().unwrap_or_default();
+    if line.chars().count() <= MAX_DESCRIPTION_LENGTH {
+        return line.to_string();
     }
-
-    // Truncate to maximum length with ellipsis if needed
-    if result.len() > MAX_DESCRIPTION_LENGTH {
-        result.truncate(MAX_DESCRIPTION_LENGTH - 3);
-        result.push_str("...");
-    }
-
-    result
+    line.chars().take(MAX_DESCRIPTION_LENGTH - 3).chain("...".chars()).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn literal(name: &str, children: &[i32]) -> CommandNode {
+        CommandNode { child_indices: children.to_vec(), ..CommandNode::literal(name) }
+    }
+
+    fn argument(name: &str, parser: CommandParser, children: &[i32]) -> CommandNode {
+        CommandNode { child_indices: children.to_vec(), ..CommandNode::argument(name, parser) }
+    }
+
+    fn overloads_of(nodes: &[CommandNode]) -> Vec<CommandOverloadData> {
+        overloads(&CommandBuilderContext::new(None), &nodes[0], nodes)
+    }
+
+    fn values(parameter: &CommandParamData) -> Vec<&str> {
+        parameter.enum_data.iter().flat_map(|data| data.values.keys().map(String::as_str)).collect()
+    }
+
+    /// The example in the documentation of Java's `ParamInfo.isCompatible`.
     #[test]
-    fn test_node_types() {
-        let root = CommandNode::root();
-        assert_eq!(root.node_type, CommandType::Root);
+    fn literals_that_go_on_the_same_way_share_an_overload() {
+        let nodes = [
+            literal("gamerule", &[1, 2, 3]),
+            literal("announceAdvancements", &[4]),
+            literal("doDaylightCycle", &[4]),
+            literal("randomTickSpeed", &[5]),
+            argument("value", CommandParser::Bool, &[]),
+            argument("value", CommandParser::Integer, &[]),
+        ];
+        let overloads = overloads_of(&nodes);
 
-        let literal = CommandNode::literal("test");
-        assert_eq!(literal.node_type, CommandType::Literal);
-        assert_eq!(literal.get_name(), "test");
-
-        let argument = CommandNode::argument("value", CommandParser::Integer);
-        assert_eq!(argument.node_type, CommandType::Argument);
-        assert_eq!(argument.parser, Some(CommandParser::Integer));
+        assert_eq!(overloads.len(), 2);
+        assert_eq!(values(&overloads[0].parameters[0]), ["announceAdvancements", "doDaylightCycle"]);
+        assert_eq!(values(&overloads[0].parameters[1]), ["true", "false"]);
+        assert_eq!(overloads[0].parameters[1].enum_data.as_ref().unwrap().name, "bool");
+        assert_eq!(values(&overloads[1].parameters[0]), ["randomTickSpeed"]);
+        assert_eq!(overloads[1].parameters[1].param_type, param::INT);
     }
 
     #[test]
-    fn test_packet_creation() {
-        let packet = ClientboundCommandsPacket {
-            nodes: vec![CommandNode::root()],
-            first_node_index: 0,
+    fn an_alias_takes_the_parameters_of_its_command() {
+        let nodes = [
+            CommandNode { redirect_index: Some(1), ..CommandNode::literal("tell") },
+            literal("msg", &[2]),
+            argument("targets", CommandParser::Entity, &[3]),
+            argument("message", CommandParser::Message, &[]),
+        ];
+        let overloads = overloads_of(&nodes);
+
+        assert_eq!(overloads.len(), 1);
+        assert_eq!(overloads[0].parameters[0].param_type, param::TARGET);
+        assert_eq!(overloads[0].parameters[1].param_type, param::MESSAGE);
+    }
+
+    #[test]
+    fn parameters_after_a_complete_command_are_optional_except_a_message() {
+        let mut nodes = [
+            literal("kick", &[1]),
+            argument("targets", CommandParser::Entity, &[2, 3]),
+            argument("reason", CommandParser::Message, &[]),
+            argument("count", CommandParser::Integer, &[]),
+        ];
+        nodes[1].executable = true;
+        let overloads = overloads_of(&nodes);
+
+        assert!(!overloads[0].parameters[0].optional);
+        assert!(!overloads[0].parameters[1].optional, "an optional message after a target");
+        assert!(overloads[1].parameters[1].optional);
+    }
+
+    #[test]
+    fn commands_with_the_same_parameters_become_aliases() {
+        let command = |name: &str, overloads: Vec<CommandOverloadData>| BedrockCommandInfo {
+            names: vec![name.to_string()],
+            description: String::new(),
+            overloads,
         };
-        assert_eq!(packet.nodes.len(), 1);
-    }
+        let mut commands = Vec::new();
+        add_command(&mut commands, command("msg", Vec::new()));
+        add_command(&mut commands, command("help", Vec::new()));
+        add_command(&mut commands, command("tell", Vec::new()));
+        add_command(&mut commands, command("me", vec![CommandOverloadData::default()]));
 
-    #[test]
-    fn test_parser_to_bedrock() {
-        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::Bool)), 0x00);
-        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::Integer)), 1);
-        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::Float)), 3);
-        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::String)), 56);
-        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::Entity)), 8);
-        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::BlockPos)), 64);
-        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::Vec3)), 65);
-        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::Message)), 67);
-        assert_eq!(java_parser_to_bedrock_param_type(Some(CommandParser::Operation)), 6);
-        assert_eq!(java_parser_to_bedrock_param_type(None), 56);
-    }
-
-    #[test]
-    fn boolean_argument_becomes_hard_enum() {
-        let mut argument = CommandNode::argument("value", CommandParser::Bool);
-        argument.executable = true;
-        let nodes = vec![argument.clone()];
-        let mut parameters = Vec::new();
-        let mut overloads = Vec::new();
-
-        build_parameter_chain(&argument, &nodes, &mut parameters, &mut overloads);
-
-        let parameter = &overloads[0].parameters[0];
-        assert_eq!(parameter.param_type, 0);
-        let enum_data = parameter.enum_data.as_ref().expect("boolean enum");
-        assert_eq!(enum_data.name, "value_boolean");
-        assert_eq!(enum_data.values.len(), 2);
-        assert!(enum_data.values.contains_key("true"));
-        assert!(enum_data.values.contains_key("false"));
-        assert!(!enum_data.is_soft);
+        let names: Vec<_> = commands.iter().map(|command| command.names.join(" ")).collect();
+        assert_eq!(names, ["msg tell", "help", "me"]);
+        let data = commands.remove(0).build();
+        assert_eq!(data.flags, not_cheat());
+        assert_eq!(data.aliases.unwrap().name, "msgAliases");
     }
 
     #[test]
     fn test_truncate_description() {
-        // Short description unchanged
         assert_eq!(truncate_description("Hello"), "Hello");
-
-        // Truncate at newline
         assert_eq!(truncate_description("Line 1\nLine 2"), "Line 1");
-        assert_eq!(truncate_description("First\nSecond\nThird"), "First");
 
-        // Long description gets truncated with ellipsis
-        let long_desc = "a".repeat(1000);
-        let truncated = truncate_description(&long_desc);
-        assert!(truncated.len() <= MAX_DESCRIPTION_LENGTH);
+        let truncated = truncate_description(&"ä".repeat(1000));
+        assert_eq!(truncated.chars().count(), MAX_DESCRIPTION_LENGTH);
         assert!(truncated.ends_with("..."));
-
-        // Newline takes priority over length truncation
-        let mut long_with_newline = "a".repeat(500);
-        long_with_newline.push('\n');
-        long_with_newline.push_str(&"b".repeat(500));
-        let result = truncate_description(&long_with_newline);
-        assert_eq!(result, "a".repeat(500));
+        assert_eq!(truncate_description(&"ä".repeat(950)), "ä".repeat(950));
     }
 }

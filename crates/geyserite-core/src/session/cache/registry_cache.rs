@@ -584,6 +584,13 @@ impl RegistryCache {
 
     // ==================== Enchantments ====================
 
+    /// The identifiers of all enchantments, in the order of the server
+    pub fn enchantment_identifiers(&self) -> Vec<String> {
+        let mut entries: Vec<_> = self.enchantments_by_id.iter().collect();
+        entries.sort_unstable();
+        entries.into_iter().map(|(_, identifier)| identifier.clone()).collect()
+    }
+
     /// Load enchantments from registry entries
     ///
     /// The `bedrock_enchantment` field is resolved by `Enchantment::read` itself (by Java
@@ -620,6 +627,14 @@ impl RegistryCache {
             .and_then(|e| e.bedrock_enchantment())
             .map(|e| e.id() as i32)
             .unwrap_or(-1)
+    }
+
+    /// The other direction of `bedrock_enchantment_id`
+    pub fn java_enchantment_id(&self, bedrock_id: i32) -> Option<i32> {
+        self.enchantments_by_id
+            .keys()
+            .copied()
+            .find(|id| self.bedrock_enchantment_id(*id) == bedrock_id)
     }
 
     // ==================== Instruments (goat horns) ====================

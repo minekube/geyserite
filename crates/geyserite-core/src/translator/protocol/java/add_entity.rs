@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
     AddEntityPacket, AddItemEntityPacket, EntityLinkData, EntityLinkType, EntityProperties,
-    ItemData, SpawnExperienceOrbPacket,
+    SpawnExperienceOrbPacket,
 };
 use bedrock_protocol_rs::types::EntityDataMap;
 
@@ -22,6 +22,7 @@ use crate::entity::{
     Entity, EntityBase, EntityFlag, JavaEntityType, PlayerEntity, Vec3f, ENTITY_DEFINITIONS,
 };
 use crate::session::GeyserSession;
+use crate::translator::item::BedrockItemData;
 use crate::translator::PacketTranslator;
 use geyserite_api::{EventBus, GeyserEntityDefinition, ServerSpawnEntityEvent};
 
@@ -431,6 +432,11 @@ pub struct CachedEntityWithType {
     ///
     /// Ported from: `FishingHookEntity.retrievedByClient`.
     fishing_retrieved_by_client: std::sync::atomic::AtomicBool,
+    /// Dropped items only: the stack shown on Bedrock, `None` until the server has said what
+    /// the item is.
+    ///
+    /// Ported from: `ItemEntity.item`.
+    dropped_item: parking_lot::RwLock<Option<BedrockItemData>>,
 }
 
 impl CachedEntityWithType {
@@ -537,6 +543,7 @@ impl CachedEntityWithType {
             hidden_gene: std::sync::atomic::AtomicI32::new(0),
             fishing_owner_geyser_id: std::sync::atomic::AtomicI64::new(-1),
             fishing_retrieved_by_client: std::sync::atomic::AtomicBool::new(false),
+            dropped_item: parking_lot::RwLock::new(None),
         }
     }
 
@@ -833,6 +840,28 @@ impl CachedEntityWithType {
         (motion, yaw, pitch)
     }
 
+    /// Sends the dropped item to the client.
+    ///
+    /// Ported from: `ItemEntity.spawnEntity()`.
+    fn spawn_dropped_item(&self, session: &GeyserSession, item: &BedrockItemData) {
+        let geyser_id = self.base.geyser_id();
+        let position = self.base.position();
+        let position = crate::entity::base::spawn_position(
+            session,
+            Vec3f::new(position.x, position.y + self.offset, position.z),
+        );
+        let motion = self.base.motion();
+        session.send_packet(&AddItemEntityPacket {
+            unique_entity_id: geyser_id as i64,
+            runtime_entity_id: geyser_id,
+            item_in_hand: item.to_item_data(),
+            position: (position.x, position.y, position.z),
+            motion: (motion.x, motion.y, motion.z),
+            metadata: self.base.build_dirty_entity_data(),
+            from_fishing: false,
+        });
+    }
+
     /// Removes the entity if it has fallen 64 blocks below the world minimum Y.
     ///
     /// Ported from: `ProjectileEntity.removedInVoid()`.
@@ -1033,6 +1062,34 @@ impl Entity for CachedEntityWithType {
     fn set_fuse_tick_time(&self, fuse_tick_time: i32) {
         self.fuse_tick_time
             .store(fuse_tick_time, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn set_dropped_item(&self, session: &GeyserSession, item: BedrockItemData) {
+        use bedrock_protocol_rs::packet::{EntityEventPacket, EntityEventType, RemoveEntityPacket};
+
+        let geyser_id = self.base.geyser_id();
+        let previous = self.dropped_item.write().replace(item.clone());
+        match previous {
+            None => self.spawn_dropped_item(session, &item),
+            Some(previous) if previous.is_same_item(&item) => {
+                if previous.count != item.count {
+                    session.send_packet(&EntityEventPacket {
+                        runtime_entity_id: geyser_id,
+                        event_type: EntityEventType::UpdateItemStackSize,
+                        data: i32::from(item.count),
+                        fire_at_position: None,
+                    });
+                }
+            }
+            Some(_) => {
+                session.send_packet(&RemoveEntityPacket::new(geyser_id as i64));
+                self.spawn_dropped_item(session, &item);
+            }
+        }
+    }
+
+    fn is_awaiting_spawn(&self) -> bool {
+        self.java_entity_type() == Some(JavaEntityType::Item) && self.dropped_item.read().is_none()
     }
 
     fn set_shot_at_angle(&self, shot_at_angle: bool) {
@@ -1741,10 +1798,6 @@ impl JavaAddEntityTranslator {
         // Get next entity ID
         let geyser_id = session.entity_cache().read().next_entity_id();
 
-        // Item data comes from entity metadata (SetEntityData packet) which arrives later.
-        // Send air item now - it will be updated when metadata arrives.
-        let item_data = ItemData::air();
-
         // Bedrock renders dropped items above their Java position (0.125 by default -
         // see EntityDefinitions.ITEM in Java). Matches Java's
         // `itemPacket.setPosition(position.add(0d, this.definition.offset(), 0d))`
@@ -1754,25 +1807,8 @@ impl JavaAddEntityTranslator {
             .map(|def| def.offset)
             .unwrap_or(0.0);
 
-        let spawn_position = crate::entity::base::spawn_position(
-            session,
-            Vec3f::new(packet.x as f32, packet.y as f32 + offset, packet.z as f32),
-        );
-        let bedrock_packet = AddItemEntityPacket {
-            unique_entity_id: geyser_id as i64,
-            runtime_entity_id: geyser_id,
-            item_in_hand: item_data,
-            position: (spawn_position.x, spawn_position.y, spawn_position.z),
-            motion: (
-                packet.velocity_x as f32,
-                packet.velocity_y as f32,
-                packet.velocity_z as f32,
-            ),
-            metadata: EntityDataMap::default(),
-            from_fishing: false,
-        };
-
-        // Cache the entity so we can update it when metadata arrives. The cached position
+        // Nothing is sent yet: what the item is arrives with the entity metadata, and
+        // `set_dropped_item` spawns it then. The cached position
         // stays Java-space (no offset baked in) - `offset` is applied at packet-build time
         // for this spawn packet and for subsequent moves (see `CachedEntityWithType::offset`).
         let position = Vec3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
@@ -1795,6 +1831,7 @@ impl JavaAddEntityTranslator {
             false,
             offset,
         ));
+        entity.set_java_entity_type(JavaEntityType::Item);
 
         let spawned = {
             let cache = session.entity_cache().write();
@@ -1803,16 +1840,6 @@ impl JavaAddEntityTranslator {
         if spawned {
             session.waypoint_add_entity(entity.as_ref());
         }
-
-        session.send_packet(&bedrock_packet);
-        tracing::info!(
-            "[ITEM ENTITY] Sent AddItemEntityPacket java_id={} geyser_id={} at ({:.1}, {:.1}, {:.1})",
-            packet.entity_id,
-            geyser_id,
-            packet.x,
-            packet.y,
-            packet.z
-        );
     }
 
     /// Spawn a fishing bobber with owner linking

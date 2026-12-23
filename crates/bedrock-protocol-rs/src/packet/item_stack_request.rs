@@ -22,6 +22,10 @@ use std::any::Any;
 
 use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::packet::inventory_content::{ContainerSlotType, FullContainerName, ItemData};
+use crate::packet::item_descriptor::{
+    read_ingredient, read_request_ingredient_v2168, write_ingredient, write_request_ingredient_v2168,
+    ItemDescriptorWithCount,
+};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Text processing event origin for filter strings
@@ -92,6 +96,12 @@ impl TextProcessingEventOrigin {
 }
 
 /// Item stack request action types
+///
+/// The discriminants are the ordinals of the Java enum, which v2168+ repeats on the wire. The number
+/// that selects an action differs per version, see [`ItemStackRequestActionType::ids`].
+///
+/// Ported from: ItemStackRequestActionType.java
+/// Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/data/inventory/itemstack/request/action/ItemStackRequestActionType.java
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum ItemStackRequestActionType {
@@ -102,52 +112,166 @@ pub enum ItemStackRequestActionType {
     Destroy = 4,
     Consume = 5,
     Create = 6,
-    LabTableCombine = 7,
-    BeaconPayment = 8,
-    MineBlock = 9,
-    CraftRecipe = 10,
-    CraftRecipeAuto = 11,
-    CraftCreative = 12,
-    CraftRecipeOptional = 13,
-    CraftRepairAndDisenchant = 14,
-    CraftLoom = 15,
-    CraftNonImplementedDeprecated = 16,
-    CraftResultsDeprecated = 17,
-    /// @deprecated since v712
-    PlaceInItemContainer = 18,
-    /// @deprecated since v712
-    TakeFromItemContainer = 19,
+    /// @since v486, @deprecated since v712, gone since v2168
+    PlaceInItemContainer = 7,
+    /// @since v486, @deprecated since v712, gone since v2168
+    TakeFromItemContainer = 8,
+    LabTableCombine = 9,
+    BeaconPayment = 10,
+    /// @since v428
+    MineBlock = 11,
+    CraftRecipe = 12,
+    CraftRecipeAuto = 13,
+    CraftCreative = 14,
+    /// @since v422
+    CraftRecipeOptional = 15,
+    /// @since v471
+    CraftRepairAndDisenchant = 16,
+    /// @since v471
+    CraftLoom = 17,
+    /// @since v2225
+    CraftDiscPress = 18,
+    CraftNonImplementedDeprecated = 19,
+    CraftResultsDeprecated = 20,
 }
 
 impl ItemStackRequestActionType {
-    pub fn from_id(id: u8) -> Option<Self> {
-        match id {
-            0 => Some(Self::Take),
-            1 => Some(Self::Place),
-            2 => Some(Self::Swap),
-            3 => Some(Self::Drop),
-            4 => Some(Self::Destroy),
-            5 => Some(Self::Consume),
-            6 => Some(Self::Create),
-            7 => Some(Self::LabTableCombine),
-            8 => Some(Self::BeaconPayment),
-            9 => Some(Self::MineBlock),
-            10 => Some(Self::CraftRecipe),
-            11 => Some(Self::CraftRecipeAuto),
-            12 => Some(Self::CraftCreative),
-            13 => Some(Self::CraftRecipeOptional),
-            14 => Some(Self::CraftRepairAndDisenchant),
-            15 => Some(Self::CraftLoom),
-            16 => Some(Self::CraftNonImplementedDeprecated),
-            17 => Some(Self::CraftResultsDeprecated),
-            18 => Some(Self::PlaceInItemContainer),
-            19 => Some(Self::TakeFromItemContainer),
-            _ => None,
-        }
+    /// The action types of a version, in the order of their numbers.
+    ///
+    /// Ported from: `ITEM_STACK_REQUEST_TYPES` of Bedrock_v407, v422, v428, v471, v486, v2168 and
+    /// v2225
+    /// Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v2225/Bedrock_v2225.java
+    fn ids(version: i32) -> impl Iterator<Item = Self> {
+        use ItemStackRequestActionType::*;
+        const ALL: [ItemStackRequestActionType; 21] = [
+            Take, Place, Swap, Drop, Destroy, Consume, Create, PlaceInItemContainer,
+            TakeFromItemContainer, LabTableCombine, BeaconPayment, MineBlock, CraftRecipe,
+            CraftRecipeAuto, CraftCreative, CraftRecipeOptional, CraftRepairAndDisenchant, CraftLoom,
+            CraftDiscPress, CraftNonImplementedDeprecated, CraftResultsDeprecated,
+        ];
+        ALL.into_iter().filter(move |action| match action {
+            PlaceInItemContainer | TakeFromItemContainer => (486..2168).contains(&version),
+            MineBlock => version >= 428,
+            CraftRecipeOptional => version >= 422,
+            CraftRepairAndDisenchant | CraftLoom => version >= 471,
+            CraftDiscPress => version >= 2225,
+            _ => true,
+        })
     }
 
-    pub fn id(&self) -> u8 {
+    pub fn from_id(id: u32, version: i32) -> Option<Self> {
+        Self::ids(version).nth(id as usize)
+    }
+
+    pub fn id(&self, version: i32) -> Option<u8> {
+        Self::ids(version).position(|action| action == *self).map(|id| id as u8)
+    }
+
+    pub fn ordinal(&self) -> u8 {
         *self as u8
+    }
+}
+
+fn read_u8(buf: &mut Bytes) -> Result<u8, ProtocolError> {
+    if !buf.has_remaining() {
+        return Err(ProtocolError::BufferUnderflow);
+    }
+    Ok(buf.get_u8())
+}
+
+fn read_i32_le(buf: &mut Bytes) -> Result<i32, ProtocolError> {
+    if buf.remaining() < 4 {
+        return Err(ProtocolError::BufferUnderflow);
+    }
+    Ok(buf.get_i32_le())
+}
+
+/// v2168 writes network ids inside item stack requests as plain integers.
+fn write_stack_network_id(buf: &mut BytesMut, id: i32, version: i32) {
+    if version >= 2168 {
+        buf.put_i32_le(id);
+    } else {
+        buf.write_var_int(id);
+    }
+}
+
+fn read_stack_network_id(buf: &mut Bytes, version: i32) -> Result<i32, ProtocolError> {
+    if version >= 2168 {
+        read_i32_le(buf)
+    } else {
+        buf.read_var_int()
+    }
+}
+
+/// A result the client expects from a craft (`CRAFT_RESULTS_DEPRECATED`).
+#[derive(Debug, Clone, Default)]
+pub struct CraftResultItem {
+    /// Since v2168 without a runtime id, which this crate can't look up from the identifier.
+    pub item: ItemData,
+    /// Bedrock item identifier (v2168+), `None` for air
+    pub identifier: Option<String>,
+}
+
+impl CraftResultItem {
+    /// Ported from: `BedrockCodecHelper_v2168#writeItemStackRequestNetworkItemInstanceDescriptor`
+    /// Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v2168/BedrockCodecHelper_v2168.java
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+        if version < 2168 {
+            self.item.serialize_net_item(buf);
+            return Ok(());
+        }
+        let descriptor_type = self.identifier.is_some() as u8;
+        buf.write_unsigned_var_int(descriptor_type as u32);
+        buf.put_u8(descriptor_type);
+        if let Some(identifier) = &self.identifier {
+            buf.write_string(identifier);
+            buf.write_var_int(self.item.damage);
+        }
+        buf.put_u16_le(self.item.count);
+        if self.identifier.is_none() {
+            buf.write_unsigned_var_int(0);
+            buf.write_unsigned_var_int(0);
+            return Ok(());
+        }
+        buf.write_unsigned_var_int(self.item.block_runtime_id as u32);
+        let user_data = self.item.v975_item_user_data()?;
+        buf.write_unsigned_var_int(user_data.len() as u32);
+        buf.extend_from_slice(&user_data);
+        Ok(())
+    }
+
+    /// Ported from: `BedrockCodecHelper_v2168#readItemStackRequestNetworkItemInstanceDescriptor`
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
+        if version < 2168 {
+            return Ok(Self { item: ItemData::deserialize_net_item(buf)?, identifier: None });
+        }
+        let descriptor_type = buf.read_unsigned_var_int()?;
+        read_u8(buf)?; // the same type again
+        let mut result = Self::default();
+        if descriptor_type != 0 {
+            result.identifier = Some(buf.read_string()?);
+            result.item.damage = buf.read_var_int()?;
+        }
+        if buf.remaining() < 2 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        result.item.count = buf.get_u16_le();
+        result.item.block_runtime_id = buf.read_unsigned_var_int()? as i32;
+        let user_data_len = buf.read_unsigned_var_int()? as usize;
+        if buf.remaining() < user_data_len {
+            return Err(ProtocolError::BufferUnderflow);
+        }
+        let mut user_data = buf.split_to(user_data_len);
+        if !user_data.is_empty() {
+            let (nbt_data, can_place, can_break, blocking_ticks, has_blocking_ticks) =
+                ItemData::read_v975_item_user_data(&mut user_data)?;
+            result.item.nbt_data = nbt_data;
+            result.item.can_place = can_place;
+            result.item.can_break = can_break;
+            result.item.blocking_ticks = blocking_ticks;
+            result.item.has_blocking_ticks = has_blocking_ticks;
+        }
+        Ok(result)
     }
 }
 
@@ -196,7 +320,7 @@ impl ItemStackRequestSlotData {
             buf.put_u8(self.container as u8);
         }
         buf.put_u8(self.slot);
-        buf.write_var_int(self.stack_network_id);
+        write_stack_network_id(buf, self.stack_network_id, version);
     }
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
@@ -209,8 +333,8 @@ impl ItemStackRequestSlotData {
             (slot_type, None)
         };
 
-        let slot = buf.get_u8();
-        let stack_network_id = buf.read_var_int()?;
+        let slot = read_u8(buf)?;
+        let stack_network_id = read_stack_network_id(buf, version)?;
 
         Ok(Self {
             container,
@@ -288,7 +412,7 @@ pub enum ItemStackRequestAction {
         /// v448+
         times_crafted: u8,
         /// v557+
-        ingredients: Vec<ItemData>,
+        ingredients: Vec<ItemDescriptorWithCount>,
         /// v712+
         number_of_requested_crafts: u8,
     },
@@ -318,9 +442,14 @@ pub enum ItemStackRequestAction {
     },
     /// Non-implemented craft (deprecated)
     CraftNonImplementedDeprecated,
+    /// Press a music disc (v2225+)
+    CraftDiscPress {
+        track_sound_event_id: String,
+        num_crafts: u8,
+    },
     /// Craft results deprecated
     CraftResultsDeprecated {
-        result_items: Vec<ItemData>,
+        result_items: Vec<CraftResultItem>,
         times_crafted: u8,
     },
     /// Place in item container (deprecated v712)
@@ -356,6 +485,7 @@ impl ItemStackRequestAction {
             Self::CraftRecipeOptional { .. } => ItemStackRequestActionType::CraftRecipeOptional,
             Self::CraftRepairAndDisenchant { .. } => ItemStackRequestActionType::CraftRepairAndDisenchant,
             Self::CraftLoom { .. } => ItemStackRequestActionType::CraftLoom,
+            Self::CraftDiscPress { .. } => ItemStackRequestActionType::CraftDiscPress,
             Self::CraftNonImplementedDeprecated => ItemStackRequestActionType::CraftNonImplementedDeprecated,
             Self::CraftResultsDeprecated { .. } => ItemStackRequestActionType::CraftResultsDeprecated,
             Self::PlaceInItemContainer { .. } => ItemStackRequestActionType::PlaceInItemContainer,
@@ -363,7 +493,11 @@ impl ItemStackRequestAction {
         }
     }
 
+    /// Ported from: `writeRequestActionData` of BedrockCodecHelper_v407 to v2168
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+        if version >= 2168 {
+            buf.put_u8(self.action_type().ordinal());
+        }
         match self {
             Self::Take { count, source, destination } |
             Self::Place { count, source, destination } |
@@ -400,7 +534,7 @@ impl ItemStackRequestAction {
             Self::MineBlock { hotbar_slot, predicted_durability, stack_network_id } => {
                 buf.write_var_int(*hotbar_slot);
                 buf.write_var_int(*predicted_durability);
-                buf.write_var_int(*stack_network_id);
+                write_stack_network_id(buf, *stack_network_id, version);
             }
             Self::CraftRecipe { recipe_network_id, number_of_requested_crafts } => {
                 buf.write_unsigned_var_int(*recipe_network_id);
@@ -413,15 +547,20 @@ impl ItemStackRequestAction {
                 if version >= 712 {
                     buf.put_u8(*number_of_requested_crafts);
                 }
+                if version >= 2168 {
+                    buf.write_unsigned_var_int(ingredients.len() as u32);
+                    for ingredient in ingredients {
+                        write_request_ingredient_v2168(buf, ingredient)?;
+                    }
+                    return Ok(());
+                }
                 if version >= 448 {
                     buf.put_u8(*times_crafted);
                 }
                 if version >= 557 {
                     buf.put_u8(ingredients.len() as u8);
-                    buf.write_unsigned_var_int(ingredients.len() as u32);
-                    for item in ingredients {
-                        // Simplified ingredient format - using v291 item format
-                        item.serialize_v291(buf);
+                    for ingredient in ingredients {
+                        write_ingredient(buf, ingredient, version)?;
                     }
                 }
             }
@@ -436,7 +575,11 @@ impl ItemStackRequestAction {
                 buf.put_i32_le(*filtered_string_index);
             }
             Self::CraftRepairAndDisenchant { recipe_network_id, number_of_requested_crafts, repair_cost } => {
-                buf.write_unsigned_var_int(*recipe_network_id);
+                if version >= 2168 {
+                    buf.put_u32_le(*recipe_network_id);
+                } else {
+                    buf.write_unsigned_var_int(*recipe_network_id);
+                }
                 if version >= 712 {
                     buf.put_u8(*number_of_requested_crafts);
                 }
@@ -451,10 +594,14 @@ impl ItemStackRequestAction {
             Self::CraftNonImplementedDeprecated => {
                 // No data
             }
+            Self::CraftDiscPress { track_sound_event_id, num_crafts } => {
+                buf.write_string(track_sound_event_id);
+                buf.put_u8(*num_crafts);
+            }
             Self::CraftResultsDeprecated { result_items, times_crafted } => {
                 buf.write_unsigned_var_int(result_items.len() as u32);
                 for item in result_items {
-                    item.serialize_v291(buf);
+                    item.serialize(buf, version)?;
                 }
                 buf.put_u8(*times_crafted);
             }
@@ -462,7 +609,11 @@ impl ItemStackRequestAction {
         Ok(())
     }
 
+    /// Ported from: `readRequestActionData` of BedrockCodecHelper_v407 to v2168
     fn deserialize(buf: &mut Bytes, action_type: ItemStackRequestActionType, version: i32) -> Result<Self, ProtocolError> {
+        if version >= 2168 {
+            read_u8(buf)?; // the type again, as its ordinal
+        }
         Ok(match action_type {
             ItemStackRequestActionType::Take => {
                 Self::Take {
@@ -521,7 +672,7 @@ impl ItemStackRequestAction {
                 Self::MineBlock {
                     hotbar_slot: buf.read_var_int()?,
                     predicted_durability: buf.read_var_int()?,
-                    stack_network_id: buf.read_var_int()?,
+                    stack_network_id: read_stack_network_id(buf, version)?,
                 }
             }
             ItemStackRequestActionType::CraftRecipe => {
@@ -543,23 +694,23 @@ impl ItemStackRequestAction {
                 } else {
                     0
                 };
-                let times_crafted = if version >= 448 {
+                let times_crafted = if version >= 2168 {
+                    number_of_requested_crafts
+                } else if version >= 448 {
                     buf.get_u8()
                 } else {
                     0
                 };
-                let ingredients = if version >= 557 {
-                    let _count_byte = buf.get_u8();
-                    let count = buf.read_unsigned_var_int()? as usize;
-                    let mut items = Vec::with_capacity(count);
-                    for _ in 0..count {
-                        // Simplified ingredient format - using v291 item format
-                        items.push(ItemData::deserialize_v291(buf)?);
+                let mut ingredients = Vec::new();
+                if version >= 2168 {
+                    for _ in 0..buf.read_unsigned_var_int()? {
+                        ingredients.push(read_request_ingredient_v2168(buf)?);
                     }
-                    items
-                } else {
-                    Vec::new()
-                };
+                } else if version >= 557 {
+                    for _ in 0..read_u8(buf)? {
+                        ingredients.push(read_ingredient(buf, version)?);
+                    }
+                }
                 Self::CraftRecipeAuto {
                     recipe_network_id,
                     times_crafted,
@@ -586,7 +737,11 @@ impl ItemStackRequestAction {
                 }
             }
             ItemStackRequestActionType::CraftRepairAndDisenchant => {
-                let recipe_network_id = buf.read_unsigned_var_int()?;
+                let recipe_network_id = if version >= 2168 {
+                    read_i32_le(buf)? as u32
+                } else {
+                    buf.read_unsigned_var_int()?
+                };
                 let number_of_requested_crafts = if version >= 712 {
                     buf.get_u8()
                 } else {
@@ -614,11 +769,16 @@ impl ItemStackRequestAction {
             ItemStackRequestActionType::CraftNonImplementedDeprecated => {
                 Self::CraftNonImplementedDeprecated
             }
+            ItemStackRequestActionType::CraftDiscPress => {
+                Self::CraftDiscPress {
+                    track_sound_event_id: buf.read_string()?,
+                    num_crafts: read_u8(buf)?,
+                }
+            }
             ItemStackRequestActionType::CraftResultsDeprecated => {
-                let count = buf.read_unsigned_var_int()? as usize;
-                let mut result_items = Vec::with_capacity(count);
-                for _ in 0..count {
-                    result_items.push(ItemData::deserialize_v291(buf)?);
+                let mut result_items = Vec::new();
+                for _ in 0..buf.read_unsigned_var_int()? {
+                    result_items.push(CraftResultItem::deserialize(buf, version)?);
                 }
                 let times_crafted = buf.get_u8();
                 Self::CraftResultsDeprecated {
@@ -643,6 +803,9 @@ impl ItemStackRequestAction {
         })
     }
 }
+
+/// `EncodingSettings.SERVER.maxInventoryActionsOrRequests()`
+const MAX_ACTIONS: usize = 100;
 
 /// A single item stack request
 ///
@@ -675,7 +838,10 @@ impl ItemStackRequest {
         // Actions
         buf.write_unsigned_var_int(self.actions.len() as u32);
         for action in &self.actions {
-            buf.put_u8(action.action_type().id());
+            let action_type = action.action_type();
+            buf.put_u8(action_type.id(version).ok_or_else(|| {
+                ProtocolError::SerializeError(format!("{action_type:?} doesn't exist in v{version}"))
+            })?);
             action.serialize(buf, version)?;
         }
 
@@ -703,10 +869,16 @@ impl ItemStackRequest {
 
         // Actions
         let action_count = buf.read_unsigned_var_int()? as usize;
-        let mut actions = Vec::with_capacity(action_count.min(32));
-        for _ in 0..action_count.min(32) {
-            let action_type_id = buf.get_u8();
-            let action_type = ItemStackRequestActionType::from_id(action_type_id)
+        if action_count > MAX_ACTIONS {
+            return Err(ProtocolError::DeserializeError(format!(
+                "tried to read {action_count} item stack request actions but maximum is {MAX_ACTIONS}"
+            )));
+        }
+        let mut actions = Vec::with_capacity(action_count);
+        for _ in 0..action_count {
+            // A byte before v2168, but no version has an id that needs a second VarInt byte.
+            let action_type_id = buf.read_unsigned_var_int()?;
+            let action_type = ItemStackRequestActionType::from_id(action_type_id, version)
                 .ok_or(ProtocolError::InvalidEnumValue(action_type_id as i32))?;
             actions.push(ItemStackRequestAction::deserialize(buf, action_type, version)?);
         }
@@ -725,7 +897,7 @@ impl ItemStackRequest {
 
         // Text processing event origin (v552+)
         let text_processing_event_origin = if version >= 552 {
-            let val = buf.get_i32_le();
+            let val = read_i32_le(buf)?;
             if val == -1 {
                 None
             } else {
@@ -821,11 +993,93 @@ mod tests {
 
     #[test]
     fn test_action_type_roundtrip() {
-        for id in 0..=19u8 {
-            if let Some(action_type) = ItemStackRequestActionType::from_id(id) {
-                assert_eq!(action_type.id(), id);
+        for (version, count) in [(407, 14), (422, 15), (428, 16), (471, 18), (486, 20), (712, 20), (2168, 18), (2225, 19)] {
+            for id in 0..count {
+                let action_type = ItemStackRequestActionType::from_id(id as u32, version).unwrap();
+                assert_eq!(action_type.id(version), Some(id));
             }
+            assert_eq!(ItemStackRequestActionType::from_id(count as u32, version), None, "v{version}");
         }
+    }
+
+    #[test]
+    fn test_action_type_ids_per_version() {
+        use ItemStackRequestActionType::*;
+        // Bedrock_v486 shifts everything from 7 on by two, Bedrock_v2168 builds the map anew.
+        for (action, v898, v2168, v2225) in [
+            (LabTableCombine, 9, 7, 7),
+            (MineBlock, 11, 9, 9),
+            (CraftRecipe, 12, 10, 10),
+            (CraftCreative, 14, 12, 12),
+            (CraftNonImplementedDeprecated, 18, 16, 17),
+            (CraftResultsDeprecated, 19, 17, 18),
+        ] {
+            assert_eq!(action.id(898), Some(v898));
+            assert_eq!(action.id(2168), Some(v2168));
+            assert_eq!(action.id(2225), Some(v2225));
+        }
+        assert_eq!(CraftDiscPress.id(2225), Some(16));
+        assert_eq!(CraftDiscPress.id(2193), None);
+    }
+
+    #[test]
+    fn test_v2168_mine_block_exact_bytes() {
+        // request -1 with one MINE_BLOCK: id 9, ordinal 11, slot 2, durability 0, net id 300 as int
+        let bytes = [1u8, 1, 1, 9, 11, 4, 0, 44, 1, 0, 0, 0, 255, 255, 255, 255];
+        let mut read_buf = Bytes::copy_from_slice(&bytes);
+        let packet = ItemStackRequestPacket::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty());
+        assert!(matches!(
+            packet.requests[0].actions[0],
+            ItemStackRequestAction::MineBlock { hotbar_slot: 2, predicted_durability: 0, stack_network_id: 300 }
+        ));
+        let mut written = BytesMut::new();
+        packet.serialize(&mut written, 2168).unwrap();
+        assert_eq!(&written[..], &bytes);
+    }
+
+    #[test]
+    fn test_v2168_creative_craft_and_auto_craft() {
+        let stone = CraftResultItem {
+            item: ItemData { count: 64, block_runtime_id: 2532, ..Default::default() },
+            identifier: Some("minecraft:stone".into()),
+        };
+        let request = ItemStackRequest::new(-5, vec![
+            ItemStackRequestAction::CraftCreative { creative_item_network_id: 8, number_of_requested_crafts: 1 },
+            ItemStackRequestAction::CraftResultsDeprecated { result_items: vec![stone, CraftResultItem::default()], times_crafted: 1 },
+            ItemStackRequestAction::CraftRecipeAuto {
+                recipe_network_id: 700,
+                times_crafted: 2,
+                ingredients: vec![
+                    ItemDescriptorWithCount::default_item_with_identifier(0, 32767, "minecraft:stick", 2),
+                    ItemDescriptorWithCount::item_tag("minecraft:planks", 1),
+                    ItemDescriptorWithCount::empty(),
+                ],
+                number_of_requested_crafts: 2,
+            },
+            ItemStackRequestAction::Take {
+                count: 64,
+                source: ItemStackRequestSlotData::new(ContainerSlotType::CreatedOutput, 50, -5),
+                destination: ItemStackRequestSlotData::new(ContainerSlotType::Hotbar, 0, 0),
+            },
+        ]);
+        let mut buf = BytesMut::new();
+        request.serialize(&mut buf, 2168).unwrap();
+        let bytes = buf.freeze();
+        let mut read_buf = bytes.clone();
+        let decoded = ItemStackRequest::deserialize(&mut read_buf, 2168).unwrap();
+        assert!(read_buf.is_empty());
+        assert_eq!(decoded.actions.len(), 4);
+        let ItemStackRequestAction::CraftResultsDeprecated { result_items, .. } = &decoded.actions[1] else { panic!() };
+        assert_eq!(result_items[0].identifier.as_deref(), Some("minecraft:stone"));
+        assert_eq!(result_items[0].item.block_runtime_id, 2532);
+        assert_eq!(result_items[1].identifier, None);
+        let ItemStackRequestAction::CraftRecipeAuto { ingredients, .. } = &decoded.actions[2] else { panic!() };
+        assert_eq!(ingredients.len(), 3);
+        assert_eq!(ingredients[1], ItemDescriptorWithCount::item_tag("minecraft:planks", 1));
+        let mut again = BytesMut::new();
+        decoded.serialize(&mut again, 2168).unwrap();
+        assert_eq!(again.freeze(), bytes);
     }
 
     #[test]

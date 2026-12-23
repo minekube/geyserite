@@ -169,11 +169,7 @@ impl PacketTranslator<ServerboundInteractPacket> for BedrockInteractTranslator {
                         tracing::debug!("Open vehicle inventory (vehicle {} not in cache)", vehicle_geyser_id);
                     }
                 } else {
-                    // Not riding anything - player is opening their inventory
-                    // On Bedrock, the player inventory is always accessible via the inventory button,
-                    // there's no need to send any packet to Java - the Java server doesn't track
-                    // when the player opens their own inventory screen.
-                    tracing::trace!("Player opened inventory (no vehicle - client-side only)");
+                    crate::util::inventory_utils::open_player_inventory(session);
                 }
             }
             InteractAction::NpcOpen => {

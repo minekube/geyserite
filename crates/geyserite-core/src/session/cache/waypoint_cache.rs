@@ -441,7 +441,7 @@ impl GeyserWaypoint {
             name: String::new(),
             xuid: String::new(),
             platform_chat_id: String::new(),
-            build_platform: 0,
+            build_platform: bedrock_protocol_rs::packet::BUILD_PLATFORM_UNKNOWN,
             skin: crate::skin::provider::empty_serialized_skin(),
             teacher: false,
             host: false,

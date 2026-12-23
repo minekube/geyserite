@@ -715,18 +715,7 @@ pub(super) fn reset_block_at(session: &GeyserSession, pos: (i32, i32, i32)) {
     };
 
     // Convert Java block state to Bedrock runtime ID
-    let bedrock_runtime_id: u32 = if real_block == 0 {
-        0 // Air
-    } else {
-        crate::registry::BlockRegistries::get_default_mappings()
-            .map(|mappings| {
-                mappings
-                    .get_by_java_id(real_block)
-                    .map(|m| m.bedrock_runtime_id as u32)
-                    .unwrap_or(0)
-            })
-            .unwrap_or(0)
-    };
+    let bedrock_runtime_id = session.bedrock_block_id(real_block);
 
     let packet = UpdateBlockPacket::with_flag_all_priority(pos.0, pos.1, pos.2, bedrock_runtime_id);
     session.send_packet(&packet);

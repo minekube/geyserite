@@ -16,6 +16,21 @@ use crate::error::Result;
 use crate::packet::{read_string, read_varint, read_varlong, write_string, write_varint, write_varlong};
 use crate::registry::MinecraftPacket;
 
+/// Read a text component as its JSON text.
+///
+/// Ported from: `MinecraftTypes.readComponent`
+fn read_component(buf: &mut Bytes) -> Result<String> {
+    let tag = crate::data::read_nbt(buf).map_err(|e| {
+        crate::error::JavaProtocolError::Decoding(format!("Failed to read text component: {e}"))
+    })?;
+    Ok(crate::data::NbtComponentSerializer::tag_component_to_json(&tag))
+}
+
+/// Ported from: `MinecraftTypes.writeComponent`
+fn write_component(buf: &mut BytesMut, json: &str) {
+    crate::data::write_nbt(buf, &crate::data::NbtComponentSerializer::json_component_to_tag(json));
+}
+
 // Re-export common types for backward compatibility
 pub use crate::packets::common::{Direction, GameMode};
 
@@ -181,11 +196,11 @@ pub struct ClientboundDisconnectPacket {
 
 impl MinecraftPacket for ClientboundDisconnectPacket {
     fn serialize(&self, buf: &mut BytesMut) {
-        write_string(buf, &self.reason);
+        write_component(buf, &self.reason);
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let reason = read_string(buf)?;
+        let reason = read_component(buf)?;
         Ok(Self { reason })
     }
 }
@@ -594,12 +609,12 @@ pub struct ClientboundSystemChatPacket {
 
 impl MinecraftPacket for ClientboundSystemChatPacket {
     fn serialize(&self, buf: &mut BytesMut) {
-        write_string(buf, &self.content);
+        write_component(buf, &self.content);
         buf.put_u8(if self.overlay { 1 } else { 0 });
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let content = read_string(buf)?;
+        let content = read_component(buf)?;
         if buf.remaining() < 1 {
             return Err(crate::error::JavaProtocolError::Decoding(
                 "SystemChat packet too short".to_string(),
@@ -1058,12 +1073,12 @@ pub struct ClientboundSetTitleTextPacket {
 
 impl MinecraftPacket for ClientboundSetTitleTextPacket {
     fn serialize(&self, buf: &mut BytesMut) {
-        write_string(buf, &self.text);
+        write_component(buf, &self.text);
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         Ok(Self {
-            text: read_string(buf)?,
+            text: read_component(buf)?,
         })
     }
 }
@@ -1079,12 +1094,12 @@ pub struct ClientboundSetSubtitleTextPacket {
 
 impl MinecraftPacket for ClientboundSetSubtitleTextPacket {
     fn serialize(&self, buf: &mut BytesMut) {
-        write_string(buf, &self.text);
+        write_component(buf, &self.text);
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         Ok(Self {
-            text: read_string(buf)?,
+            text: read_component(buf)?,
         })
     }
 }
@@ -1100,12 +1115,12 @@ pub struct ClientboundSetActionBarTextPacket {
 
 impl MinecraftPacket for ClientboundSetActionBarTextPacket {
     fn serialize(&self, buf: &mut BytesMut) {
-        write_string(buf, &self.text);
+        write_component(buf, &self.text);
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         Ok(Self {
-            text: read_string(buf)?,
+            text: read_component(buf)?,
         })
     }
 }
@@ -1189,12 +1204,12 @@ pub struct ClientboundPlayerCombatKillPacket {
 impl MinecraftPacket for ClientboundPlayerCombatKillPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         write_varint(buf, self.player_id);
-        write_string(buf, &self.message);
+        write_component(buf, &self.message);
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let player_id = read_varint(buf)?;
-        let message = read_string(buf)?;
+        let message = read_component(buf)?;
         Ok(Self { player_id, message })
     }
 }
@@ -2298,7 +2313,7 @@ impl MinecraftPacket for ClientboundPlayerInfoUpdatePacket {
             if self.actions.has_update_display_name() {
                 if let Some(name) = &entry.display_name {
                     buf.put_u8(1);
-                    write_string(buf, name);
+                    write_component(buf, name);
                 } else {
                     buf.put_u8(0);
                 }
@@ -2421,7 +2436,7 @@ impl MinecraftPacket for ClientboundPlayerInfoUpdatePacket {
                 }
                 let has_display_name = buf.get_u8() != 0;
                 if has_display_name {
-                    entry.display_name = Some(read_string(buf)?);
+                    entry.display_name = Some(read_component(buf)?);
                 }
             }
 
@@ -2524,8 +2539,8 @@ impl MinecraftPacket for ClientboundRotateHeadPacket {
 pub struct ClientboundDisguisedChatPacket {
     /// Chat message (JSON text component)
     pub message: String,
-    /// Chat type ID
-    pub chat_type: i32,
+    /// Chat type, from the registry or sent along
+    pub chat_type: ChatTypeHolder,
     /// Name of the sender (JSON text component)
     pub sender_name: String,
     /// Target name for the message (optional, JSON text component)
@@ -2534,38 +2549,26 @@ pub struct ClientboundDisguisedChatPacket {
 
 impl MinecraftPacket for ClientboundDisguisedChatPacket {
     fn serialize(&self, buf: &mut BytesMut) {
-        write_string(buf, &self.message);
-        write_varint(buf, self.chat_type);
-        write_string(buf, &self.sender_name);
-        if let Some(ref target) = self.target_name {
-            buf.put_u8(1);
-            write_string(buf, target);
-        } else {
-            buf.put_u8(0);
+        write_component(buf, &self.message);
+        write_chat_type_holder(buf, &self.chat_type);
+        write_component(buf, &self.sender_name);
+        buf.put_u8(self.target_name.is_some() as u8);
+        if let Some(target) = &self.target_name {
+            write_component(buf, target);
         }
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let message = read_string(buf)?;
-        let chat_type = read_varint(buf)?;
-        let sender_name = read_string(buf)?;
+        let message = read_component(buf)?;
+        let chat_type = read_chat_type_holder(buf)?;
+        let sender_name = read_component(buf)?;
         if buf.remaining() < 1 {
             return Err(crate::error::JavaProtocolError::Decoding(
                 "DisguisedChat packet too short for target_name flag".to_string(),
             ));
         }
-        let has_target = buf.get_u8() != 0;
-        let target_name = if has_target {
-            Some(read_string(buf)?)
-        } else {
-            None
-        };
-        Ok(Self {
-            message,
-            chat_type,
-            sender_name,
-            target_name,
-        })
+        let target_name = if buf.get_u8() != 0 { Some(read_component(buf)?) } else { None };
+        Ok(Self { message, chat_type, sender_name, target_name })
     }
 }
 
@@ -4841,11 +4844,11 @@ fn read_entity_metadata_value(buf: &mut Bytes, type_id: i32) -> Result<EntityMet
         2 => EntityMetadataValue::Long(read_varlong(buf)?),
         3 => EntityMetadataValue::Float(buf.get_f32()),
         4 => EntityMetadataValue::String(read_string(buf)?),
-        5 => EntityMetadataValue::Component(read_string(buf)?),
+        5 => EntityMetadataValue::Component(read_component(buf)?),
         6 => {
             let present = buf.get_u8() != 0;
             if present {
-                EntityMetadataValue::OptionalComponent(Some(read_string(buf)?))
+                EntityMetadataValue::OptionalComponent(Some(read_component(buf)?))
             } else {
                 EntityMetadataValue::OptionalComponent(None)
             }
@@ -5212,7 +5215,7 @@ impl MinecraftPacket for ClientboundPlayerChatPacket {
         // Optional unsigned content
         if let Some(content) = &self.unsigned_content {
             buf.put_u8(1);
-            write_string(buf, content);
+            write_component(buf, content);
         } else {
             buf.put_u8(0);
         }
@@ -5220,22 +5223,13 @@ impl MinecraftPacket for ClientboundPlayerChatPacket {
         write_varint(buf, self.filter_mask.id());
 
         // Chat type holder
-        match &self.chat_type {
-            ChatTypeHolder::Id(id) => {
-                write_varint(buf, *id + 1);
-            }
-            ChatTypeHolder::Custom(data) => {
-                write_varint(buf, 0);
-                write_chat_type_decoration(buf, &data.chat);
-                write_chat_type_decoration(buf, &data.narration);
-            }
-        }
+        write_chat_type_holder(buf, &self.chat_type);
 
-        write_string(buf, &self.name);
+        write_component(buf, &self.name);
 
         if let Some(target) = &self.target_name {
             buf.put_u8(1);
-            write_string(buf, target);
+            write_component(buf, target);
         } else {
             buf.put_u8(0);
         }
@@ -5298,7 +5292,7 @@ impl MinecraftPacket for ClientboundPlayerChatPacket {
         }
         let has_unsigned = buf.get_u8() != 0;
         let unsigned_content = if has_unsigned {
-            Some(read_string(buf)?)
+            Some(read_component(buf)?)
         } else {
             None
         };
@@ -5306,17 +5300,9 @@ impl MinecraftPacket for ClientboundPlayerChatPacket {
         let filter_mask = ChatFilterType::from_id(read_varint(buf)?);
 
         // Chat type holder
-        let holder_id = read_varint(buf)?;
-        let chat_type = if holder_id == 0 {
-            // Custom inline chat type
-            let chat = read_chat_type_decoration(buf)?;
-            let narration = read_chat_type_decoration(buf)?;
-            ChatTypeHolder::Custom(ChatTypeData { chat, narration })
-        } else {
-            ChatTypeHolder::Id(holder_id - 1)
-        };
+        let chat_type = read_chat_type_holder(buf)?;
 
-        let name = read_string(buf)?;
+        let name = read_component(buf)?;
 
         // Optional target name
         if buf.remaining() < 1 {
@@ -5326,7 +5312,7 @@ impl MinecraftPacket for ClientboundPlayerChatPacket {
         }
         let has_target = buf.get_u8() != 0;
         let target_name = if has_target {
-            Some(read_string(buf)?)
+            Some(read_component(buf)?)
         } else {
             None
         };
@@ -5346,6 +5332,29 @@ impl MinecraftPacket for ClientboundPlayerChatPacket {
             name,
             target_name,
         })
+    }
+}
+
+/// Ported from: `MinecraftTypes.readHolder(in, MinecraftTypes::readChatType)`
+fn read_chat_type_holder(buf: &mut Bytes) -> Result<ChatTypeHolder> {
+    let id = read_varint(buf)?;
+    if id != 0 {
+        return Ok(ChatTypeHolder::Id(id - 1));
+    }
+    Ok(ChatTypeHolder::Custom(ChatTypeData {
+        chat: read_chat_type_decoration(buf)?,
+        narration: read_chat_type_decoration(buf)?,
+    }))
+}
+
+fn write_chat_type_holder(buf: &mut BytesMut, holder: &ChatTypeHolder) {
+    match holder {
+        ChatTypeHolder::Id(id) => write_varint(buf, id + 1),
+        ChatTypeHolder::Custom(data) => {
+            write_varint(buf, 0);
+            write_chat_type_decoration(buf, &data.chat);
+            write_chat_type_decoration(buf, &data.narration);
+        }
     }
 }
 
@@ -6008,13 +6017,13 @@ impl MinecraftPacket for ClientboundOpenScreenPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         write_varint(buf, self.container_id);
         write_varint(buf, self.container_type);
-        write_string(buf, &self.title);
+        write_component(buf, &self.title);
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let container_id = read_varint(buf)?;
         let container_type = read_varint(buf)?;
-        let title = read_string(buf)?;
+        let title = read_component(buf)?;
         Ok(Self {
             container_id,
             container_type,
@@ -6229,7 +6238,7 @@ impl MinecraftPacket for ClientboundBossEventPacket {
         write_varint(buf, self.action as i32);
 
         if matches!(self.action, BossEventAction::Add | BossEventAction::UpdateTitle) {
-            write_string(buf, self.title.as_deref().unwrap_or(""));
+            write_component(buf, self.title.as_deref().unwrap_or("\"\""));
         }
 
         if matches!(self.action, BossEventAction::Add | BossEventAction::UpdateHealth) {
@@ -6261,7 +6270,7 @@ impl MinecraftPacket for ClientboundBossEventPacket {
         })?;
 
         let title = if matches!(action, BossEventAction::Add | BossEventAction::UpdateTitle) {
-            Some(read_string(buf)?)
+            Some(read_component(buf)?)
         } else {
             None
         };
@@ -6873,71 +6882,20 @@ pub enum NumberFormat {
     Fixed(String),
 }
 
-fn write_nbt_tag(buf: &mut BytesMut, nbt: Option<&NbtValue>) {
-    match nbt {
-        None => {
-            buf.put_u8(0); // End tag
-        }
-        Some(value) => {
-            // Write the NBT compound
-            // For simplicity, serialize the NBT using nbtx
-            // The format is: tag_type (1 byte) + data
-            match value {
-                NbtValue::Compound(_) => {
-                    buf.put_u8(10); // Compound tag type
-                    // Write the compound data using nbtx
-                    if let Ok(data) = nbtx::to_net_bytes(value) {
-                        buf.extend_from_slice(&data);
-                    }
-                }
-                _ => {
-                    // For other types, just write end tag
-                    buf.put_u8(0);
-                }
-            }
-        }
-    }
-}
-
-/// Read optional NBT tag, consuming bytes and returning an empty compound marker
-///
-/// NBT bytes are consumed to maintain correct buffer position. Returns an empty
-/// compound to signal presence for fields like NumberFormat::Styled where only
-/// existence matters, not the actual NBT content.
-fn read_optional_nbt(buf: &mut Bytes) -> Result<Option<NbtValue>> {
-    if buf.remaining() < 1 {
-        return Ok(None);
-    }
-
-    // Check tag type - 0 means empty/end tag
-    let tag_type = buf.get_u8();
-    if tag_type == 0 {
-        return Ok(None);
-    }
-
-    // Consume NBT payload bytes to maintain correct buffer position
-    crate::data::skip_nbt_payload(buf, tag_type)
-        .map_err(|e| crate::error::JavaProtocolError::Decoding(format!(
-            "Failed to skip NBT payload (type {tag_type}): {e}"
-        )))?;
-
-    // Return empty compound marker - signals NBT presence without full parsing
-    Ok(Some(NbtValue::Compound(Default::default())))
-}
 
 fn read_number_format(buf: &mut Bytes) -> Result<NumberFormat> {
     let format_type = read_varint(buf)?;
     match format_type {
         0 => Ok(NumberFormat::Blank),
         1 => {
-            // Read NBT compound for styled format
-            let nbt = read_optional_nbt(buf)?.unwrap_or(NbtValue::Compound(Default::default()));
+            let nbt = crate::data::read_nbt(buf).map_err(|e| {
+                crate::error::JavaProtocolError::Decoding(format!("Failed to read number style: {e}"))
+            })?;
             Ok(NumberFormat::Styled(nbt))
         }
         2 => {
             // Read component for fixed format
-            let component = read_string(buf)?;
-            Ok(NumberFormat::Fixed(component))
+            Ok(NumberFormat::Fixed(read_component(buf)?))
         }
         _ => Err(crate::error::JavaProtocolError::Decoding(format!(
             "Unknown number format type: {format_type}"
@@ -6952,11 +6910,11 @@ fn write_number_format(buf: &mut BytesMut, format: &NumberFormat) {
         }
         NumberFormat::Styled(nbt) => {
             write_varint(buf, 1);
-            write_nbt_tag(buf, Some(nbt));
+            crate::data::write_nbt(buf, nbt);
         }
         NumberFormat::Fixed(component) => {
             write_varint(buf, 2);
-            write_string(buf, component);
+            write_component(buf, component);
         }
     }
 }
@@ -7012,7 +6970,7 @@ impl MinecraftPacket for ClientboundSetObjectivePacket {
         buf.put_u8(self.action as u8);
         if self.action == ObjectiveAction::Add || self.action == ObjectiveAction::Update {
             if let Some(ref display_name) = self.display_name {
-                write_string(buf, display_name);
+                write_component(buf, display_name);
             }
             if let Some(score_type) = self.score_type {
                 write_varint(buf, score_type as i32);
@@ -7038,7 +6996,7 @@ impl MinecraftPacket for ClientboundSetObjectivePacket {
 
         let (display_name, score_type, number_format) =
             if action == ObjectiveAction::Add || action == ObjectiveAction::Update {
-                let display_name = Some(read_string(buf)?);
+                let display_name = Some(read_component(buf)?);
                 let score_type = Some(ScoreType::from_id(read_varint(buf)?));
                 // Read optional number format
                 if buf.remaining() < 1 {
@@ -7094,7 +7052,7 @@ impl MinecraftPacket for ClientboundSetScorePacket {
         // Write optional display
         if let Some(ref display) = self.display {
             buf.put_u8(1);
-            write_string(buf, display);
+            write_component(buf, display);
         } else {
             buf.put_u8(0);
         }
@@ -7120,7 +7078,7 @@ impl MinecraftPacket for ClientboundSetScorePacket {
         }
         let has_display = buf.get_u8() != 0;
         let display = if has_display {
-            Some(read_string(buf)?)
+            Some(read_component(buf)?)
         } else {
             None
         };
@@ -7393,29 +7351,11 @@ impl MinecraftPacket for ClientboundSetPlayerTeamPacket {
         ) = if action == TeamAction::Create || action == TeamAction::Update {
             // displayName/playerPrefix/playerSuffix are NBT-encoded text components
             // (`MinecraftTypes.readComponent`), not plain strings.
-            let display_tag = crate::data::read_nbt(buf).map_err(|e| {
-                crate::error::JavaProtocolError::Decoding(format!(
-                    "Failed to read team display_name component: {:?}",
-                    e
-                ))
-            })?;
-            let display = crate::data::NbtComponentSerializer::tag_component_to_json(&display_tag);
+            let display = read_component(buf)?;
 
-            let prefix_tag = crate::data::read_nbt(buf).map_err(|e| {
-                crate::error::JavaProtocolError::Decoding(format!(
-                    "Failed to read team player_prefix component: {:?}",
-                    e
-                ))
-            })?;
-            let prefix = crate::data::NbtComponentSerializer::tag_component_to_json(&prefix_tag);
+            let prefix = read_component(buf)?;
 
-            let suffix_tag = crate::data::read_nbt(buf).map_err(|e| {
-                crate::error::JavaProtocolError::Decoding(format!(
-                    "Failed to read team player_suffix component: {:?}",
-                    e
-                ))
-            })?;
-            let suffix = crate::data::NbtComponentSerializer::tag_component_to_json(&suffix_tag);
+            let suffix = read_component(buf)?;
 
             let ntv = NameTagVisibility::from_id(read_varint(buf)?);
             let cr = CollisionRule::from_id(read_varint(buf)?);
@@ -7767,7 +7707,7 @@ impl MinecraftPacket for ClientboundMapItemDataPacket {
                 buf.put_i8(icon.rotation);
                 if let Some(ref name) = icon.display_name {
                     buf.put_u8(1);
-                    write_string(buf, name);
+                    write_component(buf, name);
                 } else {
                     buf.put_u8(0);
                 }
@@ -7825,7 +7765,7 @@ impl MinecraftPacket for ClientboundMapItemDataPacket {
                 }
                 let has_name = buf.get_u8() != 0;
                 let display_name = if has_name {
-                    Some(read_string(buf)?)
+                    Some(read_component(buf)?)
                 } else {
                     None
                 };
@@ -8010,7 +7950,7 @@ impl MinecraftPacket for ClientboundResourcePackPushPacket {
         buf.put_u8(if self.required { 1 } else { 0 });
         if let Some(ref prompt) = self.prompt {
             buf.put_u8(1);
-            write_string(buf, prompt);
+            write_component(buf, prompt);
         } else {
             buf.put_u8(0);
         }
@@ -8038,7 +7978,7 @@ impl MinecraftPacket for ClientboundResourcePackPushPacket {
         }
         let has_prompt = buf.get_u8() != 0;
         let prompt = if has_prompt {
-            Some(read_string(buf)?)
+            Some(read_component(buf)?)
         } else {
             None
         };
@@ -9034,7 +8974,7 @@ impl MinecraftPacket for ClientboundServerLinksPacket {
             let link_type = if is_builtin {
                 ServerLinkType::BuiltIn(read_varint(buf)?)
             } else {
-                ServerLinkType::Custom(read_string(buf)?)
+                ServerLinkType::Custom(read_component(buf)?)
             };
             let url = read_string(buf)?;
             links.push(ServerLinkEntry { link_type, url });

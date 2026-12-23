@@ -20,7 +20,7 @@
 use bytes::{Bytes, BytesMut};
 
 use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
-use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use crate::types::{ProtocolError, VarIntRead, VarIntWrite, Vector3i};
 
 /// `BlockChangeEntry.MessageType` - controls how the client reconciles this
 /// block change against any in-flight block-entity "message" (used for
@@ -119,29 +119,21 @@ impl UpdateSubChunkBlocksPacket {
     /// Packet ID constant
     pub const PACKET_ID: u32 = 172;
 
-    fn write_block_position(buf: &mut BytesMut, x: i32, y: i32, z: i32) {
-        buf.write_var_int(x);
-        buf.write_unsigned_var_int(y as u32);
-        buf.write_var_int(z);
-    }
-
-    fn read_block_position(buf: &mut Bytes) -> Result<(i32, i32, i32), ProtocolError> {
-        let x = buf.read_var_int()?;
-        let y = buf.read_unsigned_var_int()? as i32;
-        let z = buf.read_var_int()?;
-        Ok((x, y, z))
-    }
-
-    fn write_entry(buf: &mut BytesMut, entry: &SubChunkBlockChangeEntry) {
-        Self::write_block_position(buf, entry.position_x, entry.position_y, entry.position_z);
+    fn write_entry(buf: &mut BytesMut, entry: &SubChunkBlockChangeEntry, version: i32) {
+        Vector3i::new(entry.position_x, entry.position_y, entry.position_z)
+            .serialize_block_position(buf, version);
         buf.write_unsigned_var_int(entry.runtime_id);
         buf.write_unsigned_var_int(entry.update_flags);
         buf.write_unsigned_var_long(entry.message_entity_id as u64);
         buf.write_unsigned_var_int(entry.message_type as u32);
     }
 
-    fn read_entry(buf: &mut Bytes) -> Result<SubChunkBlockChangeEntry, ProtocolError> {
-        let (position_x, position_y, position_z) = Self::read_block_position(buf)?;
+    fn read_entry(buf: &mut Bytes, version: i32) -> Result<SubChunkBlockChangeEntry, ProtocolError> {
+        let Vector3i {
+            x: position_x,
+            y: position_y,
+            z: position_z,
+        } = Vector3i::deserialize_block_position(buf, version)?;
         let runtime_id = buf.read_unsigned_var_int()?;
         let update_flags = buf.read_unsigned_var_int()?;
         let message_entity_id = buf.read_unsigned_var_long()? as i64;
@@ -158,18 +150,18 @@ impl UpdateSubChunkBlocksPacket {
         })
     }
 
-    fn write_array(buf: &mut BytesMut, entries: &[SubChunkBlockChangeEntry]) {
+    fn write_array(buf: &mut BytesMut, entries: &[SubChunkBlockChangeEntry], version: i32) {
         buf.write_unsigned_var_int(entries.len() as u32);
         for entry in entries {
-            Self::write_entry(buf, entry);
+            Self::write_entry(buf, entry, version);
         }
     }
 
-    fn read_array(buf: &mut Bytes) -> Result<Vec<SubChunkBlockChangeEntry>, ProtocolError> {
+    fn read_array(buf: &mut Bytes, version: i32) -> Result<Vec<SubChunkBlockChangeEntry>, ProtocolError> {
         let count = buf.read_unsigned_var_int()?;
         let mut entries = Vec::with_capacity(count as usize);
         for _ in 0..count {
-            entries.push(Self::read_entry(buf)?);
+            entries.push(Self::read_entry(buf, version)?);
         }
         Ok(entries)
     }
@@ -195,18 +187,23 @@ impl VersionedPacket for UpdateSubChunkBlocksPacket {
     }
 
     // Version parameter unused: single wire format since this packet was added in v465.
-    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
-        Self::write_block_position(buf, self.position_x, self.position_y, self.position_z);
-        Self::write_array(buf, &self.standard_blocks);
-        Self::write_array(buf, &self.extra_blocks);
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+        Vector3i::new(self.position_x, self.position_y, self.position_z)
+            .serialize_block_position(buf, version);
+        Self::write_array(buf, &self.standard_blocks, version);
+        Self::write_array(buf, &self.extra_blocks, version);
         Ok(())
     }
 
     // Version parameter unused: single wire format since this packet was added in v465.
-    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
-        let (position_x, position_y, position_z) = Self::read_block_position(buf)?;
-        let standard_blocks = Self::read_array(buf)?;
-        let extra_blocks = Self::read_array(buf)?;
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
+        let Vector3i {
+            x: position_x,
+            y: position_y,
+            z: position_z,
+        } = Vector3i::deserialize_block_position(buf, version)?;
+        let standard_blocks = Self::read_array(buf, version)?;
+        let extra_blocks = Self::read_array(buf, version)?;
 
         Ok(Self {
             position_x,
@@ -305,10 +302,10 @@ mod tests {
         assert_eq!(entry.message_entity_id, -1);
 
         let mut buf = BytesMut::new();
-        UpdateSubChunkBlocksPacket::write_entry(&mut buf, &entry);
+        UpdateSubChunkBlocksPacket::write_entry(&mut buf, &entry, 2169);
 
         let mut read_buf = buf.freeze();
-        let decoded = UpdateSubChunkBlocksPacket::read_entry(&mut read_buf).unwrap();
+        let decoded = UpdateSubChunkBlocksPacket::read_entry(&mut read_buf, 2169).unwrap();
         assert_eq!(decoded.message_entity_id, -1);
     }
 

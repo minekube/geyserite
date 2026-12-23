@@ -456,26 +456,11 @@ pub fn bedrock_to_java_player_slot(container: BedrockContainerName, slot: i32) -
             }
         }
 
-        // Hotbar: Bedrock slot 0-8 -> Java 36-44
-        BedrockContainerName::Hotbar => {
-            if slot >= 0 && slot <= 8 {
-                JavaSlotResult::normal(slot + 36)
-            } else {
-                JavaSlotResult::invalid()
-            }
-        }
-
-        // Main inventory: Bedrock slot 0-26 -> Java 9-35
-        BedrockContainerName::Inventory => {
-            if slot >= 0 && slot <= 26 {
-                JavaSlotResult::normal(slot + 9)
-            } else {
-                JavaSlotResult::invalid()
-            }
-        }
-
-        // Combined hotbar + inventory
-        BedrockContainerName::CombinedHotbarAndInventory => {
+        // Hotbar (0-8) and main inventory (9-35) are numbered together, whichever of the
+        // three names the client uses
+        BedrockContainerName::CombinedHotbarAndInventory
+        | BedrockContainerName::Hotbar
+        | BedrockContainerName::Inventory => {
             if slot >= 0 && slot <= 8 {
                 // Hotbar
                 JavaSlotResult::normal(slot + 36)
@@ -497,8 +482,8 @@ pub fn bedrock_to_java_player_slot(container: BedrockContainerName, slot: i32) -
 
         // Player crafting input (2x2 grid)
         BedrockContainerName::CraftingInput => {
-            if slot >= 0 && slot <= 3 {
-                JavaSlotResult::crafting_grid(slot + 1)
+            if (28..=31).contains(&slot) {
+                JavaSlotResult::crafting_grid(slot - 27)
             } else {
                 JavaSlotResult::invalid()
             }
@@ -515,182 +500,6 @@ pub fn bedrock_to_java_player_slot(container: BedrockContainerName, slot: i32) -
 
         // Container-specific slot mappings (will need container context for full translation)
         _ => JavaSlotResult::normal(slot),
-    }
-}
-
-/// Convert Bedrock container + slot to Java slot for a generic container
-///
-/// This handles containers like chests, barrels, furnaces, etc.
-/// The container_size parameter is the size of the container portion (not including player inv).
-pub fn bedrock_to_java_container_slot(
-    container: BedrockContainerName,
-    slot: i32,
-    container_size: i32,
-) -> JavaSlotResult {
-    match container {
-        // Cursor is always special
-        BedrockContainerName::Cursor => JavaSlotResult::cursor(),
-
-        // Container's own slots
-        BedrockContainerName::LevelEntity
-        | BedrockContainerName::Barrel
-        | BedrockContainerName::ShulkerBox
-        | BedrockContainerName::Dynamic => {
-            if slot >= 0 && slot < container_size {
-                JavaSlotResult::normal(slot)
-            } else {
-                JavaSlotResult::invalid()
-            }
-        }
-
-        // Player inventory within container context
-        BedrockContainerName::CombinedHotbarAndInventory => {
-            if slot >= 0 && slot <= 8 {
-                // Hotbar: maps to container_size + 27 + slot
-                JavaSlotResult::normal(container_size + 27 + slot)
-            } else if slot >= 9 && slot <= 35 {
-                // Main inventory: maps to container_size + (slot - 9)
-                JavaSlotResult::normal(container_size + slot - 9)
-            } else {
-                JavaSlotResult::invalid()
-            }
-        }
-
-        BedrockContainerName::Hotbar => {
-            // In container context, hotbar is at the end
-            if slot >= 0 && slot <= 8 {
-                JavaSlotResult::normal(container_size + 27 + slot)
-            } else {
-                JavaSlotResult::invalid()
-            }
-        }
-
-        BedrockContainerName::Inventory => {
-            // In container context, inventory is after container slots
-            if slot >= 0 && slot <= 26 {
-                JavaSlotResult::normal(container_size + slot)
-            } else {
-                JavaSlotResult::invalid()
-            }
-        }
-
-        // Furnace slots
-        BedrockContainerName::FurnaceIngredient
-        | BedrockContainerName::BlastFurnaceIngredient
-        | BedrockContainerName::SmokerIngredient => JavaSlotResult::normal(0),
-        BedrockContainerName::FurnaceFuel => JavaSlotResult::normal(1),
-        BedrockContainerName::FurnaceResult => JavaSlotResult::output(2),
-
-        // Brewing stand slots
-        BedrockContainerName::BrewingStandInput => {
-            // Ingredient slot
-            JavaSlotResult::normal(3)
-        }
-        BedrockContainerName::BrewingStandFuel => JavaSlotResult::normal(4),
-        BedrockContainerName::BrewingStandResult => {
-            // Output bottles (0-2)
-            if slot >= 0 && slot <= 2 {
-                JavaSlotResult::output(slot)
-            } else {
-                JavaSlotResult::invalid()
-            }
-        }
-
-        // Anvil slots (Java: 0=input, 1=material, 2=output)
-        BedrockContainerName::AnvilInput => JavaSlotResult::normal(0),
-        BedrockContainerName::AnvilMaterial => JavaSlotResult::normal(1),
-        BedrockContainerName::AnvilResultPreview => JavaSlotResult::output(2),
-
-        // Enchanting slots (Java: 0=item, 1=lapis)
-        BedrockContainerName::EnchantingInput => JavaSlotResult::normal(0),
-        BedrockContainerName::EnchantingMaterial => JavaSlotResult::normal(1),
-
-        // Grindstone slots (Java: 0=input, 1=additional, 2=output)
-        BedrockContainerName::GrindstoneInput => JavaSlotResult::normal(0),
-        BedrockContainerName::GrindstoneAdditional => JavaSlotResult::normal(1),
-        BedrockContainerName::GrindstoneResultPreview => JavaSlotResult::output(2),
-
-        // Stonecutter (Java: 0=input, 1=output)
-        BedrockContainerName::StonecutterInput => JavaSlotResult::normal(0),
-        BedrockContainerName::StonecutterResultPreview => JavaSlotResult::output(1),
-
-        // Cartography table (Java: 0=map, 1=material, 2=output)
-        BedrockContainerName::CartographyInput => JavaSlotResult::normal(0),
-        BedrockContainerName::CartographyAdditional => JavaSlotResult::normal(1),
-        BedrockContainerName::CartographyResultPreview => JavaSlotResult::output(2),
-
-        // Loom (Java: 0=banner, 1=dye, 2=pattern, 3=output)
-        BedrockContainerName::LoomInput => JavaSlotResult::normal(0),
-        BedrockContainerName::LoomDye => JavaSlotResult::normal(1),
-        BedrockContainerName::LoomMaterial => JavaSlotResult::normal(2),
-        BedrockContainerName::LoomResultPreview => JavaSlotResult::output(3),
-
-        // Smithing table (Java: 0=template, 1=input, 2=material, 3=output)
-        BedrockContainerName::SmithingTableTemplate => JavaSlotResult::normal(0),
-        BedrockContainerName::SmithingTableInput => JavaSlotResult::normal(1),
-        BedrockContainerName::SmithingTableMaterial => JavaSlotResult::normal(2),
-        BedrockContainerName::SmithingTableResultPreview => JavaSlotResult::output(3),
-
-        // Trading (Java: 0=input1, 1=input2, 2=output)
-        BedrockContainerName::TradeIngredient1 | BedrockContainerName::Trade2Ingredient1 => {
-            JavaSlotResult::normal(0)
-        }
-        BedrockContainerName::TradeIngredient2 | BedrockContainerName::Trade2Ingredient2 => {
-            JavaSlotResult::normal(1)
-        }
-        BedrockContainerName::TradeResultPreview | BedrockContainerName::Trade2ResultPreview => {
-            JavaSlotResult::output(2)
-        }
-
-        // Beacon (Java: 0=payment)
-        BedrockContainerName::BeaconPayment => JavaSlotResult::normal(0),
-
-        // Horse equipment (Java: 0=saddle, 1=armor)
-        BedrockContainerName::HorseEquip => {
-            if slot == 0 {
-                JavaSlotResult::normal(0) // Saddle
-            } else if slot == 1 {
-                JavaSlotResult::normal(1) // Armor
-            } else {
-                JavaSlotResult::normal(slot) // Horse inventory slots
-            }
-        }
-
-        // Crafting table output
-        BedrockContainerName::CraftingOutputPreview | BedrockContainerName::CreatedOutput => {
-            JavaSlotResult::output(0)
-        }
-
-        // Crafting table input (3x3 grid: slots 1-9 in Java)
-        BedrockContainerName::CraftingInput => {
-            if slot >= 0 && slot <= 8 {
-                JavaSlotResult::crafting_grid(slot + 1)
-            } else {
-                JavaSlotResult::invalid()
-            }
-        }
-
-        // Crafter (3x3 grid)
-        BedrockContainerName::CrafterLevelEntity => {
-            if slot >= 0 && slot <= 8 {
-                JavaSlotResult::normal(slot)
-            } else {
-                JavaSlotResult::invalid()
-            }
-        }
-
-        // Armor/offhand in container context
-        BedrockContainerName::Armor => {
-            // Armor is typically not accessible in container UIs
-            JavaSlotResult::invalid()
-        }
-        BedrockContainerName::Offhand => {
-            // Offhand is typically not accessible in container UIs
-            JavaSlotResult::invalid()
-        }
-
-        // Recipe/creative containers - not directly mapped
-        _ => JavaSlotResult::invalid(),
     }
 }
 
@@ -766,13 +575,11 @@ mod tests {
 
     #[test]
     fn test_bedrock_to_java_player_inventory() {
-        // Bedrock inventory slot 0 should map to Java slot 9
-        let result = bedrock_to_java_player_slot(BedrockContainerName::Inventory, 0);
-        assert_eq!(result.slot, 9);
-
-        // Bedrock inventory slot 26 should map to Java slot 35
-        let result = bedrock_to_java_player_slot(BedrockContainerName::Inventory, 26);
-        assert_eq!(result.slot, 35);
+        // Slots 9 to 35 are the same on both sides, 0 to 8 are the hotbar
+        for (bedrock, java) in [(9, 9), (35, 35), (0, 36), (8, 44)] {
+            let result = bedrock_to_java_player_slot(BedrockContainerName::Inventory, bedrock);
+            assert_eq!(result.slot, java);
+        }
     }
 
     #[test]
@@ -792,43 +599,4 @@ mod tests {
         assert_eq!(result.slot, -999);
     }
 
-    #[test]
-    fn test_bedrock_to_java_container_furnace() {
-        // Furnace ingredient slot
-        let result = bedrock_to_java_container_slot(BedrockContainerName::FurnaceIngredient, 0, 3);
-        assert_eq!(result.slot, 0);
-
-        // Furnace fuel slot
-        let result = bedrock_to_java_container_slot(BedrockContainerName::FurnaceFuel, 0, 3);
-        assert_eq!(result.slot, 1);
-
-        // Furnace result slot (output)
-        let result = bedrock_to_java_container_slot(BedrockContainerName::FurnaceResult, 0, 3);
-        assert_eq!(result.slot, 2);
-        assert_eq!(result.slot_type, SlotType::Output);
-    }
-
-    #[test]
-    fn test_bedrock_to_java_container_anvil() {
-        let result = bedrock_to_java_container_slot(BedrockContainerName::AnvilInput, 0, 3);
-        assert_eq!(result.slot, 0);
-
-        let result = bedrock_to_java_container_slot(BedrockContainerName::AnvilMaterial, 0, 3);
-        assert_eq!(result.slot, 1);
-
-        let result = bedrock_to_java_container_slot(BedrockContainerName::AnvilResultPreview, 0, 3);
-        assert_eq!(result.slot, 2);
-        assert_eq!(result.slot_type, SlotType::Output);
-    }
-
-    #[test]
-    fn test_bedrock_to_java_container_player_inv_context() {
-        // In a 27-slot chest, player hotbar starts at slot 54 (27 + 27)
-        let result = bedrock_to_java_container_slot(BedrockContainerName::Hotbar, 0, 27);
-        assert_eq!(result.slot, 54); // 27 + 27 + 0
-
-        // Player inventory (main) starts at slot 27
-        let result = bedrock_to_java_container_slot(BedrockContainerName::Inventory, 0, 27);
-        assert_eq!(result.slot, 27);
-    }
 }

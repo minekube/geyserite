@@ -151,7 +151,7 @@ impl VersionedPacket for ClientboundMapItemDataPacket {
 
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         if version >= 2168 {
-            return self.serialize_v2168(buf);
+            return self.serialize_v2168(buf, version);
         }
 
         // Write unique map ID
@@ -198,7 +198,7 @@ impl VersionedPacket for ClientboundMapItemDataPacket {
                     MapTrackedObject::Block { x, y, z } => {
                         buf.put_i32_le(MapTrackedObjectType::Block as i32);
                         buf.write_var_int(*x);
-                        buf.write_unsigned_var_int(*y as u32);
+                        buf.write_block_y(*y, version);
                         buf.write_var_int(*z);
                     }
                 }
@@ -235,7 +235,7 @@ impl VersionedPacket for ClientboundMapItemDataPacket {
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         if version >= 2168 {
-            return Self::deserialize_v2168(buf);
+            return Self::deserialize_v2168(buf, version);
         }
 
         let unique_map_id = buf.read_var_long()?;
@@ -287,7 +287,7 @@ impl VersionedPacket for ClientboundMapItemDataPacket {
                 } else {
                     MapTrackedObject::Block {
                         x: buf.read_var_int()?,
-                        y: buf.read_unsigned_var_int()? as i32,
+                        y: buf.read_block_y(version)?,
                         z: buf.read_var_int()?,
                     }
                 };
@@ -341,7 +341,7 @@ impl ClientboundMapItemDataPacket {
     /// which always sets creation/scale/texture data together whenever it sends this packet at
     /// all, and only ever sets decorations/tracked objects together - presence is derived from
     /// non-emptiness, the same convention the pre-v2168 flag bits already used.
-    fn serialize_v2168(&self, buf: &mut BytesMut) -> Result<(), ProtocolError> {
+    fn serialize_v2168(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         buf.write_var_long(self.unique_map_id);
         buf.put_u8(self.dimension_id);
         buf.write_bool(self.locked);
@@ -381,7 +381,7 @@ impl ClientboundMapItemDataPacket {
                         buf.write_bool(false);
                         buf.write_bool(true);
                         buf.write_var_int(*x);
-                        buf.write_unsigned_var_int(*y as u32);
+                        buf.write_block_y(*y, version);
                         buf.write_var_int(*z);
                     }
                 }
@@ -433,7 +433,7 @@ impl ClientboundMapItemDataPacket {
         Ok(())
     }
 
-    fn deserialize_v2168(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+    fn deserialize_v2168(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let unique_map_id = buf.read_var_long()?;
         let dimension_id = buf.read_u8()?;
         let locked = buf.read_bool()?;
@@ -480,7 +480,7 @@ impl ClientboundMapItemDataPacket {
                 if buf.read_bool()? {
                     obj = Some(MapTrackedObject::Block {
                         x: buf.read_var_int()?,
-                        y: buf.read_unsigned_var_int()? as i32,
+                        y: buf.read_block_y(version)?,
                         z: buf.read_var_int()?,
                     });
                 }

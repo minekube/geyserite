@@ -153,19 +153,44 @@ impl Vector3i {
         Self::new(0, 0, 1)
     }
 
-    /// Serialize using VarInt encoding (x, y unsigned, z)
+    /// Serialize as three signed VarInts.
+    ///
+    /// Ported from: `BaseBedrockCodecHelper.writeVector3i`
     pub fn serialize_var(&self, buf: &mut BytesMut) {
         buf.write_var_int(self.x);
-        buf.write_unsigned_var_int(self.y as u32);
+        buf.write_var_int(self.y);
         buf.write_var_int(self.z);
     }
 
-    /// Deserialize using VarInt encoding (x, y unsigned, z)
+    /// Deserialize from three signed VarInts.
+    ///
+    /// Ported from: `BaseBedrockCodecHelper.readVector3i`
     pub fn deserialize_var(buf: &mut Bytes) -> ProtocolResult<Self> {
-        let x = buf.read_var_int()?;
-        let y = buf.read_unsigned_var_int()? as i32;
-        let z = buf.read_var_int()?;
-        Ok(Self { x, y, z })
+        Ok(Self {
+            x: buf.read_var_int()?,
+            y: buf.read_var_int()?,
+            z: buf.read_var_int()?,
+        })
+    }
+
+    /// Serialize as a block position, whose Y encoding depends on the version.
+    ///
+    /// Ported from: `BedrockCodecHelper.writeBlockPosition`
+    pub fn serialize_block_position(&self, buf: &mut BytesMut, version: i32) {
+        buf.write_var_int(self.x);
+        buf.write_block_y(self.y, version);
+        buf.write_var_int(self.z);
+    }
+
+    /// Deserialize a block position, whose Y encoding depends on the version.
+    ///
+    /// Ported from: `BedrockCodecHelper.readBlockPosition`
+    pub fn deserialize_block_position(buf: &mut Bytes, version: i32) -> ProtocolResult<Self> {
+        Ok(Self {
+            x: buf.read_var_int()?,
+            y: buf.read_block_y(version)?,
+            z: buf.read_var_int()?,
+        })
     }
 
     /// Serialize as little-endian i32s

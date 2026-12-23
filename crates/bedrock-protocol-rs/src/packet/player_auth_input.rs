@@ -3,7 +3,7 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/PlayerAuthInputPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/PlayerAuthInputPacket.java
 //!
-//! Serializers: v388, v419, v428, v527, v575, v649, v662, v712, v748, v766
+//! Serializers: v388, v419, v428, v527, v575, v649, v662, v712, v748, v766, v944, v2168, v2193
 //!
 //! Packet ID: 144
 //!
@@ -18,6 +18,10 @@
 //! - v712: Changed itemUseTransaction format (added triggerType, clientInteractPrediction)
 //! - v748: Major restructure - added interactRotation, cameraOrientation, removed vrGazeDirection
 //! - v766: Added rawMoveVector, changed flag encoding to large var int
+//! - v2168: Input flags are a list of ordinals instead of a bit set, and every optional part is
+//!   announced by its own pair of booleans instead of by an input flag
+//! - v2193: A single boolean per optional part, the flag list is always present, and the item use
+//!   transaction names the hand
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use std::any::Any;
@@ -275,6 +279,57 @@ pub struct LegacySetItemSlotData {
     pub slots: Vec<u8>,
 }
 
+/// Largest slot count of one legacy container (`packetHelper.readByteArray(buf, 89)`).
+const MAX_LEGACY_SLOTS: usize = 89;
+
+/// Most block actions of one packet (`PlayerAuthInputSerializer_v2168#deserialize`).
+const MAX_BLOCK_ACTIONS: usize = 100;
+
+/// `EncodingSettings.SERVER.maxInventoryActionsOrRequests()`.
+const MAX_INVENTORY_ACTIONS: usize = 100;
+
+fn read_u8(buf: &mut Bytes) -> Result<u8, ProtocolError> {
+    if !buf.has_remaining() {
+        return Err(ProtocolError::BufferUnderflow);
+    }
+    Ok(buf.get_u8())
+}
+
+fn read_vec2(buf: &mut Bytes) -> Result<(f32, f32), ProtocolError> {
+    Ok((buf.read_float_le()?, buf.read_float_le()?))
+}
+
+fn read_vec3(buf: &mut Bytes) -> Result<(f32, f32, f32), ProtocolError> {
+    Ok((buf.read_float_le()?, buf.read_float_le()?, buf.read_float_le()?))
+}
+
+fn read_count(buf: &mut Bytes, max: usize, what: &str) -> Result<usize, ProtocolError> {
+    let count = buf.read_unsigned_var_int()? as usize;
+    if count > max {
+        return Err(ProtocolError::DeserializeError(format!(
+            "tried to read {count} {what} but maximum is {max}"
+        )));
+    }
+    Ok(count)
+}
+
+/// v2168 wraps every optional value in a second, always present boolean. v2193 dropped it.
+fn write_presence(buf: &mut BytesMut, present: bool, version: i32) {
+    if version < 2193 {
+        buf.write_bool(true);
+    }
+    buf.write_bool(present);
+}
+
+/// Counterpart of [`write_presence`]. Like Java's `readBoolean() && readBoolean()`, the second
+/// boolean is only on the wire if the first one is true.
+fn read_presence(buf: &mut Bytes, version: i32) -> Result<bool, ProtocolError> {
+    if version < 2193 && !buf.read_bool()? {
+        return Ok(false);
+    }
+    buf.read_bool()
+}
+
 /// Item use transaction trigger type (v712+)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(u32)]
@@ -348,6 +403,8 @@ pub struct ItemUseTransaction {
     pub client_interact_prediction: PredictedResult,
     /// Client cooldown state (v944+). See `PlayerAuthInputSerializer_v944`.
     pub client_cooldown_state: u8,
+    /// Hand the item is used with (v2193+): 0 = main hand, 1 = off hand
+    pub hand: u8,
 }
 
 impl ItemUseTransaction {
@@ -371,13 +428,8 @@ impl ItemUseTransaction {
         }
 
         buf.write_unsigned_var_int(self.action_type);
-        // v944 changes helper block positions to signed VarInts for all axes.
         buf.write_var_int(self.block_position.0);
-        if version >= 944 {
-            buf.write_var_int(self.block_position.1);
-        } else {
-            buf.write_unsigned_var_int(self.block_position.1 as u32);
-        }
+        buf.write_block_y(self.block_position.1, version);
         buf.write_var_int(self.block_position.2);
         buf.write_var_int(self.block_face);
         buf.write_var_int(self.hotbar_slot);
@@ -416,13 +468,8 @@ impl ItemUseTransaction {
 
         buf.write_unsigned_var_int(self.action_type);
         buf.write_unsigned_var_int(self.trigger_type as u32);
-        // v944 changes helper block positions to signed VarInts for all axes.
         buf.write_var_int(self.block_position.0);
-        if version >= 944 {
-            buf.write_var_int(self.block_position.1);
-        } else {
-            buf.write_unsigned_var_int(self.block_position.1 as u32);
-        }
+        buf.write_block_y(self.block_position.1, version);
         buf.write_var_int(self.block_position.2);
         buf.write_var_int(self.block_face);
         buf.write_var_int(self.hotbar_slot);
@@ -476,13 +523,8 @@ impl ItemUseTransaction {
         }
 
         let action_type = buf.read_unsigned_var_int()?;
-        // v944 changes helper block positions to signed VarInts for all axes.
         let block_x = buf.read_var_int()?;
-        let block_y = if version >= 944 {
-            buf.read_var_int()?
-        } else {
-            buf.read_unsigned_var_int()? as i32
-        };
+        let block_y = buf.read_block_y(version)?;
         let block_z = buf.read_var_int()?;
         let block_face = buf.read_var_int()?;
         let hotbar_slot = buf.read_var_int()?;
@@ -516,6 +558,7 @@ impl ItemUseTransaction {
             block_runtime_id,
             client_interact_prediction: PredictedResult::Failure,
             client_cooldown_state: 0,
+            hand: 0,
         })
     }
 
@@ -556,13 +599,8 @@ impl ItemUseTransaction {
 
         let action_type = buf.read_unsigned_var_int()?;
         let trigger_type = ItemUseTriggerType::from_u32(buf.read_unsigned_var_int()?);
-        // v944 changes helper block positions to signed VarInts for all axes.
         let block_x = buf.read_var_int()?;
-        let block_y = if version >= 944 {
-            buf.read_var_int()?
-        } else {
-            buf.read_unsigned_var_int()? as i32
-        };
+        let block_y = buf.read_block_y(version)?;
         let block_z = buf.read_var_int()?;
         let block_face = buf.read_var_int()?;
         let hotbar_slot = buf.read_var_int()?;
@@ -601,6 +639,121 @@ impl ItemUseTransaction {
             block_runtime_id,
             client_interact_prediction,
             client_cooldown_state,
+            hand: 0,
+        })
+    }
+}
+
+impl ItemUseTransaction {
+    /// Serialize for v2168+
+    ///
+    /// Ported from: `PlayerAuthInputSerializer_v2168#writeItemUseTransaction` and
+    /// `PlayerAuthInputSerializer_v2193#writeItemUseTransaction`
+    /// Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v2193/serializer/PlayerAuthInputSerializer_v2193.java
+    pub fn serialize_v2168(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+        buf.write_var_int(self.legacy_request_id);
+
+        let has_legacy_slots = self.legacy_request_id < -1 && (self.legacy_request_id & 1) == 0;
+        buf.write_bool(has_legacy_slots);
+        if has_legacy_slots {
+            buf.write_unsigned_var_int(self.legacy_slots.len() as u32);
+            for slot in &self.legacy_slots {
+                buf.put_i8(slot.container_id);
+                buf.write_unsigned_var_int(slot.slots.len() as u32);
+                buf.extend_from_slice(&slot.slots);
+            }
+        }
+
+        if version < 2193 {
+            buf.write_bool(true);
+            buf.write_bool(true);
+        }
+        buf.write_unsigned_var_int(self.actions.len() as u32);
+        for action in &self.actions {
+            action.serialize_v1001(buf, version)?;
+        }
+
+        buf.write_var_int(self.action_type as i32);
+        buf.put_u8(self.trigger_type as u8);
+        buf.write_var_int(self.block_position.0);
+        buf.write_var_int(self.block_position.1);
+        buf.write_var_int(self.block_position.2);
+        buf.put_u8(self.block_face as u8);
+        buf.write_var_int(self.hotbar_slot);
+        if version >= 2193 {
+            buf.put_u8(self.hand);
+        }
+        self.item_in_hand.serialize_network_item_stack_descriptor(buf, version)?;
+        buf.put_f32_le(self.player_position.0);
+        buf.put_f32_le(self.player_position.1);
+        buf.put_f32_le(self.player_position.2);
+        buf.put_f32_le(self.click_position.0);
+        buf.put_f32_le(self.click_position.1);
+        buf.put_f32_le(self.click_position.2);
+        buf.write_unsigned_var_int(self.block_runtime_id);
+        buf.put_u8(self.client_interact_prediction as u8);
+        buf.put_u8(self.client_cooldown_state);
+        Ok(())
+    }
+
+    /// Deserialize for v2168+. See [`Self::serialize_v2168`].
+    pub fn deserialize_v2168(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
+        let legacy_request_id = buf.read_var_int()?;
+
+        let mut legacy_slots = Vec::new();
+        if buf.read_bool()? && legacy_request_id < -1 && (legacy_request_id & 1) == 0 {
+            for _ in 0..buf.read_unsigned_var_int()? {
+                let container_id = read_u8(buf)? as i8;
+                let slot_len = read_count(buf, MAX_LEGACY_SLOTS, "legacy slots")?;
+                if buf.remaining() < slot_len {
+                    return Err(ProtocolError::BufferUnderflow);
+                }
+                legacy_slots.push(LegacySetItemSlotData {
+                    container_id,
+                    slots: buf.copy_to_bytes(slot_len).to_vec(),
+                });
+            }
+        }
+
+        let mut actions = Vec::new();
+        if version >= 2193 || (buf.read_bool()? && buf.read_bool()?) {
+            for _ in 0..read_count(buf, MAX_INVENTORY_ACTIONS, "inventory actions")? {
+                actions.push(InventoryActionData::deserialize_v1001(buf, version)?);
+            }
+        }
+
+        let action_type = u32::try_from(buf.read_var_int()?).map_err(|_| {
+            ProtocolError::DeserializeError("negative item use action type".into())
+        })?;
+        let trigger_type = ItemUseTriggerType::from_u32(read_u8(buf)? as u32);
+        let block_position = (buf.read_var_int()?, buf.read_var_int()?, buf.read_var_int()?);
+        let block_face = read_u8(buf)? as i32;
+        let hotbar_slot = buf.read_var_int()?;
+        let hand = if version >= 2193 { read_u8(buf)? } else { 0 };
+        let item_in_hand = ItemData::deserialize_network_item_stack_descriptor(buf, version)?;
+        let player_position = read_vec3(buf)?;
+        let click_position = read_vec3(buf)?;
+        let block_runtime_id = buf.read_unsigned_var_int()?;
+        let client_interact_prediction = PredictedResult::from_u32(read_u8(buf)? as u32);
+        let client_cooldown_state = read_u8(buf)?;
+
+        Ok(Self {
+            legacy_request_id,
+            legacy_slots,
+            actions,
+            using_net_ids: false,
+            action_type,
+            trigger_type,
+            block_position,
+            block_face,
+            hotbar_slot,
+            item_in_hand,
+            player_position,
+            click_position,
+            block_runtime_id,
+            client_interact_prediction,
+            client_cooldown_state,
+            hand,
         })
     }
 }
@@ -758,6 +911,143 @@ impl PlayerAuthInputPacket {
         }
     }
 
+    /// Serialize everything after the head yaw for v2168+
+    ///
+    /// Ported from: `PlayerAuthInputSerializer_v2168#serialize` and
+    /// `PlayerAuthInputSerializer_v2193#serialize`
+    /// Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v2168/serializer/PlayerAuthInputSerializer_v2168.java
+    fn serialize_v2168(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+        if version < 2193 {
+            buf.write_bool(true);
+        }
+        let mut flags: Vec<i32> = self.input_data.iter().map(|flag| flag.bit_index() as i32).collect();
+        flags.sort_unstable();
+        buf.write_unsigned_var_int(flags.len() as u32);
+        for flag in flags {
+            buf.write_var_int(flag);
+        }
+
+        buf.write_unsigned_var_int(self.input_mode as u32);
+        buf.write_unsigned_var_int(self.play_mode as u32);
+        buf.write_var_int(self.input_interaction_model as i32);
+        buf.put_f32_le(self.interact_rotation.0);
+        buf.put_f32_le(self.interact_rotation.1);
+        buf.write_unsigned_var_long(self.tick);
+        buf.put_f32_le(self.delta.0);
+        buf.put_f32_le(self.delta.1);
+        buf.put_f32_le(self.delta.2);
+
+        let item_use = self
+            .item_use_transaction
+            .as_ref()
+            .filter(|_| self.has_flag(PlayerAuthInputData::PerformItemInteraction));
+        write_presence(buf, item_use.is_some(), version);
+        if let Some(transaction) = item_use {
+            transaction.serialize_v2168(buf, version)?;
+        }
+
+        let request = self
+            .item_stack_request
+            .as_ref()
+            .filter(|_| self.has_flag(PlayerAuthInputData::PerformItemStackRequest));
+        write_presence(buf, request.is_some(), version);
+        if let Some(request) = request {
+            request.serialize(buf, version)?;
+        }
+
+        let has_block_actions = self.has_flag(PlayerAuthInputData::PerformBlockActions);
+        write_presence(buf, has_block_actions, version);
+        if has_block_actions {
+            buf.write_unsigned_var_int(self.player_actions.len() as u32);
+            for action in &self.player_actions {
+                buf.write_var_int(action.action as i32);
+                buf.write_var_int(action.block_position.0);
+                buf.write_var_int(action.block_position.1);
+                buf.write_var_int(action.block_position.2);
+                buf.write_var_int(action.face);
+            }
+        }
+
+        let in_vehicle = self.has_flag(PlayerAuthInputData::InClientPredictedInVehicle);
+        write_presence(buf, in_vehicle, version);
+        if in_vehicle {
+            buf.put_f32_le(self.vehicle_rotation.0);
+            buf.put_f32_le(self.vehicle_rotation.1);
+        }
+        write_presence(buf, in_vehicle, version);
+        if in_vehicle {
+            buf.write_var_long(self.predicted_vehicle);
+        }
+
+        buf.put_f32_le(self.analog_move_vector.0);
+        buf.put_f32_le(self.analog_move_vector.1);
+        buf.put_f32_le(self.camera_orientation.0);
+        buf.put_f32_le(self.camera_orientation.1);
+        buf.put_f32_le(self.camera_orientation.2);
+        buf.put_f32_le(self.raw_move_vector.0);
+        buf.put_f32_le(self.raw_move_vector.1);
+        Ok(())
+    }
+
+    /// Deserialize for v2168+. See [`Self::serialize_v2168`].
+    fn deserialize_v2168(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
+        let (pitch, yaw) = read_vec2(buf)?;
+        let position = read_vec3(buf)?;
+        let motion = read_vec2(buf)?;
+        let head_yaw = buf.read_float_le()?;
+        let mut packet = Self {
+            rotation: (pitch, yaw, head_yaw),
+            position,
+            motion,
+            ..Default::default()
+        };
+
+        if version >= 2193 || buf.read_bool()? {
+            let known = PlayerAuthInputData::all_variants();
+            for _ in 0..read_count(buf, known.len(), "input flags")? {
+                let index = buf.read_var_int()?;
+                let flag = usize::try_from(index).ok().and_then(|index| known.get(index)).ok_or_else(|| {
+                    ProtocolError::DeserializeError(format!("unknown input flag {index}"))
+                })?;
+                packet.input_data.insert(*flag);
+            }
+        }
+
+        packet.input_mode = InputMode::from_u32(buf.read_unsigned_var_int()?);
+        packet.play_mode = ClientPlayMode::from_u32(buf.read_unsigned_var_int()?);
+        packet.input_interaction_model = InputInteractionModel::from_u32(buf.read_var_int()? as u32);
+        packet.interact_rotation = read_vec2(buf)?;
+        packet.tick = buf.read_unsigned_var_long()?;
+        packet.delta = read_vec3(buf)?;
+
+        if read_presence(buf, version)? {
+            packet.item_use_transaction = Some(ItemUseTransaction::deserialize_v2168(buf, version)?);
+        }
+        if read_presence(buf, version)? {
+            packet.item_stack_request = Some(ItemStackRequest::deserialize(buf, version)?);
+        }
+        if read_presence(buf, version)? {
+            for _ in 0..read_count(buf, MAX_BLOCK_ACTIONS, "block actions")? {
+                packet.player_actions.push(PlayerBlockActionData {
+                    action: PlayerActionType::try_from(buf.read_var_int()?)?,
+                    block_position: (buf.read_var_int()?, buf.read_var_int()?, buf.read_var_int()?),
+                    face: buf.read_var_int()?,
+                });
+            }
+        }
+        if read_presence(buf, version)? {
+            packet.vehicle_rotation = read_vec2(buf)?;
+        }
+        if read_presence(buf, version)? {
+            packet.predicted_vehicle = buf.read_var_long()?;
+        }
+
+        packet.analog_move_vector = read_vec2(buf)?;
+        packet.camera_orientation = read_vec3(buf)?;
+        packet.raw_move_vector = read_vec2(buf)?;
+        Ok(packet)
+    }
+
     /// Convert u128 flags to HashSet
     fn flags_from_u128(value: u128) -> HashSet<PlayerAuthInputData> {
         let mut flags = HashSet::new();
@@ -806,6 +1096,10 @@ impl VersionedPacket for PlayerAuthInputPacket {
 
         // Head yaw (rotation.z)
         buf.put_f32_le(self.rotation.2);
+
+        if version >= 2168 {
+            return self.serialize_v2168(buf, version);
+        }
 
         // Input flags
         if version >= 766 {
@@ -906,6 +1200,10 @@ impl VersionedPacket for PlayerAuthInputPacket {
     }
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
+        if version >= 2168 {
+            return Self::deserialize_v2168(buf, version);
+        }
+
         // Rotation (x, y first)
         if buf.remaining() < 8 {
             return Err(ProtocolError::BufferUnderflow);
@@ -1243,6 +1541,126 @@ mod tests {
         let txn = decoded.item_use_transaction.expect("item_use_transaction");
         assert_eq!(txn.action_type, 1);
         assert_eq!(txn.client_cooldown_state, 0, "no cooldown byte on the wire below v944");
+    }
+
+    /// A standing player as `PlayerAuthInputSerializer_v2168` writes it, byte by byte.
+    fn v2168_bytes(version: i32) -> BytesMut {
+        let two = version < 2193;
+        let mut buf = BytesMut::new();
+        for value in [10.0f32, 20.0, 1.5, 65.62, -2.5, 0.0, 1.0, 30.0] {
+            buf.put_f32_le(value);
+        }
+        if two {
+            buf.put_u8(1);
+        }
+        // three flags as zigzag VarInts: Up (10), VerticalCollision (50), SneakCurrentRaw (64)
+        buf.extend_from_slice(&[3, 20, 100, 128, 1]);
+        buf.extend_from_slice(&[1, 0]); // mouse, normal
+        buf.put_u8(2); // crosshair, zigzag
+        buf.put_f32_le(5.0);
+        buf.put_f32_le(6.0);
+        buf.extend_from_slice(&[0xAC, 0x02]); // tick 300
+        for value in [0.0f32, -0.0784, 0.0] {
+            buf.put_f32_le(value);
+        }
+        for _ in 0..5 {
+            if two {
+                buf.put_u8(1);
+            }
+            buf.put_u8(0);
+        }
+        for value in [0.0f32, 1.0, 0.1, 0.2, 0.3, 0.0, 1.0] {
+            buf.put_f32_le(value);
+        }
+        buf
+    }
+
+    #[test]
+    fn test_v2168_and_v2193_exact_bytes() {
+        for version in [2168, 2169, 2193, 2225, 2259] {
+            let bytes = v2168_bytes(version);
+            let mut read_buf = bytes.clone().freeze();
+            let packet = PlayerAuthInputPacket::deserialize(&mut read_buf, version).unwrap();
+            assert!(read_buf.is_empty(), "v{version} leaves {} bytes", read_buf.len());
+            assert_eq!(packet.rotation, (10.0, 20.0, 30.0));
+            assert_eq!(packet.position, (1.5, 65.62, -2.5));
+            assert_eq!(packet.tick, 300);
+            assert_eq!(packet.input_interaction_model, InputInteractionModel::Crosshair);
+            assert_eq!(packet.input_data.len(), 3);
+            assert!(packet.has_flag(PlayerAuthInputData::Up));
+            assert!(packet.has_flag(PlayerAuthInputData::VerticalCollision));
+            assert!(packet.has_flag(PlayerAuthInputData::SneakCurrentRaw));
+            assert_eq!(packet.raw_move_vector, (0.0, 1.0));
+
+            let mut written = BytesMut::new();
+            packet.serialize(&mut written, version).unwrap();
+            assert_eq!(written, bytes, "v{version}");
+        }
+    }
+
+    #[test]
+    fn test_v2168_all_optional_parts() {
+        for version in [2168, 2193] {
+            let mut packet = PlayerAuthInputPacket::new();
+            packet.set_flag(PlayerAuthInputData::PerformItemInteraction);
+            packet.set_flag(PlayerAuthInputData::PerformItemStackRequest);
+            packet.set_flag(PlayerAuthInputData::PerformBlockActions);
+            packet.set_flag(PlayerAuthInputData::InClientPredictedInVehicle);
+            packet.item_use_transaction = Some(ItemUseTransaction {
+                legacy_request_id: -4,
+                legacy_slots: vec![LegacySetItemSlotData { container_id: 28, slots: vec![3, 4] }],
+                action_type: 1,
+                trigger_type: ItemUseTriggerType::PlayerInput,
+                block_position: (12, -61, -9),
+                block_face: 255,
+                hotbar_slot: 3,
+                item_in_hand: ItemData { runtime_id: 7, count: 2, using_net_id: true, net_id: 11, ..Default::default() },
+                block_runtime_id: 900,
+                client_interact_prediction: PredictedResult::Success,
+                client_cooldown_state: 7,
+                hand: 1,
+                ..Default::default()
+            });
+            packet.item_stack_request = Some(ItemStackRequest::new(-3, Vec::new()));
+            // Unlike older versions, every action carries its position and face.
+            packet.player_actions.push(PlayerBlockActionData {
+                action: PlayerActionType::StopBreak,
+                block_position: (10, 20, -30),
+                face: 1,
+            });
+            packet.vehicle_rotation = (1.0, 2.0);
+            packet.predicted_vehicle = -99;
+            packet.raw_move_vector = (0.25, 0.75);
+
+            let mut buf = BytesMut::new();
+            packet.serialize(&mut buf, version).unwrap();
+            let mut read_buf = buf.freeze();
+            let decoded = PlayerAuthInputPacket::deserialize(&mut read_buf, version).unwrap();
+
+            assert!(read_buf.is_empty());
+            let transaction = decoded.item_use_transaction.expect("item_use_transaction");
+            assert_eq!(transaction.legacy_slots[0].slots, vec![3, 4]);
+            assert_eq!(transaction.block_position, (12, -61, -9));
+            assert_eq!(transaction.block_face, 255);
+            assert_eq!(transaction.item_in_hand.net_id, 11);
+            assert_eq!(transaction.block_runtime_id, 900);
+            assert_eq!(transaction.client_cooldown_state, 7);
+            assert_eq!(transaction.hand, if version >= 2193 { 1 } else { 0 });
+            assert_eq!(decoded.item_stack_request.expect("item_stack_request").request_id, -3);
+            assert_eq!(decoded.player_actions[0].action, PlayerActionType::StopBreak);
+            assert_eq!(decoded.player_actions[0].block_position, (10, 20, -30));
+            assert_eq!(decoded.vehicle_rotation, (1.0, 2.0));
+            assert_eq!(decoded.predicted_vehicle, -99);
+            assert_eq!(decoded.raw_move_vector, (0.25, 0.75));
+        }
+    }
+
+    #[test]
+    fn test_v2168_refuses_unknown_flags() {
+        let mut bytes = v2168_bytes(2168);
+        bytes[34] = 130; // zigzag of 65
+        bytes[35] = 1;
+        assert!(PlayerAuthInputPacket::deserialize(&mut bytes.freeze(), 2168).is_err());
     }
 
     #[test]

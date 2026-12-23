@@ -16,7 +16,7 @@
 
 use std::collections::HashMap;
 use std::io::Read;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use flate2::read::GzDecoder;
 use nbtx::{from_be_bytes, Value};
@@ -27,7 +27,7 @@ use crate::level::block::property::ChestType;
 use crate::level::physics::{BoundingBox, Direction, PistonBehavior};
 use crate::registry::block::BlockRegistries;
 use crate::registry::populator::custom_block_registry_populator::{
-    CustomBlockRegistryPopulator, Stage as CustomBlockStage,
+    CustomBlockRegistryPopulator, START_OFFSET, Stage as CustomBlockStage,
 };
 use crate::registry::types::{BedrockBlock, BedrockBlockStateValue, BlockMapping, BlockMappings};
 
@@ -161,6 +161,9 @@ const CHAOS_CUBED_BLOCK_MAPPINGS: &[(&str, &str)] = &[
 ];
 
 /// Global storage for Java runtime ID -> identifier mapping (from items.json)
+/// The name of every Java block state, by state ID.
+static JAVA_STATES: OnceLock<Vec<String>> = OnceLock::new();
+
 static JAVA_ID_TO_IDENTIFIER: OnceLock<RwLock<HashMap<i32, String>>> = OnceLock::new();
 
 /// Population stages
@@ -352,24 +355,34 @@ impl BlockRegistryPopulator {
         // Store globally for use during Bedrock registration
         let _ = BLOCKS_NBT.set(RwLock::new(bedrock_mappings));
 
-        // Load items.json to get Java block identifiers
-        let java_id_map = Self::load_java_block_identifiers();
-        let id_count = java_id_map.len();
-        // `BlockMappingsReader_v1` validates mapping keys against Java's textual state map.
-        // Rust's mapping resources currently expose the bare state identifier for blocks whose
-        // item range identifies the state; initialize those exact entries before custom mapping
-        // population rather than leaving the reader permanently unreachable.
-        let mut state_identifier_to_id = HashMap::new();
-        for (id, identifier) in &java_id_map {
-            state_identifier_to_id.entry(identifier.clone()).or_insert(*id);
+        let java_states = Self::load_java_block_states();
+        if java_states.len() != count {
+            tracing::error!(
+                "blocks.nbt has {} block states, but block_states.json has {}",
+                count,
+                java_states.len()
+            );
         }
+        let java_id_map: HashMap<i32, String> = java_states
+            .iter()
+            .enumerate()
+            .map(|(id, state)| {
+                let identifier = state.split('[').next().unwrap_or(state);
+                (id as i32, identifier.to_string())
+            })
+            .collect();
+        let state_identifier_to_id = java_states
+            .iter()
+            .enumerate()
+            .map(|(id, state)| (state.clone(), id as i32))
+            .collect();
+        let _ = JAVA_STATES.set(java_states);
         let _ = BlockRegistries::java_block_state_identifier_to_id().set(state_identifier_to_id);
         let _ = JAVA_ID_TO_IDENTIFIER.set(RwLock::new(java_id_map));
 
         tracing::info!(
-            "Loaded {} Java block state mappings from blocks.nbt, {} Java block identifiers from items.json",
-            count,
-            id_count
+            "Loaded {} Java block state mappings from blocks.nbt",
+            count
         );
 
         Self::register_block_hardness();
@@ -462,68 +475,89 @@ impl BlockRegistryPopulator {
         JAVA_ID_TO_IDENTIFIER.get()?.read().get(&java_id).cloned()
     }
 
-    /// Load Java block identifiers from items.json
-    ///
-    /// items.json contains firstBlockRuntimeId and lastBlockRuntimeId which tell us
-    /// which Java runtime IDs correspond to each block identifier.
-    fn load_java_block_identifiers() -> HashMap<i32, String> {
-        let mut id_to_identifier: HashMap<i32, String> = HashMap::new();
-
-        // Load items.json
-        let manifest_dir = env!("CARGO_MANIFEST_DIR");
-        let items_path = std::path::Path::new(manifest_dir)
-            .parent()
-            .and_then(|p| p.parent())
-            .map(|p| p.join("resources/mappings/items.json"));
-
-        let items_path = match items_path {
-            Some(p) => p,
-            None => {
-                tracing::error!("Failed to construct items.json path");
-                return id_to_identifier;
-            }
+    /// The Java identifiers of all blocks, in the order of their ids. A block id is not the id of
+    /// one of its states, which is what `BlockRegistries::java_blocks` is indexed by.
+    pub fn java_block_identifiers() -> &'static [String] {
+        static IDENTIFIERS: OnceLock<Vec<String>> = OnceLock::new();
+        let Some(states) = JAVA_STATES.get() else {
+            return &[];
         };
-
-        let file_content = match std::fs::read_to_string(&items_path) {
-            Ok(content) => content,
-            Err(e) => {
-                tracing::error!("Failed to read items.json: {}", e);
-                return id_to_identifier;
-            }
-        };
-
-        let items: serde_json::Value = match serde_json::from_str(&file_content) {
-            Ok(v) => v,
-            Err(e) => {
-                tracing::error!("Failed to parse items.json: {}", e);
-                return id_to_identifier;
-            }
-        };
-
-        // Process each item entry
-        if let serde_json::Value::Object(items_map) = items {
-            for (java_identifier, item_data) in items_map {
-                if let serde_json::Value::Object(data) = item_data {
-                    // Check for firstBlockRuntimeId (indicates this item has a block form)
-                    if let Some(first_id) = data.get("firstBlockRuntimeId").and_then(|v| v.as_i64())
-                    {
-                        let first_id = first_id as i32;
-                        let last_id = data
-                            .get("lastBlockRuntimeId")
-                            .and_then(|v| v.as_i64())
-                            .map(|v| v as i32)
-                            .unwrap_or(first_id);
-
-                        // Map all block state IDs in this range to the identifier
-                        for id in first_id..=last_id {
-                            id_to_identifier.insert(id, java_identifier.clone());
-                        }
-                    }
+        IDENTIFIERS.get_or_init(|| {
+            let mut identifiers: Vec<String> = Vec::new();
+            for state in states {
+                let identifier = state.split('[').next().unwrap_or(state);
+                if identifiers.last().map(String::as_str) != Some(identifier) {
+                    identifiers.push(identifier.to_string());
                 }
             }
-        }
+            identifiers
+        })
+    }
 
-        id_to_identifier
+    /// Loads the name of every Java block state in state ID order, e.g.
+    /// `minecraft:oak_log[axis=y]`, from `resources/mappings/block_states.json`.
+    ///
+    /// Ported from: `Block.Builder.build()` and `BlockState.toString()`. The file is extracted
+    /// from Blocks.java by `tools/extract_block_states.ts`: blocks in declaration order with their
+    /// properties, the last of which changes fastest.
+    fn load_java_block_states() -> Vec<String> {
+        type Declaration = (String, Vec<(String, Vec<String>)>);
+
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../resources/mappings/block_states.json");
+        let declarations: Vec<Declaration> = match std::fs::read(&path)
+            .map_err(|error| error.to_string())
+            .and_then(|json| serde_json::from_slice(&json).map_err(|error| error.to_string()))
+        {
+            Ok(declarations) => declarations,
+            Err(error) => {
+                tracing::error!("Failed to load {}: {}", path.display(), error);
+                return Vec::new();
+            }
+        };
+
+        let mut states = Vec::new();
+        for (identifier, properties) in declarations {
+            let mut combinations = vec![String::new()];
+            for (name, values) in &properties {
+                combinations = combinations
+                    .iter()
+                    .flat_map(|previous| {
+                        let separator = if previous.is_empty() { "" } else { "," };
+                        values
+                            .iter()
+                            .map(move |value| format!("{previous}{separator}{name}={value}"))
+                    })
+                    .collect();
+            }
+            for combination in combinations {
+                states.push(if combination.is_empty() {
+                    format!("minecraft:{identifier}")
+                } else {
+                    format!("minecraft:{identifier}[{combination}]")
+                });
+            }
+        }
+        states
+    }
+
+    /// Whether Bedrock needs water in the second layer of this Java block state.
+    ///
+    /// Ported from: `BlockRegistryPopulator.registerBedrockBlocks()`'s `waterlogged`.
+    fn is_waterlogged(java_state: &str) -> bool {
+        let (identifier, properties) = java_state.split_once('[').unwrap_or((java_state, ""));
+        properties
+            .trim_end_matches(']')
+            .split(',')
+            .any(|property| property == "waterlogged=true")
+            || matches!(
+                identifier,
+                "minecraft:bubble_column"
+                    | "minecraft:kelp"
+                    | "minecraft:kelp_plant"
+                    | "minecraft:seagrass"
+                    | "minecraft:tall_seagrass"
+            )
     }
 
     /// Register Bedrock blocks from block_palette NBT files
@@ -616,13 +650,11 @@ impl BlockRegistryPopulator {
             // StartGame palette and chunk/block-update runtime IDs inconsistent.
             let custom_overrides = CustomBlockRegistryPopulator::vanilla_state_overrides();
             let mut palette_blocks = blocks_list.clone();
-            let mut custom_states: Vec<_> = custom_overrides.values().cloned().collect();
-            custom_states.sort_by_key(|state| Self::custom_state_key(state.as_ref()));
-            custom_states.dedup_by(|left, right| Self::custom_state_key(left.as_ref()) == Self::custom_state_key(right.as_ref()));
-            for custom_state in &custom_states {
-                palette_blocks.push(Self::custom_state_palette_entry(custom_state.as_ref()));
+            let custom_blocks = CustomBlockRegistryPopulator::registered_blocks();
+            for custom_block in &custom_blocks {
+                palette_blocks.extend(CustomBlockRegistryPopulator::custom_block_states(custom_block.as_ref()));
             }
-            if !custom_states.is_empty() {
+            if !custom_blocks.is_empty() {
                 palette_blocks.sort_by_key(|entry| {
                     let name = entry
                         .get("name")
@@ -809,19 +841,10 @@ impl BlockRegistryPopulator {
 
                 java_to_bedrock.push(bedrock_block.clone());
 
-                // Detect waterlogged state from Java block state properties
-                let waterlogged = nbt_entry
-                    .get("state")
-                    .and_then(|v| match v {
-                        vnbt::Value::Compound(c) => c.get("waterlogged"),
-                        _ => None,
-                    })
-                    .map(|v| match v {
-                        vnbt::Value::Byte(1) => true,
-                        vnbt::Value::String(s) => s == "true",
-                        _ => false,
-                    })
-                    .unwrap_or(false);
+                let waterlogged = JAVA_STATES
+                    .get()
+                    .and_then(|states| states.get(java_runtime_id))
+                    .is_some_and(|state| Self::is_waterlogged(state));
 
                 // Create block mapping - use effective_identifier (from NBT override or items.json)
                 let identifier = custom_overrides
@@ -1101,6 +1124,7 @@ impl BlockRegistryPopulator {
                     .cloned()
                     .unwrap_or_default(),
                 bedrock_block_count: bedrock_blocks.len(),
+                bedrock_blocks: bedrock_blocks.clone(),
                 blocks: blocks_map,
                 bedrock_to_java,
                 block_palette_nbt,
@@ -1111,14 +1135,14 @@ impl BlockRegistryPopulator {
                         (
                             block.identifier().to_string(),
                             Self::serialize_network_compound(
-                                &CustomBlockRegistryPopulator::block_property_data(block.as_ref(), block_id as i32),
+                                &CustomBlockRegistryPopulator::block_property_data(block.as_ref(), START_OFFSET + block_id as i32),
                             ),
                         )
                     })
                     .collect(),
             };
 
-            BlockRegistries::blocks().register(palette_version.protocol_version, block_mappings);
+            BlockRegistries::blocks().register(palette_version.protocol_version, Arc::new(block_mappings));
 
             tracing::info!(
                 "Loaded {} Bedrock block states, mapped {} Java block states for protocol {}",
@@ -1195,14 +1219,6 @@ impl BlockRegistryPopulator {
         properties
     }
 
-    fn custom_state_key(state: &dyn geyserite_api::block::custom::CustomBlockState) -> String {
-        format!(
-            "{}|{}",
-            state.block().identifier(),
-            Self::custom_state_properties_string(state)
-        )
-    }
-
     fn custom_state_properties_string(state: &dyn geyserite_api::block::custom::CustomBlockState) -> String {
         use geyserite_api::block::custom::property::PropertyValue;
 
@@ -1217,24 +1233,6 @@ impl BlockRegistryPopulator {
             .join(",")
     }
 
-    fn custom_state_palette_entry(state: &dyn geyserite_api::block::custom::CustomBlockState) -> vnbt::Compound {
-        use geyserite_api::block::custom::property::PropertyValue;
-
-        let mut states = vnbt::Compound::new();
-        for (name, value) in Self::custom_state_typed_properties(state) {
-            let value = match value {
-                PropertyValue::Boolean(value) => vnbt::Value::Byte(value as i8),
-                PropertyValue::Integer(value) => vnbt::Value::Int(value),
-                PropertyValue::String(value) => vnbt::Value::String(value),
-            };
-            states.insert(name, value);
-        }
-        let mut entry = vnbt::Compound::new();
-        entry.insert("name".to_string(), vnbt::Value::String(state.block().identifier().to_string()));
-        entry.insert("states".to_string(), vnbt::Value::Compound(states));
-        entry
-    }
-
     /// Java's `fnv164` ordering used after custom states are appended. Despite its nearby
     /// comment calling it FNV-1a, the reference implementation multiplies before XORing.
     fn fnv1_64(bytes: &[u8]) -> u64 {
@@ -1244,7 +1242,7 @@ impl BlockRegistryPopulator {
     }
 
     /// Load a GZIP-compressed NBT file using valence_nbt
-    fn load_gzip_nbt_valence(path: &str) -> Result<vnbt::Compound, String> {
+    pub(crate) fn load_gzip_nbt_valence(path: &str) -> Result<vnbt::Compound, String> {
         // Get the path relative to the crate root
         let manifest_dir = env!("CARGO_MANIFEST_DIR");
         let full_path = std::path::Path::new(manifest_dir)

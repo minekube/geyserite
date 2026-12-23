@@ -9,6 +9,17 @@ use super::{ProtocolError, ProtocolResult};
 
 /// Extension trait for reading VarInts from a buffer
 pub trait VarIntRead: Buf {
+    /// Read the Y coordinate of a block position. See [`VarIntWrite::write_block_y`].
+    ///
+    /// Ported from: `BaseBedrockCodecHelper.readBlockPosition` / `BedrockCodecHelper_v944`.
+    fn read_block_y(&mut self, version: i32) -> Result<i32, ProtocolError> {
+        if version >= 944 {
+            self.read_var_int()
+        } else {
+            Ok(self.read_unsigned_var_int()? as i32)
+        }
+    }
+
     /// Read a signed VarInt (zigzag encoded)
     fn read_var_int(&mut self) -> ProtocolResult<i32> {
         let unsigned = self.read_unsigned_var_int()?;
@@ -152,6 +163,18 @@ pub trait VarIntRead: Buf {
 
 /// Extension trait for writing VarInts to a buffer
 pub trait VarIntWrite: BufMut {
+    /// Write the Y coordinate of a block position.
+    ///
+    /// Ported from: `BaseBedrockCodecHelper.writeBlockPosition` and its override in
+    /// `BedrockCodecHelper_v944`, which changed Y from an unsigned to a signed VarInt.
+    fn write_block_y(&mut self, y: i32, version: i32) {
+        if version >= 944 {
+            self.write_var_int(y);
+        } else {
+            self.write_unsigned_var_int(y as u32);
+        }
+    }
+
     /// Write a signed VarInt (zigzag encoded)
     fn write_var_int(&mut self, value: i32) {
         // Zigzag encode

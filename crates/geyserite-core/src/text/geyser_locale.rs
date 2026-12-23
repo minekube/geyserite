@@ -130,6 +130,17 @@ impl GeyserLocale {
         None
     }
 
+    /// Load a language, and English as the fallback, from the files that come with Geyserite
+    pub fn load_bundled(locale: &str) {
+        let read = |path: &str| {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2)?;
+            std::fs::read(root.join("resources").join(path)).ok()
+        };
+        for locale in ["en_US", locale] {
+            Self::load_geyser_locale(locale, read);
+        }
+    }
+
     /// Load a locale from a file path (for custom language overrides)
     pub fn load_locale_from_file<P: AsRef<Path>>(locale: &str, path: P) -> std::io::Result<()> {
         let locale = Self::format_locale(locale);

@@ -186,7 +186,7 @@ impl PacketTranslator<ClientboundLevelEventPacket> for JavaLevelEventTranslator 
             }
             LevelEvent::ParticlesDestroyBlock { block_state } => {
                 // Map Java block state to Bedrock block ID for break particles
-                let bedrock_id = java_to_bedrock_block(*block_state);
+                let bedrock_id = session.bedrock_block_id(*block_state);
                 (level_events::PARTICLE_DESTROY_BLOCK, bedrock_id as i32, pos)
             }
             LevelEvent::ParticlesShootSmoke { direction } | LevelEvent::ParticlesShootWhiteSmoke { direction } => {
@@ -394,30 +394,6 @@ fn play_sound_event(session: &GeyserSession, sound: u32, pos: Vector3f) {
         fire_at_position: None,
     };
     session.send_packet(&sound_packet);
-}
-
-/// Convert Java block state ID to Bedrock block runtime ID
-///
-/// Uses the block mappings from BlockRegistries when available.
-fn java_to_bedrock_block(java_state: i32) -> u32 {
-    use crate::registry::BlockRegistries;
-
-    // Air is typically 0 in both systems
-    if java_state == 0 {
-        return 0;
-    }
-
-    // Try to get proper mapping from block registries
-    if let Some(mappings) = BlockRegistries::get_default_mappings() {
-        return mappings.get_bedrock_block_id(java_state) as u32;
-    }
-
-    // Fallback: just use the java state as bedrock (incorrect but allows basic testing)
-    tracing::trace!(
-        "Block registry not loaded, using fallback mapping for Java state {}",
-        java_state
-    );
-    java_state as u32
 }
 
 /// Convert Java smoke direction to Bedrock format

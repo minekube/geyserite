@@ -19,7 +19,7 @@ use crate::text::minecraft_locale::MinecraftLocale;
 /// Java's `EntityType` enum constants (`ENDER_DRAGON` -> `EnderDragon`), so
 /// converting back to `snake_case` recovers the exact identifier Java uses
 /// when building the `entity.minecraft.<name>` locale key.
-fn pascal_to_snake_case(name: &str) -> String {
+pub(crate) fn pascal_to_snake_case(name: &str) -> String {
     let mut result = String::with_capacity(name.len() + 4);
     for (i, ch) in name.char_indices() {
         if ch.is_ascii_uppercase() {

@@ -70,10 +70,9 @@ impl VersionedPacket for BlockEntityDataPacket {
         Self::PACKET_ID
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         // Write block position
-        self.block_position.serialize(buf);
+        self.block_position.serialize_versioned(buf, version);
 
         // Write NBT data (empty compound if none)
         write_network_nbt_compound_raw(buf, &self.data);
@@ -81,10 +80,9 @@ impl VersionedPacket for BlockEntityDataPacket {
         Ok(())
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         // Read block position
-        let block_position = BlockPosition::deserialize(buf)?;
+        let block_position = BlockPosition::deserialize_versioned(buf, version)?;
 
         // Read NBT data, preserving raw bytes
         let data = read_network_nbt_compound_raw(buf)?;

@@ -221,7 +221,7 @@ impl SkullPlayerEntity {
             name: String::new(), // Skull entities have no name
             xuid: String::new(),
             platform_chat_id: String::new(),
-            build_platform: 0,
+            build_platform: bedrock_protocol_rs::packet::BUILD_PLATFORM_UNKNOWN,
             skin,
             teacher: false,
             host: false,

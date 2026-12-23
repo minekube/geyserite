@@ -396,6 +396,15 @@ impl Scoreboard {
         true
     }
 
+    /// The names of all teams, sorted.
+    ///
+    /// Ported from: `Scoreboard.getTeamNames()`.
+    pub fn team_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.teams.read().keys().cloned().collect();
+        names.sort_unstable();
+        names
+    }
+
     /// Get a team by name
     pub fn get_team(&self, name: &str) -> Option<Team> {
         self.teams.read().get(name).cloned()

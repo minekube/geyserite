@@ -8,16 +8,21 @@
 //! Loads item mappings from JSON resources and creates the bidirectional
 //! Java <-> Bedrock item mapping tables.
 
-use crate::registry::types::ItemMapping;
+use crate::registry::types::{
+    BedrockBlock, BedrockBlockStateValue, BlockMappings, ItemMapping,
+};
+use crate::registry::{BlockRegistries, BlockRegistryPopulator};
 use crate::translator::item::ItemMappings;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use bedrock_protocol_rs::packet::{
+    ItemVersion,
     CreativeItemCategory, CreativeItemData, CreativeItemGroup, ItemData as BedrockItemData,
     BLOCKING_ITEM_IDENTIFIER,
 };
 use indexmap::IndexMap;
 use serde::Deserialize;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 const BEDROCK_V924: i32 = 924;
 const BEDROCK_V944: i32 = 944;
@@ -181,6 +186,9 @@ pub struct BedrockItemState {
     /// Whether this uses component-based items
     #[serde(default)]
     pub component_based: bool,
+    /// Its components as network NBT, empty if it has none
+    #[serde(skip)]
+    pub components: Vec<u8>,
 }
 
 /// Java item entry from items.json
@@ -266,6 +274,20 @@ struct CreativeItemJson {
     nbt_b64: Option<String>,
 }
 
+/// What the creative inventory says about the block of an item identifier.
+///
+/// Ported from: `bedrockBlockIdOverrides`, `blacklistedIdentifiers` and `noBlockDefinitions` in
+/// `ItemRegistryPopulator.populate`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CreativeBlock {
+    /// Listed without a block
+    None,
+    /// Exactly one state, which is the one to use
+    One(i32),
+    /// Several states. The one kept only tells the name of the block.
+    Several(i32),
+}
+
 /// Item mappings builder
 pub struct ItemMappingsBuilder {
     /// Bedrock item states
@@ -275,6 +297,10 @@ pub struct ItemMappingsBuilder {
     /// Java item entries from items.json (java identifier -> entry)
     /// Uses IndexMap to preserve JSON key insertion order, which defines the java_id assignments
     java_items: IndexMap<String, JavaItemEntry>,
+    /// The block palette of the same version, without it no item gets a block
+    blocks: Option<Arc<BlockMappings>>,
+    /// The block of each identifier, `None` if the creative inventory has several or no block
+    creative_blocks: HashMap<String, CreativeBlock>,
     /// Parsed creative inventory groups, in display order (see [`Self::load_creative_items`])
     creative_item_groups: Vec<CreativeItemGroup>,
     /// Parsed creative inventory item contents, in display order (see [`Self::load_creative_items`])
@@ -288,6 +314,8 @@ impl ItemMappingsBuilder {
             bedrock_states: Vec::new(),
             bedrock_name_to_id: HashMap::new(),
             java_items: IndexMap::new(),
+            blocks: None,
+            creative_blocks: HashMap::new(),
             creative_item_groups: Vec::new(),
             creative_items: Vec::new(),
         }
@@ -302,18 +330,8 @@ impl ItemMappingsBuilder {
     /// resolve each item's runtime ID by identifier, matching Java's
     /// `definitions.get(identifier)` lookup).
     ///
-    /// Deviations from Java, both intentional and documented here (not silent):
-    /// - `block_runtime_id` for block items is approximated as the block's first/default
-    ///   Bedrock runtime ID for its identifier (from `BlockRegistries::get_default_mappings()`),
-    ///   rather than exactly matching the item's `block_state_b64` NBT state. Java resolves this
-    ///   via `BlockMappings.getDefinition(NbtMap)`, an NBT-state-keyed map built while parsing
-    ///   the Bedrock block palette (`registry::populator::block::BlockRegistryPopulator`); that
-    ///   per-state map is local to block palette loading and isn't exposed elsewhere. The
-    ///   approximation is exact for single-state blocks (the large majority - dirt, planks,
-    ///   wool, ores, etc.) and only approximate for multi-state blocks (stairs, rails, candles,
-    ///   etc.) where creative's specific default state might differ from the first palette
-    ///   entry for that identifier. This affects which exact block variant gets placed from a
-    ///   creative-picked item, not whether the item shows up in the creative tab.
+    /// The block of each item comes from the palette given to [`Self::with_blocks`].
+    ///
     /// - Custom item/custom block creative entries (Java's `getCreativeIndex` fallback-category
     ///   groups, `CustomItemData`/`CustomBlockData` creative overrides) are intentionally out of
     ///   scope here: this crate has no custom item/block registration pipeline at all yet, so
@@ -322,19 +340,16 @@ impl ItemMappingsBuilder {
         let file: CreativeItemsFile = serde_json::from_str(json)
             .map_err(|e| format!("Failed to parse creative items JSON: {}", e))?;
 
-        // Bedrock identifier -> first/default Bedrock block runtime ID. Used to approximate
-        // `block_runtime_id` for block items - see doc comment above.
-        let block_runtime_by_identifier: HashMap<String, i32> =
-            crate::registry::block::BlockRegistries::get_default_mappings()
-                .map(|mappings| {
-                    let mut map = HashMap::new();
-                    for block in &mappings.java_to_bedrock {
-                        map.entry(block.identifier.clone())
-                            .or_insert(block.runtime_id);
-                    }
-                    map
-                })
-                .unwrap_or_default();
+        let mut states_by_name: HashMap<&str, Vec<&BedrockBlock>> = HashMap::new();
+        for block in self.blocks.iter().flat_map(|blocks| &blocks.bedrock_blocks) {
+            states_by_name.entry(&block.identifier).or_default().push(block);
+        }
+        // Geyser gives these none on purpose, they are used in recipes
+        // (https://github.com/GeyserMC/Geyser/issues/2890)
+        let mut creative_blocks = HashMap::from([
+            ("minecraft:structure_block".to_string(), CreativeBlock::None),
+            ("minecraft:structure_void".to_string(), CreativeBlock::None),
+        ]);
 
         let mut items: Vec<CreativeItemData> = Vec::with_capacity(file.items.len());
         // Parallel identifier list so group icons can find "the first creative item with
@@ -359,14 +374,29 @@ impl ItemMappingsBuilder {
             };
 
             let count = item_json.count.unwrap_or(1).clamp(0, u8::MAX as i32) as u8;
-            let block_runtime_id = if item_json.block_state_b64.is_some() {
-                block_runtime_by_identifier
-                    .get(&item_json.id)
-                    .copied()
-                    .unwrap_or(0)
-            } else {
-                0
+            let block = match &item_json.block_state_b64 {
+                Some(b64) => {
+                    let (name, states) = decode_block_state(b64)
+                        .map_err(|e| format!("Bad block state of {}: {e}", item_json.id))?;
+                    states_by_name
+                        .get(name.as_str())
+                        .and_then(|blocks| blocks.iter().find(|block| block.states == states))
+                        .map(|block| block.runtime_id)
+                }
+                None => None,
             };
+            let known = creative_blocks.get(&item_json.id).copied();
+            creative_blocks.insert(
+                item_json.id.clone(),
+                match (known, block) {
+                    (Some(CreativeBlock::One(_)), Some(id)) => CreativeBlock::Several(id),
+                    (Some(CreativeBlock::Several(id)), _) => CreativeBlock::Several(id),
+                    (Some(CreativeBlock::One(id)), None) => CreativeBlock::One(id),
+                    (_, Some(id)) => CreativeBlock::One(id),
+                    (_, None) => CreativeBlock::None,
+                },
+            );
+            let block_runtime_id = block.unwrap_or(0);
             let nbt_data = match &item_json.nbt_b64 {
                 Some(b64) => STANDARD
                     .decode(b64)
@@ -446,9 +476,78 @@ impl ItemMappingsBuilder {
             groups.len()
         );
 
+        drop(states_by_name);
+        self.creative_blocks = creative_blocks;
         self.creative_items = items;
         self.creative_item_groups = groups;
         Ok(())
+    }
+
+    /// Use the block palette of the same version
+    pub fn with_blocks(mut self, blocks: Option<Arc<BlockMappings>>) -> Self {
+        self.blocks = blocks;
+        self
+    }
+
+    /// The Bedrock block that belongs to an item, and the creative entry that has to use it too.
+    ///
+    /// Ported from: the `firstBlockRuntimeId` part of `ItemRegistryPopulator.populate`.
+    fn item_block(&self, entry: &JavaItemEntry, mapped: &JavaItemEntry) -> (Option<i32>, Option<usize>) {
+        let Some(blocks) = &self.blocks else { return (None, None) };
+        if mapped.first_block_runtime_id == 0 {
+            return (None, None);
+        }
+        let first = mapped.first_block_runtime_id;
+        let sample = match self.creative_blocks.get(&mapped.bedrock_identifier) {
+            // Straight from the server, the best chance of an item without problems
+            Some(CreativeBlock::One(id)) => return (Some(*id), None),
+            Some(CreativeBlock::Several(id)) => *id,
+            _ => {
+                let listed = self.creative_blocks.get(&entry.bedrock_identifier);
+                let block = (listed != Some(&CreativeBlock::None))
+                    .then(|| blocks.get_bedrock_block_id(first));
+                return (block, None);
+            }
+        };
+
+        // Several blocks share this item, such as the slabs of a stone. The states that all of the
+        // Java block's states have in common tell which one it is, and the first of those in the
+        // palette is the one some visuals and crafting want.
+        let name = &blocks.bedrock_blocks[sample as usize].identifier;
+        let last = mapped.last_block_runtime_id.max(first);
+        let mut required: Option<HashMap<String, BedrockBlockStateValue>> = None;
+        for id in first..=last {
+            let block = blocks.get_bedrock_block(id);
+            if block.identifier != *name {
+                continue;
+            }
+            match &mut required {
+                None => required = Some(block.states.clone()),
+                Some(required) => required.retain(|key, value| {
+                    block.states.get(key).is_none_or(|other| other == value)
+                }),
+            }
+        }
+        let required = required.unwrap_or_default();
+        let fits = |block: &BedrockBlock| {
+            block.identifier == *name
+                && required.iter().all(|(key, value)| block.states.get(key) == Some(value))
+        };
+        let block = blocks.bedrock_blocks.iter().find(|block| fits(block));
+        if block.is_none() {
+            tracing::warn!("Could not find a block match for {}", entry.bedrock_identifier);
+        }
+        // Java stops at the first entry with a damage value
+        let runtime_id = self.bedrock_name_to_id.get(&mapped.bedrock_identifier);
+        let creative = self
+            .creative_items
+            .iter()
+            .enumerate()
+            .filter(|(_, creative)| Some(&creative.item.runtime_id) == runtime_id)
+            .take_while(|(_, creative)| creative.item.damage == 0)
+            .find(|(_, creative)| fits(&blocks.bedrock_blocks[creative.item.block_runtime_id as usize]))
+            .map(|(index, _)| index);
+        (block.map(|block| block.runtime_id), creative)
     }
 
     /// Load Bedrock item states from JSON
@@ -490,6 +589,7 @@ impl ItemMappingsBuilder {
     /// adopts every Bedrock field from its version-specific fallback mapping.
     pub fn build_with_remaps(&self, remaps: &[(&str, &str)]) -> ItemMappings {
         let mut mappings = ItemMappings::new();
+        let mut creative_items = self.creative_items.clone();
 
         // If we have Java items loaded from items.json, use those
         if !self.java_items.is_empty() {
@@ -513,7 +613,7 @@ impl ItemMappingsBuilder {
                         tracing::warn!(
                             "Java item {java_identifier} is not in the canonical item ID order \
                              (item_id_order.rs) - assigning a new trailing ID {next_unknown_id}. \
-                             Append it to JAVA_ITEM_ID_ORDER instead to keep IDs stable."
+                             Run tools/extract_item_ids.ts again."
                         );
                         let id = next_unknown_id;
                         next_unknown_id += 1;
@@ -543,8 +643,14 @@ impl ItemMappingsBuilder {
                     .stack_size
                     .unwrap_or_else(|| get_stack_size(java_identifier));
 
+                let (block, creative) = self.item_block(entry, mapped_entry);
+                if let (Some(block), Some(index)) = (block, creative) {
+                    creative_items[index].item.block_runtime_id = block;
+                }
+
                 let mapping = ItemMapping {
                     java_id,
+                    bedrock_block_runtime_id: block,
                     bedrock_runtime_id: bedrock_id,
                     bedrock_identifier: mapped_entry.bedrock_identifier.clone(),
                     java_identifier: java_identifier.clone(),
@@ -579,6 +685,7 @@ impl ItemMappingsBuilder {
                     stack_size: get_stack_size(java_identifier),
                     is_block: is_block_item(java_identifier),
                     is_entity_placer: false,
+                    bedrock_block_runtime_id: None,
                     default_block_state_id: 0,
                     // Fallback list has no source JSON entry to read a data value from;
                     // matches Java's default of 0 for items without an explicit bedrock_data.
@@ -594,9 +701,10 @@ impl ItemMappingsBuilder {
             );
         }
 
+        mappings.set_bedrock_definitions(self.bedrock_name_to_id.clone());
         mappings.set_creative_content(
             self.creative_item_groups.clone(),
-            self.creative_items.clone(),
+            creative_items,
         );
 
         mappings
@@ -1005,7 +1113,10 @@ pub fn get_bedrock_item_definitions(protocol_version: i32) -> &'static [BedrockI
             .map(|palette| {
                 let json = runtime_item_states_json(palette.resource_version);
                 let states = match serde_json::from_str::<Vec<BedrockItemState>>(json) {
-                    Ok(states) => states,
+                    Ok(mut states) => {
+                        add_components(&mut states, palette.resource_version);
+                        states
+                    }
                     Err(e) => {
                         tracing::error!(
                             "Failed to parse runtime_item_states.{}.json: {}",
@@ -1031,6 +1142,104 @@ pub fn get_bedrock_item_definitions(protocol_version: i32) -> &'static [BedrockI
         .unwrap_or(&[])
 }
 
+/// Adds the components that belong to the items of a palette.
+///
+/// Ported from: the `itemEntries` loop of `ItemRegistryPopulator.populate`
+fn add_components(states: &mut [BedrockItemState], resource_version: &str) {
+    let path = format!("resources/bedrock/item_components.{resource_version}.nbt");
+    let components = BlockRegistryPopulator::load_gzip_nbt_valence(&path).unwrap_or_else(|e| {
+        tracing::error!("Unable to load Bedrock item components: {e}");
+        Default::default()
+    });
+    for state in states {
+        // Some items, e.g. food, are not component based but still have components
+        if let Some(valence_nbt::Value::Compound(found)) = components.get(state.name.as_str()) {
+            state.components = BlockRegistryPopulator::serialize_network_compound(found);
+        }
+        let (max_stack_size, texture, swing) = match state.name.as_str() {
+            // Bedrock stacks these differently (https://github.com/GeyserMC/Geyser/issues/4905,
+            // https://github.com/GeyserMC/Geyser/issues/5612)
+            "minecraft:cake" => (1, None, false),
+            "minecraft:armor_stand" => (16, Some("armor_stand"), false),
+            // Without this the client boosts on its own (https://github.com/GeyserMC/Geyser/issues/5409)
+            "minecraft:firework_rocket" => (64, Some("fireworks"), true),
+            _ => continue,
+        };
+        if texture.is_some() {
+            state.version = ItemVersion::DataDriven.ordinal();
+        }
+        state.component_based = true;
+        state.components = data_driven_components(state, max_stack_size, texture, swing);
+    }
+}
+
+/// Ported from: `ItemRegistryPopulator.fromItemDefinitionToDataDriven`
+fn data_driven_components(
+    state: &BedrockItemState,
+    max_stack_size: i32,
+    texture: Option<&str>,
+    swing: bool,
+) -> Vec<u8> {
+    use valence_nbt::{compound, Compound};
+
+    let mut properties = Compound::new();
+    let mut components = Compound::new();
+    if let Some(texture) = texture {
+        properties.insert("minecraft:icon", compound! { "textures" => compound! { "default" => texture } });
+        components.insert(
+            "minecraft:display_name",
+            compound! { "value" => format!("item.{texture}.name") },
+        );
+    }
+    properties.insert("allow_off_hand", true);
+    properties.insert("max_stack_size", max_stack_size);
+    components.insert("item_properties", properties);
+    if swing {
+        components.insert("minecraft:throwable", compound! { "do_swing_animation" => true });
+        components.insert(
+            "minecraft:projectile",
+            compound! { "projectile_entity" => "minecraft:snowball" },
+        );
+    }
+    BlockRegistryPopulator::serialize_network_compound(&compound! {
+        "name" => state.name.clone(),
+        "id" => state.id,
+        "components" => components,
+    })
+}
+
+/// Name and states of a `block_state_b64` entry, a little-endian NBT compound
+fn decode_block_state(
+    b64: &str,
+) -> Result<(String, HashMap<String, BedrockBlockStateValue>), String> {
+    let bytes = STANDARD.decode(b64).map_err(|e| e.to_string())?;
+    let nbtx::Value::Compound(mut tag) =
+        nbtx::from_le_bytes(&mut bytes.as_slice()).map_err(|e| e.to_string())?
+    else {
+        return Err("not a compound".to_string());
+    };
+    let (Some(nbtx::Value::String(name)), Some(nbtx::Value::Compound(states))) =
+        (tag.remove("name"), tag.remove("states"))
+    else {
+        return Err("no name or states".to_string());
+    };
+    let states = states
+        .into_iter()
+        .map(|(key, value)| {
+            let value = match value {
+                nbtx::Value::Byte(value) => BedrockBlockStateValue::Byte(value as i8),
+                nbtx::Value::Short(value) => BedrockBlockStateValue::Short(value),
+                nbtx::Value::Int(value) => BedrockBlockStateValue::Int(value),
+                nbtx::Value::Long(value) => BedrockBlockStateValue::Long(value),
+                nbtx::Value::String(value) => BedrockBlockStateValue::String(value),
+                other => return Err(format!("state {key} is {other:?}")),
+            };
+            Ok((key, value))
+        })
+        .collect::<Result<_, _>>()?;
+    Ok((name, states))
+}
+
 /// Populate item mappings for all 26.2 Bedrock palettes.
 ///
 /// Ported from `ItemRegistryPopulator.populate()` at Geyser fac896ef3. The returned table is
@@ -1052,7 +1261,8 @@ pub fn populate_item_mappings_by_protocol() -> Result<Vec<(i32, ItemMappings)>, 
             _ => unreachable!("all creative palette versions are statically enumerated"),
         };
 
-        let mut builder = ItemMappingsBuilder::new();
+        let mut builder = ItemMappingsBuilder::new()
+            .with_blocks(BlockRegistries::get_mappings(palette.protocol_version));
         builder.load_bedrock_states(runtime_states_json)?;
         builder.load_java_items(items_json)?;
         builder.load_creative_items(creative_items_json)?;
@@ -1142,13 +1352,13 @@ mod tests {
             );
         }
 
-        // Verify dirt is at java_id=28 (critical: this must match the Java protocol's ID assignment)
+        // The id of dirt in Java 26.2, as a real server sends it
         let dirt = mappings.get_by_identifier("minecraft:dirt");
         assert!(dirt.is_some(), "Dirt should be in item mappings");
         let dirt = dirt.unwrap();
         assert_eq!(
-            dirt.java_id, 28,
-            "Dirt must be java_id=28 to match Java protocol"
+            dirt.java_id, 55,
+            "Dirt must have the id of the Java protocol"
         );
         assert!(
             dirt.bedrock_runtime_id > 0,
@@ -1160,46 +1370,24 @@ mod tests {
         );
 
         // Verify lookup by java_id works
-        let by_id = mappings.get_mapping(28);
-        assert!(by_id.is_some(), "get_mapping(28) should return dirt");
+        let by_id = mappings.get_mapping(55);
+        assert!(by_id.is_some(), "get_mapping(55) should return dirt");
         assert_eq!(by_id.unwrap().java_identifier, "minecraft:dirt");
 
         println!("Item mappings populated successfully");
     }
 
-    /// Regression test for the `upstream/GeyserMC/mappings` submodule pin bump to `efe0f2c`
-    /// (Java 26.1/26.2 mappings, adding Sulfur/Cinnabar block families). `resources/mappings/
-    /// items.json` was regenerated as an order-preserving merge - the 1505 pre-existing keys
-    /// keep their original (pre-bump) relative order so every existing item keeps the exact
-    /// same `java_id` (see `test_populate_item_mappings`'s "dirt must be java_id=28" assertion
-    /// above, which is the existing invariant this merge was built to preserve), while the 32
-    /// newly-added keys (including the 28 Sulfur/Cinnabar block/item entries) are appended
-    /// after all pre-existing ones. This test confirms the new data actually made it through
-    /// that merge and is reachable via the real populated registry, not just present in the
-    /// raw JSON file.
+    /// The Sulfur and Cinnabar families of Java 26.2 are blocks and have the ids of the Java
+    /// protocol, which places them among the older blocks.
     #[test]
-    fn test_sulfur_cinnabar_appended_after_mappings_bump() {
+    fn test_sulfur_and_cinnabar_are_mapped() {
         let mappings = populate_item_mappings().expect("Failed to populate item mappings");
 
-        let sulfur = mappings
-            .get_by_identifier("minecraft:sulfur")
-            .expect("minecraft:sulfur should be in item mappings after the mappings pin bump");
-        assert!(sulfur.is_block, "minecraft:sulfur is a block");
-        assert!(
-            sulfur.java_id >= 1505,
-            "minecraft:sulfur must be appended after all 1505 pre-existing items, got java_id={}",
-            sulfur.java_id
-        );
-
-        let cinnabar = mappings
-            .get_by_identifier("minecraft:cinnabar")
-            .expect("minecraft:cinnabar should be in item mappings after the mappings pin bump");
-        assert!(cinnabar.is_block, "minecraft:cinnabar is a block");
-        assert!(
-            cinnabar.java_id >= 1505,
-            "minecraft:cinnabar must be appended after all 1505 pre-existing items, got java_id={}",
-            cinnabar.java_id
-        );
+        for (id, java_id) in [("minecraft:sulfur", 26), ("minecraft:cinnabar", 40)] {
+            let item = mappings.get_by_identifier(id).expect("should be in item mappings");
+            assert!(item.is_block, "{id} is a block");
+            assert_eq!(item.java_id, java_id, "{id}");
+        }
 
         // Chiseled/polished/bricks/slab/stairs/wall variants must all be present too (28 total
         // Sulfur/Cinnabar block entries per the upstream mappings PR).

@@ -106,34 +106,32 @@ impl VersionedPacket for SetSpawnPositionPacket {
         Self::PACKET_ID
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         buf.write_var_int(self.spawn_type as i32);
-        // Block position: x,z signed VarInt, y unsigned VarInt
+        // Block position: x,z signed VarInt, y by version
         // Matches CloudburstMC helper.writeBlockPosition()
         buf.write_var_int(self.block_position_x);
-        buf.write_unsigned_var_int(self.block_position_y as u32);
+        buf.write_block_y(self.block_position_y, version);
         buf.write_var_int(self.block_position_z);
         buf.write_var_int(self.dimension_id);
         // Spawn position: also uses writeBlockPosition()
         buf.write_var_int(self.spawn_position_x);
-        buf.write_unsigned_var_int(self.spawn_position_y as u32);
+        buf.write_block_y(self.spawn_position_y, version);
         buf.write_var_int(self.spawn_position_z);
         Ok(())
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         Ok(Self {
             spawn_type: SpawnType::from(buf.read_var_int()?),
-            // Block position: x,z signed VarInt, y unsigned VarInt
+            // Block position: x,z signed VarInt, y by version
             block_position_x: buf.read_var_int()?,
-            block_position_y: buf.read_unsigned_var_int()? as i32,
+            block_position_y: buf.read_block_y(version)?,
             block_position_z: buf.read_var_int()?,
             dimension_id: buf.read_var_int()?,
             // Spawn position: also uses readBlockPosition()
             spawn_position_x: buf.read_var_int()?,
-            spawn_position_y: buf.read_unsigned_var_int()? as i32,
+            spawn_position_y: buf.read_block_y(version)?,
             spawn_position_z: buf.read_var_int()?,
         })
     }

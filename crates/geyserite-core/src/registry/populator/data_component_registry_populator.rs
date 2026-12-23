@@ -164,6 +164,7 @@ fn component_is_consumed_by_live_item_path(component_key: &str) -> bool {
             | "minecraft:kinetic_weapon"
             | "minecraft:swing_animation"
             | "minecraft:custom_name"
+            | "minecraft:rarity"
             | "minecraft:lore"
             | "minecraft:enchantments"
             | "minecraft:equippable"

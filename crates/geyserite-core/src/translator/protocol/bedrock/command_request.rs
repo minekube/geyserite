@@ -95,8 +95,8 @@ pub(crate) fn run_geyser_command(
 }
 
 /// A simple command source that wraps a session reference
-struct SessionCommandSource<'a> {
-    session: &'a GeyserSession,
+pub(crate) struct SessionCommandSource<'a> {
+    pub(crate) session: &'a GeyserSession,
 }
 
 impl<'a> crate::command::source::CommandSource for SessionCommandSource<'a> {

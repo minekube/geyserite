@@ -10,7 +10,7 @@
 
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use super::types::{BedrockBlock, BlockMapping, BlockMappings};
 use super::{MappedRegistry, VersionedRegistry};
@@ -18,8 +18,7 @@ use crate::level::block::property::ChestType;
 use crate::level::physics::Direction;
 use crate::translator::collision::block_collision::BlockCollision;
 
-/// Default protocol version for block mappings
-pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 1001;
+pub use crate::network::DEFAULT_BEDROCK_PROTOCOL;
 
 /// Block registries holder
 ///
@@ -55,8 +54,8 @@ impl BlockRegistries {
     /// Versioned block mappings (protocol version specific)
     ///
     /// Based on BLOCKS in Java
-    pub fn blocks() -> &'static VersionedRegistry<BlockMappings> {
-        static REGISTRY: Lazy<VersionedRegistry<BlockMappings>> = Lazy::new(VersionedRegistry::new);
+    pub fn blocks() -> &'static VersionedRegistry<Arc<BlockMappings>> {
+        static REGISTRY: Lazy<VersionedRegistry<Arc<BlockMappings>>> = Lazy::new(VersionedRegistry::new);
         &REGISTRY
     }
 
@@ -224,12 +223,15 @@ impl BlockRegistries {
     }
 
     /// Get block mappings for a specific protocol version
-    pub fn get_mappings(protocol_version: i32) -> Option<BlockMappings> {
+    pub fn get_mappings(protocol_version: i32) -> Option<Arc<BlockMappings>> {
         Self::blocks().get(protocol_version)
     }
 
-    /// Get block mappings for the default protocol version
-    pub fn get_default_mappings() -> Option<BlockMappings> {
+    /// Get block mappings for the default protocol version.
+    ///
+    /// Only for identifiers and states. Runtime IDs differ between versions, so whatever is
+    /// sent to a client has to come from `GeyserSession::block_mappings()`.
+    pub fn get_default_mappings() -> Option<Arc<BlockMappings>> {
         Self::get_mappings(DEFAULT_BEDROCK_PROTOCOL)
     }
 
@@ -265,6 +267,7 @@ impl BlockRegistries {
             bedrock_water_id: 0,
             bedrock_moving_block: BedrockBlock::default(),
             bedrock_block_count: 0,
+            bedrock_blocks: Vec::new(),
             java_to_bedrock: Vec::new(),
             blocks: Default::default(),
             bedrock_to_java: Default::default(),
@@ -272,7 +275,7 @@ impl BlockRegistries {
             custom_block_properties: Vec::new(),
         };
 
-        Self::blocks().register(DEFAULT_BEDROCK_PROTOCOL, default_mappings);
+        Self::blocks().register(DEFAULT_BEDROCK_PROTOCOL, Arc::new(default_mappings));
 
         tracing::info!("Block registries initialized (skeleton - awaiting full data load)");
 

@@ -13,6 +13,7 @@ use geyserite_core::config::GeyserConfig;
 use geyserite_core::registry::loader::ResourcePackLoader;
 use geyserite_core::registry::Registries;
 use geyserite_core::text::MinecraftLocale;
+use geyserite_core::util::asset_utils::prepare_locales;
 use geyserite_core::{Geyser, GeyserBootstrap};
 
 /// Standalone bootstrap implementation
@@ -68,6 +69,13 @@ impl GeyserBootstrap for StandaloneBootstrap {
         if let Err(error) = MinecraftLocale::ensure_en_us(&self.config_folder()) {
             warn!(%error, "Unable to initialize the en_us Minecraft locale cache");
         }
+
+        let config_folder = self.config_folder();
+        tokio::spawn(async move {
+            if let Err(error) = prepare_locales(&config_folder).await {
+                warn!(%error, "Unable to download the Minecraft translations");
+            }
+        });
 
         // Standalone mirrors Geyser's startup loader: resource packs are discovered from the
         // config directory and then atomically made available to newly logging-in sessions.

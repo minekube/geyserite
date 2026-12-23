@@ -355,6 +355,75 @@ pub fn write_ingredient_v2168(
     Ok(())
 }
 
+/// Read an ingredient of an item stack request (v2168+). Not the format of recipes: the type is a
+/// VarInt and the same number as a byte, tags have no trailing value, and the count is a short.
+///
+/// Ported from: `BedrockCodecHelper_v2168#readIngredient2`
+/// Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v2168/BedrockCodecHelper_v2168.java
+pub fn read_request_ingredient_v2168(buf: &mut Bytes) -> Result<ItemDescriptorWithCount, ProtocolError> {
+    let ordinal = buf.read_unsigned_var_int()?;
+    if !buf.has_remaining() {
+        return Err(ProtocolError::BufferUnderflow);
+    }
+    buf.get_u8();
+    let descriptor = match ordinal {
+        0 => ItemDescriptor::Invalid,
+        1 => ItemDescriptor::Default {
+            identifier: Some(buf.read_string()?),
+            aux_value: buf.read_var_int()?,
+            item_id: 0,
+        },
+        2 => {
+            let tag_expression = buf.read_string()?;
+            if buf.remaining() < 2 {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            ItemDescriptor::Molang { tag_expression, molang_version: buf.get_u16_le() as u8 }
+        }
+        3 => ItemDescriptor::ItemTag { item_tag: buf.read_string()? },
+        other => return Err(ProtocolError::InvalidEnumValue(other as i32)),
+    };
+    if buf.remaining() < 2 {
+        return Err(ProtocolError::BufferUnderflow);
+    }
+    Ok(ItemDescriptorWithCount { descriptor, count: buf.get_u16_le() as i32 })
+}
+
+/// Counterpart of [`read_request_ingredient_v2168`].
+///
+/// Ported from: `BedrockCodecHelper_v2168#writeIngredient2`
+pub fn write_request_ingredient_v2168(
+    buf: &mut BytesMut,
+    ingredient: &ItemDescriptorWithCount,
+) -> Result<(), ProtocolError> {
+    let ordinal = ingredient.descriptor.descriptor_type().ordinal();
+    buf.write_unsigned_var_int(ordinal as u32);
+    buf.put_u8(ordinal);
+    match &ingredient.descriptor {
+        ItemDescriptor::Invalid => {}
+        ItemDescriptor::Default { aux_value, identifier, .. } => {
+            let identifier = identifier.as_deref().ok_or_else(|| {
+                ProtocolError::SerializeError("v2168 ingredients need an item identifier".into())
+            })?;
+            buf.write_string(identifier);
+            buf.write_var_int(*aux_value);
+        }
+        ItemDescriptor::Molang { tag_expression, molang_version } => {
+            buf.write_string(tag_expression);
+            buf.put_u16_le(*molang_version as u16);
+        }
+        ItemDescriptor::ItemTag { item_tag } => buf.write_string(item_tag),
+        other => {
+            return Err(ProtocolError::SerializeError(format!(
+                "{:?} can't be written since v2168",
+                other.descriptor_type()
+            )));
+        }
+    }
+    buf.put_u16_le(ingredient.count as u16);
+    Ok(())
+}
+
 fn read_item_descriptor(
     buf: &mut Bytes,
     descriptor_type: ItemDescriptorType,

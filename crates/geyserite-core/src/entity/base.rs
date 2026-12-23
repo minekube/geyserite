@@ -1913,6 +1913,25 @@ pub trait Entity: Send + Sync {
         // Default: no-op for entities other than firework rockets
     }
 
+    /// Set the stack a dropped item shows. The first call spawns the entity on Bedrock.
+    ///
+    /// Ported from: `ItemEntity.setItem(EntityMetadata)`.
+    fn set_dropped_item(
+        &self,
+        _session: &crate::session::GeyserSession,
+        _item: crate::translator::item::BedrockItemData,
+    ) {
+        // Default: no-op for entities other than dropped items
+    }
+
+    /// Whether the entity is known but not on the Bedrock side yet, so that no updates may be
+    /// sent for it.
+    ///
+    /// Ported from: `!Entity.isValid()`.
+    fn is_awaiting_spawn(&self) -> bool {
+        false
+    }
+
     /// Set whether this firework rocket currently has an elytra-boost target (any entity, not
     /// necessarily the local session player) - gates the self-propelling flight simulation in
     /// `tick()`. Default is a no-op - only firework rockets track this. The `attached_to_entity`

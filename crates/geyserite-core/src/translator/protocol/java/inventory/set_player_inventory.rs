@@ -6,13 +6,11 @@
 //! Handles setting individual slots in the player's inventory.
 //! Added in 1.21.3 for item pickup in survival mode.
 
-use bedrock_protocol_rs::packet::InventorySlotPacket;
-
 pub use geyserite_protocol_java::packets::clientbound::ClientboundSetPlayerInventoryPacket;
 
 use crate::inventory::item_stack::GeyserItemStack;
 use crate::session::GeyserSession;
-use crate::translator::item::ItemTranslator;
+use crate::translator::inventory::{InventoryTranslator, PlayerInventoryTranslator};
 use crate::translator::PacketTranslator;
 
 /// Translator for Java set player inventory packets
@@ -69,16 +67,12 @@ impl PacketTranslator<ClientboundSetPlayerInventoryPacket> for JavaSetPlayerInve
                 .initialize(&mut new_item, is_bundle);
         }
 
-        // Set the item in the player inventory
-        session.set_player_inventory_item(slot, new_item.clone());
-
-        // Translate item to Bedrock format and send InventorySlotPacket
-        let bedrock_item = ItemTranslator::translate_to_bedrock(session, &new_item);
-        let item_data = bedrock_item.to_item_data();
-
-        // Container ID 0 is the player inventory
-        let slot_packet = InventorySlotPacket::new(0, slot as u32, item_data);
-        session.send_packet(&slot_packet);
+        session.set_player_inventory_item(slot, new_item);
+        PlayerInventoryTranslator.update_slot(
+            session,
+            session.player_inventory().read().inventory(),
+            slot,
+        );
 
         if !packet.item.is_empty() {
             tracing::debug!(

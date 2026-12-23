@@ -72,10 +72,10 @@ impl VersionedPacket for AddPaintingPacket {
             buf.put_f32_le(self.position.y);
             buf.put_f32_le(self.position.z);
         } else {
-            // v291-v360: Write as BlockPosition (x,z signed VarInt, y unsigned VarInt)
+            // v291-v360: Write as BlockPosition (x,z signed VarInt, y by version)
             // Matches CloudburstMC helper.writeBlockPosition()
             buf.write_var_int(self.position.x as i32);
-            buf.write_unsigned_var_int(self.position.y as u32);
+            buf.write_block_y(self.position.y as i32, version);
             buf.write_var_int(self.position.z as i32);
         }
 
@@ -100,11 +100,11 @@ impl VersionedPacket for AddPaintingPacket {
                 z: buf.get_f32_le(),
             }
         } else {
-            // v291-v360: Read as BlockPosition (x,z signed VarInt, y unsigned VarInt)
+            // v291-v360: Read as BlockPosition (x,z signed VarInt, y by version)
             // Matches CloudburstMC helper.readBlockPosition()
             Vector3f {
                 x: buf.read_var_int()? as f32,
-                y: buf.read_unsigned_var_int()? as f32,
+                y: buf.read_block_y(version)? as f32,
                 z: buf.read_var_int()? as f32,
             }
         };

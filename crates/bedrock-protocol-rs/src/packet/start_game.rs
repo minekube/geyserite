@@ -678,7 +678,7 @@ impl VersionedPacket for StartGamePacket {
         }
 
         buf.write_var_int(self.difficulty);
-        self.default_spawn.serialize_var(buf);
+        self.default_spawn.serialize_block_position(buf, version);
         buf.write_bool(self.achievements_disabled);
 
         if version >= 671 {
@@ -694,7 +694,11 @@ impl VersionedPacket for StartGamePacket {
         }
 
         buf.write_var_int(self.day_cycle_stop_time);
-        buf.write_var_int(self.edu_edition_offers);
+        if version >= 2168 {
+            buf.write_unsigned_var_int(self.edu_edition_offers as u32);
+        } else {
+            buf.write_var_int(self.edu_edition_offers);
+        }
         buf.write_bool(self.edu_features_enabled);
         buf.write_string(&self.education_production_id);
         buf.write_float_le(self.rain_level);
@@ -738,7 +742,11 @@ impl VersionedPacket for StartGamePacket {
 
         buf.write_bool(self.bonus_chest_enabled);
         buf.write_bool(self.starting_with_map);
-        buf.write_var_int(self.default_player_permission.id());
+        if version >= 2168 {
+            buf.put_u8(self.default_player_permission.id() as u8);
+        } else {
+            buf.write_var_int(self.default_player_permission.id());
+        }
         buf.put_i32_le(self.server_chunk_tick_range);
         buf.write_bool(self.behavior_pack_locked);
         buf.write_bool(self.resource_pack_locked);
@@ -933,7 +941,7 @@ impl VersionedPacket for StartGamePacket {
         }
 
         packet.difficulty = buf.read_var_int()?;
-        packet.default_spawn = Vector3i::deserialize_var(buf)?;
+        packet.default_spawn = Vector3i::deserialize_block_position(buf, version)?;
         packet.achievements_disabled = buf.read_bool()?;
 
         if version >= 671 {
@@ -950,7 +958,11 @@ impl VersionedPacket for StartGamePacket {
         }
 
         packet.day_cycle_stop_time = buf.read_var_int()?;
-        packet.edu_edition_offers = buf.read_var_int()?;
+        packet.edu_edition_offers = if version >= 2168 {
+            buf.read_unsigned_var_int()? as i32
+        } else {
+            buf.read_var_int()?
+        };
         packet.edu_features_enabled = buf.read_bool()?;
         packet.education_production_id = buf.read_string()?;
         packet.rain_level = buf.read_float_le()?;
@@ -1004,7 +1016,14 @@ impl VersionedPacket for StartGamePacket {
 
         packet.bonus_chest_enabled = buf.read_bool()?;
         packet.starting_with_map = buf.read_bool()?;
-        packet.default_player_permission = PlayerPermission::from_id(buf.read_var_int()?);
+        packet.default_player_permission = PlayerPermission::from_id(if version >= 2168 {
+            if !buf.has_remaining() {
+                return Err(ProtocolError::BufferUnderflow);
+            }
+            i32::from(buf.get_u8())
+        } else {
+            buf.read_var_int()?
+        });
         if buf.remaining() < 4 {
             return Err(ProtocolError::BufferUnderflow);
         }

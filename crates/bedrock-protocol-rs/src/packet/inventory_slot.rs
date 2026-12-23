@@ -74,9 +74,9 @@ impl InventorySlotPacket {
             container_id,
             slot,
             item,
-            container_name_data: None,
+            container_name_data: Some(FullContainerName::default()),
             dynamic_container_size: 0,
-            storage_item: None,
+            storage_item: Some(ItemData::air()),
         }
     }
 
@@ -371,9 +371,9 @@ mod tests {
         // A real InventorySlot update for an untouched/air slot (the overwhelmingly common case
         // during normal play) previously wrote 8 extra unexpected bytes per field this way,
         // corrupting every InventorySlot packet a real client received for an air-item slot.
-        let packet = InventorySlotPacket::new(124, 28, ItemData::air());
-        assert!(packet.container_name_data.is_none());
-        assert!(packet.storage_item.is_none());
+        let mut packet = InventorySlotPacket::new(124, 28, ItemData::air());
+        packet.container_name_data = None;
+        packet.storage_item = None;
 
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf, 2168).unwrap();

@@ -6,7 +6,8 @@
 //! Provides form-based statistics display for Bedrock clients.
 
 use crate::entity::definitions::{JavaEntityType, ENTITY_DEFINITIONS};
-use crate::registry::{BlockRegistries, ItemRegistries};
+use crate::registry::populator::block::BlockRegistryPopulator;
+use crate::registry::ItemRegistries;
 use crate::session::cache::FormResponse;
 use crate::session::{FormButton, GeyserSession};
 
@@ -431,7 +432,7 @@ pub fn build_and_send_category_stats(session: &GeyserSession, category_index: i3
 /// Get the stat name and format for a given category and stat ID
 ///
 /// For custom stats, we look up the CustomStatistic enum.
-/// For item/block stats, we look up from BlockRegistries/ItemRegistries.
+/// For item/block stats, we look up from BlockRegistryPopulator/ItemRegistries.
 /// For entity stats, we look up from EntityDefinitions.
 fn get_stat_name_and_format(
     category: StatisticCategory,
@@ -448,7 +449,7 @@ fn get_stat_name_and_format(
             }
         }
         StatisticCategory::BreakBlock => {
-            // Block mined - look up from BlockRegistries
+            // Block mined - look up its identifier
             // Translation key format: block.minecraft.<block_name>
             let name = get_block_name(stat_id).unwrap_or_else(|| format!("block.id.{}", stat_id));
             (name, StatisticFormat::Integer)
@@ -476,18 +477,12 @@ fn get_stat_name_and_format(
 ///
 /// Returns the translation key like "block.minecraft.stone" or None if not found.
 fn get_block_name(java_id: i32) -> Option<String> {
-    // Try to get the block mapping from the registry
-    let java_blocks = BlockRegistries::java_blocks();
-    if let Some(block) = java_blocks.get(&java_id) {
-        // Block identifier is like "minecraft:stone", convert to "block.minecraft.stone"
-        let identifier = &block.identifier;
-        if let Some(name) = identifier.strip_prefix("minecraft:") {
-            return Some(format!("block.minecraft.{}", name));
-        }
-        // Handle non-minecraft namespace blocks
-        return Some(format!("block.{}", identifier.replace(':', ".")));
-    }
-    None
+    let identifier = BlockRegistryPopulator::java_block_identifiers()
+        .get(usize::try_from(java_id).ok()?)?;
+    Some(match identifier.strip_prefix("minecraft:") {
+        Some(name) => format!("block.minecraft.{name}"),
+        None => format!("block.{}", identifier.replace(':', ".")),
+    })
 }
 
 /// Get the translation key for an item by its Java item ID
@@ -617,14 +612,14 @@ mod tests {
         assert_eq!(name, "stat.custom.9999");
         assert_eq!(format, StatisticFormat::Integer);
 
-        // Block stat - falls back since registry not populated in tests
-        let (name, format) = get_stat_name_and_format(StatisticCategory::BreakBlock, 42);
-        assert_eq!(name, "block.id.42");
+        // Unknown block stat
+        let (name, format) = get_stat_name_and_format(StatisticCategory::BreakBlock, 99999);
+        assert_eq!(name, "block.id.99999");
         assert_eq!(format, StatisticFormat::Integer);
 
-        // Item stat - falls back since registry not populated in tests
-        let (name, format) = get_stat_name_and_format(StatisticCategory::CraftItem, 100);
-        assert_eq!(name, "item.id.100");
+        // Unknown item stat
+        let (name, format) = get_stat_name_and_format(StatisticCategory::CraftItem, 99999);
+        assert_eq!(name, "item.id.99999");
         assert_eq!(format, StatisticFormat::Integer);
 
         // Entity stat - uses ENTITY_DEFINITIONS which is always populated.
@@ -671,14 +666,17 @@ mod tests {
     }
 
     #[test]
-    fn test_get_block_name_fallback() {
-        // Block registry is not populated in tests, so should return None
-        assert_eq!(get_block_name(42), None);
+    fn test_get_block_name() {
+        BlockRegistryPopulator::load_all();
+        // The id of a block, not of one of its states: 8 is grass_block, whose first state is 8
+        // too, but dirt is block 9 and state 10
+        assert_eq!(get_block_name(9), Some("block.minecraft.dirt".to_string()));
+        assert_eq!(get_block_name(-1), None);
+        assert_eq!(get_block_name(99999), None);
     }
 
     #[test]
     fn test_get_item_name_fallback() {
-        // Item registry is not populated in tests, so should return None
-        assert_eq!(get_item_name(100), None);
+        assert_eq!(get_item_name(99999), None);
     }
 }

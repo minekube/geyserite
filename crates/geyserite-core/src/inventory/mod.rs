@@ -54,7 +54,7 @@ pub use recipe::{
     SlotDisplay,
 };
 pub use slot::{
-    bedrock_to_java_container_slot, bedrock_to_java_player_slot, BedrockContainerName,
+    bedrock_to_java_player_slot, BedrockContainerName,
     BedrockContainerSlot, ContainerSlotType, JavaSlotResult, SlotType,
 };
 pub use updater::{

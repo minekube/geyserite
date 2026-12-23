@@ -12,6 +12,7 @@ use crate::inventory::recipe::{RecipeCache, RecipeData, SlotDisplay};
 use crate::inventory::{GeyserItemStack, InventoryHolder};
 use crate::session::cache::tag_cache::TagCache;
 use crate::session::GeyserSession;
+use crate::translator::inventory::{InventoryTranslator, PlayerInventoryTranslator};
 use geyserite_protocol_java::data::ResourceKey;
 
 /// Stores the last used recipe network ID.
@@ -53,6 +54,24 @@ pub fn open_inventory(session: &GeyserSession, holder: &InventoryHolder) {
     }
 
     display_inventory(session, holder);
+}
+
+/// Opens the player's own inventory, which the client asks for and waits until it is told to.
+///
+/// Ported from: `InventoryUtils.openInventory(session.getPlayerInventoryHolder())`
+pub fn open_player_inventory(session: &GeyserSession) {
+    if session.open_inventory().is_some()
+        || session.is_closing_inventory()
+        || !session.is_upstream_initialized()
+        || session.pending_or_current_bedrock_inventory_id() != -1
+    {
+        return;
+    }
+    session.set_pending_or_current_bedrock_inventory_id(0);
+
+    PlayerInventoryTranslator.open(session);
+    PlayerInventoryTranslator
+        .update_inventory(session, session.player_inventory().read().inventory());
 }
 
 /// Called when the Bedrock client is ready to open a pending inventory.

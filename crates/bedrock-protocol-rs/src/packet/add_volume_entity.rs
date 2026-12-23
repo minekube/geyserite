@@ -106,12 +106,12 @@ impl VersionedPacket for AddVolumeEntityPacket {
 
             if version >= 503 {
                 // v503+: Add bounds and dimension using writeBlockPosition()
-                // Block position: x,z signed VarInt, y unsigned VarInt
+                // Block position: x,z signed VarInt, y by version
                 buf.write_var_int(self.min_bounds.x);
-                buf.write_unsigned_var_int(self.min_bounds.y as u32);
+                buf.write_block_y(self.min_bounds.y, version);
                 buf.write_var_int(self.min_bounds.z);
                 buf.write_var_int(self.max_bounds.x);
-                buf.write_unsigned_var_int(self.max_bounds.y as u32);
+                buf.write_block_y(self.max_bounds.y, version);
                 buf.write_var_int(self.max_bounds.z);
                 buf.write_var_int(self.dimension);
             }
@@ -136,13 +136,13 @@ impl VersionedPacket for AddVolumeEntityPacket {
                 let instance_name = buf.read_string()?;
 
                 let (min_bounds, max_bounds, dimension) = if version >= 503 {
-                    // Block position: x,z signed VarInt, y unsigned VarInt
+                    // Block position: x,z signed VarInt, y by version
                     // Matches CloudburstMC helper.readBlockPosition()
                     let min_x = buf.read_var_int()?;
-                    let min_y = buf.read_unsigned_var_int()? as i32;
+                    let min_y = buf.read_block_y(version)?;
                     let min_z = buf.read_var_int()?;
                     let max_x = buf.read_var_int()?;
-                    let max_y = buf.read_unsigned_var_int()? as i32;
+                    let max_y = buf.read_block_y(version)?;
                     let max_z = buf.read_var_int()?;
                     let dimension = buf.read_var_int()?;
                     (

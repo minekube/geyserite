@@ -12,12 +12,14 @@ use std::collections::{BTreeMap, HashMap};
 use crate::inventory::{GeyserItemStack, ItemComponents};
 use crate::item::tooltip_options::{self, TooltipOptions};
 use crate::item::types::PotionItem;
+use crate::item::Rarity;
 use crate::registry::ItemMapping;
 use crate::session::GeyserSession;
+use crate::text::MinecraftLocale;
 use crate::translator::text::convert_message;
 use crate::translator::item::custom_item_translator::GeyserItemPredicateContext;
 use bedrock_protocol_rs::packet::BLOCKING_ITEM_IDENTIFIER;
-use geyserite_protocol_java::data::{DataComponentType, DataComponents};
+use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, DataComponents};
 
 /// Item translator for converting between Java and Bedrock item formats
 pub struct ItemTranslator;
@@ -97,14 +99,11 @@ impl ItemTranslator {
             &components,
             &gathered,
             tooltip.as_ref(),
-            item.component_patch().and_then(DataComponents::get_attribute_modifiers),
+            item.component_patch(),
             &mut result,
         );
 
-        // Handle block items - need to set block_runtime_id for placement
-        if mapping.is_block {
-            result.block_runtime_id = get_block_runtime_id_for_item(session, item, mapping);
-        }
+        result.block_runtime_id = mapping.bedrock_block_runtime_id.unwrap_or(0);
 
         result
     }
@@ -116,7 +115,7 @@ impl ItemTranslator {
         session: &GeyserSession,
         bedrock_item: &BedrockItemData,
     ) -> GeyserItemStack {
-        if bedrock_item.runtime_id <= 0 || bedrock_item.count == 0 {
+        if bedrock_item.is_empty() {
             return GeyserItemStack::EMPTY;
         }
 
@@ -135,7 +134,14 @@ impl ItemTranslator {
 
         // Translate NBT back to components if present
         if let Some(ref nbt_bytes) = bedrock_item.nbt {
-            if let Some(components) = translate_nbt_to_components(nbt_bytes) {
+            let java_identifier = session
+                .item_mappings()
+                .get_mapping(java_id)
+                .map(|mapping| mapping.java_identifier.clone())
+                .unwrap_or_default();
+            if let Some(components) =
+                translate_nbt_to_components(session, &java_identifier, nbt_bytes)
+            {
                 *item.components_mut() = components;
             }
         }
@@ -235,7 +241,20 @@ impl BedrockItemData {
 
     /// Check if this is an empty item
     pub fn is_empty(&self) -> bool {
-        self.runtime_id <= 0 || self.count == 0
+        // Bedrock numbers most blocks below zero, only 0 is air
+        self.runtime_id == 0 || self.count == 0
+    }
+
+    /// Whether both are the same item, however many there are.
+    ///
+    /// Ported from: `ItemData.equals(other, false, true, true)`.
+    pub fn is_same_item(&self, other: &Self) -> bool {
+        self.runtime_id == other.runtime_id
+            && self.damage == other.damage
+            && self.block_runtime_id == other.block_runtime_id
+            && self.nbt == other.nbt
+            && self.can_place == other.can_place
+            && self.can_break == other.can_break
     }
 
     /// Convert to bedrock-protocol-rs ItemData for packet sending
@@ -272,7 +291,7 @@ fn translate_components_to_bedrock(
     components: &ItemComponents,
     data_components: &DataComponents,
     tooltip: &dyn TooltipOptions,
-    stack_attribute_modifiers: Option<&geyserite_protocol_java::data::ItemAttributeModifiers>,
+    patch: Option<&DataComponents>,
     result: &mut BedrockItemData,
 ) {
     // Build NBT tag from components
@@ -294,35 +313,16 @@ fn translate_components_to_bedrock(
         result.can_place = blocks.clone();
     }
 
-    // Check if we need to build NBT compound
-    let has_trim = components.trim.is_some() && is_armor_trim_capable(java_identifier);
-    let needs_nbt = components.custom_name.is_some()
-        || components.lore.is_some()
-        || components.enchantments.is_some()
-        || components.unbreakable == Some(true)
-        || components.repair_cost.is_some()
-        || components.dyed_color.is_some()
-        || stack_attribute_modifiers.is_some()
-        || has_trim
-        || (java_identifier == "minecraft:writable_book"
-            && data_components.get_writable_book().is_some())
-        || (java_identifier == "minecraft:written_book"
-            && data_components.get_written_book().is_some())
-        || tooltip_options::hide_tooltip(data_components);
-
-    if needs_nbt {
-        // Build the NBT compound
-        let nbt = build_bedrock_nbt(
-            session,
-            java_identifier,
-            components,
-            data_components,
-            tooltip,
-            stack_attribute_modifiers,
-        );
-        if !nbt.is_empty() {
-            result.nbt = Some(nbt);
-        }
+    let nbt = build_bedrock_nbt(
+        session,
+        java_identifier,
+        components,
+        data_components,
+        tooltip,
+        patch,
+    );
+    if !nbt.is_empty() {
+        result.nbt = Some(nbt);
     }
 }
 
@@ -435,61 +435,83 @@ fn build_bedrock_nbt(
     components: &ItemComponents,
     data_components: &DataComponents,
     tooltip: &dyn TooltipOptions,
-    stack_attribute_modifiers: Option<&geyserite_protocol_java::data::ItemAttributeModifiers>,
+    patch: Option<&DataComponents>,
 ) -> Vec<u8> {
     use std::collections::HashMap;
 
     let mut tag: HashMap<String, nbtx::Value> = HashMap::new();
 
-    let hide_tooltip = tooltip_options::hide_tooltip(data_components);
-    let mut lore = translated_lore(components, tooltip, &session.locale());
-    if tooltip.show_in_tooltip(DataComponentType::AttributeModifiers) {
-        if let Some(modifiers) = stack_attribute_modifiers {
-            lore.extend(attribute_lore(session, modifiers, &session.locale()));
+    let locale = session.locale();
+    let mut lore = translated_lore(components, tooltip, &locale);
+
+    // Enchanted books carry theirs in a component of their own
+    let mut enchantments: Vec<nbtx::Value> = Vec::new();
+    let mut glint = false;
+    for source in [DataComponentType::Enchantments, DataComponentType::StoredEnchantments] {
+        if source == DataComponentType::StoredEnchantments
+            && java_identifier != "minecraft:enchanted_book"
+        {
+            continue;
         }
-    }
-
-    // Build display compound for name and lore. A fully hidden tooltip receives an explicit
-    // empty custom name, matching ItemTranslator.getCustomName's empty-string result.
-    if components.custom_name.is_some() || !lore.is_empty() || hide_tooltip {
-        let mut display: HashMap<String, nbtx::Value> = HashMap::new();
-
-        if hide_tooltip {
-            display.insert("Name".to_string(), nbtx::Value::String(String::new()));
-        } else if let Some(ref name) = components.custom_name {
-            // Bedrock expects the name as a string (possibly with formatting codes)
-            display.insert("Name".to_string(), nbtx::Value::String(name.clone()));
-        }
-
-        if !lore.is_empty() {
-            // Lore is a list of strings
-            let lore_list: Vec<nbtx::Value> = lore
-                .iter()
-                .map(|line| nbtx::Value::String(line.clone()))
-                .collect();
-            display.insert("Lore".to_string(), nbtx::Value::List(lore_list));
-        }
-
-        if !display.is_empty() {
-            tag.insert("display".to_string(), nbtx::Value::Compound(display));
-        }
-    }
-
-    // Build enchantments list
-    if let Some(ref enchants) = components.enchantments {
-        let ench_list: Vec<nbtx::Value> = enchants
-            .iter()
-            .map(|ench_data| {
-                let mut ench: HashMap<String, nbtx::Value> = HashMap::new();
-                ench.insert("id".to_string(), nbtx::Value::Short(ench_data.id as i16));
-                ench.insert(
-                    "lvl".to_string(),
-                    nbtx::Value::Short(ench_data.level as i16),
+        let Some(DataComponentValue::Enchantments(found)) = data_components.get(source) else {
+            continue;
+        };
+        let registries = session.registry_cache().read();
+        for entry in &found.enchantments {
+            let Some(enchantment) = registries.enchantment_by_id(entry.id) else {
+                tracing::debug!("Unknown Java enchantment while translating an item: {}", entry.id);
+                continue;
+            };
+            if let Some(bedrock) = enchantment.bedrock_enchantment() {
+                enchantments.push(nbtx::Value::Compound(HashMap::from([
+                    ("id".to_string(), nbtx::Value::Short(bedrock.id() as i16)),
+                    ("lvl".to_string(), nbtx::Value::Short(entry.level as i16)),
+                ])));
+            } else {
+                // Bedrock doesn't know it, so it becomes a line of lore
+                let name = MinecraftLocale::get_locale_string(
+                    enchantment.description().unwrap_or_default(),
+                    &locale,
                 );
-                nbtx::Value::Compound(ench)
-            })
-            .collect();
-        tag.insert("ench".to_string(), nbtx::Value::List(ench_list));
+                let level = MinecraftLocale::get_locale_string(
+                    &format!("enchantment.level.{}", entry.level),
+                    &locale,
+                );
+                lore.insert(0, format!("§r§7{name} {level}"));
+                glint = true;
+            }
+        }
+    }
+
+    if tooltip.show_in_tooltip(DataComponentType::AttributeModifiers) {
+        if let Some(modifiers) = patch.and_then(DataComponents::get_attribute_modifiers) {
+            lore.extend(attribute_lore(session, modifiers, &locale));
+        }
+    }
+    lore.extend(unbreakable_lore(components, tooltip, &locale));
+
+    let rarity = Rarity::from_id(data_components.get_int(DataComponentType::Rarity).unwrap_or(0));
+    let mut display: HashMap<String, nbtx::Value> = HashMap::new();
+    if let Some(name) = custom_name(patch, rarity.color(), &locale) {
+        display.insert("Name".to_string(), nbtx::Value::String(name));
+    }
+    if !lore.is_empty() {
+        display.insert(
+            "Lore".to_string(),
+            nbtx::Value::List(lore.into_iter().map(nbtx::Value::String).collect()),
+        );
+    }
+    if !display.is_empty() {
+        tag.insert("display".to_string(), nbtx::Value::Compound(display));
+    }
+
+    // An empty list makes Bedrock show the glint. It can't be taken away from an enchanted item.
+    let glint_override = matches!(
+        data_components.get(DataComponentType::EnchantmentGlintOverride),
+        Some(DataComponentValue::Bool(true))
+    ) && !GLINT_PRESENT.contains(&java_identifier);
+    if !enchantments.is_empty() || glint || glint_override {
+        tag.insert("ench".to_string(), nbtx::Value::List(enchantments));
     }
 
     // Unbreakable flag
@@ -525,15 +547,43 @@ fn build_bedrock_nbt(
         return Vec::new();
     }
 
-    // Serialize to bytes using nbtx
-    let root = nbtx::Value::Compound(tag);
-    match nbtx::to_le_bytes(&root) {
-        Ok(bytes) => bytes,
-        Err(e) => {
-            tracing::warn!("Failed to serialize item NBT: {}", e);
-            Vec::new()
-        }
+    item_nbt_bytes(nbtx::Value::Compound(tag))
+}
+
+/// Items that Bedrock already shows with a glint
+const GLINT_PRESENT: &[&str] = &[
+    "minecraft:enchanted_golden_apple",
+    "minecraft:experience_bottle",
+    "minecraft:written_book",
+    "minecraft:nether_star",
+    "minecraft:enchanted_book",
+    "minecraft:end_crystal",
+];
+
+/// The name to show, or `None` if the client's own is right.
+///
+/// Ported from: `ItemTranslator.getCustomName`, without the names of potions with custom effects:
+/// `PotionContents` doesn't keep those effects.
+fn custom_name(patch: Option<&DataComponents>, color: char, locale: &str) -> Option<String> {
+    let patch = patch?;
+    if tooltip_options::hide_tooltip(patch) {
+        return Some(String::new());
     }
+    if let Some(name) = patch.get_text_component(DataComponentType::CustomName) {
+        return Some(convert_message(name, locale));
+    }
+    // The reset keeps Bedrock from showing it in italics
+    patch
+        .get_text_component(DataComponentType::ItemName)
+        .map(|name| format!("§r§{color}{}", convert_message(name, locale)))
+}
+
+/// The user data of a Bedrock item
+pub fn item_nbt_bytes(tag: nbtx::Value) -> Vec<u8> {
+    nbtx::to_le_bytes(&tag).unwrap_or_else(|e| {
+        tracing::warn!("Failed to serialize item NBT: {}", e);
+        Vec::new()
+    })
 }
 
 /// Port `WritableBookItem` and `WrittenBookItem` component translation.
@@ -593,13 +643,24 @@ fn apply_book_components_to_bedrock_nbt(
     }
 }
 
-/// Translate Java lore components and append the synthetic unbreakable tooltip line.
+/// The line that Java shows below an unbreakable item.
+fn unbreakable_lore(
+    components: &ItemComponents,
+    tooltip: &dyn TooltipOptions,
+    locale: &str,
+) -> Option<String> {
+    (components.unbreakable == Some(true)
+        && tooltip.show_in_tooltip(DataComponentType::Unbreakable))
+    .then(|| convert_message(r#"{"color":"blue","translate":"item.unbreakable"}"#, locale))
+}
+
+/// Translate the lore of a Java item.
 fn translated_lore(
     components: &ItemComponents,
     tooltip: &dyn TooltipOptions,
     locale: &str,
 ) -> Vec<String> {
-    let mut lore = if tooltip.show_in_tooltip(DataComponentType::Lore) {
+    if tooltip.show_in_tooltip(DataComponentType::Lore) {
         components
             .lore
             .as_ref()
@@ -612,17 +673,7 @@ fn translated_lore(
             .unwrap_or_default()
     } else {
         Vec::new()
-    };
-
-    if components.unbreakable == Some(true)
-        && tooltip.show_in_tooltip(DataComponentType::Unbreakable)
-    {
-        lore.push(convert_message(
-            r#"{"color":"blue","translate":"item.unbreakable"}"#,
-            locale,
-        ));
     }
-    lore
 }
 
 /// Port of Java `ItemTranslator.addAttributeLore`/`attributeToLore`.
@@ -711,7 +762,11 @@ fn format_decimal(value: f64) -> String {
 ///   - Int "RepairCost" (anvil repair cost)
 ///   - Int "customColor" (dyed leather armor color)
 ///   - Int "Damage" (item damage)
-fn translate_nbt_to_components(nbt_bytes: &[u8]) -> Option<ItemComponents> {
+fn translate_nbt_to_components(
+    session: &GeyserSession,
+    java_identifier: &str,
+    nbt_bytes: &[u8],
+) -> Option<ItemComponents> {
     use crate::inventory::Enchantment;
 
     // Parse NBT from bytes
@@ -755,30 +810,28 @@ fn translate_nbt_to_components(nbt_bytes: &[u8]) -> Option<ItemComponents> {
         }
     }
 
-    // Extract enchantments
-    if let Some(nbtx::Value::List(ench_list)) = compound.get("ench") {
-        let enchantments: Vec<Enchantment> = ench_list
-            .iter()
-            .filter_map(|v| {
-                if let nbtx::Value::Compound(ench) = v {
-                    let id = match ench.get("id") {
-                        Some(nbtx::Value::Short(id)) => *id as i32,
-                        Some(nbtx::Value::Int(id)) => *id,
-                        _ => return None,
-                    };
-                    let level = match ench.get("lvl") {
-                        Some(nbtx::Value::Short(lvl)) => *lvl as i32,
-                        Some(nbtx::Value::Int(lvl)) => *lvl,
-                        _ => return None,
-                    };
-                    Some(Enchantment { id, level })
-                } else {
-                    None
-                }
-            })
-            .collect();
-        if !enchantments.is_empty() {
-            components.enchantments = Some(enchantments);
+    // Ported from: EnchantedBookItem.translateNbtToJava, the only item that takes them from Bedrock
+    if java_identifier == "minecraft:enchanted_book" {
+        if let Some(nbtx::Value::List(entries)) = compound.get("ench") {
+            let registries = session.registry_cache().read();
+            let number = |value: Option<&nbtx::Value>| match value {
+                Some(nbtx::Value::Short(value)) => Some(*value as i32),
+                Some(nbtx::Value::Int(value)) => Some(*value),
+                _ => None,
+            };
+            let stored: Vec<Enchantment> = entries
+                .iter()
+                .filter_map(|entry| {
+                    let nbtx::Value::Compound(entry) = entry else { return None };
+                    Some(Enchantment {
+                        id: registries.java_enchantment_id(number(entry.get("id"))?)?,
+                        level: number(entry.get("lvl")).unwrap_or(1),
+                    })
+                })
+                .collect();
+            if !stored.is_empty() {
+                components.stored_enchantments = Some(stored);
+            }
         }
     }
 
@@ -803,38 +856,6 @@ fn translate_nbt_to_components(nbt_bytes: &[u8]) -> Option<ItemComponents> {
     }
 
     Some(components)
-}
-
-/// Get the Bedrock block runtime ID for a block item
-///
-/// Block items in Bedrock need a block_runtime_id for proper placement.
-/// This looks up the corresponding block state from the block registry.
-fn get_block_runtime_id_for_item(
-    session: &GeyserSession,
-    item: &GeyserItemStack,
-    mapping: &ItemMapping,
-) -> i32 {
-    use crate::registry::BlockRegistries;
-
-    // Get the block state ID from item components if available
-    // Some items store their block state (e.g., different wood types)
-    let block_state_id = if let Some(components) = item.components() {
-        components
-            .block_state_id
-            .unwrap_or(mapping.default_block_state_id)
-    } else {
-        mapping.default_block_state_id
-    };
-
-    // Look up the Bedrock block runtime ID from the block registry
-    if let Some(mappings) = BlockRegistries::get_mappings(session.protocol_version()) {
-        mappings.get_bedrock_block_id(block_state_id)
-    } else if let Some(mappings) = BlockRegistries::get_default_mappings() {
-        mappings.get_bedrock_block_id(block_state_id)
-    } else {
-        // Fallback: use 0 (air) if registry not loaded
-        0
-    }
 }
 
 /// Item mappings for a session
@@ -871,9 +892,19 @@ pub struct ItemMappings {
     /// Ported from: `ItemMappings.getCreativeItems()` (Java), populated from
     /// `resources/bedrock/creative_items.1_26_0.json`'s `items` array.
     creative_items: Vec<bedrock_protocol_rs::packet::CreativeItemData>,
+    /// Bedrock identifier -> runtime ID, of every item the version has
+    bedrock_definitions: HashMap<String, i32>,
 }
 
 impl ItemMappings {
+    /// The Java identifiers of all items, in the order of their ids
+    pub fn java_identifiers(&self) -> Vec<String> {
+        let mut entries: Vec<_> =
+            self.identifier_to_java.iter().map(|(identifier, id)| (*id, identifier)).collect();
+        entries.sort_unstable();
+        entries.into_iter().map(|(_, identifier)| identifier.clone()).collect()
+    }
+
     /// Create empty mappings
     pub fn new() -> Self {
         Self {
@@ -882,7 +913,17 @@ impl ItemMappings {
             identifier_to_java: HashMap::new(),
             creative_item_groups: Vec::new(),
             creative_items: Vec::new(),
+            bedrock_definitions: HashMap::new(),
         }
+    }
+
+    /// Ported from: `ItemMappings.getDefinition(String)`
+    pub fn get_bedrock_definition(&self, identifier: &str) -> Option<i32> {
+        self.bedrock_definitions.get(identifier).copied()
+    }
+
+    pub fn set_bedrock_definitions(&mut self, definitions: HashMap<String, i32>) {
+        self.bedrock_definitions = definitions;
     }
 
     /// Get the creative inventory item groups (categories/tabs), in display order.
@@ -1090,9 +1131,9 @@ mod tests {
         let visible_data = DataComponents::new();
         let visible = tooltip_options::from_components(&visible_data);
         let lore = translated_lore(&components, visible.as_ref(), "en_us");
-        assert_eq!(lore[0], "Existing lore");
-        assert!(lore[1].starts_with("§r§9"));
-        assert!(lore[1].ends_with("item.unbreakable"));
+        assert_eq!(lore, ["Existing lore"]);
+        let line = unbreakable_lore(&components, visible.as_ref(), "en_us").unwrap();
+        assert!(line.starts_with("§r§9") && line.ends_with("item.unbreakable"), "{line}");
 
         let mut hidden_data = DataComponents::new();
         hidden_data.put(
@@ -1104,6 +1145,7 @@ mod tests {
         );
         let hidden = tooltip_options::from_components(&hidden_data);
         assert!(translated_lore(&components, hidden.as_ref(), "en_us").is_empty());
+        assert_eq!(unbreakable_lore(&components, hidden.as_ref(), "en_us"), None);
     }
 
     #[test]

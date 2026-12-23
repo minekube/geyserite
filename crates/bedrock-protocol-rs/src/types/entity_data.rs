@@ -23,6 +23,9 @@ use super::{ProtocolError, VarIntRead, VarIntWrite};
 /// `readEntityData`/`writeEntityData` from `BedrockCodecHelper_v975`.
 pub const ENTITY_DATA_REPEATED_FORMAT_VERSION: i32 = 2168;
 
+/// First protocol version with `FLAGS_3` (`Bedrock_v975.ENTITY_DATA`).
+const FLAGS_3_VERSION: i32 = 975;
+
 /// Entity data format - wire format for each value type
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/data/entity/EntityDataFormat.java
@@ -375,6 +378,12 @@ impl EntityFlag {
 /// Ported from: org/cloudburstmc/protocol/bedrock/codec/v291/Bedrock_v291.java
 /// These are the numeric IDs used in EntityDataMap entries.
 pub mod entity_data_id {
+    /// Entity flags 0-63 (Long)
+    pub const FLAGS: u32 = 0;
+    /// Entity flags 64-127 (Long)
+    pub const FLAGS_2: u32 = 92;
+    /// Entity flags from 128 on (Long) - added in v975
+    pub const FLAGS_3: u32 = 139;
     /// Entity variant (Int) - used for mobs with visual variations
     pub const VARIANT: u32 = 2;
     /// Entity color (Byte) - used for dyed entities like sheep, shulker
@@ -597,38 +606,29 @@ impl EntityDataMap {
             }
         }
 
-        // Count entries including flags
-        let mut count = self.entries.len();
-
-        // FLAGS (id=0) and FLAGS_2 (id=92) are stored as LONG format
-        let has_flags = self.flags != 0;
-        let has_flags_2 = self.flags != 0; // FLAGS_2 mirrors FLAGS
-
-        if has_flags {
-            count += 1;
-        }
-        if has_flags_2 {
-            count += 1;
+        // Every group holds the next 64 flags. This map is the whole state of the entity, so an
+        // empty group is written too: a flag that was just cleared has to reach the client.
+        // Ported from: org/cloudburstmc/protocol/bedrock/transformer/FlagTransformer.java
+        let mut flag_groups = Vec::new();
+        if self.flags != 0 || self.flags_extended != 0 {
+            flag_groups.push((entity_data_id::FLAGS, self.flags as i64));
+            flag_groups.push((entity_data_id::FLAGS_2, (self.flags >> 64) as i64));
+            if version >= FLAGS_3_VERSION && self.flags_extended != 0 {
+                flag_groups.push((entity_data_id::FLAGS_3, self.flags_extended as i64));
+            }
         }
 
-        buf.write_unsigned_var_int(count as u32);
+        buf.write_unsigned_var_int((self.entries.len() + flag_groups.len()) as u32);
 
-        // Write FLAGS (id=0) if set
-        if has_flags {
-            write_entry_header(buf, 0, EntityDataFormat::Long, version); // FLAGS ID
-            buf.write_var_long(self.flags as i64);
+        for (id, value) in flag_groups {
+            write_entry_header(buf, id, EntityDataFormat::Long, version);
+            buf.write_var_long(value);
         }
 
         // Write other entries
         for (&id, value) in &self.entries {
             write_entry_header(buf, id, value.format(), version);
             value.serialize(buf);
-        }
-
-        // Write FLAGS_2 (id=92) if set - mirrors FLAGS
-        if has_flags_2 {
-            write_entry_header(buf, 92, EntityDataFormat::Long, version); // FLAGS_2 ID
-            buf.write_var_long(self.flags as i64);
         }
     }
 
@@ -656,13 +656,19 @@ impl EntityDataMap {
 
             let value = EntityDataValue::deserialize(buf, format)?;
 
-            // Handle FLAGS (id=0) and FLAGS_2 (id=92) specially
-            if id == 0 || id == 92 {
-                if let EntityDataValue::Long(flags) = value {
-                    map.flags = flags as u128;
+            match (id, value) {
+                (entity_data_id::FLAGS, EntityDataValue::Long(flags)) => {
+                    map.flags |= flags as u64 as u128;
                 }
-            } else {
-                map.entries.insert(id, value);
+                (entity_data_id::FLAGS_2, EntityDataValue::Long(flags)) => {
+                    map.flags |= (flags as u64 as u128) << 64;
+                }
+                (entity_data_id::FLAGS_3, EntityDataValue::Long(flags)) => {
+                    map.flags_extended |= flags as u64 as u128;
+                }
+                (id, value) => {
+                    map.entries.insert(id, value);
+                }
             }
         }
 
@@ -717,6 +723,25 @@ mod tests {
         map.set_flag(EntityFlag::OnFire, false);
         assert!(!map.has_flag(EntityFlag::OnFire));
         assert!(map.has_flag(EntityFlag::Sneaking));
+    }
+
+    #[test]
+    fn test_flag_groups_hold_their_own_flags() {
+        let mut map = EntityDataMap::new();
+        map.flags = 1 << 1 | 1 << 64 | 1 << 127;
+        map.flags_extended = 1 << 2;
+
+        let mut buf = BytesMut::new();
+        map.serialize(&mut buf, 2168);
+        assert_eq!(buf[..6], [3, 0, 7, 7, 4, 92]); // flag 1 as zigzag 4, and none of the others
+        let decoded = EntityDataMap::deserialize(&mut buf.freeze(), 2168).unwrap();
+        assert_eq!(decoded.flags, map.flags);
+        assert_eq!(decoded.flags_extended, map.flags_extended);
+
+        // v944 has no third group
+        let mut buf = BytesMut::new();
+        map.serialize(&mut buf, 944);
+        assert_eq!(buf[0], 2);
     }
 
     #[test]

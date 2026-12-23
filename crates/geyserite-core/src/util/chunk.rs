@@ -192,7 +192,12 @@ pub fn send_empty_chunk(session: &GeyserSession, chunk_x: i32, chunk_z: i32, for
     // If force_update is true, send a block update to force client refresh
     if force_update {
         // Send a stone block at chunk center to force update
-        let block_packet = UpdateBlockPacket::new(chunk_x << 4, 80, chunk_z << 4, 1);
+        let block_packet = UpdateBlockPacket::new(
+            chunk_x << 4,
+            80,
+            chunk_z << 4,
+            session.bedrock_block_id(1),
+        );
         session.send_packet(&block_packet);
     }
 

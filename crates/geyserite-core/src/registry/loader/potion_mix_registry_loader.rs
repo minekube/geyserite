@@ -191,6 +191,7 @@ mod tests {
                 stack_size: 64,
                 is_block: false,
                 is_entity_placer: false,
+                bedrock_block_runtime_id: None,
                 default_block_state_id: 0,
                 bedrock_data: 2000 + i as i32,
             });

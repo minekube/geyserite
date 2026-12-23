@@ -25,8 +25,7 @@
 //! teleport-cause/entity-type fields in `helper.writeOptional`, which writes an
 //! explicit presence bool even for non-teleport moves, unlike v291..v2167's
 //! bare `if (mode == TELEPORT)` with no marker at all),
-//! `PlayerAuthInputPacket` (verified no change needed beyond v944's existing
-//! fields), `PlayerListPacket`, `PlayerLocationPacket`, `PlayerSkinPacket`,
+//! `PlayerAuthInputPacket`, `PlayerListPacket`, `PlayerLocationPacket`, `PlayerSkinPacket`,
 //! `PlayerUpdateEntityOverridesPacket`, `PlaySoundPacket`,
 //! `ResourcePackClientResponsePacket`, `ResourcePacksInfoPacket`,
 //! `SetScorePacket` (hotfix4 for negotiated protocol 2168; see below),

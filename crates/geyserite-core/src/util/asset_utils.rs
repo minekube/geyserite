@@ -1,216 +1,149 @@
-//! Asset utilities for downloading Minecraft client assets
+//! Downloads the translations of the Java client from Mojang
 //!
-//! Ported from: org/geysermc/geyser/util/AssetUtils.java
+//! Ported from: org/geysermc/geyser/util/AssetUtils.java and the downloads in
+//! org/geysermc/geyser/text/MinecraftLocale.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/AssetUtils.java
-//!
-//! Handles downloading and caching of Minecraft client assets from Mojang servers.
-//! Used for locale files, textures, and other resources.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::RwLock;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
-/// Asset information from Mojang's asset index
-#[derive(Debug, Clone)]
-pub struct Asset {
-    /// SHA-1 hash of the asset
-    pub hash: String,
-    /// Size of the asset in bytes
-    pub size: i32,
+use geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION;
+use serde::Deserialize;
+use sha1::{Digest, Sha1};
+
+use crate::text::MinecraftLocale;
+
+const VERSION_MANIFEST: &str = "https://launchermeta.mojang.com/mc/game/version_manifest.json";
+const CLIENT_JAR_HASH_FILE: &str = "client_jar.hash";
+
+/// Hash of every language file Mojang offers for this Java version, and where they are kept
+struct Locales {
+    config_folder: PathBuf,
+    hashes: HashMap<String, String>,
 }
 
-impl Asset {
-    /// Create a new asset
-    pub fn new(hash: impl Into<String>, size: i32) -> Self {
-        Self {
-            hash: hash.into(),
-            size,
+static LOCALES: OnceLock<Locales> = OnceLock::new();
+
+#[derive(Deserialize)]
+struct VersionManifest {
+    versions: Vec<Version>,
+}
+
+#[derive(Deserialize)]
+struct Version {
+    id: String,
+    url: String,
+}
+
+#[derive(Deserialize)]
+struct VersionInfo {
+    #[serde(rename = "assetIndex")]
+    asset_index: Download,
+    downloads: HashMap<String, Download>,
+}
+
+#[derive(Deserialize)]
+struct Download {
+    sha1: String,
+    url: String,
+}
+
+#[derive(Deserialize)]
+struct AssetIndex {
+    objects: HashMap<String, Asset>,
+}
+
+#[derive(Deserialize)]
+struct Asset {
+    hash: String,
+}
+
+async fn get(url: &str) -> anyhow::Result<bytes::Bytes> {
+    Ok(reqwest::get(url).await?.error_for_status()?.bytes().await?)
+}
+
+/// Learns which languages there are and makes sure that English, which every other language falls
+/// back to, is there and up to date.
+///
+/// Ported from: `AssetUtils.generateAssetCache`, `MinecraftLocale.ensureEN_US`,
+/// `MinecraftLocale.downloadDeprecations` and `AssetUtils.downloadAndRunClientJarTasks`
+pub async fn prepare_locales(config_folder: &Path) -> anyhow::Result<()> {
+    let manifest: VersionManifest = serde_json::from_slice(&get(VERSION_MANIFEST).await?)?;
+    let version = manifest
+        .versions
+        .iter()
+        .find(|version| version.id == MINECRAFT_VERSION)
+        .ok_or_else(|| anyhow::anyhow!("Mojang doesn't list Minecraft {MINECRAFT_VERSION}"))?;
+    let info: VersionInfo = serde_json::from_slice(&get(&version.url).await?)?;
+    let index: AssetIndex = serde_json::from_slice(&get(&info.asset_index.url).await?)?;
+    let hashes = index
+        .objects
+        .into_iter()
+        .filter_map(|(name, asset)| {
+            let locale = name.strip_prefix("minecraft/lang/")?.strip_suffix(".json")?;
+            Some((locale.to_string(), asset.hash))
+        })
+        .collect();
+    let _ = LOCALES.set(Locales {
+        config_folder: config_folder.to_path_buf(),
+        hashes,
+    });
+
+    // English isn't among the assets, only inside the client
+    let client = info
+        .downloads
+        .get("client")
+        .ok_or_else(|| anyhow::anyhow!("Minecraft {MINECRAFT_VERSION} has no client download"))?;
+    let hash_file = config_folder.join("cache").join(CLIENT_JAR_HASH_FILE);
+    let files = ["en_us", "deprecated"]
+        .map(|name| (name, MinecraftLocale::get_locale_path(config_folder, name)));
+    let current = std::fs::read_to_string(&hash_file).is_ok_and(|hash| hash.trim() == client.sha1);
+    if !current || files.iter().any(|(_, path)| !path.exists()) {
+        tracing::info!("Downloading the English translations of Minecraft {MINECRAFT_VERSION}");
+        let mut jar = zip::ZipArchive::new(std::io::Cursor::new(get(&client.url).await?))?;
+        for (name, path) in &files {
+            let mut text = Vec::new();
+            jar.by_name(&format!("assets/minecraft/lang/{name}.json"))?
+                .read_to_end(&mut text)?;
+            std::fs::write(path, text)?;
+        }
+        std::fs::create_dir_all(config_folder.join("cache"))?;
+        std::fs::write(hash_file, &client.sha1)?;
+    }
+    MinecraftLocale::load_deprecations_from_path(&files[1].1)?;
+    MinecraftLocale::ensure_en_us(config_folder)?;
+    Ok(())
+}
+
+/// Loads a language of a player, and downloads it first if it is missing or outdated.
+///
+/// Ported from: `MinecraftLocale.downloadAndLoadLocale`
+pub async fn download_and_load_locale(locale: &str) -> anyhow::Result<()> {
+    let Some(locales) = LOCALES.get() else { return Ok(()) };
+    if MinecraftLocale::is_locale_loaded(locale) {
+        return Ok(());
+    }
+    // Java calls it differently, https://minecraft.wiki/w/Language
+    let locale = match locale.to_lowercase().as_str() {
+        "nb_no" => "no_no".to_string(),
+        other => other.to_string(),
+    };
+    let path = MinecraftLocale::get_locale_path(&locales.config_folder, &locale);
+    if let Some(hash) = locales.hashes.get(&locale) {
+        let current = std::fs::read(&path).is_ok_and(|file| hex(&Sha1::digest(file)) == *hash);
+        if !current {
+            let url = format!("https://resources.download.minecraft.net/{}/{hash}", &hash[..2]);
+            std::fs::write(&path, get(&url).await?)?;
         }
     }
-
-    /// Get the URL for downloading this asset from Mojang's servers
-    pub fn url(&self) -> String {
-        let prefix = &self.hash[..2];
-        format!(
-            "https://resources.download.minecraft.net/{}/{}",
-            prefix, self.hash
-        )
+    if !MinecraftLocale::load_locale_from_folder(&locales.config_folder, &locale)? {
+        tracing::warn!("Minecraft has no translations for {locale}");
     }
+    Ok(())
 }
 
-/// Version download information
-#[derive(Debug, Clone)]
-pub struct VersionDownload {
-    /// SHA-1 hash
-    pub sha1: String,
-    /// File size
-    pub size: i32,
-    /// Download URL
-    pub url: String,
-}
-
-impl VersionDownload {
-    /// Create a new version download
-    pub fn new(sha1: impl Into<String>, size: i32, url: impl Into<String>) -> Self {
-        Self {
-            sha1: sha1.into(),
-            size,
-            url: url.into(),
-        }
-    }
-}
-
-/// Asset index information
-#[derive(Debug, Clone)]
-pub struct AssetIndex {
-    /// Asset index ID
-    pub id: String,
-    /// SHA-1 hash
-    pub sha1: String,
-    /// File size
-    pub size: i32,
-    /// Total size of all assets
-    pub total_size: i32,
-    /// Download URL
-    pub url: String,
-}
-
-/// Version information from Mojang
-#[derive(Debug, Clone)]
-pub struct VersionInfo {
-    /// Version ID (e.g., "1.21")
-    pub id: String,
-    /// Version type (release, snapshot)
-    pub version_type: String,
-    /// Release time
-    pub time: String,
-    /// Release time (formatted)
-    pub release_time: String,
-    /// Asset index
-    pub asset_index: Option<AssetIndex>,
-    /// Downloads (client, server, etc.)
-    pub downloads: HashMap<String, VersionDownload>,
-}
-
-/// Latest version information
-#[derive(Debug, Clone)]
-pub struct LatestVersion {
-    /// Latest release version
-    pub release: String,
-    /// Latest snapshot version
-    pub snapshot: String,
-}
-
-/// Version manifest from Mojang
-#[derive(Debug, Clone)]
-pub struct VersionManifest {
-    /// Latest version info
-    pub latest: LatestVersion,
-    /// All versions
-    pub versions: Vec<VersionEntry>,
-}
-
-/// Entry in the version manifest
-#[derive(Debug, Clone)]
-pub struct VersionEntry {
-    /// Version ID
-    pub id: String,
-    /// Version type
-    pub version_type: String,
-    /// URL to version info
-    pub url: String,
-    /// Time
-    pub time: String,
-    /// Release time
-    pub release_time: String,
-}
-
-/// Asset cache for storing downloaded asset information
-pub struct AssetCache {
-    /// Asset map: name -> Asset
-    assets: RwLock<HashMap<String, Asset>>,
-    /// Client JAR info
-    client_jar_info: RwLock<Option<VersionDownload>>,
-}
-
-impl AssetCache {
-    /// File name for storing client jar hash
-    pub const CLIENT_JAR_HASH_FILE: &'static str = "client_jar.hash";
-
-    /// Create a new asset cache
-    pub fn new() -> Self {
-        Self {
-            assets: RwLock::new(HashMap::new()),
-            client_jar_info: RwLock::new(None),
-        }
-    }
-
-    /// Get an asset by name
-    pub fn get_asset(&self, name: &str) -> Option<Asset> {
-        self.assets.read().unwrap().get(name).cloned()
-    }
-
-    /// Check if an asset is known
-    pub fn is_asset_known(&self, name: &str) -> bool {
-        self.assets.read().unwrap().contains_key(name)
-    }
-
-    /// Add an asset to the cache
-    pub fn add_asset(&self, name: String, asset: Asset) {
-        self.assets.write().unwrap().insert(name, asset);
-    }
-
-    /// Set client JAR info
-    pub fn set_client_jar_info(&self, info: VersionDownload) {
-        *self.client_jar_info.write().unwrap() = Some(info);
-    }
-
-    /// Get client JAR info
-    pub fn client_jar_info(&self) -> Option<VersionDownload> {
-        self.client_jar_info.read().unwrap().clone()
-    }
-
-    /// Get the number of cached assets
-    pub fn asset_count(&self) -> usize {
-        self.assets.read().unwrap().len()
-    }
-}
-
-impl Default for AssetCache {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// Save data from an input stream to a file
-pub fn save_to_file(location: &PathBuf, data: &[u8]) -> std::io::Result<()> {
-    std::fs::write(location, data)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_asset_url() {
-        let asset = Asset::new("abc123def456", 1000);
-        assert!(asset.url().contains("ab/abc123def456"));
-    }
-
-    #[test]
-    fn test_asset_cache() {
-        let cache = AssetCache::new();
-        assert!(!cache.is_asset_known("test"));
-        
-        cache.add_asset("test".to_string(), Asset::new("hash123", 500));
-        assert!(cache.is_asset_known("test"));
-        assert_eq!(cache.asset_count(), 1);
-    }
-
-    #[test]
-    fn test_version_download() {
-        let download = VersionDownload::new("sha1hash", 1000, "https://example.com/file");
-        assert_eq!(download.sha1, "sha1hash");
-        assert_eq!(download.size, 1000);
-    }
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }

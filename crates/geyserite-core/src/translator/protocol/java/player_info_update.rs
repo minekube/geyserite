@@ -51,10 +51,11 @@ impl PacketTranslator<ClientboundPlayerInfoUpdatePacket> for JavaPlayerInfoUpdat
                 let is_self = uuid == session_uuid;
 
                 if is_self {
-                    // Update our own player's username
+                    // Update our own player's username and skin
                     if let Some(ref name) = name {
                         session.player_entity().base().set_nametag(name.clone());
                     }
+                    session.player_entity().set_textures_property(textures_property);
                     tracing::debug!(
                         "Updated session player info: {}",
                         crate::privacy::runtime_detail(name.as_deref().unwrap_or("<missing>"))
@@ -93,7 +94,27 @@ impl PacketTranslator<ClientboundPlayerInfoUpdatePacket> for JavaPlayerInfoUpdat
                 let is_self = uuid == session_uuid;
 
                 if is_self {
-                    // We don't need to update our own listed status
+                    let player = session.player_entity();
+                    if entry.listed {
+                        let color = session
+                            .waypoint_color(&uuid)
+                            .map(|c| c.to_argb())
+                            .unwrap_or(0xFFFF_FFFF);
+                        let skin_entry = SkinManager::build_cached_entry(
+                            session,
+                            uuid,
+                            &session.username(),
+                            player.base().geyser_id(),
+                            player.textures_property().as_deref(),
+                            color,
+                        );
+                        session.send_packet(&PlayerListPacket::add(vec![
+                            convert_to_protocol_entry(&skin_entry),
+                        ]));
+                    } else if player.is_listed() {
+                        session.send_packet(&PlayerListPacket::remove(vec![session.tab_list_uuid()]));
+                    }
+                    player.set_listed(entry.listed);
                     continue;
                 }
 
@@ -192,7 +213,7 @@ pub(crate) fn convert_to_protocol_entry(entry: &crate::skin::manager::PlayerList
         name: entry.name.clone(),
         xuid: entry.xuid.clone(),
         platform_chat_id: entry.platform_chat_id.clone(),
-        build_platform: 0, // Unknown platform
+        build_platform: bedrock_protocol_rs::packet::BUILD_PLATFORM_UNKNOWN,
         skin: convert_to_protocol_skin(&entry.skin),
         teacher: entry.is_teacher,
         host: false,
@@ -227,9 +248,9 @@ fn convert_to_protocol_skin(skin: &crate::skin::manager::SerializedSkin) -> Play
         premium: skin.premium,
         persona: false,
         cape_on_classic: false,
-        primary_user: true,
-        override_arm_size: false,
-        trusted: false,
+        primary_user: false,
+        override_arm_size: true,
+        trusted: true,
         profile_hash: String::new(),
     }
 }

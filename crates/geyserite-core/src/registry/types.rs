@@ -57,6 +57,10 @@ pub struct ItemMapping {
     /// palette-local custom-item v2 component NBT, matching Java's
     /// `GeyserMappingItem.isEntityPlacer()` fallback.
     pub is_entity_placer: bool,
+    /// The Bedrock block that belongs to this item, `None` if Bedrock wants none
+    ///
+    /// Ported from: `ItemMapping.getBedrockBlockDefinition()`
+    pub bedrock_block_runtime_id: Option<i32>,
     /// Default block state ID for block items (Java block state)
     pub default_block_state_id: i32,
     /// Bedrock item data/damage value (pre-flattening aux value).
@@ -246,6 +250,8 @@ pub struct BlockMappings {
     pub java_to_bedrock: Vec<BedrockBlock>,
     /// Bedrock air block
     pub bedrock_air: BedrockBlock,
+    /// The whole Bedrock palette, the index is the runtime ID
+    pub bedrock_blocks: Vec<BedrockBlock>,
     /// Bedrock water block runtime ID
     pub bedrock_water_id: i32,
     /// Bedrock's `minecraft:moving_block` palette definition.

@@ -194,17 +194,16 @@ impl VersionedPacket for ContainerOpenPacket {
         Self::PACKET_ID
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
         // Container window ID (byte)
         buf.write_i8(self.id);
 
         // Container type (byte)
         buf.write_i8(self.container_type.id());
 
-        // Block position (x: signed VarInt, y: unsigned VarInt, z: signed VarInt)
+        // Block position (x: signed VarInt, y by version, z: signed VarInt)
         buf.write_var_int(self.block_position_x);
-        buf.write_unsigned_var_int(self.block_position_y as u32);
+        buf.write_block_y(self.block_position_y, version);
         buf.write_var_int(self.block_position_z);
 
         // Unique entity ID (signed VarLong)
@@ -213,8 +212,7 @@ impl VersionedPacket for ContainerOpenPacket {
         Ok(())
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         // Container window ID (byte)
         let id = buf.read_i8()?;
 
@@ -223,9 +221,9 @@ impl VersionedPacket for ContainerOpenPacket {
         let container_type = ContainerType::from_id(type_id)
             .ok_or_else(|| ProtocolError::DeserializeError(format!("Unknown container type: {type_id}")))?;
 
-        // Block position (x: signed VarInt, y: unsigned VarInt, z: signed VarInt)
+        // Block position (x: signed VarInt, y by version, z: signed VarInt)
         let block_position_x = buf.read_var_int()?;
-        let block_position_y = buf.read_unsigned_var_int()? as i32;
+        let block_position_y = buf.read_block_y(version)?;
         let block_position_z = buf.read_var_int()?;
 
         // Unique entity ID (signed VarLong)

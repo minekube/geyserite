@@ -818,6 +818,7 @@ mod tests {
             stack_size: 64,
             is_block: true,
             is_entity_placer: true,
+            bedrock_block_runtime_id: None,
             default_block_state_id: 1,
             bedrock_data: 0,
         });

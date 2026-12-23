@@ -54,7 +54,7 @@ impl VersionedPacket for AnvilDamagePacket {
         if version < 2168 {
             buf.put_i8(self.damage);
         }
-        self.position.serialize_var(buf);
+        self.position.serialize_block_position(buf, version);
         Ok(())
     }
 
@@ -67,7 +67,7 @@ impl VersionedPacket for AnvilDamagePacket {
         } else {
             0
         };
-        let position = Vector3i::deserialize_var(buf)?;
+        let position = Vector3i::deserialize_block_position(buf, version)?;
         Ok(Self { damage, position })
     }
 }

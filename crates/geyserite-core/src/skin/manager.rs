@@ -182,15 +182,20 @@ impl SkinManager {
         let bedrock_info = get_bedrock_skin_info(session, player_uuid);
         let fallback = provider.determine_fallback_skin_data(player_uuid, bedrock_info);
 
+        let has_own_skin = skin.is_some();
         let final_skin = skin.unwrap_or(fallback.skin);
         let final_cape = cape.unwrap_or(fallback.cape);
-        let final_geometry = geometry;
+        let final_geometry = if has_own_skin { geometry } else { fallback.geometry };
 
         // Get XUID for Xbox profile pictures
         let xuid = get_player_xuid(session, player_uuid);
 
-        // Use the player UUID directly (auth UUID would be the same for the player)
-        let entry_uuid = player_uuid;
+        // Bedrock expects to get its own UUID back for its own player, not the Java one
+        let entry_uuid = if session.player_uuid() == player_uuid {
+            session.tab_list_uuid()
+        } else {
+            player_uuid
+        };
 
         // Get game version from client data or use default
         let game_version = session

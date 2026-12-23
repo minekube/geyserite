@@ -51,6 +51,7 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
 
         // Store dimension info
         session.set_dimension(packet.spawn_info.world_name.clone());
+        session.set_levels(packet.world_names.clone());
 
         // Check if we need to send the spawn packet (first login vs server switch)
         let needs_spawn_packet = !session.sent_spawn_packet();

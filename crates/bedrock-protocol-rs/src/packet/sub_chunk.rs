@@ -212,7 +212,7 @@ impl SubChunkPacket {
         if let Some(sub_chunk) = self.sub_chunks.first() {
             // Position as Vector3i (signed varints)
             buf.write_var_int(sub_chunk.position.x as i32);
-            buf.write_unsigned_var_int(sub_chunk.position.y as u32);
+            buf.write_var_int(sub_chunk.position.y as i32);
             buf.write_var_int(sub_chunk.position.z as i32);
 
             // Data with length prefix
@@ -291,7 +291,7 @@ impl SubChunkPacket {
         if let Some(sub_chunk) = self.sub_chunks.first() {
             // Position as Vector3i
             buf.write_var_int(sub_chunk.position.x as i32);
-            buf.write_unsigned_var_int(sub_chunk.position.y as u32);
+            buf.write_var_int(sub_chunk.position.y as i32);
             buf.write_var_int(sub_chunk.position.z as i32);
 
             // Data
@@ -388,7 +388,7 @@ impl SubChunkPacket {
             buf.put_i32_le(self.center_position.z);
         } else {
             buf.write_var_int(self.center_position.x);
-            buf.write_unsigned_var_int(self.center_position.y as u32);
+            buf.write_var_int(self.center_position.y as i32);
             buf.write_var_int(self.center_position.z);
         }
 
@@ -492,7 +492,7 @@ impl SubChunkPacket {
         } else {
             BlockPos {
                 x: buf.read_var_int()?,
-                y: buf.read_unsigned_var_int()? as i32,
+                y: buf.read_var_int()?,
                 z: buf.read_var_int()?,
             }
         };

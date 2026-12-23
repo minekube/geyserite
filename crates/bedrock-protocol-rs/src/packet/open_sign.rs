@@ -55,21 +55,19 @@ impl VersionedPacket for OpenSignPacket {
         Self::PACKET_ID
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
-        // Block position: x,z signed VarInt, y unsigned VarInt
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+        // Block position: x,z signed VarInt, y by version
         // Matches CloudburstMC helper.writeBlockPosition()
         buf.write_var_int(self.position.x);
-        buf.write_unsigned_var_int(self.position.y as u32);
+        buf.write_block_y(self.position.y, version);
         buf.write_var_int(self.position.z);
         buf.write_bool(self.is_front);
         Ok(())
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
+    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let x = buf.read_var_int()?;
-        let y = buf.read_unsigned_var_int()? as i32;
+        let y = buf.read_block_y(version)?;
         let z = buf.read_var_int()?;
         let is_front = buf.read_bool()?;
         Ok(Self {

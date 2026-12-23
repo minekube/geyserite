@@ -262,7 +262,7 @@ impl ItemFrameEntity {
             block_position_x: self.bedrock_position.x,
             block_position_y: self.bedrock_position.y,
             block_position_z: self.bedrock_position.z,
-            definition_runtime_id: 0, // Air
+            definition_runtime_id: session.bedrock_block_id(0), // Air
             flags,
             data_layer: 0,
         };

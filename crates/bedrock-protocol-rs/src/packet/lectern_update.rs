@@ -88,7 +88,7 @@ impl VersionedPacket for LecternUpdatePacket {
 
         // Block position as signed VarInts
         buf.write_var_int(self.block_position.x);
-        buf.write_unsigned_var_int(self.block_position.y as u32);
+        buf.write_block_y(self.block_position.y, version);
         buf.write_var_int(self.block_position.z);
 
         // Pre-v662: droppingBook field
@@ -117,7 +117,7 @@ impl VersionedPacket for LecternUpdatePacket {
 
         // Block position
         let x = buf.read_var_int()?;
-        let y = buf.read_unsigned_var_int()? as i32;
+        let y = buf.read_block_y(version)?;
         let z = buf.read_var_int()?;
         let block_position = Vector3i { x, y, z };
 

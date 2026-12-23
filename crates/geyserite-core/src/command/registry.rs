@@ -5,15 +5,21 @@
 //!
 //! Registers and manages all Geyser commands.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use bedrock_protocol_rs::packet::{
+    CommandData, CommandEnumData, CommandOverloadData, CommandParamData,
+};
 use parking_lot::RwLock;
 
 use super::defaults;
 use super::geyser_command::{GeyserCommand, TriState, DEFAULT_ROOT_COMMAND};
-use super::source::GeyserCommandSource;
+use super::source::{CommandSource, GeyserCommandSource};
+use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
+use crate::translator::protocol::bedrock::command_request::SessionCommandSource;
+use crate::translator::protocol::java::commands::{aliases, not_cheat};
 
 /// Root permission for all Geyser commands
 pub const GEYSER_ROOT_PERMISSION: &str = "geyser.command";
@@ -209,6 +215,49 @@ impl CommandRegistry {
 
         // No additional suggestions available
         Vec::new()
+    }
+
+    /// Adds Geyser's own commands to the ones of the server.
+    ///
+    /// Ported from: `CommandRegistry.export(GeyserSession, List<CommandData>, Set<String>)`.
+    pub fn export(
+        &self,
+        session: &GeyserSession,
+        bedrock_commands: &mut Vec<CommandData>,
+        known_aliases: &mut HashSet<String>,
+    ) {
+        let source = SessionCommandSource { session };
+        if !known_aliases.insert(DEFAULT_ROOT_COMMAND.to_string()) {
+            // The server already defined the command
+            return;
+        }
+
+        let overloads = self
+            .commands()
+            .iter()
+            .filter(|command| source.has_permission(command.permission()))
+            .map(|command| {
+                let names = std::iter::once(command.name())
+                    .chain(command.aliases().iter().copied())
+                    .map(str::to_string)
+                    .collect();
+                CommandOverloadData {
+                    chaining: false,
+                    parameters: vec![CommandParamData {
+                        name: command.name().to_string(),
+                        enum_data: Some(CommandEnumData::hard_enum(command.name(), names)),
+                        ..Default::default()
+                    }],
+                }
+            })
+            .collect();
+        bedrock_commands.push(CommandData {
+            name: DEFAULT_ROOT_COMMAND.to_string(),
+            flags: not_cheat(),
+            aliases: Some(aliases(DEFAULT_ROOT_COMMAND, &[DEFAULT_ROOT_COMMAND.to_string()])),
+            overloads,
+            ..Default::default()
+        });
     }
 
     /// Get the description of a root command

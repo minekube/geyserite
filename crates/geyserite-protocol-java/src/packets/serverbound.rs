@@ -90,6 +90,8 @@ pub struct ServerboundChatPacket {
     pub message_count: i32,
     /// Acknowledged messages bitset
     pub acknowledged: Vec<u8>,
+    /// Checksum of the acknowledged messages
+    pub checksum: u8,
 }
 
 impl ServerboundChatPacket {
@@ -107,6 +109,7 @@ impl ServerboundChatPacket {
             signature: None,
             message_count: 0,
             acknowledged: vec![0; 3], // 20 bits = 3 bytes
+            checksum: 0,
         }
     }
 
@@ -120,6 +123,7 @@ impl ServerboundChatPacket {
         }
         write_varint(buf, self.message_count);
         buf.put_slice(&self.acknowledged);
+        buf.put_u8(self.checksum);
     }
 }
 
@@ -2955,6 +2959,7 @@ impl MinecraftPacket for ServerboundChatPacket {
             signature,
             message_count,
             acknowledged,
+            checksum: buf.try_get_u8().map_err(|_| crate::error::JavaProtocolError::Decoding("Chat packet without checksum".to_string()))?,
         })
     }
 }

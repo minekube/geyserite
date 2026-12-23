@@ -8,6 +8,7 @@
 use bedrock_protocol_rs::packet::{TextPacket, TextType};
 
 use geyserite_protocol_java::packets::clientbound::ClientboundDisguisedChatPacket;
+use geyserite_protocol_java::packets::ChatTypeHolder;
 
 use crate::session::cache::ChatDecorationParameter;
 use crate::session::GeyserSession;
@@ -27,6 +28,12 @@ impl PacketTranslator<ClientboundDisguisedChatPacket> for JavaDisguisedChatTrans
     fn translate(&self, session: &GeyserSession, packet: ClientboundDisguisedChatPacket) {
         let locale = session.locale();
 
+        let chat_type_id = match packet.chat_type {
+            ChatTypeHolder::Id(id) => id,
+            // Like JavaPlayerChatTranslator: the regular chat for types sent along
+            ChatTypeHolder::Custom(_) => 0,
+        };
+
         // Convert sender name from JSON component to plain text
         let sender_name = convert_message(&packet.sender_name, &locale);
 
@@ -43,7 +50,7 @@ impl PacketTranslator<ClientboundDisguisedChatPacket> for JavaDisguisedChatTrans
         // Format message using ChatType decoration from registry
         let formatted_message = {
             let registry = session.registry_cache().read();
-            if let Some(chat_type) = registry.chat_type_by_id(packet.chat_type) {
+            if let Some(chat_type) = registry.chat_type_by_id(chat_type_id) {
                 // Apply chat decoration formatting
                 format_with_decoration(
                     &chat_type.chat.translation_key,
@@ -55,7 +62,7 @@ impl PacketTranslator<ClientboundDisguisedChatPacket> for JavaDisguisedChatTrans
                 )
             } else {
                 // Fallback: simple format if chat type not found
-                tracing::debug!("Chat type {} not found in registry, using fallback format", packet.chat_type);
+                tracing::debug!("Chat type {} not found in registry, using fallback format", chat_type_id);
                 format!("<{}> {}", sender_name, message_content)
             }
         };

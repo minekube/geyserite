@@ -231,6 +231,10 @@ impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTrans
             session.send_packet(&attr_pkt);
         }
 
+        if entity.is_awaiting_spawn() {
+            return;
+        }
+
         // After all metadata is processed, send SetEntityDataPacket to the Bedrock client
         use bedrock_protocol_rs::packet::{SetEntityDataPacket, EntityProperties};
 
@@ -812,6 +816,16 @@ fn handle_session_dependent_metadata(
     use bedrock_protocol_rs::packet::LevelSoundEventPacket;
 
     match (entity_type, metadata.id) {
+        // ItemEntity.setItem
+        (JavaEntityType::Item, 8) => {
+            if let MetadataType::ItemStack(item) = &metadata.metadata_type {
+                let item = item_stack_from_metadata(item);
+                entity.set_dropped_item(
+                    session,
+                    crate::translator::item::ItemTranslator::translate_to_bedrock(session, &item),
+                );
+            }
+        }
         // OminousItemSpawnerEntity.setItem: translate Java's ITEM_STACK metadata into
         // the DISPLAY_FIREWORK NBT compound Bedrock renders above the spawner.
         (JavaEntityType::OminousItemSpawner, 8) => {

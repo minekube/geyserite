@@ -67,11 +67,11 @@ impl VersionedPacket for PlaySoundPacket {
         // Position as block position * 8 (fixed-point representation)
         // This gives 1/8 block precision (0.125 blocks)
         let scaled_x = (self.position.x * 8.0) as i32;
-        let scaled_y = (self.position.y * 8.0) as u32;
+        let scaled_y = (self.position.y * 8.0) as i32;
         let scaled_z = (self.position.z * 8.0) as i32;
 
         buf.write_var_int(scaled_x);
-        buf.write_unsigned_var_int(scaled_y);
+        buf.write_block_y(scaled_y, version);
         buf.write_var_int(scaled_z);
 
         // Volume and pitch as little-endian floats
@@ -101,7 +101,7 @@ impl VersionedPacket for PlaySoundPacket {
 
         // Position (scaled by 8, need to divide)
         let scaled_x = buf.read_var_int()?;
-        let scaled_y = buf.read_unsigned_var_int()?;
+        let scaled_y = buf.read_block_y(version)?;
         let scaled_z = buf.read_var_int()?;
 
         let position = Vector3f {

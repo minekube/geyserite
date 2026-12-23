@@ -6,6 +6,9 @@
 //! Serializers:
 //! - v291: org/cloudburstmc/protocol/bedrock/codec/v291/serializer/InventoryTransactionSerializer_v291.java
 //! - v407: org/cloudburstmc/protocol/bedrock/codec/v407/serializer/InventoryTransactionSerializer_v407.java
+//! - v1001: org/cloudburstmc/protocol/bedrock/codec/v1001/serializer/InventoryTransactionSerializer_v1001.java
+//! - v2193: org/cloudburstmc/protocol/bedrock/codec/v2193/serializer/InventoryTransactionSerializer_v2193.java
+//! - v2225: org/cloudburstmc/protocol/bedrock/codec/v2225/serializer/InventoryTransactionSerializer_v2225.java
 //!
 //! Packet ID: 30
 //!
@@ -186,9 +189,12 @@ impl InventorySource {
         })
     }
 
-    fn serialize_v1001(&self, buf: &mut BytesMut) {
+    /// v2193 dropped the outer, always true boolean of both optional values.
+    fn serialize_v1001(&self, buf: &mut BytesMut, version: i32) {
         buf.write_unsigned_var_int(self.source_type.id() as u32);
-        buf.write_bool(true);
+        if version < 2193 {
+            buf.write_bool(true);
+        }
         match self.source_type {
             InventorySourceType::Container | InventorySourceType::NonImplementedTodo => {
                 buf.write_bool(true);
@@ -197,7 +203,9 @@ impl InventorySource {
             _ => buf.write_bool(false),
         }
 
-        buf.write_bool(true);
+        if version < 2193 {
+            buf.write_bool(true);
+        }
         if self.source_type == InventorySourceType::WorldInteraction {
             buf.write_bool(true);
             buf.write_unsigned_var_int(self.flag.id());
@@ -206,9 +214,9 @@ impl InventorySource {
         }
     }
 
-    fn deserialize_v1001(buf: &mut Bytes) -> Result<Self, ProtocolError> {
+    fn deserialize_v1001(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let source_type = InventorySourceType::from_id(buf.read_unsigned_var_int()? as i32);
-        let container_outer = buf.read_bool()?;
+        let container_outer = version >= 2193 || buf.read_bool()?;
         let container_id = if container_outer && buf.read_bool()? {
             if !buf.has_remaining() {
                 return Err(ProtocolError::BufferUnderflow);
@@ -218,7 +226,7 @@ impl InventorySource {
             0
         };
 
-        let flag_outer = buf.read_bool()?;
+        let flag_outer = version >= 2193 || buf.read_bool()?;
         let flag = if flag_outer && buf.read_bool()? {
             InventorySourceFlag::from_id(buf.read_unsigned_var_int()?)
         } else {
@@ -299,17 +307,17 @@ impl InventoryActionData {
         })
     }
 
-    fn serialize_v1001(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
-        self.source.serialize_v1001(buf);
+    pub(crate) fn serialize_v1001(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+        self.source.serialize_v1001(buf, version);
         buf.write_unsigned_var_int(self.slot);
         self.from_item.serialize_network_item_stack_descriptor(buf, version)?;
         self.to_item.serialize_network_item_stack_descriptor(buf, version)?;
         Ok(())
     }
 
-    fn deserialize_v1001(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
+    pub(crate) fn deserialize_v1001(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         Ok(Self {
-            source: InventorySource::deserialize_v1001(buf)?,
+            source: InventorySource::deserialize_v1001(buf, version)?,
             slot: buf.read_unsigned_var_int()?,
             from_item: ItemData::deserialize_network_item_stack_descriptor(buf, version)?,
             to_item: ItemData::deserialize_network_item_stack_descriptor(buf, version)?,
@@ -359,28 +367,10 @@ impl BlockPosition {
         Self { x, y, z }
     }
 
-    pub fn serialize(&self, buf: &mut BytesMut) {
-        buf.write_var_int(self.x);
-        buf.write_unsigned_var_int(self.y);
-        buf.write_var_int(self.z);
-    }
-
-    pub fn deserialize(buf: &mut Bytes) -> Result<Self, ProtocolError> {
-        Ok(Self {
-            x: buf.read_var_int()?,
-            y: buf.read_unsigned_var_int()?,
-            z: buf.read_var_int()?,
-        })
-    }
-
     /// Serialize through the codec helper boundary where v944 changed Y to a signed VarInt.
     pub fn serialize_versioned(&self, buf: &mut BytesMut, version: i32) {
         buf.write_var_int(self.x);
-        if version >= 944 {
-            buf.write_var_int(self.y as i32);
-        } else {
-            buf.write_unsigned_var_int(self.y);
-        }
+        buf.write_block_y(self.y as i32, version);
         buf.write_var_int(self.z);
     }
 
@@ -388,11 +378,7 @@ impl BlockPosition {
     pub fn deserialize_versioned(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         Ok(Self {
             x: buf.read_var_int()?,
-            y: if version >= 944 {
-                buf.read_var_int()? as u32
-            } else {
-                buf.read_unsigned_var_int()?
-            },
+            y: buf.read_block_y(version)? as u32,
             z: buf.read_var_int()?,
         })
     }
@@ -517,6 +503,17 @@ pub struct InventoryTransactionPacket {
 
     /// Client cooldown state appended to item-use transactions in v1001+.
     pub client_cooldown_state: i8,
+
+    /// Hand of the interaction, 0 = main hand, 1 = off hand (item use since v2193, use on an entity
+    /// and release since v2225)
+    pub hand: u8,
+}
+
+fn read_hand(buf: &mut Bytes) -> Result<u8, ProtocolError> {
+    if !buf.has_remaining() {
+        return Err(ProtocolError::BufferUnderflow);
+    }
+    Ok(buf.get_u8())
 }
 
 impl InventoryTransactionPacket {
@@ -557,6 +554,9 @@ impl InventoryTransactionPacket {
             buf.write_var_int(self.block_face);
         }
         buf.write_var_int(self.hotbar_slot);
+        if version >= 2193 {
+            buf.put_u8(self.hand);
+        }
 
         if version >= 1001 {
             self.item_in_hand.serialize_network_item_stack_descriptor(buf, version)?;
@@ -587,7 +587,7 @@ impl InventoryTransactionPacket {
         Ok(())
     }
 
-    fn deserialize_item_use(buf: &mut Bytes, version: i32) -> Result<(u32, BlockPosition, i32, i32, ItemData, Vector3f, Vector3f, u32, TriggerType, PredictedResult, i8), ProtocolError> {
+    fn deserialize_item_use(&mut self, buf: &mut Bytes, version: i32) -> Result<(), ProtocolError> {
         let action_type = if version >= 1001 {
             u32::try_from(buf.read_var_int()?).map_err(|_| {
                 ProtocolError::DeserializeError("negative inventory action type".into())
@@ -621,6 +621,7 @@ impl InventoryTransactionPacket {
             buf.read_var_int()?
         };
         let hotbar_slot = buf.read_var_int()?;
+        let hand = if version >= 2193 { read_hand(buf)? } else { 0 };
 
         let item_in_hand = if version >= 1001 {
             ItemData::deserialize_network_item_stack_descriptor(buf, version)?
@@ -671,7 +672,19 @@ impl InventoryTransactionPacket {
             0
         };
 
-        Ok((action_type, block_position, block_face, hotbar_slot, item_in_hand, player_position, click_position, block_runtime_id, trigger_type, prediction, cooldown_state))
+        self.action_type = action_type;
+        self.block_position = block_position;
+        self.block_face = block_face;
+        self.hotbar_slot = hotbar_slot;
+        self.hand = hand;
+        self.item_in_hand = item_in_hand;
+        self.player_position = player_position;
+        self.click_position = click_position;
+        self.block_runtime_id = block_runtime_id;
+        self.trigger_type = trigger_type;
+        self.client_interact_prediction = prediction;
+        self.client_cooldown_state = cooldown_state;
+        Ok(())
     }
 
     fn serialize_item_use_on_entity(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
@@ -682,6 +695,9 @@ impl InventoryTransactionPacket {
             buf.write_unsigned_var_int(self.action_type);
         }
         buf.write_var_int(self.hotbar_slot);
+        if version >= 2225 {
+            buf.put_u8(self.hand);
+        }
 
         if version >= 1001 {
             self.item_in_hand.serialize_network_item_stack_descriptor(buf, version)?;
@@ -701,7 +717,7 @@ impl InventoryTransactionPacket {
         Ok(())
     }
 
-    fn deserialize_item_use_on_entity(buf: &mut Bytes, version: i32) -> Result<(u64, u32, i32, ItemData, Vector3f, Vector3f), ProtocolError> {
+    fn deserialize_item_use_on_entity(&mut self, buf: &mut Bytes, version: i32) -> Result<(), ProtocolError> {
         let runtime_entity_id = buf.read_unsigned_var_long()?;
         let action_type = if version >= 1001 {
             u32::try_from(buf.read_var_int()?).map_err(|_| {
@@ -711,6 +727,7 @@ impl InventoryTransactionPacket {
             buf.read_unsigned_var_int()?
         };
         let hotbar_slot = buf.read_var_int()?;
+        let hand = if version >= 2225 { read_hand(buf)? } else { 0 };
 
         let item_in_hand = if version >= 1001 {
             ItemData::deserialize_network_item_stack_descriptor(buf, version)?
@@ -732,7 +749,14 @@ impl InventoryTransactionPacket {
             z: buf.read_float_le()?,
         };
 
-        Ok((runtime_entity_id, action_type, hotbar_slot, item_in_hand, player_position, click_position))
+        self.runtime_entity_id = runtime_entity_id;
+        self.action_type = action_type;
+        self.hotbar_slot = hotbar_slot;
+        self.hand = hand;
+        self.item_in_hand = item_in_hand;
+        self.player_position = player_position;
+        self.click_position = click_position;
+        Ok(())
     }
 
     fn serialize_item_release(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
@@ -754,10 +778,13 @@ impl InventoryTransactionPacket {
         buf.write_float_le(self.head_position.x);
         buf.write_float_le(self.head_position.y);
         buf.write_float_le(self.head_position.z);
+        if version >= 2225 {
+            buf.put_u8(self.hand);
+        }
         Ok(())
     }
 
-    fn deserialize_item_release(buf: &mut Bytes, version: i32) -> Result<(u32, i32, ItemData, Vector3f), ProtocolError> {
+    fn deserialize_item_release(&mut self, buf: &mut Bytes, version: i32) -> Result<(), ProtocolError> {
         let action_type = if version >= 1001 {
             u32::try_from(buf.read_var_int()?).map_err(|_| {
                 ProtocolError::DeserializeError("negative inventory action type".into())
@@ -781,7 +808,15 @@ impl InventoryTransactionPacket {
             z: buf.read_float_le()?,
         };
 
-        Ok((action_type, hotbar_slot, item_in_hand, head_position))
+        // Ported from: InventoryTransactionSerializer_v2225.java readItemRelease()
+        if version >= 2225 {
+            self.hand = read_hand(buf)?;
+        }
+        self.action_type = action_type;
+        self.hotbar_slot = hotbar_slot;
+        self.item_in_hand = item_in_hand;
+        self.head_position = head_position;
+        Ok(())
     }
 }
 
@@ -825,7 +860,7 @@ impl VersionedPacket for InventoryTransactionPacket {
         }
 
         // Transaction type
-        if version >= 1001 {
+        if (1001..2193).contains(&version) {
             buf.write_bool(true);
         }
         buf.write_unsigned_var_int(self.transaction_type.id());
@@ -838,7 +873,7 @@ impl VersionedPacket for InventoryTransactionPacket {
             buf.write_bool(has_network_ids);
         }
 
-        if version >= 1001 {
+        if (1001..2193).contains(&version) {
             buf.write_bool(true);
         }
         buf.write_unsigned_var_int(self.actions.len() as u32);
@@ -891,7 +926,7 @@ impl VersionedPacket for InventoryTransactionPacket {
         }
 
         // Transaction type
-        if version >= 1001 && !buf.read_bool()? {
+        if (1001..2193).contains(&version) && !buf.read_bool()? {
             return Err(ProtocolError::DeserializeError(
                 "v1001 inventory transaction is missing its type".into(),
             ));
@@ -910,7 +945,7 @@ impl VersionedPacket for InventoryTransactionPacket {
         };
         packet.using_net_ids = has_network_ids;
 
-        if version >= 1001 && !buf.read_bool()? {
+        if (1001..2193).contains(&version) && !buf.read_bool()? {
             return Err(ProtocolError::DeserializeError(
                 "v1001 inventory transaction is missing its actions".into(),
             ));
@@ -927,39 +962,9 @@ impl VersionedPacket for InventoryTransactionPacket {
 
         // Transaction type specific data
         match packet.transaction_type {
-            InventoryTransactionType::ItemUse => {
-                let (action_type, block_position, block_face, hotbar_slot, item_in_hand, player_position, click_position, block_runtime_id, trigger_type, prediction, cooldown_state) =
-                    Self::deserialize_item_use(buf, version)?;
-                packet.action_type = action_type;
-                packet.block_position = block_position;
-                packet.block_face = block_face;
-                packet.hotbar_slot = hotbar_slot;
-                packet.item_in_hand = item_in_hand;
-                packet.player_position = player_position;
-                packet.click_position = click_position;
-                packet.block_runtime_id = block_runtime_id;
-                packet.trigger_type = trigger_type;
-                packet.client_interact_prediction = prediction;
-                packet.client_cooldown_state = cooldown_state;
-            }
-            InventoryTransactionType::ItemUseOnEntity => {
-                let (runtime_entity_id, action_type, hotbar_slot, item_in_hand, player_position, click_position) =
-                    Self::deserialize_item_use_on_entity(buf, version)?;
-                packet.runtime_entity_id = runtime_entity_id;
-                packet.action_type = action_type;
-                packet.hotbar_slot = hotbar_slot;
-                packet.item_in_hand = item_in_hand;
-                packet.player_position = player_position;
-                packet.click_position = click_position;
-            }
-            InventoryTransactionType::ItemRelease => {
-                let (action_type, hotbar_slot, item_in_hand, head_position) =
-                    Self::deserialize_item_release(buf, version)?;
-                packet.action_type = action_type;
-                packet.hotbar_slot = hotbar_slot;
-                packet.item_in_hand = item_in_hand;
-                packet.head_position = head_position;
-            }
+            InventoryTransactionType::ItemUse => packet.deserialize_item_use(buf, version)?,
+            InventoryTransactionType::ItemUseOnEntity => packet.deserialize_item_use_on_entity(buf, version)?,
+            InventoryTransactionType::ItemRelease => packet.deserialize_item_release(buf, version)?,
             _ => {}
         }
 

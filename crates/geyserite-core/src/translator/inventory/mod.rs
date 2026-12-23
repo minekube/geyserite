@@ -60,7 +60,7 @@ pub use mount::{
     ChestedHorseInventoryTranslator, DonkeyInventoryTranslator, LlamaInventoryTranslator,
     MountInventoryTranslator,
 };
-pub use player::PlayerInventoryTranslator;
+pub use player::{update_crafting_grid, PlayerInventoryTranslator};
 pub use shulker::ShulkerInventoryTranslator;
 pub use smithing::SmithingInventoryTranslator;
 pub use stonecutter::StonecutterInventoryTranslator;

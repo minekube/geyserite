@@ -791,7 +791,7 @@ impl JavaPacketHandler {
                 let chunk_min_y = dimension.min_y;
 
                 // Try to get block mappings
-                let block_mappings = match BlockRegistries::get_default_mappings() {
+                let block_mappings = match self.session.block_mappings() {
                     Some(m) => m,
                     None => {
                         // Block mappings not loaded yet - just cache position

@@ -161,7 +161,7 @@ impl AddPlayerPacket {
             ability_layers: Vec::new(),
             entity_links: Vec::new(),
             device_id: String::new(),
-            build_platform: 0,
+            build_platform: crate::packet::BUILD_PLATFORM_UNKNOWN,
         }
     }
 
@@ -423,7 +423,7 @@ mod tests {
             ability_layers: vec![],
             entity_links: vec![],
             device_id: "device123".to_string(),
-            build_platform: 0,
+            build_platform: crate::packet::BUILD_PLATFORM_UNKNOWN,
         };
 
         let mut buf = BytesMut::new();

@@ -150,9 +150,35 @@ pub struct SessionPlayerEntity {
     last_tick_end_velocity: RwLock<Vec3f>,
     left_shoulder_parrot: RwLock<Option<u64>>,
     right_shoulder_parrot: RwLock<Option<u64>>,
+
+    /// Skin and cape the server gave this player.
+    ///
+    /// Ported from: AvatarEntity.texturesProperty
+    textures_property: RwLock<Option<String>>,
+
+    /// Whether the server lists this player in the tab list.
+    ///
+    /// Ported from: PlayerEntity.listed
+    listed: AtomicBool,
 }
 
 impl SessionPlayerEntity {
+    pub fn textures_property(&self) -> Option<String> {
+        self.textures_property.read().clone()
+    }
+
+    pub fn set_textures_property(&self, textures: Option<String>) {
+        *self.textures_property.write() = textures;
+    }
+
+    pub fn is_listed(&self) -> bool {
+        self.listed.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    pub fn set_listed(&self, listed: bool) {
+        self.listed.store(listed, std::sync::atomic::Ordering::Release);
+    }
+
     /// Create a new session player entity
     ///
     /// The geyser_id is typically 1 for the session player
@@ -214,6 +240,8 @@ impl SessionPlayerEntity {
             last_tick_end_velocity: RwLock::new(Vec3f::zero()),
             left_shoulder_parrot: RwLock::new(None),
             right_shoulder_parrot: RwLock::new(None),
+            textures_property: RwLock::new(None),
+            listed: AtomicBool::new(false),
         }
     }
 
@@ -733,6 +761,7 @@ impl PlayerEntity {
         textures_property: Option<String>,
     ) -> Self {
         let base = EntityBase::new(geyser_id);
+        base.set_uuid(uuid);
         // Matches Java's `AvatarEntity` constructor (`this.nametag = username`) and
         // `PlayerEntity`'s (`this.customNameVisible = true`, added by ca842a226 - since
         // 1.20.60, the nametag doesn't show properly without NAMETAG_ALWAYS_SHOW set).
@@ -768,6 +797,7 @@ impl PlayerEntity {
         textures_property: Option<String>,
     ) -> Self {
         let base = EntityBase::with_position(geyser_id, position);
+        base.set_uuid(uuid);
         base.set_nametag(username.clone().unwrap_or_default());
         base.set_custom_name_visible_raw(true);
         // See `PlayerEntity::new()` above - matches Java's `PlayerEntity.initializeMetadata()`.
@@ -880,7 +910,7 @@ impl PlayerEntity {
             ability_layers: Vec::new(),
             entity_links: Vec::new(),
             device_id: String::new(),
-            build_platform: 0,
+            build_platform: bedrock_protocol_rs::packet::BUILD_PLATFORM_UNKNOWN,
         };
 
         session.send_packet(&packet);

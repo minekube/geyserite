@@ -33,9 +33,10 @@
 //! - Enum constraints (v388+)
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
+use indexmap::IndexSet;
 use std::collections::HashSet;
 
-use crate::packet::update_soft_enum::CommandEnumData;
+use crate::packet::update_soft_enum::{CommandEnumConstraint, CommandEnumData};
 use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
@@ -154,7 +155,7 @@ impl ChainedSubCommandData {
 }
 
 /// Command parameter data
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CommandParamData {
     /// Parameter name
     pub name: String,
@@ -171,7 +172,7 @@ pub struct CommandParamData {
 }
 
 /// Command overload (a specific syntax for a command)
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CommandOverloadData {
     /// Whether this overload supports chaining (v448+)
     pub chaining: bool,
@@ -252,23 +253,20 @@ impl VersionedPacket for AvailableCommandsPacket {
     }
 
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
-        // Build indexed collections
-        let mut enum_values: Vec<String> = Vec::new();
-        let mut subcommand_values: Vec<String> = Vec::new();
-        let mut postfixes: Vec<String> = Vec::new();
+        // Build indexed collections. Enums are the same only if their values are, too: two
+        // commands may well have different enums of the same name.
+        let mut enum_values: IndexSet<&str> = IndexSet::new();
+        let mut subcommand_values: IndexSet<&str> = IndexSet::new();
+        let mut postfixes: IndexSet<&str> = IndexSet::new();
         let mut enums: Vec<&CommandEnumData> = Vec::new();
         let mut subcommands: Vec<&ChainedSubCommandData> = Vec::new();
         let mut soft_enums: Vec<&CommandEnumData> = Vec::new();
+        let mut constraints: IndexSet<(usize, usize, Vec<u8>)> = IndexSet::new();
 
-        // Collect all enum values, postfixes, enums, and subcommands from commands
         for command in &self.commands {
             if let Some(ref aliases) = command.aliases {
-                for value in aliases.values.keys() {
-                    if !enum_values.contains(value) {
-                        enum_values.push(value.clone());
-                    }
-                }
-                if !enums.iter().any(|e| e.name == aliases.name) {
+                enum_values.extend(aliases.values.keys().map(String::as_str));
+                if !enums.contains(&aliases) {
                     enums.push(aliases);
                 }
             }
@@ -279,12 +277,8 @@ impl VersionedPacket for AvailableCommandsPacket {
                     if !subcommands.iter().any(|s| s.name == subcommand.name) {
                         subcommands.push(subcommand);
                         for value in &subcommand.values {
-                            if !subcommand_values.contains(&value.first) {
-                                subcommand_values.push(value.first.clone());
-                            }
-                            if !subcommand_values.contains(&value.second) {
-                                subcommand_values.push(value.second.clone());
-                            }
+                            subcommand_values.insert(&value.first);
+                            subcommand_values.insert(&value.second);
                         }
                     }
                 }
@@ -293,26 +287,30 @@ impl VersionedPacket for AvailableCommandsPacket {
             for overload in &command.overloads {
                 for param in &overload.parameters {
                     if let Some(ref enum_data) = param.enum_data {
-                        if enum_data.is_soft {
-                            if !soft_enums.iter().any(|e| e.name == enum_data.name) {
-                                soft_enums.push(enum_data);
-                            }
+                        let known = if enum_data.is_soft {
+                            &mut soft_enums
                         } else {
-                            for value in enum_data.values.keys() {
-                                if !enum_values.contains(value) {
-                                    enum_values.push(value.clone());
+                            &mut enums
+                        };
+                        let enum_index = known.iter().position(|e| *e == enum_data).unwrap_or_else(|| {
+                            known.push(enum_data);
+                            known.len() - 1
+                        });
+                        if !enum_data.is_soft {
+                            for (value, value_constraints) in &enum_data.values {
+                                let (value_index, _) = enum_values.insert_full(value);
+                                if !value_constraints.is_empty() {
+                                    let mut ids: Vec<u8> =
+                                        value_constraints.iter().map(CommandEnumConstraint::id).collect();
+                                    ids.sort_unstable();
+                                    constraints.insert((value_index, enum_index, ids));
                                 }
-                            }
-                            if !enums.iter().any(|e| e.name == enum_data.name) {
-                                enums.push(enum_data);
                             }
                         }
                     }
 
                     if let Some(ref postfix) = param.postfix {
-                        if !postfixes.contains(postfix) {
-                            postfixes.push(postfix.clone());
-                        }
+                        postfixes.insert(postfix);
                     }
                 }
             }
@@ -373,9 +371,15 @@ impl VersionedPacket for AvailableCommandsPacket {
             }
         }
 
-        // v388+: Write enum constraints (none used)
+        // v388+: Write enum constraints
         if version >= 388 {
-            buf.write_unsigned_var_int(0);
+            buf.write_unsigned_var_int(constraints.len() as u32);
+            for (value_index, enum_index, ids) in &constraints {
+                buf.put_i32_le(*value_index as i32);
+                buf.put_i32_le(*enum_index as i32);
+                buf.write_unsigned_var_int(ids.len() as u32);
+                buf.put_slice(ids);
+            }
         }
 
         Ok(())
@@ -468,7 +472,7 @@ impl VersionedPacket for AvailableCommandsPacket {
 /// v291-v897: Uses dynamic size based on enum_values count
 fn write_enums(
     buf: &mut BytesMut,
-    enum_values: &[String],
+    enum_values: &IndexSet<&str>,
     enums: &[&CommandEnumData],
     version: i32,
 ) -> Result<(), ProtocolError> {
@@ -477,7 +481,7 @@ fn write_enums(
         buf.write_string(&cmd_enum.name);
         buf.write_unsigned_var_int(cmd_enum.values.len() as u32);
         for value in cmd_enum.values.keys() {
-            let index = enum_values.iter().position(|v| v == value).unwrap_or(0);
+            let index = enum_values.get_index_of(value.as_str()).unwrap_or(0);
             // v898+: Always use i32 for indices
             // v291-v897: Use dynamic size based on enum_values count
             if version >= 898 {
@@ -533,14 +537,14 @@ fn read_enums(
 fn write_subcommand(
     buf: &mut BytesMut,
     subcommand: &ChainedSubCommandData,
-    values: &[String],
+    values: &IndexSet<&str>,
     version: i32,
 ) -> Result<(), ProtocolError> {
     buf.write_string(&subcommand.name);
     buf.write_unsigned_var_int(subcommand.values.len() as u32);
     for value in &subcommand.values {
-        let first_idx = values.iter().position(|v| v == &value.first).unwrap_or(0);
-        let second_idx = values.iter().position(|v| v == &value.second).unwrap_or(0);
+        let first_idx = values.get_index_of(value.first.as_str()).unwrap_or(0);
+        let second_idx = values.get_index_of(value.second.as_str()).unwrap_or(0);
         // v898+: Uses VarInt
         // v594-v897: Uses u16
         if version >= 898 {
@@ -589,7 +593,7 @@ fn write_command(
     command: &CommandData,
     enums: &[&CommandEnumData],
     soft_enums: &[&CommandEnumData],
-    postfixes: &[String],
+    postfixes: &IndexSet<&str>,
     subcommands: &[&ChainedSubCommandData],
     version: i32,
 ) -> Result<(), ProtocolError> {
@@ -620,7 +624,7 @@ fn write_command(
 
     // Write alias index
     if let Some(ref aliases) = command.aliases {
-        let index = enums.iter().position(|e| e.name == aliases.name).unwrap_or(0) as i32;
+        let index = enums.iter().position(|e| *e == aliases).unwrap_or(0) as i32;
         buf.put_i32_le(index);
     } else {
         buf.put_i32_le(-1);
@@ -669,26 +673,26 @@ fn write_parameter(
     param: &CommandParamData,
     enums: &[&CommandEnumData],
     soft_enums: &[&CommandEnumData],
-    postfixes: &[String],
+    postfixes: &IndexSet<&str>,
     version: i32,
 ) -> Result<(), ProtocolError> {
     buf.write_string(&param.name);
 
     // Determine symbol (type flags + index)
     let symbol: i32 = if let Some(ref postfix) = param.postfix {
-        let index = postfixes.iter().position(|p| p == postfix).unwrap_or(0) as i32;
+        let index = postfixes.get_index_of(postfix.as_str()).unwrap_or(0) as i32;
         index | ARG_FLAG_POSTFIX
     } else if let Some(ref enum_data) = param.enum_data {
         if enum_data.is_soft {
             let index = soft_enums
                 .iter()
-                .position(|e| e.name == enum_data.name)
+                .position(|e| *e == enum_data)
                 .unwrap_or(0) as i32;
             index | ARG_FLAG_SOFT_ENUM | ARG_FLAG_VALID
         } else {
             let index = enums
                 .iter()
-                .position(|e| e.name == enum_data.name)
+                .position(|e| *e == enum_data)
                 .unwrap_or(0) as i32;
             index | ARG_FLAG_ENUM | ARG_FLAG_VALID
         }

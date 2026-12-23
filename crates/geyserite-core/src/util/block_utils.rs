@@ -418,14 +418,13 @@ pub fn restore_correct_block_and_item(
     let is_waterlogged = crate::registry::BlockRegistries::waterlogged_states()
         .get(&java_block_state)
         .unwrap_or(false);
-    let water_runtime_id = if is_waterlogged {
-        session
-            .block_mappings()
-            .map(|m| m.bedrock_water_id as u32)
-            .unwrap_or(0)
-    } else {
-        0
-    };
+    let water_runtime_id = session.block_mappings().map_or(0, |mappings| {
+        if is_waterlogged {
+            mappings.bedrock_water_id
+        } else {
+            mappings.bedrock_air.runtime_id
+        }
+    }) as u32;
     let update_water_packet = UpdateBlockPacket::waterlog(position.x, position.y, position.z, water_runtime_id);
     session.send_packet(&update_water_packet);
 

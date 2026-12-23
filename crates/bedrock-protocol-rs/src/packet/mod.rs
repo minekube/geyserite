@@ -342,6 +342,7 @@ pub use player_fog::PlayerFogPacket;
 pub use player_hotbar::{ContainerId, PlayerHotbarPacket};
 pub use player_list::{
     AnimationData as PlayerListAnimationData, PersonaPieceData as PlayerListPersonaPieceData,
+    BUILD_PLATFORM_UNKNOWN,
     PersonaPieceTintData as PlayerListPersonaPieceTintData, PlayerListAction, PlayerListEntry,
     PlayerListPacket, SerializedSkin as PlayerListSkin,
 };

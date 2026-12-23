@@ -6,9 +6,10 @@
 //! Stores block data using a palette and bit array.
 //! The bit array stores palette indices, and the palette maps indices to runtime IDs.
 
+use bedrock_protocol_rs::types::VarIntWrite;
 use bytes::BytesMut;
 
-use super::bitarray::{write_varint, BitArray, BitArrayVersion};
+use super::bitarray::{BitArray, BitArrayVersion};
 
 /// Block storage size (16x16x16)
 pub const SIZE: usize = 4096;
@@ -101,7 +102,7 @@ impl BlockStorage {
         // Write palette size and entries
         self.bit_array.write_size_to_network(buffer, self.palette.len());
         for &id in &self.palette {
-            write_varint(buffer, id);
+            buffer.write_var_int(id);
         }
     }
 
@@ -171,6 +172,30 @@ mod tests {
         storage.set_full_block(100, 2);
         assert_eq!(storage.get_full_block(100), 2);
         assert_eq!(storage.get_full_block(0), 1); // First block unchanged
+    }
+
+    /// The client drops the connection if the palette is written with unsigned VarInts.
+    #[test]
+    fn test_palette_is_written_with_signed_var_ints() {
+        let mut storage = BlockStorage::with_version(12530, BitArrayVersion::V1);
+        storage.set_full_block(0, 65);
+
+        let mut buffer = BytesMut::new();
+        storage.write_to_network(&mut buffer);
+
+        let words = 4096 / 32 * 4;
+        assert_eq!(buffer[0], (1 << 1) | 1);
+        assert_eq!(buffer[1..5], [1, 0, 0, 0]);
+        // size 2, then 12530 and 65, all zigzag encoded
+        assert_eq!(buffer[1 + words..], [4, 0xE4, 0xC3, 0x01, 0x82, 0x01]);
+    }
+
+    #[test]
+    fn test_singleton_writes_no_palette_size() {
+        let storage = BlockStorage::with_version(1, BitArrayVersion::V0);
+        let mut buffer = BytesMut::new();
+        storage.write_to_network(&mut buffer);
+        assert_eq!(buffer[..], [1, 2]);
     }
 
     #[test]

@@ -16,6 +16,7 @@ pub use padded::PaddedBitArray;
 pub use singleton::SingletonBitArray;
 pub use version::BitArrayVersion;
 
+use bedrock_protocol_rs::types::VarIntWrite;
 use bytes::BytesMut;
 
 /// Enum-based bit array that can hold any variant
@@ -79,18 +80,8 @@ impl BitArray {
                 // Singleton doesn't write size
             }
             _ => {
-                write_varint(buffer, size as i32);
+                buffer.write_var_int(size as i32);
             }
         }
     }
-}
-
-/// Write a variable-length integer (VarInt) to a buffer
-pub fn write_varint(buffer: &mut BytesMut, value: i32) {
-    let mut unsigned = value as u32;
-    while unsigned >= 0x80 {
-        buffer.extend_from_slice(&[(unsigned as u8) | 0x80]);
-        unsigned >>= 7;
-    }
-    buffer.extend_from_slice(&[unsigned as u8]);
 }

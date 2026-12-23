@@ -146,6 +146,7 @@ impl JavaLoginHandler {
                 // These will be used to identify the player on the Java server
                 self.session.set_username(pkt.username.clone());
                 self.session.set_uuid(pkt.profile_id);
+                self.session.player_entity().base().set_uuid(pkt.profile_id);
 
                 // Send LoginAcknowledged to server
                 let ack = ServerboundLoginAcknowledgedPacket::new();

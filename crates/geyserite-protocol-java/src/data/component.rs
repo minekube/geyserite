@@ -7,7 +7,7 @@
 //! This includes custom names, damage, enchantments, book contents, and many other
 //! item-specific data.
 
-use bytes::{Buf, Bytes};
+use bytes::{Buf, BufMut, Bytes, BytesMut};
 use std::collections::{HashMap, HashSet};
 
 use crate::data::nbt_component::NbtComponentSerializer;
@@ -1271,6 +1271,72 @@ pub fn read_nbt(buf: &mut Bytes) -> Result<nbtx::Value, ComponentReadError> {
     read_nbt_payload(buf, tag_type)
 }
 
+/// Write what [`read_nbt`] reads.
+///
+/// Ported from: `MinecraftTypes.writeAnyTag`
+pub fn write_nbt(buf: &mut BytesMut, value: &nbtx::Value) {
+    buf.put_u8(nbt_type(value));
+    write_nbt_payload(buf, value);
+}
+
+fn nbt_type(value: &nbtx::Value) -> u8 {
+    match value {
+        nbtx::Value::Byte(_) => 1,
+        nbtx::Value::Short(_) => 2,
+        nbtx::Value::Int(_) => 3,
+        nbtx::Value::Long(_) => 4,
+        nbtx::Value::Float(_) => 5,
+        nbtx::Value::Double(_) => 6,
+        nbtx::Value::ByteArray(_) => 7,
+        nbtx::Value::String(_) => 8,
+        nbtx::Value::List(_) => 9,
+        nbtx::Value::Compound(_) => 10,
+        nbtx::Value::IntArray(_) => 11,
+        nbtx::Value::LongArray(_) => 12,
+    }
+}
+
+fn write_nbt_payload(buf: &mut BytesMut, value: &nbtx::Value) {
+    let write_string = |buf: &mut BytesMut, string: &str| {
+        buf.put_u16(string.len() as u16);
+        buf.put_slice(string.as_bytes());
+    };
+    match value {
+        nbtx::Value::Byte(value) => buf.put_i8(*value),
+        nbtx::Value::Short(value) => buf.put_i16(*value),
+        nbtx::Value::Int(value) => buf.put_i32(*value),
+        nbtx::Value::Long(value) => buf.put_i64(*value),
+        nbtx::Value::Float(value) => buf.put_f32(*value),
+        nbtx::Value::Double(value) => buf.put_f64(*value),
+        nbtx::Value::ByteArray(array) => {
+            buf.put_i32(array.len() as i32);
+            array.iter().for_each(|value| buf.put_u8(*value as u8));
+        }
+        nbtx::Value::String(string) => write_string(buf, string),
+        nbtx::Value::List(list) => {
+            buf.put_u8(list.first().map_or(0, nbt_type));
+            buf.put_i32(list.len() as i32);
+            list.iter().for_each(|value| write_nbt_payload(buf, value));
+        }
+        nbtx::Value::Compound(map) => {
+            for (name, value) in map {
+                buf.put_u8(nbt_type(value));
+                write_string(buf, name);
+                write_nbt_payload(buf, value);
+            }
+            buf.put_u8(0);
+        }
+        nbtx::Value::IntArray(array) => {
+            buf.put_i32(array.len() as i32);
+            array.iter().for_each(|value| buf.put_i32(*value));
+        }
+        nbtx::Value::LongArray(array) => {
+            buf.put_i32(array.len() as i32);
+            array.iter().for_each(|value| buf.put_i64(*value));
+        }
+    }
+}
+
 /// Read an NBT payload based on tag type (does not read the tag type byte itself)
 fn read_nbt_payload(buf: &mut Bytes, tag_type: u8) -> Result<nbtx::Value, ComponentReadError> {
     match tag_type {
@@ -1698,10 +1764,8 @@ pub fn skip_data_component_patch(buf: &mut Bytes) -> Result<(), ComponentReadErr
 ///   `NbtComponentSerializer.tagComponentToJson` - same helper already used for advancement
 ///   titles/descriptions in `packets/clientbound.rs`.
 /// - `Lore` (11): VarInt-counted list of the same NBT text-component format as `CustomName`.
-/// - `Enchantments` (13): VarInt-counted list of `(enchantment id, level)` VarInt pairs
-///   (`ItemTypes.readItemEnchantments`) - matches `skip_component_value`'s handling of the same
-///   ID exactly (see there for why 41/`StoredEnchantments` is *not* included: nothing in
-///   `ItemComponents` reads it yet).
+/// - `Enchantments` (13) and `StoredEnchantments` (42): VarInt-counted list of
+///   `(enchantment id, level)` VarInt pairs (`ItemTypes.readItemEnchantments`).
 /// - `Equippable` (32): slot, allowed-entity holder set, and behavior flags from
 ///   `ItemTypes.readEquippable`; sound/model fields are walked but not retained because no
 ///   current translator consumes them.
@@ -1890,6 +1954,15 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
             }
             // CustomName - NBT text component, converted to JSON the same way advancement
             // titles/descriptions are (see packets/clientbound.rs).
+            // ItemName - same encoding
+            9 => {
+                let tag = read_nbt(buf)?;
+                components.put(
+                    DataComponentType::ItemName,
+                    DataComponentValue::TextComponent(NbtComponentSerializer::tag_component_to_json(&tag)),
+                );
+            }
+            12 => components.put(DataComponentType::Rarity, DataComponentValue::Int(read_varint(buf)?)),
             6 => {
                 let tag = read_nbt(buf)?;
                 let json = NbtComponentSerializer::tag_component_to_json(&tag);
@@ -1947,7 +2020,7 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
             }
             // Enchantments - VarInt-counted list of (enchantment id, level) VarInt pairs.
             // Matches skip_component_value's handling of the same ID (see there).
-            13 => {
+            13 | 42 => {
                 let count = read_varint(buf)? as usize;
                 let mut enchantments = Vec::with_capacity(count);
                 for _ in 0..count {
@@ -1956,7 +2029,7 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
                     enchantments.push(Enchantment { id, level });
                 }
                 components.put(
-                    DataComponentType::Enchantments,
+                    if component_id == 13 { DataComponentType::Enchantments } else { DataComponentType::StoredEnchantments },
                     DataComponentValue::Enchantments(ItemEnchantments {
                         enchantments,
                         // Not present on the wire (see ItemTypes.readItemEnchantments) - this
@@ -3530,7 +3603,7 @@ mod tests {
     /// point every clientbound item-carrying packet reads through via
     /// `read_optional_item_stack` in `packets/clientbound.rs`): a patch mixing a component this
     /// function decodes into a real value (`Damage`), a component it does *not* decode
-    /// (`Rarity` - an ordinary VarInt type per `skip_component_value`'s match arm, chosen
+    /// (`MapId` - an ordinary VarInt type per `skip_component_value`'s match arm, chosen
     /// because it's simple to hand-encode) sitting in between, and another decoded component
     /// (`Trim`) afterward, proving that skipping an undecoded component correctly realigns the
     /// buffer for whatever comes after it - i.e. this function can mix decoded and skipped
@@ -3545,8 +3618,8 @@ mod tests {
         bytes.extend(wire_varint(DataComponentType::Damage as i32));
         bytes.extend(wire_varint(7));
 
-        // Component 2: Rarity (NOT decoded - falls through to skip_component_value) = 2
-        bytes.extend(wire_varint(DataComponentType::Rarity as i32));
+        // Component 2: MapId (NOT decoded - falls through to skip_component_value) = 2
+        bytes.extend(wire_varint(DataComponentType::MapId as i32));
         bytes.extend(wire_varint(2));
 
         // Component 3: Trim (decoded) - two registry-id holders, matches
@@ -3557,17 +3630,17 @@ mod tests {
         let mut buf = Bytes::from(bytes);
         let components = read_data_component_patch(&mut buf).expect("parse data component patch");
 
-        // All bytes consumed - proves the Rarity skip didn't over/under-consume and desync the
+        // All bytes consumed - proves the MapId skip didn't over/under-consume and desync the
         // Trim component that follows it.
         assert_eq!(buf.remaining(), 0, "patch should be fully consumed");
 
         assert_eq!(components.get_int(DataComponentType::Damage), Some(7));
 
-        // Rarity was skipped, not decoded: it must be *present* (so `is_empty()`/`contains()`
+        // MapId was skipped, not decoded: it must be *present* (so `is_empty()`/`contains()`
         // correctly reflect that the wire patch had a non-null component here, matching Java's
         // `DataComponentsPatch != null` semantics) but not readable through any typed getter.
-        assert!(components.contains(DataComponentType::Rarity));
-        assert_eq!(components.get_int(DataComponentType::Rarity), None);
+        assert!(components.contains(DataComponentType::MapId));
+        assert_eq!(components.get_int(DataComponentType::MapId), None);
 
         let trim = components
             .get_trim()

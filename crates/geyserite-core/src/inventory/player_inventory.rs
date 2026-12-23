@@ -59,6 +59,11 @@ impl PlayerInventory {
         }
     }
 
+    /// The slots as Java numbers them
+    pub fn inventory(&self) -> &Inventory {
+        &self.inventory
+    }
+
     /// Get the held item slot index (0-8)
     pub fn held_item_slot(&self) -> usize {
         self.held_item_slot

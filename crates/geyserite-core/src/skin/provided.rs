@@ -103,11 +103,13 @@ impl ProvidedSkins {
     /// Selects from available default skins based on UUID hash,
     /// ensuring consistent skin assignment for the same UUID.
     pub fn get_default_skin(uuid: Uuid) -> ProvidedSkin {
-        // Total skins: 9 slim + 9 wide = 18
-        let hash = uuid.as_u128() as usize;
-        let index = hash % (SKIN_NAMES.len() * 2);
+        // Java's `Math.floorMod(uuid.hashCode(), 18)`: 9 slim skins, then 9 wide ones
+        let (high, low) = uuid.as_u64_pair();
+        let bits = high ^ low;
+        let hash = (bits >> 32) as i32 ^ bits as i32;
+        let index = hash.rem_euclid(SKIN_NAMES.len() as i32 * 2) as usize;
         
-        let is_slim = index >= SKIN_NAMES.len();
+        let is_slim = index < SKIN_NAMES.len();
         let name_index = index % SKIN_NAMES.len();
         let name = SKIN_NAMES[name_index];
         

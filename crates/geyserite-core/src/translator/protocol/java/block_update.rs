@@ -133,7 +133,7 @@ pub fn update_block(session: &GeyserSession, pos: &BlockPosition, java_block_sta
     }
 
     // Convert Java block state to Bedrock block ID
-    let bedrock_block_id = java_to_bedrock_block(java_block_state);
+    let bedrock_block_id = session.bedrock_block_id(java_block_state);
 
     // Send UpdateBlockPacket to Bedrock client (layer 0 - main block)
     send_update_block_packet(session, pos, bedrock_block_id);
@@ -340,32 +340,6 @@ fn bed_tag_for_block_state(
     Some(get_bed_tag(position, color))
 }
 
-/// Convert Java block state ID to Bedrock block runtime ID
-///
-/// Uses the block mappings from BlockRegistries when available,
-/// falls back to identity mapping (incorrect but allows basic testing).
-pub(crate) fn java_to_bedrock_block(java_state: i32) -> u32 {
-    use crate::registry::BlockRegistries;
-
-    // Air is typically 0 in both systems
-    if java_state == 0 {
-        return 0;
-    }
-
-    // Try to get proper mapping from block registries
-    if let Some(mappings) = BlockRegistries::get_default_mappings() {
-        return mappings.get_bedrock_block_id(java_state) as u32;
-    }
-
-    // Fallback: just use the java state as bedrock (incorrect but allows basic testing)
-    // This will be wrong but won't crash - blocks will just look wrong
-    tracing::trace!(
-        "Block registry not loaded, using fallback mapping for Java state {}",
-        java_state
-    );
-    java_state as u32
-}
-
 /// Send UpdateBlockPacket to the Bedrock client
 pub(crate) fn send_update_block_packet(session: &GeyserSession, pos: &BlockPosition, bedrock_block_id: u32) {
     use bedrock_protocol_rs::packet::UpdateBlockPacket;
@@ -390,16 +364,14 @@ pub(crate) fn send_waterlogged_update(
         .get(&java_state)
         .unwrap_or(false);
 
-    // Get water block runtime ID (or air if not waterlogged)
-    let water_runtime_id = if is_waterlogged {
-        if let Some(mappings) = BlockRegistries::get_default_mappings() {
-            mappings.bedrock_water_id as u32
-        } else {
-            0 // Air fallback
-        }
-    } else {
-        0 // Air for non-waterlogged blocks
+    let Some(mappings) = session.block_mappings() else {
+        return;
     };
+    let water_runtime_id = if is_waterlogged {
+        mappings.bedrock_water_id
+    } else {
+        mappings.bedrock_air.runtime_id
+    } as u32;
 
     // Layer 1 is for waterlogged blocks (liquid layer)
     let update_packet = UpdateBlockPacket::waterlog(pos.x, pos.y, pos.z, water_runtime_id);
@@ -480,7 +452,7 @@ fn check_place_sound(session: &GeyserSession, pos: &BlockPosition, java_block_st
     }
 
     // Get the Bedrock block ID for the sound extra data
-    let bedrock_block_id = java_to_bedrock_block(java_block_state);
+    let bedrock_block_id = session.bedrock_block_id(java_block_state);
 
     // Send the place sound packet
     let sound_packet = LevelSoundEventPacket {
@@ -605,11 +577,6 @@ mod tests {
         assert_eq!(pos.x, 10);
         assert_eq!(pos.y, 64);
         assert_eq!(pos.z, -20);
-    }
-
-    #[test]
-    fn test_java_to_bedrock_air() {
-        assert_eq!(java_to_bedrock_block(0), 0);
     }
 
     #[test]

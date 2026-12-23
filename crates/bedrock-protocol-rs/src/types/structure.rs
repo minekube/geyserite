@@ -61,8 +61,8 @@ pub fn read_structure_settings(buf: &mut Bytes, version: i32) -> ProtocolResult<
     let ignoring_entities = buf.read_bool()?;
     let ignoring_blocks = buf.read_bool()?;
     let non_ticking_players_and_ticking_areas_enabled = if version >= 503 { buf.read_bool()? } else { true };
-    let size = Vector3i::deserialize_var(buf)?;
-    let offset = Vector3i::deserialize_var(buf)?;
+    let size = Vector3i::deserialize_block_position(buf, version)?;
+    let offset = Vector3i::deserialize_block_position(buf, version)?;
     let last_edited_by_entity_id = buf.read_var_long()?;
     let rotation = StructureRotation::from_ordinal(buf.read_u8()? as i32)?;
     let mirror = StructureMirror::from_ordinal(buf.read_u8()? as i32)?;
@@ -84,8 +84,8 @@ pub fn write_structure_settings(buf: &mut BytesMut, settings: &StructureSettings
     buf.write_bool(settings.ignoring_entities);
     buf.write_bool(settings.ignoring_blocks);
     if version >= 503 { buf.write_bool(settings.non_ticking_players_and_ticking_areas_enabled); }
-    settings.size.serialize_var(buf);
-    settings.offset.serialize_var(buf);
+    settings.size.serialize_block_position(buf, version);
+    settings.offset.serialize_block_position(buf, version);
     buf.write_var_long(settings.last_edited_by_entity_id);
     buf.write_u8(settings.rotation as u8);
     buf.write_u8(settings.mirror as u8);

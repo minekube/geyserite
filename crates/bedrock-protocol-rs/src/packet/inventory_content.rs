@@ -282,6 +282,16 @@ pub struct ItemData {
     pub has_blocking_ticks: bool,
 }
 
+/// Bedrock numbers most blocks below zero, so the runtime ID is a signed short on the wire
+/// (`readShortLE` in `BedrockCodecHelper_v975`).
+fn network_runtime_id(runtime_id: i32) -> Result<i16, ProtocolError> {
+    i16::try_from(runtime_id).map_err(|_| {
+        ProtocolError::SerializeError(format!(
+            "network item runtime ID {runtime_id} does not fit in a short"
+        ))
+    })
+}
+
 impl ItemData {
     /// Create an empty/air item
     pub const AIR: ItemData = ItemData {
@@ -325,15 +335,9 @@ impl ItemData {
         &self,
         buf: &mut BytesMut,
     ) -> Result<(), ProtocolError> {
-        if !(0..=u16::MAX as i32).contains(&self.runtime_id) {
-            return Err(ProtocolError::SerializeError(format!(
-                "v975 network item runtime ID {} does not fit in an unsigned short",
-                self.runtime_id
-            )));
-        }
-
+        let runtime_id = network_runtime_id(self.runtime_id)?;
         let air = self.is_air();
-        buf.put_u16_le(if air { 0 } else { self.runtime_id as u16 });
+        buf.put_i16_le(if air { 0 } else { runtime_id });
         buf.put_u16_le(self.count);
         buf.write_unsigned_var_int(self.damage as u32);
 
@@ -374,7 +378,7 @@ impl ItemData {
             return Err(ProtocolError::BufferUnderflow);
         }
 
-        let runtime_id = buf.get_u16_le() as i32;
+        let runtime_id = buf.get_i16_le() as i32;
         let count = buf.get_u16_le();
         let damage = buf.read_unsigned_var_int()? as i32;
 
@@ -448,15 +452,9 @@ impl ItemData {
         &self,
         buf: &mut BytesMut,
     ) -> Result<(), ProtocolError> {
-        if !(0..=u16::MAX as i32).contains(&self.runtime_id) {
-            return Err(ProtocolError::SerializeError(format!(
-                "v2168 network item runtime ID {} does not fit in an unsigned short",
-                self.runtime_id
-            )));
-        }
-
+        let runtime_id = network_runtime_id(self.runtime_id)?;
         let air = self.is_air();
-        buf.put_u16_le(if air { 0 } else { self.runtime_id as u16 });
+        buf.put_i16_le(if air { 0 } else { runtime_id });
         buf.put_u16_le(self.count);
         buf.write_unsigned_var_int(self.damage as u32);
 
@@ -493,7 +491,7 @@ impl ItemData {
             return Err(ProtocolError::BufferUnderflow);
         }
 
-        let runtime_id = buf.get_u16_le() as i32;
+        let runtime_id = buf.get_i16_le() as i32;
         let count = buf.get_u16_le();
         let damage = buf.read_unsigned_var_int()? as i32;
 
@@ -616,7 +614,7 @@ impl ItemData {
         }
     }
 
-    fn v975_item_user_data(&self) -> Result<BytesMut, ProtocolError> {
+    pub(crate) fn v975_item_user_data(&self) -> Result<BytesMut, ProtocolError> {
         let mut user_data = BytesMut::new();
 
         if self.nbt_data.is_empty() {
@@ -638,7 +636,7 @@ impl ItemData {
         Ok(user_data)
     }
 
-    fn read_v975_item_user_data(
+    pub(crate) fn read_v975_item_user_data(
         user_data: &mut Bytes,
     ) -> Result<(Vec<u8>, Vec<String>, Vec<String>, i64, bool), ProtocolError> {
         if user_data.remaining() < 2 {

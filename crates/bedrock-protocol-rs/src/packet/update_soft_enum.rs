@@ -15,7 +15,8 @@
 //! scoreboard objective names).
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::collections::{HashMap, HashSet};
+use indexmap::IndexMap;
+use std::collections::HashSet;
 
 use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
@@ -63,6 +64,8 @@ pub enum CommandEnumConstraint {
     Operator = 1,
     /// Host permission required
     Host = 2,
+    /// The value is an alias of the command
+    AllowAliases = 3,
 }
 
 impl CommandEnumConstraint {
@@ -71,6 +74,7 @@ impl CommandEnumConstraint {
             0 => Some(Self::Cheats),
             1 => Some(Self::Operator),
             2 => Some(Self::Host),
+            3 => Some(Self::AllowAliases),
             _ => None,
         }
     }
@@ -86,13 +90,13 @@ impl CommandEnumConstraint {
 /// Soft enums have is_soft = true and can be updated at runtime.
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/data/command/CommandEnumData.java
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CommandEnumData {
     /// Name of the enum (e.g., "Player", "ObjectiveName")
     pub name: String,
-    /// Map of enum values to their constraints
+    /// Map of enum values to their constraints, in the order they are sent
     /// For soft enums, constraints are typically empty
-    pub values: HashMap<String, HashSet<CommandEnumConstraint>>,
+    pub values: IndexMap<String, HashSet<CommandEnumConstraint>>,
     /// Whether this is a soft enum (can be updated at runtime)
     pub is_soft: bool,
 }
@@ -100,7 +104,7 @@ pub struct CommandEnumData {
 impl CommandEnumData {
     /// Create a new soft enum with the given name and values
     pub fn soft_enum(name: impl Into<String>, values: Vec<String>) -> Self {
-        let mut map = HashMap::new();
+        let mut map = IndexMap::new();
         for v in values {
             map.insert(v, HashSet::new());
         }
@@ -113,7 +117,7 @@ impl CommandEnumData {
 
     /// Create a new hard enum with the given name and values
     pub fn hard_enum(name: impl Into<String>, values: Vec<String>) -> Self {
-        let mut map = HashMap::new();
+        let mut map = IndexMap::new();
         for v in values {
             map.insert(v, HashSet::new());
         }
@@ -122,13 +126,6 @@ impl CommandEnumData {
             values: map,
             is_soft: false,
         }
-    }
-
-    /// Get the values as a sorted Vec (for deterministic serialization)
-    pub fn values_sorted(&self) -> Vec<&String> {
-        let mut values: Vec<_> = self.values.keys().collect();
-        values.sort();
-        values
     }
 
     /// Serialize the command enum (soft enum format - used for UpdateSoftEnumPacket)
@@ -140,7 +137,7 @@ impl CommandEnumData {
     pub fn serialize_soft(&self, buf: &mut BytesMut) {
         buf.write_string(&self.name);
         buf.write_unsigned_var_int(self.values.len() as u32);
-        for value in self.values_sorted() {
+        for value in self.values.keys() {
             buf.write_string(value);
         }
     }
@@ -149,7 +146,7 @@ impl CommandEnumData {
     pub fn deserialize_soft(buf: &mut Bytes) -> Result<Self, ProtocolError> {
         let name = buf.read_string()?;
         let count = buf.read_unsigned_var_int()? as usize;
-        let mut values = HashMap::with_capacity(count);
+        let mut values = IndexMap::with_capacity(count);
         for _ in 0..count {
             let value = buf.read_string()?;
             values.insert(value, HashSet::new());

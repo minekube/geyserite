@@ -527,8 +527,9 @@ impl<'a> InventoryHolderRef<'a> {
         &mut self,
         session: &GeyserSession,
         slot: usize,
-        item: crate::inventory::GeyserItemStack,
+        mut item: crate::inventory::GeyserItemStack,
     ) {
+        session.update_item_net_id(&self.get_item(slot), &mut item);
         match self {
             InventoryHolderRef::Player(inv) => {
                 session.handle_player_inventory_item_update(slot, inv.held_item_slot(), &item);
@@ -546,38 +547,11 @@ impl<'a> InventoryHolderRef<'a> {
     pub fn update_slot(&self, session: &GeyserSession, slot: usize) {
         match self {
             InventoryHolderRef::Player(inv) => {
-                // Send player inventory slot update using the translator's logic
-                use crate::translator::item::ItemTranslator;
-                use bedrock_protocol_rs::packet::InventorySlotPacket;
-
-                let item = inv.get_item(slot);
-                let bedrock_item = ItemTranslator::translate_to_bedrock(session, &item);
-                let bedrock_item_data = bedrock_item.to_item_data();
-
-                if !item.is_empty() {
-                    tracing::debug!(
-                        "[SLOT UPDATE] java_slot={} java_id={} amount={} -> bedrock_rid={} count={} net_id={} is_air={}",
-                        slot, item.java_id(), item.amount(),
-                        bedrock_item_data.runtime_id, bedrock_item_data.count,
-                        bedrock_item_data.net_id, bedrock_item_data.is_air()
-                    );
-                }
-
-                // Determine container ID and bedrock slot based on Java slot
-                let (container_id, bedrock_slot) = match slot {
-                    // Armor slots (Java 5-8 -> Bedrock container 120, slots 0-3)
-                    5..=8 => (120u32, (slot - 5) as u32),
-                    // Main inventory + hotbar (Java 9-44 -> Bedrock container 0, slots 0-35)
-                    9..=44 => (0u32, (slot - 9) as u32),
-                    // Offhand (Java 45 -> Bedrock container 119, slot 0)
-                    45 => (119u32, 0u32),
-                    // Crafting output/input (Java 0-4 -> container 0, mapped to slot directly)
-                    _ => (0u32, slot as u32),
-                };
-
-                let packet =
-                    InventorySlotPacket::new(container_id, bedrock_slot, bedrock_item_data);
-                session.send_packet(&packet);
+                crate::translator::inventory::PlayerInventoryTranslator.update_slot(
+                    session,
+                    inv.inventory(),
+                    slot,
+                );
             }
             InventoryHolderRef::Container(guard) => {
                 if let Some(holder) = guard.as_ref() {
@@ -591,63 +565,8 @@ impl<'a> InventoryHolderRef<'a> {
     pub fn update_inventory(&self, session: &GeyserSession) {
         match self {
             InventoryHolderRef::Player(inv) => {
-                // Send full player inventory update using the translator's logic
-                // Ported from: PlayerInventoryTranslator.updateInventory() + updateCraftingGrid()
-                use crate::translator::item::ItemTranslator;
-                use bedrock_protocol_rs::packet::{
-                    InventoryContentPacket, InventorySlotPacket, ItemData as BedrockItemData,
-                };
-
-                // First: send crafting grid slots as InventorySlotPackets (container=124/UI, slots 28-31)
-                // Java slots 1-4 map to Bedrock UI container slots 28-31
-                for i in 0..4u32 {
-                    let java_slot = (i + 1) as usize; // Java crafting grid: slots 1-4
-                    let item = inv.get_item(java_slot);
-                    let bedrock_item = ItemTranslator::translate_to_bedrock(session, &item);
-                    let slot_packet = InventorySlotPacket {
-                        container_id: 124, // ContainerId::UI
-                        slot: i + 28,      // Bedrock crafting grid offset
-                        item: bedrock_item.to_item_data(),
-                        container_name_data: None,
-                        dynamic_container_size: 0,
-                        storage_item: None,
-                    };
-                    session.send_packet(&slot_packet);
-                }
-
-                // Send the main inventory (hotbar + main inventory)
-                // Player inventory layout in Java: slots 0=output, 1-4=crafting, 5-8=armor, 9-44=main+hotbar, 45=offhand
-                let mut main_contents: Vec<BedrockItemData> = Vec::with_capacity(36);
-                for i in 9..45 {
-                    let item = inv.get_item(i);
-                    let bedrock_item = ItemTranslator::translate_to_bedrock(session, &item);
-                    main_contents.push(bedrock_item.to_item_data());
-                }
-
-                let main_packet = InventoryContentPacket::with_contents(0, main_contents);
-                session.send_packet(&main_packet);
-
-                // Send armor (container 120, slots 5-8)
-                let mut armor_contents: Vec<BedrockItemData> = Vec::with_capacity(4);
-                for i in 5..9 {
-                    let item = inv.get_item(i);
-                    let bedrock_item = ItemTranslator::translate_to_bedrock(session, &item);
-                    armor_contents.push(bedrock_item.to_item_data());
-                }
-
-                let armor_packet = InventoryContentPacket::with_contents(120, armor_contents);
-                session.send_packet(&armor_packet);
-
-                // Send offhand (container 119)
-                let offhand_item = inv.get_item(45);
-                let offhand_bedrock = ItemTranslator::translate_to_bedrock(session, &offhand_item);
-                let offhand_packet = InventoryContentPacket::with_contents(
-                    119,
-                    vec![offhand_bedrock.to_item_data()],
-                );
-                session.send_packet(&offhand_packet);
-
-                tracing::trace!("Sent full player inventory update");
+                crate::translator::inventory::PlayerInventoryTranslator
+                    .update_inventory(session, inv.inventory());
             }
             InventoryHolderRef::Container(guard) => {
                 if let Some(holder) = guard.as_ref() {
@@ -691,7 +610,7 @@ impl<'a> InventoryHolderRef<'a> {
     pub fn grid_size(&self) -> i32 {
         match self {
             InventoryHolderRef::Player(_) => {
-                crate::translator::inventory::player::PlayerInventoryTranslator::grid_size() as i32
+                crate::translator::inventory::PlayerInventoryTranslator.grid_size()
             }
             InventoryHolderRef::Container(guard) => guard
                 .as_ref()
@@ -1154,6 +1073,10 @@ pub struct GeyserSession {
     /// Known command names from the server (lowercase)
     /// Stored for command autocomplete, validation, etc.
     known_commands: RwLock<Vec<String>>,
+    /// Worlds of the Java server.
+    ///
+    /// Ported from: `GeyserSession.levels`.
+    levels: RwLock<Vec<String>>,
     /// Restricted command names from the server (require permission)
     /// Based on Java's `private List<String> restrictedCommands;`
     restricted_commands: RwLock<Vec<String>>,
@@ -1446,6 +1369,7 @@ impl GeyserSession {
             form_cache: FormCache::new(),
             recipe_cache: RecipeCache::new(),
             known_commands: RwLock::new(Vec::new()),
+            levels: RwLock::new(Vec::new()),
             restricted_commands: RwLock::new(Vec::new()),
             player_inventory: RwLock::new(PlayerInventory::new()),
             open_inventory: RwLock::new(None),
@@ -1605,6 +1529,16 @@ impl GeyserSession {
     /// Set client data from login
     pub fn set_client_data(&self, data: crate::auth::ClientData) {
         *self.client_data.write() = Some(data);
+
+        let locale = self.locale();
+        crate::text::GeyserLocale::load_bundled(&locale);
+        if tokio::runtime::Handle::try_current().is_ok() {
+            tokio::spawn(async move {
+                if let Err(error) = crate::util::asset_utils::download_and_load_locale(&locale).await {
+                    tracing::warn!(%error, "Unable to load the translations for {locale}");
+                }
+            });
+        }
     }
 
     /// Get client data
@@ -2665,8 +2599,9 @@ impl GeyserSession {
 
     /// Store an item in the player inventory while applying player-specific item transition
     /// behavior.
-    pub fn set_player_inventory_item(&self, slot: usize, item: crate::inventory::GeyserItemStack) {
+    pub fn set_player_inventory_item(&self, slot: usize, mut item: crate::inventory::GeyserItemStack) {
         let mut inventory = self.player_inventory.write();
+        self.update_item_net_id(inventory.get_item(slot), &mut item);
         self.handle_player_inventory_item_update(slot, inventory.held_item_slot(), &item);
         inventory.set_item(slot, item);
     }
@@ -2895,16 +2830,7 @@ impl GeyserSession {
     ///
     /// Ported from: InventoryUtils.updateCursor(GeyserSession session)
     pub fn update_cursor(&self) {
-        use bedrock_protocol_rs::packet::InventorySlotPacket;
-
-        let player_inv = self.player_inventory.read();
-        let cursor = player_inv.cursor();
-
-        // UI container ID is 124, slot 0 is the cursor
-        let packet = InventorySlotPacket::new(124, 0, cursor.to_item_data());
-
-        tracing::trace!("Updating cursor: {:?}", cursor);
-        self.send_packet(&packet);
+        crate::util::inventory_utils::update_cursor(self);
     }
 
     /// Clear the cursor and update the Bedrock client
@@ -3841,7 +3767,7 @@ impl GeyserSession {
             difficulty: 1, // Match Java Geyser: setDifficulty(1)
             default_spawn: Vector3i::new(0, 0, 0), // Match Java Geyser
             achievements_disabled: true,
-            day_cycle_stop_time: -1,
+            day_cycle_stop_time: 0,
             edu_edition_offers: 0,
             edu_features_enabled: false,
             education_production_id: String::new(),
@@ -3868,7 +3794,7 @@ impl GeyserSession {
                     enabled: true,
                 },
             ],
-            experiments_previously_toggled: true,
+            experiments_previously_toggled: false,
             bonus_chest_enabled: false,
             starting_with_map: false,
             trusting_players: true, // Match Java Geyser
@@ -3925,7 +3851,8 @@ impl GeyserSession {
             world_template_id: [0u8; 16],
             client_side_generation_enabled: false,
             emote_chat_muted: false,
-            block_network_ids_hashed: true,
+            // Our palettes and block packets carry runtime IDs, not hashes of the block states.
+            block_network_ids_hashed: false,
             created_in_editor: false,
             exported_from_editor: false,
             game_rules: Vec::new(),
@@ -4127,8 +4054,8 @@ impl GeyserSession {
                 identifier: state.name.clone(),
                 runtime_id: state.id as i16,
                 component_based: state.component_based,
-                version: ItemVersion::Legacy, // Most vanilla items are legacy
-                component_data: Vec::new(),   // No custom component data for vanilla items
+                version: ItemVersion::from_ordinal(state.version),
+                component_data: state.components.clone(),
             })
             .collect();
         if let Some(geyser) = crate::geyser::Geyser::try_instance() {
@@ -4774,10 +4701,16 @@ impl GeyserSession {
     ///
     /// Based on Java's `getBlockMappings()` method.
     /// Returns the BlockMappings for the client's protocol version.
-    pub fn block_mappings(&self) -> Option<crate::registry::BlockMappings> {
+    pub fn block_mappings(&self) -> Option<Arc<crate::registry::BlockMappings>> {
         use crate::registry::BlockRegistries;
         BlockRegistries::get_mappings(self.protocol_version())
             .or_else(|| BlockRegistries::get_default_mappings())
+    }
+
+    /// The runtime ID this client uses for a Java block state.
+    pub fn bedrock_block_id(&self, java_block_state: i32) -> u32 {
+        self.block_mappings()
+            .map_or(0, |mappings| mappings.get_bedrock_block_id(java_block_state) as u32)
     }
 
     /// Get the Bedrock block for a Java block state ID
@@ -5911,16 +5844,11 @@ impl GeyserSession {
     pub fn send_chat(&self, message: &str) {
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            let message = message.to_string();
-            tokio::spawn(async move {
-                let client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    drop(client_guard);
-                    // Chat content is arbitrary player input; retain only its size.
-                    log_sent_chat_message(message.len());
-                }
-            });
+            // Chat content is arbitrary player input; retain only its size.
+            match ds.send_chat(message.to_string()) {
+                Ok(()) => log_sent_chat_message(message.len()),
+                Err(error) => tracing::warn!("Failed to send chat: {}", error),
+            }
         } else {
             tracing::warn!("Cannot send chat - not connected to Java server");
         }
@@ -7702,6 +7630,27 @@ impl GeyserSession {
         self.last_recipe_net_id.fetch_add(1, Ordering::AcqRel) + 1
     }
 
+    /// Every stack in an inventory has a number of its own. It stays as long as the slot holds the
+    /// same Bedrock item.
+    ///
+    /// Ported from: `Inventory.updateItemNetId`
+    pub fn update_item_net_id(
+        &self,
+        old: &crate::inventory::GeyserItemStack,
+        new: &mut crate::inventory::GeyserItemStack,
+    ) {
+        if new.is_empty() {
+            return;
+        }
+        let definition = |item: &crate::inventory::GeyserItemStack| {
+            self.item_mappings()
+                .get_mapping(item.java_id())
+                .map(|mapping| mapping.bedrock_runtime_id)
+        };
+        let same = !old.is_empty() && definition(old) == definition(new);
+        new.set_net_id(if same { old.net_id() } else { self.next_item_net_id() });
+    }
+
     /// Return the next Bedrock item network ID, matching Java's `getAndIncrement()`.
     pub fn next_item_net_id(&self) -> i32 {
         self.item_net_id.fetch_add(1, Ordering::AcqRel)
@@ -7777,6 +7726,15 @@ impl GeyserSession {
     /// Stores the command names from the server's Brigadier tree.
     pub fn set_known_commands(&self, commands: Vec<String>) {
         *self.known_commands.write() = commands;
+    }
+
+    /// The worlds of the Java server
+    pub fn levels(&self) -> Vec<String> {
+        self.levels.read().clone()
+    }
+
+    pub fn set_levels(&self, levels: Vec<String>) {
+        *self.levels.write() = levels;
     }
 
     /// Get the restricted commands list
@@ -9258,6 +9216,15 @@ impl GeyserSession {
     /// Returns the player's Java UUID, or a nil UUID if not yet authenticated.
     pub fn player_uuid(&self) -> Uuid {
         self.uuid.read().unwrap_or(Uuid::nil())
+    }
+
+    /// The UUID of this player in Bedrock's tab list, which is the one Bedrock logged in with.
+    ///
+    /// Ported from: `SessionPlayerEntity.getTabListUuid()`.
+    pub fn tab_list_uuid(&self) -> Uuid {
+        self.auth_chain_data()
+            .map(|auth| auth.identity.uuid)
+            .unwrap_or_else(|| self.player_uuid())
     }
 
     /// Get the current ping (latency) in milliseconds

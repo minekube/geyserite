@@ -34,6 +34,10 @@ impl Default for PlayerListAction {
     }
 }
 
+/// `BuildPlatform.UNKNOWN`. The client gives up on an entry with a platform it does not know,
+/// 0 included.
+pub const BUILD_PLATFORM_UNKNOWN: i32 = -1;
+
 /// Player list entry for ADD action
 #[derive(Debug, Clone, Default)]
 pub struct PlayerListEntry {
@@ -47,7 +51,7 @@ pub struct PlayerListEntry {
     pub xuid: String,
     /// Platform chat ID
     pub platform_chat_id: String,
-    /// Build platform (device type)
+    /// Build platform (device type), [`BUILD_PLATFORM_UNKNOWN`] if not known
     pub build_platform: i32,
     /// Serialized skin data
     pub skin: SerializedSkin,

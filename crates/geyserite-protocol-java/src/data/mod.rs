@@ -30,6 +30,7 @@ pub use component::{
     read_jukebox_song_holder,
     // NBT reading (for callers that need the decoded value, not just to advance the buffer)
     read_nbt,
+    write_nbt,
     skip_component_value,
     skip_data_component_patch,
     skip_item_stack_template,
