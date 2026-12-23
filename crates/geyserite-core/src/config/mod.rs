@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/configuration
 
 pub mod custom_skulls;
+mod migrations;
 
 use serde::{Deserialize, Serialize};
 use geyserite_api::{BedrockListener, RemoteServer};
@@ -267,6 +268,15 @@ pub struct AdvancedBedrockConfig {
     /// List of allowed HAPROXY protocol source IPs (empty = no whitelist)
     #[serde(rename = "haproxy-protocol-whitelisted-ips", default)]
     pub haproxy_protocol_whitelisted_ips: Vec<String>,
+    /// HTTP proxies in front of built-in signaling. Not supported yet
+    #[serde(rename = "signaling-trusted-proxies")]
+    pub signaling_trusted_proxies: Vec<String>,
+    /// UDP relays in front of the NetherNet port. Not supported yet
+    #[serde(rename = "webrtc-proxy-protocol-relays")]
+    pub webrtc_proxy_protocol_relays: Vec<String>,
+    /// Whether to believe the player address the signaling proxies send. Not supported yet
+    #[serde(rename = "prefer-signaling-proxy-address")]
+    pub prefer_signaling_proxy_address: bool,
     /// Maximum transmission unit (MTU) for Bedrock packets
     pub mtu: u16,
     /// Whether to validate Bedrock authentication (disable only for proxies like WaterdogPE)
@@ -281,6 +291,9 @@ impl Default for AdvancedBedrockConfig {
             compression_level: 6,
             use_haproxy_protocol: false,
             haproxy_protocol_whitelisted_ips: Vec::new(),
+            signaling_trusted_proxies: Vec::new(),
+            webrtc_proxy_protocol_relays: Vec::new(),
+            prefer_signaling_proxy_address: false,
             mtu: 1400,
             validate_bedrock_login: true,
         }
@@ -361,8 +374,14 @@ impl GeyserConfig {
     /// Load configuration from a YAML file
     pub fn load_from_file(path: &std::path::Path) -> anyhow::Result<Self> {
         let contents = std::fs::read_to_string(path)?;
-        let config: Self = serde_yaml::from_str(&contents)?;
-        Ok(config)
+        Self::from_yaml(&contents)
+    }
+
+    fn from_yaml(contents: &str) -> anyhow::Result<Self> {
+        if let Some(migrated) = migrations::move_raknet_only(contents)? {
+            return Ok(serde_yaml::from_value(migrated)?);
+        }
+        Ok(serde_yaml::from_str(contents)?)
     }
 
     /// Save configuration to a YAML file

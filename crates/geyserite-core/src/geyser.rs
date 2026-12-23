@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/GeyserImpl.java
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::config::GeyserConfig;
@@ -58,6 +59,8 @@ pub struct Geyser {
     /// Startup-validated Floodgate cipher. It is opaque, immutable after initialization, and
     /// never re-read from disk per login.
     floodgate_cipher: Option<Arc<FloodgateCipher>>,
+    /// Where the config lives, for state kept next to it.
+    config_folder: OnceCell<PathBuf>,
     /// Whether Geyser has been started
     started: RwLock<bool>,
     /// Handle to the accept loop task (set after start)
@@ -123,6 +126,7 @@ impl Geyser {
                 config: RwLock::new(config),
                 privacy_policy,
                 floodgate_cipher: floodgate_cipher.map(Arc::new),
+                config_folder: OnceCell::new(),
                 started: RwLock::new(false),
                 accept_task: RwLock::new(None),
                 connection_handler_task: RwLock::new(None),
@@ -140,6 +144,14 @@ impl Geyser {
         GEYSER
             .get()
             .expect("Geyser not initialized - call Geyser::init() first")
+    }
+
+    /// Tells where the config lives, once and before [`Self::start`]. Until then it is the
+    /// working directory.
+    pub fn set_config_folder(&self, config_folder: PathBuf) {
+        if self.config_folder.set(config_folder).is_err() {
+            warn!("The config folder is already set");
+        }
     }
 
     /// Try to get the global Geyser instance
@@ -224,7 +236,8 @@ impl Geyser {
         let (connection_tx, connection_rx) = mpsc::channel(16);
 
         // Create and bind the Bedrock server
-        let mut server = GeyserServer::new_with_privacy_policy(Arc::new(config.clone()), self.privacy_policy.clone());
+        let mut server = GeyserServer::new_with_privacy_policy(Arc::new(config.clone()), self.privacy_policy.clone())
+            .with_config_folder(self.config_folder.get().cloned().unwrap_or_default());
         server.bind().await?;
 
         let address = config.bedrock.address;

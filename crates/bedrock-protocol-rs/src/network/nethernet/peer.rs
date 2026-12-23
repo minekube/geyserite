@@ -138,6 +138,11 @@ impl NetherNetChannel {
         self.shared.closed.load(Ordering::Acquire)
     }
 
+    /// Whether the connection ended and everything that arrived before that was read.
+    pub fn is_exhausted(&self) -> bool {
+        self.is_closed() && self.shared.unread.load(Ordering::Acquire) == 0
+    }
+
     /// Why the connection ended, or `None` while it lives and when this side closed it.
     pub fn disconnect_reason(&self) -> Option<DisconnectReason> {
         self.shared.reason.get().copied()

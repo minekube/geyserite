@@ -75,7 +75,8 @@ impl Transport {
     async fn is_closed(&self) -> bool {
         match self {
             Self::RakNet { inner, .. } => inner.lock().await.is_closed().await,
-            Self::NetherNet(channel) => channel.is_closed(),
+            // What a client sent right before it left can still be received
+            Self::NetherNet(channel) => channel.is_exhausted(),
         }
     }
 

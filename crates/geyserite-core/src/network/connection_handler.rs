@@ -11,6 +11,7 @@
 use std::fmt;
 use std::sync::Arc;
 
+use bedrock_protocol_rs::network::nethernet::DisconnectReason;
 use bedrock_protocol_rs::network::Connection;
 use tokio::sync::mpsc;
 use tracing::{debug, info, trace, warn};
@@ -217,6 +218,14 @@ async fn run_session_task(session: Arc<GeyserSession>, privacy_policy: Arc<Priva
                     }
                 }
             }
+            Err(PacketReceiveError::Ended(reason)) => {
+                // The transport says how it ended, as when a player leaves, so nobody is at fault
+                info!("Connection from {} ended: {reason:?}", privacy_policy.address(addr));
+                if !session.is_closed() {
+                    session.close(&format!("{reason:?}")).await;
+                }
+                break;
+            }
             Err(e) => {
                 // Connection error, disconnect - always log, even if session closed
                 warn!(
@@ -268,13 +277,13 @@ async fn recv_packets(
     // Check if closed (synchronous check)
     if conn.is_closed() {
         debug!("Connection already closed before recv");
-        return Err(PacketReceiveError::AlreadyClosed);
+        return Err(conn.disconnect_reason().map_or(PacketReceiveError::AlreadyClosed, PacketReceiveError::Ended));
     }
 
     // Check if closed async (checks underlying rak-rs state)
     if conn.is_closed_async().await {
         debug!("Connection closed (async check) before recv");
-        return Err(PacketReceiveError::AlreadyClosedAsync);
+        return Err(conn.disconnect_reason().map_or(PacketReceiveError::AlreadyClosedAsync, PacketReceiveError::Ended));
     }
 
     // Receive packets - returns (packet_id, raw_data) pairs
@@ -285,6 +294,9 @@ async fn recv_packets(
             Ok(packets)
         }
         Err(e) => {
+            if let Some(reason) = conn.disconnect_reason() {
+                return Err(PacketReceiveError::Ended(reason));
+            }
             // Preserve the existing debug-level transport detail when enabled. It is
             // potentially address-bearing, so it must never leave this function without
             // the redacting logging context.
@@ -298,6 +310,7 @@ async fn recv_packets(
 /// A bounded receive failure class safe to log when player details are disabled.
 #[derive(Clone)]
 enum PacketReceiveError {
+    Ended(DisconnectReason),
     AlreadyClosed,
     AlreadyClosedAsync,
     ReceiveFailed(String),
@@ -306,6 +319,7 @@ enum PacketReceiveError {
 impl PacketReceiveError {
     const fn reason(&self) -> &'static str {
         match self {
+            Self::Ended(_) => "connection ended",
             Self::AlreadyClosed => "connection already closed",
             Self::AlreadyClosedAsync => "connection closed during receive",
             Self::ReceiveFailed(_) => "packet receive failed",
@@ -316,6 +330,7 @@ impl PacketReceiveError {
 impl fmt::Display for PacketReceiveError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Ended(reason) => write!(f, "Connection ended: {reason:?}"),
             Self::AlreadyClosed => f.write_str("Connection already closed"),
             Self::AlreadyClosedAsync => f.write_str("Connection closed (async)"),
             Self::ReceiveFailed(detail) => write!(f, "Recv error: {detail}"),
@@ -389,7 +404,7 @@ mod tests {
             production_source
                 .matches("privacy_policy.address(addr)")
                 .count(),
-            10
+            11
         );
 
         // Transport errors and panic text can embed the peer address, so those must
