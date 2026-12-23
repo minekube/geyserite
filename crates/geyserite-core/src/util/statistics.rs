@@ -617,14 +617,14 @@ mod tests {
         assert_eq!(name, "stat.custom.9999");
         assert_eq!(format, StatisticFormat::Integer);
 
-        // Block stat - falls back since registry not populated in tests
-        let (name, format) = get_stat_name_and_format(StatisticCategory::BreakBlock, 42);
-        assert_eq!(name, "block.id.42");
+        // Unknown block stat. Other tests may load the registry, so the ID is one it never has
+        let (name, format) = get_stat_name_and_format(StatisticCategory::BreakBlock, 9_999_999);
+        assert_eq!(name, "block.id.9999999");
         assert_eq!(format, StatisticFormat::Integer);
 
-        // Item stat - falls back since registry not populated in tests
-        let (name, format) = get_stat_name_and_format(StatisticCategory::CraftItem, 100);
-        assert_eq!(name, "item.id.100");
+        // Unknown item stat
+        let (name, format) = get_stat_name_and_format(StatisticCategory::CraftItem, 9_999_999);
+        assert_eq!(name, "item.id.9999999");
         assert_eq!(format, StatisticFormat::Integer);
 
         // Entity stat - uses ENTITY_DEFINITIONS which is always populated.
@@ -672,13 +672,11 @@ mod tests {
 
     #[test]
     fn test_get_block_name_fallback() {
-        // Block registry is not populated in tests, so should return None
-        assert_eq!(get_block_name(42), None);
+        assert_eq!(get_block_name(9_999_999), None);
     }
 
     #[test]
     fn test_get_item_name_fallback() {
-        // Item registry is not populated in tests, so should return None
-        assert_eq!(get_item_name(100), None);
+        assert_eq!(get_item_name(9_999_999), None);
     }
 }
