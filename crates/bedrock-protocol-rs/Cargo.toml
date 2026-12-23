@@ -41,7 +41,7 @@ nbtx = { path = "../bedrock/nbtx" }
 rak-rs = { path = "../rak-rs", default-features = false, features = ["async_tokio", "mcpe"] }
 
 # Async runtime
-tokio = { version = "1.35", features = ["net", "sync", "time", "macros", "rt"] }
+tokio = { version = "1.35", features = ["net", "sync", "time", "macros", "rt", "io-util"] }
 
 # Compression
 flate2 = "1.0"
@@ -62,6 +62,16 @@ aes = "0.8"
 cipher = "0.4"
 ctr = "0.9"
 sha2 = "0.10"
+
+# NetherNet: the WebRTC core runs on our own socket, HTTP signaling, the P-384 identity
+str0m = { version = "=0.26.0", default-features = false, features = ["rust-crypto"] }
+if-addrs = "=0.15.0"
+socket2 = "0.6"
+hyper = { version = "1.8", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+p384 = { version = "0.13", features = ["ecdsa", "pem"] }
+base64 = "0.22"
 
 [dev-dependencies]
 criterion = "0.5"

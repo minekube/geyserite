@@ -6,22 +6,23 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use bytes::{Bytes, BytesMut};
+use bytes::{Buf, Bytes, BytesMut};
 use rak_rs::connection::{ConnNetChan, Connection as RakConnection};
 use tokio::sync::{mpsc, oneshot, Mutex};
 use tracing::{debug, info, trace, warn};
 
 use super::encryption::BedrockEncryption;
 use super::error::ConnectionError;
+use super::nethernet::{DisconnectReason, NetherNetChannel};
 use super::packet_codec::PacketCodec;
 use crate::packet::VersionedPacket;
 use crate::types::{VarIntRead, VarIntWrite};
 
-/// The narrow boundary between Bedrock batch encoding and RakNet's reliable enqueue.
+/// The narrow boundary between Bedrock batch encoding and the transport's reliable enqueue.
 ///
 /// Keeping this boundary explicit is important: AES-CTR advances when the frame is built,
 /// so the same critical section must also own the enqueue that establishes peer ordering.
-/// The production implementation is deliberately just a thin `rak-rs` adapter; tests use a
+/// The production implementation is deliberately just the thin [`Transport`]; tests use a
 /// recording implementation to force interleavings without replacing Connection behaviour.
 trait OutboundFrameSink: Send + Sync {
     fn enqueue<'a>(
@@ -31,13 +32,63 @@ trait OutboundFrameSink: Send + Sync {
 }
 
 /// A deliberately bounded queue: it bounds retained encoded packet input as well as the
-/// number of callers that can be waiting behind a slow RakNet peer.  The writer is the sole
+/// number of callers that can be waiting behind a slow peer.  The writer is the sole
 /// owner of the stateful AES-CTR send half, which makes packet order independent of caller
 /// cancellation.
 const OUTBOUND_QUEUE_CAPACITY: usize = 64;
 
+/// What carries the batches of one client.
+///
+/// Sessions do not see which one it is. Everything that differs is decided here and where a login
+/// is bound to its transport, see [`Connection::verify_transport_identity`].
+enum Transport {
+    RakNet {
+        /// The underlying RakNet connection (used for send operations)
+        inner: Arc<Mutex<RakConnection>>,
+        /// Separate recv channel - allows receiving without locking inner
+        /// This prevents deadlock where recv blocks while holding lock, preventing sends
+        recv_channel: ConnNetChan,
+    },
+    NetherNet(NetherNetChannel),
+}
+
+impl Transport {
+    /// The byte ahead of every batch that sets it apart from RakNet's own messages.
+    ///
+    /// Ported from: org/geysermc/geyser/network/bedrock/nethernet/codec/NetherNetFrameCodec.java
+    /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/bedrock/nethernet/codec/NetherNetFrameCodec.java
+    fn frame_id(&self) -> Option<u8> {
+        match self {
+            Self::RakNet { .. } => Some(0xFE),
+            Self::NetherNet(_) => None,
+        }
+    }
+
+    /// The next message, or `None` once the transport is closed.
+    async fn recv(&self) -> Option<Bytes> {
+        match self {
+            Self::RakNet { recv_channel, .. } => recv_channel.lock().await.recv().await.map(Bytes::from),
+            Self::NetherNet(channel) => channel.recv().await,
+        }
+    }
+
+    async fn is_closed(&self) -> bool {
+        match self {
+            Self::RakNet { inner, .. } => inner.lock().await.is_closed().await,
+            Self::NetherNet(channel) => channel.is_closed(),
+        }
+    }
+
+    async fn close(&self) {
+        match self {
+            Self::RakNet { inner, .. } => inner.lock().await.close().await,
+            Self::NetherNet(channel) => channel.close().await,
+        }
+    }
+}
+
 struct OutboundWriterState {
-    inner: Arc<Mutex<RakConnection>>,
+    transport: Arc<Transport>,
     codec: Arc<Mutex<PacketCodec>>,
     encryption: Arc<Mutex<Option<BedrockEncryption>>>,
     sink: Arc<dyn OutboundFrameSink>,
@@ -58,7 +109,7 @@ enum OutboundRequest {
 
 async fn terminally_close_outbound(state: &OutboundWriterState) {
     if !state.closed.swap(true, Ordering::AcqRel) {
-        state.inner.lock().await.close().await;
+        state.transport.close().await;
     }
 }
 
@@ -115,10 +166,16 @@ async fn run_outbound_writer(
                                 None => encoded,
                             }
                         };
-                        let mut frame = BytesMut::with_capacity(1 + encoded.len());
-                        frame.extend_from_slice(&[0xFE]);
-                        frame.extend_from_slice(&encoded);
-                        match state.sink.enqueue(frame.freeze()).await {
+                        let frame = match state.transport.frame_id() {
+                            Some(id) => {
+                                let mut frame = BytesMut::with_capacity(1 + encoded.len());
+                                frame.extend_from_slice(&[id]);
+                                frame.extend_from_slice(&encoded);
+                                frame.freeze()
+                            }
+                            None => encoded,
+                        };
+                        match state.sink.enqueue(frame).await {
                             Ok(()) => {
                                 if let Some(key) = enable_encryption_after_send {
                                     let mut encryption = state.encryption.lock().await;
@@ -147,33 +204,30 @@ async fn run_outbound_writer(
     }
 }
 
-struct RakNetOutboundFrameSink {
-    inner: Arc<Mutex<RakConnection>>,
-}
-
-impl OutboundFrameSink for RakNetOutboundFrameSink {
+impl OutboundFrameSink for Transport {
     fn enqueue<'a>(
         &'a self,
         frame: Bytes,
     ) -> Pin<Box<dyn Future<Output = Result<(), ConnectionError>> + Send + 'a>> {
         Box::pin(async move {
-            let conn = self.inner.lock().await;
-            conn.send(&frame, true)
-                .await
-                .map_err(|e| ConnectionError::RakNet(format!("{e:?}")))
+            match self {
+                Self::RakNet { inner, .. } => {
+                    let conn = inner.lock().await;
+                    conn.send(&frame, true)
+                        .await
+                        .map_err(|e| ConnectionError::RakNet(format!("{e:?}")))
+                }
+                Self::NetherNet(channel) => channel.send(frame),
+            }
         })
     }
 }
 
 /// A connection to a Bedrock client
 ///
-/// Wraps a RakNet connection with packet codec and Bedrock-specific handling.
+/// Wraps a RakNet or NetherNet connection with packet codec and Bedrock-specific handling.
 pub struct Connection {
-    /// The underlying RakNet connection (used for send operations)
-    inner: Arc<Mutex<RakConnection>>,
-    /// Separate recv channel - allows receiving without locking inner
-    /// This prevents deadlock where recv blocks while holding lock, preventing sends
-    recv_channel: ConnNetChan,
+    transport: Arc<Transport>,
     /// Client address
     address: SocketAddr,
     /// Packet codec for compression/decompression
@@ -224,19 +278,28 @@ impl Connection {
         Self::from_rak_parts(inner, recv_channel, address, None)
     }
 
+    /// Create a Connection from a NetherNet client whose data channels are open
+    pub(super) fn from_nethernet(channel: NetherNetChannel) -> Self {
+        let address = channel.remote();
+        Self::from_transport(Arc::new(Transport::NetherNet(channel)), address, None)
+    }
+
     fn from_rak_parts(
         inner: Arc<Mutex<RakConnection>>,
         recv_channel: ConnNetChan,
         address: SocketAddr,
-        #[cfg_attr(not(test), allow(unused_variables))] outbound_sink: Option<
-            Arc<dyn OutboundFrameSink>,
-        >,
+        outbound_sink: Option<Arc<dyn OutboundFrameSink>>,
     ) -> Self {
-        let outbound_sink = outbound_sink.unwrap_or_else(|| {
-            Arc::new(RakNetOutboundFrameSink {
-                inner: inner.clone(),
-            })
-        });
+        let transport = Transport::RakNet { inner, recv_channel };
+        Self::from_transport(Arc::new(transport), address, outbound_sink)
+    }
+
+    fn from_transport(
+        transport: Arc<Transport>,
+        address: SocketAddr,
+        outbound_sink: Option<Arc<dyn OutboundFrameSink>>,
+    ) -> Self {
+        let outbound_sink = outbound_sink.unwrap_or_else(|| transport.clone());
         let codec = Arc::new(Mutex::new(PacketCodec::uncompressed()));
         let encryption = Arc::new(Mutex::new(None));
         let closed = Arc::new(AtomicBool::new(false));
@@ -244,17 +307,16 @@ impl Connection {
         tokio::spawn(run_outbound_writer(
             outbound_receiver,
             OutboundWriterState {
-                inner: inner.clone(),
+                transport: transport.clone(),
                 codec: codec.clone(),
                 encryption: encryption.clone(),
-                sink: outbound_sink.clone(),
+                sink: outbound_sink,
                 closed: closed.clone(),
             },
         ));
 
         Self {
-            inner,
-            recv_channel,
+            transport,
             address,
             codec,
             encryption,
@@ -264,8 +326,47 @@ impl Connection {
         }
     }
 
+    /// Whether a login on this connection has to negotiate Bedrock's own encryption.
+    ///
+    /// NetherNet has none, since DTLS encrypts the data channels already.
+    ///
+    /// Ported from: org/geysermc/geyser/network/bedrock/nethernet/NetherNetPeer.java
+    /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/bedrock/nethernet/NetherNetPeer.java
+    pub fn uses_bedrock_encryption(&self) -> bool {
+        matches!(*self.transport, Transport::RakNet { .. })
+    }
+
+    /// Checks that the login chain's `identityPublicKey` is the key that opened this transport,
+    /// and returns why the login must be refused otherwise. Counts for one login.
+    ///
+    /// RakNet always agrees, because its encryption handshake proves the same thing.
+    pub fn verify_transport_identity(&self, identity_public_key: &str) -> Result<(), &'static str> {
+        match &*self.transport {
+            Transport::RakNet { .. } => Ok(()),
+            Transport::NetherNet(channel) => channel.verify_login_key(identity_public_key),
+        }
+    }
+
+    /// Why a NetherNet connection ended, unless this side closed it. RakNet does not tell.
+    pub fn disconnect_reason(&self) -> Option<DisconnectReason> {
+        match &*self.transport {
+            Transport::RakNet { .. } => None,
+            Transport::NetherNet(channel) => channel.disconnect_reason(),
+        }
+    }
+
+    fn require_bedrock_encryption(&self) -> Result<(), ConnectionError> {
+        if self.uses_bedrock_encryption() {
+            return Ok(());
+        }
+        Err(ConnectionError::EncryptionError(
+            "NetherNet has no Bedrock encryption".to_owned(),
+        ))
+    }
+
     /// Enable bidirectional Bedrock AES-CTR batch encryption after the handshake.
     pub async fn enable_encryption(&self, key: [u8; 32]) -> Result<(), ConnectionError> {
+        self.require_bedrock_encryption()?;
         let (completed, receiver) = oneshot::channel();
         self.submit(
             OutboundRequest::EnableEncryption { key, completed },
@@ -294,8 +395,7 @@ impl Connection {
         if self.closed.load(Ordering::Relaxed) {
             return true;
         }
-        let conn = self.inner.lock().await;
-        conn.is_closed().await
+        self.transport.is_closed().await
     }
 
     /// Get the negotiated protocol version
@@ -363,9 +463,9 @@ impl Connection {
         self.send_raw_batch(&[data]).await
     }
 
-    /// Send a batch of raw game packets as a single RakNet frame.
+    /// Send a batch of raw game packets as a single frame.
     ///
-    /// Bedrock protocol batches multiple game packets into a single 0xFE frame
+    /// Bedrock protocol batches multiple game packets into a single frame
     /// for efficiency. Each `data` item is a serialized game packet (varint packet ID + payload).
     pub async fn send_raw_batch(&self, packets: &[Bytes]) -> Result<(), ConnectionError> {
         if self.is_closed() {
@@ -382,12 +482,13 @@ impl Connection {
         packet: Bytes,
         key: [u8; 32],
     ) -> Result<(), ConnectionError> {
+        self.require_bedrock_encryption()?;
         self.submit_raw_batch(vec![packet], Some(key)).await
     }
 
     /// Submit work to the long-lived connection-owned writer. Once this bounded queue accepts
     /// a request it completes independently of the caller's future, so cancellation cannot
-    /// release an AES-CTR segment midway through its corresponding RakNet enqueue.
+    /// release an AES-CTR segment midway through its corresponding enqueue.
     async fn submit_raw_batch(
         &self,
         packets: Vec<Bytes>,
@@ -444,12 +545,7 @@ impl Connection {
 
             // Receive from the channel directly - no need to lock the main connection!
             // This allows concurrent sends to proceed while we wait for packets.
-            let recv_result = {
-                let mut channel = self.recv_channel.lock().await;
-                channel.recv().await
-            };
-
-            let data = match recv_result {
+            let mut data = match self.transport.recv().await {
                 Some(data) => data,
                 None => {
                     // Channel closed
@@ -458,30 +554,32 @@ impl Connection {
                 }
             };
 
-            // Check for game packet wrapper (0xFE)
             if data.is_empty() {
                 // Empty data, try again
                 continue;
             }
 
-            if data[0] != 0xFE {
-                // RakNet control packet, skip and try again
-                info!(
-                    packet_type = data[0],
-                    packet_len = data.len(),
-                    "Skipping non-game packet"
-                );
-                continue;
+            // Check for game packet wrapper (0xFE)
+            if let Some(frame_id) = self.transport.frame_id() {
+                if data[0] != frame_id {
+                    // RakNet control packet, skip and try again
+                    info!(
+                        packet_type = data[0],
+                        packet_len = data.len(),
+                        "Skipping non-game packet"
+                    );
+                    continue;
+                }
+                data.advance(1);
             }
 
             // Got a game packet! Decode the batch
             debug!(batch_len = data.len(), "Received Bedrock game packet");
-            let encrypted_batch = Bytes::from(data[1..].to_vec());
             let batch = {
                 let mut encryption = self.encryption.lock().await;
                 match encryption.as_mut() {
-                    Some(encryption) => encryption.decrypt(encrypted_batch)?,
-                    None => encrypted_batch,
+                    Some(encryption) => encryption.decrypt(data)?,
+                    None => data,
                 }
             };
             let codec = self.codec.lock().await;
@@ -532,8 +630,7 @@ impl Connection {
         }
 
         debug!("Closing Bedrock connection");
-        let conn = self.inner.lock().await;
-        conn.close().await;
+        self.transport.close().await;
     }
 
     /// Close the connection with a disconnect reason
@@ -553,11 +650,6 @@ impl Connection {
         }
 
         self.close().await;
-    }
-
-    /// Get a clone of the inner connection Arc for sharing
-    pub fn inner(&self) -> Arc<Mutex<RakConnection>> {
-        self.inner.clone()
     }
 }
 
