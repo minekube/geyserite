@@ -6,7 +6,16 @@
 //! The client data JWT contains device info, skin data, and player preferences.
 
 use serde::Deserialize;
-use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD};
+use base64::alphabet;
+use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig, URL_SAFE_NO_PAD};
+use base64::engine::DecodePaddingMode;
+use base64::Engine;
+
+/// Takes images with and without padding, as `Base64.getDecoder()` does in Java.
+const IMAGE_BASE64: GeneralPurpose = GeneralPurpose::new(
+    &alphabet::STANDARD,
+    GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent),
+);
 
 /// Client data extracted from the login packet
 #[derive(Debug, Clone, Default)]
@@ -368,7 +377,7 @@ pub fn parse_client_data(jwt: &str) -> Result<ClientData, ClientDataError> {
     }
 
     // Decode payload (second part)
-    let payload_bytes = STANDARD_NO_PAD.decode(parts[1])
+    let payload_bytes = URL_SAFE_NO_PAD.decode(parts[1])
         .map_err(|e| ClientDataError::InvalidJwt(format!("Base64 decode failed: {}", e)))?;
 
     let payload_str = String::from_utf8(payload_bytes)
@@ -451,7 +460,7 @@ pub fn parse_client_data(jwt: &str) -> Result<ClientData, ClientDataError> {
 
 /// Decode base64 skin data
 fn decode_skin_data(data: Option<&str>) -> Vec<u8> {
-    data.and_then(|s| STANDARD_NO_PAD.decode(s).ok())
+    data.and_then(|s| IMAGE_BASE64.decode(s).ok())
         .unwrap_or_default()
 }
 
@@ -465,6 +474,28 @@ pub enum ClientDataError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn jwt(payload: &str) -> String {
+        format!("e30.{}.c2ln", URL_SAFE_NO_PAD.encode(payload))
+    }
+
+    #[test]
+    fn reads_text_that_needs_the_base64url_digits() {
+        let token = jwt(r#"{"DeviceModel":"~~~???ÿÿÿ"}"#);
+        assert!(token.contains('-') && token.contains('_'), "{token}");
+        assert_eq!(parse_client_data(&token).unwrap().device_model, "~~~???ÿÿÿ");
+    }
+
+    #[test]
+    fn reads_a_skin_with_and_without_padding() {
+        // The size of a classic skin, whose base64 ends with padding
+        let padded = base64::engine::general_purpose::STANDARD.encode(vec![7; 64 * 64 * 4]);
+        assert!(padded.ends_with("=="));
+        for skin in [padded.as_str(), padded.trim_end_matches('=')] {
+            let token = jwt(&format!(r#"{{"SkinData":"{skin}"}}"#));
+            assert_eq!(parse_client_data(&token).unwrap().skin.skin_data, vec![7; 64 * 64 * 4]);
+        }
+    }
 
     #[test]
     fn test_device_os_from_i32() {
