@@ -1,7 +1,7 @@
 #!/bin/bash
 # Joins a running server with CloudburstMC's own NetherNet client, in a container.
 #
-#   run.sh NETWORK_CHECKOUT geyserite HOST PORT PROTOCOL
+#   run.sh NETWORK_CHECKOUT geyserite HOST PORT PROTOCOL [world]
 #   run.sh NETWORK_CHECKOUT echo HOST PORT      # against the nethernet_echo example
 #
 # NETWORK_CHECKOUT is a clone of https://github.com/CloudburstMC/Network with transport-nethernet.

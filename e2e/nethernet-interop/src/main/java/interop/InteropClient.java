@@ -40,7 +40,8 @@ import java.util.zip.Inflater;
  * real implementation (libdatachannel, Netty, jose4j) and never against itself.
  *
  * <pre>
- * InteropClient geyserite HOST PORT PROTOCOL   ping, join and log in: with nonsense, properly, and with the login of somebody else
+ * InteropClient geyserite HOST PORT PROTOCOL [world]
+ *     ping, join and log in: with nonsense, properly (and on into the world of the Java server), and with somebody else's login
  * InteropClient echo HOST PORT                 ping, join, messages of many sizes against the nethernet_echo example
  * </pre>
  */
@@ -51,6 +52,9 @@ public final class InteropClient {
     private static final int PLAY_STATUS = 2;
     private static final int DISCONNECT = 5;
     private static final int RESOURCE_PACKS_INFO = 6;
+    private static final int RESOURCE_PACK_RESPONSE = 8;
+    private static final int START_GAME = 11;
+    private static final int PLAYER_SPAWN = 3;
     private static final int SELF_SIGNED = 2;
 
     /** What the current connection saw. An earlier one may still report that it closed, to its own queue. */
@@ -78,7 +82,7 @@ public final class InteropClient {
         System.out.println("PING " + probe.scheme() + " " + probe.motd().toJson());
 
         switch (mode) {
-            case "geyserite" -> geyserite(server, Integer.parseInt(args[3]));
+            case "geyserite" -> geyserite(server, Integer.parseInt(args[3]), args.length > 4 && args[4].equals("world"));
             case "echo" -> echo(join(server, new Player("Interop")));
             default -> throw new IllegalArgumentException(mode);
         }
@@ -145,7 +149,7 @@ public final class InteropClient {
         };
     }
 
-    private void geyserite(InetSocketAddress server, int protocol) throws Exception {
+    private void geyserite(InetSocketAddress server, int protocol, boolean world) throws Exception {
         Player player = new Player("Interop");
 
         // Far larger than a segment even after compression, so the answer proves that Geyserite put it
@@ -168,6 +172,9 @@ public final class InteropClient {
         }
         expect(RESOURCE_PACKS_INFO, nextPacket());
         System.out.println("THE PLAYER'S OWN LOGIN is accepted without a handshake, resource packs follow");
+        if (world) {
+            enterWorld(own);
+        }
         own.close().sync();
 
         // Valid in itself, but the transport was opened with another key
@@ -175,6 +182,57 @@ public final class InteropClient {
         negotiate(stolen, protocol);
         login(stolen, protocol, player.token(), player.clientData());
         expectRefusal("SOMEBODY ELSE'S LOGIN");
+    }
+
+    /** Goes on until the player stands in the world of the Java server, whose packets take many segments. */
+    private void enterWorld(Channel channel) throws Exception {
+        send(channel, true, packsAnswer(2, "downloadingfinished"));
+        send(channel, true, packsAnswer(3, "resourcepackstackfinished"));
+
+        int messages = 0, packets = 0, largest = 0;
+        boolean started = false, spawned = false;
+        while (!spawned) {
+            if (!(next() instanceof Received received)) {
+                throw new IllegalStateException("Closed on the way into the world");
+            }
+            messages++;
+            largest = Math.max(largest, received.bytes.length);
+            byte[] rest = decompress(received.bytes);
+            while (rest.length > 0) {
+                byte[] packet = packet(rest);
+                packets++;
+                started |= id(packet) == START_GAME;
+                spawned |= id(packet) == PLAY_STATUS && packet[4] == PLAYER_SPAWN;
+                if (id(packet) == DISCONNECT) {
+                    throw new IllegalStateException("Refused on the way into the world: " + printable(packet));
+                }
+                rest = Arrays.copyOfRange(rest, batch(packet).length, rest.length);
+            }
+        }
+        System.out.println("IN THE WORLD after " + packets + " packets in " + messages + " messages, the largest of "
+                + largest + " bytes");
+        if (!started || largest <= 9_999) {
+            throw new IllegalStateException("Expected a started game and a message of several segments");
+        }
+    }
+
+    /** As written since protocol 2168: the status, its name again, and no packs. */
+    private static byte[] packsAnswer(int status, String name) {
+        ByteArrayOutputStream answer = new ByteArrayOutputStream();
+        varint(answer, RESOURCE_PACK_RESPONSE);
+        varint(answer, status);
+        varint(answer, name.length());
+        answer.writeBytes(name.getBytes(StandardCharsets.US_ASCII));
+        varint(answer, 0);
+        return uncompressed(answer.toByteArray());
+    }
+
+    private static byte[] uncompressed(byte[] packet) {
+        byte[] framed = batch(packet);
+        byte[] prefixed = new byte[framed.length + 1];
+        prefixed[0] = (byte) 0xFF; // which a client may always send
+        System.arraycopy(framed, 0, prefixed, 1, framed.length);
+        return prefixed;
     }
 
     private void negotiate(Channel channel, int protocol) throws Exception {
@@ -205,12 +263,9 @@ public final class InteropClient {
         intBe(login, protocol);
         varint(login, connection.size());
         login.writeBytes(connection.toByteArray());
-        byte[] framed = batch(login.toByteArray());
-        byte[] prefixed = new byte[framed.length + 1];
-        prefixed[0] = (byte) 0xFF; // uncompressed, which a client may always send
-        System.arraycopy(framed, 0, prefixed, 1, framed.length);
-        send(channel, true, prefixed);
-        System.out.println("SENT LOGIN of " + prefixed.length + " bytes");
+        byte[] message = uncompressed(login.toByteArray());
+        send(channel, true, message);
+        System.out.println("SENT LOGIN of " + message.length + " bytes");
     }
 
     /** The server has to say why, and close only once that arrived. */
