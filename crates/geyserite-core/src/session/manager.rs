@@ -7,6 +7,7 @@ use std::net::IpAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use dashmap::mapref::entry::Entry;
 use dashmap::DashMap;
 use uuid::Uuid;
 
@@ -66,10 +67,10 @@ impl SessionManager {
 
     /// Decrement connection count for an IP
     pub fn decrement_connection_count(&self, ip: IpAddr) {
-        if let Some(entry) = self.connections_per_ip.get(&ip) {
-            let prev = entry.fetch_sub(1, Ordering::Relaxed);
-            if prev <= 1 {
-                self.connections_per_ip.remove(&ip);
+        // Removed through the entry: the map would wait forever for the lock this already holds
+        if let Entry::Occupied(count) = self.connections_per_ip.entry(ip) {
+            if count.get().fetch_sub(1, Ordering::Relaxed) <= 1 {
+                count.remove();
             }
         }
     }
@@ -287,5 +288,30 @@ impl SessionManager {
 impl Default for SessionManager {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Runs in a thread of its own, because a lock taken twice hangs instead of failing.
+    #[test]
+    fn the_last_connection_of_an_address_can_leave() {
+        let (done, finished) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let manager = SessionManager::new();
+            let ip = IpAddr::from([192, 0, 2, 1]);
+            manager.increment_connection_count(ip);
+            manager.increment_connection_count(ip);
+            manager.decrement_connection_count(ip);
+            let one_left = manager.connections_per_ip.contains_key(&ip);
+            manager.decrement_connection_count(ip);
+            let none_left = manager.connections_per_ip.is_empty();
+            // Nothing to count down any more
+            manager.decrement_connection_count(ip);
+            let _ = done.send((one_left, none_left));
+        });
+        assert_eq!(finished.recv_timeout(std::time::Duration::from_secs(5)), Ok((true, true)));
     }
 }
