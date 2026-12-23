@@ -16,11 +16,17 @@ import org.cloudburstmc.netty.channel.nethernet.signaling.NetherNetHTTPClientSig
 import org.cloudburstmc.netty.util.nethernet.IdentityUtils;
 import org.cloudburstmc.netty.util.nethernet.OperatorIdentity;
 import org.cloudburstmc.netty.util.nethernet.TokenTrust;
+import org.jose4j.jws.JsonWebSignature;
 import org.jose4j.jwt.JwtClaims;
 
 import java.io.ByteArrayOutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.spec.ECGenParameterSpec;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Random;
@@ -34,8 +40,8 @@ import java.util.zip.Inflater;
  * real implementation (libdatachannel, Netty, jose4j) and never against itself.
  *
  * <pre>
- * InteropClient geyserite HOST PORT PROTOCOL   ping, join, RequestNetworkSettings, then a login larger than one segment
- * InteropClient echo HOST PORT                 ping, join, messages of many sizes against the echo server of the Rust tests
+ * InteropClient geyserite HOST PORT PROTOCOL   ping, join and log in: with nonsense, properly, and with the login of somebody else
+ * InteropClient echo HOST PORT                 ping, join, messages of many sizes against the nethernet_echo example
  * </pre>
  */
 public final class InteropClient {
@@ -44,8 +50,11 @@ public final class InteropClient {
     private static final int LOGIN = 1;
     private static final int PLAY_STATUS = 2;
     private static final int DISCONNECT = 5;
+    private static final int RESOURCE_PACKS_INFO = 6;
+    private static final int SELF_SIGNED = 2;
 
-    private final BlockingQueue<Object> events = new LinkedBlockingQueue<>();
+    /** What the current connection saw. An earlier one may still report that it closed, to its own queue. */
+    private BlockingQueue<Object> events;
 
     public static void main(String[] args) throws Exception {
         int exit = 0;
@@ -68,12 +77,21 @@ public final class InteropClient {
         var probe = NetherNetHTTPClientSignaling.probe(server, HttpSignalingSettings.DEFAULT).get(10, TimeUnit.SECONDS);
         System.out.println("PING " + probe.scheme() + " " + probe.motd().toJson());
 
-        OperatorIdentity identity = OperatorIdentity.generate("interop");
+        switch (mode) {
+            case "geyserite" -> geyserite(server, Integer.parseInt(args[3]));
+            case "echo" -> echo(join(server, new Player("Interop")));
+            default -> throw new IllegalArgumentException(mode);
+        }
+    }
+
+    private Channel join(InetSocketAddress server, Player player) throws Exception {
+        BlockingQueue<Object> events = new LinkedBlockingQueue<>();
+        this.events = events;
         EventLoopGroup group = new NioEventLoopGroup(1);
         long started = System.nanoTime();
         Channel channel = new Bootstrap().group(group)
                 .channelFactory(() -> new NetherNetClientChannel(new NetherNetHTTPClientSignaling()))
-                .option(NetherChannelOption.NETHER_CLIENT_IDENTITY, identity.forPlayer("2535400000000001", "Interop"))
+                .option(NetherChannelOption.NETHER_CLIENT_IDENTITY, player.identity())
                 // Checks the signature the answer carries over its fingerprints. A server's own token has no
                 // expiry, which ANY would demand, so the token itself is read here instead
                 .option(NetherChannelOption.NETHER_CLIENT_SERVER_TRUST, serverTrust())
@@ -112,11 +130,7 @@ public final class InteropClient {
         System.out.println("JOINED " + channel.localAddress() + " -> " + channel.remoteAddress() + " in "
                 + (System.nanoTime() - started) / 1_000_000 + " ms");
 
-        switch (mode) {
-            case "geyserite" -> geyserite(channel, Integer.parseInt(args[3]));
-            case "echo" -> echo(channel);
-            default -> throw new IllegalArgumentException(mode);
-        }
+        return channel;
     }
 
     private static TokenTrust serverTrust() {
@@ -131,7 +145,39 @@ public final class InteropClient {
         };
     }
 
-    private void geyserite(Channel channel, int protocol) throws Exception {
+    private void geyserite(InetSocketAddress server, int protocol) throws Exception {
+        Player player = new Player("Interop");
+
+        // Far larger than a segment even after compression, so the answer proves that Geyserite put it
+        // together, took the compression prefix and read the packet
+        byte[] noise = new byte[60_000];
+        new Random(1).nextBytes(noise);
+        Channel nonsense = join(server, player);
+        negotiate(nonsense, protocol);
+        login(nonsense, protocol, Base64.getEncoder().encodeToString(noise), "a.b.c");
+        expectRefusal("A LOGIN OF NONSENSE");
+
+        // NetherNet needs no Bedrock encryption, so the login goes on without a handshake
+        Channel own = join(server, player);
+        negotiate(own, protocol);
+        login(own, protocol, player.token(), player.clientData());
+        byte[] status = nextPacket();
+        expect(PLAY_STATUS, status);
+        if (!Arrays.equals(new byte[] {PLAY_STATUS, 0, 0, 0, 0}, status)) {
+            throw new IllegalStateException("Expected a successful login, got status " + Arrays.toString(status));
+        }
+        expect(RESOURCE_PACKS_INFO, nextPacket());
+        System.out.println("THE PLAYER'S OWN LOGIN is accepted without a handshake, resource packs follow");
+        own.close().sync();
+
+        // Valid in itself, but the transport was opened with another key
+        Channel stolen = join(server, new Player("Thief"));
+        negotiate(stolen, protocol);
+        login(stolen, protocol, player.token(), player.clientData());
+        expectRefusal("SOMEBODY ELSE'S LOGIN");
+    }
+
+    private void negotiate(Channel channel, int protocol) throws Exception {
         ByteArrayOutputStream request = new ByteArrayOutputStream();
         varint(request, REQUEST_NETWORK_SETTINGS);
         intBe(request, protocol);
@@ -141,45 +187,93 @@ public final class InteropClient {
         expect(NETWORK_SETTINGS, settings);
         int threshold = (settings[2] & 0xFF) | (settings[3] & 0xFF) << 8;
         int algorithm = (settings[4] & 0xFF) | (settings[5] & 0xFF) << 8;
-        System.out.println("NETWORK SETTINGS threshold=" + threshold + " algorithm=" + algorithm + " bytes=" + settings.length);
+        System.out.println("NETWORK SETTINGS threshold=" + threshold + " algorithm=" + algorithm);
+    }
 
-        // Not a valid login. It is far larger than a segment even after compression, so the answer proves that
-        // Geyserite put it together, took the compression prefix and read the packet
-        byte[] noise = new byte[60_000];
-        new Random(1).nextBytes(noise);
-        String token = Base64.getEncoder().encodeToString(noise);
-        String chain = "{\"AuthenticationType\":2,\"Token\":\"\",\"Certificate\":\"" + token + "\"}";
+    private void login(Channel channel, int protocol, String token, String clientData) throws Exception {
+        byte[] identity = ("{\"AuthenticationType\":" + SELF_SIGNED + ",\"Token\":\"" + token + "\",\"Certificate\":\"\"}")
+                .getBytes(StandardCharsets.UTF_8);
+        byte[] client = clientData.getBytes(StandardCharsets.UTF_8);
+        ByteArrayOutputStream connection = new ByteArrayOutputStream();
+        intLe(connection, identity.length);
+        connection.writeBytes(identity);
+        intLe(connection, client.length);
+        connection.writeBytes(client);
+
         ByteArrayOutputStream login = new ByteArrayOutputStream();
         varint(login, LOGIN);
         intBe(login, protocol);
-        ByteArrayOutputStream connection = new ByteArrayOutputStream();
-        intLe(connection, chain.length());
-        connection.writeBytes(chain.getBytes(StandardCharsets.UTF_8));
-        intLe(connection, 5);
-        connection.writeBytes("a.b.c".getBytes(StandardCharsets.UTF_8));
         varint(login, connection.size());
         login.writeBytes(connection.toByteArray());
         byte[] framed = batch(login.toByteArray());
         byte[] prefixed = new byte[framed.length + 1];
-        prefixed[0] = (byte) 0xFF; // uncompressed, as sent below the threshold
+        prefixed[0] = (byte) 0xFF; // uncompressed, which a client may always send
         System.arraycopy(framed, 0, prefixed, 1, framed.length);
         send(channel, true, prefixed);
         System.out.println("SENT LOGIN of " + prefixed.length + " bytes");
+    }
 
-        Object answer = next();
-        if (answer instanceof Received received) {
-            byte[] refused = packet(decompress(received.bytes));
-            System.out.println("LOGIN ANSWER packet " + id(refused) + ", " + refused.length + " bytes: " + printable(refused));
-            if (id(refused) != DISCONNECT && id(refused) != PLAY_STATUS) {
-                throw new IllegalStateException("Expected a refusal, got packet " + id(refused));
-            }
-            answer = next();
-        } else {
-            throw new IllegalStateException("The server closed without saying why: " + answer);
+    /** The server has to say why, and close only once that arrived. */
+    private void expectRefusal(String what) throws Exception {
+        byte[] refused = nextPacket();
+        expect(DISCONNECT, refused);
+        Object reason = next();
+        System.out.println(what + " is refused: " + printable(refused) + ", then " + reason);
+        if (!"CLOSED_BY_REMOTE_PEER".equals(String.valueOf(reason))) {
+            throw new IllegalStateException("Expected a clean close, got " + reason);
         }
-        System.out.println("THEN " + answer);
-        if (!"CLOSED_BY_REMOTE_PEER".equals(String.valueOf(answer))) {
-            throw new IllegalStateException("Expected a clean close, got " + answer);
+    }
+
+    /** The first packet of the next message once compression is negotiated. */
+    private byte[] nextPacket() throws Exception {
+        Object event = next();
+        if (event instanceof Received received) {
+            return packet(decompress(received.bytes));
+        }
+        throw new IllegalStateException("The server closed without saying why: " + event);
+    }
+
+    /** Somebody without an Xbox account. The transport and the login are signed with the same key. */
+    private static final class Player {
+        private final KeyPair key;
+        private final String name;
+
+        Player(String name) throws Exception {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+            generator.initialize(new ECGenParameterSpec("secp384r1"));
+            this.key = generator.generateKeyPair();
+            this.name = name;
+        }
+
+        OperatorIdentity identity() throws Exception {
+            return new OperatorIdentity(this.key.getPrivate(), this.key.getPublic(),
+                    Instant.now().plus(Duration.ofHours(1)), "interop").forPlayer("2535400000000001", this.name);
+        }
+
+        String token() throws Exception {
+            JwtClaims claims = new JwtClaims();
+            claims.setClaim("cpk", IdentityUtils.encodePublicKey(this.key.getPublic()));
+            claims.setClaim("xid", "2535400000000001");
+            claims.setClaim("xname", this.name);
+            claims.setExpirationTimeMinutesInTheFuture(60);
+            return sign(claims.toJson());
+        }
+
+        String clientData() throws Exception {
+            String skin = Base64.getEncoder().encodeToString(new byte[64 * 64 * 4]);
+            // The letters need both digits in which base64url differs from base64, wherever they end up
+            return sign("{\"DeviceModel\":\"~~~???~~~???\u00ff\u00ff\u00ff\",\"DeviceOS\":1,\"GameVersion\":\"1.26.40\","
+                    + "\"LanguageCode\":\"en_US\",\"SkinId\":\"interop\",\"SkinImageWidth\":64,\"SkinImageHeight\":64,"
+                    + "\"SkinData\":\"" + skin + "\"}");
+        }
+
+        private String sign(String payload) throws Exception {
+            JsonWebSignature jws = new JsonWebSignature();
+            jws.setPayload(payload);
+            jws.setKey(this.key.getPrivate());
+            jws.setAlgorithmHeaderValue("ES384");
+            jws.setHeader("x5u", IdentityUtils.encodePublicKey(this.key.getPublic()));
+            return jws.getCompactSerialization();
         }
     }
 
