@@ -23,6 +23,8 @@ tmp/
 minecraft-server/
 
 # Runtime data
+/nethernet/
+/e2e/fixtures/config/nethernet/
 cache/
 logs/
 captures/

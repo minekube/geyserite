@@ -84,6 +84,9 @@ esac
 cat > "$RUN_DIR/config.yml" <<EOF
 bedrock:
   address: 0.0.0.0:$PORT
+  # gophertunnel dials RakNet, which needs a UDP port besides NetherNet's
+  transport: both
+  webrtc-port: $((PORT + 100))
   motd1: "Geyserite"
   motd2: "Probe"
   server_name: "Geyserite"

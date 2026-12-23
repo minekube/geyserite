@@ -200,6 +200,8 @@ impl GeyseriteProcess {
         let config_path = capture_dir.join("config.yml");
         let config_content = format!(r#"bedrock:
   address: 0.0.0.0:{}
+  transport: both
+  webrtc-port: {}
   motd1: "Test Geyserite"
   motd2: "Packet Capture"
   server_name: "Geyserite Test"
@@ -212,7 +214,7 @@ remote:
 advanced:
   bedrock:
     validate-bedrock-login: false
-"#, bedrock_port, java_server_port);
+"#, bedrock_port, bedrock_port + 100, java_server_port);
         std::fs::write(&config_path, config_content)?;
 
         info!("Starting Geyserite on port {} with capture...", bedrock_port);

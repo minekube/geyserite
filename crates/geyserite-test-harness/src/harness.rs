@@ -123,6 +123,8 @@ impl TestHarness {
         let config_path = config_dir.join("config-test.yml");
         let config_content = format!(r#"bedrock:
   address: 0.0.0.0:{}
+  transport: both
+  webrtc-port: {}
   motd1: "Test Geyserite"
   motd2: "E2E Testing"
   server_name: "Geyserite Test"
@@ -135,7 +137,7 @@ remote:
 advanced:
   bedrock:
     validate-bedrock-login: false
-"#, self.config.bedrock_port, java_port);
+"#, self.config.bedrock_port, self.config.bedrock_port + 100, java_port);
 
         std::fs::write(&config_path, config_content)
             .map_err(|e| HarnessError::ConfigError(format!("Failed to write config: {}", e)))?;

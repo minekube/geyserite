@@ -43,6 +43,26 @@ cargo build --release
 ./target/release/geyserite-standalone --config config.yml
 ```
 
+### How players connect
+
+Bedrock Edition 26.60 and newer connects over NetherNet (WebRTC), which is the default. Open the
+Bedrock port, 19132, for **TCP and UDP**: signaling uses TCP, the connection itself UDP. Players add the
+server by address and port as before.
+
+If players reach the server at an address its machine does not have, such as behind a router, in
+Docker, or from an Android emulator (`10.0.2.2`), list that address:
+
+```yaml
+bedrock:
+  address: 0.0.0.0:19132
+  signaling:
+    advertise-addresses: ["203.0.113.7"]
+```
+
+Older clients speak RakNet. `transport: both` accepts them as well, and then NetherNet needs a UDP port of
+its own, such as `webrtc-port: 19133`. The key players come to trust is kept in `nethernet/identity.pem` next
+to the config. Keep that file when you move the server.
+
 ### Test-only downstream lifecycle diagnostic
 
 For a one-run, PII-free view of downstream progress, pass an explicit new filename. The artifact

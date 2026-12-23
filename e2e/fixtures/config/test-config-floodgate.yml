@@ -3,6 +3,9 @@
 
 bedrock:
   address: 0.0.0.0:19133
+  # The clients here speak RakNet, which needs a UDP port besides NetherNet's
+  transport: both
+  webrtc-port: 19233
   motd1: "Geyserite E2E Test (Floodgate)"
   motd2: "Testing Mode"
   server_name: "GeyseriteE2E-Floodgate"
