@@ -19,6 +19,7 @@ use std::io::Read;
 use std::sync::{Arc, OnceLock};
 
 use flate2::read::GzDecoder;
+#[cfg(test)]
 use nbtx::{from_be_bytes, Value};
 use parking_lot::RwLock;
 use valence_nbt as vnbt;
@@ -386,25 +387,15 @@ impl BlockRegistryPopulator {
             requires_may_build: Vec<String>,
         }
 
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../resources/mappings/interactions.json");
-        let interactions: Interactions = match std::fs::read(&path)
-            .map_err(|error| error.to_string())
-            .and_then(|json| serde_json::from_slice(&json).map_err(|error| error.to_string()))
-        {
-            Ok(interactions) => interactions,
-            Err(error) => {
-                tracing::error!("Failed to load {}: {}", path.display(), error);
-                return;
-            }
-        };
+        let interactions: Interactions = serde_json::from_str(&crate::resources::text("mappings/interactions.json"))
+            .expect("the file is part of the binary");
         let ids = |states: Vec<String>| {
             states
                 .iter()
                 .filter_map(|state| {
                     let id = state_ids.get(state);
                     if id.is_none() {
-                        tracing::warn!("Unknown block state {state} in {}", path.display());
+                        tracing::warn!("Unknown block state {state} in interactions.json");
                     }
                     id.copied()
                 })
@@ -424,28 +415,7 @@ impl BlockRegistryPopulator {
         use crate::level::block::blocks::register_block;
         use crate::level::block::Block;
 
-        let manifest_dir = env!("CARGO_MANIFEST_DIR");
-        let path = std::path::Path::new(manifest_dir)
-            .parent()
-            .and_then(|p| p.parent())
-            .map(|p| p.join("resources/mappings/block_hardness.json"));
-
-        let path = match path {
-            Some(p) => p,
-            None => {
-                tracing::error!("Failed to construct block_hardness.json path");
-                return;
-            }
-        };
-
-        let file_content = match std::fs::read_to_string(&path) {
-            Ok(content) => content,
-            Err(e) => {
-                tracing::error!("Failed to read block_hardness.json: {}", e);
-                return;
-            }
-        };
-
+        let file_content = crate::resources::text("mappings/block_hardness.json");
         let data: serde_json::Value = match serde_json::from_str(&file_content) {
             Ok(v) => v,
             Err(e) => {
@@ -1240,31 +1210,25 @@ impl BlockRegistryPopulator {
         bytes.iter().fold(OFFSET_BASIS, |hash, byte| hash.wrapping_mul(PRIME) ^ u64::from(*byte))
     }
 
+    /// A GZIP-compressed file of `resources/`
+    fn load_gzip(path: &str) -> Result<Vec<u8>, String> {
+        let name = path.strip_prefix("resources/").unwrap_or(path);
+        let file = crate::resources::read(name).ok_or_else(|| format!("There is no {path}"))?;
+        let mut decompressed = Vec::new();
+        GzDecoder::new(&*file)
+            .read_to_end(&mut decompressed)
+            .map_err(|e| format!("Failed to decompress {path}: {e}"))?;
+        Ok(decompressed)
+    }
+
     /// Load a GZIP-compressed NBT file using valence_nbt
     pub(crate) fn load_gzip_nbt_valence(path: &str) -> Result<vnbt::Compound, String> {
-        // Get the path relative to the crate root
-        let manifest_dir = env!("CARGO_MANIFEST_DIR");
-        let full_path = std::path::Path::new(manifest_dir)
-            .parent()
-            .and_then(|p| p.parent())
-            .map(|p| p.join(path))
-            .ok_or_else(|| "Failed to construct path".to_string())?;
-
-        // Read the file
-        let file = std::fs::File::open(&full_path)
-            .map_err(|e| format!("Failed to open {}: {}", full_path.display(), e))?;
-
-        // Decompress GZIP
-        let mut decoder = GzDecoder::new(file);
-        let mut decompressed = Vec::new();
-        decoder
-            .read_to_end(&mut decompressed)
-            .map_err(|e| format!("Failed to decompress {}: {}", full_path.display(), e))?;
+        let decompressed = Self::load_gzip(path)?;
 
         // Parse NBT using valence_nbt (Java format = big endian)
         let (compound, _name): (vnbt::Compound, _) =
             vnbt::from_binary(&mut decompressed.as_slice()).map_err(|e| {
-                format!("Failed to parse NBT from {}: {:?}", full_path.display(), e)
+                format!("Failed to parse NBT from {}: {:?}", path, e)
             })?;
 
         Ok(compound)
@@ -1416,63 +1380,11 @@ impl BlockRegistryPopulator {
     }
 
     /// Load a GZIP-compressed NBT file using nbtx
-    #[allow(dead_code)]
+    #[cfg(test)]
     fn load_gzip_nbt(path: &str) -> Result<Value, String> {
-        // Get the path relative to the crate root
-        let manifest_dir = env!("CARGO_MANIFEST_DIR");
-        let full_path = std::path::Path::new(manifest_dir)
-            .parent() // geyserite-core/
-            .and_then(|p| p.parent()) // crates/
-            .map(|p| p.join(path))
-            .ok_or_else(|| "Failed to construct path".to_string())?;
-
-        // Read the file
-        let file = std::fs::File::open(&full_path)
-            .map_err(|e| format!("Failed to open {}: {}", full_path.display(), e))?;
-
-        // Decompress GZIP
-        let mut decoder = GzDecoder::new(file);
-        let mut decompressed = Vec::new();
-        decoder
-            .read_to_end(&mut decompressed)
-            .map_err(|e| format!("Failed to decompress {}: {}", full_path.display(), e))?;
-
-        // Parse NBT (big endian for Java-format NBT files)
-        let value: Value = from_be_bytes(&mut decompressed.as_slice())
-            .map_err(|e| format!("Failed to parse NBT from {}: {:?}", full_path.display(), e))?;
-
-        Ok(value)
-    }
-
-    /// Load a GZIP-compressed NBT file with little-endian format (for Bedrock)
-    #[allow(dead_code)]
-    fn load_gzip_nbt_le(path: &str) -> Result<Value, String> {
-        use nbtx::from_le_bytes;
-
-        // Get the path relative to the crate root
-        let manifest_dir = env!("CARGO_MANIFEST_DIR");
-        let full_path = std::path::Path::new(manifest_dir)
-            .parent()
-            .and_then(|p| p.parent())
-            .map(|p| p.join(path))
-            .ok_or_else(|| "Failed to construct path".to_string())?;
-
-        // Read the file
-        let file = std::fs::File::open(&full_path)
-            .map_err(|e| format!("Failed to open {}: {}", full_path.display(), e))?;
-
-        // Decompress GZIP
-        let mut decoder = GzDecoder::new(file);
-        let mut decompressed = Vec::new();
-        decoder
-            .read_to_end(&mut decompressed)
-            .map_err(|e| format!("Failed to decompress {}: {}", full_path.display(), e))?;
-
-        // Parse NBT (little endian for Bedrock)
-        let value: Value = from_le_bytes(&mut decompressed.as_slice())
-            .map_err(|e| format!("Failed to parse NBT from {}: {:?}", full_path.display(), e))?;
-
-        Ok(value)
+        // Big endian for Java-format NBT files
+        from_be_bytes(&mut Self::load_gzip(path)?.as_slice())
+            .map_err(|e| format!("Failed to parse NBT from {path}: {e:?}"))
     }
 
     /// Convert a valence_nbt Compound (the block_palette root) into LE network NBT bytes

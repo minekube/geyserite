@@ -5,7 +5,6 @@
 //!
 //! Also includes:
 //! - org/geysermc/geyser/api/event/connection/ConnectionEvent.java
-//! - org/geysermc/geyser/api/event/connection/GeyserBedrockPingEvent.java
 
 use std::net::SocketAddr;
 
@@ -102,105 +101,6 @@ impl ConnectionEventData {
 impl ConnectionEvent for ConnectionEventData {
     fn connection_id(&self) -> u64 {
         self.session_id
-    }
-}
-
-/// Event fired when a Bedrock client pings the server
-///
-/// Ported from: org/geysermc/geyser/api/event/connection/GeyserBedrockPingEvent.java
-/// Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/event/connection/GeyserBedrockPingEvent.java
-pub trait BedrockPingEvent {
-    /// Set the primary MOTD
-    fn set_primary_motd(&mut self, motd: String);
-
-    /// Set the secondary MOTD (used for LAN game entry)
-    fn set_secondary_motd(&mut self, motd: String);
-
-    /// Set the player count
-    fn set_player_count(&mut self, count: u32);
-
-    /// Set the max player count
-    fn set_max_player_count(&mut self, max: u32);
-
-    /// Get the primary MOTD
-    fn primary_motd(&self) -> Option<&str>;
-
-    /// Get the secondary MOTD
-    fn secondary_motd(&self) -> Option<&str>;
-
-    /// Get the player count
-    fn player_count(&self) -> u32;
-
-    /// Get the max player count
-    fn max_player_count(&self) -> u32;
-
-    /// Get the client address
-    fn address(&self) -> &SocketAddr;
-}
-
-/// Bedrock ping event data
-#[derive(Debug, Clone)]
-pub struct BedrockPingEventData {
-    /// Primary MOTD
-    primary_motd: Option<String>,
-    /// Secondary MOTD
-    secondary_motd: Option<String>,
-    /// Player count
-    player_count: u32,
-    /// Max player count
-    max_player_count: u32,
-    /// Client address
-    address: SocketAddr,
-}
-
-impl BedrockPingEventData {
-    /// Create new ping event data
-    pub fn new(address: SocketAddr, player_count: u32, max_player_count: u32) -> Self {
-        Self {
-            primary_motd: None,
-            secondary_motd: None,
-            player_count,
-            max_player_count,
-            address,
-        }
-    }
-}
-
-impl BedrockPingEvent for BedrockPingEventData {
-    fn set_primary_motd(&mut self, motd: String) {
-        self.primary_motd = Some(motd);
-    }
-
-    fn set_secondary_motd(&mut self, motd: String) {
-        self.secondary_motd = Some(motd);
-    }
-
-    fn set_player_count(&mut self, count: u32) {
-        self.player_count = count;
-    }
-
-    fn set_max_player_count(&mut self, max: u32) {
-        self.max_player_count = max;
-    }
-
-    fn primary_motd(&self) -> Option<&str> {
-        self.primary_motd.as_deref()
-    }
-
-    fn secondary_motd(&self) -> Option<&str> {
-        self.secondary_motd.as_deref()
-    }
-
-    fn player_count(&self) -> u32 {
-        self.player_count
-    }
-
-    fn max_player_count(&self) -> u32 {
-        self.max_player_count
-    }
-
-    fn address(&self) -> &SocketAddr {
-        &self.address
     }
 }
 

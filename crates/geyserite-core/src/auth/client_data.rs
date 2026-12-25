@@ -46,6 +46,14 @@ pub struct ClientData {
     pub self_signed_id: String,
     /// Whether the client is on a compatible platform
     pub compatible_with_client_side_chunk_gen: bool,
+    /// Who the player is, if they come through WaterdogPE
+    pub waterdog: Option<WaterdogIdentity>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WaterdogIdentity {
+    pub ip: std::net::IpAddr,
+    pub xuid: String,
 }
 
 /// Operating system of the client device
@@ -279,6 +287,10 @@ struct ClientDataPayload {
     self_signed_id: Option<String>,
     #[serde(default)]
     compatible_with_client_side_chunk_gen: bool,
+    #[serde(default, rename = "Waterdog_IP")]
+    waterdog_ip: Option<String>,
+    #[serde(default, rename = "Waterdog_XUID")]
+    waterdog_xuid: Option<String>,
     // Skin fields
     #[serde(default, rename = "SkinId")]
     skin_id: Option<String>,
@@ -455,6 +467,11 @@ pub fn parse_client_data(jwt: &str) -> Result<ClientData, ClientDataError> {
         server_address: payload.server_address.unwrap_or_default(),
         self_signed_id: payload.self_signed_id.unwrap_or_default(),
         compatible_with_client_side_chunk_gen: payload.compatible_with_client_side_chunk_gen,
+        waterdog: payload
+            .waterdog_ip
+            .and_then(|ip| ip.trim().parse().ok())
+            .zip(payload.waterdog_xuid.filter(|xuid| !xuid.trim().is_empty()))
+            .map(|(ip, xuid)| WaterdogIdentity { ip, xuid }),
     })
 }
 
@@ -501,6 +518,16 @@ mod tests {
         ));
         let skin = parse_client_data(&token).unwrap().skin;
         assert_eq!((skin.skin_resource_patch.as_str(), skin.geometry_data.as_str()), ("patch", "geometry"));
+    }
+
+    #[test]
+    fn waterdog_needs_an_address_and_an_xuid() {
+        let waterdog = |fields: &str| parse_client_data(&jwt(fields)).unwrap().waterdog;
+        let identity = WaterdogIdentity { ip: [1, 2, 3, 4].into(), xuid: "123".to_string() };
+        assert_eq!(waterdog(r#"{"Waterdog_IP":"1.2.3.4","Waterdog_XUID":"123"}"#), Some(identity));
+        assert_eq!(waterdog(r#"{"Waterdog_IP":"1.2.3.4","Waterdog_XUID":" "}"#), None);
+        assert_eq!(waterdog(r#"{"Waterdog_XUID":"123"}"#), None);
+        assert_eq!(waterdog("{}"), None);
     }
 
     #[test]

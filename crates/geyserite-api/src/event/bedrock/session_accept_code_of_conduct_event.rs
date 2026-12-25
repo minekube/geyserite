@@ -92,11 +92,11 @@ mod tests {
         fn uuid(&self) -> Uuid {
             Uuid::nil()
         }
-        fn xuid(&self) -> Option<&str> {
+        fn xuid(&self) -> Option<String> {
             None
         }
-        fn name(&self) -> &str {
-            "test_player"
+        fn name(&self) -> String {
+            "test_player".to_owned()
         }
         fn protocol_version(&self) -> i32 {
             0

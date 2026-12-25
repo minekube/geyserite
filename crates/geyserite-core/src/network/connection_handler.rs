@@ -11,7 +11,6 @@ use std::time::Duration;
 
 use bedrock_protocol_rs::network::{Connection, DisconnectReason};
 use futures::FutureExt;
-use tokio::sync::mpsc;
 
 use super::handler::{PacketHandler, PacketResult};
 use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
@@ -25,36 +24,20 @@ use crate::text::GeyserLocale;
 /// How often to look whether a client that says nothing is still there
 const CLOSED_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 
-pub struct ConnectionHandler {
-    connections: mpsc::Receiver<Connection>,
-    privacy_policy: Arc<PrivacyPolicy>,
-}
+/// Creates the session of a new connection and starts to read its packets
+///
+/// Ported from: `GeyserServerInitializer.initSession`
+pub(super) fn init_session(geyser: &Geyser, connection: Connection) {
+    let inventory_translators = geyser.inventory_translator_registry().clone();
+    // The version of the client is only known after its first packet
+    let session = Arc::new(GeyserSession::new(connection, DEFAULT_BEDROCK_PROTOCOL, inventory_translators));
+    session.set_self_ref(&session);
+    WaypointCache::define_styles(&session, geyser.event_bus());
+    #[cfg(feature = "packet-capture")]
+    session.init_packet_capture(&geyser.config().advanced.packet_capture);
 
-impl ConnectionHandler {
-    pub(crate) fn new(connections: mpsc::Receiver<Connection>, privacy_policy: Arc<PrivacyPolicy>) -> Self {
-        Self { connections, privacy_policy }
-    }
-
-    /// Handles connections until the server stops
-    pub async fn run(&mut self) {
-        while let Some(connection) = self.connections.recv().await {
-            self.start_session(connection).await;
-        }
-    }
-
-    async fn start_session(&self, connection: Connection) {
-        let inventory_translators = Geyser::instance().inventory_translator_registry().clone();
-        let session = Arc::new(GeyserSession::new(connection, DEFAULT_BEDROCK_PROTOCOL, inventory_translators));
-        session.set_self_ref(&session);
-        WaypointCache::define_styles(&session, Geyser::instance().event_bus());
-        #[cfg(feature = "packet-capture")]
-        session.init_packet_capture(&Geyser::instance().config().advanced.packet_capture);
-
-        let privacy_policy = self.privacy_policy.clone();
-        tokio::spawn(async move {
-            handle_client(&session, &privacy_policy).await;
-        });
-    }
+    let privacy_policy = geyser.privacy_policy().clone();
+    tokio::spawn(async move { handle_client(&session, &privacy_policy).await });
 }
 
 /// Handles the packets of a client until its connection is closed. That ends the session, too.

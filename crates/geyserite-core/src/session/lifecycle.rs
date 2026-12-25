@@ -32,13 +32,11 @@ pub struct JavaProfile {
 /// A session as extensions see it in an event
 pub struct SessionConnection {
     session: Arc<GeyserSession>,
-    xuid: Option<String>,
-    name: String,
 }
 
 impl SessionConnection {
     pub fn new(session: Arc<GeyserSession>) -> Self {
-        Self { xuid: session.xuid(), name: session.bedrock_username(), session }
+        Self { session }
     }
 }
 
@@ -47,12 +45,12 @@ impl GeyserConnection for SessionConnection {
         self.session.player_uuid()
     }
 
-    fn xuid(&self) -> Option<&str> {
-        self.xuid.as_deref()
+    fn xuid(&self) -> Option<String> {
+        self.session.xuid()
     }
 
-    fn name(&self) -> &str {
-        &self.name
+    fn name(&self) -> String {
+        self.session.bedrock_username()
     }
 
     fn protocol_version(&self) -> i32 {

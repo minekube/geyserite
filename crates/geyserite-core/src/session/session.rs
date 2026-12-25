@@ -787,7 +787,7 @@ impl GeyserSession {
         inventory_translator_registry: Arc<InventoryTranslatorRegistry>,
     ) -> Self {
         let gameplay = crate::geyser::Geyser::try_instance()
-            .map(|geyser| geyser.config().gameplay)
+            .map(|geyser| geyser.config().gameplay.clone())
             .unwrap_or_default();
         Self {
             session_id: SESSION_ID_COUNTER.fetch_add(1, Ordering::Relaxed),
@@ -801,7 +801,7 @@ impl GeyserSession {
             upstream: RwLock::new(UpstreamSession::new(connection, protocol_version)),
             downstream: RwLock::new(None),
             remote_server: RwLock::new(
-                crate::geyser::Geyser::try_instance().map(|geyser| geyser.config().remote).unwrap_or_default(),
+                crate::geyser::Geyser::try_instance().map(|geyser| geyser.config().remote.clone()).unwrap_or_default(),
             ),
             java_profile: RwLock::default(),
             tick_task: Mutex::default(),
@@ -1494,18 +1494,11 @@ impl GeyserSession {
         }
     }
 
-    /// Check if player has a permission
-    ///
-    /// For standalone mode, this uses op level as the permission source.
-    /// Platform-specific builds (Spigot, Velocity, etc.) would override this
-    /// to check their native permission systems.
-    ///
-    // Permission parameter unused in standalone mode: all permissions use op level >= 2.
-    // Platform integrations (Spigot, Velocity, etc.) would implement proper permission node checking.
-    pub fn has_permission(&self, _: &str) -> bool {
-        // Standalone mode: op level >= 2 has all permissions
-        // This matches Java Geyser's StandaloneCloudCommandManager fallback behavior
-        self.op_permission_level() >= 2
+    /// Whether the config, `permissions.yml` or an extension allows this player something of Geyser.
+    pub fn has_permission(&self, permission: &str) -> bool {
+        Geyser::try_instance()
+            .and_then(Geyser::command_registry)
+            .is_some_and(|registry| registry.has_permission(self, permission))
     }
 
     /// Tells the client to show or hide the coordinates
@@ -2119,7 +2112,7 @@ impl GeyserSession {
         };
         use bedrock_protocol_rs::types::{Vector2f, Vector3f, Vector3i};
 
-        let gameplay = Geyser::current_config().gameplay;
+        let gameplay = &Geyser::current_config().gameplay;
         let geyser_id = self.player_entity().geyser_id();
         let game_mode = self.game_mode();
 
@@ -2212,7 +2205,7 @@ impl GeyserSession {
             disabling_personas: false,
             disabling_custom_skins: false,
             level_id: gameplay.server_name.clone(),
-            level_name: gameplay.server_name,
+            level_name: gameplay.server_name.clone(),
             premium_world_template_id: "00000000-0000-0000-0000-000000000000".to_string(),
             trial: false,
             rewind_history_size: 0,
@@ -3401,26 +3394,26 @@ impl GeyserSession {
         log_sent_chat_message(message.len());
     }
 
-    /// Send a command to the Java server
-    ///
-    /// Based on Java's GeyserSession.sendCommand() method.
+    /// Runs a command of Geyser, or sends any other one to the Java server.
     pub fn send_command(&self, command: &str) {
         if crate::translator::text::is_too_long(command, self) {
             return;
         }
-
-        // Standalone commands are resolved here so TextPacket, CommandRequestPacket, dialogs,
-        // and internal callers all receive Java's shared `sendCommand` behavior.
-        if command.split_whitespace().next().is_some_and(|root| {
-            root.eq_ignore_ascii_case(crate::command::geyser_command::DEFAULT_ROOT_COMMAND)
-        }) {
-            let registry = crate::command::CommandRegistry::new();
-            crate::translator::protocol::bedrock::command_request::run_geyser_command(
-                &registry, self, command,
-            );
-            return;
+        let root = command.split(' ').next().unwrap_or_default();
+        if let Some(registry) = Geyser::try_instance().and_then(Geyser::command_registry) {
+            if registry.has_root(root) {
+                if let Some(session) = self.get_arc() {
+                    let source: Arc<dyn crate::command::GeyserCommandSource> = session;
+                    registry.run_command(&source, command);
+                }
+                return;
+            }
         }
+        self.send_command_packet(command);
+    }
 
+    /// Sends a command to the Java server, even if Geyser has one with the same name.
+    pub fn send_command_packet(&self, command: &str) {
         let packet = ServerboundChatCommandSignedPacket::new(command.to_owned());
         let sent = match &*self.downstream.read() {
             Some(downstream) => downstream.send_command(&packet).is_ok(),
@@ -4743,7 +4736,7 @@ impl GeyserSession {
     /// Based on Java's GeyserConfig.getGameplay().getCommandSuggestions().
     pub fn command_suggestions_enabled(&self) -> bool {
         crate::geyser::Geyser::try_instance()
-            .map_or_else(crate::config::GeyserConfig::default, crate::geyser::Geyser::config)
+            .map_or_else(Default::default, crate::geyser::Geyser::config)
             .gameplay
             .command_suggestions
     }

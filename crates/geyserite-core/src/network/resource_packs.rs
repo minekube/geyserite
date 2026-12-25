@@ -51,7 +51,7 @@ struct TransferState {
 impl PackTransfer {
     /// Lets extensions choose the packs for the player, and tells the client about them
     pub(super) fn offer(session: &Arc<GeyserSession>) -> Arc<Self> {
-        let config = Geyser::current_config().gameplay;
+        let config = &Geyser::current_config().gameplay;
         let mut event = SessionLoadResourcePacksEventImpl::new(session.clone());
         if let Some(geyser) = Geyser::try_instance() {
             geyser.event_bus().fire(&mut event);

@@ -1,118 +1,78 @@
-//! Command source types
+//! Who runs a command.
 //!
 //! Ported from: org/geysermc/geyser/command/GeyserCommandSource.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/command/GeyserCommandSource.java
-//!
-//! Defines the interface for command sources (players, console, etc.)
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
+
+use geyserite_api::{CommandSource, GeyserConnection};
 use uuid::Uuid;
 
+use crate::geyser::Geyser;
+use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
 
-/// Base trait for any command source
-pub trait CommandSource: Send + Sync {
-    /// Get the name of this command source
-    fn name(&self) -> String;
-
-    /// Send a message to this source
-    fn send_message(&self, message: &str);
-
-    /// Check if this source has a permission
-    fn has_permission(&self, permission: &str) -> bool;
-
-    /// Check if this is a console source
-    fn is_console(&self) -> bool {
-        self.player_uuid().is_none()
+/// A [`CommandSource`] with what only Geyser itself needs of it.
+pub trait GeyserCommandSource: CommandSource {
+    /// The player, if it is one on this Geyser.
+    fn session(&self) -> Option<Arc<GeyserSession>> {
+        None
     }
 
-    /// Get the player UUID if this is a player source
+    /// Sends a text of the Geyser translations.
+    fn send_locale_string(&self, key: &str, arguments: &[&str]) {
+        self.send_message(&GeyserLocale::get_player_locale_string(key, &self.locale(), arguments));
+    }
+}
+
+/// The console, which may do everything and reads its answers in the log.
+struct Console;
+
+pub fn console() -> Arc<dyn GeyserCommandSource> {
+    static CONSOLE: LazyLock<Arc<Console>> = LazyLock::new(|| Arc::new(Console));
+    CONSOLE.clone()
+}
+
+impl CommandSource for Console {
+    fn name(&self) -> String {
+        "CONSOLE".to_owned()
+    }
+
+    fn send_message(&self, message: &str) {
+        tracing::info!("{message}");
+    }
+
+    fn is_console(&self) -> bool {
+        true
+    }
+
     fn player_uuid(&self) -> Option<Uuid> {
         None
     }
 
-    /// Get the player's locale
+    fn connection(&self) -> Option<Arc<dyn GeyserConnection>> {
+        None
+    }
+
     fn locale(&self) -> String {
         GeyserLocale::get_default_locale()
     }
-}
-
-/// Extended command source for Geyser with additional utilities
-pub trait GeyserCommandSource: CommandSource {
-    /// Get the GeyserSession if this is a player source
-    fn connection(&self) -> Option<Arc<GeyserSession>>;
-
-    /// Send a localized message
-    fn send_locale_string(&self, key: &str) {
-        let message = GeyserLocale::get_player_locale_string(key, &self.locale(), &[]);
-        self.send_message(&message);
-    }
-
-    /// Send a localized message with arguments
-    fn send_locale_string_args(&self, key: &str, args: &[&str]) {
-        let message = GeyserLocale::get_player_locale_string(key, &self.locale(), args);
-        self.send_message(&message);
-    }
-}
-
-/// Console command source (for standalone or server console)
-pub struct ConsoleCommandSource;
-
-impl CommandSource for ConsoleCommandSource {
-    fn name(&self) -> String {
-        "CONSOLE".to_string()
-    }
-
-    fn send_message(&self, message: &str) {
-        tracing::info!("[Console] {}", message);
-    }
 
     fn has_permission(&self, _: &str) -> bool {
-        // Intentionally always true: the console source has every permission, matching
-        // every command-source implementation across Minecraft server software (and
-        // Java Geyser's own architecture, which delegates permission checks to the
-        // Cloud command framework's PermissionChecker rather than a simple per-source
-        // boolean method - our simplified CommandSource trait is an intentional
-        // architecture simplification, not a structural 1:1 port of that abstraction).
-        true
-    }
-
-    fn is_console(&self) -> bool {
         true
     }
 }
 
-impl GeyserCommandSource for ConsoleCommandSource {
-    fn connection(&self) -> Option<Arc<GeyserSession>> {
-        None
-    }
-}
+impl GeyserCommandSource for Console {}
 
-/// Player command source (for Bedrock players)
-pub struct PlayerCommandSource {
-    session: Arc<GeyserSession>,
-}
-
-impl PlayerCommandSource {
-    pub fn new(session: Arc<GeyserSession>) -> Self {
-        Self { session }
-    }
-}
-
-impl CommandSource for PlayerCommandSource {
+impl CommandSource for GeyserSession {
     fn name(&self) -> String {
-        self.session.player_name()
+        self.bedrock_username()
     }
 
     fn send_message(&self, message: &str) {
-        self.session.send_message(message);
-    }
-
-    fn has_permission(&self, permission: &str) -> bool {
-        // Allow Geyser commands for Bedrock players
-        // Full permission system would use session.hasPermission() with backend check
-        permission.is_empty() || permission.starts_with("geyser.command")
+        GeyserSession::send_message(self, message);
     }
 
     fn is_console(&self) -> bool {
@@ -120,16 +80,27 @@ impl CommandSource for PlayerCommandSource {
     }
 
     fn player_uuid(&self) -> Option<Uuid> {
-        Some(self.session.player_uuid())
+        Some(GeyserSession::player_uuid(self))
+    }
+
+    fn connection(&self) -> Option<Arc<dyn GeyserConnection>> {
+        self.get_arc().map(|session| Arc::new(SessionConnection::new(session)) as Arc<dyn GeyserConnection>)
     }
 
     fn locale(&self) -> String {
-        self.session.locale().to_string()
+        GeyserSession::locale(self)
+    }
+
+    /// Nobody has a permission before the commands are there, which is before anyone can join.
+    fn has_permission(&self, permission: &str) -> bool {
+        Geyser::try_instance()
+            .and_then(Geyser::command_registry)
+            .is_some_and(|registry| registry.has_permission(self, permission))
     }
 }
 
-impl GeyserCommandSource for PlayerCommandSource {
-    fn connection(&self) -> Option<Arc<GeyserSession>> {
-        Some(Arc::clone(&self.session))
+impl GeyserCommandSource for GeyserSession {
+    fn session(&self) -> Option<Arc<GeyserSession>> {
+        self.get_arc()
     }
 }
