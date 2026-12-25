@@ -1,14 +1,25 @@
-//! Answers the batches of chunks of the Java server, which sends only so many before it gets answers
+//! Makes the Java server wait for a slow client, as it does for a slow Java client. In Java everything the
+//! server sends then waits in memory.
 //!
-//! Java answers at once. All chunks then wait for a slow client in our memory. Here the server waits instead,
-//! as it does for a slow Java client.
+//! Batches of chunks are answered once the client has most of them. A server may send without waiting for
+//! that, so nothing more is read from it either while far too much waits.
 
 use std::time::{Duration, Instant};
 
 use super::GeyserSession;
 
-/// How much may wait for the client before the server has to wait
+/// How much may wait for the client before the server gets no answer
 const MAX_UNSENT: usize = 256 * 1024;
+
+/// How much may wait for the client before nothing is read from the server, until half of it is gone
+const MAX_UNSENT_TO_READ: usize = 4 * 1024 * 1024;
+
+/// How long after a keep alive packet nothing may be read. The next one may be waiting behind the chunks, and
+/// servers send away who doesn't answer in time: the one of Mojang sends one every 15 seconds and wants the
+/// answer before the next.
+const LONGEST_PAUSE: Duration = Duration::from_secs(10);
+
+const ROOM_CHECK_INTERVAL: Duration = Duration::from_millis(10);
 
 /// A client that takes nothing still gets a batch this often, as a server may send away who never answers
 const LONGEST_WAIT: Duration = Duration::from_secs(5);
@@ -58,6 +69,20 @@ impl GeyserSession {
         let unsent = || self.upstream().read().unsent_bytes();
         if self.chunk_batches.lock().next(unsent, Instant::now()) {
             self.send_chunk_batch_received(CHUNKS_PER_TICK);
+        }
+    }
+
+    /// Waits while too much waits for the client, but not forever
+    pub(super) async fn wait_for_client(&self, last_keep_alive: Instant) {
+        // With Erosion a task may wait for the next packet of the server
+        if self.upstream().read().unsent_bytes() <= MAX_UNSENT_TO_READ || self.erosion().is_active() {
+            return;
+        }
+        while !self.is_closed()
+            && last_keep_alive.elapsed() < LONGEST_PAUSE
+            && self.upstream().read().unsent_bytes() > MAX_UNSENT_TO_READ / 2
+        {
+            tokio::time::sleep(ROOM_CHECK_INTERVAL).await;
         }
     }
 
@@ -161,6 +186,43 @@ mod tests {
         }
         assert_eq!((server.sent, server.unanswered), (600, 0));
         assert!(most_unsent < 200 * CHUNK + MAX_UNSENT, "{most_unsent}");
+    }
+
+    fn send_too_much(session: &GeyserSession) {
+        for _ in 0..=MAX_UNSENT_TO_READ / 100_000 {
+            assert!(session.upstream().read().send(Bytes::from(vec![5; 100_000])));
+        }
+    }
+
+    /// Whether the server has to wait
+    async fn waits(session: &GeyserSession, last_keep_alive: Instant) -> bool {
+        tokio::time::timeout(Duration::from_millis(100), session.wait_for_client(last_keep_alive)).await.is_err()
+    }
+
+    #[tokio::test]
+    async fn the_server_waits_until_the_client_has_half_of_it() {
+        let (_listener, client, session) = joined().await;
+        assert!(!waits(&session, Instant::now()).await);
+        send_too_much(&session);
+        let reading = async { while client.recv().await.is_some() {} };
+        tokio::select! {
+            () = reading => panic!("disconnected"),
+            () = session.wait_for_client(Instant::now()) => {}
+        }
+        assert!(session.upstream().read().unsent_bytes() <= MAX_UNSENT_TO_READ / 2);
+    }
+
+    #[tokio::test]
+    async fn the_server_does_not_wait_for_somebody_who_left_or_with_a_keep_alive() {
+        // Nobody answers this connection
+        let session = GeyserSession::for_test().await;
+        send_too_much(&session);
+        assert!(waits(&session, Instant::now()).await);
+        assert!(!waits(&session, Instant::now() - LONGEST_PAUSE).await);
+        // Also if the time only comes while it waits
+        assert!(!waits(&session, Instant::now() - LONGEST_PAUSE + Duration::from_millis(20)).await);
+        session.disconnect("Bye");
+        assert!(!waits(&session, Instant::now()).await);
     }
 
     #[tokio::test]
