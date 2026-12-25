@@ -186,7 +186,7 @@ mod tests {
 
     use super::*;
     use crate::entity::player::PLAYER_OFFSET;
-    use crate::entity::vehicle::{VehicleAttribute, VehicleTrait};
+    use crate::entity::vehicle::VehicleAttribute;
     use crate::entity::EntityFlag;
     use crate::translator::protocol::bedrock::player_auth_input::tests::{
         encoded, place, spawn, standing, standing_player, tick,
@@ -358,8 +358,7 @@ mod tests {
         let stick = crate::inventory::GeyserItemStack::new(id("minecraft:carrot_on_a_stick"), 1);
         session.player_inventory().write().set_item(36, stick);
         // Known before the player sits on it
-        let speed = VehicleTrait::Attribute(VehicleAttribute::MovementSpeed, 0.25);
-        session.change_vehicle_trait(pig.as_ref(), speed);
+        session.change_vehicle(pig.as_ref(), |it| it.set_attribute(VehicleAttribute::MovementSpeed, 0.25));
         set_passengers(&session, &[PLAYER]);
         let known = session.with_mounted_vehicle(|vehicle| vehicle.component().move_speed);
         assert_eq!(known, Some(0.25));
