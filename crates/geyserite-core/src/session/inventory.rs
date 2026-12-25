@@ -696,7 +696,7 @@ impl RequestInfo for GeyserSession {
     }
 
     fn max_stack_size(&self, item: &GeyserItemStack) -> i32 {
-        self.int_component(item, DataComponentType::MaxStackSize).unwrap_or(64)
+        self.int_component(item, DataComponentType::MaxStackSize).unwrap_or(1)
     }
 
     fn crafting_recipe(&self, net_id: i32) -> Option<RecipeData> {
@@ -842,6 +842,18 @@ mod tests {
         }
         assert!(!session.player_inventory().read().get_item(40).is_empty());
         assert_eq!(lodestones(&session), 1);
+    }
+
+    #[tokio::test]
+    async fn an_item_without_a_stack_size_does_not_stack() {
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        let stone = session.item_mappings().get_by_identifier("minecraft:stone").unwrap().java_id;
+        assert_eq!(session.max_stack_size(&GeyserItemStack::new(stone, 1)), 64);
+        let mut removed = DataComponents::new();
+        removed.mark_removed(DataComponentType::MaxStackSize);
+        let item = GeyserItemStack::with_data_components(stone, 1, removed);
+        assert_eq!(session.max_stack_size(&item), 1);
     }
 
     /// The client keeps showing the old item of a slot whose net id stays the same
