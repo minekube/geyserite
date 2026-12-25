@@ -1104,6 +1104,12 @@ impl std::fmt::Display for ComponentReadError {
 
 impl std::error::Error for ComponentReadError {}
 
+impl From<ComponentReadError> for crate::error::JavaProtocolError {
+    fn from(error: ComponentReadError) -> Self {
+        Self::Decoding(error.to_string())
+    }
+}
+
 /// Read a VarInt from the buffer
 fn read_varint(buf: &mut Bytes) -> Result<i32, ComponentReadError> {
     let mut value: i32 = 0;
@@ -1780,11 +1786,18 @@ pub fn skip_item_stack_template(buf: &mut Bytes) -> Result<(), ComponentReadErro
 }
 
 /// Reads a component-owned item-stack template without discarding its patch.
-fn read_item_stack_template(buf: &mut Bytes) -> Result<ItemStackTemplate, ComponentReadError> {
+pub(crate) fn read_item_stack_template(buf: &mut Bytes) -> Result<ItemStackTemplate, ComponentReadError> {
     let item_id = read_varint(buf)?;
     let count = read_varint(buf)?;
     let data_components = read_data_component_patch(buf)?;
     Ok(ItemStackTemplate { item_id, count, data_components })
+}
+
+/// Ported from: `MinecraftTypes.writeItemStackTemplate`
+pub(crate) fn write_item_stack_template(buf: &mut BytesMut, stack: &ItemStackTemplate) {
+    write_varint(buf, stack.item_id);
+    write_varint(buf, stack.count);
+    write_data_component_patch(buf, &stack.data_components, false);
 }
 
 /// The items in the slots of a `minecraft:container` component

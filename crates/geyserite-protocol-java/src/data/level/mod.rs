@@ -5,10 +5,12 @@
 
 mod block;
 mod clock;
+mod event;
 mod heightmap;
 mod light;
 
 pub use block::{BlockEntityInfo, BlockEntityType};
 pub use clock::ClockNetworkState;
+pub use event::LevelEventType;
 pub use heightmap::HeightmapTypes;
 pub use light::LightUpdateData;

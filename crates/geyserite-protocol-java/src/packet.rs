@@ -5,7 +5,7 @@
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use crate::error::Result;
+use crate::error::{JavaProtocolError, Result};
 use crate::state::ProtocolState;
 
 /// Trait for Java protocol packets
@@ -158,6 +158,10 @@ pub fn write_varint(buf: &mut impl BufMut, value: i32) {
     }
 }
 
+fn decoding(message: impl Into<String>) -> JavaProtocolError {
+    JavaProtocolError::Decoding(message.into())
+}
+
 /// Read a string from a buffer (VarInt length prefix + UTF-8 bytes)
 pub fn read_string(buf: &mut impl Buf) -> Result<String> {
     let len = read_varint(buf)? as usize;
@@ -170,6 +174,64 @@ pub fn read_string(buf: &mut impl Buf) -> Result<String> {
     String::from_utf8(bytes.to_vec()).map_err(|e| {
         crate::error::JavaProtocolError::Decoding(format!("Invalid UTF-8: {e}"))
     })
+}
+
+/// Read a length that must not be negative
+pub(crate) fn read_length(buf: &mut impl Buf) -> Result<usize> {
+    let length = read_varint(buf)?;
+    usize::try_from(length).map_err(|_| decoding(format!("Negative length {length}")))
+}
+
+/// Read a list with its length in front
+pub(crate) fn read_list<B: Buf, T>(
+    buf: &mut B,
+    read: impl FnMut(&mut B) -> Result<T>,
+) -> Result<Vec<T>> {
+    read_list_max(buf, usize::MAX, read)
+}
+
+/// Read a list that Java limits to `max` elements
+pub(crate) fn read_list_max<B: Buf, T>(
+    buf: &mut B,
+    max: usize,
+    mut read: impl FnMut(&mut B) -> Result<T>,
+) -> Result<Vec<T>> {
+    let length = read_length(buf)?;
+    if length > max {
+        return Err(decoding(format!("List of {length}, but the limit is {max}")));
+    }
+    // Every element has at least one byte, so a wrong length can't reserve much memory
+    let mut list = Vec::with_capacity(length.min(buf.remaining()));
+    for _ in 0..length {
+        list.push(read(buf)?);
+    }
+    Ok(list)
+}
+
+pub(crate) fn write_list<B: BufMut, T>(buf: &mut B, list: &[T], mut write: impl FnMut(&mut B, &T)) {
+    write_varint(buf, list.len() as i32);
+    for value in list {
+        write(buf, value);
+    }
+}
+
+/// Read a VarInt that is the id of a value
+pub(crate) fn read_enum<T>(
+    buf: &mut impl Buf,
+    name: &str,
+    from_id: impl FnOnce(i32) -> Option<T>,
+) -> Result<T> {
+    let id = read_varint(buf)?;
+    known(id, name, from_id)
+}
+
+/// The value of an id that was read, which fails if there is none
+pub(crate) fn known<I: Copy + std::fmt::Display, T>(
+    id: I,
+    name: &str,
+    from_id: impl FnOnce(I) -> Option<T>,
+) -> Result<T> {
+    from_id(id).ok_or_else(|| decoding(format!("Unknown {name} {id}")))
 }
 
 /// Write a string to a buffer

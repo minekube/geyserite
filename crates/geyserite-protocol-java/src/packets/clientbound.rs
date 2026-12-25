@@ -1408,7 +1408,7 @@ pub struct GlobalPos {
 }
 
 /// Block position
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BlockPos {
     pub x: i32,
     pub y: i32,
@@ -1419,6 +1419,15 @@ impl BlockPos {
     /// Create a new BlockPos from coordinates
     pub fn new(x: i32, y: i32, z: i32) -> Self {
         Self { x, y, z }
+    }
+
+    /// Ported from: `MinecraftTypes.readPosition`
+    pub(crate) fn read(buf: &mut Bytes) -> Result<Self> {
+        Ok(Self::from_packed(buf.try_get_i64()?))
+    }
+
+    pub(crate) fn write(&self, buf: &mut BytesMut) {
+        buf.put_i64(self.to_packed());
     }
 
     /// Decode from packed long format (Java's BlockPos encoding)
