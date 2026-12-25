@@ -8,6 +8,7 @@ use std::sync::{Arc, Once};
 use std::time::{Duration, Instant};
 
 use bedrock_protocol_rs::codec::{codec, PacketRecipient};
+use bedrock_protocol_rs::packet::{AuthPayload, AuthType, LoginPacket};
 use bytes::Bytes;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::{ProtocolState, MINECRAFT_CODEC};
@@ -210,4 +211,56 @@ async fn nonsense_in_the_configuration() {
     })
     .await;
     assert_none(problems);
+}
+
+/// A login with one part of it replaced by something else
+fn broken_login(random: &mut StdRng) -> LoginPacket {
+    use base64::engine::{general_purpose::URL_SAFE_NO_PAD, Engine};
+
+    const HEADER: &str = r#"{"alg":"ES384","x5u":"MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAECRXueJeTDqNRRgJi"}"#;
+    const CLAIMS: &str = r#"{"extraData":{"XUID":"1","displayName":"Ä","identity":"00000000-0000-0000-0000-000000000001"},
+        "identityPublicKey":"MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAECRXueJeTDqNRRgJi","exp":99999999999,"xid":"1","xname":"a","cpk":"b"}"#;
+    const CLIENT: &str = r#"{"ServerAddress":"[::1]:19132","SkinData":"AAAA","SkinImageWidth":64,"DeviceOS":7,
+        "AnimatedImageData":[{"Image":"AA==","Frames":1.0}],"PersonaPieces":[{"PieceId":"a"}],"LanguageCode":"en_US"}"#;
+    let mut jwt = |payload: &str| {
+        let parts = [HEADER, payload, "signature"].map(|part| {
+            let mut part = part.as_bytes().to_vec();
+            if random.gen_ratio(1, 3) {
+                let start = random.gen_range(0..part.len());
+                let end = random.gen_range(start..=part.len());
+                let other = (0..random.gen_range(0..8)).map(|_| random.gen_range(b' '..=b'~')).collect::<Vec<_>>();
+                part.splice(start..end, other);
+            }
+            URL_SAFE_NO_PAD.encode(part)
+        });
+        parts[..if random.gen_ratio(1, 20) { 2 } else { 3 }].join(".")
+    };
+    let (token, client_data) = (jwt(CLAIMS), jwt(CLIENT));
+    let auth_type = [AuthType::Full, AuthType::SelfSigned, AuthType::Guest][random.gen_range(0..3)];
+    let payload = if random.gen() && auth_type != AuthType::Full {
+        AuthPayload::token(token, auth_type)
+    } else {
+        AuthPayload::certificate_chain(vec![token; [0, 1, 3, 4][random.gen_range(0..4)]], auth_type)
+    };
+    LoginPacket::with_auth_payload(DEFAULT_BEDROCK_PROTOCOL, payload, client_data)
+}
+
+#[tokio::test]
+async fn nonsense_logins() {
+    let mut random = StdRng::seed_from_u64(setting("GEYSERITE_FUZZ_SEED", 1));
+    record_panics();
+    for _ in 0..setting("GEYSERITE_FUZZ_ROUNDS", 100) * 5 {
+        let login = broken_login(&mut random);
+        let _ = crate::auth::parse_auth_payload(&login.auth_payload, login.client_data_jwt.clone());
+        if let Ok(client_data) = crate::auth::parse_client_data(&login.client_data_jwt) {
+            crate::skin::manager::handle_bedrock_skin(uuid::Uuid::from_u128(random.gen()), &client_data);
+            crate::network::JoinAddress::parse(&client_data.server_address, 19132);
+        }
+        let mut handler = PacketHandler::new(GeyserSession::shared_for_test().await);
+        handler.network_settings_requested = true;
+        handler.handle_login(login).await;
+        assert!(handler.session.is_closed());
+    }
+    let panics = PANICS.take().unwrap_or_default();
+    assert!(panics.is_empty(), "{}", panics.join("\n"));
 }
