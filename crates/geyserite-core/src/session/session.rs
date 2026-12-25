@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{CommandEnumData, InputMode, UpdateSoftEnumPacket};
 use bedrock_protocol_rs::Connection;
+use geyserite_protocol_java::packets::Statistic;
 use geyserite_protocol_java::packets::serverbound::{
     PlayerState, ServerboundAcceptTeleportationPacket, ServerboundAttackPacket,
     ServerboundClientTickEndPacket, ServerboundInteractPacket, ServerboundMovePlayerPosRotPacket,
@@ -43,7 +44,6 @@ use crate::network::{DownstreamSession, UpstreamSession};
 use crate::scoreboard::Scoreboard;
 use crate::translator::inventory::InventoryTranslatorRegistry;
 use crate::translator::protocol::java::ServerLink;
-use crate::util::statistics::StatisticCategory;
 
 fn can_send_cached_forms(closing_inventory: bool, upstream_initialized: bool) -> bool {
     !closing_inventory && upstream_initialized
@@ -777,7 +777,7 @@ pub struct GeyserSession {
     attached_firework_rockets: RwLock<Vec<u64>>,
 
     /// Player statistics
-    statistics: RwLock<HashMap<(StatisticCategory, i32), i32>>,
+    statistics: RwLock<HashMap<Statistic, i32>>,
     /// Whether the player is waiting for statistics (stats menu open)
     waiting_for_statistics: AtomicBool,
     /// Whether the player has accepted the code of conduct
@@ -881,8 +881,6 @@ pub struct GeyserSession {
     mount_vehicle_abort: RwLock<Option<AbortHandle>>,
     /// Currently mouseover entity (Geyser ID of entity being looked at)
     mouseover_entity: RwLock<Option<u64>>,
-    /// Form ID counter for server settings forms
-    form_id_counter: AtomicU32,
     /// Currently open form ID (if any)
     current_form_id: RwLock<Option<u32>>,
     /// Floodgate form ID bytes - stores (form_id, id_byte1, id_byte2)
@@ -1007,7 +1005,7 @@ impl GeyserSession {
             scoreboard: Mutex::new(Scoreboard::default()),
             #[cfg(test)]
             sent_packets: Mutex::default(),
-            advancements_cache: AdvancementsCache::new(),
+            advancements_cache: AdvancementsCache::default(),
             game_rule_state: RwLock::new(crate::level::game_rule::GameRuleRequestState::default()),
             structure_block_cache: RwLock::new(StructureBlockCache::new()),
             book_edit_cache: BookEditCache::default(),
@@ -1084,7 +1082,6 @@ impl GeyserSession {
             should_send_sneak: AtomicBool::new(false),
             mount_vehicle_abort: RwLock::new(None),
             mouseover_entity: RwLock::new(None),
-            form_id_counter: AtomicU32::new(1), // Start at 1
             current_form_id: RwLock::new(None),
             floodgate_form_id: RwLock::new(None),
             // Block interaction state
@@ -1274,25 +1271,11 @@ impl GeyserSession {
         self.server_links.read().clone()
     }
 
-    /// Update player statistics
-    pub fn update_statistics(&self, stats: HashMap<(StatisticCategory, i32), i32>) {
-        let mut statistics = self.statistics.write();
-        for (key, value) in stats {
-            statistics.insert(key, value);
-        }
+    pub fn update_statistics(&self, statistics: HashMap<Statistic, i32>) {
+        self.statistics.write().extend(statistics);
     }
 
-    /// Get a statistic value
-    pub fn get_statistic(&self, category: StatisticCategory, stat_id: i32) -> i32 {
-        self.statistics
-            .read()
-            .get(&(category, stat_id))
-            .copied()
-            .unwrap_or(0)
-    }
-
-    /// Get all statistics
-    pub fn get_all_statistics(&self) -> HashMap<(StatisticCategory, i32), i32> {
+    pub fn statistics(&self) -> HashMap<Statistic, i32> {
         self.statistics.read().clone()
     }
 
@@ -3492,54 +3475,60 @@ impl GeyserSession {
 
     // ==================== Form System ====================
 
-    /// Get the next form ID and increment counter
-    ///
-    /// Based on Java's FormCache.addForm() which returns form ID.
-    /// Form IDs are used to track form submissions and responses.
-    pub fn next_form_id(&self) -> u32 {
-        self.form_id_counter.fetch_add(1, Ordering::AcqRel)
-    }
-
     /// Get the form cache
     pub fn form_cache(&self) -> &FormCache {
         &self.form_cache
     }
 
-    /// Resend all queued forms
+    /// Shows the forms that were waiting for the client.
     ///
-    /// Based on Java's FormCache.resendAllForms().
-    /// Called after player initialization (Bedrock 1.18+ workaround) to ensure
-    /// forms are properly displayed after the client finishes loading.
+    /// Ported from: `FormCache.resendAllForms()`
     pub fn resend_all_forms(&self) {
         use bedrock_protocol_rs::packet::ModalFormRequestPacket;
 
-        let forms_to_resend = self.form_cache.get_forms_to_resend();
-        for (form_id, form_json) in forms_to_resend {
-            let packet = ModalFormRequestPacket::new(form_id, form_json);
-            self.send_packet(&packet);
-            self.form_cache.mark_sent(form_id);
+        for (form_id, form_type, form_json) in self.form_cache.forms_to_send() {
+            self.send_packet(&ModalFormRequestPacket::new(form_id, form_json));
+            if form_type == super::cache::FormType::Simple {
+                self.load_form_images();
+            }
         }
     }
 
-    /// Close all open forms
-    ///
-    /// Based on Java's FormCache.closeForms() updated in 15a7df7ea.
-    /// Copies forms, clears the cache, sends close packet, then handles
-    /// each form's response with empty data (cancelled).
+    /// The client only loads the images of a form when something else on the screen changes.
+    fn load_form_images(&self) {
+        use bedrock_protocol_rs::packet::UpdateAttributesPacket;
+
+        const DELAY: std::time::Duration = std::time::Duration::from_millis(500);
+        /// Any number, but negative: the client answers with another one then.
+        const TIMESTAMP: i64 = -1234567890;
+
+        self.schedule_in_event_loop(DELAY, |session| {
+            let answered = Arc::downgrade(&session);
+            session.send_network_latency_stack_packet(TIMESTAMP, false, move || {
+                let Some(session) = answered.upgrade() else { return };
+                session.schedule_in_event_loop(DELAY, |session| {
+                    let player = session.player_entity();
+                    let mut packet = UpdateAttributesPacket::new(player.geyser_id());
+                    packet.attributes.push(player.experience_level_attribute());
+                    session.send_packet(&packet);
+                });
+            });
+        });
+    }
+
+    /// Ported from: `FormCache.closeForms()`
     pub fn close_forms(&self) {
         use bedrock_protocol_rs::packet::ClientboundCloseFormPacket;
 
-        if !self.form_cache.has_form_open() {
+        let forms = self.form_cache.take_forms();
+        if forms.is_empty() {
             return;
         }
-
-        // Drain all forms - handles them with cancelled response
-        // This copies forms out and clears the cache atomically
-        self.form_cache.close_all_forms();
-
-        // Send close packet to client
-        let close_packet = ClientboundCloseFormPacket::new();
-        self.send_packet(&close_packet);
+        // Before the handlers run, as they may already show the next form
+        self.send_packet(&ClientboundCloseFormPacket::new());
+        for form in forms {
+            form.close();
+        }
     }
 
     /// Send a simple form (list of buttons) to the client
@@ -3549,6 +3538,38 @@ impl GeyserSession {
     /// Returns the form ID that can be used to track the response.
     pub fn send_simple_form(&self, title: &str, content: &str, buttons: &[FormButton]) -> u32 {
         self.send_simple_form_with_handler(title, content, buttons, None)
+    }
+
+    /// Shows a form with buttons. `on_response` gets the one that the player clicked, or none if
+    /// they closed the form.
+    pub fn send_button_form(
+        &self,
+        title: &str,
+        content: &str,
+        buttons: &[FormButton],
+        on_response: impl Fn(&GeyserSession, Option<usize>) + Send + Sync + 'static,
+    ) {
+        use super::cache::FormResponse;
+
+        // The session has the form, so the form must not keep the session
+        let session = self.self_ref.read().clone();
+        let count = buttons.len();
+        let handler = move |response| {
+            let Some(session) = session.as_ref().and_then(|session| session.upgrade()) else {
+                return;
+            };
+            match response {
+                FormResponse::Cancelled => on_response(&session, None),
+                FormResponse::SimpleButton(button) => {
+                    let button = usize::try_from(button).ok().filter(|button| *button < count);
+                    if button.is_some() {
+                        on_response(&session, button);
+                    }
+                }
+                FormResponse::CustomData(_) | FormResponse::ModalChoice(_) => {}
+            }
+        };
+        self.send_simple_form_with_handler(title, content, buttons, Some(Box::new(handler)));
     }
 
     /// Send a simple form owned by a Java dialog without closing that dialog first.
@@ -6052,18 +6073,9 @@ impl GeyserSession {
             .set_advanced_tooltips(enabled);
     }
 
-    /// Open the advancements menu
-    ///
-    /// Opens a form showing the player's advancement progress.
+    /// Shows the advancements that the player looked at last.
     pub fn open_advancements_menu(&self) {
-        // Build and send the advancements form
-        // The form shows completed and in-progress advancements
-        let advancements = self.advancements_cache.build_form();
-        self.send_simple_form(
-            "Advancements",
-            "Select an advancement category to view.",
-            &advancements,
-        );
+        self.advancements_cache.show(self);
     }
 
     /// Requests current gamerule values from the Java server, to show the settings-menu form.

@@ -32,9 +32,7 @@ pub mod vanilla_waypoint;
 pub mod world_border;
 pub mod world_cache;
 
-pub use advancements::{
-    AdvancementDisplayData, AdvancementType, AdvancementsCache, GeyserAdvancement,
-};
+pub use advancements::AdvancementsCache;
 pub use block_break::{BlockBreakHandler, BlockBreakStage, Direction as BlockBreakDirection};
 pub use book_edit::BookEditCache;
 pub use boss_bar::{BossBar, BossBarCache};
@@ -47,7 +45,7 @@ pub use super::dialog::{Dialog, DialogManager};
 pub use entity_cache::EntityCache;
 pub use geyser_camera_data::GeyserCameraData;
 pub use structure_block::StructureBlockCache;
-pub use tag_cache::{item_tags, registry as tag_registry, TagCache};
+pub use tag_cache::{registry as tag_registry, TagCache};
 pub use teleport_cache::{TeleportCache, TeleportType};
 pub use vanilla_waypoint::VanillaWaypointStyle;
 pub use waypoint_cache::{WaypointCache, WaypointColor, WaypointOperation};

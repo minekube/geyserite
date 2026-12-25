@@ -121,9 +121,7 @@ pub mod update_enabled_features;
 pub mod update_recipes;
 
 pub use add_entity::JavaAddEntityTranslator;
-pub use award_stats::{
-    ClientboundAwardStatsPacket, JavaAwardStatsTranslator, Statistic, StatisticCategory,
-};
+pub use award_stats::JavaAwardStatsTranslator;
 pub use code_of_conduct::{ClientboundCodeOfConductPacket, JavaCodeOfConductTranslator};
 pub use block_destruction::{
     BlockBreakStage, ClientboundBlockDestructionPacket, JavaBlockDestructionTranslator,
@@ -225,13 +223,8 @@ pub use entity_position_sync::{
 };
 pub use open_sign_editor::{ClientboundOpenSignEditorPacket, JavaOpenSignEditorTranslator};
 pub use cooldown::{ClientboundCooldownPacket, JavaCooldownTranslator};
-pub use select_advancements_tab::{
-    ClientboundSelectAdvancementsTabPacket, JavaSelectAdvancementsTabTranslator,
-};
-pub use update_advancements::{
-    ClientboundUpdateAdvancementsPacket, JavaAdvancement, JavaAdvancementDisplayData,
-    JavaAdvancementType, JavaUpdateAdvancementsTranslator,
-};
+pub use select_advancements_tab::JavaSelectAdvancementsTabTranslator;
+pub use update_advancements::JavaUpdateAdvancementsTranslator;
 pub use server_links::{
     ClientboundServerLinksPacket, JavaServerLinksTranslator, ServerLink, ServerLinkType,
 };

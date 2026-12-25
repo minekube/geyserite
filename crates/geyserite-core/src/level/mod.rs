@@ -38,6 +38,6 @@ pub use map_color::map_color_to_abgr;
 pub use physics::{BoundingBox, CollisionManager};
 pub use firework_color::FireworkColor;
 pub use fluid::Fluid;
-pub use geyser_advancement::{AdvancementFrameType, GeyserAdvancement};
+pub use geyser_advancement::GeyserAdvancement;
 pub use painting_type::PaintingType;
 pub use world_manager::{Difficulty, GameMode, WorldManager, WorldManagerExt};
