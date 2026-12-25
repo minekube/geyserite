@@ -563,3 +563,73 @@ impl Default for CollisionManager {
         Self::new()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::level::block::java_block::JavaBlock;
+    use crate::translator::protocol::bedrock::player_auth_input::tests::{place, standing_player};
+
+    /// A box as big as a player, with its feet at the position
+    fn player_at(x: f64, y: f64, z: f64) -> BoundingBox {
+        BoundingBox::new(x, y + 0.9, z, 0.6, 1.8, 0.6)
+    }
+
+    /// Where someone on the ground gets who can step up as high as a player
+    fn walk(session: &GeyserSession, bounding_box: BoundingBox, movement: Vec3d) -> Vec3d {
+        CollisionManager::correct_movement(
+            session, movement, &bounding_box, true, PLAYER_STEP_UP, true, false,
+        )
+    }
+
+    fn assert_near(actual: Vec3d, expected: Vec3d) {
+        let (x, y, z) = subtract(actual, expected);
+        assert!(x.abs().max(y.abs()).max(z.abs()) < 1e-4, "{actual:?} is not {expected:?}");
+    }
+
+    #[tokio::test]
+    async fn blocks_stop_movements() {
+        let session = standing_player().await;
+        assert_near(walk(&session, player_at(8.5, 64.5, 8.5), (0.0, -2.0, 0.0)), (0.0, -0.5, 0.0));
+
+        place(&session, (10, 64, 8), "minecraft:stone");
+        let start = player_at(8.5, 64.0, 8.5);
+        assert_near(walk(&session, start, (3.0, 0.0, 0.25)), (1.2, 0.0, 0.25));
+        assert_near(walk(&session, start, (-3.0, 0.0, 0.0)), (-3.0, 0.0, 0.0));
+    }
+
+    #[tokio::test]
+    async fn low_blocks_are_stepped_on() {
+        let session = standing_player().await;
+        // 0.375 blocks high
+        place(&session, (9, 64, 8), "minecraft:daylight_detector");
+        let start = player_at(8.5, 64.0, 8.5);
+        assert_near(walk(&session, start, (0.5, -0.08, 0.0)), (0.5, 0.375, 0.0));
+
+        // There is no space for the head anymore
+        place(&session, (9, 66, 8), "minecraft:stone");
+        assert_near(walk(&session, start, (0.5, -0.08, 0.0)), (0.2, 0.0, 0.0));
+    }
+
+    #[tokio::test]
+    async fn teleports_onto_a_chest_end_on_the_higher_one_of_bedrock() {
+        let session = standing_player().await;
+        let on_chest = Vec3f::new(8.5, 64.875, 8.5);
+        let adjusted = || CollisionManager::adjust_position_for_bedrock(&session, on_chest);
+        assert_eq!(adjusted(), on_chest);
+        place(&session, (8, 64, 8), "minecraft:chest");
+        assert!((adjusted().y - 64.95).abs() < 1e-4, "{:?}", adjusted());
+        assert_eq!((adjusted().x, adjusted().z), (8.5, 8.5));
+    }
+
+    #[tokio::test]
+    async fn striders_walk_on_lava_they_are_not_in() {
+        let _session = standing_player().await;
+        let lava = JavaBlock::by_identifier("minecraft:lava").unwrap();
+        let source = lava.states().next().unwrap().java_id();
+        let collision =
+            |y| CollisionManager::get_collision_lava_walking(source, 64, &player_at(8.5, y, 8.5));
+        assert_eq!(collision(64.5).unwrap().bounding_boxes()[0].max_y(), 0.5);
+        assert!(collision(64.2).is_none());
+    }
+}

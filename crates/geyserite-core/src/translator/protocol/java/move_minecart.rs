@@ -36,3 +36,33 @@ impl Default for JavaMoveMinecartTranslator {
         Self::new()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use geyserite_protocol_java::data::EntityType;
+
+    use super::*;
+    use crate::translator::protocol::bedrock::player_auth_input::tests::{spawn, standing_player};
+
+    #[tokio::test]
+    async fn minecarts_go_to_the_last_step() {
+        let session = standing_player().await;
+        let minecart = spawn(&session, 7, EntityType::Minecart, (8.5, 64.0, 8.5));
+        let step = |x, y_rot| MinecartStep {
+            x,
+            y: 64.0,
+            z: 8.5,
+            mov_x: 0.0,
+            mov_y: 0.0,
+            mov_z: 0.0,
+            y_rot,
+            x_rot: 0.0,
+            weight: 1.0,
+        };
+        let lerp_steps = vec![step(9.0, 0.0), step(9.5, 90.0)];
+        let packet = ClientboundMoveMinecartPacket { entity_id: 7, lerp_steps };
+        JavaMoveMinecartTranslator.translate(&session, packet);
+        assert_eq!(minecart.position(), Vec3f::new(9.5, 64.0, 8.5));
+        assert_eq!(minecart.yaw(), 90.0);
+    }
+}

@@ -223,3 +223,72 @@ fn movement_direction(piston: &PistonState) -> Direction {
     };
     if piston.action == PistonAction::Pulling { direction.reversed() } else { direction }
 }
+
+#[cfg(test)]
+mod tests {
+    use geyserite_protocol_java::packets::clientbound::{BlockPos, ClientboundBlockEventPacket};
+
+    use super::*;
+    use crate::level::block::java_block::JavaBlock;
+    use crate::translator::protocol::bedrock::player_auth_input::tests::{place, standing_player};
+    use crate::translator::protocol::java::block_event::JavaBlockEventTranslator;
+    use crate::translator::PacketTranslator;
+
+    const EAST: u8 = 5;
+
+    /// A piston at x = 6 pushes a block at x = 7 to the east. The player stands at x = 8.5.
+    async fn push(block: &str, prepare: impl FnOnce(&GeyserSession)) -> GeyserSession {
+        let session = standing_player().await;
+        place(&session, (6, 64, 8), "minecraft:piston");
+        place(&session, (7, 64, 8), block);
+        prepare(&session);
+        let event = ClientboundBlockEventPacket {
+            position: BlockPos { x: 6, y: 64, z: 8 },
+            raw_type: 0,
+            raw_value: EAST,
+            block_id: JavaBlock::by_identifier("minecraft:piston").unwrap().registry_id(),
+        };
+        JavaBlockEventTranslator.translate(&session, event);
+        session
+    }
+
+    fn finish(session: &GeyserSession) -> Vec3f {
+        for _ in 0..3 {
+            tick_pistons(session);
+        }
+        session.player_entity().position()
+    }
+
+    #[tokio::test]
+    async fn pistons_push_the_player() {
+        let session = push("minecraft:stone", |_| {}).await;
+        let position = finish(&session);
+        assert!((position.x - 9.31).abs() < 0.01, "{position:?}");
+        assert_eq!((position.y, position.z), (64.0, 8.5));
+    }
+
+    #[tokio::test]
+    async fn pistons_do_not_push_the_player_into_a_wall() {
+        let wall = |session: &GeyserSession| place(session, (9, 64, 8), "minecraft:stone");
+        let position = finish(&push("minecraft:stone", wall).await);
+        assert!((position.x - 8.7).abs() < 0.01, "{position:?}");
+    }
+
+    #[tokio::test]
+    async fn slime_blocks_throw_the_player() {
+        let session = push("minecraft:slime_block", |_| {}).await;
+        tick_pistons(&session);
+        assert_eq!(session.player_entity().base().motion(), Vec3f::new(1.0, 0.0, 0.0));
+    }
+
+    #[tokio::test]
+    async fn honey_blocks_take_the_player_with_them() {
+        let on_honey = |session: &GeyserSession| {
+            session.player_entity().set_position(session, Vec3f::new(7.5, 64.9375, 8.5));
+        };
+        let position = finish(&push("minecraft:honey_block", on_honey).await);
+        // The head of the piston is higher than honey and pushes too, up to 0.51 blocks per tick
+        assert!((position.x - 8.52).abs() < 0.001, "{position:?}");
+        assert!((position.y - 64.9375).abs() < 0.01, "{position:?}");
+    }
+}

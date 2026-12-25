@@ -143,3 +143,136 @@ fn spawn(session: &GeyserSession, packet: &ClientboundPlayerPositionPacket, posi
     let floor = |value: f32| value.floor() as i32;
     update_chunk_position(session, floor(position.x), floor(position.y), floor(position.z));
 }
+
+#[cfg(test)]
+mod tests {
+    use bytes::Bytes;
+    use geyserite_protocol_java::data::EntityType;
+    use geyserite_protocol_java::packets::clientbound::{PositionFlags, Vec3d};
+    use geyserite_protocol_java::packets::serverbound::{
+        ServerboundAcceptTeleportationPacket, ServerboundClientTickEndPacket,
+        ServerboundMovePlayerPosRotPacket,
+    };
+
+    use super::*;
+    use crate::entity::player::PLAYER_OFFSET;
+    use crate::translator::protocol::bedrock::player_auth_input::tests::{
+        encoded, spawn, standing, standing_player, tick,
+    };
+
+    const TICK_END: i32 = ServerboundClientTickEndPacket::PACKET_ID;
+
+    fn vector(x: f64, y: f64, z: f64) -> Vec3d {
+        Vec3d { x, y, z }
+    }
+
+    fn relative_to(elements: &[PositionElement]) -> PositionFlags {
+        PositionFlags::new(elements.iter().fold(0, |flags, it| flags | it.bit()))
+    }
+
+    fn teleport(position: Vec3d, relatives: &[PositionElement]) -> ClientboundPlayerPositionPacket {
+        ClientboundPlayerPositionPacket {
+            id: 5,
+            position,
+            delta_movement: vector(0.0, 0.0, 0.0),
+            y_rot: 90.0,
+            x_rot: 10.0,
+            relatives: relative_to(relatives),
+        }
+    }
+
+    fn translate(
+        session: &GeyserSession,
+        packet: ClientboundPlayerPositionPacket,
+    ) -> Vec<(i32, Bytes)> {
+        JavaPlayerPositionTranslator.translate(session, packet);
+        std::mem::take(&mut *session.sent_java_packets.lock())
+    }
+
+    /// The server wants to hear the exact target right after the id
+    fn accepted(x: f64, y: f64, z: f64, yaw: f32, pitch: f32) -> Vec<(i32, Bytes)> {
+        vec![
+            (
+                ServerboundAcceptTeleportationPacket::PACKET_ID,
+                encoded(|buf| ServerboundAcceptTeleportationPacket::new(5).encode(buf)),
+            ),
+            (
+                ServerboundMovePlayerPosRotPacket::PACKET_ID,
+                encoded(|buf| {
+                    ServerboundMovePlayerPosRotPacket::new(x, y, z, yaw, pitch, false, false)
+                        .encode(buf);
+                }),
+            ),
+        ]
+    }
+
+    #[tokio::test]
+    async fn teleports_can_be_relative_to_the_player() {
+        use PositionElement::{X, Y};
+        let session = standing_player().await;
+        session.sent_packets.lock().clear();
+        let sent = translate(&session, teleport(vector(2.0, 0.0, 4.5), &[X, Y]));
+        assert_eq!(sent, accepted(10.5, 64.0, 4.5, 90.0, 10.0));
+        assert_eq!(session.player_entity().position(), Vec3f::new(10.5, 64.0, 4.5));
+
+        let moves = session.take_sent::<MovePlayerPacket>();
+        assert_eq!(moves.len(), 1);
+        assert_eq!(moves[0].mode, MoveMode::Teleport);
+        assert_eq!(moves[0].position, Vector3f::new(10.5, 64.0 + PLAYER_OFFSET, 4.5));
+    }
+
+    #[tokio::test]
+    async fn the_client_does_not_move_before_it_did_the_teleport() {
+        let session = standing_player().await;
+        let mut old = standing(&session, &[]);
+        old.position.0 += 0.2;
+        translate(&session, teleport(vector(2.5, 64.0, 2.5), &[]));
+        assert!(session.unconfirmed_teleport().is_some());
+        let sent = tick(&session, old);
+        assert!(sent.iter().all(|(id, _)| *id == TICK_END), "{sent:?}");
+        assert_eq!(session.player_entity().position(), Vec3f::new(2.5, 64.0, 2.5));
+
+        let arrived = standing(&session, &[]);
+        tick(&session, arrived);
+        assert!(session.unconfirmed_teleport().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_teleport_to_the_same_place_needs_no_answer_of_the_client() {
+        let session = standing_player().await;
+        let mut packet = teleport(vector(8.5, 64.0, 8.5), &[]);
+        (packet.y_rot, packet.x_rot) = (0.0, 0.0);
+        assert_eq!(translate(&session, packet), accepted(8.5, 64.0, 8.5, 0.0, 0.0));
+        assert!(session.unconfirmed_teleport().is_none());
+    }
+
+    #[tokio::test]
+    async fn passengers_stay_in_their_vehicle() {
+        let session = standing_player().await;
+        let horse = spawn(&session, 7, EntityType::Horse, (8.5, 64.0, 8.5));
+        session.player_entity().set_vehicle(Some(horse.geyser_id()));
+        let sent = translate(&session, teleport(vector(2.5, 80.0, 2.5), &[]));
+        assert_eq!(sent, accepted(8.5, 64.0, 8.5, 0.0, 0.0));
+        assert_eq!(session.player_entity().position(), Vec3f::new(8.5, 64.0, 8.5));
+    }
+
+    #[tokio::test]
+    async fn the_first_teleport_puts_the_player_into_the_world() {
+        let session = standing_player().await;
+        session.set_spawned(false);
+        session.sent_packets.lock().clear();
+        let sent = translate(&session, teleport(vector(-0.5, 70.0, 3.5), &[]));
+        assert_eq!(sent, accepted(-0.5, 70.0, 3.5, 90.0, 10.0));
+        assert!(session.is_spawned());
+
+        let position = Vector3f::new(-0.5, 70.0 + PLAYER_OFFSET, 3.5);
+        let respawns = session.take_sent::<RespawnPacket>();
+        assert_eq!(respawns.len(), 1);
+        assert_eq!((respawns[0].position, respawns[0].state), (position, RespawnState::ServerReady));
+        let moves = session.take_sent::<MovePlayerPacket>();
+        let modes: Vec<_> = moves.iter().map(|packet| packet.mode).collect();
+        assert_eq!(modes, [MoveMode::Respawn, MoveMode::Teleport]);
+        assert!(moves.iter().all(|packet| packet.position == position));
+        assert_eq!(session.last_chunk_position(), Some((-1, 0)));
+    }
+}
