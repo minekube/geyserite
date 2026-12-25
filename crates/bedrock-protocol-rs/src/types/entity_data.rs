@@ -507,14 +507,18 @@ pub mod entity_data_id {
     /// entities (an empty compound just opts an entity into hitbox-based collision without
     /// overriding its dimensions).
     pub const HITBOX: u32 = 118;
+    /// Whether the entity floats on water (Byte)
+    pub const IS_BUOYANT: u32 = 119;
     /// How frozen an entity looks, 0.0-1.0 (Float)
     pub const FREEZING_EFFECT_STRENGTH: u32 = 120;
+    /// How the entity floats, as JSON (String)
+    pub const BUOYANCY_DATA: u32 = 121;
     /// Where the player died last (Vector3i)
-    pub const PLAYER_LAST_DEATH_POS: u32 = 128;
+    pub const PLAYER_LAST_DEATH_POS: u32 = 127;
     /// The dimension that the player died in last (Int)
-    pub const PLAYER_LAST_DEATH_DIMENSION: u32 = 129;
+    pub const PLAYER_LAST_DEATH_DIMENSION: u32 = 128;
     /// Whether the player died before (Byte)
-    pub const PLAYER_HAS_DIED: u32 = 130;
+    pub const PLAYER_HAS_DIED: u32 = 129;
     /// Seat third person camera radius (Float) - added in v800
     pub const SEAT_THIRD_PERSON_CAMERA_RADIUS: u32 = 134;
     /// Seat camera relax distance smoothing (Float) - added in v800
@@ -547,6 +551,8 @@ pub mod entity_data_id {
     pub const CHARGE_AMOUNT: u32 = 22;
     /// Byte
     pub const CLIENT_EVENT: u32 = 24;
+    /// 2 while the player sleeps (Byte)
+    pub const PLAYER_FLAGS: u32 = 26;
     /// Vector3i
     pub const BED_POSITION: u32 = 28;
     /// Float
@@ -593,6 +599,8 @@ pub mod entity_data_id {
     pub const COMMAND_BLOCK_LAST_OUTPUT: u32 = 72;
     /// Byte
     pub const COMMAND_BLOCK_TRACK_OUTPUT: u32 = 73;
+    /// How long an area effect cloud lives (Int)
+    pub const DATA_LIFETIME_TICKS: u32 = 78;
     /// Int
     pub const ARMOR_STAND_POSE_INDEX: u32 = 79;
     /// Byte
