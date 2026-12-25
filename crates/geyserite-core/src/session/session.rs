@@ -20,6 +20,7 @@ use tokio::task::AbortHandle;
 use uuid::Uuid;
 
 use geyserite_api::{EventBus, GeyserConnection};
+use geyserite_protocol_java::packets::clientbound::ServerLinkEntry;
 
 use super::cache::{
     AdvancementsCache, BlockBreakHandler, BlockEntityCache, BookEditCache, BossBarCache,
@@ -31,10 +32,10 @@ use crate::entity::spectate::SpectateMode;
 use crate::entity::{Entity, EntityFlag, SessionPlayerEntity};
 use crate::entity::vehicle::{ClientVehicle, VehicleAttribute, VehicleController, VehicleEffect, VehicleKind};
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
+use crate::level::game_rule::GameRuleRequestState;
 use crate::network::{DownstreamSession, UpstreamSession};
 use crate::scoreboard::Scoreboard;
 use crate::translator::inventory::InventoryTranslatorRegistry;
-use crate::translator::protocol::java::ServerLink;
 use crate::util::statistics::StatisticCategory;
 
 /// Tracks a pending teleport from the Java server that hasn't been confirmed by the Bedrock client.
@@ -843,13 +844,15 @@ pub struct GeyserSession {
     /// Advancements cache
     advancements_cache: AdvancementsCache,
     /// Gamerule settings-menu request/response state. Ported from: `GameRuleHandler.state`.
-    game_rule_state: RwLock<crate::level::game_rule::GameRuleRequestState>,
+    game_rule_state: RwLock<GameRuleRequestState>,
     /// Structure block cache
     structure_block_cache: RwLock<StructureBlockCache>,
     /// Book edit cache for rate-limiting book updates
     book_edit_cache: RwLock<BookEditCache>,
     /// Preferences cache for client settings
     preferences_cache: RwLock<PreferencesCache>,
+    /// Whether items show their debug info, like F3+H on Java
+    advanced_tooltips: AtomicBool,
     /// Registry cache for server-sent registries (dimensions, biomes, etc.)
     registry_cache: RwLock<RegistryCache>,
     /// Resolved default item data components cache (Java 26.2's `ResolvableComponent` system)
@@ -910,7 +913,7 @@ pub struct GeyserSession {
     inventory_translator_registry: Arc<InventoryTranslatorRegistry>,
 
     /// Server links (URLs provided by the Java server)
-    server_links: RwLock<Vec<ServerLink>>,
+    server_links: RwLock<Vec<ServerLinkEntry>>,
 
     /// Geyser IDs of firework rocket entities currently boosting the local player via elytra
     /// gliding.
@@ -1165,13 +1168,11 @@ impl GeyserSession {
             #[cfg(test)]
             sent_packets: Mutex::default(),
             advancements_cache: AdvancementsCache::new(),
-            game_rule_state: RwLock::new(crate::level::game_rule::GameRuleRequestState::default()),
+            game_rule_state: RwLock::new(GameRuleRequestState::default()),
             structure_block_cache: RwLock::new(StructureBlockCache::new()),
             book_edit_cache: RwLock::new(BookEditCache::new()),
-            preferences_cache: RwLock::new(PreferencesCache::with_config(
-                gameplay.max_visible_custom_skulls,
-                gameplay.cooldown_type,
-            )),
+            preferences_cache: RwLock::new(PreferencesCache::new(&gameplay)),
+            advanced_tooltips: AtomicBool::new(false),
             registry_cache: RwLock::new(RegistryCache::new()),
             component_cache: RwLock::new(ComponentCache::new()),
             skull_cache: RwLock::new(SkullCache::new(&gameplay)),
@@ -1432,30 +1433,21 @@ impl GeyserSession {
     }
 
     /// Set the server links
-    pub fn set_server_links(&self, links: Vec<ServerLink>) {
+    pub fn set_server_links(&self, links: Vec<ServerLinkEntry>) {
         *self.server_links.write() = links;
     }
 
     /// Get the server links
-    pub fn server_links(&self) -> Vec<ServerLink> {
+    pub fn server_links(&self) -> Vec<ServerLinkEntry> {
         self.server_links.read().clone()
     }
 
-    /// Update player statistics
-    pub fn update_statistics(&self, stats: HashMap<(StatisticCategory, i32), i32>) {
+    pub fn update_statistics(&self, changed: impl Iterator<Item = ((StatisticCategory, i32), i32)>) {
         let mut statistics = self.statistics.write();
-        for (key, value) in stats {
-            statistics.insert(key, value);
+        if statistics.is_empty() {
+            statistics.extend(crate::util::statistics::empty_statistics());
         }
-    }
-
-    /// Get a statistic value
-    pub fn get_statistic(&self, category: StatisticCategory, stat_id: i32) -> i32 {
-        self.statistics
-            .read()
-            .get(&(category, stat_id))
-            .copied()
-            .unwrap_or(0)
+        statistics.extend(changed);
     }
 
     /// Get all statistics
@@ -1803,7 +1795,8 @@ impl GeyserSession {
 
     /// Set game mode (0=survival, 1=creative, 2=adventure, 3=spectator)
     pub fn set_game_mode(&self, mode: u32) {
-        self.game_mode.store(mode, Ordering::Release);
+        let previous = self.game_mode.swap(mode, Ordering::AcqRel);
+        self.hide_hud_of_spectators(previous, mode);
     }
 
     /// Get OP permission level
@@ -1814,6 +1807,18 @@ impl GeyserSession {
     /// Set OP permission level
     pub fn set_op_permission_level(&self, level: i32) {
         self.op_permission_level.store(level, Ordering::Release);
+        // The player may not be allowed to change the game rules anymore
+        if self.game_rule_state() != GameRuleRequestState::NotRequested {
+            self.close_form();
+        }
+    }
+
+    pub(crate) fn game_rule_state(&self) -> GameRuleRequestState {
+        *self.game_rule_state.read()
+    }
+
+    pub(crate) fn set_game_rule_state(&self, state: GameRuleRequestState) {
+        *self.game_rule_state.write() = state;
     }
 
     /// Check if player has a permission
@@ -1830,36 +1835,11 @@ impl GeyserSession {
         self.op_permission_level() >= 2
     }
 
-    /// Check if cooldown display is enabled (from config)
-    ///
-    /// Returns true if cooldown type is not disabled
-    pub fn cooldown_enabled(&self) -> bool {
-        use super::cache::CooldownType;
-        // Check the session's preference - if it's not disabled, cooldown is enabled
-        self.preferences_cache().read().cooldown_preference() != CooldownType::Disabled
-    }
-
-    /// Get max custom skulls from config
-    ///
-    /// Returns 0 if custom skulls are disabled
-    pub fn max_custom_skulls(&self) -> i32 {
-        self.preferences_cache().read().max_custom_skulls()
-    }
-
-    /// Update the coordinate display based on preferences
-    ///
-    /// Sends the appropriate game rule packet to show/hide coordinates
+    /// Tells the client to show or hide the coordinates
     pub fn update_show_coordinates(&self) {
-        use bedrock_protocol_rs::packet::{GameRuleData, GameRulesChangedPacket};
-
-        let prefs = self.preferences_cache().read();
-        let show = prefs.allow_show_coordinates() && prefs.prefers_show_coordinates();
-
-        // Send game rule update to client
-        let packet = GameRulesChangedPacket {
-            game_rules: vec![GameRuleData::bool_rule("showcoordinates", show)],
-        };
-        self.send_packet(&packet);
+        let reduced_debug_info = self.reduced_debug_info();
+        let show = self.preferences_cache.write().update_show_coordinates(reduced_debug_info);
+        self.send_bedrock_game_rule("showcoordinates", show);
     }
 
     /// Send a game rule update to the Bedrock client
@@ -1873,30 +1853,6 @@ impl GeyserSession {
             game_rules: vec![GameRuleData::bool_rule(name, value)],
         };
         self.send_packet(&packet);
-    }
-
-    /// Set a boolean game rule on the Java server
-    ///
-    /// Sends a command to the Java server to update the game rule
-    pub fn set_game_rule(&self, java_id: &str, value: bool) {
-        // Update local cache
-        self.world_cache().set_game_rule_by_id(java_id, value);
-
-        // Send command to Java server
-        let command = format!("gamerule {} {}", java_id, value);
-        self.send_command(&command);
-    }
-
-    /// Set an integer game rule on the Java server
-    ///
-    /// Sends a command to the Java server to update the game rule
-    pub fn set_game_rule_int(&self, java_id: &str, value: i32) {
-        // Update local cache
-        self.world_cache().set_game_rule_int_by_id(java_id, value);
-
-        // Send command to Java server
-        let command = format!("gamerule {} {}", java_id, value);
-        self.send_command(&command);
     }
 
     /// Check if we've sent the StartGame packet
@@ -3724,20 +3680,6 @@ impl GeyserSession {
     /// Ported from: Java's GeyserSession.tick() method
     /// Called every Minecraft tick (default 20 TPS, 50ms per tick).
     pub fn tick(&self) {
-        // Determine if game should update (not frozen, or has step ticks)
-        let game_should_update = if self.ticking_frozen.load(Ordering::Acquire) {
-            let step_ticks = self.step_ticks.load(Ordering::Acquire);
-            if step_ticks <= 0 {
-                false
-            } else {
-                // Decrement step ticks
-                self.step_ticks.fetch_sub(1, Ordering::AcqRel);
-                true
-            }
-        } else {
-            true
-        };
-
         // Tick piston arms (always, regardless of frozen state). Java's
         // PistonCache updates the PistonArm block entity each movement tick;
         // take a snapshot so network emission never holds the cache lock.
@@ -3754,8 +3696,14 @@ impl GeyserSession {
             crate::translator::protocol::java::block_event::place_final_piston_blocks(self, piston);
         }
 
-        // Tick world border resize animation (always)
         self.world_border.tick();
+        self.show_world_border();
+
+        let step_ticks = self.step_ticks.load(Ordering::Acquire);
+        let game_should_update = !self.is_ticking_frozen() || step_ticks > 0;
+        if step_ticks > 0 {
+            self.step_ticks.fetch_sub(1, Ordering::AcqRel);
+        }
 
         // Tick all tickable entities (draw_tick always, tick only if game_should_update)
         // The entities may lock the cache themselves, for example to remove themselves
@@ -3801,9 +3749,6 @@ impl GeyserSession {
 
         // Tick waypoint cache
         self.waypoint_cache.write().tick(self);
-
-        // Expire Java item cooldown groups.
-        self.world_cache.tick_cooldowns(self.ticks());
 
         // Flush all queued immediately packets (entity lerping, etc.)
         // Based on Java's: upstream.getSession().getPeer().sendPacketsImmediately(...)
@@ -4087,13 +4032,9 @@ impl GeyserSession {
             return;
         }
 
-        // Drain all forms - handles them with cancelled response
-        // This copies forms out and clears the cache atomically
+        // The handlers may open the next form, so the client has to close the old ones first
+        self.send_packet(&ClientboundCloseFormPacket::new());
         self.form_cache.close_all_forms();
-
-        // Send close packet to client
-        let close_packet = ClientboundCloseFormPacket::new();
-        self.send_packet(&close_packet);
     }
 
     /// Send a simple form (list of buttons) to the client
@@ -4127,6 +4068,19 @@ impl GeyserSession {
         handler: Option<super::cache::FormResponseHandler>,
     ) -> u32 {
         self.do_send_simple_form(title, content, buttons, handler, false)
+    }
+
+    /// Handles the response to a form, as long as the session still exists
+    pub fn form_handler(
+        &self,
+        handle: impl Fn(&GeyserSession, super::cache::FormResponse) + Send + Sync + 'static,
+    ) -> super::cache::FormResponseHandler {
+        let session = self.self_ref.read().clone();
+        Box::new(move |response| {
+            if let Some(session) = session.as_ref().and_then(Weak::upgrade) {
+                handle(&session, response);
+            }
+        })
     }
 
     fn do_send_simple_form(
@@ -4218,7 +4172,7 @@ impl GeyserSession {
 
     /// Send a custom form owned by a Java dialog without closing that dialog first.
     pub fn send_dialog_custom_form(&self, title: &str, elements: &[CustomFormElement]) -> u32 {
-        self.do_send_custom_form(title, elements, None, true)
+        self.do_send_custom_form(title, None, elements, None, true)
     }
 
     /// Send a custom form with a response handler callback
@@ -4231,19 +4185,31 @@ impl GeyserSession {
         elements: &[CustomFormElement],
         handler: Option<super::cache::FormResponseHandler>,
     ) -> u32 {
-        self.do_send_custom_form(title, elements, handler, false)
+        self.do_send_custom_form(title, None, elements, handler, false)
+    }
+
+    /// With the path of an icon from the resource pack, which the settings screen shows
+    pub fn send_custom_form_with_icon(
+        &self,
+        title: &str,
+        icon: &str,
+        elements: &[CustomFormElement],
+        handler: super::cache::FormResponseHandler,
+    ) -> u32 {
+        self.do_send_custom_form(title, Some(icon), elements, Some(handler), false)
     }
 
     fn do_send_custom_form(
         &self,
         title: &str,
+        icon: Option<&str>,
         elements: &[CustomFormElement],
         handler: Option<super::cache::FormResponseHandler>,
         dialog_form: bool,
     ) -> u32 {
         self.prepare_form_send(dialog_form);
 
-        let (form_id, _form_data) = self.build_and_register_custom_form(title, elements, handler);
+        let (form_id, _form_data) = self.build_and_register_custom_form(title, icon, elements, handler);
         self.finish_form_send();
 
         form_id
@@ -4262,6 +4228,7 @@ impl GeyserSession {
     pub fn build_and_register_custom_form(
         &self,
         title: &str,
+        icon: Option<&str>,
         elements: &[CustomFormElement],
         handler: Option<super::cache::FormResponseHandler>,
     ) -> (u32, String) {
@@ -4314,8 +4281,11 @@ impl GeyserSession {
             })
             .collect();
 
+        let icon = icon
+            .map(|path| format!(r#""icon":{{"type":"path","data":"{}"}},"#, escape_json(path)))
+            .unwrap_or_default();
         let form_data = format!(
-            r#"{{"type":"custom_form","title":"{}","content":[{}]}}"#,
+            r#"{{"type":"custom_form","title":"{}",{icon}"content":[{}]}}"#,
             escape_json(title),
             content_json.join(",")
         );
@@ -4664,7 +4634,7 @@ impl GeyserSession {
         use geyserite_protocol_java::packets::serverbound::ServerboundCookieResponsePacket;
 
         let packet = ServerboundCookieResponsePacket::new(key, payload);
-        self.send_java_in_any_state(ServerboundCookieResponsePacket::PACKET_ID, |buf| packet.encode(buf));
+        self.send_java_packet(&packet);
     }
 
     /// Send teleport confirmation to the Java server
@@ -6271,14 +6241,6 @@ impl GeyserSession {
         }
     }
 
-    /// Tick all tracked waypoints (re-centers azimuth waypoints on the
-    /// player's current position and resends if they moved enough).
-    ///
-    /// Based on Java's `getWaypointCache().tick()` method.
-    pub fn tick_waypoints(&self) {
-        self.waypoint_cache.write().tick(self);
-    }
-
     /// Get the locator-bar tint color tracked for a player's waypoint, if any.
     ///
     /// Based on Java's `WaypointCache.getWaypointColor(UUID)` method.
@@ -7151,184 +7113,12 @@ impl GeyserSession {
     ///
     /// When enabled, items show additional debug info (like F3+H on Java).
     pub fn advanced_tooltips(&self) -> bool {
-        self.preferences_cache.read().advanced_tooltips()
+        self.advanced_tooltips.load(Ordering::Acquire)
     }
 
     /// Set the advanced tooltips setting
     pub fn set_advanced_tooltips(&self, enabled: bool) {
-        self.preferences_cache
-            .write()
-            .set_advanced_tooltips(enabled);
-    }
-
-    /// Open the advancements menu
-    ///
-    /// Opens a form showing the player's advancement progress.
-    pub fn open_advancements_menu(&self) {
-        // Build and send the advancements form
-        // The form shows completed and in-progress advancements
-        let advancements = self.advancements_cache.build_form();
-        self.send_simple_form(
-            "Advancements",
-            "Select an advancement category to view.",
-            &advancements,
-        );
-    }
-
-    /// Requests current gamerule values from the Java server, to show the settings-menu form.
-    ///
-    /// Ported from: `GameRuleHandler.requestGamerules()`. Triggered by the `/geyser gamerule`
-    /// command. Shows a "downloading" waiting form after 500ms if the server hasn't replied yet
-    /// (matches Java's comment: "otherwise, the waiting form shows up *after* the edit form if
-    /// the server responds too quickly").
-    pub fn request_gamerules(&self) {
-        use geyserite_protocol_java::packets::serverbound::{
-            ClientCommand, ServerboundClientCommandPacket,
-        };
-
-        *self.game_rule_state.write() = crate::level::game_rule::GameRuleRequestState::Waiting;
-
-        self.schedule_in_event_loop(std::time::Duration::from_millis(500), |session| {
-            if *session.game_rule_state.read() == crate::level::game_rule::GameRuleRequestState::Waiting {
-                session.show_gamerule_waiting_form();
-            }
-        });
-
-        let packet =
-            ServerboundClientCommandPacket::new(ClientCommand::RequestGameRuleValues);
-        self.send_java(ServerboundClientCommandPacket::PACKET_ID, |buf| packet.encode(buf));
-    }
-
-    /// Shows the "downloading gamerules" waiting form.
-    ///
-    /// Ported from: `GameRuleHandler.showWaitingForm()`.
-    pub fn show_gamerule_waiting_form(&self) {
-        use crate::session::cache::FormResponse;
-
-        let title = crate::translator::text::get_translation(
-            "editGamerule.inGame.downloadingGamerules",
-            &self.locale(),
-        );
-
-        let handler: crate::session::cache::FormResponseHandler = Box::new({
-            let session = self.get_arc();
-            move |response: FormResponse| {
-                let Some(session) = session.clone() else { return };
-                match response {
-                    // Resend the waiting form only on submit; allow closing.
-                    FormResponse::SimpleButton(_) | FormResponse::CustomData(_) | FormResponse::ModalChoice(_) => {
-                        session.show_gamerule_waiting_form();
-                    }
-                    FormResponse::Cancelled => {
-                        if *session.game_rule_state.read() != crate::level::game_rule::GameRuleRequestState::Shown {
-                            *session.game_rule_state.write() =
-                                crate::level::game_rule::GameRuleRequestState::NotRequested;
-                        }
-                    }
-                }
-            }
-        });
-
-        self.send_custom_form_with_handler(&title, &[], Some(handler));
-    }
-
-    /// Handles the Java server's response to a gamerule values request, building and sending
-    /// the per-category gamerule settings-menu form.
-    ///
-    /// Ported from: `GameRuleHandler.onGamerulesReceived(ClientboundGameRuleValuesPacket)`.
-    pub fn on_gamerules_received(
-        &self,
-        packet: &geyserite_protocol_java::packets::ClientboundGameRuleValuesPacket,
-    ) {
-        use crate::level::game_rule::{build_gamerule_menu, handle_update, GameRule, GameRuleRequestState};
-        use crate::session::cache::FormResponse;
-
-        if *self.game_rule_state.read() != GameRuleRequestState::Waiting {
-            return;
-        }
-        *self.game_rule_state.write() = GameRuleRequestState::Shown;
-
-        let mut values: Vec<(GameRule, String)> = Vec::with_capacity(packet.values.len());
-        for (key, value) in &packet.values {
-            let key_string = key.to_string();
-            match GameRule::from_key(&key_string) {
-                Some(rule) => values.push((rule, value.clone())),
-                None => tracing::debug!("Unknown gamerule: {}", key_string),
-            }
-        }
-
-        let locale = self.locale();
-        let menu = build_gamerule_menu(&locale, &values);
-        let title = crate::translator::text::get_translation(menu.title_key, &locale);
-
-        // `menu.elements` interleaves category labels with rule components; the form response's
-        // value array has one entry per element (labels included, as a null placeholder) - so
-        // walk elements in lockstep with `ordered_rules`, only consuming a rule on non-label
-        // positions. Matches the same label-skipping index convention as
-        // `util::settings_utils::build_form_elements`'s response handler.
-        let elements_is_label: Vec<bool> = menu
-            .elements
-            .iter()
-            .map(|e| matches!(e, CustomFormElement::Label { .. }))
-            .collect();
-        let previous_by_rule: std::collections::HashMap<GameRule, String> =
-            values.into_iter().collect();
-
-        let handler: crate::session::cache::FormResponseHandler = Box::new({
-            let session = self.get_arc();
-            let ordered_rules = menu.ordered_rules.clone();
-            move |response: FormResponse| {
-                let Some(session) = session.clone() else { return };
-                *session.game_rule_state.write() = GameRuleRequestState::NotRequested;
-
-                let FormResponse::CustomData(form_values) = response else {
-                    return;
-                };
-
-                let mut responses = std::collections::HashMap::new();
-                let mut rule_idx = 0;
-                for (i, is_label) in elements_is_label.iter().enumerate() {
-                    if *is_label {
-                        continue;
-                    }
-                    let Some(rule) = ordered_rules.get(rule_idx).copied() else {
-                        break;
-                    };
-                    rule_idx += 1;
-
-                    let (Some(form_value), Some(previous_value)) =
-                        (form_values.get(i), previous_by_rule.get(&rule))
-                    else {
-                        continue;
-                    };
-                    if let Some((key, new_value)) = handle_update(rule, previous_value, form_value) {
-                        responses.insert(key, new_value);
-                    }
-                }
-
-                if session.op_permission_level() >= 2 && !responses.is_empty() {
-                    session.send_set_gamerules(responses);
-                }
-            }
-        });
-
-        self.send_custom_form_with_handler(&title, &menu.elements, Some(handler));
-    }
-
-    /// Sends updated gamerule values to the Java server.
-    ///
-    /// Ported from: `GameRuleHandler.onGamerulesReceived`'s
-    /// `session.sendDownstreamGamePacket(new ServerboundSetGameRulePacket(responses))` call.
-    fn send_set_gamerules(&self, entries: std::collections::HashMap<String, String>) {
-        use geyserite_protocol_java::data::ResourceKey;
-        use geyserite_protocol_java::packets::serverbound::ServerboundSetGameRulePacket;
-
-        let entries = entries
-            .into_iter()
-            .map(|(k, v)| (ResourceKey::parse(&k), v))
-            .collect();
-        let packet = ServerboundSetGameRulePacket::new(entries);
-        self.send_java(ServerboundSetGameRulePacket::PACKET_ID, |buf| packet.encode(buf));
+        self.advanced_tooltips.store(enabled, Ordering::Release);
     }
 }
 

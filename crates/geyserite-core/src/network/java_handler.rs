@@ -110,6 +110,9 @@ use crate::translator::protocol::java::{
     JavaSelectAdvancementsTabTranslator,
     JavaTakeItemEntityTranslator,
     JavaTeleportEntityTranslator,
+    JavaServerLinksTranslator,
+    JavaCookieRequestTranslator,
+    JavaStoreCookieTranslator,
     JavaTickingStateTranslator,
     JavaTickingStepTranslator,
     JavaTrackedWaypointTranslator,
@@ -235,6 +238,12 @@ impl JavaPacketHandler {
             self.handle_level_chunk_with_light(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundGameEventPacket>() {
             self.handle_game_event(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundServerLinksPacket>() {
+            self.handle_server_links(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundCookieRequestPacket>() {
+            self.handle_cookie_request(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundStoreCookiePacket>() {
+            self.handle_store_cookie(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundTickingStatePacket>() {
             self.handle_ticking_state(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundTickingStepPacket>() {
@@ -497,6 +506,27 @@ impl JavaPacketHandler {
         match ClientboundGameEventPacket::deserialize(data) {
             Ok(pkt) => JavaGameEventTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode GameEvent packet: {}", e),
+        }
+    }
+
+    fn handle_server_links(&self, data: &mut Bytes) {
+        match ClientboundServerLinksPacket::deserialize(data) {
+            Ok(pkt) => JavaServerLinksTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode ServerLinks packet: {}", e),
+        }
+    }
+
+    fn handle_cookie_request(&self, data: &mut Bytes) {
+        match ClientboundCookieRequestPacket::deserialize(data) {
+            Ok(pkt) => JavaCookieRequestTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode CookieRequest packet: {}", e),
+        }
+    }
+
+    fn handle_store_cookie(&self, data: &mut Bytes) {
+        match ClientboundStoreCookiePacket::deserialize(data) {
+            Ok(pkt) => JavaStoreCookieTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode StoreCookie packet: {}", e),
         }
     }
 
@@ -1350,53 +1380,8 @@ impl JavaPacketHandler {
     }
 
     fn handle_update_advancements(&self, data: &mut Bytes) {
-        use crate::translator::protocol::java::update_advancements::{
-            JavaAdvancement, JavaAdvancementDisplayData, JavaAdvancementType,
-        };
-        use std::collections::HashMap;
-
         match ClientboundUpdateAdvancementsPacket::deserialize(data) {
-            Ok(pkt) => {
-                // Convert protocol advancements to translator advancements
-                let advancements: Vec<JavaAdvancement> = pkt.advancements.into_iter().map(|a| {
-                    let display_data = a.display.map(|d| {
-                        let advancement_type = match d.frame_type {
-                            1 => JavaAdvancementType::Challenge,
-                            2 => JavaAdvancementType::Goal,
-                            _ => JavaAdvancementType::Task,
-                        };
-                        JavaAdvancementDisplayData {
-                            title: d.title,
-                            description: d.description,
-                            hidden: (d.flags & 0x4) != 0,
-                            show_toast: (d.flags & 0x2) != 0,
-                            advancement_type,
-                        }
-                    });
-                    JavaAdvancement {
-                        id: a.id,
-                        parent_id: a.parent,
-                        display_data,
-                        requirements: a.requirements,
-                    }
-                }).collect();
-
-                // Convert progress
-                let progress: HashMap<String, HashMap<String, i64>> = pkt.progress.into_iter().map(|(adv_id, criteria)| {
-                    let criteria_map: HashMap<String, i64> = criteria.into_iter()
-                        .filter_map(|c| c.achieved.map(|ts| (c.criterion, ts)))
-                        .collect();
-                    (adv_id, criteria_map)
-                }).collect();
-
-                let translator_pkt = crate::translator::protocol::java::update_advancements::ClientboundUpdateAdvancementsPacket {
-                    reset: pkt.reset,
-                    advancements,
-                    removed_advancements: pkt.removed,
-                    progress,
-                };
-                JavaUpdateAdvancementsTranslator.translate(&self.session, translator_pkt);
-            }
+            Ok(pkt) => JavaUpdateAdvancementsTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode UpdateAdvancements packet: {}", e),
         }
     }

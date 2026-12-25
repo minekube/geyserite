@@ -48,8 +48,7 @@ impl GeyserCommand for AdvancementsCommand {
 
     fn execute(&self, source: &dyn GeyserCommandSource, _: &[&str]) {
         if let Some(session) = source.connection() {
-            // Open the advancements form
-            session.open_advancements_menu();
+            session.advancements_cache().show_form(&session);
         }
     }
 }

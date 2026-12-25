@@ -59,8 +59,10 @@ use std::sync::Arc;
 use parking_lot::RwLock;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
-use bedrock_protocol_rs::packet::{AddEntityPacket, EntityProperties, RemoveEntityPacket};
-use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+use bedrock_protocol_rs::packet::{
+    level_events, AddEntityPacket, EntityProperties, LevelEventPacket, RemoveEntityPacket,
+};
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue, Vector3f};
 
 use crate::entity::{send_dirty_entity_data, Entity, EntityFlag, Vec3f};
 use crate::session::cache::entity_cache::CachedEntity;
@@ -68,6 +70,12 @@ use crate::session::GeyserSession;
 
 /// Default world border size (practically infinite)
 const DEFAULT_WORLD_BORDER_SIZE: f64 = 5.9999968e7;
+
+/// How close to the border the player has to be to see it
+const CLOSE_TO_BORDER: f64 = 5.0;
+
+/// The wall is only drawn once every second
+const WALL_INTERVAL: i32 = 20;
 
 /// Range (in blocks, on each axis independently) within which a border-collision placeholder
 /// entity is kept spawned near the player.
@@ -155,6 +163,9 @@ pub struct WorldBorder {
     /// Ported from: `WorldBorder.zCollisionEntity` (upstream commit b84ab9cb4). See
     /// [`Self::x_collision_entity`] for the registration-bypass note.
     z_collision_entity: RwLock<Option<Arc<CachedEntity>>>,
+
+    /// Ticks since the wall was drawn
+    wall_tick: AtomicI32,
 }
 
 impl WorldBorder {
@@ -182,6 +193,7 @@ impl WorldBorder {
             warning_max_z: RwLock::new(0.0),
             x_collision_entity: RwLock::new(None),
             z_collision_entity: RwLock::new(None),
+            wall_tick: AtomicI32::new(0),
         };
         border.update_boundaries();
         border
@@ -297,6 +309,58 @@ impl WorldBorder {
             && z < *self.warning_max_z.read()
     }
 
+    /// Ported from: `WorldBorder.isCloseToBorderBoundaries`
+    pub fn is_close_to_boundaries(&self, position: Vec3f) -> bool {
+        let (min_x, min_z, max_x, max_z) = self.boundaries();
+        let (x, z) = (f64::from(position.x), f64::from(position.z));
+        !(x > min_x + CLOSE_TO_BORDER
+            && x < max_x - CLOSE_TO_BORDER
+            && z > min_z + CLOSE_TO_BORDER
+            && z < max_z - CLOSE_TO_BORDER)
+    }
+
+    /// Draws particles where the border is, next to the player
+    pub fn draw_wall(&self, session: &GeyserSession) {
+        if self.wall_tick.fetch_add(1, Ordering::Relaxed) != WALL_INTERVAL {
+            return;
+        }
+        self.wall_tick.store(0, Ordering::Relaxed);
+
+        let position = session.player_entity().position();
+        let (x, z) = (f64::from(position.x), f64::from(position.z));
+        let (min_x, min_z, max_x, max_z) = self.boundaries();
+        // The three blocks to each side of the player, as far as they are inside of the border
+        let blocks = |center: f32, min: f64, max: f64| {
+            let center = center as i32;
+            (center - 3..center + 3).filter(move |&block| f64::from(block) >= min && f64::from(block) <= max)
+        };
+        let bottom = (position.y - 1.0) as i32;
+        let draw = |x: f32, z: f32| {
+            for y in bottom..bottom + 5 {
+                session.send_packet(&LevelEventPacket {
+                    event_type: level_events::PARTICLE_DENY_BLOCK,
+                    position: Vector3f::new(x, y as f32, z),
+                    data: 0,
+                });
+            }
+        };
+        let draw_x = |wall: f64| blocks(position.z, min_z, max_z).for_each(|z| draw(wall as f32, z as f32));
+        let draw_z = |wall: f64| blocks(position.x, min_x, max_x).for_each(|x| draw(x as f32, wall as f32));
+
+        if x > self.warning_max_x.read().min(max_x - CLOSE_TO_BORDER) {
+            draw_x(max_x + 0.5);
+        }
+        if x < self.warning_min_x.read().max(min_x + CLOSE_TO_BORDER) {
+            draw_x(min_x - 0.5);
+        }
+        if z > self.warning_max_z.read().min(max_z - CLOSE_TO_BORDER) {
+            draw_z(max_z + 0.5);
+        }
+        if z < self.warning_min_z.read().max(min_z + CLOSE_TO_BORDER) {
+            draw_z(min_z - 0.5);
+        }
+    }
+
     /// Get the current boundaries (min_x, min_z, max_x, max_z)
     pub fn boundaries(&self) -> (f64, f64, f64, f64) {
         (
@@ -316,16 +380,17 @@ impl WorldBorder {
             return;
         }
 
-        let mut progress = self.lerp_progress.write();
-        *progress += 1;
-        *self.size.write() = self.calculate_size_inner(*progress);
-
-        let duration = *self.lerp_duration.read();
-        if *progress >= duration {
-            drop(progress);
-            self.stop_resize(*self.to.read());
-        } else {
-            self.resizing.store(true, Ordering::Release);
+        let progress = {
+            let mut progress = self.lerp_progress.write();
+            *progress += 1;
+            *progress
+        };
+        let size = self.calculate_size_inner(progress);
+        *self.size.write() = size;
+        if progress >= *self.lerp_duration.read() {
+            // It locks the size itself
+            let to = *self.to.read();
+            self.stop_resize(to);
         }
         self.update_boundaries();
     }

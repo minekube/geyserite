@@ -7,8 +7,8 @@
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    level_events, DimensionDataPacket, DimensionDefinition, LevelEventPacket, PlayerFogPacket,
-    SetPlayerGameTypePacket,
+    level_events, DimensionDataPacket, DimensionDefinition, HudElement, LevelEventPacket,
+    PlayerFogPacket, SetHudPacket, SetPlayerGameTypePacket,
 };
 use bedrock_protocol_rs::types::Vector3f;
 use geyserite_protocol_java::packets::common::GameMode;
@@ -20,6 +20,8 @@ use crate::util::entity_utils::EntityUtils;
 
 /// Bedrock doesn't support more in either direction
 const MAX_WORLD_HEIGHT: i32 = 512;
+
+const BORDER_FOG: &str = "minecraft:fog_crimson_forest";
 
 pub(super) struct WorldState {
     /// None before the player has joined a Java server
@@ -33,6 +35,8 @@ pub(super) struct WorldState {
     rain_strength: f32,
     thunder_strength: f32,
     fog: Vec<String>,
+    /// Whether the fog that warns of the world border is shown
+    border_fog: bool,
 }
 
 impl Default for WorldState {
@@ -45,6 +49,7 @@ impl Default for WorldState {
             rain_strength: 0.0,
             thunder_strength: 0.0,
             fog: Vec::new(),
+            border_fog: false,
         }
     }
 }
@@ -148,6 +153,31 @@ impl GeyserSession {
         self.set_game_mode(game_mode.id() as u32);
     }
 
+    /// Java shows nothing about the player itself to spectators
+    ///
+    /// Ported from: `GeyserCameraData.handleGameModeChange`
+    pub(super) fn hide_hud_of_spectators(&self, previous_mode: u32, mode: u32) {
+        const HIDDEN: [HudElement; 8] = [
+            HudElement::AirBubblesBar,
+            HudElement::Armor,
+            HudElement::Health,
+            HudElement::FoodBar,
+            HudElement::ProgressBar,
+            HudElement::ToolTips,
+            HudElement::PaperDoll,
+            HudElement::VehicleHealth,
+        ];
+        let spectator = GameMode::Spectator.id() as u32;
+        match (previous_mode == spectator, mode == spectator) {
+            // The player may join as a spectator, before the client knows about the world
+            (false, true) => self.queue_post_start_game_packet(&SetHudPacket::hide(HIDDEN)),
+            (true, false) => {
+                self.send_packet(&SetHudPacket::reset(HIDDEN));
+            }
+            _ => {}
+        }
+    }
+
     // ==================== Weather ====================
 
     pub fn is_raining(&self) -> bool {
@@ -208,4 +238,27 @@ impl GeyserSession {
         drop(world);
         self.send_packet(&PlayerFogPacket { fog_stack });
     }
+
+    // ==================== World border ====================
+
+    /// Bedrock has no world border. A wall of particles and red fog show where it is.
+    pub(super) fn show_world_border(&self) {
+        let border = self.world_border();
+        let position = self.player_entity().position();
+        let is_warned = !border.is_within_warning(position.x, position.z);
+        if is_warned || border.is_close_to_boundaries(position) {
+            border.draw_wall(self);
+        }
+
+        let had_fog = std::mem::replace(&mut self.world.write().border_fog, is_warned);
+        if is_warned && !had_fog {
+            self.send_fog(BORDER_FOG);
+        } else if !is_warned && had_fog {
+            self.remove_fog(BORDER_FOG);
+        }
+    }
 }
+
+#[cfg(test)]
+#[path = "world_tests.rs"]
+mod tests;

@@ -142,7 +142,7 @@ impl WaypointKind {
     /// `AzimuthWaypoint.WAYPOINT_DISTANCE` - the fixed distance (in blocks)
     /// azimuth waypoints are placed at from the player, so they read
     /// accurately on the locator bar and don't jitter as the player moves.
-    const AZIMUTH_DISTANCE: f32 = i32::MAX as f32;
+    const AZIMUTH_DISTANCE: f64 = i32::MAX as f64;
 }
 
 /// A single tracked waypoint's Bedrock-side send state.
@@ -165,6 +165,8 @@ struct GeyserWaypoint {
     style_identifier: Identifier,
     kind: WaypointKind,
     position: Vector3f,
+    /// The dimension the player was in when the position was set
+    dimension: i32,
     texture_id: Option<i32>,
     texture_path: Option<String>,
     icon_size: Option<(f32, f32)>,
@@ -197,6 +199,7 @@ impl GeyserWaypoint {
             style_identifier,
             kind,
             position: Vector3f::ZERO,
+            dimension: 0,
             texture_id: None,
             texture_path: None,
             icon_size: None,
@@ -323,6 +326,7 @@ impl GeyserWaypoint {
     /// Ported from: `GeyserWaypoint.setPosition(Vector3f)`.
     fn set_position(&mut self, session: &GeyserSession, position: Vector3f) {
         self.position = position;
+        self.dimension = session.bedrock_dimension();
         if !self.uses_26_10_waypoint_packet {
             return;
         }
@@ -414,7 +418,7 @@ impl GeyserWaypoint {
                     visible: Some(true),
                     world_position: Some(LocatorBarWorldPosition {
                         position: (self.position.x, self.position.y, self.position.z),
-                        dimension: session.bedrock_dimension(),
+                        dimension: self.dimension,
                     }),
                     texture_id: self.texture_id,
                     texture_path: self.texture_path.clone(),
@@ -485,19 +489,18 @@ fn legacy_waypoint_texture(distance_squared: f32) -> i32 {
     }
 }
 
-fn waypoint_group_uuid(waypoint: &WaypointData) -> Uuid {
-    waypoint.identity.uuid().unwrap_or_else(|| {
-        Uuid::parse_str(&waypoint.identity.cache_key())
-            .expect("Java string waypoint IDs must contain a UUID")
-    })
+fn waypoint_group_uuid(waypoint: &WaypointData) -> Option<Uuid> {
+    waypoint.identity.uuid().or_else(|| Uuid::parse_str(&waypoint.identity.cache_key()).ok())
 }
 
 /// Ported from: `AzimuthWaypoint.updatePosition()` - "Unintuitively, the
 /// delta x corresponds to the sin of the angle, and delta z to the cos".
 fn azimuth_position(session: &GeyserSession, angle: f32) -> Vector3f {
     let player_position = session.player_entity().position();
-    let dx = -(angle.sin() * WaypointKind::AZIMUTH_DISTANCE);
-    let dz = angle.cos() * WaypointKind::AZIMUTH_DISTANCE;
+    // Unintuitively, the delta x corresponds to the sine of the angle, and delta z to the cosine
+    let angle = f64::from(angle);
+    let dx = -(angle.sin() * WaypointKind::AZIMUTH_DISTANCE) as f32;
+    let dz = (angle.cos() * WaypointKind::AZIMUTH_DISTANCE) as f32;
     Vector3f::new(
         player_position.x + dx,
         player_position.y,
@@ -598,6 +601,12 @@ impl WaypointCache {
             uuid.and_then(|id| session.entity_cache().read().get_player_entity(&id))
         };
 
+        // Java can't show these either
+        let Some(group_uuid) = waypoint_group_uuid(&waypoint) else {
+            tracing::error!("The id of a waypoint isn't a UUID (identifier=redacted)");
+            return;
+        };
+
         match waypoint.payload {
             None => {
                 // Java type EMPTY -> `GeyserWaypoint.create()` returns null.
@@ -614,7 +623,6 @@ impl WaypointCache {
                     return;
                 };
                 let color = resolve_waypoint_color(&waypoint);
-                let group_uuid = waypoint_group_uuid(&waypoint);
                 let style_identifier =
                     Identifier::parse(&waypoint.icon.style).unwrap_or_else(|error| {
                         let _ = error;
@@ -739,17 +747,11 @@ impl WaypointCache {
         self.waypoints.is_empty()
     }
 
-    /// Get the number of tracked waypoints
-    pub fn len(&self) -> usize {
-        self.waypoints.len()
-    }
-
     /// Clear all waypoints
     ///
     /// Note: Use `GeyserSession::clear_waypoints()` to also send the locatorBar game rule update
     pub fn clear(&mut self) {
         self.waypoints.clear();
-        self.waypoint_colors.clear();
     }
 
     /// Tick the waypoint cache (for animations, updates, etc.)
@@ -863,7 +865,7 @@ mod tests {
             icon: Default::default(),
             payload: Some(WaypointPayload::Vec3i { x: 0, y: 0, z: 0 }),
         };
-        assert_eq!(waypoint_group_uuid(&waypoint), uuid);
+        assert_eq!(waypoint_group_uuid(&waypoint), Some(uuid));
     }
 
     #[test]

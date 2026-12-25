@@ -17,7 +17,6 @@ pub mod block_update;
 pub mod code_of_conduct;
 pub mod entity;
 pub mod inventory;
-pub mod level;
 pub mod scoreboard;
 pub mod section_blocks_update;
 pub mod set_entity_data;
@@ -121,9 +120,7 @@ pub mod update_enabled_features;
 pub mod update_recipes;
 
 pub use add_entity::JavaAddEntityTranslator;
-pub use award_stats::{
-    ClientboundAwardStatsPacket, JavaAwardStatsTranslator, Statistic, StatisticCategory,
-};
+pub use award_stats::{ClientboundAwardStatsPacket, JavaAwardStatsTranslator};
 pub use code_of_conduct::{ClientboundCodeOfConductPacket, JavaCodeOfConductTranslator};
 pub use block_destruction::{
     BlockBreakStage, ClientboundBlockDestructionPacket, JavaBlockDestructionTranslator,
@@ -230,13 +227,8 @@ pub use cooldown::{ClientboundCooldownPacket, JavaCooldownTranslator};
 pub use select_advancements_tab::{
     ClientboundSelectAdvancementsTabPacket, JavaSelectAdvancementsTabTranslator,
 };
-pub use update_advancements::{
-    ClientboundUpdateAdvancementsPacket, JavaAdvancement, JavaAdvancementDisplayData,
-    JavaAdvancementType, JavaUpdateAdvancementsTranslator,
-};
-pub use server_links::{
-    ClientboundServerLinksPacket, JavaServerLinksTranslator, ServerLink, ServerLinkType,
-};
+pub use update_advancements::{ClientboundUpdateAdvancementsPacket, JavaUpdateAdvancementsTranslator};
+pub use server_links::{ClientboundServerLinksPacket, JavaServerLinksTranslator};
 pub use custom_payload::{ClientboundCustomPayloadPacket, JavaCustomPayloadTranslator};
 pub use finish_configuration::{
     ClientboundFinishConfigurationPacket, JavaFinishConfigurationTranslator,
