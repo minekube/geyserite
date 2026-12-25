@@ -21,7 +21,7 @@ use crate::entity::{
 };
 use crate::level::physics::{BoundingBox, COLLISION_TOLERANCE};
 use crate::session::GeyserSession;
-use crate::util::math::clamp;
+use crate::util::math::{ceil, clamp, floor};
 use crate::util::nbt_map::Compound;
 
 /// Default world border size (practically infinite)
@@ -53,51 +53,81 @@ fn ulp_f32(x: f32) -> f32 {
     f32::from_bits(x.to_bits() + 1) - x
 }
 
-/// World border cache
-///
-/// Stores the current world border state and computes boundaries.
-///
-/// Uses lerp progress tracking for smooth resize animation.
-/// `size` is the current diameter, `from`/`to` are the start/end diameters
-/// during a resize, and `lerp_progress`/`lerp_duration` track animation progress
-/// in ticks.
-///
-/// Note: worldCoordinateScale was removed in upstream f90c6642e
-/// 25w36a (1.21.9 / 1.21.111) changed world borders to be dimension based
-/// so the coordinate scale division is no longer needed.
-pub struct WorldBorder {
-    /// Center X coordinate
-    center_x: RwLock<f64>,
-    /// Center Z coordinate
-    center_z: RwLock<f64>,
+/// Where the border is and where it goes to.
+#[derive(Debug, Clone, Copy)]
+struct Area {
+    center_x: f64,
+    center_z: f64,
     /// Progress through the current movement (in ticks)
-    lerp_progress: RwLock<i64>,
+    lerp_progress: i64,
     /// Duration of the current movement (in ticks)
-    lerp_duration: RwLock<i64>,
+    lerp_duration: i64,
     /// Current diameter in blocks
-    size: RwLock<f64>,
-    /// Target diameter
-    to: RwLock<f64>,
-    /// Starting diameter of the current resize
-    from: RwLock<f64>,
+    size: f64,
+    /// Diameter at the start of the current movement
+    from: f64,
+    /// Diameter at the end of the current movement
+    to: f64,
+    /// Warning distance in blocks from border edge
+    warning_blocks: i32,
+    /// Absolute maximum size the border can reach
+    absolute_max_size: i32,
+    resizing: bool,
+
+    // Computed from the others by `update_boundaries`
+    min_x: f64,
+    min_z: f64,
+    max_x: f64,
+    max_z: f64,
+    warning_min_x: f64,
+    warning_min_z: f64,
+    warning_max_x: f64,
+    warning_max_z: f64,
+}
+
+impl Area {
+    /// Worlds have their own borders, so the coordinates have no scale
+    fn update_boundaries(&mut self) {
+        let radius = self.size / 2.0;
+        let max = f64::from(self.absolute_max_size);
+        self.min_x = clamp(self.center_x - radius, -max, max);
+        self.min_z = clamp(self.center_z - radius, -max, max);
+        self.max_x = clamp(self.center_x + radius, -max, max);
+        self.max_z = clamp(self.center_z + radius, -max, max);
+
+        let warning = f64::from(self.warning_blocks);
+        self.warning_min_x = self.min_x + warning;
+        self.warning_min_z = self.min_z + warning;
+        self.warning_max_x = self.max_x - warning;
+        self.warning_max_z = self.max_z - warning;
+    }
+
+    /// Ported from: `WorldBorder.stopResize`
+    fn stop_resize(&mut self, size: f64) {
+        self.resizing = false;
+        self.lerp_progress = 0;
+        self.lerp_duration = 0;
+        self.from = size;
+        self.to = size;
+    }
+
+    /// The size for the progress of the movement
+    ///
+    /// Ported from: `WorldBorder.calculateSize`
+    fn calculate_size(&self) -> f64 {
+        if self.lerp_duration == 0 {
+            return self.to;
+        }
+        let left = (self.lerp_duration - self.lerp_progress) as f64 / self.lerp_duration as f64;
+        if left < 1.0 { self.to + left * (self.from - self.to) } else { self.to }
+    }
+}
+
+/// The world border of the world the player is in, and what the client is shown of it
+pub struct WorldBorder {
+    area: RwLock<Area>,
     /// Warning delay in seconds before shrinking border hits player
     warning_delay: AtomicI32,
-    /// Warning distance in blocks from border edge
-    warning_blocks: AtomicI32,
-    /// Absolute maximum size the border can reach
-    absolute_max_size: AtomicI32,
-    /// Whether the border is currently resizing
-    resizing: AtomicBool,
-
-    // Computed boundaries
-    min_x: RwLock<f64>,
-    min_z: RwLock<f64>,
-    max_x: RwLock<f64>,
-    max_z: RwLock<f64>,
-    warning_min_x: RwLock<f64>,
-    warning_min_z: RwLock<f64>,
-    warning_max_x: RwLock<f64>,
-    warning_max_z: RwLock<f64>,
 
     /// Counts the ticks until the wall is drawn again
     wall_tick: AtomicU32,
@@ -113,45 +143,53 @@ pub struct WorldBorder {
 impl WorldBorder {
     /// Create a new world border with default values
     pub fn new() -> Self {
-        let border = Self {
-            center_x: RwLock::new(0.0),
-            center_z: RwLock::new(0.0),
-            lerp_progress: RwLock::new(0),
-            lerp_duration: RwLock::new(0),
-            size: RwLock::new(DEFAULT_WORLD_BORDER_SIZE),
-            to: RwLock::new(DEFAULT_WORLD_BORDER_SIZE),
-            from: RwLock::new(DEFAULT_WORLD_BORDER_SIZE),
+        let mut area = Area {
+            center_x: 0.0,
+            center_z: 0.0,
+            lerp_progress: 0,
+            lerp_duration: 0,
+            size: DEFAULT_WORLD_BORDER_SIZE,
+            from: DEFAULT_WORLD_BORDER_SIZE,
+            to: DEFAULT_WORLD_BORDER_SIZE,
+            warning_blocks: 5,
+            absolute_max_size: 29999984,
+            resizing: false,
+            min_x: 0.0,
+            min_z: 0.0,
+            max_x: 0.0,
+            max_z: 0.0,
+            warning_min_x: 0.0,
+            warning_min_z: 0.0,
+            warning_max_x: 0.0,
+            warning_max_z: 0.0,
+        };
+        area.update_boundaries();
+        Self {
+            area: RwLock::new(area),
             warning_delay: AtomicI32::new(15),
-            warning_blocks: AtomicI32::new(5),
-            absolute_max_size: AtomicI32::new(29999984),
-            resizing: AtomicBool::new(false),
-            min_x: RwLock::new(0.0),
-            min_z: RwLock::new(0.0),
-            max_x: RwLock::new(0.0),
-            max_z: RwLock::new(0.0),
-            warning_min_x: RwLock::new(0.0),
-            warning_min_z: RwLock::new(0.0),
-            warning_max_x: RwLock::new(0.0),
-            warning_max_z: RwLock::new(0.0),
             wall_tick: AtomicU32::new(0),
             fog_shown: AtomicBool::new(false),
             x_collision_entity: RwLock::new(None),
             z_collision_entity: RwLock::new(None),
-        };
-        border.update_boundaries();
-        border
+        }
+    }
+
+    /// Changes the border and what follows from it at once, so nobody sees half of it
+    fn change(&self, change: impl FnOnce(&mut Area)) {
+        let mut area = self.area.write();
+        change(&mut area);
+        area.update_boundaries();
     }
 
     /// Set the center coordinates
     pub fn set_center(&self, x: f64, z: f64) {
-        *self.center_x.write() = x;
-        *self.center_z.write() = z;
-        self.update_boundaries();
+        self.change(|area| (area.center_x, area.center_z) = (x, z));
     }
 
     /// Get the center coordinates
     pub fn center(&self) -> (f64, f64) {
-        (*self.center_x.read(), *self.center_z.read())
+        let area = self.area.read();
+        (area.center_x, area.center_z)
     }
 
     /// Set the warning delay in seconds
@@ -166,72 +204,34 @@ impl WorldBorder {
 
     /// Set the warning distance in blocks
     pub fn set_warning_blocks(&self, blocks: i32) {
-        self.warning_blocks.store(blocks, Ordering::Release);
-        self.update_boundaries();
+        self.change(|area| area.warning_blocks = blocks);
     }
 
     /// Get the warning distance
     pub fn warning_blocks(&self) -> i32 {
-        self.warning_blocks.load(Ordering::Acquire)
+        self.area.read().warning_blocks
     }
 
     /// Set the absolute max size
     pub fn set_absolute_max_size(&self, size: i32) {
-        self.absolute_max_size.store(size, Ordering::Release);
-        self.update_boundaries();
+        self.change(|area| area.absolute_max_size = size);
     }
 
     /// Get the absolute max size
     pub fn absolute_max_size(&self) -> i32 {
-        self.absolute_max_size.load(Ordering::Acquire)
+        self.area.read().absolute_max_size
     }
 
     /// Check if the border is resizing
     pub fn is_resizing(&self) -> bool {
-        self.resizing.load(Ordering::Acquire)
-    }
-
-    /// Update the computed boundaries based on current state
-    ///
-    /// Note: coordinate scaling was removed in upstream f90c6642e
-    /// 25w36a (1.21.9 / 1.21.111) changed world borders to be dimension based
-    pub fn update_boundaries(&self) {
-        let radius = *self.size.read() / 2.0;
-
-        if self.is_resizing() {
-            // Color tracking would go here if needed (shrinking=red, growing=green)
-            // Currently we don't send border color to Bedrock
-        }
-
-        let absolute_max = self.absolute_max_size.load(Ordering::Acquire) as f64;
-        let absolute_min = -absolute_max;
-
-        // World borders are now dimension-based, no coordinate scaling needed
-        let center_x = *self.center_x.read();
-        let center_z = *self.center_z.read();
-
-        // Clamp boundaries to absolute limits
-        *self.min_x.write() = clamp(center_x - radius, absolute_min, absolute_max);
-        *self.min_z.write() = clamp(center_z - radius, absolute_min, absolute_max);
-        *self.max_x.write() = clamp(center_x + radius, absolute_min, absolute_max);
-        *self.max_z.write() = clamp(center_z + radius, absolute_min, absolute_max);
-
-        // Update warning boundaries
-        let warning = self.warning_blocks.load(Ordering::Acquire) as f64;
-        *self.warning_min_x.write() = *self.min_x.read() + warning;
-        *self.warning_min_z.write() = *self.min_z.read() + warning;
-        *self.warning_max_x.write() = *self.max_x.read() - warning;
-        *self.warning_max_z.write() = *self.max_z.read() - warning;
+        self.area.read().resizing
     }
 
     /// Check if a position is inside the border boundaries
     pub fn is_inside_boundaries(&self, x: f32, z: f32) -> bool {
-        let x = x as f64;
-        let z = z as f64;
-        x > *self.min_x.read()
-            && x < *self.max_x.read()
-            && z > *self.min_z.read()
-            && z < *self.max_z.read()
+        let area = self.area.read();
+        let (x, z) = (f64::from(x), f64::from(z));
+        x > area.min_x && x < area.max_x && z > area.min_z && z < area.max_z
     }
 
     /// Whether the session's player is inside the border boundaries.
@@ -265,12 +265,15 @@ impl WorldBorder {
     ) -> (f64, f64, f64) {
         let (min_x, min_z, max_x, max_z) = self.boundaries();
         let limit_axis = |movement: f64, box_min: f64, box_max: f64, min: f64, max: f64| {
-            let room = if movement < 0.0 { box_min - min.floor() } else { max.ceil() - box_max };
-            if room < 0.0 || room.is_nan() || movement.is_nan() {
-                // Outside, or the server said numbers that are none
+            // A border that is NaN is at 0 then, as in Java
+            let room = if movement < 0.0 { box_min - f64::from(floor(min)) } else { f64::from(ceil(max)) - box_max };
+            if room < 0.0 {
+                // Outside
                 None
             } else if room < COLLISION_TOLERANCE {
                 Some(0.0)
+            } else if room.is_nan() || movement.is_nan() {
+                None
             } else {
                 Some(clamp(movement, -room, room))
             }
@@ -285,12 +288,9 @@ impl WorldBorder {
 
     /// Check if a position is within the warning boundaries
     pub fn is_within_warning(&self, x: f32, z: f32) -> bool {
-        let x = x as f64;
-        let z = z as f64;
-        x > *self.warning_min_x.read()
-            && x < *self.warning_max_x.read()
-            && z > *self.warning_min_z.read()
-            && z < *self.warning_max_z.read()
+        let area = self.area.read();
+        let (x, z) = (f64::from(x), f64::from(z));
+        x > area.warning_min_x && x < area.warning_max_x && z > area.warning_min_z && z < area.warning_max_z
     }
 
     /// Whether the player is so close to the border that the wall is shown
@@ -329,130 +329,80 @@ impl WorldBorder {
 
         let player = session.player_entity().position();
         let (x, z) = (player.x as f64, player.z as f64);
-        let (min_x, min_z, max_x, max_z) = self.boundaries();
-        if x > self.warning_max_x.read().min(max_x - CLOSE_TO_BORDER) {
-            self.draw_wall_x(session, (max_x + 0.5) as f32, player);
+        let area = *self.area.read();
+        let along_x = |x: f64| {
+            draw_wall(player.y, player.z, area.min_z, area.max_z, |y, z| Vector3f::new(x as f32, y, z), session);
+        };
+        let along_z = |z: f64| {
+            draw_wall(player.y, player.x, area.min_x, area.max_x, |y, x| Vector3f::new(x, y, z as f32), session);
+        };
+        if x > area.warning_max_x.min(area.max_x - CLOSE_TO_BORDER) {
+            along_x(area.max_x + 0.5);
         }
-        if x < self.warning_min_x.read().max(min_x + CLOSE_TO_BORDER) {
-            self.draw_wall_x(session, (min_x - 0.5) as f32, player);
+        if x < area.warning_min_x.max(area.min_x + CLOSE_TO_BORDER) {
+            along_x(area.min_x - 0.5);
         }
-        if z > self.warning_max_z.read().min(max_z - CLOSE_TO_BORDER) {
-            self.draw_wall_z(session, (max_z + 0.5) as f32, player);
+        if z > area.warning_max_z.min(area.max_z - CLOSE_TO_BORDER) {
+            along_z(area.max_z + 0.5);
         }
-        if z < self.warning_min_z.read().max(min_z + CLOSE_TO_BORDER) {
-            self.draw_wall_z(session, (min_z - 0.5) as f32, player);
+        if z < area.warning_min_z.max(area.min_z + CLOSE_TO_BORDER) {
+            along_z(area.min_z - 0.5);
         }
-    }
-
-    fn draw_wall_x(&self, session: &GeyserSession, x: f32, player: Vec3f) {
-        let (min, max) = (*self.min_z.read(), *self.max_z.read());
-        draw_wall(player.y, player.z, min, max, |y, z| Vector3f::new(x, y, z), session);
-    }
-
-    fn draw_wall_z(&self, session: &GeyserSession, z: f32, player: Vec3f) {
-        let (min, max) = (*self.min_x.read(), *self.max_x.read());
-        draw_wall(player.y, player.x, min, max, |y, x| Vector3f::new(x, y, z), session);
     }
 
     /// Get the current boundaries (min_x, min_z, max_x, max_z)
     pub fn boundaries(&self) -> (f64, f64, f64, f64) {
-        (
-            *self.min_x.read(),
-            *self.min_z.read(),
-            *self.max_x.read(),
-            *self.max_z.read(),
-        )
+        let area = self.area.read();
+        (area.min_x, area.min_z, area.max_x, area.max_z)
     }
 
-    /// Tick the world border animation
+    /// Moves the border, every tick
     ///
-    /// Ported from: WorldBorder.tick() (cb3e60fa3, c1fb7f789)
-    /// Increments lerp progress each tick and recalculates size.
+    /// Ported from: `WorldBorder.tick`
     pub fn tick(&self) {
         if !self.is_resizing() {
             return;
         }
-
-        let mut progress = self.lerp_progress.write();
-        *progress += 1;
-        *self.size.write() = self.calculate_size_inner(*progress);
-
-        let duration = *self.lerp_duration.read();
-        if *progress >= duration {
-            drop(progress);
-            let size = *self.to.read();
-            self.stop_resize(size);
-        } else {
-            self.resizing.store(true, Ordering::Release);
-        }
-        self.update_boundaries();
+        self.change(|area| {
+            area.lerp_progress += 1;
+            area.size = area.calculate_size();
+            if area.lerp_progress >= area.lerp_duration {
+                area.stop_resize(area.to);
+            }
+        });
     }
 
-    /// Create a static (non-moving) world border
+    /// Sets the size and stops a movement
     ///
-    /// Stops any active resize and sets the border to the given size.
-    /// Ported from: WorldBorder.createStatic() (c1fb7f789)
+    /// Ported from: `WorldBorder.createStatic`
     pub fn create_static(&self, size: f64) {
-        self.stop_resize(size);
-        *self.size.write() = size;
-        self.update_boundaries();
+        self.change(|area| {
+            area.stop_resize(size);
+            area.size = size;
+        });
     }
 
-    /// Create a moving (lerping) world border
+    /// Starts to move from one size to another, over `lerp_duration` ticks
     ///
-    /// Starts a resize animation from `from` to `to` over `lerp_duration` ticks.
-    /// Ported from: WorldBorder.createMoving() (c1fb7f789)
+    /// Ported from: `WorldBorder.createMoving`
     pub fn create_moving(&self, from: f64, to: f64, lerp_duration: i64) {
-        *self.size.write() = from;
-        *self.from.write() = from;
-        *self.to.write() = to;
-        *self.lerp_duration.write() = lerp_duration;
-        *self.lerp_progress.write() = 0;
-        self.resizing.store(true, Ordering::Release);
-        self.update_boundaries();
-    }
-
-    /// Stop the current resize and reset all lerp variables
-    ///
-    /// Ported from: WorldBorder.stopResize() (c1fb7f789)
-    fn stop_resize(&self, new_size: f64) {
-        self.resizing.store(false, Ordering::Release);
-        *self.lerp_progress.write() = 0;
-        *self.lerp_duration.write() = 0;
-        *self.from.write() = new_size;
-        *self.to.write() = new_size;
-    }
-
-    /// Calculate the current size based on lerp progress
-    ///
-    /// Ported from: WorldBorder.calculateSize() (cb3e60fa3)
-    fn calculate_size_inner(&self, progress: i64) -> f64 {
-        let duration = *self.lerp_duration.read();
-        if duration == 0 {
-            return *self.to.read();
-        }
-        let d0 = (duration - progress) as f64 / duration as f64;
-        let to = *self.to.read();
-        if d0 < 1.0 {
-            to + d0 * (*self.from.read() - to)
-        } else {
-            to
-        }
-    }
-
-    /// Alias for update_boundaries (matches Java API)
-    pub fn update(&self) {
-        self.update_boundaries();
+        self.change(|area| {
+            area.size = from;
+            area.from = from;
+            area.to = to;
+            area.lerp_duration = lerp_duration;
+            area.lerp_progress = 0;
+            area.resizing = true;
+        });
     }
 
     /// The closest distance from `(x, z)` to any of the four border edges.
     ///
     /// Ported from: `WorldBorder.getDistanceToBorder(double, double)`.
     fn get_distance_to_border(&self, x: f64, z: f64) -> f64 {
-        let from_north = z - *self.min_z.read();
-        let from_south = *self.max_z.read() - z;
-        let from_west = x - *self.min_x.read();
-        let from_east = *self.max_x.read() - x;
+        let (min_x, min_z, max_x, max_z) = self.boundaries();
+        let (from_north, from_south) = (z - min_z, max_z - z);
+        let (from_west, from_east) = (x - min_x, max_x - x);
         let min = from_west.min(from_east);
         let min = min.min(from_north);
         min.min(from_south)
@@ -463,10 +413,8 @@ impl WorldBorder {
     ///
     /// Ported from: `WorldBorder.isWithinBounds(double, double, double)`.
     fn is_within_bounds(&self, x: f64, z: f64, margin: f64) -> bool {
-        x >= *self.min_x.read() - margin
-            && x < *self.max_x.read() + margin
-            && z >= *self.min_z.read() - margin
-            && z < *self.max_z.read() + margin
+        let (min_x, min_z, max_x, max_z) = self.boundaries();
+        x >= min_x - margin && x < max_x + margin && z >= min_z - margin && z < max_z + margin
     }
 
     /// Whether a position with the given max bounding-box dimension (`bb_max`) is inside or
@@ -498,14 +446,14 @@ impl WorldBorder {
     /// than [`WORLD_BORDER_COLLISION_RANGE`]. Pure decision logic extracted from
     /// [`Self::spawn_or_move_border_collision`] for unit testing.
     fn can_spawn_x_collision(&self, x: f64) -> bool {
-        !(x > *self.min_x.read() + WORLD_BORDER_COLLISION_RANGE
-            && x < *self.max_x.read() - WORLD_BORDER_COLLISION_RANGE)
+        let area = self.area.read();
+        !(x > area.min_x + WORLD_BORDER_COLLISION_RANGE && x < area.max_x - WORLD_BORDER_COLLISION_RANGE)
     }
 
     /// Z-axis counterpart of [`Self::can_spawn_x_collision`].
     fn can_spawn_z_collision(&self, z: f64) -> bool {
-        !(z > *self.min_z.read() + WORLD_BORDER_COLLISION_RANGE
-            && z < *self.max_z.read() - WORLD_BORDER_COLLISION_RANGE)
+        let area = self.area.read();
+        !(z > area.min_z + WORLD_BORDER_COLLISION_RANGE && z < area.max_z - WORLD_BORDER_COLLISION_RANGE)
     }
 
     /// Forgets the collision entities without a packet, as the client removes all entities when the
@@ -597,8 +545,7 @@ impl WorldBorder {
     /// width/height) when it's no longer needed, rather than leaving a stale full-size hitbox
     /// behind.
     ///
-    /// Ported from: `WorldBorder.removeCollisionX()` (upstream commit 2c8380a2b, "Fix: remove
-    /// world border collision hitbox when not needed").
+    /// Ported from: `WorldBorder.removeCollisionX()`.
     fn remove_collision_x(&self, session: &GeyserSession) {
         if let Some(entity) = self.x_collision_entity.read().as_ref() {
             if entity.base().get_flag(EntityFlag::Collidable) {
@@ -635,14 +582,8 @@ impl WorldBorder {
         let x_distance = 5.0 - ulp_f32(player_position.x.abs());
         let z_distance = 5.0 - ulp_f32(player_position.z.abs());
 
-        let min_x = *self.min_x.read();
-        let max_x = *self.max_x.read();
-        let min_z = *self.min_z.read();
-        let max_z = *self.max_z.read();
-        let warning_min_x = *self.warning_min_x.read();
-        let warning_max_x = *self.warning_max_x.read();
-        let warning_min_z = *self.warning_min_z.read();
-        let warning_max_z = *self.warning_max_z.read();
+        let Area { min_x, max_x, min_z, max_z, warning_min_x, warning_max_x, warning_min_z, warning_max_z, .. } =
+            *self.area.read();
 
         if self.x_collision_entity.read().is_some() {
             let mut position: Option<Vec3f> = None;
@@ -820,8 +761,10 @@ mod collision_tests {
         assert_eq!(border.boundaries(), (10.0, 10.0, -10.0, -10.0));
         let player = BoundingBox::new(0.0, 0.0, 0.0, 0.6, 1.8, 0.6);
         border.correct_movement(&player, (f64::NAN, 0.0, 1.0));
+        // Java rounds it to 0
         border.set_center(f64::NAN, f64::NAN);
-        border.correct_movement(&player, (0.5, 0.0, -0.5));
+        let vehicle = BoundingBox::new(-3.0, 1.0, -3.0, 1.0, 2.0, 1.0);
+        assert_eq!(border.correct_movement(&vehicle, (9.0, 1.0, 9.0)), (2.5, 1.0, 2.5));
     }
 
     #[test]
