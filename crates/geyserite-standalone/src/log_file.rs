@@ -1,6 +1,8 @@
 //! `logs/latest.log`, which is packed and starts over with every start and every day.
 //!
 //! As the `RollingRandomAccessFile` in `bootstrap/standalone/src/main/resources/log4j2.xml`.
+//!
+//! No Java counterpart: in Java the library Log4j does this, with that file as its settings.
 
 use std::fs::{self, File};
 use std::io::{self, Write};

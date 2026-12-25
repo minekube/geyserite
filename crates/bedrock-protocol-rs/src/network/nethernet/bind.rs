@@ -1,4 +1,6 @@
 //! Binding a port for IPv4 and IPv6 at once.
+//!
+//! No Java counterpart: a socket of Java for a wildcard takes IPv4 and IPv6 already.
 
 use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};

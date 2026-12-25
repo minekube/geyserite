@@ -28,7 +28,7 @@ use crate::registry::mappings::MappingsType;
 /// Global flag to track if registries have been loaded
 static LOADED: Once = Once::new();
 
-/// Simple resource pack registry (stub)
+/// The resource packs that every player gets
 pub struct ResourcePackRegistry {
     packs: RwLock<HashMap<Uuid, ResourcePackHolder>>,
     loaded: AtomicBool,
@@ -127,7 +127,6 @@ impl Registries {
         tracing::debug!("Loading registries...");
 
         // What Java has built in, everything else builds on it
-        DataComponentRegistryPopulator::populate();
         DataComponentRegistryPopulator::load_resolvable_components();
 
         // Load block registries using the populator (loads actual NBT data)

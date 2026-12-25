@@ -77,6 +77,10 @@ impl Vec3f {
         Self::new(self.x * factor, self.y * factor, self.z * factor)
     }
 
+    pub fn to_f64(&self) -> [f64; 3] {
+        [self.x.into(), self.y.into(), self.z.into()]
+    }
+
     pub fn up(&self, offset: f32) -> Self {
         Self::new(self.x, self.y + offset, self.z)
     }
@@ -668,6 +672,10 @@ impl EntityBase {
         self.extra_entity_data.put(id, value);
     }
 
+    pub fn forget_entity_data(&self, id: u32) {
+        self.extra_entity_data.forget(id);
+    }
+
     /// Get an entity data value
     pub fn get_entity_data(&self, id: u32) -> Option<EntityDataValue> {
         self.extra_entity_data.get(id)
@@ -842,12 +850,9 @@ impl EntityBase {
         self.set_flag(EntityFlag::Gliding, (java_flags & 0x80u8 as i8) != 0); // Elytra flying
     }
 
-    /// Reset all entity flags to defaults
-    ///
-    /// Called during respawn when not keeping metadata
+    /// Forgets all of them
     pub fn reset_flags(&self) {
-        *self.flags.write() =
-            EntityFlags::from([EntityFlag::HasCollision, EntityFlag::HasGravity, EntityFlag::CanClimb]);
+        *self.flags.write() = EntityFlags::default();
         self.flags_dirty.store(true, Ordering::Release);
     }
 

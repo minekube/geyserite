@@ -55,8 +55,8 @@ mod tests {
     }
 
     #[test]
-    fn test_is_error() {
-        let err = InvalidCustomMappingsFileException::new("Test");
-        let _: &dyn std::error::Error = &err;
+    fn says_where_in_the_file_it_is() {
+        let error = InvalidCustomMappingsFileException::in_context("reading", "no icon", &["definition 2", "item stick"]);
+        assert_eq!(error.to_string(), "While reading in definition 2 in item stick: no icon");
     }
 }

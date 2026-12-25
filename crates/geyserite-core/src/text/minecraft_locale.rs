@@ -14,9 +14,9 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::RwLock;
 
 use once_cell::sync::Lazy;
+use parking_lot::RwLock;
 
 /// Global locale mappings storage
 ///
@@ -45,7 +45,7 @@ impl MinecraftLocale {
     /// Check if a locale is loaded
     pub fn is_locale_loaded(locale: &str) -> bool {
         let locale = locale.to_lowercase();
-        LOCALE_MAPPINGS.read().unwrap().contains_key(&locale)
+        LOCALE_MAPPINGS.read().contains_key(&locale)
     }
 
     /// Load a locale from a JSON string
@@ -56,7 +56,6 @@ impl MinecraftLocale {
         if !translations.is_empty() {
             LOCALE_MAPPINGS
                 .write()
-                .unwrap()
                 .insert(locale.clone(), translations);
             tracing::debug!("Loaded Minecraft locale: {}", locale);
         }
@@ -79,8 +78,8 @@ impl MinecraftLocale {
             std::io::Error::new(std::io::ErrorKind::InvalidData, "Expected JSON object")
         })?;
 
-        let removed_keys = REMOVED_KEYS.read().unwrap();
-        let replaced_keys = REPLACED_KEYS.read().unwrap();
+        let removed_keys = REMOVED_KEYS.read();
+        let replaced_keys = REPLACED_KEYS.read();
 
         let mut translations = HashMap::new();
         for (key, value) in obj {
@@ -107,7 +106,7 @@ impl MinecraftLocale {
         })?;
 
         if let Some(removed) = parsed.get("removed").and_then(|v| v.as_array()) {
-            let mut removed_keys = REMOVED_KEYS.write().unwrap();
+            let mut removed_keys = REMOVED_KEYS.write();
             for entry in removed {
                 if let Some(s) = entry.as_str() {
                     removed_keys.push(s.to_string());
@@ -116,7 +115,7 @@ impl MinecraftLocale {
         }
 
         if let Some(renamed) = parsed.get("renamed").and_then(|v| v.as_object()) {
-            let mut replaced_keys = REPLACED_KEYS.write().unwrap();
+            let mut replaced_keys = REPLACED_KEYS.write();
             for (key, value) in renamed {
                 if let Some(s) = value.as_str() {
                     replaced_keys.insert(key.clone(), s.to_string());
@@ -147,8 +146,8 @@ impl MinecraftLocale {
 
     /// Clear loaded deprecation data (removed/renamed key tables). Useful for tests.
     pub fn clear_deprecations() {
-        REMOVED_KEYS.write().unwrap().clear();
-        REPLACED_KEYS.write().unwrap().clear();
+        REMOVED_KEYS.write().clear();
+        REPLACED_KEYS.write().clear();
     }
 
     /// Get a translated string for a given key and locale
@@ -162,7 +161,7 @@ impl MinecraftLocale {
     /// Get a translated string if present, or None
     pub fn get_locale_string_if_present(key: &str, locale: &str) -> Option<String> {
         let locale = Self::normalize_locale(locale);
-        let mappings = LOCALE_MAPPINGS.read().unwrap();
+        let mappings = LOCALE_MAPPINGS.read();
 
         if let Some(translations) = mappings.get(&locale) {
             if let Some(value) = translations.get(key) {
@@ -226,7 +225,7 @@ impl MinecraftLocale {
         if translations.is_empty() {
             return Ok(false);
         }
-        LOCALE_MAPPINGS.write().unwrap().insert(Self::normalize_locale(locale), translations);
+        LOCALE_MAPPINGS.write().insert(Self::normalize_locale(locale), translations);
         Ok(true)
     }
 
@@ -243,7 +242,7 @@ impl MinecraftLocale {
 
     #[cfg(test)]
     pub fn unload(locale: &str) {
-        LOCALE_MAPPINGS.write().unwrap().remove(&Self::normalize_locale(locale));
+        LOCALE_MAPPINGS.write().remove(&Self::normalize_locale(locale));
     }
 }
 
@@ -373,10 +372,9 @@ mod tests {
 
         assert!(REMOVED_KEYS
             .read()
-            .unwrap()
             .contains(&"test.block.old_removed_key".to_string()));
         assert_eq!(
-            REPLACED_KEYS.read().unwrap().get("test.block.old_renamed_key"),
+            REPLACED_KEYS.read().get("test.block.old_renamed_key"),
             Some(&"test.block.new_key".to_string())
         );
 
@@ -461,5 +459,19 @@ mod tests {
         assert!(MinecraftLocale::is_locale_loaded("nb_NO"));
         assert_eq!(MinecraftLocale::get_locale_string("a", "nb_NO"), "Stein");
         assert_eq!(MinecraftLocale::get_locale_string("b", "nb_NO"), "Mold");
+    }
+
+    /// Panics are caught and the game goes on
+    #[test]
+    #[serial]
+    fn translations_are_still_there_after_a_panic() {
+        std::thread::spawn(|| {
+            let _held = LOCALE_MAPPINGS.write();
+            panic!("on purpose");
+        })
+        .join()
+        .unwrap_err();
+        MinecraftLocale::load_locale_from_string("xx_yy", r#"{"after.a.panic": "Still here"}"#).unwrap();
+        assert_eq!(MinecraftLocale::get_locale_string("after.a.panic", "xx_yy"), "Still here");
     }
 }

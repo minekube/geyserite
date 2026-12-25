@@ -1,4 +1,6 @@
 //! Finds the functions that addresses belong to
+//!
+//! No Java counterpart: the JVM has tools of its own for this, like Flight Recorder.
 
 use std::collections::HashMap;
 use std::ffi::c_void;

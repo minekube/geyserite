@@ -1,6 +1,7 @@
 //! Fields of a dialog and what the player filled in
 //!
 //! Ported from: org/geysermc/geyser/session/dialog/input/DialogInput.java
+//! Ported from: org/geysermc/geyser/session/dialog/input/DialogInputParseException.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/dialog/input/DialogInput.java
 //! Ported from: org/geysermc/geyser/session/dialog/input/BooleanInput.java
 //! Ported from: org/geysermc/geyser/session/dialog/input/NumberRangeInput.java
