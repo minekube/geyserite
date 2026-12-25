@@ -10,7 +10,7 @@ use std::time::Duration;
 use bytes::{Buf, Bytes, BytesMut};
 use rak_rs::{Connection as RakConnection, DisconnectReason, Reliability};
 use tokio::sync::{mpsc, oneshot, Mutex};
-use tracing::{debug, info, trace, warn};
+use tracing::{debug, trace, warn};
 
 use super::encryption::BedrockEncryption;
 use super::error::ConnectionError;
@@ -559,8 +559,8 @@ impl Connection {
     /// Returns a vector of raw packet bytes (packet ID + data).
     /// Use this when you need to handle packets dynamically.
     ///
-    /// This loops internally to skip non-game packets (RakNet control messages)
-    /// until it receives a game packet (0xFE wrapper) or the connection closes.
+    /// This loops internally to skip empty messages until it receives a game packet
+    /// (0xFE wrapper) or the connection closes.
     ///
     /// Sends can go on while this waits.
     pub async fn recv_raw(&self) -> Result<Vec<Bytes>, ConnectionError> {
@@ -588,13 +588,7 @@ impl Connection {
             // Check for game packet wrapper (0xFE)
             if let Some(frame_id) = self.transport.frame_id() {
                 if data[0] != frame_id {
-                    // RakNet control packet, skip and try again
-                    info!(
-                        packet_type = data[0],
-                        packet_len = data.len(),
-                        "Skipping non-game packet"
-                    );
-                    continue;
+                    return Err(ConnectionError::InvalidPacket(format!("Invalid frame ID: {}", data[0])));
                 }
                 data.advance(1);
             }
@@ -647,6 +641,14 @@ impl Connection {
         }
 
         Ok(result)
+    }
+
+    /// Throws away what still arrives until the connection is closed, without even decoding it
+    ///
+    /// Ported from: `BedrockPeer.blackholeInboundPackets`
+    pub async fn discard(&self) {
+        while self.transport.recv().await.is_some() {}
+        self.closed.store(true, Ordering::Relaxed);
     }
 
     /// Close the connection

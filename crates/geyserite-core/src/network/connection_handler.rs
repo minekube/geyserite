@@ -59,6 +59,11 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
         let received = tokio::select! {
             received = receiving.as_mut() => {
                 receiving.set(connection.recv());
+                if session.is_closed() {
+                    // The client has to leave, but may still send something until it does
+                    connection.discard().await;
+                    break;
+                }
                 received
             }
             packet = session.network().next_from_client() => Ok(vec![packet]),
@@ -67,7 +72,6 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
         match received {
             Ok(packets) => {
                 for (id, data) in packets {
-                    // A client that has to leave may still send something until it does
                     if !session.is_closed() {
                         handle_packet(session, &mut handler, id, data, privacy_policy).await;
                     }
