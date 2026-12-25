@@ -219,17 +219,6 @@ impl ItemTranslator {
         }
         tag
     }
-
-    /// Translate multiple items (inventory contents)
-    pub fn translate_items_to_bedrock(
-        session: &GeyserSession,
-        items: &[GeyserItemStack],
-    ) -> Vec<BedrockItemData> {
-        items
-            .iter()
-            .map(|item| Self::translate_to_bedrock(session, item))
-            .collect()
-    }
 }
 
 /// Bedrock item data representation
