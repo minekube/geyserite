@@ -1,26 +1,26 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-12-25T19:13:27.243Z
+Generated: 2026-12-25T20:43:10.394Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     178
+Total stub functions:     177
   - Empty bodies:         63
-  - Default returns:      112
+  - Default returns:      111
   - panic!/todo!:         3
 
 BY SEVERITY:
 ----------------------------------------
   🔴 High:                0
   🟡 Medium:              0
-  🟢 Low:                 178
+  🟢 Low:                 177
 
 ================================================================================
-🟢 LOW SEVERITY (178 stubs)
+🟢 LOW SEVERITY (177 stubs)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/network/nethernet/identity.rs
@@ -344,25 +344,22 @@ BY SEVERITY:
 📁 crates/geyserite-core/src/translator/level/block/entity/skull.rs
    L  34 fn requires_block_state() → RETURNS true
 
-📁 crates/geyserite-protocol-java/src/data/chunk/palette.rs
-   L  75 fn size() → RETURNS 1
-
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
    L 315 fn serialize() → EMPTY
-   L1879 fn serialize() → EMPTY
-   L7563 fn serialize() → EMPTY
-   L8006 fn serialize() → EMPTY
-   L8094 fn serialize() → EMPTY
+   L1878 fn serialize() → EMPTY
+   L7556 fn serialize() → EMPTY
+   L7999 fn serialize() → EMPTY
+   L8087 fn serialize() → EMPTY
 
 📁 crates/geyserite-protocol-java/src/packets/login.rs
    L 108 fn encode() → EMPTY
 
 📁 crates/geyserite-protocol-java/src/packets/serverbound.rs
-   L 644 fn encode() → EMPTY
-   L2012 fn encode() → EMPTY
-   L2807 fn encode() → EMPTY
-   L2996 fn encode() → EMPTY
-   L4009 fn encode() → EMPTY
+   L 643 fn encode() → EMPTY
+   L2004 fn encode() → EMPTY
+   L2788 fn encode() → EMPTY
+   L2977 fn encode() → EMPTY
+   L3990 fn encode() → EMPTY
 
 📁 crates/geyserite-protocol-java/src/registry.rs
    L  36 fn should_run_on_game_thread() → RETURNS false

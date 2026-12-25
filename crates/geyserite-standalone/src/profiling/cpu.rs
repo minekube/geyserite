@@ -2,6 +2,8 @@
 //!
 //! pprof can do this as well, but on macOS it showed the time of every function as the one of its
 //! caller, see `stack`.
+//!
+//! No Java counterpart: the JVM has tools of its own for this, like Flight Recorder.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::{c_int, c_void};

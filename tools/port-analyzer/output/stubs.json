@@ -1,13 +1,13 @@
 {
-  "generated": "2026-12-25T19:13:27.243Z",
+  "generated": "2026-12-25T20:43:10.395Z",
   "stats": {
-    "total": 178,
+    "total": 177,
     "emptyBodies": 63,
-    "defaultReturns": 112,
+    "defaultReturns": 111,
     "panicUnimplemented": 3,
     "highSeverity": 0,
     "mediumSeverity": 0,
-    "lowSeverity": 178
+    "lowSeverity": 177
   },
   "stubs": [
     {
@@ -30,7 +30,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 644,
+      "line": 643,
       "name": "encode",
       "signature": "fn encode(&self, _: &mut BytesMut)",
       "stubType": "empty",
@@ -39,7 +39,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 2012,
+      "line": 2004,
       "name": "encode",
       "signature": "fn encode(&self, _: &mut BytesMut)",
       "stubType": "empty",
@@ -48,7 +48,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 2807,
+      "line": 2788,
       "name": "encode",
       "signature": "fn encode(&self, _: &mut BytesMut)",
       "stubType": "empty",
@@ -57,7 +57,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 2996,
+      "line": 2977,
       "name": "encode",
       "signature": "fn encode(&self, _: &mut BytesMut)",
       "stubType": "empty",
@@ -66,7 +66,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "line": 4009,
+      "line": 3990,
       "name": "encode",
       "signature": "fn encode(&self, _: &mut BytesMut)",
       "stubType": "empty",
@@ -84,7 +84,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 1879,
+      "line": 1878,
       "name": "serialize",
       "signature": "fn serialize(&self, _: &mut BytesMut)",
       "stubType": "empty",
@@ -93,7 +93,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 7563,
+      "line": 7556,
       "name": "serialize",
       "signature": "fn serialize(&self, _: &mut BytesMut)",
       "stubType": "empty",
@@ -102,7 +102,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8006,
+      "line": 7999,
       "name": "serialize",
       "signature": "fn serialize(&self, _: &mut BytesMut)",
       "stubType": "empty",
@@ -111,20 +111,11 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 8094,
+      "line": 8087,
       "name": "serialize",
       "signature": "fn serialize(&self, _: &mut BytesMut)",
       "stubType": "empty",
       "returnExpr": null,
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/data/chunk/palette.rs",
-      "line": 75,
-      "name": "size",
-      "signature": "fn size(&self) -> usize",
-      "stubType": "default_return",
-      "returnExpr": "1",
       "severity": "low"
     },
     {

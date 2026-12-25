@@ -549,7 +549,7 @@ impl BlockBreakHandler {
         }
     }
 
-    /// Ported from: `BlockBreakHandler.handleStartBreak`.
+    /// Ported from: `BlockBreakHandler.handleStartBreak`. Java gets the tick as well and ignores it.
     fn handle_start_break(&self, session: &GeyserSession, position: BlockPos, state: i32, face: Direction, _tick: u64) {
         let item = session.player_inventory().read().item_in_hand().clone();
 

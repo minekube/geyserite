@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-25T19:13:27.238Z",
+  "generated": "2026-12-25T20:43:10.391Z",
   "stats": {
     "missingHeaders": 0,
     "macroCallsTotal": 0,
@@ -15,6 +15,74 @@
   },
   "missingHeaders": [],
   "rustOnlyFiles": [
+    {
+      "file": "crates/geyserite-protocol-java/src/error.rs",
+      "reason": "MCProtocolLib signals these conditions via generic `java.io.IOException`/`RuntimeException` thrown inline at call sites (see `org/geysermc/mcprotocollib/network/packet/Packet.java` and `org/geysermc/mcprotocollib/network/ClientSession.java`) rather than a dedicated exception hierarchy. This enum consolidates those failure modes into Rust's `Result`-based error handling convention."
+    },
+    {
+      "file": "crates/geyserite-protocol-java/src/data/resource_key.rs",
+      "reason": "MCProtocolLib packets read/write namespaced identifiers as plain `String`s inline (VarInt length + UTF-8, \"namespace:path\" format, default namespace \"minecraft\") rather than through a dedicated wrapper type - see e.g. how `org/geysermc/mcprotocollib/protocol/data/game/RegistryEntry.java` handles registry keys. This type exists on the Rust side purely to give that string convention a typed, reusable home instead of repeating the parse/format logic at every call site."
+    },
+    {
+      "file": "crates/geyserite-standalone/src/allocator.rs",
+      "reason": "the JVM brings its own memory management."
+    },
+    {
+      "file": "crates/geyserite-standalone/src/profiling/cpu.rs",
+      "reason": "the JVM has tools of its own for this, like Flight Recorder."
+    },
+    {
+      "file": "crates/geyserite-standalone/src/profiling/heap.rs",
+      "reason": "the JVM has tools of its own for this, like Flight Recorder."
+    },
+    {
+      "file": "crates/geyserite-standalone/src/profiling/command.rs",
+      "reason": "the JVM has tools of its own for this, like Flight Recorder."
+    },
+    {
+      "file": "crates/geyserite-standalone/src/profiling/mod.rs",
+      "reason": "the JVM has tools of its own for this, like Flight Recorder."
+    },
+    {
+      "file": "crates/geyserite-standalone/src/profiling/http.rs",
+      "reason": "the JVM has tools of its own for this, like Flight Recorder."
+    },
+    {
+      "file": "crates/geyserite-standalone/src/profiling/stack.rs",
+      "reason": "the JVM has tools of its own for this, like Flight Recorder."
+    },
+    {
+      "file": "crates/geyserite-standalone/src/profiling/symbols.rs",
+      "reason": "the JVM has tools of its own for this, like Flight Recorder."
+    },
+    {
+      "file": "crates/geyserite-standalone/src/log_file.rs",
+      "reason": "in Java the library Log4j does this, with that file as its settings."
+    },
+    {
+      "file": "crates/geyserite-api/src/form.rs",
+      "reason": "Java Geyser and its extensions use the library Cumulus for these."
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/network/nethernet/transport.rs",
+      "reason": "Java uses libdatachannel, which keeps its own time and sockets."
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/network/nethernet/bind.rs",
+      "reason": "a socket of Java for a wildcard takes IPv4 and IPv6 already."
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/network/nethernet/names.rs",
+      "reason": "only our ICE library needs this, Java uses libdatachannel."
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/network/error.rs",
+      "reason": "Java throws general exceptions at these places."
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/mod.rs",
+      "reason": "the files of this module name theirs, here are only their common pieces."
+    },
     {
       "file": "crates/geyserite-core/src/skin/uploader/socket.rs",
       "reason": "Geyser gets this from the library Java-WebSocket."
@@ -44,6 +112,10 @@
       "reason": "Geyser gets `Packets` and `ProtocolUtils` from the library org.geysermc.erosion."
     },
     {
+      "file": "crates/geyserite-core/src/network/health.rs",
+      "reason": "Geyser has no such command."
+    },
+    {
       "file": "crates/geyserite-core/src/privacy.rs",
       "reason": "Geyser has just the setting `log-player-ip-addresses`."
     },
@@ -58,6 +130,10 @@
     {
       "file": "crates/geyserite-core/src/resources.rs",
       "reason": "Java finds these files in the jar."
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/shared_section.rs",
+      "reason": "Java has a copy for every player. Most of the memory of a player are these blocks, and players of a server are often at the same place."
     }
   ],
   "unknownJavaRefs": [

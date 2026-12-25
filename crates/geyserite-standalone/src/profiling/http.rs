@@ -1,5 +1,7 @@
 //! The same over HTTP, for tools on this machine: `/stats`, `/heap`, `/cpu?seconds=30`,
 //! `/cpu.txt?seconds=30` and `/cpu.pb?seconds=30`
+//!
+//! No Java counterpart: the JVM has tools of its own for this, like Flight Recorder.
 
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};

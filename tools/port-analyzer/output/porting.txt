@@ -1,7 +1,7 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-12-25T19:13:27.236Z
+Generated: 2026-12-25T20:43:10.390Z
 
 SUMMARY:
 ----------------------------------------
@@ -22,9 +22,26 @@ Java File Coverage (files with "Ported from:" references):
   - No Rust port found:   19
 
 ================================================================================
-🦀 FILES WITHOUT A JAVA COUNTERPART (11)
+🦀 FILES WITHOUT A JAVA COUNTERPART (30)
 ================================================================================
 
+  crates/geyserite-protocol-java/src/error.rs: MCProtocolLib signals these conditions via generic `java.io.IOException`/`RuntimeException` thrown inline at call sites (see `org/geysermc/mcprotocollib/network/packet/Packet.java` and `org/geysermc/mcprotocollib/network/ClientSession.java`) rather than a dedicated exception hierarchy. This enum consolidates those failure modes into Rust's `Result`-based error handling convention.
+  crates/geyserite-protocol-java/src/data/resource_key.rs: MCProtocolLib packets read/write namespaced identifiers as plain `String`s inline (VarInt length + UTF-8, "namespace:path" format, default namespace "minecraft") rather than through a dedicated wrapper type - see e.g. how `org/geysermc/mcprotocollib/protocol/data/game/RegistryEntry.java` handles registry keys. This type exists on the Rust side purely to give that string convention a typed, reusable home instead of repeating the parse/format logic at every call site.
+  crates/geyserite-standalone/src/allocator.rs: the JVM brings its own memory management.
+  crates/geyserite-standalone/src/profiling/cpu.rs: the JVM has tools of its own for this, like Flight Recorder.
+  crates/geyserite-standalone/src/profiling/heap.rs: the JVM has tools of its own for this, like Flight Recorder.
+  crates/geyserite-standalone/src/profiling/command.rs: the JVM has tools of its own for this, like Flight Recorder.
+  crates/geyserite-standalone/src/profiling/mod.rs: the JVM has tools of its own for this, like Flight Recorder.
+  crates/geyserite-standalone/src/profiling/http.rs: the JVM has tools of its own for this, like Flight Recorder.
+  crates/geyserite-standalone/src/profiling/stack.rs: the JVM has tools of its own for this, like Flight Recorder.
+  crates/geyserite-standalone/src/profiling/symbols.rs: the JVM has tools of its own for this, like Flight Recorder.
+  crates/geyserite-standalone/src/log_file.rs: in Java the library Log4j does this, with that file as its settings.
+  crates/geyserite-api/src/form.rs: Java Geyser and its extensions use the library Cumulus for these.
+  crates/bedrock-protocol-rs/src/network/nethernet/transport.rs: Java uses libdatachannel, which keeps its own time and sockets.
+  crates/bedrock-protocol-rs/src/network/nethernet/bind.rs: a socket of Java for a wildcard takes IPv4 and IPv6 already.
+  crates/bedrock-protocol-rs/src/network/nethernet/names.rs: only our ICE library needs this, Java uses libdatachannel.
+  crates/bedrock-protocol-rs/src/network/error.rs: Java throws general exceptions at these places.
+  crates/bedrock-protocol-rs/src/network/external_signaling/mod.rs: the files of this module name theirs, here are only their common pieces.
   crates/geyserite-core/src/skin/uploader/socket.rs: Geyser gets this from the library Java-WebSocket.
   crates/geyserite-core/src/skin/web.rs: it only lets tests answer for Mojang.
   crates/geyserite-core/src/util/nbt_map.rs: Geyser gets `NbtMap` from the library org.cloudburstmc.nbt.
@@ -32,10 +49,12 @@ Java File Coverage (files with "Ported from:" references):
   crates/geyserite-core/src/entity/class/macros.rs: Java has inheritance.
   crates/geyserite-core/src/downstream_lifecycle_diagnostic.rs: it only serves the join tests of this repository.
   crates/geyserite-core/src/erosion/packet.rs: Geyser gets `Packets` and `ProtocolUtils` from the library org.geysermc.erosion.
+  crates/geyserite-core/src/network/health.rs: Geyser has no such command.
   crates/geyserite-core/src/privacy.rs: Geyser has just the setting `log-player-ip-addresses`.
   crates/geyserite-core/src/statistics.rs: Geyser can be measured with the tools of the JVM.
   crates/geyserite-core/src/level/physics/block_position_iterator.rs: Geyser gets `BlockPositionIterator` from the library org.geysermc.erosion. Link: https://github.com/GeyserMC/Erosion (library, commit cef626d)
   crates/geyserite-core/src/resources.rs: Java finds these files in the jar.
+  crates/geyserite-core/src/session/cache/shared_section.rs: Java has a copy for every player. Most of the memory of a player are these blocks, and players of a server are often at the same place.
 
 ================================================================================
 ⚪ JAVA FILES THAT STAY WITHOUT A PORT (18)
