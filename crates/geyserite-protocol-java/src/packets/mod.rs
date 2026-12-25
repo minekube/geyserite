@@ -21,6 +21,8 @@ pub mod status;
 pub mod plain;
 pub mod debug;
 pub mod wire;
+#[cfg(test)]
+mod byte_tests;
 
 pub use common::*;
 pub use clientbound::*;
