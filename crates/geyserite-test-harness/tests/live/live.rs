@@ -2,7 +2,8 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use anyhow::{bail, ensure, Result};
-use geyserite_test_harness::client::{Client, LostClient, Options, Player, Transport, Watch, NEWEST, PATIENCE};
+use bedrock_protocol_rs::packet::ContainerType;
+use geyserite_test_harness::client::{own, Client, LostClient, Options, Player, Transport, Watch, NEWEST, PATIENCE};
 use geyserite_test_harness::{Geyserite, Paper};
 use tokio::time::{sleep, Instant};
 
@@ -111,6 +112,59 @@ impl Live {
                 let at = state.feet();
                 (at.x - to_x).abs() < 0.1 && (at.y - y as f32).abs() < 0.1 && (at.z - to_z).abs() < 0.1
                     && state.block(x, y - 1, z).is_some()
+            })
+            .await
+    }
+
+    /// Gives somebody an item into an empty slot. The hotbar comes first.
+    pub async fn give(&self, client: &Client, slot: u8, item: &str) -> Result<()> {
+        let name = if slot < 9 { format!("hotbar.{slot}") } else { format!("inventory.{}", slot - 9) };
+        self.command(&format!("item replace entity {} {name} with {item}", client.name())).await?;
+        client.until(&format!("they have {item}"), |state| state.has(own(slot)).1 > 0).await
+    }
+
+    /// Waits until somebody has an item on the server, which is named by its data.
+    pub async fn has(&self, client: &Client, slot: u8, item: &str) -> Result<()> {
+        self.has_data(&format!("entity {} Inventory[{{Slot:{slot}b,{item}}}]", client.name())).await
+    }
+
+    pub async fn has_nothing(&self, client: &Client, slot: u8) -> Result<()> {
+        self.has_no_data(&format!("entity {} Inventory[{{Slot:{slot}b}}]", client.name())).await
+    }
+
+    pub async fn has_data(&self, data: &str) -> Result<()> {
+        let held = self.server_says(&format!("execute if data {data}"), "Test passed").await;
+        self.explain(held, data).await
+    }
+
+    pub async fn has_no_data(&self, data: &str) -> Result<()> {
+        let held = self.server_says(&format!("execute unless data {data}"), "Test passed").await;
+        self.explain(held, data).await
+    }
+
+    /// Adds what the server has instead to an error.
+    async fn explain(&self, result: Result<()>, data: &str) -> Result<()> {
+        let Err(error) = result else { return Ok(()) };
+        let whole = data.split_once('[').map_or(data, |(whole, _)| whole);
+        let actual = self.paper.run(&format!("data get {whole}")).await?;
+        Err(error.context(actual))
+    }
+
+    /// Places a block in front of somebody who stands at `x`, and opens it.
+    pub async fn open(&self, client: &Client, x: i32, block: &str, window: ContainerType) -> Result<()> {
+        self.command(&format!("setblock {x} {GROUND} 2 minecraft:{block}")).await?;
+        client.until(&format!("there is {block}"), |state| {
+            state.block(x, GROUND, 2).is_some_and(|it| it != "minecraft:air")
+        })
+        .await?;
+        self.open_again(client, x, window).await
+    }
+
+    pub async fn open_again(&self, client: &Client, x: i32, window: ContainerType) -> Result<()> {
+        client.click_block(x, GROUND, 2).await?;
+        client
+            .until(&format!("the {window:?} is open"), |state| {
+                state.open_container.as_ref().is_some_and(|open| open.container_type == window)
             })
             .await
     }

@@ -25,6 +25,8 @@ removes at the end. The logins are not checked, so nobody needs a Microsoft acco
 | `players::` | Several players see each other with skin, name, equipment and movement. Abilities, operator level, inventory, health and position belong to the right one |
 | `world::` | Chunks, block changes, breaking and placing, a chest, death and respawn, the Nether and the End, long teleports |
 | `entities::` | Mobs, dropped items, item frames, armor stands, riding a horse, trading with a villager |
+| `workstations::` | Anvil, smithing table, brewing stand, beacon, stonecutter, cartography table, loom, enchanting table, grindstone, trades: what the client may take, what the server has afterwards |
+| `items::` | Moving, splitting and dropping stacks, armor and offhand, crafting while the recipes are loaded again, crossbows, buckets and boats that go where the player clicks |
 | `talk::` | Chat, commands, dialogs that are answered as forms, a transfer to another server |
 | `load::` | Twenty players join, walk, build and leave all the time. Nobody gets stuck and the memory does not grow. Only runs if it is named |
 

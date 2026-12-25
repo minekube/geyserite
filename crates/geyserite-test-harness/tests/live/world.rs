@@ -1,7 +1,6 @@
 use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::ContainerType;
-use bedrock_protocol_rs::types::ContainerSlotType;
-use geyserite_test_harness::client::{Client, INVENTORY};
+use geyserite_test_harness::client::{chest as slot_of_chest, own, Client, INVENTORY};
 
 use crate::live::{Live, GROUND};
 
@@ -128,16 +127,9 @@ pub async fn chest(live: &Live) -> Result<()> {
     let chest = open_chest(&steve, X, 2).await?;
     steve.until("they see the apples", |state| state.slot(chest, 4) == ("minecraft:apple", 7)).await?;
     ensure!(steve.state().slot(chest, 0).0 == "minecraft:air", "an empty slot of the chest has something");
-    let item = |container, slot| steve.state().item(container, slot).cloned().context("the slot is gone");
 
-    let apples = item(chest, 4)?;
-    steve
-        .move_stack((ContainerSlotType::LevelEntity, 4), (ContainerSlotType::HotbarAndInventory, 12), &apples)
-        .await?;
-    let bread = item(INVENTORY, 3)?;
-    steve
-        .move_stack((ContainerSlotType::HotbarAndInventory, 3), (ContainerSlotType::LevelEntity, 26), &bread)
-        .await?;
+    steve.move_stack(slot_of_chest(4), own(12)).await?;
+    steve.move_stack(own(3), slot_of_chest(26)).await?;
     for data in [
         "entity Steve Inventory[{Slot:12b,id:\"minecraft:apple\",count:7}]".to_owned(),
         format!("block {X} {GROUND} 2 Items[{{Slot:26b,id:\"minecraft:bread\",count:2}}]"),
