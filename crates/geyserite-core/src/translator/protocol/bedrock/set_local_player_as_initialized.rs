@@ -74,7 +74,7 @@ impl PacketTranslator<ServerboundSetLocalPlayerAsInitializedPacket>
                 login_encryption::build_and_show_consent_window(session);
             } else {
                 // The login expired. The window that says so waited for the client.
-                session.resend_all_forms();
+                session.form_cache().resend_all_forms(session);
             }
         }
 
@@ -88,7 +88,7 @@ impl PacketTranslator<ServerboundSetLocalPlayerAsInitializedPacket>
             crate::util::inventory_utils::open_pending_inventory(session);
 
             // Resend any queued forms (Bedrock 1.18+ workaround)
-            session.resend_all_forms();
+            session.form_cache().resend_all_forms(session);
 
             if let (Some(geyser), Some(session)) = (Geyser::try_instance(), session.get_arc()) {
                 let mut event = SessionJoinEvent::new(Box::new(SessionConnection::new(session)));

@@ -155,6 +155,12 @@ impl PacketTranslator<ClientboundRegistryDataPacket> for JavaRegistryDataTransla
                 let mut cache = session.registry_cache().write();
                 cache.load_jukebox_songs(songs);
             }
+            JavaRegistries::DIALOG => {
+                // One without data can't be opened, but the others keep their IDs
+                let data = |entry: RegistryEntry| entry.data.unwrap_or(NbtValue::Compound(HashMap::new()));
+                let dialogs = packet.entries.into_iter().map(data).collect();
+                session.registry_cache().write().load_dialogs(dialogs);
+            }
             // Of the others only the keys are needed
             _ => {}
         }

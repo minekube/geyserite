@@ -62,7 +62,6 @@ pub use metrics::MetricsPlatform;
 pub use platform_type::PlatformType;
 pub use player_list_utils::{batch_send_player_list_add, batch_send_player_list_remove};
 pub use plugin_message_utils::{get_geyser_brand_data, send_message as send_plugin_message};
-pub use settings_utils::{build_and_send_form as build_settings_form, handle_settings_response};
 pub use sign::{get_character_width, get_sign_width_max, wrap_sign_text, SIGN_WIDTH_MAX, HANGING_SIGN_WIDTH_MAX};
 pub use sound::{play_sound, translate_play_sound, to_sound_event};
 pub use minecraft_key::MinecraftKey;

@@ -2721,7 +2721,7 @@ pub struct ServerboundCustomClickActionPacket {
     /// The action identifier (resource location like "minecraft:submit")
     pub id: String,
     /// Optional NBT payload data
-    pub payload: Option<Vec<u8>>,
+    pub payload: Option<nbtx::Value>,
 }
 
 impl ServerboundCustomClickActionPacket {
@@ -2731,37 +2731,16 @@ impl ServerboundCustomClickActionPacket {
     /// Maximum payload size
     const MAX_PAYLOAD_SIZE: usize = 65536;
 
-    pub fn new(id: impl Into<String>, payload: Option<Vec<u8>>) -> Self {
-        Self {
-            id: id.into(),
-            payload,
-        }
-    }
-
-    /// Create a packet with just an action ID (no payload)
-    pub fn with_id(id: impl Into<String>) -> Self {
-        Self::new(id, None)
-    }
-
     pub fn encode(&self, buf: &mut BytesMut) {
         write_string(buf, &self.id);
 
-        // Write payload as length-prefixed NBT
-        // Format: varint length, then boolean (has NBT), then NBT if present
+        let mut payload = BytesMut::new();
         match &self.payload {
-            None => {
-                // Empty payload: length prefix + boolean false
-                write_varint(buf, 1); // length = 1 (just the boolean)
-                buf.put_u8(0); // no NBT present
-            }
-            Some(nbt_data) => {
-                // Has payload: length prefix + boolean true + NBT data
-                let total_len = 1 + nbt_data.len();
-                write_varint(buf, total_len as i32);
-                buf.put_u8(1); // has NBT
-                buf.put_slice(nbt_data);
-            }
+            Some(tag) => crate::data::write_nbt(&mut payload, tag),
+            None => payload.put_u8(0),
         }
+        write_varint(buf, payload.len() as i32);
+        buf.put_slice(&payload);
     }
 
     pub fn decode(buf: &mut Bytes) -> Result<Self> {
@@ -2786,14 +2765,8 @@ impl ServerboundCustomClickActionPacket {
             ));
         }
 
-        let payload_bytes = buf.copy_to_bytes(payload_len);
-        let has_nbt = payload_bytes.first().copied().unwrap_or(0) != 0;
-
-        let payload = if has_nbt && payload_len > 1 {
-            Some(payload_bytes[1..].to_vec())
-        } else {
-            None
-        };
+        let mut data = buf.copy_to_bytes(payload_len);
+        let payload = if data[0] == 0 { None } else { Some(crate::data::read_nbt(&mut data)?) };
 
         Ok(Self { id, payload })
     }

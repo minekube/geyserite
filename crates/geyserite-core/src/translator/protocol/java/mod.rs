@@ -123,7 +123,7 @@ pub use add_entity::JavaAddEntityTranslator;
 pub use award_stats::{
     ClientboundAwardStatsPacket, JavaAwardStatsTranslator, Statistic, StatisticCategory,
 };
-pub use code_of_conduct::{ClientboundCodeOfConductPacket, JavaCodeOfConductTranslator};
+pub use code_of_conduct::JavaCodeOfConductTranslator;
 pub use block_destruction::{
     BlockBreakStage, ClientboundBlockDestructionPacket, JavaBlockDestructionTranslator,
 };
@@ -226,16 +226,9 @@ pub use entity_position_sync::{
 };
 pub use open_sign_editor::{ClientboundOpenSignEditorPacket, JavaOpenSignEditorTranslator};
 pub use cooldown::{ClientboundCooldownPacket, JavaCooldownTranslator};
-pub use select_advancements_tab::{
-    ClientboundSelectAdvancementsTabPacket, JavaSelectAdvancementsTabTranslator,
-};
-pub use update_advancements::{
-    ClientboundUpdateAdvancementsPacket, JavaAdvancement, JavaAdvancementDisplayData,
-    JavaAdvancementType, JavaUpdateAdvancementsTranslator,
-};
-pub use server_links::{
-    ClientboundServerLinksPacket, JavaServerLinksTranslator, ServerLink, ServerLinkType,
-};
+pub use select_advancements_tab::JavaSelectAdvancementsTabTranslator;
+pub use update_advancements::JavaUpdateAdvancementsTranslator;
+pub use server_links::JavaServerLinksTranslator;
 pub use custom_payload::{ClientboundCustomPayloadPacket, JavaCustomPayloadTranslator};
 pub use finish_configuration::{
     ClientboundFinishConfigurationPacket, JavaFinishConfigurationTranslator,
@@ -260,18 +253,16 @@ pub use resource_pack_push::{
     ClientboundResourcePackPushPacket, JavaResourcePackPushTranslator, ResourcePackStatus,
 };
 pub use block_changed_ack::{ClientboundBlockChangedAckPacket, JavaBlockChangedAckTranslator};
-pub use clear_dialog::{ClientboundClearDialogPacket, JavaClearDialogTranslator};
-pub use cookie_request::{ClientboundCookieRequestPacket, JavaCookieRequestTranslator};
-pub use store_cookie::{ClientboundStoreCookiePacket, JavaStoreCookieTranslator};
+pub use clear_dialog::JavaClearDialogTranslator;
+pub use cookie_request::JavaCookieRequestTranslator;
+pub use store_cookie::JavaStoreCookieTranslator;
 pub use map_item_data::{
     ClientboundMapItemDataPacket, JavaMapItemDataTranslator, MapData, MapIcon, MapIconType,
 };
 pub use move_minecart::{ClientboundMoveMinecartPacket, JavaMoveMinecartTranslator, MinecartStep};
 pub use move_vehicle::{ClientboundMoveVehiclePacket, JavaMoveVehicleTranslator};
-pub use show_dialog_game::{ClientboundShowDialogGamePacket, JavaShowDialogGameTranslator};
-pub use show_dialogue_configuration::{
-    ClientboundShowDialogConfigurationPacket, JavaShowDialogueConfigurationTranslator,
-};
+pub use show_dialog_game::JavaShowDialogGameTranslator;
+pub use show_dialogue_configuration::JavaShowDialogueConfigurationTranslator;
 pub use tracked_waypoint::{
     ClientboundTrackedWaypointPacket, JavaTrackedWaypointTranslator, WaypointData, WaypointIcon,
     WaypointIdentity, WaypointPayload,

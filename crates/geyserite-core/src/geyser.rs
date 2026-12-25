@@ -10,6 +10,7 @@ use std::sync::Arc;
 use crate::auth::saved_auth_chains::SavedAuthChains;
 
 use crate::config::GeyserConfig;
+use crate::util::code_of_conduct::CodeOfConductManager;
 use crate::util::floodgate::FloodgateCipher;
 use crate::entity::{BedrockEntityDefinition, BedrockEntityDefinitionRegistry, ENTITY_DEFINITIONS};
 use crate::event::GeyserEventBus;
@@ -75,6 +76,7 @@ pub struct Geyser {
     scoreboard_updater: RwLock<Option<ScoreboardUpdater>>,
     /// The Microsoft logins of players in the config, if players need one at all
     saved_auth_chains: RwLock<Option<SavedAuthChains>>,
+    code_of_conduct: OnceCell<Arc<CodeOfConductManager>>,
     shutting_down: AtomicBool,
     reloading: AtomicBool,
     /// Pending Microsoft authentication tasks.
@@ -83,6 +85,17 @@ pub struct Geyser {
     ///
     /// Based on Java's GeyserImpl.pendingMicrosoftAuthentication
     pending_microsoft_authentication: Arc<PendingMicrosoftAuthentication>,
+}
+
+fn vanilla_entity_definitions() -> BedrockEntityDefinitionRegistry {
+    let entity_definitions = BedrockEntityDefinitionRegistry::new();
+    for definition in ENTITY_DEFINITIONS.values() {
+        let identifier = Identifier::parse(definition.identifier).expect("static vanilla entity identifier is valid");
+        // Several Java entities share one Bedrock entity, for example boats. The registry only
+        // needs the definition once.
+        let _ = entity_definitions.register_vanilla(BedrockEntityDefinition::new(identifier, Vec::new()));
+    }
+    entity_definitions
 }
 
 impl Geyser {
@@ -106,16 +119,7 @@ impl Geyser {
             if !cfg!(test) {
                 extension_manager.write().init();
             }
-            let entity_definitions = Arc::new(BedrockEntityDefinitionRegistry::new());
-            for definition in ENTITY_DEFINITIONS.values() {
-                let identifier = Identifier::parse(definition.identifier)
-                    .expect("static vanilla entity identifier is valid");
-                // Several Java entity types intentionally share one Bedrock
-                // identifier (boat variants, display fallbacks). A definition
-                // is registered once per Bedrock identifier, as in Java.
-                let _ = entity_definitions
-                    .register_vanilla(BedrockEntityDefinition::new(identifier, Vec::new()));
-            }
+            let entity_definitions = Arc::new(vanilla_entity_definitions());
             install_entity_definition_provider(entity_definitions.clone());
             install_custom_item_definition_provider(Arc::new(GeyserCustomItemDefinitionProvider));
             let custom_item_registry = Arc::new(CustomItemRegistry::default());
@@ -137,6 +141,7 @@ impl Geyser {
                 connection_handler_task: RwLock::new(None),
                 scoreboard_updater: RwLock::new(None),
                 saved_auth_chains: RwLock::new(None),
+                code_of_conduct: OnceCell::new(),
                 shutting_down: AtomicBool::new(false),
                 reloading: AtomicBool::new(false),
                 pending_microsoft_authentication: Arc::new(pending_auth),
@@ -232,6 +237,8 @@ impl Geyser {
             }
         }
 
+        self.code_of_conduct();
+
         // Get config for server setup
         let config = self.config();
 
@@ -320,6 +327,7 @@ impl Geyser {
         }
 
         ResourcePackLoader::clear();
+        self.code_of_conduct().save();
 
         // Abort the accept loop task
         if let Some(task) = self.accept_task.write().take() {
@@ -342,6 +350,11 @@ impl Geyser {
         Ok(())
     }
 
+    /// Which players accepted the code of conduct of a server
+    pub fn code_of_conduct(&self) -> &Arc<CodeOfConductManager> {
+        self.code_of_conduct.get_or_init(|| CodeOfConductManager::load(self.config_folder()))
+    }
+
     /// Get the event bus
     pub fn event_bus(&self) -> &Arc<GeyserEventBus> {
         &self.event_bus
@@ -355,6 +368,12 @@ impl Geyser {
     /// Entity definitions frozen before the first Bedrock session is accepted.
     pub fn entity_definitions(&self) -> &Arc<BedrockEntityDefinitionRegistry> {
         &self.entity_definitions
+    }
+
+    /// The entity definitions, or only the ones of the game if Geyser isn't running
+    pub fn current_entity_definitions() -> Arc<BedrockEntityDefinitionRegistry> {
+        Self::try_instance()
+            .map_or_else(|| Arc::new(vanilla_entity_definitions()), |geyser| geyser.entity_definitions.clone())
     }
 
     /// Standalone custom-item definitions and their per-protocol runtime IDs.

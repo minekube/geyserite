@@ -2,28 +2,27 @@
 //!
 //! Ported from: org/geysermc/geyser/util/StatisticsUtils.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/StatisticsUtils.java
-//!
-//! Provides form-based statistics display for Bedrock clients.
 
-use crate::entity::definitions::{JavaEntityType, ENTITY_DEFINITIONS};
+use crate::entity::definitions::JavaEntityType;
 use crate::registry::populator::block::BlockRegistryPopulator;
 use crate::registry::ItemRegistries;
-use crate::session::cache::FormResponse;
-use crate::session::{FormButton, GeyserSession};
+use crate::session::form::Form;
+use crate::session::GeyserSession;
+use crate::text::{GeyserLocale, MinecraftLocale};
+use crate::util::entity_utils::translated_entity_name;
 
 // Re-export StatisticCategory from the protocol crate
 pub use geyserite_protocol_java::packets::StatisticCategory;
 
-/// Statistics formatter types
+/// How the value of a statistic is written
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatisticFormat {
-    /// Plain integer
     Integer,
-    /// Divide by 10 for tenths
+    /// The value is ten times as big
     Tenths,
-    /// Distance in centimeters (convert to m/km)
+    /// The value is in centimeters
     Distance,
-    /// Time in ticks (convert to seconds/minutes/hours/days/years)
+    /// The value is in ticks
     Time,
 }
 
@@ -243,299 +242,180 @@ impl CustomStatistic {
     }
 }
 
-/// Format a statistic value according to its format type
-pub fn format_statistic(value: i32, format: StatisticFormat) -> String {
+/// Ported from: org/geysermc/geyser/util/StatisticFormatters.java
+fn format_statistic(value: i32, format: StatisticFormat) -> String {
     match format {
-        StatisticFormat::Integer => format_with_commas(value),
-        StatisticFormat::Tenths => format!("{:.2}", value as f64 / 10.0),
+        StatisticFormat::Integer => group_digits(&value.to_string()),
+        StatisticFormat::Tenths => format_decimal(f64::from(value) / 10.0),
         StatisticFormat::Distance => format_distance(value),
         StatisticFormat::Time => format_time(value),
     }
 }
 
-/// Format a number with thousands separators
-fn format_with_commas(value: i32) -> String {
-    let s = value.to_string();
-    let mut result = String::with_capacity(s.len() + s.len() / 3);
-    let chars: Vec<char> = s.chars().collect();
-    let len = chars.len();
+fn format_decimal(value: f64) -> String {
+    group_digits(&format!("{value:.2}"))
+}
 
-    for (i, c) in chars.into_iter().enumerate() {
-        if i > 0 && (len - i) % 3 == 0 && i != len - 1 {
-            result.push(',');
+/// Puts a comma between every three digits of the part before the point
+fn group_digits(number: &str) -> String {
+    let end = number.find('.').unwrap_or(number.len());
+    let mut grouped = String::new();
+    for (index, digit) in number.char_indices() {
+        if index > 0 && index < end && (end - index) % 3 == 0 && !grouped.ends_with('-') {
+            grouped.push(',');
         }
-        result.push(c);
+        grouped.push(digit);
     }
-
-    result
+    grouped
 }
 
-/// Format distance (input is in centimeters)
 fn format_distance(centimeters: i32) -> String {
-    let meters = centimeters as f64 / 100.0;
+    let meters = f64::from(centimeters) / 100.0;
     let kilometers = meters / 1000.0;
-
     if kilometers > 0.5 {
-        format!("{:.2} km", kilometers)
+        format!("{} km", format_decimal(kilometers))
     } else if meters > 0.5 {
-        format!("{:.2} m", meters)
+        format!("{} m", format_decimal(meters))
     } else {
-        format!("{} cm", centimeters)
+        format!("{centimeters} cm")
     }
 }
 
-/// Format time (input is in ticks, 20 ticks = 1 second)
 fn format_time(ticks: i32) -> String {
-    let seconds = ticks as f64 / 20.0;
+    let seconds = f64::from(ticks) / 20.0;
     let minutes = seconds / 60.0;
     let hours = minutes / 60.0;
     let days = hours / 24.0;
     let years = days / 365.0;
-
-    if years > 0.5 {
-        format!("{:.2} y", years)
-    } else if days > 0.5 {
-        format!("{:.2} d", days)
-    } else if hours > 0.5 {
-        format!("{:.2} h", hours)
-    } else if minutes > 0.5 {
-        format!("{:.2} m", minutes)
-    } else {
-        format!("{:.2} s", seconds)
-    }
-}
-
-/// Build and send the main statistics menu to the session
-///
-/// This creates a SimpleForm with buttons for each statistics category.
-/// Based on Java's StatisticsUtils.buildAndSendStatisticsMenu().
-pub fn build_and_send_statistics_menu(session: &GeyserSession) {
-    let buttons = vec![
-        FormButton::with_path_image("General", "textures/ui/World"),
-        FormButton::with_path_image("Blocks Mined", "textures/items/iron_pickaxe"),
-        FormButton::with_path_image("Items Broken", "textures/items/record_11"),
-        FormButton::with_path_image("Items Crafted", "textures/blocks/crafting_table_side"),
-        FormButton::with_path_image("Items Used", "textures/ui/Wrenches1"),
-        FormButton::with_path_image("Items Picked Up", "textures/blocks/chest_front"),
-        FormButton::with_path_image("Items Dropped", "textures/ui/trash_default"),
-        FormButton::with_path_image("Mobs Killed", "textures/items/diamond_sword"),
-        FormButton::with_path_image("Killed By", "textures/ui/wither_heart_flash"),
-    ];
-
-    // Get an Arc to the session so we can use it in the callback
-    if let Some(session_arc) = session.get_arc() {
-        let handler: Box<dyn Fn(FormResponse) + Send + Sync> = Box::new(move |response| {
-            if let FormResponse::SimpleButton(button_index) = response {
-                // Show the category stats when a button is clicked
-                build_and_send_category_stats(&session_arc, button_index);
-            }
-        });
-
-        session.send_simple_form_with_handler(
-            "Statistics",
-            "Select a category:",
-            &buttons,
-            Some(handler),
-        );
-    } else {
-        // Fallback if session Arc not available
-        session.send_simple_form("Statistics", "Select a category:", &buttons);
-    }
-
-    tracing::debug!("Sent statistics menu to player");
-}
-
-/// Build and send statistics for a specific category
-///
-/// Based on Java's StatisticsUtils which builds content for each category.
-pub fn build_and_send_category_stats(session: &GeyserSession, category_index: i32) {
-    let category = match category_index {
-        0 => Some(StatisticCategory::Custom),
-        1 => Some(StatisticCategory::BreakBlock), // Blocks mined
-        2 => Some(StatisticCategory::BreakItem),  // Items broken
-        3 => Some(StatisticCategory::CraftItem),  // Items crafted
-        4 => Some(StatisticCategory::UseItem),    // Items used
-        5 => Some(StatisticCategory::PickedUpItem), // Items picked up
-        6 => Some(StatisticCategory::DropItem),   // Items dropped
-        7 => Some(StatisticCategory::KillEntity), // Mobs killed
-        8 => Some(StatisticCategory::KilledByEntity), // Killed by
-        _ => None,
-    };
-
-    let title = match category_index {
-        0 => "General Statistics",
-        1 => "Blocks Mined",
-        2 => "Items Broken",
-        3 => "Items Crafted",
-        4 => "Items Used",
-        5 => "Items Picked Up",
-        6 => "Items Dropped",
-        7 => "Mobs Killed",
-        8 => "Killed By",
-        _ => "Statistics",
-    };
-
-    // Build content from statistics
-    let mut content = String::new();
-    let stats = session.get_all_statistics();
-
-    if let Some(cat) = category {
-        let mut entries: Vec<(i32, i32)> = stats
-            .iter()
-            .filter(|((c, _), _)| *c == cat)
-            .map(|((_, id), value)| (*id, *value))
-            .collect();
-
-        // Sort by value descending
-        entries.sort_by(|a, b| b.1.cmp(&a.1));
-
-        if entries.is_empty() {
-            content.push_str("No statistics in this category yet.");
-        } else {
-            for (i, (stat_id, value)) in entries.iter().enumerate() {
-                // Format: alternating gray/white for readability
-                let color = if i % 2 == 0 { "§7" } else { "§r" };
-
-                // Get the stat name and format based on category
-                let (stat_name, format) = get_stat_name_and_format(cat, *stat_id);
-                let formatted_value = format_statistic(*value, format);
-
-                content.push_str(&format!("{}{}: {}\n", color, stat_name, formatted_value));
-            }
+    for (value, unit) in [(years, "y"), (days, "d"), (hours, "h"), (minutes, "m")] {
+        if value > 0.5 {
+            return format!("{} {unit}", format_decimal(value));
         }
-    } else {
-        content.push_str("Invalid category");
     }
-
-    // Send a form with the content and a back button
-    let buttons = vec![FormButton::with_path_image(
-        "Back",
-        "textures/gui/newgui/undo",
-    )];
-
-    // Get an Arc to the session so we can use it in the callback
-    if let Some(session_arc) = session.get_arc() {
-        let handler: Box<dyn Fn(FormResponse) + Send + Sync> = Box::new(move |response| {
-            if let FormResponse::SimpleButton(_) = response {
-                // "Back" button clicked - return to main statistics menu
-                build_and_send_statistics_menu(&session_arc);
-            }
-        });
-
-        session.send_simple_form_with_handler(title, &content, &buttons, Some(handler));
-    } else {
-        // Fallback if session Arc not available
-        session.send_simple_form(title, &content, &buttons);
-    }
+    format!("{} s", format_decimal(seconds))
 }
 
-/// Get the stat name and format for a given category and stat ID
-///
-/// For custom stats, we look up the CustomStatistic enum.
-/// For item/block stats, we look up from BlockRegistryPopulator/ItemRegistries.
-/// For entity stats, we look up from EntityDefinitions.
-fn get_stat_name_and_format(
-    category: StatisticCategory,
-    stat_id: i32,
-) -> (String, StatisticFormat) {
-    match category {
+/// The categories with the names and images of their buttons
+const CATEGORIES: [(StatisticCategory, &str, &str); 9] = [
+    (StatisticCategory::Custom, "stat.generalButton", "textures/ui/World"),
+    (StatisticCategory::BreakBlock, "stat.itemsButton - stat_type.minecraft.mined", "textures/items/iron_pickaxe"),
+    (StatisticCategory::BreakItem, "stat.itemsButton - stat_type.minecraft.broken", "textures/items/record_11"),
+    (
+        StatisticCategory::CraftItem,
+        "stat.itemsButton - stat_type.minecraft.crafted",
+        "textures/blocks/crafting_table_side",
+    ),
+    (StatisticCategory::UseItem, "stat.itemsButton - stat_type.minecraft.used", "textures/ui/Wrenches1"),
+    (StatisticCategory::PickedUpItem, "stat.itemsButton - stat_type.minecraft.picked_up", "textures/blocks/chest_front"),
+    (StatisticCategory::DropItem, "stat.itemsButton - stat_type.minecraft.dropped", "textures/ui/trash_default"),
+    (StatisticCategory::KillEntity, "stat.mobsButton - geyser.statistics.killed", "textures/items/diamond_sword"),
+    (
+        StatisticCategory::KilledByEntity,
+        "stat.mobsButton - geyser.statistics.killed_by",
+        "textures/ui/wither_heart_flash",
+    ),
+];
+
+pub fn build_and_send_statistics_menu(session: &GeyserSession) {
+    let mut form = Form::simple("gui.stats").translated(translate, &session.locale());
+    for (_, title, image) in CATEGORIES {
+        form = form.image_button(title, image);
+    }
+    session.send_form(form.on_button(|session, button| {
+        if let Some(button) = button {
+            let (category, title, _) = CATEGORIES[button];
+            show_category(session, category, title);
+        }
+    }));
+}
+
+fn show_category(session: &GeyserSession, category: StatisticCategory, title: &str) {
+    let locale = session.locale();
+    let mut lines: Vec<String> = session
+        .get_all_statistics()
+        .into_iter()
+        .filter(|((statistic, _), _)| *statistic == category)
+        .filter_map(|((_, id), value)| describe(category, id, value, &locale))
+        .collect();
+    lines.sort();
+
+    let mut content = String::new();
+    for (index, line) in lines.iter().enumerate() {
+        content += line;
+        // Every other line is gray
+        content += if index % 2 == 0 { "§7\n" } else { "§r\n" };
+    }
+    if content.is_empty() {
+        content = "geyser.statistics.none".to_string();
+    }
+    let form = Form::simple(title)
+        .translated(translate, &locale)
+        .content(&content)
+        .image_button("gui.back", "textures/gui/newgui/undo");
+    session.send_form(form.on_button(|session, button| {
+        if button.is_some() {
+            build_and_send_statistics_menu(session);
+        }
+    }));
+}
+
+/// The line for a statistic, `None` if it isn't known what it is about
+fn describe(category: StatisticCategory, id: i32, value: i32, locale: &str) -> Option<String> {
+    let name = match category {
         StatisticCategory::Custom => {
-            // Look up the custom statistic by ID
-            if let Some(stat) = CustomStatistic::from_id(stat_id) {
-                // Return the translation key and appropriate format
-                (stat.translation_key().to_string(), stat.format())
-            } else {
-                (format!("stat.custom.{}", stat_id), StatisticFormat::Integer)
-            }
+            let statistic = CustomStatistic::from_id(id)?;
+            let name = translate(statistic.translation_key(), locale);
+            return Some(format!("{name}: {}", format_statistic(value, statistic.format())));
         }
         StatisticCategory::BreakBlock => {
-            // Block mined - look up its identifier
-            // Translation key format: block.minecraft.<block_name>
-            let name = get_block_name(stat_id).unwrap_or_else(|| format!("block.id.{}", stat_id));
-            (name, StatisticFormat::Integer)
+            let identifier = BlockRegistryPopulator::java_block_identifiers().get(usize::try_from(id).ok()?)?;
+            translate(&format!("block.minecraft.{}", identifier.trim_start_matches("minecraft:")), locale)
         }
         StatisticCategory::BreakItem
         | StatisticCategory::CraftItem
         | StatisticCategory::UseItem
         | StatisticCategory::PickedUpItem
         | StatisticCategory::DropItem => {
-            // Item stats - look up from ItemRegistries
-            // Translation key format: item.minecraft.<item_name>
-            let name = get_item_name(stat_id).unwrap_or_else(|| format!("item.id.{}", stat_id));
-            (name, StatisticFormat::Integer)
+            let items = ItemRegistries::java_items();
+            let item = items.get(usize::try_from(id).ok()?)?;
+            let kind = if item.is_block { "block" } else { "item" };
+            translate(&format!("{kind}.{}", item.java_identifier.replace(':', ".")), locale)
         }
-        StatisticCategory::KillEntity | StatisticCategory::KilledByEntity => {
-            // Entity stats - look up from EntityDefinitions
-            // Translation key format: entity.minecraft.<entity_name>
-            let name = get_entity_name(stat_id).unwrap_or_else(|| format!("entity.id.{}", stat_id));
-            (name, StatisticFormat::Integer)
-        }
-    }
+        StatisticCategory::KillEntity | StatisticCategory::KilledByEntity => match JavaEntityType::from_id(id) {
+            Some(entity) => translated_entity_name(entity, locale),
+            None => "entity.unregistered_sadface".to_string(),
+        },
+    };
+    Some(format!("{name}: {value}"))
 }
 
-/// Get the translation key for a block by its Java block state ID
-///
-/// Returns the translation key like "block.minecraft.stone" or None if not found.
-fn get_block_name(java_id: i32) -> Option<String> {
-    let identifier = BlockRegistryPopulator::java_block_identifiers()
-        .get(usize::try_from(java_id).ok()?)?;
-    Some(match identifier.strip_prefix("minecraft:") {
-        Some(name) => format!("block.minecraft.{name}"),
-        None => format!("block.{}", identifier.replace(':', ".")),
-    })
-}
-
-/// Get the translation key for an item by its Java item ID
-///
-/// Returns the translation key like "item.minecraft.diamond_sword" or None if not found.
-fn get_item_name(java_id: i32) -> Option<String> {
-    // Try to get the item mapping from the registry (list registry indexed by ID)
-    let java_items = ItemRegistries::java_items();
-    if let Some(item) = java_items.get(java_id as usize) {
-        // Item identifier is like "minecraft:diamond_sword"
-        let identifier = &item.java_identifier;
-        if let Some(name) = identifier.strip_prefix("minecraft:") {
-            // Items can be either item.minecraft.X or block.minecraft.X for block items
-            if item.is_block {
-                return Some(format!("block.minecraft.{}", name));
+/// Translates keys that are separated by ` - `
+fn translate(keys: &str, locale: &str) -> String {
+    let translated: Vec<_> = keys
+        .split(" - ")
+        .map(|key| {
+            if key.starts_with("geyser.") {
+                GeyserLocale::get_player_locale_string(key, locale, &[])
             } else {
-                return Some(format!("item.minecraft.{}", name));
+                MinecraftLocale::get_locale_string(key, locale)
             }
-        }
-        // Handle non-minecraft namespace items
-        return Some(format!("item.{}", identifier.replace(':', ".")));
-    }
-    None
-}
-
-/// Get the translation key for an entity by its Java entity type ID
-///
-/// Returns the translation key like "entity.minecraft.creeper" or None if not found.
-fn get_entity_name(entity_type_id: i32) -> Option<String> {
-    // Try to get entity definition from EntityDefinitions
-    if let Some(entity_type) = JavaEntityType::from_id(entity_type_id) {
-        if let Some(definition) = ENTITY_DEFINITIONS.get(entity_type) {
-            // Entity identifier is like "minecraft:creeper", convert to "entity.minecraft.creeper"
-            let identifier = definition.identifier;
-            if let Some(name) = identifier.strip_prefix("minecraft:") {
-                return Some(format!("entity.minecraft.{}", name));
-            }
-            // Handle non-minecraft namespace entities
-            return Some(format!("entity.{}", identifier.replace(':', ".")));
-        }
-    }
-    None
+        })
+        .collect();
+    translated.join(" - ")
 }
 
 #[cfg(test)]
 mod tests {
+    use bedrock_protocol_rs::packet::{ModalFormRequestPacket, ModalFormResponsePacket};
+
     use super::*;
 
     #[test]
-    fn test_format_with_commas() {
-        assert_eq!(format_with_commas(1000), "1,000");
-        assert_eq!(format_with_commas(1000000), "1,000,000");
-        assert_eq!(format_with_commas(123), "123");
+    fn digits_are_grouped() {
+        assert_eq!(group_digits("123"), "123");
+        assert_eq!(group_digits("1000000"), "1,000,000");
+        assert_eq!(group_digits("-100000"), "-100,000");
+        assert_eq!(format_decimal(1234.5), "1,234.50");
     }
 
     #[test]
@@ -601,82 +481,43 @@ mod tests {
     }
 
     #[test]
-    fn test_get_stat_name_and_format() {
-        // Custom stat
-        let (name, format) = get_stat_name_and_format(StatisticCategory::Custom, 23);
-        assert_eq!(name, "stat.minecraft.jump");
-        assert_eq!(format, StatisticFormat::Integer);
-
-        // Unknown custom stat
-        let (name, format) = get_stat_name_and_format(StatisticCategory::Custom, 9999);
-        assert_eq!(name, "stat.custom.9999");
-        assert_eq!(format, StatisticFormat::Integer);
-
-        // Unknown block stat. Other tests may load the registry, so the ID is one it never has
-        let (name, format) = get_stat_name_and_format(StatisticCategory::BreakBlock, 9_999_999);
-        assert_eq!(name, "block.id.9999999");
-        assert_eq!(format, StatisticFormat::Integer);
-
-        // Unknown item stat
-        let (name, format) = get_stat_name_and_format(StatisticCategory::CraftItem, 9_999_999);
-        assert_eq!(name, "item.id.9999999");
-        assert_eq!(format, StatisticFormat::Integer);
-
-        // Entity stat - uses ENTITY_DEFINITIONS which is always populated.
-        // Protocol ID 32 = Creeper.
-        let (name, format) = get_stat_name_and_format(StatisticCategory::KillEntity, 32);
-        assert_eq!(name, "entity.minecraft.creeper");
-        assert_eq!(format, StatisticFormat::Integer);
-
-        // Unknown entity stat
-        let (name, format) = get_stat_name_and_format(StatisticCategory::KilledByEntity, 9999);
-        assert_eq!(name, "entity.id.9999");
-        assert_eq!(format, StatisticFormat::Integer);
-    }
-
-    #[test]
-    fn test_get_entity_name() {
-        // Known entity: Zombie (protocol ID 151 after the 26.2 Sulfur Cube insertion)
-        assert_eq!(
-            get_entity_name(151),
-            Some("entity.minecraft.zombie".to_string())
-        );
-
-        // Known entity: Creeper (protocol ID 32)
-        assert_eq!(
-            get_entity_name(32),
-            Some("entity.minecraft.creeper".to_string())
-        );
-
-        // Known entity: Skeleton (protocol ID 115)
-        assert_eq!(
-            get_entity_name(115),
-            Some("entity.minecraft.skeleton".to_string())
-        );
-
-        // ZombieNautilus (protocol ID 153) is now mapped to a real Bedrock entity
-        // (minecraft:zombie_nautilus) - see entity/definitions.rs.
-        assert_eq!(
-            get_entity_name(153),
-            Some("entity.minecraft.zombie_nautilus".to_string())
-        );
-
-        // Unknown entity
-        assert_eq!(get_entity_name(9999), None);
-    }
-
-    #[test]
-    fn test_get_block_name() {
+    fn what_a_statistic_is_about_is_named() {
         crate::registry::Registries::load();
-        // The id of a block, not of one of its states: 8 is grass_block, whose first state is 8
-        // too, but dirt is block 9 and state 10
-        assert_eq!(get_block_name(9), Some("block.minecraft.dirt".to_string()));
-        assert_eq!(get_block_name(-1), None);
-        assert_eq!(get_block_name(9_999_999), None);
+        let describe = |category, id| describe(category, id, 7, "en_US");
+        // The ID of the block, not the one of its first state
+        assert!(describe(StatisticCategory::BreakBlock, 9).unwrap().ends_with(": 7"));
+        assert_ne!(describe(StatisticCategory::BreakBlock, 9), describe(StatisticCategory::BreakBlock, 10));
+        assert_eq!(describe(StatisticCategory::BreakBlock, -1), None);
+        assert_eq!(describe(StatisticCategory::UseItem, 9_999_999), None);
+        assert_eq!(describe(StatisticCategory::Custom, 9999), None);
+        let unknown = "entity.unregistered_sadface: 7".to_string();
+        assert_eq!(describe(StatisticCategory::KilledByEntity, 9999), Some(unknown));
     }
 
-    #[test]
-    fn test_get_item_name_fallback() {
-        assert_eq!(get_item_name(9_999_999), None);
+    #[tokio::test]
+    async fn the_player_opens_a_category_and_goes_back() {
+        let session = GeyserSession::shared_for_test().await;
+        session.set_upstream_initialized(true);
+        let jumps = (StatisticCategory::Custom, CustomStatistic::Jump as i32);
+        let walked = (StatisticCategory::Custom, CustomStatistic::WalkOneCm as i32);
+        session.update_statistics([(jumps, 1500), (walked, 250)].into());
+
+        let click = |button: &str| {
+            let form = session.take_sent::<ModalFormRequestPacket>().pop().unwrap();
+            let packet = ModalFormResponsePacket {
+                form_id: form.form_id,
+                form_data: Some(button.to_string()),
+                cancel_reason: None,
+            };
+            session.form_cache().handle_response(&session, &packet);
+            form.form_data
+        };
+        build_and_send_statistics_menu(&session);
+        assert_eq!(click("0").matches("\"image\"").count(), 9);
+        let content = click("0");
+        assert!(content.contains(": 1,500§7\\n") && content.contains(": 2.50 m§r\\n"), "{content}");
+        assert_eq!(click("1").matches("\"image\"").count(), 9);
+        GeyserLocale::load_bundled("en_US");
+        assert!(!click("0").contains("geyser.statistics.none"));
     }
 }

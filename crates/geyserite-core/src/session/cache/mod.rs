@@ -32,9 +32,7 @@ pub mod vanilla_waypoint;
 pub mod world_border;
 pub mod world_cache;
 
-pub use advancements::{
-    AdvancementDisplayData, AdvancementType, AdvancementsCache, GeyserAdvancement,
-};
+pub use advancements::{Advancements, AdvancementsCache};
 pub use block_break::{BlockBreakHandler, BlockBreakStage, Direction as BlockBreakDirection};
 pub use book_edit::{BookEditAction, BookEditCache, PendingBookEdit};
 pub use boss_bar::{BossBar, BossBarCache};
@@ -42,8 +40,6 @@ pub use chunk_cache::{ChunkCache, AIR_BLOCK_STATE};
 pub use component_cache::ComponentCache;
 pub use effect_cache::EntityEffectCache;
 
-// Re-export dialog types from the new dialog module for backward compatibility
-pub use super::dialog::{Dialog, DialogManager};
 pub use entity_cache::EntityCache;
 pub use geyser_camera_data::GeyserCameraData;
 pub use structure_block::StructureBlockCache;
@@ -66,7 +62,7 @@ pub use skull_cache::SkullCache;
 pub use bundle_cache::{BundleCache, BundleData, BUNDLE_CONTAINER_ID};
 pub use piston_cache::{Direction as PistonDirection, PistonAction, PistonCache, PistonState};
 pub use lodestone_cache::{LodestoneCache, LodestonePos};
-pub use form_cache::{FormCache, FormResponse, FormResponseHandler, FormType, FormValue};
+pub use form_cache::FormCache;
 pub use item_frame_cache::ItemFrameCache;
 pub use block_entity_cache::BlockEntityCache;
 pub use input_cache::InputCache;

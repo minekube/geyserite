@@ -65,7 +65,6 @@ use bedrock_protocol_rs::packet::{
 
 use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
 use super::resource_packs::PackTransfer;
-use crate::inventory::InventoryHolderRef;
 use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
 use crate::translator::protocol::bedrock::{

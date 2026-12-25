@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/PreferencesCache.java
 
 pub use crate::config::CooldownType;
+use crate::config::GameplayConfig;
 
 /// Client preferences cache
 ///
@@ -30,26 +31,14 @@ pub struct PreferencesCache {
 }
 
 impl PreferencesCache {
-    /// Create a new preferences cache with default settings
-    pub fn new() -> Self {
-        Self {
-            prefers_show_coordinates: true, // Always true on join
-            allow_show_coordinates: true,
-            prefers_custom_skulls: true,
-            max_custom_skulls: 128, // Default from Geyser config
-            cooldown_preference: CooldownType::Crosshair,
-            advanced_tooltips: false,
-        }
-    }
-
-    /// Create with config settings
-    pub fn with_config(max_custom_skulls: i32, cooldown_type: CooldownType) -> Self {
+    /// The coordinates are allowed as soon as the server said that it doesn't forbid them
+    pub fn new(config: &GameplayConfig) -> Self {
         Self {
             prefers_show_coordinates: true,
-            allow_show_coordinates: true,
-            prefers_custom_skulls: max_custom_skulls != 0,
-            max_custom_skulls,
-            cooldown_preference: cooldown_type,
+            allow_show_coordinates: false,
+            prefers_custom_skulls: config.max_visible_custom_skulls != 0,
+            max_custom_skulls: config.max_visible_custom_skulls,
+            cooldown_preference: config.cooldown_type,
             advanced_tooltips: false,
         }
     }
@@ -117,36 +106,21 @@ impl PreferencesCache {
     }
 }
 
-impl Default for PreferencesCache {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn test_preferences_cache() {
-        let mut cache = PreferencesCache::new();
-
-        assert!(cache.prefers_show_coordinates());
+    fn skulls_are_only_shown_if_the_player_and_the_config_want_them() {
+        let mut config = GameplayConfig { max_visible_custom_skulls: 5, ..Default::default() };
+        let mut cache = PreferencesCache::new(&config);
         assert!(cache.show_custom_skulls());
-        assert_eq!(cache.cooldown_preference(), CooldownType::Crosshair);
-
-        cache.set_prefers_show_coordinates(false);
-        assert!(!cache.prefers_show_coordinates());
-
         cache.set_prefers_custom_skulls(false);
         assert!(!cache.show_custom_skulls());
-    }
 
-    #[test]
-    fn test_config_settings() {
-        // With custom skulls disabled
-        let cache = PreferencesCache::with_config(0, CooldownType::Disabled);
+        config.max_visible_custom_skulls = 0;
+        let mut cache = PreferencesCache::new(&config);
+        cache.set_prefers_custom_skulls(true);
         assert!(!cache.show_custom_skulls());
-        assert_eq!(cache.cooldown_preference(), CooldownType::Disabled);
     }
 }

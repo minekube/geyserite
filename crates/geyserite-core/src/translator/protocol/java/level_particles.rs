@@ -455,7 +455,7 @@ fn trail_particle_packet(
 /// `Debug` retains the `.0` Java includes for whole floating-point values, unlike Rust's
 /// display formatting. Non-finite values have Java's names because they are inserted directly
 /// into Geyser's MoLang JSON string as well.
-fn java_float_literal(value: f32) -> String {
+pub(crate) fn java_float_literal(value: f32) -> String {
     if value.is_nan() {
         "NaN".to_string()
     } else if value == f32::INFINITY {

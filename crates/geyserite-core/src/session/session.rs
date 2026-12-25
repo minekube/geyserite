@@ -27,35 +27,28 @@ use tokio::task::AbortHandle;
 use uuid::Uuid;
 
 use geyserite_api::RemoteServer;
+use geyserite_protocol_java::packets::clientbound::ServerLinkEntry;
 use geyserite_protocol_java::packets::serverbound::{ServerboundChatCommandSignedPacket, ServerboundClientInformationPacket};
 
+use super::dialog::{dialogs_with_tag, BuiltInDialog, DialogManager};
 use super::movement::MovementState;
+use super::cache::tags::DialogTag;
 use super::cache::{
     AdvancementsCache, BlockBreakHandler, BlockEntityCache, BookEditCache, BossBarCache,
-    BundleCache, ChunkCache, ComponentCache, DialogManager, EntityCache, EntityEffectCache,
+    BundleCache, ChunkCache, ComponentCache, EntityCache, EntityEffectCache,
     FormCache, ItemFrameCache, LodestoneCache, PistonCache, PreferencesCache, RegistryCache,
     SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
 };
 use crate::entity::spectate::SpectateMode;
 use crate::entity::{Entity, EntityFlag, SessionPlayerEntity, Vec3f};
 use crate::entity::vehicle::{VehicleController, VehicleKind, VehicleTrait};
+use crate::geyser::Geyser;
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
+use crate::level::game_rule_handler::GameRuleHandler;
 use crate::network::{DownstreamSession, UpstreamSession};
 use crate::scoreboard::Scoreboard;
 use crate::translator::inventory::InventoryTranslatorRegistry;
-use crate::translator::protocol::java::ServerLink;
 use crate::util::statistics::StatisticCategory;
-
-fn can_send_cached_forms(closing_inventory: bool, upstream_initialized: bool) -> bool {
-    !closing_inventory && upstream_initialized
-}
-
-/// Matches Java's `GeyserSession.sendForm()`: the config-stage prepare step (and the
-/// `dialogManager.close()` beside it, applied separately) only runs for the non-dialog path -
-/// `sendDialogForm()` calls `doSendForm()` directly, skipping both.
-fn should_prepare_configuration_form(dialog_form: bool, is_configuration_phase: bool) -> bool {
-    !dialog_form && is_configuration_phase
-}
 
 /// Counter for generating unique Geyser session IDs
 static GEYSER_ID_COUNTER: AtomicU64 = AtomicU64::new(1);
@@ -345,154 +338,6 @@ impl<'a> EntityRef<'a> {
     }
 }
 
-/// Button for a simple form
-///
-/// Based on Bedrock form button format with optional image.
-#[derive(Debug, Clone)]
-pub struct FormButton {
-    /// Button text (can include Minecraft formatting codes)
-    pub text: String,
-    /// Optional button image
-    pub image: Option<FormButtonImage>,
-}
-
-impl FormButton {
-    /// Create a new button with just text
-    pub fn new(text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            image: None,
-        }
-    }
-
-    /// Create a new button with a resource path image
-    pub fn with_path_image(text: impl Into<String>, path: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            image: Some(FormButtonImage {
-                image_type: "path".to_string(),
-                data: path.into(),
-            }),
-        }
-    }
-
-    /// Create a new button with a URL image
-    pub fn with_url_image(text: impl Into<String>, url: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            image: Some(FormButtonImage {
-                image_type: "url".to_string(),
-                data: url.into(),
-            }),
-        }
-    }
-}
-
-/// Image for a form button
-#[derive(Debug, Clone)]
-pub struct FormButtonImage {
-    /// Image type: "path" or "url"
-    pub image_type: String,
-    /// Path or URL to the image
-    pub data: String,
-}
-
-/// Element for a custom form
-#[derive(Debug, Clone)]
-pub enum CustomFormElement {
-    /// A label (read-only text)
-    Label { text: String },
-    /// A toggle (boolean checkbox)
-    Toggle { text: String, default: bool },
-    /// A text input field
-    Input {
-        text: String,
-        placeholder: String,
-        default: String,
-    },
-    /// A slider (numeric range)
-    Slider {
-        text: String,
-        min: f32,
-        max: f32,
-        step: f32,
-        default: f32,
-    },
-    /// A dropdown (select one from options)
-    Dropdown {
-        text: String,
-        options: Vec<String>,
-        default: usize,
-    },
-}
-
-impl CustomFormElement {
-    /// Create a label element
-    pub fn label(text: impl Into<String>) -> Self {
-        Self::Label { text: text.into() }
-    }
-
-    /// Create a toggle element
-    pub fn toggle(text: impl Into<String>, default: bool) -> Self {
-        Self::Toggle {
-            text: text.into(),
-            default,
-        }
-    }
-
-    /// Create a text input element
-    pub fn input(
-        text: impl Into<String>,
-        placeholder: impl Into<String>,
-        default: impl Into<String>,
-    ) -> Self {
-        Self::Input {
-            text: text.into(),
-            placeholder: placeholder.into(),
-            default: default.into(),
-        }
-    }
-
-    /// Create a slider element
-    pub fn slider(text: impl Into<String>, min: f32, max: f32, step: f32, default: f32) -> Self {
-        Self::Slider {
-            text: text.into(),
-            min,
-            max,
-            step,
-            default,
-        }
-    }
-
-    /// Create a dropdown element
-    pub fn dropdown(text: impl Into<String>, options: Vec<String>, default: usize) -> Self {
-        Self::Dropdown {
-            text: text.into(),
-            options,
-            default,
-        }
-    }
-}
-
-/// Escape a string for use in JSON
-fn escape_json(s: &str) -> String {
-    let mut result = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '"' => result.push_str("\\\""),
-            '\\' => result.push_str("\\\\"),
-            '\n' => result.push_str("\\n"),
-            '\r' => result.push_str("\\r"),
-            '\t' => result.push_str("\\t"),
-            c if c.is_control() => {
-                result.push_str(&format!("\\u{:04x}", c as u32));
-            }
-            c => result.push(c),
-        }
-    }
-    result
-}
-
 /// Represents a connected Bedrock client
 ///
 /// This is the main bridge between the Bedrock client and Java server.
@@ -688,8 +533,7 @@ pub struct GeyserSession {
     pub(crate) sent_packets: Mutex<Vec<bytes::Bytes>>,
     /// Advancements cache
     advancements_cache: AdvancementsCache,
-    /// Gamerule settings-menu request/response state. Ported from: `GameRuleHandler.state`.
-    game_rule_state: RwLock<crate::level::game_rule::GameRuleRequestState>,
+    game_rule_handler: GameRuleHandler,
     /// Structure block cache
     structure_block_cache: RwLock<StructureBlockCache>,
     /// Book edit cache for rate-limiting book updates
@@ -756,7 +600,7 @@ pub struct GeyserSession {
     inventory_translator_registry: Arc<InventoryTranslatorRegistry>,
 
     /// Server links (URLs provided by the Java server)
-    server_links: RwLock<Vec<ServerLink>>,
+    server_links: RwLock<Vec<ServerLinkEntry>>,
 
     /// Geyser IDs of firework rocket entities currently boosting the local player via elytra
     /// gliding.
@@ -810,7 +654,7 @@ pub struct GeyserSession {
     // ==================== Dialog System ====================
     /// Dialog manager for server-side dialogs
     /// Based on Java's `private final DialogManager dialogManager = new DialogManager(this);`
-    dialog_manager: RwLock<DialogManager>,
+    dialog_manager: DialogManager,
 
     // ==================== Latency Ping Cache ====================
     /// A cache of callbacks from ClientboundKeepAlivePackets or ClientboundPingPackets
@@ -871,14 +715,6 @@ pub struct GeyserSession {
     mount_vehicle_abort: RwLock<Option<AbortHandle>>,
     /// Currently mouseover entity (Geyser ID of entity being looked at)
     mouseover_entity: RwLock<Option<u64>>,
-    /// Form ID counter for server settings forms
-    form_id_counter: AtomicU32,
-    /// Currently open form ID (if any)
-    current_form_id: RwLock<Option<u32>>,
-    /// Floodgate form ID bytes - stores (form_id, id_byte1, id_byte2)
-    /// Used to send responses back to the Java server with the correct ID format
-    floodgate_form_id: RwLock<Option<(u32, u8, u8)>>,
-
     // ==================== Block Interaction State ====================
     /// Position of the last block the player tried to place
     /// Based on Java's `private Vector3i lastBlockPlacePosition;`
@@ -1000,14 +836,11 @@ impl GeyserSession {
             scoreboard: Mutex::new(Scoreboard::default()),
             #[cfg(test)]
             sent_packets: Mutex::default(),
-            advancements_cache: AdvancementsCache::new(),
-            game_rule_state: RwLock::new(crate::level::game_rule::GameRuleRequestState::default()),
+            advancements_cache: AdvancementsCache::default(),
+            game_rule_handler: GameRuleHandler::default(),
             structure_block_cache: RwLock::new(StructureBlockCache::new()),
             book_edit_cache: RwLock::new(BookEditCache::new()),
-            preferences_cache: RwLock::new(PreferencesCache::with_config(
-                gameplay.max_visible_custom_skulls,
-                gameplay.cooldown_type,
-            )),
+            preferences_cache: RwLock::new(PreferencesCache::new(&gameplay)),
             registry_cache: RwLock::new(RegistryCache::new()),
             component_cache: RwLock::new(ComponentCache::new()),
             skull_cache: RwLock::new(SkullCache::new(&gameplay)),
@@ -1016,7 +849,7 @@ impl GeyserSession {
             item_frame_cache: RwLock::new(ItemFrameCache::new()),
             lodestone_cache: RwLock::new(LodestoneCache::new()),
             block_entity_cache: RwLock::new(BlockEntityCache::new()),
-            form_cache: FormCache::new(),
+            form_cache: FormCache::default(),
             recipe_cache: RecipeCache::new(),
             known_commands: RwLock::new(Vec::new()),
             levels: RwLock::new(Vec::new()),
@@ -1045,7 +878,7 @@ impl GeyserSession {
             container_output_generation: AtomicU64::new(0),
             using_experimental_minecart_logic: AtomicBool::new(false),
             cookies: RwLock::new(HashMap::new()),
-            dialog_manager: RwLock::new(DialogManager::new()),
+            dialog_manager: DialogManager::default(),
             latency_ping_cache: RwLock::new(std::collections::VecDeque::new()),
             queued_immediately_packets: RwLock::new(Vec::new()),
             waypoint_cache: RwLock::new(WaypointCache::new()),
@@ -1077,9 +910,6 @@ impl GeyserSession {
             should_send_sneak: AtomicBool::new(false),
             mount_vehicle_abort: RwLock::new(None),
             mouseover_entity: RwLock::new(None),
-            form_id_counter: AtomicU32::new(1), // Start at 1
-            current_form_id: RwLock::new(None),
-            floodgate_form_id: RwLock::new(None),
             // Block interaction state
             last_block_place_position: RwLock::new(None),
             last_block_placed_item_id: RwLock::new(None),
@@ -1107,6 +937,14 @@ impl GeyserSession {
             crate::network::DEFAULT_BEDROCK_PROTOCOL,
             Arc::new(crate::translator::inventory::InventoryTranslatorRegistry::new()),
         )
+    }
+
+    /// A session that can give out references to itself, which most handlers and timers need
+    #[cfg(test)]
+    pub(crate) async fn shared_for_test() -> Arc<Self> {
+        let session = Arc::new(Self::for_test().await);
+        session.set_self_ref(&session);
+        session
     }
 
     /// The packets of one type that were sent to the client since the last call
@@ -1267,12 +1105,12 @@ impl GeyserSession {
     }
 
     /// Set the server links
-    pub fn set_server_links(&self, links: Vec<ServerLink>) {
+    pub fn set_server_links(&self, links: Vec<ServerLinkEntry>) {
         *self.server_links.write() = links;
     }
 
     /// Get the server links
-    pub fn server_links(&self) -> Vec<ServerLink> {
+    pub fn server_links(&self) -> Vec<ServerLinkEntry> {
         self.server_links.read().clone()
     }
 
@@ -1605,6 +1443,10 @@ impl GeyserSession {
     /// Set OP permission level
     pub fn set_op_permission_level(&self, level: i32) {
         self.op_permission_level.store(level, Ordering::Release);
+        // Only operators may change game rules
+        if self.game_rule_handler.is_open() {
+            self.close_form();
+        }
     }
 
     /// Check if player has a permission
@@ -1621,36 +1463,16 @@ impl GeyserSession {
         self.op_permission_level() >= 2
     }
 
-    /// Check if cooldown display is enabled (from config)
+    /// Shows the coordinates if the player, the config and the server allow it
     ///
-    /// Returns true if cooldown type is not disabled
-    pub fn cooldown_enabled(&self) -> bool {
-        use super::cache::CooldownType;
-        // Check the session's preference - if it's not disabled, cooldown is enabled
-        self.preferences_cache().read().cooldown_preference() != CooldownType::Disabled
-    }
-
-    /// Get max custom skulls from config
-    ///
-    /// Returns 0 if custom skulls are disabled
-    pub fn max_custom_skulls(&self) -> i32 {
-        self.preferences_cache().read().max_custom_skulls()
-    }
-
-    /// Update the coordinate display based on preferences
-    ///
-    /// Sends the appropriate game rule packet to show/hide coordinates
+    /// Ported from: `PreferencesCache.updateShowCoordinates`
     pub fn update_show_coordinates(&self) {
-        use bedrock_protocol_rs::packet::{GameRuleData, GameRulesChangedPacket};
-
-        let prefs = self.preferences_cache().read();
-        let show = prefs.allow_show_coordinates() && prefs.prefers_show_coordinates();
-
-        // Send game rule update to client
-        let packet = GameRulesChangedPacket {
-            game_rules: vec![GameRuleData::bool_rule("showcoordinates", show)],
-        };
-        self.send_packet(&packet);
+        let allowed = !self.reduced_debug_info() && Geyser::current_config().gameplay.show_coordinates;
+        let mut preferences = self.preferences_cache().write();
+        preferences.set_allow_show_coordinates(allowed);
+        let show = allowed && preferences.prefers_show_coordinates();
+        drop(preferences);
+        self.send_bedrock_game_rule("showcoordinates", show);
     }
 
     /// Send a game rule update to the Bedrock client
@@ -2248,28 +2070,6 @@ impl GeyserSession {
         &self.inventory_translator_registry
     }
 
-    /// Close any open form/modal dialog
-    ///
-    /// Based on Java's `closeForm()` method.
-    /// Forms are Bedrock's equivalent of popup dialogs.
-    pub fn close_form(&self) {
-        // A dialog owns a Bedrock form, but closing that form must not recursively close the
-        // dialog manager. Callers that replace a dialog explicitly close the manager first.
-        self.close_forms();
-
-        // Clear the current form ID tracking
-        let form_id = self.current_form_id();
-        if form_id.is_some() {
-            self.set_current_form_id(None);
-            tracing::debug!("Form closed via close_form() (form_id={:?})", form_id);
-        } else {
-            tracing::debug!("Form closed via close_form() (no tracked form)");
-        }
-
-        // Note: Bedrock doesn't have an explicit "close form" packet.
-        // Forms close automatically when the player interacts with them or presses back.
-    }
-
     // ==================== Container Close Handling ====================
 
     /// Set the closing inventory flag
@@ -2578,8 +2378,7 @@ impl GeyserSession {
         // the startup lifecycle before sessions are accepted. Send their NBT
         // definitions after the vanilla resource payload, as Java's
         // `Registries.BEDROCK_ENTITY_PROPERTIES` iteration does.
-        match crate::geyser::Geyser::instance()
-            .entity_definitions()
+        match Geyser::current_entity_definitions()
             .entity_property_data()
         {
             Ok(custom_properties) => {
@@ -2674,8 +2473,7 @@ impl GeyserSession {
             "Sending AvailableEntityIdentifiersPacket with {} bytes of NBT data",
             ENTITY_IDENTIFIERS.len()
         );
-        let entity_identifier_data = crate::geyser::Geyser::instance()
-            .entity_definitions()
+        let entity_identifier_data = Geyser::current_entity_definitions()
             .entity_identifier_data(ENTITY_IDENTIFIERS)
             .unwrap_or_else(|error| {
                 tracing::error!(%error, "Failed to serialize custom entity identifiers");
@@ -3314,7 +3112,7 @@ impl GeyserSession {
         }
 
         // Tick dialog manager (for timed dialogs)
-        self.dialog_manager.write().tick();
+        self.dialog_manager.tick(self);
 
         // Tick waypoint cache
         self.waypoint_cache.write().tick(self);
@@ -3515,407 +3313,9 @@ impl GeyserSession {
 
     // ==================== Form System ====================
 
-    /// Get the next form ID and increment counter
-    ///
-    /// Based on Java's FormCache.addForm() which returns form ID.
-    /// Form IDs are used to track form submissions and responses.
-    pub fn next_form_id(&self) -> u32 {
-        self.form_id_counter.fetch_add(1, Ordering::AcqRel)
-    }
-
     /// Get the form cache
     pub fn form_cache(&self) -> &FormCache {
         &self.form_cache
-    }
-
-    /// Resend all queued forms
-    ///
-    /// Based on Java's FormCache.resendAllForms().
-    /// Called after player initialization (Bedrock 1.18+ workaround) to ensure
-    /// forms are properly displayed after the client finishes loading.
-    pub fn resend_all_forms(&self) {
-        use bedrock_protocol_rs::packet::ModalFormRequestPacket;
-
-        let forms_to_resend = self.form_cache.get_forms_to_resend();
-        for (form_id, form_json) in forms_to_resend {
-            let packet = ModalFormRequestPacket::new(form_id, form_json);
-            self.send_packet(&packet);
-            self.form_cache.mark_sent(form_id);
-        }
-    }
-
-    /// Close all open forms
-    ///
-    /// Based on Java's FormCache.closeForms() updated in 15a7df7ea.
-    /// Copies forms, clears the cache, sends close packet, then handles
-    /// each form's response with empty data (cancelled).
-    pub fn close_forms(&self) {
-        use bedrock_protocol_rs::packet::ClientboundCloseFormPacket;
-
-        if !self.form_cache.has_form_open() {
-            return;
-        }
-
-        // Drain all forms - handles them with cancelled response
-        // This copies forms out and clears the cache atomically
-        self.form_cache.close_all_forms();
-
-        // Send close packet to client
-        let close_packet = ClientboundCloseFormPacket::new();
-        self.send_packet(&close_packet);
-    }
-
-    /// Send a simple form (list of buttons) to the client
-    ///
-    /// Based on Java's GeyserSession.sendForm() method.
-    /// The form_data should be valid JSON describing a simple form.
-    /// Returns the form ID that can be used to track the response.
-    pub fn send_simple_form(&self, title: &str, content: &str, buttons: &[FormButton]) -> u32 {
-        self.send_simple_form_with_handler(title, content, buttons, None)
-    }
-
-    /// Send a simple form owned by a Java dialog without closing that dialog first.
-    pub fn send_dialog_simple_form(
-        &self,
-        title: &str,
-        content: &str,
-        buttons: &[FormButton],
-    ) -> u32 {
-        self.do_send_simple_form(title, content, buttons, None, true)
-    }
-
-    /// Send a simple form with a response handler callback
-    ///
-    /// The handler will be called when the user responds to the form.
-    /// Returns the form ID.
-    pub fn send_simple_form_with_handler(
-        &self,
-        title: &str,
-        content: &str,
-        buttons: &[FormButton],
-        handler: Option<super::cache::FormResponseHandler>,
-    ) -> u32 {
-        self.do_send_simple_form(title, content, buttons, handler, false)
-    }
-
-    fn do_send_simple_form(
-        &self,
-        title: &str,
-        content: &str,
-        buttons: &[FormButton],
-        handler: Option<super::cache::FormResponseHandler>,
-        dialog_form: bool,
-    ) -> u32 {
-        use super::cache::FormType;
-
-        self.prepare_form_send(dialog_form);
-
-        // Build buttons JSON
-        let buttons_json: Vec<String> = buttons
-            .iter()
-            .map(|b| {
-                if let Some(ref image) = b.image {
-                    format!(
-                        r#"{{"text":"{}","image":{{"type":"{}","data":"{}"}}}}"#,
-                        escape_json(&b.text),
-                        image.image_type,
-                        escape_json(&image.data)
-                    )
-                } else {
-                    format!(r#"{{"text":"{}"}}"#, escape_json(&b.text))
-                }
-            })
-            .collect();
-
-        let form_data = format!(
-            r#"{{"type":"form","title":"{}","content":"{}","buttons":[{}]}}"#,
-            escape_json(title),
-            escape_json(content),
-            buttons_json.join(",")
-        );
-
-        // Add to form cache with JSON data for potential resending
-        let form_id =
-            self.form_cache
-                .add_form_with_data(FormType::Simple, Some(form_data.clone()), handler);
-        self.set_current_form_id(Some(form_id));
-
-        self.finish_form_send();
-
-        form_id
-    }
-
-    /// Send a raw form with custom JSON data
-    ///
-    /// For more control over form content. Returns the form ID.
-    pub fn send_form_raw(&self, form_json: String) -> u32 {
-        self.send_form_raw_with_handler(form_json, None)
-    }
-
-    /// Send a raw form with custom JSON data and a response handler
-    ///
-    /// For more control over form content. Returns the form ID.
-    pub fn send_form_raw_with_handler(
-        &self,
-        form_json: String,
-        handler: Option<super::cache::FormResponseHandler>,
-    ) -> u32 {
-        use super::cache::FormType;
-
-        self.prepare_form_send(false);
-
-        // Add to form cache with JSON data for potential resending
-        // Use Custom type as a generic type for raw forms
-        let form_id =
-            self.form_cache
-                .add_form_with_data(FormType::Custom, Some(form_json.clone()), handler);
-        self.set_current_form_id(Some(form_id));
-
-        self.finish_form_send();
-
-        form_id
-    }
-
-    /// Send a custom form with input elements
-    ///
-    /// Custom forms can have labels, toggles, sliders, dropdowns, and text inputs.
-    /// Based on Java's GeyserSession.sendForm() with CustomForm.
-    /// Returns the form ID.
-    pub fn send_custom_form(&self, title: &str, elements: &[CustomFormElement]) -> u32 {
-        self.send_custom_form_with_handler(title, elements, None)
-    }
-
-    /// Send a custom form owned by a Java dialog without closing that dialog first.
-    pub fn send_dialog_custom_form(&self, title: &str, elements: &[CustomFormElement]) -> u32 {
-        self.do_send_custom_form(title, elements, None, true)
-    }
-
-    /// Send a custom form with a response handler callback
-    ///
-    /// The handler will be called when the user responds to the form.
-    /// Returns the form ID.
-    pub fn send_custom_form_with_handler(
-        &self,
-        title: &str,
-        elements: &[CustomFormElement],
-        handler: Option<super::cache::FormResponseHandler>,
-    ) -> u32 {
-        self.do_send_custom_form(title, elements, handler, false)
-    }
-
-    fn do_send_custom_form(
-        &self,
-        title: &str,
-        elements: &[CustomFormElement],
-        handler: Option<super::cache::FormResponseHandler>,
-        dialog_form: bool,
-    ) -> u32 {
-        self.prepare_form_send(dialog_form);
-
-        let (form_id, _form_data) = self.build_and_register_custom_form(title, elements, handler);
-        self.finish_form_send();
-
-        form_id
-    }
-
-    /// Build a custom form's JSON payload and register it in the form cache,
-    /// without sending a `ModalFormRequestPacket`.
-    ///
-    /// Split out of `send_custom_form_with_handler` so callers that reply via a
-    /// different packet (e.g. `BedrockServerSettingsRequestTranslator`, which
-    /// replies with `ServerSettingsResponsePacket` per
-    /// `SettingsUtils.buildForm()` / `BedrockServerSettingsRequestTranslator.java`)
-    /// can register the form without triggering the generic
-    /// `ModalFormRequestPacket` send path.
-    /// Returns `(form_id, form_data_json)`.
-    pub fn build_and_register_custom_form(
-        &self,
-        title: &str,
-        elements: &[CustomFormElement],
-        handler: Option<super::cache::FormResponseHandler>,
-    ) -> (u32, String) {
-        use super::cache::FormType;
-
-        // Build content array JSON
-        let content_json: Vec<String> = elements
-            .iter()
-            .map(|e| match e {
-                CustomFormElement::Label { text } => {
-                    format!(r#"{{"type":"label","text":"{}"}}"#, escape_json(text))
-                }
-                CustomFormElement::Toggle { text, default } => {
-                    format!(
-                        r#"{{"type":"toggle","text":"{}","default":{}}}"#,
-                        escape_json(text),
-                        default
-                    )
-                }
-                CustomFormElement::Input { text, placeholder, default } => {
-                    format!(
-                        r#"{{"type":"input","text":"{}","placeholder":"{}","default":"{}"}}"#,
-                        escape_json(text),
-                        escape_json(placeholder),
-                        escape_json(default)
-                    )
-                }
-                CustomFormElement::Slider { text, min, max, step, default } => {
-                    format!(
-                        r#"{{"type":"slider","text":"{}","min":{},"max":{},"step":{},"default":{}}}"#,
-                        escape_json(text),
-                        min,
-                        max,
-                        step,
-                        default
-                    )
-                }
-                CustomFormElement::Dropdown { text, options, default } => {
-                    let options_json: Vec<String> = options
-                        .iter()
-                        .map(|o| format!(r#""{}""#, escape_json(o)))
-                        .collect();
-                    format!(
-                        r#"{{"type":"dropdown","text":"{}","options":[{}],"default":{}}}"#,
-                        escape_json(text),
-                        options_json.join(","),
-                        default
-                    )
-                }
-            })
-            .collect();
-
-        let form_data = format!(
-            r#"{{"type":"custom_form","title":"{}","content":[{}]}}"#,
-            escape_json(title),
-            content_json.join(",")
-        );
-
-        // Add to form cache with JSON data for potential resending
-        let form_id =
-            self.form_cache
-                .add_form_with_data(FormType::Custom, Some(form_data.clone()), handler);
-        self.set_current_form_id(Some(form_id));
-
-        (form_id, form_data)
-    }
-
-    /// Send a modal (yes/no) form to the client
-    ///
-    /// Modal forms have exactly two buttons and are typically used for confirmations.
-    /// Based on Java's GeyserSession.sendForm() with ModalForm.
-    /// Returns the form ID.
-    pub fn send_modal_form(&self, title: &str, content: &str, button1: &str, button2: &str) -> u32 {
-        self.send_modal_form_with_handler(title, content, button1, button2, None)
-    }
-
-    /// Send a modal form owned by a Java dialog without closing that dialog first.
-    pub fn send_dialog_modal_form(
-        &self,
-        title: &str,
-        content: &str,
-        button1: &str,
-        button2: &str,
-    ) -> u32 {
-        self.do_send_modal_form(title, content, button1, button2, None, true)
-    }
-
-    /// Send a modal form with a response handler callback
-    ///
-    /// The handler will be called when the user responds to the form.
-    /// Returns the form ID.
-    pub fn send_modal_form_with_handler(
-        &self,
-        title: &str,
-        content: &str,
-        button1: &str,
-        button2: &str,
-        handler: Option<super::cache::FormResponseHandler>,
-    ) -> u32 {
-        self.do_send_modal_form(title, content, button1, button2, handler, false)
-    }
-
-    fn do_send_modal_form(
-        &self,
-        title: &str,
-        content: &str,
-        button1: &str,
-        button2: &str,
-        handler: Option<super::cache::FormResponseHandler>,
-        dialog_form: bool,
-    ) -> u32 {
-        use super::cache::FormType;
-
-        self.prepare_form_send(dialog_form);
-
-        // Build modal form JSON
-        let form_data = format!(
-            r#"{{"type":"modal","title":"{}","content":"{}","button1":"{}","button2":"{}"}}"#,
-            escape_json(title),
-            escape_json(content),
-            escape_json(button1),
-            escape_json(button2)
-        );
-
-        // Add to form cache with JSON data for potential resending
-        let form_id =
-            self.form_cache
-                .add_form_with_data(FormType::Modal, Some(form_data.clone()), handler);
-        self.set_current_form_id(Some(form_id));
-
-        self.finish_form_send();
-
-        form_id
-    }
-
-    /// Shared `doSendForm` lifecycle for ordinary forms and dialog-owned forms.
-    fn prepare_form_send(&self, dialog_form: bool) {
-        // Check if we're in the config stage, if so, prepare the client for forms.
-        //
-        // Ported from: GeyserSession.java's `sendForm()` (only reached via the non-dialog path,
-        // matching `sendDialogForm()` skipping both this check and `dialogManager.close()`).
-        if should_prepare_configuration_form(dialog_form, self.is_downstream_in_configuration_phase()) {
-            self.prepare_for_configuration_form();
-        }
-        if !dialog_form {
-            self.close_dialog();
-        }
-        if self.form_cache.has_form_open() {
-            self.close_form();
-        }
-    }
-
-    /// Whether the downstream Java connection is still in the pre-play `CONFIGURATION`
-    /// protocol state (forms can be sent to Bedrock before the player has spawned).
-    fn is_downstream_in_configuration_phase(&self) -> bool {
-        use geyserite_protocol_java::ProtocolState;
-
-        self.downstream
-            .read()
-            .as_ref()
-            .is_some_and(|ds| ds.state_sync() == ProtocolState::Configuration)
-    }
-
-    /// Ported from: `GeyserSession.prepareForConfigurationForm()`.
-    ///
-    /// Ensures the client has received `StartGame` (forms cannot be shown to a client that
-    /// hasn't loaded a world yet) and freezes the day/time clock while the form is open, since
-    /// time won't progress correctly server-side until the player actually spawns.
-    fn prepare_for_configuration_form(&self) {
-        if !self.sent_spawn_packet() {
-            self.connect();
-        }
-        self.world_cache().reset_time_parameters(self);
-    }
-
-    /// Close any open inventory, then show cached forms only once Bedrock is ready.
-    fn finish_form_send(&self) {
-        if let Some(holder) = self.current_inventory() {
-            crate::util::inventory_utils::send_java_container_close(self, &holder);
-            crate::util::inventory_utils::close_inventory(self, Some(&holder), true);
-        }
-
-        if can_send_cached_forms(self.is_closing_inventory(), self.is_upstream_initialized()) {
-            self.resend_all_forms();
-        }
     }
 
     // ==================== Lodestone Cache ====================
@@ -4081,17 +3481,6 @@ impl GeyserSession {
             None => false,
         };
         log_command_delivery(command.len(), sent);
-    }
-
-    /// Send a custom click action to the Java server
-    ///
-    /// Added in 1.21.6 for dialog system support. Sends a custom action identifier
-    /// along with optional NBT payload data to the server.
-    pub fn send_custom_click_action(&self, id: &str, payload: Option<Vec<u8>>) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundCustomClickActionPacket;
-
-        let packet = ServerboundCustomClickActionPacket::new(id.to_string(), payload);
-        self.send_java(ServerboundCustomClickActionPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send a respawn request to the Java server
@@ -4838,40 +4227,6 @@ impl GeyserSession {
 
     // ==================== Form Management ====================
 
-    /// Get the currently open form ID
-    ///
-    /// Returns None if no form is currently open.
-    pub fn current_form_id(&self) -> Option<u32> {
-        *self.current_form_id.read()
-    }
-
-    /// Set the currently open form ID
-    ///
-    /// Should be called when a form is sent to the client.
-    pub fn set_current_form_id(&self, form_id: Option<u32>) {
-        *self.current_form_id.write() = form_id;
-    }
-
-    /// Set the Floodgate form ID mapping
-    ///
-    /// Floodgate forms use a 2-byte ID format. This stores the original bytes
-    /// so we can send them back in the response.
-    pub fn set_floodgate_form_id(&self, form_id: u32, id_byte1: u8, id_byte2: u8) {
-        *self.floodgate_form_id.write() = Some((form_id, id_byte1, id_byte2));
-    }
-
-    /// Get the Floodgate form ID mapping
-    ///
-    /// Returns (form_id, id_byte1, id_byte2) if a Floodgate form is open.
-    pub fn get_floodgate_form_id(&self) -> Option<(u32, u8, u8)> {
-        *self.floodgate_form_id.read()
-    }
-
-    /// Clear the Floodgate form ID mapping
-    pub fn clear_floodgate_form_id(&self) {
-        *self.floodgate_form_id.write() = None;
-    }
-
     // ==================== Cookie System ====================
 
     /// Get a cookie value by key
@@ -4897,18 +4252,28 @@ impl GeyserSession {
 
     // ==================== Dialog System ====================
 
-    /// Get the dialog manager for opening/closing server dialogs
-    ///
-    /// Based on Java's `getDialogManager()` method.
-    pub fn dialog_manager(&self) -> parking_lot::RwLockWriteGuard<'_, DialogManager> {
-        self.dialog_manager.write()
+    pub fn dialog_manager(&self) -> &DialogManager {
+        &self.dialog_manager
     }
 
-    /// Open a dialog
-    ///
-    /// Based on Java's `getDialogManager().openDialog()` method.
-    pub fn open_dialog(&self, dialog: super::cache::Dialog) {
-        self.dialog_manager.write().open_dialog(dialog);
+    /// Opens what the server adds to the pause menu
+    pub fn open_pause_screen_additions(&self) {
+        let additions = dialogs_with_tag(self, DialogTag::PAUSE_SCREEN_ADDITIONS);
+        match additions.as_slice() {
+            [] if self.server_links().is_empty() => {}
+            [] => self.dialog_manager.open_by_key(self, BuiltInDialog::SERVER_LINKS),
+            [dialog] => self.dialog_manager.open_dialog(self, dialog.clone()),
+            _ => self.dialog_manager.open_by_key(self, BuiltInDialog::CUSTOM_OPTIONS),
+        }
+    }
+
+    pub fn open_quick_actions(&self) {
+        let actions = dialogs_with_tag(self, DialogTag::QUICK_ACTIONS);
+        match actions.as_slice() {
+            [] => {}
+            [dialog] => self.dialog_manager.open_dialog(self, dialog.clone()),
+            _ => self.dialog_manager.open_by_key(self, BuiltInDialog::QUICK_ACTIONS),
+        }
     }
 
     /// Send a network stack latency packet to the Bedrock client with a callback
@@ -5034,55 +4399,6 @@ impl GeyserSession {
 
     pub(super) fn clear_queued_immediately_packets(&self) {
         self.queued_immediately_packets.write().clear();
-    }
-
-    /// Close the current dialog
-    ///
-    /// Based on Java's `getDialogManager().close()` method.
-    pub fn close_dialog(&self) {
-        let closed = self.dialog_manager.write().close();
-        if closed {
-            // Drop the manager guard before cancelling the associated form. A cancellation
-            // handler may itself open another dialog.
-            self.close_form();
-        }
-    }
-
-    /// Check if there is a form currently open
-    ///
-    /// Based on Java's `hasFormOpen()` method.
-    /// Returns true if there's a form in the form cache that has been sent to the client.
-    pub fn has_form_open(&self) -> bool {
-        self.form_cache.has_form_open() || self.dialog_manager.read().is_open()
-    }
-
-    /// Open the quick actions menu
-    ///
-    /// Ported from: org/geysermc/geyser/session/GeyserSession.openQuickActions()
-    /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSession.java#L1609
-    ///
-    /// Opens either:
-    /// 1. The single quick action dialog if there's only one registered
-    /// 2. A selection menu if there are multiple quick actions
-    /// 3. Nothing if no quick actions are registered
-    ///
-    /// Note: Full implementation requires the JavaRegistries.DIALOG registry system
-    /// which maps dialog tags to registered Dialog objects. Currently opens the
-    /// built-in quick actions dialog directly if no dialogs are registered via the
-    /// registry system.
-    pub fn open_quick_actions(&self) {
-        // In Java, quick actions are retrieved from tagCache.get(DialogTag.QUICK_ACTIONS)
-        // which returns List<Dialog>. The behavior is:
-        // - If empty list: do nothing
-        // - If single dialog: open that dialog directly
-        // - If multiple dialogs: open the QUICK_ACTIONS selection dialog
-        //
-        // The JavaRegistries.DIALOG registry system is not yet ported. The current
-        // implementation opens the built-in quick actions dialog which serves as a
-        // fallback when no extension-registered dialogs are available.
-        self.dialog_manager
-            .write()
-            .open_dialog_by_key(super::dialog::BuiltInDialog::QUICK_ACTIONS);
     }
 
     // ==================== Waypoint System ====================
@@ -5580,8 +4896,7 @@ impl GeyserSession {
     ///
     /// Based on Java's GeyserConfig.getGameplay().getForwardPlayerPing().
     pub fn forward_player_ping(&self) -> bool {
-        crate::geyser::Geyser::instance()
-            .config()
+        Geyser::current_config()
             .gameplay
             .forward_player_ping
     }
@@ -5606,8 +4921,7 @@ impl GeyserSession {
     ///
     /// Based on Java's GeyserConfig.getGameplay().getEmotesEnabled().
     pub fn emotes_enabled(&self) -> bool {
-        crate::geyser::Geyser::instance()
-            .config()
+        Geyser::current_config()
             .gameplay
             .emotes_enabled
     }
@@ -5727,174 +5041,8 @@ impl GeyserSession {
             .set_advanced_tooltips(enabled);
     }
 
-    /// Open the advancements menu
-    ///
-    /// Opens a form showing the player's advancement progress.
-    pub fn open_advancements_menu(&self) {
-        // Build and send the advancements form
-        // The form shows completed and in-progress advancements
-        let advancements = self.advancements_cache.build_form();
-        self.send_simple_form(
-            "Advancements",
-            "Select an advancement category to view.",
-            &advancements,
-        );
-    }
-
-    /// Requests current gamerule values from the Java server, to show the settings-menu form.
-    ///
-    /// Ported from: `GameRuleHandler.requestGamerules()`. Triggered by the `/geyser gamerule`
-    /// command. Shows a "downloading" waiting form after 500ms if the server hasn't replied yet
-    /// (matches Java's comment: "otherwise, the waiting form shows up *after* the edit form if
-    /// the server responds too quickly").
-    pub fn request_gamerules(&self) {
-        use geyserite_protocol_java::packets::serverbound::{
-            ClientCommand, ServerboundClientCommandPacket,
-        };
-
-        *self.game_rule_state.write() = crate::level::game_rule::GameRuleRequestState::Waiting;
-
-        self.schedule_in_event_loop(std::time::Duration::from_millis(500), |session| {
-            if *session.game_rule_state.read() == crate::level::game_rule::GameRuleRequestState::Waiting {
-                session.show_gamerule_waiting_form();
-            }
-        });
-
-        let packet =
-            ServerboundClientCommandPacket::new(ClientCommand::RequestGameRuleValues);
-        self.send_java(ServerboundClientCommandPacket::PACKET_ID, |buf| packet.encode(buf));
-    }
-
-    /// Shows the "downloading gamerules" waiting form.
-    ///
-    /// Ported from: `GameRuleHandler.showWaitingForm()`.
-    pub fn show_gamerule_waiting_form(&self) {
-        use crate::session::cache::FormResponse;
-
-        let title = crate::translator::text::get_translation(
-            "editGamerule.inGame.downloadingGamerules",
-            &self.locale(),
-        );
-
-        let handler: crate::session::cache::FormResponseHandler = Box::new({
-            let session = self.get_arc();
-            move |response: FormResponse| {
-                let Some(session) = session.clone() else { return };
-                match response {
-                    // Resend the waiting form only on submit; allow closing.
-                    FormResponse::SimpleButton(_) | FormResponse::CustomData(_) | FormResponse::ModalChoice(_) => {
-                        session.show_gamerule_waiting_form();
-                    }
-                    FormResponse::Cancelled => {
-                        if *session.game_rule_state.read() != crate::level::game_rule::GameRuleRequestState::Shown {
-                            *session.game_rule_state.write() =
-                                crate::level::game_rule::GameRuleRequestState::NotRequested;
-                        }
-                    }
-                }
-            }
-        });
-
-        self.send_custom_form_with_handler(&title, &[], Some(handler));
-    }
-
-    /// Handles the Java server's response to a gamerule values request, building and sending
-    /// the per-category gamerule settings-menu form.
-    ///
-    /// Ported from: `GameRuleHandler.onGamerulesReceived(ClientboundGameRuleValuesPacket)`.
-    pub fn on_gamerules_received(
-        &self,
-        packet: &geyserite_protocol_java::packets::ClientboundGameRuleValuesPacket,
-    ) {
-        use crate::level::game_rule::{build_gamerule_menu, handle_update, GameRule, GameRuleRequestState};
-        use crate::session::cache::FormResponse;
-
-        if *self.game_rule_state.read() != GameRuleRequestState::Waiting {
-            return;
-        }
-        *self.game_rule_state.write() = GameRuleRequestState::Shown;
-
-        let mut values: Vec<(GameRule, String)> = Vec::with_capacity(packet.values.len());
-        for (key, value) in &packet.values {
-            let key_string = key.to_string();
-            match GameRule::from_key(&key_string) {
-                Some(rule) => values.push((rule, value.clone())),
-                None => tracing::debug!("Unknown gamerule: {}", key_string),
-            }
-        }
-
-        let locale = self.locale();
-        let menu = build_gamerule_menu(&locale, &values);
-        let title = crate::translator::text::get_translation(menu.title_key, &locale);
-
-        // `menu.elements` interleaves category labels with rule components; the form response's
-        // value array has one entry per element (labels included, as a null placeholder) - so
-        // walk elements in lockstep with `ordered_rules`, only consuming a rule on non-label
-        // positions. Matches the same label-skipping index convention as
-        // `util::settings_utils::build_form_elements`'s response handler.
-        let elements_is_label: Vec<bool> = menu
-            .elements
-            .iter()
-            .map(|e| matches!(e, CustomFormElement::Label { .. }))
-            .collect();
-        let previous_by_rule: std::collections::HashMap<GameRule, String> =
-            values.into_iter().collect();
-
-        let handler: crate::session::cache::FormResponseHandler = Box::new({
-            let session = self.get_arc();
-            let ordered_rules = menu.ordered_rules.clone();
-            move |response: FormResponse| {
-                let Some(session) = session.clone() else { return };
-                *session.game_rule_state.write() = GameRuleRequestState::NotRequested;
-
-                let FormResponse::CustomData(form_values) = response else {
-                    return;
-                };
-
-                let mut responses = std::collections::HashMap::new();
-                let mut rule_idx = 0;
-                for (i, is_label) in elements_is_label.iter().enumerate() {
-                    if *is_label {
-                        continue;
-                    }
-                    let Some(rule) = ordered_rules.get(rule_idx).copied() else {
-                        break;
-                    };
-                    rule_idx += 1;
-
-                    let (Some(form_value), Some(previous_value)) =
-                        (form_values.get(i), previous_by_rule.get(&rule))
-                    else {
-                        continue;
-                    };
-                    if let Some((key, new_value)) = handle_update(rule, previous_value, form_value) {
-                        responses.insert(key, new_value);
-                    }
-                }
-
-                if session.op_permission_level() >= 2 && !responses.is_empty() {
-                    session.send_set_gamerules(responses);
-                }
-            }
-        });
-
-        self.send_custom_form_with_handler(&title, &menu.elements, Some(handler));
-    }
-
-    /// Sends updated gamerule values to the Java server.
-    ///
-    /// Ported from: `GameRuleHandler.onGamerulesReceived`'s
-    /// `session.sendDownstreamGamePacket(new ServerboundSetGameRulePacket(responses))` call.
-    fn send_set_gamerules(&self, entries: std::collections::HashMap<String, String>) {
-        use geyserite_protocol_java::data::ResourceKey;
-        use geyserite_protocol_java::packets::serverbound::ServerboundSetGameRulePacket;
-
-        let entries = entries
-            .into_iter()
-            .map(|(k, v)| (ResourceKey::parse(&k), v))
-            .collect();
-        let packet = ServerboundSetGameRulePacket::new(entries);
-        self.send_java(ServerboundSetGameRulePacket::PACKET_ID, |buf| packet.encode(buf));
+    pub fn game_rule_handler(&self) -> &GameRuleHandler {
+        &self.game_rule_handler
     }
 }
 
@@ -5981,28 +5129,6 @@ mod atomic_handshake_capture_tests {
     fn atomic_handshake_uses_the_normalized_egress_capture_identity() {
         assert_eq!(atomic_handshake_capture_metadata(), (ServerToClientHandshakePacket::packet_id(), "ServerToClientHandshake"));
     }
-}
-
-#[cfg(test)]
-mod form_send_lifecycle_tests {
-    use super::{can_send_cached_forms, should_prepare_configuration_form};
-
-    #[test]
-    fn forms_wait_for_inventory_close_and_client_initialization() {
-        assert!(!can_send_cached_forms(true, true));
-        assert!(!can_send_cached_forms(false, false));
-        assert!(!can_send_cached_forms(true, false));
-        assert!(can_send_cached_forms(false, true));
-    }
-
-    #[test]
-    fn configuration_form_prep_only_runs_for_non_dialog_forms_in_config_phase() {
-        assert!(should_prepare_configuration_form(false, true));
-        assert!(!should_prepare_configuration_form(true, true));
-        assert!(!should_prepare_configuration_form(false, false));
-        assert!(!should_prepare_configuration_form(true, false));
-    }
-
 }
 
 #[cfg(all(test, feature = "packet-capture"))]

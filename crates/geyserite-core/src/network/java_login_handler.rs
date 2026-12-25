@@ -28,7 +28,6 @@ use crate::downstream_lifecycle_diagnostic::{
 use crate::geyser::Geyser;
 use crate::session::geyser_session_adapter::{generic_reason, leave, DisconnectCause};
 use crate::session::GeyserSession;
-use crate::translator::protocol::java::cookie_request;
 use crate::translator::protocol::java::JavaCookieRequestTranslator;
 use crate::translator::text::parse_component;
 use crate::translator::PacketTranslator;
@@ -72,7 +71,6 @@ impl JavaLoginHandler {
             // Note: Fabric Networking API v1 will not let the client log in without sending this
             self.session.send_custom_query_answer(query.transaction_id, None);
         } else if let Some(request) = read::<ClientboundCookieRequestPacket>(&packet) {
-            let request = cookie_request::ClientboundCookieRequestPacket { key: request.key };
             JavaCookieRequestTranslator.translate(&self.session, request);
         }
     }

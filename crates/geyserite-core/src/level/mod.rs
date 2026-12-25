@@ -10,6 +10,7 @@ pub mod effect_type;
 pub mod firework_color;
 pub mod fluid;
 pub mod game_rule;
+pub mod game_rule_handler;
 pub mod geyser_advancement;
 pub mod geyser_world_manager;
 pub mod java_dimension;
@@ -26,7 +27,7 @@ pub use block::{
 };
 pub use chunk::{BlockStorage, GeyserChunkSection};
 pub use game_rule::{
-    build_gamerule_menu, handle_update, GameRule, GameRuleCategory, GameRuleMenu, GameRuleType,
+    GameRule, GameRuleCategory, GameRuleType,
 };
 pub use geyser_world_manager::GeyserWorldManager;
 pub use java_dimension::JavaDimension;
@@ -34,6 +35,6 @@ pub use jukebox_song::JukeboxSong;
 pub use physics::{BoundingBox, CollisionManager};
 pub use firework_color::FireworkColor;
 pub use fluid::Fluid;
-pub use geyser_advancement::{AdvancementFrameType, GeyserAdvancement};
+pub use geyser_advancement::{AdvancementType, GeyserAdvancement};
 pub use painting_type::PaintingType;
 pub use world_manager::{Difficulty, GameMode, WorldManager, WorldManagerExt};

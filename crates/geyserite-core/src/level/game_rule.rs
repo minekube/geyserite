@@ -1,77 +1,9 @@
-//! Game rules model, categories, and settings-menu data building
+//! The game rules of Java, with what is needed to change them in a form
 //!
-//! Ported from:
-//! - org/geysermc/geyser/level/gamerule/GameRule.java
-//! - org/geysermc/geyser/level/gamerule/GameRuleCategory.java
-//! - org/geysermc/geyser/level/gamerule/GameRules.java
-//! - org/geysermc/geyser/level/gamerule/GameRuleHandler.java (partial - see below)
-//! - org/geysermc/geyser/util/TypeAdapter.java (static Rust equivalent - see below)
+//! Ported from: org/geysermc/geyser/level/gamerule/GameRule.java
+//! Ported from: org/geysermc/geyser/level/gamerule/GameRuleCategory.java
+//! Ported from: org/geysermc/geyser/level/gamerule/GameRules.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/level/gamerule
-//!
-//! Ported from upstream commit `0ab613f01` ("Implement new gamerule menu (#6304)"),
-//! within the unported `7ccf9d3a0..ee8e3d5c0` range. This replaces Java's old flat
-//! `org/geysermc/geyser/level/GameRule.java` enum with a richer per-rule model
-//! (category, min/max bounds for integer rules) and adds the `max_minecart_speed`
-//! gamerule (previously tracked by a `// TODO gamerules with feature flags` comment
-//! on the old enum).
-//!
-//! ## Settings-menu request/response flow
-//!
-//! The request/response flow itself (`GameRuleHandler.requestGamerules()`/
-//! `onGamerulesReceived()`, `GameruleCommand.java`, `JavaGameRuleValuesTranslator.java`) was
-//! deferred pending `ClientboundGameRuleValuesPacket`/`ServerboundSetGameRulePacket`/
-//! `ClientCommand.REQUEST_GAMERULE_VALUES` (MCProtocolLib `39fa9e82`, "26.1-snapshot-3") - a
-//! blocker also hit independently by `crates/geyserite-core/src/util/settings_utils.rs` for the
-//! old gamerule section of the `/settings` form. All three packet/command pieces now exist
-//! (registered at protocol 775's real IDs 39/57 - see `geyserite-protocol-java`'s
-//! `minecraft_codec.rs`), so the flow is now wired: [`GameRuleRequestState`] plus
-//! `GeyserSession::request_gamerules`/`on_gamerules_received`/`show_gamerule_waiting_form` (in
-//! `session/session.rs`) and the `GameruleCommand` in
-//! `command/defaults/gamerule.rs`.
-//!
-//! What's built here (needs no packets, reuses this port's existing forms infrastructure -
-//! `CustomFormElement`, matching Java's `cumulus` `Component`/`ToggleComponent`/`InputComponent`):
-//! - The full data model: [`GameRuleCategory`], the per-rule category/min/max/default,
-//!   and the new `max_minecart_speed` rule ([`GameRule::MaxMinecartSpeed`]).
-//! - [`GameRule::to_component`] - per-rule form component building (`GameRule.toComponent`).
-//! - [`build_gamerule_menu`] - per-category grouped, sorted form assembly
-//!   (the pure part of `GameRuleHandler.onGamerulesReceived`, minus the packet
-//!   receive/send and `State` scheduling machinery).
-//! - [`handle_update`] - per-entry parse/validate/diff logic (`GameRuleHandler.handleUpdate`).
-//!
-//! ## Note: no separate `TypeAdapter` port
-//!
-//! Java's `util/TypeAdapter.java` is a small generic `record TypeAdapter<T>(Class<T> type,
-//! Function<Object, T> parser)` used so `GameRule<T>` can hold a type-erased parser for its
-//! generic value type. Rust's `GameRule` already dispatches statically per rule kind via
-//! [`GameRuleType`] (`Boolean` vs `Integer`), so the two concrete parsers Java defines
-//! (`TypeAdapter.BOOLEAN`, `TypeAdapter.INTEGER`) are inlined directly as the boolean/integer
-//! parsing behavior in [`GameRule::to_component`] and [`handle_update`] below (matching
-//! `Boolean.parseBoolean`/`Integer.parseInt` semantics exactly) instead of being ported as a
-//! separate generic type - a reflection-style `Class<T>` + type-erased parser has no
-//! idiomatic Rust equivalent and would add no behavior.
-//!
-//! ## Note: a likely upstream data bug, preserved as-is
-//!
-//! `GameRules.java`'s `GameRule.Int` constructor is `Int(String key, GameRuleCategory
-//! category, Integer defaultValue, int max, int min)` (`defaultValue` then `max` then
-//! `min`). For every *pre-existing* integer gamerule, the literal `defaultValue` argument
-//! at the call site does not match this port's already-established, independently-sourced
-//! "true" default (ported earlier from the old flat `GameRule.java`, which only had a
-//! single default field, no min/max) - instead, the literal `min` argument matches it,
-//! for all 11 entries, with no exceptions. That is consistent with the `defaultValue` and
-//! `min` positional arguments having been swapped at every call site (the commit's own
-//! history mentions a "min/max swap" fix, so this may be a related, not-fully-fixed
-//! instance). This port does **not** silently "fix" that: `default_bool()`/`default_int()`
-//! below are left exactly as this port already had them (unrelated to, and unmodified by,
-//! this port), while [`GameRule::min_bound`]/[`GameRule::max_bound`]/[`GameRule::validate_int`]
-//! faithfully mirror Java's literal (possibly buggy) `min`/`max` fields, including for the
-//! new `max_minecart_speed` rule below, whose *literal* Java default (`1`) does not even
-//! satisfy its own literal `min` bound (`8`) - ported exactly as written, not guessed at or
-//! corrected. Worth an upstream bug report if/when this subsystem gets wired up for real.
-
-use crate::session::cache::FormValue;
-use crate::session::CustomFormElement;
 
 /// Category grouping for the gamerule settings menu.
 ///
@@ -148,17 +80,6 @@ impl GameRuleCategory {
 pub enum GameRuleType {
     Boolean,
     Integer,
-}
-
-/// State of the settings-menu request/response flow for gamerules.
-///
-/// Matches Java's `GameRuleHandler.State`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum GameRuleRequestState {
-    #[default]
-    NotRequested,
-    Waiting,
-    Shown,
 }
 
 /// Minecraft game rules
@@ -617,138 +538,11 @@ impl GameRule {
         }
     }
 
-    /// Build the settings-menu form component for this gamerule at its current value.
-    ///
-    /// Matches Java's `GameRule.toComponent(GeyserSession, String)`. Takes `locale`
-    /// directly rather than a full `GeyserSession` (Java only used the session to read
-    /// `session.locale()`), keeping this pure and independently testable.
-    ///
-    /// `current_value` is the value as received from the (not-yet-ported) Java server
-    /// gamerule-values packet, formatted the same way Java's `String` values are: `"true"`/
-    /// `"false"` for booleans (parsed with `Boolean.parseBoolean` semantics - case-insensitive
-    /// `"true"`, anything else `false`), or a plain integer string for integer rules.
-    pub fn to_component(&self, locale: &str, current_value: &str) -> CustomFormElement {
-        let text = self.label(locale);
-        match self.rule_type() {
-            GameRuleType::Boolean => {
-                let value = current_value.eq_ignore_ascii_case("true");
-                CustomFormElement::toggle(text, value)
-            }
-            GameRuleType::Integer => {
-                // Matches Java's `InputComponent.of(text, currentValue, currentValue)` -
-                // placeholder and default text are both the current value.
-                CustomFormElement::input(text, current_value, current_value)
-            }
-        }
-    }
-
     /// Translated label text for this gamerule, matching Java's private static
     /// `GameRule.translate(session, key)` helper.
-    fn label(&self, locale: &str) -> String {
+    pub fn label(&self, locale: &str) -> String {
         let json = format!(r#"{{"translate":"{}"}}"#, self.translation());
         crate::translator::text::convert_message(&json, locale)
-    }
-}
-
-/// The result of building the gamerule settings menu: title, ordered form elements
-/// (category label followed by that category's rule components, categories sorted by
-/// [`GameRuleCategory::id`], rules within a category sorted by [`GameRule::java_id`]),
-/// and the gamerules in the same order as their components, for zipping form response
-/// values back to the rule that produced each component.
-///
-/// Matches the pure data-building part of Java's `GameRuleHandler.onGamerulesReceived`
-/// (everything after the packet is received, minus `session.sendForm(builder)` itself).
-pub struct GameRuleMenu {
-    pub title_key: &'static str,
-    pub elements: Vec<CustomFormElement>,
-    /// Gamerules in the same order as the non-label elements in `elements`.
-    pub ordered_rules: Vec<GameRule>,
-}
-
-/// Build the per-category grouped gamerule settings-menu form.
-///
-/// `values` provides each gamerule's current value (as it would arrive from the
-/// deferred `ClientboundGameRuleValuesPacket` - see module docs); only entries present in
-/// `values` are included in the menu, matching Java iterating `packet.getValues()`.
-///
-/// Matches Java's `GameRuleHandler.onGamerulesReceived`'s form-building loop:
-/// `builder.title(EDIT_TITLE)`, then for each category (sorted by `GameRuleCategory::id`)
-/// a label followed by that category's rules (sorted by `GameRule::key`).
-pub fn build_gamerule_menu(locale: &str, values: &[(GameRule, String)]) -> GameRuleMenu {
-    let mut by_category: Vec<(GameRuleCategory, Vec<&(GameRule, String)>)> = Vec::new();
-    for entry in values {
-        let category = entry.0.category();
-        if let Some((_, rules)) = by_category.iter_mut().find(|(c, _)| *c == category) {
-            rules.push(entry);
-        } else {
-            by_category.push((category, vec![entry]));
-        }
-    }
-    // Sort categories by their namespaced id, matching
-    // `Comparator.comparing(GameRuleCategory::id)`.
-    by_category.sort_by_key(|(category, _)| category.id());
-
-    let mut elements = Vec::with_capacity(values.len() + by_category.len());
-    let mut ordered_rules = Vec::with_capacity(values.len());
-
-    for (category, mut rules) in by_category {
-        // Sort rules within a category by their key, matching
-        // `Comparator.comparing(GameRule::key)`.
-        rules.sort_by_key(|(rule, _)| rule.key());
-
-        elements.push(CustomFormElement::label(category.label(locale)));
-        for (rule, current_value) in rules {
-            elements.push(rule.to_component(locale, current_value));
-            ordered_rules.push(*rule);
-        }
-    }
-
-    GameRuleMenu {
-        title_key: "editGamerule.title",
-        elements,
-        ordered_rules,
-    }
-}
-
-/// Parse, validate, and diff a single gamerule settings-menu response entry.
-///
-/// Matches Java's `GameRuleHandler.handleUpdate`: parses `new_value` using the rule's
-/// type (boolean/integer, mirroring `TypeAdapter.BOOLEAN`/`TypeAdapter.INTEGER` -
-/// see the module-level doc comment on why there's no separate `TypeAdapter` port),
-/// validates it against the rule's bounds, and - if it parses, validates, and differs
-/// from `previous` - returns `Some((key, new_value_string))` ready to send to the Java
-/// server (matching `responses.put(gameRule.key(), value.toString())`). Returns `None`
-/// if parsing fails, validation fails, or the value is unchanged (all logged-and-skipped
-/// in Java; this port leaves logging to the caller).
-pub fn handle_update(rule: GameRule, previous: &str, new_value: &FormValue) -> Option<(String, String)> {
-    match rule.rule_type() {
-        GameRuleType::Boolean => {
-            let value = match new_value {
-                FormValue::Bool(b) => *b,
-                FormValue::String(s) => s.eq_ignore_ascii_case("true"),
-                _ => return None,
-            };
-            let old_value = previous.eq_ignore_ascii_case("true");
-            if old_value == value {
-                return None;
-            }
-            Some((rule.key(), value.to_string()))
-        }
-        GameRuleType::Integer => {
-            let value = match new_value {
-                FormValue::String(s) => s.trim().parse::<i32>().ok()?,
-                FormValue::Number(n) => *n as i32,
-                _ => return None,
-            };
-            if !rule.validate_int(value) {
-                return None;
-            }
-            let old_value: i32 = previous.trim().parse().ok()?;
-            if old_value == value {
-                return None;
-            }
-            Some((rule.key(), value.to_string()))
-        }
     }
 }
 
@@ -873,97 +667,4 @@ mod tests {
         assert_eq!(GameRule::AdvanceTime.max_bound(), None);
     }
 
-    #[test]
-    fn test_to_component_boolean() {
-        let element = GameRule::KeepInventory.to_component("en_US", "true");
-        match element {
-            CustomFormElement::Toggle { default, .. } => assert!(default),
-            _ => panic!("expected a Toggle element for a boolean gamerule"),
-        }
-
-        let element = GameRule::KeepInventory.to_component("en_US", "false");
-        match element {
-            CustomFormElement::Toggle { default, .. } => assert!(!default),
-            _ => panic!("expected a Toggle element for a boolean gamerule"),
-        }
-    }
-
-    #[test]
-    fn test_to_component_integer() {
-        let element = GameRule::MaxMinecartSpeed.to_component("en_US", "8");
-        match element {
-            CustomFormElement::Input { placeholder, default, .. } => {
-                assert_eq!(placeholder, "8");
-                assert_eq!(default, "8");
-            }
-            _ => panic!("expected an Input element for an integer gamerule"),
-        }
-    }
-
-    #[test]
-    fn test_build_gamerule_menu_groups_and_sorts() {
-        let values = vec![
-            (GameRule::Pvp, "true".to_string()),
-            (GameRule::MobGriefing, "true".to_string()),
-            (GameRule::KeepInventory, "false".to_string()),
-            (GameRule::MaxMinecartSpeed, "8".to_string()),
-        ];
-        let menu = build_gamerule_menu("en_US", &values);
-
-        // 3 category labels (Player has Pvp+KeepInventory, Mobs has MobGriefing, Misc has
-        // MaxMinecartSpeed) + 4 rule components.
-        assert_eq!(menu.elements.len(), 3 + 4);
-        assert_eq!(menu.ordered_rules.len(), 4);
-
-        // Categories sorted alphabetically by id: misc, mobs, player.
-        assert_eq!(menu.ordered_rules[0], GameRule::MaxMinecartSpeed);
-        assert_eq!(menu.ordered_rules[1], GameRule::MobGriefing);
-        // Within "player", KeepInventory sorts before Pvp (by key).
-        assert_eq!(menu.ordered_rules[2], GameRule::KeepInventory);
-        assert_eq!(menu.ordered_rules[3], GameRule::Pvp);
-    }
-
-    #[test]
-    fn test_handle_update_bool() {
-        // Changed and valid -> Some.
-        let result = handle_update(GameRule::KeepInventory, "false", &FormValue::Bool(true));
-        assert_eq!(
-            result,
-            Some(("minecraft:keep_inventory".to_string(), "true".to_string()))
-        );
-
-        // Unchanged -> None.
-        let result = handle_update(GameRule::KeepInventory, "true", &FormValue::Bool(true));
-        assert_eq!(result, None);
-    }
-
-    #[test]
-    fn test_handle_update_int() {
-        // Changed and valid -> Some.
-        let result = handle_update(
-            GameRule::MaxMinecartSpeed,
-            "8",
-            &FormValue::String("100".to_string()),
-        );
-        assert_eq!(
-            result,
-            Some(("minecraft:max_minecart_speed".to_string(), "100".to_string()))
-        );
-
-        // Invalid (out of bounds) -> None.
-        let result = handle_update(
-            GameRule::MaxMinecartSpeed,
-            "8",
-            &FormValue::String("5".to_string()),
-        );
-        assert_eq!(result, None);
-
-        // Unparseable -> None.
-        let result = handle_update(
-            GameRule::MaxMinecartSpeed,
-            "8",
-            &FormValue::String("not a number".to_string()),
-        );
-        assert_eq!(result, None);
-    }
 }
