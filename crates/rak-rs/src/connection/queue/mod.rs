@@ -13,7 +13,6 @@ use crate::protocol::reliability::Reliability;
 use crate::protocol::RAKNET_HEADER_FRAME_OVERHEAD;
 use crate::rakrs_debug;
 use crate::server::current_epoch;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Debug, Clone)]
 pub enum NetQueueError<E> {

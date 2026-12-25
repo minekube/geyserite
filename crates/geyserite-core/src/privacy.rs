@@ -143,15 +143,6 @@ pub(crate) fn runtime_detail_with_policy<T: fmt::Display + ?Sized>(
     RuntimePlayerDetail { policy, detail }
 }
 
-/// Formats a peer address using the active Geyser policy at event emission time.
-pub(crate) fn runtime_address(address: SocketAddr) -> RuntimePlayerAddress {
-    RuntimePlayerAddress {
-        policy: crate::geyser::Geyser::try_instance()
-            .map(|geyser| Arc::clone(geyser.privacy_policy())),
-        address,
-    }
-}
-
 fn runtime_allows(policy: &Option<Arc<PrivacyPolicy>>) -> bool {
     policy
         .as_ref()
@@ -174,21 +165,6 @@ impl<T: fmt::Display + ?Sized> fmt::Display for RuntimePlayerDetail<'_, T> {
 }
 
 impl<T: fmt::Display + ?Sized> PrivacySafeDisplay for RuntimePlayerDetail<'_, T> {}
-
-pub(crate) struct RuntimePlayerAddress {
-    policy: Option<Arc<PrivacyPolicy>>,
-    address: SocketAddr,
-}
-
-impl fmt::Display for RuntimePlayerAddress {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if runtime_allows(&self.policy) {
-            self.address.fmt(f)
-        } else {
-            f.write_str(WITHHELD)
-        }
-    }
-}
 
 #[cfg(test)]
 mod tests {

@@ -103,7 +103,7 @@ use crate::protocol::packet::offline::UnconnectedPong;
 
 pub const DEFAULT_MTU: u16 = 1400;
 
-use self::handshake::{ClientHandshake, HandshakeResult, HandshakeStatus};
+use self::handshake::{ClientHandshake, HandshakeStatus};
 
 /// This is the client implementation of RakNet.
 /// This struct includes a few designated methods for sending and receiving packets.

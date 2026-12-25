@@ -1848,8 +1848,11 @@ impl GeyserSession {
     pub fn update_show_coordinates(&self) {
         use bedrock_protocol_rs::packet::{GameRuleData, GameRulesChangedPacket};
 
-        let prefs = self.preferences_cache().read();
-        let show = prefs.allow_show_coordinates() && prefs.prefers_show_coordinates();
+        let allowed = !self.reduced_debug_info() && crate::GeyserImpl::instance().config().gameplay.show_coordinates;
+        let mut preferences = self.preferences_cache().write();
+        preferences.set_allow_show_coordinates(allowed);
+        let show = allowed && preferences.prefers_show_coordinates();
+        drop(preferences);
 
         // Send game rule update to client
         let packet = GameRulesChangedPacket {
@@ -2623,6 +2626,9 @@ impl GeyserSession {
 
         self.extend_overworld();
 
+        // The client only unlocks achievements in worlds without cheats
+        let commands_enabled = !crate::GeyserImpl::instance().config().gameplay.xbox_achievements_enabled;
+
         // Build StartGamePacket using the new bedrock-protocol-rs structure
         let start_game = StartGamePacket {
             unique_entity_id: geyser_id as i64,
@@ -2638,7 +2644,7 @@ impl GeyserSession {
             level_game_type: GameType::Survival,
             difficulty: 1, // Match Java Geyser: setDifficulty(1)
             default_spawn: Vector3i::new(0, 0, 0), // Match Java Geyser
-            achievements_disabled: true,
+            achievements_disabled: commands_enabled,
             day_cycle_stop_time: 0,
             edu_edition_offers: 0,
             edu_features_enabled: false,
@@ -2650,7 +2656,7 @@ impl GeyserSession {
             broadcasting_to_lan: true,
             xbl_broadcast_mode: GamePublishSetting::Public,
             platform_broadcast_mode: GamePublishSetting::Public,
-            commands_enabled: true,
+            commands_enabled,
             texture_packs_required: false,
             experiments: vec![
                 ExperimentData {
@@ -2766,10 +2772,7 @@ impl GeyserSession {
         tracing::info!("Sent PlayStatus PLAYER_SPAWN to Bedrock client");
 
         // Enable commands
-        let commands_enabled = SetCommandsEnabledPacket {
-            commands_enabled: true,
-        };
-        self.send_packet(&commands_enabled);
+        self.send_packet(&SetCommandsEnabledPacket { commands_enabled });
 
         // Send initial attributes (movement speed)
         let mut attributes = UpdateAttributesPacket::new(geyser_id);
@@ -3641,6 +3644,15 @@ impl GeyserSession {
     /// Based on Java's `return this.upstream.getAddress();`
     pub fn address(&self) -> SocketAddr {
         self.upstream.read().address()
+    }
+
+    pub fn set_address(&self, address: SocketAddr) {
+        self.upstream.write().set_address(address);
+    }
+
+    /// Where the connection comes from, which is the proxy if there is one
+    pub fn connection_address(&self) -> SocketAddr {
+        self.upstream.read().connection_address()
     }
 
     /// Check if the upstream (Bedrock) connection is initialized
@@ -5309,9 +5321,6 @@ impl GeyserSession {
         emote_id: &str,
         duration: i32,
     ) {
-        use super::dialog::{tagged_dialogs, BuiltInDialog, DialogManager, DialogReference};
-use crate::Geyser;
-
         let source_uuid = {
             let uuid = self.uuid.read();
             *uuid

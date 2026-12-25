@@ -309,6 +309,13 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
 
                     match data.action {
                         ItemUseAction::ClickBlock => {
+                            let no_scaffolding =
+                                crate::GeyserImpl::instance().config().gameplay.disable_bedrock_scaffolding;
+                            if no_scaffolding && is_god_bridging(data.block_face, session.player_entity().base().yaw()) {
+                                restore_block_on_face(session, data);
+                                return;
+                            }
+
                             let now = current_time_millis();
                             let already_clicked = is_duplicate_block_click(
                                 now,
@@ -465,6 +472,32 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
             }
         }
     }
+}
+
+/// Whether the player places a block on the side they look away from. Java players can't do that.
+fn is_god_bridging(block_face: i32, yaw: f32) -> bool {
+    match block_face {
+        2 => yaw <= -135.0 || yaw > 135.0,
+        3 => yaw <= 45.0 && yaw > -45.0,
+        4 => yaw > 45.0 && yaw <= 135.0,
+        5 => yaw <= -45.0 && yaw > -135.0,
+        _ => false,
+    }
+}
+
+/// Removes the block that the client already placed.
+fn restore_block_on_face(session: &GeyserSession, data: &ItemUseData) {
+    let (x, y, z) = data.block_position;
+    let (x, y, z) = match data.block_face {
+        2 => (x, y, z - 1),
+        3 => (x, y, z + 1),
+        4 => (x - 1, y, z),
+        5 => (x + 1, y, z),
+        _ => return,
+    };
+    let state = session.chunk_cache().read().get_block_at(x, y, z);
+    let position = crate::util::block_utils::BlockPos::new(x, y, z);
+    crate::util::block_utils::restore_correct_block_and_item(session, position, state, data.hotbar_slot);
 }
 
 /// Whether a transaction is about the pages of the book in the hand
@@ -667,6 +700,17 @@ mod tests {
         assert_eq!(fix_cursor_value(1.99), 1.99);
         assert_eq!(fix_cursor_value(2.0), 1.25);
         assert_eq!(fix_cursor_value(3.0), 1.25);
+    }
+
+    #[test]
+    fn god_bridging_is_placing_behind_the_own_view() {
+        // North, south, west and east with the yaw that looks there
+        for (face, yaw) in [(2, 180.0), (3, 0.0), (4, 90.0), (5, -90.0)] {
+            assert!(is_god_bridging(face, yaw));
+            assert!((2..6).filter(|other| *other != face).all(|other| !is_god_bridging(other, yaw)));
+        }
+        assert!(is_god_bridging(2, -170.0));
+        assert!(!is_god_bridging(1, 0.0));
     }
 
     #[test]

@@ -50,7 +50,7 @@ impl SessionManager {
     ///
     /// Based on Java's `reachedMaxConnectionsPerAddress`
     pub fn reached_max_connections(&self, session: &GeyserSession) -> bool {
-        let ip = session.address().ip();
+        let ip = session.connection_address().ip();
         let entry = self.connections_per_ip.entry(ip).or_insert_with(|| AtomicU32::new(0));
         entry.load(Ordering::Relaxed) >= MAX_CONNECTIONS_PER_IP
     }
@@ -112,7 +112,7 @@ impl SessionManager {
 
     /// Add a pending session (still authenticating)
     pub fn add_pending_session(&self, session: Arc<GeyserSession>) {
-        let ip = session.address().ip();
+        let ip = session.connection_address().ip();
         self.increment_connection_count(ip);
         self.pending_sessions.insert(session.geyser_id(), session);
     }
@@ -120,7 +120,7 @@ impl SessionManager {
     /// Remove a pending session
     pub fn remove_pending_session(&self, geyser_id: u64) -> Option<Arc<GeyserSession>> {
         if let Some((_, session)) = self.pending_sessions.remove(&geyser_id) {
-            let ip = session.address().ip();
+            let ip = session.connection_address().ip();
             self.decrement_connection_count(ip);
             Some(session)
         } else {
@@ -142,7 +142,7 @@ impl SessionManager {
     pub fn remove_session(&self, session: &GeyserSession) {
         let same = |_: &Uuid, other: &Arc<GeyserSession>| other.geyser_id() == session.geyser_id();
         if self.sessions.remove_if(&session.player_uuid(), same).is_some() {
-            self.decrement_connection_count(session.address().ip());
+            self.decrement_connection_count(session.connection_address().ip());
         }
     }
 

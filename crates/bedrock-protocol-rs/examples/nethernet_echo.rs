@@ -20,7 +20,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         advertised_addresses: std::env::args().skip(2).collect(),
         identity: OperatorIdentity::generate("Geyser-Echo"),
         trust: Arc::new(AnyToken),
-        status: Box::new(|| ServerStatus {
+        status: Box::new(|_| ServerStatus {
             motd: "Echo".to_owned(),
             sub_motd: "Echo".to_owned(),
             protocol: 2169,

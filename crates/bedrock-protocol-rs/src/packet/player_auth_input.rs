@@ -884,8 +884,7 @@ impl PlayerAuthInputPacket {
     fn read_large_var_int_flags(buf: &mut Bytes) -> Result<HashSet<PlayerAuthInputData>, ProtocolError> {
         let flags_value = Self::read_big_var_int(buf, 65)?; // 65 enum values (0-64)
 
-        let mut flags = Self::flags_from_u128(flags_value);
-        Ok(flags)
+        Ok(Self::flags_from_u128(flags_value))
     }
 
     /// Read a big varint (arbitrary precision, up to max_bits bits)

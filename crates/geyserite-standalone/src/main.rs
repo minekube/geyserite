@@ -64,7 +64,7 @@ async fn run(arguments: &Arguments, logger: GeyserStandaloneLogger) -> anyhow::R
     let stop = Arc::new(Notify::new());
     let bootstrap = GeyserStandaloneBootstrap::new(arguments, logger.clone(), stop.clone());
     let config = bootstrap.load_config()?;
-    bootstrap.set_debug(config.debug_mode);
+    bootstrap.set_debug(config.debug_mode, config.advanced.bedrock.nethernet_debug);
     let geyser = Geyser::load(Box::new(bootstrap), config);
 
     let signals = stop.clone();

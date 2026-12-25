@@ -102,7 +102,8 @@ pub struct Geyser {
 struct Running {
     server: RunningServer,
     scoreboard_updater: ScoreboardUpdater,
-    news: NewsHandler,
+    /// Asks for news until it is dropped
+    _news: NewsHandler,
     ping_passthrough: Option<GeyserLegacyPingPassthrough>,
     _metrics: Option<Metrics>,
     /// Saves accepted codes of conduct and removes old images.
@@ -289,6 +290,7 @@ impl Geyser {
             config.advanced.bedrock.broadcast_port = config.bedrock.port;
         }
         find_java_server(&mut config).await;
+        check_haproxy_target(&config).await?;
         *self.floodgate_cipher.write() = self.read_floodgate_key(&config)?.map(Arc::new);
         self.load_saved_auth_chains(&config);
         self.set_config(config);
@@ -309,7 +311,7 @@ impl Geyser {
         *self.running.lock() = Some(Running {
             server,
             scoreboard_updater,
-            news,
+            _news: news,
             ping_passthrough: GeyserLegacyPingPassthrough::init(config.clone()),
             _metrics: Metrics::start(self, config.clone()),
             housekeeping: tokio::spawn(async move {
@@ -377,7 +379,7 @@ impl Geyser {
         let config = self.bootstrap.load_config()?;
         self.event_bus.fire(&mut GeyserPreReloadEvent);
         self.disable().await;
-        self.bootstrap.set_debug(config.debug_mode);
+        self.bootstrap.set_debug(config.debug_mode, config.advanced.bedrock.nethernet_debug);
         self.set_config(config);
         self.start_instance(true).await
     }
@@ -593,11 +595,50 @@ async fn find_java_server(config: &mut GeyserConfig) {
     }
 }
 
+/// The address of a player in the HAProxy protocol is believed without a check, so it is only sent to
+/// a server on the same machine. A player would be refused later, this tells it at the start.
+async fn check_haproxy_target(config: &GeyserConfig) -> anyhow::Result<()> {
+    if !config.advanced.java.use_haproxy_protocol {
+        return Ok(());
+    }
+    // A name that can't be found now could be there when a player joins
+    let Ok(mut addresses) = tokio::net::lookup_host((config.remote.address.as_str(), config.remote.port)).await else {
+        return Ok(());
+    };
+    anyhow::ensure!(
+        addresses.all(|address| address.ip().is_loopback()),
+        "\"advanced.java.use-haproxy-protocol\" only works with a Java server or Gate on the same machine. Set the \
+         address in the \"java\" section to 127.0.0.1, or turn the option off."
+    );
+    Ok(())
+}
+
 /// Ported from: the end of `GeyserImpl.startInstance`
 async fn save_regularly(code_of_conduct: Arc<CodeOfConductManager>) {
     let mut minutes = tokio::time::interval(Duration::from_secs(5 * 60));
     loop {
         minutes.tick().await;
         code_of_conduct.save();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn haproxy_needs_a_java_server_on_this_machine() {
+        let mut config = GeyserConfig::default();
+        config.remote.port = 25565;
+        config.remote.address = "192.0.2.1".to_owned();
+        config.advanced.java.use_haproxy_protocol = false;
+        assert!(check_haproxy_target(&config).await.is_ok());
+
+        config.advanced.java.use_haproxy_protocol = true;
+        let error = check_haproxy_target(&config).await.unwrap_err().to_string();
+        assert!(error.contains("advanced.java.use-haproxy-protocol"), "{error}");
+
+        config.remote.address = "127.0.0.1".to_owned();
+        assert!(check_haproxy_target(&config).await.is_ok());
     }
 }

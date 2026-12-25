@@ -16,7 +16,7 @@ use bedrock_protocol_rs::network::Connection;
 use bedrock_protocol_rs::packet::{DisconnectPacket, DisconnectFailReason, VersionedPacket};
 use bytes::Bytes;
 use tokio::sync::mpsc;
-use tracing::{error, info};
+use tracing::error;
 
 /// Sender handle for queueing Bedrock packets
 ///
@@ -285,11 +285,20 @@ impl UpstreamSession {
         closed
     }
 
-    /// Get the client's socket address
+    /// The address of the player, which a proxy can tell
     ///
     /// Based on UpstreamSession.getAddress() in Java
     pub fn address(&self) -> SocketAddr {
         self.address
+    }
+
+    pub fn set_address(&mut self, address: SocketAddr) {
+        self.address = address;
+    }
+
+    /// Where the connection comes from, which is the proxy if there is one
+    pub fn connection_address(&self) -> SocketAddr {
+        self.connection.address()
     }
 
     /// Get the protocol version

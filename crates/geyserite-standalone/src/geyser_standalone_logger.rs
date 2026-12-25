@@ -53,7 +53,7 @@ impl GeyserStandaloneLogger {
             colored: std::io::stdout().is_terminal(),
             file,
         }));
-        let (filter, handle) = reload::Layer::new(filter(false));
+        let (filter, handle) = reload::Layer::new(filter(false, false));
         tracing_subscriber::registry().with(filter).with(LogLayer(output.clone())).init();
         if let Some(error) = failed {
             tracing::warn!("There will be no log file: {error}");
@@ -61,9 +61,9 @@ impl GeyserStandaloneLogger {
         Self { filter: handle, output, log_file }
     }
 
-    pub fn set_debug(&self, debug: bool) {
+    pub fn set_debug(&self, debug: bool, nethernet: bool) {
         // It only fails after the end of the subscriber, which is never dropped
-        let _ = self.filter.reload(filter(debug));
+        let _ = self.filter.reload(filter(debug, nethernet));
     }
 
     pub fn log_file(&self) -> Option<PathBuf> {
@@ -76,15 +76,21 @@ impl GeyserStandaloneLogger {
 }
 
 /// `RUST_LOG` goes before the config. Libraries log too much for the debug mode.
-fn filter(debug: bool) -> EnvFilter {
-    EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-        EnvFilter::new(if debug {
-            "info,geyserite=debug,geyserite_api=debug,geyserite_core=debug,geyserite_protocol_java=debug,\
-             bedrock_protocol_rs=debug"
-        } else {
-            "info"
-        })
-    })
+fn filter(debug: bool, nethernet: bool) -> EnvFilter {
+    EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(directives(debug, nethernet)))
+}
+
+fn directives(debug: bool, nethernet: bool) -> String {
+    let mut directives = "info".to_string();
+    if debug {
+        directives += ",geyserite=debug,geyserite_api=debug,geyserite_core=debug,geyserite_protocol_java=debug,\
+             bedrock_protocol_rs=debug";
+    }
+    if nethernet {
+        // With the library that does WebRTC
+        directives += ",bedrock_protocol_rs::network::nethernet=debug,geyserite_core::network=debug,str0m=debug";
+    }
+    directives
 }
 
 impl<S: Subscriber> Layer<S> for LogLayer {
@@ -175,6 +181,16 @@ mod tests {
         let file = std::fs::read_to_string(folder.path().join("latest.log")).unwrap();
         let printed = printed.lock().clone();
         (printed, file)
+    }
+
+    #[test]
+    fn nethernet_can_be_debugged_on_its_own() {
+        for (debug, nethernet) in [(false, false), (false, true), (true, false), (true, true)] {
+            EnvFilter::try_new(directives(debug, nethernet)).unwrap();
+        }
+        assert_eq!(directives(false, false), "info");
+        let nethernet = directives(false, true);
+        assert!(nethernet.contains("str0m=debug") && !nethernet.contains("geyserite_api"));
     }
 
     #[test]

@@ -17,8 +17,8 @@ pub trait GeyserBootstrap: Send + Sync {
         Ok(GeyserConfig::default())
     }
 
-    /// Turns debug messages on or off.
-    fn set_debug(&self, _debug: bool) {}
+    /// Turns debug messages on or off, for everything or only for NetherNet.
+    fn set_debug(&self, _debug: bool, _nethernet: bool) {}
 
     /// The file with the messages since the start, for a dump.
     fn log_file(&self) -> Option<PathBuf> {

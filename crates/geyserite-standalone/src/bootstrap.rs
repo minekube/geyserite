@@ -35,8 +35,8 @@ impl GeyserBootstrap for GeyserStandaloneBootstrap {
         Ok(self.loader.load()?)
     }
 
-    fn set_debug(&self, debug: bool) {
-        self.logger.set_debug(debug);
+    fn set_debug(&self, debug: bool, nethernet: bool) {
+        self.logger.set_debug(debug, nethernet);
     }
 
     fn log_file(&self) -> Option<PathBuf> {

@@ -824,7 +824,10 @@ impl PacketHandler {
 
         // The login has to come from whoever opened the transport, or a client could join as a
         // player whose login it got hold of. Always holds for RakNet, which knows no identities.
-        if let Err(reason) = self.session.verify_transport_identity(identity_key) {
+        // A proxy signs the login with its own key, so there is nothing to compare then.
+        let waterdog = GeyserImpl::instance().config().advanced.bedrock.use_waterdogpe_forwarding;
+        let identity = if waterdog { Ok(()) } else { self.session.verify_transport_identity(identity_key) };
+        if let Err(reason) = identity {
             info!(
                 "Refused a login from {}, {reason}",
                 Geyser::instance().privacy_policy().address(self.session.address())
@@ -892,6 +895,15 @@ impl PacketHandler {
         } else if !chain_signed {
             // Only explicit SELF_SIGNED payloads may use this configuration-controlled mode.
             debug!("Accepted configured self-signed Bedrock certificate");
+        }
+
+        if waterdog {
+            let Some(identity) = &client_data.waterdog else {
+                self.session.close("Did not receive IP and xuid forwarded from the proxy!").await;
+                return PacketResult::Disconnect;
+            };
+            auth_chain.identity.xuid = identity.xuid.clone();
+            self.session.set_address(std::net::SocketAddr::new(identity.ip, 0));
         }
 
         // Store auth and client data in session

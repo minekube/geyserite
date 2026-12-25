@@ -6,7 +6,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use geyserite_api::pack::{
-    PackCodec, ResourcePack, ResourcePackException, ResourcePackExceptionCause, ResourcePackHeader,
+    PackCodec, ResourcePackException, ResourcePackExceptionCause, ResourcePackHeader,
     ResourcePackManifestVersion,
 };
 use parking_lot::RwLock;
