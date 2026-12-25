@@ -30,7 +30,7 @@ bun run paper:start
 ```
 
 **First run:**
-- Downloads Paper 1.21.4 (~50MB)
+- Downloads Paper 1.21.11 (~50MB)
 - Generates minimal world
 - Waits for "Done" in logs (~30s)
 
@@ -85,37 +85,9 @@ The script creates a minimal Paper server optimized for testing:
 - Minimal simulation distance
 - Disabled features (structures, animals, etc.)
 
-## E2E Test Integration
-
-Tests auto-detect and prefer native mode:
-
-```typescript
-import { startPaper, waitForPaper } from './src/server';
-
-// Auto-detects: native if available, else Docker
-const env = await startPaper();
-await waitForPaper();
-
-// Run tests...
-
-await stopPaper(env.mode);
-```
-
-**Force native mode:**
-
-```typescript
-const env = await startPaper("native");
-```
-
-**Force Docker mode:**
-
-```typescript
-const env = await startPaper("docker");
-```
-
 ## Requirements
 
-- **Java 21+** - Paper 1.21.4 requires modern Java
+- **Java 21+** - Paper 1.21.11 requires modern Java
 - **curl** - For downloading Paper jar
 - **~100MB disk** - Initial setup (jar + world)
 - **~500MB RAM** - Paper process (tunable)
@@ -179,26 +151,3 @@ df -h /
 | Cleanup | Instant | `docker compose down` |
 | Networking | Direct localhost | Bridge network |
 | macOS support | Direct | Requires VM |
-
-## CI Usage
-
-GitHub Actions (Linux) can use native mode too:
-
-```yaml
-- name: Setup Java
-  uses: actions/setup-java@v4
-  with:
-    java-version: '21'
-
-- name: Start Paper
-  run: cd e2e && ./scripts/native-paper.sh start
-
-- name: Run tests
-  run: cd e2e && bun test
-
-- name: Cleanup
-  if: always()
-  run: cd e2e && ./scripts/native-paper.sh stop
-```
-
-Faster than Docker on GitHub's runners.

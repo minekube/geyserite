@@ -2,6 +2,7 @@
 //!
 //! Ported from: org/geysermc/geyser/session/cache/ChunkCache.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/ChunkCache.java
+//! Ported from: org/geysermc/geyser/level/chunk/GeyserChunk.java
 //!
 //! Standalone has no world of its own, so `isCache()` is always true here.
 

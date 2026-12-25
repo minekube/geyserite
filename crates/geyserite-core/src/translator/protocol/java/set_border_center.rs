@@ -17,6 +17,5 @@ impl PacketTranslator<ClientboundSetBorderCenterPacket> for JavaSetBorderCenterT
         let world_border = session.world_border();
 
         world_border.set_center(packet.new_center_x, packet.new_center_z);
-        world_border.update();
     }
 }

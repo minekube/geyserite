@@ -120,7 +120,7 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
 
             let bedrock_runtime_id = mappings
                 .as_ref()
-                .map(|m| m.get_bedrock_block(entry.block).runtime_id as u32)
+                .map(|m| m.get_bedrock_block_id(entry.block) as u32)
                 .unwrap_or(0);
 
             standard_blocks.push(SubChunkBlockChangeEntry::new(

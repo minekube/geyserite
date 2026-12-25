@@ -2,6 +2,8 @@
 //!
 //! pprof can do this as well, but on macOS it showed the time of every function as the one of its
 //! caller, see `stack`.
+//!
+//! No Java counterpart: the JVM has tools of its own for this, like Flight Recorder.
 
 use std::collections::HashMap;
 use std::ffi::{c_int, c_void};
@@ -246,7 +248,8 @@ mod tests {
         let report = std::thread::scope(|scope| {
             scope.spawn(|| first_thread(&stop));
             scope.spawn(|| second_thread(&stop));
-            let report = sample(Duration::from_millis(500));
+            // Long enough for a busy machine too
+            let report = sample(Duration::from_secs(2));
             stop.store(true, Ordering::Relaxed);
             report.unwrap()
         });

@@ -22,6 +22,7 @@ use parking_lot::{Mutex, RwLock};
 use tokio::task::JoinHandle;
 use tracing::{debug, error, info, warn};
 
+use crate::auth::prefetch_full_token_keys;
 use crate::auth::saved_auth_chains::SavedAuthChains;
 use crate::bootstrap::GeyserBootstrap;
 use crate::command::CommandRegistry;
@@ -323,7 +324,7 @@ impl Geyser {
             config.advanced.bedrock.broadcast_port = config.bedrock.port;
         }
         find_java_server(&mut config).await;
-        *self.floodgate_cipher.write() = self.read_floodgate_key(&config)?.map(Arc::new);
+        let has_floodgate_key = config.remote.auth_type == AuthType::Floodgate && self.load_floodgate_key(&config);
         self.prepare_microsoft_logins(&config);
         self.set_config(config);
         let config = self.config();
@@ -338,6 +339,9 @@ impl Geyser {
                 return Err(error);
             }
         };
+        if validates_logins {
+            tokio::spawn(prefetch_full_token_keys());
+        }
         let news = NewsHandler::start(build_data::branch(), build_data::build_number());
         news.handle_news(NewsItemAction::OnServerStarted);
         *self.running.lock() = Some(Running {
@@ -347,7 +351,7 @@ impl Geyser {
             ping_passthrough: GeyserLegacyPingPassthrough::init(config.clone()),
             _metrics: Metrics::start(self, config.clone()),
             housekeeping: tokio::spawn(clean_image_cache(self.config_folder(), cache_images)),
-            skin_uploader: (self.floodgate_cipher().is_some() && validates_logins).then(FloodgateSkinUploader::start),
+            skin_uploader: (has_floodgate_key && validates_logins).then(FloodgateSkinUploader::start),
         });
         self.started.store(true, Ordering::Release);
         self.shutting_down.store(false, Ordering::Release);
@@ -419,17 +423,24 @@ impl Geyser {
         self.start_instance(true).await
     }
 
-    /// The key that Floodgate, or Gate, encrypts with too. Its path is relative to the config. Errors
-    /// name neither the key nor the path.
-    fn read_floodgate_key(&self, config: &GeyserConfig) -> anyhow::Result<Option<FloodgateCipher>> {
-        if config.remote.auth_type != AuthType::Floodgate {
-            return Ok(None);
+    /// Reads the key that Floodgate, or Gate, encrypts with too. Its path is relative to the config.
+    /// Returns whether that worked. If not, the key from before a reload stays, and without one
+    /// everybody who joins is told that it's missing.
+    fn load_floodgate_key(&self, config: &GeyserConfig) -> bool {
+        let file = self.config_folder().join(&config.advanced.floodgate_key_file);
+        let cipher = std::fs::read(file).map_err(anyhow::Error::from).and_then(|key| Ok(FloodgateCipher::new(&key)?));
+        match cipher {
+            Ok(cipher) => {
+                *self.floodgate_cipher.write() = Some(Arc::new(cipher));
+                debug!("Loaded Floodgate key!");
+                true
+            }
+            // The reason names neither the key nor the path
+            Err(error) => {
+                error!("{}: {error}", GeyserLocale::get_locale_string_log("geyser.auth.floodgate.bad_key"));
+                false
+            }
         }
-        let key = std::fs::read(self.config_folder().join(&config.advanced.floodgate_key_file))
-            .map_err(|_| anyhow::anyhow!("Floodgate key could not be loaded"))?;
-        let cipher = FloodgateCipher::new(&key).map_err(|_| anyhow::anyhow!("Floodgate key is invalid"))?;
-        debug!("Loaded Floodgate key!");
-        Ok(Some(cipher))
     }
 
     /// Get the event bus

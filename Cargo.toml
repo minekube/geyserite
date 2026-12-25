@@ -41,9 +41,6 @@ valence_nbt = { version = "0.8", features = ["binary"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 
-# CLI
-clap = { version = "4.4", features = ["derive"] }
-
 # Error handling
 thiserror = "1.0"
 anyhow = "1.0"
@@ -72,8 +69,8 @@ flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 md-5 = "0.10"
 sha2 = "0.10"
 sha1 = "0.10"
-aes-gcm = "0.10"
-aes = "0.8"
+aes-gcm = "0.11"
+aes = "0.9"
 p384 = { version = "0.13", features = ["ecdh", "pkcs8"] }
 ecdsa = { version = "0.16", features = ["verifying"] }
 jsonwebtoken = "9.3"
@@ -97,7 +94,6 @@ bedrock-protocol-rs = { path = "crates/bedrock-protocol-rs" }
 
 # Debug and testing infrastructure
 geyserite-debug = { path = "crates/geyserite-debug" }
-geyserite-test-harness = { path = "crates/geyserite-test-harness" }
 
 [profile.release]
 lto = true

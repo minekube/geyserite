@@ -603,7 +603,6 @@ fn accumulate_clock_tick(partial_time_tick: f64, clock_rate: f64) -> (f64, i64) 
 ///
 /// Ported from: `GeyserSession.synchronizeTime()`:
 /// ```java
-/// // https://minecraft.wiki/w/Day-night_cycle#24-hour_Minecraft_day
 /// // We use modulus to prevent an integer overflow
 /// // 24000 is the range of ticks that a Minecraft day can be; we times by 8 so all moon
 /// // phases are visible (Last verified behavior: Bedrock 1.18.12 / Java 1.18.2)

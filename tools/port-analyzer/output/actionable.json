@@ -1,15 +1,15 @@
 {
-  "generated": "2026-12-25T19:13:27.236Z",
+  "generated": "2026-12-25T22:26:14.112Z",
   "stats": {
-    "total": 106,
+    "total": 118,
     "todos": 0,
     "skips": 0,
     "placeholders": 0,
     "incomplete": 0,
-    "underscoreArgs": 106,
+    "underscoreArgs": 118,
     "highSeverity": 0,
     "mediumSeverity": 0,
-    "lowSeverity": 106
+    "lowSeverity": 118
   },
   "items": [
     {
@@ -30,7 +30,7 @@
     },
     {
       "file": "crates/geyserite-protocol-java/src/packets/clientbound.rs",
-      "line": 319,
+      "line": 320,
       "type": "line",
       "content": "Unused parameter _buf in function deserialize - may indicate missing port",
       "category": "underscore_arg",
@@ -69,8 +69,64 @@
       "severity": "low"
     },
     {
+      "file": "crates/geyserite-core/src/entity/class/decoration/cushion.rs",
+      "line": 28,
+      "type": "line",
+      "content": "Unused parameter _hand in function test_interaction - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/class/decoration/cushion.rs",
+      "line": 32,
+      "type": "line",
+      "content": "Unused parameter _hand in function interact - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/class/decoration/display.rs",
+      "line": 99,
+      "type": "line",
+      "content": "Unused parameter _cx in function set_scale - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/class/decoration/display.rs",
+      "line": 103,
+      "type": "line",
+      "content": "Unused parameter _cx in function set_left_rotation - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/class/decoration/display.rs",
+      "line": 107,
+      "type": "line",
+      "content": "Unused parameter _cx in function set_right_rotation - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/class/decoration/display.rs",
+      "line": 111,
+      "type": "line",
+      "content": "Unused parameter _cx in function set_billboard - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/class/decoration/display.rs",
+      "line": 115,
+      "type": "line",
+      "content": "Unused parameter _cx in function set_view_distance - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "low"
+    },
+    {
       "file": "crates/geyserite-core/src/entity/class/decoration/item_frame.rs",
-      "line": 72,
+      "line": 76,
       "type": "line",
       "content": "Unused parameter _cx in function set_direction - may indicate missing port",
       "category": "underscore_arg",
@@ -78,7 +134,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/decoration/item_frame.rs",
-      "line": 118,
+      "line": 122,
       "type": "line",
       "content": "Unused parameter _cx in function set_item_rotation - may indicate missing port",
       "category": "underscore_arg",
@@ -86,7 +142,15 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/decoration/interaction.rs",
-      "line": 96,
+      "line": 49,
+      "type": "line",
+      "content": "Unused parameter _hand in function interact - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/class/decoration/interaction.rs",
+      "line": 95,
       "type": "line",
       "content": "Unused parameter _cx in function set_response - may indicate missing port",
       "category": "underscore_arg",
@@ -105,6 +169,38 @@
       "line": 83,
       "type": "line",
       "content": "Unused parameter _hand in function interact - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/class/decoration/text_display.rs",
+      "line": 195,
+      "type": "line",
+      "content": "Unused parameter _cx in function set_line_width - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/class/decoration/text_display.rs",
+      "line": 202,
+      "type": "line",
+      "content": "Unused parameter _cx in function set_background_color - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/class/decoration/text_display.rs",
+      "line": 206,
+      "type": "line",
+      "content": "Unused parameter _cx in function set_text_opacity - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/class/decoration/text_display.rs",
+      "line": 211,
+      "type": "line",
+      "content": "Unused parameter _cx in function set_style_flags - may indicate missing port",
       "category": "underscore_arg",
       "severity": "low"
     },
@@ -174,7 +270,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/living.rs",
-      "line": 75,
+      "line": 76,
       "type": "line",
       "content": "Unused parameter _cx in function equipment - may indicate missing port",
       "category": "underscore_arg",
@@ -182,7 +278,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/living.rs",
-      "line": 110,
+      "line": 111,
       "type": "line",
       "content": "Unused parameter _cx in function health - may indicate missing port",
       "category": "underscore_arg",
@@ -190,7 +286,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/living.rs",
-      "line": 114,
+      "line": 115,
       "type": "line",
       "content": "Unused parameter _cx in function max_health - may indicate missing port",
       "category": "underscore_arg",
@@ -198,7 +294,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/living.rs",
-      "line": 142,
+      "line": 143,
       "type": "line",
       "content": "Unused parameter _cx in function is_shaking - may indicate missing port",
       "category": "underscore_arg",
@@ -206,7 +302,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/dolphin.rs",
-      "line": 22,
+      "line": 23,
       "type": "line",
       "content": "Unused parameter _cx in function baby_size - may indicate missing port",
       "category": "underscore_arg",
@@ -214,7 +310,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/copper_golem.rs",
-      "line": 51,
+      "line": 52,
       "type": "line",
       "content": "Unused parameter _hand in function mob_interact - may indicate missing port",
       "category": "underscore_arg",
@@ -222,7 +318,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/allay.rs",
-      "line": 42,
+      "line": 43,
       "type": "line",
       "content": "Unused parameter _cx in function set_can_duplicate - may indicate missing port",
       "category": "underscore_arg",
@@ -246,7 +342,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/panda.rs",
-      "line": 54,
+      "line": 56,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -254,7 +350,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/panda.rs",
-      "line": 71,
+      "line": 73,
       "type": "line",
       "content": "Unused parameter _hand in function mob_interact - may indicate missing port",
       "category": "underscore_arg",
@@ -262,7 +358,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/cow.rs",
-      "line": 20,
+      "line": 22,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -270,7 +366,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/armadillo.rs",
-      "line": 31,
+      "line": 33,
       "type": "line",
       "content": "Unused parameter _cx in function baby_size - may indicate missing port",
       "category": "underscore_arg",
@@ -278,7 +374,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/armadillo.rs",
-      "line": 35,
+      "line": 37,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -286,7 +382,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/ocelot.rs",
-      "line": 19,
+      "line": 21,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -294,7 +390,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/nautilus.rs",
-      "line": 34,
+      "line": 35,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -302,7 +398,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/hoglin.rs",
-      "line": 23,
+      "line": 25,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -310,7 +406,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/axolotl.rs",
-      "line": 20,
+      "line": 22,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -318,7 +414,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/axolotl.rs",
-      "line": 24,
+      "line": 26,
       "type": "line",
       "content": "Unused parameter _cx in function max_air - may indicate missing port",
       "category": "underscore_arg",
@@ -326,7 +422,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/chicken.rs",
-      "line": 14,
+      "line": 16,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -334,7 +430,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/sniffer.rs",
-      "line": 32,
+      "line": 34,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -342,7 +438,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/bee.rs",
-      "line": 21,
+      "line": 23,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -350,7 +446,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/rabbit.rs",
-      "line": 21,
+      "line": 23,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -358,7 +454,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/rabbit.rs",
-      "line": 25,
+      "line": 27,
       "type": "line",
       "content": "Unused parameter _cx in function adult_size - may indicate missing port",
       "category": "underscore_arg",
@@ -366,7 +462,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/rabbit.rs",
-      "line": 29,
+      "line": 31,
       "type": "line",
       "content": "Unused parameter _cx in function baby_size - may indicate missing port",
       "category": "underscore_arg",
@@ -374,7 +470,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/goat.rs",
-      "line": 24,
+      "line": 26,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -382,7 +478,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/goat.rs",
-      "line": 46,
+      "line": 48,
       "type": "line",
       "content": "Unused parameter _cx in function set_screamer - may indicate missing port",
       "category": "underscore_arg",
@@ -390,7 +486,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/tameable/cat.rs",
-      "line": 55,
+      "line": 43,
       "type": "line",
       "content": "Unused parameter _cx in function adult_size - may indicate missing port",
       "category": "underscore_arg",
@@ -398,7 +494,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/tameable/cat.rs",
-      "line": 59,
+      "line": 47,
       "type": "line",
       "content": "Unused parameter _cx in function baby_size - may indicate missing port",
       "category": "underscore_arg",
@@ -406,7 +502,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/tameable/cat.rs",
-      "line": 68,
+      "line": 56,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -414,7 +510,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/tameable/cat.rs",
-      "line": 72,
+      "line": 60,
       "type": "line",
       "content": "Unused parameter _hand in function test_mob_interaction - may indicate missing port",
       "category": "underscore_arg",
@@ -422,7 +518,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/tameable/cat.rs",
-      "line": 82,
+      "line": 70,
       "type": "line",
       "content": "Unused parameter _hand in function mob_interact - may indicate missing port",
       "category": "underscore_arg",
@@ -446,7 +542,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/happy_ghast.rs",
-      "line": 39,
+      "line": 41,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -454,7 +550,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/happy_ghast.rs",
-      "line": 43,
+      "line": 45,
       "type": "line",
       "content": "Unused parameter _cx in function baby_size - may indicate missing port",
       "category": "underscore_arg",
@@ -462,7 +558,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/happy_ghast.rs",
-      "line": 47,
+      "line": 49,
       "type": "line",
       "content": "Unused parameter _cx in function adult_size - may indicate missing port",
       "category": "underscore_arg",
@@ -470,7 +566,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/pig.rs",
-      "line": 24,
+      "line": 26,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -478,7 +574,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/horse/abstract_horse.rs",
-      "line": 63,
+      "line": 65,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -486,7 +582,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/horse/camel.rs",
-      "line": 31,
+      "line": 33,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -494,7 +590,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/horse/camel.rs",
-      "line": 78,
+      "line": 80,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -502,7 +598,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/horse/llama.rs",
-      "line": 30,
+      "line": 32,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -510,23 +606,23 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/sheep.rs",
+      "line": 23,
+      "type": "line",
+      "content": "Unused parameter _cx in function food_tag - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/class/living/animal/turtle.rs",
+      "line": 17,
+      "type": "line",
+      "content": "Unused parameter _cx in function food_tag - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/class/living/animal/turtle.rs",
       "line": 21,
-      "type": "line",
-      "content": "Unused parameter _cx in function food_tag - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/class/living/animal/turtle.rs",
-      "line": 15,
-      "type": "line",
-      "content": "Unused parameter _cx in function food_tag - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "low"
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/class/living/animal/turtle.rs",
-      "line": 19,
       "type": "line",
       "content": "Unused parameter _cx in function adult_size - may indicate missing port",
       "category": "underscore_arg",
@@ -534,7 +630,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/turtle.rs",
-      "line": 23,
+      "line": 25,
       "type": "line",
       "content": "Unused parameter _cx in function baby_size - may indicate missing port",
       "category": "underscore_arg",
@@ -550,7 +646,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/strider.rs",
-      "line": 58,
+      "line": 66,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -558,7 +654,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/strider.rs",
-      "line": 80,
+      "line": 104,
       "type": "line",
       "content": "Unused parameter _cx in function set_cold - may indicate missing port",
       "category": "underscore_arg",
@@ -566,7 +662,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/animal/fox.rs",
-      "line": 17,
+      "line": 19,
       "type": "line",
       "content": "Unused parameter _cx in function food_tag - may indicate missing port",
       "category": "underscore_arg",
@@ -574,7 +670,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/monster/skeleton.rs",
-      "line": 49,
+      "line": 46,
       "type": "line",
       "content": "Unused parameter _cx in function is_shaking - may indicate missing port",
       "category": "underscore_arg",
@@ -582,7 +678,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/living/monster/cube/sulfur_cube.rs",
-      "line": 72,
+      "line": 74,
       "type": "line",
       "content": "Unused parameter _cx in function baby_size - may indicate missing port",
       "category": "underscore_arg",
@@ -638,7 +734,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/projectile/fishing_hook.rs",
-      "line": 104,
+      "line": 134,
       "type": "line",
       "content": "Unused parameter _cx in function drag - may indicate missing port",
       "category": "underscore_arg",
@@ -646,7 +742,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/mod.rs",
-      "line": 114,
+      "line": 121,
       "type": "line",
       "content": "Unused parameter _cx in function drag - may indicate missing port",
       "category": "underscore_arg",
@@ -654,7 +750,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/mod.rs",
-      "line": 127,
+      "line": 137,
       "type": "line",
       "content": "Unused parameter _cx in function max_air - may indicate missing port",
       "category": "underscore_arg",
@@ -662,7 +758,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/mod.rs",
-      "line": 132,
+      "line": 142,
       "type": "line",
       "content": "Unused parameter _pose in function set_dimensions_from_pose - may indicate missing port",
       "category": "underscore_arg",
@@ -670,7 +766,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/mod.rs",
-      "line": 147,
+      "line": 158,
       "type": "line",
       "content": "Unused parameter _cx in function interact_at - may indicate missing port",
       "category": "underscore_arg",
@@ -678,7 +774,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/mod.rs",
-      "line": 147,
+      "line": 158,
       "type": "line",
       "content": "Unused parameter _hand in function interact_at - may indicate missing port",
       "category": "underscore_arg",
@@ -686,7 +782,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/mod.rs",
-      "line": 154,
+      "line": 166,
       "type": "line",
       "content": "Unused parameter _cx in function equipment - may indicate missing port",
       "category": "underscore_arg",
@@ -694,7 +790,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/mod.rs",
-      "line": 154,
+      "line": 166,
       "type": "line",
       "content": "Unused parameter _slot in function equipment - may indicate missing port",
       "category": "underscore_arg",
@@ -702,7 +798,15 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/mod.rs",
-      "line": 166,
+      "line": 171,
+      "type": "line",
+      "content": "Unused parameter _slot in function translate_equipment - may indicate missing port",
+      "category": "underscore_arg",
+      "severity": "low"
+    },
+    {
+      "file": "crates/geyserite-core/src/entity/class/mod.rs",
+      "line": 180,
       "type": "line",
       "content": "Unused parameter _cx in function calculate_attribute - may indicate missing port",
       "category": "underscore_arg",
@@ -710,7 +814,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/mod.rs",
-      "line": 185,
+      "line": 199,
       "type": "line",
       "content": "Unused parameter _cx in function test_mob_interaction - may indicate missing port",
       "category": "underscore_arg",
@@ -718,7 +822,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/mod.rs",
-      "line": 185,
+      "line": 199,
       "type": "line",
       "content": "Unused parameter _hand in function test_mob_interaction - may indicate missing port",
       "category": "underscore_arg",
@@ -726,7 +830,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/mod.rs",
-      "line": 185,
+      "line": 199,
       "type": "line",
       "content": "Unused parameter _item in function test_mob_interaction - may indicate missing port",
       "category": "underscore_arg",
@@ -734,7 +838,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/mod.rs",
-      "line": 186,
+      "line": 200,
       "type": "line",
       "content": "Unused parameter _cx in function mob_interact - may indicate missing port",
       "category": "underscore_arg",
@@ -742,7 +846,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/mod.rs",
-      "line": 186,
+      "line": 200,
       "type": "line",
       "content": "Unused parameter _hand in function mob_interact - may indicate missing port",
       "category": "underscore_arg",
@@ -750,7 +854,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/mod.rs",
-      "line": 186,
+      "line": 200,
       "type": "line",
       "content": "Unused parameter _item in function mob_interact - may indicate missing port",
       "category": "underscore_arg",
@@ -758,7 +862,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/mod.rs",
-      "line": 191,
+      "line": 205,
       "type": "line",
       "content": "Unused parameter _cx in function adult_size - may indicate missing port",
       "category": "underscore_arg",
@@ -766,7 +870,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/class/mod.rs",
-      "line": 192,
+      "line": 206,
       "type": "line",
       "content": "Unused parameter _cx in function baby_size - may indicate missing port",
       "category": "underscore_arg",
@@ -774,7 +878,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/player.rs",
-      "line": 861,
+      "line": 511,
       "type": "line",
       "content": "Unused parameter _include_standard_name in function display_name - may indicate missing port",
       "category": "underscore_arg",
@@ -782,7 +886,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/player.rs",
-      "line": 861,
+      "line": 511,
       "type": "line",
       "content": "Unused parameter _locale in function display_name - may indicate missing port",
       "category": "underscore_arg",
@@ -790,7 +894,7 @@
     },
     {
       "file": "crates/geyserite-core/src/entity/player.rs",
-      "line": 868,
+      "line": 518,
       "type": "line",
       "content": "Unused parameter _locale in function nametag_null_fallback - may indicate missing port",
       "category": "underscore_arg",
@@ -798,7 +902,7 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/low_disk_space_warning.rs",
-      "line": 24,
+      "line": 20,
       "type": "line",
       "content": "Unused parameter _packet in function translate - may indicate missing port",
       "category": "underscore_arg",
@@ -814,7 +918,7 @@
     },
     {
       "file": "crates/geyserite-core/src/translator/protocol/java/finish_configuration.rs",
-      "line": 24,
+      "line": 26,
       "type": "line",
       "content": "Unused parameter _packet in function translate - may indicate missing port",
       "category": "underscore_arg",
@@ -845,16 +949,8 @@
       "severity": "low"
     },
     {
-      "file": "crates/geyserite-core/src/level/block/geyser_java_block_state.rs",
-      "line": 150,
-      "type": "line",
-      "content": "Unused parameter _pick_item in function pick_item - may indicate missing port",
-      "category": "underscore_arg",
-      "severity": "low"
-    },
-    {
       "file": "crates/geyserite-core/src/session/cache/block_break.rs",
-      "line": 630,
+      "line": 553,
       "type": "line",
       "content": "Unused parameter _tick in function handle_start_break - may indicate missing port",
       "category": "underscore_arg",
