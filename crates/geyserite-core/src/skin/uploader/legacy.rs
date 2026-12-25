@@ -287,11 +287,12 @@ mod tests {
 
     use super::*;
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn queues_only_after_the_api_was_reached_once() {
         let (sender, mut uploads) = mpsc::unbounded_channel();
         let mut queue = None;
         sender.send("lost".to_string()).unwrap();
+        // The time only moves on once all entries were received
         let pause = || tokio::time::sleep(Duration::from_millis(20));
         queue_during(pause(), &mut uploads, &mut queue).await;
         assert_eq!(queue, None);
