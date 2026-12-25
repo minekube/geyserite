@@ -168,7 +168,7 @@ mod tests {
     #[test]
     fn the_flags_are_also_sent_if_none_is_left() {
         let mut bytes = BytesMut::new();
-        visibility(true).write(&mut bytes, 944).unwrap();
+        visibility(true).write(&mut bytes, crate::network::DEFAULT_BEDROCK_PROTOCOL).unwrap();
         // Both have the type long and are 0
         let mut entries: Vec<_> = bytes[1..].chunks(3).collect();
         entries.sort_unstable();

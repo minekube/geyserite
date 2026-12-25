@@ -16,9 +16,6 @@ use crate::inventory::recipe::{
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// First Bedrock protocol that wants furnace recipes, as shapeless ones. It crashes without any.
-const BEDROCK_26_20_PROTOCOL: i32 = 975;
-
 /// Translator for Java recipe book add packets
 pub struct JavaRecipeBookAddTranslator;
 
@@ -49,9 +46,8 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
                     let recipe = GeyserShapelessRecipe::new(entry.id, net_id, ingredients, result);
                     RecipeData::Shapeless(recipe)
                 }
-                RecipeDisplayData::Furnace { ingredient, result, .. }
-                    if session.protocol_version() >= BEDROCK_26_20_PROTOCOL =>
-                {
+                // As a shapeless one. Clients crash without any.
+                RecipeDisplayData::Furnace { ingredient, result, .. } => {
                     RecipeData::Shapeless(GeyserShapelessRecipe::new_with_tag(
                         entry.id,
                         net_id,
@@ -74,7 +70,7 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
                     cache.add_smithing_recipe(recipe);
                     continue;
                 }
-                RecipeDisplayData::Furnace { .. } | RecipeDisplayData::Stonecutter { .. } => {
+                RecipeDisplayData::Stonecutter { .. } => {
                     tracing::debug!("Ignoring the recipe display of {}", entry.id);
                     continue;
                 }

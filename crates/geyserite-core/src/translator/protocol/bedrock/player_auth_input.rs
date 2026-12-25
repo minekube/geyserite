@@ -21,8 +21,6 @@ use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::cooldown_utils;
 
-const PROTOCOL_26_10: i32 = 944;
-
 pub struct BedrockPlayerAuthInputTranslator;
 
 impl PacketTranslator<PlayerAuthInputPacket> for BedrockPlayerAuthInputTranslator {
@@ -32,8 +30,7 @@ impl PacketTranslator<PlayerAuthInputPacket> for BedrockPlayerAuthInputTranslato
         session.camera_view().on_player_auth_input();
         session.set_in_client_predicted_vehicle(
             has(PlayerAuthInputData::InClientPredictedInVehicle)
-                && session.player_entity().is_in_vehicle()
-                && session.protocol_version() >= PROTOCOL_26_10,
+                && session.player_entity().is_in_vehicle(),
         );
 
         let was_jumping = session.input_cache().was_jumping();

@@ -1972,13 +1972,11 @@ impl GeyserSession {
         let geyser_id = self.player_entity().geyser_id();
         let game_mode = self.game_mode();
 
-        // Newer clients can't start as a spectator, they become one below
+        // Clients can't start as a spectator, they become one below
         let is_spectator = game_mode == 3;
-        let start_as_spectator = is_spectator && self.protocol_version() < 2168;
         let game_type = match game_mode {
             1 => GameType::Creative,
             2 => GameType::Adventure,
-            3 if start_as_spectator => GameType::SurvivalViewer,
             _ => GameType::Survival,
         };
 
@@ -1987,9 +1985,7 @@ impl GeyserSession {
         if self.protocol_version() >= 2193 {
             self.send_packet(&JigsawStructureDataPacket { data: no_jigsaw_structures() });
         }
-        if self.protocol_version() >= 975 {
-            self.send_packet(&VoxelShapesPacket::default());
-        }
+        self.send_packet(&VoxelShapesPacket::default());
 
         let player_property_data = match Geyser::current_entity_definitions().player_property_data() {
             Some(Ok(data)) => data,
@@ -2151,12 +2147,8 @@ impl GeyserSession {
                 GameRuleData {
                     name: "locatorBar".to_string(),
                     editable: false,
-                    // Ported from upstream commit d6d491fbd: on Bedrock 26.10+ the client only
-                    // shows the locator bar once it actually has waypoints on it, so it's safe
-                    // to enable up front there. On older protocols we still disable it until
-                    // we're sure the server wants it (see waypoint_cache's uses_26_10_waypoint_packet
-                    // gate elsewhere, which flips it on/off as waypoints are tracked/cleared).
-                    value: GameRuleValue::Bool(super::cache::waypoint_cache::uses_26_10_waypoint_packet(self)),
+                    // The client only shows the bar while there are waypoints on it
+                    value: GameRuleValue::Bool(true),
                 },
             ],
         };
@@ -2167,7 +2159,7 @@ impl GeyserSession {
         // the first ClientboundSetTimePacket for the current dimension's default clock arrives.
         self.world_cache().reset_time_parameters(self);
 
-        if is_spectator && !start_as_spectator {
+        if is_spectator {
             self.change_game_mode(geyserite_protocol_java::packets::common::GameMode::Spectator);
         }
     }
@@ -4125,80 +4117,29 @@ impl GeyserSession {
     /// Handle a waypoint packet (convenience method)
     ///
     /// Based on Java's `getWaypointCache().handlePacket()` method.
-    /// Sends the locatorBar game rule update after track/untrack operations.
     pub fn handle_waypoint(
         &self,
         operation: super::cache::WaypointOperation,
         waypoint: crate::translator::protocol::java::tracked_waypoint::WaypointData,
     ) {
-        use super::cache::WaypointOperation;
-
-        let mut cache = self.waypoint_cache.write();
-        cache.handle_packet(self, operation, waypoint);
-
-        // Only show locator bar when there are waypoints on it
-        // This is equivalent to Java, and the Java locatorBar game rule won't work otherwise
-        if (operation == WaypointOperation::Track || operation == WaypointOperation::Untrack)
-            && !super::cache::waypoint_cache::uses_26_10_waypoint_packet(self)
-        {
-            let has_waypoints = !cache.is_empty();
-            drop(cache); // Release lock before sending packet
-            self.send_bedrock_game_rule("locatorBar", has_waypoints);
-        }
+        self.waypoint_cache.write().handle_packet(self, operation, waypoint);
     }
 
-    /// Clear all waypoints and send locatorBar game rule update
+    /// Clear all waypoints
     ///
     /// Based on Java's `getWaypointCache().clear()` method.
     pub fn clear_waypoints(&self) {
         self.waypoint_cache.write().clear();
-        if !super::cache::waypoint_cache::uses_26_10_waypoint_packet(self) {
-            self.send_bedrock_game_rule("locatorBar", false);
-        }
-    }
-
-    /// Get the locator-bar tint color tracked for a player's waypoint, if any.
-    ///
-    /// Based on Java's `WaypointCache.getWaypointColor(UUID)` method.
-    pub fn waypoint_color(&self, player_uuid: &uuid::Uuid) -> Option<super::cache::WaypointColor> {
-        self.waypoint_cache.read().get_color(player_uuid)
-    }
-
-    /// Handle a player becoming listed (visible in tab list)
-    ///
-    /// Based on Java's WaypointCache.listPlayer() method.
-    /// When a player doesn't have a waypoint, sends a HIDE packet to prevent
-    /// Bedrock from auto-showing them on the locator bar. When a player *does*
-    /// have a waypoint, switches it from a fake player-list-backed entity over
-    /// to this real one.
-    pub fn waypoint_list_player(&self, player: &crate::entity::PlayerEntity) {
-        self.waypoint_cache.write().list_player(self, player);
-    }
-
-    /// Handle a player becoming unlisted (removed from tab list)
-    ///
-    /// Based on Java's WaypointCache.unlistPlayer() method.
-    ///
-    /// When a player is unlisted from the tab list but still has a waypoint,
-    /// the waypoint switches from using the player's real entity to a fake
-    /// player-list-backed one, so it remains visible even though the player
-    /// entity is no longer listed.
-    pub fn waypoint_unlist_player(&self, player: &crate::entity::PlayerEntity) {
-        self.waypoint_cache.write().unlist_player(self, player);
     }
 
     /// Attach an already-tracked native waypoint to a newly spawned entity.
     pub fn waypoint_add_entity(&self, entity: &dyn crate::entity::Entity) {
-        if super::cache::waypoint_cache::uses_26_10_waypoint_packet(self) {
-            self.waypoint_cache.write().add_entity(self, entity);
-        }
+        self.waypoint_cache.write().add_entity(self, entity);
     }
 
     /// Detach a native waypoint before its target entity is discarded.
     pub fn waypoint_remove_entity(&self, entity: &dyn crate::entity::Entity) {
-        if super::cache::waypoint_cache::uses_26_10_waypoint_packet(self) {
-            self.waypoint_cache.write().remove_entity(self, entity);
-        }
+        self.waypoint_cache.write().remove_entity(self, entity);
     }
 
     // ==================== Firework Rocket Elytra Boosting ====================
@@ -4856,8 +4797,7 @@ mod connect_tests {
         let commands = session.take_sent::<SetCommandsEnabledPacket>();
         assert_eq!(commands[0].commands_enabled, start.commands_enabled);
 
-        let expected = if session.protocol_version() >= 975 { 1 } else { 0 };
-        assert_eq!(session.take_sent::<VoxelShapesPacket>().len(), expected);
+        assert_eq!(session.take_sent::<VoxelShapesPacket>().len(), 1);
 
         let speed = &session.take_sent::<UpdateAttributesPacket>()[0].attributes[0];
         assert_eq!((speed.name.as_str(), speed.value, speed.maximum), ("minecraft:movement", 0.1, 1024.0));

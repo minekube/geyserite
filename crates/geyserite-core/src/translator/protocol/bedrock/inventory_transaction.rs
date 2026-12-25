@@ -84,10 +84,7 @@ fn is_book_edit(session: &GeyserSession, packet: &InventoryTransactionPacket) ->
 }
 
 fn drop_item(session: &GeyserSession, packet: &InventoryTransactionPacket) {
-    let [first, second] = packet.actions.as_slice() else { return };
-    // Bedrock 26.30 turned the order around
-    let (world, container) =
-        if session.protocol_version() >= 1001 { (second, first) } else { (first, second) };
+    let [container, world] = packet.actions.as_slice() else { return };
     if world.source.source_type != InventorySourceType::WorldInteraction
         || world.source.flag != InventorySourceFlag::DropItem
     {

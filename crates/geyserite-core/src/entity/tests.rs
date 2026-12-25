@@ -231,7 +231,7 @@ async fn a_horse_is_steered_as_long_as_it_has_a_saddle() {
 async fn a_horse_that_is_fed_opens_its_mouth() {
     const FLAGS: u8 = 18;
     const TAMED_EATING_AND_MOUTH_OPEN: i8 = 0x02 | 0x10 | 0x40;
-    for (version, mouth_open) in [(1001, EntityDataValue::Int(0x80)), (2169, EntityDataValue::Long(0x80))] {
+    for version in [2168, 2259] {
         let session = session().await;
         session.upstream().write().set_protocol_version(version);
         spawn(&session, 5, EntityType::Horse as i32);
@@ -239,7 +239,7 @@ async fn a_horse_that_is_fed_opens_its_mouth() {
 
         set_data(&session, 5, FLAGS, EntityMetadataValue::Byte(TAMED_EATING_AND_MOUTH_OPEN));
         let sent = session.take_sent::<SetEntityDataPacket>().pop().unwrap().metadata;
-        assert_eq!(sent.get(entity_data_id::HORSE_FLAGS), Some(&mouth_open), "{version}");
+        assert_eq!(sent.get(entity_data_id::HORSE_FLAGS), Some(&EntityDataValue::Long(0x80)), "{version}");
         assert_eq!(sent.get(entity_data_id::CONTAINER_TYPE), Some(&EntityDataValue::Byte(12)));
         let particles = session.take_sent::<EntityEventPacket>().pop().unwrap();
         assert_eq!(particles.event_type, EntityEventType::EatingItem);
@@ -502,7 +502,7 @@ async fn older_clients_get_an_entity_they_know() {
     }
     let shown = |entity, version| ENTITY_DEFINITIONS.get(entity).unwrap().identifier_for(version);
     assert_eq!(shown(EntityType::IceBall, 2168), "minecraft:snowball");
-    assert_eq!(shown(EntityType::Zombie, 924), "minecraft:zombie");
+    assert_eq!(shown(EntityType::Zombie, 2168), "minecraft:zombie");
 }
 
 #[tokio::test]
