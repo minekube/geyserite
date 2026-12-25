@@ -68,6 +68,15 @@ impl ConfigLoader {
     }
 
     pub fn load(&self) -> Result<GeyserConfig, ConfigError> {
+        self.load_and(true)
+    }
+
+    /// As [`Self::load`], but leaves the file as it is.
+    pub fn load_without_saving(&self) -> Result<GeyserConfig, ConfigError> {
+        self.load_and(false)
+    }
+
+    fn load_and(&self, saves: bool) -> Result<GeyserConfig, ConfigError> {
         let text = if self.file.exists() { std::fs::read_to_string(&self.file)? } else { String::new() };
         let mut document = Document::parse(&text)?;
         let originally_empty = document.root.is_null();
@@ -79,7 +88,7 @@ impl ConfigLoader {
         let mut config = read(&document.root, &defaults)?;
         // From the config rather than the old file, for the order of the options
         let mut current = Document::parse(DEFAULT_FILE)?.with_root(serde_yaml::to_value(&config)?);
-        if old_version != migrations::version(&document) {
+        if saves && old_version != migrations::version(&document) {
             // Second case: Version 4 is pre-configurate where there were commented out nodes. These
             // get treated as comments on lower nodes, which produces very undesirable results.
             if !originally_empty && old_version > 4 {

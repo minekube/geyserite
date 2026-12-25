@@ -33,6 +33,7 @@ mod connection_handler;
 mod connection_requests;
 pub mod downstream;
 pub mod handler;
+pub mod health;
 pub mod java_config_handler;
 pub mod java_handler;
 #[cfg(test)]
