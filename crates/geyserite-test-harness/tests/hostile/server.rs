@@ -109,6 +109,7 @@ impl Player {
         self.enter_world().await?;
         self.misbehave(ProtocolState::Game).await?;
         let mut keep_alive = interval(Duration::from_secs(5));
+        let mut chat = interval(Duration::from_millis(200));
         loop {
             tokio::select! {
                 read = self.stream.read_buf(&mut self.received) => {
@@ -119,6 +120,10 @@ impl Player {
                 }
                 _ = keep_alive.tick() => {
                     self.send(ProtocolState::Game, &ClientboundKeepAlivePacket { id: 1 }).await?;
+                }
+                _ = chat.tick() => {
+                    let content = "\"Have fun\"".to_owned();
+                    self.send(ProtocolState::Game, &ClientboundSystemChatPacket { content, overlay: true }).await?;
                 }
             }
         }
@@ -132,7 +137,9 @@ impl Player {
             "description": "Test",
         });
         let data = status.as_object().cloned().context("it is an object")?;
-        self.send(ProtocolState::Status, &ClientboundStatusResponsePacket { data }).await
+        self.send(ProtocolState::Status, &ClientboundStatusResponsePacket { data }).await?;
+        let ping = self.read().await?;
+        Ok(self.stream.write_all(&self.codec.encode(&ping)?).await?)
     }
 
     async fn enter_world(&mut self) -> Result<()> {

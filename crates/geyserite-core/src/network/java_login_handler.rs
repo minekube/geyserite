@@ -132,6 +132,7 @@ impl JavaLoginHandler {
                     crate::skin::manager::handle_bedrock_skin(packet.profile_id, &client_data);
                 }
             }
+            session.forget_player_who_left();
             // Not before the login is complete. Otherwise the answer could arrive before the
             // Java server is ready for it.
             if let Some(uploader) = geyser.skin_uploader() {
@@ -148,5 +149,30 @@ impl JavaLoginHandler {
         session.send_brand();
         session.send_java_client_settings();
         record(Lifecycle::ClientInfoQueued);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use uuid::Uuid;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn who_leaves_during_the_login_is_not_kept() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (downstream, _reader) = DownstreamSession::connect(listener.local_addr().unwrap(), None).await.unwrap();
+        let session = GeyserSession::shared_for_test().await;
+        let profile_id = Uuid::new_v4();
+        let finished = ClientboundLoginFinishedPacket {
+            profile_id,
+            username: "Gone".into(),
+            properties: Vec::new(),
+            session_id: Uuid::new_v4(),
+        };
+        // The task that reads from the client noticed it while this one handles the packet
+        session.disconnect("Bye");
+        JavaLoginHandler::new(session, downstream).handle_finished(finished);
+        assert!(Geyser::instance().session_manager().get_session(&profile_id).is_none());
     }
 }
