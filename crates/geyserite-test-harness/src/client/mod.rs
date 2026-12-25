@@ -88,6 +88,11 @@ pub struct Moment(usize);
 
 impl Moment {
     pub const START: Self = Self(0);
+
+    /// Everything that came after it
+    pub fn packets(self, state: &ClientState) -> &[(&'static str, Arc<dyn BedrockPacket>)] {
+        state.history.get(self.0..).unwrap_or_default()
+    }
 }
 
 type Change = Box<dyn FnOnce(&mut PlayerAuthInputPacket) + Send>;
