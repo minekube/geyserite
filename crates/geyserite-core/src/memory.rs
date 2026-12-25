@@ -1,8 +1,8 @@
 //! What happens before the memory of the process runs out
 //!
 //! No Java counterpart: there a full heap costs one packet or one player. Here the kernel ends the process, and
-//! with it the game of everybody. So while there is little left nobody new may join, and if that isn't enough,
-//! the player with the most waiting data has to leave.
+//! with it the game of everybody. So while there is little left, the player with the most waiting data has to
+//! leave. Everybody can always join.
 //!
 //! The limit is that of the container. The environment variable `GEYSER_MEMORY_LIMIT` takes its place, such as
 //! `64m`, `1g` or `none`. It is needed if something else runs in the same container: the limit is for both of
@@ -25,30 +25,18 @@ const LIMIT_VARIABLE: &str = "GEYSER_MEMORY_LIMIT";
 /// Reading what is in use takes some microseconds, so that isn't done with every tick of every player
 const CHECK_INTERVAL: Duration = Duration::from_millis(250);
 
-/// How much may be in use before nobody new may join, and when they may again, in percent
-const REFUSE: u64 = 75;
-const ACCEPT_AGAIN: u64 = 70;
-/// How much may be in use before somebody has to leave, and when that ends
+/// How much may be in use before somebody has to leave, and when that ends, in percent
 const DISCONNECT: u64 = 90;
 const DISCONNECT_NO_MORE: u64 = 85;
 
 /// How long it takes until the memory of somebody who has to leave is free
-const BETWEEN_DISCONNECTS: Duration = Duration::from_secs(1);
+const UNTIL_IT_HELPS: Duration = Duration::from_secs(1);
 /// Whoever has less waiting than this doesn't have to leave, as that would help nobody
 const WORTH_IT: usize = 64 * 1024;
-
-/// What new players are told
-pub(crate) const REFUSAL: &str = "This server has too little memory for more players. Please try again later.";
 
 /// The memory the process may use, `None` if nobody limits it
 pub fn limit() -> Option<u64> {
     WATCH.as_ref().map(|watch| watch.limit)
-}
-
-/// Whether somebody new may join
-pub(crate) fn takes_players() -> bool {
-    check();
-    WATCH.as_ref().is_none_or(|watch| !watch.state.lock().refuses)
 }
 
 /// Looks how much memory is left if that is due, and does something about it. No session may be locked.
@@ -64,8 +52,6 @@ pub(crate) fn check() {
 pub struct MemoryStatus {
     pub limit: u64,
     pub used: u64,
-    /// Nobody new may join
-    pub refuses: bool,
     /// Players have to leave
     pub disconnects: bool,
 }
@@ -73,7 +59,7 @@ pub struct MemoryStatus {
 pub fn status() -> Option<MemoryStatus> {
     let watch = WATCH.as_ref()?;
     let (used, state) = (watch.used()?, watch.state.lock());
-    Some(MemoryStatus { limit: watch.limit, used, refuses: state.refuses, disconnects: state.disconnects })
+    Some(MemoryStatus { limit: watch.limit, used, disconnects: state.disconnects })
 }
 
 static WATCH: LazyLock<Option<Watch>> = LazyLock::new(|| {
@@ -104,7 +90,6 @@ struct Watch {
 
 #[derive(Default)]
 struct State {
-    refuses: bool,
     disconnects: bool,
     /// When somebody had to leave
     last: Option<Instant>,
@@ -153,13 +138,7 @@ impl Watch {
         let percent = used.saturating_mul(100) / self.limit.max(1);
         let in_use = || format!("{} of {} MiB of memory are in use", used / MIB, self.limit / MIB);
         let mut state = self.state.lock();
-        if !state.refuses && percent >= REFUSE {
-            state.refuses = true;
-            tracing::warn!("{}. Nobody new can join until it is less than {ACCEPT_AGAIN} %.", in_use());
-        } else if state.refuses && percent < ACCEPT_AGAIN {
-            state.refuses = false;
-            tracing::info!("{}. Players can join again.", in_use());
-        }
+        let is_old = |time: Option<Instant>, age| time.is_none_or(|time| now.duration_since(time) >= age);
         if !state.disconnects && percent >= DISCONNECT {
             state.disconnects = true;
             tracing::warn!("{}. Players with much waiting data have to leave until it is less than {DISCONNECT_NO_MORE} %.", in_use());
@@ -167,8 +146,7 @@ impl Watch {
             state.disconnects = false;
             tracing::info!("{}. Nobody has to leave anymore.", in_use());
         }
-        let was_recent = state.last.is_some_and(|last| now.duration_since(last) < BETWEEN_DISCONNECTS);
-        if !state.disconnects || was_recent {
+        if !state.disconnects || !is_old(state.last, UNTIL_IT_HELPS) {
             return;
         }
         let waiting = sessions().into_iter().filter(|session| !session.is_closed());
@@ -196,7 +174,7 @@ fn send_away(session: Arc<GeyserSession>, bytes: usize) {
         );
         session.disconnect("This server has too little memory, and too much was waiting for you.");
         // Normally the client has some time to get everything, but that is what takes the memory
-        tokio::time::sleep(BETWEEN_DISCONNECTS / 2).await;
+        tokio::time::sleep(UNTIL_IT_HELPS / 2).await;
         session.upstream().read().forcibly_close();
     });
 }
@@ -430,38 +408,31 @@ mod tests {
         }
         let all = sessions.clone();
         let start = Instant::now();
-        let mut step = |used, milliseconds| {
+        let step = |used, milliseconds| {
             watch.react(used, start + Duration::from_millis(milliseconds), &|| all.clone());
-            let state = watch.state.lock();
-            (state.refuses, state.disconnects)
+            watch.state.lock().disconnects
         };
         let closed = || sessions.iter().map(|session| session.is_closed()).collect::<Vec<_>>();
         let a_moment = || tokio::time::sleep(Duration::from_millis(100));
 
-        assert_eq!(step(74, 0), (false, false));
-        assert_eq!(step(75, 0), (true, false));
-        // Neither changes with every byte
-        assert_eq!(step(70, 0), (true, false));
-        assert_eq!(step(69, 0), (false, false));
-        assert_eq!(step(89, 0), (true, false));
+        assert!(!step(89, 0));
         a_moment().await;
         assert_eq!(closed(), [false; 3]);
-
-        assert_eq!(step(90, 0), (true, true));
+        assert!(step(90, 0));
         a_moment().await;
         assert_eq!(closed(), [false, true, false]);
         // It takes a moment until that helps
-        assert_eq!(step(95, 900), (true, true));
+        assert!(step(95, 900));
         a_moment().await;
         assert_eq!(closed(), [false, true, false]);
-        assert_eq!(step(85, 1100), (true, true));
+        // It does not change with every byte
+        assert!(step(85, 1100));
         a_moment().await;
         assert_eq!(closed(), [false, true, true]);
         // Nothing waits for the last one, so that would help nobody
-        assert_eq!(step(99, 5000), (true, true));
+        assert!(step(99, 5000));
         a_moment().await;
         assert_eq!(closed(), [false, true, true]);
-        assert_eq!(step(84, 6000), (true, false));
-        assert_eq!(step(10, 6000), (false, false));
+        assert!(!step(84, 6000));
     }
 }

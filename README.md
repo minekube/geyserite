@@ -94,9 +94,9 @@ server stops, and ends the process after about a second.
 
 ### Memory
 
-Geyserite reads the memory limit of its container. If 75 % of it are in use, nobody new can join until it is less than 70 %.
-At 90 %, the player with the most waiting data has to leave, one after the other until it is less than 85 %. Otherwise the kernel
-would end the process, and the game of everybody. The log says when this starts and ends, and `geyser profile stats` shows it.
+Geyserite reads the memory limit of its container. If 90 % of it are in use, the player with the most waiting data has to leave,
+one after the other until it is less than 85 %. Otherwise the kernel would end the process, and the game of everybody. Nobody is
+kept from joining. The log says when this starts and ends, and `geyser profile stats` shows it.
 Files that the system can read again do not count. Without a limit nothing of this happens.
 
 `GEYSER_MEMORY_LIMIT` takes the place of the container's limit, with a size such as `64m` or `1g`, or `none`. Set it if something

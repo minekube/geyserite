@@ -22,7 +22,6 @@ use super::protocol::{all_supported_versions, is_supported, DEFAULT_BEDROCK_PROT
 use crate::auth::create_encryption_handshake;
 use crate::constants::GEYSER_DOWNLOAD_LOCATION;
 use crate::geyser::Geyser;
-use crate::memory;
 use crate::privacy::{runtime_address, runtime_detail};
 use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
@@ -144,11 +143,6 @@ impl LoginPacketHandler {
         if Geyser::try_instance().is_some_and(|geyser| geyser.is_shutting_down()) {
             // Don't allow new players in if we're no longer operating
             session.disconnect(&GeyserLocale::get_locale_string_log("geyser.core.shutdown.kick.message"));
-            return None;
-        }
-        // Before the login is checked, which costs memory as well
-        if !memory::takes_players() {
-            session.disconnect(memory::REFUSAL);
             return None;
         }
         self.stage = Stage::Done;
