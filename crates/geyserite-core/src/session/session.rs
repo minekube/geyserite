@@ -1102,6 +1102,9 @@ impl GeyserSession {
         protocol_version: i32,
         inventory_translator_registry: Arc<InventoryTranslatorRegistry>,
     ) -> Self {
+        let gameplay = crate::geyser::Geyser::try_instance()
+            .map(|geyser| geyser.config().gameplay)
+            .unwrap_or_default();
         Self {
             geyser_id: GEYSER_ID_COUNTER.fetch_add(1, Ordering::Relaxed),
             self_ref: RwLock::new(None),
@@ -1165,10 +1168,13 @@ impl GeyserSession {
             game_rule_state: RwLock::new(crate::level::game_rule::GameRuleRequestState::default()),
             structure_block_cache: RwLock::new(StructureBlockCache::new()),
             book_edit_cache: RwLock::new(BookEditCache::new()),
-            preferences_cache: RwLock::new(PreferencesCache::new()),
+            preferences_cache: RwLock::new(PreferencesCache::with_config(
+                gameplay.max_visible_custom_skulls,
+                gameplay.cooldown_type,
+            )),
             registry_cache: RwLock::new(RegistryCache::new()),
             component_cache: RwLock::new(ComponentCache::new()),
-            skull_cache: RwLock::new(SkullCache::default()),
+            skull_cache: RwLock::new(SkullCache::new(&gameplay)),
             bundle_cache: RwLock::new(BundleCache::new()),
             piston_cache: RwLock::new(PistonCache::new()),
             item_frame_cache: RwLock::new(ItemFrameCache::new()),
@@ -1267,6 +1273,24 @@ impl GeyserSession {
             crate::network::DEFAULT_BEDROCK_PROTOCOL,
             Arc::new(crate::translator::inventory::InventoryTranslatorRegistry::new()),
         )
+    }
+
+    /// The packets of one type that were sent to the client since the last call
+    #[cfg(test)]
+    pub(crate) fn take_sent<P: bedrock_protocol_rs::packet::VersionedPacket>(&self) -> Vec<P> {
+        use bedrock_protocol_rs::types::VarIntWrite;
+
+        let mut id = bytes::BytesMut::new();
+        id.write_unsigned_var_int(P::packet_id());
+        let mut sent = self.sent_packets.lock();
+        let (taken, others): (Vec<_>, Vec<_>) =
+            std::mem::take(&mut *sent).into_iter().partition(|packet| packet.starts_with(&id));
+        *sent = others;
+        let version = self.protocol_version();
+        taken
+            .iter()
+            .map(|packet| P::deserialize(&mut packet.slice(id.len()..), version).expect("it was just sent"))
+            .collect()
     }
 
     /// Get the Geyser session ID
@@ -1384,6 +1408,18 @@ impl GeyserSession {
             .as_ref()
             .map(|d| d.device_os)
             .unwrap_or_default()
+    }
+
+    /// The ids of the skin and the cape the player has brought from Bedrock
+    pub fn bedrock_skin_ids(&self) -> Option<(String, String)> {
+        let client_data = self.client_data.read();
+        let skin = &client_data.as_ref()?.skin;
+        Some((skin.skin_id.clone(), skin.cape_id.clone()))
+    }
+
+    /// The version of the Bedrock client, as it calls itself
+    pub fn bedrock_game_version(&self) -> String {
+        self.client_data.read().as_ref().map(|data| data.game_version.clone()).unwrap_or_default()
     }
 
     /// Get the input mode from client data
@@ -5494,7 +5530,6 @@ impl GeyserSession {
             tracing::error!("Failed to serialize packet {}: {}", packet_id, e);
             return false;
         }
-
         let data_len = buf.len();
         let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
         tracing::debug!(
@@ -6947,11 +6982,7 @@ impl GeyserSession {
         );
 
         // Remove from session manager
-        let uuid = self.player_uuid();
-        if !uuid.is_nil() {
-            let session_manager = crate::geyser::Geyser::instance().session_manager();
-            session_manager.remove_session(&uuid);
-        }
+        crate::geyser::Geyser::instance().session_manager().remove_session(self);
 
         // Fire disconnect event - only if Bedrock auth actually completed (matches Java's
         // `authData != null && clientData != null` guard in `disconnect()`, which can occur if

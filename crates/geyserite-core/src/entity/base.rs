@@ -1811,6 +1811,11 @@ pub trait Entity: Send + Sync {
         false
     }
 
+    /// This entity as a player other than the one of the session, if it is one
+    fn as_player(self: std::sync::Arc<Self>) -> Option<std::sync::Arc<crate::entity::PlayerEntity>> {
+        None
+    }
+
     // Equipment methods for living entities
     // Default implementations do nothing for non-living entities
 

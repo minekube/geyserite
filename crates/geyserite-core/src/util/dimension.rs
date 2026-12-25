@@ -35,7 +35,7 @@ pub fn switch_dimension(session: &GeyserSession, dimension: Arc<JavaDimension>) 
     session.item_frame_cache().write().clear();
     session.lodestone_cache().write().clear();
     session.piston_cache().write().clear();
-    session.skull_cache().write().clear();
+    session.skull_cache().write().clear(session);
     session.block_break_handler().reset();
     // The client stops all sounds, see below
     session.world_cache().clear_active_records();
