@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/item/hashing/MinecraftHashEncoder.java
 //! Ported from: org/geysermc/geyser/item/hashing/MinecraftHasher.java
 
+use geyserite_protocol_java::data::NbtComponentSerializer;
 use nbtx::Value;
 
 const TAG_MAP_START: u8 = 2;
@@ -122,14 +123,8 @@ impl MinecraftHash for Value {
             Value::Compound(map) => {
                 hash_map(map.iter().map(|(key, value)| (key.hash_code(), value.hash_code())))
             }
-            // Java leaves out arrays in lists
             Value::List(values) => hash_list(
-                values
-                    .iter()
-                    .filter(|value| {
-                        !matches!(value, Value::ByteArray(_) | Value::IntArray(_) | Value::LongArray(_))
-                    })
-                    .map(Value::hash_code),
+                values.iter().map(|value| NbtComponentSerializer::unwrap_list_element(value).hash_code()),
             ),
         }
     }
@@ -179,7 +174,17 @@ mod tests {
         assert_eq!(Value::ByteArray(vec![1, 255]).hash_code(), expected(&[14, 1, 255, 15]));
         assert_eq!(Value::IntArray(vec![1, -1]).hash_code(), expected(&[16, 1, 0, 0, 0, 255, 255, 255, 255, 17]));
         assert_eq!(Value::LongArray(vec![2]).hash_code(), expected(&[18, 2, 0, 0, 0, 0, 0, 0, 0, 19]));
-        let list = Value::List(vec![Value::IntArray(vec![1])]);
-        assert_eq!(list.hash_code(), expected(&[4, 5]));
+    }
+
+    #[test]
+    fn lists_have_the_hashes_of_all_their_elements() {
+        let list = |values: Vec<Value>| Value::List(values).hash_code();
+        let array = Value::IntArray(vec![1]);
+        let text = Value::String("a".to_string());
+        assert_eq!(list(vec![array.clone()]), hash_list([array.hash_code()].into_iter()));
+        // NBT can only store different types if they are wrapped, vanilla hashes what is inside
+        let wrapped = |value: &Value| Value::Compound([(String::new(), value.clone())].into());
+        let expected = hash_list([array.hash_code(), text.hash_code()].into_iter());
+        assert_eq!(list(vec![wrapped(&array), wrapped(&text)]), expected);
     }
 }
