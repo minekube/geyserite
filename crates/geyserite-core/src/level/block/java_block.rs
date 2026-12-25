@@ -11,10 +11,11 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+use geyserite_api::block::custom::nonvanilla::JavaBlockState;
 use geyserite_protocol_java::data::BlockEntityType;
 use serde::Deserialize;
 
-use super::types::BlockState;
+use super::types::{Block, BlockState};
 use crate::level::physics::{Direction, PistonBehavior};
 
 const NAMESPACE: &str = "minecraft:";
@@ -64,6 +65,87 @@ pub struct JavaBlock {
     first_state: i32,
     #[serde(skip)]
     registry_id: i32,
+    /// How a block of a mod is mined, which can differ between its states
+    #[serde(skip)]
+    mining: Option<Block>,
+}
+
+/// The blocks that mods add to the Java server, by the IDs the server has for them
+#[derive(Debug)]
+pub struct NonVanillaBlocks {
+    /// Java has a block for each of the states too
+    by_state: HashMap<i32, JavaBlock>,
+    /// The last state of the block with the ID
+    state_by_registry_id: HashMap<i32, i32>,
+    state_by_identifier: HashMap<String, i32>,
+    last_state: i32,
+    last_registry_id: i32,
+}
+
+static NON_VANILLA: OnceLock<NonVanillaBlocks> = OnceLock::new();
+
+impl NonVanillaBlocks {
+    /// The states have to come after the ones of vanilla
+    ///
+    /// Ported from: `CustomBlockRegistryPopulator.populateNonVanilla`
+    pub fn new<'a>(
+        states: impl IntoIterator<Item = &'a dyn JavaBlockState>,
+    ) -> Result<Self, String> {
+        let vanilla_states = JavaBlock::vanilla_states() as i32;
+        let mut blocks = Self {
+            by_state: HashMap::new(),
+            state_by_registry_id: HashMap::new(),
+            state_by_identifier: HashMap::new(),
+            last_state: vanilla_states - 1,
+            last_registry_id: JavaBlock::all().len() as i32 - 1,
+        };
+        for state in states {
+            let (identifier, java_id) = (state.identifier(), state.java_id());
+            if java_id < vanilla_states {
+                return Err(format!(
+                    "Non vanilla custom block state overrides runtime ID must start after the last \
+                     vanilla block state ({vanilla_states})"
+                ));
+            }
+            let clean_identifier = identifier.split('[').next().unwrap_or_default();
+            let registry_id = state.state_group_id();
+            let mut mining = Block::new(clean_identifier);
+            mining.destroy_time = state.block_hardness();
+            mining.requires_correct_tool_for_drops = !state.can_break_with_hand();
+            mining.java_id = registry_id;
+            let block = JavaBlock {
+                identifier: clean_identifier.to_string(),
+                states: Vec::new(),
+                block_entity_type: None,
+                push_reaction: state.piston_behavior().map_or(PistonBehavior::Normal, PistonBehavior::by_name),
+                class: BlockClass::Block,
+                argument: None,
+                item: None,
+                first_state: java_id,
+                registry_id,
+                mining: Some(mining),
+            };
+            if blocks.by_state.insert(java_id, block).is_some() {
+                return Err(format!(
+                    "Duplicate runtime ID {java_id} for non vanilla Java block state {identifier}"
+                ));
+            }
+            blocks.state_by_registry_id.insert(registry_id, java_id);
+            blocks.state_by_identifier.insert(identifier.to_string(), java_id);
+            blocks.last_state = blocks.last_state.max(java_id);
+            blocks.last_registry_id = blocks.last_registry_id.max(registry_id);
+        }
+        Ok(blocks)
+    }
+
+    /// Makes them known to everything that asks for a block. Only the first call has an effect.
+    pub fn register(self) {
+        let _ = NON_VANILLA.set(self);
+    }
+
+    fn by_registry_id(&self, id: i32) -> Option<&JavaBlock> {
+        self.by_state.get(self.state_by_registry_id.get(&id)?)
+    }
 }
 
 /// The value of a property, which compares to others like in Java
@@ -98,7 +180,7 @@ fn block_entity_type<'de, D: serde::Deserializer<'de>>(
 }
 
 impl JavaBlock {
-    /// Every block in the order of Blocks.java, which is the one of their state ids
+    /// Every block of vanilla in the order of Blocks.java, which is the one of their state ids
     pub fn all() -> &'static [JavaBlock] {
         static BLOCKS: OnceLock<Vec<JavaBlock>> = OnceLock::new();
         BLOCKS.get_or_init(|| {
@@ -116,11 +198,50 @@ impl JavaBlock {
         })
     }
 
-    /// How many states all blocks have together
-    pub fn total_states() -> usize {
+    /// How many states all blocks of vanilla have together
+    pub fn vanilla_states() -> usize {
         Self::all().last().map_or(0, |block| (block.first_state + block.state_count()) as usize)
     }
 
+    /// The highest state id plus one, with the blocks of mods
+    ///
+    /// Ported from: `BlockRegistries.BLOCK_STATES.get().size()`
+    pub fn total_states() -> usize {
+        match NON_VANILLA.get() {
+            Some(blocks) => blocks.last_state as usize + 1,
+            None => Self::vanilla_states(),
+        }
+    }
+
+    /// The block with the ID that tags use. IDs between the blocks of mods are air.
+    ///
+    /// Ported from: `BlockRegistries.JAVA_BLOCKS.get(int)`
+    pub fn by_registry_id(id: i32) -> Option<&'static JavaBlock> {
+        let non_vanilla = NON_VANILLA.get();
+        if let Some(block) = non_vanilla.and_then(|blocks| blocks.by_registry_id(id)) {
+            return Some(block);
+        }
+        let index = usize::try_from(id).ok()?;
+        let is_gap = |blocks: &NonVanillaBlocks| id <= blocks.last_registry_id;
+        let air = || non_vanilla.is_some_and(is_gap).then(|| &Self::all()[0]);
+        Self::all().get(index).or_else(air)
+    }
+
+    /// The other way around
+    pub fn registry_id_of(identifier: &str) -> Option<i32> {
+        let vanilla = Self::by_identifier(identifier).filter(|block| block.identifier == identifier);
+        let non_vanilla = || NON_VANILLA.get()?.by_state.values().find(|block| block.identifier == identifier);
+        vanilla.or_else(non_vanilla).map(Self::registry_id)
+    }
+
+    /// The identifiers of all blocks, in the order of their registry ids
+    pub fn identifiers() -> impl Iterator<Item = &'static str> {
+        let vanilla = Self::all().len() as i32;
+        let count = NON_VANILLA.get().map_or(vanilla, |blocks| blocks.last_registry_id + 1);
+        (0..count).filter_map(Self::by_registry_id).map(Self::identifier)
+    }
+
+    /// Finds a block of vanilla
     pub fn by_identifier(identifier: &str) -> Option<&'static JavaBlock> {
         static BLOCKS: OnceLock<HashMap<&str, &JavaBlock>> = OnceLock::new();
         let blocks =
@@ -132,9 +253,19 @@ impl JavaBlock {
         &self.identifier
     }
 
-    /// The identifier without its namespace
+    /// The identifier, without its namespace if it's a block of vanilla
     pub fn id(&self) -> &str {
-        &self.identifier[NAMESPACE.len()..]
+        self.identifier.strip_prefix(NAMESPACE).unwrap_or(&self.identifier)
+    }
+
+    /// Whether it comes from a mod of the Java server
+    pub fn is_non_vanilla(&self) -> bool {
+        self.mining.is_some()
+    }
+
+    /// Everything that matters when a player mines the block
+    pub fn mining(&self) -> Option<Block> {
+        self.mining.clone().or_else(|| super::blocks::get_block(&self.identifier))
     }
 
     /// Tags use it
@@ -157,7 +288,8 @@ impl JavaBlock {
     /// The item that places the block, without its namespace
     fn item(&self) -> Option<&str> {
         let item = self.item.as_deref().unwrap_or(self.id());
-        (item != "air").then_some(item)
+        // Java doesn't know which item places the block of a mod either
+        (item != "air" && !self.is_non_vanilla()).then_some(item)
     }
 
     /// The identifier of the item that places the block
@@ -243,7 +375,19 @@ impl BlockState {
         let blocks = JavaBlock::all();
         let next = blocks.partition_point(|block| block.first_state <= self.java_id());
         let block = blocks.get(next.checked_sub(1)?)?;
-        (self.java_id() < block.first_state + block.state_count()).then_some(block)
+        if self.java_id() < block.first_state + block.state_count() {
+            return Some(block);
+        }
+        let non_vanilla = NON_VANILLA.get().filter(|blocks| self.java_id() <= blocks.last_state)?;
+        // IDs between the blocks of mods are air
+        Some(non_vanilla.by_state.get(&self.java_id()).unwrap_or(&blocks[0]))
+    }
+
+    /// Whether the block comes from a mod of the Java server
+    ///
+    /// Ported from: `BlockRegistries.NON_VANILLA_BLOCK_IDS.get().get(int)`
+    pub fn is_non_vanilla(&self) -> bool {
+        self.block().is_some_and(JavaBlock::is_non_vanilla)
     }
 
     /// The identifier of the block, without the properties of the state
@@ -255,6 +399,9 @@ impl BlockState {
     ///
     /// Ported from: `BlockRegistries.JAVA_BLOCK_STATE_IDENTIFIER_TO_ID`
     pub fn by_identifier(state: &str) -> Option<BlockState> {
+        if let Some(id) = NON_VANILLA.get().and_then(|blocks| blocks.state_by_identifier.get(state)) {
+            return Some(BlockState::from_java_id(*id));
+        }
         let (identifier, properties) = match state.strip_suffix(']') {
             Some(state) => state.split_once('[')?,
             None => (state, ""),
@@ -359,9 +506,43 @@ pub(crate) fn state(identifier: &str, properties: &[(&str, &str)]) -> BlockState
     })
 }
 
+/// Adds the blocks of a mod, which are the same ones in all tests. Returns the ID of the first
+/// state: two states of `mymod:crate`, a gap of two, and `mymod:lamp`.
+#[cfg(test)]
+pub(crate) fn register_mod_blocks() -> i32 {
+    use super::geyser_java_block_state::{Builder, GeyserJavaBlockState};
+
+    let first = JavaBlock::vanilla_states() as i32 + 3;
+    let state = |identifier: &str, id: i32, block: i32, edit: fn(&mut Builder)| {
+        let mut builder = GeyserJavaBlockState::builder();
+        builder.identifier(identifier.to_string()).java_id(first + id).state_group_id(block);
+        edit(&mut builder);
+        builder.build().unwrap()
+    };
+    let states = [
+        state("mymod:crate[open=false]", 0, MOD_CRATE_ID, |it| {
+            it.block_hardness(2.0).piston_behavior(Some("destroy".to_string()));
+        }),
+        state("mymod:crate[open=true]", 1, MOD_CRATE_ID, |it| {
+            it.block_hardness(4.0).can_break_with_hand(true).waterlogged(true);
+        }),
+        state("mymod:lamp", 4, MOD_CRATE_ID + 2, |it| {
+            it.block_hardness(-1.0).can_break_with_hand(true);
+        }),
+    ];
+    let states = states.iter().map(|state| state as &dyn JavaBlockState);
+    NonVanillaBlocks::new(states).unwrap().register();
+    first
+}
+
+/// The registry ID of `mymod:crate`
+#[cfg(test)]
+pub(crate) const MOD_CRATE_ID: i32 = 5000;
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::level::block::GeyserJavaBlockState;
 
     #[test]
     fn states_know_their_block_and_properties() {
@@ -387,7 +568,7 @@ mod tests {
             BlockState::from_java_id(id as i32).to_string() == *name
         });
         assert!(sorted_by_id);
-        assert!(BlockState::from_java_id(states.len() as i32).block().is_none());
+        assert!(BlockState::from_java_id(i32::MAX).block().is_none());
         assert!(BlockState::from_java_id(-1).block().is_none());
     }
 
@@ -409,6 +590,86 @@ mod tests {
         ] {
             assert!(BlockState::by_identifier(unknown).is_none(), "{unknown}");
         }
+    }
+
+    #[test]
+    fn blocks_of_mods_are_known() {
+        let first = register_mod_blocks();
+        let state = |id| BlockState::from_java_id(first + id);
+        let closed = state(0).block().unwrap();
+        assert_eq!((closed.identifier(), closed.id()), ("mymod:crate", "mymod:crate"));
+        assert_eq!(closed.push_reaction(), PistonBehavior::Destroy);
+        assert_eq!(state(1).block().unwrap().push_reaction(), PistonBehavior::Normal);
+        assert_eq!((closed.block_entity_type(), closed.item_identifier()), (None, None));
+        assert_eq!(closed.states().map(|it| it.java_id()).collect::<Vec<_>>(), [first]);
+        // Every state is mined in its own way
+        let mining = |id| {
+            let block = state(id).block().unwrap().mining().unwrap();
+            (block.destroy_time(), block.requires_correct_tool_for_drops(), block.java_id)
+        };
+        assert_eq!(mining(0), (2.0, true, MOD_CRATE_ID));
+        assert_eq!(mining(1), (4.0, false, MOD_CRATE_ID));
+        assert_eq!(mining(4), (-1.0, false, MOD_CRATE_ID + 2));
+
+        // Java doesn't know their properties, only the whole text
+        assert_eq!(state(1).to_string(), "mymod:crate");
+        assert_eq!(state(1).value("open"), None);
+        assert_eq!(BlockState::by_identifier("mymod:crate[open=true]"), Some(state(1)));
+        assert_eq!(BlockState::by_identifier("mymod:crate"), None);
+
+        // Everything between them is air
+        for gap in [-3, -1, 2, 3] {
+            assert_eq!(state(gap).identifier(), Some("minecraft:air"));
+            assert!(!state(gap).is_non_vanilla());
+        }
+        assert!(state(4).is_non_vanilla() && state(5).block().is_none());
+        assert_eq!(JavaBlock::total_states() as i32, first + 5);
+        assert!(!state(-4).is_non_vanilla());
+        assert_ne!(state(-4).identifier(), Some("minecraft:air"));
+    }
+
+    #[test]
+    fn blocks_of_mods_have_the_ids_that_tags_use() {
+        register_mod_blocks();
+        let name = |id| JavaBlock::by_registry_id(id).map(JavaBlock::identifier);
+        assert_eq!((name(0), name(1)), (Some("minecraft:air"), Some("minecraft:stone")));
+        assert_eq!(name(MOD_CRATE_ID), Some("mymod:crate"));
+        assert_eq!(name(MOD_CRATE_ID + 1), Some("minecraft:air"));
+        assert_eq!(name(MOD_CRATE_ID + 2), Some("mymod:lamp"));
+        assert_eq!((name(MOD_CRATE_ID + 3), name(-1)), (None, None));
+        assert_eq!(JavaBlock::registry_id_of("mymod:lamp"), Some(MOD_CRATE_ID + 2));
+        assert_eq!(JavaBlock::registry_id_of("minecraft:stone"), Some(1));
+        assert_eq!(JavaBlock::registry_id_of("stone"), None);
+        let names: Vec<_> = JavaBlock::identifiers().collect();
+        assert_eq!((names.len() as i32, names[1]), (MOD_CRATE_ID + 3, "minecraft:stone"));
+        assert_eq!(names.last(), Some(&"mymod:lamp"));
+    }
+
+    #[test]
+    fn wrong_ids_of_blocks_of_mods_are_an_error() {
+        let vanilla = JavaBlock::vanilla_states() as i32;
+        let blocks = |ids: [i32; 2]| {
+            let states = ids.map(|id| {
+                let mut state = GeyserJavaBlockState::builder();
+                state.identifier(format!("mymod:block[id={id}]")).java_id(id).build().unwrap()
+            });
+            NonVanillaBlocks::new(states.iter().map(|it| it as &dyn JavaBlockState)).err()
+        };
+        assert_eq!(blocks([vanilla, vanilla + 1]), None);
+        assert_eq!(
+            blocks([vanilla + 1, vanilla - 1]).unwrap(),
+            format!(
+                "Non vanilla custom block state overrides runtime ID must start after the last \
+                 vanilla block state ({vanilla})"
+            )
+        );
+        assert_eq!(
+            blocks([vanilla, vanilla]).unwrap(),
+            format!(
+                "Duplicate runtime ID {vanilla} for non vanilla Java block state \
+                 mymod:block[id={vanilla}]"
+            )
+        );
     }
 
     #[test]

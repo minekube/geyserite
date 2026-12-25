@@ -14,7 +14,7 @@ use bytes::Bytes;
 use geyserite_protocol_java::data::{read_data_component_patch, DataComponents};
 
 use crate::item::ResolvableComponent;
-use crate::registry::populator::item_id_order::JAVA_ITEM_ID_ORDER;
+use crate::registry::r#type::{java_item_identifier, NonVanillaItem};
 
 /// `Registries.RESOLVABLE_DEFAULT_DATA_COMPONENTS` equivalent: every vanilla item's resolvable
 /// default components, keyed by Java identifier (e.g. `"minecraft:redstone"`) rather than
@@ -215,6 +215,7 @@ pub fn resolvable_components_for_item(java_identifier: &str) -> &'static [Resolv
     RESOLVABLE_COMPONENTS
         .get()
         .and_then(|map| map.get(java_identifier))
+        .or_else(|| Some(&NonVanillaItem::by_identifier(java_identifier)?.resolvable_components))
         .map(|v| v.as_slice())
         .unwrap_or(&[])
 }
@@ -225,12 +226,12 @@ pub fn default_components_for_item(java_identifier: &str) -> Option<&'static Dat
     DEFAULT_COMPONENTS
         .get()
         .and_then(|components| components.get(java_identifier))
+        .or_else(|| Some(&NonVanillaItem::by_identifier(java_identifier)?.components))
 }
 
 /// The static defaults of the item with the ID, see [`default_components_for_item`]
 pub fn default_components(java_id: i32) -> Option<&'static DataComponents> {
-    let identifier = JAVA_ITEM_ID_ORDER.get(usize::try_from(java_id).ok()?)?;
-    default_components_for_item(identifier)
+    default_components_for_item(java_item_identifier(java_id)?)
 }
 
 /// Every loaded `(item identifier, resolvable components)` entry - i.e. every item that actually
@@ -249,10 +250,15 @@ pub fn default_components(java_id: i32) -> Option<&'static DataComponents> {
 /// doesn't depend on this port separately having registered every vanilla item as an `Item`.
 pub fn resolvable_component_entries()
 -> impl Iterator<Item = (&'static str, &'static [ResolvableComponent])> {
-    RESOLVABLE_COMPONENTS
+    let vanilla = RESOLVABLE_COMPONENTS
         .get()
         .into_iter()
-        .flat_map(|map| map.iter().map(|(identifier, components)| (identifier.as_str(), components.as_slice())))
+        .flat_map(|map| map.iter().map(|(identifier, components)| (identifier.as_str(), components.as_slice())));
+    let non_vanilla = NonVanillaItem::all()
+        .into_iter()
+        .map(|item| (item.identifier.as_str(), item.resolvable_components.as_slice()))
+        .filter(|(_, components)| !components.is_empty());
+    vanilla.chain(non_vanilla)
 }
 
 #[cfg(test)]

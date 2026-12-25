@@ -351,11 +351,11 @@ impl BlockRegistryPopulator {
 
         *BLOCKS_NBT.lock() = bedrock_mappings;
 
-        if JavaBlock::total_states() != count {
+        if JavaBlock::vanilla_states() != count {
             tracing::error!(
                 "blocks.nbt has {} block states, but block_states.json has {}",
                 count,
-                JavaBlock::total_states()
+                JavaBlock::vanilla_states()
             );
         }
         Self::register_interactions();
@@ -483,6 +483,7 @@ impl BlockRegistryPopulator {
             tracing::error!("blocks.nbt data not loaded - call register_java_blocks first");
             return;
         }
+        let non_vanilla_overrides = CustomBlockRegistryPopulator::non_vanilla_state_overrides();
         let mut shared_identifiers = HashSet::new();
         let mut shared_states = HashSet::new();
 
@@ -676,6 +677,23 @@ impl BlockRegistryPopulator {
                     BlockRegistries::waterlogged_states().insert(java_runtime_id as i32, true);
                 }
 
+            }
+
+            if let Some(last) = non_vanilla_overrides.iter().map(|(state, _)| state.java_id()).max() {
+                // The IDs between them are air
+                java_to_bedrock.resize(last as usize + 1, air_runtime_id);
+            }
+            for (java_state, custom_state) in &non_vanilla_overrides {
+                let identifier = custom_state.block().identifier();
+                let states = Self::custom_state_properties_string(custom_state.as_ref());
+                let Some(runtime_id) = state_to_runtime_id.get(&(identifier.to_string(), states)) else {
+                    tracing::warn!("Unable to find custom block for {identifier}");
+                    continue;
+                };
+                java_to_bedrock[java_state.java_id() as usize] = *runtime_id;
+                if java_state.waterlogged() {
+                    BlockRegistries::waterlogged_states().insert(java_state.java_id(), true);
+                }
             }
 
             let custom_identifiers: HashSet<_> =
@@ -1290,7 +1308,7 @@ mod tests {
     fn every_state_has_its_boxes_and_chests_are_higher_on_bedrock() {
         for file in ["collisions.nbt", "block_shapes.nbt"] {
             let states = BlockRegistryPopulator::load_boxes(file).unwrap();
-            assert_eq!(states.len(), JavaBlock::total_states(), "{file}");
+            assert_eq!(states.len(), JavaBlock::vanilla_states(), "{file}");
         }
 
         crate::registry::Registries::load();

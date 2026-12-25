@@ -257,6 +257,24 @@ impl Geyser {
         self.event_bus.fire(&mut GeyserDefineEntityPropertiesEvent::new(self.entity_definitions.clone()));
         self.entity_definitions.freeze();
 
+        self.load_registries().await;
+
+        // English is the fallback for every player, whatever the default locale is
+        let config_folder = self.config_folder();
+        crate::skin::provided::load(config_folder);
+        if let Err(error) = MinecraftLocale::ensure_en_us(config_folder) {
+            warn!(%error, "Unable to initialize the en_us Minecraft locale cache");
+        }
+        tokio::spawn(async move {
+            if let Err(error) = crate::util::asset_utils::prepare_locales(config_folder).await {
+                warn!(%error, "Unable to download the Minecraft translations");
+            }
+        });
+    }
+
+    /// Loads the blocks, items and everything else both games have, with what extensions and the
+    /// mappings files add
+    pub async fn load_registries(&self) {
         self.event_bus.subscribe(|event: &mut GeyserDefineCustomBlocksEvent| BuiltInMappings::register_blocks(event));
         self.event_bus.subscribe(|event: &mut GeyserDefineCustomItemsEvent| BuiltInMappings::register_items(event));
 
@@ -273,18 +291,6 @@ impl Geyser {
                 custom_content::populate(&self.custom_item_registry, version.protocol, index == 0);
             }
         }
-
-        // English is the fallback for every player, whatever the default locale is
-        let config_folder = self.config_folder();
-        crate::skin::provided::load(config_folder);
-        if let Err(error) = MinecraftLocale::ensure_en_us(config_folder) {
-            warn!(%error, "Unable to initialize the en_us Minecraft locale cache");
-        }
-        tokio::spawn(async move {
-            if let Err(error) = crate::util::asset_utils::prepare_locales(config_folder).await {
-                warn!(%error, "Unable to download the Minecraft translations");
-            }
-        });
     }
 
     /// The part of the start that a reload repeats.

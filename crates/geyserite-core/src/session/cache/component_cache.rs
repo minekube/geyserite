@@ -117,6 +117,9 @@ fn resolved_component_data(
     key: &str,
     value: &ResolvedComponentValue,
 ) -> Option<(DataComponentType, DataComponentValue)> {
+    if let ResolvedComponentValue::Data(data) = value {
+        return Some((DataComponentType::from_key(key)?, data.clone()));
+    }
     let component_type = match key {
         "minecraft:provides_trim_material" => DataComponentType::ProvidesTrimMaterial,
         "minecraft:instrument" => DataComponentType::Instrument,
