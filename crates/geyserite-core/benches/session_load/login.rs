@@ -142,7 +142,8 @@ pub async fn log_in(session: &Arc<GeyserSession>, downstream: DownstreamSession,
 }
 
 /// What the server sends right after the configuration, before the world
-pub fn game(player: usize, place: Place, recipes: i32) -> Vec<RawPacket> {
+/// With `own_recipes` no two players know the same ones
+pub fn game(player: usize, place: Place, recipes: i32, own_recipes: bool) -> Vec<RawPacket> {
     let (_, dimensions) = REGISTRIES.iter().find(|(name, _)| *name == "minecraft:dimension_type").expect("a registry");
     let overworld = dimensions.iter().position(|name| name == "minecraft:overworld").expect("a dimension") as i32;
     let worlds = ["overworld", "the_nether", "the_end"].map(|name| format!("minecraft:{name}"));
@@ -169,7 +170,7 @@ pub fn game(player: usize, place: Place, recipes: i32) -> Vec<RawPacket> {
         online_mode: false,
         enforces_secure_chat: false,
     };
-    let mut packets = vec![packet(login), packet(stonecutter()), packet(commands()), packet(recipe_book(recipes)), packet(player_list(player)), packet(advancements())];
+    let mut packets = vec![packet(login), packet(stonecutter()), packet(commands()), packet(recipe_book(recipes, own_recipes.then_some(player as i32))), packet(player_list(player)), packet(advancements())];
     packets.push(packet(inventory()));
     // Spawns the player
     packets.push(packet(ClientboundPlayerPositionPacket {
@@ -211,7 +212,7 @@ fn stonecutter() -> ClientboundUpdateRecipesPacket {
     }
 }
 
-fn recipe_book(recipes: i32) -> ClientboundRecipeBookAddPacket {
+fn recipe_book(recipes: i32, player: Option<i32>) -> ClientboundRecipeBookAddPacket {
     let planks = || SlotDisplayData::Tag(HolderSet::Tag("minecraft:planks".into()));
     let display = |id: i32| match id % 5 {
         0 | 1 => RecipeDisplayData::Shaped {
@@ -251,7 +252,9 @@ fn recipe_book(recipes: i32) -> ClientboundRecipeBookAddPacket {
         notify: false,
         highlight: false,
     };
-    ClientboundRecipeBookAddPacket { entries: (0..recipes).map(entry).collect(), replace: true }
+    // Everybody lacks another few
+    let known = (0..recipes).filter(|id| player.is_none_or(|player| id % 50 != player % 50));
+    ClientboundRecipeBookAddPacket { entries: known.map(entry).collect(), replace: true }
 }
 
 /// Every command has two words to choose from, and one of them takes a text

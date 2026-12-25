@@ -1,6 +1,6 @@
 //! Measures what a player costs, without a real client.
 //!
-//! `cargo bench -p geyserite-core --bench session_load -- [--sessions 10] [--mobs 120] [--recipes 300] [--seconds 10] [--apart | --groups] [--view 8] [--allocations] [--profile] [--owners]`
+//! `cargo bench -p geyserite-core --bench session_load -- [--sessions 10] [--mobs 120] [--recipes 300] [--own-recipes] [--seconds 10] [--apart | --groups] [--view 8] [--allocations] [--profile] [--owners]`
 //!
 //! It starts the real Geyser and connects RakNet clients that run in a second process, so that
 //! what they need isn't counted. The packets of the Java server go through `JavaPacketHandler`,
@@ -52,6 +52,8 @@ struct Options {
     mobs: i32,
     /// How many recipes the players know
     recipes: i32,
+    /// Whether everybody knows other ones
+    own_recipes: bool,
     seconds: u64,
     /// Whether everyone gets in and out of boats and stands on pistons
     stress: bool,
@@ -81,6 +83,7 @@ impl Options {
             sessions: number("--sessions", 10) as usize,
             mobs: number("--mobs", 120) as i32,
             recipes: number("--recipes", 300) as i32,
+            own_recipes: args.iter().any(|arg| arg == "--own-recipes"),
             seconds: number("--seconds", 10),
             stress: args.iter().any(|arg| arg == "--stress"),
             apart: args.iter().any(|arg| arg == "--apart"),
@@ -300,7 +303,7 @@ impl Player {
         login::log_in(&session, downstream, &mut reader, index).await;
         session.update_ticking_state(20.0, false);
         let player = Self { java: Arc::new(JavaPacketHandler::new(session.clone())), session, place, _reader: Arc::new(reader) };
-        login::game(index, place, options.recipes).into_iter().for_each(|packet| player.receive(packet));
+        login::game(index, place, options.recipes, options.own_recipes).into_iter().for_each(|packet| player.receive(packet));
         player.session.wait_for_event_loop().await;
         assert!(player.session.is_spawned(), "the player is not in the world");
         player
