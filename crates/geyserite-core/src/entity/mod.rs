@@ -66,6 +66,8 @@ pub mod skull;
 pub mod spectate;
 pub mod variant;
 pub mod vehicle;
+#[cfg(test)]
+mod tests;
 
 pub use base::{
     apply_initial_team_nametag, degrees_to_bedrock_rotation,

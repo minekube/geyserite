@@ -380,8 +380,10 @@ impl PacketTranslator<ClientboundUpdateAttributesPacket> for JavaUpdateAttribute
                         use bedrock_protocol_rs::types::{EntityDataMap, EntityDataValue};
 
                         let mut metadata = EntityDataMap::default();
-                        // SCALE key is 56 in Bedrock entity data
-                        metadata.entries.insert(56, EntityDataValue::Float(value));
+                        metadata.entries.insert(
+                            bedrock_protocol_rs::types::entity_data_id::SCALE,
+                            EntityDataValue::Float(value),
+                        );
 
                         let scale_packet = SetEntityDataPacket {
                             runtime_entity_id: entity.geyser_id(),

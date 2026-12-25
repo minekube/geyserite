@@ -251,7 +251,6 @@ fn translate_potion_effect_color(entity: &dyn Entity, metadata: &MetadataType) {
             entity_data_id::EFFECT_COLOR,
             EntityDataValue::Int(*color & 0x00FFFFFF), // Strip alpha, keep RGB
         );
-        entity.base().mark_metadata_dirty();
     }
 }
 
@@ -266,7 +265,6 @@ fn translate_potion_effect_ambient(entity: &dyn Entity, metadata: &MetadataType)
             entity_data_id::EFFECT_AMBIENT,
             EntityDataValue::Byte(if *ambient { 1 } else { 0 }),
         );
-        entity.base().mark_metadata_dirty();
     }
 }
 
@@ -452,7 +450,6 @@ fn translate_sulfur_cube_max_fuse(entity: &dyn Entity, metadata: &MetadataType) 
         entity
             .base()
             .set_entity_data(entity_data_id::FUSE_TIME, EntityDataValue::Int(*fuse));
-        entity.base().mark_metadata_dirty();
 
         tracing::trace!("Sulfur Cube {} max fuse: {}", entity.entity_id(), fuse);
     }
@@ -784,7 +781,6 @@ fn translate_cat_lying(entity: &dyn Entity, metadata: &MetadataType) {
 fn translate_cat_relaxed(entity: &dyn Entity, metadata: &MetadataType) {
     if let MetadataType::Boolean(_relaxed) = metadata {
         // Bedrock handles relaxed animation via metadata sync
-        entity.base().mark_metadata_dirty();
     }
 }
 
@@ -808,40 +804,59 @@ fn translate_cat_collar_color(entity: &dyn Entity, metadata: &MetadataType) {
 // Villager translators
 // =============================================================================
 
+/// What Bedrock numbers the professions of villagers, by their Java id.
+const VILLAGER_PROFESSIONS: [i32; 15] = [
+    0,  // none
+    8,  // armorer
+    11, // butcher
+    6,  // cartographer
+    7,  // cleric
+    1,  // farmer
+    2,  // fisherman
+    4,  // fletcher
+    12, // leatherworker
+    5,  // librarian
+    13, // mason
+    14, // nitwit
+    3,  // shepherd
+    10, // toolsmith
+    9,  // weaponsmith
+];
+
+/// What Bedrock numbers the clothes of a biome, by their Java id.
+const VILLAGER_REGIONS: [i32; 7] = [
+    1, // desert
+    2, // jungle
+    0, // plains
+    3, // savanna
+    4, // snow
+    5, // swamp
+    6, // taiga
+];
+
 fn register_villager_translators(registry: &EntityMetadataRegistry) {
-    // ID 17: Villager data (type, profession, level)
-    registry.register(JavaEntityType::Villager, 17, translate_villager_data);
-    registry.register(JavaEntityType::ZombieVillager, 19, translate_villager_data);
+    // Entity 0-7, living 8-14, mob 15, ageable 16-17, merchant 18
+    registry.register(JavaEntityType::Villager, 19, translate_villager_data);
+    // Entity 0-7, living 8-14, mob 15, zombie 16-18, transforming 19
+    registry.register(JavaEntityType::ZombieVillager, 20, translate_villager_data);
 }
 
-/// Translate villager data (profession, type, level)
-///
-/// Ported from: VillagerEntity.setVillagerData()
+/// Ported from: `VillagerEntity.setVillagerData()`, `ZombieVillagerEntity.setZombieVillagerData()`
 fn translate_villager_data(entity: &dyn Entity, metadata: &MetadataType) {
     use bedrock_protocol_rs::types::{EntityDataValue, entity_data_id};
 
-    if let MetadataType::VillagerData { villager_type, profession, level } = metadata {
-        // Bedrock uses:
-        // - VARIANT for profession
-        // - MARK_VARIANT for biome type
-        // - TRADE_TIER for level
-
-        // Set profession as VARIANT
-        entity.base().set_entity_data(entity_data_id::VARIANT, EntityDataValue::Int(*profession));
-
-        // Set biome type as MARK_VARIANT
-        entity.base().set_entity_data(entity_data_id::MARK_VARIANT, EntityDataValue::Int(*villager_type));
-
-        // Set trade level as TRADE_TIER
-        entity.base().set_entity_data(entity_data_id::TRADE_TIER, EntityDataValue::Int(*level));
-
-        tracing::trace!(
-            "Entity {} villager data: type={}, profession={}, level={}",
-            entity.entity_id(),
-            villager_type,
-            profession,
-            level
-        );
+    let MetadataType::VillagerData { villager_type, profession, level } = metadata else {
+        return;
+    };
+    let bedrock_id =
+        |ids: &[i32], id: i32| usize::try_from(id).ok().and_then(|id| ids.get(id)).copied().unwrap_or(0);
+    for (id, value) in [
+        (entity_data_id::VARIANT, bedrock_id(&VILLAGER_PROFESSIONS, *profession)),
+        (entity_data_id::MARK_VARIANT, bedrock_id(&VILLAGER_REGIONS, *villager_type)),
+        // Bedrock counts the tiers from zero
+        (entity_data_id::TRADE_TIER, level - 1),
+    ] {
+        entity.base().set_entity_data(id, EntityDataValue::Int(value));
     }
 }
 
@@ -925,7 +940,6 @@ fn translate_armor_stand_rotation(entity: &dyn Entity, metadata: &MetadataType) 
     // Rotation values are processed - mark dirty to trigger sync.
     // ArmorStandEntity handles the actual pose storage and Bedrock conversion.
     if let MetadataType::Vector3f { x: _, y: _, z: _ } = metadata {
-        entity.base().mark_metadata_dirty();
     }
 }
 
@@ -1007,7 +1021,6 @@ fn translate_horse_variant(entity: &dyn Entity, metadata: &MetadataType) {
 
         entity.base().set_entity_data(entity_data_id::VARIANT, EntityDataValue::Int(color));
         entity.base().set_entity_data(entity_data_id::MARK_VARIANT, EntityDataValue::Int(markings));
-        entity.base().mark_metadata_dirty();
     }
 }
 
@@ -1051,7 +1064,6 @@ fn translate_iron_golem_flags(entity: &dyn Entity, metadata: &MetadataType) {
         // Bit 0: Player-created
         let _player_created = (*flags & 0x01) != 0;
         // Player-created golems won't attack players
-        entity.base().mark_metadata_dirty();
     }
 }
 

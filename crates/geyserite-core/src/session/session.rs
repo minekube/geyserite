@@ -1027,6 +1027,10 @@ pub struct GeyserSession {
     /// Packets are stored as serialized bytes ready to send.
     queued_immediately_packets: RwLock<Vec<bytes::Bytes>>,
 
+    /// Every packet that was sent to Bedrock, with its id in front
+    #[cfg(test)]
+    sent_packets: parking_lot::Mutex<Vec<bytes::Bytes>>,
+
     // ==================== Waypoint System ====================
     /// Waypoint cache for tracked waypoint markers
     /// Based on Java's `private final WaypointCache waypointCache = new WaypointCache(this);`
@@ -1253,6 +1257,8 @@ impl GeyserSession {
             dialog_manager: RwLock::new(DialogManager::new()),
             latency_ping_cache: RwLock::new(std::collections::VecDeque::new()),
             queued_immediately_packets: RwLock::new(Vec::new()),
+            #[cfg(test)]
+            sent_packets: parking_lot::Mutex::new(Vec::new()),
             waypoint_cache: RwLock::new(WaypointCache::new()),
             dimension: RwLock::new("minecraft:overworld".to_string()),
             world_name: RwLock::new(String::new()),
@@ -6204,6 +6210,8 @@ impl GeyserSession {
         );
 
         let data = buf.freeze();
+        #[cfg(test)]
+        self.sent_packets.lock().push(data.clone());
 
         // Capture packet if recording enabled
         #[cfg(feature = "packet-capture")]
@@ -6281,6 +6289,8 @@ impl GeyserSession {
         );
 
         let data = buf.freeze();
+        #[cfg(test)]
+        self.sent_packets.lock().push(data.clone());
 
         // Capture packet if recording enabled
         #[cfg(feature = "packet-capture")]
@@ -6805,7 +6815,28 @@ impl GeyserSession {
             return;
         }
 
-        self.queued_immediately_packets.write().push(buf.freeze());
+        let data = buf.freeze();
+        #[cfg(test)]
+        self.sent_packets.lock().push(data.clone());
+        self.queued_immediately_packets.write().push(data);
+    }
+
+    /// The packets of this type that were sent to Bedrock since the last call for it
+    #[cfg(test)]
+    pub(crate) fn take_sent<P: bedrock_protocol_rs::packet::VersionedPacket>(&self) -> Vec<P> {
+        use bedrock_protocol_rs::types::VarIntRead;
+
+        let version = self.protocol_version();
+        let mut taken = Vec::new();
+        self.sent_packets.lock().retain(|packet| {
+            let mut data = packet.clone();
+            if data.read_unsigned_var_int().unwrap() != P::packet_id() {
+                return true;
+            }
+            taken.push(P::deserialize(&mut data, version).unwrap());
+            false
+        });
+        taken
     }
 
     /// Flush all queued immediately packets

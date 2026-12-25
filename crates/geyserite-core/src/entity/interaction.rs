@@ -20,7 +20,59 @@ use geyserite_protocol_java::packets::serverbound::Hand;
 
 use super::{Entity, EntityFlag, JavaEntityType};
 use crate::session::GeyserSession;
-use crate::util::InteractionResult;
+use crate::util::{InteractionResult, InteractiveTag};
+
+/// The professions nobody can trade with: none and nitwit, as numbered by Bedrock.
+const JOBLESS: [i32; 2] = [0, 14];
+
+/// Which button Bedrock should show for the entity.
+///
+/// Ported from: `MobEntity.testInteraction`, `AbstractMerchantEntity.testMobInteraction`
+pub fn test_interaction<E: Entity + ?Sized>(
+    entity: &E,
+    session: &GeyserSession,
+    hand: Hand,
+) -> InteractiveTag {
+    let villager = entity.java_entity_type() == Some(JavaEntityType::Villager);
+    let merchant = villager || entity.java_entity_type() == Some(JavaEntityType::WanderingTrader);
+    if !merchant || !entity.is_alive() {
+        return InteractiveTag::None;
+    }
+
+    let item = {
+        let inventory = session.player_inventory().read();
+        match hand {
+            Hand::MainHand => inventory.item_in_hand().clone(),
+            Hand::OffHand => inventory.offhand().clone(),
+        }
+    };
+    let identifier = session
+        .item_mappings()
+        .get_mapping(item.java_id())
+        .map(|mapping| mapping.java_identifier.as_str())
+        .unwrap_or("minecraft:air");
+    if identifier == "minecraft:name_tag" {
+        let component_cache = session.component_cache().read();
+        if item
+            .get_component(identifier, &component_cache, DataComponentType::CustomName)
+            .is_some()
+        {
+            return InteractiveTag::Name;
+        }
+    }
+
+    let base = entity.base();
+    let has_job = matches!(
+        base.get_entity_data(bedrock_protocol_rs::types::entity_data_id::VARIANT),
+        Some(bedrock_protocol_rs::types::EntityDataValue::Int(profession))
+            if !JOBLESS.contains(&profession)
+    );
+    let trades = !villager || !base.get_flag(EntityFlag::Sleeping) && has_job;
+    if identifier != "minecraft:villager_spawn_egg" && trades && !base.get_flag(EntityFlag::Baby) {
+        return InteractiveTag::Trade;
+    }
+    InteractiveTag::None
+}
 
 /// Simulate the Java interaction-result hierarchy for a live generic entity.
 ///

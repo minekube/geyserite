@@ -376,7 +376,8 @@ impl EntityFlag {
 /// Entity data type IDs
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/codec/v291/Bedrock_v291.java
-/// These are the numeric IDs used in EntityDataMap entries.
+/// These are the numeric IDs used in EntityDataMap entries, after all inserts, replacements and
+/// shifts of the later codecs up to v2169.
 pub mod entity_data_id {
     /// Entity flags 0-63 (Long)
     pub const FLAGS: u32 = 0;
@@ -433,9 +434,9 @@ pub mod entity_data_id {
     /// Carry block state (Int) - for enderman
     pub const CARRY_BLOCK_STATE: u32 = 23;
     /// Scale (Float)
-    pub const SCALE: u32 = 39;
+    pub const SCALE: u32 = 38;
     /// Leash holder entity ID (Long)
-    pub const LEASH_HOLDER_EID: u32 = 41;
+    pub const LEASH_HOLDER_EID: u32 = 37;
     /// Mark variant (Int) - secondary variant, e.g. cat/horse patterns
     pub const MARK_VARIANT: u32 = 43;
     /// Entity width (Float). Matches CloudburstMC/Protocol's `EntityDataTypes.WIDTH`.
@@ -458,63 +459,166 @@ pub mod entity_data_id {
     pub const SEAT_LOCK_RIDER_ROTATION: u32 = 57;
     /// Seat lock rider rotation degrees (Float)
     pub const SEAT_LOCK_RIDER_ROTATION_DEGREES: u32 = 58;
-    /// Fuse length (Int) - for TNT (note: same ID as SEAT_LOCK_RIDER_ROTATION_DEGREES, context-dependent)
-    pub const FUSE_LENGTH: u32 = 58;
-    /// Fuse time (Int) - remaining fuse ticks for Sulfur Cube (`EntityDataTypes.FUSE_TIME`,
-    /// distinct from TNT's `FUSE_LENGTH` above despite the similar name).
-    /// Registered at id 55 in `Bedrock_v291.java`
-    /// (`.insert(EntityDataTypes.FUSE_TIME, 55, EntityDataFormat.INT)`); no later CloudburstMC
-    /// codec version re-registers or shifts it.
+    /// Remaining fuse ticks of TNT, creepers and sulfur cubes (Int)
     pub const FUSE_TIME: u32 = 55;
     /// Max strength (Int) - for llama spit
-    pub const MAX_STRENGTH: u32 = 60;
+    pub const MAX_STRENGTH: u32 = 76;
     /// Strength (Int) - for llama spit, trading villager
-    pub const STRENGTH: u32 = 61;
-    /// Ticking area radius (Int)
-    pub const TICKING_AREA_RADIUS: u32 = 62;
+    pub const STRENGTH: u32 = 75;
     /// Trade tier (Int) - for villagers
-    pub const TRADE_TIER: u32 = 68;
+    pub const TRADE_TIER: u32 = 101;
     /// Max trade tier (Int) - for villagers
-    pub const MAX_TRADE_TIER: u32 = 69;
+    pub const MAX_TRADE_TIER: u32 = 102;
     /// Controlling rider seat index (Byte)
-    pub const CONTROLLING_RIDER_SEAT_INDEX: u32 = 73;
+    pub const CONTROLLING_RIDER_SEAT_INDEX: u32 = 74;
     /// Evoker spell color (Int)
-    pub const EVOKER_SPELL_COLOR: u32 = 76;
+    pub const EVOKER_SPELL_COLOR: u32 = 77;
     /// Nametag always show (Byte - boolean)
-    pub const NAMETAG_ALWAYS_SHOW: u32 = 80;
+    pub const NAMETAG_ALWAYS_SHOW: u32 = 81;
     /// Secondary color (Byte) - used for shulker bullets, tropical fish
-    pub const COLOR_2: u32 = 81;
+    pub const COLOR_2: u32 = 82;
     /// Sitting animation amount, 0.0-1.0 (Float) - e.g. Panda
-    pub const SITTING_AMOUNT: u32 = 88;
+    pub const SITTING_AMOUNT: u32 = 89;
     /// Previous tick's sitting animation amount (Float)
-    pub const SITTING_AMOUNT_PREVIOUS: u32 = 89;
+    pub const SITTING_AMOUNT_PREVIOUS: u32 = 90;
     /// Eating animation counter (Int)
-    pub const EATING_COUNTER: u32 = 90;
+    pub const EATING_COUNTER: u32 = 91;
     /// Trade experience (Int) - for villagers
-    pub const TRADE_EXPERIENCE: u32 = 102;
+    pub const TRADE_EXPERIENCE: u32 = 103;
     /// Skin ID (Int) - for player skins
     pub const SKIN_ID: u32 = 104;
     /// Low tier cured discount (Int) - villager trading discount
-    pub const LOW_TIER_CURED_TRADE_DISCOUNT: u32 = 110;
+    pub const LOW_TIER_CURED_TRADE_DISCOUNT: u32 = 114;
     /// High tier cured discount (Int) - villager trading discount
-    pub const HIGH_TIER_CURED_TRADE_DISCOUNT: u32 = 111;
+    pub const HIGH_TIER_CURED_TRADE_DISCOUNT: u32 = 115;
     /// Nearby cured discount (Int) - villager trading discount
-    pub const NEARBY_CURED_TRADE_DISCOUNT: u32 = 112;
+    pub const NEARBY_CURED_TRADE_DISCOUNT: u32 = 116;
     /// Nearby cured discount time stamp (Int)
-    pub const NEARBY_CURED_TRADE_DISCOUNT_TIME_STAMP: u32 = 113;
+    pub const NEARBY_CURED_TRADE_DISCOUNT_TIME_STAMP: u32 = 117;
     /// Custom hitbox override (NBT compound) - overrides the collision box implied by
     /// WIDTH/HEIGHT for entities that need a differently-shaped or offset collision volume.
-    /// Registered at id 117 in `Bedrock_v407.java`
-    /// (`.insert(EntityDataTypes.HITBOX, 117, EntityDataFormat.NBT)`); no later CloudburstMC
-    /// codec version re-registers or shifts it, so this id is assumed stable through the
-    /// current target protocol. Used by `WorldBorder`'s invisible collision placeholder
+    /// Used by `WorldBorder`'s invisible collision placeholder
     /// entities (an empty compound just opts an entity into hitbox-based collision without
     /// overriding its dimensions).
-    pub const HITBOX: u32 = 117;
+    pub const HITBOX: u32 = 118;
     /// Seat third person camera radius (Float) - added in v800
     pub const SEAT_THIRD_PERSON_CAMERA_RADIUS: u32 = 134;
     /// Seat camera relax distance smoothing (Float) - added in v800
     pub const SEAT_CAMERA_RELAX_DISTANCE_SMOOTHING: u32 = 135;
+    /// Int
+    pub const STRUCTURAL_INTEGRITY: u32 = 1;
+    /// Byte
+    pub const JUMP_DURATION: u32 = 10;
+    /// Int
+    pub const HURT_DIRECTION: u32 = 12;
+    /// Float
+    pub const ROW_TIME_LEFT: u32 = 13;
+    /// Float
+    pub const ROW_TIME_RIGHT: u32 = 14;
+    /// Int
+    pub const VALUE: u32 = 15;
+    /// Int, of the block in a minecart
+    pub const DISPLAY_OFFSET: u32 = 17;
+    /// Long
+    pub const ARROW_SHOOTER_ID: u32 = 17;
+    /// Byte, whether a minecart shows a block
+    pub const CUSTOM_DISPLAY: u32 = 18;
+    /// Byte
+    pub const HORSE_TYPE: u32 = 19;
+    /// Int
+    pub const OLD_SWELL: u32 = 20;
+    /// Int
+    pub const SWELL_DIRECTION: u32 = 21;
+    /// Byte
+    pub const CHARGE_AMOUNT: u32 = 22;
+    /// Byte
+    pub const CLIENT_EVENT: u32 = 24;
+    /// Vector3i
+    pub const BED_POSITION: u32 = 28;
+    /// Float
+    pub const FIREBALL_POWER_X: u32 = 29;
+    /// Float
+    pub const FIREBALL_POWER_Y: u32 = 30;
+    /// Float
+    pub const FIREBALL_POWER_Z: u32 = 31;
+    /// Byte
+    pub const AUX_POWER: u32 = 32;
+    /// Short
+    pub const AUX_VALUE_DATA: u32 = 36;
+    /// Short
+    pub const AIR_SUPPLY_MAX: u32 = 42;
+    /// Byte
+    pub const CONTAINER_TYPE: u32 = 44;
+    /// Int
+    pub const CONTAINER_SIZE: u32 = 45;
+    /// Int
+    pub const CONTAINER_STRENGTH_MODIFIER: u32 = 46;
+    /// Vector3i
+    pub const BLOCK_TARGET_POS: u32 = 47;
+    /// Byte
+    pub const SEAT_HAS_ROTATION: u32 = 59;
+    /// Float
+    pub const SEAT_ROTATION_OFFSET_DEGREES: u32 = 60;
+    /// Float
+    pub const AREA_EFFECT_CLOUD_RADIUS: u32 = 61;
+    /// Int
+    pub const AREA_EFFECT_CLOUD_WAITING: u32 = 62;
+    /// Int
+    pub const AREA_EFFECT_CLOUD_PARTICLE: u32 = 63;
+    /// Int
+    pub const SHULKER_PEEK_AMOUNT: u32 = 64;
+    /// Byte
+    pub const SHULKER_ATTACH_FACE: u32 = 65;
+    /// Vector3i
+    pub const SHULKER_ATTACH_POS: u32 = 67;
+    /// Long
+    pub const TRADE_TARGET_EID: u32 = 68;
+    /// Byte
+    pub const COMMAND_BLOCK_ENABLED: u32 = 70;
+    /// String
+    pub const COMMAND_BLOCK_NAME: u32 = 71;
+    /// String
+    pub const COMMAND_BLOCK_LAST_OUTPUT: u32 = 72;
+    /// Byte
+    pub const COMMAND_BLOCK_TRACK_OUTPUT: u32 = 73;
+    /// Int
+    pub const ARMOR_STAND_POSE_INDEX: u32 = 79;
+    /// String, the text below the name
+    pub const SCORE: u32 = 84;
+    /// Byte
+    pub const PUFFED_STATE: u32 = 86;
+    /// Int
+    pub const BOAT_BUBBLE_TIME: u32 = 87;
+    /// Float
+    pub const LAYING_AMOUNT: u32 = 93;
+    /// Float
+    pub const LAYING_AMOUNT_PREVIOUS: u32 = 94;
+    /// Int
+    pub const AREA_EFFECT_CLOUD_DURATION: u32 = 95;
+    /// Int
+    pub const AREA_EFFECT_CLOUD_SPAWN_TIME: u32 = 96;
+    /// Float
+    pub const AREA_EFFECT_CLOUD_CHANGE_RATE: u32 = 97;
+    /// Float
+    pub const AREA_EFFECT_CLOUD_CHANGE_ON_PICKUP: u32 = 98;
+    /// Int
+    pub const AREA_EFFECT_CLOUD_COUNT: u32 = 99;
+    /// String, on the player: what the interact button says
+    pub const INTERACT_TEXT: u32 = 100;
+    /// Int
+    pub const COMMAND_BLOCK_TICK_DELAY: u32 = 106;
+    /// Byte
+    pub const COMMAND_BLOCK_EXECUTE_ON_FIRST_TICK: u32 = 107;
+    /// Float
+    pub const FREEZING_EFFECT_STRENGTH: u32 = 120;
+    /// Int
+    pub const GOAT_HORN_COUNT: u32 = 122;
+    /// Int
+    pub const HEARTBEAT_INTERVAL_TICKS: u32 = 125;
+    /// Int
+    pub const HEARTBEAT_SOUND_EVENT: u32 = 126;
+    /// Float
+    pub const NAMEPLATE_RENDER_DISTANCE_MAX: u32 = 140;
 }
 
 /// Entity data map - stores entity metadata
@@ -547,10 +651,8 @@ impl EntityDataMap {
     }
 
     /// Set the leash holder entity ID
-    ///
-    /// Bedrock EntityDataTypes.LEASH_HOLDER_EID = 41
     pub fn set_leash_holder_eid(&mut self, eid: i64) {
-        self.entries.insert(41, EntityDataValue::Long(eid));
+        self.entries.insert(entity_data_id::LEASH_HOLDER_EID, EntityDataValue::Long(eid));
     }
 
     /// Check if a flag is set

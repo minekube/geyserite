@@ -8,8 +8,11 @@
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue};
 use parking_lot::RwLock;
 use uuid::Uuid;
+
+pub use bedrock_protocol_rs::types::EntityFlag;
 
 /// 3D vector for positions and velocities
 #[derive(Debug, Clone, Copy, Default)]
@@ -123,135 +126,6 @@ pub fn spawn_position(session: &crate::session::GeyserSession, packet_position: 
     )
 }
 
-/// Bedrock entity flag indices
-///
-/// Based on ActorFlags enum in Bedrock protocol
-#[repr(u8)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EntityFlag {
-    OnFire = 0,
-    Sneaking = 1,
-    Riding = 2,
-    Sprinting = 3,
-    UsingItem = 4,
-    Invisible = 5,
-    Tempted = 6,
-    InLove = 7,
-    Saddled = 8,
-    Powered = 9,
-    Ignited = 10,
-    Baby = 11,
-    Converting = 12,
-    Critical = 13,
-    CanShowName = 14,
-    AlwaysShowName = 15,
-    NoAi = 16,
-    Silent = 17,
-    WallClimbing = 18,
-    CanClimb = 19,
-    CanSwim = 20,
-    CanFly = 21,
-    CanWalk = 22,
-    Resting = 23,
-    Sitting = 24,
-    Angry = 25,
-    Interested = 26,
-    Charged = 27,
-    Tamed = 28,
-    Orphaned = 29,
-    Leashed = 30,
-    Sheared = 31,
-    Gliding = 32,
-    Elder = 33,
-    Moving = 34,
-    Breathing = 35,
-    Chested = 36,
-    Stackable = 37,
-    ShowBottom = 38,
-    Standing = 39,
-    Shaking = 40,
-    Idling = 41,
-    Casting = 42,
-    Charging = 43,
-    WasdControlled = 44,
-    CanPowerJump = 45,
-    CanDash = 46,
-    Lingering = 47,
-    HasCollision = 48,
-    HasGravity = 49,
-    FireImmune = 50,
-    Dancing = 51,
-    Enchanted = 52,
-    ReturnTrident = 53,
-    ContainerIsPrivate = 54,
-    IsTransforming = 55,
-    DamageNearbyMobs = 56,
-    Swimming = 57,
-    Bribed = 58,
-    IsPregnant = 59,
-    LayingEgg = 60,
-    PassengerCanPick = 61,
-    TransitionSitting = 62,
-    Eating = 63,
-    // Flags 64+ are in the extended flags long
-    LayingDown = 64,
-    Sneezing = 65,
-    Trusting = 66,
-    Rolling = 67,
-    Scared = 68,
-    InScaffolding = 69,
-    OverScaffolding = 70,
-    DescendThroughBlock = 71,
-    Blocking = 72,
-    TransitionBlocking = 73,
-    BlockedUsingShield = 74,
-    BlockedUsingDamagedShield = 75,
-    Sleeping = 76,
-    WantsToWake = 77,
-    TradeInterest = 78,
-    DoorBreaker = 79,
-    BreakingObstruction = 80,
-    DoorOpener = 81,
-    IsIllagerCaptain = 82,
-    Stunned = 83,
-    Roaring = 84,
-    DelayedAttack = 85,
-    IsAvoidingMobs = 86,
-    IsAvoidingBlock = 87,
-    FacingTargetToRangeAttack = 88,
-    HiddenWhenInvisible = 89,
-    IsInUi = 90,
-    Stalking = 91,
-    Emoting = 92,
-    Celebrating = 93,
-    Admiring = 94,
-    CelebratingSpecial = 95,
-    OutOfControl = 96,
-    RamAttack = 97,
-    PlayingDead = 98,
-    InAscendableBlock = 99,
-    OverDescendableBlock = 100,
-    Croaking = 101,
-    EatMob = 102,
-    JumpGoalJump = 103,
-    Emerging = 104,
-    Sniffing = 105,
-    Digging = 106,
-    SonicBoom = 107,
-    HasDashCooldown = 108,
-    PushTowardsClosestSpace = 109,
-    Scenting = 110,
-    Rising = 111,
-    FeelingHappy = 112,
-    Searching = 113,
-    Crawling = 114,
-    // Flags 115-117 are reserved/unused
-    BodyRotationBlocked = 118,
-    RenderWhenInvisible = 119,
-    // Flag 120 is reserved/unused
-    Collidable = 121,
-}
-
 /// Base entity data shared by all entity types
 ///
 /// In Java, Entity is a class with inheritance. In Rust, we use
@@ -319,13 +193,8 @@ pub struct EntityBase {
     /// Whether the entity is silent (no sounds)
     silent: AtomicBool,
 
-    /// Bedrock entity flags (first 64 flags)
-    /// These are sent in DataItem ID 0 (FLAGS)
-    flags: RwLock<u64>,
-
-    /// Bedrock entity flags (extended, flags 64+)
-    /// These are sent in DataItem ID 94 (FLAGS2)
-    flags_extended: RwLock<u64>,
+    /// Bedrock entity flags, one bit each
+    flags: RwLock<u128>,
 
     /// Whether the flags have been modified since last update
     flags_dirty: AtomicBool,
@@ -345,14 +214,11 @@ pub struct EntityBase {
     /// Maximum air supply (EntityDataTypes.AIR_SUPPLY_MAX = 42)
     air_supply_max: RwLock<i16>,
 
-    /// Whether nametag is always shown (EntityDataTypes.NAMETAG_ALWAYS_SHOW = 80)
+    /// Whether nametag is always shown (EntityDataTypes.NAMETAG_ALWAYS_SHOW)
     nametag_always_show: AtomicBool,
 
     /// Freezing effect strength 0.0-1.0 (EntityDataTypes.FREEZING_EFFECT_STRENGTH = 120)
     freezing_effect_strength: RwLock<f32>,
-
-    /// Whether any metadata fields have changed (for dirty tracking)
-    metadata_dirty: AtomicBool,
 
     /// Extra entity data for entity-specific metadata (COLOR, VARIANT, etc.)
     /// This is used for metadata that isn't tracked as a regular field.
@@ -406,16 +272,16 @@ impl EntityBase {
         // - CAN_SHOW_NAME = true (14)
         // - CAN_CLIMB = true (19)
         // - SILENT = true (17) - set via setClientSideSilent
-        // Note: Flags 0-63 go in flags, flags 64+ go in flags_extended
-        let default_flags = (1u64 << EntityFlag::HasCollision as u64)
-            | (1u64 << EntityFlag::HasGravity as u64)
-            | (1u64 << EntityFlag::CanShowName as u64)
-            | (1u64 << EntityFlag::CanClimb as u64)
-            | (1u64 << EntityFlag::Silent as u64);
-
-        // Extended flags (64+):
-        // - HIDDEN_WHEN_INVISIBLE = true (89, so bit 25 in extended)
-        let default_flags_extended = 1u64 << (EntityFlag::HiddenWhenInvisible as u64 - 64);
+        let default_flags = [
+            EntityFlag::HasCollision,
+            EntityFlag::HasGravity,
+            EntityFlag::CanShowName,
+            EntityFlag::CanClimb,
+            EntityFlag::Silent,
+            EntityFlag::HiddenWhenInvisible,
+        ]
+        .into_iter()
+        .fold(0u128, |flags, flag| flags | 1 << flag as u32);
 
         Self {
             entity_id: AtomicI32::new(0),
@@ -433,7 +299,6 @@ impl EntityBase {
             custom_name_visible: AtomicBool::new(false),
             silent: AtomicBool::new(false),
             flags: RwLock::new(default_flags),
-            flags_extended: RwLock::new(default_flags_extended),
             // Mark flags as dirty since we just set initial values
             flags_dirty: AtomicBool::new(true),
             scale: RwLock::new(1.0),
@@ -443,11 +308,17 @@ impl EntityBase {
             air_supply_max: RwLock::new(300),
             nametag_always_show: AtomicBool::new(false),
             freezing_effect_strength: RwLock::new(0.0),
-            metadata_dirty: AtomicBool::new(false),
             // These are the metadata values exposed by the custom-entity API.
             // Other entity-specific values still pass through unchanged.
             extra_entity_data: crate::entity::GeyserEntityDataManager::new([
-                2, 3, 38, 53, 54, 57, 58, 117,
+                entity_data_id::VARIANT,
+                entity_data_id::COLOR,
+                entity_data_id::SCALE,
+                entity_data_id::WIDTH,
+                entity_data_id::HEIGHT,
+                entity_data_id::SEAT_LOCK_RIDER_ROTATION,
+                entity_data_id::SEAT_LOCK_RIDER_ROTATION_DEGREES,
+                entity_data_id::HITBOX,
             ]),
             vehicle: RwLock::new(None),
             leash_holder_bedrock_id: AtomicI64::new(-1),
@@ -641,11 +512,7 @@ impl EntityBase {
     /// Set entity scale
     pub fn set_scale(&self, scale: f32) {
         *self.scale.write() = scale;
-        self.extra_entity_data.put(
-            38,
-            bedrock_protocol_rs::types::EntityDataValue::Float(scale),
-        );
-        self.metadata_dirty.store(true, Ordering::Release);
+        self.set_entity_data(entity_data_id::SCALE, EntityDataValue::Float(scale));
     }
 
     /// Get bounding box width
@@ -656,11 +523,7 @@ impl EntityBase {
     /// Set bounding box width
     pub fn set_bounding_box_width(&self, width: f32) {
         *self.bounding_box_width.write() = width;
-        self.extra_entity_data.put(
-            53,
-            bedrock_protocol_rs::types::EntityDataValue::Float(width),
-        );
-        self.metadata_dirty.store(true, Ordering::Release);
+        self.set_entity_data(entity_data_id::WIDTH, EntityDataValue::Float(width));
     }
 
     /// Get bounding box height
@@ -671,11 +534,7 @@ impl EntityBase {
     /// Set bounding box height
     pub fn set_bounding_box_height(&self, height: f32) {
         *self.bounding_box_height.write() = height;
-        self.extra_entity_data.put(
-            54,
-            bedrock_protocol_rs::types::EntityDataValue::Float(height),
-        );
-        self.metadata_dirty.store(true, Ordering::Release);
+        self.set_entity_data(entity_data_id::HEIGHT, EntityDataValue::Float(height));
     }
 
     /// Get current air supply
@@ -686,8 +545,9 @@ impl EntityBase {
     /// Set air supply
     pub fn set_air_supply(&self, air: i16) {
         let max = *self.air_supply_max.read();
-        *self.air_supply.write() = air.clamp(0, max);
-        self.metadata_dirty.store(true, Ordering::Release);
+        let air = air.clamp(0, max);
+        *self.air_supply.write() = air;
+        self.set_entity_data(entity_data_id::AIR_SUPPLY, EntityDataValue::Short(air));
     }
 
     /// Get maximum air supply
@@ -698,7 +558,7 @@ impl EntityBase {
     /// Set maximum air supply
     pub fn set_air_supply_max(&self, max_air: i16) {
         *self.air_supply_max.write() = max_air;
-        self.metadata_dirty.store(true, Ordering::Release);
+        self.set_entity_data(entity_data_id::AIR_SUPPLY_MAX, EntityDataValue::Short(max_air));
     }
 
     /// Check if nametag is always shown
@@ -710,7 +570,10 @@ impl EntityBase {
     pub fn set_nametag_always_show(&self, always_show: bool) {
         self.nametag_always_show
             .store(always_show, Ordering::Release);
-        self.metadata_dirty.store(true, Ordering::Release);
+        self.set_entity_data(
+            entity_data_id::NAMETAG_ALWAYS_SHOW,
+            EntityDataValue::Byte(i8::from(always_show)),
+        );
     }
 
     /// Get freezing effect strength (0.0-1.0)
@@ -720,36 +583,29 @@ impl EntityBase {
 
     /// Set freezing effect strength (0.0-1.0)
     pub fn set_freezing_effect_strength(&self, strength: f32) {
-        *self.freezing_effect_strength.write() = strength.clamp(0.0, 1.0);
-        self.metadata_dirty.store(true, Ordering::Release);
+        let strength = strength.clamp(0.0, 1.0);
+        *self.freezing_effect_strength.write() = strength;
+        self.set_entity_data(
+            entity_data_id::FREEZING_EFFECT_STRENGTH,
+            EntityDataValue::Float(strength),
+        );
     }
 
-    /// Check if metadata has changed
+    /// Whether there is metadata Bedrock was not told yet
     pub fn is_metadata_dirty(&self) -> bool {
-        self.metadata_dirty.load(Ordering::Acquire)
-    }
-
-    /// Clear metadata dirty flag
-    pub fn clear_metadata_dirty(&self) {
-        self.metadata_dirty.store(false, Ordering::Release);
-    }
-
-    /// Mark metadata as dirty (changed)
-    pub fn mark_metadata_dirty(&self) {
-        self.metadata_dirty.store(true, Ordering::Release);
+        self.extra_entity_data.has_entries()
     }
 
     /// Set an entity data value
     ///
     /// This is used for entity-specific metadata that isn't tracked as a regular field.
     /// Common IDs: VARIANT (2), COLOR (3), MARK_VARIANT (43), etc.
-    pub fn set_entity_data(&self, id: u32, value: bedrock_protocol_rs::types::EntityDataValue) {
+    pub fn set_entity_data(&self, id: u32, value: EntityDataValue) {
         self.extra_entity_data.put(id, value);
-        self.mark_metadata_dirty();
     }
 
     /// Get an entity data value
-    pub fn get_entity_data(&self, id: u32) -> Option<bedrock_protocol_rs::types::EntityDataValue> {
+    pub fn get_entity_data(&self, id: u32) -> Option<EntityDataValue> {
         self.extra_entity_data.get(id)
     }
 
@@ -759,10 +615,9 @@ impl EntityBase {
     pub fn update_entity_data_override(
         &self,
         id: u32,
-        value: Option<bedrock_protocol_rs::types::EntityDataValue>,
+        value: Option<EntityDataValue>,
     ) -> Result<(), crate::entity::EntityDataManagerError> {
         self.extra_entity_data.update_override(id, value)?;
-        self.mark_metadata_dirty();
         Ok(())
     }
 
@@ -770,7 +625,7 @@ impl EntityBase {
         &self,
         id: u32,
     ) -> Result<
-        Option<bedrock_protocol_rs::types::EntityDataValue>,
+        Option<EntityDataValue>,
         crate::entity::EntityDataManagerError,
     > {
         self.extra_entity_data.value(id)
@@ -780,7 +635,7 @@ impl EntityBase {
         &self,
         id: u32,
     ) -> Result<
-        Option<bedrock_protocol_rs::types::EntityDataValue>,
+        Option<EntityDataValue>,
         crate::entity::EntityDataManagerError,
     > {
         self.extra_entity_data.override_value(id)
@@ -804,7 +659,6 @@ impl EntityBase {
         value: Option<geyserite_api::EntityPropertyValue>,
     ) -> Result<(), crate::entity::EntityDataManagerError> {
         self.extra_entity_data.update_property(identifier, value)?;
-        self.mark_metadata_dirty();
         Ok(())
     }
 
@@ -995,61 +849,25 @@ impl EntityBase {
 
     /// Set an entity flag
     ///
-    /// Based on Java's Entity.setFlag()
+    /// Ported from: `Entity.setFlag()`
     pub fn set_flag(&self, flag: EntityFlag, value: bool) {
-        let flag_index = flag as u8;
-        if flag_index < 64 {
-            let mut flags = self.flags.write();
-            if value {
-                *flags |= 1u64 << flag_index;
-            } else {
-                *flags &= !(1u64 << flag_index);
-            }
-        } else {
-            let mut flags = self.flags_extended.write();
-            let extended_index = flag_index - 64;
-            if value {
-                *flags |= 1u64 << extended_index;
-            } else {
-                *flags &= !(1u64 << extended_index);
-            }
+        let bit = 1u128 << flag as u32;
+        let mut flags = self.flags.write();
+        let changed = if value { *flags | bit } else { *flags & !bit };
+        if changed != *flags {
+            *flags = changed;
+            self.flags_dirty.store(true, Ordering::Release);
         }
-        self.flags_dirty.store(true, Ordering::Release);
     }
 
     /// Get an entity flag value
-    ///
-    /// Based on Java's Entity.getFlag()
     pub fn get_flag(&self, flag: EntityFlag) -> bool {
-        let flag_index = flag as u8;
-        if flag_index < 64 {
-            (*self.flags.read() & (1u64 << flag_index)) != 0
-        } else {
-            let extended_index = flag_index - 64;
-            (*self.flags_extended.read() & (1u64 << extended_index)) != 0
-        }
+        *self.flags.read() & (1u128 << flag as u32) != 0
     }
 
-    /// Get all flags as a raw u64 value
-    pub fn flags(&self) -> u64 {
-        *self.flags.read()
-    }
-
-    /// Get extended flags as a raw u64 value
-    pub fn flags_extended(&self) -> u64 {
-        *self.flags_extended.read()
-    }
-
-    /// Get all flags combined into Bedrock's wire `u128` format: regular flags (0-63) in the
-    /// low bits, extended flags (64+) shifted into the high bits.
-    ///
-    /// Factored out of `build_entity_data()`'s inline combination below so
-    /// `Entity::spectate_hidden_flags()` (entity spectating - see `entity/spectate.rs`) can
-    /// read the same current-flags value without duplicating the shift/OR.
+    /// All flags in Bedrock's wire format
     pub fn combined_flags(&self) -> u128 {
-        let flags = *self.flags.read();
-        let flags_extended = *self.flags_extended.read();
-        (flags as u128) | ((flags_extended as u128) << 64)
+        *self.flags.read()
     }
 
     /// Check if flags are dirty (need to be sent to client)
@@ -1087,101 +905,41 @@ impl EntityBase {
     ///
     /// Called during respawn when not keeping metadata
     pub fn reset_flags(&self) {
-        // Reset to default flags that most entities have
-        let default_flags = (1u64 << EntityFlag::HasCollision as u64)
-            | (1u64 << EntityFlag::HasGravity as u64)
-            | (1u64 << EntityFlag::CanClimb as u64);
-
-        *self.flags.write() = default_flags;
-        *self.flags_extended.write() = 0;
+        *self.flags.write() =
+            [EntityFlag::HasCollision, EntityFlag::HasGravity, EntityFlag::CanClimb]
+                .into_iter()
+                .fold(0, |flags, flag| flags | 1 << flag as u32);
         self.flags_dirty.store(true, Ordering::Release);
     }
 
-    /// Build the entity data map for Bedrock SetEntityDataPacket
-    ///
-    /// This returns all metadata that needs to be sent to the client.
-    /// Based on Java's Entity.setFlags() and Entity.getDirtyMetadata()
-    ///
-    /// Entity data type IDs:
-    /// - FLAGS = 0 (Long)
-    /// - NAME = 4 (String)
-    /// - AIR_SUPPLY = 7 (Short)
-    /// - SCALE = 38 (Float)
-    /// - AIR_SUPPLY_MAX = 42 (Short)
-    /// - WIDTH = 53 (Float)
-    /// - HEIGHT = 54 (Float)
-    /// - NAMETAG_ALWAYS_SHOW = 80 (Byte)
-    /// - FLAGS_2 = 92 (Long) - mirrors FLAGS, handled by EntityDataMap
-    /// - FREEZING_EFFECT_STRENGTH = 120 (Float)
-    pub fn build_entity_data(&self) -> bedrock_protocol_rs::types::EntityDataMap {
-        use bedrock_protocol_rs::types::{EntityDataMap, EntityDataValue};
-
+    /// Everything there is to know about the entity, for the packet that spawns it.
+    pub fn build_entity_data(&self) -> EntityDataMap {
         let mut data = EntityDataMap::new();
-
-        // FLAGS (id=0) - entity flags (stored as u128 in EntityDataMap)
-        // Combine regular flags (bits 0-63) with extended flags (bits 64+)
-        let flags = *self.flags.read();
-        let flags_extended = *self.flags_extended.read();
-        // Combine: lower 64 bits from flags, upper 64 bits from extended flags
-        data.flags = (flags as u128) | ((flags_extended as u128) << 64);
-
-        // NAME (id=4) - entity display name
-        let nametag = self.nametag.read().clone();
-        if !nametag.is_empty() {
-            data.entries.insert(4, EntityDataValue::String(nametag));
+        for (id, value) in [
+            (entity_data_id::NAME, EntityDataValue::String(self.nametag())),
+            (entity_data_id::AIR_SUPPLY, EntityDataValue::Short(self.air_supply())),
+            (entity_data_id::SCALE, EntityDataValue::Float(self.scale())),
+            (entity_data_id::AIR_SUPPLY_MAX, EntityDataValue::Short(self.air_supply_max())),
+            (entity_data_id::WIDTH, EntityDataValue::Float(self.bounding_box_width())),
+            (entity_data_id::HEIGHT, EntityDataValue::Float(self.bounding_box_height())),
+        ] {
+            data.entries.insert(id, value);
         }
-
-        // AIR_SUPPLY (id=7) - current air level
-        let air_supply = *self.air_supply.read();
-        data.entries.insert(7, EntityDataValue::Short(air_supply));
-
-        // SCALE (id=38) - entity scale multiplier
-        let scale = *self.scale.read();
-        data.entries.insert(38, EntityDataValue::Float(scale));
-
-        // AIR_SUPPLY_MAX (id=42) - maximum air level
-        let air_supply_max = *self.air_supply_max.read();
-        data.entries
-            .insert(42, EntityDataValue::Short(air_supply_max));
-
-        // WIDTH (id=53) - bounding box width
-        let width = *self.bounding_box_width.read();
-        data.entries.insert(53, EntityDataValue::Float(width));
-
-        // HEIGHT (id=54) - bounding box height
-        let height = *self.bounding_box_height.read();
-        data.entries.insert(54, EntityDataValue::Float(height));
-
-        // NAMETAG_ALWAYS_SHOW (id=80)
-        let nametag_always_show = if self.nametag_always_show.load(Ordering::Acquire) {
-            1i8
-        } else {
-            0i8
-        };
-        data.entries
-            .insert(80, EntityDataValue::Byte(nametag_always_show));
-
-        // FREEZING_EFFECT_STRENGTH (id=120) - 0.0 to 1.0
-        let freezing = *self.freezing_effect_strength.read();
-        if freezing > 0.0 {
-            data.entries.insert(120, EntityDataValue::Float(freezing));
-        }
-
-        // Include extra entity data (COLOR, VARIANT, etc.)
-        self.extra_entity_data.apply_to(&mut data);
-
-        // Extended flags (flags 64+) are combined with the main flags in EntityDataMap
-
+        self.extra_entity_data.apply_all(&mut data);
+        data.flags = self.combined_flags();
         data
     }
 
-    /// Build only the dirty (changed) entity data
+    /// Takes the changes Bedrock was not told yet. Flags are always sent together, as the client
+    /// takes a missing one as unset.
     ///
-    /// This is more efficient as it only sends what changed.
-    /// Currently returns all data; proper implementation would track individual field changes.
-    pub fn build_dirty_entity_data(&self) -> bedrock_protocol_rs::types::EntityDataMap {
-        let data = self.build_entity_data();
-        self.clear_flags_dirty();
+    /// Ported from: `Entity.updateBedrockMetadata()`
+    pub fn build_dirty_entity_data(&self) -> EntityDataMap {
+        let mut data = EntityDataMap::new();
+        self.extra_entity_data.apply(&mut data);
+        if self.flags_dirty.swap(false, Ordering::AcqRel) {
+            data.flags = self.combined_flags();
+        }
         data
     }
 }
@@ -1521,7 +1279,6 @@ pub trait Entity: Send + Sync {
     /// `TextDisplayEntity` can no-op it (it renders its custom name via a separate armor stand
     /// instead of `EntityDataTypes.NAME` on itself) - not yet ported, see crate-level notes.
     fn set_name_entity_data(&self, nametag: &str) {
-        use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
         self.base().set_entity_data(
             entity_data_id::NAME,
             EntityDataValue::String(nametag.to_string()),
@@ -2034,7 +1791,6 @@ pub trait Entity: Send + Sync {
             }
         }
 
-        // Set the INTERACT_TEXT on the player entity (Bedrock entity data ID 37)
         session.player_entity().set_interact_text(tag.value());
         session.update_player_metadata();
     }
@@ -2047,12 +1803,10 @@ pub trait Entity: Send + Sync {
     /// Ported from: Java's Entity.testInteraction(Hand)
     fn test_interaction(
         &self,
-        _session: &crate::session::GeyserSession,
-        _hand: geyserite_protocol_java::packets::serverbound::Hand,
+        session: &crate::session::GeyserSession,
+        hand: geyserite_protocol_java::packets::serverbound::Hand,
     ) -> crate::util::InteractiveTag {
-        // Default: no special interaction
-        // Living entities override this for leash/feed/tame/etc.
-        crate::util::InteractiveTag::None
+        super::interaction::test_interaction(self, session, hand)
     }
 
     /// Simulate interacting at a specific point on this entity.
@@ -2531,7 +2285,7 @@ mod nametag_tests {
 
         entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, None));
         assert!(entity.base().is_metadata_dirty());
-        entity.base().clear_metadata_dirty();
+        entity.base().build_dirty_entity_data();
 
         // Setting the exact same name again should not re-mark metadata dirty.
         entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, None));

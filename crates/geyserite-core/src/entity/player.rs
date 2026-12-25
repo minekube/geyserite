@@ -18,10 +18,8 @@ use super::base::{Entity, EntityBase, NametagContext, Vec3f};
 /// Ported from: `EntityDefinitions.PLAYER.offset()`.
 pub const PLAYER_OFFSET: f32 = 1.62001;
 
-/// `EntityDataTypes.SCORE` (below-name text) - see `bedrock-codec`'s `Bedrock_v291`
-/// serializer table, which is the source of truth `bedrock-protocol-rs`'s
-/// `entity_data_id` module was ported from (SCORE has no constant there yet).
-const SCORE_ENTITY_DATA_ID: u32 = 83;
+/// `EntityDataTypes.SCORE`, the text below the name.
+const SCORE_ENTITY_DATA_ID: u32 = bedrock_protocol_rs::types::entity_data_id::SCORE;
 
 /// Attribute types that can be synced to Bedrock
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -572,7 +570,7 @@ impl SessionPlayerEntity {
         }
 
         // Check if we have any dirty metadata to send
-        if !self.base.flags_dirty() {
+        if !self.base.flags_dirty() && !self.base.is_metadata_dirty() {
             return;
         }
 
@@ -647,12 +645,12 @@ impl SessionPlayerEntity {
     /// Set the interactive tag text displayed when another entity is targeted
     ///
     /// This is sent via entity metadata to the Bedrock client.
-    /// Bedrock entity data ID 37 = INTERACT_TEXT
     pub fn set_interact_text(&self, text: &str) {
-        use bedrock_protocol_rs::types::EntityDataValue;
-        // INTERACT_TEXT is entity data ID 37
-        self.base
-            .set_entity_data(37, EntityDataValue::String(text.to_string()));
+        use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+        self.base.set_entity_data(
+            entity_data_id::INTERACT_TEXT,
+            EntityDataValue::String(text.to_string()),
+        );
     }
 
     /// Update bounding box for Bedrock
@@ -1533,7 +1531,7 @@ mod player_nametag_tests {
     fn below_name_text_pushes_empty_string_while_hidden() {
         use bedrock_protocol_rs::types::EntityDataValue;
 
-        const SCORE_ID: u32 = 83;
+        const SCORE_ID: u32 = SCORE_ENTITY_DATA_ID;
 
         let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
         player.set_below_name_text(Some("10"));
