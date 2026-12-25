@@ -4,7 +4,7 @@
   "description": "Only what is built and shipped. Everything in upstream/, e2e/ and tools/ belongs to the version of Geyser that is ported, and moves with it by hand",
   "enabledManagers": ["cargo", "custom.regex", "dockerfile", "github-actions", "rust-toolchain"],
   "git-submodules": { "enabled": false },
-  "ignorePaths": ["upstream/**", "e2e/**", "tools/**", "crates/sctp-proto/**"],
+  "ignorePaths": ["upstream/**", "e2e/**", "tools/**", "crates/sctp-proto/**", "crates/**/.github/**"],
   "timezone": "Europe/Berlin",
   "schedule": ["before 6am on monday"],
   "minimumReleaseAge": "7 days",
