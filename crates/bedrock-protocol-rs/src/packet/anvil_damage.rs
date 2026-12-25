@@ -7,11 +7,10 @@
 //!
 //! Packet ID: 141
 
-use std::any::Any;
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, Vector3i};
 
 /// Packet ID: 141
@@ -29,20 +28,6 @@ pub struct AnvilDamagePacket {
 
 impl AnvilDamagePacket {
     pub const PACKET_ID: u32 = 141;
-}
-
-impl BedrockPacket for AnvilDamagePacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for AnvilDamagePacket {

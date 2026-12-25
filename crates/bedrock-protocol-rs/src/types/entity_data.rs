@@ -11,10 +11,11 @@
 //! This implements the entity metadata system used by AddEntityPacket, AddPlayerPacket,
 //! SetEntityDataPacket, and AddItemEntityPacket.
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::collections::HashMap;
+use bytes::{Bytes, BytesMut};
+use std::collections::BTreeMap;
 
-use super::{ProtocolError, VarIntRead, VarIntWrite};
+use super::{ProtocolError, ProtocolResult, VarIntRead, VarIntWrite, Vector3i};
+use crate::wire::{limits, read_len, Codec, NetworkNbt, VarLong, Wire};
 
 /// First protocol version that repeats the entity-data format ordinal as a raw
 /// byte after the varint ordinal.
@@ -68,7 +69,7 @@ pub enum EntityDataValue {
     Int(i32),
     Float(f32),
     String(String),
-    /// The bytes of a tag in the format for the network
+    /// A compound in network format, for every version
     Nbt(Vec<u8>),
     Vector3i(i32, i32, i32),
     Long(i64),
@@ -91,83 +92,39 @@ impl EntityDataValue {
         }
     }
 
-    /// Serialize the value to bytes
-    pub fn serialize(&self, buf: &mut BytesMut) {
+    fn write(&self, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
         match self {
-            Self::Byte(v) => buf.put_i8(*v),
-            Self::Short(v) => buf.put_i16_le(*v),
-            Self::Int(v) => buf.write_var_int(*v),
-            Self::Float(v) => buf.put_f32_le(*v),
-            Self::String(v) => buf.write_string(v),
-            Self::Nbt(v) => {
-                buf.extend_from_slice(v);
-            }
-            Self::Vector3i(x, y, z) => {
-                buf.write_var_int(*x);
-                buf.write_var_int(*y);
-                buf.write_var_int(*z);
-            }
-            Self::Long(v) => buf.write_var_long(*v),
-            Self::Vector3f(x, y, z) => {
-                buf.put_f32_le(*x);
-                buf.put_f32_le(*y);
-                buf.put_f32_le(*z);
-            }
+            Self::Byte(v) => v.write(buf, version),
+            Self::Short(v) => v.write(buf, version),
+            Self::Int(v) => v.write(buf, version),
+            Self::Float(v) => v.write(buf, version),
+            Self::String(v) => v.write(buf, version),
+            Self::Nbt(v) => NetworkNbt::write(v, buf, version),
+            Self::Vector3i(x, y, z) => Vector3i::new(*x, *y, *z).write(buf, version),
+            Self::Long(v) => VarLong::write(v, buf, version),
+            Self::Vector3f(x, y, z) => (*x, *y, *z).write(buf, version),
         }
     }
 
-    /// Deserialize a value based on format
-    pub fn deserialize(buf: &mut Bytes, format: EntityDataFormat) -> Result<Self, ProtocolError> {
-        match format {
-            EntityDataFormat::Byte => {
-                if buf.remaining() < 1 {
-                    return Err(ProtocolError::BufferUnderflow);
-                }
-                Ok(Self::Byte(buf.get_i8()))
-            }
-            EntityDataFormat::Short => {
-                if buf.remaining() < 2 {
-                    return Err(ProtocolError::BufferUnderflow);
-                }
-                Ok(Self::Short(buf.get_i16_le()))
-            }
-            EntityDataFormat::Int => Ok(Self::Int(buf.read_var_int()?)),
-            EntityDataFormat::Float => {
-                if buf.remaining() < 4 {
-                    return Err(ProtocolError::BufferUnderflow);
-                }
-                Ok(Self::Float(buf.get_f32_le()))
-            }
-            EntityDataFormat::String => Ok(Self::String(buf.read_string()?)),
-            EntityDataFormat::Nbt => Ok(Self::Nbt(read_nbt_compound_raw(buf)?)),
+    fn read(buf: &mut Bytes, format: EntityDataFormat, version: i32) -> ProtocolResult<Self> {
+        Ok(match format {
+            EntityDataFormat::Byte => Self::Byte(Wire::read(buf, version)?),
+            EntityDataFormat::Short => Self::Short(Wire::read(buf, version)?),
+            EntityDataFormat::Int => Self::Int(Wire::read(buf, version)?),
+            EntityDataFormat::Float => Self::Float(Wire::read(buf, version)?),
+            EntityDataFormat::String => Self::String(Wire::read(buf, version)?),
+            EntityDataFormat::Nbt => Self::Nbt(NetworkNbt::read(buf, version)?),
             EntityDataFormat::Vector3i => {
-                let x = buf.read_var_int()?;
-                let y = buf.read_var_int()?;
-                let z = buf.read_var_int()?;
-                Ok(Self::Vector3i(x, y, z))
+                let v = Vector3i::read(buf, version)?;
+                Self::Vector3i(v.x, v.y, v.z)
             }
-            EntityDataFormat::Long => Ok(Self::Long(buf.read_var_long()?)),
+            EntityDataFormat::Long => Self::Long(VarLong::read(buf, version)?),
             EntityDataFormat::Vector3f => {
-                if buf.remaining() < 12 {
-                    return Err(ProtocolError::BufferUnderflow);
-                }
-                Ok(Self::Vector3f(
-                    buf.get_f32_le(),
-                    buf.get_f32_le(),
-                    buf.get_f32_le(),
-                ))
+                let (x, y, z) = Wire::read(buf, version)?;
+                Self::Vector3f(x, y, z)
             }
-        }
+        })
     }
-}
-
-/// Reads a tag in the format for the network
-fn read_nbt_compound_raw(buf: &mut Bytes) -> Result<Vec<u8>, ProtocolError> {
-    let mut rest = &buf[..];
-    let _: nbtx::Value = nbtx::from_net_bytes(&mut rest)
-        .map_err(|error| ProtocolError::NbtError(error.to_string()))?;
-    let length = buf.len() - rest.len();
-    Ok(buf.split_to(length).to_vec())
 }
 
 /// Entity flag bits
@@ -175,7 +132,7 @@ fn read_nbt_compound_raw(buf: &mut Bytes) -> Result<Vec<u8>, ProtocolError> {
 /// Ported from: org/cloudburstmc/protocol/bedrock/data/entity/EntityFlag.java
 ///
 /// Note: These are stored as bits in a u64 (or larger for v766+)
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u32)]
 pub enum EntityFlag {
     OnFire = 0,
@@ -323,10 +280,14 @@ pub enum EntityFlag {
     NameplateDepthTested = 129,
     /// @since v2168
     NotPickableFromInside = 130,
+    /// @since v2259
+    UsingOffhandItem = 131,
+    /// @since v2259
+    HideArmor = 132,
 }
 
 impl EntityFlag {
-    pub const COUNT: u32 = Self::NotPickableFromInside as u32 + 1;
+    pub const COUNT: u32 = Self::HideArmor as u32 + 1;
 
     pub fn bit_index(&self) -> u32 {
         *self as u32
@@ -506,11 +467,11 @@ pub mod entity_data_id {
     pub const HITBOX: u32 = 118;
     /// How frozen an entity looks, 0.0-1.0 (Float)
     pub const FREEZING_EFFECT_STRENGTH: u32 = 120;
-    /// Where the player died last (Vector3i)
+    /// Vector3i, where the player died last
     pub const PLAYER_LAST_DEATH_POS: u32 = 128;
-    /// The dimension that the player died in last (Int)
+    /// Int
     pub const PLAYER_LAST_DEATH_DIMENSION: u32 = 129;
-    /// Whether the player died before (Byte)
+    /// Byte
     pub const PLAYER_HAS_DIED: u32 = 130;
     /// Seat third person camera radius (Float) - added in v800
     pub const SEAT_THIRD_PERSON_CAMERA_RADIUS: u32 = 134;
@@ -524,7 +485,7 @@ pub mod entity_data_id {
 #[derive(Debug, Clone, Default)]
 pub struct EntityDataMap {
     /// Data entries: key is the type ID, value is the data
-    pub entries: HashMap<u32, EntityDataValue>,
+    pub entries: BTreeMap<u32, EntityDataValue>,
     /// Entity flags stored separately for easy access
     pub flags: u128,
     /// Extended flags (for very high flag indices)
@@ -579,34 +540,10 @@ impl EntityDataMap {
             self.flags_extended &= !(1u128 << (bit - 128));
         }
     }
+}
 
-    /// Serialize the entity data map
-    ///
-    /// Wire format:
-    /// [count: VarUInt] - number of entries
-    /// For each entry:
-    ///   [id: VarUInt] - data type ID
-    ///   [format: VarUInt] - EntityDataFormat ordinal
-    ///   [format: u8] - v2168+ only: the same ordinal repeated as a raw byte
-    ///   [value: varies] - based on format
-    ///
-    /// The repeated format byte is new in v2168
-    /// (`BedrockCodecHelper_v2168.writeEntityData` writes
-    /// `VarInts.writeUnsignedInt(buffer, ordinal)` immediately followed by
-    /// `buffer.writeByte(ordinal)`). The matching reader rejects the packet
-    /// outright when the two disagree (`if (oneOf != type) throw`), so omitting
-    /// the byte makes every metadata-bearing packet unparseable to a v2168
-    /// client.
-    pub fn serialize(&self, buf: &mut BytesMut, version: i32) {
-        // Write an entry header, repeating the format byte on v2168+.
-        fn write_entry_header(buf: &mut BytesMut, id: u32, format: EntityDataFormat, version: i32) {
-            buf.write_unsigned_var_int(id);
-            buf.write_unsigned_var_int(format as u32);
-            if version >= ENTITY_DATA_REPEATED_FORMAT_VERSION {
-                buf.put_u8(format as u8);
-            }
-        }
-
+impl Wire for EntityDataMap {
+    fn write(&self, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
         // Every group holds the next 64 flags. This map is the whole state of the entity, so an
         // empty group is written too: a flag that was just cleared has to reach the client.
         // Ported from: org/cloudburstmc/protocol/bedrock/transformer/FlagTransformer.java
@@ -619,60 +556,42 @@ impl EntityDataMap {
             }
         }
 
+        let entry = |id: u32, value: &EntityDataValue, buf: &mut BytesMut| {
+            buf.write_unsigned_var_int(id);
+            buf.write_unsigned_var_int(value.format() as u32);
+            if version >= ENTITY_DATA_REPEATED_FORMAT_VERSION {
+                buf.write_u8(value.format() as u8);
+            }
+            value.write(buf, version)
+        };
         buf.write_unsigned_var_int((self.entries.len() + flag_groups.len()) as u32);
-
-        for (id, value) in flag_groups {
-            write_entry_header(buf, id, EntityDataFormat::Long, version);
-            buf.write_var_long(value);
+        for (id, flags) in flag_groups {
+            entry(id, &EntityDataValue::Long(flags), buf)?;
         }
-
-        // Write other entries
-        for (&id, value) in &self.entries {
-            write_entry_header(buf, id, value.format(), version);
-            value.serialize(buf);
-        }
+        self.entries.iter().try_for_each(|(&id, value)| entry(id, value, buf))
     }
 
-    /// Deserialize an entity data map
-    ///
-    /// See [`EntityDataMap::serialize`] for the v2168 repeated-format byte.
-    pub fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
-        let count = buf.read_unsigned_var_int()? as usize;
-
+    fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<Self> {
         let mut map = EntityDataMap::new();
-
-        for _ in 0..count.min(256) {
+        for _ in 0..read_len(buf, limits::LIST)? {
             let id = buf.read_unsigned_var_int()?;
             let format_id = buf.read_unsigned_var_int()?;
             if version >= ENTITY_DATA_REPEATED_FORMAT_VERSION {
-                // `BedrockCodecHelper_v2168.readEntityData` throws when the
-                // repeated byte disagrees with the varint ordinal.
                 let repeated = buf.read_u8()? as u32;
                 if repeated != format_id {
                     return Err(ProtocolError::InvalidEnumValue(repeated as i32));
                 }
             }
-            let format = EntityDataFormat::from_u32(format_id)
-                .ok_or(ProtocolError::InvalidEnumValue(format_id as i32))?;
-
-            let value = EntityDataValue::deserialize(buf, format)?;
-
-            match (id, value) {
-                (entity_data_id::FLAGS, EntityDataValue::Long(flags)) => {
-                    map.flags |= flags as u64 as u128;
-                }
-                (entity_data_id::FLAGS_2, EntityDataValue::Long(flags)) => {
-                    map.flags |= (flags as u64 as u128) << 64;
-                }
-                (entity_data_id::FLAGS_3, EntityDataValue::Long(flags)) => {
-                    map.flags_extended |= flags as u64 as u128;
-                }
+            let format = EntityDataFormat::from_u32(format_id).ok_or(ProtocolError::InvalidEnumValue(format_id as i32))?;
+            match (id, EntityDataValue::read(buf, format, version)?) {
+                (entity_data_id::FLAGS, EntityDataValue::Long(flags)) => map.flags |= flags as u64 as u128,
+                (entity_data_id::FLAGS_2, EntityDataValue::Long(flags)) => map.flags |= (flags as u64 as u128) << 64,
+                (entity_data_id::FLAGS_3, EntityDataValue::Long(flags)) => map.flags_extended |= flags as u64 as u128,
                 (id, value) => {
                     map.entries.insert(id, value);
                 }
             }
         }
-
         Ok(map)
     }
 }
@@ -711,11 +630,12 @@ mod tests {
         ];
 
         for value in values {
+            let mut map = EntityDataMap::new();
+            map.entries.insert(4, value.clone());
             let mut buf = BytesMut::new();
-            value.serialize(&mut buf);
-            let mut read_buf = buf.freeze();
-            let decoded = EntityDataValue::deserialize(&mut read_buf, value.format()).unwrap();
-            assert_eq!(value, decoded);
+            map.write(&mut buf, 924).unwrap();
+            let decoded = EntityDataMap::read(&mut buf.freeze(), 924).unwrap();
+            assert_eq!(decoded.entries[&4], value);
         }
     }
 
@@ -742,15 +662,15 @@ mod tests {
         map.flags_extended = 1 << 2;
 
         let mut buf = BytesMut::new();
-        map.serialize(&mut buf, 2168);
+        map.write(&mut buf, 2168).unwrap();
         assert_eq!(buf[..6], [3, 0, 7, 7, 4, 92]); // flag 1 as zigzag 4, and none of the others
-        let decoded = EntityDataMap::deserialize(&mut buf.freeze(), 2168).unwrap();
+        let decoded = EntityDataMap::read(&mut buf.freeze(), 2168).unwrap();
         assert_eq!(decoded.flags, map.flags);
         assert_eq!(decoded.flags_extended, map.flags_extended);
 
         // v944 has no third group
         let mut buf = BytesMut::new();
-        map.serialize(&mut buf, 944);
+        map.write(&mut buf, 944).unwrap();
         assert_eq!(buf[0], 2);
     }
 
@@ -764,10 +684,10 @@ mod tests {
         map.entries.insert(38, EntityDataValue::Float(1.5)); // SCALE
 
         let mut buf = BytesMut::new();
-        map.serialize(&mut buf, 291);
+        map.write(&mut buf, 924).unwrap();
 
         let mut read_buf = buf.freeze();
-        let decoded = EntityDataMap::deserialize(&mut read_buf, 291).unwrap();
+        let decoded = EntityDataMap::read(&mut read_buf, 924).unwrap();
 
         assert!(decoded.has_flag(EntityFlag::OnFire));
         assert!(decoded.has_flag(EntityFlag::Sneaking));
@@ -789,7 +709,7 @@ mod tests {
 
         // count=1, id=38, format=Float(3), value=0.5f LE
         let mut old_buf = BytesMut::new();
-        map.serialize(&mut old_buf, ENTITY_DATA_REPEATED_FORMAT_VERSION - 1);
+        map.write(&mut old_buf, 2167).unwrap();
         assert_eq!(
             &old_buf[..],
             &[0x01, 0x26, 0x03, 0x00, 0x00, 0x00, 0x3f][..],
@@ -798,7 +718,7 @@ mod tests {
 
         // Same, with the format ordinal repeated as a raw byte.
         let mut new_buf = BytesMut::new();
-        map.serialize(&mut new_buf, ENTITY_DATA_REPEATED_FORMAT_VERSION);
+        map.write(&mut new_buf, 2168).unwrap();
         assert_eq!(
             &new_buf[..],
             &[0x01, 0x26, 0x03, 0x03, 0x00, 0x00, 0x00, 0x3f][..],
@@ -806,7 +726,7 @@ mod tests {
         );
 
         let mut read = new_buf.freeze();
-        let decoded = EntityDataMap::deserialize(&mut read, ENTITY_DATA_REPEATED_FORMAT_VERSION)
+        let decoded = EntityDataMap::read(&mut read, 2168)
             .expect("v2168 payload must round-trip");
         assert_eq!(decoded.entries.get(&38), Some(&EntityDataValue::Float(0.5)));
         assert_eq!(read.len(), 0, "decode must consume the whole payload");
@@ -820,7 +740,7 @@ mod tests {
         // count=1, id=38, format=Float(3), repeated byte=Byte(0) -> mismatch
         let mut bad = Bytes::from_static(&[0x01, 0x26, 0x03, 0x00, 0x00, 0x00, 0x00, 0x3f]);
         assert!(
-            EntityDataMap::deserialize(&mut bad, ENTITY_DATA_REPEATED_FORMAT_VERSION).is_err(),
+            EntityDataMap::read(&mut bad, 2168).is_err(),
             "mismatched repeated format byte must be rejected"
         );
     }

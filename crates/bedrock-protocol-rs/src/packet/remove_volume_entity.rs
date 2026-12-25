@@ -3,13 +3,13 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/RemoveVolumeEntityPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/RemoveVolumeEntityPacket.java
 //!
-//! Packet ID: 166
+//! Packet ID: 167
 
 use bytes::{Bytes, BytesMut};
 use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
-/// Packet ID: 166
+/// Packet ID: 167
 ///
 /// Sent to remove a volume entity (fog volume, etc.) from the client.
 ///
@@ -25,7 +25,7 @@ pub struct RemoveVolumeEntityPacket {
 
 impl RemoveVolumeEntityPacket {
     /// Packet ID constant
-    pub const PACKET_ID: u32 = 166;
+    pub const PACKET_ID: u32 = 167;
 
     /// Create a new RemoveVolumeEntityPacket
     pub fn new(id: u32) -> Self {
@@ -101,6 +101,6 @@ mod tests {
 
     #[test]
     fn test_packet_id() {
-        assert_eq!(RemoveVolumeEntityPacket::packet_id(), 166);
+        assert_eq!(RemoveVolumeEntityPacket::packet_id(), 167);
     }
 }

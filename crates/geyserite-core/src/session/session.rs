@@ -537,6 +537,8 @@ pub struct GeyserSession {
     auth_chain_data: RwLock<Option<crate::auth::AuthChainData>>,
     /// Client data from login (device info, skin data)
     client_data: RwLock<Option<crate::auth::ClientData>>,
+    /// Waits for the player to spawn, see [`Self::send_floodgate_skin`]
+    pending_floodgate_skin: parking_lot::Mutex<Option<crate::skin::ConvertedSkin>>,
 
     /// The upstream connection to the Bedrock client
     /// Based on Java's `private final UpstreamSession upstream;`
@@ -957,6 +959,7 @@ impl GeyserSession {
             username: RwLock::new(String::new()),
             auth_chain_data: RwLock::new(None),
             client_data: RwLock::new(None),
+            pending_floodgate_skin: parking_lot::Mutex::new(None),
             upstream: RwLock::new(UpstreamSession::new(connection, protocol_version)),
             downstream: RwLock::new(None),
             closed: AtomicBool::new(false),
@@ -1212,7 +1215,7 @@ impl GeyserSession {
 
     /// Set client data from login
     pub fn set_client_data(&self, data: crate::auth::ClientData) {
-        self.input_cache().set_input_mode(InputMode::from_u32(data.current_input_mode as u32));
+        self.input_cache().set_input_mode(InputMode::from_id(data.current_input_mode as i64).unwrap_or_default());
         *self.client_data.write() = Some(data);
 
         let locale = self.locale();
@@ -1250,11 +1253,44 @@ impl GeyserSession {
             .unwrap_or_default()
     }
 
-    /// The ids of the skin and the cape the player has brought from Bedrock
-    pub fn bedrock_skin_ids(&self) -> Option<(String, String)> {
-        let client_data = self.client_data.read();
-        let skin = &client_data.as_ref()?.skin;
-        Some((skin.skin_id.clone(), skin.cape_id.clone()))
+    /// Drops what the client has proven its identity and its skin with. It's large, and nobody
+    /// needs it once the player is logged in.
+    ///
+    /// Ported from: `session.setToken(null)` and `getClientData().setOriginalString(null)`
+    pub fn forget_login_data(&self) {
+        if let Some(login) = self.auth_chain_data.write().as_mut() {
+            login.token = None;
+            login.chain = Vec::new();
+            login.client_data_jwt = String::new();
+        }
+    }
+
+    /// Sends the converted skin of this player to Floodgate, or once they have spawned if they
+    /// haven't yet. Before that a proxy may have no server for them, and drop the message.
+    pub fn send_floodgate_skin(&self, skin: crate::skin::ConvertedSkin) {
+        if self.is_closed() {
+            return;
+        }
+        // Stays locked, so that the player can't spawn unnoticed in between
+        let mut pending = self.pending_floodgate_skin.lock();
+        *pending = if self.is_spawned() {
+            self.send_skin_message(&skin);
+            None
+        } else {
+            Some(skin)
+        };
+    }
+
+    /// Sends the skin that waited for the player to spawn.
+    pub fn send_pending_floodgate_skin(&self) {
+        if let Some(skin) = self.pending_floodgate_skin.lock().take() {
+            self.send_skin_message(&skin);
+        }
+    }
+
+    fn send_skin_message(&self, skin: &crate::skin::ConvertedSkin) {
+        use crate::translator::protocol::java::custom_payload::channels;
+        self.send_downstream_plugin_message(channels::SKIN, &skin.to_floodgate_payload());
     }
 
     /// The version of the Bedrock client, as it calls itself
@@ -2229,7 +2265,7 @@ impl GeyserSession {
     /// to the Bedrock client after receiving the Java Login packet.
     pub fn connect(&self) {
         use bedrock_protocol_rs::packet::{
-            AttributeData, AuthoritativeMovementMode, ChatRestrictionLevel, ExperimentData, GamePublishSetting, GameRuleData, GameRuleValue,
+            AttributeData, ChatRestrictionLevel, ExperimentData, GamePublishSetting, GameRuleData, GameRuleValue,
             GameRulesChangedPacket, GameType, PlayStatusPacket, SetCommandsEnabledPacket,
             SpawnBiomeType, StartGamePacket, StartGamePlayerPermission, UpdateAttributesPacket,
         };
@@ -2296,7 +2332,6 @@ impl GeyserSession {
             experiments_previously_toggled: false,
             bonus_chest_enabled: false,
             starting_with_map: false,
-            trusting_players: true, // Match Java Geyser
             default_player_permission: StartGamePlayerPermission::Member,
             server_chunk_tick_range: 4,
             behavior_pack_locked: false,
@@ -2319,15 +2354,10 @@ impl GeyserSession {
             level_name: "Geyserite".to_string(),
             premium_world_template_id: "00000000-0000-0000-0000-000000000000".to_string(),
             trial: false,
-            authoritative_movement_mode: AuthoritativeMovementMode::Server,
             rewind_history_size: 0,
             server_authoritative_block_breaking: true,
             current_tick: -1, // Match Java Geyser
             enchantment_seed: 0,
-            block_palette_nbt: self
-                .block_mappings()
-                .map(|m| m.block_palette_nbt.clone())
-                .unwrap_or_default(),
             block_properties: self
                 .block_mappings()
                 .map(|mappings| {
@@ -2347,7 +2377,7 @@ impl GeyserSession {
             inventories_server_authoritative: true,
             server_engine: String::new(),
             block_registry_checksum: 0,
-            world_template_id: [0u8; 16],
+            world_template_id: uuid::Uuid::nil(),
             client_side_generation_enabled: false,
             emote_chat_muted: false,
             // Our palettes and block packets carry runtime IDs, not hashes of the block states.
@@ -2536,7 +2566,7 @@ impl GeyserSession {
         use bedrock_protocol_rs::packet::{
             AvailableEntityIdentifiersPacket, BiomeDefinitionListPacket, CameraAudioListener,
             CameraPreset, CameraPresetsPacket, CreativeContentPacket, ItemComponentPacket,
-            ItemDefinition, ItemRegistryPacket, ItemVersion,
+            ItemDefinition, ItemVersion,
         };
 
         // Embedded registry data files from resources/bedrock/
@@ -2557,7 +2587,7 @@ impl GeyserSession {
                 identifier: state.name.clone(),
                 runtime_id: state.id as i16,
                 component_based: state.component_based,
-                version: ItemVersion::from_ordinal(state.version),
+                version: ItemVersion::from_id(state.version as i64).unwrap_or_default(),
                 component_data: state.components.clone(),
             })
             .collect();
@@ -2572,13 +2602,7 @@ impl GeyserSession {
         }
         let block_items = self.item_mappings().custom_block_items().items.values();
         item_definitions.extend(block_items.map(|item| item.definition.clone()));
-        // v2168's current client calls the ID-162 item-definition payload
-        // ItemRegistry and holds login state until it consumes it after StartGame.
-        if self.protocol_version() >= 2168 {
-            self.send_packet(&ItemRegistryPacket::with_items(item_definitions));
-        } else {
-            self.send_packet(&ItemComponentPacket::with_items(item_definitions));
-        }
+        self.send_packet(&ItemComponentPacket { items: item_definitions });
         tracing::info!(
             "Sent current item registry with {} item definitions",
             bedrock_items.len()
@@ -3362,13 +3386,8 @@ impl GeyserSession {
 
         let packet = TextPacket {
             text_type: TextType::Tip,
-            needs_translation: false,
-            source_name: String::new(),
             message: format!("geyseropt:{key}:{value}"),
-            parameters: vec![],
-            xuid: String::new(),
-            platform_chat_id: String::new(),
-            filtered_message: String::new(),
+            ..Default::default()
         };
         self.send_packet(&packet);
     }
@@ -3960,22 +3979,31 @@ impl GeyserSession {
     /// Sends PositionTrackingDBServerBroadcastPacket with UPDATE action.
     /// Based on Java's BedrockPositionTrackingDBClientRequestTranslator.
     pub fn send_lodestone_update(&self, tracking_id: i32, pos: &super::cache::LodestonePos) {
-        use bedrock_protocol_rs::packet::PositionTrackingDBServerBroadcastPacket;
+        use bedrock_protocol_rs::packet::{BroadcastAction, PositionTrackingDBServerBroadcastPacket};
 
         // Convert Java dimension to Bedrock dimension ID
         let bedrock_dim = crate::util::dimension::java_to_bedrock(&pos.dimension);
 
         // Build the NBT tag with position data
-        let tag = PositionTrackingDBServerBroadcastPacket::build_position_tag(
+        let tag = nbtx::Value::Compound(std::collections::HashMap::from([
+            ("dim".to_string(), nbtx::Value::Int(bedrock_dim)),
+            ("id".to_string(), nbtx::Value::String(format!("0x{tracking_id:08X}"))),
+            ("version".to_string(), nbtx::Value::Byte(1)),
+            ("status".to_string(), nbtx::Value::Byte(0)),
+            ("pos".to_string(), nbtx::Value::List([pos.x, pos.y, pos.z].map(nbtx::Value::Int).to_vec())),
+        ]));
+        let tag = match nbtx::to_net_bytes(&tag) {
+            Ok(tag) => tag,
+            Err(error) => {
+                tracing::error!("Failed to write the position of a lodestone: {error}");
+                return;
+            }
+        };
+        self.send_packet(&PositionTrackingDBServerBroadcastPacket {
+            action: BroadcastAction::Update,
             tracking_id,
-            bedrock_dim,
-            pos.x,
-            pos.y,
-            pos.z,
-        );
-
-        let packet = PositionTrackingDBServerBroadcastPacket::new_update(tracking_id, tag);
-        self.send_packet(&packet);
+            tag,
+        });
 
         tracing::debug!(
             "Sent lodestone update: id={}, pos=({}, {}, {}) in {} (bedrock_dim={})",
@@ -3993,10 +4021,13 @@ impl GeyserSession {
     /// Sends PositionTrackingDBServerBroadcastPacket with NOT_FOUND action.
     /// Based on Java's BedrockPositionTrackingDBClientRequestTranslator.
     pub fn send_lodestone_not_found(&self, tracking_id: i32) {
-        use bedrock_protocol_rs::packet::PositionTrackingDBServerBroadcastPacket;
+        use bedrock_protocol_rs::packet::{BroadcastAction, PositionTrackingDBServerBroadcastPacket};
 
-        let packet = PositionTrackingDBServerBroadcastPacket::new_not_found(tracking_id);
-        self.send_packet(&packet);
+        self.send_packet(&PositionTrackingDBServerBroadcastPacket {
+            action: BroadcastAction::NotFound,
+            tracking_id,
+            tag: Vec::new(),
+        });
 
         tracing::debug!("Sent lodestone not found: id={}", tracking_id);
     }
@@ -4025,13 +4056,8 @@ impl GeyserSession {
 
         let packet = TextPacket {
             text_type: TextType::System,
-            needs_translation: false,
-            source_name: String::new(),
             message: message.to_string(),
-            parameters: Vec::new(),
-            xuid: String::new(),
-            platform_chat_id: String::new(),
-            filtered_message: String::new(),
+            ..Default::default()
         };
         self.send_packet(&packet);
     }
@@ -4472,7 +4498,7 @@ impl GeyserSession {
             return false;
         }
         let data_len = buf.len();
-        let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
+        let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
         tracing::debug!(
             "[P→C] ID={} (0x{:02X}) Name={} Size={}",
             packet_id,
@@ -4495,7 +4521,7 @@ impl GeyserSession {
                 );
             }
             if let Some(recorder) = self.packet_recorder() {
-                let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
+                let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
                 recorder.record_bedrock_egress(
                     packet_id,
                     packet_name,
@@ -4565,7 +4591,7 @@ impl GeyserSession {
         // Capture packet if recording enabled
         #[cfg(feature = "packet-capture")]
         if let Some(recorder) = self.packet_recorder() {
-            let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
+            let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
             recorder.record_bedrock_egress(
                 packet_id,
                 packet_name,
@@ -5294,12 +5320,13 @@ impl GeyserSession {
     }
 
     /// Ported from: `FireworkEntity.sendElytraBoost(int)`.
-    fn send_firework_elytra_boost(&self, duration: u32) {
-        let packet = bedrock_protocol_rs::packet::MovementEffectPacket::glide_boost(
-            self.player_entity().geyser_id(),
+    fn send_firework_elytra_boost(&self, duration: i32) {
+        let packet = bedrock_protocol_rs::packet::MovementEffectPacket {
+            entity_runtime_id: self.player_entity().geyser_id(),
+            effect_type: bedrock_protocol_rs::packet::MovementEffectType::GlideBoost,
             duration,
-            self.client_ticks(),
-        );
+            tick: self.client_ticks(),
+        };
         self.send_packet(&packet);
     }
 
@@ -5855,6 +5882,11 @@ impl GeyserSession {
 
         // Remove from session manager
         crate::geyser::Geyser::instance().session_manager().remove_session(self);
+        // Unless the same player is already back
+        let uuid = self.player_entity().base().uuid();
+        if crate::skin::provider::connection_by_uuid(&uuid).is_none() {
+            crate::skin::provider::remove_bedrock_skin(&uuid);
+        }
 
         // Fire disconnect event - only if Bedrock auth actually completed (matches Java's
         // `authData != null && clientData != null` guard in `disconnect()`, which can occur if
@@ -6217,7 +6249,6 @@ mod session_state_label_tests {
 
 #[cfg(test)]
 mod entity_identifiers_tests {
-    use super::*;
     use bedrock_protocol_rs::packet::{AvailableEntityIdentifiersPacket, VersionedPacket};
     use bedrock_protocol_rs::types::VarIntWrite;
     use bytes::BytesMut;

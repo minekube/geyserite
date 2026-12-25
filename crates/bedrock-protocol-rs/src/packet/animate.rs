@@ -8,9 +8,8 @@
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/AnimatePacket.java
 
 use bytes::{BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Animation actions
@@ -145,20 +144,6 @@ pub struct AnimatePacket {
     /// Source of the swing animation
     /// @since v897
     pub swing_source: SwingSource,
-}
-
-impl BedrockPacket for AnimatePacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Animate
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for AnimatePacket {

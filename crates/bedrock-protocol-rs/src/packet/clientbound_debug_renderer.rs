@@ -1,89 +1,36 @@
-//! Clientbound debug renderer packet
-//!
-//! Renders debug markers on the client (cubes, etc.).
+//! Shows a cube with a text, or removes all of them
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/ClientboundDebugRendererPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/ClientboundDebugRendererPacket.java
-//!
-//! Packet ID: 164 (since v428)
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
+use bytes::{BufMut, Bytes, BytesMut};
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
-use crate::types::Vector3f;
-use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use super::VersionedPacket;
+use crate::types::{ProtocolError, ProtocolResult, VarIntRead, VarIntWrite, Vector3f};
+use crate::wire::{need, Codec, I32Le, Wire};
 
-/// Debug marker type
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[repr(u32)]
-pub enum ClientboundDebugRendererType {
-    /// Clear all debug markers
-    #[default]
-    ClearDebugMarkers = 0,
-    /// Add a debug marker cube
-    AddDebugMarkerCube = 1,
-}
-
-impl TryFrom<u32> for ClientboundDebugRendererType {
-    type Error = ProtocolError;
-
-    fn try_from(value: u32) -> Result<Self, Self::Error> {
-        match value {
-            0 => Ok(Self::ClearDebugMarkers),
-            1 => Ok(Self::AddDebugMarkerCube),
-            _ => Err(ProtocolError::InvalidEnumValue(value as i32)),
-        }
+crate::wire::wire_enum! {
+    pub enum ClientboundDebugRendererType {
+        Invalid = 0,
+        ClearDebugMarkers = 1,
+        AddDebugMarkerCube = 2,
     }
 }
 
-/// Packet ID: 164
-///
-/// Renders debug markers on the client. Used for debugging purposes.
-/// Additional fields are only present when type is AddDebugMarkerCube.
-///
-/// @since v428
-///
-/// Ported from: org/cloudburstmc/protocol/bedrock/packet/ClientboundDebugRendererPacket.java
-#[derive(Debug, Clone, Default)]
+const TYPE_NAMES: [&str; 3] = ["invalid", "cleardebugmarkers", "adddebugmarkercube"];
+
+/// Everything but the type is for `AddDebugMarkerCube`. The colors go from 0 to 1.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ClientboundDebugRendererPacket {
-    /// Type of debug marker operation
     pub debug_marker_type: ClientboundDebugRendererType,
-
-    /// Text to display with the marker (only for AddDebugMarkerCube)
     pub marker_text: String,
-
-    /// Position of the marker (only for AddDebugMarkerCube)
     pub marker_position: Vector3f,
-
-    /// Red color component 0.0-1.0 (only for AddDebugMarkerCube)
     pub marker_color_red: f32,
-
-    /// Green color component 0.0-1.0 (only for AddDebugMarkerCube)
     pub marker_color_green: f32,
-
-    /// Blue color component 0.0-1.0 (only for AddDebugMarkerCube)
     pub marker_color_blue: f32,
-
-    /// Alpha component 0.0-1.0 (only for AddDebugMarkerCube)
     pub marker_color_alpha: f32,
-
-    /// Duration in milliseconds (only for AddDebugMarkerCube)
+    /// In milliseconds
     pub marker_duration: i64,
-}
-
-impl BedrockPacket for ClientboundDebugRendererPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for ClientboundDebugRendererPacket {
@@ -91,91 +38,60 @@ impl VersionedPacket for ClientboundDebugRendererPacket {
         164
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
-        buf.write_unsigned_var_int(self.debug_marker_type as u32);
-
-        if self.debug_marker_type == ClientboundDebugRendererType::AddDebugMarkerCube {
-            buf.write_string(&self.marker_text);
-            buf.write_float_le(self.marker_position.x);
-            buf.write_float_le(self.marker_position.y);
-            buf.write_float_le(self.marker_position.z);
-            // Note: Colors are written in big-endian in original
-            buf.put_f32(self.marker_color_red);
-            buf.put_f32(self.marker_color_green);
-            buf.put_f32(self.marker_color_blue);
-            buf.put_f32(self.marker_color_alpha);
-            buf.put_i64_le(self.marker_duration);
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
+        let marker = self.debug_marker_type == ClientboundDebugRendererType::AddDebugMarkerCube;
+        if version >= 2225 {
+            buf.write_string(TYPE_NAMES[self.debug_marker_type as usize]);
+            buf.write_bool(marker);
+        } else {
+            I32Le::write(&self.debug_marker_type, buf, version)?;
         }
-
-        Ok(())
+        if !marker {
+            return Ok(());
+        }
+        buf.write_string(&self.marker_text);
+        self.marker_position.write(buf, version)?;
+        let (red, green, blue, alpha) =
+            (self.marker_color_red, self.marker_color_green, self.marker_color_blue, self.marker_color_alpha);
+        if version >= 2225 {
+            let byte = |color: f32| (color.clamp(0.0, 1.0) * 255.0).round() as u32;
+            buf.put_u32_le(byte(alpha) << 24 | byte(red) << 16 | byte(green) << 8 | byte(blue));
+        } else {
+            for color in [red, green, blue, alpha] {
+                buf.put_f32(color);
+            }
+        }
+        self.marker_duration.write(buf, version)
     }
 
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
-        let debug_marker_type = ClientboundDebugRendererType::try_from(buf.read_unsigned_var_int()?)?;
-
-        let (marker_text, marker_position, marker_color_red, marker_color_green, marker_color_blue, marker_color_alpha, marker_duration) =
-            if debug_marker_type == ClientboundDebugRendererType::AddDebugMarkerCube {
-                let text = buf.read_string()?;
-                let x = buf.read_float_le()?;
-                let y = buf.read_float_le()?;
-                let z = buf.read_float_le()?;
-                if buf.remaining() < 24 {
-                    return Err(ProtocolError::BufferUnderflow);
-                }
-                let red = buf.get_f32();
-                let green = buf.get_f32();
-                let blue = buf.get_f32();
-                let alpha = buf.get_f32();
-                let duration = buf.get_i64_le();
-                (text, Vector3f { x, y, z }, red, green, blue, alpha, duration)
-            } else {
-                (String::new(), Vector3f::default(), 0.0, 0.0, 0.0, 0.0, 0)
-            };
-
-        Ok(Self {
-            debug_marker_type,
-            marker_text,
-            marker_position,
-            marker_color_red,
-            marker_color_green,
-            marker_color_blue,
-            marker_color_alpha,
-            marker_duration,
-        })
-    }
-}
-
-impl ClientboundDebugRendererPacket {
-    /// Create a clear markers packet
-    pub fn clear() -> Self {
-        Self {
-            debug_marker_type: ClientboundDebugRendererType::ClearDebugMarkers,
-            ..Default::default()
+    fn deserialize(buf: &mut Bytes, version: i32) -> ProtocolResult<Self> {
+        let (debug_marker_type, marker) = if version >= 2225 {
+            let name = buf.read_string()?;
+            let id = TYPE_NAMES.iter().position(|known| *known == name);
+            let debug_marker_type = id.and_then(|id| ClientboundDebugRendererType::from_id(id as i64));
+            let unknown = || ProtocolError::DeserializeError(format!("unknown debug marker type {name}"));
+            (debug_marker_type.ok_or_else(unknown)?, buf.read_bool()?)
+        } else {
+            let debug_marker_type = I32Le::read(buf, version)?;
+            (debug_marker_type, debug_marker_type == ClientboundDebugRendererType::AddDebugMarkerCube)
+        };
+        let mut packet = Self { debug_marker_type, ..Default::default() };
+        if !marker {
+            return Ok(packet);
         }
-    }
-
-    /// Create an add marker cube packet
-    pub fn add_cube(
-        text: impl Into<String>,
-        position: Vector3f,
-        red: f32,
-        green: f32,
-        blue: f32,
-        alpha: f32,
-        duration_ms: i64,
-    ) -> Self {
-        Self {
-            debug_marker_type: ClientboundDebugRendererType::AddDebugMarkerCube,
-            marker_text: text.into(),
-            marker_position: position,
-            marker_color_red: red,
-            marker_color_green: green,
-            marker_color_blue: blue,
-            marker_color_alpha: alpha,
-            marker_duration: duration_ms,
-        }
+        packet.marker_text = buf.read_string()?;
+        packet.marker_position = Vector3f::read(buf, version)?;
+        let [red, green, blue, alpha] = if version >= 2225 {
+            let color = u32::read(buf, version)?;
+            [16, 8, 0, 24].map(|shift| (color >> shift & 0xff) as f32 / 255.0)
+        } else {
+            need(buf, 16)?;
+            [0; 4].map(|_| bytes::Buf::get_f32(buf))
+        };
+        (packet.marker_color_red, packet.marker_color_green) = (red, green);
+        (packet.marker_color_blue, packet.marker_color_alpha) = (blue, alpha);
+        packet.marker_duration = i64::read(buf, version)?;
+        Ok(packet)
     }
 }
 
@@ -183,44 +99,37 @@ impl ClientboundDebugRendererPacket {
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_clear_markers_roundtrip() {
-        let original = ClientboundDebugRendererPacket::clear();
-
+    fn bytes(packet: &ClientboundDebugRendererPacket, version: i32) -> Vec<u8> {
         let mut buf = BytesMut::new();
-        original.serialize(&mut buf, 428).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = ClientboundDebugRendererPacket::deserialize(&mut read_buf, 428).unwrap();
-
-        assert_eq!(decoded.debug_marker_type, ClientboundDebugRendererType::ClearDebugMarkers);
+        packet.serialize(&mut buf, version).unwrap();
+        assert_eq!(&ClientboundDebugRendererPacket::deserialize(&mut buf.clone().freeze(), version).unwrap(), packet);
+        buf.to_vec()
     }
 
     #[test]
-    fn test_add_cube_roundtrip() {
-        let original = ClientboundDebugRendererPacket::add_cube(
-            "Test Marker",
-            Vector3f::new(100.0, 64.0, -200.0),
-            1.0,
-            0.5,
-            0.0,
-            0.8,
-            5000,
-        );
+    fn the_type_is_an_int_and_a_name_since_2225() {
+        let clear = ClientboundDebugRendererPacket {
+            debug_marker_type: ClientboundDebugRendererType::ClearDebugMarkers,
+            ..Default::default()
+        };
+        assert_eq!(bytes(&clear, 2169), [1, 0, 0, 0]);
+        assert_eq!(bytes(&clear, 2225), [&[17][..], b"cleardebugmarkers", &[0]].concat());
+    }
 
-        let mut buf = BytesMut::new();
-        original.serialize(&mut buf, 428).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = ClientboundDebugRendererPacket::deserialize(&mut read_buf, 428).unwrap();
-
-        assert_eq!(decoded.debug_marker_type, ClientboundDebugRendererType::AddDebugMarkerCube);
-        assert_eq!(decoded.marker_text, "Test Marker");
-        assert_eq!(decoded.marker_position.x, 100.0);
-        assert_eq!(decoded.marker_color_red, 1.0);
-        assert_eq!(decoded.marker_color_green, 0.5);
-        assert_eq!(decoded.marker_color_blue, 0.0);
-        assert_eq!(decoded.marker_color_alpha, 0.8);
-        assert_eq!(decoded.marker_duration, 5000);
+    #[test]
+    fn the_color_is_one_number_since_2225() {
+        let cube = ClientboundDebugRendererPacket {
+            debug_marker_type: ClientboundDebugRendererType::AddDebugMarkerCube,
+            marker_text: "t".into(),
+            marker_color_red: 1.0,
+            marker_color_alpha: 1.0,
+            marker_duration: 5,
+            ..Default::default()
+        };
+        let zero = [0; 12];
+        let (one, none) = ([0x3f, 0x80, 0, 0], [0; 4]);
+        let duration = [5, 0, 0, 0, 0, 0, 0, 0];
+        assert_eq!(bytes(&cube, 2169), [&[2, 0, 0, 0, 1, b't'][..], &zero, &one, &none, &none, &one, &duration].concat());
+        assert_eq!(bytes(&cube, 2225), [&[18][..], b"adddebugmarkercube", &[1, 1, b't'], &zero, &[0, 0, 0xff, 0xff], &duration].concat());
     }
 }

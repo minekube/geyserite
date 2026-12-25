@@ -2,7 +2,7 @@
 //!
 //! Ported from: org/geysermc/geyser/util/SettingsUtils.java
 
-use bedrock_protocol_rs::packet::{Difficulty as BedrockDifficulty, SetDifficultyPacket};
+use bedrock_protocol_rs::packet::SetDifficultyPacket;
 
 use crate::session::cache::{CooldownType, Difficulty, FormResponse, FormResponseHandler, FormValue};
 use crate::session::{CustomFormElement, GeyserSession};
@@ -87,7 +87,7 @@ fn build_form(session: &GeyserSession) -> (String, Vec<CustomFormElement>, FormR
 /// The settings screen showed the real difficulty, so this hides it again.
 fn apply_difficulty_fix(session: &GeyserSession) {
     if session.world_cache().difficulty() == Difficulty::Peaceful {
-        session.send_packet(&SetDifficultyPacket::new(BedrockDifficulty::Easy));
+        session.send_packet(&SetDifficultyPacket { difficulty: Difficulty::Easy.to_id() });
     }
 }
 

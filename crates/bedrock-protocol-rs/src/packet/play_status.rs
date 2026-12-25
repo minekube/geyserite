@@ -66,7 +66,7 @@ impl TryFrom<i32> for PlayStatus {
 #[packet(id = 2, internal = true)]
 pub struct PlayStatusPacket {
     /// The status uses big-endian i32 (not VarInt)
-    #[wire(i32be)]
+    #[wire(I32Be)]
     pub status: PlayStatus,
 }
 
@@ -99,6 +99,8 @@ impl PlayStatusPacket {
         }
     }
 }
+
+crate::wire::wire_id!(PlayStatus: i32);
 
 #[cfg(test)]
 mod tests {

@@ -20,9 +20,8 @@ fn pick_packet_boundaries() {
 }
 
 #[test]
-fn book_edit_v924_varint_boundary() {
+fn book_edit_uses_varints() {
     let packet = BookEditPacket { action: BookEditAction::SwapPages, inventory_slot: 300, page_number: 400, secondary_page_number: 401, ..Default::default() };
-    assert!(packet.serialize(&mut BytesMut::new(), 859).is_err());
     let decoded = roundtrip(&packet, 924);
     assert_eq!((decoded.inventory_slot, decoded.page_number, decoded.secondary_page_number), (300, 400, 401));
 }

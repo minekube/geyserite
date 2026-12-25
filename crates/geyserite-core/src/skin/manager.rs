@@ -6,7 +6,7 @@ use std::future::Future;
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use bedrock_protocol_rs::packet::{PlayerListEntry, PlayerListSkin, PlayerSkinPacket};
+use bedrock_protocol_rs::packet::{PlayerListEntry, PlayerListSkin};
 use futures::FutureExt;
 use geyserite_protocol_java::data::component::{ProfileProperty, ResolvableProfile};
 use uuid::Uuid;
@@ -16,12 +16,16 @@ use super::provider::{self, Loader};
 use super::textures::Textures;
 use super::types::{Cape, GameProfileData, Skin, SkinData, SkinGeometry};
 use crate::auth::{offline_uuid, ClientData};
-use crate::session::cache::WaypointColor;
+use crate::session::cache::waypoint_cache::uses_26_10_waypoint_packet;
 use crate::session::GeyserSession;
 use crate::util::player_list_utils;
 
 /// The geometry of players who don't bring their own
 const GEOMETRY: &str = include_str!("../../resources/bedrock/geometries/geo.json");
+
+const MAX_IMAGE_SIZE: usize = 128 * 128 * 4;
+/// What Cloudburst allows for the geometry in a skin packet
+const MAX_GEOMETRY_SIZE: usize = 512 * 1024;
 
 /// Name and UUID of a profile that isn't known in full
 type ProfileKey = (Option<String>, Option<Uuid>);
@@ -32,14 +36,23 @@ static PROFILES: LazyLock<Loader<ProfileKey, ResolvableProfile>> = LazyLock::new
 ///
 /// Ported from: `SkinManager.buildEntryFromCachedSkin`
 pub fn build_entry_from_cached_skin(session: &GeyserSession, avatar: &Avatar) -> PlayerListEntry {
-    let color = session.waypoint_color(&avatar.uuid).unwrap_or_default();
-    build_colored_entry(session, avatar, color)
+    build_colored_entry(session, avatar, entry_color(session, &avatar.uuid))
+}
+
+/// Clients before 26.10 take the color of a player's waypoint from the player list. The others get
+/// it with the waypoint.
+fn entry_color(session: &GeyserSession, player: &Uuid) -> u32 {
+    if uses_26_10_waypoint_packet(session) {
+        player_list_utils::LIGHT_GRAY_ARGB
+    } else {
+        session.waypoint_color(player).unwrap_or_default().to_argb()
+    }
 }
 
 pub(crate) fn build_colored_entry(
     session: &GeyserSession,
     avatar: &Avatar,
-    color: WaypointColor,
+    color: u32,
 ) -> PlayerListEntry {
     let data = GameProfileData::from_textures(avatar.textures.as_deref());
     let mut skin = None;
@@ -71,7 +84,7 @@ fn build_entry(
     session: &GeyserSession,
     avatar: &Avatar,
     shown: &SkinData,
-    color: WaypointColor,
+    color: u32,
 ) -> PlayerListEntry {
     player_list_utils::build_entry_manually(
         session,
@@ -79,31 +92,21 @@ fn build_entry(
         &avatar.username,
         avatar.geyser_id,
         serialized_skin(session, &shown.skin, &shown.cape, &shown.geometry),
-        color.to_argb(),
+        color,
     )
 }
 
 /// Ported from: `SkinManager.sendSkinPacket`
 pub fn send_skin_packet(session: &GeyserSession, avatar: &Avatar, shown: &SkinData) {
-    // Since 1.21.130 the skin packet only works for players in the player list
-    if avatar.uuid == session.player_entity().base().uuid() || !avatar.is_listed(session) {
-        let color = session.waypoint_color(&avatar.uuid).unwrap_or_default();
-        let entry = build_entry(session, avatar, shown, color);
-        let avatar = avatar.clone();
-        // Slight delay ensures skins are actually shown
-        session.schedule_in_event_loop(Duration::from_millis(100), move |session| {
-            let listed = avatar.is_listed(&session);
-            player_list_utils::send_skin_using_player_list(&session, entry, avatar.uuid, listed);
-        });
-    } else {
-        session.send_packet(&PlayerSkinPacket {
-            uuid: avatar.uuid,
-            skin: serialized_skin(session, &shown.skin, &shown.cape, &shown.geometry),
-            new_skin_name: shown.skin.texture_url.clone(),
-            old_skin_name: String::new(),
-            trusted_skin: true,
-        });
-    }
+    // Since 1.21.130 the client takes the skin from the player list, and no longer cares for the
+    // skin packet. This works for everyone, whether they are listed or not.
+    let entry = build_entry(session, avatar, shown, entry_color(session, &avatar.uuid));
+    let avatar = avatar.clone();
+    // Slight delay ensures skins are actually shown
+    session.schedule_in_event_loop(Duration::from_millis(100), move |session| {
+        let listed = avatar.is_listed(&session);
+        player_list_utils::send_skin_using_player_list(&session, entry, avatar.uuid, listed);
+    });
 }
 
 /// Ported from: `SkinManager.getSkin`
@@ -228,12 +231,13 @@ pub fn request_and_handle_skin_and_cape(session: &GeyserSession, avatar: Avatar)
 /// Ported from: `SkinManager.handleBedrockSkin`
 pub fn handle_bedrock_skin(player: Uuid, client_data: &ClientData) {
     let skin = &client_data.skin;
-    let showable = |image: &[u8]| provider::image_size(image).is_some();
-    if skin.skin_data.len() <= 128 * 128 * 4 && !skin.persona_skin && showable(&skin.skin_data) {
-        provider::store_bedrock_skin(&skin.skin_id, &skin.skin_data);
-        let geometry =
-            SkinGeometry::new(skin.skin_resource_patch.clone(), skin.geometry_data.clone());
-        provider::store_bedrock_geometry(player, geometry);
+    if is_image(&skin.skin_data) && !skin.persona_skin {
+        provider::store_bedrock_skin(player, &skin.skin_id, &skin.skin_data);
+        if skin.skin_resource_patch.len() + skin.geometry_data.len() <= MAX_GEOMETRY_SIZE {
+            let geometry =
+                SkinGeometry::new(skin.skin_resource_patch.clone(), skin.geometry_data.clone());
+            provider::store_bedrock_geometry(player, geometry);
+        }
     } else {
         tracing::debug!(
             "Can't show the skin {} of a Bedrock player to others: {}x{}, persona: {}",
@@ -243,9 +247,14 @@ pub fn handle_bedrock_skin(player: Uuid, client_data: &ClientData) {
             skin.persona_skin
         );
     }
-    if !skin.cape_id.is_empty() && showable(&skin.cape_data) {
-        provider::store_bedrock_cape(&skin.cape_id, &skin.cape_data);
+    if !skin.cape_id.is_empty() && is_image(&skin.cape_data) {
+        provider::store_bedrock_cape(player, &skin.cape_id, &skin.cape_data);
     }
+}
+
+/// Whether the data has a size that images of Bedrock players can have.
+fn is_image(data: &[u8]) -> bool {
+    data.len() <= MAX_IMAGE_SIZE && provider::image_size(data).is_some()
 }
 
 #[cfg(test)]
@@ -266,6 +275,40 @@ mod tests {
         let url = format!("https://sessionserver.mojang.com/session/minecraft/profile/{}", uuid.simple());
         answer(&url, format!(r#"{{"properties":[{{"name":"textures","value":"{textures}"}}]}}"#));
         url
+    }
+
+    #[tokio::test]
+    async fn skins_are_shown_through_the_player_list() {
+        use bedrock_protocol_rs::packet::{PlayerListAction, PlayerListPacket};
+
+        let session = std::sync::Arc::new(GeyserSession::for_test().await);
+        session.set_self_ref(&session);
+        let uuid = Uuid::from_u128(80);
+        let player = std::sync::Arc::new(crate::entity::PlayerEntity::new(
+            80,
+            uuid,
+            Some("Steve".to_string()),
+            None,
+        ));
+        for listed in [true, false] {
+            player.set_listed(listed);
+            let shown = provider::determine_fallback_skin_data(uuid);
+            send_skin_packet(&session, &Avatar::player(&player), &shown);
+            assert!(session.take_sent::<PlayerListPacket>().is_empty(), "it takes a moment");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+
+            let mut sent = session.take_sent::<PlayerListPacket>().into_iter();
+            let Some(PlayerListAction::Add(entries)) = sent.next().map(|packet| packet.action) else {
+                panic!("the player has to be in the list");
+            };
+            assert_eq!(entries[0].uuid, uuid);
+            assert_eq!(entries[0].skin.skin_id, shown.skin.texture_url);
+            assert_eq!(entries[0].color, 0xFFC0_C0C0);
+            match sent.next().map(|packet| packet.action) {
+                Some(PlayerListAction::Remove(uuids)) => assert!(!listed && uuids == [uuid]),
+                removed => assert!(listed && removed.is_none()),
+            }
+        }
     }
 
     #[tokio::test]

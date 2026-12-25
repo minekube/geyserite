@@ -146,9 +146,6 @@ pub mod packet_ids {
     pub const PACKET_VIOLATION_WARNING: u32 = 156;
     pub const POSITION_TRACKING_DB_CLIENT_REQUEST: u32 = 154;
 
-    // Additional dispatch IDs, verified against each packet's own
-    // `VersionedPacket::packet_id()`/`PACKET_ID` const in bedrock-protocol-rs (NOT the
-    // `packet_name()` debug table below, which is known-unreliable - see its doc comment).
     pub const INTERACT: u32 = 33;
     pub const BLOCK_ENTITY_DATA: u32 = 56;
     pub const CONTAINER_CLOSE: u32 = 47;
@@ -156,7 +153,7 @@ pub mod packet_ids {
     pub const SET_DIFFICULTY: u32 = 60;
     pub const SET_PLAYER_GAME_TYPE: u32 = 62;
     pub const SET_DEFAULT_GAME_TYPE: u32 = 105;
-    pub const LECTERN_UPDATE: u32 = 104;
+    pub const LECTERN_UPDATE: u32 = 125;
     pub const MODAL_FORM_RESPONSE: u32 = 101;
     pub const SERVER_SETTINGS_REQUEST: u32 = 102;
     pub const LEVEL_SOUND_EVENT: u32 = 123;
@@ -166,227 +163,8 @@ pub mod packet_ids {
     pub const EMOTE: u32 = 138;
     pub const REQUEST_PERMISSIONS: u32 = 185;
     pub const TOGGLE_CRAFTER_SLOT_REQUEST: u32 = 306;
-    pub const SET_PLAYER_INVENTORY_OPTIONS: u32 = 227;
+    pub const SET_PLAYER_INVENTORY_OPTIONS: u32 = 307;
     pub const REQUEST_NETWORK_SETTINGS: u32 = 193;
-
-    /// Get human-readable packet name from ID for debugging
-    pub fn packet_name(id: u32) -> &'static str {
-        match id {
-            0 => "Login (legacy)",
-            1 => "Login",
-            2 => "PlayStatus",
-            3 => "ServerToClientHandshake",
-            4 => "ClientToServerHandshake",
-            5 => "Disconnect",
-            6 => "ResourcePacksInfo",
-            7 => "ResourcePackStack",
-            8 => "ResourcePackClientResponse",
-            9 => "Text",
-            10 => "SetTime",
-            11 => "StartGame",
-            12 => "AddPlayer",
-            13 => "AddEntity",
-            14 => "RemoveEntity",
-            15 => "AddItemEntity",
-            16 => "AddHangingEntity",
-            17 => "TakeItemEntity",
-            18 => "MoveEntityAbsolute",
-            19 => "MovePlayer",
-            20 => "RiderJump",
-            21 => "UpdateBlock",
-            22 => "AddPainting",
-            23 => "Explode",
-            24 => "LevelSoundEvent1",
-            25 => "LevelEvent",
-            26 => "BlockEvent",
-            27 => "EntityEvent",
-            28 => "MobEffect",
-            29 => "UpdateAttributes",
-            30 => "InventoryTransaction",
-            31 => "MobEquipment",
-            32 => "MobArmorEquipment",
-            33 => "Interact",
-            34 => "BlockPickRequest",
-            35 => "EntityPickRequest",
-            36 => "PlayerAction",
-            37 => "EntityFall",
-            38 => "HurtArmor",
-            39 => "SetEntityData",
-            40 => "SetEntityMotion",
-            41 => "SetEntityLink",
-            42 => "SetHealth",
-            43 => "SetSpawnPosition",
-            44 => "Animate",
-            45 => "Respawn",
-            46 => "ContainerOpen",
-            47 => "ContainerClose",
-            48 => "PlayerHotbar",
-            49 => "InventoryContent",
-            50 => "InventorySlot",
-            51 => "ContainerSetData",
-            52 => "CraftingData",
-            53 => "CraftingEvent",
-            54 => "GuiDataPickItem",
-            55 => "AdventureSettings",
-            56 => "BlockEntityData",
-            57 => "PlayerInput",
-            58 => "LevelChunk",
-            59 => "SetCommandsEnabled",
-            60 => "SetDifficulty",
-            61 => "ChangeDimension",
-            62 => "SetPlayerGameType",
-            63 => "PlayerList",
-            64 => "SimpleEvent",
-            65 => "Event",
-            66 => "SpawnExperienceOrb",
-            67 => "ClientboundMapItemData",
-            68 => "MapInfoRequest",
-            69 => "RequestChunkRadius",
-            70 => "ChunkRadiusUpdated",
-            71 => "ItemFrameDropItem",
-            72 => "GameRulesChanged",
-            73 => "Camera",
-            74 => "BossEvent",
-            75 => "ShowCredits",
-            76 => "AvailableCommands",
-            77 => "CommandRequest",
-            78 => "CommandBlockUpdate",
-            79 => "CommandOutput",
-            80 => "UpdateTrade",
-            81 => "UpdateEquip",
-            82 => "ResourcePackDataInfo",
-            83 => "ResourcePackChunkData",
-            84 => "ResourcePackChunkRequest",
-            85 => "Transfer",
-            86 => "PlaySound",
-            87 => "StopSound",
-            88 => "SetTitle",
-            89 => "AddBehaviorTree",
-            90 => "StructureBlockUpdate",
-            91 => "ShowStoreOffer",
-            92 => "PurchaseReceipt",
-            93 => "PlayerSkin",
-            94 => "SubClientLogin",
-            95 => "AutomationClientConnect",
-            96 => "SetLastHurtBy",
-            97 => "BookEdit",
-            98 => "NpcRequest",
-            99 => "PhotoTransfer",
-            100 => "ModalFormRequest",
-            101 => "ModalFormResponse",
-            102 => "ServerSettingsRequest",
-            103 => "ServerSettingsResponse",
-            104 => "ShowProfile",
-            105 => "SetDefaultGameType",
-            106 => "RemoveObjective",
-            107 => "SetDisplayObjective",
-            108 => "SetScore",
-            109 => "LabTable",
-            110 => "UpdateBlockSynced",
-            111 => "MoveEntityDelta",
-            112 => "SetScoreboardIdentity",
-            113 => "SetLocalPlayerAsInitialized",
-            114 => "UpdateSoftEnum",
-            115 => "NetworkStackLatency",
-            116 => "BlockPalette (deprecated)",
-            117 => "ScriptCustomEvent",
-            118 => "PhotoInfoRequest",
-            119 => "AvailableEntityIdentifiers",
-            120 => "SubChunk",
-            121 => "NetworkChunkPublisherUpdate",
-            122 => "BiomeDefinitionList",
-            123 => "LevelSoundEvent",
-            124 => "LecternUpdate",
-            125 => "VideoStreamConnect",
-            126 => "AddEntity (v388)",
-            127 => "RemoveEntity (v388)",
-            128 => "ClientCacheStatus",
-            129 => "ClientCacheStatus (v388)",
-            130 => "OnScreenTextureAnimation",
-            131 => "MapCreateLockedCopy",
-            132 => "StructureTemplateDataRequest",
-            133 => "StructureTemplateDataRequest",
-            134 => "StructureTemplateDataResponse",
-            135 => "UpdateBlockProperties",
-            136 => "ClientboundCloseForm",
-            137 => "ServerToClientHandshake (deprecated)",
-            138 => "NpcDialogue",
-            139 => "EduUriResource",
-            140 => "CreatePhoto (deprecated)",
-            141 => "AnvilDamage",
-            142 => "CodeBuilder",
-            143 => "CodeBuilderSource",
-            144 => "PlayerAuthInput",
-            145 => "CreativeContent",
-            146 => "PlayerEnchantOptions",
-            147 => "ItemStackRequest",
-            148 => "ItemStackResponse",
-            149 => "PlayerArmorDamage",
-            150 => "CodeBuilderContent",
-            151 => "UpdatePlayerGameType",
-            152 => "EmoteList",
-            153 => "PositionTrackingDBServerBroadcast",
-            154 => "PositionTrackingDBClientRequest",
-            155 => "DebugInfo",
-            156 => "PacketViolationWarning",
-            157 => "MotionPredictionHints",
-            158 => "AnimateEntity",
-            159 => "CameraShake",
-            160 => "PlayerFog",
-            161 => "CorrectPlayerMovePrediction",
-            162 => "ItemComponent",
-            163 => "FilterText",
-            164 => "ClientboundDebugRenderer",
-            165 => "SyncEntityProperty",
-            166 => "AddVolumeEntity",
-            167 => "RemoveVolumeEntity",
-            168 => "SimulationType",
-            169 => "NpcDialogue (deprecated)",
-            170 => "EduUriResource (deprecated)",
-            171 => "CreatePhoto (deprecated2)",
-            172 => "UpdateSubChunkBlocks (deprecated2)",
-            173 => "SubChunkRequest",
-            174 => "DimensionData",
-            175 => "AgentAction",
-            176 => "ChangeMobProperty",
-            177 => "LessonProgress",
-            178 => "RequestAbility",
-            180 => "ToastRequest",
-            181 => "UpdateAbilities (deprecated)",
-            182 => "UpdateAdventureSettings (deprecated)",
-            183 => "DeathInfo",
-            184 => "EditorNetwork",
-            185 => "RequestPermissions",
-            186 => "ServerStats",
-            187 => "UpdateAbilities",
-            188 => "UpdateAdventureSettings",
-            189 => "RequestNetworkSettings (deprecated)",
-            190 => "GameTestRequest",
-            191 => "GameTestResults",
-            192 => "UpdateClientInputLocks",
-            193 => "RequestNetworkSettings",
-            194 => "NetworkSettings",
-            195 => "PlayerStartItemCooldown",
-            196 => "ScriptMessage",
-            197 => "CodeBuilderSource (deprecated)",
-            198 => "CameraPresets",
-            199 => "UnlockedRecipes",
-            200 => "CameraInstruction",
-            201 => "CompressedBiomeDefinitionList",
-            202 => "Deprecated (old TrimData)",
-            203 => "OpenSign",
-            204 => "AgentAnimation",
-            205 => "RefreshEntitlements",
-            206 => "ToggleCrafterSlotRequest",
-            207 => "SetPlayerInventoryOptions",
-            208 => "SetHud",
-            209 => "AwardAchievement",
-            210 => "TrimData (old)", // Old wrong ID, should be 302
-            302 => "TrimData",
-            321 => "CameraAimAssistInstruction",
-            _ => "Unknown",
-        }
-    }
 }
 
 /// Result of handling a packet
@@ -461,7 +239,7 @@ impl PacketHandler {
     /// This deserializes packets by their ID and dispatches to the appropriate handler.
     pub async fn handle_packet_raw(&mut self, packet_id: u32, mut data: Bytes) -> PacketResult {
         // Log all incoming Bedrock packets for debugging
-        let packet_name = packet_ids::packet_name(packet_id);
+        let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
         info!(
             "[BEDROCK <- CLIENT] Packet ID={} (0x{:02X}) Name={} State={:?} DataLen={}",
             packet_id,
@@ -632,6 +410,7 @@ impl PacketHandler {
             client_throttle_enabled: false,
             client_throttle_threshold: 0,
             client_throttle_scalar: 0.0,
+            sctp_recovery_profile: Default::default(),
         };
 
         // Send the packet directly through upstream and wait for it
@@ -2270,12 +2049,7 @@ mod dispatch_wiring_tests {
     //!
     //! These tests cover the two things most likely to silently break in that kind of wiring
     //! fix without a compiler error:
-    //!   1. A `packet_ids::X` constant drifting from the real packet's `PACKET_ID` (this bit a
-    //!      prior version of this file for real - `packet_name()`'s debug table, which is
-    //!      *not* used for dispatch, has wrong IDs for `LecternUpdate` (124 vs the real 104),
-    //!      `SetPlayerInventoryOptions` (207 vs 227), and `ToggleCrafterSlotRequest` (206 vs
-    //!      306) - so this suite asserts each new dispatch ID against the packet's own
-    //!      `VersionedPacket::PACKET_ID`/`packet_id()`, not that unreliable table).
+    //!   1. A `packet_ids::X` constant drifting from the real packet's `PACKET_ID`.
     //!   2. The wire-packet -> translator-local `Serverbound*Packet` field-mapping glue
     //!      (`convert_*` functions above) transposing or dropping a field.
     //!
@@ -2289,7 +2063,6 @@ mod dispatch_wiring_tests {
     //! tests cover what's actually feasible without it: the two failure modes above.
 
     use super::*;
-    use bedrock_protocol_rs::packet::VersionedPacket as _;
     use bedrock_protocol_rs::types::Vector3f;
 
     #[test]
@@ -2370,7 +2143,6 @@ mod dispatch_wiring_tests {
 
     #[test]
     fn set_player_inventory_options_id_matches_real_packet_id() {
-        // Regression: the debug-only packet_name() table says 207 here; the real ID is 227.
         assert_eq!(
             packet_ids::SET_PLAYER_INVENTORY_OPTIONS,
             SetPlayerInventoryOptionsPacket::packet_id()
@@ -2379,7 +2151,6 @@ mod dispatch_wiring_tests {
 
     #[test]
     fn toggle_crafter_slot_request_id_matches_real_packet_id() {
-        // Regression: the debug-only packet_name() table says 206 here; the real ID is 306.
         assert_eq!(
             packet_ids::TOGGLE_CRAFTER_SLOT_REQUEST,
             ToggleCrafterSlotRequestPacket::packet_id()
@@ -2393,7 +2164,6 @@ mod dispatch_wiring_tests {
 
     #[test]
     fn lectern_update_id_matches_real_packet_id() {
-        // Regression: the debug-only packet_name() table says 124 here; the real ID is 104.
         assert_eq!(packet_ids::LECTERN_UPDATE, LecternUpdatePacket::PACKET_ID);
     }
 

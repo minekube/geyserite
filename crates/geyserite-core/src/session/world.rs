@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    level_events, DimensionDataPacket, DimensionDefinition, HudElement, LevelEventPacket,
+    level_events, DimensionDataPacket, DimensionDefinition, HudElement, HudVisibility, LevelEventPacket,
     PlayerFogPacket, SetHudPacket, SetPlayerGameTypePacket,
 };
 use bedrock_protocol_rs::types::Vector3f;
@@ -144,7 +144,7 @@ impl GeyserSession {
 
     /// Changes the game mode for this session and the client
     pub fn change_game_mode(&self, game_mode: GameMode) {
-        let game_type = EntityUtils::to_bedrock_gamemode(game_mode).id();
+        let game_type = EntityUtils::to_bedrock_gamemode(game_mode) as i32;
         self.send_packet(&SetPlayerGameTypePacket { game_type });
         self.set_game_mode(game_mode.id() as u32);
     }
@@ -163,12 +163,13 @@ impl GeyserSession {
             HudElement::PaperDoll,
             HudElement::VehicleHealth,
         ];
+        let packet = |visibility| SetHudPacket { elements: HIDDEN.to_vec(), visibility };
         let spectator = GameMode::Spectator.id() as u32;
         match (previous_mode == spectator, mode == spectator) {
             // The player may join as a spectator, before the client knows about the world
-            (false, true) => self.queue_post_start_game_packet(&SetHudPacket::hide(HIDDEN)),
+            (false, true) => self.queue_post_start_game_packet(&packet(HudVisibility::Hide)),
             (true, false) => {
-                self.send_packet(&SetHudPacket::reset(HIDDEN));
+                self.send_packet(&packet(HudVisibility::Reset));
             }
             _ => {}
         }

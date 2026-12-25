@@ -184,8 +184,8 @@ impl GeyserSession {
             bundle.contents().iter().rev().map(|item| self.item_data(item)).collect();
         contents.resize_with(BUNDLE_SLOTS.max(contents.len()), ItemData::air);
         let mut packet = InventoryContentPacket::with_contents(BUNDLE_CONTAINER_ID as u32, contents);
-        packet.container_name_data = Some(bundle_container(bundle.bundle_id()));
-        packet.storage_item = Some(data.clone());
+        packet.container_name_data = bundle_container(bundle.bundle_id());
+        packet.storage_item = data.clone();
         self.send_packet(&packet);
         data
     }

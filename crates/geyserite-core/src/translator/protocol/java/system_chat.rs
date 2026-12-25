@@ -50,13 +50,9 @@ impl PacketTranslator<ClientboundSystemChatPacket> for JavaSystemChatTranslator 
         };
         session.queue_post_start_game_packet(&TextPacket {
             text_type,
-            needs_translation: false,
-            source_name: String::new(),
             message,
-            parameters: vec![],
             xuid: session.xuid().unwrap_or_default(),
-            platform_chat_id: String::new(),
-            filtered_message: String::new(),
+            ..Default::default()
         });
     }
 }

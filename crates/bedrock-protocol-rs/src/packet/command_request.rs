@@ -266,7 +266,7 @@ impl VersionedPacket for CommandRequestPacket {
     }
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
-        let command = buf.read_string()?;
+        let command = buf.read_string_max(1000)?;
         let command_origin_data = CommandOriginData::deserialize(buf, version)?;
 
         if buf.remaining() < 1 {

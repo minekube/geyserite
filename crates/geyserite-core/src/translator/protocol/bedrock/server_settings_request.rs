@@ -5,8 +5,7 @@
 use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{
-    Difficulty as BedrockDifficulty, ServerSettingsRequestPacket, ServerSettingsResponsePacket,
-    SetDifficultyPacket,
+    ServerSettingsRequestPacket, ServerSettingsResponsePacket, SetDifficultyPacket,
 };
 
 use crate::session::cache::Difficulty;
@@ -25,7 +24,7 @@ impl PacketTranslator<ServerSettingsRequestPacket> for BedrockServerSettingsRequ
         // Players can always eat in peaceful worlds, which is why Bedrock usually doesn't know about them.
         // The settings screen should show the real difficulty, though.
         if session.world_cache().difficulty() == Difficulty::Peaceful {
-            session.send_packet(&SetDifficultyPacket::new(BedrockDifficulty::Peaceful));
+            session.send_packet(&SetDifficultyPacket { difficulty: Difficulty::Peaceful.to_id() });
         }
 
         session.close_forms();

@@ -108,8 +108,8 @@ async fn a_portal_brings_the_client_into_the_nether() {
     let position = |id| packets.iter().position(|packet| packet.0 == id).unwrap();
     let change = position(ChangeDimensionPacket::PACKET_ID);
     let success = position(36);
-    assert!(change < success && success < position(LevelChunkPacket::PACKET_ID));
-    let chunks = all::<LevelChunkPacket>(&packets, LevelChunkPacket::PACKET_ID);
+    assert!(change < success && success < position(LevelChunkPacket::packet_id()));
+    let chunks = all::<LevelChunkPacket>(&packets, LevelChunkPacket::packet_id());
     assert_eq!(chunks.len(), 7 * 7);
     assert!(chunks.iter().all(|chunk| chunk.dimension_id == DEFAULT_NETHER_ID));
 

@@ -66,8 +66,8 @@ async fn the_settings_screen_shows_that_the_world_is_peaceful() {
     session.world_cache().set_difficulty(Difficulty::Peaceful);
     BedrockServerSettingsRequestTranslator.translate(&session, ServerSettingsRequestPacket::default());
     let difficulty = || session.take_sent::<SetDifficultyPacket>().into_iter().map(|it| it.difficulty).collect::<Vec<_>>();
-    assert_eq!(difficulty(), [BedrockDifficulty::Peaceful]);
+    assert_eq!(difficulty(), [Difficulty::Peaceful.to_id()]);
 
     session.close_forms();
-    assert_eq!(difficulty(), [BedrockDifficulty::Easy]);
+    assert_eq!(difficulty(), [Difficulty::Easy.to_id()]);
 }
