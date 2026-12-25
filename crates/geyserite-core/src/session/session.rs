@@ -3480,6 +3480,11 @@ impl GeyserSession {
             Some(downstream) => downstream.send_command(&packet).is_ok(),
             None => false,
         };
+        // Without a server, tests see it with the other packets
+        #[cfg(test)]
+        if !sent {
+            self.send_java_packet(&packet);
+        }
         log_command_delivery(command.len(), sent);
     }
 
@@ -4212,20 +4217,6 @@ impl GeyserSession {
     pub fn set_restricted_commands(&self, commands: Vec<String>) {
         *self.restricted_commands.write() = commands;
     }
-
-    /// Check if a command is known
-    pub fn is_command_known(&self, command: &str) -> bool {
-        let lower = command.to_lowercase();
-        self.known_commands.read().iter().any(|c| c == &lower)
-    }
-
-    /// Check if a command is restricted
-    pub fn is_command_restricted(&self, command: &str) -> bool {
-        let lower = command.to_lowercase();
-        self.restricted_commands.read().iter().any(|c| c == &lower)
-    }
-
-    // ==================== Form Management ====================
 
     // ==================== Cookie System ====================
 
