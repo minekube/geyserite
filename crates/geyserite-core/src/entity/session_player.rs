@@ -461,22 +461,7 @@ impl SessionPlayerEntity {
                 .get_mapping(item.java_id())
                 .map(|mapping| mapping.java_identifier.clone())
         };
-        // The client can't be forced to glide, and it only does that with an elytra
-        let chest = inventory.get_item(6);
-        if identifier(chest).as_deref() != Some("minecraft:elytra") {
-            return false;
-        }
-
-        // But the elytra can lack the component to glide, or another item can have it
-        let slots = [
-            (EquipmentSlot::MainHand, inventory.item_in_hand()),
-            (EquipmentSlot::OffHand, inventory.offhand()),
-            (EquipmentSlot::Boots, inventory.get_item(8)),
-            (EquipmentSlot::Leggings, inventory.get_item(7)),
-            (EquipmentSlot::Chestplate, chest),
-            (EquipmentSlot::Helmet, inventory.get_item(5)),
-        ];
-        let glides = slots.into_iter().any(|(slot, item)| {
+        let glides = |slot: EquipmentSlot, item: &crate::inventory::GeyserItemStack| {
             let Some(identifier) = identifier(item) else { return false };
             let components = item.gather_components(&identifier, &components);
             let int = |kind| match components.get(kind) {
@@ -491,8 +476,23 @@ impl SessionPlayerEntity {
             components.contains(DataComponentType::Glider)
                 && components.get_equippable().is_some_and(|it| it.slot == slot)
                 && !breaks_next
-        });
-        glides
+        };
+
+        // The client can't be forced to glide, and it only does that with an elytra on its chest. That is
+        // how a chestplate that glides looks to it as well. The elytra can also lack the component to
+        // glide while another item has it.
+        let chest = inventory.get_item(6);
+        glides(EquipmentSlot::Chestplate, chest)
+            || identifier(chest).as_deref() == Some("minecraft:elytra")
+                && [
+                    (EquipmentSlot::MainHand, inventory.item_in_hand()),
+                    (EquipmentSlot::OffHand, inventory.offhand()),
+                    (EquipmentSlot::Boots, inventory.get_item(8)),
+                    (EquipmentSlot::Leggings, inventory.get_item(7)),
+                    (EquipmentSlot::Helmet, inventory.get_item(5)),
+                ]
+                .into_iter()
+                .any(|(slot, item)| glides(slot, item))
     }
 
     pub fn vehicle_entity(&self, session: &GeyserSession) -> Option<std::sync::Arc<dyn Entity>> {
