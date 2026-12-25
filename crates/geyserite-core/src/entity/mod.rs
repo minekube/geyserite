@@ -23,6 +23,8 @@ pub mod spectate;
 mod vanilla_entities;
 pub mod vehicle;
 #[cfg(test)]
+mod attribute_tests;
+#[cfg(test)]
 mod tests;
 
 pub use base::{

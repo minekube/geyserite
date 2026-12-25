@@ -403,6 +403,7 @@ impl EntityClass for SessionPlayerClass {
 
     fn set_health(&self, cx: Cx, health: f32) {
         let player = cx.session.player_entity();
+        let health = health.max(0.0);
         if health > player.max_health() {
             player.set_max_health(health);
         }

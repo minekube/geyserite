@@ -311,16 +311,11 @@ impl SessionPlayerEntity {
             .unwrap_or(20.0)
     }
 
-    /// Set current health. Returns true if the stored value actually changed.
-    pub fn set_health(&self, health: f32) -> bool {
-        let mut attrs = self.attributes.write();
-        if let Some(attr) = attrs.get_mut(&AttributeType::Health) {
-            let clamped = crate::util::math::clamp(health, attr.min, attr.max);
-            let changed = attr.current != clamped;
-            attr.current = clamped;
-            changed
-        } else {
-            false
+    /// Set current health. This can be more than the maximum, as the server may only send a larger
+    /// maximum after it.
+    pub fn set_health(&self, health: f32) {
+        if let Some(attr) = self.attributes.write().get_mut(&AttributeType::Health) {
+            attr.current = health;
         }
     }
 
@@ -338,10 +333,6 @@ impl SessionPlayerEntity {
         let mut attrs = self.attributes.write();
         if let Some(attr) = attrs.get_mut(&AttributeType::Health) {
             attr.max = max_health;
-            // Clamp current health to new max
-            if attr.current > max_health {
-                attr.current = max_health;
-            }
         }
     }
 
@@ -360,7 +351,7 @@ impl SessionPlayerEntity {
     pub fn set_hunger(&self, hunger: f32) {
         let mut attrs = self.attributes.write();
         if let Some(attr) = attrs.get_mut(&AttributeType::Hunger) {
-            attr.current = hunger.clamp(0.0, 20.0);
+            attr.current = hunger;
         }
     }
 
@@ -377,7 +368,7 @@ impl SessionPlayerEntity {
     pub fn set_saturation(&self, saturation: f32) {
         let mut attrs = self.attributes.write();
         if let Some(attr) = attrs.get_mut(&AttributeType::Saturation) {
-            attr.current = saturation.clamp(0.0, 20.0);
+            attr.current = saturation;
         }
     }
 

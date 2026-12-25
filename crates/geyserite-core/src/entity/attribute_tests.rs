@@ -1,0 +1,61 @@
+//! What the client knows about the health and the other attributes of its own player.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use bedrock_protocol_rs::packet::{AttributeData, UpdateAttributesPacket};
+use geyserite_protocol_java::packets::clientbound::{
+    ClientboundSetHealthPacket, ClientboundUpdateAttributesPacket, EntityAttribute,
+};
+
+use crate::session::GeyserSession;
+use crate::translator::protocol::java::set_health::JavaSetHealthTranslator;
+use crate::translator::protocol::java::update_attributes::JavaUpdateAttributesTranslator;
+use crate::translator::PacketTranslator;
+
+const MAX_HEALTH: i32 = 23;
+
+async fn session() -> Arc<GeyserSession> {
+    crate::registry::Registries::load();
+    let session = GeyserSession::shared_for_test().await;
+    session.player_entity().base().set_valid(true);
+    session
+}
+
+/// All attributes that were sent, by their name
+fn sent(session: &GeyserSession) -> HashMap<String, AttributeData> {
+    let packets = session.take_sent::<UpdateAttributesPacket>();
+    packets.into_iter().flat_map(|packet| packet.attributes).map(|it| (it.name.clone(), it)).collect()
+}
+
+/// The health and the maximum that were sent
+fn sent_health(session: &GeyserSession) -> (f32, f32) {
+    let health = &sent(session)["minecraft:health"];
+    (health.value, health.maximum)
+}
+
+fn set_health(session: &GeyserSession, health: f32) {
+    JavaSetHealthTranslator.translate(session, ClientboundSetHealthPacket { health, food: 20, saturation: 5.0 });
+}
+
+fn set_attribute(session: &GeyserSession, attribute_id: i32, value: f64) {
+    let attributes = vec![EntityAttribute { attribute_id, value, modifiers: Vec::new() }];
+    let entity_id = session.player_entity().entity_id();
+    JavaUpdateAttributesTranslator.translate(session, ClientboundUpdateAttributesPacket { entity_id, attributes });
+}
+
+/// The server sends the health before the attributes when a player joins with extra hearts.
+#[tokio::test]
+async fn health_above_the_known_maximum_is_kept() {
+    let session = session().await;
+    set_health(&session, 30.0);
+    assert_eq!(sent_health(&session), (30.0, 20.0));
+    set_attribute(&session, MAX_HEALTH, 40.0);
+    assert_eq!(sent_health(&session), (30.0, 40.0));
+
+    // Less room for a moment doesn't take hearts away either
+    set_attribute(&session, MAX_HEALTH, 10.0);
+    assert_eq!(sent_health(&session), (30.0, 10.0));
+    set_attribute(&session, MAX_HEALTH, 40.0);
+    assert_eq!(sent_health(&session), (30.0, 40.0));
+}
