@@ -38,6 +38,7 @@ bedrock-protocol-rs = { workspace = true }
 geyserite-protocol-java = { workspace = true }
 
 [dev-dependencies]
+uuid = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 tracing-subscriber = { workspace = true }
 geyserite-core = { workspace = true }
