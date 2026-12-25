@@ -270,9 +270,7 @@ pub use block_changed_ack::{ClientboundBlockChangedAckPacket, JavaBlockChangedAc
 pub use clear_dialog::{ClientboundClearDialogPacket, JavaClearDialogTranslator};
 pub use cookie_request::{ClientboundCookieRequestPacket, JavaCookieRequestTranslator};
 pub use store_cookie::{ClientboundStoreCookiePacket, JavaStoreCookieTranslator};
-pub use map_item_data::{
-    ClientboundMapItemDataPacket, JavaMapItemDataTranslator, MapData, MapIcon, MapIconType,
-};
+pub use map_item_data::JavaMapItemDataTranslator;
 pub use move_minecart::{ClientboundMoveMinecartPacket, JavaMoveMinecartTranslator, MinecartStep};
 pub use move_vehicle::{ClientboundMoveVehiclePacket, JavaMoveVehicleTranslator};
 pub use show_dialog_game::{ClientboundShowDialogGamePacket, JavaShowDialogGameTranslator};
