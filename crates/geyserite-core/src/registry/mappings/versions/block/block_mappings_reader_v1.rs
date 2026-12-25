@@ -8,11 +8,11 @@ use crate::level::block::BlockState;
 use crate::item::exception::InvalidCustomMappingsFileException;
 use crate::level::block::{GeyserCustomBlockComponents, GeyserCustomBlockData, GeyserMaterialInstance};
 use crate::level::block::geyser_custom_block_data::CreativeCategory;
-use crate::registry::mappings::{CustomBlockMapping, CustomBlockStateMapping, MappingsReader};
+use crate::registry::mappings::mappings_reader::{Context, MappingsReader};
+use crate::registry::mappings::{CustomBlockMapping, CustomBlockStateMapping};
 use crate::level::physics::BoundingBox;
 use crate::registry::BlockRegistries;
 use crate::util::block_utils::BlockUtils;
-use crate::util::MinecraftKey;
 use crate::GeyserImpl;
 use geyserite_api::block::custom::component::{
     BoxComponent, CustomBlockComponents, GeometryComponent, MaterialInstance, PlacementConditions,
@@ -20,10 +20,10 @@ use geyserite_api::block::custom::component::{
     TransformationComponent,
 };
 use geyserite_api::block::custom::CustomBlockPermutation;
+use geyserite_api::Identifier;
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Map as JsonMap, Value as JsonValue};
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 
 /// An error refuses the whole block, like the exceptions of Java
 type Result<T, E = InvalidCustomMappingsFileException> = std::result::Result<T, E>;
@@ -32,23 +32,18 @@ type Result<T, E = InvalidCustomMappingsFileException> = std::result::Result<T, 
 pub struct BlockMappingsReaderV1;
 
 impl MappingsReader<String, CustomBlockMapping> for BlockMappingsReaderV1 {
-    fn read(&self, file: &Path, mappings: &JsonMap<String, JsonValue>, consumer: &mut dyn FnMut(String, CustomBlockMapping)) {
-        for (key, value) in mappings {
+    fn read(&self, context: &mut Context<'_, String, CustomBlockMapping>) {
+        for (key, value) in context.sorted_mappings() {
             if !value.is_object() {
                 continue;
             }
-            let identifier = MinecraftKey::parse(key).as_string();
-            match self.read_block_mapping_entry(&identifier, value) {
-                Ok(mapping) => consumer(identifier, mapping),
-                Err(error) => {
-                    GeyserImpl::instance().logger().error(&format!(
-                        "Error in registering blocks for custom mapping file: {}",
-                        file.display()
-                    ));
-                    GeyserImpl::instance()
-                        .logger()
-                        .error(&format!("due to entry: {key}: {error}"));
-                }
+            let result = Identifier::parse(key).map_err(|error| error.to_string()).and_then(|key| {
+                let key = key.to_string();
+                let mapping = self.read_block_mapping_entry(&key, value);
+                context.accept(key, mapping.map_err(|error| error.to_string())?)
+            });
+            if let Err(error) = result {
+                context.report_error(format!("failed registering blocks due to key {key}: {error}"));
             }
         }
     }
@@ -481,9 +476,9 @@ mod tests {
     use geyserite_api::block::custom::component::{BoxComponent, CustomBlockComponents};
     use crate::level::block::geyser_custom_block_data::CreativeCategory;
     use crate::registry::mappings::mappings_config_reader::MappingsConfigReader;
-    use crate::registry::mappings::{MappingsReader, MappingsType};
+    use crate::registry::mappings::mappings_reader::read_all;
+    use crate::registry::mappings::MappingsType;
     use serde_json::json;
-    use std::path::Path;
 
     #[test]
     fn reads_a_single_state_block_and_its_creative_fields() {
@@ -496,10 +491,7 @@ mod tests {
                 "creative_group": "itemGroup.name.test"
             }
         });
-        let mut received = Vec::new();
-        BlockMappingsReaderV1.read(Path::new("test.json"), mappings.as_object().unwrap(), &mut |key, value| {
-            received.push((key, value));
-        });
+        let (mut received, _) = read_all(&BlockMappingsReaderV1, &mappings);
         assert_eq!(received.len(), 1);
         let (identifier, mapping) = received.pop().unwrap();
         assert_eq!(identifier, "minecraft:stone");
@@ -532,11 +524,8 @@ mod tests {
 
     fn read(mappings: serde_json::Value) -> Vec<CustomBlockMapping> {
         crate::registry::Registries::load();
-        let mut received = Vec::new();
-        let mappings = mappings.as_object().unwrap();
-        BlockMappingsReaderV1
-            .read(Path::new("test.json"), mappings, &mut |_, mapping| received.push(mapping));
-        received
+        let (received, _) = read_all(&BlockMappingsReaderV1, &mappings);
+        received.into_iter().map(|(_, mapping)| mapping).collect()
     }
 
     /// The boxes of a Java state that a mapping doesn't say anything about
@@ -637,7 +626,10 @@ mod tests {
         MappingsConfigReader::load_custom_mappings_from_directory(
             &MappingsType::blocks(),
             &directory,
-            &mut |identifier, mapping| mappings.push((identifier, mapping)),
+            &mut |identifier, mapping| {
+                mappings.push((identifier, mapping));
+                Ok(())
+            },
         );
         std::fs::remove_dir_all(&directory).unwrap();
 
