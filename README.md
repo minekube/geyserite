@@ -92,6 +92,21 @@ in Kubernetes). Keep that volume: it has the config and the key that players tru
 Kubernetes can do without it, as signaling answers `GET /v1/join` with 200 on the Bedrock port. SIGTERM tells the players that the
 server stops, and ends the process after about a second.
 
+### Memory
+
+Geyserite reads the memory limit of its container. If 75 % of it are in use, nobody new can join until it is less than 70 %.
+At 90 %, the player with the most waiting data has to leave, one after the other until it is less than 85 %. Otherwise the kernel
+would end the process, and the game of everybody. The log says when this starts and ends, and `geyser profile stats` shows it.
+Files that the system can read again do not count. Without a limit nothing of this happens.
+
+`GEYSER_MEMORY_LIMIT` takes the place of the container's limit, with a size such as `64m` or `1g`, or `none`. Set it if something
+else runs in the same container, as the limit of the container is for both of them. Then only the memory of Geyserite counts.
+
+A program that runs Geyserite as its child and wants the kernel to end Geyserite before itself sets `GEYSER_OOM_SCORE_ADJ`, for
+example to `1000`. It is what Geyserite writes to `/proc/self/oom_score_adj` when it starts, from -1000 (never) to 1000 (first).
+It has to be more than what the parent has, and Kubernetes gives containers up to 999. Less needs the capability
+`CAP_SYS_RESOURCE`. It is off by default, and only a line in the log if it does not work.
+
 ### Profiling
 
 The running binary can tell where its processor time and its memory go, without a rebuild. Type into its console:

@@ -8,6 +8,7 @@ mod bootstrap;
 mod console;
 mod geyser_standalone_logger;
 mod log_file;
+mod oom_score;
 mod profiling;
 
 use std::path::Path;
@@ -49,6 +50,7 @@ fn main() -> ExitCode {
     let folder = bootstrap::folder(&arguments.config);
     let logger = GeyserStandaloneLogger::install(&folder);
     GeyserLocale::init(&folder.join("languages"));
+    oom_score::apply();
 
     let terminal = TerminalState::save();
     let runtime = match tokio::runtime::Runtime::new() {
