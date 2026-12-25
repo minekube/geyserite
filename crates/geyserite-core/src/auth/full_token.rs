@@ -637,7 +637,8 @@ mod tests {
         validator.fetcher.block_next.store(true, Ordering::SeqCst);
         // Both get the old keys, and only one of them reads new ones
         for _ in 0..2 {
-            assert_eq!(validator.metadata().await.unwrap().generation, 1);
+            let known = tokio::time::timeout(Duration::from_secs(5), validator.metadata()).await;
+            assert_eq!(known.expect("it waits for new keys").unwrap().generation, 1);
         }
         validator.fetcher.entered.notified().await;
         validator.fetcher.release.notify_one();

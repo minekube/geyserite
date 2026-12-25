@@ -607,6 +607,14 @@ impl Connection {
         receiver.await.unwrap_or(Err(ConnectionError::Closed))
     }
 
+    /// How many bytes the transport still has to send
+    pub fn unsent_bytes(&self) -> usize {
+        match &*self.transport {
+            Transport::RakNet(connection) => connection.unsent_bytes(),
+            Transport::NetherNet(channel) => channel.unsent_bytes(),
+        }
+    }
+
     /// How many bytes the packets of one batch may have with their lengths, before compression. A batch is one message
     /// of the transport, and compression and encryption can make it a little larger. A single packet may still be
     /// larger, as it has to go somewhere.
