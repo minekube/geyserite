@@ -114,9 +114,11 @@ impl ConfigLoader {
                 continue;
             }
             config.set(&path, value.as_str());
+            // Logs get shared, so they don't have the address of the Java server
+            let shown = if option == "java.address" { "***" } else { value };
             info!(
                 "{}",
-                GeyserLocale::get_locale_string_log_args("geyser.bootstrap.args.set_config_option", &[option, value])
+                GeyserLocale::get_locale_string_log_args("geyser.bootstrap.args.set_config_option", &[option, shown])
             );
         }
     }

@@ -1,154 +1,158 @@
-//! Standalone logger implementation
+//! Writes the log to the terminal and to `logs/latest.log`.
 //!
 //! Ported from: org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java
-//!
-//! This logger uses the `tracing` crate for output and implements both
-//! GeyserLogger and GeyserCommandSource traits.
-//!
-//! The Java version extends SimpleTerminalConsole for interactive console
-//! with tab completion. Interactive console functionality can be added
-//! using the `rustyline` crate when the command system is fully ported.
+//! The formats and when a new file begins are in `bootstrap/standalone/src/main/resources/log4j2.xml`.
 
-use geyserite_core::command::{CommandSource, GeyserCommandSource};
-use geyserite_core::GeyserLogger;
-use geyserite_core::session::GeyserSession;
+use std::fmt::{Debug, Write as _};
+use std::io::{IsTerminal, Write as _};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use tracing::{debug, error, info, warn};
 
-/// Logger implementation for standalone Geyser
-///
-/// Provides logging functionality using the `tracing` crate and implements
-/// the GeyserLogger and GeyserCommandSource traits for integration with
-/// the Geyser command system.
-///
-/// # Usage
-///
-/// The logger is created during bootstrap initialization:
-///
-/// ```ignore
-/// let logger = GeyserStandaloneLogger::new(config.debug_mode);
-/// ```
-///
-/// Log level changes via `set_debug()` update the internal flag. The actual
-/// tracing subscriber filter level is controlled by the subscriber configuration
-/// in main.rs. For dynamic log level changes at runtime, the subscriber would
-/// need to be configured with `tracing_subscriber::reload`.
+use chrono::{DateTime, Local};
+use geyserite_core::text::{strip_color, to_ansi};
+use parking_lot::Mutex;
+use tracing::field::{Field, Visit};
+use tracing::{Event, Level, Subscriber};
+use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
+use tracing_subscriber::util::SubscriberInitExt;
+use tracing_subscriber::{reload, EnvFilter, Registry};
+
+use crate::log_file::LogFile;
+
+/// Prints a line, for example above the command that is being typed.
+pub type Printer = Box<dyn FnMut(String) + Send>;
+
+#[derive(Clone)]
 pub struct GeyserStandaloneLogger {
-    /// Tracks whether debug mode is enabled
-    ///
-    /// This flag is used by `is_debug()` to report the current debug state.
-    /// The actual log filtering is handled by the tracing subscriber.
-    debug_enabled: AtomicBool,
+    filter: reload::Handle<EnvFilter, Registry>,
+    output: Arc<Mutex<Output>>,
+    log_file: Option<PathBuf>,
 }
+
+struct Output {
+    print: Printer,
+    colored: bool,
+    file: Option<LogFile>,
+}
+
+struct LogLayer(Arc<Mutex<Output>>);
 
 impl GeyserStandaloneLogger {
-    /// Creates a new standalone logger
-    ///
-    /// # Arguments
-    ///
-    /// * `debug_enabled` - Whether debug logging should be enabled initially
-    ///
-    /// # Returns
-    ///
-    /// A new `GeyserStandaloneLogger` instance
-    #[allow(dead_code)]
-    pub fn new(debug_enabled: bool) -> Self {
-        Self {
-            debug_enabled: AtomicBool::new(debug_enabled),
+    /// Everything that is logged from now on goes through this.
+    pub fn install(folder: &Path) -> Self {
+        let file = LogFile::open(&folder.join("logs"), Local::now());
+        let failed = file.as_ref().err().map(ToString::to_string);
+        let file = file.ok();
+        let log_file = file.as_ref().map(|file| file.path().to_owned());
+        let output = Arc::new(Mutex::new(Output {
+            print: Box::new(|line| {
+                // Nobody is there to read it if this fails
+                let _ = writeln!(std::io::stdout(), "{line}");
+            }),
+            colored: std::io::stdout().is_terminal(),
+            file,
+        }));
+        let (filter, handle) = reload::Layer::new(filter(false));
+        tracing_subscriber::registry().with(filter).with(LogLayer(output.clone())).init();
+        if let Some(error) = failed {
+            tracing::warn!("There will be no log file: {error}");
         }
+        Self { filter: handle, output, log_file }
+    }
+
+    pub fn set_debug(&self, debug: bool) {
+        // It only fails after the end of the subscriber, which is never dropped
+        let _ = self.filter.reload(filter(debug));
+    }
+
+    pub fn log_file(&self) -> Option<PathBuf> {
+        self.log_file.clone()
+    }
+
+    pub fn print_with(&self, print: Printer) {
+        self.output.lock().print = print;
     }
 }
 
-impl GeyserLogger for GeyserStandaloneLogger {
-    fn severe(&self, message: &str) {
-        error!("SEVERE: {}", message);
-    }
-
-    fn severe_with_error(&self, message: &str, error: &dyn std::error::Error) {
-        error!("SEVERE: {} - {:?}", message, error);
-    }
-
-    fn error(&self, message: &str) {
-        error!("{}", message);
-    }
-
-    fn error_with_error(&self, message: &str, error: &dyn std::error::Error) {
-        error!("{} - {:?}", message, error);
-    }
-
-    fn warning(&self, message: &str) {
-        warn!("{}", message);
-    }
-
-    fn info(&self, message: &str) {
-        info!("{}", message);
-    }
-
-    fn debug(&self, message: &str) {
-        debug!("{}", message);
-    }
-
-    fn set_debug(&mut self, debug: bool) {
-        self.debug_enabled.store(debug, Ordering::SeqCst);
-        // The Java implementation uses Log4j's Configurator.setLevel() to change
-        // the log level at runtime. With tracing, runtime log level changes require
-        // the subscriber to be configured with tracing_subscriber::reload::Layer.
-        //
-        // The current main.rs setup uses a static FmtSubscriber. To enable dynamic
-        // log level changes, it would need to be refactored to use:
-        //
-        //   let (filter, reload_handle) = reload::Layer::new(LevelFilter::INFO);
-        //   let subscriber = tracing_subscriber::registry().with(filter).with(fmt_layer);
-        //   tracing::subscriber::set_global_default(subscriber);
-        //
-        // Then set_debug could call: reload_handle.modify(|f| *f = new_level)
-        //
-        // For now, the debug flag tracks the intended state. Debug messages are
-        // still logged via tracing::debug!() and will appear if the subscriber
-        // was initialized with DEBUG level (--debug flag).
-        if debug {
-            info!("Debug logging enabled");
+/// `RUST_LOG` goes before the config. Libraries log too much for the debug mode.
+fn filter(debug: bool) -> EnvFilter {
+    EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+        EnvFilter::new(if debug {
+            "info,geyserite=debug,geyserite_api=debug,geyserite_core=debug,geyserite_protocol_java=debug,\
+             bedrock_protocol_rs=debug"
         } else {
-            info!("Debug logging disabled");
+            "info"
+        })
+    })
+}
+
+impl<S: Subscriber> Layer<S> for LogLayer {
+    fn on_event(&self, event: &Event<'_>, _: Context<'_, S>) {
+        let mut message = Message::default();
+        event.record(&mut message);
+        self.0.lock().write(*event.metadata().level(), &message.finish(), Local::now());
+    }
+}
+
+impl Output {
+    fn write(&mut self, level: Level, message: &str, now: DateTime<Local>) {
+        let time = now.format("%H:%M:%S");
+        (self.print)(if self.colored {
+            format!("[{time} {}] {}\x1b[0m", colored(level), to_ansi(message))
+        } else {
+            format!("[{time} {level}] {}", strip_color(message))
+        });
+        if let Some(file) = &mut self.file {
+            let thread = std::thread::current();
+            let thread = thread.name().unwrap_or("unnamed");
+            let line = format!("[{} {thread}/{level}] {}\n", now.format("%H:%M:%S%.3f"), strip_color(message));
+            if let Err(error) = file.write(&line, now) {
+                self.file = None;
+                (self.print)(format!("[{time} {}] The log file ends here: {error}", Level::ERROR));
+            }
         }
     }
+}
 
-    fn is_debug(&self) -> bool {
-        self.debug_enabled.load(Ordering::SeqCst)
+fn colored(level: Level) -> String {
+    let color = match level {
+        Level::ERROR => "31",
+        Level::WARN => "1;33",
+        Level::INFO => "1;36",
+        Level::DEBUG => "32",
+        Level::TRACE => "37",
+    };
+    format!("\x1b[{color}m{level}\x1b[0m")
+}
+
+/// The text of an event, followed by its fields.
+#[derive(Default)]
+struct Message {
+    text: String,
+    fields: String,
+}
+
+impl Message {
+    /// Control characters would let players change what the terminal shows.
+    fn finish(self) -> String {
+        let mut message = self.text + &self.fields;
+        message.retain(|character| !character.is_control() || matches!(character, '\n' | '\t'));
+        message
     }
 }
 
-impl CommandSource for GeyserStandaloneLogger {
-    fn name(&self) -> String {
-        "CONSOLE".to_string()
+impl Visit for Message {
+    fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
+        // Writing to a string cannot fail
+        let _ = match field.name() {
+            "message" => write!(self.text, "{value:?}"),
+            name => write!(self.fields, " {name}={value:?}"),
+        };
     }
 
-    fn send_message(&self, message: &str) {
-        info!("{}", message);
-    }
-
-    fn is_console(&self) -> bool {
-        true
-    }
-
-    fn locale(&self) -> String {
-        // Console uses default locale (en_us)
-        "en_us".to_string()
-    }
-
-    fn has_permission(&self, _: &str) -> bool {
-        // Matches Java: GeyserLogger.hasPermission() default always returns true -
-        // console has all permissions
-        true
-    }
-}
-
-impl GeyserCommandSource for GeyserStandaloneLogger {
-    fn connection(&self) -> Option<Arc<GeyserSession>> {
-        // Console has no connection
-        None
+    fn record_str(&mut self, field: &Field, value: &str) {
+        self.record_debug(field, &format_args!("{value}"));
     }
 }
 
@@ -156,30 +160,43 @@ impl GeyserCommandSource for GeyserStandaloneLogger {
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_logger_creation() {
-        let logger = GeyserStandaloneLogger::new(false);
-        assert!(!logger.is_debug());
-        assert!(logger.is_console());
-        assert_eq!(logger.name(), "CONSOLE");
+    /// What is printed and what is in the file afterwards.
+    fn logged(colored: bool, log: impl FnOnce()) -> (Vec<String>, String) {
+        let folder = tempfile::tempdir().unwrap();
+        let printed = Arc::new(Mutex::new(Vec::new()));
+        let lines = printed.clone();
+        let output = Output {
+            print: Box::new(move |line| lines.lock().push(line)),
+            colored,
+            file: Some(LogFile::open(folder.path(), Local::now()).unwrap()),
+        };
+        let subscriber = tracing_subscriber::registry().with(LogLayer(Arc::new(Mutex::new(output))));
+        tracing::subscriber::with_default(subscriber, log);
+        let file = std::fs::read_to_string(folder.path().join("latest.log")).unwrap();
+        let printed = printed.lock().clone();
+        (printed, file)
     }
 
     #[test]
-    fn test_debug_toggle() {
-        let mut logger = GeyserStandaloneLogger::new(false);
-        assert!(!logger.is_debug());
-
-        logger.set_debug(true);
-        assert!(logger.is_debug());
-
-        logger.set_debug(false);
-        assert!(!logger.is_debug());
+    fn writes_like_java() {
+        let (printed, file) = logged(false, || tracing::warn!(port = 19132, "§cIn use"));
+        assert_eq!(printed[0].len(), "[12:34:56 WARN] In use port=19132".len());
+        assert!(printed[0].ends_with(" WARN] In use port=19132"), "{printed:?}");
+        assert_eq!(file.len(), "[12:34:56.789 /WARN] In use port=19132\n".len() + std::thread::current().name().unwrap().len());
+        assert!(file.ends_with("/WARN] In use port=19132\n"), "{file}");
     }
 
     #[test]
-    fn test_console_permissions() {
-        let logger = GeyserStandaloneLogger::new(false);
-        assert!(logger.has_permission("any.permission"));
-        assert!(logger.has_permission("geyser.command.help"));
+    fn only_the_terminal_has_colors() {
+        let (printed, file) = logged(true, || tracing::info!("§aDone"));
+        assert!(printed[0].contains("\x1b[1;36mINFO\x1b[0m"), "{printed:?}");
+        assert!(printed[0].contains("\x1b[") && printed[0].contains("Done") && !printed[0].contains('§'), "{printed:?}");
+        assert!(file.ends_with("INFO] Done\n"), "{file}");
+    }
+
+    #[test]
+    fn players_cannot_control_the_terminal() {
+        let (printed, _) = logged(false, || tracing::info!("{}", "a\x1b[2J\rb"));
+        assert!(printed[0].ends_with("] a[2Jb"), "{printed:?}");
     }
 }

@@ -40,6 +40,7 @@ impl GeyserLocale {
     /// users can put translations of their own.
     pub fn init(languages: &Path) {
         *LANGUAGES.write().unwrap() = Some(languages.to_owned());
+        LOCALE_MAPPINGS.write().unwrap().clear();
         Self::load_geyser_locale("en_US").expect("English is one of the resources");
         let system = Self::load_geyser_locale(&Self::get_system_locale());
         *DEFAULT_LOCALE.write().unwrap() = system.unwrap_or_else(|| "en_US".to_owned());

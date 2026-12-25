@@ -1,0 +1,120 @@
+//! Runs the commands that are typed in the terminal.
+//!
+//! Ported from: org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java
+//! The reading itself is as in `net.minecrell.terminalconsole.SimpleTerminalConsole`.
+
+use std::io::{BufRead, IsTerminal};
+
+use geyserite_core::command::console;
+use geyserite_core::Geyser;
+use rustyline::completion::Completer;
+use rustyline::config::{CompletionType, Config};
+use rustyline::error::ReadlineError;
+use rustyline::highlight::Highlighter;
+use rustyline::hint::Hinter;
+use rustyline::history::DefaultHistory;
+use rustyline::validate::Validator;
+use rustyline::{Context, Editor, ExternalPrinter, Helper};
+use tokio::runtime::Handle;
+use tracing::warn;
+
+use crate::geyser_standalone_logger::GeyserStandaloneLogger;
+
+/// Reads on a thread of its own until the program ends. `stop` is called for Ctrl+C, which the terminal
+/// doesn't make a signal while a command is being typed.
+pub fn start(geyser: &'static Geyser, logger: GeyserStandaloneLogger, stop: impl Fn() + Send + 'static) {
+    let runtime = Handle::current();
+    let run = move |line: &str| {
+        let line = line.trim().to_owned();
+        if !line.is_empty() {
+            // Don't block the terminal!
+            runtime.spawn(async move {
+                if let Some(commands) = geyser.command_registry() {
+                    commands.run_command(&console(), &line);
+                }
+            });
+        }
+    };
+    let reading = std::thread::Builder::new().name("console".to_owned()).spawn(move || {
+        if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+            if let Err(error) = read_terminal(geyser, &logger, &run, stop) {
+                warn!("The console stopped: {error}");
+            }
+        } else {
+            // Without a terminal, there can still be a pipe. In a container it has no lines at all.
+            std::io::stdin().lock().lines().map_while(Result::ok).for_each(|line| run(&line));
+        }
+    });
+    if let Err(error) = reading {
+        warn!("Commands cannot be typed: {error}");
+    }
+}
+
+fn read_terminal(
+    geyser: &'static Geyser,
+    logger: &GeyserStandaloneLogger,
+    run: &impl Fn(&str),
+    stop: impl Fn(),
+) -> rustyline::Result<()> {
+    let config = Config::builder().completion_type(CompletionType::List).bracketed_paste(false).auto_add_history(true).build();
+    let mut editor = Editor::<Suggestions, DefaultHistory>::with_config(config)?;
+    editor.set_helper(Some(Suggestions(geyser)));
+    let mut printer = editor.create_external_printer()?;
+    logger.print_with(Box::new(move |line| {
+        // Nobody is there to read it if this fails
+        let _ = printer.print(line + "\n");
+    }));
+    loop {
+        match editor.readline("> ") {
+            Ok(line) => run(&line),
+            Err(ReadlineError::Interrupted) => {
+                stop();
+                return Ok(());
+            }
+            Err(ReadlineError::Eof | ReadlineError::Signal(_)) => {}
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+/// Completes commands with the tab key.
+struct Suggestions(&'static Geyser);
+
+impl Completer for Suggestions {
+    type Candidate = String;
+
+    fn complete(&self, line: &str, position: usize, _: &Context<'_>) -> rustyline::Result<(usize, Vec<String>)> {
+        let typed = &line[..position];
+        let word = typed.rfind(char::is_whitespace).map_or(0, |space| space + 1);
+        let suggestions = self.0.command_registry().map_or_else(Vec::new, |commands| commands.suggestions(&*console(), typed));
+        Ok((word, suggestions))
+    }
+}
+
+impl Hinter for Suggestions {
+    type Hint = String;
+}
+
+impl Highlighter for Suggestions {}
+impl Validator for Suggestions {}
+impl Helper for Suggestions {}
+
+/// How the terminal was before, as reading commands changes it and the program can end at any time.
+pub struct TerminalState(#[cfg(unix)] Option<rustix::termios::Termios>);
+
+impl TerminalState {
+    pub fn save() -> Self {
+        Self(
+            #[cfg(unix)]
+            rustix::termios::tcgetattr(std::io::stdin()).ok(),
+        )
+    }
+
+    pub fn restore(&self) {
+        #[cfg(unix)]
+        if let Some(state) = &self.0 {
+            // There is nothing to do about it if this fails
+            let _ = rustix::termios::tcsetattr(std::io::stdin(), rustix::termios::OptionalActions::Now, state);
+        }
+    }
+}

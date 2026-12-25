@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
-use crate::text::{to_ansi, GeyserLocale};
+use crate::text::GeyserLocale;
 
 /// A [`CommandSource`] with what only Geyser itself needs of it.
 pub trait GeyserCommandSource: CommandSource {
@@ -39,7 +39,7 @@ impl CommandSource for Console {
     }
 
     fn send_message(&self, message: &str) {
-        tracing::info!("{}", to_ansi(message));
+        tracing::info!("{message}");
     }
 
     fn is_console(&self) -> bool {
