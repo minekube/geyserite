@@ -3,22 +3,15 @@
 //! Ported from: org/geysermc/geyser/util/SoundUtils.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/SoundUtils.java
 
-use bedrock_protocol_rs::packet::{
-    sound_events, LevelEventPacket, LevelSoundEventPacket, PlaySoundPacket,
-};
-use bedrock_protocol_rs::types::{LevelEvent, Vector3f};
-use geyserite_protocol_java::data::Sound;
+use std::borrow::Cow;
 
-use crate::level::block::BlockState;
-use crate::registry::{SoundMapping, SoundRegistries};
-use crate::session::GeyserSession;
+use bedrock_protocol_rs::packet::{LevelSoundEventPacket, PlaySoundPacket, SoundAttachOptions};
+use bedrock_protocol_rs::types::Vector3f;
 
-const JAVA_AIR_ID: i32 = 0;
-
-/// Remove the "minecraft:" namespace prefix from a sound identifier
-fn remove_minecraft_namespace(identifier: &str) -> &str {
-    identifier.strip_prefix("minecraft:").unwrap_or(identifier)
-}
+use crate::registry::r#type::SoundMapping;
+use crate::registry::SoundRegistries;
+use crate::session::{EntityRef, GeyserSession};
+use crate::util::with_namespace;
 
 /// Read a sound event identifier from NBT data
 ///
@@ -67,82 +60,35 @@ pub fn read_sound_event(data: &nbtx::Value, context: &str) -> String {
     }
 }
 
-/// The Bedrock sound event of a name like "bucket.fill.lava"
-pub fn to_sound_event(sound: &str) -> Option<u32> {
-    sound_events::value_of(&sound.to_uppercase().replace('.', "_"))
-}
-
-/// The name for a `PlaySoundPacket`, which is the one of Java for custom sounds
-pub fn translate_play_sound(java_identifier: &str) -> String {
-    let sound = remove_minecraft_namespace(java_identifier);
-    match SoundRegistries::sounds().get(&sound.to_string()) {
-        Some(SoundMapping { playsound: Some(playsound), .. }) => playsound,
-        _ => {
-            tracing::debug!("[PlaySound] No mapping for {java_identifier}; assuming custom.");
-            sound.to_string()
+/// What Bedrock plays for a sound of Java. Custom sounds have the same name in the resource pack.
+pub fn translate_sound_event(java: &str) -> Cow<'static, SoundMapping> {
+    let java = with_namespace(java);
+    match SoundRegistries::sounds().get(java.as_ref()) {
+        Some(mapping) => Cow::Borrowed(mapping),
+        None => {
+            tracing::debug!("[PlaySound] Defaulting to sound server gave us for {java}");
+            Cow::Owned(SoundMapping::new(java.strip_prefix("minecraft:").unwrap_or(&java)))
         }
     }
 }
 
-/// Plays a sound for the Bedrock player
-pub fn play_sound(
-    session: &GeyserSession,
-    java_sound: &Sound,
-    position: Vector3f,
-    volume: f32,
-    pitch: f32,
-) {
-    let name = java_sound.name();
-    let sound = remove_minecraft_namespace(&name);
-    let Some(mapping) = SoundRegistries::sounds().get(&sound.to_string()) else {
-        tracing::debug!("[Builtin] Sound mapping for {sound} not found; assuming custom.");
-        session.send_packet(&PlaySoundPacket::new(sound, position, volume, pitch));
-        return;
-    };
+pub fn translate_play_sound(java: &str, position: Vector3f, volume: f32, pitch: f32) -> PlaySoundPacket {
+    let mapping = translate_sound_event(java);
+    PlaySoundPacket::new(mapping.sound.as_str(), position, volume * mapping.volume, pitch * mapping.pitch)
+}
 
-    // Preferred, because volume and pitch only work with this one
-    if let Some(playsound) = mapping.playsound {
-        let pitch = pitch * mapping.pitch_adjust;
-        session.send_packet(&PlaySoundPacket::new(playsound, position, volume, pitch));
-        return;
-    }
-    let bedrock = mapping.bedrock.as_deref().unwrap_or_default();
-    if mapping.level_event {
-        match LevelEvent::value_of(bedrock) {
-            Some(event) => {
-                session.send_packet(&LevelEventPacket::new(event.id(), position, 0));
-            }
-            None => tracing::error!("Sound {sound} has the unknown level event {bedrock}"),
-        }
-        return;
-    }
-    let Some(event) = to_sound_event(bedrock).or_else(|| to_sound_event(sound)) else {
-        tracing::debug!("[Builtin] Sound {sound} with the mapping {bedrock} is no level sound");
-        return;
-    };
+/// Plays a sound of Java for the player
+pub fn play_sound(session: &GeyserSession, java: &str, position: Vector3f, volume: f32, pitch: f32) {
+    session.send_packet(&translate_play_sound(java, position, volume, pitch));
+}
 
-    let mut identifier = mapping.identifier;
-    let mut extra_data = mapping.extra_data;
-    if event == sound_events::NOTE {
-        // Java's pitch is 2^(note/12) with notes from -12 to 12. Bedrock has a number for each
-        // type of note block, to which the note is added.
-        let note = (f64::from(pitch).log2() * 12.0 + 0.5).floor() as i64;
-        extra_data += note as i32 + 12;
-    } else if event == sound_events::PLACE && extra_data == -1 {
-        // The identifier of these is the Java block that is placed
-        if identifier == ":" {
-            tracing::debug!("The sound {sound} has no block");
-        } else {
-            let java_id = BlockState::by_identifier(&identifier).map_or(JAVA_AIR_ID, |state| state.java_id());
-            extra_data = session.bedrock_block_id(java_id) as i32;
-        }
-        identifier = ":".to_string();
-    }
-    session.send_packet(
-        &LevelSoundEventPacket::new(event, position)
-            .with_identifier(identifier)
-            .with_extra_data(extra_data),
-    );
+/// Plays a sound of Java that follows the entity, if the client can do that
+pub fn play_entity_sound(session: &GeyserSession, java: &str, entity: &EntityRef, volume: f32, pitch: f32) {
+    let position = entity.bedrock_position(session).into();
+    session.send_packet(&PlaySoundPacket {
+        sound_attach_options: Some(SoundAttachOptions { runtime_entity_id: entity.base().geyser_id() }),
+        ..translate_play_sound(java, position, volume, pitch)
+    });
 }
 
 /// `GeyserSession.playSoundEvent` of Java. `sound` is an id of `sound_events`.
@@ -156,93 +102,21 @@ pub fn play_sound_event(session: &GeyserSession, sound: u32, position: Vector3f)
 mod tests {
     use super::*;
 
-    const POSITION: Vector3f = Vector3f { x: 1.0, y: 2.0, z: 3.0 };
-
-    fn java_block(identifier: &str) -> i32 {
-        BlockState::by_identifier(identifier).unwrap().java_id()
-    }
-
-    async fn session() -> GeyserSession {
-        SoundRegistries::load();
-        GeyserSession::for_test().await
-    }
-
-    fn play(session: &GeyserSession, name: &str, pitch: f32) {
-        let sound = Sound::Custom { name: name.to_string(), range: None };
-        play_sound(session, &sound, POSITION, 0.5, pitch);
-    }
-
     #[tokio::test]
-    async fn sounds_with_a_name_keep_volume_and_pitch() {
-        let session = session().await;
-        for (java, bedrock) in [
-            ("minecraft:entity.pig.death", "mob.pig.death"),
-            ("custom:sound", "custom:sound"),
-            ("minecraft:not_in_the_game", "not_in_the_game"),
+    async fn sounds_have_the_volume_and_pitch_of_the_mapping() {
+        let position = Vector3f::new(1.0, 2.0, 3.0);
+        let session = GeyserSession::for_test().await;
+        for (java, bedrock, volume, pitch) in [
+            ("minecraft:entity.pig.death", "mob.pig.death", 0.5, 1.5),
+            // Builtin sounds come without a namespace
+            ("entity.pig.death", "mob.pig.death", 0.5, 1.5),
+            ("entity.parrot.imitate.evoker", "mob.evocation_illager.cast_spell", 0.5 * 0.6, 1.5 * 1.8),
+            ("custom:sound", "custom:sound", 0.5, 1.5),
+            ("minecraft:not_in_the_game", "not_in_the_game", 0.5, 1.5),
         ] {
-            play(&session, java, 1.5);
-            assert_eq!(
-                session.take_sent::<PlaySoundPacket>(),
-                [PlaySoundPacket::new(bedrock, POSITION, 0.5, 1.5)]
-            );
-            assert_eq!(translate_play_sound(java), bedrock);
+            play_sound(&session, java, position, 0.5, 1.5);
+            let expected = PlaySoundPacket::new(bedrock, position, volume, pitch);
+            assert_eq!(session.take_sent::<PlaySoundPacket>(), [expected], "{java}");
         }
-    }
-
-    #[tokio::test]
-    async fn other_sounds_are_level_sounds() {
-        let session = session().await;
-        let level_sound = |name, pitch| {
-            play(&session, name, pitch);
-            let mut sent = session.take_sent::<LevelSoundEventPacket>();
-            assert_eq!(sent.len(), 1, "{name}");
-            let sent = sent.remove(0);
-            (sent.sound, sent.identifier, sent.extra_data)
-        };
-        assert_eq!(level_sound("block.anvil.fall", 1.0), (sound_events::FALL, ":".to_string(), -1));
-        crate::registry::Registries::load();
-        let cobweb = session.bedrock_block_id(java_block("minecraft:cobweb")) as i32;
-        assert_ne!(cobweb, 0);
-        assert_eq!(
-            level_sound("block.cobweb.place", 1.0),
-            (sound_events::PLACE, ":".to_string(), cobweb)
-        );
-
-        // No sound of the mappings is a note at the moment. The lowest and the highest note:
-        for (pitch, note) in [(0.5, 1024), (1.0, 1024 + 12), (2.0, 1024 + 24)] {
-            let (java, bedrock) = ("test.note".to_string(), Some("NOTE".to_string()));
-            let mapping = SoundMapping::new(java.clone(), bedrock, None, 1024, None, false, 1.0);
-            SoundRegistries::sounds().register(java, mapping);
-            assert_eq!(level_sound("test.note", pitch), (sound_events::NOTE, ":".to_string(), note));
-        }
-    }
-
-    #[tokio::test]
-    async fn item_frames_are_level_events() {
-        let session = session().await;
-        play(&session, "entity.item_frame.place", 1.0);
-        let sent = session.take_sent::<LevelEventPacket>();
-        assert_eq!(sent[0].event_type, LevelEvent::SoundItemframePlace.id());
-    }
-
-    #[test]
-    fn every_bedrock_name_of_the_mappings_exists() {
-        SoundRegistries::load();
-        let unknown: Vec<String> = SoundRegistries::sounds()
-            .iter_keys()
-            .into_iter()
-            .filter(|java| {
-                let mapping = SoundRegistries::sounds().get(java).unwrap();
-                mapping.bedrock.is_some_and(|bedrock| {
-                    let known = if mapping.level_event {
-                        LevelEvent::value_of(&bedrock).is_some()
-                    } else {
-                        to_sound_event(&bedrock).is_some()
-                    };
-                    !known && mapping.playsound.is_none()
-                })
-            })
-            .collect();
-        assert!(unknown.is_empty(), "{unknown:?}");
     }
 }
