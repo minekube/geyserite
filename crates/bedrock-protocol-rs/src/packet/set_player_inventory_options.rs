@@ -74,9 +74,10 @@ impl TryFrom<i32> for InventoryTabRight {
 pub enum InventoryLayout {
     #[default]
     None = 0,
-    Survival = 1,
-    RecipeBook = 2,
-    Creative = 3,
+    InventoryOnly = 1,
+    /// The inventory and the recipe book
+    Default = 2,
+    RecipeBookOnly = 3,
 }
 
 impl TryFrom<i32> for InventoryLayout {
@@ -85,9 +86,9 @@ impl TryFrom<i32> for InventoryLayout {
     fn try_from(value: i32) -> Result<Self, Self::Error> {
         match value {
             0 => Ok(Self::None),
-            1 => Ok(Self::Survival),
-            2 => Ok(Self::RecipeBook),
-            3 => Ok(Self::Creative),
+            1 => Ok(Self::InventoryOnly),
+            2 => Ok(Self::Default),
+            3 => Ok(Self::RecipeBookOnly),
             _ => Err(ProtocolError::InvalidEnumValue(value)),
         }
     }
@@ -154,35 +155,6 @@ impl VersionedPacket for SetPlayerInventoryOptionsPacket {
     }
 }
 
-impl SetPlayerInventoryOptionsPacket {
-    /// Create a new packet with default options
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Create a survival mode inventory layout
-    pub fn survival() -> Self {
-        Self {
-            left_tab: InventoryTabLeft::Survival,
-            right_tab: InventoryTabRight::None,
-            filtering: false,
-            layout: InventoryLayout::Survival,
-            crafting_layout: InventoryLayout::Survival,
-        }
-    }
-
-    /// Create a creative mode inventory layout
-    pub fn creative() -> Self {
-        Self {
-            left_tab: InventoryTabLeft::RecipeItems,
-            right_tab: InventoryTabRight::FullScreen,
-            filtering: false,
-            layout: InventoryLayout::Creative,
-            crafting_layout: InventoryLayout::Creative,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -193,8 +165,8 @@ mod tests {
             left_tab: InventoryTabLeft::RecipeConstruction,
             right_tab: InventoryTabRight::Crafting,
             filtering: true,
-            layout: InventoryLayout::RecipeBook,
-            crafting_layout: InventoryLayout::Survival,
+            layout: InventoryLayout::Default,
+            crafting_layout: InventoryLayout::InventoryOnly,
         };
 
         let mut buf = BytesMut::new();
@@ -206,19 +178,7 @@ mod tests {
         assert_eq!(decoded.left_tab, InventoryTabLeft::RecipeConstruction);
         assert_eq!(decoded.right_tab, InventoryTabRight::Crafting);
         assert!(decoded.filtering);
-        assert_eq!(decoded.layout, InventoryLayout::RecipeBook);
-        assert_eq!(decoded.crafting_layout, InventoryLayout::Survival);
-    }
-
-    #[test]
-    fn test_survival_preset() {
-        let packet = SetPlayerInventoryOptionsPacket::survival();
-        assert_eq!(packet.layout, InventoryLayout::Survival);
-    }
-
-    #[test]
-    fn test_creative_preset() {
-        let packet = SetPlayerInventoryOptionsPacket::creative();
-        assert_eq!(packet.layout, InventoryLayout::Creative);
+        assert_eq!(decoded.layout, InventoryLayout::Default);
+        assert_eq!(decoded.crafting_layout, InventoryLayout::InventoryOnly);
     }
 }
