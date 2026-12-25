@@ -23,9 +23,9 @@ use geyserite_protocol_java::data::{
 };
 use nbtx::Value;
 
+use super::item_translator::is_potion;
 use crate::inventory::banner::OMINOUS_BANNER_PATTERN;
 use crate::inventory::{GeyserInstrument, GeyserItemStack, Potion};
-use crate::item::types::PotionItem;
 use crate::level::FireworkColor;
 use crate::session::cache::registry::JavaRegistries;
 use crate::session::cache::RegistryCache;
@@ -68,7 +68,7 @@ pub fn item_data_to_java(
                 GeyserInstrument::bedrock_id_to_java_in(registries, damage),
             )),
         ),
-        identifier if PotionItem::is_potion_item(identifier) => {
+        identifier if is_potion(identifier) => {
             if let Some(potion) = Potion::from_bedrock_id(damage as i16) {
                 components.set_potion_contents(potion.to_component());
             }

@@ -31,11 +31,10 @@ use geyserite_protocol_java::data::{
 };
 use nbtx::Value;
 
-use super::item_translator::{custom_name, ItemTranslator};
+use super::item_translator::{custom_name, is_potion, ItemTranslator};
 use crate::inventory::banner::OMINOUS_BANNER_PATTERN;
 use crate::inventory::{BannerPattern, GeyserInstrument, GeyserItemStack, Potion};
 use crate::item::tooltip_options::TooltipOptions;
-use crate::item::types::PotionItem;
 use crate::item::Rarity;
 use crate::level::FireworkColor;
 use crate::session::cache::registry::JavaRegistries;
@@ -101,7 +100,7 @@ pub fn data_value(
             12741452 => Some(14), // Trial Chamber
             _ => None,
         },
-        identifier if PotionItem::is_potion_item(identifier) => Some(potion()?.bedrock_id()),
+        identifier if is_potion(identifier) => Some(potion()?.bedrock_id()),
         _ => None,
     }
 }
@@ -314,7 +313,7 @@ fn shulker_box_item(
 
     // Manual checks for potions/tipped arrows
     let identifier = mapping.java_identifier.as_str();
-    let has_potion = PotionItem::is_potion_item(identifier) || identifier.ends_with("arrow");
+    let has_potion = is_potion(identifier) || identifier.ends_with("arrow");
     let potion = components
         .get_potion_contents()
         .filter(|_| has_potion)

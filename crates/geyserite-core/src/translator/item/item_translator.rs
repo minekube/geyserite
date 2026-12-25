@@ -24,10 +24,12 @@ use crate::registry::ItemMapping;
 use crate::session::GeyserSession;
 use crate::text::MinecraftLocale;
 use crate::translator::item::item_details;
+use crate::translator::item::potion_text::{effect_info, potion_name};
 use crate::translator::text::convert_message;
 use crate::translator::item::custom_item_translator::GeyserItemPredicateContext;
 use crate::util::item_utils::ItemUtils;
 use bedrock_protocol_rs::packet::BLOCKING_ITEM_IDENTIFIER;
+use geyserite_api::Identifier;
 use geyserite_protocol_java::data::{
     DataComponentType, DataComponentValue, DataComponents, HolderSet,
 };
@@ -78,39 +80,13 @@ impl ItemTranslator {
         // default max damage, trim material, and item flags are real item state too.
         let gathered =
             item.gather_components(&mapping.java_identifier, &session.component_cache().read());
-        if let (Some(geyser), Some(item_model)) = (
-            crate::geyser::Geyser::try_instance(),
-            gathered.get_string(DataComponentType::ItemModel),
-        ) {
-            if let (Ok(java_identifier), Ok(model), Ok(dimension)) = (
-                geyserite_api::Identifier::parse(&mapping.java_identifier),
-                geyserite_api::Identifier::parse(item_model),
-                geyserite_api::Identifier::parse(&session.dimension().unwrap_or_else(|| "minecraft:overworld".to_string())),
-            ) {
-                let context = GeyserItemPredicateContext::new(session, &gathered, item.amount(), dimension);
-                if let Some(definition) = geyser.custom_item_registry().select_definition_for_model(
-                    &java_identifier,
-                    Some(&model),
-                    &context,
-                ) {
-                    if let Some(runtime_id) = geyser
-                        .custom_item_registry()
-                        .runtime_id_for(session.protocol_version(), &definition)
-                    {
-                        result.runtime_id = runtime_id;
-                    }
-                }
-            }
-        }
+        let custom = custom_definition(session, mapping, &gathered, item.amount());
         let tooltip = tooltip_options::from_components(&gathered);
         if let Some(identifier) =
             item_details::bedrock_identifier(&mapping.java_identifier, &gathered)
         {
-            let mappings = session.item_mappings();
-            if let Some(runtime_id) = mappings.get_bedrock_definition(&identifier) {
-                if result.runtime_id == mapping.bedrock_runtime_id {
-                    result.runtime_id = runtime_id;
-                }
+            if let Some(runtime_id) = session.item_mappings().get_bedrock_definition(&identifier) {
+                result.runtime_id = runtime_id;
                 result.identifier = identifier;
             }
         }
@@ -133,7 +109,29 @@ impl ItemTranslator {
 
         result.block_runtime_id = mapping.bedrock_block_runtime_id.unwrap_or(0);
 
+        if let Some((runtime_id, identifier)) = custom {
+            result.runtime_id = runtime_id;
+            result.identifier = identifier;
+            result.block_runtime_id = 0;
+            result.has_blocking_ticks = false;
+            if is_potion(&mapping.java_identifier) {
+                result.damage = 0;
+            }
+        }
         result
+    }
+
+    /// Whether a custom item takes the place of this tool
+    ///
+    /// Ported from: `BlockBreakHandler.handleStartBreak`
+    pub fn has_custom_tool(session: &GeyserSession, item: &GeyserItemStack) -> bool {
+        let Some(mapping) = session.item_mappings().get_mapping(item.java_id()) else {
+            return false;
+        };
+        let components =
+            item.gather_components(&mapping.java_identifier, &session.component_cache().read());
+        components.contains(DataComponentType::Tool)
+            && custom_definition(session, mapping, &components, item.amount()).is_some()
     }
 
     /// The Java item that belongs to an item of the creative menu
@@ -252,6 +250,27 @@ impl BedrockItemData {
         item.has_blocking_ticks = self.has_blocking_ticks;
         item
     }
+}
+
+/// The runtime id and the identifier of the custom item that takes the place of this one
+///
+/// Ported from: `CustomItemTranslator.getCustomItem`
+fn custom_definition(
+    session: &GeyserSession,
+    mapping: &ItemMapping,
+    components: &DataComponents,
+    amount: i32,
+) -> Option<(i32, String)> {
+    let registry = crate::geyser::Geyser::try_instance()?.custom_item_registry();
+    let java_identifier = Identifier::parse(&mapping.java_identifier).ok()?;
+    let model = Identifier::parse(components.get_string(DataComponentType::ItemModel)?).ok()?;
+    let dimension = session.dimension().unwrap_or_else(|| "minecraft:overworld".to_string());
+    let dimension = Identifier::parse(&dimension).ok()?;
+    let context = GeyserItemPredicateContext::new(session, components, amount, dimension);
+    let definition =
+        registry.select_definition_for_model(&java_identifier, Some(&model), &context)?;
+    let runtime_id = registry.runtime_id_for(session.protocol_version(), &definition)?;
+    Some((runtime_id, definition.bedrock_identifier().to_string()))
 }
 
 /// Translate Java item components to Bedrock NBT format
@@ -471,8 +490,13 @@ fn build_bedrock_nbt(
             .then(|| item_details::head_name(data_components, &locale))
             .flatten()
     };
-    let name = custom_name(patch, mapping, rarity.color(), false, &locale).or_else(head_name);
-    if let Some(name) = name {
+    let mut name = custom_name(patch, mapping, rarity.color(), false, &locale);
+    if let (Some(name), Some(contents)) = (&mut name, data_components.get_potion_contents()) {
+        if tooltip.show_in_tooltip(DataComponentType::PotionContents) {
+            name.push_str(&effect_info(contents, &locale));
+        }
+    }
+    if let Some(name) = name.or_else(head_name) {
         display.insert("Name".to_string(), nbtx::Value::String(name));
     }
     if !lore.is_empty() {
@@ -539,6 +563,12 @@ const DYEABLE: &[&str] = &[
     "minecraft:leather_horse_armor",
     "minecraft:wolf_armor",
 ];
+
+/// Ported from: the items of `PotionItem`
+pub(super) fn is_potion(java_identifier: &str) -> bool {
+    ["minecraft:potion", "minecraft:splash_potion", "minecraft:lingering_potion"]
+        .contains(&java_identifier)
+}
 
 /// Items that Bedrock already shows with a glint
 const GLINT_PRESENT: &[&str] = &[
@@ -616,8 +646,7 @@ fn advanced_tooltip(
 ///
 /// `include_all` adds the titles of books, which the client doesn't know inside of shulker boxes.
 ///
-/// Ported from: `ItemTranslator.getCustomName`, without the names of potions with custom effects:
-/// `PotionContents` doesn't keep those effects.
+/// Ported from: `ItemTranslator.getCustomName`
 pub(super) fn custom_name(
     components: Option<&DataComponents>,
     mapping: &ItemMapping,
@@ -631,6 +660,13 @@ pub(super) fn custom_name(
         }
         if let Some(name) = components.get_text_component(DataComponentType::CustomName) {
             return Some(convert_message(name, locale));
+        }
+        let potion = components
+            .get_potion_contents()
+            .filter(|_| is_potion(&mapping.java_identifier))
+            .and_then(|contents| potion_name(contents, &mapping.java_identifier, locale));
+        if let Some(name) = potion {
+            return Some(format!("§r§{color}{name}"));
         }
         if let Some(book) = components.get_written_book().filter(|_| include_all) {
             return Some(format!("§r§{color}{}", book.title.raw));
@@ -1138,6 +1174,53 @@ mod tests {
         let hidden = tooltip_options::from_components(&hidden_data);
         assert!(translated_lore(&components, hidden.as_ref(), "en_us").is_empty());
         assert_eq!(unbreakable_lore(&components, hidden.as_ref(), "en_us"), None);
+    }
+
+    #[tokio::test]
+    async fn potions_show_their_custom_effects() {
+        use crate::inventory::Potion;
+        use geyserite_protocol_java::data::component::{MobEffectDetails, MobEffectInstance};
+        use geyserite_protocol_java::data::{Effect, TooltipDisplay};
+
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        let details = MobEffectDetails {
+            amplifier: 0,
+            duration: 1,
+            ambient: false,
+            show_particles: true,
+            show_icon: true,
+            hidden_effect: None,
+        };
+        let mut contents = Potion::Healing.to_component();
+        contents.custom_effects.push(MobEffectInstance { effect: Effect::Poison, details });
+        let mut patch = DataComponents::new();
+        patch.set_potion_contents(contents);
+
+        let translate = |patch: &DataComponents| {
+            let potion = session.item_mappings().get_by_identifier("minecraft:splash_potion").unwrap();
+            let stack = GeyserItemStack::with_data_components(potion.java_id, 1, patch.clone());
+            let item = ItemTranslator::translate_to_bedrock(&session, &stack);
+            assert_eq!(item.damage, Potion::Healing.bedrock_id());
+            let tag = nbtx::from_le_bytes(&mut item.nbt.unwrap().as_slice()).unwrap();
+            let nbtx::Value::Compound(mut tag) = tag else { panic!("{tag:?}") };
+            let Some(nbtx::Value::Compound(display)) = tag.remove("display") else { panic!("{tag:?}") };
+            let nbtx::Value::String(name) = &display["Name"] else { panic!("{display:?}") };
+            name.clone()
+        };
+        let name = translate(&patch);
+        let (name, effects) = name.split_once('\n').unwrap();
+        assert!(name.starts_with("§r§f") && name.ends_with("item.minecraft.splash_potion.effect.healing"));
+        assert!(effects.contains("§c") && effects.ends_with("effect.minecraft.poison"), "{effects}");
+
+        patch.put(
+            DataComponentType::TooltipDisplay,
+            DataComponentValue::TooltipDisplay(TooltipDisplay {
+                hide_tooltip: false,
+                hidden_components: vec![DataComponentType::PotionContents],
+            }),
+        );
+        assert!(!translate(&patch).contains('\n'));
     }
 
     #[test]
