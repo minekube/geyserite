@@ -16,6 +16,7 @@
 //! - `MappedRegistry<K, V>`: Key-value mapping registry
 //! - `VersionedRegistry<T>`: Protocol version-specific registry
 
+mod bedrock_blocks;
 mod biome;
 mod block;
 pub mod custom_types;
@@ -31,6 +32,7 @@ mod sound;
 pub mod r#type;
 mod types;
 
+pub use bedrock_blocks::{BedrockBlock, BedrockBlockStates, BlockMappings, CustomBlockStates};
 pub use biome::{vanilla_biomes, BiomeIdentifiers};
 pub use block::{BlockRegistries, DEFAULT_BEDROCK_PROTOCOL};
 pub use populator::BlockRegistryPopulator;

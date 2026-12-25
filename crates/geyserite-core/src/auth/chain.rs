@@ -549,23 +549,13 @@ pub fn verify_jwt_chain(chain: &[String]) -> Result<bool, AuthError> {
 
 /// Validate the SELF_SIGNED TokenPayload boundary.
 ///
-/// Cloudburst's `OFFLINE_CONSUMER` skips signature verification and requires `exp`. We keep
-/// that expiry policy, but deliberately require a structurally valid ES384 compact JWS with a
-/// non-empty signature segment before accepting an unsigned token. This is a *stricter security
-/// policy* than jose4j's skip-signature consumer, not a claim of byte-for-byte jose4j parity.
+/// Cloudburst's `OFFLINE_CONSUMER` checks neither the signature nor any date, as it has
+/// `setSkipAllValidators`. The client signs this token itself, so its dates prove nothing. We
+/// deliberately require a structurally valid ES384 compact JWS with a non-empty signature segment
+/// before accepting an unsigned token. This is a *stricter security policy* than jose4j's
+/// skip-signature consumer, not a claim of byte-for-byte jose4j parity.
 /// FULL TokenPayloads are validated separately against the discovered Microsoft JWKS.
 pub fn validate_self_signed_token(token: &str) -> Result<(), AuthError> {
-    validate_self_signed_token_at(token, unix_seconds()?)
-}
-
-fn unix_seconds() -> Result<u64, AuthError> {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|time| time.as_secs())
-        .map_err(|error| AuthError::InvalidJwt(format!("system clock before Unix epoch: {error}")))
-}
-
-fn validate_self_signed_token_at(token: &str, now: u64) -> Result<(), AuthError> {
     let parts: Vec<&str> = token.split('.').collect();
     if parts.len() != 3 || parts.iter().any(|part| part.is_empty()) {
         return Err(AuthError::InvalidJwt(
@@ -596,20 +586,16 @@ fn validate_self_signed_token_at(token: &str, now: u64) -> Result<(), AuthError>
     let payload_bytes = URL_SAFE_NO_PAD
         .decode(parts[1])
         .map_err(|error| AuthError::InvalidJwt(format!("Base64 decode failed: {error}")))?;
-    let claims: serde_json::Value = serde_json::from_slice(&payload_bytes)
+    serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(&payload_bytes)
         .map_err(|error| AuthError::InvalidJwt(format!("JSON parse failed: {error}")))?;
-    let expiration = claims
-        .get("exp")
-        .and_then(serde_json::Value::as_u64)
-        .ok_or_else(|| {
-            AuthError::InvalidJwt("SELF_SIGNED token is missing numeric exp".to_owned())
-        })?;
-    if expiration <= now {
-        return Err(AuthError::InvalidJwt(
-            "SELF_SIGNED token is expired".to_owned(),
-        ));
-    }
     Ok(())
+}
+
+fn unix_seconds() -> Result<u64, AuthError> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|time| time.as_secs())
+        .map_err(|error| AuthError::InvalidJwt(format!("system clock before Unix epoch: {error}")))
 }
 
 fn verify_jwt_chain_with_root(
@@ -823,24 +809,17 @@ mod tests {
     }
 
     #[test]
-    fn self_signed_token_has_documented_stricter_structural_boundary_and_expiry_requirement() {
-        let token = |exp| {
-            format!(
-                "{}.{}.{}",
-                URL_SAFE_NO_PAD.encode(br#"{"alg":"ES384"}"#),
-                URL_SAFE_NO_PAD
-                    .encode(serde_json::to_vec(&serde_json::json!({"exp": exp})).unwrap()),
-                URL_SAFE_NO_PAD.encode(b"not-verified")
-            )
-        };
-        validate_self_signed_token_at(&token(101), 100).unwrap();
-        assert!(validate_self_signed_token_at(&token(100), 100).is_err());
-        assert!(validate_self_signed_token_at("header.e30.signature", 100).is_err());
-        assert!(validate_self_signed_token_at("e30.eyJleHAiOjEwMX0.c2ln", 100).is_err());
-        assert!(
-            validate_self_signed_token_at("eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjEwMX0.c2ln", 100)
-                .is_err()
-        );
+    fn a_self_signed_token_needs_the_right_form_but_no_date() {
+        for claims in [r#"{"exp":100}"#, r#"{"exp":"soon"}"#, "{}"] {
+            let parts = [r#"{"alg":"ES384"}"#, claims, "not verified"].map(|part| URL_SAFE_NO_PAD.encode(part));
+            validate_self_signed_token(&parts.join(".")).unwrap();
+        }
+        let (es384, hs256) = ("eyJhbGciOiJFUzM4NCJ9", "eyJhbGciOiJIUzI1NiJ9");
+        let unsigned = format!("{es384}.e30.");
+        let wrong_algorithm = format!("{hs256}.e30.c2ln");
+        for token in ["header.e30.signature", "e30.e30.c2ln", &wrong_algorithm, &unsigned] {
+            assert!(validate_self_signed_token(token).is_err(), "{token}");
+        }
     }
 
     #[test]

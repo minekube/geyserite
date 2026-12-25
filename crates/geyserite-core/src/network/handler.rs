@@ -1,6 +1,7 @@
 //! Upstream packet handler - handles packets from Bedrock clients
 //!
 //! Ported from: org/geysermc/geyser/network/bedrock/UpstreamPacketHandler.java
+//! Ported from: org/geysermc/geyser/network/bedrock/LoggingPacketHandler.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/bedrock/UpstreamPacketHandler.java
 //!
 //! Everything after the login: first the resource packs, then the packets of the game.
@@ -150,7 +151,7 @@ pub struct PacketHandler {
     /// The session this handler is for
     pub(super) session: Arc<GeyserSession>,
     /// The resource packs for the player
-    packs: PackTransfer,
+    pub(super) packs: PackTransfer,
     /// Protocol version being used
     protocol_version: i32,
 }
@@ -295,7 +296,7 @@ impl PacketHandler {
                 self.translate(BedrockInventoryTransactionTranslator, pkt);
             }
             packet_ids::MOB_EQUIPMENT => {
-                let (hotbar_slot, container_id) = read_held_slot(&mut data, self.protocol_version)?;
+                let (hotbar_slot, container_id) = read_held_slot(&mut data)?;
                 self.translate(BedrockMobEquipmentTranslator, HeldSlot { hotbar_slot, container_id });
             }
             packet_ids::ITEM_STACK_REQUEST => {

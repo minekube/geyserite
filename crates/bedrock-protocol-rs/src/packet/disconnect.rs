@@ -1,10 +1,11 @@
 //! Disconnect packet
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/DisconnectPacket.java
+//! Ported from: org/cloudburstmc/protocol/bedrock/codec/compat/BedrockCompat.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/DisconnectPacket.java
 //!
-//!
-//! Tier 2 packet: Uses conditional serialization based on messageSkipped.
+//! The only packet that much older clients get, to learn that they have to update. So it also has
+//! the formats of versions that nobody can join with.
 
 use crate::wire::prelude::*;
 
@@ -179,6 +180,11 @@ wire_enum! {
     }
 }
 
+/// First version with a reason
+const WITH_REASON: i32 = 622;
+/// First version with a message for players with a chat filter
+const WITH_FILTERED_MESSAGE: i32 = 712;
+
 /// Ends the connection
 #[derive(Debug, Clone, Default)]
 pub struct DisconnectPacket {
@@ -202,21 +208,58 @@ impl VersionedPacket for DisconnectPacket {
     }
 
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-        VarInt::write(&self.reason, buf, version)?;
+        if version >= WITH_REASON {
+            VarInt::write(&self.reason, buf, version)?;
+        }
         buf.write_bool(self.message_skipped);
         if !self.message_skipped {
             buf.write_string(&self.kick_message);
-            buf.write_string(&self.filtered_message);
+            if version >= WITH_FILTERED_MESSAGE {
+                buf.write_string(&self.filtered_message);
+            }
         }
         Ok(())
     }
 
     fn deserialize(buf: &mut Bytes, version: i32) -> ProtocolResult<Self> {
-        let mut packet = Self { reason: VarInt::read(buf, version)?, message_skipped: buf.read_bool()?, ..Self::default() };
+        let mut packet = Self::default();
+        if version >= WITH_REASON {
+            packet.reason = VarInt::read(buf, version)?;
+        }
+        packet.message_skipped = buf.read_bool()?;
         if !packet.message_skipped {
             packet.kick_message = buf.read_string()?;
-            packet.filtered_message = buf.read_string()?;
+            if version >= WITH_FILTERED_MESSAGE {
+                packet.filtered_message = buf.read_string()?;
+            }
         }
         Ok(packet)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The formats of `BedrockCompat.disconnectCompat`
+    #[test]
+    fn clients_that_are_too_old_can_read_why_they_have_to_leave() {
+        let packet = DisconnectPacket { reason: DisconnectFailReason::OutdatedClient, ..DisconnectPacket::with_message("old") };
+        for (version, expected) in [
+            (291, &b"\0\x03old"[..]),
+            (621, b"\0\x03old"),
+            (622, b"\x46\0\x03old"),
+            (711, b"\x46\0\x03old"),
+            (712, b"\x46\0\x03old\0"),
+            (1001, b"\x46\0\x03old\0"),
+            (2260, b"\x46\0\x03old\0"),
+        ] {
+            let mut buf = BytesMut::new();
+            packet.serialize(&mut buf, version).unwrap();
+            assert_eq!(&buf[..], expected, "{version}");
+            let mut buf = buf.freeze();
+            assert_eq!(DisconnectPacket::deserialize(&mut buf, version).unwrap().kick_message, "old");
+            assert!(buf.is_empty(), "{version}");
+        }
     }
 }

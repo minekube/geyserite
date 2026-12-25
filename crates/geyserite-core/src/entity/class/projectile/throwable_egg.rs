@@ -14,6 +14,7 @@ use crate::registry::java::JavaRegistries;
 #[derive(Default)]
 pub struct ThrowableEggEntity {
     parent: ThrowableItemEntity,
+    /// `None` if it is a usual egg
     item: Field<Option<GeyserItemStack>>,
 }
 
@@ -31,7 +32,10 @@ impl EntityClass for ThrowableEggEntity {
 
 impl ThrowableEggEntity {
     /// What the particles look like when the egg breaks
-    pub fn item(&self) -> Option<GeyserItemStack> {
-        self.item.get()
+    pub fn item(&self, cx: Cx) -> GeyserItemStack {
+        self.item.get().unwrap_or_else(|| {
+            let egg = cx.session.item_mappings().get_by_identifier("minecraft:egg").map(|egg| egg.java_id);
+            egg.map_or_else(GeyserItemStack::default, |egg| GeyserItemStack::new(egg, 1))
+        })
     }
 }

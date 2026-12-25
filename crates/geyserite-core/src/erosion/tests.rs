@@ -6,13 +6,19 @@ use std::sync::mpsc::channel;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bedrock_protocol_rs::packet::{BlockEntityDataPacket, LevelSoundEventPacket, UpdateBlockPacket};
+use bedrock_protocol_rs::packet::{
+    BlockEntityDataPacket, LevelSoundEventPacket, PlayerActionType, PlayerAuthInputData, PlayerAuthInputPacket,
+    PlayerBlockActionData, SetTimePacket, UpdateBlockPacket,
+};
 use bytes::{Buf, BufMut, BytesMut};
 use futures::FutureExt;
-use geyserite_api::GeyserConnection;
+use geyserite_api::network::message::{HandlerState, PacketMessage};
+use geyserite_api::{DefineNetworkChannelsState, GeyserConnection};
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::*;
-use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
+use geyserite_protocol_java::packets::serverbound::{
+    Direction, PlayerActionStatus, ServerboundCustomPayloadPacket, ServerboundPlayerActionPacket,
+};
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
 use nbtx::Value;
 use parking_lot::Mutex;
@@ -25,6 +31,7 @@ use super::*;
 use crate::geyser::Geyser;
 use crate::level::block::java_block::{state, JavaBlock};
 use crate::level::physics::BlockPositionIterator;
+use crate::network::api::{bedrock_channel, define_event, java_channel};
 use crate::network::java_handler::JavaPacketHandler;
 use crate::network::DownstreamSession;
 use crate::session::cache::PistonAction;
@@ -236,6 +243,102 @@ async fn the_server_answers_which_blocks_there_are() {
     reply(&session, GeyserboundPacket::BlockLookupFail { transaction_id: 9 });
     reply(&session, GeyserboundPacket::BatchBlockId(vec![1, 2, 3, 4]));
     assert_eq!(batch.await.unwrap(), Some(vec![1, 2, 3, 4]));
+}
+
+/// Extensions get the packets of a task when it ends, but a lookup can't wait for that
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn lookups_do_not_wait_for_the_handlers_of_extensions() {
+    let session = session_with_erosion().await;
+    let (weak, asked) = (Arc::downgrade(&session), AtomicBool::new(false));
+    let handler = move |_: &mut PacketMessage<ServerboundCustomPayloadPacket>| {
+        // They may look up blocks themselves
+        if !asked.swap(true, Ordering::AcqRel) {
+            assert_eq!(weak.upgrade().unwrap().get_block_at(1, 0, 0), 10);
+        }
+        Ok(HandlerState::Unhandled)
+    };
+    let event = define_event(&session, DefineNetworkChannelsState::LoggedIn);
+    event.define_packet(&java_channel("test")).serverbound(handler).register().unwrap();
+    serve(&session, [((1, 0, 0), 10), ((2, 0, 0), 20), ((3, 0, 0), 30)]);
+
+    let (sender, blocks) = channel();
+    session.execute_in_event_loop(move |session| {
+        session.send_packet(&LevelSoundEventPacket::default());
+        sender.send(session.get_block_at(2, 0, 0)).unwrap();
+        assert_eq!(session.take_sent::<LevelSoundEventPacket>().len(), 1, "sent before the lookup");
+        let mut both = BlockPositionIterator::from_min_max(2, 0, 0, 3, 0, 0);
+        session.get_blocks_at(&mut both).into_iter().for_each(|block| sender.send(block).unwrap());
+    });
+    let done = tokio::time::timeout(Duration::from_secs(20), settle(&session)).await;
+    // Or the test would never end
+    session.erosion().close();
+    done.expect("the lookup got no answer");
+    assert_eq!(blocks.try_iter().collect::<Vec<_>>(), [20, 20, 30]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cancelled_handler_only_loses_its_own_packet() {
+    let session = session_with_erosion().await;
+    let weak = Arc::downgrade(&session);
+    let handler = move |message: &mut PacketMessage<SetTimePacket>| {
+        if message.packet().time == 1 {
+            let mut blocks = BlockPositionIterator::from_min_max(0, 0, 0, 1, 1, 1);
+            weak.upgrade().unwrap().get_blocks_at(&mut blocks);
+        }
+        Ok(HandlerState::Unhandled)
+    };
+    let event = define_event(&session, DefineNetworkChannelsState::LoggedIn);
+    event.define_packet(&bedrock_channel("test")).clientbound(handler).register().unwrap();
+    session.execute_in_event_loop(|session| {
+        for time in 1..=3 {
+            session.send_packet(&SetTimePacket { time });
+        }
+    });
+    let request = tokio::time::timeout(Duration::from_secs(20), next_requests(&session)).await;
+    reply(&session, GeyserboundPacket::BlockLookupFail { transaction_id: 0 });
+    request.expect("the request waits for its own handler");
+    settle(&session).await;
+    let times: Vec<_> = session.take_sent::<SetTimePacket>().iter().map(|packet| packet.time).collect();
+    assert_eq!(times, [2, 3]);
+}
+
+/// A request that never reaches the server has no answer
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_lookup_ends_if_an_extension_keeps_the_request() {
+    let session = session_with_erosion().await;
+    let handler = |_: &mut PacketMessage<ServerboundCustomPayloadPacket>| Ok(HandlerState::Handled);
+    let event = define_event(&session, DefineNetworkChannelsState::LoggedIn);
+    event.define_packet(&java_channel("test")).serverbound(handler).register().unwrap();
+    let lookup = spawn(&session, |session| session.get_block_at(0, 0, 0));
+    let done = tokio::time::timeout(Duration::from_secs(20), lookup).await;
+    session.erosion().close();
+    assert_eq!(done.expect("the lookup still waits").unwrap(), None);
+}
+
+/// The client hits the block behind the fire
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn fire_is_put_out() {
+    let session = session_with_erosion().await;
+    serve(&session, [((8, 63, 8), stone()), ((8, 64, 8), state("fire", &[]).java_id())]);
+    let mut packet = PlayerAuthInputPacket::default();
+    packet.input_data.insert(PlayerAuthInputData::PerformBlockActions);
+    packet.player_actions.push(PlayerBlockActionData {
+        action: PlayerActionType::StartBreak,
+        block_position: (8, 63, 8),
+        face: 1, // Up
+    });
+    spawn(&session, move |session| session.block_break_handler().handle_player_auth_input_packet(session, &packet))
+        .await
+        .unwrap();
+
+    let action = |y, sequence| {
+        ServerboundPlayerActionPacket::new(PlayerActionStatus::StartedDigging, 8, y, 8, Direction::Up, sequence)
+    };
+    let sent = session.sent_java_packets.lock().clone();
+    let (_, first) = sent.iter().find(|(id, _)| *id == ServerboundPlayerActionPacket::PACKET_ID).unwrap();
+    let mut fire = BytesMut::new();
+    action(64, 1).encode(&mut fire);
+    assert_eq!(*first, fire.freeze());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]

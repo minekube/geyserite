@@ -303,15 +303,16 @@ async fn helps_a_player_only_while_the_provider_may_ask() {
     server.stop().await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn asks_again_before_the_right_to_help_ends() {
+    let clock = StoppedClock::new();
     let provider = live_provider().await;
     let server = started(&Home::new(), &provider).await;
     let before = provider.state().heartbeats.len();
-    skip(Duration::from_secs(239)).await;
-    sleep(Duration::from_millis(100)).await;
+    // The right lasts 300 seconds, and a fifth of that is left for asking
+    clock.pass(Duration::from_secs(239)).await;
     assert_eq!(provider.state().heartbeats.len(), before);
-    skip(Duration::from_secs(1)).await;
+    clock.pass(Duration::from_secs(1)).await;
     eventually(&provider, |state| state.heartbeats.len() > before).await;
     server.stop().await;
 }

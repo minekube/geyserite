@@ -236,7 +236,6 @@ impl EntityClass for PlayerClass {
             // They are only in a limited list because they were sent together with their skin
             if should_limit_player_list_entries(cx.session) {
                 batch_send_player_list_remove(cx.session, vec![player.tab_list_uuid()]);
-                cx.session.waypoint_unlist_player(player);
             }
             player.reset();
         }
@@ -356,6 +355,18 @@ pub struct SessionPlayerClass {
 impl EntityClass for SessionPlayerClass {
     inherit!();
 
+    fn initialize_metadata(&self, cx: Cx) {
+        self.parent.initialize_metadata(cx);
+        // Players in a block are slowly pushed out of it, and not moved at once
+        cx.set_flag(EntityFlag::PushTowardsClosestSpace, true);
+        // They hear their own steps
+        cx.set_flag(EntityFlag::Silent, false);
+    }
+
+    fn set_dimensions_from_pose(&self, cx: Cx, pose: Pose) {
+        cx.session.player_entity().set_dimensions_from_pose(cx.session, pose);
+    }
+
     /// Empty in Java too, as the client already has its own player
     fn spawn(&self, _cx: Cx) {}
 
@@ -403,6 +414,7 @@ impl EntityClass for SessionPlayerClass {
 
     fn set_health(&self, cx: Cx, health: f32) {
         let player = cx.session.player_entity();
+        let health = health.max(0.0);
         if health > player.max_health() {
             player.set_max_health(health);
         }
@@ -465,9 +477,8 @@ impl EntityClass for SessionPlayerClass {
         match attribute.attribute_type {
             JavaAttributeType::AttackSpeed => cx.session.set_attack_speed(value),
             JavaAttributeType::MaxHealth => {
-                // Bedrock wants whole hearts, and kills players without any
-                let max_health = (value as f32).max(1.0);
-                player.set_max_health(if max_health % 2.0 == 1.0 { max_health + 1.0 } else { max_health });
+                // Bedrock kills players without any
+                player.set_max_health((value as f32).max(1.0));
                 bedrock.push(player.health_attribute());
             }
             JavaAttributeType::Scale => {
@@ -486,7 +497,6 @@ impl EntityClass for SessionPlayerClass {
 
     fn calculate_attribute(&self, cx: Cx, kind: GeyserAttributeType, value: f32) -> Option<BedrockAttribute> {
         let attribute = self.parent.calculate_attribute(cx, kind, value)?;
-        cx.session.player_entity().remember_attribute(kind, &attribute);
-        Some(attribute)
+        Some(cx.session.player_entity().remember_attribute(kind, attribute))
     }
 }

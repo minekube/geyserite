@@ -83,12 +83,12 @@ impl ServerTransferEvent {
     /// Sets the host for the Bedrock player to be transferred to
     ///
     /// # Parameters
-    /// - `host`: The server address (cannot be empty)
+    /// - `host`: The server address (cannot be blank)
     ///
     /// # Panics
-    /// Panics if the host is empty
+    /// Panics if the host is blank
     pub fn set_bedrock_host(&mut self, host: String) {
-        if host.is_empty() {
+        if host.trim().is_empty() {
             panic!("Server address cannot be null or blank");
         }
         self.bedrock_host = Some(host);
@@ -123,3 +123,26 @@ impl ServerTransferEvent {
 }
 
 impl Event for ServerTransferEvent {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::MockConnection;
+
+    fn event() -> ServerTransferEvent {
+        ServerTransferEvent::new(Box::new(MockConnection), "java".to_owned(), 25565, HashMap::new())
+    }
+
+    #[test]
+    fn the_bedrock_host_is_kept() {
+        let mut event = event();
+        event.set_bedrock_host("bedrock".to_owned());
+        assert_eq!(event.bedrock_host.as_deref(), Some("bedrock"));
+    }
+
+    #[test]
+    #[should_panic = "null or blank"]
+    fn a_blank_bedrock_host_is_refused() {
+        event().set_bedrock_host(" \t".to_owned());
+    }
+}

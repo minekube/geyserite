@@ -54,9 +54,17 @@ pub fn block_at(session: &GeyserSession, (x, y, z): BlockPos) -> i32 {
     session.get_block_at(x, y, z)
 }
 
-/// Shows a Java block state at the position, whether it is there or not
-pub fn show_block(session: &GeyserSession, (x, y, z): BlockPos, state: i32) {
-    let block = session.bedrock_block_id(state);
+/// Shows the block of an inventory where there is another one. It is the one of Bedrock itself, even
+/// if a custom block replaces it in the world.
+pub fn show_fake_block(session: &GeyserSession, (x, y, z): BlockPos, state: i32) {
+    let block = session.block_mappings().map_or(0, |blocks| blocks.get_vanilla_bedrock_block_id(state));
+    session.send_packet(&UpdateBlockPacket::with_flag_all_priority(x, y, z, block as u32));
+}
+
+/// Shows the block that is really there
+fn show_real_block(session: &GeyserSession, position: BlockPos) {
+    let (x, y, z) = position;
+    let block = session.bedrock_block_id(block_at(session, position));
     session.send_packet(&UpdateBlockPacket::with_flag_all_priority(x, y, z, block));
 }
 
@@ -192,7 +200,7 @@ impl BlockInventoryHolder {
             return false;
         };
         let state = block_state_id(self.default_state);
-        show_block(session, position, state);
+        show_fake_block(session, position, state);
 
         let mut inventory = holder.inventory_mut();
         inventory.set_holder_position(position);
@@ -272,7 +280,7 @@ impl BlockInventoryHolder {
                 session.send_packet(&UpdateBlockPacket::with_flag_all_priority(x, y, z, air));
             }
         }
-        show_block(session, position, block_at(session, position));
+        show_real_block(session, position);
     }
 }
 

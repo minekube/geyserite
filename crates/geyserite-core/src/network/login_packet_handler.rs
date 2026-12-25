@@ -146,7 +146,7 @@ impl LoginPacketHandler {
             return None;
         }
         self.stage = Stage::Done;
-        let result = match check_login(&session, packet).await {
+        let result = match check_login(&session, &Geyser::current_config(), packet).await {
             Ok(login) => self.start_session(login).await,
             Err(error) => Err(error),
         };
@@ -279,9 +279,13 @@ mod tests {
 
         /// Only real accounts could send a packet for it
         async fn log_in(&mut self) {
+            self.log_in_as(login()).await;
+        }
+
+        async fn log_in_as(&mut self, login: LoginIdentity) {
             assert_eq!(self.handler.stage, Stage::Login);
             self.handler.stage = Stage::Done;
-            let handler = self.handler.start_session(login()).await.ok().unwrap();
+            let handler = self.handler.start_session(login).await.ok().unwrap();
             self.joined |= handler.is_some();
         }
 
@@ -319,6 +323,48 @@ mod tests {
         client.receive_encrypted();
         client.send_packet(ClientToServerHandshakePacket {}).await;
         client.assert_joined();
+    }
+
+    #[tokio::test]
+    async fn who_leaves_during_the_login_is_not_kept() {
+        Geyser::init(Default::default(), None);
+        for leaves in [false, true] {
+            let client = Client::new(true).await;
+            // Nobody can join twice, not even in tests
+            let xuid = rand::random::<u64>().to_string();
+            let mut chain = login().chain;
+            chain.identity.xuid = xuid.clone();
+            client.session.set_auth_chain_data(chain);
+            if leaves {
+                // The task that reads from the client noticed it while the login was checked
+                client.session.disconnect("Bye");
+            }
+            client.handler.finish_login();
+            let sessions = Geyser::instance().session_manager();
+            assert_eq!(sessions.is_xuid_already_pending(&xuid), !leaves);
+            client.session.disconnect("Bye");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_client_that_cannot_answer_does_not_take_the_place_of_the_player() {
+        Geyser::init(Default::default(), None);
+        let stolen = login();
+        let xuid = stolen.chain.identity.xuid.clone();
+        let mut thief = Client::new(true).await;
+        thief.request_network_settings().await;
+        thief.log_in_as(stolen).await;
+        assert!(!thief.joined);
+        assert!(thief.session.take_sent::<PlayStatusPacket>().is_empty());
+
+        let mut login = login();
+        login.chain.identity.xuid = xuid;
+        let mut player = Client::new(true).await;
+        player.request_network_settings().await;
+        player.log_in_as(login).await;
+        player.receive_encrypted();
+        player.send_packet(ClientToServerHandshakePacket {}).await;
+        player.assert_joined();
     }
 
     #[tokio::test]

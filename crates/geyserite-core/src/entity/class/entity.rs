@@ -93,7 +93,7 @@ pub fn stop_riding(cx: Cx, previous_vehicle: &dyn Entity) {
     if cx.session.should_simulate_vehicle(base.geyser_id()) {
         let position = previous_vehicle.position();
         base.set_position(position);
-        cx.session.sync_client_vehicle_position(base.geyser_id(), position);
+        cx.session.sync_client_vehicle_position(base.geyser_id(), position.to_f64());
     }
 }
 
@@ -108,7 +108,7 @@ pub fn move_relative_raw(cx: Cx, delta: Vec3f, rotation: Rotation, on_ground: bo
     base.set_position(position);
     base.set_rotation(rotation.yaw, rotation.pitch, rotation.head_yaw);
     base.set_on_ground(on_ground);
-    cx.session.sync_client_vehicle_position(base.geyser_id(), position);
+    cx.session.sync_client_vehicle_position(base.geyser_id(), position.to_f64());
     if !base.is_valid() {
         return;
     }
@@ -159,7 +159,7 @@ pub fn send_spectate_invisible(cx: Cx, hidden: bool) {
         return;
     }
     let mut metadata = EntityDataMap::new();
-    metadata.flags = if hidden { cx.entity.spectate_hidden_flags() } else { cx.base().combined_flags() };
+    metadata.flags = if hidden { cx.entity.spectate_hidden_flags() } else { cx.base().flags() };
     cx.session.send_packet(&SetEntityDataPacket::new(cx.entity.geyser_id()).with_metadata(metadata));
 }
 

@@ -1,6 +1,8 @@
 //! Custom block properties
 //!
-//! Ported from: org/geysermc/geyser/api/block/custom/property/
+//! Ported from: org/geysermc/geyser/api/block/custom/property/CustomBlockProperty.java
+//! Ported from: org/geysermc/geyser/api/block/custom/property/PropertyType.java
+//! Ported from: org/geysermc/geyser/level/block/GeyserCustomBlockProperty.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/block/custom/property
 
 /// Property type for custom block properties

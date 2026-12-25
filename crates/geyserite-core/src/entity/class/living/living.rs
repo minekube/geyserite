@@ -192,7 +192,7 @@ impl EntityClass for LivingEntity {
         let previous = cx.rotation();
         let lerp = self.lerp.get();
         let start = if lerp.steps == 0 { position } else { lerp.target };
-        cx.session.sync_client_vehicle_position(cx.entity.geyser_id(), start.add(delta));
+        cx.session.sync_client_vehicle_position(cx.entity.geyser_id(), start.add(delta).to_f64());
         self.start_lerp(cx, rotation, on_ground, Lerp {
             target: start.add(delta),
             steps: LERP_STEPS,
@@ -314,7 +314,7 @@ impl EntityClass for LivingEntity {
                 cx.update_bedrock_metadata();
             }
             _ => {
-                let bedrock_type = java_type.to_geyser_type_for_protocol(cx.session.protocol_version());
+                let bedrock_type = java_type.to_geyser_type();
                 bedrock.extend(bedrock_type.and_then(|bedrock_type| {
                     cx.class().calculate_attribute(cx, bedrock_type, value as f32)
                 }));

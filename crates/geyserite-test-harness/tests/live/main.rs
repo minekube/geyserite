@@ -10,6 +10,7 @@ mod live;
 mod load;
 mod players;
 mod talk;
+mod versions;
 mod workstations;
 mod world;
 
@@ -40,10 +41,11 @@ async fn main() -> Result<ExitCode> {
     let scenarios = scenarios![
         join::raknet,
         join::nethernet,
-        join::every_version,
         join::with_resource_packs,
         join::ten_in_a_row,
         join::lost_client,
+        versions::play_with_each,
+        versions::too_old_or_too_new,
         players::keep_what_is_theirs,
         players::see_each_other,
         players::come_and_go,
