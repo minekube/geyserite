@@ -76,7 +76,7 @@ mod tests {
 
     #[tokio::test]
     async fn only_creative_players_pick_an_entity_and_never_with_its_data() {
-        let session = GeyserSession::for_test().await;
+        let session = GeyserSession::shared_for_test().await;
         let cow = spawn(&session, 8, EntityType::Cow, (0.0, 0.0, 0.0));
         let pick = |runtime_entity_id| {
             let packet = ServerboundEntityPickRequestPacket { runtime_entity_id, hotbar_slot: 0 };
