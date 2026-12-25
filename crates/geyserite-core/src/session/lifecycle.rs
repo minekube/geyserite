@@ -332,6 +332,7 @@ impl GeyserSession {
         // The session has to be closed before its lookups are cancelled
         self.closed.store(true, Ordering::Release);
         self.erosion().close();
+        self.camera_view().on_disconnect();
     }
 
     /// Sends the player to another Bedrock server

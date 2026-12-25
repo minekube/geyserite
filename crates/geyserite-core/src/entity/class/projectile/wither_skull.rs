@@ -35,6 +35,7 @@ impl WitherSkullEntity {
                 entity.set_bedrock_definition(vanilla_definition(identifier));
                 cx.class().despawn(cx);
                 cx.class().spawn(cx);
+                cx.session.camera_view().on_entity_respawned(cx.entity);
             }
         }
     }

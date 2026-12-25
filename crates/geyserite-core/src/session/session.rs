@@ -2195,7 +2195,7 @@ impl GeyserSession {
         use crate::registry::BiomeDefinitions;
         use bedrock_protocol_rs::packet::{
             AvailableEntityIdentifiersPacket, BiomeDefinitionListPacket,
-            CameraPresetsPacket, CreativeContentPacket, ItemComponentPacket,
+            CreativeContentPacket, ItemComponentPacket,
             ItemDefinition, ItemVersion,
         };
 
@@ -2258,7 +2258,7 @@ impl GeyserSession {
         let entity_identifiers = AvailableEntityIdentifiersPacket::with_data(entity_identifier_data);
         self.send_packet(&entity_identifiers);
 
-        self.send_packet(&CameraPresetsPacket::with_presets(super::camera::camera_presets()));
+        self.define_camera_presets();
 
         // CreativeContentPacket - creative inventory items
         //

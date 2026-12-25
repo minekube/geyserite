@@ -7,16 +7,28 @@
 //! Ported from: org/geysermc/geyser/api/bedrock/camera/CameraPosition.java
 //! Ported from: org/geysermc/geyser/api/bedrock/camera/CameraShake.java
 //! Ported from: org/geysermc/geyser/api/bedrock/camera/GuiElement.java
+//! Ported from: org/geysermc/geyser/impl/camera/CameraValidation.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/bedrock/camera
 
 use std::collections::HashSet;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
 
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::Vector3f;
+use crate::{GeyserEntity, Identifier, Vector2f, Vector3f};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub mod animation;
+pub mod preset;
+pub mod set;
+
+pub use animation::*;
+pub use preset::*;
+pub use set::*;
+
+#[derive(Debug, Clone, PartialEq, Error)]
 pub enum CameraError {
     #[error("Fade {0} seconds must be between 0 and 10 seconds")]
     FadeSeconds(&'static str),
@@ -30,22 +42,108 @@ pub enum CameraError {
     RotationX,
     #[error("Cannot force a stationary camera (CameraPerspective::Free) on the player! Send a CameraPosition with an exact position instead")]
     StationaryCamera,
+    #[error("{0} must be finite")]
+    NotFinite(&'static str),
+    #[error("{name} must be between {min} and {max}, got {value}")]
+    OutOfRange { name: &'static str, min: f32, max: f32, value: f32 },
+    #[error("{0} must be zero or positive, got {1}")]
+    Negative(&'static str, f32),
+    #[error("The lowest angle is above the highest")]
+    LimitOrder,
+    #[error("The camera preset {0} uses the minecraft namespace, which is kept for built-in presets")]
+    ReservedNamespace(Identifier),
+    #[error("An animation has to take more than zero seconds, got {0}")]
+    Duration(f32),
+    #[error("The key frame at {time} seconds comes after the one at {previous}")]
+    KeyFrameOrder { time: f32, previous: f32 },
+    #[error("The path of the animation needs at least {needed} points, got {points}")]
+    TooFewPoints { needed: usize, points: usize },
+    #[error("An animation needs at least one rotation key frame")]
+    NoRotation,
+    #[error("Unknown camera preset {0}. Presets are registered in the SessionDefineCameraPresetsEvent and can be used once it has finished")]
+    UnknownPreset(Identifier),
+    #[error("A different camera preset is registered as {0} for this connection")]
+    DifferentPreset(Identifier),
+    #[error("Unknown camera animation {0}. Animations are registered in the SessionDefineCameraPresetsEvent and can be played once it has finished")]
+    UnknownAnimation(Identifier),
+    #[error("The entity belongs to another connection")]
+    OtherConnection,
+    #[error("The entity is not spawned for this connection")]
+    NotSpawned,
+    #[error("Item frames are blocks on Bedrock, the camera cannot follow or look at one")]
+    ItemFrame,
+    #[error("Only a free camera set with set_camera can look at an entity")]
+    NotFree,
+    #[error("Only a follow camera set with set_camera can follow an entity")]
+    NotFollowing,
 }
 
-/// Controls the camera of a player
+/// No check lets a value through that isn't finite. Those freeze or crash the client (1.26.70).
+fn finite(value: f32, name: &'static str) -> Result<f32, CameraError> {
+    value.is_finite().then_some(value).ok_or(CameraError::NotFinite(name))
+}
+
+fn finite2(vector: Vector2f, name: &'static str) -> Result<Vector2f, CameraError> {
+    Ok(Vector2f::new(finite(vector.x, name)?, finite(vector.y, name)?))
+}
+
+fn finite3(vector: Vector3f, name: &'static str) -> Result<Vector3f, CameraError> {
+    Ok(Vector3f::new(finite(vector.x, name)?, finite(vector.y, name)?, finite(vector.z, name)?))
+}
+
+fn in_range(value: f32, min: f32, max: f32, name: &'static str) -> Result<f32, CameraError> {
+    // Not a number is in no range
+    (min..=max).contains(&value).then_some(value).ok_or(CameraError::OutOfRange { name, min, max, value })
+}
+
+fn not_negative(value: f32, name: &'static str) -> Result<f32, CameraError> {
+    (value.is_finite() && value >= 0.0).then_some(value).ok_or(CameraError::Negative(name, value))
+}
+
+/// The client clamps the pitch to this range (1.26.70)
+fn rotation(pitch: f32, yaw: f32, name: &'static str) -> Result<Vector2f, CameraError> {
+    Ok(Vector2f::new(in_range(pitch, -90.0, 90.0, name)?, finite(yaw, name)?))
+}
+
+/// Checks a field of view and how it gets there. The client clamps it to this range (1.26.70).
+#[doc(hidden)]
+pub fn check_fov(fov: f32, ease: Option<(CameraEaseType, f32)>) -> Result<(), CameraError> {
+    in_range(fov, 30.0, 110.0, "fov")?;
+    if let Some((_, seconds)) = ease {
+        not_negative(seconds, "fov ease seconds")?;
+    }
+    Ok(())
+}
+
+/// Whether the animation was played to its end. It is `false` if another one was still playing or
+/// the player left.
+pub type AnimationFinished = Pin<Box<dyn Future<Output = bool> + Send>>;
+
+/// Controls the camera of a player. It can be used from the
+/// [`SessionJoinEvent`](crate::SessionJoinEvent) on.
+///
+/// While the player spectates an entity, Geyser shows its view. A camera that is switched to
+/// replaces it, and [`Self::clear_camera_instructions`] brings it back. An animation pauses it.
+///
+/// In another dimension a free camera is cleared, since its position belongs to the old world. A
+/// respawn keeps the camera, and a switch to another server clears it.
 pub trait CameraData {
-    /// Fades the screen to a color and back. A fade that is still going on gets longer.
+    /// Fades the screen to a color and back. A fade that is still going on gets longer. Nothing
+    /// ends it early (1.26.70).
     fn send_camera_fade(&self, fade: &CameraFade);
 
-    /// Moves the camera. This replaces a movement that is still going on.
-    fn send_camera_position(&self, position: &CameraPosition);
+    /// Moves the camera. [`Self::set_camera`] with [`FreePreset::free`] replaces this.
+    fn send_camera_position(&self, position: &CameraPosition) -> Result<(), CameraError>;
 
-    /// Stops all fades, movements and forced perspectives, but no shakes, input locks or fog
+    /// Gives the player their normal camera, field of view and control scheme back. Shakes, input
+    /// locks and fog stay, and fades and animations run to their end.
     fn clear_camera_instructions(&self);
 
     /// Keeps the player from changing their perspective. The free camera can't be forced.
+    /// [`Self::set_camera`] with a [`PerspectivePreset`] replaces this.
     fn force_camera_perspective(&self, perspective: CameraPerspective) -> Result<(), CameraError>;
 
+    /// [`Self::current_preset`] replaces this
     fn forced_camera_perspective(&self) -> Option<CameraPerspective>;
 
     /// Shakes the camera for some seconds. All shakes together have an intensity of at most 4.
@@ -74,6 +172,66 @@ pub trait CameraData {
     fn is_hud_element_hidden(&self, element: GuiElement) -> bool;
 
     fn hidden_elements(&self) -> HashSet<GuiElement>;
+
+    /// Switches to a camera, or to a preset as it is defined. Everything in the set is sent
+    /// together. Its preset has to be built-in or registered, and its entity spawned.
+    fn set_camera(&self, camera: CameraSet) -> Result<(), CameraError>;
+
+    /// Makes the current free camera look at the center of an entity, or at none
+    fn look_at(&self, entity: Option<Arc<dyn GeyserEntity>>) -> Result<(), CameraError>;
+
+    /// Makes the current free camera look at a point next to the center of an entity
+    fn look_at_offset(&self, entity: Arc<dyn GeyserEntity>, offset: Vector3f) -> Result<(), CameraError>;
+
+    /// Makes the current orbit or boom camera follow an entity, or the player again
+    fn attach_to(&self, entity: Option<Arc<dyn GeyserEntity>>) -> Result<(), CameraError>;
+
+    /// Sets the field of view from 30 to 110, or gives the player their own back. It stays when the
+    /// camera is switched.
+    fn set_fov(&self, fov: Option<f32>) -> Result<(), CameraError>;
+
+    /// Changes the field of view within some seconds
+    fn ease_fov(&self, fov: f32, ease_type: CameraEaseType, seconds: f32) -> Result<(), CameraError>;
+
+    /// Sets how movement input is read, or goes back to what the preset uses. It stays when the
+    /// camera is switched.
+    fn set_control_scheme(&self, scheme: Option<CameraControlScheme>);
+
+    /// Plays an animation. It isn't played while another one is still playing, as the client would
+    /// mix them.
+    ///
+    /// The camera stops looking at an entity. It stays at the end of the path the progress finishes
+    /// nearer to, with the last rotation.
+    fn play_animation(&self, animation: &CameraAnimation) -> Result<AnimationFinished, CameraError>;
+
+    /// Plays an animation from the
+    /// [`SessionDefineCameraPresetsEvent`](crate::SessionDefineCameraPresetsEvent)
+    fn play_registered_animation(&self, animation: &Identifier) -> Result<AnimationFinished, CameraError>;
+
+    /// Whether an animation may still play on the client
+    fn is_animation_playing(&self) -> bool;
+
+    /// Whether a fade may still show on the client
+    fn is_fading(&self) -> bool;
+
+    /// The preset last switched to. It comes back after the player spectated an entity.
+    fn current_preset(&self) -> Option<CameraPreset>;
+
+    /// The camera last switched to, as it was asked for. `None` if the camera was changed in
+    /// another way since, such as with an animation.
+    fn current_set(&self) -> Option<CameraSet>;
+
+    /// The entity the camera follows instead of the player
+    fn attached_entity(&self) -> Option<Arc<dyn GeyserEntity>>;
+
+    /// The entity the camera looks at
+    fn looking_at(&self) -> Option<Arc<dyn GeyserEntity>>;
+
+    /// `None` if the player's own field of view is used
+    fn fov(&self) -> Option<f32>;
+
+    /// `None` if the one of the preset is used
+    fn control_scheme(&self) -> Option<CameraControlScheme>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -102,8 +260,9 @@ pub enum CameraShake {
 }
 
 /// How a movement of the camera speeds up and slows down, see <https://easings.net>
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum CameraEaseType {
+    #[default]
     Linear,
     Spring,
     EaseInSine,
