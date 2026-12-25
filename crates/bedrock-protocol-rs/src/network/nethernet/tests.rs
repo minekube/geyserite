@@ -331,18 +331,22 @@ async fn a_client_joins_talks_and_leaves() {
     assert_eq!(connection.disconnect_reason(), Some(DisconnectReason::ClosedByRemotePeer));
 }
 
+/// A client who is this far away, in one direction.
+async fn join_from_afar(server: &mut NetherNetListener, delay: Duration) -> (Player, Connection) {
+    let port = server.webrtc_port();
+    let path = slow_path(([127, 0, 0, 1], port).into(), delay).await;
+    let mut dialer = Dialer::new("127.0.0.1:0").await;
+    dialer.address = path; // so that nobody finds a shorter way
+    let answer = dialer.ask(server, b"", "", "typ host").await;
+    let answer = answer.replace(&format!(" {port} typ"), &format!(" {} typ", path.port()));
+    let player = dialer.connect(&answer);
+    (player, accept(server).await)
+}
+
 #[tokio::test]
 async fn the_way_to_the_client_and_back_is_measured() {
     let mut server = NetherNetListener::bind(config()).await.unwrap();
-    let port = server.webrtc_port();
-    let path = slow_path(([127, 0, 0, 1], port).into(), Duration::from_millis(30)).await;
-    let mut dialer = Dialer::new("127.0.0.1:0").await;
-    dialer.address = path; // so that nobody finds a shorter way
-    let answer = dialer.ask(&server, b"", "", "typ host").await;
-    let answer = answer.replace(&format!(" {port} typ"), &format!(" {} typ", path.port()));
-    let _player = dialer.connect(&answer);
-
-    let connection = accept(&mut server).await;
+    let (_player, connection) = join_from_afar(&mut server, Duration::from_millis(30)).await;
     eventually("the ping", || !connection.ping().is_zero()).await;
     assert!((60..1000).contains(&connection.ping().as_millis()), "{:?}", connection.ping());
 }
@@ -635,5 +639,68 @@ fn no_datagram_or_offer_panics() {
             super::sdp::with_added_endpoints(&broken, &["192.0.2.2:1".parse().unwrap()]);
             super::sdp::has_routable_host_candidate(&broken);
         }
+    }
+}
+
+/// The transport gets what waits bit by bit, and closing is no reason to lose the rest of it.
+#[tokio::test]
+async fn everything_sent_before_closing_arrives_in_order() {
+    let mut server = NetherNetListener::bind(config()).await.unwrap();
+    let mut player = Player::join(&server, b"", "", "typ host").await;
+    let connection = accept(&mut server).await;
+    let batches: Vec<Bytes> = (0..60u8).map(|index| vec![index; usize::from(index) * 1500 + 1].into()).collect();
+    for batch in &batches {
+        connection.send_raw(batch.clone()).await.unwrap();
+    }
+    assert!(connection.nethernet_stats().unwrap().queued_to_send > 0);
+    connection.close().await;
+
+    for batch in &batches {
+        let mut message = Vec::new();
+        loop {
+            let segment = timeout(SOON, player.received.recv()).await.unwrap().expect("everything arrives");
+            message.extend_from_slice(&segment[1..]);
+            if segment[0] == 0 {
+                break;
+            }
+        }
+        // The length of the packet is in front of it
+        assert!(message.ends_with(batch) && message.len() <= batch.len() + 3);
+    }
+}
+
+#[tokio::test]
+async fn what_waits_for_a_slow_client_is_limited() {
+    let mut server = NetherNetListener::bind(config()).await.unwrap();
+    let (_player, connection) = join_from_afar(&mut server, Duration::from_millis(100)).await;
+    let batch = Bytes::from(vec![7; 1024 * 1024]);
+    let mut sent = 0;
+    while connection.send_raw(batch.clone()).await.is_ok() {
+        sent += 1;
+        assert!(sent < 200, "it takes any number of batches");
+        // So that they get from the first queue into the one of the peer
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    assert!(sent >= 62, "{sent}");
+    assert_eq!(connection.disconnect_reason(), Some(DisconnectReason::QueueTooLong));
+}
+
+/// How long the chunks of a join take. `cargo test -p bedrock-protocol-rs --release join_takes -- --ignored --nocapture`
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "measures, and takes a while"]
+async fn a_join_takes_this_long() {
+    for delay in [0, 10, 25, 50, 100] {
+        let mut server = NetherNetListener::bind(config()).await.unwrap();
+        let (mut player, connection) = join_from_afar(&mut server, Duration::from_millis(delay)).await;
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let started = Instant::now();
+        for _ in 0..289 {
+            connection.send_raw(vec![7; 14_500].into()).await.unwrap();
+        }
+        let mut left = 289;
+        while left > 0 {
+            left -= usize::from(player.received.recv().await.unwrap()[0] == 0);
+        }
+        println!("{} ms there and back: {:?}", delay * 2, started.elapsed());
     }
 }
