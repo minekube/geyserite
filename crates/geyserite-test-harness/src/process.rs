@@ -352,10 +352,42 @@ impl Drop for Geyserite {
     }
 }
 
-/// The build of the Java Geyser that `upstream/GeyserMC/Geyser` is at
-const JAVA_GEYSER_URL: &str =
-    "https://download.geysermc.org/v2/projects/geyser/versions/2.11.2/builds/1231/downloads/standalone";
-const JAVA_GEYSER_SHA256: &str = "555575927aaeb722c62a537c6afbd3db826aa3571c8e2d727f8d1c1a225bd8d9";
+/// A build of the Java Geyser
+struct JavaBuild {
+    url: &'static str,
+    sha256: &'static str,
+    config_version: i32,
+    /// What it needs in the `bedrock` section for clients that come over RakNet
+    transport: &'static str,
+}
+
+impl JavaBuild {
+    /// The one that speaks to the same Java servers as this checkout
+    fn of_this_version() -> Result<Self> {
+        match geyserite_protocol_java::MINECRAFT_VERSION {
+            "26.2" => Ok(Self {
+                url: "https://download.geysermc.org/v2/projects/geyser/versions/2.11.2/builds/1231/downloads/standalone",
+                sha256: "555575927aaeb722c62a537c6afbd3db826aa3571c8e2d727f8d1c1a225bd8d9",
+                config_version: 7,
+                transport: "",
+            }),
+            "26.4" | "26.4.1" => Ok(Self {
+                url: "https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1354/downloads/standalone",
+                sha256: "4bf5b58ff1b56508c1df0059f2954d31611305d7f7ca622cbb28bc578206c2be",
+                config_version: 12,
+                // Nobody outside has to know about the tests
+                transport: "  transport: both\n  signaling:\n    stun-discovery: false\n",
+            }),
+            other => bail!("there is no Java Geyser known for Minecraft {other}"),
+        }
+    }
+
+    fn is(&self, jar: &Path) -> bool {
+        use sha2::{Digest, Sha256};
+        std::fs::read(jar).is_ok_and(|jar| format!("{:x}", Sha256::digest(jar)) == self.sha256)
+    }
+}
+
 const JAVA_GEYSER_CONTAINER: &str = "geyserite-compare-java";
 
 /// The original, in a container
@@ -367,20 +399,22 @@ impl JavaGeyser {
     /// The directory keeps what is downloaded for the next time.
     pub async fn start(directory: &Path, java_port: u16) -> Result<Self> {
         std::fs::create_dir_all(directory)?;
+        let build = JavaBuild::of_this_version()?;
         let jar = directory.join("geyser.jar");
-        if !Self::is_original(&jar) {
+        if !build.is(&jar) {
             let file = jar.to_string_lossy();
-            let status = Command::new("curl").args(["-fsSL", "-o", &file, JAVA_GEYSER_URL]).status().await?;
+            let status = Command::new("curl").args(["-fsSL", "-o", &file, build.url]).status().await?;
             ensure!(status.success(), "the Java Geyser can not be downloaded");
-            ensure!(Self::is_original(&jar), "{JAVA_GEYSER_URL} is not the build this test knows");
+            ensure!(build.is(&jar), "{} is not the build this test knows", build.url);
         }
+        let JavaBuild { config_version, transport, .. } = build;
         std::fs::write(
             directory.join("config.yml"),
             format!(
                 "bedrock:
   address: 0.0.0.0
   port: 19132
-java:
+{transport}java:
   address: host.docker.internal
   port: {java_port}
   auth-type: offline
@@ -388,7 +422,7 @@ advanced:
   bedrock:
     validate-bedrock-login: false
 enable-metrics: false
-config-version: 7
+config-version: {config_version}
 "
             ),
         )?;
@@ -411,11 +445,6 @@ config-version: 7
             sleep(Duration::from_millis(500)).await;
         }
         Ok(Self { address: SocketAddr::from((Ipv4Addr::LOCALHOST, port)) })
-    }
-
-    fn is_original(jar: &Path) -> bool {
-        use sha2::{Digest, Sha256};
-        std::fs::read(jar).is_ok_and(|jar| format!("{:x}", Sha256::digest(jar)) == JAVA_GEYSER_SHA256)
     }
 
     pub async fn log() -> Result<String> {

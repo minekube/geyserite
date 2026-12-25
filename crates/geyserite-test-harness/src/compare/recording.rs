@@ -249,6 +249,14 @@ fn tidy(packet: &str, tree: &mut Tree) {
             tree.get_mut("crafting_data").map(|recipes| *recipes = Tree::List(sorted));
             ("potion_mix_data", sorted_by_name(list(tree, "potion_mix_data")))
         }
+        "ModalFormRequest" => {
+            // The order of the fields in a JSON object does not count
+            if let Some(Tree::Leaf(json)) = tree.get_mut("form_data") {
+                let form = serde_json::from_str::<String>(json).and_then(|form| serde_json::from_str::<serde_json::Value>(&form));
+                form.map(|form| *json = form.to_string()).ok();
+            }
+            return;
+        }
         "SpawnParticleEffect" => {
             // It is JSON, which the Java Geyser writes with spaces
             if let Some(Tree::Leaf(json)) = tree.get_mut("molang_variables_json") {

@@ -130,7 +130,10 @@ impl Tree {
     }
 
     fn nbt_map<'a>(entries: impl Iterator<Item = (&'a String, &'a Value)>) -> Self {
-        let mut fields: Vec<_> = entries.map(|(key, value)| (key.clone(), Self::nbt(value))).collect();
+        // Items that differ in something Bedrock can not show have different ones. It does not matter which.
+        let is_hash = |key: &str| key == "GeyserHash";
+        let of = |key: &str, value| if is_hash(key) { Self::Leaf("a hash".to_owned()) } else { Self::nbt(value) };
+        let mut fields: Vec<_> = entries.map(|(key, value)| (key.clone(), of(key, value))).collect();
         fields.sort_by(|a, b| a.0.cmp(&b.0));
         Self::Map("NBT".to_owned(), fields)
     }

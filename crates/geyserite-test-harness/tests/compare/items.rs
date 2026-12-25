@@ -41,7 +41,7 @@ pub async fn with_components(stage: &Stage<'_>) -> Result<()> {
         r#"stick[custom_name="",tooltip_display={hide_tooltip:true}]"#,
         r#"stick[attribute_modifiers=[{type:"attack_damage",id:"compare:a",amount:4,operation:"add_value",slot:"mainhand"},{type:"movement_speed",id:"compare:b",amount:-0.25,operation:"add_multiplied_base",slot:"any"}]]"#,
         r#"stick[max_stack_size=1,max_damage=50,damage=10]"#,
-        r##"stick[can_break=[{blocks:"stone"}],can_place_on=[{blocks:["dirt","#minecraft:logs"]}]]"##,
+        r##"stick[can_break=[{blocks:"stone"}],can_place_on=[{blocks:"#minecraft:logs"},{blocks:["dirt","stone"]}]]"##,
         r#"stick[item_model="minecraft:diamond",custom_model_data={floats:[1.0f]}]"#,
         r#"enchanted_book[stored_enchantments={protection:4,soul_speed:3,breach:4,density:5,wind_burst:2}]"#,
         r#"leather_chestplate[dyed_color=1193046]"#,
@@ -146,6 +146,8 @@ pub async fn containers(stage: &Stage<'_>) -> Result<()> {
 
 async fn is_open(stage: &Stage<'_>, client: &Client, what: &str) -> Result<()> {
     client.until(&format!("{what} is open"), |state| state.open_container.is_some()).await?;
+    // Chests say it again after a few ticks
+    stage.settle(client).await?;
     stage.end_step(client, &format!("opens {what}")).await?;
     client.close_container().await?;
     stage.settle(client).await
