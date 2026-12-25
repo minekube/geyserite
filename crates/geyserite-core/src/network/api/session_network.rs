@@ -64,7 +64,11 @@ struct SessionHandlers(Arc<GeyserSession>);
 
 impl HandlerRegistry for SessionHandlers {
     fn register(&self, definition: HandlerDefinition) -> Result<String, NetworkApiError> {
-        self.0.network().register(definition)
+        let name = self.0.network().register(definition);
+        if self.0.is_closed() {
+            self.0.forget_handlers();
+        }
+        name
     }
 }
 
@@ -488,6 +492,10 @@ impl Network for SessionConnection {
                     return Err(refuse(
                         "Non-packet network channels only support SERVERBOUND sending (custom payload to the Java server)".into(),
                     ));
+                }
+                if session.is_closed() {
+                    // The channels are gone as well. In Java a message to nobody is no error either.
+                    return Ok(());
                 }
                 let data = session.network().encode_message(channel, message, &message_type.to_string())?;
                 session.send_plugin_message_of_extension(&name.to_string(), data)

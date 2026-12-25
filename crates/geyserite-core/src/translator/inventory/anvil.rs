@@ -307,7 +307,7 @@ mod tests {
         let mut components = DataComponents::new();
         let title = Filterable::new("Title".to_string());
         let book = WrittenBookContent { title, ..Default::default() };
-        components.put(DataComponentType::WrittenBookContent, DataComponentValue::WrittenBookContent(book));
+        components.put(DataComponentType::WrittenBookContent, DataComponentValue::WrittenBookContent(Box::new(book)));
         let holder = holder(components);
         assert_eq!(rename(&session, &holder, "Title"), "§r§fTitle");
         assert_eq!(sent_name(&session), "Title");

@@ -96,7 +96,8 @@ impl SkullPlayerEntity {
         let Some(session) = session.get_arc() else { return };
         let skull = self.clone();
         tokio::spawn(async move {
-            request_and_handle_skin(&session, skull.uuid, skull.geyser_id, &skin.0).await;
+            let load = request_and_handle_skin(&session, skull.uuid, skull.geyser_id, &skin.0);
+            crate::skin::web::for_session(session.session_id(), load).await;
             session.schedule_in_event_loop(SHOW_DELAY, move |session| {
                 let is_current = skull.skin.lock().as_ref() == Some(&skin);
                 if is_current && skull.valid.load(Ordering::Acquire) {

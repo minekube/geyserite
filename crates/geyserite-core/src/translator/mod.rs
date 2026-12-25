@@ -9,6 +9,7 @@
 mod bedrock_style_writer;
 pub mod collision;
 mod component;
+mod component_node;
 pub mod inventory;
 pub mod item;
 pub mod level;

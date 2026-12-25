@@ -16,6 +16,7 @@ pub use geyserite_protocol_java::data::EntityType as JavaEntityType;
 
 use super::class::{Cx, EntityClass, Root};
 use super::metadata::MetadataType;
+use crate::network::unhandled_packets::log_failure;
 use crate::registry::populator::conversion::ConversionHelper;
 use super::network_entity::vanilla_definition;
 
@@ -57,9 +58,11 @@ impl EntityDefinition {
             return;
         };
         if let Err(expected) = translator(cx, value) {
-            tracing::warn!(
-                "Metadata {index} of {} should be a {expected}, but is {value:?}",
-                self.entity_type.name(),
+            let name = self.entity_type.name();
+            log_failure(
+                cx.session,
+                "ClientboundSetEntityDataPacket",
+                format_args!("Metadata {index} of {name} should be a {expected}, but is {value:?}"),
             );
         }
     }
