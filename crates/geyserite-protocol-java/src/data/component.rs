@@ -1010,7 +1010,9 @@ impl DataComponents {
     /// Sets the value of a type, or `None` if it is explicitly removed.
     fn set(&mut self, component_type: DataComponentType, value: Option<DataComponentValue>) {
         let position = self.position(component_type);
-        let entries = Arc::make_mut(self.entries.get_or_insert_with(Arc::default));
+        // Many have a single one. The space for four that a list starts with would be wasted.
+        let entries = self.entries.get_or_insert_with(|| Arc::new(Vec::with_capacity(1)));
+        let entries = Arc::make_mut(entries);
         match position {
             Ok(index) => entries[index].1 = value,
             Err(index) => entries.insert(index, (component_type, value)),

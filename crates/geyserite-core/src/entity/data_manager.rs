@@ -59,6 +59,8 @@ enum StoredValue {
     Long(i64),
     Vector3i(i32, i32, i32),
     Vector3f(f32, f32, f32),
+    /// Most entities have no name
+    NoText,
     /// Text or NBT
     Large(Box<EntityDataValue>),
 }
@@ -73,6 +75,7 @@ impl From<EntityDataValue> for StoredValue {
             EntityDataValue::Long(value) => Self::Long(value),
             EntityDataValue::Vector3i(x, y, z) => Self::Vector3i(x, y, z),
             EntityDataValue::Vector3f(x, y, z) => Self::Vector3f(x, y, z),
+            EntityDataValue::String(text) if text.is_empty() => Self::NoText,
             value @ (EntityDataValue::String(_) | EntityDataValue::Nbt(_)) => Self::Large(Box::new(value)),
         }
     }
@@ -88,6 +91,7 @@ impl StoredValue {
             Self::Long(value) => EntityDataValue::Long(*value),
             Self::Vector3i(x, y, z) => EntityDataValue::Vector3i(*x, *y, *z),
             Self::Vector3f(x, y, z) => EntityDataValue::Vector3f(*x, *y, *z),
+            Self::NoText => EntityDataValue::String(String::new()),
             Self::Large(value) => EntityDataValue::clone(value),
         }
     }
@@ -465,10 +469,10 @@ mod tests {
             manager.apply(&mut map);
             map.entries.into_iter().collect::<Vec<_>>()
         };
-        // In no order, one of every kind
+        // In no order, one of every kind and an empty text
         let values = [
             (9, Text("name".into())), (3, Byte(1)), (7, Short(300)), (5, Long(-1)), (2, Int(8)), (6, Float(0.5)),
-            (8, Vector3i(1, 2, 3)), (4, Vector3f(1.0, 2.0, 3.0)), (1, Nbt(vec![10, 0, 0])),
+            (8, Vector3i(1, 2, 3)), (4, Vector3f(1.0, 2.0, 3.0)), (1, Nbt(vec![10, 0, 0])), (0, Text(String::new())),
         ];
         assert!(!manager.has_entries());
         values.iter().for_each(|(id, value)| manager.put(*id, value.clone()));
@@ -485,7 +489,7 @@ mod tests {
         assert_eq!((manager.get(3), manager.own_value(3)), (Some(Byte(7)), Some(Byte(2))));
         let mut all = EntityDataMap::new();
         manager.apply_all(&mut all);
-        assert_eq!((all.entries.len(), all.get(3)), (9, Some(&Byte(7))));
+        assert_eq!((all.entries.len(), all.get(3)), (10, Some(&Byte(7))));
 
         manager.reset_values();
         assert_eq!(changes(), [(3, Byte(7))]);
