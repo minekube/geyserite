@@ -28,6 +28,15 @@ pub async fn are_known_by_floodgate(stage: &Stage) -> Result<()> {
     Ok(())
 }
 
+pub async fn have_names_that_java_allows(stage: &Stage) -> Result<()> {
+    for name in ["Big Steve 1", "More Than Sixteen"] {
+        let steve = stage.join(name).await?;
+        stage.switch(&steve, Server::Two).await?;
+        steve.leave().await;
+    }
+    Ok(())
+}
+
 pub async fn see_each_other_again(stage: &Stage) -> Result<()> {
     let steve = stage.join("Steve").await?;
     let alex = stage.join("Alex").await?;

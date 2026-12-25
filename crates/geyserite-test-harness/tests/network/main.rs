@@ -6,6 +6,7 @@
 
 mod containers;
 mod failures;
+mod messages;
 mod players;
 mod stage;
 mod switch;
@@ -39,6 +40,7 @@ const LONGEST: Duration = Duration::from_secs(180);
 async fn main() -> Result<ExitCode> {
     let scenarios = scenarios![
         switch::there_and_back,
+        switch::over_nethernet,
         switch::leaves_nothing_behind,
         switch::with_everything_open,
         switch::while_riding,
@@ -48,9 +50,12 @@ async fn main() -> Result<ExitCode> {
         switch::quickly,
         switch::thirty_times,
         players::are_known_by_floodgate,
+        players::have_names_that_java_allows,
         players::see_each_other_again,
         players::switch_at_the_same_time,
         players::need_the_right_key,
+        messages::of_floodgate,
+        messages::of_the_proxy,
         failures::nobody_there,
         failures::kicked_to_the_other_server,
         failures::kicked_from_the_last_server,

@@ -36,6 +36,18 @@ pub async fn there_and_back(stage: &Stage) -> Result<()> {
     Ok(())
 }
 
+pub async fn over_nethernet(stage: &Stage) -> Result<()> {
+    let steve = stage.join_with("Steve", &stage.nethernet()).await?;
+    for round in 1..=3 {
+        for to in [Server::Two, Server::One] {
+            stage.switch(&steve, to).await?;
+            plays(stage, to, &steve, round).await?;
+        }
+    }
+    steve.leave().await;
+    Ok(())
+}
+
 fn looks(state: &ClientState, game_type: i32, view_distance: i32) -> bool {
     // The client gets one more, as on Java
     state.game_type == game_type && (view_distance..=view_distance + 1).contains(&state.screen.view_distance)

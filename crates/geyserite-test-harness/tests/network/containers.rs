@@ -34,12 +34,13 @@ impl Front {
         }
     }
 
-    /// The name a player from Bedrock has on the servers
+    /// The name a player from Bedrock has on the servers. Java allows no spaces and 16 characters.
     pub fn name_of(self, player: &str) -> String {
-        match self {
-            Self::Velocity => format!(".{player}"),
-            Self::Gate => format!("_{player}"),
-        }
+        let prefix = match self {
+            Self::Velocity => '.',
+            Self::Gate => '_',
+        };
+        format!("{prefix}{player}").replace(' ', "_").chars().take(16).collect()
     }
 
     /// For Floodgate, where each connection starts with the address of the player
@@ -84,6 +85,13 @@ impl Network {
             until_ready(&key, Front::Velocity),
             until_ready(&key, Front::Gate),
         )?;
+        for paper in [&one, &two] {
+            // It is still there if the servers ran before
+            if paper.run("received-messages nobody").await?.contains("Unknown") {
+                install_plugin(&key, directory).await?;
+                paper.run("bukkit:reload confirm").await?;
+            }
+        }
         Ok(Self { one, two, key })
     }
 
@@ -150,6 +158,34 @@ async fn until_ready(key: &Path, front: Front) -> Result<()> {
     }
 }
 
+/// Builds `e2e/network/messages` with the API of the servers, and gives it to them.
+async fn install_plugin(key: &Path, directory: &Path) -> Result<()> {
+    let sources = repository().join("e2e/network/messages");
+    let build = directory.join("messages");
+    let classes = build.join("classes");
+    let _ = std::fs::remove_dir_all(&build);
+    std::fs::create_dir_all(&classes)?;
+    let libraries = build.join("libraries");
+    let collect = "mkdir -p /tmp/api && find /data/libraries -name '*.jar' -exec cp {} /tmp/api ';'";
+    compose(key, &["exec", "-T", "one", "sh", "-c", collect]).await?;
+    compose(key, &["cp", "one:/tmp/api", &libraries.display().to_string()]).await?;
+    let tool = |name: &str| match std::env::var_os("JAVA_HOME") {
+        Some(home) => Command::new(Path::new(&home).join("bin").join(name)),
+        None => Command::new(name),
+    };
+    // The version of Java that the servers run with
+    let mut compiler = tool("javac");
+    compiler.args(["--release", "25", "-proc:none", "-cp"]).arg(libraries.join("*")).arg("-d").arg(&classes);
+    run(compiler.arg(sources.join("Messages.java"))).await.context("a JDK 25 or newer has to be there")?;
+    std::fs::copy(sources.join("plugin.yml"), classes.join("plugin.yml"))?;
+    let jar = build.join("messages.jar");
+    run(tool("jar").arg("cf").arg(&jar).arg("-C").arg(&classes).arg(".")).await?;
+    for server in ["one", "two"] {
+        compose(key, &["cp", &jar.display().to_string(), &format!("{server}:/data/plugins/")]).await?;
+    }
+    Ok(std::fs::remove_dir_all(&build)?)
+}
+
 async fn compose(key: &Path, arguments: &[&str]) -> Result<String> {
     compose_with(key, arguments, &[]).await
 }
@@ -167,7 +203,7 @@ async fn docker(arguments: &[&str]) -> Result<String> {
 
 /// Runs a command and returns everything it says.
 async fn run(command: &mut Command) -> Result<String> {
-    let output = command.output().await.context("docker can not be started")?;
+    let output = command.output().await.with_context(|| format!("{:?} can not be started", command.as_std().get_program()))?;
     let said = [output.stdout, output.stderr].map(|it| String::from_utf8_lossy(&it).into_owned()).concat();
     ensure!(output.status.success(), "{:?}: {}", command.as_std(), said.trim());
     Ok(said)

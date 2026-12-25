@@ -1,3 +1,4 @@
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -49,7 +50,7 @@ impl Server {
 /// The proxy that is tested, or the one it has to be like
 pub enum Tested {
     Ours(Geyserite),
-    Java,
+    Java(SocketAddr),
 }
 
 pub struct Stage {
@@ -96,7 +97,8 @@ advanced:
                 "bedrock:\n  address: 0.0.0.0\n  port: 19132\n{}enable-metrics: false\nconfig-version: 7\n",
                 config("java", front.service(), port, "0.0.0.0/0")
             );
-            (Tested::Java, network.start_java(&directory.with_file_name("java"), &config).await?)
+            let address = network.start_java(&directory.with_file_name("java"), &config).await?;
+            (Tested::Java(address), address)
         };
         let relay = Relay::start(address).await?;
         let stage = Self { network, front, tested, relay, ours, joined: Mutex::default() };
@@ -162,14 +164,14 @@ advanced:
     pub fn log_length(&self) -> usize {
         match &self.tested {
             Tested::Ours(proxy) => proxy.log_length(),
-            Tested::Java => 0,
+            Tested::Java(_) => 0,
         }
     }
 
     pub fn save_log(&self, file: &Path) -> Result<()> {
         match &self.tested {
             Tested::Ours(proxy) => proxy.save_log(file),
-            Tested::Java => Ok(()),
+            Tested::Java(_) => Ok(()),
         }
     }
 
@@ -177,14 +179,14 @@ advanced:
     pub async fn memory(&self) -> Result<Option<f64>> {
         match &self.tested {
             Tested::Ours(proxy) => proxy.memory().await.map(Some),
-            Tested::Java => Ok(None),
+            Tested::Java(_) => Ok(None),
         }
     }
 
     pub async fn stop(self) -> Result<()> {
         match self.tested {
             Tested::Ours(mut proxy) => proxy.stop().await,
-            Tested::Java => self.network.stop("java").await,
+            Tested::Java(_) => self.network.stop("java").await,
         }
     }
 
@@ -203,6 +205,15 @@ advanced:
             keeps_history: true,
             downloads_packs: false,
         }
+    }
+
+    /// This transport does not come through the load balancer, which is only for UDP.
+    pub fn nethernet(&self) -> Options {
+        let server = match &self.tested {
+            Tested::Ours(proxy) => proxy.address,
+            Tested::Java(address) => *address,
+        };
+        Options { server, transport: Transport::NetherNet, ..self.options() }
     }
 
     /// Joins, which leads to the first server.
