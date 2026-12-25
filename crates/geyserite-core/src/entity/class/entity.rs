@@ -11,7 +11,7 @@ use geyserite_protocol_java::packets::serverbound::Hand;
 
 use super::living::MobEntity;
 use super::{Cx, EntityClass, Rotation};
-use crate::entity::{base, EntityFlag, JavaEntityType, OwnedNametagContext, Pose, Vec3f};
+use crate::entity::{base, Entity, EntityFlag, JavaEntityType, OwnedNametagContext, Pose, Vec3f};
 use crate::translator::protocol::java::set_passengers::remove_passengers;
 use crate::util::{InteractionResult, InteractiveTag};
 
@@ -80,6 +80,20 @@ pub fn despawn(cx: Cx) {
     remove_passengers(cx.session, cx.entity);
     cx.session.send_packet(&RemoveEntityPacket::new(base.geyser_id() as i64));
     base.set_valid(false);
+}
+
+/// The entity is not on this vehicle anymore.
+///
+/// The server doesn't send positions of passengers. If the player steers the entity it would
+/// continue from where it was before, and the server would say it moved too quickly.
+pub fn stop_riding(cx: Cx, previous_vehicle: &dyn Entity) {
+    let base = cx.base();
+    cx.class().set_vehicle(cx, None);
+    if cx.session.should_simulate_vehicle(base.geyser_id()) {
+        let position = previous_vehicle.position();
+        base.set_position(position);
+        cx.session.sync_client_vehicle_position(base.geyser_id(), position);
+    }
 }
 
 pub fn move_relative_raw(cx: Cx, delta: Vec3f, rotation: Rotation, on_ground: bool) {

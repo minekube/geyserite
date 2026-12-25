@@ -1108,10 +1108,18 @@ impl ClientVehicle for VehicleController {
     fn vehicle_kind(&self) -> VehicleKind { self.kind }
 }
 
-/// Whether we move a vehicle, because the client does not do that itself
+/// Whether we move a vehicle, because the client does not do that itself. One that rides something
+/// goes where that goes, and the server doesn't accept moves for it.
 ///
 /// Ported from: `ClientVehicle.shouldSimulateMovement`
 pub fn should_simulate(session: &GeyserSession, vehicle: &dyn Entity) -> bool {
+    vehicle.base().vehicle().is_none() && can_simulate(session, vehicle)
+}
+
+/// Whether the player controls the vehicle and the client does not move it itself
+///
+/// Ported from: `ClientVehicle.canSimulateMovement`
+fn can_simulate(session: &GeyserSession, vehicle: &dyn Entity) -> bool {
     let Some(kind) = VehicleKind::from_java_type(vehicle.java_entity_type()) else {
         return false;
     };
