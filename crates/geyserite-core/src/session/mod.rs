@@ -10,8 +10,6 @@ pub mod event;
 mod inventory;
 mod manager;
 pub mod pending_auth;
-#[cfg(test)]
-mod sent;
 mod session;
 pub mod session_disconnect_listener;
 mod world;

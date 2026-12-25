@@ -841,7 +841,7 @@ pub struct GeyserSession {
     /// Tag cache (block/item tags from server)
     tag_cache: TagCache,
     /// Boss bar cache
-    boss_bar_cache: RwLock<BossBarCache>,
+    boss_bar_cache: BossBarCache,
     /// Objectives and teams. The entity cache can be locked while this is, but not the other way.
     scoreboard: Mutex<Scoreboard>,
 
@@ -1168,7 +1168,7 @@ impl GeyserSession {
             block_break_handler: BlockBreakHandler::new(),
             world_border: WorldBorder::new(),
             tag_cache: TagCache::new(),
-            boss_bar_cache: RwLock::new(BossBarCache::new()),
+            boss_bar_cache: BossBarCache::default(),
             scoreboard: Mutex::new(Scoreboard::default()),
             #[cfg(test)]
             sent_packets: Mutex::default(),
@@ -1384,7 +1384,7 @@ impl GeyserSession {
         *self.client_data.write() = Some(data);
 
         let locale = self.locale();
-        crate::text::GeyserLocale::load_bundled(&locale);
+        crate::text::GeyserLocale::load(&locale);
         if tokio::runtime::Handle::try_current().is_ok() {
             tokio::spawn(async move {
                 if let Err(error) = crate::util::asset_utils::download_and_load_locale(&locale).await {
@@ -3332,16 +3332,8 @@ impl GeyserSession {
     }
 
     /// Get access to the boss bar cache
-    pub fn boss_bar_cache(&self) -> &RwLock<BossBarCache> {
+    pub fn boss_bar_cache(&self) -> &BossBarCache {
         &self.boss_bar_cache
-    }
-
-    /// Update all boss bars (resend to client)
-    ///
-    /// Called after dimension change, respawn, or player initialization (Bedrock 1.18+ workaround).
-    /// Based on Java's EntityCache.updateBossBars()
-    pub fn update_boss_bars(&self) {
-        self.boss_bar_cache.read().update_all(self);
     }
 
     /// The objectives and teams of the Java server. Updates of a session wait for each other here.

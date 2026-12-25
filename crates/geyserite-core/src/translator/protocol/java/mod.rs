@@ -208,9 +208,7 @@ pub use update_tags::JavaUpdateTagsTranslator;
 pub use set_passengers::{ClientboundSetPassengersPacket, JavaSetPassengersTranslator};
 pub use block_entity_data::{ClientboundBlockEntityDataPacket, JavaBlockEntityDataTranslator};
 pub use take_item_entity::{ClientboundTakeItemEntityPacket, JavaTakeItemEntityTranslator};
-pub use boss_event::{
-    BossBarColor, BossBarDivision, BossEventAction, ClientboundBossEventPacket, JavaBossEventTranslator,
-};
+pub use boss_event::JavaBossEventTranslator;
 pub use set_entity_data::{
     ClientboundSetEntityDataPacket, EntityMetadata, JavaSetEntityDataTranslator, MetadataType,
 };

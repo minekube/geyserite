@@ -93,7 +93,7 @@ impl PacketTranslator<ServerboundPlayerActionPacket> for BedrockPlayerActionTran
                 player.update_bounding_box(session);
 
                 // Update boss bars (needed since 1.19.81 for dimension switching)
-                session.boss_bar_cache().read().update_all(session);
+                session.boss_bar_cache().update_all(session);
 
                 tracing::debug!("Player respawned");
             }

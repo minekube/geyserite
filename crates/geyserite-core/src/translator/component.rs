@@ -4,13 +4,13 @@
 //! Ported from: org/geysermc/geyser/text/MinecraftTranslationRegistry.java
 //!
 //! Java renders translations into an Adventure component, which Adventure's
-//! `LegacyComponentSerializer` writes with Bedrock's formats. A component is flattened into
-//! [`Run`]s of text with the style they inherit here, which are written the same way.
+//! `LegacyComponentSerializer` writes with Bedrock's formats. Both happens in one pass here: a
+//! [`Flattener`] walks through the components and tells an [`Output`] their texts and styles.
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::text::MinecraftLocale;
-use crate::translator::text::{color_to_code, COLOR_ESCAPE, RESET};
+use crate::translator::text::{color_to_code, is_named_color, COLOR_ESCAPE, RESET};
 
 /// The colors of Bedrock. Unlike Java it has no strikethrough and underline, `m` and `n` are colors.
 const COLORS: &str = "0123456789abcdefghijmnpqstuv";
@@ -18,39 +18,156 @@ const COLORS: &str = "0123456789abcdefghijmnpqstuv";
 /// Obfuscated, bold and italic. More than one can be active at once.
 const DECORATIONS: &str = "klo";
 
+/// How deep translations without a text can be nested in each other
 const NESTING_LIMIT: usize = 30;
 
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
-struct Style {
-    color: Option<char>,
-    /// Whether each of [`DECORATIONS`] is active
-    decorations: [bool; 3],
+const MAX_DEPTH: usize = 512;
+
+/// The decorations of a component, and their format
+const DECORATION_KEYS: [(&str, Option<char>); 5] = [
+    ("obfuscated", Some('k')),
+    ("bold", Some('l')),
+    ("strikethrough", None),
+    ("underlined", None),
+    ("italic", Some('o')),
+];
+
+/// The color of a text. Adventure compares RGB colors by reference, so every component with one has
+/// its own color, even if they look the same.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Color {
+    code: char,
+    /// 0 for the named colors
+    id: usize,
 }
 
-impl Style {
-    /// This style with everything that a component sets itself
-    fn with(mut self, component: &serde_json::Map<String, Value>) -> Self {
-        if let Some(color) = component.get("color").and_then(Value::as_str).and_then(color_to_code) {
-            self.color = Some(color);
-        }
-        let keys = ["obfuscated", "bold", "italic"];
-        for (active, key) in self.decorations.iter_mut().zip(keys) {
-            match component.get(key) {
-                Some(Value::Bool(value)) => *active = *value,
-                // NBT doesn't have booleans
-                Some(Value::Number(value)) => *active = value.as_f64() != Some(0.0),
-                _ => {}
-            }
-        }
-        self
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Format {
+    Reset,
+    Color(Color),
+    Decoration(usize),
+}
+
+#[derive(Clone, Copy, Default, Debug)]
+struct Style {
+    color: Option<Color>,
+    /// Whether each of [`DECORATION_KEYS`] is active
+    decorations: [bool; 5],
+    /// Whether a decoration ended here, which only a reset can do
+    needs_reset: bool,
+}
+
+/// Where the texts and styles of a component go
+trait Output {
+    fn push_style(&mut self, _component: &Map<String, Value>) {}
+    fn pop_style(&mut self) {}
+    fn text(&mut self, text: &str);
+}
+
+/// The text without any style
+impl Output for String {
+    fn text(&mut self, text: &str) {
+        self.push_str(text);
     }
 }
 
-/// A text with the style it's shown in
-#[derive(Debug)]
-struct Run {
-    text: String,
-    style: Style,
+/// Writes Java's legacy format, where a color also resets the decorations
+///
+/// Ported from: `LegacyComponentSerializerImpl.Cereal`
+#[derive(Default)]
+struct LegacyWriter {
+    output: String,
+    /// The style of every open component. The ones after `depth` are kept: an open reset stays open.
+    styles: Vec<Style>,
+    depth: usize,
+    /// The style that was written last
+    current: Style,
+    last_written: Option<Format>,
+    colors: usize,
+}
+
+impl LegacyWriter {
+    fn write(&mut self, format: Format) {
+        if self.last_written != Some(format) {
+            let code = match format {
+                Format::Reset => Some('r'),
+                Format::Color(color) => Some(color.code),
+                Format::Decoration(index) => DECORATION_KEYS[index].1,
+            };
+            // Bedrock doesn't have a format for all of them
+            let Some(code) = code else { return };
+            push_code(&mut self.output, code);
+        }
+        self.last_written = Some(format);
+    }
+
+    fn write_full_style(&mut self, style: Style) {
+        self.write(style.color.map_or(Format::Reset, Format::Color));
+        for index in (0..DECORATION_KEYS.len()).filter(|index| style.decorations[*index]) {
+            self.write(Format::Decoration(index));
+        }
+        self.current = style;
+    }
+}
+
+impl Output for LegacyWriter {
+    fn push_style(&mut self, component: &Map<String, Value>) {
+        let mut style = match self.depth {
+            0 => Style::default(),
+            depth => self.styles[depth - 1],
+        };
+        if self.depth == self.styles.len() {
+            self.styles.push(Style::default());
+        }
+        style.needs_reset = self.styles[self.depth].needs_reset;
+
+        if let Some(name) = component.get("color").and_then(Value::as_str) {
+            if let Some(code) = color_to_code(name) {
+                self.colors += 1;
+                let id = if is_named_color(name) { 0 } else { self.colors };
+                style.color = Some(Color { code, id });
+            }
+        }
+        for (active, (key, _)) in style.decorations.iter_mut().zip(DECORATION_KEYS) {
+            let value = match component.get(key) {
+                Some(Value::Bool(value)) => *value,
+                // NBT doesn't have booleans
+                Some(Value::Number(value)) => value.as_f64() != Some(0.0),
+                _ => continue,
+            };
+            style.needs_reset |= *active && !value;
+            *active = value;
+        }
+        self.styles[self.depth] = style;
+        self.depth += 1;
+    }
+
+    fn pop_style(&mut self) {
+        self.depth -= 1;
+    }
+
+    fn text(&mut self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        let style = self.styles[self.depth - 1];
+        let color_changed = style.color != self.current.color;
+        if std::mem::take(&mut self.styles[self.depth - 1].needs_reset) && !color_changed {
+            self.write(Format::Reset);
+        }
+        let ended = self.current.decorations.iter().zip(style.decorations).any(|(old, new)| *old && !new);
+        if color_changed || ended || self.last_written == Some(Format::Reset) {
+            self.write_full_style(style);
+        } else {
+            for index in 0..DECORATION_KEYS.len() {
+                if style.decorations[index] && !self.current.decorations[index] {
+                    self.current.decorations[index] = true;
+                    self.write(Format::Decoration(index));
+                }
+            }
+        }
+        self.output.push_str(text);
+    }
 }
 
 /// A piece of a translated text
@@ -89,95 +206,155 @@ fn split_arguments(pattern: &str) -> Vec<Part<'_>> {
     parts
 }
 
-struct Flattener<'a> {
+/// Components are nested too deep. Java doesn't show anything of them.
+#[derive(Debug)]
+struct TooDeep;
+
+struct Flattener<'a, O> {
     locale: &'a str,
-    runs: Vec<Run>,
+    output: O,
+    /// How deep translations can be nested, None to show their keys instead
+    nesting_limit: Option<usize>,
 }
 
-impl Flattener<'_> {
-    fn push(&mut self, text: &str, style: Style) {
-        if !text.is_empty() {
-            self.runs.push(Run { text: text.to_string(), style });
-        }
+impl<O: Output> Flattener<'_, O> {
+    fn flatten(&mut self, component: &Value, depth: usize, nested: usize) -> Result<(), TooDeep> {
+        self.open(component, depth, nested)?;
+        self.output.pop_style();
+        Ok(())
     }
 
-    fn flatten(&mut self, component: &Value, style: Style, depth: usize) {
-        if depth > NESTING_LIMIT {
-            return;
+    /// Like `flatten`, but the style of the component stays for others that belong to it
+    fn open(&mut self, component: &Value, depth: usize, nested: usize) -> Result<(), TooDeep> {
+        if depth > MAX_DEPTH || self.nesting_limit.is_some_and(|limit| nested > limit) {
+            return Err(TooDeep);
         }
         match component {
-            Value::String(text) => self.push(text, style),
-            Value::Number(number) => self.push(&number.to_string(), style),
-            Value::Bool(value) => self.push(&value.to_string(), style),
-            Value::Null => {}
             // The first one is the parent of the others
             Value::Array(components) => {
-                let Some((first, others)) = components.split_first() else { return };
-                self.flatten(first, style, depth);
-                let style = first.as_object().map_or(style, |first| style.with(first));
+                let Some((first, others)) = components.split_first() else {
+                    self.output.push_style(&Map::new());
+                    return Ok(());
+                };
+                self.open(first, depth, nested)?;
                 for component in others {
-                    self.flatten(component, style, depth + 1);
+                    self.flatten(component, depth + 1, nested)?;
                 }
             }
             Value::Object(component) => {
-                let style = style.with(component);
-                self.content(component, style, depth);
+                self.output.push_style(component);
+                self.content(component, depth, nested)?;
                 match component.get("extra") {
                     Some(Value::Array(extra)) => {
                         for component in extra {
-                            self.flatten(component, style, depth + 1);
+                            self.flatten(component, depth + 1, nested)?;
                         }
                     }
-                    Some(extra) => self.flatten(extra, style, depth + 1),
+                    Some(extra) => self.flatten(extra, depth + 1, nested)?,
                     None => {}
                 }
             }
+            literal => {
+                self.output.push_style(&Map::new());
+                self.output.text(&literal_text(literal));
+            }
         }
+        Ok(())
     }
 
     /// What a component shows itself, without its `extra`
-    fn content(&mut self, component: &serde_json::Map<String, Value>, style: Style, depth: usize) {
+    fn content(&mut self, component: &Map<String, Value>, depth: usize, nested: usize) -> Result<(), TooDeep> {
+        let string = |key| component.get(key).and_then(Value::as_str);
         // Lists in NBT have texts as a component with an empty key
-        for key in ["text", ""] {
-            if let Some(text) = component.get(key) {
-                return self.flatten(text, style, depth + 1);
-            }
-        }
-        if let Some(key) = component.get("translate").and_then(Value::as_str) {
+        if let Some(text) = component.get("text").or_else(|| component.get("")) {
+            self.output.text(&literal_text(text));
+        } else if let Some(key) = string("translate") {
             let arguments = match component.get("with") {
                 Some(Value::Array(arguments)) => arguments.as_slice(),
                 Some(argument) => std::slice::from_ref(argument),
                 None => &[],
             };
-            let fallback = component.get("fallback").and_then(Value::as_str);
-            return self.translation(key, fallback, arguments, style, depth);
+            return self.translation(key, string("fallback"), arguments, depth, nested);
+        } else if let Some(score) = component.get("score") {
+            self.output.text(score.get("value").and_then(Value::as_str).unwrap_or_default());
+        } else if let Some(text) = string("selector").or_else(|| string("keybind")) {
+            self.output.text(text);
+        } else if component.contains_key("nbt") {
+            // Java doesn't show these, the server has to resolve them
+        } else if let Some(sprite) = string("sprite") {
+            let sprite = minimal_key(sprite);
+            let text = match minimal_key(string("atlas").unwrap_or("blocks")) {
+                "blocks" => format!("[{sprite}]"),
+                atlas => format!("[{sprite}@{atlas}]"),
+            };
+            self.output.text(&text);
+        } else if let Some(player) = component.get("player") {
+            let name = player.as_str().or_else(|| player.get("name").and_then(Value::as_str));
+            self.output.text(&format!("[{} head]", name.unwrap_or("unknown player")));
         }
-        let score = component.get("score").and_then(|score| score.get("value"));
-        let text = score.or_else(|| component.get("keybind")).or_else(|| component.get("selector"));
-        if let Some(text) = text.and_then(Value::as_str) {
-            self.push(text, style);
-        }
+        Ok(())
     }
 
-    fn translation(&mut self, key: &str, fallback: Option<&str>, arguments: &[Value], style: Style, depth: usize) {
+    fn translation(
+        &mut self,
+        key: &str,
+        fallback: Option<&str>,
+        arguments: &[Value],
+        depth: usize,
+        nested: usize,
+    ) -> Result<(), TooDeep> {
         let translated = MinecraftLocale::get_locale_string_if_present(key, self.locale)
             .or_else(|| fallback.map(str::to_string))
             .or_else(|| builtin_translation(key).map(str::to_string));
-        // Without a translation the key is the pattern
-        for part in split_arguments(translated.as_deref().unwrap_or(key)) {
+        let Some(translated) = translated else {
+            return self.untranslated(key, arguments, depth, nested);
+        };
+        for part in split_arguments(&translated) {
             match part {
-                Part::Text(text) => self.push(text, style),
+                Part::Text(text) => self.output.text(text),
                 Part::Argument(index) => match arguments.get(index) {
-                    Some(argument) => self.flatten(argument, style, depth + 1),
+                    Some(argument) => self.flatten(argument, depth + 1, nested)?,
                     // `MessageFormat` keeps the placeholder of an argument that doesn't exist
-                    None if translated.is_some() && index != usize::MAX => {
-                        self.push(&format!("{{{index}}}"), style)
-                    }
+                    None if index != usize::MAX => self.output.text(&format!("{{{index}}}")),
                     None => {}
                 },
             }
         }
+        Ok(())
     }
+
+    /// Without a translation the key is the text that gets the arguments
+    fn untranslated(&mut self, key: &str, arguments: &[Value], depth: usize, nested: usize) -> Result<(), TooDeep> {
+        if self.nesting_limit.is_none() {
+            self.output.text(key);
+            return Ok(());
+        }
+        for part in split_arguments(key) {
+            match part {
+                Part::Text("") => {}
+                Part::Text(text) => self.flatten(&text.into(), depth, nested + 1)?,
+                Part::Argument(index) => {
+                    if let Some(argument) = arguments.get(index) {
+                        self.flatten(argument, depth, nested + 1)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The text of a component that is just a value
+fn literal_text(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        Value::Number(_) | Value::Bool(_) => value.to_string(),
+        _ => String::new(),
+    }
+}
+
+fn minimal_key(key: &str) -> &str {
+    key.strip_prefix("minecraft:").unwrap_or(key)
 }
 
 /// Critical messages, for when the locale files aren't loaded
@@ -235,39 +412,17 @@ fn builtin_translation(key: &str) -> Option<&'static str> {
     })
 }
 
-fn flatten(component: &Value, locale: &str) -> Vec<Run> {
-    let mut flattener = Flattener { locale, runs: Vec::new() };
-    flattener.flatten(component, Style::default(), 0);
-    flattener.runs
-}
-
 fn push_code(output: &mut String, code: char) {
     output.push(COLOR_ESCAPE);
     output.push(code);
 }
 
-/// Writes texts in Java's legacy format, where a color also resets the decorations
-///
-/// Ported from: `LegacyComponentSerializerImpl.Cereal`
-fn serialize(runs: &[Run]) -> String {
-    let mut output = String::new();
-    let mut current = Style::default();
-    for Run { text, style } in runs {
-        let removed = current.decorations.iter().zip(style.decorations).any(|(old, new)| *old && !new);
-        // There is no way to undo a single decoration
-        if style.color != current.color || removed {
-            push_code(&mut output, style.color.unwrap_or('r'));
-            current = Style { color: style.color, ..Style::default() };
-        }
-        for (index, code) in DECORATIONS.chars().enumerate() {
-            if style.decorations[index] && !current.decorations[index] {
-                push_code(&mut output, code);
-            }
-        }
-        current = *style;
-        output.push_str(text);
-    }
-    output
+/// The formats that a text in the legacy format has at some point
+#[derive(Default, PartialEq)]
+struct AppliedFormat {
+    color: Option<char>,
+    /// Whether each of [`DECORATIONS`] is active
+    decorations: [bool; 3],
 }
 
 /// Adapts Java's legacy format to Bedrock, where a color doesn't reset the decorations but a new
@@ -277,7 +432,7 @@ fn adapt_to_bedrock(legacy: &str, leading_reset: bool) -> String {
     if leading_reset {
         output.push_str(RESET);
     }
-    let mut applied = Style::default();
+    let mut applied = AppliedFormat::default();
     let mut last_was_reset = leading_reset;
 
     let mut chars = legacy.chars();
@@ -301,16 +456,16 @@ fn adapt_to_bedrock(legacy: &str, leading_reset: bool) -> String {
         if last_was_reset && code == 'r' {
             continue;
         }
-        if !last_was_reset && COLORS.contains(code) && applied != Style::default() {
+        if !last_was_reset && COLORS.contains(code) && applied != AppliedFormat::default() {
             output.push_str(RESET);
         }
         push_code(&mut output, code);
         last_was_reset = code == 'r';
 
         if code == 'r' {
-            applied = Style::default();
+            applied = AppliedFormat::default();
         } else if COLORS.contains(code) {
-            applied = Style { color: Some(code), ..Style::default() };
+            applied = AppliedFormat { color: Some(code), ..AppliedFormat::default() };
         } else if let Some(index) = DECORATIONS.find(code) {
             applied.decorations[index] = true;
         }
@@ -328,54 +483,75 @@ fn adapt_to_bedrock(legacy: &str, leading_reset: bool) -> String {
 ///
 /// Ported from: `MessageTranslator.convertMessage(Component, String, boolean)`
 pub(super) fn to_bedrock(component: &Value, locale: &str, leading_reset: bool) -> String {
-    adapt_to_bedrock(&serialize(&flatten(component, locale)), leading_reset)
+    let output = LegacyWriter::default();
+    let mut flattener = Flattener { locale, output, nesting_limit: Some(NESTING_LIMIT) };
+    if flattener.flatten(component, 0, 0).is_err() {
+        tracing::error!("Failed to parse message, its components are nested too deep");
+        return String::new();
+    }
+    adapt_to_bedrock(&flattener.output.output, leading_reset)
 }
 
 /// The text of a component without any style
 ///
 /// Ported from: `MessageTranslator.convertToPlainText(Component, String)`
 pub(super) fn to_plain_text(component: &Value, locale: &str) -> String {
-    flatten(component, locale).into_iter().map(|run| run.text).collect()
+    let mut flattener = Flattener { locale, output: String::new(), nesting_limit: None };
+    if flattener.flatten(component, 0, 0).is_err() {
+        tracing::error!("Failed to parse message, its components are nested too deep");
+        return String::new();
+    }
+    flattener.output
 }
 
 /// Converts a text in Java's legacy format to a component
 ///
 /// Ported from: `LegacyComponentSerializer.deserialize`
 pub(super) fn from_legacy(text: &str) -> Value {
-    let mut components = vec![Value::String(String::new())];
-    let mut style = serde_json::Map::new();
-    let mut current = String::new();
-    let mut finish = |current: &mut String, style: &serde_json::Map<String, Value>| {
-        if !current.is_empty() {
-            let mut component = style.clone();
-            component.insert("text".to_string(), std::mem::take(current).into());
-            components.push(component.into());
-        }
-    };
-
+    // Every reset or color starts a new part. A decoration is added inside of it.
+    let mut parts = vec![vec![LegacyText::default()]];
     let mut rest = text;
     while let Some(c) = rest.chars().next() {
         rest = &rest[c.len_utf8()..];
         let format = if c == COLOR_ESCAPE { legacy_format(rest) } else { None };
         let Some((format, length)) = format else {
-            current.push(c);
+            parts.last_mut().unwrap().last_mut().unwrap().text.push(c);
             continue;
         };
-        finish(&mut current, &style);
         rest = &rest[length..];
         match format {
-            LegacyFormat::Reset => style.clear(),
+            LegacyFormat::Reset => parts.push(vec![LegacyText::default()]),
             LegacyFormat::Color(color) => {
-                style.clear();
-                style.insert("color".to_string(), color.into());
+                let style = Map::from_iter([("color".to_string(), color.into())]);
+                parts.push(vec![LegacyText { style, text: String::new() }]);
             }
             LegacyFormat::Decoration(decoration) => {
-                style.insert(decoration.to_string(), true.into());
+                let part = parts.last_mut().unwrap();
+                if !part.last().unwrap().text.is_empty() {
+                    part.push(LegacyText::default());
+                }
+                part.last_mut().unwrap().style.insert(decoration.to_string(), true.into());
             }
         }
     }
-    finish(&mut current, &style);
-    components.into()
+    let nest = |part: Vec<LegacyText>| {
+        part.into_iter().rev().fold(None, |inner: Option<Value>, LegacyText { mut style, text }| {
+            style.insert("text".to_string(), text.into());
+            if let Some(inner) = inner {
+                style.insert("extra".to_string(), vec![inner].into());
+            }
+            Some(style.into())
+        })
+    };
+    // The decorations at the start don't belong to the other parts
+    let parts = std::iter::once(Some("".into())).chain(parts.into_iter().map(nest));
+    Value::Array(parts.flatten().collect())
+}
+
+#[derive(Default)]
+struct LegacyText {
+    style: Map<String, Value>,
+    text: String,
 }
 
 enum LegacyFormat {
@@ -444,6 +620,8 @@ mod tests {
     #[test]
     fn strikethrough_and_underline_do_not_exist_on_bedrock() {
         assert_eq!(raw(r#"{"text":"a","underlined":true,"strikethrough":true}"#), "a");
+        // Java still resets them
+        assert_eq!(raw(r#"["",{"text":"a","underlined":true},"b"]"#), "a§rb");
     }
 
     #[test]
@@ -459,6 +637,31 @@ mod tests {
         assert_eq!(raw(r#"{"keybind":"key.jump"}"#), "key.jump");
         assert_eq!(raw(r#"{"score":{"name":"a","objective":"b","value":"7"}}"#), "7");
         assert_eq!(raw(r#"{"selector":"@p"}"#), "@p");
+        assert_eq!(raw(r#"{"nbt":"Items","block":"~ ~ ~"}"#), "");
+    }
+
+    #[test]
+    fn sprites_and_heads_are_described() {
+        assert_eq!(raw(r#"{"sprite":"block/stone"}"#), "[block/stone]");
+        assert_eq!(raw(r#"{"sprite":"minecraft:block/stone","atlas":"minecraft:blocks"}"#), "[block/stone]");
+        assert_eq!(raw(r#"{"sprite":"a:b","atlas":"minecraft:gui","color":"red"}"#), "§c[a:b@gui]");
+        assert_eq!(raw(r#"{"player":"Steve"}"#), "[Steve head]");
+        assert_eq!(raw(r#"{"player":{"name":"Alex"},"hat":false}"#), "[Alex head]");
+        assert_eq!(raw(r#"{"player":{}}"#), "[unknown player head]");
+    }
+
+    #[test]
+    fn only_arguments_of_keys_have_a_nesting_limit() {
+        let nest = |count, wrap: fn(Value) -> Value| {
+            (0..count).fold(Value::from("a"), |component, _| wrap(component))
+        };
+        let convert = |component| to_bedrock(&component, "en_us", false);
+        let argument = |inner| serde_json::json!({"translate": "%s", "with": [inner]});
+        assert_eq!(convert(nest(30, argument)), "a");
+        assert_eq!(convert(nest(31, argument)), "");
+        let extra = |inner| serde_json::json!({"text": "", "extra": [inner]});
+        assert_eq!(convert(nest(512, extra)), "a");
+        assert_eq!(convert(nest(513, extra)), "");
     }
 
     #[test]
