@@ -374,7 +374,7 @@ struct JavaBuild {
     url: &'static str,
     sha256: &'static str,
     config_version: i32,
-    /// The protocol of the newest Bedrock version it knows
+    /// The protocol of the newest Bedrock version that can be compared
     bedrock: i32,
     /// What it needs in the `bedrock` section for clients that come over RakNet
     transport: &'static str,
@@ -388,7 +388,9 @@ impl JavaBuild {
                 url: "https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1354/downloads/standalone",
                 sha256: "4bf5b58ff1b56508c1df0059f2954d31611305d7f7ca622cbb28bc578206c2be",
                 config_version: 12,
-                bedrock: 2259,
+                // It believes that no item exists in 26.70 and 26.71, and gives all of them a name: see
+                // `JavaItemRemapper.identity`
+                bedrock: 2225,
                 // Nobody outside has to know about the tests
                 transport: "  transport: both\n  signaling:\n    stun-discovery: false\n",
             }),
@@ -412,7 +414,7 @@ pub struct JavaGeyser {
 }
 
 impl JavaGeyser {
-    /// The protocol of the newest Bedrock version it knows
+    /// The protocol of the newest Bedrock version that can be compared
     pub fn newest_bedrock() -> Result<i32> {
         Ok(JavaBuild::of_this_version()?.bedrock)
     }

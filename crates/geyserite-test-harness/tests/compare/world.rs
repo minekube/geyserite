@@ -17,9 +17,10 @@ pub async fn freeze(stage: &Stage<'_>) -> Result<()> {
 /// A dimension of the game shows every state of every block, in rows with a block of air between them.
 pub async fn every_block(stage: &Stage<'_>) -> Result<()> {
     let steve = stage.arrive("Steve", 0, 0).await?;
-    // About 175 x 175 states
-    for x in (0..=360).step_by(120) {
-        for z in (0..=360).step_by(120) {
+    // About 175 x 175 states, so all chunks from 0 to 21. The server must not create (-2, -3): that is where
+    // this dimension has its ender dragon, and Paper 26.4.1 crashes when a new chunk has one.
+    for x in [120, 248] {
+        for z in [136, 264] {
             stage.visit(&steve, &format!("the blocks around {x} {z}"), "compare:blocks", (x, 72, z)).await?;
         }
     }
