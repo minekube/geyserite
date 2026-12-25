@@ -3,56 +3,22 @@
 import { readdir, readFile, writeFile, mkdir } from "fs/promises";
 import { join, relative, extname, basename } from "path";
 import { generateStatsSVG, SVG_FILENAME, uploadToGist } from "./generate-svg.ts";
-import { extractPortedFromHeaders, buildJavaRefSet, normalizeJavaRef } from "./ported-from-parser.ts";
+import { extractPortedFromHeaders, buildJavaRefSet, JavaFiles, type UnknownJavaRef } from "./ported-from-parser.ts";
 
-// Import new modular scanners with false positive fixes
+import { classifyComment, extractComments } from "./src/scanner/comment-scanner.js";
+import { findMacroCalls } from "./src/scanner/macro-scanner.js";
 import { findUnderscoreArgs } from "./src/scanner/underscore-scanner.js";
 import { findStubFunctions, calculateStubStats } from "./src/scanner/stub-scanner.js";
-import { ACTIONABLE_PATTERNS, SKIP_COMMENT_EXCLUSIONS, TODO_COMMENT_EXCLUSIONS } from "./src/config.js";
+import { findRustOnlyReason, checkForPortedHeader, findOrphanFiles, findTestFiles, RUST_FORKS } from "./src/analyzer/header-checker.js";
+import { countTestLines, readFunctionValues } from "./src/utils/rust-parser.js";
+import { EXCLUDED_IMPORT_PATTERNS, NOT_PORTED, STANDALONE_ENTRY_POINTS } from "./src/config.js";
+import type {
+  ActionableComment, CommentEntry, JavaFileCoverage, MacroCall, MissingHeader, StubFunction, StubStats, TranslatorStatus,
+} from "./src/types.js";
 
 // =============================================================================
 // Types
 // =============================================================================
-
-interface CommentEntry {
-  file: string;
-  line: number;
-  type: "line" | "block" | "doc" | "doc-block";
-  content: string;
-}
-
-interface ActionableComment extends CommentEntry {
-  category: "todo" | "skip" | "placeholder" | "incomplete" | "underscore_arg";
-  severity: "high" | "medium" | "low";
-}
-
-interface MacroCall {
-  file: string;
-  line: number;
-  macro: "unimplemented" | "todo" | "panic";
-  message: string;
-}
-
-interface MissingHeader {
-  file: string;
-  reason: string;
-}
-
-interface TranslatorStatus {
-  javaName: string;
-  javaPath: string;
-  rustName: string | null;
-  rustPath: string | null;
-  ported: boolean;
-}
-
-interface JavaFileCoverage {
-  javaFile: string;
-  javaPath: string;
-  rustFile: string | null;
-  rustPath: string | null;
-  ported: boolean;
-}
 
 // External dependency info for a single upstream import
 interface ExternalDep {
@@ -71,6 +37,7 @@ interface JavaDependency {
   importedBy: string[];        // Files that depend on this
   unportedDeps: string[];      // Unported internal dependencies blocking this
   unportedExternalDeps: ExternalDep[]; // Unported external dependencies blocking this
+  notPortedReason: string | null; // Why the file stays without a port
   readyToPort: boolean;        // True if ALL dependencies (internal + external) are ported
   priority: number;            // Higher = more files depend on this
 }
@@ -112,27 +79,6 @@ interface PortingStats {
   javaFilesTotal: number;
   javaFilesPorted: number;
   javaFilesMissing: number;
-}
-
-interface StubFunction {
-  file: string;
-  line: number;
-  name: string;
-  signature: string;
-  stubType: "empty" | "default_return" | "panic_unimplemented" | "single_line_trivial";
-  returnExpr: string | null;
-  severity: "high" | "medium" | "low";
-}
-
-interface StubStats {
-  total: number;
-  emptyBodies: number;
-  defaultReturns: number;
-  panicUnimplemented: number;
-  singleLineTrivial: number;
-  highSeverity: number;
-  mediumSeverity: number;
-  lowSeverity: number;
 }
 
 // =============================================================================
@@ -249,59 +195,6 @@ const VERBOSE = CONFIG.verbose;
 // Only analyze Java files reachable from the standalone CLI entry point
 // This excludes platform-specific code (Spigot, BungeeCord, Velocity, etc.)
 // and GUI code (standalone GUI is not ported, only CLI)
-
-// Entry points for standalone CLI (excluding GUI)
-const STANDALONE_ENTRY_POINTS = [
-  "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java",
-  "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java",
-  "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneDumpInfo.java",
-];
-
-// Patterns to EXCLUDE from dependency tracing (GUI, other platforms)
-const EXCLUDED_IMPORT_PATTERNS = [
-  /\.gui\./,                    // Standalone GUI
-  /\.platform\.spigot\./,       // Spigot platform
-  /\.platform\.bungeecord\./,   // BungeeCord platform
-  /\.platform\.velocity\./,     // Velocity platform
-  /\.platform\.viaproxy\./,     // ViaProxy platform
-  /\.platform\.fabric\./,       // Fabric mod
-  /\.platform\.neoforge\./,     // NeoForge mod
-  /\.platform\.mod\./,          // Generic mod platform
-];
-
-// Patterns to EXCLUDE from ready-to-port list (out of scope for porting)
-const EXCLUDED_FROM_READY_TO_PORT_PATTERNS = [
-  // Platform-specific interfaces
-  /\/GeyserLogger\.java$/,           // Logger interface implemented per platform, not standalone
-  // Used solely by Java's GameTest bootstrap branch in GeyserImpl; standalone
-  // always reports PlatformType.STANDALONE and has no GameTest harness.
-  /\/InternalPlatformType\.java$/,
-
-  // Configurate-specific (Rust uses serde_yaml)
-  /\/ConfigLoader\.java$/,            // Java configurate loader
-  /\/ConfigMigrations\.java$/,        // Java configurate migration system
-  /\/ConfigurationCommentMover\.java$/, // Java configurate comment preservation
-  /\/ExcludePlatform\.java$/,         // Annotation processor for platform-specific config
-  /\/GeyserPluginConfig\.java$/,      // Plugin platform config (not standalone)
-  /\/GeyserRemoteConfig\.java$/,      // Remote config interface (Rust uses unified GeyserConfig)
-  /\/LowercaseEnumSerializer\.java$/, // Java configurate serializer
-  /\/PluginSpecific\.java$/,          // Annotation for plugin-specific config
-
-  // Command framework (requires full command system)
-  /\/command\/defaults\/\w+Command\.java$/, // Command implementations
-  /\/command\/\w+Command\.java$/,    // Any command in command package
-  /\/extension\/command\//,           // Extension command infrastructure
-  /CommandManager\.java$/,            // Command manager infrastructure
-
-  // Netty-specific infrastructure (Rust uses tokio + rak-rs)
-  /\/netty\/handler\/Rak.*\.java$/,   // RakNet channel handlers (rak-rs handles internally)
-  /\/netty\/Bootstraps\.java$/,       // Netty bootstrap configuration
-  /\/netty\/.*ChannelWrapper.*\.java$/, // Netty channel wrappers
-  /\/netty\/DefaultChannelPipelinePublic\.java$/, // Netty pipeline utility
-  /\/netty\/GeyserInjector\.java$/,   // Plugin injector (plugin platforms only)
-  /\/netty\/IoHandlerWrapper\.java$/, // Netty IO handler
-  /\/netty\/LocalSession\.java$/,     // Local server session (plugin mode)
-];
 
 // =============================================================================
 // External Upstream Dependencies
@@ -608,20 +501,6 @@ function isReachableFromStandalone(filePath: string, reachableFiles: Set<string>
 }
 
 // =============================================================================
-// Patterns
-// =============================================================================
-
-// OLD ACTIONABLE_PATTERNS removed - now imported from ./src/config.js
-// The new patterns have more specific "skip" detection to reduce false positives
-
-// Patterns for unimplemented macros
-const MACRO_PATTERNS = [
-  { pattern: /\bunimplemented!\s*\(\s*(?:"([^"]*)")?\s*\)/, macro: "unimplemented" as const },
-  { pattern: /\btodo!\s*\(\s*(?:"([^"]*)")?\s*\)/, macro: "todo" as const },
-  { pattern: /\bpanic!\s*\(\s*"([^"]*(?:not implemented|unimplemented)[^"]*)"\s*\)/i, macro: "panic" as const },
-];
-
-// =============================================================================
 // Directory Walking
 // =============================================================================
 
@@ -646,278 +525,6 @@ async function* walkDir(dir: string, ext = ".rs"): AsyncGenerator<string> {
   } catch {
     // Directory doesn't exist, skip
   }
-}
-
-// =============================================================================
-// Comment Extraction
-// =============================================================================
-
-function extractComments(content: string, filePath: string): CommentEntry[] {
-  const comments: CommentEntry[] = [];
-  const lines = content.split("\n");
-
-  let inBlockComment = false;
-  let blockCommentStart = 0;
-  let blockCommentContent: string[] = [];
-  let blockCommentType: "block" | "doc-block" = "block";
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const lineNum = i + 1;
-
-    if (inBlockComment) {
-      const endIdx = line.indexOf("*/");
-      if (endIdx !== -1) {
-        blockCommentContent.push(line.substring(0, endIdx).trim());
-        comments.push({
-          file: filePath,
-          line: blockCommentStart,
-          type: blockCommentType,
-          content: blockCommentContent.filter((l) => l.length > 0).join("\n"),
-        });
-        inBlockComment = false;
-        blockCommentContent = [];
-
-        const remaining = line.substring(endIdx + 2);
-        if (remaining.trim()) {
-          const moreComments = extractLineComments(remaining, filePath, lineNum);
-          comments.push(...moreComments);
-        }
-      } else {
-        let cleanedLine = line.trim();
-        if (cleanedLine.startsWith("*")) {
-          cleanedLine = cleanedLine.substring(1).trim();
-        }
-        blockCommentContent.push(cleanedLine);
-      }
-      continue;
-    }
-
-    // Check for doc block comments (/** ... */)
-    const docBlockMatch = line.match(/\/\*\*(?!\*)/);
-    if (docBlockMatch) {
-      const startIdx = line.indexOf("/**");
-      const endIdx = line.indexOf("*/", startIdx + 3);
-
-      if (endIdx !== -1) {
-        const commentContent = line.substring(startIdx + 3, endIdx).trim();
-        if (commentContent) {
-          comments.push({
-            file: filePath,
-            line: lineNum,
-            type: "doc-block",
-            content: commentContent,
-          });
-        }
-      } else {
-        inBlockComment = true;
-        blockCommentStart = lineNum;
-        blockCommentType = "doc-block";
-        const afterStart = line.substring(startIdx + 3).trim();
-        if (afterStart) {
-          blockCommentContent.push(afterStart);
-        }
-      }
-      continue;
-    }
-
-    // Check for regular block comments (/* ... */)
-    const blockMatch = line.match(/\/\*(?!\*)/);
-    if (blockMatch) {
-      const startIdx = line.indexOf("/*");
-      const endIdx = line.indexOf("*/", startIdx + 2);
-
-      if (endIdx !== -1) {
-        const commentContent = line.substring(startIdx + 2, endIdx).trim();
-        if (commentContent) {
-          comments.push({
-            file: filePath,
-            line: lineNum,
-            type: "block",
-            content: commentContent,
-          });
-        }
-      } else {
-        inBlockComment = true;
-        blockCommentStart = lineNum;
-        blockCommentType = "block";
-        const afterStart = line.substring(startIdx + 2).trim();
-        if (afterStart) {
-          blockCommentContent.push(afterStart);
-        }
-      }
-      continue;
-    }
-
-    comments.push(...extractLineComments(line, filePath, lineNum));
-  }
-
-  return comments;
-}
-
-function extractLineComments(
-  line: string,
-  filePath: string,
-  lineNum: number
-): CommentEntry[] {
-  const comments: CommentEntry[] = [];
-
-  // Check for doc comments (/// or //!)
-  const docMatch = line.match(/^\s*(\/\/\/|\/\/!)\s*(.*)/);
-  if (docMatch) {
-    const content = docMatch[2].trim();
-    if (content) {
-      comments.push({
-        file: filePath,
-        line: lineNum,
-        type: "doc",
-        content,
-      });
-    }
-    return comments;
-  }
-
-  // Check for regular line comments (//)
-  let inString = false;
-  let stringChar = "";
-  let escaped = false;
-
-  for (let i = 0; i < line.length - 1; i++) {
-    const char = line[i];
-    const nextChar = line[i + 1];
-
-    if (escaped) {
-      escaped = false;
-      continue;
-    }
-
-    if (char === "\\") {
-      escaped = true;
-      continue;
-    }
-
-    if (!inString && (char === '"' || char === "'")) {
-      inString = true;
-      stringChar = char;
-      continue;
-    }
-
-    if (inString && char === stringChar) {
-      inString = false;
-      continue;
-    }
-
-    if (!inString && char === "/" && nextChar === "/") {
-      const content = line.substring(i + 2).trim();
-      if (content) {
-        comments.push({
-          file: filePath,
-          line: lineNum,
-          type: "line",
-          content,
-        });
-      }
-      break;
-    }
-  }
-
-  return comments;
-}
-
-// OLD findUnderscoreArgs removed - now imported from ./src/scanner/underscore-scanner.js
-// The new version checks function body context to reduce false positives
-
-function classifyComment(comment: CommentEntry): ActionableComment | null {
-  for (const { pattern, category, severity } of ACTIONABLE_PATTERNS) {
-    if (pattern.test(comment.content)) {
-      // Check exclusion patterns for "skip" category to reduce false positives
-      if (category === "skip") {
-        const isExcluded = SKIP_COMMENT_EXCLUSIONS.some((excl) =>
-          excl.test(comment.content)
-        );
-        if (isExcluded) {
-          continue;
-        }
-      }
-      // Check exclusion patterns for "todo" category (TODO/FIXME/HACK) to avoid flagging
-      // citations of an upstream codebase's own TODO, or prose that merely names an
-      // already-documented intentional `todo!()`/HACK (see TODO_COMMENT_EXCLUSIONS doc).
-      if (category === "todo") {
-        const isExcluded = TODO_COMMENT_EXCLUSIONS.some((excl) =>
-          excl.test(comment.content)
-        );
-        if (isExcluded) {
-          continue;
-        }
-      }
-      return {
-        ...comment,
-        category,
-        severity,
-      };
-    }
-  }
-  return null;
-}
-
-// =============================================================================
-// NEW: Macro Detection (unimplemented!, todo!, panic!)
-// =============================================================================
-
-function findMacroCalls(content: string, filePath: string): MacroCall[] {
-  const macroCalls: MacroCall[] = [];
-  const lines = content.split("\n");
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const lineNum = i + 1;
-
-    for (const { pattern, macro } of MACRO_PATTERNS) {
-      const match = line.match(pattern);
-      if (match) {
-        macroCalls.push({
-          file: filePath,
-          line: lineNum,
-          macro,
-          message: match[1] || "(no message)",
-        });
-      }
-    }
-  }
-
-  return macroCalls;
-}
-
-// =============================================================================
-// NEW: Missing Header Detection
-// =============================================================================
-
-function checkForPortedHeader(content: string, filePath: string): MissingHeader | null {
-  // Only check geyserite-core files (the main port)
-  const relPath = relative(GEYSERITE_PATH, filePath);
-  if (!relPath.startsWith("crates/geyserite-core/")) {
-    return null;
-  }
-
-  // Skip mod.rs files - they're just module declarations
-  if (basename(filePath) === "mod.rs" || basename(filePath) === "lib.rs") {
-    return null;
-  }
-
-  // Check for "Ported from:" in the first 30 lines
-  const lines = content.split("\n").slice(0, 30);
-  const hasPortedFrom = lines.some((line) =>
-    /ported\s+from:/i.test(line)
-  );
-
-  if (!hasPortedFrom) {
-    return {
-      file: filePath,
-      reason: "Missing 'Ported from:' header - cannot trace back to Java source",
-    };
-  }
-
-  return null;
 }
 
 // =============================================================================
@@ -1004,7 +611,7 @@ function pascalToSnake(str: string): string {
     .replace(/^_/, "");
 }
 
-async function compareTranslators(): Promise<TranslatorStatus[]> {
+async function compareTranslators(portedRefs: Map<string, string>): Promise<TranslatorStatus[]> {
   const javaTranslators = await findJavaTranslators();
   const rustTranslators = await findRustTranslators();
   // Fallback for translators consolidated inline into a shared dispatcher (e.g. a login-state
@@ -1012,7 +619,6 @@ async function compareTranslators(): Promise<TranslatorStatus[]> {
   // `struct FooTranslator` file - the exact-name/fuzzy-name matching above can't see those, but
   // they still carry a real "Ported from: <path>.java" citation wherever they were wired in.
   // Reuses the same content-based reference map Java File Coverage already builds.
-  const portedRefs = await extractPortedFromReferences();
 
   const statuses: TranslatorStatus[] = [];
 
@@ -1114,29 +720,45 @@ async function findJavaGeyserFiles(reachableFiles: Set<string>): Promise<Map<str
   return files;
 }
 
-async function extractPortedFromReferences(): Promise<Map<string, string>> {
-  // Map of Java path -> Rust file that references it
-  const references = new Map<string, string>();
-
-  for await (const filePath of walkDir(GEYSERITE_PATH)) {
-    try {
-      const content = await readFile(filePath, "utf-8");
-      const refs = extractPortedFromHeaders(content);
-      
-      for (const javaRef of refs) {
-        references.set(javaRef, filePath);
-      }
-    } catch {
-      // Skip files that can't be read
-    }
-  }
-
-  return references;
+interface JavaReferences {
+  /** Java path from the package on -> Rust file that references it */
+  ported: Map<string, string>;
+  unknown: UnknownJavaRef[];
 }
 
-async function compareJavaFileCoverage(reachableFiles: Set<string>): Promise<JavaFileCoverage[]> {
+/** Reads the "Ported from:" references. The compiler has to see a file for its references to count. */
+async function readJavaReferences(sources: Map<string, string>, ignored: Set<string>): Promise<JavaReferences> {
+  const upstream = join(GEYSERITE_PATH, "upstream");
+  const java = new JavaFiles(await Array.fromAsync(new Bun.Glob("**/*.java").scan(upstream)));
+  const ported = new Map<string, string>();
+  const missing: { file: string; javaPath: string }[] = [];
+  for (const [file, content] of sources) {
+    if (ignored.has(file)) continue;
+    for (const ref of new Set(extractPortedFromHeaders(content))) {
+      const javaPath = java.resolve(ref);
+      if (javaPath) ported.set(javaPath, file);
+      else missing.push({ file: relative(GEYSERITE_PATH, file), javaPath: ref });
+    }
+  }
+  const history = new JavaFiles(missing.length > 0 ? await listJavaHistory(upstream) : []);
+  return { ported, unknown: missing.map((it) => ({ ...it, inHistory: history.resolve(it.javaPath) !== null })) };
+}
+
+/** Every Java file that a fetched commit of the submodules has or had */
+async function listJavaHistory(upstream: string): Promise<string[]> {
+  const repositories = await Array.fromAsync(new Bun.Glob("*/*/.git").scan({ cwd: upstream, dot: true, onlyFiles: false }));
+  const logs = repositories.map(async (it) => {
+    const cwd = join(upstream, it, "..");
+    return (await Bun.$`git log --all --format= --name-only -- '*.java'`.cwd(cwd).nothrow().quiet().text()).split("\n");
+  });
+  return (await Promise.all(logs)).flat().filter(Boolean);
+}
+
+async function compareJavaFileCoverage(
+  reachableFiles: Set<string>,
+  portedRefs: Map<string, string>
+): Promise<JavaFileCoverage[]> {
   const javaFiles = await findJavaGeyserFiles(reachableFiles);
-  const portedRefs = await extractPortedFromReferences();
 
   const coverage: JavaFileCoverage[] = [];
 
@@ -1150,23 +772,7 @@ async function compareJavaFileCoverage(reachableFiles: Set<string>): Promise<Jav
       .replace(/^core\/src\/main\/java\//, "")
       .replace(/^bootstrap\/standalone\/src\/main\/java\//, "");
 
-    // Check if any Rust file references this Java file
-    let rustPath: string | null = null;
-
-    // Try exact path match (with normalized path)
-    if (portedRefs.has(javaRelPath)) {
-      rustPath = portedRefs.get(javaRelPath)!;
-    } else if (portedRefs.has(normalizedJavaPath)) {
-      rustPath = portedRefs.get(normalizedJavaPath)!;
-    } else {
-      // Try matching by filename in the reference
-      for (const [ref, rPath] of portedRefs) {
-        if (ref.endsWith(`/${javaFileName}.java`) || ref === `${javaFileName}.java`) {
-          rustPath = rPath;
-          break;
-        }
-      }
-    }
+    const rustPath = portedRefs.get(normalizedJavaPath) ?? null;
 
     coverage.push({
       javaFile: javaFileName,
@@ -1349,6 +955,7 @@ async function analyzeDependencies(
       importedBy: [],
       unportedDeps: [],
       unportedExternalDeps: [],
+      notPortedReason: null,
       readyToPort: false,
       priority: 0,
     });
@@ -1425,10 +1032,9 @@ async function analyzeDependencies(
       continue;
     }
 
-    // Check if this file matches any exclusion pattern
-    const isExcluded = EXCLUDED_FROM_READY_TO_PORT_PATTERNS.some(pattern => pattern.test(relPath));
-    if (isExcluded) {
-      dep.readyToPort = false; // Excluded from porting
+    dep.notPortedReason = NOT_PORTED.find(({ pattern }) => pattern.test(relPath))?.reason ?? null;
+    if (dep.notPortedReason) {
+      dep.readyToPort = false;
       continue;
     }
 
@@ -1513,13 +1119,8 @@ async function analyzeDependencies(
 }
 
 // =============================================================================
-// Stub/Empty Implementation Detection
+// Stub Report
 // =============================================================================
-// OLD patterns and findStubFunctions removed - now imported from ./src/scanner/stub-scanner.js
-// The new version correctly classifies "not needed for client" messages as LOW severity
-
-// OLD: SKIP_FUNCTION_NAMES, SKIP_FILE_PATTERNS, and findStubFunctions removed
-// Now imported from ./src/scanner/stub-scanner.js with improved false positive detection
 
 function formatStubsReport(stubs: StubFunction[], stats: StubStats): string {
   const lines: string[] = [];
@@ -1581,8 +1182,7 @@ function formatStubsReport(stubs: StubFunction[], stats: StubStats): string {
       lines.push(`📁 ${relPath}`);
       for (const stub of fileStubs) {
         const typeLabel = stub.stubType === "empty" ? "EMPTY" :
-                          stub.stubType === "default_return" ? `RETURNS ${stub.returnExpr}` :
-                          stub.stubType === "panic_unimplemented" ? "PANIC/TODO" : "TRIVIAL";
+                          stub.stubType === "default_return" ? `RETURNS ${stub.returnExpr}` : "PANIC/TODO";
         lines.push(`   L${stub.line.toString().padStart(4)} fn ${stub.name}() → ${typeLabel}`);
       }
       lines.push("");
@@ -1740,7 +1340,11 @@ function formatPortingReport(
   macroCalls: MacroCall[],
   translatorStatuses: TranslatorStatus[],
   javaFileCoverage: JavaFileCoverage[],
-  stats: PortingStats
+  stats: PortingStats,
+  rustOnlyFiles: { file: string; reason: string }[],
+  notPorted: JavaDependency[],
+  unknownJavaRefs: UnknownJavaRef[],
+  orphanFiles: string[]
 ): string {
   const lines: string[] = [];
 
@@ -1784,6 +1388,49 @@ function formatPortingReport(
       const relPath = relative(GEYSERITE_PATH, item.file);
       lines.push(`  ❌ ${relPath}`);
     }
+    lines.push("");
+  }
+
+  if (rustOnlyFiles.length > 0) {
+    lines.push("=".repeat(80));
+    lines.push(`🦀 FILES WITHOUT A JAVA COUNTERPART (${rustOnlyFiles.length})`);
+    lines.push("=".repeat(80));
+    lines.push("");
+    for (const { file, reason } of rustOnlyFiles) lines.push(`  ${file}: ${reason}`);
+    lines.push("");
+  }
+
+  if (notPorted.length > 0) {
+    lines.push("=".repeat(80));
+    lines.push(`⚪ JAVA FILES THAT STAY WITHOUT A PORT (${notPorted.length})`);
+    lines.push("=".repeat(80));
+    lines.push("");
+    for (const { javaPath, notPortedReason } of notPorted) lines.push(`  ${javaPath}: ${notPortedReason}`);
+    lines.push("");
+  }
+
+  const references = [
+    { title: "❓ HEADERS THAT NAME A JAVA FILE NO UPSTREAM HAS", items: unknownJavaRefs.filter((it) => !it.inHistory) },
+    { title: "🕓 HEADERS THAT NAME A JAVA FILE THE PIN DOESN'T HAVE", items: unknownJavaRefs.filter((it) => it.inHistory) },
+  ];
+  for (const { title, items } of references) {
+    if (items.length === 0) continue;
+    lines.push("=".repeat(80));
+    lines.push(`${title} (${items.length})`);
+    lines.push("=".repeat(80));
+    lines.push("");
+    for (const { file, javaPath } of items) lines.push(`  ${file}: ${javaPath}`);
+    lines.push("");
+  }
+
+  if (orphanFiles.length > 0) {
+    lines.push("=".repeat(80));
+    lines.push(`👻 FILES THAT ARE NEVER COMPILED (${orphanFiles.length})`);
+    lines.push("=".repeat(80));
+    lines.push("");
+    lines.push("No module declares them, so what they claim to port doesn't exist.");
+    lines.push("");
+    for (const file of orphanFiles) lines.push(`  ${relative(GEYSERITE_PATH, file)}`);
     lines.push("");
   }
 
@@ -1941,6 +1588,7 @@ async function main() {
   const macroCalls: MacroCall[] = [];
   const missingHeaders: MissingHeader[] = [];
   const stubFunctions: StubFunction[] = [];
+  const rustOnlyFiles: { file: string; reason: string }[] = [];
 
   const stats: ExtractionStats = {
     filesScanned: 0,
@@ -1967,8 +1615,15 @@ async function main() {
     lowSeverity: 0,
   };
 
-  // Scan all Rust files
+  const sources = new Map<string, string>();
   for await (const filePath of walkDir(GEYSERITE_PATH)) {
+    sources.set(filePath, await readFile(filePath, "utf-8"));
+  }
+  const testFiles = findTestFiles(sources);
+  const orphanFiles = findOrphanFiles(sources);
+  const functionValues = new Set([...sources.values()].flatMap(readFunctionValues));
+
+  for (const [filePath, content] of sources) {
     stats.filesScanned++;
 
     if (VERBOSE) {
@@ -1976,15 +1631,13 @@ async function main() {
     }
 
     try {
-      const content = await readFile(filePath, "utf-8");
-
       // Count LOC (non-empty lines)
       const lines = content.split("\n");
       const fileLoc = lines.filter(l => l.trim().length > 0).length;
       stats.locTotal += fileLoc;
       
       // Determine if this is a test file or has test code
-      const isTestFile = filePath.includes("/tests/") || filePath.endsWith("_test.rs");
+      const isTestFile = testFiles.has(filePath);
       const testCount = (content.match(/#\[(tokio::)?test\]/g) || []).length;
       stats.tests += testCount;
       
@@ -1992,27 +1645,7 @@ async function main() {
         // Entire file is test code
         stats.locTests += fileLoc;
       } else if (testCount > 0) {
-        // Mixed file: estimate test LOC based on #[cfg(test)] blocks
-        // Find lines inside #[cfg(test)] modules
-        let inTestModule = false;
-        let testModuleDepth = 0;
-        let testLinesInFile = 0;
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (trimmed.includes("#[cfg(test)]")) {
-            inTestModule = true;
-            testModuleDepth = 0;
-          }
-          if (inTestModule) {
-            if (trimmed.length > 0) testLinesInFile++;
-            testModuleDepth += (trimmed.match(/\{/g) || []).length;
-            testModuleDepth -= (trimmed.match(/\}/g) || []).length;
-            if (testModuleDepth < 0) {
-              inTestModule = false;
-              testModuleDepth = 0;
-            }
-          }
-        }
+        const testLinesInFile = countTestLines(content);
         stats.locTests += testLinesInFile;
         stats.locImpl += fileLoc - testLinesInFile;
       } else {
@@ -2038,18 +1671,27 @@ async function main() {
         }
       }
 
-      // Find underscore args
-      const underscoreArgs = findUnderscoreArgs(content, filePath);
-      actionableComments.push(...underscoreArgs);
+      // Test code doesn't port anything
+      if (isTestFile) continue;
 
       // Find macro calls
       const fileMacroCalls = findMacroCalls(content, filePath);
       macroCalls.push(...fileMacroCalls);
 
+      if (RUST_FORKS.some((it) => relative(GEYSERITE_PATH, filePath).startsWith(it))) continue;
+
+      // Find underscore args
+      const underscoreArgs = findUnderscoreArgs(content, filePath, functionValues);
+      actionableComments.push(...underscoreArgs);
+
       // Check for missing headers
-      const missingHeader = checkForPortedHeader(content, filePath);
+      const missingHeader = checkForPortedHeader(content, filePath, GEYSERITE_PATH);
       if (missingHeader) {
         missingHeaders.push(missingHeader);
+      }
+      const rustOnlyReason = findRustOnlyReason(content);
+      if (rustOnlyReason) {
+        rustOnlyFiles.push({ file: relative(GEYSERITE_PATH, filePath), reason: rustOnlyReason });
       }
 
       // Find stub functions
@@ -2062,17 +1704,7 @@ async function main() {
 
   stats.totalComments = allComments.length;
 
-  // Calculate stub stats
-  const stubStats: StubStats = {
-    total: stubFunctions.length,
-    emptyBodies: stubFunctions.filter((s) => s.stubType === "empty").length,
-    defaultReturns: stubFunctions.filter((s) => s.stubType === "default_return").length,
-    panicUnimplemented: stubFunctions.filter((s) => s.stubType === "panic_unimplemented").length,
-    singleLineTrivial: stubFunctions.filter((s) => s.stubType === "single_line_trivial").length,
-    highSeverity: stubFunctions.filter((s) => s.severity === "high").length,
-    mediumSeverity: stubFunctions.filter((s) => s.severity === "medium").length,
-    lowSeverity: stubFunctions.filter((s) => s.severity === "low").length,
-  };
+  const stubStats = calculateStubStats(stubFunctions);
 
   // Calculate actionable stats
   for (const item of actionableComments) {
@@ -2094,13 +1726,15 @@ async function main() {
   // Build standalone dependency graph (cached)
   const standaloneReachable = await getStandaloneReachableFiles(GEYSER_PATH);
 
+  const references = await readJavaReferences(sources, new Set(orphanFiles));
+
   // Get translator comparison
   console.log("📊 Comparing Java/Rust translators...");
-  const translatorStatuses = await compareTranslators();
+  const translatorStatuses = await compareTranslators(references.ported);
 
   // Get Java file coverage (filtered by standalone reachability)
   console.log("📂 Checking Java file coverage...");
-  const javaFileCoverage = await compareJavaFileCoverage(standaloneReachable);
+  const javaFileCoverage = await compareJavaFileCoverage(standaloneReachable, references.ported);
 
   // Analyze dependencies
   console.log("🔗 Analyzing Java dependencies...");
@@ -2115,7 +1749,8 @@ async function main() {
   const dependencies = await analyzeDependencies(javaFiles, portedFileSet);
 
   const readyToPort = dependencies.filter((d) => d.readyToPort && !d.ported);
-  const blockedFiles = dependencies.filter((d) => !d.readyToPort && !d.ported);
+  const notPorted = dependencies.filter((d) => d.notPortedReason);
+  const blockedFiles = dependencies.filter((d) => !d.readyToPort && !d.ported && !d.notPortedReason);
 
   const portingStats: PortingStats = {
     missingHeaders: missingHeaders.length,
@@ -2131,6 +1766,8 @@ async function main() {
     javaFilesMissing: javaFileCoverage.filter((f) => !f.ported).length,
   };
 
+  const wrongRefs = references.unknown.filter((it) => !it.inHistory).length;
+
   // Print summary
   console.log(`\n✅ Scanned ${stats.filesScanned} files`);
   console.log(`📝 Found ${stats.totalComments} comments in ${stats.filesWithComments} files`);
@@ -2145,6 +1782,9 @@ async function main() {
   console.log(`   Rust Codebase: ${stats.locImpl} impl LOC + ${stats.locTests} test LOC = ${stats.locTotal} total, ${stats.tests} tests`);
   console.log(`   🟢 Ready to port: ${readyToPort.length} files (all deps satisfied)`);
   console.log(`   🔴 Blocked: ${blockedFiles.length} files (waiting on deps)`);
+  console.log(`   ⚪ Not ported for a known reason: ${notPorted.length} files`);
+  console.log(`   Headers that name a Java file no upstream has: ${wrongRefs}`);
+  console.log(`   Files that are never compiled: ${orphanFiles.length}`);
   console.log(`\n🔍 Stub functions: ${stubStats.total} (empty: ${stubStats.emptyBodies}, default returns: ${stubStats.defaultReturns}, panic/todo: ${stubStats.panicUnimplemented})\n`);
 
   // Create output directory
@@ -2170,7 +1810,7 @@ async function main() {
   console.log(`💾 Actionable JSON: ${actionableJsonPath}`);
 
   // Generate porting report
-  const portingOutput = formatPortingReport(missingHeaders, macroCalls, translatorStatuses, javaFileCoverage, portingStats);
+  const portingOutput = formatPortingReport(missingHeaders, macroCalls, translatorStatuses, javaFileCoverage, portingStats, rustOnlyFiles, notPorted, references.unknown, orphanFiles);
   const portingPath = join(OUTPUT_DIR, "porting.txt");
   await writeFile(portingPath, portingOutput, "utf-8");
   console.log(`💾 Porting report: ${portingPath}`);
@@ -2183,6 +1823,9 @@ async function main() {
       ...h,
       file: relative(GEYSERITE_PATH, h.file),
     })),
+    rustOnlyFiles,
+    unknownJavaRefs: references.unknown,
+    orphanFiles: orphanFiles.map((it) => relative(GEYSERITE_PATH, it)),
     macroCalls: macroCalls.map((m) => ({
       ...m,
       file: relative(GEYSERITE_PATH, m.file),
@@ -2208,14 +1851,16 @@ async function main() {
       ported: dependencies.filter((d) => d.ported).length,
       readyToPort: readyToPort.length,
       blocked: blockedFiles.length,
+      notPorted: notPorted.length,
     },
+    notPorted: notPorted.map(({ javaPath, notPortedReason }) => ({ javaPath, reason: notPortedReason })),
     readyToPort: readyToPort.map((d) => ({
       javaFile: d.javaFile,
       javaPath: d.javaPath,
       priority: d.priority,
       importedBy: d.importedBy,
     })),
-    blocked: blockedFiles.slice(0, 100).map((d) => ({
+    blocked: blockedFiles.map((d) => ({
       javaFile: d.javaFile,
       javaPath: d.javaPath,
       unportedDeps: d.unportedDeps,
@@ -2274,9 +1919,10 @@ async function main() {
     
     const issues: string[] = [];
     
-    // Check for actionable comments (TODOs, placeholders, etc.)
-    if (actionableComments.length > 0) {
-      issues.push(`❌ ${actionableComments.length} actionable comments (TODOs, placeholders, incomplete markers)`);
+    // LOW findings have a known reason or are notes, like the LOW stubs below
+    const openComments = actionableComments.filter((it) => it.severity !== "low");
+    if (openComments.length > 0) {
+      issues.push(`❌ ${openComments.length} actionable comments (TODOs, placeholders, incomplete markers)`);
     }
     
     // Check for HIGH severity stub functions only (LOW/MEDIUM are informational)
@@ -2296,10 +1942,19 @@ async function main() {
     }
     
     // Check for files ready to port (work remaining)
-    if (readyToPort.length > 0) {
-      issues.push(`❌ ${readyToPort.length} Java files ready to port (dependencies met)`);
+    const open = readyToPort.length + blockedFiles.length;
+    if (open > 0) {
+      issues.push(`❌ ${open} Java files without a port (${readyToPort.length} have all dependencies)`);
     }
     
+    if (wrongRefs > 0) {
+      issues.push(`❌ ${wrongRefs} headers name a Java file that no upstream has`);
+    }
+
+    if (orphanFiles.length > 0) {
+      issues.push(`❌ ${orphanFiles.length} files that are never compiled`);
+    }
+
     // Check for missing ported file headers
     if (missingHeaders.length > 0) {
       issues.push(`❌ ${missingHeaders.length} Rust files missing "Ported from:" headers`);

@@ -1,138 +1,104 @@
-/**
- * Tests for rust-parser utilities
- */
-
 import { describe, test, expect } from "bun:test";
-import {
-  extractFunctionBody,
-  isIntentionallyEmptyBody,
-  isIntentionalUnimplemented,
-  isParamUsedInBody,
-  extractReturnExpression,
-} from "../src/utils/rust-parser.js";
+import { countTestLines, readComments, readFunctions, readModuleFiles } from "../src/utils/rust-parser.js";
 
-describe("extractFunctionBody", () => {
-  test("extracts single-line body", () => {
-    const lines = ["fn foo() { true }"];
-    const result = extractFunctionBody(lines, 0);
-    expect(result.body.trim()).toBe("true");
+describe("readComments", () => {
+  test("ignores what looks like a comment or a quote in strings and lifetimes", () => {
+    const comments = readComments(`
+fn get<'a>(it: &'a str) -> &'a str { // one
+    let _ = ("// no", 'x', '\\'', '"', r#"/* no " // no */"#, b"// no"); /* two */
+    /// three
+    /* four /* nested */ still four */
+}`);
+    expect(comments.map((it) => it.content)).toEqual(["one", "two", "three", "four /* nested */ still four"]);
+    expect(comments.map((it) => it.line)).toEqual([2, 3, 4, 5]);
   });
 
-  test("extracts multi-line body", () => {
-    const lines = [
-      "fn foo() {",
-      "    let x = 1;",
-      "    x + 1",
-      "}",
-    ];
-    const result = extractFunctionBody(lines, 0);
-    expect(result.body).toContain("let x = 1");
-    expect(result.body).toContain("x + 1");
-    expect(result.endLine).toBe(4);
-  });
-
-  test("handles nested braces", () => {
-    const lines = [
-      "fn foo() {",
-      "    if true {",
-      "        1",
-      "    } else {",
-      "        2",
-      "    }",
-      "}",
-    ];
-    const result = extractFunctionBody(lines, 0);
-    expect(result.body).toContain("if true");
-    expect(result.body).toContain("else");
-    expect(result.endLine).toBe(7);
-  });
-
-  test("handles empty body", () => {
-    const lines = ["fn foo() {}"];
-    const result = extractFunctionBody(lines, 0);
-    expect(result.body.trim()).toBe("");
+  test("knows doc comments", () => {
+    const types = (source: string) => readComments(source).map((it) => it.type);
+    expect(types("//! a\n/// b\n// c\n//// d\n/** e */\n/* f */")).toEqual(["doc", "doc", "line", "line", "doc-block", "block"]);
   });
 });
 
-describe("isIntentionallyEmptyBody", () => {
-  test("returns true for empty string", () => {
-    expect(isIntentionallyEmptyBody("")).toBe(true);
+describe("readFunctions", () => {
+  test("knows what a function belongs to", () => {
+    const functions = readFunctions(`
+fn free() { 1 }
+trait Class { fn default_body(&self) {} fn signature(&self); }
+entity_methods! {
+    fn declared(_cx) -> bool { false }
+}
+impl Squid { pub(crate) const fn own(&self) { let it = if a { b } else { c }; } }
+impl<'a> Class for Squid<'a> where for<'b> F: Fn(&'b str) {
+    #[inline]
+    fn overridden(&self) { fn nested() {} }
+}`);
+    expect(functions.map(({ name, owner }) => [name, owner])).toEqual([
+      ["free", "none"],
+      ["default_body", "trait"],
+      ["declared", "trait"],
+      ["own", "impl"],
+      ["overridden", "trait-impl"],
+      ["nested", "none"],
+    ]);
   });
 
-  test("returns true for whitespace only", () => {
-    expect(isIntentionallyEmptyBody("   ")).toBe(true);
+  test("reads signatures over several lines, bodies and comments", () => {
+    const [it] = readFunctions(`
+/// Java's \`Foo.bar\`
+#[inline]
+pub async fn bar(
+    &self,
+    _hand: Hand, // unused
+) -> Option<()> {
+    // Nothing "to do"
+    call("a } string")
+}`);
+    expect(it!.line).toBe(4);
+    expect(it!.signature).toBe("fn bar( &self, _hand: Hand, ) -> Option<()>");
+    expect(it!.body).toBe('call("a } string")');
+    expect(it!.comments).toBe("Java's `Foo.bar`\nunused\nNothing \"to do\"");
   });
 
-  test("returns true for unit return", () => {
-    expect(isIntentionallyEmptyBody("()")).toBe(true);
-  });
-
-  test("returns true for empty braces", () => {
-    expect(isIntentionallyEmptyBody("{}")).toBe(true);
-    expect(isIntentionallyEmptyBody("{ }")).toBe(true);
-  });
-
-  test("returns false for actual content", () => {
-    expect(isIntentionallyEmptyBody("true")).toBe(false);
-    expect(isIntentionallyEmptyBody("return 1;")).toBe(false);
+  test("only the item after a test attribute is test code", () => {
+    const functions = readFunctions(`
+#[cfg(test)]
+mod tests;
+fn after_module() {}
+#[cfg(test)]
+pub(crate) fn state() {}
+fn after_function() {}
+#[cfg(test)]
+use a::{b, c};
+fn after_use() {}
+#[tokio::test]
+async fn single() {}
+#[cfg(any(test, feature = "test-utils"))]
+mod support { fn helper() { if a { b } } }
+#[cfg(feature = "testing")]
+fn last() {}`);
+    const isTest = Object.fromEntries(functions.map((it) => [it.name, it.isTest]));
+    expect(isTest).toEqual({
+      after_module: false, state: true, after_function: false, after_use: false, single: true, helper: true, last: false,
+    });
   });
 });
 
-describe("isIntentionalUnimplemented", () => {
-  test("returns true for unimplemented with message", () => {
-    expect(isIntentionalUnimplemented('unimplemented!("some reason")')).toBe(true);
-  });
-
-  test("returns true for todo with message", () => {
-    expect(isIntentionalUnimplemented('todo!("blocked on X")')).toBe(true);
-  });
-
-  test("returns false for unimplemented without message", () => {
-    expect(isIntentionalUnimplemented("unimplemented!()")).toBe(false);
-  });
-
-  test("returns false for other code", () => {
-    expect(isIntentionalUnimplemented("None")).toBe(false);
-    expect(isIntentionalUnimplemented("true")).toBe(false);
-  });
+test("readModuleFiles finds the modules in files of their own", () => {
+  const modules = readModuleFiles(`
+#[cfg(test)]
+mod tests;
+#[cfg(test)] #[path = "x.rs"] pub(crate) mod testing;
+#[cfg(test)]
+mod inline {}
+pub mod r#type;
+// mod comment;`);
+  expect(modules).toEqual([
+    { name: "tests", path: undefined, isTest: true },
+    { name: "testing", path: "x.rs", isTest: true },
+    { name: "type", path: undefined, isTest: false },
+  ]);
 });
 
-describe("isParamUsedInBody", () => {
-  test("returns true when param is used", () => {
-    expect(isParamUsedInBody("buf", "self.encode(buf);")).toBe(true);
-  });
-
-  test("returns true for method call", () => {
-    expect(isParamUsedInBody("data", "data.len()")).toBe(true);
-  });
-
-  test("returns false when param is not used", () => {
-    expect(isParamUsedInBody("buf", "self.count += 1;")).toBe(false);
-  });
-
-  test("does not match partial names", () => {
-    expect(isParamUsedInBody("buf", "buffer.clear()")).toBe(false);
-  });
-});
-
-describe("extractReturnExpression", () => {
-  test("extracts explicit return", () => {
-    expect(extractReturnExpression("return 42;")).toBe("42");
-  });
-
-  test("extracts implicit return", () => {
-    expect(extractReturnExpression("None")).toBe("None");
-  });
-
-  test("extracts last expression", () => {
-    const body = `let x = 1;
-    x + 1`;
-    expect(extractReturnExpression(body)).toBe("x + 1");
-  });
-
-  test("returns null for complex bodies", () => {
-    const body = `if condition { 1 } else { 2 }`;
-    // This has semicolon-like structure, might return null
-    expect(extractReturnExpression(body)).not.toBeNull();
-  });
+test("countTestLines counts test code once", () => {
+  expect(countTestLines("fn a() {}\n#[cfg(test)]\nmod tests {\n\n    #[test]\n    fn b() {}\n}\nfn c() {}\n")).toBe(5);
 });

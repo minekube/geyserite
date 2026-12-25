@@ -17,7 +17,7 @@ import { basename } from "path";
  * Handles: paths, dots, GitHub URLs
  */
 export function normalizeJavaRef(ref: string): string {
-  let javaRef = ref.trim();
+  let javaRef = ref.trim().replace(/^`+|`+$/g, "");
   
   // Extract from GitHub URLs
   const githubMatch = javaRef.match(/github\.com\/[^/]+\/[^/]+\/[^/]+\/[^/]+\/(.+\.java)/);
@@ -25,17 +25,15 @@ export function normalizeJavaRef(ref: string): string {
     javaRef = githubMatch[1];
   }
   
-  // Normalize: convert dots to slashes if needed
-  if (javaRef.includes(".") && !javaRef.endsWith(".java")) {
-    javaRef = javaRef.replace(/\./g, "/") + ".java";
-  }
-  
-  // Ensure it ends with .java
-  if (!javaRef.endsWith(".java")) {
-    javaRef = javaRef + ".java";
-  }
-  
-  return javaRef;
+  // The path starts at the package, not at the root of the repository
+  javaRef = javaRef.replace(/^.*?\/java\//, "").replace(/\.java$/, "");
+
+  // A class name with its package: org.geysermc.geyser.GeyserImpl
+  if (!javaRef.includes("/")) javaRef = javaRef.replace(/\.(?=[a-zA-Z])/g, "/");
+
+  // Outer.Inner is in the file of Outer
+  const directory = javaRef.slice(0, javaRef.lastIndexOf("/") + 1);
+  return `${directory}${javaRef.slice(directory.length).split(".")[0]}.java`;
 }
 
 /**
@@ -79,8 +77,9 @@ export function extractPortedFromHeaders(content: string): string[] {
     // //! - org/foo/Bar.java
     // //! * org/foo/Baz.java
     if (inPortedFromBlock) {
-      const bulletMatch = line.match(/\/\/[!*]?\s*[-*]\s*([^\s]+)/);
-      if (bulletMatch) {
+      const bulletMatch = line.match(/\/\/[!*/]?\s*[-*]\s*`?([\w.$/-]+)/);
+      // The list can go on with text
+      if (bulletMatch && /\/[\w.]+$|\.java$|^\w+(?:\.\w+){3,}$/.test(bulletMatch[1])) {
         refs.push(normalizeJavaRef(bulletMatch[1]));
       } else if (!line.trim().startsWith("//")) {
         // End of comment block
@@ -111,4 +110,33 @@ export function buildJavaRefSet(refs: string[]): Set<string> {
   }
   
   return refSet;
+}
+
+export interface UnknownJavaRef {
+  file: string;
+  javaPath: string;
+  /** The file is only in the history of an upstream: it was removed or is newer than the pin */
+  inHistory: boolean;
+}
+
+/** The Java files of all upstream submodules, by their path from the package on */
+export class JavaFiles {
+  private readonly byName = new Map<string, Set<string>>();
+
+  constructor(paths: Iterable<string>) {
+    for (const path of paths) {
+      const javaPath = path.replace(/^.*?\/java\//, "");
+      const name = basename(javaPath);
+      if (!this.byName.has(name)) this.byName.set(name, new Set());
+      this.byName.get(name)!.add(javaPath);
+    }
+  }
+
+  /** The full path, also for a header that only has the end of it, if just one file fits */
+  resolve(ref: string): string | null {
+    const candidates = this.byName.get(basename(ref));
+    if (candidates?.has(ref)) return ref;
+    const ending = [...(candidates ?? [])].filter((it) => it.endsWith(`/${ref}`));
+    return ending.length === 1 ? ending[0] : null;
+  }
 }

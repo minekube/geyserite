@@ -65,7 +65,7 @@ fn foo() {}
   test("ignores comments inside strings", () => {
     const content = `
 let s = "// not a comment";
-let t = '// also not a comment';
+let t = "\\"// also not a comment";
 // this is a real comment
     `;
     const comments = extractComments(content, "test.rs");
@@ -127,27 +127,16 @@ describe("classifyComment", () => {
     expect(result!.severity).toBe("medium");
   });
 
-  test("does NOT classify skip_clientbound docs as actionable", () => {
-    const comment = {
-      file: "test.rs",
-      line: 1,
-      type: "doc" as const,
-      content: "Use skip_clientbound() to maintain correct packet ID ordering when skipping",
-    };
-    const result = classifyComment(comment);
-    // Should be null because it matches an exclusion pattern
-    expect(result).toBeNull();
+  test("does NOT classify what is skipped by design as actionable", () => {
+    const content = "Use skip_clientbound() for packets that should be skipped, to keep the ids in order";
+    expect(classifyComment({ file: "test.rs", line: 1, type: "doc" as const, content })).toBeNull();
   });
 
-  test("does NOT classify 'should be skipped' docs as actionable", () => {
-    const comment = {
-      file: "test.rs",
-      line: 1,
-      type: "doc" as const,
-      content: "Whether this field should be skipped during serialization",
-    };
-    const result = classifyComment(comment);
-    expect(result).toBeNull();
+  test("does NOT classify a TODO of Java, but one of ours", () => {
+    const classify = (content: string) => classifyComment({ file: "test.rs", line: 1, type: "line" as const, content });
+    expect(classify("Java's TODO wants another sound here")).toBeNull();
+    expect(classify("Java's TODO, and TODO: port the rest")?.severity).toBe("high");
+    expect(classify("A hack that matches Java")?.severity).toBe("high");
   });
 
   test("classifies NOTE as low severity", () => {
