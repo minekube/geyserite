@@ -11,6 +11,7 @@ use std::sync::Arc;
 use bytes::Bytes;
 use parking_lot::RwLock;
 
+use crate::network::unhandled_packets::brief;
 use crate::session::GeyserSession;
 
 mod cancellation;
@@ -72,7 +73,7 @@ pub fn receive(session: &GeyserSession, data: Bytes) {
         (Some(handler), packet) => handler.handle(session, packet),
         (None, GeyserboundPacket::Handshake { transport, .. }) => handshake(session, transport),
         (None, packet) => {
-            tracing::warn!("Illegal packet sent from backend server! {packet:?}");
+            tracing::warn!("Illegal packet sent from backend server! {}", brief(format_args!("{packet:?}")));
         }
     }
 }

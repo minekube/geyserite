@@ -24,7 +24,7 @@ use geyserite_protocol_java::MINECRAFT_CODEC;
 use tracing::warn;
 
 use super::java_packet::read;
-use super::unhandled_packets::log_unhandled_java;
+use super::unhandled_packets::{log_failure, log_unhandled_java};
 
 use crate::session::cache::WaypointOperation;
 use crate::session::GeyserSession;
@@ -455,105 +455,105 @@ impl JavaPacketHandler {
                 tracing::debug!("[JAVA HANDLER] AddEntity deserialized: entity_id={}, type={}", pkt.entity_id, pkt.entity_type);
                 JavaAddEntityTranslator.translate(&self.session, pkt);
             }
-            Err(e) => warn!("Failed to decode AddEntity packet: {}", e),
+            Err(e) => log_failure(&self.session, "AddEntity", &e),
         }
     }
 
     fn handle_keep_alive(&self, data: &mut Bytes) {
         match read::<ClientboundKeepAlivePacket>(data) {
             Ok(pkt) => JavaKeepAliveTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode KeepAlive packet: {}", e),
+            Err(e) => log_failure(&self.session, "KeepAlive", &e),
         }
     }
 
     fn handle_login(&self, data: &mut Bytes) {
         match read::<ClientboundLoginPacket>(data) {
             Ok(pkt) => JavaLoginTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode Login packet: {}", e),
+            Err(e) => log_failure(&self.session, "Login", &e),
         }
     }
 
     fn handle_map_item_data(&self, data: &mut Bytes) {
         match read::<ClientboundMapItemDataPacket>(data) {
             Ok(pkt) => JavaMapItemDataTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode MapItemData packet: {}", e),
+            Err(e) => log_failure(&self.session, "MapItemData", &e),
         }
     }
 
     fn handle_ping(&self, data: &mut Bytes) {
         match read::<ClientboundPingPacket>(data) {
             Ok(pkt) => JavaPingTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode Ping packet: {}", e),
+            Err(e) => log_failure(&self.session, "Ping", &e),
         }
     }
 
     fn handle_change_difficulty(&self, data: &mut Bytes) {
         match read::<ClientboundChangeDifficultyPacket>(data) {
             Ok(pkt) => JavaChangeDifficultyTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode ChangeDifficulty packet: {}", e),
+            Err(e) => log_failure(&self.session, "ChangeDifficulty", &e),
         }
     }
 
     fn handle_system_chat(&self, data: &mut Bytes) {
         match read::<ClientboundSystemChatPacket>(data) {
             Ok(pkt) => JavaSystemChatTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SystemChat packet: {}", e),
+            Err(e) => log_failure(&self.session, "SystemChat", &e),
         }
     }
 
     fn handle_disconnect(&self, data: &mut Bytes) {
         match read::<ClientboundDisconnectPacket>(data) {
             Ok(pkt) => JavaDisconnectTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode Disconnect packet: {}", e),
+            Err(e) => log_failure(&self.session, "Disconnect", &e),
         }
     }
 
     fn handle_game_event(&self, data: &mut Bytes) {
         match read::<ClientboundGameEventPacket>(data) {
             Ok(pkt) => JavaGameEventTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode GameEvent packet: {}", e),
+            Err(e) => log_failure(&self.session, "GameEvent", &e),
         }
     }
 
     fn handle_ticking_state(&self, data: &mut Bytes) {
         match read::<ClientboundTickingStatePacket>(data) {
             Ok(pkt) => JavaTickingStateTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode TickingState packet: {}", e),
+            Err(e) => log_failure(&self.session, "TickingState", &e),
         }
     }
 
     fn handle_ticking_step(&self, data: &mut Bytes) {
         match read::<ClientboundTickingStepPacket>(data) {
             Ok(pkt) => JavaTickingStepTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode TickingStep packet: {}", e),
+            Err(e) => log_failure(&self.session, "TickingStep", &e),
         }
     }
 
     fn handle_set_time(&self, data: &mut Bytes) {
         match read::<ClientboundSetTimePacket>(data) {
             Ok(pkt) => JavaSetTimeTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetTime packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetTime", &e),
         }
     }
 
     fn handle_respawn(&self, data: &mut Bytes) {
         match read::<ClientboundRespawnPacket>(data) {
             Ok(pkt) => JavaRespawnTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode Respawn packet: {}", e),
+            Err(e) => log_failure(&self.session, "Respawn", &e),
         }
     }
 
     fn handle_player_abilities(&self, data: &mut Bytes) {
         match read::<ClientboundPlayerAbilitiesPacket>(data) {
             Ok(pkt) => JavaPlayerAbilitiesTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode PlayerAbilities packet: {}", e),
+            Err(e) => log_failure(&self.session, "PlayerAbilities", &e),
         }
     }
 
     fn handle_player_chat(&self, data: &mut Bytes) {
         match read::<ClientboundPlayerChatPacket>(data) {
             Ok(pkt) => JavaPlayerChatTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode PlayerChat packet: {}", e),
+            Err(e) => log_failure(&self.session, "PlayerChat", &e),
         }
     }
 
@@ -571,140 +571,140 @@ impl JavaPacketHandler {
                 );
                 JavaPlayerPositionTranslator.translate(&self.session, pkt);
             },
-            Err(e) => warn!("Failed to decode PlayerPosition packet: {}", e),
+            Err(e) => log_failure(&self.session, "PlayerPosition", &e),
         }
     }
 
     fn handle_player_rotation(&self, data: &mut Bytes) {
         match read::<ClientboundPlayerRotationPacket>(data) {
             Ok(pkt) => JavaPlayerRotationTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode PlayerRotation packet: {}", e),
+            Err(e) => log_failure(&self.session, "PlayerRotation", &e),
         }
     }
 
     fn handle_move_entity_pos(&self, data: &mut Bytes) {
         match read::<ClientboundMoveEntityPosPacket>(data) {
             Ok(pkt) => JavaMoveEntityPosTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode MoveEntityPos packet: {}", e),
+            Err(e) => log_failure(&self.session, "MoveEntityPos", &e),
         }
     }
 
     fn handle_move_entity_pos_rot(&self, data: &mut Bytes) {
         match read::<ClientboundMoveEntityPosRotPacket>(data) {
             Ok(pkt) => JavaMoveEntityPosRotTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode MoveEntityPosRot packet: {}", e),
+            Err(e) => log_failure(&self.session, "MoveEntityPosRot", &e),
         }
     }
 
     fn handle_move_minecart(&self, data: &mut Bytes) {
         match read::<ClientboundMoveMinecartPacket>(data) {
             Ok(pkt) => JavaMoveMinecartTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode MoveMinecart packet: {}", e),
+            Err(e) => log_failure(&self.session, "MoveMinecart", &e),
         }
     }
 
     fn handle_move_entity_rot(&self, data: &mut Bytes) {
         match read::<ClientboundMoveEntityRotPacket>(data) {
             Ok(pkt) => JavaMoveEntityRotTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode MoveEntityRot packet: {}", e),
+            Err(e) => log_failure(&self.session, "MoveEntityRot", &e),
         }
     }
 
     fn handle_move_vehicle(&self, data: &mut Bytes) {
         match read::<ClientboundMoveVehiclePacket>(data) {
             Ok(pkt) => JavaMoveVehicleTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode MoveVehicle packet: {}", e),
+            Err(e) => log_failure(&self.session, "MoveVehicle", &e),
         }
     }
 
     fn handle_add_entity_motion(&self, data: &mut Bytes) {
         match read::<ClientboundAddEntityMotionPacket>(data) {
             Ok(pkt) => JavaAddEntityMotionTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode AddEntityMotion packet: {}", e),
+            Err(e) => log_failure(&self.session, "AddEntityMotion", &e),
         }
     }
 
     fn handle_set_entity_motion(&self, data: &mut Bytes) {
         match read::<ClientboundSetEntityMotionPacket>(data) {
             Ok(pkt) => JavaSetEntityMotionTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetEntityMotion packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetEntityMotion", &e),
         }
     }
 
     fn handle_set_experience(&self, data: &mut Bytes) {
         match read::<ClientboundSetExperiencePacket>(data) {
             Ok(pkt) => JavaSetExperienceTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetExperience packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetExperience", &e),
         }
     }
 
     fn handle_set_health(&self, data: &mut Bytes) {
         match read::<ClientboundSetHealthPacket>(data) {
             Ok(pkt) => JavaSetHealthTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetHealth packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetHealth", &e),
         }
     }
 
     fn handle_set_held_slot(&self, data: &mut Bytes) {
         match read::<ClientboundSetHeldSlotPacket>(data) {
             Ok(pkt) => JavaSetHeldSlotTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetHeldSlot packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetHeldSlot", &e),
         }
     }
 
     fn handle_remove_entities(&self, data: &mut Bytes) {
         match read::<ClientboundRemoveEntitiesPacket>(data) {
             Ok(pkt) => JavaRemoveEntitiesTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode RemoveEntities packet: {}", e),
+            Err(e) => log_failure(&self.session, "RemoveEntities", &e),
         }
     }
 
     fn handle_remove_mob_effect(&self, data: &mut Bytes) {
         match read::<ClientboundRemoveMobEffectPacket>(data) {
             Ok(pkt) => JavaRemoveMobEffectTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode RemoveMobEffect packet: {}", e),
+            Err(e) => log_failure(&self.session, "RemoveMobEffect", &e),
         }
     }
 
     fn handle_update_mob_effect(&self, data: &mut Bytes) {
         match read::<ClientboundUpdateMobEffectPacket>(data) {
             Ok(pkt) => JavaUpdateMobEffectTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode UpdateMobEffect packet: {}", e),
+            Err(e) => log_failure(&self.session, "UpdateMobEffect", &e),
         }
     }
 
     fn handle_set_title_text(&self, data: &mut Bytes) {
         match read::<ClientboundSetTitleTextPacket>(data) {
             Ok(pkt) => JavaSetTitleTextTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetTitleText packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetTitleText", &e),
         }
     }
 
     fn handle_set_subtitle_text(&self, data: &mut Bytes) {
         match read::<ClientboundSetSubtitleTextPacket>(data) {
             Ok(pkt) => JavaSetSubtitleTextTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetSubtitleText packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetSubtitleText", &e),
         }
     }
 
     fn handle_set_action_bar_text(&self, data: &mut Bytes) {
         match read::<ClientboundSetActionBarTextPacket>(data) {
             Ok(pkt) => JavaSetActionBarTextTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetActionBarText packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetActionBarText", &e),
         }
     }
 
     fn handle_set_titles_animation(&self, data: &mut Bytes) {
         match read::<ClientboundSetTitlesAnimationPacket>(data) {
             Ok(pkt) => JavaSetTitlesAnimationTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetTitlesAnimation packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetTitlesAnimation", &e),
         }
     }
 
     fn handle_clear_titles(&self, data: &mut Bytes) {
         match read::<ClientboundClearTitlesPacket>(data) {
             Ok(pkt) => JavaClearTitlesTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode ClearTitles packet: {}", e),
+            Err(e) => log_failure(&self.session, "ClearTitles", &e),
         }
     }
 
@@ -716,56 +716,56 @@ impl JavaPacketHandler {
                 tracing::debug!("[CHUNK BATCH] Batch finished, size={}", pkt.batch_size);
                 JavaChunkBatchFinishedTranslator.translate(&self.session, pkt);
             }
-            Err(e) => warn!("Failed to decode ChunkBatchFinished packet: {}", e),
+            Err(e) => log_failure(&self.session, "ChunkBatchFinished", &e),
         }
     }
 
     fn handle_explode(&self, data: &mut Bytes) {
         match read::<ClientboundExplodePacket>(data) {
             Ok(pkt) => JavaExplodeTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode Explode packet: {}", e),
+            Err(e) => log_failure(&self.session, "Explode", &e),
         }
     }
 
     fn handle_forget_level_chunk(&self, data: &mut Bytes) {
         match read::<ClientboundForgetLevelChunkPacket>(data) {
             Ok(pkt) => JavaForgetLevelChunkTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode ForgetLevelChunk packet: {}", e),
+            Err(e) => log_failure(&self.session, "ForgetLevelChunk", &e),
         }
     }
 
     fn handle_level_chunk_with_light(&self, data: &mut Bytes) {
         match read::<ClientboundLevelChunkWithLightPacket>(data) {
             Ok(pkt) => JavaLevelChunkWithLightTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode LevelChunkWithLight packet: {}", e),
+            Err(e) => log_failure(&self.session, "LevelChunkWithLight", &e),
         }
     }
 
     fn handle_set_camera(&self, data: &mut Bytes) {
         match read::<ClientboundSetCameraPacket>(data) {
             Ok(pkt) => JavaSetCameraTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetCamera packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetCamera", &e),
         }
     }
 
     fn handle_set_chunk_cache_center(&self, data: &mut Bytes) {
         match read::<ClientboundSetChunkCacheCenterPacket>(data) {
             Ok(pkt) => JavaSetChunkCacheCenterTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetChunkCacheCenter packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetChunkCacheCenter", &e),
         }
     }
 
     fn handle_set_chunk_cache_radius(&self, data: &mut Bytes) {
         match read::<ClientboundSetChunkCacheRadiusPacket>(data) {
             Ok(pkt) => JavaSetChunkCacheRadiusTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetChunkCacheRadius packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetChunkCacheRadius", &e),
         }
     }
 
     fn handle_set_default_spawn_position(&self, data: &mut Bytes) {
         match read::<ClientboundSetDefaultSpawnPositionPacket>(data) {
             Ok(pkt) => JavaSetDefaultSpawnPositionTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetDefaultSpawnPosition packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetDefaultSpawnPosition", &e),
         }
     }
 
@@ -774,14 +774,14 @@ impl JavaPacketHandler {
     fn handle_player_info_update(&self, data: &mut Bytes) {
         match read::<ClientboundPlayerInfoUpdatePacket>(data) {
             Ok(pkt) => JavaPlayerInfoUpdateTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode PlayerInfoUpdate packet: {}", e),
+            Err(e) => log_failure(&self.session, "PlayerInfoUpdate", &e),
         }
     }
 
     fn handle_player_info_remove(&self, data: &mut Bytes) {
         match read::<ClientboundPlayerInfoRemovePacket>(data) {
             Ok(pkt) => JavaPlayerInfoRemoveTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode PlayerInfoRemove packet: {}", e),
+            Err(e) => log_failure(&self.session, "PlayerInfoRemove", &e),
         }
     }
 
@@ -790,56 +790,56 @@ impl JavaPacketHandler {
     fn handle_rotate_head(&self, data: &mut Bytes) {
         match read::<ClientboundRotateHeadPacket>(data) {
             Ok(pkt) => JavaRotateHeadTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode RotateHead packet: {}", e),
+            Err(e) => log_failure(&self.session, "RotateHead", &e),
         }
     }
 
     fn handle_disguised_chat(&self, data: &mut Bytes) {
         match read::<ClientboundDisguisedChatPacket>(data) {
             Ok(pkt) => JavaDisguisedChatTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode DisguisedChat packet: {}", e),
+            Err(e) => log_failure(&self.session, "DisguisedChat", &e),
         }
     }
 
     fn handle_entity_event(&self, data: &mut Bytes) {
         match read::<ClientboundEntityEventPacket>(data) {
             Ok(pkt) => JavaEntityEventTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode EntityEvent packet: {}", e),
+            Err(e) => log_failure(&self.session, "EntityEvent", &e),
         }
     }
 
     fn handle_animate(&self, data: &mut Bytes) {
         match read::<ClientboundAnimatePacket>(data) {
             Ok(pkt) => JavaAnimateTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode Animate packet: {}", e),
+            Err(e) => log_failure(&self.session, "Animate", &e),
         }
     }
 
     fn handle_swing_animation(&self, data: &mut Bytes) {
         match read::<ClientboundSwingAnimationPacket>(data) {
             Ok(pkt) => JavaSwingAnimationTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SwingAnimation packet: {}", e),
+            Err(e) => log_failure(&self.session, "SwingAnimation", &e),
         }
     }
 
     fn handle_block_destruction(&self, data: &mut Bytes) {
         match read::<ClientboundBlockDestructionPacket>(data) {
             Ok(pkt) => JavaBlockDestructionTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode BlockDestruction packet: {}", e),
+            Err(e) => log_failure(&self.session, "BlockDestruction", &e),
         }
     }
 
     fn handle_damage_event(&self, data: &mut Bytes) {
         match read::<ClientboundDamageEventPacket>(data) {
             Ok(pkt) => JavaDamageEventTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode DamageEvent packet: {}", e),
+            Err(e) => log_failure(&self.session, "DamageEvent", &e),
         }
     }
 
     fn handle_player_combat_kill(&self, data: &mut Bytes) {
         match read::<ClientboundPlayerCombatKillPacket>(data) {
             Ok(pkt) => JavaPlayerCombatKillTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode PlayerCombatKill packet: {}", e),
+            Err(e) => log_failure(&self.session, "PlayerCombatKill", &e),
         }
     }
 
@@ -848,42 +848,42 @@ impl JavaPacketHandler {
     fn handle_initialize_border(&self, data: &mut Bytes) {
         match read::<ClientboundInitializeBorderPacket>(data) {
             Ok(pkt) => JavaInitializeBorderTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode InitializeBorder packet: {}", e),
+            Err(e) => log_failure(&self.session, "InitializeBorder", &e),
         }
     }
 
     fn handle_set_border_center(&self, data: &mut Bytes) {
         match read::<ClientboundSetBorderCenterPacket>(data) {
             Ok(pkt) => JavaSetBorderCenterTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetBorderCenter packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetBorderCenter", &e),
         }
     }
 
     fn handle_set_border_lerp_size(&self, data: &mut Bytes) {
         match read::<ClientboundSetBorderLerpSizePacket>(data) {
             Ok(pkt) => JavaSetBorderLerpSizeTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetBorderLerpSize packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetBorderLerpSize", &e),
         }
     }
 
     fn handle_set_border_size(&self, data: &mut Bytes) {
         match read::<ClientboundSetBorderSizePacket>(data) {
             Ok(pkt) => JavaSetBorderSizeTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetBorderSize packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetBorderSize", &e),
         }
     }
 
     fn handle_set_border_warning_delay(&self, data: &mut Bytes) {
         match read::<ClientboundSetBorderWarningDelayPacket>(data) {
             Ok(pkt) => JavaSetBorderWarningDelayTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetBorderWarningDelay packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetBorderWarningDelay", &e),
         }
     }
 
     fn handle_set_border_warning_distance(&self, data: &mut Bytes) {
         match read::<ClientboundSetBorderWarningDistancePacket>(data) {
             Ok(pkt) => JavaSetBorderWarningDistanceTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetBorderWarningDistance packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetBorderWarningDistance", &e),
         }
     }
 
@@ -892,7 +892,7 @@ impl JavaPacketHandler {
     fn handle_update_tags(&self, data: &mut Bytes) {
         match read::<ClientboundUpdateTagsPacket>(data) {
             Ok(pkt) => JavaUpdateTagsTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode UpdateTags packet: {}", e),
+            Err(e) => log_failure(&self.session, "UpdateTags", &e),
         }
     }
 
@@ -945,56 +945,56 @@ impl JavaPacketHandler {
 
                 JavaTrackedWaypointTranslator.translate(&self.session, core_packet);
             }
-            Err(e) => warn!("Failed to decode TrackedWaypoint packet: {}", e),
+            Err(e) => log_failure(&self.session, "TrackedWaypoint", &e),
         }
     }
 
     fn handle_sound_entity(&self, data: &mut Bytes) {
         match read::<ClientboundSoundEntityPacket>(data) {
             Ok(pkt) => JavaSoundEntityTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SoundEntity packet: {}", e),
+            Err(e) => log_failure(&self.session, "SoundEntity", &e),
         }
     }
 
     fn handle_sound(&self, data: &mut Bytes) {
         match read::<ClientboundSoundPacket>(data) {
             Ok(pkt) => JavaSoundTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode Sound packet: {}", e),
+            Err(e) => log_failure(&self.session, "Sound", &e),
         }
     }
 
     fn handle_stop_sound(&self, data: &mut Bytes) {
         match read::<ClientboundStopSoundPacket>(data) {
             Ok(pkt) => JavaStopSoundTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode StopSound packet: {}", e),
+            Err(e) => log_failure(&self.session, "StopSound", &e),
         }
     }
 
     fn handle_player_look_at(&self, data: &mut Bytes) {
         match read::<ClientboundPlayerLookAtPacket>(data) {
             Ok(pkt) => JavaPlayerLookAtTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode PlayerLookAt packet: {}", e),
+            Err(e) => log_failure(&self.session, "PlayerLookAt", &e),
         }
     }
 
     fn handle_set_entity_link(&self, data: &mut Bytes) {
         match read::<ClientboundSetEntityLinkPacket>(data) {
             Ok(pkt) => JavaSetEntityLinkTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetEntityLink packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetEntityLink", &e),
         }
     }
 
     fn handle_teleport_entity(&self, data: &mut Bytes) {
         match read::<ClientboundTeleportEntityPacket>(data) {
             Ok(pkt) => JavaTeleportEntityTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode TeleportEntity packet: {}", e),
+            Err(e) => log_failure(&self.session, "TeleportEntity", &e),
         }
     }
 
     fn handle_transfer(&self, data: &mut Bytes) {
         match read::<ClientboundTransferPacket>(data) {
             Ok(pkt) => JavaTransferPacketTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode Transfer packet: {}", e),
+            Err(e) => log_failure(&self.session, "Transfer", &e),
         }
     }
 
@@ -1003,70 +1003,70 @@ impl JavaPacketHandler {
     fn handle_block_update(&self, data: &mut Bytes) {
         match read::<ClientboundBlockUpdatePacket>(data) {
             Ok(pkt) => JavaBlockUpdateTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode BlockUpdate packet: {}", e),
+            Err(e) => log_failure(&self.session, "BlockUpdate", &e),
         }
     }
 
     fn handle_block_entity_data(&self, data: &mut Bytes) {
         match read::<ClientboundBlockEntityDataPacket>(data) {
             Ok(pkt) => JavaBlockEntityDataTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode BlockEntityData packet: {}", e),
+            Err(e) => log_failure(&self.session, "BlockEntityData", &e),
         }
     }
 
     fn handle_block_event(&self, data: &mut Bytes) {
         match read::<ClientboundBlockEventPacket>(data) {
             Ok(pkt) => JavaBlockEventTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode BlockEvent packet: {}", e),
+            Err(e) => log_failure(&self.session, "BlockEvent", &e),
         }
     }
 
     fn handle_section_blocks_update(&self, data: &mut Bytes) {
         match read::<ClientboundSectionBlocksUpdatePacket>(data) {
             Ok(pkt) => JavaSectionBlocksUpdateTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SectionBlocksUpdate packet: {}", e),
+            Err(e) => log_failure(&self.session, "SectionBlocksUpdate", &e),
         }
     }
 
     fn handle_set_entity_data(&self, data: &mut Bytes) {
         match read::<ClientboundSetEntityDataPacket>(data) {
             Ok(pkt) => JavaSetEntityDataTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetEntityData packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetEntityData", &e),
         }
     }
 
     fn handle_set_equipment(&self, data: &mut Bytes) {
         match read::<ClientboundSetEquipmentPacket>(data) {
             Ok(pkt) => JavaSetEquipmentTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetEquipment packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetEquipment", &e),
         }
     }
 
     fn handle_set_passengers(&self, data: &mut Bytes) {
         match read::<ClientboundSetPassengersPacket>(data) {
             Ok(pkt) => JavaSetPassengersTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetPassengers packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetPassengers", &e),
         }
     }
 
     fn handle_take_item_entity(&self, data: &mut Bytes) {
         match read::<ClientboundTakeItemEntityPacket>(data) {
             Ok(pkt) => JavaTakeItemEntityTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode TakeItemEntity packet: {}", e),
+            Err(e) => log_failure(&self.session, "TakeItemEntity", &e),
         }
     }
 
     fn handle_container_close(&self, data: &mut Bytes) {
         match read::<ClientboundContainerClosePacket>(data) {
             Ok(pkt) => JavaContainerCloseTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode ContainerClose packet: {}", e),
+            Err(e) => log_failure(&self.session, "ContainerClose", &e),
         }
     }
 
     fn handle_container_set_content(&self, data: &mut Bytes) {
         match read::<ClientboundContainerSetContentPacket>(data) {
             Ok(pkt) => JavaContainerSetContentTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode ContainerSetContent packet: {}", e),
+            Err(e) => log_failure(&self.session, "ContainerSetContent", &e),
         }
     }
 
@@ -1075,35 +1075,35 @@ impl JavaPacketHandler {
             Ok(pkt) => {
                 JavaContainerSetSlotTranslator.translate(&self.session, pkt);
             }
-            Err(e) => warn!("Failed to decode ContainerSetSlot packet: {}", e),
+            Err(e) => log_failure(&self.session, "ContainerSetSlot", &e),
         }
     }
 
     fn handle_open_screen(&self, data: &mut Bytes) {
         match read::<ClientboundOpenScreenPacket>(data) {
             Ok(pkt) => JavaOpenScreenTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode OpenScreen packet: {}", e),
+            Err(e) => log_failure(&self.session, "OpenScreen", &e),
         }
     }
 
     fn handle_open_sign_editor(&self, data: &mut Bytes) {
         match read::<ClientboundOpenSignEditorPacket>(data) {
             Ok(pkt) => JavaOpenSignEditorTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode OpenSignEditor packet: {}", e),
+            Err(e) => log_failure(&self.session, "OpenSignEditor", &e),
         }
     }
 
     fn handle_cooldown(&self, data: &mut Bytes) {
         match read::<ClientboundCooldownPacket>(data) {
             Ok(pkt) => JavaCooldownTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode Cooldown packet: {}", e),
+            Err(e) => log_failure(&self.session, "Cooldown", &e),
         }
     }
 
     fn handle_low_disk_space_warning(&self, data: &mut Bytes) {
         match read::<ClientboundLowDiskSpaceWarningPacket>(data) {
             Ok(pkt) => JavaLowDiskSpaceWarningTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode LowDiskSpaceWarning packet: {}", e),
+            Err(e) => log_failure(&self.session, "LowDiskSpaceWarning", &e),
         }
     }
 
@@ -1111,49 +1111,49 @@ impl JavaPacketHandler {
     fn handle_game_rule_values(&self, data: &mut Bytes) {
         match read::<ClientboundGameRuleValuesPacket>(data) {
             Ok(pkt) => self.session.game_rule_handler().on_gamerules_received(&self.session, &pkt),
-            Err(e) => warn!("Failed to decode GameRuleValues packet: {}", e),
+            Err(e) => log_failure(&self.session, "GameRuleValues", &e),
         }
     }
 
     fn handle_custom_payload(&self, data: &mut Bytes) {
         match read::<ClientboundCustomPayloadPacket>(data) {
             Ok(pkt) => JavaCustomPayloadTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode CustomPayload packet: {}", e),
+            Err(e) => log_failure(&self.session, "CustomPayload", &e),
         }
     }
 
     fn handle_boss_event(&self, data: &mut Bytes) {
         match read::<ClientboundBossEventPacket>(data) {
             Ok(pkt) => JavaBossEventTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode BossEvent packet: {}", e),
+            Err(e) => log_failure(&self.session, "BossEvent", &e),
         }
     }
 
     fn handle_level_event(&self, data: &mut Bytes) {
         match read::<ClientboundLevelEventPacket>(data) {
             Ok(pkt) => JavaLevelEventTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode LevelEvent packet: {}", e),
+            Err(e) => log_failure(&self.session, "LevelEvent", &e),
         }
     }
 
     fn handle_level_particles(&self, data: &mut Bytes) {
         match read::<ClientboundLevelParticlesPacket>(data) {
             Ok(pkt) => JavaLevelParticlesTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode LevelParticles packet: {}", e),
+            Err(e) => log_failure(&self.session, "LevelParticles", &e),
         }
     }
 
     fn handle_entity_position_sync(&self, data: &mut Bytes) {
         match read::<ClientboundEntityPositionSyncPacket>(data) {
             Ok(pkt) => JavaEntityPositionSyncTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode EntityPositionSync packet: {}", e),
+            Err(e) => log_failure(&self.session, "EntityPositionSync", &e),
         }
     }
 
     fn handle_update_attributes(&self, data: &mut Bytes) {
         match read::<ClientboundUpdateAttributesPacket>(data) {
             Ok(pkt) => JavaUpdateAttributesTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode UpdateAttributes packet: {}", e),
+            Err(e) => log_failure(&self.session, "UpdateAttributes", &e),
         }
     }
 
@@ -1162,91 +1162,91 @@ impl JavaPacketHandler {
     fn handle_reset_score(&self, data: &mut Bytes) {
         match read::<ClientboundResetScorePacket>(data) {
             Ok(pkt) => JavaResetScoreTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode ResetScore packet: {}", e),
+            Err(e) => log_failure(&self.session, "ResetScore", &e),
         }
     }
 
     fn handle_set_display_objective(&self, data: &mut Bytes) {
         match read::<ClientboundSetDisplayObjectivePacket>(data) {
             Ok(pkt) => JavaSetDisplayObjectiveTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetDisplayObjective packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetDisplayObjective", &e),
         }
     }
 
     fn handle_set_objective(&self, data: &mut Bytes) {
         match read::<ClientboundSetObjectivePacket>(data) {
             Ok(pkt) => JavaSetObjectiveTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetObjective packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetObjective", &e),
         }
     }
 
     fn handle_set_score(&self, data: &mut Bytes) {
         match read::<ClientboundSetScorePacket>(data) {
             Ok(pkt) => JavaSetScoreTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetScore packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetScore", &e),
         }
     }
 
     fn handle_set_player_team(&self, data: &mut Bytes) {
         match read::<ClientboundSetPlayerTeamPacket>(data) {
             Ok(pkt) => JavaSetPlayerTeamTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetPlayerTeam packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetPlayerTeam", &e),
         }
     }
 
     fn handle_resource_pack_push(&self, data: &mut Bytes) {
         match read::<ClientboundResourcePackPushPacket>(data) {
             Ok(pkt) => JavaResourcePackPushTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode ResourcePackPush packet: {}", e),
+            Err(e) => log_failure(&self.session, "ResourcePackPush", &e),
         }
     }
 
     fn handle_select_advancements_tab(&self, data: &mut Bytes) {
         match read::<ClientboundSelectAdvancementsTabPacket>(data) {
             Ok(pkt) => JavaSelectAdvancementsTabTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SelectAdvancementsTab packet: {}", e),
+            Err(e) => log_failure(&self.session, "SelectAdvancementsTab", &e),
         }
     }
 
     fn handle_block_changed_ack(&self, data: &mut Bytes) {
         match read::<ClientboundBlockChangedAckPacket>(data) {
             Ok(pkt) => JavaBlockChangedAckTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode BlockChangedAck packet: {}", e),
+            Err(e) => log_failure(&self.session, "BlockChangedAck", &e),
         }
     }
 
     fn handle_award_stats(&self, data: &mut Bytes) {
         match read::<ClientboundAwardStatsPacket>(data) {
             Ok(pkt) => JavaAwardStatsTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode AwardStats packet: {}", e),
+            Err(e) => log_failure(&self.session, "AwardStats", &e),
         }
     }
 
     fn handle_commands(&self, data: &mut Bytes) {
         match read::<ClientboundCommandsPacket>(data) {
             Ok(pkt) => JavaCommandsTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode Commands packet: {}", e),
+            Err(e) => log_failure(&self.session, "Commands", &e),
         }
     }
 
     fn handle_container_set_data(&self, data: &mut Bytes) {
         match read::<ClientboundContainerSetDataPacket>(data) {
             Ok(pkt) => JavaContainerSetDataTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode ContainerSetData packet: {}", e),
+            Err(e) => log_failure(&self.session, "ContainerSetData", &e),
         }
     }
 
     fn handle_open_book(&self, data: &mut Bytes) {
         match read::<ClientboundOpenBookPacket>(data) {
             Ok(pkt) => JavaOpenBookTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode OpenBook packet: {}", e),
+            Err(e) => log_failure(&self.session, "OpenBook", &e),
         }
     }
 
     fn handle_set_cursor_item(&self, data: &mut Bytes) {
         match read::<ClientboundSetCursorItemPacket>(data) {
             Ok(pkt) => JavaSetCursorItemTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode SetCursorItem packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetCursorItem", &e),
         }
     }
 
@@ -1255,7 +1255,7 @@ impl JavaPacketHandler {
             Ok(pkt) => {
                 JavaSetPlayerInventoryTranslator.translate(&self.session, pkt);
             }
-            Err(e) => warn!("Failed to decode SetPlayerInventory packet: {}", e),
+            Err(e) => log_failure(&self.session, "SetPlayerInventory", &e),
         }
     }
 
@@ -1266,56 +1266,56 @@ impl JavaPacketHandler {
                 let translator_pkt = crate::translator::protocol::java::ClientboundStartConfigurationPacket;
                 JavaStartConfigurationTranslator.translate(&self.session, translator_pkt);
             }
-            Err(e) => warn!("Failed to decode StartConfiguration packet: {}", e),
+            Err(e) => log_failure(&self.session, "StartConfiguration", &e),
         }
     }
 
     fn handle_mount_screen_open(&self, data: &mut Bytes) {
         match read::<ClientboundMountScreenOpenPacket>(data) {
             Ok(pkt) => JavaMountScreenOpenTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode MountScreenOpen packet: {}", e),
+            Err(e) => log_failure(&self.session, "MountScreenOpen", &e),
         }
     }
 
     fn handle_merchant_offers(&self, data: &mut Bytes) {
         match read::<ClientboundMerchantOffersPacket>(data) {
             Ok(pkt) => JavaMerchantOffersTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode MerchantOffers packet: {}", e),
+            Err(e) => log_failure(&self.session, "MerchantOffers", &e),
         }
     }
 
     fn handle_clear_dialog(&self, data: &mut Bytes) {
         match read::<ClientboundClearDialogPacket>(data) {
             Ok(pkt) => JavaClearDialogTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode ClearDialog packet: {}", e),
+            Err(e) => log_failure(&self.session, "ClearDialog", &e),
         }
     }
 
     fn handle_show_dialog_game(&self, data: &mut Bytes) {
         match read::<ClientboundShowDialogGamePacket>(data) {
             Ok(pkt) => JavaShowDialogGameTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode ShowDialogGame packet: {}", e),
+            Err(e) => log_failure(&self.session, "ShowDialogGame", &e),
         }
     }
 
     fn handle_server_links(&self, data: &mut Bytes) {
         match read::<ClientboundServerLinksPacket>(data) {
             Ok(pkt) => JavaServerLinksTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode ServerLinks packet: {}", e),
+            Err(e) => log_failure(&self.session, "ServerLinks", &e),
         }
     }
 
     fn handle_cookie_request(&self, data: &mut Bytes) {
         match read::<ClientboundCookieRequestPacket>(data) {
             Ok(pkt) => JavaCookieRequestTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode CookieRequest packet: {}", e),
+            Err(e) => log_failure(&self.session, "CookieRequest", &e),
         }
     }
 
     fn handle_store_cookie(&self, data: &mut Bytes) {
         match read::<ClientboundStoreCookiePacket>(data) {
             Ok(pkt) => JavaStoreCookieTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode StoreCookie packet: {}", e),
+            Err(e) => log_failure(&self.session, "StoreCookie", &e),
         }
     }
 
@@ -1324,28 +1324,28 @@ impl JavaPacketHandler {
     fn handle_recipe_book_add(&self, data: &mut Bytes) {
         match read::<ClientboundRecipeBookAddPacket>(data) {
             Ok(pkt) => JavaRecipeBookAddTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode RecipeBookAdd packet: {}", e),
+            Err(e) => log_failure(&self.session, "RecipeBookAdd", &e),
         }
     }
 
     fn handle_recipe_book_remove(&self, data: &mut Bytes) {
         match read::<ClientboundRecipeBookRemovePacket>(data) {
             Ok(pkt) => JavaRecipeBookRemoveTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode RecipeBookRemove packet: {}", e),
+            Err(e) => log_failure(&self.session, "RecipeBookRemove", &e),
         }
     }
 
     fn handle_update_advancements(&self, data: &mut Bytes) {
         match read::<ClientboundUpdateAdvancementsPacket>(data) {
             Ok(pkt) => JavaUpdateAdvancementsTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode UpdateAdvancements packet: {}", e),
+            Err(e) => log_failure(&self.session, "UpdateAdvancements", &e),
         }
     }
 
     fn handle_update_recipes(&self, data: &mut Bytes) {
         match read::<ClientboundUpdateRecipesPacket>(data) {
             Ok(pkt) => JavaUpdateRecipesTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode UpdateRecipes packet: {}", e),
+            Err(e) => log_failure(&self.session, "UpdateRecipes", &e),
         }
     }
 }

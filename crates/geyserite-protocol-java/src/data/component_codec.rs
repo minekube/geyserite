@@ -165,7 +165,7 @@ mod compound {
     pub fn read(buf: &mut Bytes) -> Result<nbtx::Value> {
         match read_any_tag(buf)? {
             tag @ nbtx::Value::Compound(_) => Ok(tag),
-            tag => Err(invalid(format!("expected a compound, but got {tag:?}"))),
+            tag => Err(invalid(format!("expected a compound, but got {}", nbt_type_name(&tag)))),
         }
     }
 
@@ -870,7 +870,7 @@ fn read_flat_value(buf: &mut Bytes, component: DataComponentType) -> Result<Data
         }
         Recipes => match read_any_tag(buf)? {
             tag @ nbtx::Value::List(_) => Value::Nbt(tag),
-            tag => return Err(invalid(format!("expected a list, but got {tag:?}"))),
+            tag => return Err(invalid(format!("expected a list, but got {}", nbt_type_name(&tag)))),
         },
         // A key, or data that only the server knows
         DispenseBehavior => Value::Nbt(read_any_tag(buf)?),

@@ -7715,7 +7715,10 @@ pub(crate) fn read_compound_tag(buf: &mut Bytes) -> Result<Option<NbtValue>> {
     }
     match crate::data::read_nbt(buf)? {
         tag @ NbtValue::Compound(_) => Ok(Some(tag)),
-        tag => Err(JavaProtocolError::Decoding(format!("Expected a compound, but got {tag:?}"))),
+        tag => {
+            let name = crate::data::component::nbt_type_name(&tag);
+            Err(JavaProtocolError::Decoding(format!("Expected a compound, but got {name}")))
+        }
     }
 }
 

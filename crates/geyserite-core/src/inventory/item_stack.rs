@@ -12,6 +12,7 @@ use geyserite_protocol_java::packets::ItemStackJava;
 use crate::inventory::banner::DyeColor;
 use crate::inventory::potion::Potion;
 use crate::inventory::recipe::SlotDisplay;
+use crate::network::unhandled_packets::brief;
 use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 use crate::registry::populator::data_component_registry_populator::{
     default_components, default_components_for_item, resolvable_components,
@@ -359,7 +360,7 @@ impl GeyserItemStack {
             SlotDisplay::WithRemainder { .. }
             | SlotDisplay::AnyFuel
             | SlotDisplay::SmithingTrim { .. } => {
-                tracing::warn!("Unsure how to convert to ItemStack: {slot_display:?}");
+                tracing::warn!("Unsure how to convert to ItemStack: {}", brief(format_args!("{slot_display:?}")));
                 GeyserItemStack::EMPTY
             }
         }
