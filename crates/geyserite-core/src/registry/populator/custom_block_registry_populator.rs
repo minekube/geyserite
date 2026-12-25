@@ -204,6 +204,9 @@ impl CustomBlockRegistryPopulator {
         });
 
         let mut registry = registry().write();
+        for skull in BlockRegistries::sorted_custom_skulls() {
+            registry.blocks.push(skull.block.clone());
+        }
         for mapping in mappings {
             if !registry
                 .blocks

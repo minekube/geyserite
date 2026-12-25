@@ -1078,8 +1078,17 @@ impl BlockRegistryPopulator {
             );
             let block_palette_nbt = Self::serialize_block_palette_to_le_nbt(&palette_nbt);
 
+            let custom_identifiers: std::collections::HashSet<_> =
+                custom_blocks.iter().map(|block| block.identifier()).collect();
+            let custom_states = state_to_runtime_id
+                .iter()
+                .filter(|((identifier, _), _)| custom_identifiers.contains(identifier.as_str()))
+                .map(|(key, id)| (key.clone(), *id))
+                .collect();
+
             // Create BlockMappings
             let block_mappings = BlockMappings {
+                custom_states,
                 java_to_bedrock,
                 bedrock_air: air_block,
                 bedrock_water_id: water_runtime_id,
@@ -1732,6 +1741,27 @@ fn write_zigzag64_varint_vec(buf: &mut Vec<u8>, value: i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::registry::custom_types::CustomSkull;
+
+    #[test]
+    fn the_palette_has_every_state_of_a_custom_skull() {
+        let skull = CustomSkull::new("abc").unwrap();
+        let states: Vec<_> = CustomBlockRegistryPopulator::custom_block_states(skull.block.as_ref())
+            .iter()
+            .map(|entry| match entry.get("states") {
+                Some(vnbt::Value::Compound(states)) => {
+                    BlockRegistryPopulator::compound_to_state_string(states)
+                }
+                _ => panic!("a state without properties"),
+            })
+            .collect();
+        assert_eq!(states.len(), 21);
+        let floor = (0..16).map(|rotation| skull.floor_state(rotation));
+        let walls = [0, 90, 180, 270].map(|degrees| skull.wall_state(degrees));
+        for state in floor.chain(walls) {
+            assert!(states.contains(&state), "{state} is not in {states:?}");
+        }
+    }
 
     /// Regression test for a real bug: `write_le_value` used to encode `Int`/`Long` values and
     /// every list/array count as fixed little-endian `i32`/`i64`, but network NBT (the format
