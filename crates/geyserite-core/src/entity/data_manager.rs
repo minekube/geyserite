@@ -29,7 +29,14 @@ pub struct GeyserEntityDataManager {
 struct Data {
     /// The latest server-provided value of everything that was ever set.
     values: Entries,
-    overrides: Entries,
+    /// Only extensions set these
+    overrides: Option<Box<Entries>>,
+}
+
+impl Data {
+    fn overridden(&self, id: u32) -> Option<EntityDataValue> {
+        self.overrides.as_ref()?.get(id)
+    }
 }
 
 /// Sorted by the id. An entity has a dozen values, and there are a lot of entities.
@@ -153,7 +160,7 @@ impl GeyserEntityDataManager {
     pub fn reset_values(&self) {
         let mut data = self.data.write();
         data.values = Entries::default();
-        data.overrides.set_all_dirty(true);
+        data.overrides.iter_mut().for_each(|overrides| overrides.set_all_dirty(true));
     }
 
     /// Updates an API override; `None` restores the most recently received
@@ -166,9 +173,9 @@ impl GeyserEntityDataManager {
         check_tracked(id)?;
         let mut data = self.data.write();
         match value {
-            Some(value) => data.overrides.put(id, value),
+            Some(value) => data.overrides.get_or_insert_with(Box::default).put(id, value),
             None => {
-                data.overrides.remove(id);
+                data.overrides.iter_mut().for_each(|overrides| overrides.remove(id));
                 data.values.mark_dirty(id);
             }
         }
@@ -185,7 +192,7 @@ impl GeyserEntityDataManager {
         id: u32,
     ) -> Result<Option<EntityDataValue>, EntityDataManagerError> {
         check_tracked(id)?;
-        Ok(self.data.read().overrides.get(id))
+        Ok(self.data.read().overridden(id))
     }
 
     /// The value without an override
@@ -196,14 +203,14 @@ impl GeyserEntityDataManager {
     /// Reads the current effective value for arbitrary entity-specific data.
     pub fn get(&self, id: u32) -> Option<EntityDataValue> {
         let data = self.data.read();
-        data.overrides.get(id).or_else(|| data.values.get(id))
+        data.overridden(id).or_else(|| data.values.get(id))
     }
 
     /// Adds every value, sent or not.
     pub fn apply_all(&self, map: &mut EntityDataMap) {
         let data = self.data.read();
         data.values.copy_to(map, false);
-        data.overrides.copy_to(map, false);
+        data.overrides.iter().for_each(|overrides| overrides.copy_to(map, false));
     }
 
     /// Adds the values Bedrock was not told yet, and forgets that they were pending.
@@ -214,17 +221,19 @@ impl GeyserEntityDataManager {
         }
         let mut data = self.data.write();
         let Data { values, overrides } = &mut *data;
-        // An override is sent again if the server changes the value under it
-        values.0.iter().filter(|entry| entry.dirty).for_each(|entry| overrides.mark_dirty(entry.id));
         values.copy_to(map, true);
-        overrides.copy_to(map, true);
+        if let Some(overrides) = overrides {
+            // An override is sent again if the server changes the value under it
+            values.0.iter().filter(|entry| entry.dirty).for_each(|entry| overrides.mark_dirty(entry.id));
+            overrides.copy_to(map, true);
+            overrides.set_all_dirty(false);
+        }
         values.set_all_dirty(false);
-        overrides.set_all_dirty(false);
     }
 
     pub fn has_entries(&self) -> bool {
         let data = self.data.read();
-        data.values.is_dirty() || data.overrides.is_dirty()
+        data.values.is_dirty() || data.overrides.as_ref().is_some_and(|overrides| overrides.is_dirty())
     }
 
     /// Registers the complete property descriptors declared by an entity
