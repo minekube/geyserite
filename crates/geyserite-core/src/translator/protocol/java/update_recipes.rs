@@ -22,6 +22,7 @@ use crate::inventory::recipe_util::{from_item, RecipeBudget, CARTOGRAPHY_RECIPES
 use crate::inventory::trim_recipe::trim_data;
 use crate::inventory::updater::container_id;
 use crate::inventory::GeyserItemStack;
+use crate::network::unhandled_packets::log_failure;
 use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
 use crate::translator::item::{ItemMappings, ItemTranslator};
@@ -103,7 +104,7 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
         for recipe in &packet.stonecutter_recipes {
             // Hardcoding the heck out of this until we see different examples of how this works.
             let SlotDisplay::ItemStack(output) = &recipe.result else {
-                tracing::warn!("Ignoring stonecutter recipe for weird output: {recipe:?}");
+                log_failure(session, "ClientboundUpdateRecipesPacket", format_args!("Weird output: {recipe:?}"));
                 continue;
             };
             for &ingredient in registries.holders(JavaRegistries::ITEM, &recipe.input).iter().take(left) {

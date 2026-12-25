@@ -19,27 +19,14 @@ use geyserite_protocol_java::packets::clientbound::{
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
 use uuid::Uuid;
 
+use super::peer::Place;
+
 const SECTIONS: i32 = 24;
 const BLOCKS: usize = 4096;
 /// The entities have the ids after this one
 const FIRST_ENTITY: i32 = 1000;
 const BOAT: i32 = 900;
 const SCORES: i32 = 15;
-
-/// Where a player is, as the first of the chunks around them. It only differs in x.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Place(pub i32);
-
-impl Place {
-    /// The block with this x in the first chunk
-    pub fn block(self, x: i32) -> i32 {
-        self.0 * 16 + x
-    }
-
-    pub fn position(self, x: f64) -> f64 {
-        f64::from(self.block(0)) + x
-    }
-}
 
 #[derive(Clone, Copy)]
 pub enum Terrain {

@@ -558,6 +558,7 @@ pub struct GeyserSession {
     /// a manual update of the lower half (Bedrock client workaround).
     /// Based on Java's `private Vector3i lastLowerDoorPosition;`
     last_lower_door_position: RwLock<Option<(i32, i32, i32)>>,
+    pub(super) chunk_batches: parking_lot::Mutex<super::chunk_batches::ChunkBatches>,
 
     // ==================== Teleport Confirmation ====================
 
@@ -571,7 +572,21 @@ pub struct GeyserSession {
     /// Makes something panic while the session ends
     #[cfg(test)]
     pub(crate) panics_at_the_end: AtomicBool,
+    /// The last field, so that the items of the player are gone when this is dropped
+    _forget_items: ForgetItems,
 }
+
+/// Forgets the components of items that no other player has when a session ends.
+struct ForgetItems;
+
+impl Drop for ForgetItems {
+    fn drop(&mut self) {
+        geyserite_protocol_java::data::forget_unused_components();
+    }
+}
+
+/// How often the sections are forgotten that nobody reads, which is every 5 seconds normally
+const TICKS_UNTIL_CLEANUP: u64 = 100;
 
 impl GeyserSession {
     /// Create a new session for a connecting Bedrock client
@@ -741,10 +756,12 @@ impl GeyserSession {
             placed_bucket: AtomicBool::new(false),
             dropping_lectern_book: AtomicBool::new(false),
             last_lower_door_position: RwLock::new(None),
+            chunk_batches: Default::default(),
             #[cfg(feature = "packet-capture")]
             packet_recorder: RwLock::new(None),
             #[cfg(test)]
             sent_java_packets: Default::default(),
+            _forget_items: ForgetItems,
             #[cfg(test)]
             panics_at_the_end: AtomicBool::new(false),
             #[cfg(test)]
@@ -2809,10 +2826,15 @@ impl GeyserSession {
         let period = Duration::from_nanos((1_000_000_000.0 / self.tick_rate()).ceil() as u64);
         let ticking = tokio::spawn(async move {
             let mut interval = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+            // As with `scheduleAtFixedRate`, the next one only waits for its turn once this one is
+            // over. Late ones are made up for, but not all at once.
+            let turn = Arc::new(tokio::sync::Semaphore::new(1));
             loop {
                 interval.tick().await;
+                let Ok(permit) = turn.clone().acquire_owned().await else { return };
                 let Some(session) = session.upgrade() else { return };
-                session.execute_in_event_loop(|session| {
+                session.execute_in_event_loop(move |session| {
+                    let _permit = permit;
                     if !session.is_closed() {
                         let start = std::time::Instant::now();
                         session.tick();
@@ -2844,7 +2866,11 @@ impl GeyserSession {
     }
 
     fn tick_game(&self) {
+        self.answer_chunk_batch();
         self.inventory_state.refill_clicks();
+        if self.ticks() % TICKS_UNTIL_CLEANUP == 0 {
+            self.chunk_cache().read().forget_unread_sections();
+        }
         crate::translator::level::block::entity::piston::tick_pistons(self);
         self.world_border.tick();
         self.world_border.show(self);
@@ -3581,32 +3607,38 @@ impl GeyserSession {
         packet: &P,
         send: fn(&UpstreamSession, bytes::Bytes) -> bool,
     ) -> bool {
-        use bedrock_protocol_rs::types::VarIntWrite;
-        use bytes::BytesMut;
-
         let packet_id = P::packet_id();
-
-        // Get protocol version from upstream
-        let protocol_version = self.upstream.read().codec_version();
-
-        // Serialize: VarInt packet ID + packet data
-        let mut buf = BytesMut::new();
-        buf.write_unsigned_var_int(packet_id);
-        if let Err(e) = packet.serialize(&mut buf, protocol_version) {
-            tracing::error!("Failed to serialize packet {}: {}", packet_id, e);
-            return false;
+        let version = self.upstream.read().codec_version();
+        let Some(data) = write_packet(packet_id, 0, |buf| packet.serialize(buf, version)) else { return false };
+        let sent = self.send_packet_bytes(data, send);
+        if !sent {
+            tracing::debug!("Not sending packet {packet_id}: the connection is closed");
         }
-        let data_len = buf.len();
-        let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
-        tracing::debug!(
-            "[P→C] ID={} (0x{:02X}) Name={} Size={}",
-            packet_id,
-            packet_id,
-            packet_name,
-            data_len
-        );
+        sent
+    }
 
-        let sent = self.send_packet_bytes(buf.freeze(), send);
+    /// Queues a packet that needs a lot of memory, which is only written once it is its turn. `size`
+    /// is about how large it gets. It keeps its place among the others.
+    pub(crate) fn send_large_packet<P: bedrock_protocol_rs::packet::VersionedPacket>(
+        &self,
+        size: usize,
+        body: impl Fn(&mut bytes::BytesMut, i32) -> bedrock_protocol_rs::types::ProtocolResult<()> + Send + 'static,
+    ) -> bool {
+        let packet_id = P::packet_id();
+        let version = self.upstream.read().codec_version();
+        let write = move || write_packet(packet_id, size, |buf| body(buf, version));
+
+        // Who looks at the packets has to see them at once
+        let is_watched = self.network().has_packet_handlers();
+        #[cfg(feature = "packet-capture")]
+        let is_watched = is_watched || self.packet_recorder().is_some();
+        if is_watched {
+            return write().is_some_and(|data| self.send_packet_bytes(data, UpstreamSession::send));
+        }
+        #[cfg(test)]
+        self.sent_packets.lock().extend(write());
+
+        let sent = self.upstream.read().send_large(write);
         if !sent {
             tracing::debug!("Not sending packet {packet_id}: the connection is closed");
         }
@@ -4059,7 +4091,7 @@ impl GeyserSession {
 
     /// Detach a native waypoint before its target entity is discarded.
     pub fn waypoint_remove_entity(&self, entity: &dyn crate::entity::Entity) {
-        self.waypoint_cache.write().remove_entity(self, entity);
+        self.waypoint_cache.write().remove_entity(self, entity.uuid());
     }
 
     // ==================== Firework Rocket Elytra Boosting ====================
@@ -4635,6 +4667,25 @@ fn session_state_label(spawned: bool, logged_in: bool, logging_in: bool) -> &'st
     } else {
         "Login"
     }
+}
+
+/// Writes a packet with its id. Nothing if that fails, which is logged.
+fn write_packet(
+    packet_id: u32,
+    size: usize,
+    body: impl FnOnce(&mut bytes::BytesMut) -> bedrock_protocol_rs::types::ProtocolResult<()>,
+) -> Option<bytes::Bytes> {
+    use bedrock_protocol_rs::types::VarIntWrite;
+
+    let mut buf = bytes::BytesMut::with_capacity(size);
+    buf.write_unsigned_var_int(packet_id);
+    if let Err(e) = body(&mut buf) {
+        tracing::error!("Failed to serialize packet {}: {}", packet_id, e);
+        return None;
+    }
+    let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
+    tracing::debug!("[P→C] ID={} (0x{:02X}) Name={} Size={}", packet_id, packet_id, packet_name, buf.len());
+    Some(buf.freeze())
 }
 
 #[cfg(feature = "packet-capture")]

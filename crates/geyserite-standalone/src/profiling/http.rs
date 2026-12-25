@@ -1,5 +1,5 @@
-//! The same over HTTP, for tools on this machine: `/stats`, `/heap`, `/cpu?seconds=30`,
-//! `/cpu.txt?seconds=30` and `/cpu.pb?seconds=30`
+//! The same over HTTP, for tools on this machine: `/stats`, `/heap`, `/heap.txt`,
+//! `/cpu?seconds=30`, `/cpu.txt?seconds=30` and `/cpu.pb?seconds=30`
 //!
 //! No Java counterpart: the JVM has tools of its own for this, like Flight Recorder.
 
@@ -123,10 +123,11 @@ fn respond(request: &Request, folder: &Path) -> anyhow::Result<Response> {
     Ok(match path {
         "/stats" => (OK, "text/plain", statistics().into_bytes()),
         "/heap" => (OK, SVG, heap::flamegraph(folder)?),
+        "/heap.txt" => (OK, "text/plain", heap::functions(folder)?.into_bytes()),
         "/cpu" => (OK, SVG, record()?.flamegraph),
         "/cpu.txt" => (OK, "text/plain", cpu::functions(Duration::from_secs(seconds))?.into_bytes()),
         "/cpu.pb" => (OK, "application/octet-stream", record()?.pprof),
-        _ => return refuse("404 Not Found", "There are /stats, /heap, /cpu, /cpu.txt and /cpu.pb"),
+        _ => return refuse("404 Not Found", "There are /stats, /heap, /heap.txt, /cpu, /cpu.txt and /cpu.pb"),
     })
 }
 

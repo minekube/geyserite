@@ -79,11 +79,11 @@ impl GeyserSession {
             return;
         }
         self.set_logging_in(true);
+        // Who leaves meanwhile isn't kept until Microsoft has answered
+        let player = Arc::downgrade(&session);
         tokio::spawn(async move {
             let login = refresh_login(&chain).await;
-            if session.is_closed() {
-                return;
-            }
+            let Some(session) = player.upgrade().filter(|session| !session.is_closed()) else { return };
             match login {
                 Ok(login) => {
                     session.use_login(&login);
@@ -106,7 +106,6 @@ impl GeyserSession {
 
     /// Asks the player to log in with their browser
     pub fn authenticate_with_microsoft_code(&self, offline_access: bool) {
-        let Some(session) = self.get_arc() else { return };
         let Some(geyser) = Geyser::try_instance() else { return };
         if self.refuses_login() {
             return;
@@ -122,17 +121,27 @@ impl GeyserSession {
             self.on_microsoft_login_complete(&task);
             return;
         }
+        self.start_microsoft_login(&task, offline_access);
+    }
+
+    /// The login goes on without the player, who may leave the game meanwhile. It doesn't keep the
+    /// session, as it can take minutes, and longer if many others log in.
+    fn start_microsoft_login(&self, task: &Arc<AuthenticationTask>, offline_access: bool) {
+        let Some(session) = self.get_arc() else { return };
         task.reset_running_flow();
-        let waiting = session.clone();
+        let waiting = Arc::downgrade(&session);
+        let player = waiting.clone();
         task.perform_login_attempt(
             offline_access,
             move |code| {
-                if !waiting.is_closed() {
-                    login_encryption::build_and_show_microsoft_code_window(&waiting, code);
+                if let Some(session) = waiting.upgrade().filter(|session| !session.is_closed()) {
+                    login_encryption::build_and_show_microsoft_code_window(&session, code);
                 }
             },
             move |task| {
-                session.on_microsoft_login_complete(task);
+                if let Some(session) = player.upgrade() {
+                    session.on_microsoft_login_complete(task);
+                }
             },
         );
     }
@@ -365,4 +374,25 @@ async fn refresh_login(chain: &str) -> anyhow::Result<JavaAuthManager> {
     login.get_minecraft_profile().await?;
     login.get_minecraft_token().await?;
     Ok(login)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::pending_auth::PendingMicrosoftAuthentication;
+    use super::*;
+
+    #[tokio::test]
+    async fn a_microsoft_login_does_not_keep_who_left() {
+        let session = Arc::new(GeyserSession::for_test().await);
+        session.set_self_ref(&session);
+        let pending = Arc::new(PendingMicrosoftAuthentication::new(60));
+        let task = pending.get_or_create_task("1");
+        session.start_microsoft_login(&task, false);
+
+        let left = Arc::downgrade(&session);
+        drop(session);
+        assert!(left.upgrade().is_none());
+        // It would ask Microsoft in a second
+        task.reset_running_flow();
+    }
 }

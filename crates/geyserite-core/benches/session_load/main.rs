@@ -34,8 +34,7 @@ use geyserite_core::Geyser;
 use geyserite_protocol_java::packet::RawPacket;
 use tokio::time::MissedTickBehavior;
 
-use peer::Peers;
-use traffic::Place;
+use peer::{Peers, Place};
 
 /// Where nobody else is
 const MEASUREMENTS: Place = Place(-100);

@@ -13,6 +13,7 @@ use crate::inventory::RecipeCache;
 use crate::inventory::recipe_util::CARTOGRAPHY_RECIPE_IDS;
 use crate::inventory::updater::container_id;
 use crate::inventory::{GeyserItemStack, Inventory, InventoryHolderRef};
+use crate::network::unhandled_packets::brief;
 use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 use crate::session::GeyserSession;
 use crate::translator::protocol::java::inventory::merchant_offers::open_merchant;
@@ -252,7 +253,7 @@ pub fn accepts_as_input(
             other => accepts_as_input(registries, other, item_stack),
         },
         SlotDisplay::AnyFuel | SlotDisplay::SmithingTrim { .. } => {
-            tracing::warn!("Unknown slot display type: {slot_display:?}");
+            tracing::warn!("Unknown slot display type: {}", brief(format_args!("{slot_display:?}")));
             false
         }
     }

@@ -76,7 +76,7 @@ impl<'a> Cx<'a> {
 
     pub fn equippable(self, item: &GeyserItemStack) -> Option<Equippable> {
         match self.component(item, DataComponentType::Equippable)? {
-            DataComponentValue::Equippable(equippable) => Some(equippable),
+            DataComponentValue::Equippable(equippable) => Some(*equippable),
             _ => None,
         }
     }

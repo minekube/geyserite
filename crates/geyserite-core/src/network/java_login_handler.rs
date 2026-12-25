@@ -265,7 +265,7 @@ mod tests {
         assert!(session.take_login_skin().is_none());
         assert_eq!(session.client_data().unwrap().game_version, "26.50");
         let shown = crate::skin::provider::fallback_skin_data(id, true);
-        assert_eq!((&*shown.skin.texture_url, shown.skin.skin_data()), ("own skin of the login", &[7; 64 * 64 * 4][..]));
+        assert_eq!((&*shown.skin.texture_url, shown.skin.skin_data()), ("own skin of the login", vec![7; 64 * 64 * 4]));
     }
 
     #[tokio::test]

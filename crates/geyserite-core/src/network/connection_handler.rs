@@ -15,6 +15,7 @@ use futures::FutureExt;
 use geyserite_api::DefineNetworkChannelsState;
 
 use super::api::define_network_channels;
+use super::DownstreamSession;
 use super::game_outcome_reporter::GameOutcomeReporter;
 use super::handler::{PacketHandler, PacketResult};
 use super::login_packet_handler::LoginPacketHandler;
@@ -67,9 +68,6 @@ impl Handler {
         PacketResult::Handled
     }
 }
-
-/// How many packets may wait for the Java server before the client has to wait, too
-const MAX_WAITING: usize = 4096;
 
 /// Creates the session of a new connection and starts to read its packets
 ///
@@ -158,7 +156,7 @@ fn report_exception(session: &GeyserSession, error: &dyn std::fmt::Display, priv
 async fn wait_for_server(session: &GeyserSession, connection: &Connection) {
     let behind = || {
         let downstream = session.downstream().read();
-        downstream.as_ref().is_some_and(|downstream| !downstream.is_closed() && downstream.queued() > MAX_WAITING)
+        downstream.as_ref().is_some_and(DownstreamSession::is_behind)
     };
     while behind() && !connection.is_closed() && connection.disconnect_reason().is_none() {
         tokio::time::sleep(Duration::from_millis(10)).await;
@@ -222,7 +220,6 @@ mod tests {
     use super::super::handler::packet_ids;
     use super::*;
     use crate::network::api::{bedrock_channel, define_event};
-    use crate::network::DownstreamSession;
 
     #[tokio::test]
     async fn a_client_that_is_gone_leaves_the_java_server() {
@@ -293,8 +290,9 @@ mod tests {
         let session = GeyserSession::shared_for_test().await;
         session.set_downstream(downstream.clone());
         let connection = session.upstream().read().connection();
-        for _ in 0..MAX_WAITING * 2 {
-            let packet = geyserite_protocol_java::packet::RawPacket::new(1, vec![0; 8192].into());
+        // More than the system takes, although these are only a few packets
+        for _ in 0..32 {
+            let packet = geyserite_protocol_java::packet::RawPacket::new(1, vec![0; 1024 * 1024].into());
             downstream.send_packet(&packet).unwrap();
         }
         let wait = || tokio::time::timeout(Duration::from_millis(200), wait_for_server(&session, &connection));

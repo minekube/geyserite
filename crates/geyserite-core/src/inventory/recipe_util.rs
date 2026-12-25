@@ -14,6 +14,7 @@ use uuid::Uuid;
 use crate::inventory::item_stack::GeyserItemStack;
 use crate::inventory::potion::Potion;
 use crate::inventory::recipe::SlotDisplay;
+use crate::network::unhandled_packets::log_failure;
 use crate::registry::Registries;
 use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
@@ -273,7 +274,7 @@ fn translate_choices(
         // Ported from `RecipeUtil.translateToInput(DyedSlotDisplay)`.
         SlotDisplay::Dyed { target, .. } => translate_choices(session, target, choices),
         SlotDisplay::AnyFuel | SlotDisplay::SmithingTrim { .. } => {
-            tracing::warn!("Unimplemented slot display type for input: {slot_display:?}");
+            log_failure(session, "with a recipe", format_args!("Unimplemented input: {slot_display:?}"));
             None
         }
     }
@@ -324,7 +325,7 @@ pub fn translate_to_output(
             }
         }
         _ => {
-            tracing::warn!("Unimplemented slot display type for output: {slot_display:?}");
+            log_failure(session, "with a recipe", format_args!("Unimplemented output: {slot_display:?}"));
             None
         }
     }
