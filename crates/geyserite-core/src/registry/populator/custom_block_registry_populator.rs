@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/registry/populator/CustomBlockRegistryPopulator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/populator/CustomBlockRegistryPopulator.java
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
 use parking_lot::RwLock;
@@ -223,9 +223,18 @@ impl CustomBlockRegistryPopulator {
             }
         }
 
+        let mut identifiers: HashSet<String> =
+            registry().read().blocks.iter().map(|block| block.identifier().to_owned()).collect();
         let mut mappings = Vec::new();
         MappingsConfigReader::load_custom_mappings_from_json(&MappingsType::blocks(), &mut |_, mapping| {
+            let identifier = mapping.data.identifier();
+            if !identifiers.insert(identifier.to_owned()) {
+                return Err(format!(
+                    "Another custom block was already registered under the identifier: {identifier}"
+                ));
+            }
             mappings.push(mapping);
+            Ok(())
         });
 
         let mut registry = registry().write();
@@ -233,13 +242,7 @@ impl CustomBlockRegistryPopulator {
             registry.blocks.push(skull.block.clone());
         }
         for mapping in mappings {
-            if !registry
-                .blocks
-                .iter()
-                .any(|block| block.identifier() == mapping.data.identifier())
-            {
-                registry.blocks.push(Arc::clone(&mapping.data) as Arc<dyn CustomBlockData>);
-            }
+            registry.blocks.push(Arc::clone(&mapping.data) as Arc<dyn CustomBlockData>);
             if mapping.override_item {
                 registry
                     .item_overrides

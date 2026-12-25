@@ -144,7 +144,7 @@ fn has_water_fog(appearance: &CustomBiomeAppearance) -> bool {
 fn fog(appearance: &CustomBiomeAppearance, key: &str) -> Option<String> {
     let mut distance = Map::new();
     if let Some(color) = appearance.fog_color() {
-        let fog = |start: f32, end: f32, color| {
+        let fog = |start: f64, end: f64, color| {
             json!({ "fog_start": start, "fog_end": end, "fog_color": hex(color), "render_distance_type": "render" })
         };
         distance.insert("air".to_owned(), fog(0.92, 1.0, color));

@@ -280,15 +280,15 @@ impl Geyser {
         self.event_bus.subscribe(|event: &mut GeyserDefineCustomItemsEvent| BuiltInMappings::register_items(event));
 
         let custom_content = self.config().gameplay.enable_custom_content;
+        let custom_mappings = self.config_folder().join("custom_mappings");
         if custom_content {
-            let custom_mappings = self.config_folder().join("custom_mappings");
             self.custom_item_registry.load(&custom_mappings, &self.event_bus);
         }
         // Before the blocks and the resource packs, which both depend on it
         custom_skull::populate(self).await;
         Registries::load();
         if custom_content {
-            Registries::set_custom_biomes(custom_biome::define(&self.event_bus));
+            Registries::set_custom_biomes(custom_biome::define(&custom_mappings, &self.event_bus));
             for (index, (_, protocol)) in crate::registry::populator::PALETTES.into_iter().enumerate() {
                 custom_content::populate(&self.custom_item_registry, protocol, index == 0);
             }

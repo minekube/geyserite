@@ -5,6 +5,7 @@
 
 use geyserite_api::{CreativeCategory, Identifier};
 use serde_json::{Map, Value};
+use uuid::Uuid;
 
 use crate::constants::GEYSER_CUSTOM_NAMESPACE;
 use crate::item::InvalidCustomMappingsFileException;
@@ -189,6 +190,34 @@ pub fn boolean(value: &Value) -> ReadResult<bool> {
     }
 }
 
+/// Like Java's `UUID.fromString`, which wants all the dashes but no zeros in front
+pub fn uuid(value: &Value) -> ReadResult<Uuid> {
+    let text = non_empty_string(value)?;
+    let parts: Option<Vec<_>> = text.split('-').map(|part| u64::from_str_radix(part, 16).ok()).collect();
+    match parts.as_deref() {
+        Some(&[a, b, c, d, e]) if text.len() <= 36 => {
+            let high = (a & 0xffff_ffff) << 32 | (b & 0xffff) << 16 | c & 0xffff;
+            Ok(Uuid::from_u64_pair(high, (d & 0xffff) << 48 | e & 0xffff_ffff_ffff))
+        }
+        _ => Err("expected a UUID such as 01234567-89ab-cdef-0123-456789abcdef".to_string()),
+    }
+}
+
+/// Red, green and blue as a number, `#rrggbb` or `#aarrggbb`. The alpha doesn't matter.
+pub fn color(value: &Value) -> ReadResult<[u8; 3]> {
+    let color = if value.is_number() {
+        int(value)? as u32
+    } else {
+        let text = string(value)?;
+        let digits = text.strip_prefix('#').filter(|digits| matches!(digits.len(), 6 | 8));
+        digits
+            .and_then(|digits| u32::from_str_radix(digits, 16).ok())
+            .ok_or("expected color to be an integer or a #rrggbb / #aarrggbb string")?
+    };
+    let [_, red, green, blue] = color.to_be_bytes();
+    Ok([red, green, blue])
+}
+
 pub fn identifier(value: &Value) -> ReadResult<Identifier> {
     Identifier::parse(&non_empty_string(value)?).map_err(|error| error.to_string())
 }
@@ -253,6 +282,26 @@ mod tests {
         assert!(boolean(&json!(1)).is_err() && boolean(&json!("TRUE")).is_err());
         assert_eq!(tag(&json!("#swords")).unwrap().to_string(), "minecraft:swords");
         assert!(tag(&json!("swords")).is_err());
+    }
+
+    #[test]
+    fn colors_are_numbers_or_hexadecimal() {
+        for value in [json!(0x12_34_56), json!("#123456"), json!("#ff123456"), json!(0x12_34_56 - 0x100_0000)] {
+            assert_eq!(color(&value), Ok([0x12, 0x34, 0x56]), "{value}");
+        }
+        for value in [json!("123456"), json!("#12345"), json!("#12345g"), json!("#1234567"), json!(1.5), json!(true)] {
+            assert!(color(&value).is_err(), "{value}");
+        }
+    }
+
+    #[test]
+    fn uuids_need_all_their_dashes() {
+        let read = |text: &str| uuid(&json!(text)).map(|it| it.to_string()).ok();
+        let full = "01234567-89ab-cdef-0123-456789abcdef";
+        assert_eq!(read(full).as_deref(), Some(full));
+        assert_eq!(read("1-2-3-4-5").as_deref(), Some("00000001-0002-0003-0004-000000000005"));
+        assert_eq!(read(&full.replace('-', "")), None);
+        assert_eq!(read(&format!("{full}-1")), None);
     }
 
     #[test]

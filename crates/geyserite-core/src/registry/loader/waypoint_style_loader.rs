@@ -22,6 +22,7 @@ impl WaypointStyleLoader {
         let mut mappings = HashMap::new();
         MappingsConfigReader::load_custom_mappings_from_json(&input, &mut |identifier, style| {
             mappings.insert(identifier, style);
+            Ok(())
         });
         if !mappings.is_empty() {
             tracing::info!("Registered {} custom waypoint styles", mappings.len());
