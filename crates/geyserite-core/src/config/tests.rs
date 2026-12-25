@@ -396,6 +396,29 @@ fn a_variable_for_a_section_changes_nothing() {
     let file = files.write("config.yml", "advanced: { nxs: { location: { country: DE, city: Berlin } } }");
     let location = load(file);
     assert_eq!((location["country"].as_str(), location["city"].as_str()), ("FR", "Berlin"));
+/// Kubernetes makes these for a Service that is called "geyser-bedrock"
+#[test]
+fn variables_of_a_service_are_no_options() {
+    let files = Files::new();
+    let service = [
+        ("GEYSER_BEDROCK_PORT", "tcp://10.96.0.7:19132"),
+        ("GEYSER_BEDROCK_PORT_19132_TCP", "tcp://10.96.0.7:19132"),
+        ("GEYSER_BEDROCK_PORT_19132_TCP_PROTO", "tcp"),
+        ("GEYSER_BEDROCK_PORT_19132_TCP_PORT", "19132"),
+        ("GEYSER_BEDROCK_PORT_19132_TCP_ADDR", "10.96.0.7"),
+        ("GEYSER_BEDROCK_PORT_19132_UDP", "udp://10.96.0.7:19132"),
+        ("GEYSER_BEDROCK_SERVICE_HOST", "10.96.0.7"),
+        ("GEYSER_BEDROCK_SERVICE_PORT", "19132"),
+        ("GEYSER_BEDROCK_SERVICE_PORT_SIGNALING", "19132"),
+    ];
+    let config = ConfigLoader::new(files.new_file()).environment(environment(&service)).load().unwrap();
+    assert_eq!(config.bedrock.port, 19132);
+    let options = serde_yaml::to_value(config).unwrap();
+    let mut root = options.clone();
+    assert_eq!(environment::apply(&mut root, environment(&service).into_iter()), [""; 0]);
+    assert_eq!(root, options);
+}
+
 }
 
 /// What Configurate 4.2.0-GeyserMC does with these
