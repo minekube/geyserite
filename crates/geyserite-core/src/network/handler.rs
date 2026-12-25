@@ -83,8 +83,8 @@ use crate::geyser::Geyser;
 use crate::geyser_impl::GeyserImpl;
 use crate::event::r#type::SessionLoadResourcePacksEventImpl;
 use crate::pack::CHUNK_SIZE;
-use crate::inventory::InventoryHolderRef;
 use crate::session::GeyserSession;
+use crate::text::GeyserLocale;
 use crate::translator::protocol::bedrock::{
     BedrockAnimateTranslator, BedrockBlockEntityDataTranslator, BedrockBlockPickRequestTranslator,
     BedrockBookEditTranslator, BedrockCommandBlockUpdateTranslator, BedrockCommandRequestTranslator,
@@ -93,7 +93,7 @@ use crate::translator::protocol::bedrock::{
     BedrockFilterTextTranslator, BedrockInteractTranslator, BedrockItemStackRequestTranslator,
     BedrockLecternUpdateTranslator, BedrockLevelSoundEventTranslator,
     BedrockModalFormResponseTranslator, BedrockNetworkStackLatencyTranslator,
-    BedrockPacketViolationWarningTranslator, BedrockPlayerActionTranslator,
+    BedrockPacketViolationWarningTranslator, BedrockPlayerActionTranslator, BedrockPlayerAuthInputTranslator,
     BedrockPositionTrackingDbClientRequestTranslator, BedrockRequestChunkRadiusTranslator,
     BedrockRespawnTranslator, BedrockServerSettingsRequestTranslator,
     BedrockSetDefaultGameTypeTranslator, BedrockSetDifficultyTranslator,
@@ -535,7 +535,7 @@ impl PacketHandler {
             }
             packet_ids::PLAYER_AUTH_INPUT => {
                 match PlayerAuthInputPacket::deserialize(&mut data, self.protocol_version) {
-                    Ok(pkt) => self.handle_player_auth_input(pkt).await,
+                    Ok(pkt) => self.handle_player_auth_input(pkt),
                     Err(e) => {
                         debug!("Failed to deserialize PlayerAuthInput: {:?}", e);
                         PacketResult::Handled
@@ -711,7 +711,7 @@ impl PacketHandler {
         // independent JWT parser, so the xuid/displayName check below is kept as well.
         if packet.auth_payload.auth_type() == AuthType::Guest {
             self.session
-                .close(&crate::text::GeyserLocale::get_locale_string_log(
+                .close(&GeyserLocale::get_locale_string_log(
                     "geyser.network.remote.invalid_xbox_account",
                 ))
                 .await;
@@ -726,7 +726,7 @@ impl PacketHandler {
             AuthPayload::Token { token, auth_type: AuthType::SelfSigned } => {
                 if let Err(error) = validate_self_signed_token(token) {
                     warn!("Rejected expired or malformed SELF_SIGNED TokenPayload: {error}");
-                    self.session.close(&crate::text::GeyserLocale::get_locale_string_log("geyser.network.remote.invalid_xbox_account")).await;
+                    self.session.close(&GeyserLocale::get_locale_string_log("geyser.network.remote.invalid_xbox_account")).await;
                     return PacketResult::Disconnect;
                 }
                 Some(false)
@@ -734,14 +734,14 @@ impl PacketHandler {
             AuthPayload::Token { token, auth_type: AuthType::Full } => {
                 if let Err(error) = validate_full_token(token).await {
                     warn!("Rejected FULL Bedrock TokenPayload: {error}");
-                    self.session.close(&crate::text::GeyserLocale::get_locale_string_log("geyser.network.remote.invalid_xbox_account")).await;
+                    self.session.close(&GeyserLocale::get_locale_string_log("geyser.network.remote.invalid_xbox_account")).await;
                     return PacketResult::Disconnect;
                 }
                 Some(true)
             }
             AuthPayload::Token { .. } => {
                 warn!("Rejected unsupported Bedrock TokenPayload auth type");
-                self.session.close(&crate::text::GeyserLocale::get_locale_string_log("geyser.network.remote.invalid_xbox_account")).await;
+                self.session.close(&GeyserLocale::get_locale_string_log("geyser.network.remote.invalid_xbox_account")).await;
                 return PacketResult::Disconnect;
             }
         };
@@ -768,7 +768,7 @@ impl PacketHandler {
                 Err(error) => {
                     warn!("Rejected invalid Bedrock certificate chain: {error}");
                     self.session
-                        .close(&crate::text::GeyserLocale::get_locale_string_log(
+                        .close(&GeyserLocale::get_locale_string_log(
                             "geyser.network.remote.invalid_xbox_account",
                         ))
                         .await;
@@ -785,7 +785,7 @@ impl PacketHandler {
             None => {
                 warn!("Rejected Bedrock login without an identity public key");
                 self.session
-                    .close(&crate::text::GeyserLocale::get_locale_string_log(
+                    .close(&GeyserLocale::get_locale_string_log(
                         "geyser.network.remote.invalid_xbox_account",
                     ))
                     .await;
@@ -795,7 +795,7 @@ impl PacketHandler {
         if let Err(error) = verify_client_data_jwt(&auth_chain.client_data_jwt, identity_key) {
             warn!("Rejected invalid Bedrock client-data JWT: {error}");
             self.session
-                .close(&crate::text::GeyserLocale::get_locale_string_log(
+                .close(&GeyserLocale::get_locale_string_log(
                     "geyser.network.remote.invalid_xbox_account",
                 ))
                 .await;
@@ -810,7 +810,7 @@ impl PacketHandler {
                 Geyser::instance().privacy_policy().address(self.session.address())
             );
             self.session
-                .close(&crate::text::GeyserLocale::get_locale_string_log(
+                .close(&GeyserLocale::get_locale_string_log(
                     "geyser.network.remote.invalid_xbox_account",
                 ))
                 .await;
@@ -840,7 +840,7 @@ impl PacketHandler {
         if auth_chain.identity.xuid.is_empty() || auth_chain.identity.display_name.is_empty() {
             debug!("Missing identity data in login identity claims");
             self.session
-                .close(&crate::text::GeyserLocale::get_locale_string_log(
+                .close(&GeyserLocale::get_locale_string_log(
                     "geyser.network.remote.invalid_xbox_account",
                 ))
                 .await;
@@ -864,7 +864,7 @@ impl PacketHandler {
         if !chain_signed && !permits_unsigned_chain(auth_type, validate_bedrock_login) {
             warn!("Rejected unsigned Bedrock certificate");
             self.session
-                .close(&crate::text::GeyserLocale::get_locale_string_log(
+                .close(&GeyserLocale::get_locale_string_log(
                     "geyser.network.remote.invalid_xbox_account",
                 ))
                 .await;
@@ -1196,313 +1196,50 @@ impl PacketHandler {
         PacketResult::Handled
     }
 
-    /// Handle PlayerAuthInput packet
-    ///
-    /// Based on UpstreamPacketHandler.handle(PlayerAuthInputPacket).
-    ///
-    /// Ported from: org/geysermc/geyser/translator/protocol/bedrock/entity/player/input/BedrockPlayerAuthInputTranslator.java
-    ///
-    /// During the login phase, movement inputs are ignored and a "Please wait"
-    /// message is shown. After login but before spawn (loading screen), we send
-    /// a position echo to prevent client timeout. After spawn, normal movement
-    /// processing happens.
-    async fn handle_player_auth_input(&mut self, packet: PlayerAuthInputPacket) -> PacketResult {
-        // Ported from: BedrockPlayerAuthInputTranslator.translate() - set unconditionally,
-        // before any early-return, matching Java exactly.
-        self.session.set_client_ticks(packet.tick);
-
-        // During login, show "Please wait" message
-        if self.session.is_logging_in() {
-            let title_packet = SetTitlePacket {
+    /// Ported from: org/geysermc/geyser/network/UpstreamPacketHandler.java
+    fn handle_player_auth_input(&mut self, packet: PlayerAuthInputPacket) -> PacketResult {
+        let session = &self.session;
+        if session.is_logging_in() && packet.motion != (0.0, 0.0) {
+            session.send_packet(&SetTitlePacket {
                 title_type: TitleType::Actionbar,
-                text: "Please wait...".to_string(),
+                text: GeyserLocale::get_player_locale_string(
+                    "geyser.auth.login.wait",
+                    &session.locale(),
+                    &[],
+                ),
                 fade_in_time: 0,
-                stay_time: 2, // 2 ticks
+                stay_time: 0,
                 fade_out_time: 0,
                 xuid: String::new(),
                 platform_online_id: String::new(),
                 filtered_title_text: String::new(),
-            };
-            self.session.send_packet(&title_packet);
-            debug!("Player moving during login, showing please wait message");
-            return PacketResult::Handled;
+            });
         }
-
-        // After login but before spawn - send position echo to prevent client timeout
-        // The client sends PlayerAuthInput every tick during loading expecting acknowledgment.
-        if !self.session.is_spawned() {
-            use bedrock_protocol_rs::packet::{MoveMode, MovePlayerPacket, TeleportationCause};
-            use bedrock_protocol_rs::types::Vector3f;
-
-            let player = self.session.player_entity();
-            let pos = player.position();
-            let base = player.base();
-
-            let echo = MovePlayerPacket {
-                runtime_entity_id: player.geyser_id(),
-                position: Vector3f::new(pos.x, pos.y, pos.z),
-                rotation: Vector3f::new(base.pitch(), base.yaw(), base.yaw()),
-                mode: MoveMode::Normal,
-                on_ground: true,
-                riding_runtime_entity_id: 0,
-                teleportation_cause: TeleportationCause::Unknown,
-                entity_type: 0,
-                tick: packet.tick,
-            };
-            self.session.send_packet(&echo);
-
-            info!(
-                "Echoing position during loading - player not spawned yet (tick={})",
-                packet.tick
-            );
-            return PacketResult::Handled;
+        // Java Geyser doesn't do this, but the client times out while it loads without an answer
+        if !session.is_logging_in() && !session.is_spawned() {
+            self.echo_position(packet.tick);
         }
-
-        // Keep the local sneak/block state in sync before movement or spectating handling.
-        // This is the live equivalent of InputCache.processInputs(): while the sneak state is
-        // unchanged it also lets a shield resume blocking as soon as its Java cooldown expires.
-        let player = self.session.player_entity();
-        let input = &packet.input_data;
-        let sneaking = player_auth_input_sneaking(
-            input,
-            packet.input_mode,
-            self.session.sneaking(),
-            self.session.flying(),
-            player
-                .base()
-                .get_flag(crate::entity::EntityFlag::InScaffolding),
-        );
-
-        if self.session.sneaking() != sneaking {
-            if sneaking {
-                self.session.start_sneaking(true);
-            } else {
-                self.session.stop_sneaking(true);
-            }
-        } else if sneaking
-            && !player.base().get_flag(crate::entity::EntityFlag::Blocking)
-            && !player.base().get_flag(crate::entity::EntityFlag::UsingItem)
-            && self.session.attempt_to_block()
-        {
-            player.update_bedrock_metadata(&self.session);
-        }
-
-        // Check for pending teleport confirmation before forwarding movement.
-        // Ported from: Java Geyser's BedrockMovePlayerTranslator — blocks all movement
-        // while unconfirmedTeleport != null, only calling confirmTeleport().
-        let bedrock_pos = (packet.position.0, packet.position.1, packet.position.2);
-        if self.session.confirm_teleport(bedrock_pos) {
-            // Teleport still pending — drop this movement (don't forward to Java)
-            return PacketResult::Handled;
-        }
-
-        // While spectating an entity, jump cycles the camera view (first-person /
-        // third-person back / third-person front) and all other movement/actions are
-        // suppressed - only the client tick-end keeps flowing, so the server keeps
-        // advancing the client's tick while the spectator's own inputs are otherwise ignored.
-        //
-        // Ported from: Java's `InputCache.processInputs()` (the jump-cycle bit:
-        // `if (EntitySpectateHelper.isSpectating(session) &&
-        // bedrockInput.contains(PlayerAuthInputData.JUMP_PRESSED_RAW)) { cycleMode(session); }`)
-        // and `BedrockPlayerAuthInputTranslator.translate()`'s spectating early-return
-        // (`if (EntitySpectateHelper.isSpectating(session)) { ...sendClientTickEnd...; return; }`),
-        // both added by GeyserMC/Geyser@15559c6ad ("Add support for spectating entities on
-        // Bedrock"). This port's `InputCache` (session/cache/input_cache.rs) isn't wired into
-        // the live PlayerAuthInput path - this is the real one (see that module's doc comment) -
-        // so both pieces are ported directly into this handler instead of round-tripping
-        // through the unused cache.
-        if crate::entity::spectate::EntitySpectateHelper::is_spectating(&self.session) {
-            if packet
-                .input_data
-                .contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::JumpPressedRaw)
-            {
-                crate::entity::spectate::EntitySpectateHelper::cycle_mode(&self.session);
-            }
-            if self.session.is_spawned() {
-                self.session.send_client_tick_end();
-            }
-            return PacketResult::Handled;
-        }
-
-        // Ported from: `BedrockPlayerAuthInputTranslator.translate()`'s
-        // `session.getBlockBreakHandler().handlePlayerAuthInputPacket(packet)` call - placed
-        // here (after the spectating early-return, before all other input handling) to match
-        // Java's exact ordering.
-        self.session
-            .block_break_handler()
-            .handle_player_auth_input_packet(&self.session, &packet);
-
-        if let Some(request) = packet.item_stack_request.as_ref().filter(|_| {
-            packet
-                .input_data
-                .contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::PerformItemStackRequest)
-        }) {
-            self.session
-                .translate_requests(&InventoryHolderRef::Player, std::slice::from_ref(request));
-        }
-
-        // Java's `BedrockPlayerAuthInputTranslator.processVehicleInput`: the
-        // packet's predicted-vehicle coordinates are only authoritative for
-        // Bedrock's client-predicted boats/horses. All other `ClientVehicle`
-        // kinds are stepped by our mounted `VehicleController` during the
-        // session tick, using the same input values and collision simulation.
-        let predicted = packet
-            .input_data
-            .contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::InClientPredictedInVehicle)
-            && self.session.player_entity().vehicle().is_some();
-        self.session.set_in_client_predicted_vehicle(predicted);
-        if let Some(kind) = self.session.mounted_vehicle_kind() {
-            let vehicle_input = if kind == crate::entity::vehicle::VehicleKind::Boat
-                && packet.input_mode == bedrock_protocol_rs::packet::InputMode::Touch
-                && packet.input_interaction_model == bedrock_protocol_rs::packet::InputInteractionModel::Classic
-            {
-                let left = packet.input_data.contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::PaddleLeft);
-                let right = packet.input_data.contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::PaddleRight);
-                if left && right { (0.0, 1.0) } else if left { (-1.0, 0.0) } else if right { (1.0, 0.0) } else { (0.0, 0.0) }
-            } else {
-                packet.motion
-            };
-            self.session.set_vehicle_input(vehicle_input);
-            self.session.update_vehicle_jump_input(
-                packet.input_data.contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::Jumping),
-            );
-            if kind == crate::entity::vehicle::VehicleKind::Boat && predicted {
-                let up = packet.input_data.contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::Up);
-                self.session.set_steering_left(up || packet.input_data.contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::PaddleRight));
-                self.session.set_steering_right(up || packet.input_data.contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::PaddleLeft));
-            }
-        }
-        if predicted && packet.predicted_vehicle != 0 {
-            self.session.handle_client_predicted_vehicle_move(
-                packet.predicted_vehicle as u64,
-                crate::entity::Vec3f::new(packet.position.0, packet.position.1, packet.position.2),
-                packet.vehicle_rotation,
-            );
-        }
-
-        // Player is spawned - normal movement handling
-        // Ported from: Java Geyser's BedrockMovePlayer.translate()
-        //
-        // Position is (x, y, z), rotation is (pitch, yaw, head_yaw)
-        // Bedrock sends position at eye level. Java Geyser stores entity position
-        // at eye level (setPositionManual(packet.getPosition())) so we do the same.
-        let entity_offset = crate::entity::player::PLAYER_OFFSET;
-
-        let player = self.session.player_entity();
-
-        // Check actualPositionChanged BEFORE updating position (matches Java order).
-        // Java: `boolean actualPositionChanged = entity.getPosition().distanceSquared(packet.getPosition()) > 4e-8;`
-        // Both entity.getPosition() and packet.getPosition() are at eye-level in Java Geyser.
-        let current_pos = player.position();
-        let new_pos = (packet.position.0, packet.position.1, packet.position.2);
-        let dist_sq = (new_pos.0 - current_pos.x).powi(2)
-            + (new_pos.1 - current_pos.y).powi(2)
-            + (new_pos.2 - current_pos.z).powi(2);
-        let actual_position_changed = dist_sq > 4e-8;
-
-        // Update entity position at eye level (matching Java Geyser's setPositionManual)
-        player.base().set_position(crate::entity::Vec3f {
-            x: new_pos.0,
-            y: new_pos.1,
-            z: new_pos.2,
-        });
-        // rotation is (pitch, yaw, head_yaw)
-        player
-            .base()
-            .set_rotation(packet.rotation.2, packet.rotation.0, packet.rotation.2);
-
-        // Spawn/move/despawn the invisible collision placeholder entities that let the
-        // Bedrock client's own physics collide with the world border. Called unconditionally
-        // on every PlayerAuthInput packet, independent of whether the position actually
-        // changed, using the raw packet-reported (eye-level) position - not the delta-corrected
-        // Java-space position computed below, which is for a different purpose (precise
-        // server-side sync).
-        //
-        // Ported from: Java Geyser's `BedrockMovePlayer.translate()` -
-        // `session.getWorldBorder().spawnOrMoveBorderCollision(packet.getPosition().down(VanillaEntities.PLAYER_ENTITY_OFFSET))`
-        // (upstream commit b84ab9cb4, "Proper world border collision and minor visual fixes
-        // (#6385)").
-        let border_feet_position = crate::entity::Vec3f {
-            x: new_pos.0,
-            y: new_pos.1 - entity_offset,
-            z: new_pos.2,
-        };
-        self.session
-            .world_border()
-            .spawn_or_move_border_collision(&self.session, border_feet_position);
-        self.session.skull_cache().write().update_visible_skulls(&self.session);
-
-        // Forward to Java server if position actually changed. The conversion promotes the
-        // Bedrock floats through their decimal representation to avoid f32→f64 precision loss.
-        if actual_position_changed {
-            let (feet_x, feet_y, feet_z) =
-                self.session.compute_java_position(new_pos, entity_offset);
-
-            // Track vertical collision state on the player entity
-            let vertical_collision = packet
-                .input_data
-                .contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::VerticalCollision);
-            player.set_colliding_vertically(vertical_collision);
-
-            // Ported from: Java Geyser BedrockMovePlayer.translate() (current upstream pin,
-            // fix originally landed in GeyserMC/Geyser@23a462d60 "More accurate ground status
-            // translation" #5481). isOnGround must read *last* tick's resolved Y velocity, not
-            // this tick's raw delta: VERTICAL_COLLISION and the delta in the same packet both
-            // describe motion that hasn't been fully resolved into `entity.setMotion()` yet, so
-            // checking the still-being-computed delta produces a one-tick-early/late ground
-            // flip. `last_tick_end_velocity` below is intentionally read BEFORE it gets
-            // overwritten with `packet.delta` further down this function (matching Java's
-            // `entity.setLastTickEndVelocity(packet.getDelta())` running after this isOnGround
-            // calculation, not before).
-            //
-            // Java's current condition is `hasVehicle || session.isNoClip()` -> false (the
-            // isNoClip void-floor case from GeyserMC/Geyser#3521 is a separate, untracked gap
-            // in this port and not part of this fix). We only have hasVehicle here.
-            let on_ground = player_auth_input_on_ground(
-                player.is_in_vehicle(),
-                player.is_colliding_vertically(),
-                player.last_tick_end_velocity().y as f64,
-            );
-            tracing::info!(
-                "[MOVEMENT] Forwarding to Java: pos=({:.6}, {:.6}, {:.6}) on_ground={}",
-                feet_x,
-                feet_y,
-                feet_z,
-                on_ground
-            );
-            self.session.send_position_rotation(
-                feet_x,
-                feet_y,
-                feet_z,
-                packet.rotation.2, // yaw
-                packet.rotation.0, // pitch
-                on_ground,
-            );
-        }
-
-        // `BedrockPlayerAuthInputTranslator` in the pinned Java Geyser sends a
-        // client-tick boundary for every spawned PlayerAuthInput, not only for
-        // inputs which happen to move the player.  A stationary Bedrock client
-        // still advances its tick, and Paper uses those boundaries while it
-        // schedules subsequent game packets such as chat commands.
-        //
-        // Keep this after the optional movement packet so a changed position
-        // and its tick marker remain in the same order as upstream.
-        if player_auth_input_needs_tick_end(self.session.is_spawned()) {
-            self.session.send_client_tick_end();
-        }
-
-        // Update velocity tracking after position processing
-        // Ported from: BedrockMovePlayer - moved after position update in f518aa57f
-        let delta_velocity = crate::entity::base::Vec3f {
-            x: packet.delta.0,
-            y: packet.delta.1,
-            z: packet.delta.2,
-        };
-        player.set_last_tick_end_velocity(delta_velocity);
-        player.base().set_motion(delta_velocity);
-
+        BedrockPlayerAuthInputTranslator.translate(session, packet);
         PacketResult::Handled
+    }
+
+    fn echo_position(&self, tick: u64) {
+        use bedrock_protocol_rs::packet::{MoveMode, MovePlayerPacket, TeleportationCause};
+        use bedrock_protocol_rs::types::Vector3f;
+
+        let player = self.session.player_entity();
+        let base = player.base();
+        self.session.send_packet(&MovePlayerPacket {
+            runtime_entity_id: player.geyser_id(),
+            position: player.bedrock_position(&self.session).into(),
+            rotation: Vector3f::new(base.pitch(), base.yaw(), base.head_yaw()),
+            mode: MoveMode::Normal,
+            on_ground: true,
+            riding_runtime_entity_id: 0,
+            teleportation_cause: TeleportationCause::Unknown,
+            entity_type: 0,
+            tick,
+        });
     }
 
     /// Handle SetLocalPlayerAsInitialized packet
@@ -1654,91 +1391,9 @@ impl PacketHandler {
                     BedrockPositionTrackingDbClientRequestTranslator.translate(&self.session, pkt);
                 }
             }
-            packet_ids::MOVE_PLAYER => {
-                // Legacy MovePlayer packet (ID 19) - sent by PrismarineJS bedrock-protocol.
-                // Real Bedrock clients use PlayerAuthInput (ID 144) instead.
-                // Handle identically: update local entity position and forward to Java server.
-                // Subtract entity offset: Bedrock sends eye-level, Java expects feet-level.
-                if let Ok(pkt) = bedrock_protocol_rs::packet::MovePlayerPacket::deserialize(
-                    &mut data,
-                    self.protocol_version,
-                ) {
-                    // Check for pending teleport confirmation before forwarding movement.
-                    // Ported from: Java Geyser's BedrockMovePlayerTranslator
-                    let bedrock_pos = (pkt.position.x, pkt.position.y, pkt.position.z);
-                    if self.session.confirm_teleport(bedrock_pos) {
-                        // Teleport still pending — drop this movement
-                        return PacketResult::Handled;
-                    }
-
-                    let entity_offset = crate::entity::player::PLAYER_OFFSET;
-                    let player = self.session.player_entity();
-
-                    // Check actualPositionChanged BEFORE updating position (matches Java order)
-                    let current_pos = player.position();
-                    let new_pos = (pkt.position.x, pkt.position.y, pkt.position.z);
-                    let dist_sq = (new_pos.0 - current_pos.x).powi(2)
-                        + (new_pos.1 - current_pos.y).powi(2)
-                        + (new_pos.2 - current_pos.z).powi(2);
-                    let actual_position_changed = dist_sq > 4e-8;
-
-                    // Store at eye level (matching Java Geyser's setPositionManual)
-                    player.base().set_position(crate::entity::Vec3f {
-                        x: new_pos.0,
-                        y: new_pos.1,
-                        z: new_pos.2,
-                    });
-                    player
-                        .base()
-                        .set_rotation(pkt.rotation.y, pkt.rotation.x, pkt.rotation.y);
-
-                    self.session.skull_cache().write().update_visible_skulls(&self.session);
-
-                    // Forward to Java if position changed. Java expects feet-level; promote the
-                    // Bedrock floats through their decimal representation for exact parity.
-                    if actual_position_changed {
-                        let (feet_x, feet_y, feet_z) =
-                            self.session.compute_java_position(new_pos, entity_offset);
-
-                        tracing::info!(
-                            "[MOVEMENT-MP19] Forwarding to Java: pos=({:.6}, {:.6}, {:.6}) on_ground={}",
-                            feet_x, feet_y, feet_z, pkt.on_ground
-                        );
-                        self.session.send_position_rotation(
-                            feet_x,
-                            feet_y,
-                            feet_z,
-                            pkt.rotation.y, // yaw
-                            pkt.rotation.x, // pitch
-                            pkt.on_ground,
-                        );
-                        // Send ClientTickEnd immediately after movement to pair them in the
-                        // same server tick. Java Geyser does this in BedrockPlayerAuthInputTranslator
-                        // where both movement + ClientTickEnd are sent in the same handler call.
-                        // The periodic tick sender also sends ClientTickEnd for idle ticks.
-                        self.session.send_client_tick_end();
-                    }
-                }
-            }
             packet_ids::PLAYER_ACTION => {
                 if let Ok(pkt) = PlayerActionPacket::deserialize(&mut data, self.protocol_version) {
-                    use crate::translator::protocol::bedrock::player_action::ServerboundPlayerActionPacket;
-                    debug!(
-                        "PlayerAction deserialized: action={:?} pos=({},{},{}) face={}",
-                        pkt.action,
-                        pkt.block_position.x,
-                        pkt.block_position.y,
-                        pkt.block_position.z,
-                        pkt.face
-                    );
-                    let serverbound = ServerboundPlayerActionPacket {
-                        runtime_entity_id: pkt.runtime_entity_id,
-                        action: pkt.action,
-                        block_position: pkt.block_position,
-                        result_position: pkt.result_position,
-                        facing: pkt.face,
-                    };
-                    BedrockPlayerActionTranslator.translate(&self.session, serverbound);
+                    BedrockPlayerActionTranslator.translate(&self.session, pkt);
                 }
             }
             packet_ids::INVENTORY_TRANSACTION => {
@@ -2658,78 +2313,6 @@ mod java_packet_ids {
     }
 }
 
-/// Computes `isOnGround` for a PlayerAuthInput tick.
-///
-/// Ported from: org/geysermc/geyser/translator/protocol/bedrock/entity/player/input/BedrockMovePlayer.java
-/// (current upstream pin; the last-tick-velocity fix originally landed in
-/// GeyserMC/Geyser@23a462d60, "More accurate ground status translation" #5481)
-///
-/// `last_tick_end_velocity_y` must be the Y velocity resolved at the END of the PREVIOUS tick
-/// (i.e. read before this tick's `packet.delta` overwrites it), not the current packet's delta -
-/// that's the timing bug the upstream commit fixed. `colliding_vertically` should already
-/// reflect the current tick's VERTICAL_COLLISION flag (Java sets that field earlier in the same
-/// tick via `entity.setCollidingVertically(...)`, immediately before this calculation, so it is
-/// current-tick even though the velocity term is last-tick).
-///
-/// The `hasVehicle` branch matches Java's `hasVehicle || session.isNoClip()` (isNoClip is a
-/// separate, untracked void-floor gap in this port - see GeyserMC/Geyser#3521 - and not part of
-/// this fix).
-fn player_auth_input_on_ground(
-    is_in_vehicle: bool,
-    colliding_vertically: bool,
-    last_tick_end_velocity_y: f64,
-) -> bool {
-    if is_in_vehicle {
-        false
-    } else {
-        colliding_vertically && last_tick_end_velocity_y < 0.0
-    }
-}
-
-/// Java Geyser closes every spawned Bedrock `PlayerAuthInput` with a Java
-/// `ServerboundClientTickEndPacket`, including stationary inputs.  This must
-/// remain independent of movement-delta filtering: a Bedrock client advances
-/// its tick even when its position did not change.
-fn player_auth_input_needs_tick_end(is_spawned: bool) -> bool {
-    is_spawned
-}
-
-/// Resolves the local sneak state from one Bedrock authoritative-input packet.
-///
-/// Ported from `InputCache.isSneaking()`. Start and stop may coexist; Bedrock's enum-set order
-/// processes `STOP_SNEAKING` after `START_SNEAKING`, so stop wins. Touch clients descending
-/// scaffolding use the persistent/raw flags instead of repeatedly toggling start and stop.
-fn player_auth_input_sneaking(
-    input: &std::collections::HashSet<bedrock_protocol_rs::packet::PlayerAuthInputData>,
-    input_mode: bedrock_protocol_rs::packet::InputMode,
-    current_sneaking: bool,
-    flying: bool,
-    in_scaffolding: bool,
-) -> bool {
-    use bedrock_protocol_rs::packet::{InputMode, PlayerAuthInputData};
-
-    if flying {
-        return input.contains(&PlayerAuthInputData::Descend)
-            || input.contains(&PlayerAuthInputData::SneakDown);
-    }
-
-    if input_mode == InputMode::Touch
-        && in_scaffolding
-        && input.contains(&PlayerAuthInputData::PersistSneak)
-    {
-        return input.contains(&PlayerAuthInputData::DescendBlock)
-            && input.contains(&PlayerAuthInputData::SneakCurrentRaw);
-    }
-
-    if input.contains(&PlayerAuthInputData::StopSneaking) {
-        false
-    } else if input.contains(&PlayerAuthInputData::StartSneaking) {
-        true
-    } else {
-        current_sneaking
-    }
-}
-
 /// Converts a wire-format `InteractPacket` (bedrock-protocol-rs) into the
 /// `BedrockInteractTranslator`'s translator-local `ServerboundInteractPacket`.
 ///
@@ -3188,269 +2771,5 @@ mod dispatch_wiring_tests {
             (1, 2, 3)
         );
         assert!(!serverbound.drop_book);
-    }
-}
-
-#[cfg(test)]
-mod player_auth_input_on_ground_tests {
-    use super::player_auth_input_on_ground;
-
-    // Ported from: BedrockMovePlayer.translate()'s isOnGround calculation
-    // (GeyserMC/Geyser@23a462d60, "More accurate ground status translation" #5481).
-
-    #[test]
-    fn on_ground_when_colliding_vertically_and_falling_last_tick() {
-        // The landing tick: VERTICAL_COLLISION is set this tick, and the player was still
-        // moving downward at the end of the previous tick. This is the exact scenario the
-        // timing-bug fix targets - previously this port only checked `vertical_collision` and
-        // ignored velocity direction entirely.
-        assert!(player_auth_input_on_ground(false, true, -0.5));
-    }
-
-    #[test]
-    fn not_on_ground_when_colliding_vertically_but_moving_upward() {
-        // e.g. the tick a jump starts: VERTICAL_COLLISION can still read true from the previous
-        // resting position, but last tick's resolved Y velocity is now positive (jumping up),
-        // so the player must not be reported as on ground.
-        assert!(!player_auth_input_on_ground(false, true, 0.42));
-    }
-
-    #[test]
-    fn not_on_ground_when_colliding_vertically_but_velocity_is_zero() {
-        assert!(!player_auth_input_on_ground(false, true, 0.0));
-    }
-
-    #[test]
-    fn not_on_ground_when_not_colliding_vertically() {
-        // Airborne and falling - no vertical collision reported, so never on ground regardless
-        // of velocity sign.
-        assert!(!player_auth_input_on_ground(false, false, -1.0));
-    }
-
-    #[test]
-    fn never_on_ground_while_in_vehicle_even_if_colliding_and_falling() {
-        // Matches Java's `hasVehicle -> isOnGround = false` branch: VERTICAL_COLLISION is not
-        // reliable while riding a vehicle, so it must never be used to derive ground state.
-        assert!(!player_auth_input_on_ground(true, true, -0.5));
-    }
-}
-
-#[cfg(test)]
-mod player_auth_input_tick_end_tests {
-    use std::sync::Arc;
-    use std::time::Duration;
-
-    use bedrock_protocol_rs::packet::PlayerAuthInputPacket;
-    use bytes::BytesMut;
-    use geyserite_protocol_java::codec::PacketCodec;
-    use geyserite_protocol_java::packet::RawPacket;
-    use geyserite_protocol_java::packets::serverbound::{
-        ServerboundClientTickEndPacket, ServerboundMovePlayerPosRotPacket,
-    };
-    use tokio::io::AsyncReadExt;
-    use tokio::net::{TcpListener, TcpStream};
-
-    use super::PacketHandler;
-    use crate::network::{DownstreamSession, DEFAULT_BEDROCK_PROTOCOL};
-    use crate::session::GeyserSession;
-    use crate::translator::inventory::InventoryTranslatorRegistry;
-
-    /// Make the real handler write through the real `DownstreamSession` TCP send task and
-    /// capture the decoded Java wire packets. `set_self_ref` is intentionally omitted: this
-    /// keeps the session's unrelated idle-tick task out of the deterministic capture while
-    /// preserving the exact handler/downstream send path under test.
-    async fn handler_with_java_wire_capture(spawned: bool) -> (PacketHandler, TcpStream) {
-        let listener = TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("test Java TCP listener must bind");
-        let downstream = DownstreamSession::connect(listener.local_addr().unwrap(), None)
-            .await
-            .expect("test downstream must connect to local TCP listener");
-        let (capture, _) = listener
-            .accept()
-            .await
-            .expect("test Java TCP listener must accept downstream");
-
-        let session = Arc::new(GeyserSession::new(
-            bedrock_protocol_rs::Connection::for_test().await,
-            DEFAULT_BEDROCK_PROTOCOL,
-            Arc::new(InventoryTranslatorRegistry::new()),
-        ));
-        session.set_spawned(spawned);
-        session.set_downstream(downstream);
-
-        (PacketHandler::new(session), capture)
-    }
-
-    async fn read_java_wire_packets(capture: &mut TcpStream, expected: usize) -> Vec<RawPacket> {
-        let codec = PacketCodec::new();
-        let mut buffer = BytesMut::new();
-        let mut packets = Vec::with_capacity(expected);
-
-        while packets.len() < expected {
-            let read = tokio::time::timeout(Duration::from_secs(1), capture.read_buf(&mut buffer))
-                .await
-                .expect("timed out waiting for a Java downstream packet")
-                .expect("failed to read Java downstream packet");
-            assert_ne!(read, 0, "Java downstream closed before the expected packets arrived");
-
-            while let Some(packet) = codec
-                .decode(&mut buffer)
-                .expect("Java downstream wire packet must decode")
-            {
-                packets.push(packet);
-            }
-        }
-
-        packets
-    }
-
-    fn player_auth_input(position: (f32, f32, f32)) -> PlayerAuthInputPacket {
-        PlayerAuthInputPacket {
-            position,
-            ..PlayerAuthInputPacket::new()
-        }
-    }
-
-    #[tokio::test]
-    async fn spawned_stationary_input_writes_exact_empty_java_tick_end_packet() {
-        let (mut handler, mut capture) = handler_with_java_wire_capture(true).await;
-
-        // SessionPlayerEntity's default position is the origin, so this is a genuine stationary
-        // PlayerAuthInput: the handler must still close the Java client tick.
-        handler
-            .handle_player_auth_input(player_auth_input((0.0, 0.0, 0.0)))
-            .await;
-
-        let packets = read_java_wire_packets(&mut capture, 1).await;
-        assert_eq!(packets.len(), 1);
-        assert_eq!(packets[0].id, ServerboundClientTickEndPacket::PACKET_ID);
-        assert!(packets[0].data.is_empty(), "ClientTickEnd must have an empty payload");
-    }
-
-    #[tokio::test]
-    async fn spawned_movement_writes_position_rotation_then_java_tick_end() {
-        let (mut handler, mut capture) = handler_with_java_wire_capture(true).await;
-
-        handler
-            .handle_player_auth_input(player_auth_input((1.0, 0.0, 0.0)))
-            .await;
-
-        let packets = read_java_wire_packets(&mut capture, 2).await;
-        assert_eq!(
-            packets.iter().map(|packet| packet.id).collect::<Vec<_>>(),
-            vec![
-                ServerboundMovePlayerPosRotPacket::PACKET_ID,
-                ServerboundClientTickEndPacket::PACKET_ID,
-            ],
-            "the Java tick marker must close, never precede, its movement packet"
-        );
-        assert!(packets[1].data.is_empty(), "ClientTickEnd must have an empty payload");
-    }
-
-    #[tokio::test]
-    async fn pre_spawn_input_writes_no_java_tick_or_movement_packets() {
-        let (mut handler, mut capture) = handler_with_java_wire_capture(false).await;
-
-        handler
-            .handle_player_auth_input(player_auth_input((1.0, 0.0, 0.0)))
-            .await;
-
-        let unexpected = tokio::time::timeout(Duration::from_millis(100), capture.read_u8()).await;
-        assert!(
-            unexpected.is_err(),
-            "pre-spawn PlayerAuthInput must not write Java ClientTickEnd or movement packets"
-        );
-    }
-}
-
-#[cfg(test)]
-mod player_auth_input_sneaking_tests {
-    use std::collections::HashSet;
-
-    use bedrock_protocol_rs::packet::{InputMode, PlayerAuthInputData};
-
-    use super::player_auth_input_sneaking;
-
-    fn inputs(flags: &[PlayerAuthInputData]) -> HashSet<PlayerAuthInputData> {
-        flags.iter().copied().collect()
-    }
-
-    #[test]
-    fn start_and_stop_in_same_tick_resolves_to_stop() {
-        let input = inputs(&[
-            PlayerAuthInputData::StartSneaking,
-            PlayerAuthInputData::StopSneaking,
-        ]);
-        assert!(!player_auth_input_sneaking(
-            &input,
-            InputMode::Mouse,
-            true,
-            false,
-            false,
-        ));
-    }
-
-    #[test]
-    fn flying_uses_descend_inputs_instead_of_toggle_inputs() {
-        let input = inputs(&[
-            PlayerAuthInputData::StartSneaking,
-            PlayerAuthInputData::Descend,
-        ]);
-        assert!(player_auth_input_sneaking(
-            &input,
-            InputMode::Gamepad,
-            false,
-            true,
-            false,
-        ));
-
-        let input = inputs(&[PlayerAuthInputData::StartSneaking]);
-        assert!(!player_auth_input_sneaking(
-            &input,
-            InputMode::Gamepad,
-            true,
-            true,
-            false,
-        ));
-    }
-
-    #[test]
-    fn touch_scaffolding_uses_persistent_raw_descend_state() {
-        let input = inputs(&[
-            PlayerAuthInputData::PersistSneak,
-            PlayerAuthInputData::DescendBlock,
-            PlayerAuthInputData::SneakCurrentRaw,
-        ]);
-        assert!(player_auth_input_sneaking(
-            &input,
-            InputMode::Touch,
-            false,
-            false,
-            true,
-        ));
-
-        let input = inputs(&[
-            PlayerAuthInputData::PersistSneak,
-            PlayerAuthInputData::DescendBlock,
-        ]);
-        assert!(!player_auth_input_sneaking(
-            &input,
-            InputMode::Touch,
-            true,
-            false,
-            true,
-        ));
-    }
-
-    #[test]
-    fn no_change_flags_preserve_current_state() {
-        assert!(player_auth_input_sneaking(
-            &HashSet::new(),
-            InputMode::Mouse,
-            true,
-            false,
-            false,
-        ));
     }
 }

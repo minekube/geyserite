@@ -1,129 +1,40 @@
-//! End portal frame collision fix
-//!
 //! Ported from: org/geysermc/geyser/translator/collision/fixes/EndPortalCollision.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/collision/fixes/EndPortalCollision.java
-//!
-//! Bedrock doesn't have the eye collision when the end portal frame contains an eye, unlike Java.
 
-use crate::level::physics::{BoundingBox, Direction};
-use crate::session::GeyserSession;
-use crate::translator::collision::block_collision::COLLISION_TOLERANCE;
-use crate::translator::collision::{BlockCollision, CollisionRemapperConfig};
+use super::super::block_collision::TouchedBox;
+use crate::level::block::types::BlockState;
+use crate::level::physics::{Direction, COLLISION_TOLERANCE};
 
-/// Maximum push distance for end portal collision fix
 const MAX_PUSH_DISTANCE: f64 = 0.1875 + COLLISION_TOLERANCE * 1.01;
 
-/// End portal frame collision fix
-///
-/// Pushes player up when standing on an end portal frame that has an eye,
-/// because Bedrock doesn't have the eye collision unlike Java.
-#[derive(Debug, Clone)]
-pub struct EndPortalCollision {
-    collision: BlockCollision,
-    /// Whether the end portal frame has an eye
+/// Players bump into the eye in an end portal frame on Java, on Bedrock they don't
+#[derive(Debug, Clone, Copy)]
+pub(in crate::translator::collision) struct EndPortalCollision {
     eye: bool,
 }
 
 impl EndPortalCollision {
-    /// Create a new end portal collision
-    ///
-    /// `eye` should be true if the portal frame has an eye of ender
-    pub fn new(boxes: Vec<BoundingBox>, eye: bool) -> Self {
-        Self {
-            collision: BlockCollision::new(boxes),
-            eye,
+    pub fn new(state: BlockState) -> Self {
+        Self { eye: state.is_true("eye") }
+    }
+
+    pub fn push(self, mut touched: TouchedBox) {
+        if self.eye {
+            touched.push(Direction::Up, MAX_PUSH_DISTANCE);
         }
-    }
-
-    /// Correct player position for end portal collision
-    ///
-    /// Routes through `correct_position_with_fix` so `correct_position_with_block` below is
-    /// actually invoked for each intersecting box - see `block_collision.rs`'s doc comment on
-    /// `correct_position_with_fix`.
-    pub fn correct_position(
-        &self,
-        session: &GeyserSession,
-        x: i32,
-        y: i32,
-        z: i32,
-        player_collision: &mut BoundingBox,
-    ) {
-        self.collision.correct_position_with_fix(
-            session,
-            x,
-            y,
-            z,
-            player_collision,
-            |block_collision, player_collision, _ulp_x, _ulp_z| {
-                self.correct_position_with_block(block_collision, player_collision);
-            },
-        );
-    }
-
-    /// Block-specific correction: push up when eye is present
-    pub fn correct_position_with_block(
-        &self,
-        block_collision: &BoundingBox,
-        player_collision: &mut BoundingBox,
-    ) {
-        if !self.eye {
-            return;
-        }
-
-        block_collision.push_out_of_bounding_box(
-            player_collision,
-            Direction::Up,
-            MAX_PUSH_DISTANCE,
-        );
-    }
-
-    /// Get the underlying block collision
-    pub fn block_collision(&self) -> &BlockCollision {
-        &self.collision
-    }
-
-    /// Collision remapper metadata, mirroring Java's `@CollisionRemapper(regex =
-    /// "^end_portal_frame$", passDefaultBoxes = true)` annotation on `EndPortalCollision.java`.
-    /// Not yet wired to a live registry loader - see `lantern_collision.rs`'s module doc comment
-    /// for what remains.
-    pub fn collision_remapper() -> CollisionRemapperConfig {
-        CollisionRemapperConfig::new("^end_portal_frame$").with_default_boxes(true)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::translator::collision::block_collision::tests::{assert_near, full_block, push};
 
     #[test]
-    fn test_frame_with_eye_pushes_up() {
-        let frame = EndPortalCollision::new(vec![BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0)], true);
-        let block_box = BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0);
-        let mut player = BoundingBox::new(0.0, 0.95, 0.0, 0.6, 0.1, 0.6); // spans [0.9, 1.0]
-        frame.correct_position_with_block(&block_box, &mut player);
-        assert!(
-            player.min_y() >= 1.0 - 1e-9,
-            "frame with eye should push player up above the block, got min_y={}",
-            player.min_y()
-        );
-    }
-
-    #[test]
-    fn test_frame_without_eye_does_not_push() {
-        let frame = EndPortalCollision::new(vec![BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0)], false);
-        let block_box = BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0);
-        let mut player = BoundingBox::new(0.0, 0.95, 0.0, 0.6, 0.1, 0.6);
-        let original = player;
-        frame.correct_position_with_block(&block_box, &mut player);
-        assert_eq!(player, original, "frame without eye must not push the player");
-    }
-
-    #[test]
-    fn test_collision_remapper() {
-        let config = EndPortalCollision::collision_remapper();
-        let re = regex::Regex::new(&config.regex).unwrap();
-        assert!(config.pass_default_boxes);
-        assert!(re.is_match("end_portal_frame"));
-        assert!(!re.is_match("end_portal"));
+    fn only_a_frame_with_an_eye_lifts_the_player() {
+        let feet_y = |eye| {
+            let frame = full_block("end_portal_frame", &[("eye", eye)]);
+            push(&frame, [0.2, 0.85, 0.2], [0.8, 2.65, 0.8]).min_y()
+        };
+        assert_near(feet_y("true"), 1.0);
+        assert_near(feet_y("false"), 0.85);
     }
 }

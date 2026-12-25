@@ -356,6 +356,28 @@ pub mod entity_data_id {
     pub const FLAGS_2: u32 = 92;
     /// Entity flags from 128 on (Long) - added in v975
     pub const FLAGS_3: u32 = 139;
+    /// Health of a boat or minecart (Int)
+    pub const STRUCTURAL_INTEGRITY: u32 = 1;
+    /// Which way a hit boat or minecart rocks (Int)
+    pub const HURT_DIRECTION: u32 = 12;
+    /// How long the left paddle of a boat moves (Float)
+    pub const ROW_TIME_LEFT: u32 = 13;
+    /// How long the right paddle of a boat moves (Float)
+    pub const ROW_TIME_RIGHT: u32 = 14;
+    /// State of a player, 2 while they sleep (Byte)
+    pub const PLAYER_FLAGS: u32 = 26;
+    /// The bed a player sleeps in (Vector3i)
+    pub const BED_POSITION: u32 = 28;
+    /// Whether the seat turns its rider (Byte)
+    pub const SEAT_HAS_ROTATION: u32 = 59;
+    /// How much the seat turns its rider (Float) - added in v428
+    pub const SEAT_ROTATION_OFFSET_DEGREES: u32 = 60;
+    /// How long a boat is over a bubble column (Int)
+    pub const BOAT_BUBBLE_TIME: u32 = 87;
+    /// Whether the entity swims by itself (Byte) - added in v407
+    pub const IS_BUOYANT: u32 = 119;
+    /// How the entity swims, as JSON (String) - added in v407
+    pub const BUOYANCY_DATA: u32 = 121;
     /// Entity variant (Int) - used for mobs with visual variations
     pub const VARIANT: u32 = 2;
     /// Entity color (Byte) - used for dyed entities like sheep, shulker

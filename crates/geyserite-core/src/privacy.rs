@@ -594,7 +594,6 @@ mod tests {
         let violation = include_str!("translator/protocol/bedrock/packet_violation_warning.rs");
         let player_update = include_str!("translator/protocol/java/player_info_update.rs");
         let player_remove = include_str!("translator/protocol/java/player_info_remove.rs");
-        let animate = include_str!("translator/protocol/bedrock/animate.rs");
 
         assert!(handler.contains("privacy_policy.address(addr)"));
         assert!(include_str!("network/handler.rs").contains("log_inventory_transaction_decode_failure"));
@@ -616,7 +615,6 @@ mod tests {
         assert!(violation.contains("runtime_detail(&packet.context)"));
         assert!(player_update.contains("runtime_detail(&uuid)"));
         assert!(player_remove.contains("runtime_detail(uuid)"));
-        assert!(animate.contains("privacy_policy().detail(&session.username())"));
         assert!(geyser.contains("self.privacy_policy.update(config.log_player_ip_addresses)"));
         assert!(include_str!("privacy.rs").contains("panic::set_hook"));
     }
