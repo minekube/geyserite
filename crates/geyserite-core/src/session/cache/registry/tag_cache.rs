@@ -2,11 +2,14 @@
 //!
 //! Ported from: org/geysermc/geyser/session/cache/registry/TagCache.java
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
 
 use geyserite_protocol_java::data::ResourceKey;
 
+use crate::item::enchantment::Enchantment;
 use crate::registry::java::JavaRegistries;
+use crate::session::cache::tags::{EnchantmentTag, Tag};
 use crate::util::minecraft_key::with_namespace;
 
 /// The ids in each tag of a registry
@@ -16,6 +19,16 @@ pub type Tags = HashMap<ResourceKey, Vec<i32>>;
 pub struct TagCache {
     /// By the names of the registry and the tag
     tags: HashMap<String, HashMap<String, Vec<i32>>>,
+    enchantments: OnceLock<EnchantmentTags>,
+}
+
+/// The tags that every enchanted item needs. The server decides how long they are, so nothing is
+/// searched for in the lists.
+#[derive(Debug)]
+pub struct EnchantmentTags {
+    /// The place of each enchantment
+    pub tooltip_order: HashMap<i32, usize>,
+    pub curses: HashSet<i32>,
 }
 
 impl TagCache {
@@ -38,12 +51,24 @@ impl TagCache {
             });
             known.insert(registry, tags.collect());
         }
-        Self { tags: known }
+        Self { tags: known, enchantments: OnceLock::new() }
     }
 
     /// The ids in a tag, none if the server didn't send it
     pub fn get(&self, registry: &str, tag: &str) -> &[i32] {
         let tags = self.tags.get(registry).and_then(|tags| tags.get(&*with_namespace(tag)));
         tags.map_or(&[], Vec::as_slice)
+    }
+
+    pub fn enchantments(&self) -> &EnchantmentTags {
+        self.enchantments.get_or_init(|| {
+            let ids = |tag: &Tag<Enchantment>| self.get(tag.registry.name, &tag.key);
+            let mut tooltip_order = HashMap::new();
+            for (place, id) in ids(&EnchantmentTag::TOOLTIP_ORDER).iter().enumerate() {
+                // The first place counts
+                tooltip_order.entry(*id).or_insert(place);
+            }
+            EnchantmentTags { tooltip_order, curses: ids(&EnchantmentTag::CURSE).iter().copied().collect() }
+        })
     }
 }

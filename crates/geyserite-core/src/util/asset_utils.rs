@@ -169,7 +169,7 @@ mod tests {
     #[tokio::test]
     #[serial]
     async fn a_language_that_is_already_there_needs_no_internet() {
-        MinecraftLocale::clear();
+        MinecraftLocale::unload("nb_NO");
         let directory = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(MinecraftLocale::get_locale_folder(directory.path())).unwrap();
         let path = MinecraftLocale::get_locale_path(directory.path(), "no_no");
@@ -181,6 +181,5 @@ mod tests {
         // Unknown languages stay in English
         download_and_load_locale(directory.path(), "xx_XX").await.unwrap();
         assert!(!MinecraftLocale::is_locale_loaded("xx_XX"));
-        MinecraftLocale::clear();
     }
 }

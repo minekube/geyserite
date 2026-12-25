@@ -27,7 +27,7 @@ impl EntityClass for StriderEntity {
 
     fn tick(&self, cx: Cx) {
         self.parent.tick(cx);
-        cx.session.tick_vehicle_boost(cx.entity);
+        cx.session.tick_vehicle_boost(cx.entity, "warped_fungus_on_a_stick");
     }
 
     fn update_bedrock_metadata(&self, cx: Cx) {

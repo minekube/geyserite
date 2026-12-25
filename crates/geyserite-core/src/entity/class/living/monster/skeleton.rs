@@ -8,7 +8,7 @@ use geyserite_protocol_java::packets::serverbound::Hand;
 use super::super::super::{Cx, EntityClass, Field};
 use super::monster_entity::is_aggressive;
 use super::MonsterEntity;
-use crate::entity::{EntityFlag, EquipmentSlot};
+use crate::entity::EntityFlag;
 use crate::inventory::GeyserItemStack;
 use crate::util::{InteractionResult, InteractiveTag};
 
@@ -26,10 +26,7 @@ impl EntityClass for AbstractSkeletonEntity {
         // It raises its arms if it has any target, so it gets itself
         let target = if is_aggressive { cx.entity.geyser_id() as i64 } else { 0 };
         cx.put_long(entity_data_id::TARGET_EID, target);
-        let has_bow = [EquipmentSlot::MainHand, EquipmentSlot::OffHand]
-            .into_iter()
-            .any(|slot| cx.is(&cx.equipment(slot), "bow"));
-        cx.set_flag(EntityFlag::FacingTargetToRangeAttack, is_aggressive && has_bow);
+        cx.set_flag(EntityFlag::FacingTargetToRangeAttack, is_aggressive && cx.is_holding("bow"));
     }
 
     fn use_arm_swing_attack(&self, _cx: Cx) -> bool {

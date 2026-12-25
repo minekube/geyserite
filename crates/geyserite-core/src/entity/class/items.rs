@@ -37,6 +37,11 @@ impl<'a> Cx<'a> {
         [Hand::MainHand, Hand::OffHand].into_iter().any(|hand| self.is(&self.item_in_hand(hand), item))
     }
 
+    /// Whether this entity has the item in one of its hands
+    pub fn is_holding(self, item: &str) -> bool {
+        [EquipmentSlot::MainHand, EquipmentSlot::OffHand].into_iter().any(|slot| self.is(&self.equipment(slot), item))
+    }
+
     pub fn identifier(self, item: &GeyserItemStack) -> &'a str {
         let mapping = self.session.item_mappings().get_mapping(item.java_id());
         mapping.map_or("minecraft:air", |mapping| &mapping.java_identifier)

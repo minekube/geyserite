@@ -35,7 +35,7 @@ fn items_place_the_same_blocks_in_newer_versions() {
                 replaced += 1;
                 continue;
             }
-            // Items of blocks have a negative id. Some get their own item in a newer version, which
+            // Items of blocks have a negative id. Some get an own item in a newer version, which
             // then has no block.
             if (old.bedrock_runtime_id < 0) != (new.bedrock_runtime_id < 0) {
                 assert!(new.bedrock_block_runtime_id.is_none(), "{name}");
@@ -54,6 +54,6 @@ fn items_place_the_same_blocks_in_newer_versions() {
         }
     }
     println!("{compared} blocks are the same, {replaced} items are replaced");
-    assert_eq!(own_items, BTreeSet::from(["minecraft:ice_crystal".to_string()]));
+    assert_eq!(own_items, BTreeSet::from(["minecraft:ice_crystal", "minecraft:icicle"].map(str::to_string)));
     assert!(compared > 2500 && replaced > 0);
 }
