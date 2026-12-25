@@ -22,6 +22,7 @@ use parking_lot::{Mutex, RwLock};
 use tokio::task::JoinHandle;
 use tracing::{debug, error, info, warn};
 
+use crate::auth::prefetch_full_token_keys;
 use crate::auth::saved_auth_chains::SavedAuthChains;
 use crate::bootstrap::GeyserBootstrap;
 use crate::command::CommandRegistry;
@@ -335,6 +336,9 @@ impl Geyser {
                 return Err(error);
             }
         };
+        if validates_logins {
+            tokio::spawn(prefetch_full_token_keys());
+        }
         let news = NewsHandler::start(build_data::BRANCH, build_data::build_number());
         news.handle_news(NewsItemAction::OnServerStarted);
         *self.running.lock() = Some(Running {
