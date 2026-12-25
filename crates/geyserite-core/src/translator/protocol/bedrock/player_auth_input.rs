@@ -299,7 +299,7 @@ fn move_vehicle(session: &GeyserSession, vehicle: &dyn Entity, packet: &PlayerAu
     }
 
     base.set_position(new_position);
-    session.sync_client_vehicle_position(vehicle.geyser_id(), new_position);
+    session.sync_client_vehicle_position(vehicle.geyser_id(), new_position.to_f64());
     let (vehicle_pitch, vehicle_yaw) = packet.vehicle_rotation;
     session.send_vehicle_move(
         new_position.x as f64,
