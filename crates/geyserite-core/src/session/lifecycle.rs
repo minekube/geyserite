@@ -322,6 +322,7 @@ impl GeyserSession {
         self.recipe_cache().clear_registered_recipes();
         self.java_registry_cache().clear();
         self.java_registry_cache().load_tags(HashMap::new());
+        *self.component_cache().write() = Default::default();
         self.forget_handlers();
     }
 

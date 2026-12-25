@@ -137,7 +137,7 @@ async fn run(options: Options) {
     Geyser::init(config(), None);
     Geyser::instance().start().await.expect("Geyser starts");
     println!("startup                         {:>10.0} ms", millis(started.elapsed()));
-    settle().await;
+    settle(options.sessions).await;
     println!("idle: {}", heap::usage());
 
     let mut listener = listen().await;
@@ -146,20 +146,20 @@ async fn run(options: Options) {
     let first = Player::connect(&mut listener, &peers, options.sessions, MEASUREMENTS, &options).await;
     costs(&first, &options).await;
     input_cost(&first).await;
-    all_leave(vec![first]).await;
+    all_leave(vec![first], &options).await;
     let nobody = heap::usage();
     println!("once a player was there: {nobody}");
 
     // The second player of a server needs less than the first one
     let one = Player::connect(&mut listener, &peers, options.sessions + 1, MEASUREMENTS, &options).await;
-    settle().await;
+    settle(options.sessions).await;
     let with_one = heap::usage();
     let two = Player::connect(&mut listener, &peers, options.sessions + 3, MEASUREMENTS, &options).await;
-    settle().await;
+    settle(options.sessions).await;
     let with_two = heap::usage();
     let shared = (with_one.live * 2).saturating_sub(nobody.live + with_two.live);
     println!("shared by all of a server      {:>10} KiB heap, only once", shared / 1024);
-    all_leave(vec![one, two]).await;
+    all_leave(vec![one, two], &options).await;
     let mut idle = heap::usage();
     idle.live += shared;
     heap::OWNERS.store(options.owners, Ordering::Relaxed);
@@ -170,7 +170,7 @@ async fn run(options: Options) {
         players.push(Player::connect(&mut listener, &peers, index, options.place(index), &options).await);
     }
     println!("join                            {:>10.0} ms of a core per player", millis(heap::usage().cpu - start.cpu) / options.sessions as f64);
-    settle().await;
+    settle(options.sessions).await;
     let joined = heap::usage();
     println!("per session, before the world   {:>10.0} KiB heap", joined.per_session(&idle, &options));
 
@@ -194,13 +194,13 @@ async fn run(options: Options) {
     }
     log::assert_no_problems();
     println!("loading the world               {:>10.0} ms of a core per player", millis(loading) / players.len() as f64);
-    settle().await;
+    settle(options.sessions).await;
     let in_world = heap::usage();
     println!("per session, with the world     {:>10.0} KiB heap", in_world.per_session(&idle, &options));
     println!("{} with the world: {in_world}", options.sessions);
 
     play(&players, &peers, &options).await;
-    settle().await;
+    settle(options.sessions).await;
     let end = heap::usage();
     println!("per session, after playing      {:>10.0} KiB heap", end.per_session(&idle, &options));
     println!("end: {end}");
@@ -217,7 +217,7 @@ async fn run(options: Options) {
     println!("the rest of each session        {:>10.0} KiB heap", without.per_session(&idle, &options));
 
     // Some things stay for a while, like the skins, but the same players must not add more
-    let last = all_leave(players).await;
+    let last = all_leave(players, &options).await;
     println!("the last session was gone after {:>8.1} s", last.as_secs_f64());
     let left = heap::usage();
     println!("after everyone left: {left}, {:.1} KiB more for each session", left.per_session(&nobody, &options));
@@ -225,7 +225,7 @@ async fn run(options: Options) {
     for index in 0..options.sessions {
         players.push(Player::connect(&mut listener, &peers, index, options.place(index), &options).await);
     }
-    all_leave(players).await;
+    all_leave(players, &options).await;
     let left_again = heap::usage();
     let kept = left_again.per_session(&left, &options);
     println!("after they left again: {left_again}, {kept:.1} KiB more for each session");
@@ -233,7 +233,7 @@ async fn run(options: Options) {
 }
 
 /// Waits until nothing of the players is there anymore. Returns how long their sessions stayed.
-async fn all_leave(players: Vec<Player>) -> Duration {
+async fn all_leave(players: Vec<Player>, options: &Options) -> Duration {
     let sessions: Vec<_> = players.iter().map(|player| Arc::downgrade(&player.session)).collect();
     for player in players {
         player.leave().await;
@@ -245,7 +245,7 @@ async fn all_leave(players: Vec<Player>) -> Duration {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     let stayed = start.elapsed();
-    settle().await;
+    settle(options.sessions).await;
     stayed
 }
 
@@ -462,13 +462,15 @@ async fn play(players: &[Player], peers: &Peers, options: &Options) {
 }
 
 /// Waits until what was queued is sent, which frees it
-async fn settle() {
+async fn settle(sessions: usize) {
+    // Less than what may be left of each session, or this would hide what isn't freed
+    let tolerance = (MAX_KEPT * 1024.0 / 2.0) as usize * sessions;
     let mut before = usize::MAX;
     for _ in 0..60 {
         tokio::time::sleep(Duration::from_secs(1)).await;
         let live = heap::usage().live;
         // The buffers of the connections always change a little
-        if live + 64 * 1024 > before {
+        if live + tolerance > before {
             return;
         }
         before = live;
