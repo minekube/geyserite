@@ -13,7 +13,7 @@
 //! It uses item mappings to convert item IDs and translates item components (NBT data)
 //! to the appropriate format for each platform.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::inventory::GeyserItemStack;
@@ -564,22 +564,29 @@ fn translate_enchantments(
     tag: &mut Compound,
     lore: &mut Vec<String>,
 ) {
-    let mut sorted: Vec<_> = enchantments.iter().collect();
-    if sorted.len() > 1 {
-        // Those in the tag come first, in its order
-        let order = registries.raw_tag(&EnchantmentTag::TOOLTIP_ORDER);
-        let position = |id: i32| order.iter().position(|other| *other == id);
-        sorted.retain(|entry| entry.level > 0 || position(entry.id).is_none());
-        sorted.sort_by_key(|entry| position(entry.id).unwrap_or(usize::MAX));
+    let mut sorted = Vec::new();
+    for entry in enchantments {
+        match registries.registry(JavaRegistries::ENCHANTMENT).get(entry.id) {
+            Some(enchantment) => sorted.push((entry, enchantment)),
+            None => tracing::debug!("Unknown Java enchantment while translating an item: {}", entry.id),
+        }
     }
+    // The server decides how long the tags and the list of the item are, so nothing is searched
+    // for in them
+    if enchantments.len() > 1 {
+        // Those in the tag come first, in its order
+        let mut places = HashMap::new();
+        for (place, id) in registries.raw_tag(&EnchantmentTag::TOOLTIP_ORDER).iter().enumerate() {
+            places.entry(*id).or_insert(place);
+        }
+        sorted.retain(|(entry, _)| entry.level > 0 || !places.contains_key(&entry.id));
+        sorted.sort_by_key(|(entry, _)| places.get(&entry.id).copied().unwrap_or(usize::MAX));
+    }
+    let curses: HashSet<i32> = registries.raw_tag(&EnchantmentTag::CURSE).iter().copied().collect();
 
     let mut bedrock_enchantments = Vec::new();
     let mut java_only_lines = Vec::new();
-    for entry in sorted {
-        let Some(enchantment) = registries.registry(JavaRegistries::ENCHANTMENT).get(entry.id) else {
-            tracing::debug!("Unknown Java enchantment while translating an item: {}", entry.id);
-            continue;
-        };
+    for (entry, enchantment) in sorted {
         if let Some(bedrock) = enchantment.bedrock_enchantment {
             bedrock_enchantments.push(nbtx::Value::Compound(HashMap::from([
                 ("id".to_string(), nbtx::Value::Short(bedrock.id() as i16)),
@@ -588,7 +595,7 @@ fn translate_enchantments(
         } else {
             add_glint(tag);
             if shown {
-                java_only_lines.push(lore_line(enchantment_name(registries, entry, enchantment), locale));
+                java_only_lines.push(lore_line(enchantment_name(entry, enchantment, curses.contains(&entry.id)), locale));
             }
         }
     }
@@ -607,11 +614,11 @@ fn add_glint(tag: &mut Compound) {
 ///
 /// Ported from: `Item.enchantmentName`
 fn enchantment_name(
-    registries: &JavaRegistryProvider,
-    Enchantment { id, level }: &Enchantment,
+    Enchantment { level, .. }: &Enchantment,
     enchantment: &crate::item::Enchantment,
+    is_curse: bool,
 ) -> serde_json::Value {
-    let color = if registries.is(&EnchantmentTag::CURSE, *id) { "red" } else { "gray" };
+    let color = if is_curse { "red" } else { "gray" };
     let description = parse_component(enchantment.description.as_deref().unwrap_or_default());
     let mut name = with_fallback_style(description, &[("color", color.into())]);
     if *level != 1 || enchantment.max_level != 1 {
@@ -1338,6 +1345,30 @@ mod tests {
         );
         let (lines, tag) = lore_and_tag(&registries, &hidden);
         assert!(lines.is_empty() && tag.contains_key("ench"));
+    }
+
+    /// A server can send as many as it wants, also those that don't exist. This took more than a
+    /// minute when each of them was searched for in the tags.
+    #[test]
+    fn many_enchantments_are_sorted_quickly() {
+        use crate::session::cache::registry::TagCache;
+        use geyserite_protocol_java::data::ResourceKey;
+        const MANY: i32 = 100_000;
+        let order = (0..MANY).rev().collect();
+        let tags = HashMap::from([(ResourceKey::minecraft("tooltip_order"), order)]);
+        let tags = HashMap::from([(ResourceKey::parse(JavaRegistries::ENCHANTMENT.name), tags)]);
+        let registries = enchantments(text("Breach"), 4).with_tags(TagCache::new(tags));
+        let entries: Vec<_> = (0..MANY).map(|id| (id, 1)).collect();
+        let components = enchanted(&entries);
+
+        let started = std::time::Instant::now();
+        let (lore, tag) = lore_and_tag(&registries, &components);
+        let seconds = started.elapsed().as_secs_f32();
+
+        assert!(seconds < 5.0, "{seconds} s");
+        assert_eq!(lore.len(), 5);
+        assert!(lore[0].contains("Untagged") && lore[4].contains("Unused"), "{lore:?}");
+        assert!(matches!(&tag["ench"], nbtx::Value::List(list) if list.len() == 1));
     }
 
     #[test]
