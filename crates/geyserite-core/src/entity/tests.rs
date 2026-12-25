@@ -313,6 +313,19 @@ async fn a_dropped_item_is_only_spawned_again_if_it_becomes_another() {
     assert_eq!(set("minecraft:diamond", 1), (vec![], vec![], 0));
     assert_eq!(set("minecraft:diamond", 3), (vec![], vec![(EntityEventType::UpdateItemStackSize, 3)], 0));
     assert_eq!(set("minecraft:emerald", 3), (vec![(id("minecraft:emerald"), 3)], vec![], 1));
+
+    // Every translation has the entries of its NBT in another order
+    for count in 1..20 {
+        let mut stack = ItemStackJava { count, ..item(&session, "minecraft:diamond_sword") };
+        let lore = (0..3).map(|line| format!(r#"{{"text":"line {line}"}}"#)).collect();
+        stack.data_components.put(DataComponentType::Lore, DataComponentValue::StringList(lore));
+        stack.data_components.set_custom_name(r#"{"text":"Sword"}"#.to_string());
+        stack.data_components.set_damage(5);
+        stack.data_components.put(DataComponentType::Unbreakable, DataComponentValue::Unit);
+        set_data(&session, 5, ITEM, EntityMetadataValue::ItemStack(stack));
+    }
+    assert_eq!(session.take_sent::<AddItemEntityPacket>().len(), 1);
+    assert_eq!(session.take_sent::<EntityEventPacket>().len(), 18);
 }
 
 #[tokio::test]
