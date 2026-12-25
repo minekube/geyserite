@@ -551,7 +551,7 @@ mod tests {
         assert!(Arc::ptr_eq(&blocks(2168), &blocks(2169)));
         assert!(Arc::ptr_eq(&blocks(2259), &blocks(2300)));
         assert!(!Arc::ptr_eq(&blocks(2168), &blocks(2193)));
-        assert!(BlockRegistries::blocks().get(923).is_none());
+        assert!(BlockRegistries::blocks().get(2167).is_none());
     }
 
     #[test]
@@ -563,10 +563,7 @@ mod tests {
         assert_eq!(name(2225, "snow_bricks"), "minecraft:quartz_bricks");
         assert_eq!(name(2193, "ice_crystal"), "minecraft:small_amethyst_bud");
         assert_eq!(name(2168, "red_wool_stairs"), "minecraft:crimson_stairs");
-        assert_eq!(name(1001, "cinnabar"), "minecraft:cinnabar");
-        assert_eq!(name(975, "cinnabar"), "minecraft:red_concrete");
-        assert_eq!(name(944, "golden_dandelion"), "minecraft:golden_dandelion");
-        assert_eq!(name(924, "golden_dandelion"), "minecraft:dandelion");
+        assert_eq!(name(2168, "cinnabar"), "minecraft:cinnabar");
     }
 
     #[test]

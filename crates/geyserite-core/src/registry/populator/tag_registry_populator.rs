@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/registry/populator/TagRegistryPopulator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/populator/TagRegistryPopulator.java
 //!
-//! This populator loads Bedrock item tags from `bedrock/item_tags.{version}.json` files and
+//! This populator loads Bedrock item tags from `bedrock/item_tags.26_30.json` and
 //! maps them to Java item IDs for recipe/crafting compatibility.
 //!
 //! ## Purpose
@@ -14,7 +14,7 @@
 //! `ItemTagDescriptor` for a recipe ingredient position, instead of listing every concrete item
 //! individually, whenever the position's resolved Java items exactly match a known Bedrock tag.
 //!
-//! Every Bedrock version has its own tags, as it has its own items.
+//! The tags are the same for every Bedrock version, but the items aren't.
 //!
 //! ## What this enables
 //!
@@ -44,10 +44,9 @@ impl TagRegistryPopulator {
                 tracing::warn!("The items of Bedrock {palette} have to be loaded before its tags");
                 continue;
             };
-            // The tags of 26.30 are the newest that Geyser has
-            let file = if protocol_version > 1001 { "26_30" } else { palette };
-            let path = format!("resources/bedrock/item_tags.{file}.json");
-            let read = read_resource(&path).and_then(|json| {
+            // The newest that Geyser has
+            let path = "resources/bedrock/item_tags.26_30.json";
+            let read = read_resource(path).and_then(|json| {
                 serde_json::from_slice(&json).map_err(|error| format!("Bad {path}: {error}"))
             });
             let bedrock_tags: HashMap<String, Vec<String>> = match read {

@@ -785,7 +785,7 @@ impl GeyserSession {
         let (taken, others): (Vec<_>, Vec<_>) =
             std::mem::take(&mut *sent).into_iter().partition(|packet| packet.starts_with(&id));
         *sent = others;
-        let version = self.protocol_version();
+        let version = self.upstream.read().codec_version();
         taken
             .iter()
             .map(|packet| P::deserialize(&mut packet.slice(id.len()..), version).expect("it was just sent"))
@@ -4066,48 +4066,14 @@ impl GeyserSession {
         self.waypoint_cache.write().clear();
     }
 
-    /// Get the locator-bar tint color tracked for a player's waypoint, if any.
-    ///
-    /// Based on Java's `WaypointCache.getWaypointColor(UUID)` method.
-    pub fn waypoint_color(&self, player_uuid: &uuid::Uuid) -> Option<super::cache::WaypointColor> {
-        self.waypoint_cache.read().get_color(player_uuid)
-    }
-
-    /// Handle a player becoming listed (visible in tab list)
-    ///
-    /// Based on Java's WaypointCache.listPlayer() method.
-    /// When a player doesn't have a waypoint, sends a HIDE packet to prevent
-    /// Bedrock from auto-showing them on the locator bar. When a player *does*
-    /// have a waypoint, switches it from a fake player-list-backed entity over
-    /// to this real one.
-    pub fn waypoint_list_player(&self, player: &crate::entity::PlayerEntity) {
-        self.waypoint_cache.write().list_player(self, player);
-    }
-
-    /// Handle a player becoming unlisted (removed from tab list)
-    ///
-    /// Based on Java's WaypointCache.unlistPlayer() method.
-    ///
-    /// When a player is unlisted from the tab list but still has a waypoint,
-    /// the waypoint switches from using the player's real entity to a fake
-    /// player-list-backed one, so it remains visible even though the player
-    /// entity is no longer listed.
-    pub fn waypoint_unlist_player(&self, player: &crate::entity::PlayerEntity) {
-        self.waypoint_cache.write().unlist_player(self, player);
-    }
-
     /// Attach an already-tracked native waypoint to a newly spawned entity.
     pub fn waypoint_add_entity(&self, entity: &dyn crate::entity::Entity) {
-        if super::cache::waypoint_cache::uses_26_10_waypoint_packet(self) {
-            self.waypoint_cache.write().add_entity(self, entity);
-        }
+        self.waypoint_cache.write().add_entity(self, entity);
     }
 
     /// Detach a native waypoint before its target entity is discarded.
     pub fn waypoint_remove_entity(&self, entity: &dyn crate::entity::Entity) {
-        if super::cache::waypoint_cache::uses_26_10_waypoint_packet(self) {
-            self.waypoint_cache.write().remove_entity(self, entity);
-        }
+        self.waypoint_cache.write().remove_entity(self, entity);
     }
 
     // ==================== Firework Rocket Elytra Boosting ====================
@@ -4765,8 +4731,7 @@ mod connect_tests {
         let commands = session.take_sent::<SetCommandsEnabledPacket>();
         assert_eq!(commands[0].commands_enabled, start.commands_enabled);
 
-        let expected = if session.protocol_version() >= 975 { 1 } else { 0 };
-        assert_eq!(session.take_sent::<VoxelShapesPacket>().len(), expected);
+        assert_eq!(session.take_sent::<VoxelShapesPacket>().len(), 1);
 
         let speed = &session.take_sent::<UpdateAttributesPacket>()[0].attributes[0];
         assert_eq!((speed.name.as_str(), speed.value, speed.maximum), ("minecraft:movement", 0.1, 1024.0));
