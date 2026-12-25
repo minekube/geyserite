@@ -17,6 +17,8 @@ use geyserite_protocol_java::packets::clientbound::{
     ClientboundAddEntityPacket, Direction, ObjectData,
 };
 
+use crate::entity::boat::{Boat, BoatVariant};
+use crate::entity::vehicle::VehicleKind;
 use crate::entity::{
     Entity, EntityBase, EntityFlag, JavaEntityType, PlayerEntity, Vec3f, ENTITY_DEFINITIONS,
 };
@@ -210,6 +212,12 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
         // Ported from: the `this.propertyManager = ...` line in Java's `Entity()` constructor.
         crate::entity::variant::init_entity_properties(entity.as_ref(), entity_type);
 
+        entity.base.set_bounding_box_width(definition.width);
+        entity.base.set_bounding_box_height(definition.height);
+        if let Some(variant) = BoatVariant::from_entity_type_id(packet.entity_type) {
+            entity.mark_as_boat(variant);
+        }
+
         // Handle HangingEntity direction (Painting - item frames handled separately)
         if entity_type == JavaEntityType::Painting {
             if let ObjectData::Direction(direction) = &packet.data {
@@ -313,9 +321,9 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
                 packet.velocity_y as f32,
                 packet.velocity_z as f32,
             ),
-            rotation: (packet.pitch, packet.yaw),
-            head_rotation: packet.head_yaw,
-            body_rotation: packet.yaw,
+            rotation: (entity.base.pitch(), entity.base.yaw()),
+            head_rotation: entity.base.head_yaw(),
+            body_rotation: entity.base.yaw(),
             attributes: Vec::new(),
             metadata,
             properties,
@@ -431,6 +439,7 @@ pub struct CachedEntityWithType {
     ///
     /// Ported from: `ItemEntity.item`.
     dropped_item: parking_lot::RwLock<Option<BedrockItemData>>,
+    boat: std::sync::OnceLock<Boat>,
 }
 
 impl CachedEntityWithType {
@@ -538,6 +547,7 @@ impl CachedEntityWithType {
             fishing_owner_geyser_id: std::sync::atomic::AtomicI64::new(-1),
             fishing_retrieved_by_client: std::sync::atomic::AtomicBool::new(false),
             dropped_item: parking_lot::RwLock::new(None),
+            boat: std::sync::OnceLock::new(),
         }
     }
 
@@ -590,6 +600,18 @@ impl CachedEntityWithType {
     /// is unaffected.
     pub fn mark_as_projectile(&self, java_type: JavaEntityType) {
         *self.java_type.write() = Some(java_type);
+    }
+
+    pub fn mark_as_boat(&self, variant: BoatVariant) {
+        self.boat.get_or_init(|| Boat::new(self, variant));
+    }
+
+    /// We move the vehicle the player steers, or the client does
+    fn lerps(&self, session: &GeyserSession) -> bool {
+        self.is_living
+            && !(self.java_entity_type().and_then(VehicleKind::from_java_type).is_some()
+                && (session.should_simulate_vehicle(self.base.geyser_id())
+                    || session.in_client_predicted_vehicle()))
     }
 
     /// Set the Java entity type retained for metadata dispatch.
@@ -1021,9 +1043,8 @@ impl Entity for CachedEntityWithType {
         CachedEntityWithType::mark_retrieved_by_client(self);
     }
 
-    fn bedrock_position(&self) -> Vec3f {
-        let position = self.base.position();
-        Vec3f::new(position.x, position.y + self.offset, position.z)
+    fn bedrock_offset(&self) -> f32 {
+        self.offset
     }
 
     fn is_living_entity(&self) -> bool {
@@ -1088,6 +1109,10 @@ impl Entity for CachedEntityWithType {
 
     fn is_awaiting_spawn(&self) -> bool {
         self.java_entity_type() == Some(JavaEntityType::Item) && self.dropped_item.read().is_none()
+    }
+
+    fn boat(&self) -> Option<&Boat> {
+        self.boat.get()
     }
 
     fn set_shot_at_angle(&self, shot_at_angle: bool) {
@@ -1280,6 +1305,10 @@ impl Entity for CachedEntityWithType {
             self.tick_projectile(session);
             return;
         }
+        if let Some(boat) = self.boat() {
+            boat.tick(session, self);
+            return;
+        }
 
         // Firework rocket self-propelling flight physics.
         //
@@ -1418,11 +1447,19 @@ impl Entity for CachedEntityWithType {
         let rel_y = delta_y / 4096.0;
         let rel_z = delta_z / 4096.0;
 
+        let geyser_id = self.base.geyser_id();
+        if session.should_simulate_vehicle(geyser_id) {
+            return;
+        }
+        let (pitch, head_yaw) = if self.boat().is_some() { (0.0, yaw) } else { (pitch, head_yaw) };
+        let moved = Vec3f::new(rel_x as f32, rel_y as f32, rel_z as f32);
+        session.sync_client_vehicle_position(geyser_id, self.base.position().add(moved));
+
         let has_movement = rel_x != 0.0 || rel_y != 0.0 || rel_z != 0.0;
 
         // Lerp path: living entities near the player get 3 interpolated packets
         // matching Java's LivingEntity.moveRelative → tick() producing 3 MoveEntityDelta
-        if self.is_living && has_movement {
+        if self.lerps(session) && has_movement {
             let current_pos = self.base.position();
             let player_pos = session.player_entity().position();
             let dx = current_pos.x - player_pos.x;
@@ -1579,7 +1616,7 @@ impl Entity for CachedEntityWithType {
 
         // Lerp path for living entities with small movements near player
         // Java: LivingEntity.moveAbsolute - lerps if pos distance < 64 blocks AND player distance < 64 blocks
-        if self.is_living {
+        if self.lerps(session) {
             let current_pos = self.base.position();
             let player_pos = session.player_entity().position();
             let pos_dx = position.x - current_pos.x;
@@ -1653,6 +1690,11 @@ impl Entity for CachedEntityWithType {
         use bedrock_protocol_rs::packet::MoveEntityAbsolutePacket;
         use bedrock_protocol_rs::types::Vector3f;
 
+        let (yaw, pitch, head_yaw) = if self.boat().is_some() {
+            (yaw + 90.0, self.base.pitch(), yaw + 90.0)
+        } else {
+            (yaw, pitch, head_yaw)
+        };
         let packet = MoveEntityAbsolutePacket {
             runtime_entity_id: self.base.geyser_id(),
             position: Vector3f::new(position.x, position.y + self.offset, position.z),

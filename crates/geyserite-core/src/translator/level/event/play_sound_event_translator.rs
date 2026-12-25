@@ -80,8 +80,7 @@ impl PlaySoundEventTranslator {
         let mut rng = rand::thread_rng();
 
         let position = if !self.relative {
-            let player_pos = session.player_entity().position();
-            Vector3f::new(player_pos.x as f32, player_pos.y as f32, player_pos.z as f32)
+            session.player_entity().bedrock_position(session).into()
         } else {
             Vector3f::new(
                 pos_x as f32 + 0.5,

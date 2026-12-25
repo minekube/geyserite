@@ -91,7 +91,7 @@ fn change_dimension(session: &GeyserSession, bedrock_dimension: i32) {
     session.set_bedrock_dimension(bedrock_dimension);
 
     let player = session.player_entity();
-    player.base().set_position(Vec3f::new(0.0, y, 0.0));
+    player.set_position(session, Vec3f::new(0.0, y, 0.0));
     player.base().set_motion(Vec3f::zero());
     player.set_last_tick_end_velocity(Vec3f::zero());
     session.set_spawned(false);

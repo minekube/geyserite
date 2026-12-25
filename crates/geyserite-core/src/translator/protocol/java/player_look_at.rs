@@ -1,82 +1,34 @@
-//! Java player look at translator
-//!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/entity/player/JavaPlayerLookAtTranslator.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/player/JavaPlayerLookAtTranslator.java
-//!
-//! Makes the player look at a specific position or entity.
 
-use bedrock_protocol_rs::packet::{MovePlayerPacket, MoveMode, TeleportationCause};
-use bedrock_protocol_rs::types::Vector3f;
 use geyserite_protocol_java::packets::{ClientboundPlayerLookAtPacket, RotationOrigin};
 
+use crate::entity::{EntityBase, Vec3f};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::wrap_degrees;
 
-/// Translates Java player look at packets
-///
-/// Calculates the rotation needed to look at a target position.
 pub struct JavaPlayerLookAtTranslator;
 
 impl PacketTranslator<ClientboundPlayerLookAtPacket> for JavaPlayerLookAtTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundPlayerLookAtPacket) {
-        let target_position = target_position(session, &packet);
         let player = session.player_entity();
-        let self_position = player.position();
-
-        let x_delta = target_position.0 - self_position.x as f64;
-        let y_delta = target_position.1 - self_position.y as f64;
-        let z_delta = target_position.2 - self_position.z as f64;
-        let sqrt = (x_delta * x_delta + z_delta * z_delta).sqrt();
-
-        let pitch = wrap_degrees(-y_delta.atan2(sqrt).to_degrees()) as f32;
-        let yaw = wrap_degrees(z_delta.atan2(x_delta).to_degrees() - 90.0) as f32;
-
-        // Update player's rotation (head_yaw is also set to yaw in this packet)
-        player.update_own_rotation(yaw, pitch, yaw);
-
-        // Send MovePlayerPacket to Bedrock client with rotation update
-        let move_packet = MovePlayerPacket {
-            runtime_entity_id: session.geyser_id(),
-            position: Vector3f::new(self_position.x, self_position.y, self_position.z),
-            rotation: Vector3f::new(pitch, yaw, yaw), // pitch, yaw, head_yaw
-            mode: MoveMode::Normal,
-            on_ground: player.base().is_on_ground(),
-            riding_runtime_entity_id: player.vehicle().unwrap_or(0),
-            teleportation_cause: TeleportationCause::Unknown,
-            entity_type: 0,
-            tick: 0,
+        let entity = packet.target_entity_id.and_then(|id| session.get_entity_by_java_id(id));
+        let target = match (packet.target_entity_origin, entity) {
+            (Some(origin), Some(entity)) => origin_of(entity.base(), origin),
+            _ => Vec3f::new(packet.x as f32, packet.y as f32, packet.z as f32),
         };
-        session.send_packet(&move_packet);
+        let delta = target.sub(origin_of(player.base(), packet.origin));
+        let (x, y, z) = (delta.x as f64, delta.y as f64, delta.z as f64);
 
-        tracing::debug!(
-            "[PlayerLookAt] Looking at ({:.2}, {:.2}, {:.2}) -> yaw={:.1} pitch={:.1}",
-            target_position.0,
-            target_position.1,
-            target_position.2,
-            yaw,
-            pitch
-        );
+        let pitch = wrap_degrees(-y.atan2(x.hypot(z)).to_degrees()) as f32;
+        let yaw = wrap_degrees(z.atan2(x).to_degrees() - 90.0) as f32;
+        player.update_own_rotation(session, yaw, pitch, yaw);
     }
 }
 
-/// Calculate the target position to look at
-fn target_position(session: &GeyserSession, packet: &ClientboundPlayerLookAtPacket) -> (f64, f64, f64) {
-    if let Some(entity_origin) = packet.target_entity_origin {
-        if let Some(entity_id) = packet.target_entity_id {
-            // Use session method to find entity (includes session player check)
-            if let Some(target) = session.get_entity_by_java_id(entity_id) {
-                let pos = target.position();
-                return match entity_origin {
-                    RotationOrigin::Feet => (pos.x as f64, pos.y as f64, pos.z as f64),
-                    RotationOrigin::Eyes => {
-                        // Add bounding box height for eyes position
-                        let eye_height = target.base().bounding_box_height() as f64;
-                        (pos.x as f64, pos.y as f64 + eye_height, pos.z as f64)
-                    }
-                };
-            }
-        }
+fn origin_of(entity: &EntityBase, origin: RotationOrigin) -> Vec3f {
+    match origin {
+        RotationOrigin::Feet => entity.position(),
+        RotationOrigin::Eyes => entity.position().up(entity.bounding_box_height()),
     }
-    (packet.x, packet.y, packet.z)
 }

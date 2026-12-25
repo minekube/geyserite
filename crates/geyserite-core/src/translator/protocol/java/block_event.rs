@@ -263,7 +263,7 @@ fn create_moving_blocks(session: &GeyserSession, piston: &PistonState) {
         .block_mappings()
         .map(|mappings| mappings.bedrock_moving_block().runtime_id as u32)
         .unwrap_or_default();
-    let mut player_box = active_player_box(session);
+    let mut player_box = session.active_bounding_box();
     if piston.direction == PistonDirection::Up {
         // Java catches a player falling onto an upward-moving piston even when
         // the current player box is well above the source block.
@@ -297,19 +297,6 @@ fn create_moving_blocks(session: &GeyserSession, piston: &PistonState) {
     }
 }
 
-fn active_player_box(session: &GeyserSession) -> crate::level::physics::BoundingBox {
-    let player = session.player_entity().base();
-    let position = player.position();
-    crate::level::physics::BoundingBox::new(
-        position.x as f64,
-        position.y as f64 + player.bounding_box_height() as f64 / 2.0,
-        position.z as f64,
-        player.bounding_box_width() as f64,
-        player.bounding_box_height() as f64,
-        player.bounding_box_width() as f64,
-    )
-}
-
 /// Java `PistonBlockEntity#placeFinalBlocks`. The source snapshot is used for
 /// collision/animation only; final cells are read from the current server
 /// block cache just as Java asks its `WorldManager` at placement time.
@@ -317,7 +304,7 @@ pub(crate) fn place_final_piston_blocks(
     session: &GeyserSession,
     piston: &PistonState,
 ) {
-    let player_box = active_player_box(session);
+    let player_box = session.active_bounding_box();
     let movement = piston.get_movement();
     for &(x, y, z) in piston.attached_blocks.keys() {
         let target = (x + movement.0, y + movement.1, z + movement.2);
@@ -335,55 +322,9 @@ pub(crate) fn place_final_piston_blocks(
         if !crate::level::physics::BoundingBox::for_block(target.0, target.1, target.2)
             .intersects(&player_box)
         {
-            // Java constructs `PISTON_HEAD[SHORT=false,FACING=orientation]`
-            // instead of replaying the moving snapshot. Resolve that exact
-            // state from the decoded Java/Bedrock mapping; a server update at
-            // the target remains the safe fallback during incomplete startup.
-            let server_state = piston_head_state(piston.direction).unwrap_or_else(|| {
-                session.chunk_cache().read().get_block_at(target.0, target.1, target.2)
-            });
-            update_block(session, server_state, (target.0, target.1, target.2));
+            update_block(session, piston.piston_head().java_id(), (target.0, target.1, target.2));
         }
     }
-}
-
-fn piston_head_state(direction: PistonDirection) -> Option<i32> {
-    use crate::registry::{BedrockBlockStateValue, BlockRegistries};
-    let expected_facing = match direction {
-        PistonDirection::Down => 0,
-        PistonDirection::Up => 1,
-        PistonDirection::North => 2,
-        PistonDirection::South => 3,
-        PistonDirection::West => 4,
-        PistonDirection::East => 5,
-    };
-    let mappings = BlockRegistries::get_default_mappings()?;
-    BlockRegistries::java_state_identifiers()
-        .iter_keys()
-        .into_iter()
-        .find(|state| {
-            if BlockRegistries::java_state_identifiers().get(state).as_deref()
-                != Some("minecraft:piston_head")
-            {
-                return false;
-            }
-            let properties = &mappings.get_bedrock_block(*state).states;
-            let facing_matches = match properties.get("facing_direction") {
-                Some(BedrockBlockStateValue::Byte(value)) => *value as i32 == expected_facing,
-                Some(BedrockBlockStateValue::Int(value)) => *value == expected_facing,
-                _ => false,
-            };
-            // `PISTON_HEAD.defaultBlockState().with(SHORT, false)`. Protocol
-            // palettes that omit the bit are already the non-short form; when
-            // it is represented explicitly, zero is Java's `false` value.
-            let not_short = match properties.get("short") {
-                Some(BedrockBlockStateValue::Byte(value)) => *value == 0,
-                Some(BedrockBlockStateValue::Int(value)) => *value == 0,
-                None => true,
-                _ => false,
-            };
-            facing_matches && not_short
-        })
 }
 
 /// Finds the bounded group moved by a standalone Java piston event.

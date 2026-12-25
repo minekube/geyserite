@@ -10,6 +10,13 @@
 //! - Player displacement from piston pushes
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use crate::level::block::java_block::JavaBlock;
+use crate::level::block::types::BlockState;
+use crate::level::physics::{Axis, BoundingBox};
+use crate::translator::collision::BlockCollision;
+use crate::util::block_utils::BlockUtils;
 
 /// Piston cache for a session
 ///
@@ -33,8 +40,9 @@ pub struct PistonCache {
     /// Whether player collided with any moving blocks this tick
     player_collided: bool,
 
-    /// Whether player collided with a slime block (for bounce physics)
-    player_slime_collision: bool,
+    /// Whether the player collides with a slime block. Their movement is not corrected then, the
+    /// block is about to throw them. Collision checks set this while they only read the cache.
+    player_slime_collision: AtomicBool,
 
     /// Whether player is attached to a honey block (sticky movement)
     player_attached_to_honey: bool,
@@ -127,35 +135,25 @@ impl PistonCache {
             player_displacement: (0.0, 0.0, 0.0),
             player_motion: (0.0, 0.0, 0.0),
             player_collided: false,
-            player_slime_collision: false,
+            player_slime_collision: AtomicBool::new(false),
             player_attached_to_honey: false,
         }
     }
 
-    /// Tick the piston cache
-    ///
-    /// Updates all active piston animations and player collisions.
-    /// Returns (should_send_movement, should_send_motion) to indicate if the caller
-    /// should send player movement/motion packets.
-    pub fn tick(&mut self) -> (bool, bool) {
-        self.reset_player_movement();
+    pub fn positions(&self) -> Vec<(i32, i32, i32)> {
+        self.pistons.keys().copied().collect()
+    }
 
-        if self.pistons.is_empty() {
-            return (false, false);
-        }
+    /// Moves a piston by one tick. Returns it if it was not done yet.
+    pub fn move_piston(&mut self, position: (i32, i32, i32)) -> Option<PistonState> {
+        let piston = self.pistons.get_mut(&position)?;
+        let was_done = piston.is_done();
+        piston.update_progress();
+        (!was_done).then(|| piston.clone())
+    }
 
-        // Update piston movement
-        for piston in self.pistons.values_mut() {
-            piston.update_progress();
-        }
-
-        // Determine if we need to send player packets
-        // Player movement is sent when there's displacement but no motion (pushed by piston)
-        let send_movement = !self.is_displacement_zero() && self.is_motion_zero();
-        // Player motion is sent when there's motion (bounced off slime block)
-        let send_motion = !self.is_motion_zero();
-
-        // Remove completed pistons after delay
+    /// Removes the pistons which are done for a while
+    pub fn remove_finished(&mut self) {
         let removed: Vec<_> = self
             .pistons
             .iter()
@@ -168,18 +166,10 @@ impl PistonCache {
             self.moving_blocks.remove(&piston.piston_head_pos());
             self.pistons.remove(&position);
         }
-
-        (send_movement, send_motion)
-    }
-
-    /// Snapshot the current animation entities after [`Self::tick`]. The
-    /// session sends their dynamic PistonArm tags outside the cache lock.
-    pub fn active_pistons(&self) -> Vec<PistonState> {
-        self.pistons.values().cloned().collect()
     }
 
     /// Java `PistonBlockEntity#updateBlocks` final-state transition. This is
-    /// intentionally separate from [`Self::tick`] so packet emission occurs
+    /// intentionally separate from [`Self::move_piston`] so packet emission occurs
     /// outside the cache lock. A piston first becomes `is_done()` with
     /// `time_since_completion == 0`; that is precisely the Java tick where it
     /// restores safe final blocks.
@@ -197,26 +187,12 @@ impl PistonCache {
             .collect()
     }
 
-    /// Check if player displacement is zero
-    fn is_displacement_zero(&self) -> bool {
-        self.player_displacement.0.abs() < f64::EPSILON
-            && self.player_displacement.1.abs() < f64::EPSILON
-            && self.player_displacement.2.abs() < f64::EPSILON
-    }
-
-    /// Check if player motion is zero
-    fn is_motion_zero(&self) -> bool {
-        self.player_motion.0.abs() < f32::EPSILON
-            && self.player_motion.1.abs() < f32::EPSILON
-            && self.player_motion.2.abs() < f32::EPSILON
-    }
-
     /// Reset player movement state for this tick
-    fn reset_player_movement(&mut self) {
+    pub fn reset_player_movement(&mut self) {
         self.player_displacement = (0.0, 0.0, 0.0);
         self.player_motion = (0.0, 0.0, 0.0);
         self.player_collided = false;
-        self.player_slime_collision = false;
+        self.set_player_slime_collision(false);
         self.player_attached_to_honey = false;
     }
 
@@ -255,16 +231,14 @@ impl PistonCache {
         self.moving_blocks.get(block_pos)
     }
 
-    /// Displace the player by the given amount
-    ///
-    /// The total displacement is clamped to -0.51 to 0.51 per axis.
-    pub fn displace_player(&mut self, displacement: (f64, f64, f64)) {
-        let new_displacement = (
-            (self.player_displacement.0 + displacement.0).clamp(-0.51, 0.51),
-            (self.player_displacement.1 + displacement.1).clamp(-0.51, 0.51),
-            (self.player_displacement.2 + displacement.2).clamp(-0.51, 0.51),
-        );
-        self.player_displacement = new_displacement;
+    /// Adds to how far the player was pushed in this tick, but at most half a block. Returns how
+    /// far they still have to go.
+    pub fn displace_player(&mut self, displacement: (f64, f64, f64)) -> (f64, f64, f64) {
+        let old = self.player_displacement;
+        let add = |old: f64, displacement: f64| (old + displacement).clamp(-0.51, 0.51);
+        let new = (add(old.0, displacement.0), add(old.1, displacement.1), add(old.2, displacement.2));
+        self.player_displacement = new;
+        (new.0 - old.0, new.1 - old.1, new.2 - old.2)
     }
 
     /// Set player motion from slime block collision
@@ -293,13 +267,13 @@ impl PistonCache {
     }
 
     /// Set whether player collided with slime block
-    pub fn set_player_slime_collision(&mut self, collision: bool) {
-        self.player_slime_collision = collision;
+    pub fn set_player_slime_collision(&self, collision: bool) {
+        self.player_slime_collision.store(collision, Ordering::Release);
     }
 
     /// Check if player collided with slime block
     pub fn player_slime_collision(&self) -> bool {
-        self.player_slime_collision
+        self.player_slime_collision.load(Ordering::Acquire)
     }
 
     /// Set whether player is attached to honey block
@@ -319,81 +293,56 @@ impl PistonCache {
         self.reset_player_movement();
     }
 
-    /// Compute collision offset for a moving block
+    /// How far a box can go along an axis before it hits the block that started at `block_pos`
     ///
-    /// Based on PistonCache.computeCollisionOffset()
-    /// Returns the new maximum distance the bounding box can travel without
-    /// colliding with the tested moving block.
+    /// Ported from: `PistonBlockEntity.computeCollisionOffset`
     pub fn compute_collision_offset(
         &self,
         block_pos: (i32, i32, i32),
+        moving: &BoundingBox,
         axis: Axis,
         offset: f64,
     ) -> f64 {
-        if let Some(piston_pos) = self.moving_blocks.get(&block_pos) {
-            if let Some(piston) = self.pistons.get(piston_pos) {
-                // Calculate the block's current position based on piston progress
-                let movement = piston.get_movement();
-                let progress = piston.progress as f64;
-
-                // Block starts at block_pos and moves toward block_pos + movement
-                let current_x = block_pos.0 as f64 + movement.0 as f64 * progress;
-                let current_y = block_pos.1 as f64 + movement.1 as f64 * progress;
-                let current_z = block_pos.2 as f64 + movement.2 as f64 * progress;
-
-                // Return reduced offset based on block position
-                match axis {
-                    Axis::X => {
-                        if offset > 0.0 {
-                            offset.min(current_x - 0.5 - offset)
-                        } else {
-                            offset.max(current_x + 1.5 - offset)
-                        }
-                    }
-                    Axis::Y => {
-                        if offset > 0.0 {
-                            offset.min(current_y - 0.5 - offset)
-                        } else {
-                            offset.max(current_y + 1.5 - offset)
-                        }
-                    }
-                    Axis::Z => {
-                        if offset > 0.0 {
-                            offset.min(current_z - 0.5 - offset)
-                        } else {
-                            offset.max(current_z + 1.5 - offset)
-                        }
-                    }
-                }
-            } else {
-                offset
-            }
-        } else {
-            offset
+        let Some((state, collision, (x, y, z))) = self.moving_block(block_pos) else {
+            return offset;
+        };
+        let adjusted = collision.compute_collision_offset(x, y, z, moving, axis, offset);
+        if is_slime_block(state) && adjusted != offset {
+            self.set_player_slime_collision(true);
         }
+        adjusted
     }
 
-    /// Check if a bounding box would collide with a moving block at the given position
+    /// Whether a box is in the block that started at `block_pos`
     ///
-    /// Based on PistonCache.checkCollision()
-    pub fn check_collision(&self, block_pos: (i32, i32, i32)) -> bool {
-        if let Some(piston_pos) = self.moving_blocks.get(&block_pos) {
-            if let Some(piston) = self.pistons.get(piston_pos) {
-                // The block is being moved by this piston
-                // Check if the piston movement is in progress
-                return !piston.is_done();
-            }
-        }
-        false
+    /// Ported from: `PistonBlockEntity.checkCollision`
+    pub fn check_collision(&self, block_pos: (i32, i32, i32), bounding_box: &BoundingBox) -> bool {
+        self.moving_block(block_pos).is_some_and(|(_, collision, (x, y, z))| {
+            collision.check_intersection(x, y, z, bounding_box)
+        })
+    }
+
+    /// The block that started at `block_pos`, and where it is now
+    fn moving_block(
+        &self,
+        block_pos: (i32, i32, i32),
+    ) -> Option<(BlockState, BlockCollision, (f64, f64, f64))> {
+        let piston = self.pistons.get(self.moving_blocks.get(&block_pos)?)?;
+        let state = piston.block_at(block_pos);
+        let collision = BlockUtils::get_collision(state.java_id())?;
+        let movement = piston.get_movement();
+        let progress = piston.movement_progress(piston.progress);
+        let position = (
+            block_pos.0 as f64 + movement.0 as f64 * progress,
+            block_pos.1 as f64 + movement.1 as f64 * progress,
+            block_pos.2 as f64 + movement.2 as f64 * progress,
+        );
+        Some((state, collision, position))
     }
 }
 
-/// Axis for collision calculations
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Axis {
-    X,
-    Y,
-    Z,
+pub(crate) fn is_slime_block(state: BlockState) -> bool {
+    state.block().is_some_and(|block| block.id() == "slime_block")
 }
 
 impl Default for PistonCache {
@@ -473,6 +422,42 @@ impl PistonState {
         } else {
             self.direction.unit_vector()
         }
+    }
+
+    /// How far the blocks moved for a progress of the piston head
+    pub fn movement_progress(&self, progress: f32) -> f64 {
+        match self.action {
+            PistonAction::Pushing => progress as f64,
+            PistonAction::Pulling | PistonAction::CancelledMidPush => (1.0 - progress) as f64,
+        }
+    }
+
+    /// The state of the block that started at `block_pos`
+    ///
+    /// Ported from: `PistonBlockEntity.getAttachedBlockId`
+    fn block_at(&self, block_pos: (i32, i32, i32)) -> BlockState {
+        if block_pos == self.piston_head_pos() {
+            return self.piston_head();
+        }
+        BlockState::from_java_id(self.attached_blocks.get(&block_pos).copied().unwrap_or(0))
+    }
+
+    pub fn piston_head(&self) -> BlockState {
+        let facing = match self.direction {
+            Direction::Down => "down",
+            Direction::Up => "up",
+            Direction::North => "north",
+            Direction::South => "south",
+            Direction::West => "west",
+            Direction::East => "east",
+        };
+        JavaBlock::by_identifier("piston_head")
+            .and_then(|block| {
+                block.states().find(|state| {
+                    state.value("facing") == Some(facing) && !state.is_true("short")
+                })
+            })
+            .unwrap_or(BlockState::from_java_id(0))
     }
 
     /// Position occupied by the piston head at the start of this action.
@@ -651,7 +636,8 @@ mod tests {
         let mut cache = PistonCache::new();
         cache.set_piston(pos, state);
         cache.add_moving_block(block, pos);
-        cache.tick();
+        assert!(cache.move_piston(pos).is_none());
+        cache.remove_finished();
         assert!(!cache.has_active_pistons());
         assert!(cache.get_moving_block_piston(&block).is_none());
     }
