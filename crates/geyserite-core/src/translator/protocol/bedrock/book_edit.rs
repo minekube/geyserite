@@ -11,6 +11,8 @@ use geyserite_protocol_java::packets::serverbound::ServerboundEditBookPacket;
 
 use crate::inventory::{GeyserItemStack, InventoryHolderRef};
 use crate::session::GeyserSession;
+use crate::translator::inventory::RequestInfo;
+use crate::translator::item::item_translator::MAXIMUM_BEDROCK_PAGE_LENGTH;
 use crate::translator::text::convert_incoming_to_plain_text;
 use crate::translator::PacketTranslator;
 
@@ -28,17 +30,17 @@ impl PacketTranslator<BookEditPacket> for BedrockBookEditTranslator {
             tracing::warn!("Page length greater than server allowed!");
             return;
         }
-        let page = packet.page_number as usize;
-        if page >= MAXIMUM_PAGE_COUNT {
-            tracing::warn!("Edited page is out of acceptable bounds!");
-            return;
-        }
 
         let (book, slot) = {
             let inventory = session.player_inventory().read();
             (inventory.item_in_hand().clone(), inventory.held_item_slot())
         };
-        if book.is_empty() {
+        if session.identifier(&book).as_deref() != Some("minecraft:writable_book") {
+            return;
+        }
+        let page = packet.page_number as usize;
+        if page >= MAXIMUM_PAGE_COUNT {
+            tracing::warn!("Edited page is out of acceptable bounds!");
             return;
         }
         let mut components = book.component_patch().cloned().unwrap_or_default();
@@ -48,13 +50,23 @@ impl PacketTranslator<BookEditPacket> for BedrockBookEditTranslator {
 
         let text = || convert_incoming_to_plain_text(&packet.text);
         match packet.action {
+            // Inserting shifts every later page along, so the book can only grow up to the limit
+            BookEditAction::AddPage if pages.len() >= MAXIMUM_PAGE_COUNT => return,
             BookEditAction::AddPage | BookEditAction::ReplacePage if page >= pages.len() => {
                 // Add empty pages in between
                 pages.resize(page, String::new());
                 pages.push(text());
             }
             BookEditAction::AddPage => pages.insert(page, text()),
-            BookEditAction::ReplacePage => pages[page] = text(),
+            BookEditAction::ReplacePage => {
+                if pages[page].encode_utf16().count() > MAXIMUM_BEDROCK_PAGE_LENGTH {
+                    // The client only knows the start of this page, so its edit would drop the
+                    // rest. It gets the item again instead.
+                    InventoryHolderRef::Player.update_slot(session, (36 + slot) as i32);
+                    return;
+                }
+                pages[page] = text();
+            }
             BookEditAction::DeletePage => {
                 if page < pages.len() {
                     pages.remove(page);
@@ -105,7 +117,6 @@ impl PacketTranslator<BookEditPacket> for BedrockBookEditTranslator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::translator::inventory::RequestInfo;
 
     fn edit(action: BookEditAction, page: i32, text: &str) -> BookEditPacket {
         BookEditPacket { action, page_number: page, text: text.to_string(), ..Default::default() }
@@ -126,8 +137,8 @@ mod tests {
         (ServerboundEditBookPacket::PACKET_ID, buf.freeze())
     }
 
-    #[tokio::test]
-    async fn edits_continue_what_is_in_the_book() {
+    /// A player who holds a book with these pages in the slot 2
+    async fn with_book(pages: &[String]) -> GeyserSession {
         let session = GeyserSession::for_test().await;
         let id = (0..2000)
             .find(|id| {
@@ -136,9 +147,8 @@ mod tests {
             })
             .unwrap();
         let mut components = geyserite_protocol_java::data::DataComponents::default();
-        let content = WritableBookContent {
-            pages: ["one", "two"].map(|page| Filterable::new(page.to_string())).to_vec(),
-        };
+        let content =
+            WritableBookContent { pages: pages.iter().cloned().map(Filterable::new).collect() };
         components.put(
             DataComponentType::WritableBookContent,
             DataComponentValue::WritableBookContent(content),
@@ -146,6 +156,36 @@ mod tests {
         let book = GeyserItemStack::with_data_components(id, 1, components);
         session.player_inventory_mut().set_held_item_slot(2);
         session.set_player_inventory_item(38, book);
+        session
+    }
+
+    #[tokio::test]
+    async fn pages_are_only_changed_if_nothing_gets_lost() {
+        // The client only has the start of the first page
+        let mut book = vec!["page".to_string(); 100];
+        book[0] = "ä".repeat(257);
+        book[1] = "ä".repeat(256);
+        let session = with_book(&book).await;
+        let translate = |packet| BedrockBookEditTranslator.translate(&session, packet);
+        session.sent_packets.lock().clear();
+        translate(edit(BookEditAction::ReplacePage, 0, "short"));
+        assert_eq!(pages(&session), book);
+        assert_eq!(session.sent_packets.lock().len(), 1, "it gets the item again");
+        translate(edit(BookEditAction::AddPage, 5, "one too many"));
+        assert_eq!(pages(&session), book);
+        translate(edit(BookEditAction::ReplacePage, 1, "short"));
+        book[1] = "short".to_string();
+        assert_eq!(pages(&session), book);
+
+        // Other items have no pages
+        session.set_player_inventory_item(38, GeyserItemStack::new(1, 1));
+        translate(edit(BookEditAction::AddPage, 0, "text"));
+        assert_eq!(session.player_inventory().read().item_in_hand().component_patch(), None);
+    }
+
+    #[tokio::test]
+    async fn edits_continue_what_is_in_the_book() {
+        let session = with_book(&["one".to_string(), "two".to_string()]).await;
         let translate = |packet| BedrockBookEditTranslator.translate(&session, packet);
 
         translate(edit(BookEditAction::ReplacePage, 1, "§lzwei"));

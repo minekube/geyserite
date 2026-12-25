@@ -184,9 +184,7 @@ mod tests {
     #[test]
     fn test_build_count_matches_java_formula() {
         // Java: 3 potion-type inputs * Potion.VALUES.length, plus one entry per brewing
-        // ingredient (glass bottle + ingredient). `Potion::VALUES` here has 46 entries, matching
-        // upstream `Potion.java`'s 46 declared constants (see module doc on
-        // `inventory::potion::Potion::VALUES`); 3 inputs and 21 ingredients are the fixed lists
+        // ingredient (glass bottle + ingredient). 3 inputs and 21 ingredients are the fixed lists
         // ported from `PotionMixRegistryLoader.java`.
         let mappings = test_mappings();
         let potion_mixes = PotionMixRegistryLoader::build(&mappings);
