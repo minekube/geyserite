@@ -60,7 +60,6 @@ impl PacketTranslator<ClientboundOpenScreenPacket> for JavaOpenScreenTranslator 
         let new = InventoryHolderRef::Container(holder.clone());
         if let Some(reusable) = reusable {
             holder.inherit_from(reusable);
-            session.forget_lodestones_of(reusable);
             session.set_current_inventory(Some(new.clone()));
             // If the current inventory is still pending, it'll be updated once open
             if new.is_displayed(session) {

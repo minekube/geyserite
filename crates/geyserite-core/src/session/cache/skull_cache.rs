@@ -280,7 +280,7 @@ pub(crate) mod tests {
         AddPlayerPacket, MoveMode, MovePlayerPacket, PlayerListAction, PlayerListPacket,
         RemoveEntityPacket, SetEntityDataPacket,
     };
-    use bedrock_protocol_rs::types::EntityDataValue;
+    use bedrock_protocol_rs::types::{EntityDataValue, EntityFlag};
     use geyserite_protocol_java::data::component::ProfileProperty;
 
     use super::*;
@@ -443,9 +443,10 @@ pub(crate) mod tests {
         assert_eq!(shown(&cache), [0]);
     }
 
-    fn flags(session: &GeyserSession) -> Vec<u128> {
+    /// What the client was told about whether the head can be seen
+    fn invisible(session: &GeyserSession) -> Vec<bool> {
         let packets = session.take_sent::<SetEntityDataPacket>();
-        packets.into_iter().map(|packet| packet.metadata.flags).collect()
+        packets.into_iter().map(|packet| packet.metadata.has_flag(EntityFlag::Invisible)).collect()
     }
 
     #[tokio::test]
@@ -456,7 +457,7 @@ pub(crate) mod tests {
         assert!(cache.put_skull(&session, (1, 64, -2), &head, head_on_floor("4")));
 
         let [player] = &session.take_sent::<AddPlayerPacket>()[..] else { panic!() };
-        assert_eq!(player.metadata.flags, 1 << 5);
+        assert!(player.metadata.has_flag(EntityFlag::Invisible));
         assert_eq!(player.metadata.entries[&38], EntityDataValue::Float(1.08));
         assert_eq!(player.username, "");
         let [teleport, look] = &session.take_sent::<MovePlayerPacket>()[..] else { panic!() };
@@ -469,7 +470,7 @@ pub(crate) mod tests {
         }
 
         tokio::time::sleep(Duration::from_millis(400)).await;
-        assert_eq!(flags(&session), [0]);
+        assert_eq!(invisible(&session), [false]);
         let [add, remove] = &session.take_sent::<PlayerListPacket>()[..] else { panic!() };
         let PlayerListAction::Add(entries) = &add.action else { panic!() };
         assert_eq!(entries[0].uuid, player.uuid);
@@ -480,15 +481,15 @@ pub(crate) mod tests {
         // It turned, but it's still the same head
         assert_eq!(cache.update_skull(&session, (1, 64, -2), head_on_floor("8")), None);
         assert_eq!(session.take_sent::<MovePlayerPacket>()[0].rotation.y, 0.0);
-        assert!(flags(&session).is_empty());
+        assert!(invisible(&session).is_empty());
 
         // Another one is hidden until it's loaded
         let other = profile(answer_skin("blue_head", [0, 0, 255, 255]));
         assert!(cache.put_skull(&session, (1, 64, -2), &other, head_on_floor("8")));
-        assert_eq!(flags(&session), [1 << 5]);
+        assert_eq!(invisible(&session), [true]);
         cache.remove_skull(&session, (1, 64, -2));
         tokio::time::sleep(Duration::from_millis(400)).await;
-        assert!(flags(&session).is_empty());
+        assert!(invisible(&session).is_empty());
         let url = |texture| format!("https://textures.minecraft.net/texture/{texture}");
         assert_eq!(requests(&url("red_head")), 1);
     }
