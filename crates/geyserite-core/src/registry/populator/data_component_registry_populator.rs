@@ -8,7 +8,6 @@
 
 use std::sync::{LazyLock, OnceLock};
 
-use bytes::Bytes;
 use geyserite_protocol_java::data::{read_data_component_patch, DataComponents};
 
 use super::read_resource;
@@ -41,6 +40,7 @@ impl DataComponentRegistryPopulator {
     /// Ported from: `DataComponentRegistryPopulator.load`
     pub fn load_resolvable_components() {
         // Like Java, we don't start without them
+        assert_eq!(TABLE.parts(part::ITEMS).len(), JAVA_ITEM_ID_ORDER.len(), "the items in tables/item_components.bin");
         RESOLVABLE_COMPONENTS.get_or_init(|| resolvable_components_of_all().unwrap_or_else(|error| panic!("{error}")));
     }
 }
@@ -54,21 +54,20 @@ fn vanilla_components(java_id: usize) -> Option<&'static DataComponents> {
         LazyLock::new(|| JAVA_ITEM_ID_ORDER.iter().map(|_| OnceLock::new()).collect());
 
     let components = ITEMS.get(java_id)?.get_or_init(|| {
-        let mut all = DataComponents::new();
-        for number in TABLE.parts(part::ITEMS).numbers::<2>(java_id).iter() {
-            add_value(TABLE.parts(part::VALUES).at(number), &mut all);
-        }
-        all
+        let values = TABLE.parts(part::ITEMS).numbers::<2>(java_id);
+        read_values(values.iter().map(|number| TABLE.parts(part::VALUES).at(number)))
     });
     Some(components)
 }
 
-/// Adds a component that is written with its type in front
-fn add_value(value: &[u8], components: &mut DataComponents) {
-    // One component to add, none to remove
-    let mut patch = Bytes::from([&[1, 0], value].concat());
-    let value = read_data_component_patch(&mut patch).expect("a test has read all values");
-    value.apply_patch_to(components);
+/// Reads the values of an item, each with its type in front. All of them at once, so that no room is
+/// left for more.
+fn read_values<'a>(values: impl ExactSizeIterator<Item = &'a [u8]>) -> DataComponents {
+    // So many to add, and none to remove. Up to 127 are written as a single byte.
+    let count = i8::try_from(values.len()).expect("an item has fewer components");
+    let mut patch = vec![count as u8, 0];
+    values.for_each(|value| patch.extend_from_slice(value));
+    read_data_component_patch(&mut patch.into()).expect("a test has read all values")
 }
 
 fn resolvable_components_of_all() -> Result<Vec<Vec<ResolvableComponent>>, String> {
@@ -160,8 +159,7 @@ mod tests {
     #[test]
     fn every_item_has_the_components_of_the_mappings() {
         for (java_id, values) in components_of_the_mappings().into_iter().enumerate() {
-            let mut expected = DataComponents::new();
-            values.iter().for_each(|value| add_value(value, &mut expected));
+            let expected = read_values(values.iter().map(Vec::as_slice));
             assert_eq!(expected.len(), values.len());
             assert_eq!(default_components(java_id as i32), Some(&expected));
             assert_eq!(default_components_for_item(JAVA_ITEM_ID_ORDER[java_id]), Some(&expected));
