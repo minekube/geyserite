@@ -254,7 +254,7 @@ mod tests {
     async fn it_ends_with_the_session() {
         let session = session().await;
         session.update_ticking_state(1000.0, false);
-        let (sender, ran) = channel();
+        let (sender, ran) = oneshot::channel();
         session.schedule_in_event_loop(Duration::from_millis(20), move |_| sender.send(()).unwrap());
         session.disconnect("Bye");
         session.wait_for_event_loop().await;
@@ -262,7 +262,7 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert_eq!(session.ticks(), ticks);
         // Neither ran nor waits anymore
-        assert!(ran.recv().is_err());
+        assert!(ran.await.is_err());
 
         let weak = Arc::downgrade(&session);
         drop(session);
