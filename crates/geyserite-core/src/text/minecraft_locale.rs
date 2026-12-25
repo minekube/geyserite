@@ -11,23 +11,23 @@
 //! - "item.minecraft.diamond_sword" -> "Diamond Sword"
 //! - "entity.minecraft.creeper" -> "Creeper"
 
-use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
-use indexmap::IndexMap;
 use once_cell::sync::Lazy;
 use parking_lot::{Mutex, RwLock};
-use serde::de::IgnoredAny;
-use serde::Deserialize;
+use serde::de::{Error as _, IgnoredAny, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer};
 use tokio::runtime::Handle;
 
 use super::translations::Translations;
 
 /// The languages that are loaded, by their Bedrock locales
-static LOCALE_MAPPINGS: Lazy<RwLock<HashMap<String, Translations>>> = Lazy::new(Default::default);
+static LOCALE_MAPPINGS: Lazy<RwLock<HashMap<String, Arc<Translations>>>> = Lazy::new(Default::default);
 
 /// The languages that players have, or had not long ago
 static LANGUAGES_OF_PLAYERS: Lazy<Mutex<HashMap<String, Usage>>> = Lazy::new(Default::default);
@@ -56,21 +56,42 @@ static REPLACED_KEYS: Lazy<RwLock<HashMap<String, String>>> = Lazy::new(|| RwLoc
 /// Default locale to use when requested locale isn't available
 const DEFAULT_LOCALE: &str = "en_us";
 
-/// A string of a JSON file, which is only copied if something in it is escaped
-#[derive(Deserialize, PartialEq, Eq, Hash)]
-struct Text<'a>(#[serde(borrow)] Cow<'a, str>);
+/// Gives every text of a JSON file to a function, without having more than one of them in memory
+struct Texts<F>(F);
 
 #[derive(Deserialize)]
 #[serde(untagged)]
-enum Entry<'a> {
-    Text(#[serde(borrow)] Text<'a>),
+enum Entry {
+    Text(String),
     Other(IgnoredAny),
+}
+
+impl<'de, F: FnMut(&str, &str) -> io::Result<()>> Visitor<'de> for Texts<F> {
+    type Value = ();
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        formatter.write_str("an object with the texts")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(mut self, mut entries: A) -> Result<(), A::Error> {
+        while let Some((key, entry)) = entries.next_entry::<String, Entry>()? {
+            if let Entry::Text(text) = entry {
+                (self.0)(&key, &text).map_err(A::Error::custom)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn read_texts(json: impl Read, add: impl FnMut(&str, &str) -> io::Result<()>) -> serde_json::Result<()> {
+    let mut json = serde_json::Deserializer::from_reader(json);
+    json.deserialize_map(Texts(add))?;
+    json.end()
 }
 
 /// The language of a player, which stays loaded while there is one of these.
 ///
-/// Java never gives a language back. Its texts are still on the disk, so here the next player with it
-/// loads them again.
+/// Java never gives a language back. Its file is still there, so here the next player with it loads it again.
 pub struct LanguageOfPlayer {
     locale: String,
     /// A session can end in a thread that doesn't belong to the runtime, such as the one of the scoreboard
@@ -114,40 +135,41 @@ impl MinecraftLocale {
     }
 
     /// Load a locale from a JSON string
-    pub fn load_locale_from_string(locale: &str, json: &str) -> std::io::Result<()> {
-        Self::load_locale(locale, &[json.to_string()]).map(|_| ())
+    pub fn load_locale_from_string(locale: &str, json: &str) -> io::Result<()> {
+        Self::load_locale(locale, None, &[json], |json| Ok(json.as_bytes())).map(|_| ())
     }
 
-    /// Loads a locale from its files, of which the later ones replace texts of the ones before.
+    /// Loads a locale from its files, of which the later ones replace texts of the ones before. What is needed
+    /// of them is written into `folder`, if there is one.
     /// Returns whether there are any texts.
     ///
     /// Ported from: `MinecraftLocale.parseLangFile`
-    fn load_locale(locale: &str, files: &[String]) -> std::io::Result<bool> {
+    fn load_locale<'a, T, R: Read>(
+        locale: &str,
+        folder: Option<&Path>,
+        files: &'a [T],
+        open: impl Fn(&'a T) -> io::Result<R>,
+    ) -> io::Result<bool> {
         let removed_keys = REMOVED_KEYS.read();
         let replaced_keys = REPLACED_KEYS.read();
-        // In the order of the files. The new and the old key of a text can both be in one.
-        let mut texts: Vec<(Cow<str>, Cow<str>)> = Vec::new();
-        for json in files {
-            let entries: IndexMap<Text, Entry> = serde_json::from_str(json).map_err(|error| {
-                std::io::Error::new(std::io::ErrorKind::InvalidData, format!("Invalid JSON: {error}"))
-            })?;
-            texts.reserve(entries.len());
-            for (Text(key), value) in entries {
-                if let (Entry::Text(Text(value)), false) = (value, removed_keys.contains(&*key)) {
-                    let new_key = replaced_keys.get(&*key).map(|key| Cow::Borrowed(key.as_str()));
-                    texts.push((new_key.unwrap_or(key), value));
-                }
-            }
-        }
-        if texts.is_empty() {
+        // The new and the old key of a text can both be in a file, then the later one of them counts
+        let translations = Translations::new(folder, |writer| {
+            files.iter().try_for_each(|file| {
+                let added = read_texts(open(file)?, |key, text| {
+                    if removed_keys.contains(key) {
+                        return Ok(());
+                    }
+                    writer.add(replaced_keys.get(key).map_or(key, String::as_str), text)
+                });
+                added.map_err(|error| io::Error::new(io::ErrorKind::InvalidData, format!("Invalid JSON: {error}")))
+            })
+        })?;
+        if translations.is_empty() {
             return Ok(false);
         }
-        let mut translations = Translations::new(texts);
         let locale = Self::normalize_locale(locale);
         tracing::debug!("Loaded Minecraft locale: {locale}");
-        let mut mappings = LOCALE_MAPPINGS.write();
-        translations.share_keys(mappings.values());
-        mappings.insert(locale, translations);
+        LOCALE_MAPPINGS.write().insert(locale, Arc::new(translations));
         Ok(true)
     }
 
@@ -229,11 +251,12 @@ impl MinecraftLocale {
 
     /// Get a translated string if present, or None
     pub fn get_locale_string_if_present(key: &str, locale: &str) -> Option<String> {
-        let locale = Self::normalize_locale(locale);
-        let mappings = LOCALE_MAPPINGS.read();
-
-        let text = |locale: &str| mappings.get(locale)?.get(key);
-        text(&locale).or_else(|| text(DEFAULT_LOCALE)).map(str::to_string)
+        // The disk can be slow, so nobody else waits for it
+        let text = |locale: &str| {
+            let translations = LOCALE_MAPPINGS.read().get(locale).cloned();
+            translations?.get(key)
+        };
+        text(&Self::normalize_locale(locale)).or_else(|| text(DEFAULT_LOCALE))
     }
 
     /// Normalize a locale code to lowercase
@@ -270,12 +293,13 @@ impl MinecraftLocale {
     /// Load locale from config folder (both main file and override). Returns whether there is one.
     ///
     /// Ported from: `MinecraftLocale.loadLocale`
-    pub fn load_locale_from_folder(config_folder: &Path, locale: &str) -> std::io::Result<bool> {
+    pub fn load_locale_from_folder(config_folder: &Path, locale: &str) -> io::Result<bool> {
         // The files have the name of the Java locale, which is not always the one of Bedrock
         let main = Self::get_locale_path(config_folder, locale);
         let overrides = Self::get_locale_override_path(config_folder, locale);
-        let files = [main, overrides].into_iter().filter(|path| path.exists());
-        Self::load_locale(locale, &files.map(fs::read_to_string).collect::<Result<Vec<_>, _>>()?)
+        let files: Vec<_> = [main, overrides].into_iter().filter(|path| path.exists()).collect();
+        let folder = Self::get_locale_folder(config_folder);
+        Self::load_locale(locale, Some(&folder), &files, |path| fs::File::open(path).map(BufReader::new))
     }
 
     /// Ensure the American English locale cache is available and load it when present.
@@ -298,6 +322,7 @@ impl MinecraftLocale {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_allocator::peak;
     use serial_test::serial;
 
     #[test]
@@ -550,6 +575,32 @@ mod tests {
         wait(200).await;
         assert_eq!(all(), [true, false, true]);
         drop(stays);
+    }
+
+    #[test]
+    #[serial]
+    fn only_the_place_of_the_texts_is_in_memory() {
+        let directory = tempfile::tempdir().unwrap();
+        fs::create_dir_all(MinecraftLocale::get_locale_folder(directory.path())).unwrap();
+        let texts: std::collections::BTreeMap<_, _> =
+            (0..8800).map(|number| (format!("block.minecraft.number_{number}"), format!("Block {number} \u{e4}\n"))).collect();
+        let json = serde_json::to_string_pretty(&texts).unwrap();
+        fs::write(MinecraftLocale::get_locale_path(directory.path(), "xx_large"), json).unwrap();
+
+        let mut kept = 0;
+        let peak = peak(|| {
+            let load = || MinecraftLocale::load_locale_from_folder(directory.path(), "xx_large").unwrap();
+            let (is_loaded, bytes) = crate::test_allocator::kept(load);
+            assert!(is_loaded);
+            kept = bytes;
+        });
+        assert!(kept < 2_000 && peak < 500_000, "{kept} bytes stay of {peak}");
+        // The file of the user can go, only what was read from it counts
+        drop(directory);
+        for (key, text) in texts {
+            assert_eq!(MinecraftLocale::get_locale_string(&key, "xx_large"), text);
+        }
+        MinecraftLocale::unload("xx_large");
     }
 
     /// Panics are caught and the game goes on

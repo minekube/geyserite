@@ -45,6 +45,13 @@ pub fn allocations(code: impl FnOnce()) -> usize {
     ALLOCATIONS.get() - before
 }
 
+/// How many bytes are left of the code, with what it returns
+pub fn kept<T>(code: impl FnOnce() -> T) -> (T, isize) {
+    let before = BYTES.get();
+    let result = code();
+    (result, BYTES.get() - before)
+}
+
 /// How many bytes the code has at once at most
 pub fn peak(code: impl FnOnce()) -> isize {
     let before = BYTES.get();
