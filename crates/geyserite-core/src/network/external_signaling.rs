@@ -33,8 +33,9 @@ use crate::constants::NAME;
 use crate::geyser::Geyser;
 use crate::util::build_data;
 
-/// How long the service has to take note that this server is gone.
-const SHUTDOWN_WAIT: Duration = Duration::from_secs(20);
+/// How long the service has to take note that this server is gone. Java waits for 20 seconds, but
+/// Docker ends whoever takes longer than 10 to stop.
+const SHUTDOWN_WAIT: Duration = Duration::from_secs(5);
 
 pub struct ExternalSignaling {
     /// Where NetherNet keeps its files.
