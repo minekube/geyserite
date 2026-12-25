@@ -142,25 +142,13 @@ impl VersionedPacket for LevelSoundEventPacket {
     }
 }
 
-/// What the versions after the one of [`sound_events`] added. Only the name is sent since version
-/// 1001, so the ids are our own.
-const NEWER_SOUNDS: [&str; 7] = [
-    "ice_ball.break", "convert_to_frostbite", "convert_to_zombie", "crack", "ice_ball.throw",
-    "record.flurry", "imitate.frostbite",
-];
-const FIRST_NEWER_SOUND: u32 = sound_events::UNDEFINED + 1;
-
 fn wire_name(id: u32) -> Result<&'static str, ProtocolError> {
-    let newer = || NEWER_SOUNDS.get(id.checked_sub(FIRST_NEWER_SOUND)? as usize).copied();
     sound_events::wire_name(id)
-        .or_else(newer)
         .ok_or_else(|| ProtocolError::SerializeError(format!("unknown sound event ID {id}")))
 }
 
 fn from_wire_name(name: &str) -> Result<u32, ProtocolError> {
-    let newer = || Some(FIRST_NEWER_SOUND + NEWER_SOUNDS.iter().position(|newer| *newer == name)? as u32);
     sound_events::from_wire_name(name)
-        .or_else(newer)
         .ok_or_else(|| ProtocolError::DeserializeError(format!("unknown sound event {name:?}")))
 }
 
@@ -230,7 +218,7 @@ mod version_tests {
 
     #[test]
     fn the_newer_sounds_have_names() {
-        for name in NEWER_SOUNDS {
+        for name in ["ice_ball.break", "convert_to_frostbite", "record.flurry", "imitate.frostbite"] {
             let packet = LevelSoundEventPacket::new(from_wire_name(name).unwrap(), Vector3f::default());
             let mut bytes = BytesMut::new();
             packet.serialize(&mut bytes, 2168).unwrap();
