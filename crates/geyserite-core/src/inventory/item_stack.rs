@@ -225,6 +225,25 @@ impl GeyserItemStack {
         gathered
     }
 
+    /// One component of what [`Self::gather_components`] returns
+    fn gathered_component<'a>(
+        &'a self,
+        java_identifier: &str,
+        component_cache: &'a ComponentCache,
+        component_type: DataComponentType,
+    ) -> Option<&'a DataComponentValue> {
+        let resolved = component_cache.get_resolved_components(java_identifier);
+        for patch in [self.components.as_ref(), resolved].into_iter().flatten() {
+            if patch.is_removed(component_type) {
+                return None;
+            }
+            if let Some(value) = patch.get(component_type) {
+                return Some(value);
+            }
+        }
+        default_components_for_item(java_identifier)?.get(component_type)
+    }
+
     /// Java `GeyserItemStack.getComponent`: a stack patch (including an explicit removal) wins
     /// over session-resolved and static item defaults.
     pub fn get_component(
@@ -233,9 +252,7 @@ impl GeyserItemStack {
         component_cache: &ComponentCache,
         component_type: DataComponentType,
     ) -> Option<DataComponentValue> {
-        self.gather_components(java_identifier, component_cache)
-            .get(component_type)
-            .cloned()
+        self.gathered_component(java_identifier, component_cache, component_type).cloned()
     }
 
     /// Java `GeyserItemStack.hasComponent` over the gathered component map.
@@ -245,8 +262,7 @@ impl GeyserItemStack {
         component_cache: &ComponentCache,
         component_type: DataComponentType,
     ) -> bool {
-        self.gather_components(java_identifier, component_cache)
-            .contains(component_type)
+        self.gathered_component(java_identifier, component_cache, component_type).is_some()
     }
 
     /// Check if the item has any non-base components
