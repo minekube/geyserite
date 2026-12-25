@@ -9,6 +9,8 @@ mod console;
 mod geyser_standalone_logger;
 mod log_file;
 mod profiling;
+#[cfg(target_os = "linux")]
+mod program_pages;
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -121,6 +123,8 @@ async fn run(arguments: &Arguments, logger: GeyserStandaloneLogger) -> anyhow::R
         console::start(geyser, logger, move || stopped.notify_one());
         profiling::serve_if_wanted(profiles).await;
         allocator::release_freed_memory();
+        #[cfg(target_os = "linux")]
+        tokio::spawn(program_pages::release_every_minute());
         stop.notified().await;
     }
     geyser.shutdown().await;
