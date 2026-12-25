@@ -542,6 +542,7 @@ fn entities_sync_to_the_last_step() {
 fn explosion() {
     const PARTICLE: u8 = ParticleType::Explosion as u8;
     const FLAME: u8 = ParticleType::Flame as u8;
+    const BLOCK: u8 = ParticleType::Block as u8;
     let explode: ClientboundExplodePacket = packet(&bytes![
         1f64.to_be_bytes(),
         2f64.to_be_bytes(),
@@ -553,7 +554,12 @@ fn explosion() {
         text("minecraft:boom"),
         [1],
         16f32.to_be_bytes(), // a sound that is no builtin one
-        [1, FLAME],
+        [2],
+        [BLOCK, 0xC2, 0x1A],
+        0.5f32.to_be_bytes(),
+        1f32.to_be_bytes(),
+        [7], // the block 3394 with weight 7
+        [FLAME],
         1f32.to_be_bytes(),
         2f32.to_be_bytes(),
         [6], // a flame with weight 6
@@ -570,6 +576,10 @@ fn explosion() {
     assert!(
         matches!(&explode.explosion_sound, Some(Sound::Custom { name, range: Some(16.0) }) if name == "minecraft:boom")
     );
+    let blocks = explode.block_particles.entries.iter();
+    let blocks: Vec<_> = blocks.map(|it| (it.data.particle.clone(), it.data.scaling, it.data.speed, it.weight)).collect();
+    let block = Particle::with_data(ParticleType::Block, ParticleData::Block(3394));
+    assert_eq!(blocks, [(block, 0.5, 1.0, 7), (Particle::new(ParticleType::Flame), 1.0, 2.0, 6)]);
 }
 
 #[test]

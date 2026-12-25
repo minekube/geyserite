@@ -85,7 +85,7 @@ pub fn send_skin_packet(session: &GeyserSession, avatar: &Avatar, shown: &SkinDa
         if avatar.is_replaced(&session) {
             return;
         }
-        let listed = avatar.is_listed(&session);
+        let listed = avatar.is_listed();
         player_list_utils::send_skin_using_player_list(&session, entry, avatar.uuid, listed);
     });
 }
@@ -258,7 +258,7 @@ mod tests {
         url
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn skins_are_shown_through_the_player_list() {
         use bedrock_protocol_rs::packet::{PlayerListAction, PlayerListPacket};
 

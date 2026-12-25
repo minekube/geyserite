@@ -39,6 +39,9 @@ pub mod scoreboard;
 pub mod session;
 pub mod skin;
 pub mod statistics;
+pub mod tables;
+#[cfg(test)]
+mod test_allocator;
 pub mod text;
 pub mod translator;
 pub mod util;

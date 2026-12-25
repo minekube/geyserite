@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use p12_keystore::{KeyStore, Pkcs12ImportPolicy};
 use pkcs8::EncryptedPrivateKeyInfoRef;
-use rustls::crypto::ring;
+use rustls::crypto::ring::{self, kx_group};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::ServerConfig;
@@ -52,7 +52,10 @@ impl Https {
         // Deprecated because it knows no post-quantum key exchange. The HTTP client depends on ring as
         // well, and with two providers in rustls every other user of it would have to choose one.
         #[allow(deprecated)]
-        let provider = ring::default_provider();
+        let mut provider = ring::default_provider();
+        // Without secp384r1: rustls prefers it whatever the order here is, but most clients begin with a
+        // key for X25519 only, and would need a second hello. TLS 1.3 requires secp256r1 of every client.
+        provider.kx_groups = vec![kx_group::X25519, kx_group::SECP256R1];
         ServerConfig::builder_with_provider(Arc::new(provider))
             .with_safe_default_protocol_versions()
             .and_then(|builder| builder.with_no_client_auth().with_single_cert(certificates, key))
@@ -146,6 +149,39 @@ pub(super) mod tests {
         std::fs::write(path("store.p12"), written).unwrap();
         Https::from_keystore(&path("store.p12"), "secret").unwrap();
         assert!(Https::from_keystore(&path("store.p12"), "wrong").is_err());
+    }
+
+    /// Browsers, OpenSSL and most others offer several groups, but guess X25519.
+    #[test]
+    fn a_usual_client_needs_no_second_hello() {
+        use rustls::client::{ClientSessionMemoryCache, ClientSessionStore, Resumption};
+        use rustls::{ClientConfig, ClientConnection, HandshakeKind, NamedGroup, RootCertStore, ServerConnection};
+
+        let (https, certificate) = self_signed();
+        let mut roots = RootCertStore::empty();
+        roots.add(certificate).unwrap();
+        #[allow(deprecated)]
+        let provider = Arc::new(ring::default_provider());
+        let builder = ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions().unwrap();
+        let mut config = builder.with_root_certificates(roots).with_no_client_auth();
+        let known = ClientSessionMemoryCache::new(8);
+        known.set_kx_hint("localhost".try_into().unwrap(), NamedGroup::X25519);
+        config.resumption = Resumption::store(Arc::new(known));
+
+        let mut client = ClientConnection::new(Arc::new(config), "localhost".try_into().unwrap()).unwrap();
+        let mut server = ServerConnection::new(https.0).unwrap();
+        while client.is_handshaking() || server.is_handshaking() {
+            let mut sent = Vec::new();
+            client.write_tls(&mut sent).unwrap();
+            server.read_tls(&mut sent.as_slice()).unwrap();
+            server.process_new_packets().unwrap();
+            sent.clear();
+            server.write_tls(&mut sent).unwrap();
+            client.read_tls(&mut sent.as_slice()).unwrap();
+            client.process_new_packets().unwrap();
+        }
+        assert_eq!(server.handshake_kind(), Some(HandshakeKind::Full));
+        assert_eq!(server.negotiated_key_exchange_group().unwrap().name(), NamedGroup::X25519);
     }
 
     #[test]

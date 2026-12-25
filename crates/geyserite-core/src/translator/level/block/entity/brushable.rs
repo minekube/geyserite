@@ -41,8 +41,8 @@ impl BlockEntityTranslator for BrushableBlockEntityTranslator {
         let dusted = state.number("dusted").unwrap_or_default();
         bedrock.insert("brush_count".into(), Value::Int(dusted));
         // The type of brushable block, not sure why Bedrock requires this
-        let identifier = session.get_bedrock_block(state.java_id()).identifier.clone();
-        let identifier = identifier.strip_prefix("minecraft:").unwrap_or(&identifier);
+        let identifier = session.get_bedrock_block(state.java_id()).identifier;
+        let identifier = identifier.strip_prefix("minecraft:").unwrap_or(identifier);
         bedrock.insert("type".into(), Value::String(identifier.into()));
     }
 

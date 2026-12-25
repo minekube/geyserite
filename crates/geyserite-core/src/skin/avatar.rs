@@ -58,11 +58,11 @@ impl Avatar {
     }
 
     /// Ported from: `AvatarEntity.isListed`
-    pub fn is_listed(&self, session: &GeyserSession) -> bool {
+    pub fn is_listed(&self) -> bool {
         match &self.kind {
-            Kind::Own => session.player_entity().is_listed(),
             Kind::Player(player) => player.is_listed(),
-            Kind::Other => false,
+            // Java Geyser never marks the own player as listed
+            Kind::Own | Kind::Other => false,
         }
     }
 

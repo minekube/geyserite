@@ -326,6 +326,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn who_leaves_during_the_login_is_not_kept() {
+        Geyser::init(Default::default(), None);
+        for leaves in [false, true] {
+            let client = Client::new(true).await;
+            // Nobody can join twice, not even in tests
+            let xuid = rand::random::<u64>().to_string();
+            let mut chain = login().chain;
+            chain.identity.xuid = xuid.clone();
+            client.session.set_auth_chain_data(chain);
+            if leaves {
+                // The task that reads from the client noticed it while the login was checked
+                client.session.disconnect("Bye");
+            }
+            client.handler.finish_login();
+            let sessions = Geyser::instance().session_manager();
+            assert_eq!(sessions.is_xuid_already_pending(&xuid), !leaves);
+            client.session.disconnect("Bye");
+        }
+    }
+
+    #[tokio::test]
     async fn a_client_that_cannot_answer_does_not_take_the_place_of_the_player() {
         Geyser::init(Default::default(), None);
         let stolen = login();
@@ -352,22 +373,6 @@ mod tests {
         client.request_network_settings().await;
         client.log_in().await;
         client.assert_joined();
-    }
-
-    #[tokio::test]
-    async fn who_leaves_during_the_login_is_not_kept() {
-        for leaves in [false, true] {
-            let mut client = Client::new(false).await;
-            client.request_network_settings().await;
-            if leaves {
-                // The task that reads from the client noticed it while the login was checked
-                client.session.disconnect("Bye");
-            }
-            client.log_in().await;
-            let xuid = client.session.xuid().unwrap();
-            assert_eq!(Geyser::instance().session_manager().is_xuid_already_pending(&xuid), !leaves);
-            client.session.disconnect("Bye");
-        }
     }
 
     #[tokio::test]

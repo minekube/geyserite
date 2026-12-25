@@ -20,28 +20,27 @@ fn tickets(state: &State) -> Vec<&str> {
 /// Waits until everything that is left is saved, but not sent.
 async fn saved(home: &Home, count: usize) {
     let is_saved = || home.state()["pendingEvents"].as_array().is_some_and(|pending| pending.len() == count);
-    timeout(PATIENCE, async {
-        while !is_saved() {
-            sleep(Duration::from_millis(20)).await;
-        }
-        sleep(Duration::from_millis(50)).await;
-    })
-    .await
-    .expect("they are saved");
+    until(is_saved).await;
+    pause(Duration::from_millis(50)).await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn reports_go_out_together_after_ten_seconds() {
+    let clock = StoppedClock::new();
     let provider = FakeProvider::start().await;
     let home = Home::new();
     let server = home.started(&provider).await;
     arrived(&server, "first");
+    clock.pass(SECOND).await;
     saved(&home, 1).await;
     arrived(&server, "second");
     assert!(server.client.report_game_outcome("third", GameOutcome::Rejected, "unsupported_version"));
+    clock.pass(SECOND).await;
     saved(&home, 3).await;
+    // Ten seconds from the first one on
+    clock.pass(GATHERING - 2 * SECOND).await;
     assert_eq!(provider.state().count("outcomes"), 0);
-    skip(GATHERING).await;
+    clock.pass(SECOND).await;
     eventually(&provider, |state| state.events.len() == 3).await;
     assert_eq!(tickets(&provider.state()), ["first", "second", "third"]);
     assert_eq!(provider.state().count("outcomes"), 1);
@@ -55,16 +54,22 @@ async fn reports_go_out_together_after_ten_seconds() {
 }
 
 const GATHERING: Duration = Duration::from_secs(10);
+/// How often the host looks whether there is something to send.
+const SECOND: Duration = Duration::from_secs(1);
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_full_batch_does_not_wait_and_a_burst_goes_out_in_batches() {
+    let clock = StoppedClock::new();
     let provider = FakeProvider::start().await;
     let home = Home::new();
     let server = home.started(&provider).await;
     for index in 0..250 {
         arrived(&server, &format!("burst-{index}"));
     }
-    eventually(&provider, |state| state.events.len() == 200).await;
+    for sent in [100, 200] {
+        clock.pass(SECOND).await;
+        eventually(&provider, |state| state.events.len() == sent).await;
+    }
     assert_eq!(provider.state().count("outcomes"), 2);
     server.client.drain().await.unwrap();
     assert_eq!(provider.state().events.len(), 250);

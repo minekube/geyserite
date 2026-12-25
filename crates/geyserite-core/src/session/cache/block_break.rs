@@ -84,6 +84,30 @@ pub struct DestructionProgress {
     pub rate: i32,
 }
 
+/// The block that the player breaks
+#[derive(Debug, Default)]
+struct CurrentBreak {
+    /// Current block position being broken
+    current_block_pos: Option<BlockPos>,
+    /// Current block state ID
+    current_block_state_id: Option<i32>,
+    /// Updated server block state ID (for sync)
+    updated_server_block_state_id: Option<i32>,
+    /// Whether server-side block breaking is required
+    server_side_block_breaking: bool,
+    /// Current break progress (0.0 to 1.0+)
+    current_progress: f32,
+    /// Current block face being broken
+    current_block_face: Option<Direction>,
+    /// Last mined position (to ignore subsequent actions)
+    last_mined_position: Option<BlockPos>,
+    /// Item frame position (to ignore interactions)
+    item_frame_pos: Option<BlockPos>,
+    /// The last item used to break blocks. Used to track whether block breaking should be
+    /// re-started as the held item changed.
+    current_item_stack: Option<GeyserItemStack>,
+}
+
 /// Block break handler for managing block breaking state
 ///
 /// Handles:
@@ -91,10 +115,9 @@ pub struct DestructionProgress {
 /// - Break progress tracking
 /// - Custom block/item break speed handling
 /// - Caching destruction stages from other players
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct BlockBreakHandler {
-    /// Never held while calling anything of the session
-    breaking: Mutex<Breaking>,
+    current: Mutex<CurrentBreak>,
     /// Blocks that have been restored (to avoid duplicates)
     restored_blocks: Mutex<HashSet<BlockPos>>,
     /// The blocks other players break, the oldest one first
@@ -103,30 +126,6 @@ pub struct BlockBreakHandler {
     ///
     /// Ported from: `BlockBreakHandler.BlockPredicateCache`.
     block_predicate_cache: Mutex<BlockPredicateCacheState>,
-}
-
-/// What the player is breaking
-#[derive(Debug, Default)]
-struct Breaking {
-    /// Current block position being broken
-    block_pos: Option<BlockPos>,
-    /// Current block state ID
-    block_state_id: Option<i32>,
-    /// Updated server block state ID (for sync)
-    updated_server_block_state_id: Option<i32>,
-    /// Whether server-side block breaking is required
-    server_side: bool,
-    /// Current break progress (0.0 to 1.0+)
-    progress: f32,
-    /// Current block face being broken
-    block_face: Option<Direction>,
-    /// The last item used to break blocks. Used to track whether block breaking should be
-    /// re-started as the held item changed.
-    item_stack: Option<GeyserItemStack>,
-    /// Last mined position (to ignore subsequent actions)
-    last_mined_position: Option<BlockPos>,
-    /// Item frame position (to ignore interactions)
-    item_frame_pos: Option<BlockPos>,
 }
 
 /// Cached adventure-mode `CAN_BREAK` predicate result, keyed on the last-checked block state and
@@ -184,72 +183,82 @@ impl BlockBreakHandler {
 
     /// Create a new block break handler
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            current: Mutex::default(),
+            restored_blocks: Mutex::new(HashSet::new()),
+            destruction_progress: Mutex::new(Vec::new()),
+            block_predicate_cache: Mutex::new(BlockPredicateCacheState::default()),
+        }
     }
 
     /// Get the current block position being broken
     pub fn current_block_pos(&self) -> Option<BlockPos> {
-        self.breaking.lock().block_pos
+        self.current.lock().current_block_pos
     }
 
     /// Set the current block position
     pub fn set_current_block_pos(&self, pos: Option<BlockPos>) {
-        self.breaking.lock().block_pos = pos;
+        self.current.lock().current_block_pos = pos;
     }
 
     /// Get current block state ID
     pub fn current_block_state_id(&self) -> Option<i32> {
-        self.breaking.lock().block_state_id
+        self.current.lock().current_block_state_id
+    }
+
+    /// Set current block state ID
+    pub fn set_current_block_state_id(&self, state_id: Option<i32>) {
+        self.current.lock().current_block_state_id = state_id;
     }
 
     /// Set updated server block state ID
     pub fn set_updated_server_block_state_id(&self, state_id: Option<i32>) {
-        self.breaking.lock().updated_server_block_state_id = state_id;
+        self.current.lock().updated_server_block_state_id = state_id;
     }
 
     /// Get current break progress
     pub fn current_progress(&self) -> f32 {
-        self.breaking.lock().progress
+        self.current.lock().current_progress
     }
 
     /// Set current break progress
     pub fn set_current_progress(&self, progress: f32) {
-        self.breaking.lock().progress = progress;
+        self.current.lock().current_progress = progress;
     }
 
     /// Add progress to current
     pub fn add_progress(&self, progress: f32) {
-        self.breaking.lock().progress += progress;
+        self.current.lock().current_progress += progress;
     }
 
     /// Get current block face
     pub fn current_block_face(&self) -> Option<Direction> {
-        self.breaking.lock().block_face
+        self.current.lock().current_block_face
     }
 
     /// Set current block face
     pub fn set_current_block_face(&self, face: Option<Direction>) {
-        self.breaking.lock().block_face = face;
+        self.current.lock().current_block_face = face;
     }
 
     /// Check if server-side block breaking is enabled
     pub fn is_server_side_block_breaking(&self) -> bool {
-        self.breaking.lock().server_side
+        self.current.lock().server_side_block_breaking
     }
 
     /// Set server-side block breaking flag
     pub fn set_server_side_block_breaking(&self, enabled: bool) {
-        self.breaking.lock().server_side = enabled;
+        self.current.lock().server_side_block_breaking = enabled;
     }
 
     /// Get last mined position
     pub fn last_mined_position(&self) -> Option<BlockPos> {
-        self.breaking.lock().last_mined_position
+        self.current.lock().last_mined_position
     }
 
     /// Set last mined position
     pub fn set_last_mined_position(&self, pos: Option<BlockPos>) {
-        self.breaking.lock().last_mined_position = pos;
+        self.current.lock().last_mined_position = pos;
     }
 
     /// Check if a position was restored
@@ -269,12 +278,12 @@ impl BlockBreakHandler {
 
     /// Get item frame position
     pub fn item_frame_pos(&self) -> Option<BlockPos> {
-        self.breaking.lock().item_frame_pos
+        self.current.lock().item_frame_pos
     }
 
     /// Set item frame position
     pub fn set_item_frame_pos(&self, pos: Option<BlockPos>) {
-        self.breaking.lock().item_frame_pos = pos;
+        self.current.lock().item_frame_pos = pos;
     }
 
     pub fn destruction_progress(&self, position: BlockPos) -> Option<DestructionProgress> {
@@ -309,13 +318,12 @@ impl BlockBreakHandler {
     /// `serverSideBlockBreaking` here - it's only ever reassigned at the top of
     /// [`Self::handle_start_break`], so its stale value between breaks is never read.
     pub fn clear_current(&self) {
-        let mut breaking = self.breaking.lock();
-        *breaking = Breaking {
-            server_side: breaking.server_side,
-            last_mined_position: breaking.last_mined_position,
-            item_frame_pos: breaking.item_frame_pos,
-            ..Breaking::default()
-        };
+        self.set_current_block_pos(None);
+        self.set_current_block_state_id(None);
+        self.set_current_block_face(None);
+        self.set_current_progress(0.0);
+        self.set_updated_server_block_state_id(None);
+        self.current.lock().current_item_stack = None;
     }
 
     /// Full reset including last mined position
@@ -541,17 +549,13 @@ impl BlockBreakHandler {
         }
     }
 
-    /// Ported from: `BlockBreakHandler.handleStartBreak`.
+    /// Ported from: `BlockBreakHandler.handleStartBreak`. Java gets the tick as well and ignores it.
     fn handle_start_break(&self, session: &GeyserSession, position: BlockPos, state: i32, face: Direction, _tick: u64) {
         let item = session.player_inventory().read().item_in_hand().clone();
 
         // Account for fire - the client likes to hit the block behind.
         let fire_pos = block_utils::get_block_position_on_face(bu_pos(position), to_bu_direction(face));
-        let fire_state = session
-            .chunk_cache()
-            .read()
-            .get_block_at(fire_pos.x, fire_pos.y, fire_pos.z);
-        let fire_state = BlockState::from_java_id(fire_state);
+        let fire_state = session.block_at((fire_pos.x, fire_pos.y, fire_pos.z));
         if fire_state.is("fire") || fire_state.is("soul_fire") {
             let sequence = session.world_cache().next_prediction_sequence();
             session.send_player_action(
@@ -600,17 +604,14 @@ impl BlockBreakHandler {
 
             block_utils::spawn_block_break_particles(session, to_bu_direction(face), bu_pos(position), state);
 
-            {
-                let mut breaking = self.breaking.lock();
-                breaking.block_face = Some(face);
-                breaking.block_pos = Some(position);
-                breaking.block_state_id = Some(state);
-                breaking.item_stack = Some(item);
-                // The Java client calls MultiPlayerGameMode#startDestroyBlock which would set this
-                // to zero, but also #continueDestroyBlock in the same tick to advance the break
-                // progress.
-                breaking.progress = break_progress;
-            }
+            self.set_current_block_face(Some(face));
+            self.set_current_block_pos(Some(position));
+            self.set_current_block_state_id(Some(state));
+            self.current.lock().current_item_stack = Some(item);
+            // The Java client calls MultiPlayerGameMode#startDestroyBlock which would set this
+            // to zero, but also #continueDestroyBlock in the same tick to advance the break
+            // progress.
+            self.set_current_progress(break_progress);
 
             let sequence = session.world_cache().next_prediction_sequence();
             session.send_player_action(
@@ -917,7 +918,7 @@ impl BlockBreakHandler {
 
     /// Ported from: `BlockBreakHandler.sameItemStack`.
     fn same_item_stack(&self, session: &GeyserSession) -> bool {
-        let Some(current) = self.breaking.lock().item_stack.clone() else {
+        let Some(current) = self.current.lock().current_item_stack.clone() else {
             return false;
         };
         let stack = session.player_inventory().read().item_in_hand().clone();
@@ -933,17 +934,16 @@ impl BlockBreakHandler {
 
     /// Ported from: `BlockBreakHandler.getCurrentBlockState`.
     fn get_current_block_state(&self, session: &GeyserSession, position: BlockPos) -> i32 {
-        {
-            let mut breaking = self.breaking.lock();
-            // Even if it was for another block, it is outdated now
-            let updated = breaking.updated_server_block_state_id.take();
-            if breaking.block_pos == Some(position) {
-                if let Some(state) = updated.or(breaking.block_state_id) {
-                    return state;
-                }
+        if self.current_block_pos() == Some(position) {
+            if let Some(updated) = self.current.lock().updated_server_block_state_id.take() {
+                return updated;
+            }
+            if let Some(state) = self.current_block_state_id() {
+                return state;
             }
         }
 
+        self.current.lock().updated_server_block_state_id = None;
         let (x, y, z) = position;
         session.get_block_at(x, y, z)
     }
@@ -995,6 +995,12 @@ impl BlockBreakHandler {
         }
         cache.last_result = Some(false);
         false
+    }
+}
+
+impl Default for BlockBreakHandler {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -1176,7 +1182,7 @@ mod tests {
         let handler = BlockBreakHandler::new();
         std::thread::scope(|scope| {
             let panicked = scope.spawn(|| {
-                let _held = handler.breaking.lock();
+                let _held = handler.current.lock();
                 panic!("on purpose");
             });
             panicked.join().unwrap_err();

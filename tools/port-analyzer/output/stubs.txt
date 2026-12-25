@@ -1,26 +1,40 @@
 ================================================================================
 STUB/EMPTY IMPLEMENTATION REPORT
 ================================================================================
-Generated: 2026-12-25T19:13:27.243Z
+Generated: 2026-12-25T22:26:14.121Z
 
 Functions that appear complete but have placeholder implementations.
 These need real logic to be ported correctly.
 
 STATISTICS:
 ----------------------------------------
-Total stub functions:     178
+Total stub functions:     176
   - Empty bodies:         63
-  - Default returns:      112
+  - Default returns:      110
   - panic!/todo!:         3
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:                0
-  🟡 Medium:              0
-  🟢 Low:                 178
+  🔴 High:                1
+  🟡 Medium:              1
+  🟢 Low:                 174
 
 ================================================================================
-🟢 LOW SEVERITY (178 stubs)
+🔴 HIGH SEVERITY (1 stubs)
+================================================================================
+
+📁 crates/geyserite-protocol-java/src/packets/serverbound.rs
+   L 296 fn serialize() → EMPTY
+
+================================================================================
+🟡 MEDIUM SEVERITY (1 stubs)
+================================================================================
+
+📁 crates/geyserite-core/src/level/bedrock_map_icon.rs
+   L  25 fn white() → RETURNS -1
+
+================================================================================
+🟢 LOW SEVERITY (174 stubs)
 ================================================================================
 
 📁 crates/bedrock-protocol-rs/src/network/nethernet/identity.rs
@@ -58,7 +72,7 @@ BY SEVERITY:
    L  56 fn username_prefix() → RETURNS None
 
 📁 crates/geyserite-api/src/item/custom/v2/mod.rs
-   L  66 fn old_item() → RETURNS None
+   L  85 fn old_item() → RETURNS None
 
 📁 crates/geyserite-api/src/pack/pack_codec.rs
    L  29 fn is_url_codec() → RETURNS false
@@ -84,56 +98,53 @@ BY SEVERITY:
    L  80 fn is_console() → RETURNS false
 
 📁 crates/geyserite-core/src/config/mod.rs
-   L 124 fn default_true() → RETURNS true
+   L 127 fn default_true() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/base.rs
-   L 990 fn as_network_entity() → RETURNS None
-   L 995 fn as_player() → RETURNS None
-   L 999 fn as_player_arc() → RETURNS None
-   L1146 fn score_visibility() → EMPTY
-   L1154 fn nametag_null_fallback() → RETURNS None
-
-📁 crates/geyserite-core/src/entity/class/decoration/item_frame.rs
-   L  52 fn initialize_metadata() → EMPTY
+   L 981 fn as_network_entity() → RETURNS None
+   L 986 fn as_player() → RETURNS None
+   L 990 fn as_player_arc() → RETURNS None
+   L1124 fn score_visibility() → EMPTY
+   L1132 fn nametag_null_fallback() → RETURNS None
 
 📁 crates/geyserite-core/src/entity/class/decoration/painting.rs
-   L  42 fn spawn() → EMPTY
-   L  51 fn update_head_look_rotation() → EMPTY
+   L  44 fn spawn() → EMPTY
+   L  53 fn update_head_look_rotation() → EMPTY
 
 📁 crates/geyserite-core/src/entity/class/entity.rs
    L  24 fn parent() → RETURNS None
 
 📁 crates/geyserite-core/src/entity/class/living/animal/axolotl.rs
-   L  28 fn can_be_leashed() → RETURNS true
+   L  30 fn can_be_leashed() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/class/living/animal/hoglin.rs
-   L  31 fn can_be_leashed() → RETURNS true
-   L  35 fn is_enemy() → RETURNS true
-   L  39 fn use_arm_swing_attack() → RETURNS true
+   L  33 fn can_be_leashed() → RETURNS true
+   L  37 fn is_enemy() → RETURNS true
+   L  41 fn use_arm_swing_attack() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/class/living/animal/horse/horse.rs
    L  17 fn can_use_slot() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/class/living/animal/horse/llama.rs
-   L  34 fn can_use_slot() → RETURNS true
+   L  36 fn can_use_slot() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/class/living/animal/panda.rs
-   L  59 fn can_be_leashed() → RETURNS false
+   L  61 fn can_be_leashed() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/class/living/animal/tameable/tameable_entity.rs
    L  32 fn can_be_leashed() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/class/living/animal/turtle.rs
-   L  28 fn can_be_leashed() → RETURNS false
+   L  30 fn can_be_leashed() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/class/living/bat.rs
    L  17 fn can_be_leashed() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/class/living/dolphin.rs
-   L  18 fn can_be_leashed() → RETURNS true
+   L  19 fn can_be_leashed() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/class/living/fish.rs
-   L  35 fn can_be_leashed() → RETURNS false
+   L  36 fn can_be_leashed() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/class/living/merchant/abstract_merchant.rs
    L  23 fn can_be_leashed() → RETURNS false
@@ -147,7 +158,7 @@ BY SEVERITY:
    L  19 fn is_baby() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/class/living/monster/cube/sulfur_cube.rs
-   L  70 fn set_cube_scale() → EMPTY
+   L  72 fn set_cube_scale() → EMPTY
 
 📁 crates/geyserite-core/src/entity/class/living/monster/ender_dragon.rs
    L  78 fn is_enemy() → RETURNS true
@@ -157,7 +168,7 @@ BY SEVERITY:
    L  16 fn is_enemy() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/class/living/monster/piglin.rs
-   L  42 fn use_arm_swing_attack() → RETURNS true
+   L  43 fn use_arm_swing_attack() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/class/living/monster/raid/vindicator.rs
    L  27 fn use_arm_swing_attack() → RETURNS true
@@ -166,14 +177,14 @@ BY SEVERITY:
    L  32 fn should_lerp() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/class/living/monster/skeleton.rs
-   L  35 fn use_arm_swing_attack() → RETURNS true
+   L  32 fn use_arm_swing_attack() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/class/living/monster/zoglin.rs
    L  32 fn can_be_leashed() → RETURNS true
    L  36 fn use_arm_swing_attack() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/class/living/monster/zombie.rs
-   L  28 fn use_arm_swing_attack() → RETURNS true
+   L  29 fn use_arm_swing_attack() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/class/living/squid.rs
    L  59 fn set_pitch() → EMPTY
@@ -181,48 +192,48 @@ BY SEVERITY:
    L  75 fn can_be_leashed() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/class/mod.rs
-   L  71 fn add_spawn_data() → EMPTY
-   L  75 fn tick() → EMPTY
-   L  77 fn draw_tick() → EMPTY
-   L 111 fn should_lerp() → RETURNS false
-   L 113 fn gravity() → RETURNS 0.0
-   L 137 fn is_shaking() → RETURNS false
-   L 138 fn does_jump_dismount() → RETURNS true
-   L 140 fn passengers_changed() → EMPTY
-   L 150 fn can_be_leashed() → RETURNS true
-   L 151 fn set_leash_holder() → EMPTY
-   L 155 fn set_equipment() → EMPTY
-   L 156 fn update_saddled() → EMPTY
-   L 157 fn update_armor() → EMPTY
-   L 158 fn update_main_hand() → EMPTY
-   L 159 fn update_off_hand() → EMPTY
-   L 160 fn can_use_slot() → RETURNS true
-   L 161 fn use_arm_swing_attack() → RETURNS false
-   L 162 fn set_health() → EMPTY
-   L 163 fn health() → RETURNS 0.0
-   L 164 fn max_health() → RETURNS 0.0
-   L 165 fn update_attribute() → EMPTY
-   L 169 fn set_living_entity_flags() → EMPTY
-   L 170 fn show_absorption() → EMPTY
-   L 171 fn set_bed_position() → EMPTY
-   L 174 fn set_thrown_item() → EMPTY
-   L 175 fn set_direction() → EMPTY
-   L 176 fn set_custom_block() → EMPTY
-   L 177 fn set_custom_block_offset() → EMPTY
-   L 178 fn set_cube_scale() → EMPTY
-   L 179 fn set_horse_flags() → EMPTY
-   L 180 fn set_tameable_flags() → EMPTY
-   L 183 fn set_mob_flags() → EMPTY
-   L 184 fn is_enemy() → RETURNS false
-   L 189 fn set_baby() → EMPTY
-   L 194 fn food_tag() → RETURNS None
+   L  76 fn add_spawn_data() → EMPTY
+   L  80 fn tick() → EMPTY
+   L  82 fn draw_tick() → EMPTY
+   L 118 fn should_lerp() → RETURNS false
+   L 120 fn gravity() → RETURNS 0.0
+   L 147 fn is_shaking() → RETURNS false
+   L 148 fn does_jump_dismount() → RETURNS true
+   L 151 fn passengers_changed() → EMPTY
+   L 161 fn can_be_leashed() → RETURNS true
+   L 163 fn set_leash_holder_id() → EMPTY
+   L 167 fn set_equipment() → EMPTY
+   L 168 fn update_saddled() → EMPTY
+   L 169 fn update_armor() → EMPTY
+   L 172 fn update_main_hand() → EMPTY
+   L 173 fn update_off_hand() → EMPTY
+   L 174 fn can_use_slot() → RETURNS true
+   L 175 fn use_arm_swing_attack() → RETURNS false
+   L 176 fn set_health() → EMPTY
+   L 177 fn health() → RETURNS 0.0
+   L 178 fn max_health() → RETURNS 0.0
+   L 179 fn update_attribute() → EMPTY
+   L 183 fn set_living_entity_flags() → EMPTY
+   L 184 fn show_absorption() → EMPTY
+   L 185 fn set_bed_position() → EMPTY
+   L 188 fn set_thrown_item() → EMPTY
+   L 189 fn set_direction() → EMPTY
+   L 190 fn set_custom_block() → EMPTY
+   L 191 fn set_custom_block_offset() → EMPTY
+   L 192 fn set_cube_scale() → EMPTY
+   L 193 fn set_horse_flags() → EMPTY
+   L 194 fn set_tameable_flags() → EMPTY
+   L 197 fn set_mob_flags() → EMPTY
+   L 198 fn is_enemy() → RETURNS false
+   L 203 fn set_baby() → EMPTY
+   L 208 fn food_tag() → RETURNS None
 
 📁 crates/geyserite-core/src/entity/class/player.rs
-   L  75 fn should_lerp() → RETURNS false
-   L 258 fn set_custom_name() → EMPTY
-   L 260 fn set_custom_name_visible() → EMPTY
-   L 358 fn spawn() → EMPTY
-   L 361 fn despawn() → EMPTY
+   L  77 fn should_lerp() → RETURNS false
+   L 259 fn set_custom_name() → EMPTY
+   L 261 fn set_custom_name_visible() → EMPTY
+   L 371 fn spawn() → EMPTY
+   L 374 fn despawn() → EMPTY
 
 📁 crates/geyserite-core/src/entity/class/projectile/arrow.rs
    L  37 fn set_yaw() → EMPTY
@@ -236,11 +247,11 @@ BY SEVERITY:
    L 113 fn does_jump_dismount() → RETURNS false
 
 📁 crates/geyserite-core/src/entity/definitions.rs
-   L  64 fn vanilla() → RETURNS true
+   L  74 fn vanilla() → RETURNS true
 
 📁 crates/geyserite-core/src/entity/player.rs
-   L 876 fn set_custom_name() → EMPTY
-   L 881 fn set_custom_name_visible() → EMPTY
+   L 526 fn set_custom_name() → EMPTY
+   L 531 fn set_custom_name_visible() → EMPTY
 
 📁 crates/geyserite-core/src/extension/mod.rs
    L  30 fn disable() → EMPTY
@@ -249,17 +260,13 @@ BY SEVERITY:
    L 196 fn java_id() → RETURNS 0
 
 📁 crates/geyserite-core/src/item/custom_v2.rs
-   L 140 fn priority() → PANIC/TODO
-   L 143 fn predicate() → PANIC/TODO
-   L 145 fn predicate_strategy() → PANIC/TODO
+   L 157 fn priority() → PANIC/TODO
+   L 160 fn predicate() → PANIC/TODO
+   L 162 fn predicate_strategy() → PANIC/TODO
 
 📁 crates/geyserite-core/src/item/tooltip_options.rs
    L  20 fn show_in_tooltip() → RETURNS true
    L  30 fn show_in_tooltip() → RETURNS false
-
-📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
-   L  61 fn pick_item() → RETURNS None
-   L  74 fn has_block_entity() → RETURNS false
 
 📁 crates/geyserite-core/src/level/chunk/bitarray/singleton.rs
    L  20 fn set() → EMPTY
@@ -286,8 +293,8 @@ BY SEVERITY:
    L 139 fn resident_bytes() → RETURNS None
 
 📁 crates/geyserite-core/src/translator/component.rs
-   L  62 fn push_style() → EMPTY
-   L  63 fn pop_style() → EMPTY
+   L  71 fn push_style() → EMPTY
+   L  72 fn pop_style() → EMPTY
 
 📁 crates/geyserite-core/src/translator/inventory/base.rs
    L  63 fn grid_size() → RETURNS -1
@@ -297,8 +304,8 @@ BY SEVERITY:
    L 168 fn block_holder() → RETURNS None
    L 174 fn closes_with_packet() → RETURNS false
    L 213 fn update_property() → EMPTY
-   L 244 fn translate_special_request() → RETURNS None
-   L 253 fn is_smithing() → RETURNS false
+   L 249 fn translate_special_request() → RETURNS None
+   L 258 fn is_smithing() → RETURNS false
 
 📁 crates/geyserite-core/src/translator/inventory/chest.rs
    L  89 fn closes_with_packet() → RETURNS true
@@ -316,7 +323,7 @@ BY SEVERITY:
    L  78 fn close_inventory() → EMPTY
 
 📁 crates/geyserite-core/src/translator/inventory/player.rs
-   L 210 fn java_slot_to_bedrock() → RETURNS -1
+   L 217 fn java_slot_to_bedrock() → RETURNS -1
 
 📁 crates/geyserite-core/src/translator/level/block/entity/banner.rs
    L  40 fn requires_block_state() → RETURNS true
@@ -334,35 +341,32 @@ BY SEVERITY:
    L  34 fn requires_block_state() → RETURNS true
 
 📁 crates/geyserite-core/src/translator/level/block/entity/mod.rs
-   L  60 fn requires_block_state() → RETURNS false
-   L 110 fn translate_tag() → EMPTY
+   L  62 fn requires_block_state() → RETURNS false
+   L 112 fn translate_tag() → EMPTY
 
 📁 crates/geyserite-core/src/translator/level/block/entity/simple.rs
-   L  57 fn requires_block_state() → RETURNS true
-   L  93 fn requires_block_state() → RETURNS true
+   L  56 fn requires_block_state() → RETURNS true
+   L  76 fn requires_block_state() → RETURNS true
 
 📁 crates/geyserite-core/src/translator/level/block/entity/skull.rs
    L  34 fn requires_block_state() → RETURNS true
 
-📁 crates/geyserite-protocol-java/src/data/chunk/palette.rs
-   L  75 fn size() → RETURNS 1
-
 📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
-   L 315 fn serialize() → EMPTY
-   L1879 fn serialize() → EMPTY
-   L7563 fn serialize() → EMPTY
-   L8006 fn serialize() → EMPTY
-   L8094 fn serialize() → EMPTY
+   L 316 fn serialize() → EMPTY
+   L1827 fn serialize() → EMPTY
+   L7114 fn serialize() → EMPTY
+   L7549 fn serialize() → EMPTY
+   L7637 fn serialize() → EMPTY
 
 📁 crates/geyserite-protocol-java/src/packets/login.rs
-   L 108 fn encode() → EMPTY
+   L 183 fn encode() → EMPTY
 
 📁 crates/geyserite-protocol-java/src/packets/serverbound.rs
-   L 644 fn encode() → EMPTY
-   L2012 fn encode() → EMPTY
-   L2807 fn encode() → EMPTY
-   L2996 fn encode() → EMPTY
-   L4009 fn encode() → EMPTY
+   L 650 fn encode() → EMPTY
+   L1961 fn encode() → EMPTY
+   L2745 fn encode() → EMPTY
+   L2939 fn encode() → EMPTY
+   L3926 fn encode() → EMPTY
 
 📁 crates/geyserite-protocol-java/src/registry.rs
    L  36 fn should_run_on_game_thread() → RETURNS false

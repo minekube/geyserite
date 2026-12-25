@@ -150,6 +150,19 @@ impl BitArrayVersion {
         self.create_array_with_words(size, words)
     }
 
+    /// Create a bit array from the value of every index, which has to fit. Much faster than to set
+    /// one after the other.
+    pub fn create_array_from(&self, size: usize, value: impl Fn(usize) -> u32) -> BitArray {
+        let (bits, entries) = (u32::from(self.bits()), usize::from(self.entries_per_word()));
+        let words = (0..self.words_needed(size)).map(|word| {
+            let first = word * entries;
+            let indexes = first..size.min(first + entries);
+            // The first one is in the lowest bits
+            indexes.rev().fold(0, |word, index| word << bits | value(index))
+        });
+        self.create_array_with_words(size, words.collect())
+    }
+
     /// Create a new bit array with the given size and pre-existing words
     pub fn create_array_with_words(&self, size: usize, words: Vec<u32>) -> BitArray {
         match self {
@@ -168,5 +181,23 @@ impl BitArrayVersion {
     /// Check if this version uses padding (non-power-of-2 bits)
     pub fn is_padded(&self) -> bool {
         matches!(self, Self::V3 | Self::V5 | Self::V6)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arrays_from_values_are_like_those_that_are_set() {
+        for bits in 0..=16 {
+            let Some(version) = BitArrayVersion::from_bits(bits) else { continue };
+            let value = |index: usize| (index as u32).wrapping_mul(0x9E37_79B9) >> 7 & version.max_entry_value();
+            let mut expected = version.create_array(4096);
+            (0..4096).for_each(|index| expected.set(index, value(index)));
+            let array = version.create_array_from(4096, value);
+            assert_eq!(array.words(), expected.words(), "{version:?}");
+            assert_eq!(array.version(), version);
+        }
     }
 }

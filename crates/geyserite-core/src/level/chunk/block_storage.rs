@@ -45,6 +45,18 @@ impl BlockStorage {
         Self { palette, bit_array }
     }
 
+    /// The bits that an array ends up with whose palette starts with air and then grows to this size
+    pub fn version_for(palette_size: usize) -> BitArrayVersion {
+        let mut version = BitArrayVersion::V2;
+        while palette_size - 1 > version.max_entry_value() as usize {
+            match version.next() {
+                Some(next) => version = next,
+                None => break,
+            }
+        }
+        version
+    }
+
     /// Get the full block runtime ID at the given index
     pub fn get_full_block(&self, index: usize) -> i32 {
         let palette_index = self.bit_array.get(index) as usize;
@@ -95,8 +107,11 @@ impl BlockStorage {
         buffer.extend_from_slice(&[header]);
 
         // Write words (little-endian)
-        for &word in self.bit_array.words() {
-            buffer.extend_from_slice(&word.to_le_bytes());
+        let words = self.bit_array.words();
+        let start = buffer.len();
+        buffer.resize(start + words.len() * 4, 0);
+        for (bytes, word) in buffer[start..].chunks_exact_mut(4).zip(words) {
+            bytes.copy_from_slice(&word.to_le_bytes());
         }
 
         // Write palette size and entries
