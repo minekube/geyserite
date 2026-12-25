@@ -1035,15 +1035,21 @@ mod tests {
         assert_eq!(camel.component.step_height, 1.0);
     }
 
+    /// A real state, as the tests of a crate share their registries
+    fn state(identifier: &str) -> i32 {
+        crate::registry::Registries::load();
+        crate::inventory::holder::block::block_state_id(identifier)
+    }
+
     #[test]
     fn fluid_movement_uses_full_hull_and_java_horizontal_flow() {
-        crate::registry::BlockRegistries::water_levels().insert(9_100, 0);
-        crate::registry::BlockRegistries::water_levels().insert(9_101, 7);
+        let source = state("minecraft:water[level=0]");
+        let shallow = state("minecraft:water[level=7]");
         let component = VehicleComponent::new(Vec3f::new(0.5, 0.0, 0.5), 1.0, 1.0, 0.0);
         let mut motion = Vec3f::zero();
         let (water, lava) = component.update_fluid_movement(&mut motion, |x, y, z| {
-            if y == 0 && z == 0 && x == 0 { 9_100 }
-            else if y == 0 && z == 0 && x == 1 { 9_101 }
+            if y == 0 && z == 0 && x == 0 { source }
+            else if y == 0 && z == 0 && x == 1 { shallow }
             else { 0 }
         });
         assert!(water > 0.0 && lava == 0.0);
@@ -1069,11 +1075,11 @@ mod tests {
 
     #[test]
     fn happy_ghast_fluid_check_does_not_apply_current() {
-        crate::registry::BlockRegistries::water_levels().insert(9_102, 0);
+        let source = state("minecraft:water[level=0]");
         let component = VehicleComponent::new(Vec3f::new(0.5, 0.0, 0.5), 1.0, 1.0, 0.0);
         assert_eq!(
             component.check_for_fluid(|x, y, z| {
-                (x == 0 && y == 0 && z == 0).then_some(9_102).unwrap_or(0)
+                (x == 0 && y == 0 && z == 0).then_some(source).unwrap_or(0)
             }),
             (true, false)
         );
