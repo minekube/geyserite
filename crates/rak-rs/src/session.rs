@@ -6,6 +6,7 @@
 //! Ported from: org/cloudburstmc/netty/handler/codec/raknet/common/RakSessionCodec.java
 //! Link: https://github.com/CloudburstMC/Network/blob/develop/transport-raknet/src/main/java/org/cloudburstmc/netty/handler/codec/raknet/common/RakSessionCodec.java
 
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::net::IpAddr;
 
@@ -29,7 +30,11 @@ pub(crate) const MAX_QUEUED_BYTES: usize = 64 * 1024 * 1024;
 const MAX_SPLIT_QUEUED_BYTES: usize = 8 * 1024 * 1024;
 const MAX_ORDERING_QUEUED_BYTES: usize = 8 * 1024 * 1024;
 /// Split messages a peer can have in progress.
-const SPLIT_SLOTS: usize = 256;
+const SPLIT_SLOTS: u16 = 256;
+/// What there is room for while nothing is split.
+const IDLE_SPLITS: usize = 4;
+/// A join needs far more room for datagrams than the game after it.
+const IDLE_TRANSMITS: usize = 32;
 const PING_INTERVAL: i64 = 2000;
 
 /// How soon a message is sent among those waiting.
@@ -86,7 +91,8 @@ pub struct Session {
     /// Messages that were ever put into the ordering queues.
     ordering_queued: u64,
     ordering_queued_bytes: usize,
-    splits: Vec<Option<SplitPacket>>,
+    /// By their id modulo [`SPLIT_SLOTS`].
+    splits: HashMap<u16, SplitPacket>,
     split_queued_bytes: usize,
 
     last_ping_sent: Option<i64>,
@@ -128,7 +134,7 @@ impl Session {
             ordering_queues: Default::default(),
             ordering_queued: 0,
             ordering_queued_bytes: 0,
-            splits: (0..SPLIT_SLOTS).map(|_| None).collect(),
+            splits: HashMap::new(),
             split_queued_bytes: 0,
             last_ping_sent: None,
             ping: 0,
@@ -137,7 +143,11 @@ impl Session {
 
     /// The next datagram to send.
     pub fn poll_transmit(&mut self) -> Option<Bytes> {
-        self.transmits.pop_front()
+        let datagram = self.transmits.pop_front();
+        if datagram.is_none() && self.transmits.capacity() > IDLE_TRANSMITS * 2 {
+            self.transmits.shrink_to(IDLE_TRANSMITS);
+        }
+        datagram
     }
 
     /// The next message that arrived, in order. The session's own messages are handled already.
@@ -219,11 +229,13 @@ impl Session {
             return self.disconnect(now, DisconnectReason::QueueTooLong);
         }
         // First drop what the peer gave up on, so that it does not count against it
-        for slot in &mut self.splits {
-            if let Some(split) = slot.take_if(|split| split.expired(now)) {
+        self.splits.retain(|_, split| {
+            let expired = split.expired(now);
+            if expired {
                 release(&mut self.split_queued_bytes, split.size());
             }
-        }
+            !expired
+        });
         if self.split_queued_bytes > MAX_SPLIT_QUEUED_BYTES {
             return self.disconnect(now, DisconnectReason::SplitQueueTooLong);
         }
@@ -334,25 +346,28 @@ impl Session {
     }
 
     fn reassemble(&mut self, now: i64, part: Part, payload: &Bytes) -> Result<Option<Bytes>, Malformed> {
-        let slot = &mut self.splits[usize::from(part.id) % SPLIT_SLOTS];
-        if let Some(other) = slot.as_ref().filter(|split| !split.matches(part)) {
+        let slot = part.id % SPLIT_SLOTS;
+        if let Some(other) = self.splits.get(&slot).filter(|split| !split.matches(part)) {
             // The slot is taken by an unrelated message. Rather lose this part than one in progress.
             if !other.expired(now) {
                 return Ok(None);
             }
             release(&mut self.split_queued_bytes, other.size());
-            *slot = None;
+            self.splits.remove(&slot);
         }
-        let split = match slot {
-            Some(split) => split,
-            None => slot.insert(SplitPacket::new(part, now)?),
+        let split = match self.splits.entry(slot) {
+            Entry::Occupied(split) => split.into_mut(),
+            Entry::Vacant(free) => free.insert(SplitPacket::new(part, now)?),
         };
         let before = split.size();
         let message = split.add(part, payload)?;
         hold(&mut self.split_queued_bytes, split.size() - before);
         if message.is_some() {
             release(&mut self.split_queued_bytes, split.size());
-            *slot = None;
+            self.splits.remove(&slot);
+            if self.splits.is_empty() && self.splits.capacity() > IDLE_SPLITS * 2 {
+                self.splits.shrink_to(IDLE_SPLITS);
+            }
         }
         Ok(message)
     }

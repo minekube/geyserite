@@ -312,7 +312,7 @@ fn a_count_below_zero_ends_the_session() {
 fn holds_only_so_many_parts_and_drops_old_ones() {
     fn fill(session: &mut Session, now: i64) {
         // Each message lacks its last part
-        for id in 0..SPLIT_SLOTS as u16 {
+        for id in 0..SPLIT_SLOTS {
             for index in 0..30 {
                 let position = u32::from(id) * 30 + index;
                 let part = Part { count: 8192, id, index };
@@ -323,7 +323,7 @@ fn holds_only_so_many_parts_and_drops_old_ones() {
     }
     let mut held = session();
     fill(&mut held, 0);
-    assert!(held.split_queued_bytes > SPLIT_SLOTS * 30 * 1200);
+    assert!(held.split_queued_bytes > usize::from(SPLIT_SLOTS) * 30 * 1200);
     held.tick(10);
     assert_eq!(held.closed(), Some(DisconnectReason::SplitQueueTooLong));
 
@@ -477,4 +477,17 @@ fn nothing_a_peer_sends_panics() {
             while pair.server.poll_transmit().is_some() || pair.server.poll_message().is_some() {}
         }
     }
+}
+
+#[test]
+fn a_join_leaves_no_room_behind() {
+    let mut pair = Pair::new();
+    let parts = 40;
+    for _ in 0..300 {
+        pair.send(vec![0xfe; 1300 * parts]);
+    }
+    pair.run(20_000, |_, _| true);
+    assert_eq!(pair.received.len(), 300);
+    assert!(pair.server.transmits.capacity() <= IDLE_TRANSMITS * 2, "{}", pair.server.transmits.capacity());
+    assert!(pair.client.splits.is_empty() && pair.client.splits.capacity() <= IDLE_SPLITS * 2);
 }
