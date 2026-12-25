@@ -536,6 +536,8 @@ pub struct GeyserSession {
     auth_chain_data: RwLock<Option<crate::auth::AuthChainData>>,
     /// Client data from login (device info, skin data)
     client_data: RwLock<Option<crate::auth::ClientData>>,
+    /// Waits for the player to spawn, see [`Self::send_floodgate_skin`]
+    pending_floodgate_skin: parking_lot::Mutex<Option<crate::skin::ConvertedSkin>>,
 
     /// The upstream connection to the Bedrock client
     /// Based on Java's `private final UpstreamSession upstream;`
@@ -954,6 +956,7 @@ impl GeyserSession {
             username: RwLock::new(String::new()),
             auth_chain_data: RwLock::new(None),
             client_data: RwLock::new(None),
+            pending_floodgate_skin: parking_lot::Mutex::new(None),
             upstream: RwLock::new(UpstreamSession::new(connection, protocol_version)),
             downstream: RwLock::new(None),
             closed: AtomicBool::new(false),
@@ -1249,11 +1252,44 @@ impl GeyserSession {
             .unwrap_or_default()
     }
 
-    /// The ids of the skin and the cape the player has brought from Bedrock
-    pub fn bedrock_skin_ids(&self) -> Option<(String, String)> {
-        let client_data = self.client_data.read();
-        let skin = &client_data.as_ref()?.skin;
-        Some((skin.skin_id.clone(), skin.cape_id.clone()))
+    /// Drops what the client has proven its identity and its skin with. It's large, and nobody
+    /// needs it once the player is logged in.
+    ///
+    /// Ported from: `session.setToken(null)` and `getClientData().setOriginalString(null)`
+    pub fn forget_login_data(&self) {
+        if let Some(login) = self.auth_chain_data.write().as_mut() {
+            login.token = None;
+            login.chain = Vec::new();
+            login.client_data_jwt = String::new();
+        }
+    }
+
+    /// Sends the converted skin of this player to Floodgate, or once they have spawned if they
+    /// haven't yet. Before that a proxy may have no server for them, and drop the message.
+    pub fn send_floodgate_skin(&self, skin: crate::skin::ConvertedSkin) {
+        if self.is_closed() {
+            return;
+        }
+        // Stays locked, so that the player can't spawn unnoticed in between
+        let mut pending = self.pending_floodgate_skin.lock();
+        *pending = if self.is_spawned() {
+            self.send_skin_message(&skin);
+            None
+        } else {
+            Some(skin)
+        };
+    }
+
+    /// Sends the skin that waited for the player to spawn.
+    pub fn send_pending_floodgate_skin(&self) {
+        if let Some(skin) = self.pending_floodgate_skin.lock().take() {
+            self.send_skin_message(&skin);
+        }
+    }
+
+    fn send_skin_message(&self, skin: &crate::skin::ConvertedSkin) {
+        use crate::translator::protocol::java::custom_payload::channels;
+        self.send_downstream_plugin_message(channels::SKIN, &skin.to_floodgate_payload());
     }
 
     /// The version of the Bedrock client, as it calls itself
@@ -5895,6 +5931,11 @@ impl GeyserSession {
 
         // Remove from session manager
         crate::geyser::Geyser::instance().session_manager().remove_session(self);
+        // Unless the same player is already back
+        let uuid = self.player_entity().base().uuid();
+        if crate::skin::provider::connection_by_uuid(&uuid).is_none() {
+            crate::skin::provider::remove_bedrock_skin(&uuid);
+        }
 
         // Fire disconnect event - only if Bedrock auth actually completed (matches Java's
         // `authData != null && clientData != null` guard in `disconnect()`, which can occur if
