@@ -28,8 +28,8 @@ pub struct EntityApiView {
 }
 
 impl EntityApiView {
-    pub fn from_entity_ref(entity: &EntityRef<'_>) -> Option<Self> {
-        let definition = entity.definition()?;
+    pub fn new(entity: &EntityRef<'_>) -> Self {
+        let definition = entity.bedrock_definition();
         let position = entity.base().position();
         let mut view = Self {
             java_id: entity.entity_id(),
@@ -48,7 +48,7 @@ impl EntityApiView {
                     .map_err(|error| error.to_string())
             }));
         }
-        Some(view)
+        view
     }
 }
 

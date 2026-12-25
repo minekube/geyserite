@@ -32,7 +32,7 @@ use geyserite_api::{
 };
 use uuid::Uuid;
 
-use crate::entity::{Entity, PlayerEntity};
+use crate::entity::{Entity, JavaEntityType, PlayerEntity};
 use crate::event::GeyserEventBus;
 use crate::registry::Registries;
 use crate::session::lifecycle::SessionConnection;
@@ -608,7 +608,7 @@ impl WaypointCache {
         let legacy_player = if uses_native_packet
             || !entity
                 .as_ref()
-                .is_some_and(|entity| entity.bedrock_entity_type() == "minecraft:player")
+                .is_some_and(|entity| entity.java_entity_type() == JavaEntityType::Player)
         {
             None
         } else {

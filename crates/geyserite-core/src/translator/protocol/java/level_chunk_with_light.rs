@@ -12,6 +12,7 @@ use geyserite_protocol_java::packets::ClientboundLevelChunkWithLightPacket;
 
 use crate::level::block::java_block::JavaBlock;
 use crate::level::block::types::BlockState;
+use crate::level::block::update::refresh_item_frame;
 use crate::level::chunk::bitarray::BitArrayVersion;
 use crate::level::chunk::{BlockStorage, GeyserChunkSection, BLOCK_STORAGE_SIZE};
 use crate::registry::{BlockMappings, BlockRegistries};
@@ -52,16 +53,16 @@ impl PacketTranslator<ClientboundLevelChunkWithLightPacket> for JavaLevelChunkWi
             }
         }
 
-        // Update the item frames so they don't get lost in the abyss
+        // The new blocks have replaced the item frames
         let item_frames: Vec<_> = session
             .item_frame_cache()
             .read()
-            .iter()
-            .filter(|(position, _)| (position.x >> 4, position.z >> 4) == (x, z))
-            .map(|(_, item_frame)| item_frame.clone())
+            .keys()
+            .filter(|(frame_x, _, frame_z)| (frame_x >> 4, frame_z >> 4) == (x, z))
+            .copied()
             .collect();
-        for item_frame in item_frames {
-            item_frame.update_block(session, true);
+        for position in item_frames {
+            refresh_item_frame(session, position);
         }
     }
 }

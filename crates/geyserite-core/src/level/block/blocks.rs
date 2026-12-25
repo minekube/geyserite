@@ -40,15 +40,6 @@ pub fn register_block(block: Block) {
     }
 }
 
-/// Clear the block registry
-///
-/// Used during reload or testing.
-pub fn clear_blocks() {
-    if let Ok(mut registry) = BLOCKS.write() {
-        registry.clear();
-    }
-}
-
 /// Get the number of registered blocks
 pub fn block_count() -> usize {
     BLOCKS.read().map(|r| r.len()).unwrap_or(0)

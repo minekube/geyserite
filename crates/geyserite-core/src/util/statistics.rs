@@ -186,7 +186,7 @@ fn name_and_value(
             return Some((translate(&format!("stat.minecraft.{name}"), locale), format_statistic(value, *format)));
         }
         KillEntity | KilledByEntity => {
-            let name = match JavaEntityType::from_id(id) {
+            let name = match JavaEntityType::from_id(id as u32) {
                 Some(entity_type) => translated_entity_name(entity_type, locale),
                 None => "entity.unregistered_sadface".to_string(),
             };

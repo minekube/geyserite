@@ -182,7 +182,7 @@ fn vibration_target(session: &GeyserSession, source: &PositionSource) -> Option<
         )),
         // Bedrock could follow an entity, but not with a height
         PositionSource::Entity { entity_id, y_offset } => {
-            let position = session.get_entity_by_java_id(*entity_id)?.bedrock_position(session);
+            let position = session.get_entity_by_java_id(*entity_id)?.bedrock_position();
             Some(Vector3f::new(position.x, position.y + y_offset, position.z))
         }
     }
