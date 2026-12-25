@@ -927,6 +927,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn horns_that_bedrock_lacks_play_their_sound() {
+        use bedrock_protocol_rs::packet::PlaySoundPacket;
+        use geyserite_protocol_java::data::component::{DataComponents, Instrument, InstrumentHolder};
+        use geyserite_protocol_java::data::Sound;
+
+        let session = GeyserSession::for_test().await;
+        let mut components = DataComponents::new();
+        let instrument = Instrument {
+            sound_event: Sound::Custom { name: "minecraft:entity.parrot.imitate.evoker".to_string(), range: None },
+            use_duration: 7.0,
+            range: 32.0,
+            durability_damage: 0,
+            description: r#""Horn""#.to_string(),
+        };
+        let instrument = DataComponentValue::Instrument(InstrumentHolder::Custom(instrument));
+        components.put(DataComponentType::Instrument, instrument);
+        play_goat_horn(&session, &GeyserItemStack::with_data_components(1, 1, components));
+
+        let sent = &session.take_sent::<PlaySoundPacket>()[0];
+        let expected = ("mob.evocation_illager.cast_spell", 2.0 * 0.6, 1.8);
+        assert_eq!((sent.sound.as_str(), sent.volume, sent.pitch), expected);
+    }
+
+    #[tokio::test]
     async fn releasing_an_item_stops_its_use() {
         let session = session_with(&[(36, "minecraft:bow", 1)]).await;
         session.player_entity().base().set_flag(EntityFlag::UsingItem, true);
