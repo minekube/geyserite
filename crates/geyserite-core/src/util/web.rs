@@ -49,6 +49,60 @@ impl From<std::io::Error> for WebError {
     }
 }
 
+/// Why no connection to a server could be made
+#[derive(Debug)]
+pub enum ConnectError {
+    /// `UnknownHostException`
+    UnknownHost(String),
+    /// `ConnectException` or `SSLException`: nobody is there, or nobody we can trust
+    Unreachable(String),
+    Other(String),
+}
+
+impl std::fmt::Display for ConnectError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (Self::UnknownHost(message) | Self::Unreachable(message) | Self::Other(message)) = self;
+        f.write_str(message)
+    }
+}
+
+impl std::error::Error for ConnectError {}
+
+impl From<std::io::Error> for ConnectError {
+    fn from(error: std::io::Error) -> Self {
+        use std::io::ErrorKind::{ConnectionRefused, NetworkUnreachable};
+        match error.kind() {
+            ConnectionRefused | NetworkUnreachable => Self::Unreachable(error.to_string()),
+            _ => Self::Other(error.to_string()),
+        }
+    }
+}
+
+/// Why there is no answer to a request
+#[derive(Debug)]
+pub enum PostError {
+    Connect(ConnectError),
+    /// The server was reached, but then something went wrong
+    AfterConnect(String),
+}
+
+/// The answer to a request, whatever its status is
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PostResponse {
+    pub status: u16,
+    pub body: String,
+    /// The `Retry-After` header
+    pub retry_after: Option<String>,
+}
+
+impl PostResponse {
+    /// The seconds to wait, or `fallback` if there is no number of them. Dates aren't supported.
+    pub fn retry_after_seconds(&self, fallback: u64) -> u64 {
+        let seconds = self.retry_after.as_deref().and_then(|value| value.trim().parse::<i64>().ok());
+        seconds.map_or(fallback, |seconds| seconds.max(0) as u64)
+    }
+}
+
 /// Result type for web operations
 pub type WebResult<T> = Result<T, WebError>;
 
@@ -194,6 +248,18 @@ mod tests {
         let encoded = form.encode();
         assert!(encoded.contains("username=test"));
         assert!(encoded.contains("password=secret%20123"));
+    }
+
+    #[test]
+    fn only_seconds_count_as_retry_after() {
+        let seconds = |header: Option<&str>| {
+            let retry_after = header.map(str::to_string);
+            PostResponse { status: 429, body: String::new(), retry_after }.retry_after_seconds(30)
+        };
+        assert_eq!(seconds(Some(" 5 ")), 5);
+        assert_eq!(seconds(Some("-5")), 0);
+        assert_eq!(seconds(Some("Wed, 21 Oct 2026 07:28:00 GMT")), 30);
+        assert_eq!(seconds(None), 30);
     }
 
     #[test]
