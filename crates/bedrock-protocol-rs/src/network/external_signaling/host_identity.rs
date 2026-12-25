@@ -64,8 +64,12 @@ impl HostIdentity {
         let certificate = CertificateDer::from_pem_slice(certificate).map_err(|error| format!("{CERTIFICATE}: {error}"))?;
         let key = PrivatePkcs8KeyDer::from_pem_slice(key).map_err(|error| format!("{KEY}: {error}"))?;
         let private_key = key.secret_pkcs8_der().to_vec();
+        // Java takes RSA as well, but the DTLS library here only signs with ECDSA. The pair is
+        // created with ECDSA on both sides, so this is only about one that somebody put there.
         let signing = rustls::crypto::ring::sign::any_ecdsa_type(&key.into())
-            .map_err(|_| "Unsupported DTLS certificate key type".to_owned())?;
+            .map_err(|_| {
+                format!("Unsupported DTLS certificate key type: {CERTIFICATE} and {KEY} have to be ECDSA with P-256 or P-384")
+            })?;
         CertifiedKey::new(vec![certificate.clone()], signing)
             .keys_match()
             .map_err(|_| "Certificate/private key mismatch".to_owned())?;
@@ -141,6 +145,18 @@ mod tests {
         std::fs::write(&certificate, generate().unwrap().0).unwrap();
         assert_eq!(HostIdentity::load_or_create(&store).err().unwrap(), "Certificate/private key mismatch");
         assert_eq!(std::fs::read(&key).unwrap(), kept);
+    }
+
+    #[test]
+    fn a_pair_of_another_kind_is_named_and_left_alone() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = StateStore::open(directory.path()).unwrap();
+        let (certificate, key) = (directory.path().join(CERTIFICATE), directory.path().join(KEY));
+        std::fs::write(&certificate, include_str!("../../../tests/fixtures/https/rsa-cert.pem")).unwrap();
+        std::fs::write(&key, include_str!("../../../tests/fixtures/https/rsa-key.pem")).unwrap();
+        let refused = HostIdentity::load_or_create(&store).err().unwrap();
+        assert!(refused.contains("host-key.pem have to be ECDSA"), "{refused}");
+        assert_eq!(std::fs::read_to_string(&key).unwrap(), include_str!("../../../tests/fixtures/https/rsa-key.pem"));
     }
 
     #[cfg(unix)]
