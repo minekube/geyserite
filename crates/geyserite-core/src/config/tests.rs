@@ -4,6 +4,7 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use geyserite_api::{AuthType, SignalingMode, Transport};
 use tempfile::TempDir;
@@ -441,4 +442,26 @@ fn takes_overrides_from_arguments() {
         .unwrap();
     assert_eq!((config.bedrock.port, config.remote.address.as_str()), (19300, "10.1.1.1"));
     assert_eq!(load(files.new_file()).bedrock.port, 19132);
+}
+
+#[test]
+fn secrets_in_arguments_are_not_logged() {
+    let files = Files::new();
+    let loader = ConfigLoader::new(files.new_file()).arguments(environment(&[
+        ("bedrock.signaling.nxs.token", "hidden-token"),
+        ("bedrock.signaling.builtin.https.password", "hidden-password"),
+        ("java.address", "hidden.example.org"),
+        ("motd.primary-motd", "shown"),
+    ]));
+    let log = files.write("log", "");
+    let subscriber = tracing_subscriber::fmt().with_ansi(false).with_writer(Arc::new(fs::File::create(&log).unwrap())).finish();
+    let config = tracing::subscriber::with_default(subscriber, || loader.load().unwrap());
+    let signaling = &config.bedrock.signaling;
+    assert_eq!((signaling.nxs.token.as_str(), signaling.builtin.https.password.as_str()), ("hidden-token", "hidden-password"));
+
+    let log = fs::read_to_string(log).unwrap();
+    assert!(!log.contains("hidden"), "{log}");
+    for shown in ["bedrock.signaling.nxs.token = ***", "https.password = ***", "motd.primary-motd = shown"] {
+        assert!(log.contains(shown), "{shown} is missing in:\n{log}");
+    }
 }
