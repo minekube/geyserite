@@ -110,13 +110,11 @@
 //!   `util::sound::resolve_place_extra_data` and `BlockState::by_identifier`,
 //!   both tested), so this is no longer an open gap.
 
-pub mod potion_mix_registry_loader;
 pub mod registry_loader;
 pub mod registry_loaders;
 pub mod resource_pack_loader;
 pub mod waypoint_style_loader;
 
-pub use potion_mix_registry_loader::PotionMixRegistryLoader;
 pub use registry_loader::{load_registry, RegistryLoader};
 pub use registry_loaders::RegistryLoaders;
 pub use resource_pack_loader::ResourcePackLoader;

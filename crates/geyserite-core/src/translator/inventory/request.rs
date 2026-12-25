@@ -691,7 +691,6 @@ pub fn plan_auto_crafting<'a>(
                         ensure(recipe.ingredients.len() as i32 <= grid_size)?;
                         ingredients = recipe.ingredients;
                     }
-                    RecipeData::Smithing(_) => return Err(Rejected::Invalid),
                 }
             }
             ItemStackRequestAction::CraftResultsDeprecated { .. } => {

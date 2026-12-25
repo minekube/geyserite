@@ -6,24 +6,26 @@
 //! Handles recipe definitions from the Java server.
 //! Bedrock requires a CraftingDataPacket to be sent in order to craft anything.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 
 use indexmap::IndexMap;
 
 use bedrock_protocol_rs::packet::{
-    CraftingDataPacket, CraftingDataType, ItemData, ItemDescriptorWithCount,
-    RecipeData as BedrockRecipeData, RecipeUnlockingRequirement,
+    CraftingDataPacket, CraftingDataType, InventorySlotPacket, ItemData, ItemDescriptorWithCount,
+    PotionMixData, RecipeData as BedrockRecipeData, RecipeUnlockingRequirement,
 };
 use geyserite_protocol_java::data::ItemStackTemplate;
 pub use geyserite_protocol_java::packets::clientbound::ClientboundUpdateRecipesPacket;
 
 use crate::inventory::recipe::{GeyserStonecutterData, SlotDisplay};
 use crate::inventory::recipe_util::{from_item, CARTOGRAPHY_RECIPES};
-use crate::inventory::GeyserItemStack;
 use crate::inventory::trim_recipe::trim_data;
+use crate::inventory::updater::container_id;
+use crate::inventory::GeyserItemStack;
 use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
-use crate::translator::item::ItemTranslator;
+use crate::translator::item::{ItemMappings, ItemTranslator};
 use crate::translator::PacketTranslator;
 
 /// Vanilla netherite upgrade recipes, used as a workaround on servers whose smithing table
@@ -53,38 +55,20 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
             packet.item_sets.len()
         );
 
+        let _turn = session.inventory_turn();
         let mut net_id = session.last_recipe_net_id();
         let mut crafting_data_packet = CraftingDataPacket::new();
 
-        // Finish-configuration already sends this heavy base set immediately before the first
-        // update. On subsequent updates the prior dynamic contents must be reset, so rebuild the
-        // base recipes, cached crafting/smithing recipes, and versioned potion mixes first.
+        // Finish-configuration sends the base recipes right before the first update, so they aren't
+        // sent again then
         if session.clean_recipes_required() {
             crafting_data_packet.clean_recipes = true;
-            crafting_data_packet
-                .crafting_data
-                .extend(CARTOGRAPHY_RECIPES.iter().cloned());
-            crafting_data_packet.potion_mix_data.extend(
-                crate::registry::loader::PotionMixRegistryLoader::load_for_protocol(
-                    session.protocol_version(),
-                ),
-            );
+            crafting_data_packet.crafting_data.extend(CARTOGRAPHY_RECIPES.iter().cloned());
 
-            // A recipe is there once for each network id it has on Bedrock
-            let mut known = HashSet::new();
-            for recipe in session.recipe_cache().crafting_recipes() {
-                if !known.insert(recipe.net_id()) {
-                    continue;
-                }
-                crafting_data_packet
-                    .crafting_data
-                    .extend(recipe.as_recipe_data(session));
-            }
-            for recipe in session.recipe_cache().smithing_recipes() {
-                crafting_data_packet
-                    .crafting_data
-                    .extend(recipe.as_recipe_data(session));
-            }
+            // Java follows up with the full recipe book, where the same recipe may have a
+            // different ID than before
+            session.recipe_cache().clear_recipe_book();
+            hide_crafting_grid(session);
         }
 
         // This update adds a dynamic set that can differ next time; the next packet must reset
@@ -102,29 +86,11 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
         } else {
             // BDS sends armor trim templates and materials before the CraftingDataPacket.
             session.send_packet(&trim_data(session));
-
-            // Identical smithing_trim recipe sent by BDS that uses tag-descriptors, as the
-            // client seems to ignore the approach of using many default-descriptors (which we
-            // do for smithing_transform above).
-            let mut recipe = BedrockRecipeData {
-                recipe_type: CraftingDataType::SmithingTrim,
-                recipe_id: "minecraft:smithing_armor_trim".to_string(),
-                tag: "smithing_table".to_string(),
-                net_id: net_id as u32,
-                inputs: vec![
-                    ItemDescriptorWithCount::item_tag("minecraft:trim_templates", 1), // template
-                    ItemDescriptorWithCount::item_tag("minecraft:trimmable_armors", 1), // base
-                    ItemDescriptorWithCount::item_tag("minecraft:trim_materials", 1), // addition
-                ],
-                ..Default::default()
-            };
-            recipe.priority = 0;
-            net_id += 1;
-            crafting_data_packet.crafting_data.push(recipe);
         }
 
         tracing::debug!("Using old smithing table workaround? {}", old_smithing_table);
         session.set_old_smithing_table(old_smithing_table);
+        crafting_data_packet.potion_mix_data = potion_mixes(session.item_mappings(), &packet.item_sets);
 
         // Group stonecutter recipes by resolved Java input item ID, preserving encounter order
         // (matches Java's Int2ObjectOpenHashMap insertion-order iteration).
@@ -185,6 +151,53 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
         session.recipe_cache().set_stonecutter_recipes(stonecutter_recipes);
         session.set_last_recipe_net_id(net_id);
     }
+}
+
+/// The client's crafting grid keeps the recipe of the result it shows, which clearing the recipes
+/// frees, and it uses that recipe again on its next change. So the grid is empty until the recipe
+/// book has sent the recipes again.
+fn hide_crafting_grid(session: &GeyserSession) {
+    let grid_size = session.current_inventory().map_or(-1, |holder| holder.slots().grid_size());
+    if grid_size == -1 {
+        return;
+    }
+    let offset = if grid_size == 4 { 28 } else { 32 };
+    for slot in offset..offset + grid_size {
+        session.send_packet(&InventorySlotPacket::new(container_id::UI, slot as u32, ItemData::air()));
+    }
+    session.inventory_state().crafting_grid_hidden.store(true, Ordering::Relaxed);
+}
+
+/// What the client can put into a brewing stand: every input with every reagent.
+///
+/// Ported from: `JavaUpdateRecipesTranslator.addPotionMixes`
+fn potion_mixes(mappings: &ItemMappings, item_sets: &[(String, Vec<i32>)]) -> Vec<PotionMixData> {
+    let set = |name| item_sets.iter().find(|(key, _)| key == name).map(|(_, items)| items);
+    let (Some(inputs), Some(reagents)) =
+        (set("minecraft:brewing_input"), set("minecraft:brewing_reagent"))
+    else {
+        return Vec::new();
+    };
+    // Bedrock demands an output, but Java doesn't give us one. The client doesn't display it
+    // anywhere, so a simple potion will do
+    let Some(output) = mappings.get_by_identifier("minecraft:potion") else {
+        return Vec::new();
+    };
+
+    let items = |ids: &[i32]| -> Vec<_> { ids.iter().filter_map(|id| mappings.get_mapping(*id)).collect() };
+    let reagents = items(reagents);
+    items(inputs)
+        .into_iter()
+        .flat_map(|input| reagents.iter().map(move |reagent| (input, *reagent)))
+        .map(|(input, reagent)| PotionMixData {
+            input_id: input.bedrock_runtime_id,
+            input_meta: input.bedrock_data,
+            reagent_id: reagent.bedrock_runtime_id,
+            reagent_meta: reagent.bedrock_data,
+            output_id: output.bedrock_runtime_id,
+            output_meta: output.bedrock_data,
+        })
+        .collect()
 }
 
 /// Add the vanilla netherite upgrade smithing recipes (pre-1.20 smithing table workaround).
@@ -252,6 +265,10 @@ mod tests {
 
     use geyserite_protocol_java::packets::clientbound::HolderSet;
     use super::*;
+    use crate::inventory::{GeyserShapelessRecipe, InventoryHolderRef, RecipeData};
+    use crate::translator::protocol::java::recipe_book_add::{
+        ClientboundRecipeBookAddPacket, JavaRecipeBookAddTranslator,
+    };
 
     #[tokio::test]
     async fn the_stonecutter_gives_the_item_with_its_components() {
@@ -290,6 +307,77 @@ mod tests {
         // The next update takes the place of this one
         JavaUpdateRecipesTranslator.translate(&session, packet());
         assert!(cache.get_stonecutter_recipe(first).is_none());
+    }
+
+    #[tokio::test]
+    async fn a_recipe_update_empties_the_grid_until_the_recipes_are_back() {
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        let id = |name| session.item_mappings().get_by_identifier(name).unwrap().java_id;
+        let grid = || {
+            let slots = session.take_sent::<InventorySlotPacket>();
+            slots.iter().map(|it| (it.slot, it.item.is_air())).collect::<Vec<_>>()
+        };
+        let update = || JavaUpdateRecipesTranslator.translate(
+            &session,
+            ClientboundUpdateRecipesPacket { item_sets: Vec::new(), stonecutter_recipes: Vec::new() },
+        );
+        let player = session.player_inventory();
+        player.write().set_item(2, GeyserItemStack::new(id("minecraft:stone"), 1));
+        session.set_current_inventory(Some(InventoryHolderRef::Player));
+        let recipe = |id| GeyserShapelessRecipe::new(id, id, Vec::new(), SlotDisplay::Empty);
+        let learn = |id| {
+            session.recipe_cache().set_java_to_bedrock_mapping(id, Vec::new());
+            session.recipe_cache().add_crafting_recipe(id, RecipeData::Shapeless(recipe(id)));
+        };
+
+        // The first update follows the base recipes, so nothing is forgotten
+        session.set_clean_recipes_required(false);
+        learn(20);
+        update();
+        assert!(session.recipe_cache().has_java_recipe(20));
+        assert_eq!(grid(), []);
+        session.take_sent::<CraftingDataPacket>();
+
+        update();
+        assert!(!session.recipe_cache().has_java_recipe(20));
+        assert!(session.recipe_cache().crafting_recipes().is_empty());
+        assert_eq!(grid(), [(28, true), (29, true), (30, true), (31, true)]);
+        let [packet] = session.take_sent::<CraftingDataPacket>().try_into().ok().unwrap();
+        assert!(packet.clean_recipes);
+
+        // The recipe book brings the grid back
+        let book = |replace| ClientboundRecipeBookAddPacket { entries: Vec::new(), replace };
+        JavaRecipeBookAddTranslator.translate(&session, book(true));
+        assert_eq!(grid(), [(28, true), (29, false), (30, true), (31, true)]);
+        JavaRecipeBookAddTranslator.translate(&session, book(true));
+        assert_eq!(grid(), [], "only once");
+    }
+
+    #[test]
+    fn everything_the_server_allows_goes_into_a_brewing_stand() {
+        crate::registry::Registries::load();
+        let mappings = crate::registry::ItemRegistries::get_mappings(
+            crate::network::protocol::DEFAULT_BEDROCK_PROTOCOL,
+        )
+        .unwrap();
+        let item = |name| mappings.get_by_identifier(name).unwrap();
+        let set = |key: &str, names: &[&'static str]| {
+            (key.to_string(), names.iter().map(|name| item(name).java_id).collect::<Vec<_>>())
+        };
+        let input = set("minecraft:brewing_input", &["minecraft:potion", "minecraft:glass_bottle"]);
+        let reagent = set("minecraft:brewing_reagent", &["minecraft:sugar", "minecraft:nether_wart"]);
+
+        assert!(potion_mixes(&mappings, &[input.clone()]).is_empty());
+        let mixes = potion_mixes(&mappings, &[input, reagent]);
+        let ids: Vec<_> = mixes.iter().map(|it| (it.input_id, it.reagent_id, it.output_id)).collect();
+        let id = |name| item(name).bedrock_runtime_id;
+        let (potion, bottle) = (id("minecraft:potion"), id("minecraft:glass_bottle"));
+        let (sugar, wart) = (id("minecraft:sugar"), id("minecraft:nether_wart"));
+        assert_eq!(
+            ids,
+            [(potion, sugar, potion), (potion, wart, potion), (bottle, sugar, potion), (bottle, wart, potion)]
+        );
     }
 
     #[test]

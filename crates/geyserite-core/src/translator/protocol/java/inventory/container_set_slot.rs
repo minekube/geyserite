@@ -9,7 +9,8 @@ use bedrock_protocol_rs::packet::{CraftingDataPacket, InventorySlotPacket, ItemD
 pub use geyserite_protocol_java::packets::ClientboundContainerSetSlotPacket;
 use geyserite_protocol_java::packets::ItemStackJava;
 
-use crate::inventory::recipe::{GeyserShapedRecipe, GeyserSmithingRecipe, RecipeData, SlotDisplay};
+use crate::inventory::recipe::{GeyserShapedRecipe, RecipeData, SlotDisplay};
+use crate::inventory::trim_recipe::add_discovered_recipe;
 use crate::inventory::updater::container_id;
 use crate::inventory::InventoryHolderRef;
 use crate::session::GeyserSession;
@@ -53,7 +54,7 @@ impl PacketTranslator<ClientboundContainerSetSlotPacket> for JavaContainerSetSlo
 /// Checks for a changed output slot in the crafting grid, and ensures Bedrock sees the recipe.
 ///
 /// Ported from: `JavaContainerSetSlotTranslator.updateCraftingGrid`.
-fn update_crafting_grid(
+pub(crate) fn update_crafting_grid(
     session: &GeyserSession,
     holder: &InventoryHolderRef,
     slot: i32,
@@ -191,7 +192,7 @@ fn update_crafting_grid(
 /// Checks for a changed output slot in the smithing table, and ensures Bedrock sees the recipe.
 ///
 /// Ported from: `JavaContainerSetSlotTranslator.updateSmithingTableOutput`.
-pub(super) fn update_smithing_table_output(
+pub(crate) fn update_smithing_table_output(
     session: &GeyserSession,
     holder: &InventoryHolderRef,
     slot: i32,
@@ -212,53 +213,19 @@ pub(super) fn update_smithing_table_output(
         let _turn = session.inventory_turn();
 
         let template = holder.item(&session, smithing::TEMPLATE);
-        // Technically we should probably also do this for custom items, but last I checked
-        // Bedrock doesn't even support that.
-        let is_netherite_template = session
-            .item_mappings()
-            .get_by_identifier("minecraft:netherite_upgrade_smithing_template")
-            .map(|mapping| template.is(mapping.java_id))
-            .unwrap_or(false);
-        if !is_netherite_template {
-            return;
-        }
-
         let input = holder.item(&session, smithing::INPUT);
         let material = holder.item(&session, smithing::MATERIAL);
-
-        let registries = session.java_registries();
-        for recipe in session.recipe_cache().smithing_recipes() {
-            if inventory_utils::accepts_as_input(&registries, &recipe.output, &output_item)
-                && inventory_utils::accepts_as_input(&registries, &recipe.base, &input)
-                && inventory_utils::accepts_as_input(&registries, &recipe.addition, &material)
-                && inventory_utils::accepts_as_input(&registries, &recipe.template, &template)
-            {
-                // The client already recognizes this item.
-                return;
-            }
+        if let Some(recipe) =
+            add_discovered_recipe(&session, &template, &input, &material, &output_item)
+        {
+            let mut craft_packet = CraftingDataPacket::new();
+            craft_packet.crafting_data = recipe.as_recipe_data(&session);
+            session.send_packet(&craft_packet);
         }
 
-        let new_recipe_id = session.next_recipe_net_id();
-        let geyser_recipe = GeyserSmithingRecipe::new(
-            rand::random::<i32>(),
-            new_recipe_id,
-            template.as_ingredient(),
-            input.as_ingredient(),
-            material.as_ingredient(),
-            output_item.as_result_display(),
-        );
-        let recipe_data = geyser_recipe.as_recipe_data(&session);
-        session.recipe_cache().add_smithing_recipe(geyser_recipe);
-
-        let Some(first_recipe) = recipe_data.into_iter().next() else {
-            return;
-        };
-
-        let mut craft_packet = CraftingDataPacket::new();
-        craft_packet.crafting_data.push(first_recipe);
-        session.send_packet(&craft_packet);
-
-        // Just set one of the slots to air, then right back to its proper item.
+        // The client only looks for a matching recipe when a slot changes, and it may have been sent
+        // the recipe after the last change, here or by the recipe book. So set one of the slots to
+        // air, then right back.
         let bedrock_slot = holder.slots().java_slot_to_bedrock(smithing::MATERIAL);
         let slot_packet = InventorySlotPacket::new(container_id::UI, bedrock_slot as u32, BedrockItemData::air());
         session.send_packet(&slot_packet);
@@ -276,5 +243,41 @@ impl JavaContainerSetSlotTranslator {
 impl Default for JavaContainerSetSlotTranslator {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+    use crate::inventory::{ContainerType, GeyserItemStack, Inventory, InventoryHolder};
+
+    #[tokio::test(start_paused = true)]
+    async fn the_smithing_table_learns_a_recipe_once_but_always_looks_again() {
+        crate::registry::Registries::load();
+        let session = GeyserSession::shared_for_test().await;
+        let id = |name| session.item_mappings().get_by_identifier(name).unwrap().java_id;
+        let mut inventory = Inventory::new(1, 4, Some(ContainerType::Smithing));
+        for (slot, item) in [
+            (smithing::TEMPLATE, "minecraft:coast_armor_trim_smithing_template"),
+            (smithing::INPUT, "minecraft:iron_helmet"),
+            (smithing::MATERIAL, "minecraft:quartz"),
+        ] {
+            inventory.set_item(slot as usize, GeyserItemStack::new(id(item), 1));
+        }
+        let holder = InventoryHolder::new(inventory, Arc::new(smithing::translator()));
+        let holder = InventoryHolderRef::Container(Arc::new(holder));
+        let output = GeyserItemStack::new(id("minecraft:iron_helmet"), 1).to_java(1);
+
+        for recipes in [1, 0] {
+            update_smithing_table_output(&session, &holder, smithing::OUTPUT, &output);
+            assert!(session.take_sent::<InventorySlotPacket>().is_empty(), "only a moment later");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            assert_eq!(session.take_sent::<CraftingDataPacket>().len(), recipes);
+            let material = session.take_sent::<InventorySlotPacket>();
+            let material: Vec<_> = material.iter().map(|it| (it.slot, it.item.is_air())).collect();
+            assert_eq!(material, [(52, true), (52, false)]);
+        }
     }
 }

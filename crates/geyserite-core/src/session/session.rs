@@ -55,6 +55,7 @@ use crate::network::{DownstreamSession, UpstreamSession};
 use crate::registry::java::JavaRegistryProvider;
 use crate::scoreboard::Scoreboard;
 use crate::translator::inventory::InventoryTranslatorRegistry;
+use crate::util::inventory_utils::LAST_RECIPE_NET_ID;
 
 /// The camera of the rider of a happy ghast
 ///
@@ -679,7 +680,7 @@ impl GeyserSession {
             // reserved for the fixed `CARTOGRAPHY_RECIPES` set (see
             // `translator/protocol/java/finish_configuration.rs`), so per-session dynamic
             // recipes start numbering from 5.
-            last_recipe_net_id: AtomicI32::new(5),
+            last_recipe_net_id: AtomicI32::new(LAST_RECIPE_NET_ID + 1),
             item_net_id: AtomicI32::new(2),
             old_smithing_table: AtomicBool::new(false),
             container_output_generation: AtomicU64::new(0),
@@ -3763,14 +3764,11 @@ impl GeyserSession {
         self.recipe_cache.set_clean_recipes_required(required);
     }
 
-    /// Atomically increment and return the next recipe network ID.
+    /// The net id for a recipe that is made from the contents of an inventory
     ///
-    /// Based on Java's `session.getLastRecipeNetId().incrementAndGet()`, used by
-    /// `JavaContainerSetSlotTranslator` when synthesizing a recipe from live inventory contents.
-    /// This is the *same* counter `last_recipe_net_id()`/`set_last_recipe_net_id()` expose
-    /// (shared with `JavaRecipeBookAddTranslator`/`JavaUpdateRecipesTranslator`).
+    /// Ported from: `getLastRecipeNetId().getAndIncrement()`
     pub fn next_recipe_net_id(&self) -> i32 {
-        self.last_recipe_net_id.fetch_add(1, Ordering::AcqRel) + 1
+        self.last_recipe_net_id.fetch_add(1, Ordering::AcqRel)
     }
 
     /// Return the next Bedrock item network ID, matching Java's `getAndIncrement()`.
