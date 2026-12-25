@@ -12,9 +12,13 @@ use pprof::{Frames, Report, Symbol};
 #[global_allocator]
 static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
-/// jemalloc reads its options from this symbol when the process starts
+/// jemalloc reads its options from this symbol when the process starts.
+///
+/// Reading the mappings needs a lot of memory for a moment. By default jemalloc keeps most of it
+/// when nothing happens afterwards, so it has to give freed memory back after one second.
 #[export_name = "_rjem_malloc_conf"]
-pub static OPTIONS: &[u8] = b"prof:true,prof_active:true,lg_prof_sample:19\0";
+pub static OPTIONS: &[u8] =
+    b"prof:true,prof_active:true,lg_prof_sample:19,dirty_decay_ms:1000,muzzy_decay_ms:0\0";
 
 pub fn allocated_bytes() -> Option<usize> {
     // The numbers are the ones of the last epoch

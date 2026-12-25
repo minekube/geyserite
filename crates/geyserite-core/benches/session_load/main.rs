@@ -83,7 +83,7 @@ async fn run(options: Options) {
     println!("startup                         {:>10.0} ms", millis(started.elapsed()));
     settle().await;
     let idle = heap::usage();
-    println!("idle: heap {}, resident {}", mib(idle.live), mib(idle.resident));
+    println!("idle: {idle}");
 
     let mut listener = listen().await;
     let peers = Peers::start(listener.address().port());
@@ -113,12 +113,13 @@ async fn run(options: Options) {
     settle().await;
     let in_world = heap::usage();
     println!("per session, with the world     {:>10.0} KiB heap", in_world.per_session(&idle, &options));
+    println!("{} with the world: {in_world}", options.sessions);
 
     play(&players, &peers, &options).await;
     settle().await;
     let end = heap::usage();
     println!("per session, after playing      {:>10.0} KiB heap", end.per_session(&idle, &options));
-    println!("end: heap {}, resident {}", mib(end.live), mib(end.resident));
+    println!("end: {end}");
 }
 
 /// The server has its own listener, but only sessions that logged in can be found there
@@ -276,8 +277,12 @@ fn millis(duration: Duration) -> f64 {
     duration.as_secs_f64() * 1000.0
 }
 
-fn mib(bytes: usize) -> String {
-    format!("{:.1} MiB", bytes as f64 / (1024.0 * 1024.0))
+impl std::fmt::Display for heap::Usage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mib = |bytes: usize| bytes as f64 / (1024.0 * 1024.0);
+        let (heap, resident) = (mib(self.live), mib(self.resident));
+        write!(f, "heap {heap:.1} MiB in {} allocations, process {resident:.1} MiB", self.live_allocations)
+    }
 }
 
 impl heap::Usage {

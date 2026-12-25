@@ -93,6 +93,7 @@ bedrock-protocol-rs = { workspace = true, features = ["test-utils"] }
 rak-rs = { path = "../rak-rs" }
 serial_test = "3.0"
 tempfile = "3.24"
+tikv-jemallocator = "0.8"
 tokio = { workspace = true, features = ["test-util"] }
 tracing-subscriber.workspace = true
 
