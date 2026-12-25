@@ -13,11 +13,10 @@ use bedrock_protocol_rs::packet::{
     CreditsStatus, EntityEventPacket, EntityEventType, GameRuleData, GameRulesChangedPacket,
     MoveMode, MovePlayerPacket, PlaySoundPacket, ShowCreditsPacket, TeleportationCause,
 };
-use bedrock_protocol_rs::types::Vector3f;
 use geyserite_protocol_java::packets::clientbound::ClientboundGameEventPacket;
 use geyserite_protocol_java::packets::common::GameMode;
 
-use crate::entity::{Entity, Vec3f};
+use crate::entity::Entity;
 use crate::session::GeyserSession;
 use crate::text::MinecraftLocale;
 use crate::translator::PacketTranslator;
@@ -62,18 +61,15 @@ impl PacketTranslator<ClientboundGameEventPacket> for JavaGameEventTranslator {
                 session.send_adventure_settings();
 
                 if player.is_on_ground() && game_mode == GameMode::Spectator {
-                    // Fix a bug where the player has glitched movement and thinks they are still on
-                    // the ground
+                    // The client would move strangely, because it thinks it is still on the ground
                     session.send_packet(&MovePlayerPacket {
                         runtime_entity_id: player.geyser_id(),
-                        position: vector(player.bedrock_position()),
-                        rotation: vector(player.base().bedrock_rotation()),
+                        position: player.bedrock_position(session).into(),
+                        rotation: player.base().bedrock_rotation().into(),
                         mode: MoveMode::Teleport,
-                        on_ground: false,
-                        riding_runtime_entity_id: 0,
                         teleportation_cause: TeleportationCause::Unknown,
-                        entity_type: 0,
-                        tick: 0,
+                        on_ground: false,
+                        ..Default::default()
                     });
                 }
 
@@ -113,7 +109,7 @@ impl PacketTranslator<ClientboundGameEventPacket> for JavaGameEventTranslator {
             game_event::PLAY_ARROW_HIT_SOUND => {
                 session.send_packet(&PlaySoundPacket {
                     sound: "random.orb".to_string(),
-                    position: vector(player.bedrock_position()),
+                    position: player.bedrock_position(session).into(),
                     volume: 0.5,
                     pitch: 0.5,
                     loop_count: 0,
@@ -124,8 +120,4 @@ impl PacketTranslator<ClientboundGameEventPacket> for JavaGameEventTranslator {
             _ => {}
         }
     }
-}
-
-fn vector(it: Vec3f) -> Vector3f {
-    Vector3f::new(it.x, it.y, it.z)
 }

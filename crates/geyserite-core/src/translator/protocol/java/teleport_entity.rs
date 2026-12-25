@@ -7,6 +7,8 @@ use bedrock_protocol_rs::packet::SetEntityMotionPacket;
 use bedrock_protocol_rs::types::Vector3f;
 use geyserite_protocol_java::packets::{ClientboundTeleportEntityPacket, PositionFlags};
 
+use geyserite_protocol_java::packets::serverbound::ServerboundMovePlayerPosRotPacket;
+
 use crate::entity::Vec3f;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -56,7 +58,7 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
                 session,
             );
         } else {
-            entity.teleport(session, position.to_vek(), new_yaw, new_pitch, packet.on_ground);
+            entity.teleport(session, position, new_yaw, new_pitch, packet.on_ground);
         }
 
         let mut motion = Vec3f::new(packet.delta_x as f32, packet.delta_y as f32, packet.delta_z as f32);
@@ -87,10 +89,90 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
             session.send_vehicle_move(position.x as f64, position.y as f64, position.z as f64, new_yaw, new_pitch, entity.is_on_ground());
         }
         if previously_removed_vehicle {
-            session.send_position_rotation(position.x as f64, position.y as f64, position.z as f64, new_yaw, new_pitch, false);
+            let position = (position.x as f64, position.y as f64, position.z as f64);
+            session.send_java(ServerboundMovePlayerPosRotPacket::PACKET_ID, |buf| {
+                let (x, y, z) = position;
+                ServerboundMovePlayerPosRotPacket::new(x, y, z, new_yaw, new_pitch, false, false).encode(buf);
+            });
         }
     }
 }
 
 impl JavaTeleportEntityTranslator { pub fn new() -> Self { Self } }
 impl Default for JavaTeleportEntityTranslator { fn default() -> Self { Self::new() } }
+
+#[cfg(test)]
+mod tests {
+    use bytes::Bytes;
+    use geyserite_protocol_java::data::EntityType;
+    use geyserite_protocol_java::packets::clientbound::PositionElement;
+    use geyserite_protocol_java::packets::serverbound::ServerboundMoveVehiclePacket;
+
+    use super::*;
+    use crate::translator::protocol::bedrock::player_auth_input::tests::{
+        encoded, spawn, standing_player,
+    };
+
+    const ENTITY: i32 = 7;
+
+    fn teleport(
+        session: &GeyserSession,
+        (x, y, z): (f64, f64, f64),
+        relatives: u32,
+    ) -> Vec<(i32, Bytes)> {
+        let packet = ClientboundTeleportEntityPacket {
+            id: ENTITY,
+            x,
+            y,
+            z,
+            delta_x: 0.5,
+            delta_y: 0.0,
+            delta_z: 0.0,
+            y_rot: 90.0,
+            x_rot: 0.0,
+            relatives: relatives as i32,
+            on_ground: true,
+        };
+        JavaTeleportEntityTranslator.translate(session, packet);
+        std::mem::take(&mut *session.sent_java_packets.lock())
+    }
+
+    #[tokio::test]
+    async fn entities_are_teleported() {
+        let session = standing_player().await;
+        let cow = spawn(&session, ENTITY, EntityType::Cow, (8.5, 64.0, 8.5));
+        teleport(&session, (1.5, 70.0, 2.5), 0);
+        assert_eq!(cow.position(), Vec3f::new(1.5, 70.0, 2.5));
+        assert_eq!((cow.yaw(), cow.motion()), (90.0, Vec3f::new(0.5, 0.0, 0.0)));
+
+        teleport(&session, (1.0, 2.0, 1.0), PositionElement::Y.bit());
+        assert_eq!(cow.position(), Vec3f::new(1.0, 72.0, 1.0));
+        assert_eq!(session.take_sent::<SetEntityMotionPacket>().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn the_server_hears_where_the_vehicle_of_the_player_went() {
+        let session = standing_player().await;
+        let minecart = spawn(&session, ENTITY, EntityType::Minecart, (8.5, 64.0, 8.5));
+        assert_eq!(teleport(&session, (1.5, 70.0, 2.5), 0), []);
+        minecart.base().set_passengers(vec![session.player_entity().geyser_id()]);
+        let moved = encoded(|buf| {
+            ServerboundMoveVehiclePacket::new(3.5, 71.0, 2.5, 90.0, 0.0, true).encode(buf);
+        });
+        let expected = [(ServerboundMoveVehiclePacket::PACKET_ID, moved)];
+        assert_eq!(teleport(&session, (3.5, 71.0, 2.5), 0), expected);
+    }
+
+    #[tokio::test]
+    async fn a_vehicle_that_is_gone_still_teleports_its_passenger() {
+        let session = standing_player().await;
+        session.player_entity().set_removed_player_vehicle_id(Some(ENTITY));
+        let sent = teleport(&session, (1.5, 70.0, 2.5), 0);
+        let expected = encoded(|buf| {
+            ServerboundMovePlayerPosRotPacket::new(1.5, 70.0, 2.5, 90.0, 0.0, false, false)
+                .encode(buf);
+        });
+        assert_eq!(sent, [(ServerboundMovePlayerPosRotPacket::PACKET_ID, expected)]);
+        assert_eq!(session.player_entity().position(), Vec3f::new(1.5, 70.0, 2.5));
+    }
+}

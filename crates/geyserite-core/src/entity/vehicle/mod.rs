@@ -24,4 +24,4 @@ pub use client_vehicle::{ClientVehicle, VehicleKind};
 pub use happy_ghast_vehicle_component::HappyGhastVehicleComponent;
 pub use horse_vehicle_component::HorseVehicleComponent;
 pub use nautilus_vehicle_component::NautilusVehicleComponent;
-pub use vehicle_component::{effect_from_java, VehicleAttribute, VehicleComponent, VehicleController, VehicleEffect};
+pub use vehicle_component::{effect_from_java, should_simulate, VehicleAttribute, VehicleComponent, VehicleController, VehicleEffect, VehicleTrait};

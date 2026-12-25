@@ -447,16 +447,15 @@ mod tests {
     use crate::level::block::geyser_custom_block_data::CreativeCategory;
     use crate::registry::mappings::mappings_config_reader::MappingsConfigReader;
     use crate::registry::mappings::{MappingsReader, MappingsType};
-    use crate::registry::Registries;
     use serde_json::json;
     use std::path::Path;
 
     #[test]
     fn reads_a_single_state_block_and_its_creative_fields() {
-        Registries::load();
+        crate::registry::Registries::load();
         let mappings = json!({
-            "cobweb": {
-                "name": "cobweb",
+            "stone": {
+                "name": "stone",
                 "included_in_creative_inventory": true,
                 "creative_category": "construction",
                 "creative_group": "itemGroup.name.test"
@@ -468,17 +467,17 @@ mod tests {
         });
         assert_eq!(received.len(), 1);
         let (identifier, mapping) = received.pop().unwrap();
-        assert_eq!(identifier, "minecraft:cobweb");
+        assert_eq!(identifier, "minecraft:stone");
         assert!(mapping.data.included_in_creative_inventory());
         assert_eq!(mapping.data.creative_category(), Some(CreativeCategory::Construction));
         assert_eq!(mapping.data.creative_group(), Some("itemGroup.name.test"));
-        assert!(mapping.states.contains_key("minecraft:cobweb"));
+        assert!(mapping.states.contains_key("minecraft:stone"));
         assert!(mapping.override_item);
     }
 
     #[test]
     fn reads_collision_box_arrays_and_deprecated_extended_collision() {
-        Registries::load();
+        crate::registry::Registries::load();
         let components = BlockMappingsReaderV1
             .create_custom_block_components_mapping(
                 &json!({
@@ -488,8 +487,8 @@ mod tests {
                     ],
                     "extended_collision_box":{"origin":[-8, 0, -8], "size":[16, 8, 16]}
                 }),
-                "minecraft:cobweb",
-                "cobweb",
+                "minecraft:stone",
+                "stone",
             )
             .unwrap();
         use geyserite_api::block::custom::component::CustomBlockComponents;
@@ -499,7 +498,7 @@ mod tests {
 
     #[test]
     fn temporary_custom_mapping_file_produces_a_block_override() {
-        Registries::load();
+        crate::registry::Registries::load();
         let directory = std::env::temp_dir().join(format!(
             "geyserite-custom-block-mapping-{}-{}",
             std::process::id(),
@@ -508,7 +507,7 @@ mod tests {
         std::fs::create_dir_all(&directory).unwrap();
         std::fs::write(
             directory.join("mapping.json"),
-            r#"{"format_version":1,"blocks":{"cobweb":{"name":"from_temp_mapping","collision_box":[{"origin":[-8,0,-8],"size":[16,8,16]},{"origin":[-4,8,-4],"size":[8,8,8]}]}}}"#,
+            r#"{"format_version":1,"blocks":{"stone":{"name":"from_temp_mapping","collision_box":[{"origin":[-8,0,-8],"size":[16,8,16]},{"origin":[-4,8,-4],"size":[8,8,8]}]}}}"#,
         )
         .unwrap();
         let mut mappings = Vec::new();
@@ -520,7 +519,7 @@ mod tests {
         std::fs::remove_dir_all(&directory).unwrap();
 
         assert_eq!(mappings.len(), 1);
-        assert_eq!(mappings[0].0, "minecraft:cobweb");
+        assert_eq!(mappings[0].0, "minecraft:stone");
         assert_eq!(mappings[0].1.data.identifier(), "geyser_custom:from_temp_mapping");
         use geyserite_api::block::custom::component::CustomBlockComponents;
         assert_eq!(mappings[0].1.data.components().unwrap().collision_boxes().len(), 2);

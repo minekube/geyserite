@@ -30,7 +30,7 @@ impl PacketTranslator<ClientboundMoveEntityPosRotPacket> for JavaMoveEntityPosRo
             packet.delta_x,
             packet.delta_y,
             packet.delta_z,
-            packet.yaw,
+            entity.bedrock_yaw(packet.yaw),
             packet.pitch,
             head_yaw,
             packet.on_ground,

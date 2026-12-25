@@ -43,7 +43,7 @@ impl LevelEventTranslator {
                 let position = if *relative {
                     position
                 } else {
-                    let player = session.player_entity().bedrock_position();
+                    let player = session.player_entity().bedrock_position(session);
                     Vector3f::new(player.x, player.y, player.z)
                 };
                 // Replicates the randomness of the Java client
