@@ -142,8 +142,9 @@ impl GeyserEntityDataManager {
         properties: impl IntoIterator<Item = EntityPropertyDescriptor>,
     ) {
         let mut definitions = self.properties.write();
-        let mut order = self.property_order.write();
+        // Everyone who holds several of them has to take them in this order
         let mut values = self.property_values.write();
+        let mut order = self.property_order.write();
         let mut dirty = self.dirty_properties.write();
         for property in properties {
             let identifier = property.identifier().clone();
