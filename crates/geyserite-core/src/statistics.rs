@@ -104,12 +104,8 @@ impl fmt::Display for ProcessStatistics {
             writeln!(f, "Resident memory: {:.1} MiB", bytes as f64 / (1024.0 * 1024.0))?;
         }
         let mib = |bytes: usize| bytes as f64 / (1024.0 * 1024.0);
-        if let Some(MemoryStatus { limit, used, is_short, disconnects }) = self.memory {
-            let what = match (disconnects, is_short) {
-                (true, _) => "players with much waiting data have to leave",
-                (false, true) => "what is free is given back",
-                (false, false) => "which is fine",
-            };
+        if let Some(MemoryStatus { limit, used, is_short }) = self.memory {
+            let what = if is_short { "what is free is given back" } else { "which is fine" };
             writeln!(f, "Memory limit: {:.1} of {:.1} MiB in use, {what}", mib(used as usize), mib(limit as usize))?;
         }
         writeln!(f, "Processor time: {:.1} s", self.processor_time.as_secs_f64())?;

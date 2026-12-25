@@ -2,7 +2,8 @@
 //!
 //! No Java counterpart: there a full heap costs one packet or one player. Here the kernel ends the process, and
 //! with it the game of everybody. So while there is little left, everything that is free is given back to the
-//! system, and if that isn't enough, the player with the most waiting data has to leave. Everybody can always join.
+//! system. Nobody has to leave because of it, and everybody can always join: what a player can cost is limited
+//! where it waits.
 //!
 //! The limit is that of the container. The environment variable `GEYSER_MEMORY_LIMIT` takes its place, such as
 //! `64m`, `1g` or `none`. It is needed if something else runs in the same container: the limit is for both of
@@ -11,14 +12,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock, OnceLock};
+use std::sync::{LazyLock, OnceLock};
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 
 use crate::geyser::Geyser;
-use crate::privacy::runtime_detail;
-use crate::session::GeyserSession;
 
 const LIMIT_VARIABLE: &str = "GEYSER_MEMORY_LIMIT";
 
@@ -30,25 +29,20 @@ const SHORT: u64 = 75;
 const SHORT_NO_MORE: u64 = 70;
 /// How often that happens. The allocator needs the memory again if somebody joins, so not all the time.
 const BETWEEN_RELEASES: Duration = Duration::from_secs(10);
-/// How much may be in use before somebody has to leave, and when that ends
-const DISCONNECT: u64 = 90;
-const DISCONNECT_NO_MORE: u64 = 85;
-
-/// How long it takes until something helped: that memory is given back, or that somebody has to leave
-const UNTIL_IT_HELPS: Duration = Duration::from_secs(1);
-/// Whoever has less waiting than this doesn't have to leave, as that would help nobody
-const WORTH_IT: usize = 64 * 1024;
 
 /// The memory the process may use, `None` if nobody limits it
 pub fn limit() -> Option<u64> {
     WATCH.as_ref().map(|watch| watch.limit)
 }
 
-/// Looks how much memory is left if that is due, and does something about it. No session may be locked.
+/// Looks how much memory is left if that is due, and gives back what is free if it is little
 pub(crate) fn check() {
     let Some(watch) = &*WATCH else { return };
-    if watch.is_due() {
-        watch.check(&|| Geyser::try_instance().map(|geyser| geyser.session_manager().all_sessions()).unwrap_or_default());
+    if !watch.is_due() {
+        return;
+    }
+    if let Some(used) = watch.used() {
+        watch.react(used, Instant::now(), &release);
     }
 }
 
@@ -59,14 +53,12 @@ pub struct MemoryStatus {
     pub used: u64,
     /// What is free is given back to the system
     pub is_short: bool,
-    /// Players have to leave
-    pub disconnects: bool,
 }
 
 pub fn status() -> Option<MemoryStatus> {
     let watch = WATCH.as_ref()?;
     let (used, state) = (watch.used()?, watch.state.lock());
-    Some(MemoryStatus { limit: watch.limit, used, is_short: state.is_short, disconnects: state.disconnects })
+    Some(MemoryStatus { limit: watch.limit, used, is_short: state.is_short })
 }
 
 static WATCH: LazyLock<Option<Watch>> = LazyLock::new(|| {
@@ -98,11 +90,8 @@ struct Watch {
 #[derive(Default)]
 struct State {
     is_short: bool,
-    disconnects: bool,
     /// When memory was given back
     released: Option<Instant>,
-    /// When something was done that takes a moment to help
-    last: Option<Instant>,
 }
 
 impl Watch {
@@ -138,13 +127,7 @@ impl Watch {
         Some(if own >= all / 2 { all } else { own })
     }
 
-    fn check(&self, sessions: &dyn Fn() -> Vec<Arc<GeyserSession>>) {
-        if let Some(used) = self.used() {
-            self.react(used, Instant::now(), sessions, &release);
-        }
-    }
-
-    fn react(&self, used: u64, now: Instant, sessions: &dyn Fn() -> Vec<Arc<GeyserSession>>, release: &dyn Fn()) {
+    fn react(&self, used: u64, now: Instant, release: &dyn Fn()) {
         let percent = used.saturating_mul(100) / self.limit.max(1);
         let in_use = || format!("{} of {} MiB of memory are in use", used / MIB, self.limit / MIB);
         let mut state = self.state.lock();
@@ -155,26 +138,9 @@ impl Watch {
             state.is_short = false;
             tracing::info!("{}, which is enough again.", in_use());
         }
-        let is_old = |time: Option<Instant>, age| time.is_none_or(|time| now.duration_since(time) >= age);
-        if state.is_short && is_old(state.released, BETWEEN_RELEASES) {
-            (state.released, state.last) = (Some(now), Some(now));
+        if state.is_short && state.released.is_none_or(|time| now.duration_since(time) >= BETWEEN_RELEASES) {
+            state.released = Some(now);
             release();
-        }
-        if !state.disconnects && percent >= DISCONNECT {
-            state.disconnects = true;
-            tracing::warn!("{}. Players with much waiting data have to leave until it is less than {DISCONNECT_NO_MORE} %.", in_use());
-        } else if state.disconnects && percent < DISCONNECT_NO_MORE {
-            state.disconnects = false;
-            tracing::info!("{}. Nobody has to leave anymore.", in_use());
-        }
-        if !state.disconnects || !is_old(state.last, UNTIL_IT_HELPS) {
-            return;
-        }
-        let waiting = sessions().into_iter().filter(|session| !session.is_closed());
-        let most = waiting.map(|session| (waiting_bytes(&session), session)).max_by_key(|(bytes, _)| *bytes);
-        if let Some((bytes, session)) = most.filter(|(bytes, _)| *bytes >= WORTH_IT) {
-            state.last = Some(now);
-            send_away(session, bytes);
         }
     }
 }
@@ -184,27 +150,6 @@ fn release() {
     if let Some(geyser) = Geyser::try_instance() {
         tokio::task::spawn_blocking(|| geyser.bootstrap().release_memory());
     }
-}
-
-/// The bytes that wait for something in a session
-fn waiting_bytes(session: &GeyserSession) -> usize {
-    let to_server = session.downstream().read().as_ref().map_or(0, |downstream| downstream.queued_bytes());
-    session.event_loop().waiting_bytes() + session.upstream().read().unsent_bytes() + to_server
-}
-
-/// Not in the task that found this out: it belongs to another session, and its locks may take a while
-fn send_away(session: Arc<GeyserSession>, bytes: usize) {
-    tokio::spawn(async move {
-        tracing::warn!(
-            "Disconnecting {}, for whom {:.1} MiB wait",
-            runtime_detail(&session.bedrock_username()),
-            bytes as f64 / MIB as f64
-        );
-        session.disconnect("This server has too little memory, and too much was waiting for you.");
-        // Normally the client has some time to get everything, but that is what takes the memory
-        tokio::time::sleep(UNTIL_IT_HELPS / 2).await;
-        session.upstream().read().forcibly_close();
-    });
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -312,8 +257,6 @@ fn own_bytes() -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use geyserite_api::GeyserConnection;
-
     use super::*;
 
     #[test]
@@ -418,63 +361,21 @@ mod tests {
         println!("if it isn't due: {:?}", time(1_000_000, &|| _ = std::hint::black_box(watch.is_due())));
     }
 
-    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-    async fn who_has_the_most_waiting_has_to_leave_and_the_others_stay() {
+    #[test]
+    fn what_is_free_is_given_back_now_and_then() {
         let watch = Watch::new(100, None);
-        let mut sessions = vec![];
-        let mut blocked = vec![];
-        for waiting in [0, 1024 * 1024, 200 * 1024] {
-            let session = GeyserSession::shared_for_test().await;
-            session.start_event_loop();
-            let (go_on, is_blocked) = std::sync::mpsc::channel::<()>();
-            if waiting > 0 {
-                session.execute_in_event_loop(move |_| _ = is_blocked.recv());
-                session.execute_packet_in_event_loop(waiting, |_| {});
-            }
-            blocked.push(go_on);
-            sessions.push(session);
-        }
-        let all = sessions.clone();
         let start = Instant::now();
         let released = std::cell::Cell::new(0);
-        let step = |used, milliseconds| {
-            let release = || released.set(released.get() + 1);
-            watch.react(used, start + Duration::from_millis(milliseconds), &|| all.clone(), &release);
-            let state = watch.state.lock();
-            (state.is_short, state.disconnects)
+        let step = |used, seconds| {
+            watch.react(used, start + Duration::from_secs(seconds), &|| released.set(released.get() + 1));
+            (watch.state.lock().is_short, released.get())
         };
-        let closed = || sessions.iter().map(|session| session.is_closed()).collect::<Vec<_>>();
-        let a_moment = || tokio::time::sleep(Duration::from_millis(100));
-
-        assert_eq!((step(74, 0), released.get()), ((false, false), 0));
-        // Memory is given back first, and nobody has to leave before that can have helped
-        assert_eq!((step(90, 0), released.get()), ((true, true), 1));
-        a_moment().await;
-        assert_eq!(closed(), [false; 3]);
-        // Neither changes with every byte
-        assert_eq!(step(85, 500), (true, true));
-        assert_eq!(step(84, 500), (true, false));
-        assert_eq!(step(70, 500), (true, false));
-        assert_eq!(step(69, 500), (false, false));
-        // Not all the time
-        assert_eq!((step(89, 1500), released.get()), ((true, false), 1));
-
-        assert_eq!(step(90, 1500), (true, true));
-        a_moment().await;
-        assert_eq!(closed(), [false, true, false]);
-        // It takes a moment until that helps
-        assert_eq!(step(95, 2400), (true, true));
-        a_moment().await;
-        assert_eq!(closed(), [false, true, false]);
-        assert_eq!(step(85, 2600), (true, true));
-        a_moment().await;
-        assert_eq!(closed(), [false, true, true]);
-        // Nothing waits for the last one, so that would help nobody
-        assert_eq!((step(99, 9000), released.get()), ((true, true), 1));
-        assert_eq!((step(99, 10_000), released.get()), ((true, true), 2));
-        assert_eq!(step(99, 12_000), (true, true));
-        a_moment().await;
-        assert_eq!(closed(), [false, true, true]);
-        assert_eq!(step(10, 12_000), (false, false));
+        assert_eq!(step(74, 0), (false, 0));
+        assert_eq!(step(75, 0), (true, 1));
+        // The state does not change with every byte, and not all the time something is given back
+        assert_eq!(step(70, 9), (true, 1));
+        assert_eq!(step(200, 10), (true, 2));
+        assert_eq!(step(69, 30), (false, 2));
+        assert_eq!(step(90, 30), (true, 3));
     }
 }

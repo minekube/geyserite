@@ -268,14 +268,13 @@ async fn everybody_can_join_if_the_memory_is_almost_full() -> Result<()> {
     // Less than it needs without any player
     let mut full = Hostile::start_with("little-memory", "8m").await?;
     let other = full.join("Alex").await?;
-    // Nothing waits for them, so they don't have to leave either
+    // Nobody has to leave either
     sleep(Duration::from_secs(12)).await;
     full.check(1, &other).await?;
     full.join("Steve").await?.leave().await;
     full.check(1, &other).await?;
     let log = full.proxy.log_since(0).join("\n");
     ensure!(log.matches("What is free is given back").count() == 1, "{log}");
-    ensure!(!log.contains("Disconnecting"), "{log}");
     Ok(())
 }
 
