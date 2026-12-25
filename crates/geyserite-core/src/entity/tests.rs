@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    AddEntityPacket, AnimatePacket, BlockEntityDataPacket, DebugDrawerPacket, EntityEventPacket, EntityEventType, InventoryTransactionPacket,
+    AddEntityPacket, AddItemEntityPacket, AnimatePacket, BlockEntityDataPacket, DebugDrawerPacket, EntityEventPacket, EntityEventType, InventoryTransactionPacket,
     InventoryTransactionType, ItemData, MobEquipmentPacket, RemoveEntityPacket, SetEntityDataPacket, UpdateAttributesPacket, UpdateBlockPacket,
     UpdateEquipPacket,
 };
@@ -292,6 +292,27 @@ async fn a_shulker_sticks_to_a_wall() {
     set_data(&session, 5, ATTACHED_FACE, EntityMetadataValue::Direction(Direction::East));
     let sent = session.take_sent::<SetEntityDataPacket>().pop().unwrap().metadata;
     assert_eq!(sent.get(entity_data_id::SHULKER_ATTACH_FACE), Some(&EntityDataValue::Byte(5)));
+}
+
+#[tokio::test]
+async fn a_dropped_item_is_only_spawned_again_if_it_becomes_another() {
+    const ITEM: u8 = 8;
+    let session = session().await;
+    let dropped = spawn(&session, 5, EntityType::Item as i32);
+    let set = |identifier: &str, count: i32| {
+        let stack = ItemStackJava { count, ..item(&session, identifier) };
+        set_data(&session, 5, ITEM, EntityMetadataValue::ItemStack(stack));
+        let spawned = session.take_sent::<AddItemEntityPacket>().into_iter().map(|it| (it.item_in_hand.runtime_id, it.item_in_hand.count));
+        let sizes = session.take_sent::<EntityEventPacket>().into_iter().map(|it| (it.event_type, it.data));
+        (spawned.collect::<Vec<_>>(), sizes.collect::<Vec<_>>(), session.take_sent::<RemoveEntityPacket>().len())
+    };
+    let id = |identifier| session.item_mappings().get_bedrock_definition(identifier).unwrap();
+    assert!(!dropped.is_valid(), "nobody knows yet what it is");
+    assert_eq!(set("minecraft:diamond", 1), (vec![(id("minecraft:diamond"), 1)], vec![], 0));
+    assert!(dropped.is_valid());
+    assert_eq!(set("minecraft:diamond", 1), (vec![], vec![], 0));
+    assert_eq!(set("minecraft:diamond", 3), (vec![], vec![(EntityEventType::UpdateItemStackSize, 3)], 0));
+    assert_eq!(set("minecraft:emerald", 3), (vec![(id("minecraft:emerald"), 3)], vec![], 1));
 }
 
 #[tokio::test]

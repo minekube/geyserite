@@ -44,7 +44,8 @@ impl Data {
 #[derive(Default)]
 struct Entries {
     small: Vec<Entry>,
-    /// Vectors, texts and NBT, which most entities don't have
+    /// Vectors, texts and NBT. Most entities have none, so an empty list has to be as small as possible.
+    #[allow(clippy::box_collection)]
     large: Option<Box<Vec<LargeEntry>>>,
 }
 

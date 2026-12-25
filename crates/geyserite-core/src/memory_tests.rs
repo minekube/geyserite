@@ -52,10 +52,10 @@ fn bytes_of_entity(session: &GeyserSession, entity_type: EntityType, first_id: i
     });
     // Whatever is loaded with the first one belongs to nobody
     spawn_all(first_id..first_id + 1);
-    forget_sent(&session);
+    forget_sent(session);
     let bytes = kept(|| {
         spawn_all(first_id + 1..first_id + 1 + COUNT);
-        forget_sent(&session);
+        forget_sent(session);
     });
     bytes / COUNT as usize
 }
@@ -66,7 +66,7 @@ async fn an_entity_is_small() {
     assert_at_most("a zombie", bytes_of_entity(&session, EntityType::Zombie, 1_000), 580);
     assert_at_most("a cow", bytes_of_entity(&session, EntityType::Cow, 10_000), 620);
     assert_at_most("an armor stand", bytes_of_entity(&session, EntityType::ArmorStand, 20_000), 520);
-    assert_at_most("an item", bytes_of_entity(&session, EntityType::Item, 30_000), 760);
+    assert_at_most("an item", bytes_of_entity(&session, EntityType::Item, 30_000), 670);
 }
 
 /// Pictures are made of hundreds of these.
