@@ -90,13 +90,13 @@ pub struct ItemStackResponseSlot {
     pub count: u8,
     pub stack_network_id: i32,
     pub custom_name: String,
-    pub filtered_custom_name: String,
+    pub filtered_custom_name: Option<String>,
     pub durability_correction: i32,
 }
 
 impl ItemStackResponseSlot {
     pub fn new(slot: u8, hotbar_slot: u8, count: u8, stack_network_id: i32) -> Self {
-        Self { slot, hotbar_slot, count, stack_network_id, ..Self::default() }
+        Self { slot, hotbar_slot, count, stack_network_id, filtered_custom_name: Some(String::new()), ..Self::default() }
     }
 }
 
@@ -112,9 +112,10 @@ impl Wire for ItemStackResponseSlot {
         }
         buf.write_string(&self.custom_name);
         if version >= 2168 {
-            buf.write_bool(true);
+            self.filtered_custom_name.write(buf, version)?;
+        } else {
+            buf.write_string(self.filtered_custom_name.as_deref().unwrap_or_default());
         }
-        buf.write_string(&self.filtered_custom_name);
         buf.write_var_int(self.durability_correction);
         Ok(())
     }
@@ -131,9 +132,9 @@ impl Wire for ItemStackResponseSlot {
             },
             custom_name: buf.read_string()?,
             filtered_custom_name: if version >= 2168 {
-                <Option<String> as Wire>::read(buf, version)?.unwrap_or_default()
+                Wire::read(buf, version)?
             } else {
-                buf.read_string()?
+                Some(buf.read_string()?)
             },
             durability_correction: buf.read_var_int()?,
         })

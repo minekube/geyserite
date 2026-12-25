@@ -146,7 +146,7 @@ impl EntityDataValue {
 /// Ported from: org/cloudburstmc/protocol/bedrock/data/entity/EntityFlag.java
 ///
 /// Note: These are stored as bits in a u64 (or larger for v766+)
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u32)]
 pub enum EntityFlag {
     OnFire = 0,
@@ -294,10 +294,14 @@ pub enum EntityFlag {
     NameplateDepthTested = 129,
     /// @since v2168
     NotPickableFromInside = 130,
+    /// @since v2259
+    UsingOffhandItem = 131,
+    /// @since v2259
+    HideArmor = 132,
 }
 
 impl EntityFlag {
-    pub const COUNT: u32 = Self::NotPickableFromInside as u32 + 1;
+    pub const COUNT: u32 = Self::HideArmor as u32 + 1;
 
     pub fn bit_index(&self) -> u32 {
         *self as u32

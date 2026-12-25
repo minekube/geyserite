@@ -1,266 +1,166 @@
-//! Text packet for chat messages
+//! A chat message, tip, popup or announcement
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/TextPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/TextPacket.java
-//!
-//! This packet demonstrates the Tier 3 override system:
-//! - Base serialization (v291-v897): Type first, then needs_translation, then content
-//! - Override (v898+): needs_translation first, format type byte, format strings, then content
 
-use bedrock_protocol_macros::BedrockPacket;
+use bytes::{Bytes, BytesMut};
 
-/// Text message types
-///
-/// Ported from: TextPacket.Type enum
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[repr(u8)]
-pub enum TextType {
-    #[default]
-    Raw = 0,
-    Chat = 1,
-    Translation = 2,
-    Popup = 3,
-    JukeboxPopup = 4,
-    Tip = 5,
-    System = 6,
-    Whisper = 7,
-    Announcement = 8,
-    WhisperJson = 9,
-    Json = 10,
-    /// @since v553
-    AnnouncementJson = 11,
-}
+use super::VersionedPacket;
+use crate::types::{ProtocolError, ProtocolResult, VarIntRead, VarIntWrite};
+use crate::wire::{read_optional, write_optional, Codec, Wire, U8};
 
-impl TryFrom<u8> for TextType {
-    type Error = crate::types::ProtocolError;
-
-    fn try_from(value: u8) -> Result<Self, Self::Error> {
-        match value {
-            0 => Ok(TextType::Raw),
-            1 => Ok(TextType::Chat),
-            2 => Ok(TextType::Translation),
-            3 => Ok(TextType::Popup),
-            4 => Ok(TextType::JukeboxPopup),
-            5 => Ok(TextType::Tip),
-            6 => Ok(TextType::System),
-            7 => Ok(TextType::Whisper),
-            8 => Ok(TextType::Announcement),
-            9 => Ok(TextType::WhisperJson),
-            10 => Ok(TextType::Json),
-            11 => Ok(TextType::AnnouncementJson),
-            _ => Err(crate::types::ProtocolError::InvalidEnumValue(value as i32)),
-        }
+crate::wire::wire_enum! {
+    pub enum TextType {
+        Raw = 0,
+        Chat = 1,
+        Translation = 2,
+        Popup = 3,
+        JukeboxPopup = 4,
+        Tip = 5,
+        System = 6,
+        Whisper = 7,
+        Announcement = 8,
+        WhisperJson = 9,
+        Json = 10,
+        AnnouncementJson = 11,
     }
 }
 
-/// v898 format type discriminants
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
-pub enum TextFormatType {
-    /// RAW, TIP, SYSTEM, JSON types - message only
-    MessageOnly = 0,
-    /// CHAT, WHISPER, ANNOUNCEMENT - author and message
-    AuthorAndMessage = 1,
-    /// TRANSLATION, POPUP, JUKEBOX_POPUP - message and parameters
-    MessageAndParams = 2,
-}
+const MESSAGE_ONLY: u8 = 0;
+const AUTHOR_AND_MESSAGE: u8 = 1;
+const MESSAGE_AND_PARAMS: u8 = 2;
 
-impl TextFormatType {
-    /// Get the format type for a given TextType
-    pub fn from_text_type(text_type: TextType) -> Self {
-        match text_type {
-            TextType::Raw | TextType::Tip | TextType::System |
-            TextType::Json | TextType::WhisperJson | TextType::AnnouncementJson => {
-                TextFormatType::MessageOnly
-            }
-            TextType::Chat | TextType::Whisper | TextType::Announcement => {
-                TextFormatType::AuthorAndMessage
-            }
-            TextType::Translation | TextType::Popup | TextType::JukeboxPopup => {
-                TextFormatType::MessageAndParams
-            }
-        }
-    }
-}
-
-/// Packet ID: 9
-///
-/// Used for sending and receiving chat messages between client and server.
-///
-/// ## Version History
-/// - v291: Base format (type, needs_translation, content, xuid, platform_chat_id)
-/// - v685: Added filtered_message field
-/// - v898: Complete format restructure (needs_translation first, format type byte, format strings)
-///
-/// Ported from: org/cloudburstmc/protocol/bedrock/packet/TextPacket.java
-#[derive(BedrockPacket, Debug, Clone, Default)]
-#[packet(id = 9, internal = true)]
-#[serializer_override(since = 898, module = "text_v898")]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct TextPacket {
-    /// The type of text message (serialized as u8, the default for enums)
-    #[wire(U8)]
     pub text_type: TextType,
-
-    /// Whether the message needs translation
     pub needs_translation: bool,
-
-    /// The name of the message source (for CHAT, WHISPER, ANNOUNCEMENT)
+    /// For chat messages, whispers and announcements
     pub source_name: String,
-
-    /// The message content
     pub message: String,
-
-    /// Translation parameters (for TRANSLATION, POPUP, JUKEBOX_POPUP)
+    /// For translations and popups
     pub parameters: Vec<String>,
-
-    /// Xbox User ID of the sender
+    /// For translations and popups, since version 2259
+    pub queue: bool,
     pub xuid: String,
-
-    /// Platform-specific chat ID
     pub platform_chat_id: String,
-
-    /// Filtered message content
-    #[since(685)]
+    /// Empty when nothing was filtered
     pub filtered_message: String,
 }
 
 impl TextPacket {
-    /// Create a new raw text message
-    pub fn raw(message: impl Into<String>) -> Self {
-        Self {
-            text_type: TextType::Raw,
-            message: message.into(),
-            ..Default::default()
-        }
-    }
-
-    /// Create a new chat message
-    pub fn chat(source_name: impl Into<String>, message: impl Into<String>) -> Self {
-        Self {
-            text_type: TextType::Chat,
-            source_name: source_name.into(),
-            message: message.into(),
-            ..Default::default()
-        }
-    }
-
-    /// Create a new system message
     pub fn system(message: impl Into<String>) -> Self {
-        Self {
-            text_type: TextType::System,
-            message: message.into(),
-            ..Default::default()
-        }
+        Self { text_type: TextType::System, message: message.into(), ..Default::default() }
     }
 
-    /// Create a new tip message
-    pub fn tip(message: impl Into<String>) -> Self {
-        Self {
-            text_type: TextType::Tip,
-            message: message.into(),
-            ..Default::default()
-        }
-    }
-
-    /// Create a translation message
-    pub fn translation(key: impl Into<String>, parameters: Vec<String>) -> Self {
-        Self {
-            text_type: TextType::Translation,
-            needs_translation: true,
-            message: key.into(),
-            parameters,
-            ..Default::default()
+    fn category(&self) -> u8 {
+        use TextType::*;
+        match self.text_type {
+            Raw | Tip | System | Json | WhisperJson | AnnouncementJson => MESSAGE_ONLY,
+            Chat | Whisper | Announcement => AUTHOR_AND_MESSAGE,
+            Translation | Popup | JukeboxPopup => MESSAGE_AND_PARAMS,
         }
     }
 }
 
-crate::wire::wire_id!(TextType: u8);
+impl VersionedPacket for TextPacket {
+    fn packet_id() -> u32 {
+        9
+    }
+
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
+        let category = self.category();
+        buf.write_bool(self.needs_translation);
+        category.write(buf, version)?;
+        U8::write(&self.text_type, buf, version)?;
+        if category == AUTHOR_AND_MESSAGE {
+            buf.write_string(&self.source_name);
+        }
+        // The client does not take an empty message
+        buf.write_string(if self.message.is_empty() { " " } else { &self.message });
+        if category == MESSAGE_AND_PARAMS {
+            self.parameters.write(buf, version)?;
+            if version >= 2259 {
+                buf.write_bool(self.queue);
+            }
+        }
+        buf.write_string(&self.xuid);
+        buf.write_string(&self.platform_chat_id);
+        let filtered = Some(&self.filtered_message).filter(|message| !message.is_empty());
+        write_optional(buf, filtered, |buf, message| message.write(buf, version))
+    }
+
+    fn deserialize(buf: &mut Bytes, version: i32) -> ProtocolResult<Self> {
+        let needs_translation = buf.read_bool()?;
+        let category = u8::read(buf, version)?;
+        if category > MESSAGE_AND_PARAMS {
+            return Err(ProtocolError::InvalidEnumValue(category.into()));
+        }
+        let mut packet = Self { needs_translation, text_type: U8::read(buf, version)?, ..Default::default() };
+        if category == AUTHOR_AND_MESSAGE {
+            packet.source_name = buf.read_string()?;
+        }
+        packet.message = buf.read_string()?;
+        if category == MESSAGE_AND_PARAMS {
+            packet.parameters = Wire::read(buf, version)?;
+            packet.queue = version >= 2259 && buf.read_bool()?;
+        }
+        packet.xuid = buf.read_string()?;
+        packet.platform_chat_id = buf.read_string()?;
+        packet.filtered_message = read_optional(buf, |buf| buf.read_string())?.unwrap_or_default();
+        Ok(packet)
+    }
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bytes::BytesMut;
-    use crate::packet::VersionedPacket;
 
-    #[test]
-    fn test_text_roundtrip_v291() {
-        let original = TextPacket::chat("Player1", "Hello world!");
-
+    fn bytes(packet: &TextPacket, version: i32) -> Vec<u8> {
         let mut buf = BytesMut::new();
-        original.serialize(&mut buf, 291).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = TextPacket::deserialize(&mut read_buf, 291).unwrap();
-
-        assert_eq!(decoded.text_type, TextType::Chat);
-        assert_eq!(decoded.source_name, "Player1");
-        assert_eq!(decoded.message, "Hello world!");
+        packet.serialize(&mut buf, version).unwrap();
+        assert_eq!(&TextPacket::deserialize(&mut buf.clone().freeze(), version).unwrap(), packet);
+        buf.to_vec()
     }
 
     #[test]
-    fn test_text_v685_adds_filtered_message() {
-        let mut original = TextPacket::system("Test");
-        original.filtered_message = "Filtered".to_string();
-
-        // v685+ includes filtered_message
-        let mut buf_v685 = BytesMut::new();
-        original.serialize(&mut buf_v685, 685).unwrap();
-
-        // v291 does not include filtered_message
-        let mut buf_v291 = BytesMut::new();
-        original.serialize(&mut buf_v291, 291).unwrap();
-
-        assert!(buf_v685.len() > buf_v291.len());
-
-        // Roundtrip v685
-        let mut read_buf = buf_v685.freeze();
-        let decoded = TextPacket::deserialize(&mut read_buf, 685).unwrap();
-        assert_eq!(decoded.filtered_message, "Filtered");
+    fn a_translation_has_an_unsigned_number_of_parameters() {
+        let packet = TextPacket {
+            text_type: TextType::Translation,
+            needs_translation: true,
+            message: "%k".into(),
+            parameters: vec!["a".into(), "b".into()],
+            ..Default::default()
+        };
+        assert_eq!(bytes(&packet, 2169), [1, 2, 2, 2, b'%', b'k', 2, 1, b'a', 1, b'b', 0, 0, 0]);
+        // `queue` stands behind the parameters since 2259
+        assert_eq!(bytes(&packet, 2259), [1, 2, 2, 2, b'%', b'k', 2, 1, b'a', 1, b'b', 0, 0, 0, 0]);
     }
 
     #[test]
-    fn test_text_tier3_routing_to_v898() {
-        // This tests that the macro routes v898+ to text_v898 module
-        let original = TextPacket::chat("Player1", "Hello!");
-
-        // Serialize at v898 - should use completely different format
-        let mut buf_v898 = BytesMut::new();
-        original.serialize(&mut buf_v898, 898).unwrap();
-
-        // Serialize at v897 - should use base format
-        let mut buf_v897 = BytesMut::new();
-        original.serialize(&mut buf_v897, 897).unwrap();
-
-        // v898 format is different structure, verify they're different
-        assert_ne!(buf_v898.as_ref(), buf_v897.as_ref());
-
-        // Both should roundtrip correctly
-        let mut read_v898 = buf_v898.freeze();
-        let decoded_v898 = TextPacket::deserialize(&mut read_v898, 898).unwrap();
-        assert_eq!(decoded_v898.message, "Hello!");
-
-        let mut read_v897 = buf_v897.freeze();
-        let decoded_v897 = TextPacket::deserialize(&mut read_v897, 897).unwrap();
-        assert_eq!(decoded_v897.message, "Hello!");
+    fn a_chat_message_has_its_author_and_an_optional_filtered_message() {
+        let mut packet = TextPacket {
+            text_type: TextType::Chat,
+            source_name: "S".into(),
+            message: "hi".into(),
+            xuid: "7".into(),
+            ..Default::default()
+        };
+        assert_eq!(bytes(&packet, 2169), [0, 1, 1, 1, b'S', 2, b'h', b'i', 1, b'7', 0, 0]);
+        packet.filtered_message = "**".into();
+        assert_eq!(bytes(&packet, 2169), [0, 1, 1, 1, b'S', 2, b'h', b'i', 1, b'7', 0, 1, 2, b'*', b'*']);
     }
 
     #[test]
-    fn test_text_with_parameters() {
-        let original = TextPacket::translation("chat.type.text", vec![
-            "Player1".to_string(),
-            "Hello".to_string(),
-        ]);
-
+    fn an_empty_message_is_a_space() {
         let mut buf = BytesMut::new();
-        original.serialize(&mut buf, 291).unwrap();
+        TextPacket::system("").serialize(&mut buf, 924).unwrap();
+        assert_eq!(&buf[..], [0, 0, 6, 1, b' ', 0, 0, 0]);
+    }
 
-        let mut read_buf = buf.freeze();
-        let decoded = TextPacket::deserialize(&mut read_buf, 291).unwrap();
-
-        assert_eq!(decoded.text_type, TextType::Translation);
-        assert!(decoded.needs_translation);
-        assert_eq!(decoded.parameters.len(), 2);
-        assert_eq!(decoded.parameters[0], "Player1");
-        assert_eq!(decoded.parameters[1], "Hello");
+    #[test]
+    fn malformed_messages_are_errors() {
+        for bytes in [&[][..], &[0], &[0, 3, 0], &[0, 0, 12, 0, 0, 0, 0], &[0, 2, 2, 0, 0xff, 0xff, 0xff, 0xff, 0xf]] {
+            assert!(TextPacket::deserialize(&mut Bytes::copy_from_slice(bytes), 2169).is_err(), "{bytes:?}");
+        }
     }
 }

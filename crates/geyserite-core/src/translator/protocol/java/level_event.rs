@@ -9,7 +9,8 @@ use bedrock_protocol_rs::packet::{
         level_events, LevelEventGenericPacket, LevelEventPacket, LevelSoundEventPacket, PlaySoundPacket,
     StopSoundPacket, TextPacket, TextType, sound_events,
 };
-    use bedrock_protocol_rs::types::Vector3f;
+use bedrock_protocol_rs::types::Vector3f;
+use nbtx::Value;
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -335,33 +336,21 @@ impl PacketTranslator<ClientboundLevelEventPacket> for JavaLevelEventTranslator 
                 (level_events::PARTICLE_EYE_OF_ENDER_DEATH, 0, pos)
             }
             LevelEvent::ParticlesSculkCharge { charge, facing } => {
-                // Sculk charge events use LevelEventGenericPacket with NBT payload
-                let (x, y, z) = (pos.x as i32, pos.y as i32, pos.z as i32);
+                let (x, y, z) = (packet.x, packet.y, packet.z);
 
-                let (event_type, nbt_data) = if *charge > 0 {
-                    // Sculk charge event - block gaining charge
-                    let nbt = build_sculk_charge_nbt(x, y, z, *charge as i16, *facing);
-                    (level_events::SCULK_CHARGE, nbt)
+                let position = [("x", Value::Int(x)), ("y", Value::Int(y)), ("z", Value::Int(z))];
+                if *charge > 0 {
+                    let charge = [("charge", Value::Short(*charge as i16)), ("facing", Value::Short(*facing))];
+                    send_generic(session, level_events::SCULK_CHARGE, position.into_iter().chain(charge));
                 } else {
-                    // Sculk charge pop - block losing charge
-                    let nbt = build_sculk_position_nbt(x, y, z);
-                    (level_events::SCULK_CHARGE_POP, nbt)
-                };
-
-                let generic_packet = LevelEventGenericPacket::new(event_type).with_tag(nbt_data);
-                session.send_packet(&generic_packet);
+                    send_generic(session, level_events::SCULK_CHARGE_POP, position);
+                }
                 return;
             }
             LevelEvent::ParticlesSculkShriek => {
-                // Sculk shriek uses LevelEventGenericPacket with origin position
-                let (x, y, z) = (pos.x as i32, pos.y as i32, pos.z as i32);
-                let nbt_data = build_sculk_shriek_nbt(x, y, z);
-
-                let generic_packet = LevelEventGenericPacket::new(level_events::PARTICLE_SCULK_SHRIEK)
-                    .with_tag(nbt_data);
-                session.send_packet(&generic_packet);
-
-                // Also play the sculk shrieker sound
+                let (x, y, z) = (packet.x, packet.y, packet.z);
+                let origin = [("originX", Value::Int(x)), ("originY", Value::Int(y)), ("originZ", Value::Int(z))];
+                send_generic(session, level_events::PARTICLE_SCULK_SHRIEK, origin);
                 play_sound_event(session, sound_events::SCULK_SHRIEKER_SHRIEK, pos);
                 return;
             }
@@ -409,131 +398,15 @@ fn smoke_direction_to_bedrock(direction: i32, pos: Vector3f) -> (i32, Vector3f) 
     }
 }
 
-/// Build NBT tag for sculk charge event
-///
-/// Creates a little-endian NBT compound with:
-/// - x: Int (block X coordinate)
-/// - y: Int (block Y coordinate)
-/// - z: Int (block Z coordinate)
-/// - charge: Short (charge amount)
-/// - facing: Short (direction bitmask)
-fn build_sculk_charge_nbt(x: i32, y: i32, z: i32, charge: i16, facing: i16) -> Vec<u8> {
-    // Build NBT compound in little-endian Bedrock format
-    // Format: Compound(empty name) { Int("x"), Int("y"), Int("z"), Short("charge"), Short("facing") } End
-    let mut data = Vec::new();
-
-    // Compound tag type (10) with empty name
-    data.push(10); // TAG_Compound
-    data.extend_from_slice(&0u16.to_le_bytes()); // name length = 0
-
-    // Int "x"
-    data.push(3); // TAG_Int
-    data.extend_from_slice(&1u16.to_le_bytes()); // name length
-    data.push(b'x');
-    data.extend_from_slice(&x.to_le_bytes());
-
-    // Int "y"
-    data.push(3); // TAG_Int
-    data.extend_from_slice(&1u16.to_le_bytes());
-    data.push(b'y');
-    data.extend_from_slice(&y.to_le_bytes());
-
-    // Int "z"
-    data.push(3); // TAG_Int
-    data.extend_from_slice(&1u16.to_le_bytes());
-    data.push(b'z');
-    data.extend_from_slice(&z.to_le_bytes());
-
-    // Short "charge"
-    data.push(2); // TAG_Short
-    data.extend_from_slice(&6u16.to_le_bytes()); // name length
-    data.extend_from_slice(b"charge");
-    data.extend_from_slice(&charge.to_le_bytes());
-
-    // Short "facing"
-    data.push(2); // TAG_Short
-    data.extend_from_slice(&6u16.to_le_bytes()); // name length
-    data.extend_from_slice(b"facing");
-    data.extend_from_slice(&facing.to_le_bytes());
-
-    // End tag
-    data.push(0); // TAG_End
-
-    data
-}
-
-/// Build NBT tag for sculk position (used by sculk charge pop)
-///
-/// Creates a little-endian NBT compound with just position:
-/// - x: Int (block X coordinate)
-/// - y: Int (block Y coordinate)
-/// - z: Int (block Z coordinate)
-fn build_sculk_position_nbt(x: i32, y: i32, z: i32) -> Vec<u8> {
-    let mut data = Vec::new();
-
-    // Compound tag type with empty name
-    data.push(10); // TAG_Compound
-    data.extend_from_slice(&0u16.to_le_bytes());
-
-    // Int "x"
-    data.push(3);
-    data.extend_from_slice(&1u16.to_le_bytes());
-    data.push(b'x');
-    data.extend_from_slice(&x.to_le_bytes());
-
-    // Int "y"
-    data.push(3);
-    data.extend_from_slice(&1u16.to_le_bytes());
-    data.push(b'y');
-    data.extend_from_slice(&y.to_le_bytes());
-
-    // Int "z"
-    data.push(3);
-    data.extend_from_slice(&1u16.to_le_bytes());
-    data.push(b'z');
-    data.extend_from_slice(&z.to_le_bytes());
-
-    // End tag
-    data.push(0);
-
-    data
-}
-
-/// Build NBT tag for sculk shriek event
-///
-/// Creates a little-endian NBT compound with origin position:
-/// - originX: Int (origin X coordinate)
-/// - originY: Int (origin Y coordinate)
-/// - originZ: Int (origin Z coordinate)
-fn build_sculk_shriek_nbt(x: i32, y: i32, z: i32) -> Vec<u8> {
-    let mut data = Vec::new();
-
-    // Compound tag type with empty name
-    data.push(10); // TAG_Compound
-    data.extend_from_slice(&0u16.to_le_bytes());
-
-    // Int "originX"
-    data.push(3);
-    data.extend_from_slice(&7u16.to_le_bytes()); // "originX" length
-    data.extend_from_slice(b"originX");
-    data.extend_from_slice(&x.to_le_bytes());
-
-    // Int "originY"
-    data.push(3);
-    data.extend_from_slice(&7u16.to_le_bytes());
-    data.extend_from_slice(b"originY");
-    data.extend_from_slice(&y.to_le_bytes());
-
-    // Int "originZ"
-    data.push(3);
-    data.extend_from_slice(&7u16.to_le_bytes());
-    data.extend_from_slice(b"originZ");
-    data.extend_from_slice(&z.to_le_bytes());
-
-    // End tag
-    data.push(0);
-
-    data
+/// Sends an event that has its details as NBT
+fn send_generic(session: &GeyserSession, event: i32, tag: impl IntoIterator<Item = (&'static str, Value)>) {
+    let tag = Value::Compound(tag.into_iter().map(|(name, value)| (name.to_string(), value)).collect());
+    match nbtx::to_net_bytes(&tag) {
+        Ok(tag) => {
+            session.send_packet(&LevelEventGenericPacket::new(event).with_tag(tag));
+        }
+        Err(error) => tracing::error!("Failed to write the NBT of level event {event}: {error}"),
+    }
 }
 
 impl JavaLevelEventTranslator {
@@ -609,12 +482,9 @@ fn play_jukebox_song(
     let text_packet = TextPacket {
         text_type: TextType::JukeboxPopup,
         needs_translation: true,
-        source_name: String::new(),
         message: "record.nowPlaying".to_string(),
         parameters: vec![song_description.clone()],
-        xuid: String::new(),
-        platform_chat_id: String::new(),
-        filtered_message: String::new(),
+        ..Default::default()
     };
 
     session.send_packet(&text_packet);

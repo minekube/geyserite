@@ -46,13 +46,9 @@ impl PacketTranslator<ClientboundSystemChatPacket> for JavaSystemChatTranslator 
 
         let text_packet = TextPacket {
             text_type,
-            needs_translation: false,
-            source_name: String::new(),
             message: message.clone(),
-            parameters: vec![],
             xuid,
-            platform_chat_id: String::new(),
-            filtered_message: String::new(),
+            ..Default::default()
         };
 
         log_system_chat_send(packet.overlay, message.len());

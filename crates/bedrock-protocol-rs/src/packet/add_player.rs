@@ -6,21 +6,10 @@ use uuid::Uuid;
 
 use crate::packet::add_entity::{EntityProperties, PassengerOfBlockArguments};
 use crate::packet::player_list::BUILD_PLATFORM_UNKNOWN;
+use crate::packet::start_game::GameType;
 use crate::packet::set_entity_link::EntityLinkData;
 use crate::packet::update_abilities::UpdateAbilitiesPacket;
 use crate::types::{EntityDataMap, ItemData};
-
-wire_enum! {
-    pub enum GameType {
-        Survival = 0,
-        Creative = 1,
-        Adventure = 2,
-        SurvivalViewer = 3,
-        CreativeViewer = 4,
-        Default = 5,
-        Spectator = 6,
-    }
-}
 
 /// Spawns another player
 #[derive(BedrockPacket, Debug, Clone)]

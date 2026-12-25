@@ -124,6 +124,15 @@ impl ContainerType {
     }
 }
 
+impl crate::wire::WireInt for ContainerType {
+    fn to_wire(self) -> i64 {
+        self as i64
+    }
+    fn from_wire(value: i64) -> crate::types::ProtocolResult<Self> {
+        Self::from_id(value as i8).ok_or(ProtocolError::InvalidEnumValue(value as i32))
+    }
+}
+
 /// Packet ID: 46
 ///
 /// Sent to open a container/inventory window on the client.

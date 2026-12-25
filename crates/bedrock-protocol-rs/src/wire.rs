@@ -135,6 +135,32 @@ pub fn write_list<T>(buf: &mut BytesMut, list: &[T], mut write: impl FnMut(&mut 
     list.iter().try_for_each(|entry| write(buf, entry))
 }
 
+/// One big VarInt with a bit for each flag. `writeLargeVarIntFlags`.
+pub fn write_big_flags(buf: &mut BytesMut, flags: impl IntoIterator<Item = u32>) {
+    let mut groups = vec![0u8];
+    for flag in flags {
+        let group = flag as usize / 7;
+        groups.resize(groups.len().max(group + 1), 0);
+        groups[group] |= 1 << (flag % 7);
+    }
+    let last = groups.len() - 1;
+    groups[..last].iter_mut().for_each(|group| *group |= 0x80);
+    buf.put_slice(&groups);
+}
+
+/// The flags below `count` that are set. Java ignores the few bits above in the last byte too.
+pub fn read_big_flags(buf: &mut Bytes, count: u32) -> ProtocolResult<Vec<u32>> {
+    let mut flags = Vec::new();
+    for shift in (0..count).step_by(7) {
+        let byte = buf.read_u8()?;
+        flags.extend((0..7).filter(|bit| byte >> bit & 1 == 1).map(|bit| shift + bit).filter(|flag| *flag < count));
+        if byte & 0x80 == 0 {
+            return Ok(flags);
+        }
+    }
+    Err(ProtocolError::VarIntTooLarge)
+}
+
 /// `readOptional`: a boolean, then the value if there is one.
 pub fn read_optional<T>(buf: &mut Bytes, read: impl FnOnce(&mut Bytes) -> ProtocolResult<T>) -> ProtocolResult<Option<T>> {
     if buf.read_bool()? { read(buf).map(Some) } else { Ok(None) }
@@ -349,6 +375,34 @@ impl<T, C: Codec<T>> Codec<Option<T>> for TwiceOpt<C> {
             return Ok(None);
         }
         Opt::<C>::read(buf, version)
+    }
+}
+
+/// A value that may be missing since version `SINCE`. The versions before need it.
+pub struct OptSince<const SINCE: i32, C = Own>(PhantomData<C>);
+impl<T, C: Codec<T>, const SINCE: i32> Codec<Option<T>> for OptSince<SINCE, C> {
+    fn write(value: &Option<T>, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
+        if version >= SINCE {
+            return Opt::<C>::write(value, buf, version);
+        }
+        let value = value.as_ref().ok_or_else(|| ProtocolError::SerializeError(format!("a value is missing, version {version} needs it")))?;
+        C::write(value, buf, version)
+    }
+    fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<Option<T>> {
+        if version >= SINCE { Opt::<C>::read(buf, version) } else { C::read(buf, version).map(Some) }
+    }
+}
+
+/// A list with the length as `writeIntLE`
+pub struct LeList<C>(PhantomData<C>);
+impl<T, C: Codec<T>> Codec<Vec<T>> for LeList<C> {
+    fn write(value: &Vec<T>, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
+        buf.put_u32_le(value.len() as u32);
+        value.iter().try_for_each(|entry| C::write(entry, buf, version))
+    }
+    fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<Vec<T>> {
+        let len = check_len(u32::read(buf, version)? as usize, limits::LIST)?;
+        read_entries(buf, len, |buf| C::read(buf, version))
     }
 }
 

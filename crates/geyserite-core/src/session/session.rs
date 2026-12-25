@@ -2267,7 +2267,7 @@ impl GeyserSession {
     /// to the Bedrock client after receiving the Java Login packet.
     pub fn connect(&self) {
         use bedrock_protocol_rs::packet::{
-            AttributeData, AuthoritativeMovementMode, ChatRestrictionLevel, ExperimentData, GamePublishSetting, GameRuleData, GameRuleValue,
+            AttributeData, ChatRestrictionLevel, ExperimentData, GamePublishSetting, GameRuleData, GameRuleValue,
             GameRulesChangedPacket, GameType, PlayStatusPacket, SetCommandsEnabledPacket,
             SpawnBiomeType, StartGamePacket, StartGamePlayerPermission, UpdateAttributesPacket,
         };
@@ -2334,7 +2334,6 @@ impl GeyserSession {
             experiments_previously_toggled: false,
             bonus_chest_enabled: false,
             starting_with_map: false,
-            trusting_players: true, // Match Java Geyser
             default_player_permission: StartGamePlayerPermission::Member,
             server_chunk_tick_range: 4,
             behavior_pack_locked: false,
@@ -2357,15 +2356,10 @@ impl GeyserSession {
             level_name: "Geyserite".to_string(),
             premium_world_template_id: "00000000-0000-0000-0000-000000000000".to_string(),
             trial: false,
-            authoritative_movement_mode: AuthoritativeMovementMode::Server,
             rewind_history_size: 0,
             server_authoritative_block_breaking: true,
             current_tick: -1, // Match Java Geyser
             enchantment_seed: 0,
-            block_palette_nbt: self
-                .block_mappings()
-                .map(|m| m.block_palette_nbt.clone())
-                .unwrap_or_default(),
             block_properties: self
                 .block_mappings()
                 .map(|mappings| {
@@ -2385,7 +2379,7 @@ impl GeyserSession {
             inventories_server_authoritative: true,
             server_engine: String::new(),
             block_registry_checksum: 0,
-            world_template_id: [0u8; 16],
+            world_template_id: uuid::Uuid::nil(),
             client_side_generation_enabled: false,
             emote_chat_muted: false,
             // Our palettes and block packets carry runtime IDs, not hashes of the block states.
@@ -3411,13 +3405,8 @@ impl GeyserSession {
 
         let packet = TextPacket {
             text_type: TextType::Tip,
-            needs_translation: false,
-            source_name: String::new(),
             message: format!("geyseropt:{key}:{value}"),
-            parameters: vec![],
-            xuid: String::new(),
-            platform_chat_id: String::new(),
-            filtered_message: String::new(),
+            ..Default::default()
         };
         self.send_packet(&packet);
     }
@@ -3942,22 +3931,31 @@ impl GeyserSession {
     /// Sends PositionTrackingDBServerBroadcastPacket with UPDATE action.
     /// Based on Java's BedrockPositionTrackingDBClientRequestTranslator.
     pub fn send_lodestone_update(&self, tracking_id: i32, pos: &super::cache::LodestonePos) {
-        use bedrock_protocol_rs::packet::PositionTrackingDBServerBroadcastPacket;
+        use bedrock_protocol_rs::packet::{BroadcastAction, PositionTrackingDBServerBroadcastPacket};
 
         // Convert Java dimension to Bedrock dimension ID
         let bedrock_dim = crate::util::dimension::java_to_bedrock(&pos.dimension);
 
         // Build the NBT tag with position data
-        let tag = PositionTrackingDBServerBroadcastPacket::build_position_tag(
+        let tag = nbtx::Value::Compound(std::collections::HashMap::from([
+            ("dim".to_string(), nbtx::Value::Int(bedrock_dim)),
+            ("id".to_string(), nbtx::Value::String(format!("0x{tracking_id:08X}"))),
+            ("version".to_string(), nbtx::Value::Byte(1)),
+            ("status".to_string(), nbtx::Value::Byte(0)),
+            ("pos".to_string(), nbtx::Value::List([pos.x, pos.y, pos.z].map(nbtx::Value::Int).to_vec())),
+        ]));
+        let tag = match nbtx::to_net_bytes(&tag) {
+            Ok(tag) => tag,
+            Err(error) => {
+                tracing::error!("Failed to write the position of a lodestone: {error}");
+                return;
+            }
+        };
+        self.send_packet(&PositionTrackingDBServerBroadcastPacket {
+            action: BroadcastAction::Update,
             tracking_id,
-            bedrock_dim,
-            pos.x,
-            pos.y,
-            pos.z,
-        );
-
-        let packet = PositionTrackingDBServerBroadcastPacket::new_update(tracking_id, tag);
-        self.send_packet(&packet);
+            tag,
+        });
 
         tracing::debug!(
             "Sent lodestone update: id={}, pos=({}, {}, {}) in {} (bedrock_dim={})",
@@ -3975,10 +3973,13 @@ impl GeyserSession {
     /// Sends PositionTrackingDBServerBroadcastPacket with NOT_FOUND action.
     /// Based on Java's BedrockPositionTrackingDBClientRequestTranslator.
     pub fn send_lodestone_not_found(&self, tracking_id: i32) {
-        use bedrock_protocol_rs::packet::PositionTrackingDBServerBroadcastPacket;
+        use bedrock_protocol_rs::packet::{BroadcastAction, PositionTrackingDBServerBroadcastPacket};
 
-        let packet = PositionTrackingDBServerBroadcastPacket::new_not_found(tracking_id);
-        self.send_packet(&packet);
+        self.send_packet(&PositionTrackingDBServerBroadcastPacket {
+            action: BroadcastAction::NotFound,
+            tracking_id,
+            tag: Vec::new(),
+        });
 
         tracing::debug!("Sent lodestone not found: id={}", tracking_id);
     }
@@ -4007,13 +4008,8 @@ impl GeyserSession {
 
         let packet = TextPacket {
             text_type: TextType::System,
-            needs_translation: false,
-            source_name: String::new(),
             message: message.to_string(),
-            parameters: Vec::new(),
-            xuid: String::new(),
-            platform_chat_id: String::new(),
-            filtered_message: String::new(),
+            ..Default::default()
         };
         self.send_packet(&packet);
     }

@@ -9,7 +9,7 @@ use bytes::{BufMut, Bytes, BytesMut};
 use super::inventory_transaction::{read_legacy_request, write_legacy_request, Actions, ItemUseSince};
 use super::{InventoryActionData, ItemStackRequest, ItemUse, LegacySetItemSlotData, PlayerActionType};
 use crate::types::{ProtocolError, ProtocolResult, VarIntRead, VarIntWrite};
-use crate::wire::{check_len, read_entries, Codec, Own, TwiceOpt, VarInt, VarLong, VarUint, WireInt};
+use crate::wire::{check_len, read_big_flags, read_entries, write_big_flags, Codec, Own, TwiceOpt, VarInt, VarLong, VarUint, WireInt};
 
 wire_enum! {
     pub enum PlayerAuthInputData {
@@ -129,12 +129,7 @@ impl Codec<BTreeSet<PlayerAuthInputData>> for InputFlags {
             buf.write_unsigned_var_int(flags.len() as u32);
             return flags.iter().try_for_each(|flag| VarInt::write(flag, buf, version));
         }
-        let mut bits = flags.iter().fold(0u128, |bits, flag| bits | 1 << *flag as u32);
-        while bits > 0x7f {
-            buf.put_u8(bits as u8 | 0x80);
-            bits >>= 7;
-        }
-        buf.put_u8(bits as u8);
+        write_big_flags(buf, flags.iter().map(|flag| *flag as u32));
         Ok(())
     }
 
@@ -143,19 +138,7 @@ impl Codec<BTreeSet<PlayerAuthInputData>> for InputFlags {
             let len = check_len(buf.read_unsigned_var_int()? as usize, FLAGS)?;
             return (0..len).map(|_| VarInt::read(buf, version)).collect();
         }
-        let (mut bits, mut shift) = (0u128, 0);
-        loop {
-            if shift >= FLAGS {
-                return Err(ProtocolError::VarIntTooLarge);
-            }
-            let byte = buf.read_u8()?;
-            bits |= u128::from(byte & 0x7f) << shift;
-            shift += 7;
-            if byte & 0x80 == 0 {
-                break;
-            }
-        }
-        (0..FLAGS).filter(|flag| bits >> flag & 1 == 1).map(|flag| WireInt::from_wire(flag as i64)).collect()
+        read_big_flags(buf, FLAGS as u32)?.into_iter().map(|flag| WireInt::from_wire(flag.into())).collect()
     }
 }
 

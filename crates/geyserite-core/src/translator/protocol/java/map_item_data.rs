@@ -12,7 +12,6 @@ use bedrock_protocol_rs::packet::{
     ClientboundMapItemDataPacket as BedrockMapPacket,
     MapDecoration as BedrockMapDecoration,
     MapTrackedObject as BedrockMapTrackedObject,
-    MapOrigin,
 };
 
 // Re-export protocol packet and types for java_handler
@@ -77,70 +76,38 @@ pub struct JavaMapItemDataTranslator;
 
 impl PacketTranslator<ClientboundMapItemDataPacket> for JavaMapItemDataTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundMapItemDataPacket) {
-        // Create the Bedrock map packet
-        let mut bedrock_packet = BedrockMapPacket::new(packet.map_id as i64);
+        let mut bedrock_packet = BedrockMapPacket {
+            unique_map_id: packet.map_id as i64,
+            dimension_id: session.dimension_type().map_or(0, |it| it.bedrock_id as u8),
+            locked: packet.locked,
+            scale: Some(packet.scale as u8),
+            // Required as of 1.19.50
+            tracked_entity_ids: Some(vec![packet.map_id as i64]),
+            ..Default::default()
+        };
 
-        bedrock_packet.dimension_id = session.dimension_type().map_or(0, |it| it.bedrock_id as u8);
-        bedrock_packet.locked = packet.locked;
-        bedrock_packet.origin = MapOrigin::default(); // Required since 1.19.20
-        bedrock_packet.scale = packet.scale as u8;
-
-        // Required as of 1.19.50 - track the map itself
-        bedrock_packet.tracked_entity_ids.push(packet.map_id as i64);
-
-        // Process map pixel data if present
-        if let Some(ref data) = packet.data {
-            bedrock_packet.x_offset = data.x as i32;
-            bedrock_packet.y_offset = data.y as i32;
-            bedrock_packet.width = data.columns as i32;
-            bedrock_packet.height = data.rows as i32;
-
-            // Convert Java map colors (palette indices) to ABGR colors for Bedrock
-            bedrock_packet.colors = data
-                .data
-                .iter()
-                .map(|&color_id| map_color_to_abgr(color_id))
-                .collect();
-
-            tracing::trace!(
-                "Map {} texture update: {}x{} at ({}, {}), {} pixels",
-                packet.map_id,
-                data.columns,
-                data.rows,
-                data.x,
-                data.y,
-                data.data.len()
-            );
+        if let Some(data) = &packet.data {
+            bedrock_packet.x_offset = Some(data.x as i32);
+            bedrock_packet.y_offset = Some(data.y as i32);
+            bedrock_packet.width = Some(data.columns as i32);
+            bedrock_packet.height = Some(data.rows as i32);
+            bedrock_packet.colors = Some(data.data.iter().map(|&color| map_color_to_abgr(color)).collect());
         }
 
-        // Process map icons/decorations
         // Bedrock needs an entity id to display an icon
-        for (id, icon) in packet.icons.iter().enumerate() {
-            let bedrock_icon_type = icon_type_to_bedrock_id(icon.icon_type);
-            let icon_color = icon_type_to_argb(icon.icon_type);
-
-            // Add tracked object for this decoration
-            bedrock_packet.tracked_objects.push(
-                BedrockMapTrackedObject::Entity { entity_id: id as i64 }
-            );
-
-            // Add the decoration
-            bedrock_packet.decorations.push(BedrockMapDecoration {
-                image: bedrock_icon_type,
+        if !packet.icons.is_empty() {
+            let objects = (0..packet.icons.len()).map(|id| BedrockMapTrackedObject::Entity { entity_id: id as i64 });
+            let decorations = packet.icons.iter().map(|icon| BedrockMapDecoration {
+                image: icon_type_to_bedrock_id(icon.icon_type),
                 rotation: icon.rotation as u8,
                 x_offset: icon.x,
                 y_offset: icon.z,
-                label: icon.display_name.clone().unwrap_or_default(),
-                color: icon_color,
+                // Java sends no name either
+                label: String::new(),
+                color: icon_type_to_argb(icon.icon_type),
             });
-        }
-
-        if !packet.icons.is_empty() {
-            tracing::trace!(
-                "Map {} decoration update: {} icons",
-                packet.map_id,
-                packet.icons.len()
-            );
+            bedrock_packet.tracked_objects = Some(objects.collect());
+            bedrock_packet.decorations = Some(decorations.collect());
         }
 
         // Client will ignore if sent too early

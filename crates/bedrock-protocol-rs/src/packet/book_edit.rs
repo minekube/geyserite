@@ -1,11 +1,123 @@
-//! Book edit packet.
+//! The player writes into a book and quill
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/BookEditPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/BookEditPacket.java
 
-use bytes::{Buf, BufMut, Bytes, BytesMut}; use crate::packet::VersionedPacket; use crate::types::{ProtocolError,VarIntRead,VarIntWrite};
-#[derive(Debug,Clone,Copy,PartialEq,Eq,Default)]#[repr(u8)]pub enum BookEditAction{#[default]ReplacePage,AddPage,DeletePage,SwapPages,SignBook}
-impl BookEditAction{fn read(v:u32)->Result<Self,ProtocolError>{match v{0=>Ok(Self::ReplacePage),1=>Ok(Self::AddPage),2=>Ok(Self::DeletePage),3=>Ok(Self::SwapPages),4=>Ok(Self::SignBook),_=>Err(ProtocolError::InvalidEnumValue(v as i32))}}}
-#[derive(Debug,Clone,Default)]pub struct BookEditPacket{pub action:BookEditAction,pub inventory_slot:i32,pub page_number:i32,pub secondary_page_number:i32,pub text:String,pub photo_name:String,pub title:String,pub author:String,pub xuid:String}
-impl BookEditPacket{pub const PACKET_ID:u32=97;}
-impl VersionedPacket for BookEditPacket{fn packet_id()->u32{Self::PACKET_ID}fn serialize(&self,b:&mut BytesMut,v:i32)->Result<(),ProtocolError>{if v>=924{b.write_var_int(self.inventory_slot);b.write_unsigned_var_int(self.action as u32)}else{if !(0..=255).contains(&self.inventory_slot){return Err(ProtocolError::InvalidEnumValue(self.inventory_slot))}b.put_u8(self.action as u8);b.put_u8(self.inventory_slot as u8)}match self.action{BookEditAction::ReplacePage|BookEditAction::AddPage=>{if v>=924{b.write_var_int(self.page_number)}else if !(0..=255).contains(&self.page_number){return Err(ProtocolError::InvalidEnumValue(self.page_number))}else{b.put_u8(self.page_number as u8)}b.write_string(&self.text);b.write_string(&self.photo_name)}BookEditAction::DeletePage=>if v>=924{b.write_var_int(self.page_number)}else{b.put_u8(self.page_number as u8)}BookEditAction::SwapPages=>{if v>=924{b.write_var_int(self.page_number);b.write_var_int(self.secondary_page_number)}else{b.put_u8(self.page_number as u8);b.put_u8(self.secondary_page_number as u8)}}BookEditAction::SignBook=>{b.write_string(&self.title);b.write_string(&self.author);b.write_string(&self.xuid)}}Ok(())}fn deserialize(b:&mut Bytes,v:i32)->Result<Self,ProtocolError>{let (inventory_slot,action)=if v>=924{(b.read_var_int()?,BookEditAction::read(b.read_unsigned_var_int()?)?)}else{if b.remaining()<2{return Err(ProtocolError::BufferUnderflow)}(b.get_u8() as i32,BookEditAction::read(b.get_u8() as u32)?)};let mut p=Self{action,inventory_slot,..Self::default()};match action{BookEditAction::ReplacePage|BookEditAction::AddPage=>{p.page_number=if v>=924{b.read_var_int()?}else{if !b.has_remaining(){return Err(ProtocolError::BufferUnderflow)}b.get_u8() as i32};p.text=b.read_string()?;p.photo_name=b.read_string()?}BookEditAction::DeletePage=>p.page_number=if v>=924{b.read_var_int()?}else{if !b.has_remaining(){return Err(ProtocolError::BufferUnderflow)}b.get_u8() as i32},BookEditAction::SwapPages=>{p.page_number=if v>=924{b.read_var_int()?}else{if !b.has_remaining(){return Err(ProtocolError::BufferUnderflow)}b.get_u8() as i32};p.secondary_page_number=if v>=924{b.read_var_int()?}else{if !b.has_remaining(){return Err(ProtocolError::BufferUnderflow)}b.get_u8() as i32}}BookEditAction::SignBook=>{p.title=b.read_string()?;p.author=b.read_string()?;p.xuid=b.read_string()?}}Ok(p)}}
+use bytes::{Bytes, BytesMut};
+
+use super::VersionedPacket;
+use crate::types::{ProtocolResult, VarIntRead, VarIntWrite};
+use crate::wire::{Codec, VarUint};
+
+crate::wire::wire_enum! {
+    pub enum BookEditAction {
+        ReplacePage = 0,
+        AddPage = 1,
+        DeletePage = 2,
+        SwapPages = 3,
+        SignBook = 4,
+    }
+}
+
+const MAX_TEXT_LENGTH: usize = 768;
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BookEditPacket {
+    pub action: BookEditAction,
+    pub inventory_slot: i32,
+    pub page_number: i32,
+    /// For `SwapPages`
+    pub secondary_page_number: i32,
+    pub text: String,
+    pub photo_name: String,
+    /// For `SignBook`, like the author and the XUID
+    pub title: String,
+    pub author: String,
+    pub xuid: String,
+}
+
+impl VersionedPacket for BookEditPacket {
+    fn packet_id() -> u32 {
+        97
+    }
+
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
+        buf.write_var_int(self.inventory_slot);
+        VarUint::write(&self.action, buf, version)?;
+        match self.action {
+            BookEditAction::ReplacePage | BookEditAction::AddPage => {
+                buf.write_var_int(self.page_number);
+                buf.write_string(&self.text);
+                buf.write_string(&self.photo_name);
+            }
+            BookEditAction::DeletePage => buf.write_var_int(self.page_number),
+            BookEditAction::SwapPages => {
+                buf.write_var_int(self.page_number);
+                buf.write_var_int(self.secondary_page_number);
+            }
+            BookEditAction::SignBook => {
+                buf.write_string(&self.title);
+                buf.write_string(&self.author);
+                buf.write_string(&self.xuid);
+            }
+        }
+        Ok(())
+    }
+
+    fn deserialize(buf: &mut Bytes, version: i32) -> ProtocolResult<Self> {
+        let inventory_slot = buf.read_var_int()?;
+        let mut packet = Self { inventory_slot, action: VarUint::read(buf, version)?, ..Default::default() };
+        match packet.action {
+            BookEditAction::ReplacePage | BookEditAction::AddPage => {
+                packet.page_number = buf.read_var_int()?;
+                packet.text = buf.read_string_max(MAX_TEXT_LENGTH)?;
+                packet.photo_name = buf.read_string_max(MAX_TEXT_LENGTH)?;
+            }
+            BookEditAction::DeletePage => packet.page_number = buf.read_var_int()?,
+            BookEditAction::SwapPages => {
+                packet.page_number = buf.read_var_int()?;
+                packet.secondary_page_number = buf.read_var_int()?;
+            }
+            BookEditAction::SignBook => {
+                packet.title = buf.read_string_max(MAX_TEXT_LENGTH)?;
+                packet.author = buf.read_string_max(MAX_TEXT_LENGTH)?;
+                packet.xuid = buf.read_string_max(MAX_TEXT_LENGTH)?;
+            }
+        }
+        Ok(packet)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bytes(packet: &BookEditPacket) -> Vec<u8> {
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2169).unwrap();
+        assert_eq!(&BookEditPacket::deserialize(&mut buf.clone().freeze(), 2169).unwrap(), packet);
+        buf.to_vec()
+    }
+
+    #[test]
+    fn every_action_has_the_bytes_of_cloudburst() {
+        let packet = |action| BookEditPacket { action, inventory_slot: 2, ..Default::default() };
+        let text = |action| BookEditPacket { page_number: 1, text: "t".into(), photo_name: "p".into(), ..packet(action) };
+        assert_eq!(bytes(&text(BookEditAction::ReplacePage)), [4, 0, 2, 1, b't', 1, b'p']);
+        assert_eq!(bytes(&text(BookEditAction::AddPage)), [4, 1, 2, 1, b't', 1, b'p']);
+        assert_eq!(bytes(&BookEditPacket { page_number: 3, ..packet(BookEditAction::DeletePage) }), [4, 2, 6]);
+        let swap = BookEditPacket { page_number: 3, secondary_page_number: 4, ..packet(BookEditAction::SwapPages) };
+        assert_eq!(bytes(&swap), [4, 3, 6, 8]);
+        let sign = BookEditPacket { title: "t".into(), author: "a".into(), xuid: "1".into(), ..packet(BookEditAction::SignBook) };
+        assert_eq!(bytes(&sign), [4, 4, 1, b't', 1, b'a', 1, b'1']);
+    }
+
+    #[test]
+    fn a_page_has_at_most_768_bytes() {
+        let page = |len| BookEditPacket { text: "x".repeat(len), ..Default::default() };
+        bytes(&page(768));
+        let mut buf = BytesMut::new();
+        page(769).serialize(&mut buf, 2169).unwrap();
+        assert!(BookEditPacket::deserialize(&mut buf.freeze(), 2169).is_err());
+    }
+}

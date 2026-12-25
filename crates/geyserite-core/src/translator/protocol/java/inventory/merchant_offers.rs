@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use bedrock_protocol_rs::packet::{SetEntityDataPacket, TradeContainerType, UpdateTradePacket};
+use bedrock_protocol_rs::packet::{ContainerType as BedrockContainerType, SetEntityDataPacket, UpdateTradePacket};
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue};
 pub use geyserite_protocol_java::packets::ClientboundMerchantOffersPacket;
 use geyserite_protocol_java::packets::ItemStackJava;
@@ -143,15 +143,18 @@ pub fn open_merchant(
         }
     };
 
-    let player = session.player_entity().geyser_id() as i64;
-    let mut update =
-        UpdateTradePacket::with_trader(packet.container_id as i8, villager, player, &title);
-    update.container_type = TradeContainerType::Trading;
-    update.trade_tier = packet.villager_level - 1;
-    update.new_trading_ui = true;
-    update.using_economy_trade = true;
-    update.offers = offers;
-    session.send_packet(&update);
+    session.send_packet(&UpdateTradePacket {
+        container_id: packet.container_id as i8,
+        container_type: BedrockContainerType::Trade,
+        size: 0,
+        trade_tier: packet.villager_level - 1,
+        trader_unique_entity_id: villager,
+        player_unique_entity_id: session.player_entity().geyser_id() as i64,
+        display_name: title,
+        new_trading_ui: true,
+        using_economy_trade: true,
+        offers,
+    });
 
     let mut inventory = holder.inventory_mut();
     inventory.merchant.trade_experience = packet.villager_xp;

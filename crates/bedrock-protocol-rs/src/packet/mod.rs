@@ -160,9 +160,11 @@ mod sub_chunk_request;
 mod sync_entity_property;
 mod take_item_entity;
 mod text;
-mod text_v898;
 mod toast_request;
 mod toggle_crafter_slot_request;
+mod clientbound_update_sound_data;
+mod party_destination_cookie;
+mod server_info;
 mod transfer;
 mod trim_data;
 mod unknown;
@@ -178,7 +180,6 @@ mod update_soft_enum;
 mod update_sub_chunk_blocks;
 mod update_trade;
 mod v944_new_packets;
-mod v975_v1001_packets;
 
 pub use add_entity::{
     AddEntityPacket, EntityFloatProperty, EntityIntProperty, EntityProperties, PassengerEmoteType,
@@ -251,7 +252,7 @@ pub use clientbound_debug_renderer::{
     ClientboundDebugRendererPacket, ClientboundDebugRendererType,
 };
 pub use clientbound_map_item_data::{
-    ClientboundMapItemDataPacket, MapDecoration, MapOrigin, MapTrackedObject, MapTrackedObjectType,
+    ClientboundMapItemDataPacket, MapDecoration, MapTrackedObject,
 };
 pub use command_output::{CommandOutputMessage, CommandOutputPacket, CommandOutputType};
 pub use command_request::{CommandOriginData, CommandOriginType, CommandRequestPacket};
@@ -400,9 +401,9 @@ pub use show_store_offer::{ShowStoreOfferPacket, StoreOfferRedirectType};
 pub use spawn_experience_orb::SpawnExperienceOrbPacket;
 pub use spawn_particle_effect::SpawnParticleEffectPacket;
 pub use start_game::{
-    AuthoritativeMovementMode, BlockPropertyData, ChatRestrictionLevel, EduSharedUriResource,
+    BlockPropertyData, ChatRestrictionLevel, EditorLevelMigrationVersion, EduSharedUriResource,
     ExperimentData, GamePublishSetting, GameType, PlayerPermission as StartGamePlayerPermission,
-    SpawnBiomeType, StartGamePacket,
+    SpawnBiomeType, StartGamePacket, WorldType,
 };
 pub use stop_sound::StopSoundPacket;
 pub use structure_template_data_response::{
@@ -414,10 +415,10 @@ pub use sub_chunk::{HeightMapDataType, SubChunkData, SubChunkPacket, SubChunkReq
 pub use sub_chunk_request::{SubChunkOffset, SubChunkRequestPacket};
 pub use sync_entity_property::SyncEntityPropertyPacket;
 pub use take_item_entity::TakeItemEntityPacket;
-pub use text::{TextFormatType, TextPacket, TextType};
+pub use text::{TextPacket, TextType};
 pub use toast_request::ToastRequestPacket;
 pub use toggle_crafter_slot_request::ToggleCrafterSlotRequestPacket;
-pub use transfer::TransferPacket;
+pub use transfer::{TransferPacket, TransferPlayerUIOptions};
 pub use trim_data::{TrimDataPacket, TrimMaterial, TrimPattern};
 pub use unknown::UnknownPacket;
 pub use unlocked_recipes::{UnlockedRecipesAction, UnlockedRecipesPacket};
@@ -439,17 +440,17 @@ pub use update_soft_enum::{
 pub use update_sub_chunk_blocks::{
     BlockChangeMessageType, SubChunkBlockChangeEntry, UpdateSubChunkBlocksPacket,
 };
-pub use update_trade::{TradeContainerType, UpdateTradePacket};
+pub use update_trade::UpdateTradePacket;
 pub use v944_new_packets::{
     DataDrivenScreenCloseReason, LocatorBarAction, LocatorBarPacket, LocatorBarPayload,
     LocatorBarWaypoint, LocatorBarWorldPosition, PartyChangedPacket, PartyInfo,
     ResourcePacksReadyForValidationPacket, ServerboundDataDrivenScreenClosedPacket,
 };
-pub use v975_v1001_packets::{
-    ClientStoreEntrypointConfiguration, ClientboundUpdateSoundDataPacket,
-    PartyDestinationCookieResponsePacket, PartyDestinationIntent, PresenceConfiguration,
-    SendPartyDestinationCookiePacket, ServerPresenceInfoPacket, ServerStoreInfoPacket,
+pub use clientbound_update_sound_data::{ClientboundUpdateSoundDataPacket, SoundData};
+pub use party_destination_cookie::{
+    PartyDestinationCookieResponsePacket, PartyDestinationIntent, SendPartyDestinationCookiePacket,
 };
+pub use server_info::{ServerPresenceInfoPacket, ServerStoreInfoPacket};
 
 use crate::types::ProtocolError;
 use bytes::{Bytes, BytesMut};

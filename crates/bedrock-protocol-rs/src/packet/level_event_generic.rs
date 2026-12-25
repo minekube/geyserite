@@ -1,53 +1,49 @@
-//! Level event generic packet
-//!
-//! Triggers generic level events with NBT data payload.
+//! An event in the world with NBT for the details
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/LevelEventGenericPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/LevelEventGenericPacket.java
-//!
-//! Serializers: v361
-//!
-//! Packet ID: 124
 
-use bytes::{Bytes, BytesMut};
+use bytes::{BufMut, Bytes, BytesMut};
 
-use super::{level_event::LEVEL_EVENT_PARTICLE_TYPE, VersionedPacket};
-use crate::types::{ParticleType, ProtocolError, VarIntRead, VarIntWrite};
+use super::level_event::LEVEL_EVENT_PARTICLE_TYPE;
+use crate::types::nbt::read_network_nbt_value_raw;
+use crate::types::{ParticleType, ProtocolError, ProtocolResult};
+use crate::wire::{prelude::*, Codec};
 
-/// Packet ID: 124
-///
-/// Triggers generic level events with NBT data payload.
-/// The tag field contains event-specific data in NBT format.
-///
-/// ## Version History
-/// - v361: First introduced
-///
-/// Note: This packet uses raw NBT bytes since the tag structure varies by event type.
-/// The caller is responsible for encoding/decoding the NBT data.
-///
-/// Ported from: org/cloudburstmc/protocol/bedrock/packet/LevelEventGenericPacket.java
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, BedrockPacket)]
+#[packet(id = 124, internal = true)]
 pub struct LevelEventGenericPacket {
-    /// Event type ID (see level_events module for common values)
     pub event_type: i32,
-    /// NBT data payload (raw bytes)
-    /// The structure depends on the event type
+    /// A compound in network NBT
+    #[wire(super::level_event_generic::TagValue)]
     pub tag: Vec<u8>,
 }
 
-impl LevelEventGenericPacket {
-    /// Packet ID constant
-    pub const PACKET_ID: u32 = 124;
+/// The type and the empty name of a compound
+const HEADER: [u8; 2] = [10, 0];
 
-    /// Create a new LevelEventGenericPacket
-    pub fn new(event_type: i32) -> Self {
-        Self {
-            event_type,
-            tag: Vec::new(),
+/// `writeTagValue`: the compound goes out without its type and name.
+pub(super) struct TagValue;
+impl Codec<Vec<u8>> for TagValue {
+    fn write(tag: &Vec<u8>, buf: &mut BytesMut, _: i32) -> ProtocolResult<()> {
+        if tag.is_empty() {
+            buf.put_u8(0);
+            return Ok(());
         }
+        let value = tag.strip_prefix(&HEADER[..]);
+        buf.put_slice(value.ok_or_else(|| ProtocolError::SerializeError("the tag is not a compound without a name".into()))?);
+        Ok(())
+    }
+    fn read(buf: &mut Bytes, _: i32) -> ProtocolResult<Vec<u8>> {
+        Ok([&HEADER[..], &read_network_nbt_value_raw(buf)?].concat())
+    }
+}
+
+impl LevelEventGenericPacket {
+    pub fn new(event_type: i32) -> Self {
+        Self { event_type, tag: Vec::new() }
     }
 
-    /// Create with NBT tag data
     pub fn with_tag(mut self, tag: Vec<u8>) -> Self {
         self.tag = tag;
         self
@@ -76,97 +72,29 @@ impl LevelEventGenericPacket {
     }
 }
 
-impl VersionedPacket for LevelEventGenericPacket {
-    fn packet_id() -> u32 {
-        Self::PACKET_ID
-    }
-
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn serialize(&self, buf: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
-        // Event type as VarInt
-        buf.write_var_int(self.event_type);
-
-        // NBT tag as raw bytes
-        // Note: In CloudburstMC this uses helper.writeTagValue which writes
-        // the NBT in little-endian format. We just write raw bytes here.
-        buf.extend_from_slice(&self.tag);
-
-        Ok(())
-    }
-
-    // Version parameter unused: packet format is consistent across all protocol versions
-    fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
-        let event_type = buf.read_var_int()?;
-
-        // Read remaining bytes as NBT tag (raw bytes for efficient roundtrip).
-        // NBT parsing is delegated to the application layer via the nbtx crate.
-        let tag = buf.to_vec();
-
-        Ok(Self { event_type, tag })
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::packet::VersionedPacket;
 
     #[test]
-    fn test_roundtrip_empty_tag() {
-        let packet = LevelEventGenericPacket::new(1000);
+    fn the_tag_has_no_type_and_no_name() {
+        let packet = LevelEventGenericPacket::new(2037).with_tag(vec![10, 0, 3, 1, b'x', 9, 2, 1, b'c', 5, 0, 0]);
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2169).unwrap();
+        assert_eq!(&buf[..], [0xea, 0x1f, 3, 1, b'x', 9, 2, 1, b'c', 5, 0, 0]);
+        assert_eq!(LevelEventGenericPacket::deserialize(&mut buf.freeze(), 2169).unwrap(), packet);
 
         let mut buf = BytesMut::new();
-        packet.serialize(&mut buf, 361).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = LevelEventGenericPacket::deserialize(&mut read_buf, 361).unwrap();
-
-        assert_eq!(decoded.event_type, 1000);
-        assert!(decoded.tag.is_empty());
+        LevelEventGenericPacket::new(1).serialize(&mut buf, 2169).unwrap();
+        assert_eq!(&buf[..], [2, 0]);
     }
 
     #[test]
-    fn test_roundtrip_with_tag() {
-        // Minimal NBT compound tag (just the end tag)
-        let nbt_data = vec![0x0a, 0x00, 0x00, 0x00]; // compound tag with empty name and end
-        let packet = LevelEventGenericPacket::new(2000).with_tag(nbt_data.clone());
-
-        let mut buf = BytesMut::new();
-        packet.serialize(&mut buf, 361).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = LevelEventGenericPacket::deserialize(&mut read_buf, 361).unwrap();
-
-        assert_eq!(decoded.event_type, 2000);
-        assert_eq!(decoded.tag, nbt_data);
-    }
-
-    #[test]
-    fn test_packet_id() {
-        assert_eq!(LevelEventGenericPacket::PACKET_ID, 124);
-        assert_eq!(LevelEventGenericPacket::packet_id(), 124);
-    }
-
-    #[test]
-    fn particle_type_map_has_the_v975_sulfur_cube_boundary() {
+    fn a_particle_has_the_id_of_the_version() {
         assert!(LevelEventGenericPacket::particle_type(ParticleType::SulfurCube, 924).is_err());
-
-        let packet = LevelEventGenericPacket::particle_type(ParticleType::SulfurCube, 975)
-            .unwrap()
-            .with_tag(vec![0x0a, 0x00, 0x00, 0x00]);
-        assert_eq!(packet.event_type, LEVEL_EVENT_PARTICLE_TYPE + 101);
+        let packet = LevelEventGenericPacket::particle_type(ParticleType::SulfurCube, 975).unwrap();
         assert_eq!(packet.particle_type_for_version(924), None);
-        assert_eq!(
-            packet.particle_type_for_version(975),
-            Some(ParticleType::SulfurCube)
-        );
-
-        let mut buf = BytesMut::new();
-        packet.serialize(&mut buf, 975).unwrap();
-        let mut read_buf = buf.freeze();
-        let decoded = LevelEventGenericPacket::deserialize(&mut read_buf, 975).unwrap();
-        assert_eq!(
-            decoded.particle_type_for_version(975),
-            Some(ParticleType::SulfurCube)
-        );
+        assert_eq!(packet.particle_type_for_version(975), Some(ParticleType::SulfurCube));
     }
 }
