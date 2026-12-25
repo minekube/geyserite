@@ -5,6 +5,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/8f6a9d20b/core/src/main/java/org/geysermc/geyser/entity/GeyserEntityDataManager.java
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use parking_lot::RwLock;
 
@@ -25,10 +26,8 @@ pub struct GeyserEntityDataManager {
     overrides: RwLock<HashMap<u32, EntityDataValue>>,
     /// What Bedrock was not told yet.
     dirty: RwLock<HashSet<u32>>,
-    properties: RwLock<HashMap<Identifier, EntityPropertyDescriptor>>,
-    property_order: RwLock<Vec<Identifier>>,
-    property_values: RwLock<HashMap<Identifier, EntityPropertyValue>>,
-    dirty_properties: RwLock<HashSet<Identifier>>,
+    /// Most entities have none
+    properties: RwLock<Option<Box<Properties>>>,
 }
 
 impl GeyserEntityDataManager {
@@ -117,24 +116,14 @@ impl GeyserEntityDataManager {
 
     /// Registers the complete property descriptors declared by an entity
     /// definition and seeds each current value with its Java-defined default.
-    pub fn register_properties(
-        &self,
-        properties: impl IntoIterator<Item = EntityPropertyDescriptor>,
-    ) {
-        let mut definitions = self.properties.write();
-        // Everyone who holds several of them has to take them in this order
-        let mut values = self.property_values.write();
-        let mut order = self.property_order.write();
-        let mut dirty = self.dirty_properties.write();
-        for property in properties {
-            let identifier = property.identifier().clone();
-            if !definitions.contains_key(&identifier) {
-                order.push(identifier.clone());
-            }
-            values.insert(identifier.clone(), property.default_value());
-            definitions.insert(identifier.clone(), property);
-            dirty.insert(identifier);
-        }
+    pub fn register_properties(&self, definitions: Arc<[EntityPropertyDescriptor]>) {
+        let default = |definition: &EntityPropertyDescriptor| {
+            PropertyValue { number: PropertyNumber::default_of(definition), dirty: true }
+        };
+        *self.properties.write() = (!definitions.is_empty()).then(|| {
+            let values = definitions.iter().map(default).collect();
+            Box::new(Properties { definitions, values })
+        });
     }
 
     /// Validates and stores an entity property update. `None` restores the
@@ -149,69 +138,114 @@ impl GeyserEntityDataManager {
 
     /// Does the same with several properties. All of them are validated first.
     pub fn update_properties(&self, updates: Vec<EntityPropertyUpdate>) -> Result<(), EntityDataManagerError> {
-        let definitions = self.properties.read();
-        if definitions.is_empty() {
-            return Err(EntityDataManagerError::NoProperties);
-        }
+        let mut properties = self.properties.write();
+        let properties = properties.as_deref_mut().ok_or(EntityDataManagerError::NoProperties)?;
         let mut new_values = Vec::with_capacity(updates.len());
         for (identifier, value) in updates {
-            let Some(definition) = definitions.get(&identifier) else {
+            let Some(index) = properties.position(&identifier) else {
                 return Err(EntityDataManagerError::UnknownProperty(identifier));
             };
+            let definition = &properties.definitions[index];
             let value = value.unwrap_or_else(|| definition.default_value());
-            if !definition.accepts(&value) {
+            let Some(number) = PropertyNumber::new(definition, &value) else {
                 return Err(EntityDataManagerError::InvalidPropertyValue(identifier));
-            }
-            new_values.push((identifier, value));
+            };
+            new_values.push((index, number));
         }
-        drop(definitions);
-        // The values first, or else the old ones could be sent for the last time in between
-        let changed: Vec<_> = new_values.iter().map(|(identifier, _)| identifier.clone()).collect();
-        self.property_values.write().extend(new_values);
-        self.dirty_properties.write().extend(changed);
+        for (index, number) in new_values {
+            properties.values[index] = PropertyValue { number, dirty: true };
+        }
         Ok(())
     }
 
     pub fn property_value(&self, identifier: &Identifier) -> Option<EntityPropertyValue> {
-        self.property_values.read().get(identifier).cloned()
+        let properties = self.properties.read();
+        let properties = properties.as_deref()?;
+        let index = properties.position(identifier)?;
+        Some(properties.values[index].number.value(&properties.definitions[index]))
     }
 
     /// Drains values that have changed since the preceding Bedrock entity packet.
     /// Property indices are their declaration indices in the advertised schema,
     /// exactly as `GeyserEntityProperties.getPropertyIndex` supplies in Java.
     pub fn drain_dirty_properties(&self) -> (Vec<EntityIntProperty>, Vec<EntityFloatProperty>) {
-        let dirty: HashSet<_> = std::mem::take(&mut *self.dirty_properties.write());
-        let definitions = self.properties.read();
-        let values = self.property_values.read();
-        let order = self.property_order.read();
         let mut ints = Vec::new();
         let mut floats = Vec::new();
-        for (index, identifier) in order.iter().enumerate() {
-            if !dirty.contains(identifier) {
+        let mut properties = self.properties.write();
+        let values = properties.as_deref_mut().map(|properties| properties.values.iter_mut());
+        for (index, value) in (0..).zip(values.into_iter().flatten()) {
+            if !std::mem::take(&mut value.dirty) {
                 continue;
             }
-            let (Some(definition), Some(value)) = (definitions.get(identifier), values.get(identifier)) else {
-                continue;
-            };
-            match (definition, value) {
-                (EntityPropertyDescriptor::Boolean { .. }, EntityPropertyValue::Boolean(value)) => {
-                    ints.push(EntityIntProperty { index: index as u32, value: i32::from(*value) });
-                }
-                (EntityPropertyDescriptor::Int { .. }, EntityPropertyValue::Int(value)) => {
-                    ints.push(EntityIntProperty { index: index as u32, value: *value });
-                }
-                (EntityPropertyDescriptor::Enum { values, .. }, EntityPropertyValue::Enum(value)) => {
-                    if let Some(value) = values.iter().position(|candidate| candidate == value) {
-                        ints.push(EntityIntProperty { index: index as u32, value: value as i32 });
-                    }
-                }
-                (EntityPropertyDescriptor::Float { .. }, EntityPropertyValue::Float(value)) => {
-                    floats.push(EntityFloatProperty { index: index as u32, value: *value });
-                }
-                _ => unreachable!("validated entity property value no longer matches its descriptor"),
+            match value.number {
+                PropertyNumber::Int(value) => ints.push(EntityIntProperty { index, value }),
+                PropertyNumber::Float(value) => floats.push(EntityFloatProperty { index, value }),
+                PropertyNumber::UnknownDefault => {}
             }
         }
         (ints, floats)
+    }
+}
+
+/// The properties of one entity. What they are is the same for all with this definition.
+struct Properties {
+    definitions: Arc<[EntityPropertyDescriptor]>,
+    /// In the order of the definitions
+    values: Box<[PropertyValue]>,
+}
+
+#[derive(Clone, Copy)]
+struct PropertyValue {
+    number: PropertyNumber,
+    /// Bedrock was not told yet
+    dirty: bool,
+}
+
+/// A value as Bedrock gets it
+#[derive(Clone, Copy)]
+enum PropertyNumber {
+    /// Also a boolean, and which one of the values of an enum it is
+    Int(i32),
+    Float(f32),
+    /// The default of an enum that doesn't have it. Bedrock isn't told.
+    UnknownDefault,
+}
+
+impl PropertyNumber {
+    fn default_of(definition: &EntityPropertyDescriptor) -> Self {
+        Self::new(definition, &definition.default_value()).unwrap_or(Self::UnknownDefault)
+    }
+
+    /// `None` if the property can't have this value
+    fn new(definition: &EntityPropertyDescriptor, value: &EntityPropertyValue) -> Option<Self> {
+        match (definition, value) {
+            _ if !definition.accepts(value) => None,
+            (_, EntityPropertyValue::Boolean(value)) => Some(Self::Int(i32::from(*value))),
+            (_, EntityPropertyValue::Int(value)) => Some(Self::Int(*value)),
+            (_, EntityPropertyValue::Float(value)) => Some(Self::Float(*value)),
+            (EntityPropertyDescriptor::Enum { values, .. }, EntityPropertyValue::Enum(value)) => {
+                values.iter().position(|candidate| candidate == value).map(|index| Self::Int(index as i32))
+            }
+            _ => None,
+        }
+    }
+
+    fn value(self, definition: &EntityPropertyDescriptor) -> EntityPropertyValue {
+        match (definition, self) {
+            (EntityPropertyDescriptor::Boolean { .. }, Self::Int(value)) => EntityPropertyValue::Boolean(value != 0),
+            (EntityPropertyDescriptor::Enum { values, .. }, Self::Int(index)) => {
+                EntityPropertyValue::Enum(values[index as usize].clone())
+            }
+            (_, Self::Int(value)) => EntityPropertyValue::Int(value),
+            (_, Self::Float(value)) => EntityPropertyValue::Float(value),
+            (_, Self::UnknownDefault) => definition.default_value(),
+        }
+    }
+}
+
+impl Properties {
+    fn position(&self, identifier: &Identifier) -> Option<usize> {
+        self.definitions.iter().position(|definition| definition.identifier() == identifier)
     }
 }
 
@@ -279,7 +313,7 @@ mod tests {
             min: 0,
             max: 3,
         };
-        manager.register_properties([property.clone()]);
+        manager.register_properties([property.clone()].into());
         manager
             .update_property(property.identifier(), Some(EntityPropertyValue::Int(3)))
             .unwrap();
@@ -301,6 +335,37 @@ mod tests {
     }
 
     #[test]
+    fn an_enum_is_sent_by_its_number_and_shared_by_all_entities() {
+        let climate = |default: &str| EntityPropertyDescriptor::Enum {
+            identifier: Identifier::parse("test:climate").unwrap(),
+            default: default.to_string(),
+            values: ["temperate", "warm", "cold"].map(str::to_string).into(),
+        };
+        let definitions: Arc<[_]> = [climate("warm")].into();
+        let identifier = definitions[0].identifier();
+        let value = |name: &str| Some(EntityPropertyValue::Enum(name.to_string()));
+        let sent = |manager: &GeyserEntityDataManager| {
+            manager.drain_dirty_properties().0.iter().map(|property| property.value).collect::<Vec<_>>()
+        };
+
+        let [cow, pig] = [(); 2].map(|_| GeyserEntityDataManager::new());
+        cow.register_properties(definitions.clone());
+        pig.register_properties(definitions.clone());
+        assert_eq!((sent(&cow), sent(&pig)), (vec![1], vec![1]));
+        cow.update_property(identifier, value("cold")).unwrap();
+        assert_eq!((cow.property_value(identifier), pig.property_value(identifier)), (value("cold"), value("warm")));
+        assert_eq!((sent(&cow), sent(&pig)), (vec![2], vec![]));
+        assert!(cow.update_property(identifier, value("hot")).is_err());
+        assert_eq!(cow.property_value(identifier), value("cold"));
+
+        // Nobody checks the default of an extension. It can be read, but the client can't get it.
+        let odd = GeyserEntityDataManager::new();
+        odd.register_properties([climate("hot")].into());
+        assert_eq!((odd.property_value(identifier), sent(&odd)), (value("hot"), vec![]));
+        assert!(odd.update_property(identifier, None).is_err());
+    }
+
+    #[test]
     fn properties_keep_schema_order_and_encode_defaults_for_bedrock() {
         let manager = GeyserEntityDataManager::new();
         manager.register_properties([
@@ -314,7 +379,7 @@ mod tests {
                 min: 0.0,
                 max: 1.0,
             },
-        ]);
+        ].into());
         let (ints, floats) = manager.drain_dirty_properties();
         assert_eq!(ints[0].index, 0);
         assert_eq!(ints[0].value, 1);

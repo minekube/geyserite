@@ -98,10 +98,10 @@ fn bytes_of_entity(session: &GeyserSession, entity_type: EntityType, first_id: i
 #[tokio::test]
 async fn an_entity_is_small() {
     let session = session().await;
-    assert_at_most("a zombie", bytes_of_entity(&session, EntityType::Zombie, 1_000), 2_200);
-    assert_at_most("a cow", bytes_of_entity(&session, EntityType::Cow, 10_000), 3_500);
-    assert_at_most("an armor stand", bytes_of_entity(&session, EntityType::ArmorStand, 20_000), 1_750);
-    assert_at_most("an item", bytes_of_entity(&session, EntityType::Item, 30_000), 1_950);
+    assert_at_most("a zombie", bytes_of_entity(&session, EntityType::Zombie, 1_000), 2_000);
+    assert_at_most("a cow", bytes_of_entity(&session, EntityType::Cow, 10_000), 2_000);
+    assert_at_most("an armor stand", bytes_of_entity(&session, EntityType::ArmorStand, 20_000), 1_550);
+    assert_at_most("an item", bytes_of_entity(&session, EntityType::Item, 30_000), 1_750);
 }
 
 fn compound<const N: usize>(entries: [(&str, Value); N]) -> Value {

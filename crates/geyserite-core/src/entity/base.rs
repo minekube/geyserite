@@ -722,7 +722,7 @@ impl EntityBase {
     /// validates subsequent updates against the registered value domains.
     pub fn register_entity_properties(
         &self,
-        properties: impl IntoIterator<Item = geyserite_api::EntityPropertyDescriptor>,
+        properties: std::sync::Arc<[geyserite_api::EntityPropertyDescriptor]>,
     ) {
         self.extra_entity_data.register_properties(properties);
     }
