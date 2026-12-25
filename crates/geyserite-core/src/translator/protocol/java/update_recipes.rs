@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 
-use indexmap::{IndexMap, IndexSet};
+use indexmap::IndexMap;
 
 use bedrock_protocol_rs::packet::{
     CraftingDataPacket, CraftingDataType, InventorySlotPacket, ItemData, ItemDescriptorWithCount,
@@ -18,7 +18,7 @@ use bedrock_protocol_rs::packet::{
 use geyserite_protocol_java::data::ItemStackTemplate;
 pub use geyserite_protocol_java::packets::clientbound::ClientboundUpdateRecipesPacket;
 
-use crate::inventory::recipe::{GeyserStonecutterData, RecipeCache, SlotDisplay};
+use crate::inventory::recipe::{GeyserStonecutterData, SlotDisplay};
 use crate::inventory::recipe_util::{from_item, CARTOGRAPHY_RECIPES};
 use crate::inventory::trim_recipe::trim_data;
 use crate::inventory::updater::container_id;
@@ -89,28 +89,25 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
 
         tracing::debug!("Using old smithing table workaround? {}", old_smithing_table);
         session.set_old_smithing_table(old_smithing_table);
-        crafting_data_packet.potion_mix_data = potion_mixes(session.recipe_cache(), session.item_mappings(), &packet.item_sets);
+        crafting_data_packet.potion_mix_data = potion_mixes(session.item_mappings(), &packet.item_sets);
 
         // Group stonecutter recipes by resolved Java input item ID, preserving encounter order
         // (matches Java's Int2ObjectOpenHashMap insertion-order iteration).
         let mut raw_stonecutter_data: IndexMap<i32, Vec<&ItemStackTemplate>> = IndexMap::new();
         let registries = session.java_registries();
-        'recipes: for recipe in &packet.stonecutter_recipes {
+        for recipe in &packet.stonecutter_recipes {
             // Hardcoding the heck out of this until we see different examples of how this works.
             let SlotDisplay::ItemStack(output) = &recipe.result else {
                 tracing::warn!("Ignoring stonecutter recipe for weird output: {recipe:?}");
                 continue;
             };
             for &ingredient in registries.holders(JavaRegistries::ITEM, &recipe.input) {
-                if !session.recipe_cache().spend_recipes(1, 1, None) {
-                    break 'recipes;
-                }
                 raw_stonecutter_data.entry(ingredient).or_default().push(output);
             }
         }
 
         let mut stonecutter_recipes = HashMap::new();
-        'inputs: for (java_input, outputs) in raw_stonecutter_data {
+        for (java_input, outputs) in raw_stonecutter_data {
             let descriptor = from_item(session, java_input);
             if descriptor.is_empty() {
                 // Modded?
@@ -127,16 +124,11 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
                     continue;
                 }
 
-                let output = output.to_item_data();
-                if !session.recipe_cache().spend_output(&output) {
-                    break 'inputs;
-                }
-
                 // We need to register stonecutting recipes, so they show up on Bedrock. They are
                 // in the order of the server, which is the one of the buttons.
                 let mut shapeless = BedrockRecipeData::shapeless(
                     vec![descriptor.clone()],
-                    vec![output],
+                    vec![output.to_item_data()],
                     uuid::Uuid::new_v4(),
                 );
                 shapeless.recipe_id = format!("stonecutter_{java_input}_{button_id}");
@@ -175,15 +167,10 @@ fn hide_crafting_grid(session: &GeyserSession) {
     session.inventory_state().crafting_grid_hidden.store(true, Ordering::Relaxed);
 }
 
-/// What the client can put into a brewing stand: every input with every reagent. They are sets, so
-/// an item that is in one of them twice changes nothing.
+/// What the client can put into a brewing stand: every input with every reagent.
 ///
 /// Ported from: `JavaUpdateRecipesTranslator.addPotionMixes`
-fn potion_mixes(
-    cache: &RecipeCache,
-    mappings: &ItemMappings,
-    item_sets: &[(String, Vec<i32>)],
-) -> Vec<PotionMixData> {
+fn potion_mixes(mappings: &ItemMappings, item_sets: &[(String, Vec<i32>)]) -> Vec<PotionMixData> {
     let set = |name| item_sets.iter().find(|(key, _)| key == name).map(|(_, items)| items);
     let (Some(inputs), Some(reagents)) =
         (set("minecraft:brewing_input"), set("minecraft:brewing_reagent"))
@@ -196,15 +183,9 @@ fn potion_mixes(
         return Vec::new();
     };
 
-    let items = |ids: &[i32]| -> Vec<_> {
-        let ids: IndexSet<_> = ids.iter().collect();
-        ids.into_iter().filter_map(|id| mappings.get_mapping(*id)).collect()
-    };
-    let (inputs, reagents) = (items(inputs), items(reagents));
-    if !cache.spend(inputs.len() * reagents.len() * size_of::<PotionMixData>()) {
-        return Vec::new();
-    }
-    inputs
+    let items = |ids: &[i32]| -> Vec<_> { ids.iter().filter_map(|id| mappings.get_mapping(*id)).collect() };
+    let reagents = items(reagents);
+    items(inputs)
         .into_iter()
         .flat_map(|input| reagents.iter().map(move |reagent| (input, *reagent)))
         .map(|(input, reagent)| PotionMixData {
@@ -386,9 +367,8 @@ mod tests {
         let input = set("minecraft:brewing_input", &["minecraft:potion", "minecraft:glass_bottle"]);
         let reagent = set("minecraft:brewing_reagent", &["minecraft:sugar", "minecraft:nether_wart"]);
 
-        let cache = RecipeCache::new();
-        assert!(potion_mixes(&cache, &mappings, &[input.clone()]).is_empty());
-        let mixes = potion_mixes(&cache, &mappings, &[input, reagent]);
+        assert!(potion_mixes(&mappings, &[input.clone()]).is_empty());
+        let mixes = potion_mixes(&mappings, &[input, reagent]);
         let ids: Vec<_> = mixes.iter().map(|it| (it.input_id, it.reagent_id, it.output_id)).collect();
         let id = |name| item(name).bedrock_runtime_id;
         let (potion, bottle) = (id("minecraft:potion"), id("minecraft:glass_bottle"));
@@ -397,47 +377,6 @@ mod tests {
             ids,
             [(potion, sugar, potion), (potion, wart, potion), (bottle, sugar, potion), (bottle, wart, potion)]
         );
-    }
-
-    /// What is sent for these item sets and `count` recipes of the stonecutter, which take any item
-    /// and have a result with this name
-    async fn sent(item_sets: &[(&str, Vec<i32>)], count: usize, name: String) -> CraftingDataPacket {
-        crate::registry::Registries::load();
-        let session = GeyserSession::for_test().await;
-        let stone = session.item_mappings().get_by_identifier("minecraft:stone").unwrap().java_id;
-        let mut data_components = geyserite_protocol_java::data::DataComponents::new();
-        data_components.set_custom_name(name);
-        let recipe = StonecutterRecipeEntry {
-            input: HolderSet::Direct((1..=1000).collect()),
-            result: SlotDisplay::ItemStack(ItemStackTemplate { item_id: stone, count: 1, data_components }),
-        };
-        let packet = ClientboundUpdateRecipesPacket {
-            item_sets: item_sets.iter().map(|(key, items)| (key.to_string(), items.clone())).collect(),
-            stonecutter_recipes: vec![recipe; count],
-        };
-        JavaUpdateRecipesTranslator.translate(&session, packet);
-        session.take_sent::<CraftingDataPacket>().remove(0)
-    }
-
-    #[tokio::test]
-    async fn an_item_is_only_once_in_a_brewing_stand() {
-        let sets = |items: Vec<i32>| {
-            [("minecraft:brewing_input", items.clone()), ("minecraft:brewing_reagent", items)]
-        };
-        let twice = sets([1, 2, 1].repeat(500));
-        assert_eq!(sent(&twice, 0, String::new()).await.potion_mix_data.len(), 4);
-        // More than vanilla has
-        assert_eq!(sent(&sets((1..=100).collect()), 0, String::new()).await.potion_mix_data.len(), 10_000);
-        assert!(sent(&sets((1..=1500).collect()), 0, String::new()).await.potion_mix_data.is_empty());
-    }
-
-    #[tokio::test]
-    async fn a_stonecutter_for_everything_needs_too_much() {
-        let count = |packet: CraftingDataPacket| packet.crafting_data.iter().filter(|it| it.tag == "stonecutter").count();
-        assert_eq!(count(sent(&[], 2, String::new()).await), 2000);
-        assert_eq!(count(sent(&[], 100, String::new()).await), 0);
-        // The results are the expensive part
-        assert!(count(sent(&[], 1, "a".repeat(50_000)).await) < 1000);
     }
 
     #[test]

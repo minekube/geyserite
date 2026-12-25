@@ -5,13 +5,12 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/recipe/RecipeUtil.java
 
 use bedrock_protocol_rs::packet::{ItemDescriptor, ItemDescriptorWithCount, RecipeData};
-use indexmap::IndexSet;
 use once_cell::sync::Lazy;
 use uuid::Uuid;
 
 use crate::inventory::item_stack::GeyserItemStack;
 use crate::inventory::potion::Potion;
-use crate::inventory::recipe::{SlotDisplay, INPUT_BYTES};
+use crate::inventory::recipe::SlotDisplay;
 use crate::registry::Registries;
 use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
@@ -40,16 +39,11 @@ pub static CARTOGRAPHY_RECIPES: Lazy<Vec<RecipeData>> = Lazy::new(|| {
 /// Port of `RecipeUtil.translateToInput`.
 ///
 /// Returns `None` for a slot display type this function doesn't recognize (matches Java logging
-/// a warning and returning `null`), and when the recipes need too much memory.
+/// a warning and returning `null`).
 pub fn translate_to_input(
     session: &GeyserSession,
     slot_display: &SlotDisplay,
 ) -> Option<Vec<ItemDescriptorWithCount>> {
-    let inputs = inputs_of(session, slot_display)?;
-    session.recipe_cache().spend(inputs.len().max(1) * INPUT_BYTES).then_some(inputs)
-}
-
-fn inputs_of(session: &GeyserSession, slot_display: &SlotDisplay) -> Option<Vec<ItemDescriptorWithCount>> {
     match slot_display {
         SlotDisplay::Empty => Some(vec![ItemDescriptorWithCount::empty()]),
         SlotDisplay::Composite(contents) => {
@@ -73,8 +67,6 @@ fn inputs_of(session: &GeyserSession, slot_display: &SlotDisplay) -> Option<Vec<
             for sub in contents {
                 if let Some(translated) = translate_to_input(session, sub) {
                     result.extend(translated);
-                } else if session.recipe_cache().is_full() {
-                    return None;
                 }
             }
             Some(result)
@@ -102,8 +94,18 @@ fn inputs_of(session: &GeyserSession, slot_display: &SlotDisplay) -> Option<Vec<
                 // I.E. if a Bedrock tag contains [stone stone_brick] and the Java tag uses
                 // [stone stone_brick bricks] we can still use that Bedrock tag alongside plain
                 // item descriptors for "bricks".
-                let descriptors: IndexSet<_> = items.iter().map(|item| from_item(session, *item)).collect();
-                Some(descriptors.into_iter().collect())
+                //
+                // Matches Java's `Set<ItemDescriptorWithCount>` dedup - `ItemDescriptorWithCount`
+                // has no `Hash` impl here, so dedup with a linear `contains` scan instead (tag
+                // sizes are small).
+                let mut out: Vec<ItemDescriptorWithCount> = Vec::new();
+                for item in items {
+                    let descriptor = from_item(session, *item);
+                    if !out.contains(&descriptor) {
+                        out.push(descriptor);
+                    }
+                }
+                Some(out)
             }
         }
         SlotDisplay::OnlyWithComponent {
@@ -225,9 +227,6 @@ pub fn combinations(
     let mut inputs: Vec<Vec<ItemDescriptorWithCount>> = Vec::with_capacity(ingredients.len());
     for input in ingredients {
         let Some(translated) = translate_to_input(session, input) else {
-            if session.recipe_cache().is_full() {
-                return None;
-            }
             continue;
         };
         if !(translated.len() == 1 && translated[0].is_empty()) {
@@ -251,17 +250,11 @@ pub fn combinations(
             }
         }
         if complex_inputs {
-            let output = output.to_item_data();
-            let is_ok = session.recipe_cache().spend_recipes(size as usize, inputs.len(), Some(&output));
-            return is_ok.then(|| (cartesian_product(&inputs), output));
+            return Some((cartesian_product(&inputs), output.to_item_data()));
         }
     }
 
-    let output = output.to_item_data();
     let total_simple_recipes = inputs.iter().map(|list| list.len()).max().unwrap_or(1);
-    if !session.recipe_cache().spend_recipes(total_simple_recipes, inputs.len(), Some(&output)) {
-        return None;
-    }
 
     for list in &mut inputs {
         list.sort_by(descriptor_cmp);
@@ -276,7 +269,7 @@ pub fn combinations(
         final_recipes.push(combo);
     }
 
-    Some((final_recipes, output))
+    Some((final_recipes, output.to_item_data()))
 }
 
 /// Reduces a `CompositeSlotDisplay`'s contents to a sorted array of plain Java item IDs, for

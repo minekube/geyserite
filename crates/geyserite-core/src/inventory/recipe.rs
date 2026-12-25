@@ -8,12 +8,11 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/inventory/recipe
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    CraftingDataType, ItemData, ItemDescriptorWithCount, RecipeData as BedrockRecipeData,
-    RecipeUnlockingRequirement,
+    CraftingDataType, RecipeData as BedrockRecipeData, RecipeUnlockingRequirement,
 };
 use geyserite_protocol_java::data::ItemStackTemplate;
 pub use geyserite_protocol_java::packets::clientbound::SlotDisplayData as SlotDisplay;
@@ -241,13 +240,12 @@ impl GeyserSmithingRecipe {
                 (CraftingDataType::SmithingTransform, vec![output.to_item_data()])
             }
         };
-        let inputs = [&self.template, &self.base, &self.addition]
-            .map(|display| recipe_util::translate_to_input(session, display));
-        let count = inputs.iter().flatten().fold(1, |count: usize, it| count.saturating_mul(it.len()));
-        if !session.recipe_cache().spend_recipes(count, inputs.len(), outputs.first()) {
+        let translate = |display| recipe_util::translate_to_input(session, display);
+        let (Some(bases), Some(templates), Some(additions)) =
+            (translate(&self.base), translate(&self.template), translate(&self.addition))
+        else {
             return Vec::new();
-        }
-        let [Some(templates), Some(bases), Some(additions)] = inputs else { return Vec::new() };
+        };
 
         let mut recipe_data = Vec::new();
         for template in &templates {
@@ -313,26 +311,6 @@ impl RecipeData {
     }
 }
 
-/// How much memory the recipes that a client knows at a time may need. One recipe of the server can
-/// become one for Bedrock for every combination of its items, and one item tag with everything in it
-/// is a few bytes in a packet, so a small packet could need all of our memory otherwise.
-///
-/// Vanilla has 1,600 recipes with 9,500 ingredients (1.21.8, every variant counted), which are less
-/// than 3 MiB. This leaves room for ten times as many.
-const MAX_RECIPE_BYTES: usize = 32 << 20;
-
-/// What a recipe for Bedrock needs without its items, with its names and what we remember of it
-pub(crate) const RECIPE_BYTES: usize = size_of::<BedrockRecipeData>() + 100;
-
-/// What an ingredient needs with its identifier
-pub(crate) const INPUT_BYTES: usize = size_of::<ItemDescriptorWithCount>() + 32;
-
-/// What the result of a recipe needs besides its fields
-fn output_bytes(item: &ItemData) -> usize {
-    let blocks = item.can_place.iter().chain(&item.can_break);
-    item.nbt_data.len() + blocks.map(|it| size_of::<String>() + it.len()).sum::<usize>()
-}
-
 /// Recipe cache for a session
 ///
 /// Stores all recipes known to this player session, mapping between
@@ -365,9 +343,6 @@ pub struct RecipeCache {
     /// recipe set. This starts true, is cleared by finish-configuration's base packet, and is
     /// set true after every update because its dynamic recipe contents may differ.
     clean_recipes_required: AtomicBool,
-
-    /// How much is left of [`MAX_RECIPE_BYTES`]
-    bytes_left: AtomicUsize,
 }
 
 impl RecipeCache {
@@ -380,35 +355,7 @@ impl RecipeCache {
             smithing_recipes: RwLock::new(Vec::new()),
             has_received_recipes: AtomicBool::new(false),
             clean_recipes_required: AtomicBool::new(true),
-            bytes_left: AtomicUsize::new(MAX_RECIPE_BYTES),
         }
-    }
-
-    /// Has to be asked before something is made of the recipes of the server. Once they have needed
-    /// too much this is always false, until the server sends its recipes anew.
-    pub(crate) fn spend(&self, bytes: usize) -> bool {
-        let left = self.bytes_left.load(Ordering::Relaxed);
-        self.bytes_left.store(left.saturating_sub(bytes), Ordering::Relaxed);
-        if left > 0 && bytes > left {
-            tracing::warn!("The recipes of the server need more than {MAX_RECIPE_BYTES} bytes, ignoring the rest");
-        }
-        bytes <= left && left > 0
-    }
-
-    /// Whether [`Self::spend`] has refused something
-    pub(crate) fn is_full(&self) -> bool {
-        self.bytes_left.load(Ordering::Relaxed) == 0
-    }
-
-    /// [`Self::spend`] for recipes with the same result
-    pub(crate) fn spend_recipes(&self, count: usize, inputs: usize, output: Option<&ItemData>) -> bool {
-        let output = output.map_or(0, output_bytes);
-        self.spend(count.saturating_mul(RECIPE_BYTES + inputs * INPUT_BYTES + output))
-    }
-
-    /// [`Self::spend`] for the result of a recipe that is paid already
-    pub(crate) fn spend_output(&self, output: &ItemData) -> bool {
-        self.spend(output_bytes(output))
     }
 
     /// Replace the complete Bedrock ID list for a Java recipe, including an empty list.
@@ -503,7 +450,6 @@ impl RecipeCache {
         self.java_to_bedrock_ids.write().clear();
         self.crafting_recipes.write().clear();
         self.smithing_recipes.write().clear();
-        self.bytes_left.store(MAX_RECIPE_BYTES, Ordering::Relaxed);
     }
 
     /// Clear only the crafting/stonecutter/smithing/recipe-id caches, matching
@@ -518,7 +464,6 @@ impl RecipeCache {
         self.crafting_recipes.write().clear();
         self.stonecutter_recipes.write().clear();
         self.smithing_recipes.write().clear();
-        self.bytes_left.store(MAX_RECIPE_BYTES, Ordering::Relaxed);
     }
 
 }
