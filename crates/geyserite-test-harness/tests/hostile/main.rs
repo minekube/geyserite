@@ -274,6 +274,7 @@ async fn everybody_can_join_if_the_memory_is_almost_full() -> Result<()> {
     full.join("Steve").await?.leave().await;
     full.check(1, &other).await?;
     let log = full.proxy.log_since(0).join("\n");
+    ensure!(log.matches("What is free is given back").count() == 1, "{log}");
     ensure!(!log.contains("Disconnecting"), "{log}");
     Ok(())
 }

@@ -38,6 +38,10 @@ impl GeyserBootstrap for GeyserStandaloneBootstrap {
         self.logger.set_debug(debug, nethernet);
     }
 
+    fn release_memory(&self) {
+        crate::allocator::release_freed_memory();
+    }
+
     fn log_file(&self) -> Option<PathBuf> {
         self.logger.log_file()
     }
