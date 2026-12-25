@@ -190,9 +190,9 @@ fn translate_blocks(
     let water = mappings.bedrock_water_id;
 
     let java_palette = match blocks.palette() {
-        Palette::Singleton(palette) => {
+        Palette::Singleton(java_id) => {
             // There's only one block here. Very easy!
-            let java_id = palette.state();
+            let java_id = *java_id;
             let block = mappings.get_bedrock_block_id(java_id);
             let mut layers = vec![BlockStorage::with_version(block, BitArrayVersion::V0)];
             if is_waterlogged(java_id) {
@@ -201,7 +201,7 @@ fn translate_blocks(
             // If a chunk contains all of the same piston or flower pot then god help us
             return layers;
         }
-        Palette::Global(_) => {
+        Palette::Global => {
             // As this is the global palette, simply iterate through the whole chunk section once
             let mut layers = [BlockStorage::new(air), BlockStorage::new(air)];
             for yzx in 0..BLOCK_STORAGE_SIZE {
@@ -215,8 +215,7 @@ fn translate_blocks(
             }
             return layers.into();
         }
-        Palette::List(palette) => palette.states(),
-        Palette::Map(palette) => palette.states(),
+        Palette::List(states) => states,
     };
     let Some(storage) = blocks.storage() else { return Vec::new() };
     // What isn't in the palette is air for the client
