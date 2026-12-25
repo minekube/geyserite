@@ -318,7 +318,7 @@ pub(crate) mod tests {
     use std::sync::Arc;
 
     use bytes::{Bytes, BytesMut};
-    use geyserite_protocol_java::data::{Effect, EntityType};
+    use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, Effect, EntityType};
     use geyserite_protocol_java::packets::clientbound::{ClientboundAddEntityPacket, ObjectData};
     use geyserite_protocol_java::packets::serverbound::{
         ServerboundClientTickEndPacket,
@@ -620,6 +620,24 @@ pub(crate) mod tests {
         session.player_entity().base().set_on_ground(true);
         press(&session, &[D::StopGliding]);
         assert!(!glides(), "landed");
+    }
+
+    #[tokio::test]
+    async fn a_chestplate_only_glides_with_the_component() {
+        let session = standing_player().await;
+        DataComponentRegistryPopulator::populate();
+        let chestplate = session.item_mappings().get_by_identifier("minecraft:diamond_chestplate").unwrap().java_id;
+        let mut item = crate::inventory::GeyserItemStack::new(chestplate, 1);
+        for (has_glider, glides) in [(false, false), (true, true)] {
+            if has_glider {
+                item.components_mut().put(DataComponentType::Glider, DataComponentValue::Unit);
+            }
+            session.player_inventory().write().set_item(6, item.clone());
+            session.player_entity().base().set_on_ground(false);
+            let sent = tick(&session, standing(&session, &[D::StartGliding]));
+            assert_eq!(sent.contains(&command(&session, PlayerState::StartElytraFlying)), glides);
+            assert_eq!(session.player_entity().base().get_flag(EntityFlag::Gliding), glides);
+        }
     }
 
     #[tokio::test]
