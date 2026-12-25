@@ -12,12 +12,12 @@ use std::sync::RwLock;
 
 use once_cell::sync::Lazy;
 
+use super::translations::Translations;
+
 /// The config value to use the locale of the system
 pub const SYSTEM_LOCALE: &str = "system";
 
 const ENGLISH: &str = "en_US";
-
-type Translations = HashMap<String, String>;
 
 /// The folder with translations of the user's own.
 static LANGUAGES: RwLock<Option<PathBuf>> = RwLock::new(None);
@@ -121,7 +121,7 @@ fn system_locale() -> String {
 fn read_translations(locale: &str) -> Translations {
     // The locale comes from the client, only names of a locale may become a path
     if !locale.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-        return Translations::new();
+        return Translations::default();
     }
     let file = format!("{locale}.properties");
     let mut translations = crate::resources::read(&format!("languages/texts/{file}"))
@@ -134,7 +134,7 @@ fn read_translations(locale: &str) -> Translations {
             Err(error) => tracing::error!(%error, "Unable to load custom language override!"),
         }
     }
-    translations
+    Translations::new(translations)
 }
 
 /// Replaces `{0}` with the first argument and so on, like Java's `MessageFormat`
@@ -162,9 +162,9 @@ fn insert_arguments(text: &str, args: &[&str]) -> String {
 /// Reads the content of a `.properties` file
 ///
 /// Ported from: `java.util.Properties.load(Reader)`
-fn parse_properties(content: &str) -> Translations {
+fn parse_properties(content: &str) -> Vec<(String, String)> {
     let is_space = |c: char| matches!(c, ' ' | '\t' | '\u{c}');
-    let mut translations = Translations::new();
+    let mut translations = Vec::new();
     let mut lines = content.lines();
     while let Some(line) = lines.next() {
         let mut line = line.trim_start_matches(is_space).to_string();
@@ -189,7 +189,7 @@ fn parse_properties(content: &str) -> Translations {
         let (key, value) = line.split_at(key_end.unwrap_or(line.len()));
         let value = value.trim_start_matches(is_space);
         let value = value.strip_prefix(['=', ':']).unwrap_or(value).trim_start_matches(is_space);
-        translations.insert(unescape(key), unescape(value));
+        translations.push((unescape(key), unescape(value)));
     }
     translations
 }
@@ -247,7 +247,7 @@ mod tests {
             ("long", "one two"),
             ("last", "1=2"),
         ];
-        assert_eq!(translations, expected.map(|(key, value)| (key.into(), value.into())).into());
+        assert_eq!(translations, expected.map(|(key, value)| (key.to_string(), value.to_string())));
     }
 
     #[test]

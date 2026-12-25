@@ -11,23 +11,41 @@
 //! - "item.minecraft.diamond_sword" -> "Diamond Sword"
 //! - "entity.minecraft.creeper" -> "Creeper"
 
-use std::collections::HashMap;
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
+use std::time::Duration;
 
+use indexmap::IndexMap;
 use once_cell::sync::Lazy;
+use parking_lot::Mutex;
+use serde::de::IgnoredAny;
+use serde::Deserialize;
+use tokio::time::Instant;
 
-/// Global locale mappings storage
-///
-/// Maps locale code -> (translation key -> translated string)
-static LOCALE_MAPPINGS: Lazy<RwLock<HashMap<String, HashMap<String, String>>>> =
-    Lazy::new(|| RwLock::new(HashMap::new()));
+use super::translations::Translations;
+
+/// The languages that are loaded, by their Bedrock locales
+static LOCALE_MAPPINGS: Lazy<RwLock<HashMap<String, Translations>>> = Lazy::new(Default::default);
+
+/// The languages that players have, or had not long ago
+static LANGUAGES_OF_PLAYERS: Lazy<Mutex<HashMap<String, Usage>>> = Lazy::new(Default::default);
+
+/// How long a language stays after its last player left. Many of them come back soon.
+const KEPT_WITHOUT_PLAYERS: Duration = Duration::from_secs(5 * 60);
+
+struct Usage {
+    players: usize,
+    /// When the last player left
+    unused_since: Instant,
+}
 
 /// Locale keys removed by Mojang since the current version's `deprecated.json` was generated.
 ///
 /// Ported from: `MinecraftLocale.REMOVED_KEYS`.
-static REMOVED_KEYS: Lazy<RwLock<Vec<String>>> = Lazy::new(|| RwLock::new(Vec::new()));
+static REMOVED_KEYS: Lazy<RwLock<HashSet<String>>> = Lazy::new(Default::default);
 
 /// Locale keys renamed by Mojang since the current version's `deprecated.json` was generated
 /// (old key -> new key).
@@ -37,6 +55,50 @@ static REPLACED_KEYS: Lazy<RwLock<HashMap<String, String>>> = Lazy::new(|| RwLoc
 
 /// Default locale to use when requested locale isn't available
 const DEFAULT_LOCALE: &str = "en_us";
+
+/// A string of a JSON file, which is only copied if something in it is escaped
+#[derive(Deserialize, PartialEq, Eq, Hash)]
+struct Text<'a>(#[serde(borrow)] Cow<'a, str>);
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Entry<'a> {
+    Text(#[serde(borrow)] Text<'a>),
+    Other(IgnoredAny),
+}
+
+/// The language of a player, which stays loaded while there is one of these.
+///
+/// Java never gives a language back. Its texts are still on the disk, so here the next player with it
+/// loads them again.
+pub struct LanguageOfPlayer(String);
+
+impl LanguageOfPlayer {
+    pub fn new(locale: &str) -> Self {
+        let locale = MinecraftLocale::normalize_locale(locale);
+        let mut languages = LANGUAGES_OF_PLAYERS.lock();
+        let new = Usage { players: 0, unused_since: Instant::now() };
+        languages.entry(locale.clone()).or_insert(new).players += 1;
+        Self(locale)
+    }
+}
+
+impl Drop for LanguageOfPlayer {
+    fn drop(&mut self) {
+        let mut languages = LANGUAGES_OF_PLAYERS.lock();
+        let Some(usage) = languages.get_mut(&self.0) else { return };
+        usage.players -= 1;
+        usage.unused_since = Instant::now();
+        // Without a runtime the program ends anyway
+        if let (0, Ok(runtime)) = (usage.players, tokio::runtime::Handle::try_current()) {
+            let locale = std::mem::take(&mut self.0);
+            runtime.spawn(async move {
+                tokio::time::sleep(KEPT_WITHOUT_PLAYERS).await;
+                MinecraftLocale::unload_unused(&locale);
+            });
+        }
+    }
+}
 
 /// Minecraft locale manager
 pub struct MinecraftLocale;
@@ -50,55 +112,59 @@ impl MinecraftLocale {
 
     /// Load a locale from a JSON string
     pub fn load_locale_from_string(locale: &str, json: &str) -> std::io::Result<()> {
-        let locale = Self::normalize_locale(locale);
-        let translations = Self::parse_lang_json(json)?;
-
-        if !translations.is_empty() {
-            LOCALE_MAPPINGS
-                .write()
-                .unwrap()
-                .insert(locale.clone(), translations);
-            tracing::debug!("Loaded Minecraft locale: {}", locale);
-        }
-
-        Ok(())
+        Self::load_locale(locale, &[json.to_string()]).map(|_| ())
     }
 
-    /// Parse a Minecraft lang JSON object into a translation-key map, applying the
-    /// removed/renamed key remapping loaded via [`Self::load_deprecations_from_str`] /
-    /// [`Self::load_deprecations_from_path`].
+    /// Loads a locale from its files, of which the later ones replace texts of the ones before.
+    /// Returns whether there are any texts.
     ///
-    /// Ported from: `MinecraftLocale.parseLangFile(Path, String)` (the JSON-entry loop; the file
-    /// I/O itself is handled by callers per this port's existing convention).
-    fn parse_lang_json(json: &str) -> std::io::Result<HashMap<String, String>> {
-        let parsed: serde_json::Value = serde_json::from_str(json).map_err(|e| {
-            std::io::Error::new(std::io::ErrorKind::InvalidData, format!("Invalid JSON: {}", e))
-        })?;
-
-        let obj = parsed.as_object().ok_or_else(|| {
-            std::io::Error::new(std::io::ErrorKind::InvalidData, "Expected JSON object")
-        })?;
-
+    /// Ported from: `MinecraftLocale.parseLangFile`
+    fn load_locale(locale: &str, files: &[String]) -> std::io::Result<bool> {
         let removed_keys = REMOVED_KEYS.read().unwrap();
         let replaced_keys = REPLACED_KEYS.read().unwrap();
-
-        let mut translations = HashMap::new();
-        for (key, value) in obj {
-            if removed_keys.iter().any(|removed| removed == key) {
-                continue;
-            }
-            if let Some(s) = value.as_str() {
-                let final_key = replaced_keys.get(key).cloned().unwrap_or_else(|| key.clone());
-                translations.insert(final_key, s.to_string());
+        // In the order of the files. The new and the old key of a text can both be in one.
+        let mut texts: Vec<(Cow<str>, Cow<str>)> = Vec::new();
+        for json in files {
+            let entries: IndexMap<Text, Entry> = serde_json::from_str(json).map_err(|error| {
+                std::io::Error::new(std::io::ErrorKind::InvalidData, format!("Invalid JSON: {error}"))
+            })?;
+            texts.reserve(entries.len());
+            for (Text(key), value) in entries {
+                if let (Entry::Text(Text(value)), false) = (value, removed_keys.contains(&*key)) {
+                    let new_key = replaced_keys.get(&*key).map(|key| Cow::Borrowed(key.as_str()));
+                    texts.push((new_key.unwrap_or(key), value));
+                }
             }
         }
+        if texts.is_empty() {
+            return Ok(false);
+        }
+        let mut translations = Translations::new(texts);
+        let locale = Self::normalize_locale(locale);
+        tracing::debug!("Loaded Minecraft locale: {locale}");
+        let mut mappings = LOCALE_MAPPINGS.write().unwrap();
+        translations.share_keys(mappings.values());
+        mappings.insert(locale, translations);
+        Ok(true)
+    }
 
-        Ok(translations)
+    /// Frees a language if no player has it any more, and the last one left long enough ago
+    fn unload_unused(locale: &str) {
+        // Whoever joins now waits, and then sees that it isn't loaded
+        let mut languages = LANGUAGES_OF_PLAYERS.lock();
+        let is_unused = |it: &Usage| it.players == 0 && it.unused_since.elapsed() >= KEPT_WITHOUT_PLAYERS;
+        if languages.get(locale).is_some_and(is_unused) {
+            languages.remove(locale);
+            // All other languages fall back to it
+            if locale != DEFAULT_LOCALE {
+                LOCALE_MAPPINGS.write().unwrap().remove(locale);
+            }
+        }
     }
 
     /// Parse Mojang's `assets/minecraft/lang/deprecated.json` format (a `removed` string array
     /// and a `renamed` object of old-key -> new-key) and populate the removed/renamed key tables
-    /// used by [`Self::parse_lang_json`].
+    /// used by [`Self::load_locale`].
     ///
     /// `util::asset_utils` downloads the file.
     pub fn load_deprecations_from_str(json: &str) -> std::io::Result<()> {
@@ -110,7 +176,7 @@ impl MinecraftLocale {
             let mut removed_keys = REMOVED_KEYS.write().unwrap();
             for entry in removed {
                 if let Some(s) = entry.as_str() {
-                    removed_keys.push(s.to_string());
+                    removed_keys.insert(s.to_string());
                 }
             }
         }
@@ -164,19 +230,8 @@ impl MinecraftLocale {
         let locale = Self::normalize_locale(locale);
         let mappings = LOCALE_MAPPINGS.read().unwrap();
 
-        if let Some(translations) = mappings.get(&locale) {
-            if let Some(value) = translations.get(key) {
-                return Some(value.clone());
-            }
-        }
-
-        if let Some(translations) = mappings.get(DEFAULT_LOCALE) {
-            if let Some(value) = translations.get(key) {
-                return Some(value.clone());
-            }
-        }
-
-        None
+        let text = |locale: &str| mappings.get(locale)?.get(key);
+        text(&locale).or_else(|| text(DEFAULT_LOCALE)).map(str::to_string)
     }
 
     /// Normalize a locale code to lowercase
@@ -217,17 +272,8 @@ impl MinecraftLocale {
         // The files have the name of the Java locale, which is not always the one of Bedrock
         let main = Self::get_locale_path(config_folder, locale);
         let overrides = Self::get_locale_override_path(config_folder, locale);
-        let mut translations = HashMap::new();
-        for path in [main, overrides] {
-            if path.exists() {
-                translations.extend(Self::parse_lang_json(&fs::read_to_string(path)?)?);
-            }
-        }
-        if translations.is_empty() {
-            return Ok(false);
-        }
-        LOCALE_MAPPINGS.write().unwrap().insert(Self::normalize_locale(locale), translations);
-        Ok(true)
+        let files = [main, overrides].into_iter().filter(|path| path.exists());
+        Self::load_locale(locale, &files.map(fs::read_to_string).collect::<Result<Vec<_>, _>>()?)
     }
 
     /// Ensure the American English locale cache is available and load it when present.
@@ -374,7 +420,7 @@ mod tests {
         assert!(REMOVED_KEYS
             .read()
             .unwrap()
-            .contains(&"test.block.old_removed_key".to_string()));
+            .contains("test.block.old_removed_key"));
         assert_eq!(
             REPLACED_KEYS.read().unwrap().get("test.block.old_renamed_key"),
             Some(&"test.block.new_key".to_string())
@@ -461,5 +507,45 @@ mod tests {
         assert!(MinecraftLocale::is_locale_loaded("nb_NO"));
         assert_eq!(MinecraftLocale::get_locale_string("a", "nb_NO"), "Stein");
         assert_eq!(MinecraftLocale::get_locale_string("b", "nb_NO"), "Mold");
+    }
+
+    #[test]
+    #[serial]
+    fn the_later_one_counts_if_the_old_and_the_new_key_are_there() {
+        MinecraftLocale::clear_deprecations();
+        MinecraftLocale::load_deprecations_from_str(r#"{"removed": [], "renamed": {"z.old": "a.new"}}"#).unwrap();
+        let text = |json| {
+            MinecraftLocale::load_locale_from_string("xx_keys", json).unwrap();
+            MinecraftLocale::get_locale_string("a.new", "xx_keys")
+        };
+        assert_eq!(text(r#"{"z.old": "old \u00e4\n", "a.new": "new"}"#), "new");
+        assert_eq!(text(r#"{"a.new": "new", "number": 1, "z.old": "old \u00e4\n"}"#), "old ä\n");
+        assert!(MinecraftLocale::load_locale_from_string("xx_keys", "[]").is_err());
+        MinecraftLocale::clear_deprecations();
+    }
+
+    #[tokio::test(start_paused = true)]
+    #[serial]
+    async fn a_language_is_given_back_after_its_last_player_left() {
+        for locale in ["en_us", "xx_left", "xx_stays"] {
+            MinecraftLocale::load_locale_from_string(locale, r#"{"a": "b"}"#).unwrap();
+        }
+        let all = || ["en_us", "xx_left", "xx_stays"].map(MinecraftLocale::is_locale_loaded);
+        let wait = |seconds| tokio::time::sleep(Duration::from_secs(seconds));
+        let [first, second] = ["xx_LEFT", "xx_left"].map(LanguageOfPlayer::new);
+        let (stays, english) = (LanguageOfPlayer::new("xx_stays"), LanguageOfPlayer::new("en_US"));
+
+        drop((first, english));
+        wait(600).await;
+        assert_eq!(all(), [true; 3]);
+        // The time starts again if somebody comes back
+        drop(second);
+        wait(200).await;
+        drop(LanguageOfPlayer::new("xx_left"));
+        wait(200).await;
+        assert_eq!(all(), [true; 3]);
+        wait(200).await;
+        assert_eq!(all(), [true, false, true]);
+        drop(stays);
     }
 }

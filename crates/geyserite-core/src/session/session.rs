@@ -53,7 +53,7 @@ use crate::network::api::GeyserNetwork;
 use crate::network::{DownstreamSession, UpstreamSession};
 use crate::registry::java::JavaRegistryProvider;
 use crate::scoreboard::Scoreboard;
-use crate::text::GeyserLocale;
+use crate::text::{GeyserLocale, LanguageOfPlayer};
 use crate::translator::inventory::InventoryTranslatorRegistry;
 use crate::util::inventory_utils::LAST_RECIPE_NET_ID;
 
@@ -164,6 +164,8 @@ pub struct GeyserSession {
     auth_chain_data: RwLock<Option<crate::auth::AuthChainData>>,
     /// Client data from login (device info, skin data)
     client_data: RwLock<Option<crate::auth::ClientData>>,
+    /// Keeps the texts of Minecraft in the language of the player
+    language: RwLock<Option<Arc<LanguageOfPlayer>>>,
     /// Waits for the player to spawn, see [`Self::send_floodgate_skin`]
     pending_floodgate_skin: parking_lot::Mutex<Option<crate::skin::ConvertedSkin>>,
 
@@ -589,6 +591,7 @@ impl GeyserSession {
             username: RwLock::new(String::new()),
             auth_chain_data: RwLock::new(None),
             client_data: RwLock::new(None),
+            language: RwLock::new(None),
             pending_floodgate_skin: parking_lot::Mutex::new(None),
             upstream: RwLock::new(UpstreamSession::new(connection, protocol_version)),
             downstream: RwLock::new(None),
@@ -898,9 +901,13 @@ impl GeyserSession {
         *self.client_data.write() = Some(data);
 
         let locale = self.locale();
-        crate::text::GeyserLocale::load(&locale);
+        GeyserLocale::load(&locale);
+        let language = Arc::new(LanguageOfPlayer::new(&locale));
+        *self.language.write() = Some(language.clone());
         if let Some(geyser) = crate::geyser::Geyser::try_instance() {
             tokio::spawn(async move {
+                // The player may leave before it is loaded
+                let _language = language;
                 if let Err(error) = crate::util::asset_utils::download_and_load_locale(geyser.config_folder(), &locale).await {
                     tracing::warn!(%error, "Unable to load the translations for {locale}");
                 }
