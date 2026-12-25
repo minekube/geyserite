@@ -376,7 +376,7 @@ mod tests {
                 text_sentinel.len(),
             );
             crate::network::downstream::log_java_send_diagnostic(1, packet_sentinel.len(), packet_sentinel.len());
-            crate::network::handler::log_inventory_transaction_decode_failure(776, packet_sentinel.len());
+            crate::network::handler::log_packet_decode_failure("InventoryTransaction", 776, packet_sentinel.len());
             crate::translator::protocol::java::scoreboard::set_player_team::log_team_packet(
                 "update",
                 text_sentinel.len(),
@@ -455,7 +455,7 @@ mod tests {
                 text_sentinel.len(),
             );
             crate::network::downstream::log_java_send_diagnostic(1, packet_sentinel.len(), packet_sentinel.len());
-            crate::network::handler::log_inventory_transaction_decode_failure(776, packet_sentinel.len());
+            crate::network::handler::log_packet_decode_failure("InventoryTransaction", 776, packet_sentinel.len());
             crate::translator::protocol::java::scoreboard::set_player_team::log_team_packet(
                 "update",
                 text_sentinel.len(),

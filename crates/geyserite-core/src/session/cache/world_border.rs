@@ -48,6 +48,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 
 use bedrock_protocol_rs::packet::LevelEventPacket;
 use bedrock_protocol_rs::types::{entity_data_id, LevelEvent, Vector3f};
+use geyserite_api::CameraData;
 
 use crate::entity::class::{Cx, Rotation};
 use crate::entity::{
@@ -355,9 +356,9 @@ impl WorldBorder {
         }
         if self.fog_shown.swap(warn, Ordering::Relaxed) != warn {
             if warn {
-                session.send_fog(WARNING_FOG);
+                session.send_fog(&[WARNING_FOG]);
             } else {
-                session.remove_fog(WARNING_FOG);
+                session.remove_fog(&[WARNING_FOG]);
             }
         }
     }

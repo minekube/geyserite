@@ -72,7 +72,7 @@ impl PacketHandler {
         let level = u32::try_from(level).unwrap_or(DEFAULT_COMPRESSION_LEVEL);
         if let Err(error) = self.session.send_settings_and_enable_compression(&settings, level).await {
             debug!("Failed to send the network settings: {}", runtime_detail(&error));
-            return PacketResult::Disconnect;
+            return PacketResult::Failed;
         }
         self.network_settings_requested = true;
         self.state = LoginState::WaitingForLogin;

@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{DisconnectPacket, SetTimePacket, TransferPacket};
-use geyserite_api::{EventBus, GeyserConnection, RemoteServer, SessionDisconnectEvent, SessionLoginEvent};
+use geyserite_api::{CameraData, EventBus, GeyserConnection, RemoteServer, SessionDisconnectEvent, SessionLoginEvent};
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -67,6 +67,10 @@ impl GeyserConnection for SessionConnection {
 
     fn send_message(&self, message: &str) {
         self.session.send_message(message);
+    }
+
+    fn camera(&self) -> &dyn CameraData {
+        &*self.session
     }
 }
 

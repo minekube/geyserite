@@ -179,7 +179,7 @@ impl PacketHandler {
     pub(super) fn handle_resource_pack_response(&mut self, packet: ResourcePackClientResponsePacket) -> PacketResult {
         let session = self.session.clone();
         // Before the login there is nothing to respond to
-        let Some(transfer) = self.packs.clone() else { return PacketResult::Disconnect };
+        let Some(transfer) = self.packs.clone() else { return PacketResult::Failed };
         if session.is_closed() {
             return PacketResult::Handled;
         }
@@ -224,7 +224,7 @@ impl PacketHandler {
     }
 
     pub(super) fn handle_resource_pack_chunk_request(&mut self, packet: ResourcePackChunkRequestPacket) -> PacketResult {
-        let Some(transfer) = &self.packs else { return PacketResult::Disconnect };
+        let Some(transfer) = &self.packs else { return PacketResult::Failed };
         if self.session.is_closed() {
             return PacketResult::Handled;
         }
