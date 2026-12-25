@@ -713,6 +713,17 @@ async fn has_the_operators_link_when_the_provider_offers_one() {
 }
 
 #[tokio::test]
+async fn the_operator_sees_what_became_of_the_players() {
+    let provider = FakeProvider::start().await;
+    let server = Home::new().started(&provider).await;
+    let diagnostics = server.client.diagnostics().unwrap();
+    assert_eq!(diagnostics["bind"], json!(format!("127.0.0.1:{}", server.port.mux.port())));
+    assert_eq!(diagnostics["native"]["admission"]["accepted"], 0);
+    server.host.drain();
+    assert_eq!(server.client.diagnostics(), None);
+}
+
+#[tokio::test]
 async fn whoever_drops_the_client_stops_it() {
     let provider = FakeProvider::start().await;
     let home = Home::new();

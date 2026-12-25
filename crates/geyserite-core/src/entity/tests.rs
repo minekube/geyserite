@@ -25,7 +25,7 @@ use geyserite_protocol_java::packets::{
 use nbtx::Value;
 
 use super::*;
-use crate::entity::class::Cx;
+use crate::entity::class::{Cx, PlayerClass};
 use crate::level::block::JavaBlock;
 use crate::session::GeyserSession;
 use crate::translator::protocol::bedrock::interact::{
@@ -668,4 +668,26 @@ async fn only_the_crossbow_in_use_stops_its_animation() {
         set_data(&session, 5, FLAGS, EntityMetadataValue::Byte(hand));
         assert_eq!(skeleton.base().get_flag(EntityFlag::UsingItem), is_shown);
     }
+}
+
+#[tokio::test]
+async fn nothing_is_left_of_a_player_who_died() {
+    let session = session().await;
+    let player = session.player_entity();
+    let base = player.base();
+    let flags = base.flags();
+    let cx = Cx::new(&session, player);
+    cx.class().find::<PlayerClass>().unwrap().set_left_parrot(cx, Some(1));
+    base.set_flag(EntityFlag::OnFire, true);
+    base.set_flag(EntityFlag::PushTowardsClosestSpace, false);
+    base.set_attribute_scale(2.0);
+    base.set_entity_data(entity_data_id::MARK_VARIANT, EntityDataValue::Int(0));
+    player.set_dimensions_from_pose(&session, Pose::Dying);
+    session.take_sent::<RemoveEntityPacket>();
+
+    player.reset_metadata(&session);
+    assert_eq!(base.flags(), flags);
+    assert_eq!((base.total_scale(), base.bounding_box_width(), base.bounding_box_height()), (1.0, 0.6, 1.8));
+    assert_eq!(base.get_entity_data(entity_data_id::MARK_VARIANT), Some(EntityDataValue::Int(0xff)));
+    assert_eq!(session.take_sent::<RemoveEntityPacket>().len(), 1, "the parrot");
 }

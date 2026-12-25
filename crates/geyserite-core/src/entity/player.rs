@@ -231,31 +231,18 @@ impl SessionPlayerEntity {
         );
 
         let base = EntityBase::new(geyser_id);
-        base.set_entity_data(entity_data_id::COLOR, EntityDataValue::Byte(0));
-        base.set_entity_data(entity_data_id::STRUCTURAL_INTEGRITY, EntityDataValue::Int(1));
-        // Java hides all layers of the skin until the server says something else
-        base.set_entity_data(entity_data_id::MARK_VARIANT, EntityDataValue::Int(0xff));
+        Self::initialize_metadata(&base);
 
         // Session player is always valid from creation
         // Ported from: SessionPlayerEntity constructor line 137: valid = true
         base.set_valid(true);
 
-        // Set session player specific flags
-        // Ported from: SessionPlayerEntity.initializeMetadata() line 145
-        // This allows player to be slowly pushed towards the closest space when stuck
-        // inside a block instead of instantly moved out.
-        base.set_flag(crate::entity::EntityFlag::PushTowardsClosestSpace, true);
         base.set_flag(crate::entity::EntityFlag::Breathing, true);
-
-        // Session player should hear their own sounds (don't set SILENT)
-        // Ported from: SessionPlayerEntity.setClientSideSilent() which does nothing
-        base.set_flag(crate::entity::EntityFlag::Silent, false);
 
         // Matches Java's `PlayerEntity.initializeMetadata()` (called via `super()` from
         // `SessionPlayerEntity`'s constructor chain): "Since 1.20.60, the nametag does not
         // show properly if this is not set".
         base.set_custom_name_visible_raw(true);
-        base.set_nametag_always_show(true);
 
         base.set_offset(PLAYER_OFFSET);
         Self {

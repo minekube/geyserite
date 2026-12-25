@@ -1,6 +1,7 @@
 //! Configuration types and loading
 //!
 //! Ported from: org/geysermc/geyser/configuration/GeyserConfig.java
+//! Ported from: org/geysermc/geyser/configuration/LowercaseEnumSerializer.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/configuration/GeyserConfig.java
 //!
 //! The fields are in the order in which they are written to a file. `default.yml` is the file Java

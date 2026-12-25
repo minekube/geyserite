@@ -18,7 +18,7 @@ use parking_lot::Mutex;
 use super::player::{AttributeData, AttributeType, SessionPlayerEntity, PLAYER_OFFSET};
 use super::class::vehicle::BoatEntity;
 use super::class::{Cx, PlayerClass};
-use super::{BedrockAttribute, Entity, EntityFlag, GeyserAttributeType, Pose, Vec3f};
+use super::{BedrockAttribute, Entity, EntityBase, EntityFlag, GeyserAttributeType, Pose, Vec3f};
 use crate::translator::protocol::java::update_attributes::JavaAttributeType;
 use crate::input::InputLocksFlag;
 use crate::inventory::GeyserItemStack;
@@ -276,6 +276,22 @@ impl SessionPlayerEntity {
         session.send_packet(&packet);
     }
 
+    /// What the client knows about the player before the server says anything about them
+    ///
+    /// Ported from: `SessionPlayerEntity.initializeMetadata`
+    pub(super) fn initialize_metadata(base: &EntityBase) {
+        base.reset_flags();
+        // Out of a block the player is stuck in, they are pushed slowly and not at once
+        base.set_flag(EntityFlag::PushTowardsClosestSpace, true);
+        // The client plays the sounds of its own player
+        base.set_flag(EntityFlag::Silent, false);
+        base.set_nametag_always_show(true);
+        base.set_entity_data(entity_data_id::COLOR, EntityDataValue::Byte(0));
+        base.set_entity_data(entity_data_id::STRUCTURAL_INTEGRITY, EntityDataValue::Int(1));
+        // Java hides all layers of the skin until the server says something else
+        base.set_entity_data(entity_data_id::MARK_VARIANT, EntityDataValue::Int(0xff));
+    }
+
     /// Reset entity metadata
     ///
     /// Called on server switching / respawn to clear effects and visual state.
@@ -285,8 +301,16 @@ impl SessionPlayerEntity {
         // below, for *other* players) there's no `username` to fall back to here.
         self.base().set_nametag(String::new());
         self.base().set_silent(false);
-        // Reset entity flags to defaults
-        self.base().reset_flags();
+        Self::initialize_metadata(self.base());
+        self.base().set_scale(1.0);
+        self.base().set_attribute_scale(1.0);
+        session.collision_manager().set_scale(1.0);
+        self.set_dimensions_from_pose(session, Pose::Standing);
+        let cx = Cx::new(session, self);
+        let class = cx.class().find::<PlayerClass>().expect("it is a player");
+        class.set_left_parrot(cx, None);
+        class.set_right_parrot(cx, None);
+
         self.set_used_item_hand(Hand::MainHand);
         self.set_air_supply(self.base().air_supply_max().into());
 

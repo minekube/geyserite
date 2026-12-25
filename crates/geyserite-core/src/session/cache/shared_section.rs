@@ -1,7 +1,7 @@
 //! The blocks of a section, which all players who see the same ones share
 //!
-//! Java has a copy for every player. Most of the memory of a player are these blocks, and players
-//! of a server are often at the same place.
+//! No Java counterpart: Java has a copy for every player.
+//! Most of the memory of a player are these blocks, and players of a server are often at the same place.
 
 use std::hash::BuildHasher;
 use std::sync::atomic::{AtomicUsize, Ordering};

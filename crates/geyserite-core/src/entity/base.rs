@@ -846,8 +846,7 @@ impl EntityBase {
     ///
     /// Called during respawn when not keeping metadata
     pub fn reset_flags(&self) {
-        *self.flags.write() =
-            EntityFlags::from([EntityFlag::HasCollision, EntityFlag::HasGravity, EntityFlag::CanClimb]);
+        *self.flags.write() = default_flags();
         self.flags_dirty.store(true, Ordering::Release);
     }
 

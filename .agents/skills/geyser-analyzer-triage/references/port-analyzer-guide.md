@@ -36,7 +36,7 @@ that is only in the history of a submodule (removed, or newer than the pin) is l
 
 ## Java files without a port
 
-`dependencies.json` lists the files that Standalone reaches and no header names: `readyToPort` if
+`dependencies.json` lists the files that belong to Standalone (all but `OUT_OF_SCOPE`) and no header names: `readyToPort` if
 all their dependencies are ported, `blocked` if not. For each of them:
 
 1. Read the Java file. If its behavior is missing in Rust, port it.
@@ -47,7 +47,7 @@ all their dependencies are ported, `blocked` if not. For each of them:
 ```bash
 jq '.readyToPort | sort_by(-.priority) | .[] | [.javaFile, .priority]' output/dependencies.json
 jq '.notPorted' output/dependencies.json
-jq '.missingHeaders, .orphanFiles, (.unknownJavaRefs | map(select(.inHistory | not)))' output/porting.json
+jq '.missingHeaders, .orphanFiles, (.unknownJavaRefs | map(select(.why == "unknown" or .why == "removed")))' output/porting.json
 ```
 
 ## Comments (`actionable.json`)
