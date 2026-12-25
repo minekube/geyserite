@@ -51,12 +51,6 @@ pub struct EntityCache {
     /// Next Geyser entity ID (atomic for thread safety)
     next_geyser_id: AtomicU64,
 
-    /// The vehicle the player is currently riding (Geyser ID)
-    ///
-    /// Ported from: Java's PlayerEntity.vehicle field
-    /// Set when player mounts a vehicle via SetPassengersPacket
-    player_vehicle_geyser_id: RwLock<Option<u64>>,
-
     /// The player heads that players wear on their skin right now
     ///
     /// Ported from: `GeyserSession.playerWithCustomHeads`
@@ -77,7 +71,6 @@ impl EntityCache {
             dirty_entities: Mutex::default(),
             // Start at 2 - 1 is reserved for the session player
             next_geyser_id: AtomicU64::new(2),
-            player_vehicle_geyser_id: RwLock::new(None),
             custom_heads: RwLock::default(),
             delayed_leash_holders: Mutex::default(),
         }
@@ -86,18 +79,6 @@ impl EntityCache {
     /// The player heads that players wear on their skin right now, by the UUID of the player
     pub fn custom_heads(&self) -> &RwLock<HashMap<Uuid, ResolvableProfile>> {
         &self.custom_heads
-    }
-
-    /// Get the Geyser ID of the vehicle the player is currently riding
-    pub fn player_vehicle_geyser_id(&self) -> Option<u64> {
-        *self.player_vehicle_geyser_id.read()
-    }
-
-    /// Set the vehicle the player is riding
-    ///
-    /// Called when the player mounts/dismounts a vehicle
-    pub fn set_player_vehicle(&self, vehicle_id: Option<u64>) {
-        *self.player_vehicle_geyser_id.write() = vehicle_id;
     }
 
     /// Generate a new Geyser entity ID

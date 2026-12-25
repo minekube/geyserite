@@ -285,7 +285,7 @@ mod tests {
     async fn passengers_stay_in_their_vehicle() {
         let session = standing_player().await;
         let horse = spawn(&session, 7, EntityType::Horse, (8.5, 64.0, 8.5));
-        session.player_entity().set_vehicle(Some(horse.geyser_id()));
+        session.player_entity().base().set_vehicle(Some(horse.geyser_id()));
         let sent = translate(&session, teleport(vector(2.5, 80.0, 2.5), &[])).await;
         assert_eq!(sent, accepted(8.5, 64.0, 8.5, 0.0, 0.0));
         assert_eq!(session.player_entity().position(), Vec3f::new(8.5, 64.0, 8.5));

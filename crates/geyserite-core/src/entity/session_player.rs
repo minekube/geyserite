@@ -497,18 +497,23 @@ impl SessionPlayerEntity {
     }
 
     /// The player got on a vehicle or left it
-    pub fn change_vehicle(&self, session: &GeyserSession, vehicle: Option<&dyn Entity>) {
+    pub(super) fn set_vehicle(&self, session: &GeyserSession, vehicle_id: Option<u64>) {
+        let vehicle = vehicle_id.and_then(|id| session.entity_cache().read().get_entity_by_geyser_id(id));
+        let vehicle = vehicle.as_deref();
         // A player in front of a boat would clip into it with the size it has on Java, so it's
         // bigger. But the rider needs the real size, or the boat stops before it touches a block.
         if let Some(boat) = vehicle.filter(|it| is_boat(*it)) {
             resize(session, boat, 1.375, 0.5625);
-        } else if vehicle.is_none() {
+        } else if vehicle_id.is_none() {
             let old = self.vehicle_entity(session).filter(|it| is_boat(it.as_ref()));
             if let Some(boat) = old {
                 resize(session, boat.as_ref(), boat.definition().width, boat.definition().height);
             }
         }
-        self.set_vehicle(vehicle.map(|it| it.geyser_id()));
+        if vehicle_id.is_some() {
+            self.set_removed_player_vehicle_id(None);
+        }
+        self.base().set_vehicle(vehicle_id);
         self.lock_jump_in_vehicle(session, vehicle);
     }
 

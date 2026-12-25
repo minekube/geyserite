@@ -37,6 +37,8 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
         for (i, &passenger_id) in packet.passenger_ids.iter().enumerate() {
             // Can be out of the range of the client. The server sends this again when it comes back.
             let Some(passenger) = session.get_entity_by_java_id(passenger_id) else { continue };
+            let cx = passenger.cx(session);
+            cx.class().set_vehicle(cx, Some(vehicle_id));
             if passenger.is_session_player() {
                 mount(session, vehicle_entity);
             }
@@ -46,8 +48,6 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
             send_entity_link(session, vehicle_id, passenger.geyser_id(), link);
             new_passengers.push(passenger.geyser_id());
 
-            let cx = passenger.cx(session);
-            cx.class().set_vehicle(cx, Some(vehicle_id));
             let count = packet.passenger_ids.len();
             riding::sit_down(session, passenger.as_entity(), vehicle_entity, i, count);
             passenger.base().set_motion(Vec3f::zero());
@@ -95,8 +95,6 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
 
 fn mount(session: &GeyserSession, vehicle: &dyn Entity) {
     let player = session.player_entity();
-    player.change_vehicle(session, Some(vehicle));
-    session.entity_cache().read().set_player_vehicle(Some(vehicle.geyser_id()));
     // An open teleport would throw the player out right away
     session.confirm_teleport(player.position());
     let kind = VehicleKind::from_java_type(vehicle.java_entity_type());
@@ -107,17 +105,11 @@ fn mount(session: &GeyserSession, vehicle: &dyn Entity) {
 
 fn dismount(session: &GeyserSession, vehicle: &dyn Entity) {
     let player = session.player_entity();
-    leave_vehicle(session, vehicle);
+    session.dismount_client_vehicle(vehicle);
     player.set_removed_player_vehicle_id(None);
     session.cancel_dismount_check();
     session.set_steering_left(false);
     session.set_steering_right(false);
-}
-
-fn leave_vehicle(session: &GeyserSession, vehicle: &dyn Entity) {
-    session.player_entity().change_vehicle(session, None);
-    session.entity_cache().read().set_player_vehicle(None);
-    session.dismount_client_vehicle(vehicle);
 }
 
 /// The passengers of a vehicle that is about to disappear are not on it anymore
@@ -127,8 +119,8 @@ pub fn remove_passengers(session: &GeyserSession, vehicle: &dyn Entity) {
     let player = session.player_entity();
     for id in vehicle.base().passengers() {
         if id == player.geyser_id() {
-            player.base().set_vehicle(None);
-            leave_vehicle(session, vehicle);
+            stop_riding(Cx::new(session, player), vehicle);
+            session.dismount_client_vehicle(vehicle);
             // The server puts the player somewhere else with this id
             player.set_removed_player_vehicle_id(Some(vehicle.entity_id()));
             riding::stand_up(session, player);

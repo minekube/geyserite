@@ -26,7 +26,6 @@ async fn riding(kind: EntityType, position: (f64, f64, f64)) -> (Arc<GeyserSessi
     vehicle.base().set_on_ground(true);
     vehicle.base().set_passengers(vec![session.player_entity().geyser_id()]);
     session.player_entity().base().set_vehicle(Some(vehicle.geyser_id()));
-    session.player_entity().set_vehicle(Some(vehicle.geyser_id()));
     let kind = VehicleKind::from_java_type(kind).unwrap();
     session.mount_client_vehicle(kind, vehicle.as_ref());
     // The camel stood up long ago

@@ -385,6 +385,10 @@ impl EntityClass for SessionPlayerClass {
         cx.session.player_entity().set_air_supply(amount);
     }
 
+    fn set_vehicle(&self, cx: Cx, vehicle: Option<u64>) {
+        cx.session.player_entity().set_vehicle(cx.session, vehicle);
+    }
+
     fn set_pose(&self, cx: Cx, pose: Pose) {
         cx.session.player_entity().set_pose(cx.session, pose);
     }
