@@ -126,6 +126,7 @@ fn use_forwarded_identity(
     Ok(())
 }
 
+/// Ported from: org/geysermc/geyser/util/LoginIdentityBindingTest.java
 #[cfg(test)]
 pub(super) mod tests {
     use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};

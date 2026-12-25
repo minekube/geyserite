@@ -236,6 +236,7 @@ fn outdated_message(client_version: i32) -> String {
     message
 }
 
+/// Ported from: org/geysermc/geyser/network/bedrock/LoginPacketHandlerTest.java
 #[cfg(test)]
 mod tests {
     use bedrock_protocol_rs::packet::{ClientCacheStatusPacket, DisconnectPacket, ResourcePacksInfoPacket};
