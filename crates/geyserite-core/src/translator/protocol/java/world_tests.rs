@@ -17,7 +17,7 @@ use nbtx::Value;
 
 use super::{JavaGameEventTranslator, JavaLoginTranslator, JavaRespawnTranslator};
 use crate::entity::{EntityFlag, Vec3f};
-use crate::level::bedrock_dimension::{DEFAULT_NETHER_ID, END_ID, OVERWORLD_ID};
+use crate::level::bedrock_dimension::{DEFAULT_NETHER_ID, OVERWORLD_ID};
 use crate::network::api::define_event;
 use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;

@@ -14,6 +14,7 @@ use bedrock_protocol_rs::packet::{
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use geyserite_api::{EventBus, GeyserEntity, ServerAttachParrotsEvent};
 use geyserite_protocol_java::data::ResolvableProfile;
+use geyserite_protocol_java::packets::serverbound::Hand;
 
 use super::living::LivingEntity;
 use super::{Cx, EntityClass, Field, Rotation};
@@ -423,7 +424,12 @@ impl EntityClass for SessionPlayerClass {
 
     fn set_living_entity_flags(&self, cx: Cx, flags: i8) {
         self.parent.set_living_entity_flags(cx, flags);
-        let slot = if flags & 0x02 != 0 { EquipmentSlot::OffHand } else { EquipmentSlot::MainHand };
+        let (hand, slot) = if flags & 0x02 != 0 {
+            (Hand::OffHand, EquipmentSlot::OffHand)
+        } else {
+            (Hand::MainHand, EquipmentSlot::MainHand)
+        };
+        cx.session.player_entity().set_used_item_hand(hand);
         if cx.session.world_cache().has_cooldown(cx.session, &cx.equipment(slot)) {
             cx.set_flag(EntityFlag::Blocking, false);
         }

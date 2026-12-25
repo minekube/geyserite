@@ -30,7 +30,7 @@ use uuid::Uuid;
 
 use geyserite_api::RemoteServer;
 use geyserite_protocol_java::packets::clientbound::ServerLinkEntry;
-use geyserite_protocol_java::packets::serverbound::{ServerboundChatCommandSignedPacket, ServerboundClientInformationPacket};
+use geyserite_protocol_java::packets::serverbound::{Hand, ServerboundChatCommandSignedPacket, ServerboundClientInformationPacket};
 
 use super::dialog::{BuiltInDialog, Dialog, DialogManager};
 use super::movement::MovementState;
@@ -1868,6 +1868,12 @@ impl GeyserSession {
 
         self.check_book_edit_for_send();
 
+        // The server ends the use of the item now, but the client may already use the new one
+        // before we hear about that
+        if self.player_entity.used_item_hand() == Hand::MainHand {
+            self.player_entity.base().set_flag(EntityFlag::UsingItem, false);
+        }
+
         let (old_item, new_item) = {
             let mut inventory = self.player_inventory.write();
             let old_item = inventory.item_in_hand().clone();
@@ -1884,7 +1890,7 @@ impl GeyserSession {
             .is_some_and(|mapping| mapping.java_identifier == "minecraft:shield");
         if self.sneaking() && switched_to_shield {
             self.schedule_in_event_loop_ticks(1, |session| {
-                session.use_item(geyserite_protocol_java::packets::serverbound::Hand::MainHand);
+                session.use_item(Hand::MainHand);
             });
         }
 
@@ -1961,13 +1967,11 @@ impl GeyserSession {
         let geyser_id = self.player_entity().geyser_id();
         let game_mode = self.game_mode();
 
-        // Newer clients can't start as a spectator, they become one below
+        // Clients can't start as a spectator, they become one below
         let is_spectator = game_mode == 3;
-        let start_as_spectator = is_spectator && self.protocol_version() < 2168;
         let game_type = match game_mode {
             1 => GameType::Creative,
             2 => GameType::Adventure,
-            3 if start_as_spectator => GameType::SurvivalViewer,
             _ => GameType::Survival,
         };
 
@@ -1976,9 +1980,7 @@ impl GeyserSession {
         if self.protocol_version() >= 2193 {
             self.send_packet(&JigsawStructureDataPacket { data: no_jigsaw_structures() });
         }
-        if self.protocol_version() >= 975 {
-            self.send_packet(&VoxelShapesPacket::default());
-        }
+        self.send_packet(&VoxelShapesPacket::default());
 
         let player_property_data = match Geyser::current_entity_definitions().player_property_data() {
             Some(Ok(data)) => data,
@@ -2140,12 +2142,8 @@ impl GeyserSession {
                 GameRuleData {
                     name: "locatorBar".to_string(),
                     editable: false,
-                    // Ported from upstream commit d6d491fbd: on Bedrock 26.10+ the client only
-                    // shows the locator bar once it actually has waypoints on it, so it's safe
-                    // to enable up front there. On older protocols we still disable it until
-                    // we're sure the server wants it (see waypoint_cache's uses_26_10_waypoint_packet
-                    // gate elsewhere, which flips it on/off as waypoints are tracked/cleared).
-                    value: GameRuleValue::Bool(super::cache::waypoint_cache::uses_26_10_waypoint_packet(self)),
+                    // The client only shows the bar when there are waypoints on it
+                    value: GameRuleValue::Bool(true),
                 },
             ],
         };
@@ -2156,7 +2154,7 @@ impl GeyserSession {
         // the first ClientboundSetTimePacket for the current dimension's default clock arrives.
         self.world_cache().reset_time_parameters(self);
 
-        if is_spectator && !start_as_spectator {
+        if is_spectator {
             self.change_game_mode(geyserite_protocol_java::packets::common::GameMode::Spectator);
         }
     }
@@ -4109,36 +4107,19 @@ impl GeyserSession {
     /// Handle a waypoint packet (convenience method)
     ///
     /// Based on Java's `getWaypointCache().handlePacket()` method.
-    /// Sends the locatorBar game rule update after track/untrack operations.
     pub fn handle_waypoint(
         &self,
         operation: super::cache::WaypointOperation,
         waypoint: crate::translator::protocol::java::tracked_waypoint::WaypointData,
     ) {
-        use super::cache::WaypointOperation;
-
-        let mut cache = self.waypoint_cache.write();
-        cache.handle_packet(self, operation, waypoint);
-
-        // Only show locator bar when there are waypoints on it
-        // This is equivalent to Java, and the Java locatorBar game rule won't work otherwise
-        if (operation == WaypointOperation::Track || operation == WaypointOperation::Untrack)
-            && !super::cache::waypoint_cache::uses_26_10_waypoint_packet(self)
-        {
-            let has_waypoints = !cache.is_empty();
-            drop(cache); // Release lock before sending packet
-            self.send_bedrock_game_rule("locatorBar", has_waypoints);
-        }
+        self.waypoint_cache.write().handle_packet(self, operation, waypoint);
     }
 
-    /// Clear all waypoints and send locatorBar game rule update
+    /// Clear all waypoints
     ///
     /// Based on Java's `getWaypointCache().clear()` method.
     pub fn clear_waypoints(&self) {
         self.waypoint_cache.write().clear();
-        if !super::cache::waypoint_cache::uses_26_10_waypoint_packet(self) {
-            self.send_bedrock_game_rule("locatorBar", false);
-        }
     }
 
     /// Get the locator-bar tint color tracked for a player's waypoint, if any.
@@ -4912,6 +4893,38 @@ mod connect_tests {
             let start = session.take_sent::<StartGamePacket>().remove(0);
             let vanilla = start.block_properties.iter().filter(|block| block.name.starts_with("minecraft:"));
             assert_eq!(vanilla.count(), data_driven_blocks, "v{version}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_spectator_starts_the_game_as_a_survival_player() {
+        use bedrock_protocol_rs::packet::{GameRuleValue, GameRulesChangedPacket, GameType, SetPlayerGameTypePacket};
+
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        session.set_game_mode(3);
+        session.upstream().write().set_protocol_version(2168);
+        session.connect();
+        assert_eq!(session.take_sent::<StartGamePacket>().remove(0).player_game_type, GameType::Survival);
+        let game_types = session.take_sent::<SetPlayerGameTypePacket>();
+        assert_eq!(game_types.last().unwrap().game_type, GameType::SurvivalViewer as i32);
+        let rules = session.take_sent::<GameRulesChangedPacket>().remove(0).game_rules;
+        let locator_bar = rules.iter().find(|rule| rule.name.eq_ignore_ascii_case("locatorBar")).unwrap();
+        assert!(matches!(locator_bar.value, GameRuleValue::Bool(true)));
+    }
+
+    #[tokio::test]
+    async fn another_slot_ends_the_use_of_the_item_in_the_main_hand() {
+        use geyserite_protocol_java::packets::serverbound::Hand;
+
+        let session = GeyserSession::for_test().await;
+        session.set_spawned(true);
+        let player = session.player_entity();
+        for (slot, hand, still_used) in [(1, Hand::MainHand, false), (2, Hand::OffHand, true)] {
+            player.set_used_item_hand(hand);
+            player.base().set_flag(EntityFlag::UsingItem, true);
+            session.switch_held_slot(slot);
+            assert_eq!(player.base().get_flag(EntityFlag::UsingItem), still_used);
         }
     }
 

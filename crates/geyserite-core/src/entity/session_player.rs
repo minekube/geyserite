@@ -13,6 +13,7 @@ use geyserite_protocol_java::data::{
     DataComponentType, DataComponentValue, Effect, EquipmentSlot,
 };
 use geyserite_protocol_java::packets::clientbound::{BlockPos, GlobalPos};
+use geyserite_protocol_java::packets::serverbound::Hand;
 use parking_lot::Mutex;
 
 use super::player::{AttributeData, AttributeType, SessionPlayerEntity, PLAYER_OFFSET};
@@ -35,6 +36,7 @@ pub(super) struct Body {
     java_yaw: Mutex<f32>,
     /// Where a touch player tapped on the screen, as pitch and yaw
     interact_rotation: Mutex<(f32, f32)>,
+    uses_off_hand: AtomicBool,
     bed_position: Mutex<Option<(i32, i32, i32)>>,
     /// The world the player last died in
     death_world: Mutex<Option<String>>,
@@ -62,6 +64,15 @@ impl SessionPlayerEntity {
 
     pub fn set_interact_rotation(&self, rotation: (f32, f32)) {
         *self.body.interact_rotation.lock() = rotation;
+    }
+
+    /// The hand whose item is in use, or was the last time
+    pub fn used_item_hand(&self) -> Hand {
+        if self.body.uses_off_hand.load(Ordering::Acquire) { Hand::OffHand } else { Hand::MainHand }
+    }
+
+    pub fn set_used_item_hand(&self, hand: Hand) {
+        self.body.uses_off_hand.store(hand == Hand::OffHand, Ordering::Release);
     }
 
     pub fn is_inside_scaffolding(&self) -> bool {
@@ -246,6 +257,7 @@ impl SessionPlayerEntity {
         self.base().set_silent(false);
         // Reset entity flags to defaults
         self.base().reset_flags();
+        self.set_used_item_hand(Hand::MainHand);
         self.set_air_supply(self.base().air_supply_max().into());
 
         // Absorption is metadata in java edition
