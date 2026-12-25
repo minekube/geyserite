@@ -34,7 +34,6 @@ pub trait GeyserIntegratedPackUtil {
     /// Gets the cache directory path
     fn cache() -> PathBuf {
         GeyserImpl::instance()
-            .bootstrap()
             .config_folder()
             .join("cache")
     }
@@ -49,7 +48,7 @@ pub trait GeyserIntegratedPackUtil {
     /// # Arguments
     /// * `event` - The resource packs event
     fn register_geyser_pack(event: &mut GeyserDefineResourcePacksEventImpl) {
-        if !GeyserImpl::instance().config().gameplay().enable_integrated_pack() {
+        if !GeyserImpl::instance().config().gameplay.enable_integrated_pack {
             return;
         }
 
@@ -66,9 +65,7 @@ pub trait GeyserIntegratedPackUtil {
         }
 
         // Copy the integrated pack from resources
-        match GeyserImpl::instance()
-            .bootstrap()
-            .get_resource("GeyserIntegratedPack.mcpack")
+        match crate::resources::read("GeyserIntegratedPack.mcpack").ok_or("it is not in this build")
         {
             Ok(resource_data) => {
                 if let Err(e) = std::fs::write(Self::pack_path(), resource_data) {
@@ -204,10 +201,9 @@ pub trait GeyserIntegratedPackUtil {
     fn warn_message_location(codec: &dyn PackCodec) -> String {
         if let Some(path_codec) = codec.as_path_codec() {
             if let Ok(relative) = GeyserImpl::instance()
-                .bootstrap()
                 .config_folder()
                 .join("packs")
-                .strip_prefix(GeyserImpl::instance().bootstrap().config_folder())
+                .strip_prefix(GeyserImpl::instance().config_folder())
             {
                 return format!("(found in: {})", relative.display());
             }
@@ -226,8 +222,8 @@ pub trait GeyserIntegratedPackUtil {
     fn is_integrated_pack_active(&self) -> bool {
         GeyserImpl::instance()
             .config()
-            .gameplay()
-            .enable_integrated_pack()
+            .gameplay
+            .enable_integrated_pack
             && self.integrated_pack_registered()
     }
 }

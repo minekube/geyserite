@@ -152,12 +152,17 @@ impl Registries {
         DataComponentRegistryPopulator::populate();
         DataComponentRegistryPopulator::load_resolvable_components();
 
-        let waypoint_styles = WaypointStyleLoader.load(MappingsType::waypoint_styles());
-        *WAYPOINT_STYLE_MAPPINGS
-            .write()
-            .expect("waypoint style registry lock poisoned") = waypoint_styles;
-
         tracing::info!("Registries loaded successfully");
+    }
+
+    /// Reads the waypoint styles, which a reload does again.
+    pub fn load_waypoint_styles() {
+        let waypoint_styles = WaypointStyleLoader.load(MappingsType::waypoint_styles());
+        *WAYPOINT_STYLE_MAPPINGS.write().expect("waypoint style registry lock poisoned") = waypoint_styles;
+    }
+
+    pub fn clear_waypoint_styles() {
+        WAYPOINT_STYLE_MAPPINGS.write().expect("waypoint style registry lock poisoned").clear();
     }
 
     /// Populate registries with version-specific data

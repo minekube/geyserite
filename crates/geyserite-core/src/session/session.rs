@@ -1816,18 +1816,11 @@ impl GeyserSession {
         self.op_permission_level.store(level, Ordering::Release);
     }
 
-    /// Check if player has a permission
-    ///
-    /// For standalone mode, this uses op level as the permission source.
-    /// Platform-specific builds (Spigot, Velocity, etc.) would override this
-    /// to check their native permission systems.
-    ///
-    // Permission parameter unused in standalone mode: all permissions use op level >= 2.
-    // Platform integrations (Spigot, Velocity, etc.) would implement proper permission node checking.
-    pub fn has_permission(&self, _: &str) -> bool {
-        // Standalone mode: op level >= 2 has all permissions
-        // This matches Java Geyser's StandaloneCloudCommandManager fallback behavior
-        self.op_permission_level() >= 2
+    /// Whether the config, `permissions.yml` or an extension allows this player something of Geyser.
+    pub fn has_permission(&self, permission: &str) -> bool {
+        Geyser::try_instance()
+            .and_then(Geyser::command_registry)
+            .is_some_and(|registry| registry.has_permission(self, permission))
     }
 
     /// Check if cooldown display is enabled (from config)
@@ -4591,33 +4584,29 @@ impl GeyserSession {
         }
     }
 
-    /// Send a command to the Java server
-    ///
-    /// Based on Java's GeyserSession.sendCommand() method.
+    /// Runs a command of Geyser, or sends any other one to the Java server.
     pub fn send_command(&self, command: &str) {
         if crate::translator::text::is_too_long(command, self) {
             return;
         }
-
-        // Standalone commands are resolved here so TextPacket, CommandRequestPacket, dialogs,
-        // and internal callers all receive Java's shared `sendCommand` behavior.
-        if command.split_whitespace().next().is_some_and(|root| {
-            root.eq_ignore_ascii_case(crate::command::geyser_command::DEFAULT_ROOT_COMMAND)
-        }) {
-            let registry = crate::command::CommandRegistry::new();
-            crate::translator::protocol::bedrock::command_request::run_geyser_command(
-                &registry, self, command,
-            );
-            return;
+        let root = command.split(' ').next().unwrap_or_default();
+        if let Some(registry) = Geyser::try_instance().and_then(Geyser::command_registry) {
+            if registry.has_root(root) {
+                if let Some(session) = self.get_arc() {
+                    let source: Arc<dyn crate::command::GeyserCommandSource> = session;
+                    registry.run_command(&source, command);
+                }
+                return;
+            }
         }
+        self.send_command_packet(command);
+    }
 
+    /// Sends a command to the Java server, even if Geyser has one with the same name.
+    pub fn send_command_packet(&self, command: &str) {
         let downstream = self.downstream.read();
         if let Some(ref ds) = *downstream {
-            if ds.send_command(command.to_string()).is_err() {
-                log_command_delivery(command.len(), false);
-            } else {
-                log_command_delivery(command.len(), true);
-            }
+            log_command_delivery(command.len(), ds.send_command(command.to_string()).is_ok());
         } else {
             tracing::warn!("Cannot send command - not connected to Java server");
         }

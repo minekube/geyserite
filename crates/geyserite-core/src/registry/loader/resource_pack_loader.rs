@@ -79,7 +79,7 @@ impl ResourcePackLoader {
             }
         }
 
-        let config_folder = GeyserImpl::instance().bootstrap().config_folder();
+        let config_folder = GeyserImpl::instance().config_folder();
         let skulls = BlockRegistries::sorted_custom_skulls();
         resource_packs.extend(create_resource_pack(&config_folder, &skulls));
 
@@ -216,7 +216,6 @@ impl ResourcePackLoader {
     fn load_remote_packs(event: &mut GeyserDefineResourcePacksEventImpl) {
         let instance = GeyserImpl::instance();
         let cached_directory = instance
-            .bootstrap()
             .config_folder()
             .join("cache")
             .join("remote_packs");
@@ -231,7 +230,7 @@ impl ResourcePackLoader {
             }
         }
 
-        let remote_pack_urls = instance.config().advanced().resource_pack_urls();
+        let remote_pack_urls = instance.config().advanced.resource_pack_urls.clone();
         for url in remote_pack_urls {
             let mut codec = GeyserUrlPackCodec::new(url.clone());
 
@@ -388,7 +387,6 @@ impl ResourcePackLoader {
     /// Cleanup old cached remote packs
     pub fn cleanup_remote_packs() {
         let cache_folder = GeyserImpl::instance()
-            .bootstrap()
             .config_folder()
             .join("cache")
             .join("remote_packs");

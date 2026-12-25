@@ -1,197 +1,175 @@
-//! Geyser extension manager implementation
-//!
 //! Ported from: org/geysermc/geyser/extension/GeyserExtensionManager.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/extension/GeyserExtensionManager.java
 
-use std::collections::HashMap;
-use std::path::Path;
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use super::description::ExtensionDescription;
-use super::geyser_extension_loader::GeyserExtensionLoader;
-use super::manager::ExtensionManager;
+use parking_lot::RwLock;
 
-/// Manages Geyser extensions - loading, enabling, and disabling
-///
-/// Ported from: org/geysermc/geyser/extension/GeyserExtensionManager.java
+use super::{Extension, ExtensionDescription};
+use crate::event::GeyserEventBus;
+use crate::text::GeyserLocale;
+
 pub struct GeyserExtensionManager {
-    /// The extension loader
-    extension_loader: GeyserExtensionLoader,
-    /// Registered extension descriptions by ID
-    extensions: HashMap<String, ExtensionDescription>,
-    /// Enabled state by extension ID
-    enabled_state: HashMap<String, bool>,
+    /// Where users put extensions for Java
+    folder: PathBuf,
+    extensions: RwLock<Vec<Arc<dyn Extension>>>,
 }
 
 impl GeyserExtensionManager {
-    /// Create a new extension manager with the given config folder
     pub fn new(config_folder: &Path) -> Self {
-        Self {
-            extension_loader: GeyserExtensionLoader::with_config_folder(config_folder),
-            extensions: HashMap::new(),
-            enabled_state: HashMap::new(),
-        }
+        Self { folder: config_folder.join("extensions"), extensions: RwLock::default() }
     }
 
-    /// Create a new extension manager with the default extensions directory
-    pub fn with_default_directory() -> Self {
-        Self {
-            extension_loader: GeyserExtensionLoader::default(),
-            extensions: HashMap::new(),
-            enabled_state: HashMap::new(),
+    /// Adds an extension. Only the ones that are there when Geyser starts are enabled.
+    pub fn register(&self, extension: Arc<dyn Extension>) {
+        let mut extensions = self.extensions.write();
+        let description = extension.description();
+        if extensions.iter().any(|known| known.description().id() == description.id()) {
+            let duplicate = GeyserLocale::get_locale_string_log_args(
+                "geyser.extensions.load.duplicate",
+                &[description.name(), description.version()],
+            );
+            tracing::warn!("{duplicate}");
+            return;
         }
+        extensions.push(extension);
     }
 
-    /// Initializes the extension system - loads and enables all extensions
-    pub fn init(&mut self) {
-        tracing::info!("Loading extensions...");
-
-        // Load all extensions using the loader
-        let (loaded, errors) = self.extension_loader.load_all_extensions();
-
-        if !errors.is_empty() {
-            for error in &errors {
-                tracing::error!("Extension loading error: {}", error);
-            }
-        }
-
-        // Register all loaded extensions
-        for (id, description) in loaded {
-            self.register_extension(id, description);
-        }
-
-        // Enable all loaded extensions
-        self.enable_extensions();
-
-        tracing::info!("Loaded {} extensions", self.extensions.len());
+    pub fn extensions(&self) -> Vec<Arc<dyn Extension>> {
+        self.extensions.read().clone()
     }
 
-    /// Enables an extension by ID
-    pub fn enable_extension(&mut self, extension_id: &str) {
-        if self.enabled_state.get(extension_id).copied().unwrap_or(false) {
-            return; // Already enabled
+    /// Enables what was added. An extension that fails is left out.
+    pub(crate) fn init(&self, events: &GeyserEventBus) {
+        tracing::info!("{}", GeyserLocale::get_locale_string_log("geyser.extensions.load.loading"));
+        for name in java_extensions(&self.folder) {
+            tracing::warn!("Cannot load extension {name}, as it is written for Java. Geyserite only runs extensions written for it.");
         }
 
-        if let Some(description) = self.extensions.get(extension_id) {
-            self.enabled_state.insert(extension_id.to_string(), true);
-            self.extension_loader.set_enabled(extension_id, true);
-            tracing::info!("Enabled extension: {}", description.name());
-        }
+        let enabled: Vec<_> = self
+            .extensions()
+            .into_iter()
+            .filter(|extension| {
+                let name = extension.description().name();
+                match extension.enable(events) {
+                    Ok(()) => {
+                        tracing::info!("{}", GeyserLocale::get_locale_string_log_args("geyser.extensions.enable.success", &[name]));
+                        true
+                    }
+                    Err(error) => {
+                        let failed = GeyserLocale::get_locale_string_log_args("geyser.extensions.enable.failed", &[name]);
+                        tracing::error!("{failed} {error:#}");
+                        false
+                    }
+                }
+            })
+            .collect();
+        let count = enabled.len().to_string();
+        *self.extensions.write() = enabled;
+        tracing::info!("{}", GeyserLocale::get_locale_string_log_args("geyser.extensions.load.done", &[&count]));
     }
 
-    /// Enables all loaded extensions
-    pub fn enable_extensions(&mut self) {
-        let extension_ids: Vec<String> = self.extensions.keys().cloned().collect();
-        for id in extension_ids {
-            self.enable_extension(&id);
+    pub(crate) fn disable_extensions(&self) {
+        for extension in self.extensions() {
+            extension.disable();
+            let name = extension.description().name();
+            tracing::info!("{}", GeyserLocale::get_locale_string_log_args("geyser.extensions.disable.success", &[name]));
         }
-    }
-
-    /// Disables an extension by ID
-    pub fn disable_extension(&mut self, extension_id: &str) {
-        if !self.enabled_state.get(extension_id).copied().unwrap_or(false) {
-            return; // Already disabled
-        }
-
-        if let Some(description) = self.extensions.get(extension_id) {
-            self.enabled_state.insert(extension_id.to_string(), false);
-            self.extension_loader.set_enabled(extension_id, false);
-            tracing::info!("Disabled extension: {}", description.name());
-        }
-    }
-
-    /// Disables all extensions
-    pub fn disable_extensions(&mut self) {
-        let extension_ids: Vec<String> = self.extensions.keys().cloned().collect();
-        for id in extension_ids {
-            self.disable_extension(&id);
-        }
-    }
-
-    /// Returns the extension loader
-    pub fn extension_loader(&self) -> &GeyserExtensionLoader {
-        &self.extension_loader
-    }
-
-    /// Check if an extension is enabled
-    pub fn is_enabled(&self, extension_id: &str) -> bool {
-        self.enabled_state.get(extension_id).copied().unwrap_or(false)
     }
 }
 
-impl ExtensionManager for GeyserExtensionManager {
-    fn extension(&self, id: &str) -> Option<&ExtensionDescription> {
-        self.extensions.get(id)
+/// The names of the extensions for Java in a folder, which is created if there is none.
+fn java_extensions(folder: &Path) -> Vec<String> {
+    if let Err(error) = fs::create_dir_all(folder) {
+        // Such as a read-only config folder in a container
+        tracing::debug!("Cannot create the extensions folder: {error}");
     }
-
-    fn enable(&mut self, id: &str) {
-        self.enable_extension(id);
-    }
-
-    fn disable(&mut self, id: &str) {
-        self.disable_extension(id);
-    }
-
-    fn extensions(&self) -> Vec<&ExtensionDescription> {
-        self.extensions.values().collect()
-    }
-
-    fn register_extension(&mut self, id: String, description: ExtensionDescription) {
-        tracing::debug!("Registered extension: {} ({})", description.name(), id);
-        self.extensions.insert(id.clone(), description);
-        self.enabled_state.insert(id, false);
-    }
-
-    fn unregister_extension(&mut self, id: &str) -> Option<ExtensionDescription> {
-        self.enabled_state.remove(id);
-        self.extensions.remove(id)
-    }
-
-    fn extension_count(&self) -> usize {
-        self.extensions.len()
-    }
+    let Ok(files) = fs::read_dir(folder) else { return Vec::new() };
+    let mut names: Vec<String> = files
+        .filter_map(|file| Some(file.ok()?.path()))
+        .filter(|file| file.extension().is_some_and(|extension| extension == "jar"))
+        .map(|file| {
+            read_description(&file)
+                .map(|description| format!("{} v{}", description.name(), description.version()))
+                .unwrap_or_else(|| file.file_name().unwrap_or_default().to_string_lossy().into_owned())
+        })
+        .collect();
+    names.sort();
+    names
 }
 
-impl Default for GeyserExtensionManager {
-    fn default() -> Self {
-        Self::with_default_directory()
-    }
+fn read_description(jar: &Path) -> Option<ExtensionDescription> {
+    let mut yaml = String::new();
+    zip::ZipArchive::new(File::open(jar).ok()?).ok()?.by_name("extension.yml").ok()?.read_to_string(&mut yaml).ok()?;
+    ExtensionDescription::from_yaml_str(&yaml).ok()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tempfile::tempdir;
+    use std::io::Write;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
-    #[test]
-    fn test_extension_manager_new() {
-        let dir = tempdir().unwrap();
-        let manager = GeyserExtensionManager::new(dir.path());
-        assert_eq!(manager.extension_count(), 0);
+    struct Test {
+        description: ExtensionDescription,
+        works: bool,
+        disabled: AtomicBool,
+    }
+
+    impl Test {
+        fn new(id: &str, works: bool) -> Arc<Self> {
+            let description = ExtensionDescription::new(id, "1.0.0", id);
+            Arc::new(Self { description, works, disabled: AtomicBool::new(false) })
+        }
+    }
+
+    impl Extension for Test {
+        fn description(&self) -> &ExtensionDescription {
+            &self.description
+        }
+
+        fn enable(&self, _: &GeyserEventBus) -> anyhow::Result<()> {
+            anyhow::ensure!(self.works, "broken");
+            Ok(())
+        }
+
+        fn disable(&self) {
+            self.disabled.store(true, Ordering::Relaxed);
+        }
     }
 
     #[test]
-    fn test_register_extension() {
-        let mut manager = GeyserExtensionManager::with_default_directory();
-        let desc = ExtensionDescription::new("test-ext", "1.0.0", "Test-Extension");
+    fn enables_and_disables() {
+        let folder = tempfile::tempdir().unwrap();
+        let manager = GeyserExtensionManager::new(folder.path());
+        let (good, bad) = (Test::new("good", true), Test::new("bad", false));
+        manager.register(good.clone());
+        manager.register(Test::new("good", true));
+        manager.register(bad.clone());
+        manager.init(&GeyserEventBus::new());
 
-        manager.register_extension("test-ext".to_string(), desc);
-        assert_eq!(manager.extension_count(), 1);
-        assert!(manager.extension("test-ext").is_some());
+        let ids: Vec<String> =
+            manager.extensions().iter().map(|extension| extension.description().id().to_owned()).collect();
+        assert_eq!(ids, ["good"]);
+        manager.disable_extensions();
+        assert!(good.disabled.load(Ordering::Relaxed) && !bad.disabled.load(Ordering::Relaxed));
     }
 
     #[test]
-    fn test_enable_disable() {
-        let mut manager = GeyserExtensionManager::with_default_directory();
-        let desc = ExtensionDescription::new("test-ext", "1.0.0", "Test-Extension");
+    fn finds_extensions_for_java() {
+        let folder = tempfile::tempdir().unwrap();
+        let extensions = folder.path().join("extensions");
+        assert!(java_extensions(&extensions).is_empty());
 
-        manager.register_extension("test-ext".to_string(), desc);
-
-        assert!(!manager.is_enabled("test-ext"));
-
-        manager.enable("test-ext");
-        assert!(manager.is_enabled("test-ext"));
-
-        manager.disable("test-ext");
-        assert!(!manager.is_enabled("test-ext"));
+        let mut jar = zip::ZipWriter::new(File::create(extensions.join("a.jar")).unwrap());
+        jar.start_file("extension.yml", zip::write::SimpleFileOptions::default()).unwrap();
+        jar.write_all(b"id: hub\nname: Hub\nmain: org.example.Hub\napi: 2.9.0\nversion: 1.2\n").unwrap();
+        jar.finish().unwrap();
+        fs::write(extensions.join("broken.jar"), "no archive").unwrap();
+        fs::write(extensions.join("notes.txt"), "").unwrap();
+        assert_eq!(java_extensions(&extensions), ["Hub v1.2", "broken.jar"]);
     }
 }

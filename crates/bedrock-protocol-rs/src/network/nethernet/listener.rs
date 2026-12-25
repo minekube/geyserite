@@ -50,6 +50,7 @@ pub struct NetherNetListener {
     accepted: mpsc::Receiver<Connection>,
     signaling_address: SocketAddr,
     webrtc_port: u16,
+    advertised: Vec<SocketAddr>,
     tasks: Vec<JoinHandle<()>>,
 }
 
@@ -70,6 +71,12 @@ impl NetherNetListener {
         let mux = UdpMux::bind(media).map_err(|error| cannot_bind("UDP", media, error))?;
         let webrtc_port = mux.port();
 
+        // As clients get them, where port 0 stands for the media port
+        let mut announced = advertised.clone();
+        for address in announced.iter_mut().filter(|address| address.port() == 0) {
+            address.set_port(webrtc_port);
+        }
+
         let (accepted_sender, accepted) = mpsc::channel(ACCEPT_QUEUE);
         let answerer = Answerer {
             mux: mux.clone(),
@@ -83,6 +90,7 @@ impl NetherNetListener {
             accepted,
             signaling_address,
             webrtc_port,
+            advertised: announced,
             tasks: vec![tokio::spawn(mux.dispatch()), tokio::spawn(signaling.serve(http))],
         })
     }
@@ -100,6 +108,11 @@ impl NetherNetListener {
     /// The UDP port every connection shares.
     pub fn webrtc_port(&self) -> u16 {
         self.webrtc_port
+    }
+
+    /// The configured addresses clients are told. Without any, they get the ones this host holds.
+    pub fn advertised(&self) -> &[SocketAddr] {
+        &self.advertised
     }
 
     /// Stops answering clients and frees the ports once the last connection is gone.

@@ -43,7 +43,7 @@ pub use bootstrap::GeyserBootstrap;
 pub use constants::*;
 pub use geyser::Geyser;
 pub use geyser_impl::GeyserImpl;
-pub use geyser_logger::{ConsoleLogger, GeyserLogger};
+pub use geyser_logger::GeyserLogger;
 pub use permissions::Permissions;
 pub use downstream_lifecycle_diagnostic::{
     configure_downstream_lifecycle_diagnostic, validate_downstream_lifecycle_diagnostic_filename,

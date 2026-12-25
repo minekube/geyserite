@@ -338,7 +338,7 @@ advanced:
 # about Geyser, such as how many people are online, how many servers are using Geyser,
 # what OS is being used, etc. You can learn more about bStats here: https://bstats.org/.
 # https://bstats.org/plugin/server-implementation/GeyserMC
-enable-metrics: true
+enable-metrics: false
 
 # The bstats metrics uuid. Do not touch!
 metrics-uuid: 00000000-0000-0000-0000-000000000000

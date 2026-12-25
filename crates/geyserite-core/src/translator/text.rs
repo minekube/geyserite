@@ -59,6 +59,18 @@ pub fn convert_component_to_plain_text(message: &str, locale: &str) -> String {
     component::to_plain_text(&parse_component(message), locale)
 }
 
+/// Converts the description of a server, which can be anything, to its text.
+///
+/// Ported from: `MessageTranslator.convertToPlainTextLenient(String, String)`, which shows the quotes
+/// of a description that is only a string
+pub fn convert_to_plain_text_lenient(message: &str, locale: &str) -> String {
+    match serde_json::from_str(message) {
+        Ok(serde_json::Value::String(text)) => convert_to_plain_text(&text),
+        Ok(component @ serde_json::Value::Object(_)) => component::to_plain_text(&component, locale),
+        _ => convert_to_plain_text(message),
+    }
+}
+
 /// Parses a component. A text that isn't JSON is the text of the component: components that are
 /// just a string in NBT arrive here without quotes.
 fn parse_component(message: &str) -> serde_json::Value {

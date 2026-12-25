@@ -85,10 +85,13 @@ impl ConfigLoader {
             if !originally_empty && old_version > 4 {
                 current.move_comments(&document);
             }
-            if let Some(folder) = self.file.parent() {
-                std::fs::create_dir_all(folder)?;
+            let folder = self.file.parent().unwrap_or(Path::new("."));
+            let written = std::fs::create_dir_all(folder)
+                .and_then(|()| std::fs::write(&self.file, current.write(HEADER)));
+            // The folder can be read-only, as with a config from Kubernetes
+            if let Err(error) = written {
+                warn!("Could not save the config, so Geyser only updates it in memory: {error}");
             }
-            std::fs::write(&self.file, current.write(HEADER))?;
         }
 
         // After saving, so that these overrides aren't written to the file

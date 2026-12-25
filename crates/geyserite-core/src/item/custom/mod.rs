@@ -4,7 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/item/custom
 
 use std::collections::HashSet;
-use crate::command::TriState;
+use geyserite_api::TriState;
 
 /// Custom item options for item registration
 ///

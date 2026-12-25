@@ -18,11 +18,11 @@ use geyserite_protocol_java::data::{
 };
 use geyserite_protocol_java::packets::ClientboundCommandsPacket;
 
-use crate::command::CommandRegistry;
 use crate::entity::JavaEntityType;
 use crate::registry::populator::BlockRegistryPopulator;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::Geyser;
 use crate::util::entity_utils::{pascal_to_snake_case, EntityUtils};
 
 /// `NamedTextColor.NAMES`
@@ -46,7 +46,7 @@ const VALID_COLORS: [&str; 16] = [
 ];
 
 /// Ids of `CommandParam` in the TypeMap of `Bedrock_v975`.
-mod param {
+pub(crate) mod param {
     pub const INT: i32 = 1;
     pub const FLOAT: i32 = 3;
     pub const OPERATOR: i32 = 6;
@@ -56,6 +56,7 @@ mod param {
     pub const BLOCK_POSITION: i32 = 64;
     pub const POSITION: i32 = 65;
     pub const MESSAGE: i32 = 67;
+    pub const TEXT: i32 = 70;
     pub const JSON: i32 = 74;
 }
 
@@ -82,7 +83,8 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
         };
 
         let context = CommandBuilderContext::new(session);
-        let registry = CommandRegistry::new();
+        // Players only get in after the commands are there
+        let registry = Geyser::try_instance().and_then(Geyser::command_registry);
         let mut known_aliases = HashSet::new();
         let mut known_commands = Vec::new();
         let mut restricted_commands = Vec::new();
@@ -103,7 +105,7 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
             add_command(
                 &mut commands,
                 BedrockCommandInfo {
-                    description: registry.description(&name, &session.locale()),
+                    description: registry.map_or_else(String::new, |registry| registry.description(&name, &session.locale())),
                     overloads: overloads(&context, node, nodes),
                     names: vec![name],
                 },
@@ -120,7 +122,9 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
             command_data.push(fake_help_command());
         }
 
-        registry.export(session, &mut command_data, &mut known_aliases);
+        if let Some(registry) = registry {
+            registry.export(session, &mut command_data, &mut known_aliases);
+        }
 
         tracing::debug!("Sending command packet of {} commands", command_data.len());
         session.send_packet(&AvailableCommandsPacket::with_commands(command_data));

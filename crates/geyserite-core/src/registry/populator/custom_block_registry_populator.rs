@@ -135,7 +135,7 @@ pub struct CustomBlockRegistryPopulator;
 impl CustomBlockRegistryPopulator {
     /// Runs one Java-equivalent population stage.
     pub fn populate(stage: Stage) {
-        if !GeyserImpl::instance().config().gameplay().enable_custom_content() {
+        if !GeyserImpl::instance().config().gameplay.enable_custom_content {
             tracing::debug!(?stage, "Custom content disabled; skipping custom block population");
             return;
         }

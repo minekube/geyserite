@@ -3,13 +3,14 @@
 //! Ported from: org/geysermc/geyser/GeyserImpl.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/GeyserImpl.java
 
-use std::collections::{BTreeMap, HashMap};
-use std::net::IpAddr;
+use std::collections::BTreeMap;
+use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use bedrock_protocol_rs::network::nethernet::ServerStatus;
 use geyserite_api::event::lifecycle::{GeyserDefineCustomBlocksEvent, GeyserDefineCustomItemsEvent};
 use geyserite_api::{
     install_custom_item_definition_provider, install_entity_definition_provider, AuthType, EventBus, EventRegistrar,
@@ -22,6 +23,7 @@ use tokio::task::JoinHandle;
 use tracing::{debug, error, info, warn};
 
 use crate::bootstrap::GeyserBootstrap;
+use crate::command::CommandRegistry;
 use crate::config::GeyserConfig;
 use crate::constants::{NAME, SAVED_AUTH_CHAINS_FILE};
 use crate::entity::{BedrockEntityDefinition, BedrockEntityDefinitionRegistry, ENTITY_DEFINITIONS};
@@ -29,7 +31,7 @@ use crate::event::{GeyserEventBus, GeyserPostReloadEvent, GeyserPreInitializeEve
 use crate::extension::GeyserExtensionManager;
 use crate::item::GeyserCustomItemDefinitionProvider;
 use crate::level::bedrock_dimension::change_bedrock_nether_id;
-use crate::network::RunningServer;
+use crate::network::{server_status, NetherNetInfo, RunningServer};
 use crate::ping::{GeyserLegacyPingPassthrough, GeyserPingInfo};
 use crate::privacy::{install_panic_hook, PrivacyPolicy};
 use crate::registry::loader::ResourcePackLoader;
@@ -58,7 +60,7 @@ pub struct Geyser {
     event_bus: Arc<GeyserEventBus>,
     /// Standalone extension manager. It is initialized before lifecycle events
     /// are fired, matching `GeyserImpl`'s extension/event ordering.
-    extension_manager: Arc<RwLock<GeyserExtensionManager>>,
+    extension_manager: GeyserExtensionManager,
     /// Bedrock definitions announced during startup and used by entity-spawn
     /// listeners to select a custom representation.
     entity_definitions: Arc<BedrockEntityDefinitionRegistry>,
@@ -83,6 +85,7 @@ pub struct Geyser {
     started: AtomicBool,
     /// What a reload replaces.
     running: Mutex<Option<Running>>,
+    command_registry: OnceCell<CommandRegistry>,
     code_of_conduct: OnceCell<Arc<CodeOfConductManager>>,
     /// The Microsoft logins to keep, by Bedrock name. They are also in a file next to the config.
     saved_auth_chains: Mutex<BTreeMap<String, String>>,
@@ -119,8 +122,6 @@ impl Geyser {
             let auth_timeout = config.pending_authentication_timeout;
             let pending_auth = PendingMicrosoftAuthentication::new_with_privacy_policy(auth_timeout, privacy_policy.clone());
 
-            let extension_manager =
-                Arc::new(RwLock::new(GeyserExtensionManager::new(&bootstrap.config_folder())));
             let entity_definitions = Arc::new(BedrockEntityDefinitionRegistry::new());
             for definition in ENTITY_DEFINITIONS.values() {
                 let identifier = Identifier::parse(definition.identifier)
@@ -137,7 +138,7 @@ impl Geyser {
 
             Self {
                 event_bus: Arc::new(GeyserEventBus::new()),
-                extension_manager,
+                extension_manager: GeyserExtensionManager::new(&bootstrap.config_folder()),
                 entity_definitions,
                 custom_item_registry,
                 session_manager: Arc::new(SessionManager::new()),
@@ -150,6 +151,7 @@ impl Geyser {
                 lifecycle: tokio::sync::Mutex::new(()),
                 started: AtomicBool::new(false),
                 running: Mutex::new(None),
+                command_registry: OnceCell::new(),
                 code_of_conduct: OnceCell::new(),
                 saved_auth_chains: Mutex::default(),
                 pending_microsoft_authentication: RwLock::new(Arc::new(pending_auth)),
@@ -192,7 +194,10 @@ impl Geyser {
         }
         let started_at = Instant::now();
         self.initialize().await;
+        let commands = CommandRegistry::new(&self.extension_manager.extensions(), &self.event_bus, &self.config_folder);
+        let commands = self.command_registry.get_or_init(|| commands);
         self.start_instance(false).await?;
+        commands.register_permissions(&self.event_bus);
 
         let seconds = started_at.elapsed().as_secs_f64();
         let seconds = format!("{seconds:.3}").trim_end_matches('0').trim_end_matches('.').to_owned();
@@ -212,8 +217,8 @@ impl Geyser {
     async fn initialize(&'static self) {
         GeyserLocale::finalize_default_locale(&self.config().default_locale);
 
-        self.extension_manager.write().init();
-        self.event_bus.fire(&mut GeyserPreInitializeEvent::new(self.extension_manager.clone(), self.event_bus.clone()));
+        self.extension_manager.init(&self.event_bus);
+        self.event_bus.fire(&mut GeyserPreInitializeEvent);
 
         info!("******************************************");
         info!("");
@@ -291,7 +296,7 @@ impl Geyser {
 
         let validates_logins = config.advanced.bedrock.validate_bedrock_login;
         let scoreboard_updater = ScoreboardUpdater::start(self.session_manager.clone())?;
-        let server = match RunningServer::start(self, config.clone()).await {
+        let server = match RunningServer::start(self, &config).await {
             Ok(server) => server,
             Err(error) => {
                 scoreboard_updater.shutdown();
@@ -305,7 +310,7 @@ impl Geyser {
             scoreboard_updater,
             news,
             ping_passthrough: GeyserLegacyPingPassthrough::init(config.clone()),
-            _metrics: Metrics::start(&config),
+            _metrics: Metrics::start(self, config.clone()),
             housekeeping: tokio::spawn(async move {
                 tokio::join!(
                     save_regularly(code_of_conduct),
@@ -317,7 +322,7 @@ impl Geyser {
         self.started.store(true, Ordering::Release);
 
         if reloading {
-            self.event_bus.fire(&mut GeyserPostReloadEvent::new(self.extension_manager.clone(), self.event_bus.clone()));
+            self.event_bus.fire(&mut GeyserPostReloadEvent);
         } else {
             self.event_bus.fire(&mut GeyserPostInitializeEvent);
         }
@@ -361,7 +366,7 @@ impl Geyser {
             self.disable().await;
         }
         self.event_bus.fire(&mut GeyserShutdownEvent);
-        self.extension_manager.write().disable_extensions();
+        self.extension_manager.disable_extensions();
         info!("{}", GeyserLocale::get_locale_string_log("geyser.core.shutdown.done"));
     }
 
@@ -369,7 +374,7 @@ impl Geyser {
     pub async fn reload(&'static self) -> anyhow::Result<()> {
         let _lifecycle = self.lifecycle.lock().await;
         let config = self.bootstrap.load_config()?;
-        self.event_bus.fire(&mut GeyserPreReloadEvent::new(self.extension_manager.clone(), self.event_bus.clone()));
+        self.event_bus.fire(&mut GeyserPreReloadEvent);
         self.disable().await;
         self.bootstrap.set_debug(config.debug_mode);
         self.set_config(config);
@@ -395,7 +400,7 @@ impl Geyser {
     }
 
     /// The standalone extension manager initialized with this Geyser runtime.
-    pub fn extension_manager(&self) -> &Arc<RwLock<GeyserExtensionManager>> {
+    pub fn extension_manager(&self) -> &GeyserExtensionManager {
         &self.extension_manager
     }
 
@@ -465,6 +470,21 @@ impl Geyser {
     /// How many connections were attempted since the last start or reload.
     pub fn connection_attempts(&self) -> u32 {
         self.running.lock().as_ref().map_or(0, |running| running.server.connection_attempts())
+    }
+
+    /// What clients see of this server before they join.
+    pub fn server_status(&self, address: SocketAddr) -> ServerStatus {
+        server_status(self, address)
+    }
+
+    /// How NetherNet runs, if it does.
+    pub fn nethernet(&self) -> Option<NetherNetInfo> {
+        self.running.lock().as_ref()?.server.nethernet().cloned()
+    }
+
+    /// The commands, once Geyser is started.
+    pub fn command_registry(&self) -> Option<&CommandRegistry> {
+        self.command_registry.get()
     }
 
     /// The codes of conduct players accepted, once Geyser is started.

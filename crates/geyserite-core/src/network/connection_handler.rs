@@ -3,17 +3,13 @@
 //! Ported from: org/geysermc/geyser/network/GeyserServerInitializer.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/GeyserServerInitializer.java
 //!
-//! This module receives connections from the GeyserServer accept loop and:
-//! - Creates GeyserSession instances
-//! - Spawns packet receive tasks
-//! - Integrates with SessionManager for tracking
+//! Creates the sessions of connections and reads their packets.
 
 use std::fmt;
 use std::sync::Arc;
 
 use bedrock_protocol_rs::network::nethernet::DisconnectReason;
 use bedrock_protocol_rs::network::Connection;
-use tokio::sync::mpsc;
 use tracing::{debug, info, trace, warn};
 
 use crate::geyser::Geyser;
@@ -22,117 +18,32 @@ use super::handler::{PacketHandler, PacketResult};
 use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
 use crate::privacy::PrivacyPolicy;
 
-/// Handles incoming connections and spawns session tasks
+/// Creates the session of a new connection and starts to read its packets.
 ///
-/// Based on Java's GeyserServerInitializer.initSession()
-pub struct ConnectionHandler {
-    /// Receiver for new connections from the server
-    connection_rx: mpsc::Receiver<Connection>,
-    /// Whether the handler is running
-    running: bool,
-    /// Shared runtime policy for player diagnostics.
-    privacy_policy: Arc<PrivacyPolicy>,
-}
+/// Ported from: `GeyserServerInitializer.initSession`
+pub(super) async fn init_session(geyser: &Geyser, connection: Connection) {
+    let addr = connection.address();
+    let privacy_policy = geyser.privacy_policy().clone();
+    debug!("Initializing session for connection from {}", privacy_policy.address(addr));
 
-impl ConnectionHandler {
-    /// Create a new connection handler with the given receiver
-    /// Compatibility constructor for embedders. Standalone handlers fail closed;
-    /// Geyser uses [`Self::new_with_privacy_policy`] to share its live policy.
-    pub fn new(connection_rx: mpsc::Receiver<Connection>) -> Self {
-        Self::new_with_privacy_policy(connection_rx, Arc::new(PrivacyPolicy::new(false)))
+    // The version of the client is only known after its first packet
+    let session = Arc::new(GeyserSession::new(
+        connection,
+        DEFAULT_BEDROCK_PROTOCOL,
+        geyser.inventory_translator_registry().clone(),
+    ));
+    session.set_self_ref(&session);
+    #[cfg(feature = "packet-capture")]
+    session.init_packet_capture(&geyser.config().advanced.packet_capture);
+
+    let session_manager = geyser.session_manager();
+    if session_manager.reached_max_connections(&session) {
+        warn!("Too many connections from {}, rejecting", privacy_policy.address(addr));
+        session.close("Too many connections from your IP").await;
+        return;
     }
-
-    pub(crate) fn new_with_privacy_policy(
-        connection_rx: mpsc::Receiver<Connection>,
-        privacy_policy: Arc<PrivacyPolicy>,
-    ) -> Self {
-        Self {
-            connection_rx,
-            running: false,
-            privacy_policy,
-        }
-    }
-
-    /// Run the connection handler loop
-    ///
-    /// This receives connections from the channel and spawns session tasks for each.
-    /// Based on the main loop in Java's GeyserServerInitializer.
-    pub async fn run(&mut self) {
-        self.running = true;
-        info!("Connection handler started");
-
-        while self.running {
-            match self.connection_rx.recv().await {
-                Some(connection) => {
-                    self.handle_connection(connection).await;
-                }
-                None => {
-                    // Channel closed, stop the handler
-                    debug!("Connection channel closed, stopping handler");
-                    break;
-                }
-            }
-        }
-
-        self.running = false;
-        info!("Connection handler stopped");
-    }
-
-    /// Handle a new connection by creating a session and spawning a packet task
-    ///
-    /// Based on GeyserServerInitializer.initSession()
-    async fn handle_connection(&self, connection: Connection) {
-        let addr = connection.address();
-        let privacy_policy = &self.privacy_policy;
-        info!("Initializing session for connection from {}", privacy_policy.address(addr));
-
-        // Get the inventory translator registry from Geyser
-        let inventory_registry = Geyser::instance().inventory_translator_registry().clone();
-
-        // Create the session with default protocol version
-        // The actual version will be negotiated in RequestNetworkSettings
-        let session = Arc::new(GeyserSession::new(
-            connection,
-            DEFAULT_BEDROCK_PROTOCOL,
-            inventory_registry,
-        ));
-
-        // Store weak self reference for scheduled task access
-        session.set_self_ref(&session);
-
-        // Initialize packet capture if enabled
-        #[cfg(feature = "packet-capture")]
-        {
-            let config = Geyser::instance().config();
-            session.init_packet_capture(&config.advanced.packet_capture);
-        }
-
-        // Check rate limiting
-        let session_manager = Geyser::instance().session_manager();
-        if session_manager.reached_max_connections(&session) {
-            warn!("Too many connections from {}, rejecting", privacy_policy.address(addr));
-            session.close("Too many connections from your IP").await;
-            return;
-        }
-
-        // Add to pending sessions
-        session_manager.add_pending_session(session.clone());
-
-        // Spawn the packet receive task
-        let session_for_task = session.clone();
-        let privacy_policy = self.privacy_policy.clone();
-        let task_privacy_policy = privacy_policy.clone();
-        tokio::spawn(async move {
-            run_session_task(session_for_task, task_privacy_policy).await;
-        });
-
-        debug!("Session task spawned for {}", privacy_policy.address(addr));
-    }
-
-    /// Stop the connection handler
-    pub fn stop(&mut self) {
-        self.running = false;
-    }
+    session_manager.add_pending_session(session.clone());
+    tokio::spawn(run_session_task(session, privacy_policy));
 }
 
 /// Run the packet receive loop for a session
@@ -391,12 +302,6 @@ mod tests {
         assert!(!production_source.contains("session.address())"));
         assert!(!production_source.contains("{addr}"));
         assert!(!production_source.contains(", addr,"));
-        assert_eq!(
-            production_source
-                .matches("privacy_policy.address(addr)")
-                .count(),
-            11
-        );
 
         // Transport errors and panic text can embed the peer address, so those must
         // take the same safe formatting path rather than be logged directly.

@@ -14,6 +14,7 @@ use uuid::Uuid;
 use geyserite_api::GeyserConnection;
 
 use super::GeyserSession;
+use crate::text::GeyserLocale;
 
 /// Maximum connections per IP address
 const MAX_CONNECTIONS_PER_IP: u32 = 3;
@@ -177,18 +178,13 @@ impl SessionManager {
         self.sessions.len() + self.pending_sessions.len()
     }
 
-    /// Disconnect all sessions
+    /// Disconnects everyone, telling them the text with this locale key in their language.
     pub async fn disconnect_all(&self, reason: &str) {
-        // Disconnect all pending sessions
-        for entry in self.pending_sessions.iter() {
-            entry.value().disconnect(reason);
+        // Collected first, as a session removes itself from the maps while it disconnects
+        for session in self.all_sessions() {
+            session.disconnect(&GeyserLocale::get_player_locale_string(reason, &session.locale(), &[]));
         }
         self.pending_sessions.clear();
-
-        // Disconnect all active sessions
-        for entry in self.sessions.iter() {
-            entry.value().disconnect(reason);
-        }
         self.sessions.clear();
         self.connections_per_ip.clear();
     }

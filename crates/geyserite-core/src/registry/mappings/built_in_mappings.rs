@@ -75,7 +75,7 @@ impl BuiltInMappings {
     ///
     /// Ported from: `BuiltInMappings.registerBlocks(GeyserDefineCustomBlocksEvent)`.
     pub fn register_blocks(event: &mut GeyserDefineCustomBlocksEvent) {
-        if !crate::GeyserImpl::instance().config().gameplay().enable_integrated_pack() {
+        if !crate::GeyserImpl::instance().config().gameplay.enable_integrated_pack {
             return;
         }
 

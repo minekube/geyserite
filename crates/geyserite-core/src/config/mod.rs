@@ -100,8 +100,9 @@ pub struct GeyserConfig {
     pub notify_on_new_bedrock_update: bool,
     /// Advanced options
     pub advanced: AdvancedConfig,
-    /// Enable bStats metrics (anonymous usage statistics)
-    #[serde(rename = "enable-metrics", default = "default_true")]
+    /// Enable bStats metrics (anonymous usage statistics). On in Java, but these are the statistics of
+    /// Geyser, so nobody sends to them without asking for it
+    #[serde(rename = "enable-metrics", default)]
     pub enable_metrics: bool,
     /// bStats metrics UUID (do not modify)
     #[serde(rename = "metrics-uuid", default = "generate_uuid")]
@@ -148,7 +149,7 @@ impl Default for GeyserConfig {
             pending_authentication_timeout: default_pending_auth_timeout(),
             notify_on_new_bedrock_update: true,
             advanced: AdvancedConfig::default(),
-            enable_metrics: true,
+            enable_metrics: false,
             metrics_uuid: generate_uuid(),
             debug_mode: false,
             config_version: CONFIG_VERSION,

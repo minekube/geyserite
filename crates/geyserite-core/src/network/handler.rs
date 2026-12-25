@@ -112,6 +112,21 @@ use crate::translator::protocol::bedrock::{
 /// certificate/JWKS validation implementation, so they are fail-closed even if an operator
 /// disables general Bedrock validation. Only an explicit SELF_SIGNED payload may use that
 /// compatibility switch. GUEST payloads are rejected before this policy is reached.
+/// Looks the Java server up for every player, as its address can change while Geyser runs. IPv4 goes
+/// first, as in Java.
+async fn resolve_java_server(host: &str, port: u16) -> anyhow::Result<std::net::SocketAddr> {
+    let addresses: Vec<_> = tokio::net::lookup_host((host, port))
+        .await
+        .map_err(|_| anyhow::anyhow!("The address of the Java server cannot be resolved"))?
+        .collect();
+    addresses
+        .iter()
+        .find(|address| address.is_ipv4())
+        .or(addresses.first())
+        .copied()
+        .ok_or_else(|| anyhow::anyhow!("The address of the Java server cannot be resolved"))
+}
+
 fn permits_unsigned_chain(auth_type: bedrock_protocol_rs::packet::AuthType, validate_bedrock_login: bool) -> bool {
     auth_type == bedrock_protocol_rs::packet::AuthType::SelfSigned && !validate_bedrock_login
 }
@@ -626,7 +641,7 @@ impl PacketHandler {
         // Send NetworkSettings response
         // Must send immediately and wait before enabling compression
         let compression_threshold = 512usize;
-        let compression_level = 7u32;
+        let compression_level = GeyserImpl::instance().config().advanced.bedrock.compression_level as u32;
         let response = NetworkSettingsPacket {
             compression_threshold: compression_threshold as u16,
             compression_algorithm: PacketCompressionAlgorithm::ZLib,
@@ -915,8 +930,8 @@ impl PacketHandler {
         Geyser::instance().event_bus().fire(&mut resource_pack_load_event);
         let integrated_pack_active = GeyserImpl::instance()
             .config()
-            .gameplay()
-            .enable_integrated_pack()
+            .gameplay
+            .enable_integrated_pack
             && resource_pack_load_event.integrated_pack_registered();
         // Matches Java's `this.integratedPackActive = ...` assignment at the same point in
         // login - persisted on the session so later code (e.g. cooldown_utils::send_cooldown)
@@ -927,8 +942,8 @@ impl PacketHandler {
         let resource_packs_info = ResourcePacksInfoPacket {
             forced_to_accept: GeyserImpl::instance()
                 .config()
-                .gameplay()
-                .force_resource_packs()
+                .gameplay
+                .force_resource_packs
                 || integrated_pack_active,
             has_addon_packs: false,
             scripting_enabled: false,
@@ -996,8 +1011,8 @@ impl PacketHandler {
                 let stack_packet = ResourcePackStackPacket {
                     forced_to_accept: GeyserImpl::instance()
                         .config()
-                        .gameplay()
-                        .force_resource_packs()
+                        .gameplay
+                        .force_resource_packs
                         || self.integrated_pack_active(),
                     behavior_packs: Vec::new(),
                     resource_packs: self
@@ -1051,7 +1066,7 @@ impl PacketHandler {
     }
 
     fn integrated_pack_active(&self) -> bool {
-        GeyserImpl::instance().config().gameplay().enable_integrated_pack()
+        GeyserImpl::instance().config().gameplay.enable_integrated_pack
             && self.resource_pack_load_event.as_ref().is_some_and(SessionLoadResourcePacksEventImpl::integrated_pack_registered)
     }
 
@@ -2060,14 +2075,11 @@ impl PacketHandler {
         use geyserite_protocol_java::packets::handshake::ClientIntentionPacket;
         use geyserite_protocol_java::packets::login::ServerboundLoginHelloPacket;
         use geyserite_protocol_java::ProtocolState;
-        use std::net::SocketAddr;
 
         // Get remote server address from config
         let geyser = Geyser::instance();
         let config = geyser.config();
-        let remote_addr: SocketAddr = format!("{}:{}", config.remote.address, config.remote.port)
-            .parse()
-            .map_err(|_| anyhow::anyhow!("Invalid remote server address"))?;
+        let remote_addr = resolve_java_server(&config.remote.address, config.remote.port).await?;
         let proxy_preamble = if config.advanced.java.use_haproxy_protocol {
             if !remote_addr.ip().is_loopback() {
                 return Err(anyhow::anyhow!("HAProxy protocol requires a loopback Gate backend"));
