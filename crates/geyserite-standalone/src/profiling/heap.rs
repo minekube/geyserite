@@ -11,8 +11,8 @@ pub fn allocated_bytes() -> Option<usize> {
     tikv_jemalloc_ctl::stats::allocated::read().ok()
 }
 
-/// An SVG in which the width is the number of bytes
-pub fn flamegraph(folder: &Path) -> anyhow::Result<Vec<u8>> {
+/// What is allocated, with the bytes as weights
+fn report(folder: &Path) -> anyhow::Result<pprof::Report> {
     std::fs::create_dir_all(folder)?;
     let file = tempfile::Builder::new().prefix("heap").tempfile_in(folder)?;
     let path = CString::new(file.path().as_os_str().as_encoded_bytes())?;
@@ -21,12 +21,21 @@ pub fn flamegraph(folder: &Path) -> anyhow::Result<Vec<u8>> {
         .map_err(|error| anyhow::anyhow!("The heap could not be read: {error}"))?;
     let stacks = parse(&std::fs::read_to_string(file.path())?)?;
 
-    let report = symbols::report("heap", stacks.into_iter().map(|(stack, bytes)| (stack, bytes as isize)));
+    Ok(symbols::report("heap", stacks.into_iter().map(|(stack, bytes)| (stack, bytes as isize))))
+}
+
+/// The functions that hold the most memory as text
+pub fn functions(folder: &Path) -> anyhow::Result<String> {
+    Ok(symbols::describe(&report(folder)?))
+}
+
+/// An SVG in which the width is the number of bytes
+pub fn flamegraph(folder: &Path) -> anyhow::Result<Vec<u8>> {
     let mut options = pprof::flamegraph::Options::default();
     options.title = "Allocated memory".into();
     options.count_name = "bytes".into();
     let mut svg = Vec::new();
-    report.flamegraph_with_options(&mut svg, &mut options)?;
+    report(folder)?.flamegraph_with_options(&mut svg, &mut options)?;
     Ok(svg)
 }
 

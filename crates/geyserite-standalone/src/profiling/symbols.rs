@@ -1,6 +1,6 @@
 //! Finds the functions that addresses belong to
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 
 use pprof::{Frames, Report, Symbol};
@@ -47,4 +47,31 @@ pub fn report(root: &str, stacks: impl IntoIterator<Item = (Vec<usize>, isize)>)
 /// The function that contains the address, without looking at what is inlined there
 pub fn function(address: usize) -> Option<Vec<u8>> {
     Symbols::default().at(address).last()?.name.clone()
+}
+
+/// The functions with the highest weights as text, on their own and with all they call
+pub fn describe(report: &Report) -> String {
+    const SHOWN: usize = 60;
+    const LONGEST_NAME: usize = 160;
+
+    let (mut own, mut with_calls) = (HashMap::<String, isize>::new(), HashMap::<String, isize>::new());
+    for (stack, weight) in &report.data {
+        let names: Vec<_> = stack.frames.iter().flatten().map(Symbol::name).collect();
+        *own.entry(names.first().cloned().unwrap_or_default()).or_default() += weight;
+        for name in names.into_iter().collect::<HashSet<_>>() {
+            *with_calls.entry(name).or_default() += weight;
+        }
+    }
+    let all: isize = report.data.values().sum();
+    let mut text = format!("{all} in all\n");
+    for (title, functions) in [("On their own", own), ("With all they call", with_calls)] {
+        text += &format!("{title}:\n");
+        let mut functions: Vec<_> = functions.into_iter().collect();
+        functions.sort_by_key(|(_, weight)| std::cmp::Reverse(*weight));
+        for (function, weight) in functions.iter().take(SHOWN) {
+            let name: String = function.chars().take(LONGEST_NAME).collect();
+            text += &format!("{:>5.1} % {name}\n", *weight as f64 * 100.0 / all as f64);
+        }
+    }
+    text
 }
