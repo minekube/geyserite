@@ -1068,6 +1068,12 @@ mod tests {
     }
 
     #[test]
+    fn nothing_has_to_be_reset_after_what_bedrock_does_not_have() {
+        let parts = r#"["a",{"text":"b","underlined":true},{"text":"c","strikethrough":true},{"text":"d","obfuscated":true},"e"]"#;
+        assert_eq!(convert_message(parts, "en_us"), "§rabc§kd§re");
+    }
+
+    #[test]
     fn components_in_nbt() {
         use nbtx::Value;
         let string = |text: &str| Value::String(text.into());
