@@ -1,7 +1,7 @@
 //! Reading the NBT files in our resources, and writing NBT the way Bedrock wants it in packets
 //!
-//! Numbers of the network format are zigzag VarInts, also the ones that count the entries of a
-//! list. Lengths of text are plain VarInts. The entries of int and long arrays have a fixed size.
+//! Ints and longs of the network format are zigzag VarInts, also the entries of arrays and the
+//! numbers that count the entries. Lengths of text are plain VarInts.
 //!
 //! No Java counterpart: Geyser gets this from the library org.cloudburstmc.nbt.
 
@@ -90,12 +90,12 @@ fn write_byte_array(buf: &mut Vec<u8>, array: &[i8]) {
 
 fn write_int_array(buf: &mut Vec<u8>, array: &[i32]) {
     write_int(buf, array.len() as i32);
-    buf.extend(array.iter().flat_map(|it| it.to_le_bytes()));
+    array.iter().for_each(|it| write_int(buf, *it));
 }
 
 fn write_long_array(buf: &mut Vec<u8>, array: &[i64]) {
     write_int(buf, array.len() as i32);
-    buf.extend(array.iter().flat_map(|it| it.to_le_bytes()));
+    array.iter().for_each(|it| write_long(buf, *it));
 }
 
 fn write_string(buf: &mut Vec<u8>, value: &str) {
@@ -161,7 +161,21 @@ mod tests {
         assert_eq!(written(Value::List(List::End)), [0, 0]);
         let nested = List::List(vec![List::Int(vec![3]), List::End]);
         assert_eq!(written(Value::List(nested)), [9, 4, 3, 2, 6, 0, 0]);
-        assert_eq!(written(Value::IntArray(vec![3])), [2, 3, 0, 0, 0]);
+    }
+
+    #[test]
+    fn entries_of_arrays_are_written_like_single_numbers() {
+        assert_eq!(written(Value::ByteArray(vec![3, -1])), [4, 3, 0xFF]);
+        assert_eq!(written(Value::IntArray(vec![0xA0, -1])), [4, 0xC0, 2, 1]);
+        assert_eq!(written(Value::LongArray(vec![3, -65])), [4, 6, 0x81, 1]);
+
+        let mut compound = Compound::new();
+        compound.insert("ints", Value::IntArray(vec![0xA0, 0x65, 0x40]));
+        compound.insert("longs", Value::LongArray(vec![i64::MIN, 1]));
+        let nbt = to_network_nbt(&compound);
+        let mut buf = bytes::Bytes::from(nbt.clone());
+        let read = bedrock_protocol_rs::types::nbt::read_network_nbt_compound_raw(&mut buf);
+        assert_eq!((read.unwrap(), buf.len()), (nbt, 0));
     }
 
     #[test]

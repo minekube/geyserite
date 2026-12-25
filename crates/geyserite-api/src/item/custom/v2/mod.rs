@@ -3,6 +3,7 @@
 //! Ported from:
 //! - org/geysermc/geyser/api/item/custom/v2/CustomItemDefinition.java
 //! - org/geysermc/geyser/api/item/custom/v2/CustomItemBedrockOptions.java
+//! - org/geysermc/geyser/api/item/custom/v2/CustomItemIcons.java
 //! - org/geysermc/geyser/api/item/custom/v2/NonVanillaCustomItemDefinition.java
 
 pub mod component;
@@ -15,9 +16,18 @@ use parking_lot::RwLock;
 use crate::{item::custom::CustomRenderOffsets, predicate::{ItemPredicateRef, PredicateStrategy}, util::{CreativeCategory, Identifier}};
 use component::{ComponentValue, ItemDataComponent, ItemDataComponentMap};
 
+/// The icons of an item. All of them can be missing.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CustomItemIcons {
+    /// The Bedrock identifier is used without it
+    pub default_icon: Option<String>,
+    /// The default icon is used without it
+    pub dyed_icon: Option<String>,
+}
+
 /// Options which Bedrock item components cannot express.
 pub trait CustomItemBedrockOptions: Send + Sync {
-    fn icon(&self) -> Option<&str>;
+    fn icons(&self) -> &CustomItemIcons;
     fn allow_offhand(&self) -> bool;
     fn display_handheld(&self) -> bool;
     fn protection_value(&self) -> i32;
@@ -34,18 +44,27 @@ pub trait CustomItemBedrockOptions: Send + Sync {
     fn creative_category(&self) -> CreativeCategory;
     fn creative_group(&self) -> Option<&str>;
     fn tags(&self) -> &HashSet<Identifier>;
+    /// The color of an item that can be dyed. The client allows it with any vanilla dye in a
+    /// crafting table.
+    fn default_dyeable_color(&self) -> Option<i32>;
 }
 
 pub trait CustomItemBedrockOptionsBuilder: Send {
+    /// Sets the default icon, and removes the dyed one
     fn icon(&mut self, icon: Option<String>) -> &mut dyn CustomItemBedrockOptionsBuilder;
+    fn icons(&mut self, icons: CustomItemIcons) -> &mut dyn CustomItemBedrockOptionsBuilder;
     fn allow_offhand(&mut self, allow_offhand: bool) -> &mut dyn CustomItemBedrockOptionsBuilder;
     fn display_handheld(&mut self, display_handheld: bool) -> &mut dyn CustomItemBedrockOptionsBuilder;
-    fn protection_value(&mut self, protection_value: i32) -> &mut dyn CustomItemBedrockOptionsBuilder;
+    /// Fails if it is negative
+    fn protection_value(&mut self, protection_value: i32) -> Result<&mut dyn CustomItemBedrockOptionsBuilder, String>;
     fn creative_category(&mut self, creative_category: CreativeCategory) -> &mut dyn CustomItemBedrockOptionsBuilder;
     fn creative_group(&mut self, creative_group: Option<String>) -> &mut dyn CustomItemBedrockOptionsBuilder;
     fn tag(&mut self, tag: Identifier) -> Result<&mut dyn CustomItemBedrockOptionsBuilder, String>;
     fn tags(&mut self, tags: Option<HashSet<Identifier>>) -> &mut dyn CustomItemBedrockOptionsBuilder;
-    fn build(self: Box<Self>) -> Arc<dyn CustomItemBedrockOptions>;
+    /// Makes it possible to dye the item. Fails if the color is not from 0 to 0xFFFFFF.
+    fn dyeable(&mut self, default_color: i32) -> Result<&mut dyn CustomItemBedrockOptionsBuilder, String>;
+    /// Fails if there is a dyed icon, but the item can't be dyed
+    fn build(self: Box<Self>) -> Result<Arc<dyn CustomItemBedrockOptions>, String>;
 }
 
 /// The registered Bedrock representation for one Java item model.
@@ -78,7 +97,8 @@ pub struct OldCustomItem {
 pub trait CustomItemDefinitionBuilder: Send {
     fn display_name(&mut self, display_name: String) -> &mut dyn CustomItemDefinitionBuilder;
     fn priority(&mut self, priority: i32) -> &mut dyn CustomItemDefinitionBuilder;
-    fn bedrock_options(&mut self, options: Box<dyn CustomItemBedrockOptionsBuilder>) -> &mut dyn CustomItemDefinitionBuilder;
+    /// Fails if the options can't be built
+    fn bedrock_options(&mut self, options: Box<dyn CustomItemBedrockOptionsBuilder>) -> Result<(), String>;
     fn predicate(&mut self, predicate: ItemPredicateRef) -> &mut dyn CustomItemDefinitionBuilder;
     fn predicate_strategy(&mut self, strategy: PredicateStrategy) -> &mut dyn CustomItemDefinitionBuilder;
     /// Adds a validated typed component through the object-safe builder

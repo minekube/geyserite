@@ -32,7 +32,7 @@ impl CustomSkull {
             .texture(Some(format!("geyser.{skin_hash}_player_skin")))
             .render_method(Some("alpha_test".to_string()))
             .face_dimming(true)
-            .ambient_occlusion(true)
+            .ambient_occlusion_exponent(1.0)?
             .build();
         let components = GeyserCustomBlockComponents::builder()
             .destructible_by_mining(1.5)?
@@ -108,7 +108,7 @@ fn with_box(
     components: GeyserCustomBlockComponentsBuilder,
     shape: BoxComponent,
 ) -> Result<GeyserCustomBlockComponentsBuilder, String> {
-    components.selection_box(shape.clone())?.collision_box(shape)
+    components.selection_box(shape.clone())?.collision_boxes(vec![shape])
 }
 
 fn permutation(

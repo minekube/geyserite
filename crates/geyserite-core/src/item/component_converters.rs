@@ -6,9 +6,9 @@
 use geyserite_api::item::custom::v2::component::{java, ItemDataComponentMap};
 use geyserite_api::Identifier;
 use geyserite_protocol_java::data::component::{
-    AttackRange, Consumable, EquipmentSlot, Equippable, FoodProperties, KineticWeapon,
-    KineticWeaponCondition, PiercingWeapon, SwingAnimation, SwingAnimationType, ToolData,
-    UseCooldown, UseEffects,
+    AttackRange, Consumable, CookingFuel, EquipmentSlot, Equippable, FoodProperties, KineticWeapon,
+    KineticWeaponCondition, PiercingWeapon, Resolvable, SwingAnimation, SwingAnimationType,
+    ToolData, UseCooldown, UseEffects,
 };
 use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, DataComponents};
 use geyserite_protocol_java::data::Sound;
@@ -115,7 +115,9 @@ pub fn convert_component_patch(
             PiercingWeapon { deals_knockback: false, dismounts: false, sound: None, hit_sound: None };
         patch.put(DataComponentType::PiercingWeapon, DataComponentValue::PiercingWeapon(value));
     }
-    if let Some(swing) = added.get(&java::swing_animation()) {
+    #[allow(deprecated)]
+    let old_name = added.get(&java::swing_animation());
+    if let Some(swing) = added.get(&java::attack_animation()).or(old_name) {
         let value =
             SwingAnimation { animation_type: SwingAnimationType::Whack, duration: swing.duration };
         patch.put(DataComponentType::AttackAnimation, DataComponentValue::SwingAnimation(value));
@@ -127,6 +129,18 @@ pub fn convert_component_patch(
             speed_multiplier: effects.speed_multiplier,
         };
         patch.put(DataComponentType::UseEffects, DataComponentValue::UseEffects(value));
+    }
+    // Bedrock doesn't get their values, it only has to know that the item has them
+    if added.get(&java::compostable()).is_some() {
+        let value = DataComponentValue::Compostable(Resolvable::Constant(0));
+        patch.put(DataComponentType::Compostable, value);
+    }
+    if added.get(&java::cooking_fuel()).is_some() {
+        let value = CookingFuel {
+            burn_time: Resolvable::Constant(0),
+            speed_multiplier: Resolvable::Constant(0.0),
+        };
+        patch.put(DataComponentType::CookingFuel, DataComponentValue::CookingFuel(value));
     }
     if let Some(glint) = added.get(&java::enchantment_glint_override()) {
         let value = DataComponentValue::Bool(*glint);
