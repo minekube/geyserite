@@ -96,14 +96,9 @@ pub use lectern_update::{BedrockLecternUpdateTranslator, ServerboundLecternUpdat
 pub use command_block_update::{
     BedrockCommandBlockMode, BedrockCommandBlockUpdateTranslator, ServerboundCommandBlockUpdatePacket,
 };
-pub use structure_block_update::{
-    BedrockStructureBlockUpdateTranslator, ServerboundStructureBlockUpdatePacket, StructureAnimationMode,
-    StructureMirror, StructureMode, StructureRotation, StructureSettings,
-};
-pub use structure_template_data_request::{
-    BedrockStructureTemplateDataRequestTranslator, ServerboundStructureTemplateDataRequestPacket,
-    StructureTemplateRequestType,
-};
+pub use request_permissions::BedrockRequestPermissionsTranslator;
+pub use structure_block_update::BedrockStructureBlockUpdateTranslator;
+pub use structure_template_data_request::BedrockStructureTemplateDataRequestTranslator;
 
 // Emote/sound translators
 pub use emote::BedrockEmoteTranslator;

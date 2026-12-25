@@ -5460,56 +5460,6 @@ impl GeyserSession {
         self.send_java(ServerboundSetJigsawBlockPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
-    /// Send a structure block update to the Java server
-    ///
-    /// Based on Java's ServerboundSetStructureBlockPacket.
-    #[allow(clippy::too_many_arguments)]
-    pub fn send_set_structure_block(
-        &self,
-        x: i32,
-        y: i32,
-        z: i32,
-        action: geyserite_protocol_java::packets::serverbound::UpdateStructureBlockAction,
-        mode: geyserite_protocol_java::packets::serverbound::UpdateStructureBlockMode,
-        name: String,
-        offset_x: i8,
-        offset_y: i8,
-        offset_z: i8,
-        size_x: u8,
-        size_y: u8,
-        size_z: u8,
-        mirror: geyserite_protocol_java::packets::serverbound::JavaStructureMirror,
-        rotation: geyserite_protocol_java::packets::serverbound::JavaStructureRotation,
-        integrity: f32,
-        seed: i64,
-        ignore_entities: bool,
-        show_bounding_box: bool,
-    ) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundSetStructureBlockPacket;
-
-        let packet = ServerboundSetStructureBlockPacket::new(
-            x,
-            y,
-            z,
-            action,
-            mode,
-            name,
-            offset_x,
-            offset_y,
-            offset_z,
-            size_x,
-            size_y,
-            size_z,
-            mirror,
-            rotation,
-            integrity,
-            seed,
-            ignore_entities,
-            show_bounding_box,
-        );
-        self.send_java(ServerboundSetStructureBlockPacket::PACKET_ID, |buf| packet.encode(buf));
-    }
-
     /// Send a keep alive response to the Java server
     ///
     /// Based on Java's ServerboundKeepAlivePacket.

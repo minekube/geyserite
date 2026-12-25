@@ -1,95 +1,59 @@
-//! Bedrock structure template data request translator
+//! Shows the size of a structure while its structure block is open
+//!
+//! The client asks for it whenever the screen opens or the name of the structure changes. Java has
+//! no such preview, but loading the structure makes the server send its size.
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/bedrock/BedrockStructureTemplateDataRequestTranslator.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockStructureTemplateDataRequestTranslator.java
-//!
-//! Handles structure template data requests from Bedrock clients.
+
+use bedrock_protocol_rs::packet::StructureTemplateDataRequestPacket;
+use bedrock_protocol_rs::types::{StructureTemplateRequestOperation, Vector3i};
+use geyserite_protocol_java::packets::serverbound::{UpdateStructureBlockAction, UpdateStructureBlockMode};
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::util::structure_block_utils::{
+    calculate_offset, send_empty_structure_data, send_java_structure_packet, send_structure_data,
+};
 
-/// Request type
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StructureTemplateRequestType {
-    /// Export structure
-    ExportFromSaveMode,
-    /// Export structure from load
-    ExportFromLoadMode,
-    /// Query saved structure
-    QuerySavedStructure,
-    /// Import from file
-    ImportFromSaveMode,
-}
-
-/// Bedrock structure template data request packet
-#[derive(Debug, Clone)]
-pub struct ServerboundStructureTemplateDataRequestPacket {
-    /// Structure name
-    pub structure_name: String,
-    /// Block position X
-    pub block_x: i32,
-    /// Block position Y
-    pub block_y: i32,
-    /// Block position Z
-    pub block_z: i32,
-    /// Request type
-    pub request_type: StructureTemplateRequestType,
-}
-
-/// Translator for Bedrock structure template data request packets
 pub struct BedrockStructureTemplateDataRequestTranslator;
 
-impl PacketTranslator<ServerboundStructureTemplateDataRequestPacket>
-    for BedrockStructureTemplateDataRequestTranslator
-{
-    fn translate(
-        &self,
-        _session: &GeyserSession,
-        packet: ServerboundStructureTemplateDataRequestPacket,
-    ) {
-        // Java Geyser handles QUERY_SAVED_STRUCTURE to preview structure blocks:
-        // - Uses StructureBlockCache to track current structure
-        // - Sends Java ServerboundSetStructureBlockPacket with LOAD action
-        // - Receives structure size from Java server
-        // - Calls StructureBlockUtils.sendStructureData() to update Bedrock client
-        // Other operation types (export/import) are not supported.
+impl PacketTranslator<StructureTemplateDataRequestPacket> for BedrockStructureTemplateDataRequestTranslator {
+    fn translate(&self, session: &GeyserSession, packet: StructureTemplateDataRequestPacket) {
+        // Structures can't be exported or imported
+        if packet.operation != StructureTemplateRequestOperation::QuerySavedStructure {
+            send_empty_structure_data(session);
+            return;
+        }
 
-        tracing::trace!(
-            "Structure template request: {} at ({}, {}, {}) type={:?}",
-            packet.structure_name,
-            packet.block_x,
-            packet.block_y,
-            packet.block_z,
-            packet.request_type
+        let settings = &packet.settings;
+        let Vector3i { x, y, z } = settings.size;
+        let current = session.structure_block_cache().read().current_structure_name().map(String::from);
+        // Loading a structure whose size is known would place it
+        if (x, y, z) != (0, 0, 0) && current.as_ref().is_none_or(|current| *current == packet.name) {
+            if current.is_none() {
+                let offset = calculate_offset(settings.rotation, settings.mirror, x, z);
+                let mut cache = session.structure_block_cache().write();
+                cache.set_bedrock_offset(Some(offset));
+                cache.set_current_structure_name(Some(packet.name.clone()));
+            }
+            send_structure_data(session, (x, y, z), &packet.name);
+            return;
+        }
+
+        // The block entity translator waits for the answer
+        let position = packet.position;
+        session
+            .structure_block_cache()
+            .write()
+            .set_current_structure_block(Some((position.x, position.y, position.z)));
+        send_java_structure_packet(
+            session,
+            position,
+            UpdateStructureBlockMode::Load,
+            UpdateStructureBlockAction::LoadStructure,
+            settings,
+            true,
+            packet.name,
         );
-    }
-}
-
-impl BedrockStructureTemplateDataRequestTranslator {
-    pub fn new() -> Self {
-        Self
-    }
-}
-
-impl Default for BedrockStructureTemplateDataRequestTranslator {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_template_request() {
-        let packet = ServerboundStructureTemplateDataRequestPacket {
-            structure_name: "mystructure".to_string(),
-            block_x: 0,
-            block_y: 64,
-            block_z: 0,
-            request_type: StructureTemplateRequestType::QuerySavedStructure,
-        };
-        assert_eq!(packet.request_type, StructureTemplateRequestType::QuerySavedStructure);
     }
 }
