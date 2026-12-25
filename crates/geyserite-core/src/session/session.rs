@@ -1317,7 +1317,7 @@ impl GeyserSession {
     /// `geyserite-test-harness` does not compare this field, so it has no effect on
     /// equivalence-test pass/fail, only on how readable the captured JSONL is.
     #[cfg(feature = "packet-capture")]
-    fn debug_session_state_label(&self) -> &'static str {
+    pub(crate) fn debug_session_state_label(&self) -> &'static str {
         session_state_label(self.is_spawned(), self.is_logged_in(), self.is_logging_in())
     }
 
