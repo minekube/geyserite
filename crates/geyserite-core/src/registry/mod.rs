@@ -57,6 +57,30 @@ pub trait Registry {
     fn is_loaded(&self) -> bool;
 }
 
+/// Some of the Java block states, as one bit for each
+#[derive(Default)]
+pub struct StateSet(RwLock<Vec<u64>>);
+
+impl StateSet {
+    pub const fn new() -> Self {
+        Self(RwLock::new(Vec::new()))
+    }
+
+    pub fn insert(&self, java_id: i32) {
+        let Ok(java_id) = usize::try_from(java_id) else { return };
+        let mut words = self.0.write();
+        if words.len() <= java_id / 64 {
+            words.resize(java_id / 64 + 1, 0);
+        }
+        words[java_id / 64] |= 1 << (java_id % 64);
+    }
+
+    pub fn contains(&self, java_id: i32) -> bool {
+        let Ok(java_id) = usize::try_from(java_id) else { return false };
+        self.0.read().get(java_id / 64).is_some_and(|word| word >> (java_id % 64) & 1 == 1)
+    }
+}
+
 /// A simple key-value mapping registry
 ///
 /// Based on Java's SimpleMappedRegistry

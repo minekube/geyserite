@@ -129,8 +129,8 @@ fn send_block_packets(
     let id = defined_head.unwrap_or_else(|| mappings.get_bedrock_block_id(state.java_id()) as u32);
     session.send_packet(&UpdateBlockPacket::new(x, y, z, id));
 
-    let is_waterlogged = BlockRegistries::waterlogged_states().get(&state.java_id());
-    let liquid = if is_waterlogged.unwrap_or_default() {
+    let is_waterlogged = BlockRegistries::waterlogged_states().contains(state.java_id());
+    let liquid = if is_waterlogged {
         mappings.bedrock_water_id
     } else {
         mappings.bedrock_air.runtime_id

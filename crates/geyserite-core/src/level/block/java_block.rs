@@ -9,6 +9,7 @@
 //! `block_states.json` is extracted from Blocks.java by `tools/extract_block_states.ts`.
 
 use std::collections::HashMap;
+use std::iter::repeat_n;
 use std::sync::OnceLock;
 
 use geyserite_api::block::custom::nonvanilla::JavaBlockState;
@@ -372,11 +373,15 @@ impl JavaBlock {
 /// the id.
 impl BlockState {
     pub fn block(&self) -> Option<&'static JavaBlock> {
+        /// The index of the block of every vanilla state, as this is asked for all the time
+        static INDEXES: OnceLock<Box<[u16]>> = OnceLock::new();
         let blocks = JavaBlock::all();
-        let next = blocks.partition_point(|block| block.first_state <= self.java_id());
-        let block = blocks.get(next.checked_sub(1)?)?;
-        if self.java_id() < block.first_state + block.state_count() {
-            return Some(block);
+        let indexes = INDEXES.get_or_init(|| {
+            let states = |(index, block): (usize, &JavaBlock)| repeat_n(index as u16, block.state_count() as usize);
+            blocks.iter().enumerate().flat_map(states).collect()
+        });
+        if let Some(index) = indexes.get(usize::try_from(self.java_id()).ok()?) {
+            return blocks.get(usize::from(*index));
         }
         let non_vanilla = NON_VANILLA.get().filter(|blocks| self.java_id() <= blocks.last_state)?;
         // IDs between the blocks of mods are air

@@ -5,6 +5,7 @@
 
 use bedrock_protocol_rs::packet::LevelChunkPacket;
 use bytes::{BufMut, Bytes, BytesMut};
+use hashbrown::HashMap;
 
 use geyserite_protocol_java::data::chunk::{ChunkSection, DataPalette, Palette};
 use geyserite_protocol_java::data::level::BlockEntityInfo;
@@ -22,7 +23,7 @@ use crate::translator::level::block::entity::{
 };
 use crate::translator::level::BiomeTranslator;
 use crate::translator::PacketTranslator;
-use crate::util::chunk::{index_yzx_to_xzy, update_chunk_position, EMPTY_BIOME_DATA};
+use crate::util::chunk::{index_xzy_to_yzx, update_chunk_position, EMPTY_BIOME_DATA};
 use crate::util::nbt_map::{as_compound, Compound};
 
 /// Tells the client to carry on the biome data from the section below
@@ -174,7 +175,7 @@ fn translate_chunk(
         chunk_z: packet.z,
         dimension_id: bedrock_dimension_id,
         sub_chunk_count: section_count as u32,
-        data: output.to_vec(),
+        data: output.into(),
         ..Default::default()
     })
 }
@@ -189,79 +190,106 @@ fn translate_blocks(
     let air = mappings.bedrock_air.runtime_id;
     let water = mappings.bedrock_water_id;
 
-    let java_palette = match blocks.palette() {
-        Palette::Singleton(java_id) => {
-            // There's only one block here. Very easy!
-            let java_id = *java_id;
-            let block = mappings.get_bedrock_block_id(java_id);
-            let mut layers = vec![BlockStorage::with_version(block, BitArrayVersion::V0)];
-            if is_waterlogged(java_id) {
-                layers.push(BlockStorage::with_version(water, BitArrayVersion::V0));
-            }
-            // If a chunk contains all of the same piston or flower pot then god help us
-            return layers;
+    if let Palette::Singleton(java_id) = *blocks.palette() {
+        // There's only one block here. Very easy!
+        let block = mappings.get_bedrock_block_id(java_id);
+        let mut layers = vec![BlockStorage::with_version(block, BitArrayVersion::V0)];
+        if is_waterlogged(java_id) {
+            layers.push(BlockStorage::with_version(water, BitArrayVersion::V0));
         }
-        Palette::Global => {
-            // As this is the global palette, simply iterate through the whole chunk section once
-            let mut layers = [BlockStorage::new(air), BlockStorage::new(air)];
-            for yzx in 0..BLOCK_STORAGE_SIZE {
-                let java_id = state_at(blocks, yzx);
-                let xzy = index_yzx_to_xzy(yzx);
-                layers[0].set_full_block(xzy, mappings.get_bedrock_block_id(java_id));
-                if is_waterlogged(java_id) {
-                    layers[1].set_full_block(xzy, water);
-                }
-                block_entities.add_bedrock_only(BlockState::from_java_id(java_id), yzx, section_y);
-            }
-            return layers.into();
-        }
-        Palette::List(states) => states,
-    };
+        // If a chunk contains all of the same piston or flower pot then god help us
+        return layers;
+    }
     let Some(storage) = blocks.storage() else { return Vec::new() };
-    // What isn't in the palette is air for the client
-    let palette_id = |yzx| {
-        let id = storage.get(yzx) as usize;
-        if id < java_palette.len() { id } else { 0 }
+    let mut ids = [0; BLOCK_STORAGE_SIZE];
+    storage.copy_to(&mut ids);
+
+    let Palette::List(java_palette) = blocks.palette() else {
+        return translate_global_blocks(mappings, &mut ids, section_y, block_entities);
     };
+    // What isn't in the palette is air for the client
+    let palette_id = |id: i32| if (id as usize) < java_palette.len() { id as usize } else { 0 };
 
     let bedrock_palette = java_palette.iter().map(|id| mappings.get_bedrock_block_id(*id)).collect();
-    let waterlogged: Vec<bool> = java_palette.iter().map(|id| is_waterlogged(*id)).collect();
 
     // Only iterate through the whole section for block entities if the palette contains such a
     // block, as most sections will not contain any
     let states = java_palette.iter().map(|id| BlockState::from_java_id(*id));
-    if states.clone().any(has_bedrock_only_tag) {
-        for yzx in 0..BLOCK_STORAGE_SIZE {
-            let state = BlockState::from_java_id(java_palette[palette_id(yzx)]);
-            block_entities.add_bedrock_only(state, yzx, section_y);
+    let tagged: Vec<bool> = states.map(has_bedrock_only_tag).collect();
+    if tagged.contains(&true) {
+        for (yzx, id) in ids.iter().map(|id| palette_id(*id)).enumerate().filter(|(_, id)| tagged[*id]) {
+            block_entities.add_bedrock_only(BlockState::from_java_id(java_palette[id]), yzx, section_y);
         }
     }
 
     let bits = (usize::BITS - java_palette.len().leading_zeros()) as u8;
     let version = BitArrayVersion::for_bits_ceil(bits).unwrap_or(BitArrayVersion::V16);
-    let mut data = version.create_array(BLOCK_STORAGE_SIZE);
-    for yzx in 0..BLOCK_STORAGE_SIZE {
-        data.set(index_yzx_to_xzy(yzx), palette_id(yzx) as u32);
-    }
+    let data = version
+        .create_array_from(BLOCK_STORAGE_SIZE, |xzy| palette_id(ids[index_xzy_to_yzx(xzy)]) as u32);
     let mut layers = vec![BlockStorage::from_parts(data, bedrock_palette)];
 
+    let waterlogged: Vec<bool> = java_palette.iter().map(|id| is_waterlogged(*id)).collect();
     if waterlogged.contains(&true) {
-        let mut data = BitArrayVersion::V1.create_array(BLOCK_STORAGE_SIZE);
-        for yzx in (0..BLOCK_STORAGE_SIZE).filter(|yzx| waterlogged[palette_id(*yzx)]) {
-            data.set(index_yzx_to_xzy(yzx), 1);
-        }
+        let data = BitArrayVersion::V1.create_array_from(BLOCK_STORAGE_SIZE, |xzy| {
+            waterlogged[palette_id(ids[index_xzy_to_yzx(xzy)])].into()
+        });
         // Air - see BlockStorage's constructor for more information
         layers.push(BlockStorage::from_parts(data, vec![air, water]));
     }
     layers
 }
 
-fn is_waterlogged(java_id: i32) -> bool {
-    BlockRegistries::waterlogged_states().get(&java_id).unwrap_or(false)
+/// The layers of a section without a palette. `states` are the Java ones in Java's order.
+fn translate_global_blocks(
+    mappings: &BlockMappings,
+    states: &mut [i32; BLOCK_STORAGE_SIZE],
+    section_y: i32,
+    block_entities: &mut BlockEntities,
+) -> Vec<BlockStorage> {
+    /// What is known about a Java state once it was there
+    struct Known {
+        palette_id: i32,
+        waterlogged: bool,
+        tagged: bool,
+    }
+
+    // Both layers start with air, and the blocks follow in the order in which they appear
+    let mut palette = vec![mappings.bedrock_air.runtime_id];
+    let mut palette_ids = HashMap::<i32, i32>::new();
+    palette_ids.insert(palette[0], 0);
+    let mut known_states = HashMap::<i32, Known>::new();
+    let mut waterlogged = [false; BLOCK_STORAGE_SIZE];
+    for (yzx, state) in states.iter_mut().enumerate() {
+        let java_id = *state;
+        let known = known_states.entry(java_id).or_insert_with(|| {
+            let block = mappings.get_bedrock_block_id(java_id);
+            let palette_id = *palette_ids.entry(block).or_insert_with(|| {
+                palette.push(block);
+                palette.len() as i32 - 1
+            });
+            let tagged = has_bedrock_only_tag(BlockState::from_java_id(java_id));
+            Known { palette_id, waterlogged: is_waterlogged(java_id), tagged }
+        });
+        if known.tagged {
+            block_entities.add_bedrock_only(BlockState::from_java_id(java_id), yzx, section_y);
+        }
+        waterlogged[yzx] = known.waterlogged;
+        *state = known.palette_id;
+    }
+
+    let blocks = BlockStorage::version_for(palette.len())
+        .create_array_from(BLOCK_STORAGE_SIZE, |xzy| states[index_xzy_to_yzx(xzy)] as u32);
+    let mut water_palette = vec![mappings.bedrock_air.runtime_id];
+    if waterlogged.contains(&true) {
+        water_palette.push(mappings.bedrock_water_id);
+    }
+    let water = BlockStorage::version_for(water_palette.len())
+        .create_array_from(BLOCK_STORAGE_SIZE, |xzy| waterlogged[index_xzy_to_yzx(xzy)].into());
+    vec![BlockStorage::from_parts(blocks, palette), BlockStorage::from_parts(water, water_palette)]
 }
 
-fn state_at(blocks: &DataPalette, yzx: usize) -> i32 {
-    blocks.get(yzx & 0xF, yzx >> 8, (yzx >> 4) & 0xF)
+fn is_waterlogged(java_id: i32) -> bool {
+    BlockRegistries::waterlogged_states().contains(java_id)
 }
 
 /// The block entities at the end of the packet
@@ -273,11 +301,8 @@ struct BlockEntities<'a> {
 }
 
 impl BlockEntities<'_> {
-    /// Some blocks are only block entities in Bedrock
+    /// For the blocks that are only block entities in Bedrock, see `has_bedrock_only_tag`
     fn add_bedrock_only(&mut self, state: BlockState, yzx: usize, section_y: i32) {
-        if !has_bedrock_only_tag(state) {
-            return;
-        }
         let [x, y, z] = [yzx & 0xF, yzx >> 8, (yzx >> 4) & 0xF].map(|it| it as i32);
         let position = (self.chunk.0 + x, (section_y << 4) + y, self.chunk.1 + z);
         if let Some(tag) = bedrock_only_tag(self.mappings, state, position) {
@@ -507,7 +532,7 @@ mod tests {
         for i in 0..512 {
             blocks.set(i & 0xF, 8 + (i >> 8), (i >> 4) & 0xF, 1 + i as i32);
         }
-        assert!(blocks.palette().is_global());
+        assert_eq!(*blocks.palette(), Palette::Global);
         assert_eq!(bedrock_only_tags(&blocks).iter().map(summary).collect::<Vec<_>>()[..3], expected);
     }
 
@@ -523,5 +548,74 @@ mod tests {
         let set: Vec<_> =
             (0..BLOCK_STORAGE_SIZE).filter(|xzy| layers[0].bit_array().get(*xzy) != 0).collect();
         assert_eq!(set, [(1 << 8) | (2 << 4) | 3]);
+    }
+
+    /// Goes through the blocks one after the other, as Java does
+    fn translate_slowly(mappings: &BlockMappings, blocks: &DataPalette) -> Vec<BlockStorage> {
+        let air = mappings.bedrock_air.runtime_id;
+        let bits = |palette: &[i32]| (usize::BITS - palette.len().leading_zeros()) as u8;
+        let (mut layers, waterlogged) = match blocks.palette() {
+            Palette::List(states) => {
+                let palette = states.iter().map(|id| mappings.get_bedrock_block_id(*id)).collect();
+                let version = BitArrayVersion::for_bits_ceil(bits(states)).unwrap();
+                let blocks = BlockStorage::from_parts(version.create_array(BLOCK_STORAGE_SIZE), palette);
+                let water = BitArrayVersion::V1.create_array(BLOCK_STORAGE_SIZE);
+                let water = BlockStorage::from_parts(water, vec![air, mappings.bedrock_water_id]);
+                (vec![blocks, water], states.iter().any(|id| is_waterlogged(*id)))
+            }
+            _ => (vec![BlockStorage::new(air), BlockStorage::new(air)], true),
+        };
+        for xzy in 0..BLOCK_STORAGE_SIZE {
+            // In Java's order, as that is the one of the palette
+            let yzx = xzy;
+            let xzy = index_xzy_to_yzx(yzx);
+            let java_id = blocks.get(yzx & 0xF, yzx >> 8, (yzx >> 4) & 0xF);
+            match blocks.palette() {
+                // The same block can be there twice
+                Palette::List(states) => {
+                    let id = states.iter().position(|state| *state == java_id).unwrap();
+                    layers[0].bit_array_mut().set(xzy, id as u32);
+                }
+                _ => layers[0].set_full_block(xzy, mappings.get_bedrock_block_id(java_id)),
+            }
+            if is_waterlogged(java_id) {
+                layers[1].set_full_block(xzy, mappings.bedrock_water_id);
+            }
+        }
+        layers.truncate(if waterlogged { 2 } else { 1 });
+        layers
+    }
+
+    #[test]
+    fn sections_of_every_size_are_the_same_as_block_by_block() {
+        let water = state("oak_slab", &[("type", "bottom"), ("waterlogged", "true")]).java_id();
+        BlockRegistries::waterlogged_states().insert(water);
+        let mut mappings = BlockMappings::default();
+        // Some blocks look the same in Bedrock, and air is not the first one
+        mappings.java_to_bedrock = (0..JavaBlock::total_states() as i32).map(|id| 9 + id / 2).collect();
+        mappings.bedrock_air.runtime_id = 9;
+        mappings.bedrock_water_id = 5;
+        for size in [2, 3, 4, 9, 16, 17, 33, 100, 256, 257, 600, 2000] {
+            for with_water in [false, true] {
+                let mut blocks = DataPalette::create_for_block_state(0, JavaBlock::total_states());
+                for yzx in 0..BLOCK_STORAGE_SIZE {
+                    let index = (yzx as u32).wrapping_mul(0x9E37_79B9) as usize >> 8;
+                    let java_id = match index % size {
+                        1 if with_water => water,
+                        other => 1 + other as i32,
+                    };
+                    blocks.set(yzx & 0xF, yzx >> 8, (yzx >> 4) & 0xF, java_id);
+                }
+                let mut block_entities =
+                    BlockEntities { mappings: &mappings, chunk: (0, 0), data: BytesMut::new() };
+                let written = |layers: Vec<BlockStorage>| {
+                    let mut data = BytesMut::new();
+                    GeyserChunkSection::with_storage(layers, 0).write_to_network(&mut data);
+                    data
+                };
+                let layers = written(translate_blocks(&mappings, &blocks, 0, &mut block_entities));
+                assert!(layers == written(translate_slowly(&mappings, &blocks)), "{size} {with_water}");
+            }
+        }
     }
 }

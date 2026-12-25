@@ -14,7 +14,7 @@ use std::sync::{Arc, OnceLock};
 
 use super::custom_types::CustomSkull;
 use super::types::{BedrockBlock, BlockMappings};
-use super::{MappedRegistry, VersionedRegistry};
+use super::{MappedRegistry, StateSet, VersionedRegistry};
 use crate::level::physics::BoundingBox;
 use crate::translator::collision::block_collision::BlockCollision;
 
@@ -49,8 +49,10 @@ impl BlockRegistries {
     }
 
     /// Waterlogged block states (Java block state IDs that are waterlogged)
-    pub fn waterlogged_states() -> &'static MappedRegistry<i32, bool> {
-        static REGISTRY: Lazy<MappedRegistry<i32, bool>> = Lazy::new(MappedRegistry::new);
+    ///
+    /// Ported from: `BlockRegistries.WATERLOGGED`
+    pub fn waterlogged_states() -> &'static StateSet {
+        static REGISTRY: StateSet = StateSet::new();
         &REGISTRY
     }
 

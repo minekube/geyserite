@@ -145,8 +145,8 @@ async fn items_and_blocks_of_mods_are_loaded_for_every_version() {
     }
 
     // What doesn't depend on the version
-    assert_eq!(BlockRegistries::waterlogged_states().get(&first), None);
-    assert_eq!(BlockRegistries::waterlogged_states().get(&(first + 1)), Some(true));
+    assert!(!BlockRegistries::waterlogged_states().contains(first));
+    assert!(BlockRegistries::waterlogged_states().contains(first + 1));
     let collision = BlockRegistries::get_collision(first).unwrap();
     assert_eq!(collision.bounding_boxes(), [BoundingBox::new(0.5, 0.25, 0.5, 1.0, 0.5, 1.0)]);
     assert_eq!(BlockState::from_java_id(first).identifier(), Some("mymod:crate"));

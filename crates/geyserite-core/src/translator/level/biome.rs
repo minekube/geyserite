@@ -8,7 +8,10 @@
 use geyserite_protocol_java::data::chunk::{DataPalette, Palette};
 
 use crate::level::chunk::bitarray::BitArrayVersion;
-use crate::level::chunk::BlockStorage;
+use crate::level::chunk::{BlockStorage, BLOCK_STORAGE_SIZE};
+
+/// The biomes of a section
+const CELLS: usize = 64;
 
 /// Biome translator for converting Java biome data to Bedrock format
 pub struct BiomeTranslator;
@@ -69,35 +72,15 @@ impl BiomeTranslator {
             }
         }
 
-        // Prevent resizing by allocating appropriate bit array size
-        let bits_per_entry = storage.map(|s| s.bits_per_entry()).unwrap_or(0);
-        let bit_array = BitArrayVersion::for_bits_ceil(bits_per_entry)
-            .unwrap_or(BitArrayVersion::V0)
-            .create_array(4096);
-
-        let mut bedrock_palette = Vec::with_capacity(java_palette.len());
-        for &java_id in java_palette {
-            bedrock_palette.push(biome_lookup(java_id));
+        let bedrock_palette = java_palette.iter().map(|java_id| biome_lookup(*java_id)).collect();
+        let bits_per_entry = storage.map_or(0, |storage| storage.bits_per_entry());
+        let version = BitArrayVersion::for_bits_ceil(bits_per_entry).unwrap_or(BitArrayVersion::V0);
+        let mut cells = [0; CELLS];
+        if let Some(storage) = storage {
+            storage.copy_to(&mut cells);
         }
-
-        let mut bedrock_storage = BlockStorage::from_parts(bit_array, bedrock_palette);
-
-        // Each biome section is 4x4x4 entries, but Bedrock expects full 16x16x16
-        // Expand 64 biome entries to 4096 block positions
-        if let Some(java_storage) = storage {
-            for i in 0..64 {
-                let idx = java_storage.get(i);
-                let x = i & 3;
-                let y = (i >> 4) & 3;
-                let z = (i >> 2) & 3;
-
-                // Convert 4x4x4 biome coordinates to 16x16x16 block coordinates
-                // Each biome covers a 4x4x4 region
-                Self::multiply_id_to_storage(&mut bedrock_storage, idx as u32, x, y, z);
-            }
-        }
-
-        bedrock_storage
+        let bit_array = version.create_array_from(BLOCK_STORAGE_SIZE, |xzy| cells[cell_of(xzy)] as u32);
+        BlockStorage::from_parts(bit_array, bedrock_palette)
     }
 
     /// Convert global palette biome data to Bedrock format
@@ -105,58 +88,29 @@ impl BiomeTranslator {
     where
         F: Fn(i32) -> i32,
     {
-        let mut storage = BlockStorage::new(0);
-
-        // Each biome section is 4x4x4 entries (64 total)
-        for i in 0..64 {
-            let x = i & 3;
-            let y = (i >> 4) & 3;
-            let z = (i >> 2) & 3;
-
-            // Get Java biome ID at this position
-            let java_id = biome_data.get(x, y, z);
-            let bedrock_id = biome_lookup(java_id);
-
-            // Get or create palette index for this biome (implicitly done in multiply_id_to_storage_by_id)
-            let _idx = storage.id_for(bedrock_id);
-
-            // Expand to 16x16x16 block positions
-            // Implementation note: storage.bit_array() must be called each time
-            // as the palette may grow and change the bit array
-            Self::multiply_id_to_storage_by_id(&mut storage, bedrock_id, x, y, z);
+        let mut cells = [0; CELLS];
+        if let Some(storage) = biome_data.storage() {
+            storage.copy_to(&mut cells);
         }
-
-        storage
+        let mut palette = vec![0];
+        let ids = cells.map(|java_id| {
+            let biome = biome_lookup(java_id);
+            let known = palette.iter().position(|it| *it == biome);
+            known.unwrap_or_else(|| {
+                palette.push(biome);
+                palette.len() - 1
+            }) as u32
+        });
+        let bit_array = BlockStorage::version_for(palette.len())
+            .create_array_from(BLOCK_STORAGE_SIZE, |xzy| ids[cell_of(xzy)]);
+        BlockStorage::from_parts(bit_array, palette)
     }
+}
 
-    /// Expand a biome ID at 4x4x4 position to all 4x4x4 block positions
-    fn multiply_id_to_storage(storage: &mut BlockStorage, idx: u32, x: usize, y: usize, z: usize) {
-        // Each biome coordinate covers 4 blocks
-        for block_x in (x << 2)..((x << 2) + 4) {
-            for block_z in (z << 2)..((z << 2) + 4) {
-                for block_y in (y << 2)..((y << 2) + 4) {
-                    // Bedrock block position: (x << 8) | (z << 4) | y
-                    let block_pos = (block_x << 8) | (block_z << 4) | block_y;
-                    storage.bit_array_mut().set(block_pos, idx);
-                }
-            }
-        }
-    }
-
-    /// Expand a biome ID at 4x4x4 position using id_for (for global palette)
-    fn multiply_id_to_storage_by_id(storage: &mut BlockStorage, biome_id: i32, x: usize, y: usize, z: usize) {
-        let idx = storage.id_for(biome_id);
-        // Each biome coordinate covers 4 blocks
-        for block_x in (x << 2)..((x << 2) + 4) {
-            for block_z in (z << 2)..((z << 2) + 4) {
-                for block_y in (y << 2)..((y << 2) + 4) {
-                    // Bedrock block position: (x << 8) | (z << 4) | y
-                    let block_pos = (block_x << 8) | (block_z << 4) | block_y;
-                    storage.bit_array_mut().set(block_pos, idx);
-                }
-            }
-        }
-    }
+/// Which of the 4x4x4 Java cells a Bedrock block is in. Java counts x first, then z and y.
+fn cell_of(xzy: usize) -> usize {
+    let (x, z, y) = (xzy >> 8, xzy >> 4 & 0xF, xzy & 0xF);
+    (y >> 2) << 4 | (z >> 2) << 2 | x >> 2
 }
 
 /// Default biome lookup that returns the Java ID directly

@@ -674,7 +674,7 @@ impl BlockRegistryPopulator {
 
                 // Register waterlogged state if detected
                 if Self::is_waterlogged(java_state) {
-                    BlockRegistries::waterlogged_states().insert(java_runtime_id as i32, true);
+                    BlockRegistries::waterlogged_states().insert(java_runtime_id as i32);
                 }
 
             }
@@ -692,7 +692,7 @@ impl BlockRegistryPopulator {
                 };
                 java_to_bedrock[java_state.java_id() as usize] = *runtime_id;
                 if java_state.waterlogged() {
-                    BlockRegistries::waterlogged_states().insert(java_state.java_id(), true);
+                    BlockRegistries::waterlogged_states().insert(java_state.java_id());
                 }
             }
 

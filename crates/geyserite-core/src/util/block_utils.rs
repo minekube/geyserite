@@ -425,9 +425,7 @@ pub fn restore_correct_block_and_item(
     let update_packet = UpdateBlockPacket::new(position.x, position.y, position.z, runtime_id);
     session.send_packet(&update_packet);
 
-    let is_waterlogged = crate::registry::BlockRegistries::waterlogged_states()
-        .get(&java_block_state)
-        .unwrap_or(false);
+    let is_waterlogged = crate::registry::BlockRegistries::waterlogged_states().contains(java_block_state);
     let water_runtime_id = session.block_mappings().map_or(0, |mappings| {
         if is_waterlogged {
             mappings.bedrock_water_id

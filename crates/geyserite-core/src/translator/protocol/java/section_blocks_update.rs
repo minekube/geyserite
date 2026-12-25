@@ -161,8 +161,8 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
                 FLAG_ALL,
             ));
 
-            let is_waterlogged = waterlogged_states.get(&entry.block).unwrap_or(false);
-            let was_waterlogged = waterlogged_states.get(&old_block).unwrap_or(false);
+            let is_waterlogged = waterlogged_states.contains(entry.block);
+            let was_waterlogged = waterlogged_states.contains(old_block);
             if was_waterlogged != is_waterlogged {
                 let layer_runtime_id = if is_waterlogged {
                     mappings.as_ref().map(|m| m.bedrock_water_id as u32).unwrap_or(0)

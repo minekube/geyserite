@@ -68,7 +68,7 @@ pub fn get_water_height(block_state: i32) -> f64 {
     let mut water_level = get_water_level(block_state);
 
     // Waterlogged blocks are treated as source water (level 0)
-    if BlockRegistries::waterlogged_states().get(&block_state).unwrap_or(false) {
+    if BlockRegistries::waterlogged_states().contains(block_state) {
         water_level = 0;
     }
 
@@ -93,9 +93,7 @@ pub fn get_water_height(block_state: i32) -> f64 {
 pub fn is_waterlogged(block_state: i32) -> bool {
     use crate::registry::BlockRegistries;
 
-    BlockRegistries::waterlogged_states()
-        .get(&block_state)
-        .unwrap_or(false)
+    BlockRegistries::waterlogged_states().contains(block_state)
 }
 
 /// Check if a block state contains water (water block or waterlogged)
