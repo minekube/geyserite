@@ -169,7 +169,11 @@ impl ActiveHandler {
                 set_pending(&mut pending, answer);
             }
             self.send(session, request);
-            wait(session, &receiver)
+            match self.transport {
+                // The answer comes with the other packets of the server
+                Transport::PluginMessages => session.event_loop().while_looking_up(|| wait(session, &receiver)),
+                Transport::UnixSocket(_) => wait(session, &receiver),
+            }
         })
     }
 

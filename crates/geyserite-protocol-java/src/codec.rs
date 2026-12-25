@@ -183,9 +183,9 @@ impl PacketCodec {
     /// `decrypt_in_place` on incoming bytes before calling decode.
     pub fn decode(&self, buf: &mut BytesMut) -> Result<Option<RawPacket>> {
         while let Some(mut frame) = next_frame(buf)? {
-            if self.is_compression_enabled() {
-                frame = decompress(frame)?;
-            }
+            // A part of the buffer would keep all of it as long as the packet waits, so what isn't decompressed
+            // is copied, as in Java
+            frame = if self.is_compression_enabled() { decompress(frame)? } else { BytesMut::from(&frame[..]) };
             // Java skips empty packets
             if !frame.is_empty() {
                 let mut data = frame.freeze();
@@ -242,7 +242,7 @@ fn decompress(mut frame: BytesMut) -> Result<BytesMut> {
     }
     let claimed = read_varint(&mut frame)?;
     if claimed == 0 {
-        return Ok(frame);
+        return Ok(BytesMut::from(&frame[..]));
     }
     let size = usize::try_from(claimed)
         .ok()
@@ -267,6 +267,22 @@ fn decompress(mut frame: BytesMut) -> Result<BytesMut> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_waiting_packet_does_not_keep_the_buffer() {
+        for (threshold, frame) in [(-1, &[2, 5, 9][..]), (256, &[3, 0, 5, 9])] {
+            let mut codec = PacketCodec::new();
+            codec.enable_compression(threshold);
+            let mut buf = BytesMut::with_capacity(1024 * 1024);
+            buf.put_slice(frame);
+            buf.put_slice(frame);
+            let first = codec.decode(&mut buf).unwrap().unwrap();
+            assert_eq!((first.id, &first.data[..]), (5, &[9][..]));
+            codec.decode(&mut buf).unwrap().unwrap();
+            // Only whoever has all of it gets the place of the packets back
+            assert!(buf.try_reclaim(1024 * 1024), "{first:?} still has a part of the buffer");
+        }
+    }
 
     #[test]
     fn frames_are_split_like_in_java() {

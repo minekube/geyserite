@@ -451,6 +451,44 @@ async fn packets_wait_for_each_other_but_the_network_goes_on() {
     assert!(session.erosion().is_active());
 }
 
+/// What the server sends before it answers. With one megabyte each, so that few of them are a lot.
+async fn send_large_packets(session: &GeyserSession, game: &Arc<JavaPacketHandler>, count: usize) {
+    for _ in 0..count {
+        let id = raw(&ClientboundSystemChatPacket { content: "\"\"".to_owned(), overlay: false }).id;
+        handle_game_packet(session, game, RawPacket::new(id, vec![0; 1024 * 1024].into())).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_answer_can_come_after_more_than_may_wait() {
+    let session = session_with_erosion().await;
+    let game = Arc::new(JavaPacketHandler::new(session.clone()));
+    handle_game_packet(&session, &game, piston_event(1)).await;
+    next_requests(&session).await;
+    let sending = send_large_packets(&session, &game, 7);
+    tokio::time::timeout(Duration::from_secs(5), sending).await.expect("the answer is never read");
+    assert!(!session.is_closed());
+    reply(&session, GeyserboundPacket::BlockId { transaction_id: 0, block_id: 0 });
+    // The piston can have more questions
+    serve(&session, []);
+    tokio::time::timeout(Duration::from_secs(5), settle(&session)).await.expect("nobody got the answer");
+    assert!(!session.is_closed());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_server_that_never_answers_cannot_fill_the_memory() {
+    let session = session_with_erosion().await;
+    let game = Arc::new(JavaPacketHandler::new(session.clone()));
+    handle_game_packet(&session, &game, piston_event(1)).await;
+    next_requests(&session).await;
+    send_large_packets(&session, &game, 11).await;
+    assert!(!session.is_closed());
+    send_large_packets(&session, &game, 2).await;
+    assert!(session.is_closed());
+    // The lookup ends as well, and with it everything that waited for it
+    tokio::time::timeout(Duration::from_secs(5), settle(&session)).await.expect("the lookup still waits");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
 async fn another_handshake_starts_again() {
     let session = session_with_erosion().await;

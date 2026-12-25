@@ -153,13 +153,15 @@ pub struct PacketHandler {
     packs: PackTransfer,
     /// Protocol version being used
     protocol_version: i32,
+    /// The bytes of the packet that is read
+    packet_size: usize,
 }
 
 impl PacketHandler {
     /// Starts with offering the resource packs to the client
     pub fn new(session: Arc<GeyserSession>) -> Self {
         let packs = PackTransfer::offer(session.clone());
-        Self { packs, protocol_version: session.protocol_version(), session }
+        Self { packs, protocol_version: session.protocol_version(), packet_size: 0, session }
     }
 
     /// Handle a raw packet by ID and data
@@ -174,6 +176,7 @@ impl PacketHandler {
             ClientPacket::WrongDirection => return PacketResult::Failed,
         }
         let len = data.len();
+        self.packet_size = len;
         match self.read_packet(packet_id, data).await {
             Ok(()) => PacketResult::Handled,
             Err(_) => {
@@ -239,7 +242,7 @@ impl PacketHandler {
     ///
     /// Ported from: `PacketTranslatorRegistry.translate`
     fn translate<P: Send + 'static>(&self, translator: impl PacketTranslator<P> + 'static, packet: P) {
-        self.session.execute_in_event_loop(move |session| {
+        self.session.execute_packet_in_event_loop(self.packet_size, move |session| {
             let name = std::any::type_name::<P>().rsplit("::").next().unwrap_or_default();
             event_loop::translate(session, name, || translator.translate(session, packet));
         });

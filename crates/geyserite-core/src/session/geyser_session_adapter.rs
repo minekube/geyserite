@@ -391,7 +391,7 @@ fn translate(
     packet: RawPacket,
     translator: impl FnOnce(RawPacket) + Send + 'static,
 ) {
-    session.execute_in_event_loop(move |session| {
+    session.execute_packet_in_event_loop(packet.data.len(), move |session| {
         event_loop::translate(session, packet_name(state, packet.id), || translator(packet));
     });
 }
