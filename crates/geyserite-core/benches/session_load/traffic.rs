@@ -6,11 +6,11 @@ use geyserite_core::entity::JavaEntityType;
 use geyserite_protocol_java::data::chunk::BitStorage;
 use geyserite_protocol_java::packet::{write_varint, RawPacket};
 use geyserite_protocol_java::packets::clientbound::{
-    BlockChangeEntry, BlockPos, ClientboundAddEntityPacket, ClientboundBlockUpdatePacket,
+    BlockChangeEntry, BlockPos, ClientboundAddEntityPacket, ClientboundBlockEventPacket, ClientboundBlockUpdatePacket,
     ClientboundLevelChunkWithLightPacket, ClientboundMoveEntityPosRotPacket, ClientboundRemoveEntitiesPacket,
     ClientboundRotateHeadPacket, ClientboundSectionBlocksUpdatePacket, ClientboundSetDisplayObjectivePacket,
     ClientboundSetEntityDataPacket, ClientboundSetEntityMotionPacket, ClientboundSetObjectivePacket,
-    ClientboundSetScorePacket, EntityMetadataEntry, EntityMetadataValue, ObjectiveAction, ScoreType,
+    ClientboundSetPassengersPacket, ClientboundSetScorePacket, EntityMetadataEntry, EntityMetadataValue, ObjectiveAction, ScoreType,
     ScoreboardPosition,
 };
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
@@ -19,6 +19,7 @@ const SECTIONS: i32 = 24;
 const BLOCKS: usize = 4096;
 /// The entities have the ids after this one
 const FIRST_ENTITY: i32 = 1000;
+const BOAT: i32 = 900;
 const SCORES: i32 = 15;
 
 #[derive(Clone, Copy)]
@@ -86,19 +87,59 @@ pub fn tick(tick: i32, mobs: i32) -> Vec<RawPacket> {
     packets
 }
 
+/// Boats that the player gets in and out of, and pistons that push next to it. Not a usual tick, but
+/// the locks of the vehicle, the pistons and the player's input meet here.
+pub fn stress(tick: i32, player_id: i32) -> Vec<RawPacket> {
+    const PISTON: BlockPos = BlockPos { x: 9, y: 64, z: 8 };
+    let mut packets = Vec::new();
+    match tick % 40 {
+        0 => {
+            packets.push(spawn_as(BOAT, JavaEntityType::OakBoat, (8.5, 65.0, 8.5)));
+            packets.push(packet(ClientboundSetPassengersPacket { entity_id: BOAT, passenger_ids: vec![player_id] }));
+        }
+        20 => packets.push(packet(ClientboundSetPassengersPacket { entity_id: BOAT, passenger_ids: vec![] })),
+        30 => packets.push(packet(ClientboundRemoveEntitiesPacket { entity_ids: vec![BOAT] })),
+        _ => {}
+    }
+    if tick % 5 == 0 {
+        let piston = JavaBlock::by_identifier("minecraft:sticky_piston").expect("a block");
+        let extends = tick % 10 == 0;
+        let state = piston
+            .states()
+            .find(|state| state.value("facing") == Some("up") && state.is_true("extended") != extends)
+            .expect("a piston that looks up");
+        packets.push(packet(ClientboundBlockUpdatePacket {
+            entry: BlockChangeEntry { position: PISTON, block: state.java_id() },
+        }));
+        packets.push(packet(ClientboundBlockEventPacket {
+            position: PISTON,
+            raw_type: u8::from(!extends),
+            // Up
+            raw_value: 1,
+            block_id: piston.registry_id(),
+        }));
+    }
+    packets
+}
+
 fn entities(mobs: i32) -> std::ops::Range<i32> {
     FIRST_ENTITY..FIRST_ENTITY + mobs
 }
 
 fn spawn(entity_id: i32) -> RawPacket {
     let types = [JavaEntityType::Zombie, JavaEntityType::Cow, JavaEntityType::Skeleton, JavaEntityType::Villager];
+    let position = (f64::from(entity_id % 16), 65.0, f64::from(entity_id / 16 % 16));
+    spawn_as(entity_id, types[entity_id as usize % types.len()], position)
+}
+
+fn spawn_as(entity_id: i32, entity_type: JavaEntityType, (x, y, z): (f64, f64, f64)) -> RawPacket {
     packet(ClientboundAddEntityPacket {
         entity_id,
         uuid: uuid::Uuid::from_u128(entity_id as u128),
-        entity_type: types[entity_id as usize % types.len()] as i32,
-        x: f64::from(entity_id % 16),
-        y: 65.0,
-        z: f64::from(entity_id / 16 % 16),
+        entity_type: entity_type as i32,
+        x,
+        y,
+        z,
         velocity_x: 0.0,
         velocity_y: 0.0,
         velocity_z: 0.0,

@@ -37,6 +37,8 @@ struct Options {
     sessions: usize,
     mobs: i32,
     seconds: u64,
+    /// Whether everyone gets in and out of boats and stands on pistons
+    stress: bool,
 }
 
 impl Options {
@@ -50,6 +52,7 @@ impl Options {
             sessions: number("--sessions", 10) as usize,
             mobs: number("--mobs", 120) as i32,
             seconds: number("--seconds", 10),
+            stress: args.iter().any(|arg| arg == "--stress"),
         }
     }
 }
@@ -207,13 +210,15 @@ async fn play(players: &[Player], peers: &Peers, options: &Options) {
         .map(|player| {
             let java = JavaPacketHandler::new(player.session.clone());
             let (mobs, ticks) = (options.mobs, options.seconds as i32 * 20);
+            let stressed = options.stress.then(|| player.session.player_entity().entity_id());
             tokio::spawn(async move {
                 let mut slowest = Duration::ZERO;
                 let mut interval = tokio::time::interval(TICK);
                 interval.set_missed_tick_behavior(MissedTickBehavior::Burst);
                 for tick in 0..ticks {
                     let due = interval.tick().await;
-                    for packet in traffic::tick(tick, mobs) {
+                    let stress = stressed.map(|player| traffic::stress(tick, player)).unwrap_or_default();
+                    for packet in traffic::tick(tick, mobs).into_iter().chain(stress) {
                         java.handle_packet(&packet);
                         tokio::task::yield_now().await;
                     }
