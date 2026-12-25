@@ -10,9 +10,9 @@ services:
       EULA: "TRUE"
       TYPE: PAPER
       # Must follow geyserite_protocol_java::MINECRAFT_VERSION.  The Rust
-      # codec currently speaks Java 26.2/protocol 776; using the former 1.21.4
+      # codec currently speaks Java 26.4.1/protocol 779; using the former 1.21.4
       # fixture disconnects before configuration and proves no gameplay path.
-      VERSION: "26.2"
+      VERSION: "26.4.1"
       ONLINE_MODE: "FALSE"
       ENFORCE_SECURE_PROFILE: "FALSE"
       MOTD: "Geyserite E2E Test Server"
