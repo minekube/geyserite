@@ -434,7 +434,7 @@ async fn packets_wait_for_each_other_but_the_network_goes_on() {
     assert_eq!(next_requests(&session).await, [asks_for_piston]);
 
     // Without an answer the next packets wait too, except for those of the connection
-    handle_game_packet(&session, &game, raw(&ClientboundChunkBatchFinishedPacket { batch_size: 1 })).await;
+    handle_game_packet(&session, &game, raw(&ClientboundKeepAlivePacket { id: 1 })).await;
     assert_eq!(session.sent_java_packets.lock().len(), 1);
     session.execute_in_event_loop(|session| session.set_world_name("the next packet".into()));
     tokio::time::sleep(Duration::from_millis(20)).await;
