@@ -5,7 +5,7 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use bedrock_protocol_rs::packet::{NetworkStackLatencyPacket, TextPacket};
 use bedrock_protocol_rs::BedrockPacket;
-use geyserite_test_harness::client::{Client, Keeps, Options, Player, Transport, Version, Watch, VERSIONS};
+use geyserite_test_harness::client::{Client, Keeps, Options, Player, Transport, Version, Watch};
 use geyserite_test_harness::compare::Recording;
 use geyserite_test_harness::Paper;
 use tokio::time::sleep;
@@ -21,11 +21,6 @@ const CHUNKS: Duration = Duration::from_millis(700);
 /// How long a proxy takes for what it does on its own later
 const LATE: Duration = Duration::from_millis(150);
 
-/// The newest version both proxies know
-pub fn version() -> Version {
-    *VERSIONS.iter().find(|version| version.protocol == 2169).expect("the version is known")
-}
-
 /// Everything one of the proxies has to play a scenario
 pub struct Stage<'a> {
     pub paper: &'a Paper,
@@ -33,14 +28,15 @@ pub struct Stage<'a> {
     pub proxy: SocketAddr,
     /// Players who join here are players of a Java server for the proxy that is recorded
     pub elsewhere: SocketAddr,
+    /// Of all players
+    version: Version,
     recording: Mutex<Recording>,
     joined: Mutex<Vec<Watch>>,
 }
 
 impl<'a> Stage<'a> {
-    pub fn new(paper: &'a Paper, proxy: SocketAddr, elsewhere: SocketAddr) -> Self {
-        let recording = Mutex::default();
-        Self { paper, proxy, elsewhere, recording, joined: Mutex::default() }
+    pub fn new(paper: &'a Paper, version: Version, proxy: SocketAddr, elsewhere: SocketAddr) -> Self {
+        Self { paper, proxy, elsewhere, version, recording: Mutex::default(), joined: Mutex::default() }
     }
 
     pub fn finish(self) -> (Recording, Vec<Watch>) {
@@ -67,7 +63,7 @@ impl<'a> Stage<'a> {
         let options = Options {
             server: proxy,
             transport: Transport::RakNet,
-            version: version(),
+            version: self.version,
             keeps: Keeps::Everything,
             downloads_packs: false,
         };
@@ -105,7 +101,8 @@ impl<'a> Stage<'a> {
         Ok(())
     }
 
-    async fn all_chunks(&self, client: &Client) {
+    /// Waits until the server sends no more chunks.
+    pub async fn all_chunks(&self, client: &Client) {
         let count = || client.state().received.get("LevelChunk").copied();
         let mut last = None;
         while last != count() {
@@ -133,7 +130,7 @@ impl<'a> Stage<'a> {
     pub async fn settle(&self, client: &Client) -> Result<()> {
         sleep(TICKS).await;
         let since = client.now();
-        self.command(&format!("tellraw {} \"{MARK}\"", client.name())).await?;
+        self.paper.run(&format!("tellraw {} \"{MARK}\"", client.name())).await?;
         client.packet::<TextPacket>(since, "the server says that the step is over", |it| is_mark(it)).await?;
         sleep(LATE).await;
         Ok(())
@@ -141,7 +138,9 @@ impl<'a> Stage<'a> {
 
     /// Runs a command that may fail, which is the same for both proxies.
     pub async fn command(&self, command: &str) -> Result<String> {
-        self.paper.run(command).await.with_context(|| command.to_owned())
+        let answer = self.paper.run(command).await.with_context(|| command.to_owned())?;
+        self.recording().add_answer(command, &answer);
+        Ok(answer)
     }
 
     /// Lets somebody leave as they came, so that they join in the same way the next time.
@@ -151,7 +150,7 @@ impl<'a> Stage<'a> {
         client.leave().await;
         self.recording().forget(&name);
         for _ in 0..100 {
-            if !self.command("list").await?.contains(&name) {
+            if !self.paper.run("list").await?.contains(&name) {
                 break;
             }
             sleep(Duration::from_millis(100)).await;

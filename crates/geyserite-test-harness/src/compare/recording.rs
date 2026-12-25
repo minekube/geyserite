@@ -19,6 +19,8 @@ pub struct Step {
     /// What is known about all entities at the end
     entities: Tree,
     chunks: BTreeMap<(i32, i32), Vec<Chunk>>,
+    /// What the server said about the commands of the step
+    answers: Tree,
 }
 
 struct Chunk {
@@ -35,6 +37,7 @@ struct Chunk {
 #[derive(Default)]
 pub struct Recording {
     pub steps: Vec<Step>,
+    answers: Vec<(String, String)>,
     players: HashMap<String, Player>,
     /// Most sections are the same, and all of them together are too much
     cells: HashMap<Cells, Cells>,
@@ -49,6 +52,8 @@ struct Player {
     states: Entities,
     blocks: Option<Arc<Palette>>,
     items: HashMap<String, String>,
+    /// The scores in the order in which they came, by their ids
+    scores: HashMap<String, usize>,
 }
 
 /// A packet type of a step that is not the same
@@ -70,6 +75,7 @@ impl Recording {
             packets: Vec::new(),
             entities: Tree::default(),
             chunks: BTreeMap::new(),
+            answers: Tree::List(self.answers.drain(..).map(|(command, answer)| Tree::Map(command, vec![("answer".to_owned(), Tree::leaf(answer))])).collect()),
         };
         for (name, packet) in state.history.iter().skip(player.until).filter(|(_, packet)| is_part(&**packet)) {
             if let Some(packet) = packet.as_any().downcast_ref::<LevelChunkPacket>() {
@@ -81,15 +87,22 @@ impl Recording {
             }
             player.meet(&**packet, &state);
             let mut tree = Tree::of(packet);
+            player.count_scores(&mut tree);
             player.name_things(&mut tree, "");
             if player.states.take(name, &mut tree) {
                 tidy(name, &mut tree);
                 step.packets.push((*name, tree));
             }
         }
+        keep_last_weather(&mut step.packets);
         step.entities = player.states.tree();
         player.until = state.history.len();
         self.steps.push(step);
+    }
+
+    /// If the server answers something else, it isn't the proxy that makes the difference.
+    pub fn add_answer(&mut self, command: &str, answer: &str) {
+        self.answers.push((command.to_owned(), answer.to_owned()));
     }
 
     /// Forgets a player who leaves.
@@ -132,6 +145,25 @@ fn chunk(
     Ok(Chunk { palette, fields, sections, biomes })
 }
 
+/// Rain and thunder become stronger and weaker with every tick, so only what became of them counts.
+fn keep_last_weather(packets: &mut Vec<(&'static str, Tree)>) {
+    use level_events::{START_RAIN, START_THUNDER, STOP_RAIN, STOP_THUNDER};
+    let mut seen = [false; 2];
+    let mut kept: Vec<_> = std::mem::take(packets).into_iter().rev().collect();
+    kept.retain_mut(|(name, tree)| {
+        let event = tree.get("event_type").and_then(Tree::as_leaf).and_then(|it| it.parse().ok());
+        let kind = match event {
+            Some(START_RAIN | STOP_RAIN) if *name == "LevelEvent" => 0,
+            Some(START_THUNDER | STOP_THUNDER) if *name == "LevelEvent" => 1,
+            _ => return true,
+        };
+        tree.get_mut("data").map(std::mem::take);
+        !std::mem::replace(&mut seen[kind], true)
+    });
+    kept.reverse();
+    *packets = kept;
+}
+
 impl Player {
     /// Takes note of the things a packet introduces.
     fn meet(&mut self, packet: &dyn BedrockPacket, state: &ClientState) {
@@ -161,15 +193,33 @@ impl Player {
         }
     }
 
+    /// The ids of scores count up, also for those that no client ever gets.
+    fn count_scores(&mut self, tree: &mut Tree) {
+        match tree {
+            Tree::Map(_, fields) => {
+                for (field, value) in fields {
+                    match value {
+                        Tree::Leaf(id) if field == "scoreboard_id" => {
+                            let next = self.scores.len();
+                            *id = format!("score {}", self.scores.entry(std::mem::take(id)).or_insert(next));
+                        }
+                        value => self.count_scores(value),
+                    }
+                }
+            }
+            Tree::List(values) => values.iter_mut().for_each(|value| self.count_scores(value)),
+            Tree::Leaf(_) => {}
+        }
+    }
+
     /// Replaces numbers that only this session knows.
     fn name_things(&self, tree: &mut Tree, field: &str) {
         let is_entity = field.contains("entity") && field.contains("id");
         match tree {
             Tree::Leaf(value) => {
                 let name = if is_entity {
-                    // Those of nobody mean the same everywhere
                     let known = |id: &str| self.entities.get(id).cloned();
-                    known(value).or_else(|| (value.len() > 2).then(|| "<unknown>".to_owned()))
+                    known(value).or_else(|| (!matches!(&**value, "0" | "-1")).then(|| "<unknown>".to_owned()))
                 } else if field.ends_with("block_runtime_id") || field == "definition_runtime_id" {
                     value.parse().ok().and_then(|id| Some(self.blocks.as_ref()?.describe(id)))
                 } else {
@@ -261,6 +311,15 @@ fn tidy(packet: &str, tree: &mut Tree) {
             // It is JSON, which the Java Geyser writes with spaces
             if let Some(Tree::Leaf(json)) = tree.get_mut("molang_variables_json") {
                 json.retain(|character| character != ' ');
+            }
+            return;
+        }
+        "SetHud" => ("elements", sorted_by_name(list(tree, "elements"))),
+        "SetTime" => {
+            // How many days passed depends on how long the server runs
+            if let Some(Tree::Leaf(time)) = tree.get_mut("time") {
+                let time_of_day = time.parse::<i32>().map(|time| time.rem_euclid(24000));
+                time_of_day.map(|time_of_day| *time = time_of_day.to_string()).ok();
             }
             return;
         }
@@ -364,6 +423,7 @@ pub fn compare_steps(java: &Recording, rust: &Recording) -> Vec<Finding> {
                 difference,
             }));
         };
+        add("the answer to a command", diff("", &java.answers, &rust.answers));
         let types: BTreeSet<&str> = java.packets.iter().chain(&rust.packets).map(|(name, _)| *name).collect();
         for packet in types {
             let of = |step: &Step| {

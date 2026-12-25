@@ -257,6 +257,9 @@ impl ClientState {
                 slots[slot] = p.item.clone();
             };
             ContainerOpenPacket => |p| self.open_container = Some(p.clone());
+            // Opens the screen of a merchant
+            UpdateTradePacket => |p| self.open_container =
+                Some(ContainerOpenPacket::for_entity(p.container_id, p.container_type, p.trader_unique_entity_id));
             ContainerClosePacket => |_p| self.open_container = None;
             PlayerHotbarPacket => |p| self.hotbar_slot = p.selected_hotbar_slot as u8;
             MobEquipmentPacket => |p| if p.runtime_entity_id == self.runtime_id {

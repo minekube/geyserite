@@ -357,6 +357,8 @@ struct JavaBuild {
     url: &'static str,
     sha256: &'static str,
     config_version: i32,
+    /// The protocol of the newest Bedrock version it knows
+    bedrock: i32,
     /// What it needs in the `bedrock` section for clients that come over RakNet
     transport: &'static str,
 }
@@ -369,12 +371,14 @@ impl JavaBuild {
                 url: "https://download.geysermc.org/v2/projects/geyser/versions/2.11.2/builds/1231/downloads/standalone",
                 sha256: "555575927aaeb722c62a537c6afbd3db826aa3571c8e2d727f8d1c1a225bd8d9",
                 config_version: 7,
+                bedrock: 2169,
                 transport: "",
             }),
             "26.4" | "26.4.1" => Ok(Self {
                 url: "https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1354/downloads/standalone",
                 sha256: "4bf5b58ff1b56508c1df0059f2954d31611305d7f7ca622cbb28bc578206c2be",
                 config_version: 12,
+                bedrock: 2259,
                 // Nobody outside has to know about the tests
                 transport: "  transport: both\n  signaling:\n    stun-discovery: false\n",
             }),
@@ -388,7 +392,9 @@ impl JavaBuild {
     }
 }
 
-const JAVA_GEYSER_CONTAINER: &str = "geyserite-compare-java";
+fn java_geyser_container() -> String {
+    std::env::var("GEYSERITE_COMPARE_JAVA_NAME").unwrap_or_else(|_| "geyserite-compare-java".to_owned())
+}
 
 /// The original, in a container
 pub struct JavaGeyser {
@@ -396,6 +402,11 @@ pub struct JavaGeyser {
 }
 
 impl JavaGeyser {
+    /// The protocol of the newest Bedrock version it knows
+    pub fn newest_bedrock() -> Result<i32> {
+        Ok(JavaBuild::of_this_version()?.bedrock)
+    }
+
     /// The directory keeps what is downloaded for the next time.
     pub async fn start(directory: &Path, java_port: u16) -> Result<Self> {
         std::fs::create_dir_all(directory)?;
@@ -431,7 +442,7 @@ config-version: {config_version}
         let volume = format!("{}:/geyser", directory.canonicalize()?.display());
         let published = format!("127.0.0.1:{port}:19132/udp");
         docker(&[
-            "run", "-d", "--name", JAVA_GEYSER_CONTAINER, "--cpus", "2", "--memory", "1500m", "-v", &volume, "-w", "/geyser",
+            "run", "-d", "--name", &java_geyser_container(), "--cpus", "2", "--memory", "1500m", "-v", &volume, "-w", "/geyser",
             "-p", &published, "--add-host", "host.docker.internal:host-gateway",
             // The image of the Paper server, so there is nothing else to download
             "--entrypoint", "java", "itzg/minecraft-server:java25", "-Xmx1g",
@@ -448,12 +459,12 @@ config-version: {config_version}
     }
 
     pub async fn log() -> Result<String> {
-        let output = Command::new("docker").args(["logs", JAVA_GEYSER_CONTAINER]).output().await?;
+        let output = Command::new("docker").args(["logs", &java_geyser_container()]).output().await?;
         Ok(String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).into_owned())
     }
 
     pub async fn remove() -> Result<()> {
-        docker(&["rm", "-f", JAVA_GEYSER_CONTAINER]).await
+        docker(&["rm", "-f", &java_geyser_container()]).await
     }
 }
 

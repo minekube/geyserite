@@ -135,7 +135,7 @@ pub async fn conditions(stage: &Stage<'_>) -> Result<()> {
         ]),
         ("damage", vec!["damage Steve 3 minecraft:generic"]),
         ("armor", vec![
-            "item replace entity Steve armor.head with minecraft:turtle_helmet",
+            "item replace entity Steve armor.head with minecraft:diamond_helmet[trim={pattern:sentry,material:gold}]",
             "item replace entity Steve armor.chest with minecraft:elytra",
             "item replace entity Steve armor.legs with minecraft:iron_leggings[enchantments={swift_sneak:3}]",
             "item replace entity Steve armor.feet with minecraft:leather_boots[dyed_color=255]",
@@ -146,11 +146,14 @@ pub async fn conditions(stage: &Stage<'_>) -> Result<()> {
         ("the border grows", vec!["worldborder set 200 1000"]),
         ("no border", vec!["worldborder set 59999968"]),
         ("a big jump", vec!["execute in minecraft:overworld run tp Steve 0.5 -50 0.5 90 30", "effect give Steve minecraft:slow_falling 5"]),
+        // Where everybody died before, because the client gets to know the last place
+        ("back", vec!["execute in minecraft:overworld run tp Steve 0.5 -60 0.5 0 0"]),
         ("death", vec!["clear Steve", "gamerule minecraft:show_death_messages true", "kill Steve"]),
     ] {
         stage.step(&steve, name, &commands).await?;
     }
     steve.respawn().await?;
+    stage.all_chunks(&steve).await;
     stage.end_step(&steve, "alive again").await?;
     stage.leave(steve).await
 }

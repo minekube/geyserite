@@ -12,16 +12,17 @@ mod stage;
 mod world;
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use anyhow::{ensure, Context, Result};
 use futures::future::LocalBoxFuture;
 use geyserite_test_harness::compare::{compare_steps, Finding, Recording};
-use geyserite_test_harness::{Geyserite, JavaGeyser, Paper, PaperServer};
+use geyserite_test_harness::client::{Version, VERSIONS};
+use geyserite_test_harness::{proxy_binary, Geyserite, JavaGeyser, Paper, PaperServer};
 
-use stage::Stage;
+use stage::{Stage, GROUND};
 
 type Play = for<'a> fn(&'a Stage) -> LocalBoxFuture<'a, Result<()>>;
 
@@ -42,9 +43,12 @@ macro_rules! scenarios {
     };
 }
 
-const USAGE: &str = "Usage: cargo test -p geyserite-test-harness --test compare -- [name...] [--list] [--all] [--show=<packet>]
+const USAGE: &str = "Usage: cargo test -p geyserite-test-harness --test compare -- [name...] [--list] [--all] [--show=<packet>] [--bedrock=<version>]
 Runs the scenarios with one of the names in theirs, or all of them. --all does not shorten the report,
-and --show prints every packet of a type from both proxies, such as --show=PlayerList.";
+--show prints every packet of a type from both proxies, such as --show=PlayerList, and --bedrock lets
+the players use an older version, such as --bedrock=26.40.";
+/// What a problem begins with if the players could not go on
+const FAILED: &str = "stopped";
 const LONGEST: Duration = Duration::from_secs(600);
 /// The differences of a kind that are printed
 const EXAMPLES: usize = 3;
@@ -56,7 +60,10 @@ async fn main() -> Result<ExitCode> {
         world::join,
         world::every_block after freeze,
         world::block_entities after build_block_entities,
+        world::actions,
+        world::dimensions after freeze,
         entities::every_entity after summon_all,
+        entities::variants after summon_variants,
         items::every_item,
         items::with_components,
         items::containers,
@@ -68,7 +75,8 @@ async fn main() -> Result<ExitCode> {
         people::others,
     ];
     let (options, names): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|it| it.starts_with('-'));
-    ensure!(options.iter().all(|it| matches!(&**it, "--list" | "--all") || it.starts_with("--show=")), "{USAGE}");
+    let is_option = |it: &String| matches!(&**it, "--list" | "--all") || it.starts_with("--show=") || it.starts_with("--bedrock=");
+    ensure!(options.iter().all(is_option), "{USAGE}");
     let chosen: Vec<_> =
         scenarios.iter().filter(|it| names.is_empty() || names.iter().any(|name| it.name.contains(&**name))).collect();
     ensure!(!chosen.is_empty(), "no scenario is called {}\n{USAGE}", names.join(" or "));
@@ -77,6 +85,10 @@ async fn main() -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
     let shown: Vec<&str> = options.iter().filter_map(|it| it.strip_prefix("--show=")).collect();
+    let version = match options.iter().find_map(|it| it.strip_prefix("--bedrock=")) {
+        Some(name) => VERSIONS.into_iter().find(|it| it.name == name).with_context(|| format!("no version {name}\n{USAGE}"))?,
+        None => newest_version()?,
+    };
     let shortens = !options.iter().any(|it| it == "--all");
     if let Ok(filter) = std::env::var("GEYSERITE_LIVE_CLIENT_LOG") {
         tracing_subscriber::fmt().with_env_filter(filter).init();
@@ -95,16 +107,23 @@ async fn main() -> Result<ExitCode> {
             "gamerule minecraft:advance_weather false",
             "gamerule minecraft:random_tick_speed 0",
             "gamerule minecraft:natural_health_regeneration false",
+            "gamerule minecraft:mob_drops false",
+            "gamerule minecraft:respawn_radius 0",
             "time set midnight",
             "weather clear",
         ] {
-            paper.run(command).await?;
+            let answer = paper.run(command).await?;
+            ensure!(!answer.contains("<--[HERE]"), "{command}: {answer}");
         }
         // The Java Geyser sends other things to the first player: the ids of its recipes start at one, and it
-        // tells that it loads the language
+        // tells that it loads the language. And everybody has died before, so all players know where.
         for proxy in [java.address, rust.address] {
-            let stage = Stage::new(&paper, proxy, proxy);
-            stage.leave(stage.join_over(proxy, "Steve").await?).await?;
+            let stage = Stage::new(&paper, version, proxy, proxy);
+            let steve = stage.join_over(proxy, "Steve").await?;
+            stage.command(&format!("execute in minecraft:overworld run tp Steve 0.5 {GROUND} 0.5 0 0")).await?;
+            stage.command("kill Steve").await?;
+            steve.respawn().await?;
+            stage.leave(steve).await?;
         }
         let mut known = known::Known::default();
         let mut count = 0;
@@ -113,13 +132,21 @@ async fn main() -> Result<ExitCode> {
             // Some scenarios stop the time, so that both proxies see the same
             paper.run("tick unfreeze").await?;
             if let Some(set) = scenario.set {
-                set(&Stage::new(&paper, rust.address, java.address)).await.with_context(|| scenario.name)?;
+                set(&Stage::new(&paper, version, rust.address, java.address)).await.with_context(|| scenario.name)?;
             }
-            let mut problems = Vec::new();
-            let of_java = play(scenario, Stage::new(&paper, java.address, rust.address), "Java", &mut problems).await;
+            let (of_java, mut java_problems) = play(scenario, Stage::new(&paper, version, java.address, rust.address)).await;
             let log_start = rust.log_length();
-            let of_rust = play(scenario, Stage::new(&paper, rust.address, java.address), "Rust", &mut problems).await;
+            let (of_rust, mut rust_problems) = play(scenario, Stage::new(&paper, version, rust.address, java.address)).await;
             let log = rust.log_since(log_start);
+            // What our codec makes of a packet is no difference if both proxies send the packet
+            let of_both: Vec<_> = java_problems.iter().filter(|it| rust_problems.contains(it)).cloned().collect();
+            for problems in [&mut java_problems, &mut rust_problems] {
+                problems.retain(|problem| !of_both.contains(problem));
+            }
+            let java_problems = java_problems.into_iter().map(|problem| format!("java: {problem}"));
+            let rust_problems = rust_problems.into_iter().map(|problem| format!("rust: {problem}"));
+            let mut problems: Vec<_> = java_problems.chain(rust_problems).collect();
+            problems.extend(of_both.into_iter().filter(|it| it.starts_with(FAILED)).map(|problem| format!("both: {problem}")));
             problems.extend(log.iter().filter(|line| line.contains(" ERROR] ")).map(|line| format!("proxy: {line}")));
             for packet in &shown {
                 for (proxy, recording) in [("java", &of_java), ("rust", &of_rust)] {
@@ -154,17 +181,24 @@ async fn main() -> Result<ExitCode> {
     Ok(if count == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE })
 }
 
+/// The newest one that the Java Geyser knows too
+fn newest_version() -> Result<Version> {
+    let newest = JavaGeyser::newest_bedrock()?;
+    VERSIONS.into_iter().find(|version| version.protocol == newest).context("the version is unknown")
+}
+
 /// Lets the players do everything through one of the proxies. What they got until a mistake is compared as well.
-async fn play(scenario: &Scenario, stage: Stage<'_>, proxy: &str, problems: &mut Vec<String>) -> Recording {
+async fn play(scenario: &Scenario, stage: Stage<'_>) -> (Recording, Vec<String>) {
+    let mut problems = Vec::new();
     match tokio::time::timeout(LONGEST, (scenario.play)(&stage)).await {
         Ok(Ok(())) => {}
-        Ok(Err(error)) => problems.push(format!("{proxy}: {error:#}")),
-        Err(_) => problems.push(format!("{proxy}: not done after {LONGEST:?}")),
+        Ok(Err(error)) => problems.push(format!("{FAILED}: {error:#}")),
+        Err(_) => problems.push(format!("{FAILED}: not done after {LONGEST:?}")),
     }
     if !problems.is_empty() {
         // Whoever is still there keeps nothing for the next scenario. Nobody has to be there.
         if let Err(error) = stage.reset("@a").await {
-            problems.push(format!("{proxy}: the players keep what they have: {error:#}"));
+            problems.push(format!("{FAILED}: the players keep what they have: {error:#}"));
         }
     }
     let (recording, joined) = stage.finish();
@@ -173,9 +207,9 @@ async fn play(scenario: &Scenario, stage: Stage<'_>, proxy: &str, problems: &mut
         // What our codec does not write as it was. Metadata and NBT come out of hash maps, whose order the
         // game does not care about.
         let problems_of = watch.problems().into_iter().filter(|problem| !is_order(problem));
-        problems.extend(problems_of.map(|problem| format!("{proxy}: {}: {problem}", watch.name())));
+        problems.extend(problems_of.map(|problem| format!("{}: {problem}", watch.name())));
     }
-    recording
+    (recording, problems)
 }
 
 fn is_order(problem: &str) -> bool {
@@ -226,22 +260,4 @@ fn without_places(path: &str) -> String {
             !is_inside
         })
         .collect()
-}
-
-/// The proxy of this checkout, or the one of `GEYSERITE_BIN`
-fn proxy_binary() -> Result<PathBuf> {
-    if let Some(binary) = std::env::var_os("GEYSERITE_BIN") {
-        return Ok(binary.into());
-    }
-    let mut build = std::process::Command::new(env!("CARGO"));
-    build.args(["build", "-p", "geyserite-standalone"]);
-    if !cfg!(debug_assertions) {
-        build.arg("--release");
-    }
-    build.current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
-    ensure!(build.status()?.success(), "the proxy can not be built");
-    // The tests are in <target>/<profile>/deps
-    let tests = std::env::current_exe()?;
-    let profile = tests.ancestors().nth(2).context("the tests are not in a target directory")?;
-    Ok(profile.join("geyserite"))
 }
