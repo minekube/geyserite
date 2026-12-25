@@ -3,13 +3,14 @@
 //! Ported from: org/geysermc/geyser/registry/mappings/MappingsType.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/mappings/MappingsType.java
 
+use crate::registry::mappings::versions::biome::BiomeMappingsReaderV1;
 use crate::registry::mappings::versions::block::BlockMappingsReaderV1;
 use crate::registry::mappings::versions::item::{ItemMappingsReaderV1, ItemMappingsReaderV2};
 use crate::registry::mappings::versions::skull::SkullMappingsReaderV1;
 use crate::registry::mappings::versions::waypoint::WaypointStyleMappingsReaderV1;
 use crate::registry::mappings::{CustomBlockMapping, MappingsReader};
 use geyserite_api::event::lifecycle::SkullTextureType;
-use geyserite_api::{CustomWaypointStyle, Identifier};
+use geyserite_api::{CustomBiomeDefinition, CustomWaypointStyle, Identifier};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -35,6 +36,13 @@ impl<K, V> MappingsType<K, V> {
     /// Reader for a supported format version.
     pub fn reader(&self, format_version: i32) -> Option<&dyn MappingsReader<K, V>> {
         self.readers.get(&format_version).map(Box::as_ref)
+    }
+}
+
+impl MappingsType<Identifier, CustomBiomeDefinition> {
+    /// The Bedrock biomes for Java biomes
+    pub fn biomes() -> Self {
+        Self::new("biomes", [(1, Box::new(BiomeMappingsReaderV1) as _)])
     }
 }
 

@@ -203,6 +203,21 @@ pub fn uuid(value: &Value) -> ReadResult<Uuid> {
     }
 }
 
+/// Red, green and blue as a number, `#rrggbb` or `#aarrggbb`. The alpha doesn't matter.
+pub fn color(value: &Value) -> ReadResult<[u8; 3]> {
+    let color = if value.is_number() {
+        int(value)? as u32
+    } else {
+        let text = string(value)?;
+        let digits = text.strip_prefix('#').filter(|digits| matches!(digits.len(), 6 | 8));
+        digits
+            .and_then(|digits| u32::from_str_radix(digits, 16).ok())
+            .ok_or("expected color to be an integer or a #rrggbb / #aarrggbb string")?
+    };
+    let [_, red, green, blue] = color.to_be_bytes();
+    Ok([red, green, blue])
+}
+
 pub fn identifier(value: &Value) -> ReadResult<Identifier> {
     Identifier::parse(&non_empty_string(value)?).map_err(|error| error.to_string())
 }
@@ -267,6 +282,16 @@ mod tests {
         assert!(boolean(&json!(1)).is_err() && boolean(&json!("TRUE")).is_err());
         assert_eq!(tag(&json!("#swords")).unwrap().to_string(), "minecraft:swords");
         assert!(tag(&json!("swords")).is_err());
+    }
+
+    #[test]
+    fn colors_are_numbers_or_hexadecimal() {
+        for value in [json!(0x12_34_56), json!("#123456"), json!("#ff123456"), json!(0x12_34_56 - 0x100_0000)] {
+            assert_eq!(color(&value), Ok([0x12, 0x34, 0x56]), "{value}");
+        }
+        for value in [json!("123456"), json!("#12345"), json!("#12345g"), json!("#1234567"), json!(1.5), json!(true)] {
+            assert!(color(&value).is_err(), "{value}");
+        }
     }
 
     #[test]
