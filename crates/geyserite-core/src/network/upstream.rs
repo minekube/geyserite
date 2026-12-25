@@ -9,7 +9,7 @@
 
 use std::collections::VecDeque;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use bedrock_protocol_rs::network::Connection;
@@ -25,6 +25,8 @@ use tracing::error;
 #[derive(Clone)]
 pub struct UpstreamSender {
     send_tx: mpsc::UnboundedSender<Bytes>,
+    /// How many packets wait, the channel can't tell
+    queued: Arc<AtomicUsize>,
 }
 
 impl UpstreamSender {
@@ -33,6 +35,7 @@ impl UpstreamSender {
     /// This is non-blocking - packets are queued and sent asynchronously
     /// by the background send task.
     pub fn send(&self, data: Bytes) -> Result<(), ()> {
+        self.queued.fetch_add(1, Ordering::Relaxed);
         self.send_tx.send(data).map_err(|_| ())
     }
 }
@@ -47,6 +50,7 @@ async fn run_upstream_send_task(
     mut rx: mpsc::UnboundedReceiver<Bytes>,
     conn: Arc<Connection>,
     closed: Arc<AtomicBool>,
+    queued: Arc<AtomicUsize>,
 ) {
     const MAX_BATCH_SIZE: usize = 32;
 
@@ -81,6 +85,7 @@ async fn run_upstream_send_task(
             closed.store(true, Ordering::Release);
             break;
         }
+        queued.fetch_sub(batch.len(), Ordering::Relaxed);
     }
 }
 
@@ -132,13 +137,14 @@ impl UpstreamSession {
 
         // Create the send channel
         let (send_tx, send_rx) = mpsc::unbounded_channel();
-        let sender = UpstreamSender { send_tx };
+        let queued = Arc::new(AtomicUsize::new(0));
+        let sender = UpstreamSender { send_tx, queued: queued.clone() };
 
         // Spawn the background send task
         let conn_clone = conn.clone();
         let closed_clone = closed.clone();
         tokio::spawn(async move {
-            run_upstream_send_task(send_rx, conn_clone, closed_clone).await;
+            run_upstream_send_task(send_rx, conn_clone, closed_clone, queued).await;
         });
 
         Self {
@@ -264,6 +270,11 @@ impl UpstreamSession {
     /// Based on UpstreamSession.isClosed() in Java
     pub fn is_closed(&self) -> bool {
         self.closed.load(Ordering::Acquire)
+    }
+
+    /// How many packets wait to be sent
+    pub fn queued(&self) -> usize {
+        self.sender.queued.load(Ordering::Relaxed)
     }
 
     /// Get the closed flag Arc for sharing with background tasks

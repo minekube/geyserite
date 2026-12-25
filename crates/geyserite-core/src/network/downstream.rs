@@ -11,7 +11,7 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicUsize, Ordering};
 
 use bytes::BytesMut;
 use geyserite_protocol_java::{JavaClient, JavaClientSender, JavaProtocolError, ProtocolState};
@@ -164,10 +164,12 @@ async fn run_send_task(
     mut codec: PacketCodec,
     connected: Arc<AtomicBool>,
     compression_threshold: Arc<AtomicI32>,
+    queued: Arc<AtomicUsize>,
 ) {
     tracing::debug!("[SEND TASK] Started");
 
     while let Some(packet) = rx.recv().await {
+        queued.fetch_sub(1, Ordering::Relaxed);
         if !connected.load(Ordering::Acquire) {
             tracing::debug!("[SEND TASK] Connection closed, stopping");
             break;
@@ -298,6 +300,7 @@ mod login_finished_order_tests {
                 address,
                 state: Arc::new(AtomicU8::new(state_to_u8(ProtocolState::Configuration))),
                 connected,
+                queued: Default::default(),
                 #[cfg(feature = "packet-capture")]
                 session_ref: std::sync::Weak::new(),
             },
@@ -423,6 +426,8 @@ pub struct DownstreamSession {
     state: Arc<AtomicU8>,
     /// Connected flag shared with sender
     connected: Arc<AtomicBool>,
+    /// How many packets wait to be sent
+    queued: Arc<AtomicUsize>,
     /// Weak reference to parent session (for packet capture)
     #[cfg(feature = "packet-capture")]
     session_ref: std::sync::Weak<crate::session::GeyserSession>,
@@ -436,6 +441,7 @@ impl Clone for DownstreamSession {
             address: self.address,
             state: self.state.clone(),  // Share the same atomic state
             connected: self.connected.clone(),
+            queued: self.queued.clone(),
             #[cfg(feature = "packet-capture")]
             session_ref: self.session_ref.clone(),
         }
@@ -469,12 +475,14 @@ impl DownstreamSession {
         // Get the shared compression threshold for the send task
         let compression_threshold = client.compression_threshold();
 
+        let queued = Arc::new(AtomicUsize::new(0));
+        let queue = queued.clone();
         // Spawn the send task if we have the components
         if let (Some(rx), Some(writer)) = (send_rx, write_half) {
             let connected_clone = connected.clone();
             let threshold_clone = compression_threshold.clone();
             tokio::spawn(async move {
-                run_send_task(rx, writer, send_codec, connected_clone, threshold_clone).await;
+                run_send_task(rx, writer, send_codec, connected_clone, threshold_clone, queue).await;
             });
         }
 
@@ -486,6 +494,7 @@ impl DownstreamSession {
             address,
             state: Arc::new(AtomicU8::new(state_to_u8(initial_state))),
             connected,
+            queued,
         })
     }
 
@@ -519,12 +528,14 @@ impl DownstreamSession {
         // Get the shared compression threshold for the send task
         let compression_threshold = client.compression_threshold();
 
+        let queued = Arc::new(AtomicUsize::new(0));
+        let queue = queued.clone();
         // Spawn the send task if we have the components
         if let (Some(rx), Some(writer)) = (send_rx, write_half) {
             let connected_clone = connected.clone();
             let threshold_clone = compression_threshold.clone();
             tokio::spawn(async move {
-                run_send_task(rx, writer, send_codec, connected_clone, threshold_clone).await;
+                run_send_task(rx, writer, send_codec, connected_clone, threshold_clone, queue).await;
             });
         }
 
@@ -536,6 +547,7 @@ impl DownstreamSession {
             address,
             state: Arc::new(AtomicU8::new(state_to_u8(initial_state))),
             connected,
+            queued,
             session_ref,
         })
     }
@@ -574,7 +586,7 @@ impl DownstreamSession {
                 0x1E => "MovePlayerPosRot",
                 _ => "Unknown",
             };
-            tracing::info!(
+            tracing::debug!(
                 "[WIRE→JAVA] {} (id={:#x}) payload=redacted len={}",
                 name,
                 packet.id,
@@ -583,7 +595,13 @@ impl DownstreamSession {
         }
 
         // Send through the channel (non-blocking)
+        self.queued.fetch_add(1, Ordering::Relaxed);
         self.sender.send(packet.clone())
+    }
+
+    /// How many packets wait to be sent
+    pub fn queued(&self) -> usize {
+        self.queued.load(Ordering::Relaxed)
     }
 
     /// Receive a raw packet from the Java server

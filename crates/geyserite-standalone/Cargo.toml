@@ -33,3 +33,10 @@ serde_yaml.workspace = true
 
 # Error handling
 anyhow.workspace = true
+
+# Profiling
+backtrace = "0.3"
+pprof = { version = "0.15", features = ["flamegraph", "prost-codec"] }
+tempfile = "3"
+tikv-jemalloc-ctl = { version = "0.8", features = ["profiling", "stats"] }
+tikv-jemallocator = { version = "0.8", features = ["profiling", "stats"] }

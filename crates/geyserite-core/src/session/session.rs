@@ -3282,7 +3282,11 @@ impl GeyserSession {
         let mut next = tokio::time::Instant::now();
         while !self.is_closed() {
             tokio::select! {
-                _ = tokio::time::sleep_until(next) => self.tick(),
+                _ = tokio::time::sleep_until(next) => {
+                    let start = std::time::Instant::now();
+                    self.tick();
+                    crate::statistics::record_tick(start.elapsed());
+                }
                 // A new rate counts at once, not after the tick of the old one
                 _ = self.tick_rate_changed.notified() => next = tokio::time::Instant::now(),
             }

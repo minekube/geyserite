@@ -81,12 +81,14 @@ reqwest = { version = "0.12", features = ["json"] }
 chrono = "0.4.42"
 url = "2"
 
+# What the system knows about the process
+libc = "0.2"
+
 # HTTP utilities
 httpdate.workspace = true
 
 [dev-dependencies]
 bedrock-protocol-rs = { workspace = true, features = ["test-utils"] }
-libc = "0.2"
 rak-rs = { path = "../rak-rs", default-features = false, features = ["async_tokio", "mcpe"] }
 serial_test = "3.0"
 tempfile = "3.24"

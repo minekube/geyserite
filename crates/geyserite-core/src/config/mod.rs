@@ -340,6 +340,10 @@ pub struct AdvancedConfig {
     /// Path to the shared raw Floodgate AES key file (16, 24, or 32 bytes).
     #[serde(rename = "floodgate-key-file")]
     pub floodgate_key_file: String,
+    /// Serves profiles of the processor time and the memory at this port, for tools on this
+    /// machine only (0 = off)
+    #[serde(rename = "profiling-port")]
+    pub profiling_port: u16,
     /// Advanced Java server connection settings
     pub java: AdvancedJavaConfig,
     /// Advanced Bedrock networking settings
@@ -358,6 +362,7 @@ impl Default for AdvancedConfig {
             add_team_suggestions: true,
             resource_pack_urls: Vec::new(),
             floodgate_key_file: "key.pem".to_string(),
+            profiling_port: 0,
             java: AdvancedJavaConfig::default(),
             bedrock: AdvancedBedrockConfig::default(),
             #[cfg(feature = "packet-capture")]

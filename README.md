@@ -63,6 +63,24 @@ Older clients speak RakNet. `transport: both` accepts them as well, and then Net
 its own, such as `webrtc-port: 19133`. The key players come to trust is kept in `nethernet/identity.pem` next
 to the config. Keep that file when you move the server.
 
+### Profiling
+
+The running binary can tell where its processor time and its memory go, without a rebuild. Type into its console:
+
+| Command | Result |
+| --- | --- |
+| `geyser profile stats` | Memory, processor time, sessions, cached chunks, entities, waiting packets and the duration of the ticks |
+| `geyser profile heap` | What is allocated right now, as a flamegraph |
+| `geyser profile cpu 30` | What ran in the next 30 seconds, as a flamegraph and for the `pprof` tool |
+
+The files are written to the folder `profiles` next to the config. Players can not run the command.
+
+With `profiling-port` in the `advanced` section of the config, the same is available over HTTP at `127.0.0.1`, never at another address: `/stats`, `/heap`, `/cpu?seconds=30` and `/cpu.pb?seconds=30` for `pprof`. In a container, reach it with `kubectl port-forward` or from a shell inside of it.
+
+The results name functions and count things. They contain no names, addresses or tokens of players.
+
+To measure a change without a client, `cargo bench -p geyserite-core --bench session_load` runs real sessions with chunks, 120 moving mobs, block updates, a sidebar and player input. `-- --sessions 10 --mobs 120 --seconds 10` are its options.
+
 ### Test-only downstream lifecycle diagnostic
 
 For a one-run, PII-free view of downstream progress, pass an explicit new filename. The artifact

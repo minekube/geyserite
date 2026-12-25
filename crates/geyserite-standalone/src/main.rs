@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::Result;
 use clap::Parser;
@@ -11,12 +12,15 @@ use tracing::{info, Level};
 use tracing_subscriber::FmtSubscriber;
 
 use geyserite_core::{Geyser, GeyserBootstrap};
+use geyserite_core::command::CommandRegistry;
 use geyserite_core::config::GeyserConfig;
 
 mod bootstrap;
 mod geyser_standalone_logger;
+mod profiling;
 
 use bootstrap::StandaloneBootstrap;
+use geyser_standalone_logger::GeyserStandaloneLogger;
 
 /// Geyserite - Minecraft Bedrock to Java protocol translator
 #[derive(Parser, Debug)]
@@ -112,6 +116,9 @@ async fn main() -> Result<()> {
         config.debug_mode = true;
     }
 
+    let profiling_port = config.advanced.profiling_port;
+    let debug_mode = config.debug_mode;
+
     // Create and initialize bootstrap
     let mut bootstrap = StandaloneBootstrap::new(config, args.config);
 
@@ -125,6 +132,14 @@ async fn main() -> Result<()> {
     info!("Geyserite is now running!");
     info!("Bedrock clients can connect to: {}", Geyser::instance().config().bedrock.address);
     info!("Java backend configured");
+
+    let profiles = bootstrap.config_folder().join("profiles");
+    let commands = CommandRegistry::new();
+    commands.register(Arc::new(profiling::ProfileCommand::new(profiles.clone())));
+    GeyserStandaloneLogger::new(debug_mode).start(commands)?;
+    if profiling_port != 0 {
+        profiling::serve(profiling_port, profiles).await?;
+    }
 
     // Wait for shutdown signal
     tokio::signal::ctrl_c().await?;

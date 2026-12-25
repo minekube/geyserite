@@ -6,13 +6,12 @@
 //! This logger uses the `tracing` crate for output and implements both
 //! GeyserLogger and GeyserCommandSource traits.
 //!
-//! The Java version extends SimpleTerminalConsole for interactive console
-//! with tab completion. Interactive console functionality can be added
-//! using the `rustyline` crate when the command system is fully ported.
+//! Java also completes commands with the tab key, through SimpleTerminalConsole.
 
-use geyserite_core::command::{CommandSource, GeyserCommandSource};
+use geyserite_core::command::{CommandRegistry, CommandSource, GeyserCommandSource};
 use geyserite_core::GeyserLogger;
 use geyserite_core::session::GeyserSession;
+use std::io::BufRead;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tracing::{debug, error, info, warn};
@@ -53,10 +52,25 @@ impl GeyserStandaloneLogger {
     /// # Returns
     ///
     /// A new `GeyserStandaloneLogger` instance
-    #[allow(dead_code)]
     pub fn new(debug_enabled: bool) -> Self {
         Self {
             debug_enabled: AtomicBool::new(debug_enabled),
+        }
+    }
+
+    /// Runs the commands that are typed into the console, on a thread of its own because reading
+    /// from it blocks. Without a console, such as in a container, the thread ends at once.
+    pub fn start(self, commands: CommandRegistry) -> std::io::Result<()> {
+        std::thread::Builder::new().name("Console".to_string()).spawn(move || {
+            self.run_commands(std::io::stdin().lock(), &commands);
+        })?;
+        Ok(())
+    }
+
+    fn run_commands(&self, input: impl BufRead, commands: &CommandRegistry) {
+        // Input that isn't text ends it as well
+        for line in input.lines().map_while(Result::ok) {
+            commands.run_command(self, line.trim());
         }
     }
 }
@@ -162,6 +176,32 @@ mod tests {
         assert!(!logger.is_debug());
         assert!(logger.is_console());
         assert_eq!(logger.name(), "CONSOLE");
+    }
+
+    #[test]
+    fn typed_commands_are_run() {
+        struct Count(Arc<std::sync::Mutex<Vec<String>>>);
+        impl geyserite_core::command::GeyserCommand for Count {
+            fn name(&self) -> &str {
+                "count"
+            }
+            fn description(&self) -> &str {
+                ""
+            }
+            fn permission(&self) -> &str {
+                "geyser.command.count"
+            }
+            fn execute(&self, source: &dyn GeyserCommandSource, args: &[&str]) {
+                assert!(source.is_console());
+                self.0.lock().unwrap().push(args.join("+"));
+            }
+        }
+        let runs = Arc::default();
+        let commands = CommandRegistry::new();
+        commands.register(Arc::new(Count(Arc::clone(&runs))));
+        let input = "geyser count a b\n\nsomething else\n  geyser count  \n";
+        GeyserStandaloneLogger::new(false).run_commands(input.as_bytes(), &commands);
+        assert_eq!(*runs.lock().unwrap(), ["a+b", ""]);
     }
 
     #[test]

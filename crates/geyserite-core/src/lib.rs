@@ -35,6 +35,7 @@ pub mod registry;
 pub mod scoreboard;
 pub mod session;
 pub mod skin;
+pub mod statistics;
 pub mod text;
 pub mod translator;
 pub mod util;
