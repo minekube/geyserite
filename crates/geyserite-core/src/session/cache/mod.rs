@@ -10,6 +10,7 @@ pub mod boss_bar;
 pub mod bundle_cache;
 pub mod chunk_cache;
 pub mod component_cache;
+pub mod custom_biome_cache;
 pub mod piston_cache;
 pub mod effect_cache;
 pub mod entity_cache;
@@ -32,6 +33,7 @@ pub use book_edit::BookEditCache;
 pub use boss_bar::{BossBar, BossBarCache};
 pub use chunk_cache::{ChunkCache, AIR_BLOCK_STATE};
 pub use component_cache::ComponentCache;
+pub use custom_biome_cache::CustomBiomeCache;
 pub use effect_cache::EntityEffectCache;
 
 pub use entity_cache::EntityCache;

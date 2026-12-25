@@ -111,6 +111,8 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
 
         // Java also translates the armor trims here. We do that when they are sent, with the recipes.
         session.component_cache().write().resolve_components(&session.java_registries());
+
+        session.custom_biome_cache().reconcile(session);
     }
 }
 

@@ -37,7 +37,7 @@ use super::movement::MovementState;
 use super::cache::tags::{DialogTag, Tag};
 use super::cache::{
     AdvancementsCache, BlockBreakHandler, BookEditCache, BossBarCache,
-    BundleCache, ChunkCache, ComponentCache, EntityCache, EntityEffectCache,
+    BundleCache, ChunkCache, ComponentCache, CustomBiomeCache, EntityCache, EntityEffectCache,
     FormCache, JavaRegistryTagCache, LodestoneCache, PistonCache, PreferencesCache,
     SkullCache, StructureBlockCache, WaypointCache, WorldBorder, WorldCache,
 };
@@ -338,6 +338,8 @@ pub struct GeyserSession {
     /// Whether items show their debug info, like F3+H on Java
     advanced_tooltips: AtomicBool,
     component_cache: RwLock<ComponentCache>,
+    /// Bedrock biomes for the Java biomes that extensions defined some for
+    custom_biome_cache: CustomBiomeCache,
     /// Skull cache for custom player head entities
     skull_cache: RwLock<SkullCache>,
     /// Bundle cache for managing bundle item contents
@@ -649,6 +651,7 @@ impl GeyserSession {
             preferences_cache: RwLock::new(PreferencesCache::new(&gameplay)),
             advanced_tooltips: AtomicBool::new(false),
             component_cache: RwLock::new(ComponentCache::new()),
+            custom_biome_cache: CustomBiomeCache::default(),
             skull_cache: RwLock::new(SkullCache::new(&gameplay)),
             bundle_cache: RwLock::new(BundleCache::new()),
             piston_cache: RwLock::new(PistonCache::new()),
@@ -2228,7 +2231,6 @@ impl GeyserSession {
     /// These packets must be sent after StartGame but before the player can interact.
     fn send_init_packets(&self) {
         use crate::registry::populator::get_bedrock_item_definitions;
-        use crate::registry::BiomeDefinitions;
         use bedrock_protocol_rs::packet::{
             AvailableEntityIdentifiersPacket, BiomeDefinitionListPacket,
             CreativeContentPacket, ItemComponentPacket,
@@ -2269,12 +2271,8 @@ impl GeyserSession {
         // Ported from: GeyserSession.connect() line 864 - ChunkUtils.sendEmptyChunks()
         crate::util::chunk::send_empty_chunk(self, 0, 0, false);
 
-        // BiomeDefinitionListPacket - biome definitions for the client
-        // v800+ uses binary format serialized from stripped_biome_definitions.json
-        // Ported from: GeyserSession.connect() - biomeDefinitionListPacket.setBiomes(Registries.BIOMES.get())
-        let biome_data = BiomeDefinitions::get_serialized_v800();
-        let biome_list = BiomeDefinitionListPacket::with_biomes_data(biome_data.to_vec());
-        self.send_packet(&biome_list);
+        let biomes = self.custom_biome_cache.login_definitions();
+        self.send_packet(&BiomeDefinitionListPacket::with_biomes(biomes));
 
         // AvailableEntityIdentifiersPacket - entity type registry (always NBT format)
         let entity_identifier_data = Geyser::current_entity_definitions()
@@ -2470,6 +2468,10 @@ impl GeyserSession {
 
     pub fn set_emulate_post_1_18_logic(&self, emulate: bool) {
         self.emulate_post_1_18_logic.store(emulate, Ordering::Release);
+    }
+
+    pub fn custom_biome_cache(&self) -> &CustomBiomeCache {
+        &self.custom_biome_cache
     }
 
     /// Get access to the boss bar cache

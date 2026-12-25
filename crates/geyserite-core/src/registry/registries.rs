@@ -8,16 +8,18 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Once, RwLock};
+use std::sync::{Arc, LazyLock, Once, OnceLock, RwLock};
 
+use geyserite_api::biome::custom::CustomBiomeDefinition;
 use geyserite_api::{CustomWaypointStyle, Identifier};
+use indexmap::IndexMap;
 use once_cell::sync::Lazy;
 use uuid::Uuid;
 
 use super::populator::{DataComponentRegistryPopulator, TagRegistryPopulator};
 use super::{
-    BiomeDefinitions, BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, ItemRegistries,
-    SoundRegistries, VersionedRegistry,
+    BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, ItemRegistries, SoundRegistries,
+    VersionedRegistry,
 };
 use crate::pack::ResourcePackHolder;
 use crate::registry::java::BuiltInJavaRegistries;
@@ -92,6 +94,9 @@ static TAG_REGISTRY: Lazy<VersionedRegistry<Arc<HashMap<Vec<i32>, String>>>> =
 static WAYPOINT_STYLE_MAPPINGS: Lazy<RwLock<HashMap<Identifier, Arc<dyn CustomWaypointStyle>>>> =
     Lazy::new(|| RwLock::new(HashMap::new()));
 
+/// What extensions registered at the start, by the Java biome
+static CUSTOM_BIOMES: OnceLock<IndexMap<Identifier, CustomBiomeDefinition>> = OnceLock::new();
+
 /// Central registries coordinator
 ///
 /// Provides static access to all registries and handles initialization.
@@ -130,9 +135,7 @@ impl Registries {
         // Load block registries using the populator (loads actual NBT data)
         BlockRegistryPopulator::load_all();
 
-        // Load biome identifier mappings and definitions
         BiomeIdentifiers::load();
-        BiomeDefinitions::load();
 
         // Load other sub-registries
         ItemRegistries::load();
@@ -144,6 +147,19 @@ impl Registries {
         super::particle::load_particles();
 
         tracing::debug!("Registries loaded successfully");
+    }
+
+    /// The custom biomes by the Java biomes that they are for. There are none before they are set.
+    pub fn custom_biomes() -> &'static IndexMap<Identifier, CustomBiomeDefinition> {
+        static NONE: LazyLock<IndexMap<Identifier, CustomBiomeDefinition>> = LazyLock::new(IndexMap::new);
+        CUSTOM_BIOMES.get().unwrap_or(&NONE)
+    }
+
+    /// Sessions and the resource pack rely on the custom biomes, so they stay as they are at first
+    pub fn set_custom_biomes(custom_biomes: IndexMap<Identifier, CustomBiomeDefinition>) {
+        if CUSTOM_BIOMES.set(custom_biomes).is_err() {
+            tracing::warn!("The custom biomes can only be set once");
+        }
     }
 
     /// Reads the waypoint styles, which a reload does again.

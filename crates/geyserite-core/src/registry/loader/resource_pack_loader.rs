@@ -3,13 +3,14 @@
 //! Ported from: org/geysermc/geyser/registry/loader/ResourcePackLoader.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use geyserite_api::pack::option::PriorityOption;
 use geyserite_api::EventBus;
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
@@ -21,7 +22,8 @@ use crate::geyser::Geyser;
 use crate::pack::path::GeyserPathPackCodec;
 use crate::pack::url::{test_for_changes, GeyserUrlPackCodec};
 use crate::pack::{
-    skull_resource_pack_manager, GeyserResourcePack, GeyserResourcePackManifest, ResourcePackHolder,
+    custom_biome_resource_pack_manager, skull_resource_pack_manager, GeyserResourcePack, GeyserResourcePackManifest,
+    ResourcePackHolder,
 };
 use crate::privacy::runtime_detail;
 use crate::registry::{BlockRegistries, Registries};
@@ -54,6 +56,16 @@ impl ResourcePackLoader {
         paths.extend(skull_resource_pack_manager::create_resource_pack(config_folder, &skulls));
 
         let mut packs = GeyserDefineResourcePacksEventImpl::new(config_folder);
+        let custom_biomes = Registries::custom_biomes().values();
+        if let Some(path) = custom_biome_resource_pack_manager::create_resource_pack(config_folder, custom_biomes.clone()) {
+            // Other packs come first, so they can change how the biomes look
+            let low = PriorityOption::new(PriorityOption::LOW).expect("a valid priority");
+            let registered = Self::read_pack(&path)
+                .and_then(|pack| packs.register(&pack, vec![Box::new(low)]).map_err(|error| error.to_string()));
+            if let Err(error) = registered {
+                tracing::error!("Unable to register the custom biome resource pack! {error}");
+            }
+        }
         for path in paths {
             let registered = Self::read_pack(&path)
                 .and_then(|pack| packs.register(&pack, Vec::new()).map_err(|error| error.to_string()));
@@ -72,6 +84,12 @@ impl ResourcePackLoader {
             }
         }
         geyser.event_bus().fire(&mut packs);
+
+        // Otherwise a typo in a UUID would only be seen in the game
+        let expected: HashSet<_> = custom_biomes.filter_map(|biome| biome.pack_uuid()).collect();
+        for uuid in expected.iter().filter(|uuid| !packs.packs().contains_key(uuid)) {
+            tracing::warn!("Custom biomes expect the resource pack {uuid}, but there is no pack with that UUID");
+        }
 
         // The ones in use were just touched
         cleanup_remote_packs(&config_folder.join("cache").join("remote_packs"));
@@ -271,7 +289,6 @@ fn cleanup_remote_packs(folder: &Path) {
 mod tests {
     use std::io::Write;
 
-    use geyserite_api::pack::option::PriorityOption;
     use geyserite_api::pack::ResourcePackOptionType;
     use zip::write::SimpleFileOptions;
 

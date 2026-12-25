@@ -39,7 +39,7 @@ use crate::privacy::{install_panic_hook, PrivacyPolicy};
 use crate::registry::loader::ResourcePackLoader;
 use crate::registry::mappings::built_in_mappings::BuiltInMappings;
 use crate::registry::populator::custom_item::CustomItemRegistry;
-use crate::registry::populator::{custom_content, custom_skull};
+use crate::registry::populator::{custom_biome, custom_content, custom_skull};
 use crate::registry::Registries;
 use crate::scoreboard::ScoreboardUpdater;
 use crate::session::{PendingMicrosoftAuthentication, SessionManager};
@@ -269,6 +269,7 @@ impl Geyser {
         custom_skull::populate(self).await;
         Registries::load();
         if custom_content {
+            Registries::set_custom_biomes(custom_biome::define(&self.event_bus));
             for (index, (_, protocol)) in crate::registry::populator::PALETTES.into_iter().enumerate() {
                 custom_content::populate(&self.custom_item_registry, protocol, index == 0);
             }

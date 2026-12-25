@@ -9,6 +9,7 @@ use std::borrow::Cow;
 
 pub mod block;
 pub mod conversion;
+pub mod custom_biome;
 pub mod custom_block_registry_populator;
 pub mod custom_content;
 pub mod custom_skull;
