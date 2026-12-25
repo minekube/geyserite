@@ -6,6 +6,7 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use uuid::Uuid;
 
+use crate::crypt::ConnectionSettings;
 use crate::error::{JavaProtocolError, Result};
 use crate::state::ProtocolState;
 
@@ -56,6 +57,8 @@ pub struct RawPacket {
     /// Raw packet data (after ID)
     pub data: Bytes,
     diagnostic_kind: OutboundDiagnosticKind,
+    /// What the connection uses once this packet was sent
+    settings_after: Option<ConnectionSettings>,
 }
 
 impl RawPacket {
@@ -65,7 +68,18 @@ impl RawPacket {
             id,
             data,
             diagnostic_kind: OutboundDiagnosticKind::None,
+            settings_after: None,
         }
+    }
+
+    /// Everything after this packet is sent with the settings
+    pub fn with_settings_after(mut self, settings: ConnectionSettings) -> Self {
+        self.settings_after = Some(settings);
+        self
+    }
+
+    pub fn settings_after(&self) -> Option<&ConnectionSettings> {
+        self.settings_after.as_ref()
     }
 
     /// Mark this packet as the fixed Java-chat-command milestone for the explicit, test-only

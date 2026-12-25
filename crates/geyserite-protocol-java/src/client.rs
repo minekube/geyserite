@@ -56,8 +56,6 @@ impl JavaClientSender {
     }
 }
 
-use std::sync::atomic::AtomicI32;
-
 /// Java protocol client
 ///
 /// Handles TCP connection to a Java server and packet I/O.
@@ -66,7 +64,7 @@ use std::sync::atomic::AtomicI32;
 /// Uses split TCP streams and a channel-based send path for concurrent
 /// send/receive operations without lock contention.
 pub struct JavaClient {
-    /// TCP read half - used exclusively by recv_raw()
+    /// TCP read half - taken by the recv loop
     read_half: Option<ReadHalf<TcpStream>>,
     /// TCP write half - moved to the send task
     write_half: Option<Arc<Mutex<WriteHalf<TcpStream>>>>,
@@ -80,14 +78,12 @@ pub struct JavaClient {
     state: ProtocolState,
     /// Packet codec for encoding (used by send task)
     send_codec: PacketCodec,
-    /// Packet codec for decoding (used by recv_raw)
+    /// Packet codec for decoding (used by the recv loop)
     recv_codec: PacketCodec,
     /// Read buffer for incoming data
     read_buffer: BytesMut,
     /// Whether the client is connected
     connected: Arc<AtomicBool>,
-    /// Shared compression threshold for recv loop (-1 = disabled)
-    compression_threshold: Arc<AtomicI32>,
 }
 
 impl JavaClient {
@@ -96,7 +92,6 @@ impl JavaClient {
         // Create the send channel
         let (tx, rx) = mpsc::unbounded_channel();
         let connected = Arc::new(AtomicBool::new(false));
-        let compression_threshold = Arc::new(AtomicI32::new(-1));
 
         let sender = JavaClientSender {
             tx,
@@ -114,7 +109,6 @@ impl JavaClient {
             recv_codec: PacketCodec::new(),
             read_buffer: BytesMut::with_capacity(4096),
             connected,
-            compression_threshold,
         }
     }
 
@@ -178,14 +172,13 @@ impl JavaClient {
 
     /// Take the recv components for direct ownership by the recv loop.
     ///
-    /// Returns (read_half, recv_codec, read_buffer, compression_threshold) which can be used
+    /// Returns (read_half, recv_codec, read_buffer) which can be used
     /// to receive packets without needing to lock the JavaClient.
-    /// The compression_threshold is shared so enable_compression() updates it.
-    pub fn take_recv_components(&mut self) -> Option<(ReadHalf<TcpStream>, PacketCodec, BytesMut, Arc<AtomicI32>)> {
+    pub fn take_recv_components(&mut self) -> Option<(ReadHalf<TcpStream>, PacketCodec, BytesMut)> {
         let read_half = self.read_half.take()?;
         let recv_codec = std::mem::replace(&mut self.recv_codec, PacketCodec::new());
         let read_buffer = std::mem::replace(&mut self.read_buffer, BytesMut::new());
-        Some((read_half, recv_codec, read_buffer, self.compression_threshold.clone()))
+        Some((read_half, recv_codec, read_buffer))
     }
 
     /// Get a reference to the connected flag
@@ -208,32 +201,6 @@ impl JavaClient {
         self.state = state;
     }
 
-    /// Enable compression with the given threshold
-    ///
-    /// Updates both send and receive codecs to use the same compression settings.
-    pub fn enable_compression(&mut self, threshold: i32) {
-        // Update the shared threshold so the recv loop (which may have taken the codec) sees it
-        self.compression_threshold.store(threshold, Ordering::Release);
-        // Also update the codecs directly for any remaining direct usage
-        self.send_codec.enable_compression(threshold);
-        self.recv_codec.enable_compression(threshold);
-    }
-
-    /// Get the shared compression threshold Arc
-    ///
-    /// Used when the recv loop needs to share the threshold after taking components.
-    pub fn compression_threshold(&self) -> Arc<AtomicI32> {
-        self.compression_threshold.clone()
-    }
-
-    /// Enable encryption with the given shared secret
-    ///
-    /// Updates both send and receive codecs to use the same encryption settings.
-    pub fn enable_encryption(&mut self, shared_secret: &[u8]) {
-        self.send_codec.enable_encryption(shared_secret);
-        self.recv_codec.enable_encryption(shared_secret);
-    }
-
     /// Send a raw packet to the server using the sender handle.
     ///
     /// This queues the packet for sending via the channel-based send path.
@@ -244,98 +211,6 @@ impl JavaClient {
         } else {
             Err(JavaProtocolError::ConnectionClosed)
         }
-    }
-
-    /// Receive a raw packet from the server
-    ///
-    /// Uses the read half of the TCP stream. The send path uses a separate
-    /// channel-based approach, so there's no lock contention.
-    /// Returns None if no complete packet is available yet.
-    pub async fn recv_raw(&mut self) -> Result<Option<RawPacket>> {
-        let reader = self.read_half.as_mut().ok_or_else(|| {
-            tracing::warn!("[JAVA RECV] No read half available");
-            JavaProtocolError::ConnectionClosed
-        })?;
-
-        // Try to decode from existing buffer first
-        match self.recv_codec.decode(&mut self.read_buffer) {
-            Ok(Some(packet)) => {
-                tracing::info!("[JAVA CLIENT RECV] Decoded packet from buffer: id={} len={}", packet.id, packet.data.len());
-                return Ok(Some(packet));
-            }
-            Ok(None) => {
-                // Only log when there's actual data in the buffer
-                if self.read_buffer.len() > 0 {
-                    tracing::info!("[JAVA CLIENT RECV] Buffer has {} bytes, need more data", self.read_buffer.len());
-                }
-            }
-            Err(e) => {
-                eprintln!(
-                    "[JAVA CLIENT RECV] Decode error from buffer, buffer_len={}, payload=redacted",
-                    self.read_buffer.len()
-                );
-                return Err(e);
-            }
-        }
-
-        // Read more data from socket with timeout
-        let mut temp_buf = [0u8; 4096];
-
-        // Use a short timeout for the TCP read to allow the recv loop to check for closure
-        let read_result = tokio::time::timeout(
-            std::time::Duration::from_millis(50),
-            reader.read(&mut temp_buf)
-        ).await;
-
-        match read_result {
-            Err(_timeout) => {
-                // Timeout - return None to allow recv loop to continue
-                tracing::trace!("[JAVA CLIENT RECV] TCP read timeout (50ms), buffer={} bytes", self.read_buffer.len());
-                return Ok(None);
-            }
-            Ok(Ok(0)) => {
-                // Connection closed
-                tracing::info!("[JAVA CLIENT RECV] TCP read returned 0 - connection closed");
-                self.mark_disconnected();
-                return Err(JavaProtocolError::ConnectionClosed);
-            }
-            Ok(Ok(n)) => {
-                static TOTAL_BYTES_READ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-                let total = TOTAL_BYTES_READ.fetch_add(n, std::sync::atomic::Ordering::Relaxed) + n;
-                self.read_buffer.extend_from_slice(&temp_buf[..n]);
-                if total % 10000 < n || total < 1000 {
-                    tracing::debug!("[JAVA CLIENT RECV] Read {} bytes from TCP, buffer now {} bytes (total read: {} bytes)", n, self.read_buffer.len(), total);
-                } else {
-                    tracing::trace!("[JAVA CLIENT RECV] Read {} bytes from TCP, buffer now {} bytes", n, self.read_buffer.len());
-                }
-            }
-            Ok(Err(e)) => {
-                tracing::error!("[JAVA CLIENT RECV] TCP read error: {:?}", e);
-                return Err(JavaProtocolError::Io(e));
-            }
-        }
-
-        // Try to decode again
-        tracing::trace!("[JAVA CLIENT RECV] After read, trying to decode buffer of {} bytes", self.read_buffer.len());
-        match self.recv_codec.decode(&mut self.read_buffer) {
-            Ok(Some(packet)) => {
-                tracing::debug!("[JAVA CLIENT RECV] Decode success: packet id={}, len={}", packet.id, packet.data.len());
-                Ok(Some(packet))
-            }
-            Ok(None) => {
-                tracing::trace!("[JAVA CLIENT RECV] Decode returned None (need more data), buffer={} bytes", self.read_buffer.len());
-                Ok(None)
-            }
-            Err(e) => {
-                tracing::error!("[JAVA RECV] Decode error after read, buffer_len={}, payload=redacted", self.read_buffer.len());
-                Err(e)
-            }
-        }
-    }
-
-    /// Mark the connection as disconnected (sync version)
-    fn mark_disconnected(&self) {
-        self.connected.store(false, Ordering::Release);
     }
 
     /// Disconnect from the server
@@ -414,9 +289,6 @@ impl Drop for JavaClient {
 /// This allows the recv loop to own the recv components directly
 /// without needing to lock the JavaClient.
 ///
-/// The compression_threshold is shared so when enable_compression() is called,
-/// this function sees the updated value.
-///
 /// Returns Ok(Some(packet)) if a packet was received,
 /// Ok(None) if no complete packet is available yet,
 /// Err if connection error.
@@ -425,15 +297,7 @@ pub async fn recv_raw_standalone(
     codec: &mut PacketCodec,
     buffer: &mut BytesMut,
     connected: &Arc<AtomicBool>,
-    compression_threshold: &Arc<AtomicI32>,
 ) -> Result<Option<RawPacket>> {
-    // Check if compression setting changed and update codec
-    let threshold = compression_threshold.load(Ordering::Acquire);
-    if threshold != codec.compression_threshold() {
-        tracing::info!("[JAVA CLIENT RECV] Compression threshold changed to {}", threshold);
-        codec.enable_compression(threshold);
-    }
-
     // Try to decode from existing buffer first
     match codec.decode(buffer) {
         Ok(Some(packet)) => {
@@ -474,6 +338,8 @@ pub async fn recv_raw_standalone(
             return Err(JavaProtocolError::ConnectionClosed);
         }
         Ok(Ok(n)) => {
+            // Only new bytes, so what came before the encryption started stays as it is
+            codec.decrypt_in_place(&mut temp_buf[..n]);
             buffer.extend_from_slice(&temp_buf[..n]);
             tracing::trace!("[JAVA CLIENT RECV] Read {} bytes from TCP, buffer now {} bytes", n, buffer.len());
         }

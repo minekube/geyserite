@@ -1964,14 +1964,19 @@ dependencies = [
  "cfb8",
  "cipher 0.4.4",
  "flate2",
+ "hkdf 0.12.4",
+ "hmac 0.12.1",
  "nbtx",
  "once_cell",
+ "rand 0.8.5",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "thiserror 1.0.69",
  "tokio",
  "tracing",
  "uuid",
+ "x25519-dalek",
 ]
 
 [[package]]

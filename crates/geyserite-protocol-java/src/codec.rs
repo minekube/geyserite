@@ -11,6 +11,7 @@ use flate2::read::{ZlibDecoder, ZlibEncoder};
 use flate2::Compression;
 use std::io::Read;
 
+use crate::crypt::{ConnectionSettings, Encryption};
 use crate::error::{JavaProtocolError, Result};
 use crate::packet::{read_varint, write_varint, varint_size, RawPacket};
 
@@ -38,12 +39,11 @@ const MAX_UNCOMPRESSED_SIZE: usize = 8 * 1024 * 1024;
 /// - Optional compression (zlib)
 /// - Optional encryption (AES/CFB8)
 ///
-/// The Java protocol uses AES-128 in CFB8 mode for encryption.
-/// The 16-byte shared secret is used as both the key and the IV.
+/// The Java protocol uses AES-128 in CFB8 mode, with a key and an IV for each direction.
 pub struct PacketCodec {
     /// Compression threshold (-1 = disabled)
     compression_threshold: i32,
-    /// Encryption cipher for encoding (server->client or client->server depending on direction)
+    /// Encryption cipher for encoding
     encryptor: Option<Aes128Cfb8Enc>,
     /// Decryption cipher for decoding
     decryptor: Option<Aes128Cfb8Dec>,
@@ -74,24 +74,18 @@ impl PacketCodec {
         self.compression_threshold >= 0
     }
 
-    /// Enable encryption with the given shared secret
+    /// Change what everything from now on uses
     ///
-    /// The shared secret must be exactly 16 bytes and is used as both
-    /// the AES-128 key and the CFB8 initialization vector.
-    ///
-    /// Based on MCProtocolLib's TcpPacketEncryptor/TcpPacketDecryptor.
-    pub fn enable_encryption(&mut self, shared_secret: &[u8]) {
-        assert!(
-            shared_secret.len() == 16,
-            "Shared secret must be 16 bytes for AES-128"
-        );
-
-        // The shared secret is used as both key and IV (per Minecraft protocol spec)
-        let key: &[u8; 16] = shared_secret.try_into().unwrap();
-        let iv: &[u8; 16] = shared_secret.try_into().unwrap();
-
-        self.encryptor = Some(Aes128Cfb8Enc::new(key.into(), iv.into()));
-        self.decryptor = Some(Aes128Cfb8Dec::new(key.into(), iv.into()));
+    /// Ported from: org/geysermc/mcprotocollib/network/crypt/AESEncryption.java
+    pub fn apply(&mut self, settings: &ConnectionSettings) {
+        if let Some(encryption) = &settings.encryption {
+            let Encryption { in_key, out_key, in_iv, out_iv } = encryption;
+            self.encryptor = Some(Aes128Cfb8Enc::new(out_key.into(), out_iv.into()));
+            self.decryptor = Some(Aes128Cfb8Dec::new(in_key.into(), in_iv.into()));
+        }
+        if let Some(threshold) = settings.compression {
+            self.enable_compression(threshold);
+        }
     }
 
     /// Check if encryption is enabled
@@ -129,6 +123,9 @@ impl PacketCodec {
             }
         }
 
+        if let Some(settings) = packet.settings_after() {
+            self.apply(settings);
+        }
         Ok(buf.freeze())
     }
 

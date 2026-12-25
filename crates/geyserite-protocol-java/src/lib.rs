@@ -18,7 +18,9 @@
 //! Packet IDs are determined by registration order in the codec, not stored in packets.
 
 pub mod client;
+pub mod client_login;
 pub mod codec;
+pub mod crypt;
 pub mod data;
 pub mod error;
 #[cfg(test)]
