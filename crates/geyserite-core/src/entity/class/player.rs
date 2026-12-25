@@ -8,8 +8,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{
-    Ability, AbilityLayer, AbilityLayerType, AddPlayerPacket, EntityLinkData, EntityLinkType, MoveMode,
-    MovePlayerPacket, SetEntityLinkPacket, TeleportationCause, UpdateAbilitiesPacket, BUILD_PLATFORM_UNKNOWN,
+    Ability, AbilityLayer, AbilityLayerType, AddPlayerPacket, EntityLinkData, EntityLinkType, ItemData,
+    MoveMode, MovePlayerPacket, SetEntityLinkPacket, TeleportationCause, UpdateAbilitiesPacket, BUILD_PLATFORM_UNKNOWN,
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use geyserite_api::{EventBus, ServerAttachParrotsEvent};
@@ -28,6 +28,7 @@ use crate::level::block::BlockState;
 use crate::skin::manager::{profile_textures, request_and_handle_skin_and_cape, resolve_profile};
 use crate::skin::{Avatar, Textures};
 use crate::translator::protocol::java::update_attributes::{JavaAttribute, JavaAttributeType};
+use crate::util::glider_utils::to_bedrock_chest;
 use crate::util::player_list_utils::{batch_send_player_list_remove, should_limit_player_list_entries};
 
 #[derive(Default)]
@@ -416,6 +417,15 @@ impl EntityClass for SessionPlayerClass {
             EquipmentSlot::MainHand => cx.session.player_inventory().read().item_in_hand().clone(),
             EquipmentSlot::OffHand => cx.session.player_inventory().read().offhand().clone(),
             _ => self.parent.equipment(cx, slot),
+        }
+    }
+
+    fn translate_equipment(&self, cx: Cx, item: &GeyserItemStack, slot: EquipmentSlot) -> ItemData {
+        let data = self.parent.translate_equipment(cx, item, slot);
+        if slot == EquipmentSlot::Chestplate {
+            to_bedrock_chest(cx.session, item, data)
+        } else {
+            data
         }
     }
 
