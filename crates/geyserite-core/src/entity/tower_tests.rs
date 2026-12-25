@@ -42,7 +42,11 @@ fn spawn_all(session: &GeyserSession, entity_type: EntityType, count: i32) -> Ve
 }
 
 fn ride(session: &GeyserSession, vehicle: i32, passenger: i32) {
-    let packet = ClientboundSetPassengersPacket { entity_id: vehicle, passenger_ids: vec![passenger] };
+    ride_all(session, vehicle, vec![passenger]);
+}
+
+fn ride_all(session: &GeyserSession, vehicle: i32, passenger_ids: Vec<i32>) {
+    let packet = ClientboundSetPassengersPacket { entity_id: vehicle, passenger_ids };
     JavaSetPassengersTranslator.translate(session, packet);
 }
 
@@ -101,15 +105,10 @@ async fn striders_on_a_cold_strider_shake_with_it() {
     let session = standing_player().await;
     let striders = spawn_all(&session, EntityType::Strider, 5);
     let id = |index: usize| striders[index].entity_id();
-    let ride_all = |vehicle: usize, passengers: &[usize]| {
-        let passenger_ids = passengers.iter().map(|index| id(*index)).collect();
-        let packet = ClientboundSetPassengersPacket { entity_id: id(vehicle), passenger_ids };
-        JavaSetPassengersTranslator.translate(&session, packet);
-    };
     // The second one sits on the first one beside the third, with the fourth and the fifth on it
-    ride_all(0, &[1, 2]);
-    ride_all(1, &[3]);
-    ride_all(3, &[4]);
+    ride_all(&session, id(0), vec![id(1), id(2)]);
+    ride(&session, id(1), id(3));
+    ride(&session, id(3), id(4));
     for is_cold in [true, false] {
         session.take_sent::<SetEntityDataPacket>();
         set_data(&session, id(0), COLD, EntityMetadataValue::Boolean(is_cold));
@@ -128,11 +127,52 @@ async fn striders_ride_each_other_without_an_end() {
     const MANY: i32 = 10_000;
     let session = standing_player().await;
     on_small_stack(&session, |session| {
-        for count in [1, 2] {
+        for count in [1, 2, 3] {
             stack(session, EntityType::Strider, count, true);
         }
         stack(session, EntityType::Strider, MANY, false);
     });
+}
+
+/// Nobody may be updated once for every way that leads to them, as these double with every layer.
+#[tokio::test]
+async fn striders_with_many_ways_to_them_are_updated_once() {
+    const LAYERS: usize = 40;
+    let session = standing_player().await;
+    let striders = spawn_all(&session, EntityType::Strider, 2 * LAYERS as i32);
+    let layers: Vec<Vec<i32>> =
+        striders.chunks(2).map(|layer| layer.iter().map(|strider| strider.entity_id()).collect()).collect();
+    let update = || {
+        session.take_sent::<SetEntityDataPacket>();
+        for strider in &striders {
+            strider.base().force_flag_update();
+        }
+        Cx::new(&session, striders[0].as_ref()).update_bedrock_metadata();
+        let sent = session.take_sent::<SetEntityDataPacket>();
+        let mut updated: Vec<_> = sent.iter().map(|packet| packet.runtime_entity_id).collect();
+        updated.sort();
+        updated
+    };
+
+    // The same passenger twice
+    for pair in layers.windows(2) {
+        ride_all(&session, pair[0][0], vec![pair[1][0]; 2]);
+    }
+    let mut expected: Vec<_> = striders.iter().step_by(2).map(|strider| strider.geyser_id()).collect();
+    expected.sort();
+    assert_eq!(update(), expected);
+
+    // Two vehicles that both say that they have the same two passengers
+    for pair in layers.windows(2) {
+        for vehicle in &pair[0] {
+            ride_all(&session, *vehicle, pair[1].clone());
+        }
+    }
+    let mut expected: Vec<_> = striders.iter().map(|strider| strider.geyser_id()).collect();
+    // The second one of the lowest layer is nobody's passenger
+    expected.remove(1);
+    expected.sort();
+    assert_eq!(update(), expected);
 }
 
 #[tokio::test]
