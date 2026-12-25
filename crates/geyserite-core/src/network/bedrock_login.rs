@@ -117,7 +117,13 @@ impl PacketHandler {
                 return PacketResult::Handled;
             }
         }
+        self.finish_login();
+        PacketResult::Handled
+    }
 
+    /// Lets in a player whose login was accepted
+    fn finish_login(&mut self) {
+        let session = self.session.clone();
         if let Some(geyser) = Geyser::try_instance() {
             let sessions = geyser.session_manager();
             let xuid = session.xuid().unwrap_or_default();
@@ -126,7 +132,7 @@ impl PacketHandler {
                     "geyser.auth.already_loggedin",
                     &[&session.bedrock_username()],
                 ));
-                return PacketResult::Handled;
+                return;
             }
             sessions.add_pending_session(session.clone());
             session.forget_player_who_left();
@@ -142,12 +148,11 @@ impl PacketHandler {
         let packs = PackTransfer::offer(&session);
         if session.is_closed() {
             // An extension sent the player away while it chose the packs
-            return PacketResult::Handled;
+            return;
         }
         self.packs = Some(packs);
         self.state = LoginState::WaitingForResourcePackResponse;
         GeyserLocale::load(&session.locale());
-        PacketResult::Handled
     }
 
     /// Checks who the player is, and encrypts the connection from then on
@@ -320,5 +325,31 @@ mod tests {
         let forwarded = client_data(r#"{"Waterdog_IP":"192.0.2.7","Waterdog_XUID":"2535"}"#);
         assert!(use_forwarded_identity(&session, &mut chain, &forwarded).is_ok());
         assert_eq!((session.address().ip().to_string().as_str(), chain.identity.xuid.as_str()), ("192.0.2.7", "2535"));
+    }
+
+    #[tokio::test]
+    async fn who_leaves_during_the_login_is_not_kept() {
+        for leaves in [false, true] {
+            let mut handler = handler().await;
+            let session = handler.session.clone();
+            // Nobody can join twice, not even in tests
+            let xuid = rand::random::<u64>().to_string();
+            session.set_auth_chain_data(AuthChainData {
+                payload_kind: crate::auth::AuthPayloadKind::CertificateChain,
+                identity: crate::auth::IdentityData { xuid: xuid.clone(), ..Default::default() },
+                xbox_authed: true,
+                chain: Vec::new(),
+                token: None,
+                client_data_jwt: String::new(),
+            });
+            if leaves {
+                // The task that reads from the client noticed it while the login was checked
+                session.disconnect("Bye");
+            }
+            handler.finish_login();
+            let sessions = Geyser::instance().session_manager();
+            assert_eq!(sessions.is_xuid_already_pending(&xuid), !leaves);
+            session.disconnect("Bye");
+        }
     }
 }
