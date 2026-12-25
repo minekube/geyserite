@@ -73,62 +73,64 @@ impl GeyserCustomItemData {
     pub fn builder() -> Builder {
         Builder::new()
     }
+}
 
-    /// The part of the current API that is the same for all items
-    pub(super) fn bedrock_options(&self) -> Result<GeyserCustomItemBedrockOptionsBuilder, String> {
-        let mut options = GeyserCustomItemBedrockOptionsBuilder::default();
-        options.icon(Some(self.icon.clone()));
-        options.allow_offhand(self.allow_offhand);
-        options.display_handheld(self.display_handheld);
-        if let Some(id) = self.creative_category {
-            let category = usize::try_from(id).ok().and_then(|id| CreativeCategory::VALUES.get(id));
-            options.creative_category(*category.ok_or(format!("unknown creative category {id}"))?);
-        }
-        options.creative_group(self.creative_group.clone());
-        let tags = self.tags.iter().map(|tag| Identifier::parse(tag));
-        options.tags(Some(tags.collect::<Result<_, _>>().map_err(|error: IdentifierError| error.to_string())?));
-        Ok(options)
+/// The part of the current API that is the same for all items
+pub(super) fn bedrock_options(
+    data: &(impl CustomItemData + ?Sized),
+) -> Result<GeyserCustomItemBedrockOptionsBuilder, String> {
+    let mut options = GeyserCustomItemBedrockOptionsBuilder::default();
+    options.icon(Some(data.icon().to_string()));
+    options.allow_offhand(data.allow_offhand());
+    options.display_handheld(data.display_handheld());
+    if let Some(id) = data.creative_category() {
+        let category = usize::try_from(id).ok().and_then(|id| CreativeCategory::VALUES.get(id));
+        options.creative_category(*category.ok_or(format!("unknown creative category {id}"))?);
     }
+    options.creative_group(data.creative_group().map(str::to_string));
+    let tags = data.tags().iter().map(|tag| Identifier::parse(tag));
+    options.tags(Some(tags.collect::<Result<_, _>>().map_err(|error: IdentifierError| error.to_string())?));
+    Ok(options)
+}
 
-    /// The same item in the current API
-    pub fn to_definition(
-        &self,
-        java_item: Identifier,
-    ) -> Result<GeyserCustomItemDefinitionBuilder, String> {
-        let error = |error: IdentifierError| error.to_string();
-        let options = Box::new(self.bedrock_options()?);
+/// The same item in the current API
+pub fn to_definition(
+    data: &(impl CustomItemData + ?Sized),
+    java_item: Identifier,
+) -> Result<GeyserCustomItemDefinitionBuilder, String> {
+    let error = |error: IdentifierError| error.to_string();
+    let options = Box::new(bedrock_options(data)?);
 
-        let identifier = Identifier::new(GEYSER_CUSTOM_NAMESPACE, self.name.to_lowercase());
-        let mut definition =
-            GeyserCustomItemDefinitionBuilder::new(identifier.map_err(error)?, java_item);
-        definition.display_name(self.display_name.clone());
-        definition.bedrock_options(options);
-        if let Some(data) = self.custom_item_options.custom_model_data() {
-            let property = RangeDispatchProperty::CustomModelData;
-            definition
-                .predicate(Arc::new(GeyserRangeDispatchPredicate::new(property, f64::from(data))));
-        }
-        if let Some(damage) = self.custom_item_options.damage_predicate() {
-            let predicate =
-                GeyserRangeDispatchPredicate::new(RangeDispatchProperty::Damage, f64::from(damage));
-            definition
-                .predicate(Arc::new(GeyserRangeDispatchPredicate { normalized: true, ..predicate }));
-        }
-        match self.custom_item_options.unbreakable() {
-            TriState::True => {
-                definition.predicate(Arc::new(ItemConditionPredicate::Unbreakable));
-            }
-            TriState::False => {
-                definition.predicate(ItemConditionPredicate::Unbreakable.negate());
-            }
-            TriState::NotSet => {}
-        }
-        definition.old_item(OldCustomItem {
-            render_offsets: self.render_offsets.clone(),
-            texture_size: self.texture_size,
-        });
-        Ok(definition)
+    let identifier = Identifier::new(GEYSER_CUSTOM_NAMESPACE, data.name().to_lowercase());
+    let mut definition =
+        GeyserCustomItemDefinitionBuilder::new(identifier.map_err(error)?, java_item);
+    definition.display_name(data.display_name().to_string());
+    definition.bedrock_options(options)?;
+    if let Some(model) = data.custom_item_options().custom_model_data() {
+        let property = RangeDispatchProperty::CustomModelData;
+        definition
+            .predicate(Arc::new(GeyserRangeDispatchPredicate::new(property, f64::from(model))));
     }
+    if let Some(damage) = data.custom_item_options().damage_predicate() {
+        let predicate =
+            GeyserRangeDispatchPredicate::new(RangeDispatchProperty::Damage, f64::from(damage));
+        definition
+            .predicate(Arc::new(GeyserRangeDispatchPredicate { normalized: true, ..predicate }));
+    }
+    match data.custom_item_options().unbreakable() {
+        TriState::True => {
+            definition.predicate(Arc::new(ItemConditionPredicate::Unbreakable));
+        }
+        TriState::False => {
+            definition.predicate(ItemConditionPredicate::Unbreakable.negate());
+        }
+        TriState::NotSet => {}
+    }
+    definition.old_item(OldCustomItem {
+        render_offsets: data.render_offsets().cloned(),
+        texture_size: data.texture_size(),
+    });
+    Ok(definition)
 }
 
 impl CustomItemData for GeyserCustomItemData {

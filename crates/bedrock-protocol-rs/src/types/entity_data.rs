@@ -356,9 +356,7 @@ pub mod entity_data_id {
     /// which only re-declares the same union and changes `HORSE_FLAGS`'s wire format).
     pub const DISPLAY_FIREWORK: u32 = 16;
     /// Custom block a minecart displays inside itself (Int, block runtime ID) - index 16,
-    /// see [`DISPLAY_FIREWORK`] docs above. Used by Geyser's `MinecartEntity` for
-    /// furnace/command-block/spawner minecarts; not yet wired in this crate's entity
-    /// translators (a pre-existing gap, not introduced by v2168).
+    /// see [`DISPLAY_FIREWORK`] docs above.
     pub const DISPLAY_BLOCK_STATE: u32 = 16;
     /// Eating and open mouth of a horse, index 16 like [`DISPLAY_FIREWORK`] (Int, Long since 2168)
     pub const HORSE_FLAGS: u32 = 16;
@@ -450,11 +448,8 @@ pub mod entity_data_id {
     pub const NEARBY_CURED_TRADE_DISCOUNT: u32 = 116;
     /// Nearby cured discount time stamp (Int)
     pub const NEARBY_CURED_DISCOUNT_TIME_STAMP: u32 = 117;
-    /// Custom hitbox override (NBT compound) - overrides the collision box implied by
-    /// WIDTH/HEIGHT for entities that need a differently-shaped or offset collision volume.
-    /// Used by `WorldBorder`'s invisible collision placeholder
-    /// entities (an empty compound just opts an entity into hitbox-based collision without
-    /// overriding its dimensions).
+    /// A hitbox (NBT compound) instead of the one WIDTH and HEIGHT describe. An empty one lets
+    /// players collide with the entity.
     pub const HITBOX: u32 = 118;
     /// How frozen an entity looks, 0.0-1.0 (Float)
     pub const FREEZING_EFFECT_STRENGTH: u32 = 120;
@@ -558,6 +553,71 @@ pub mod entity_data_id {
     pub const NAMEPLATE_RENDER_DISTANCE_MAX: u32 = 140;
 }
 
+/// The flags of an entity that have a value, which is on or off. Only the first 128 can: the others
+/// are only sent by the [`MovementPredictionSyncPacket`](crate::packet::MovementPredictionSyncPacket).
+///
+/// Ported from: org/cloudburstmc/protocol/bedrock/transformer/FlagTransformer.java
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct EntityFlags {
+    known: u128,
+    on: u128,
+}
+
+impl EntityFlags {
+    pub fn has(self, flag: EntityFlag) -> bool {
+        self.on & Self::bit(flag) != 0
+    }
+
+    /// Returns whether the flag had another value or none
+    pub fn set(&mut self, flag: EntityFlag, value: bool) -> bool {
+        let before = *self;
+        self.known |= Self::bit(flag);
+        if value {
+            self.on |= Self::bit(flag);
+        } else {
+            self.on &= !Self::bit(flag);
+        }
+        *self != before
+    }
+
+    /// Takes over all that the other flags have a value for
+    pub fn extend(&mut self, other: Self) {
+        self.known |= other.known;
+        self.on = self.on & !other.known | other.on;
+    }
+
+    /// Whether no flag has a value
+    pub fn is_empty(self) -> bool {
+        self.known == 0
+    }
+
+    fn bit(flag: EntityFlag) -> u128 {
+        1u128.checked_shl(flag.bit_index()).unwrap_or(0)
+    }
+
+    /// The groups of 64 flags to send. The client takes a flag that is off in one of them as unset, so a
+    /// group goes out as soon as any of its flags has a value, even if all are off.
+    fn groups(self) -> impl Iterator<Item = (u32, i64)> {
+        [(entity_data_id::FLAGS, 0), (entity_data_id::FLAGS_2, 64)]
+            .into_iter()
+            .filter(move |(_, first)| (self.known >> first) as u64 != 0)
+            .map(move |(id, first)| (id, (self.on >> first) as i64))
+    }
+
+    /// A received group has a value for each of its flags
+    fn add_group(&mut self, first: u32, flags: i64) {
+        self.extend(Self { known: u128::from(u64::MAX) << first, on: u128::from(flags as u64) << first });
+    }
+}
+
+/// These flags are on
+impl<const N: usize> From<[EntityFlag; N]> for EntityFlags {
+    fn from(flags: [EntityFlag; N]) -> Self {
+        let bits = flags.into_iter().fold(0, |bits, flag| bits | Self::bit(flag));
+        Self { known: bits, on: bits }
+    }
+}
+
 /// Entity data map - stores entity metadata
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/data/entity/EntityDataMap.java
@@ -565,9 +625,7 @@ pub mod entity_data_id {
 pub struct EntityDataMap {
     /// Data entries: key is the type ID, value is the data
     pub entries: BTreeMap<u32, EntityDataValue>,
-    /// The first 128 flags. The others have no entry, only the
-    /// [`MovementPredictionSyncPacket`](crate::packet::MovementPredictionSyncPacket) sends them.
-    pub flags: u128,
+    pub flags: EntityFlags,
 }
 
 impl EntityDataMap {
@@ -593,34 +651,17 @@ impl EntityDataMap {
 
     /// Check if a flag is set
     pub fn has_flag(&self, flag: EntityFlag) -> bool {
-        self.flags & Self::bit(flag) != 0
-    }
-
-    fn bit(flag: EntityFlag) -> u128 {
-        1u128.checked_shl(flag.bit_index()).unwrap_or(0)
+        self.flags.has(flag)
     }
 
     /// Set a flag
     pub fn set_flag(&mut self, flag: EntityFlag, value: bool) {
-        if value {
-            self.flags |= Self::bit(flag);
-        } else {
-            self.flags &= !Self::bit(flag);
-        }
+        self.flags.set(flag, value);
     }
 }
 
 impl Wire for EntityDataMap {
     fn write(&self, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-        // Every group holds the next 64 flags. This map is the whole state of the entity, so an
-        // empty group is written too: a flag that was just cleared has to reach the client.
-        // Ported from: org/cloudburstmc/protocol/bedrock/transformer/FlagTransformer.java
-        let mut flag_groups = Vec::new();
-        if self.flags != 0 {
-            flag_groups.push((entity_data_id::FLAGS, self.flags as i64));
-            flag_groups.push((entity_data_id::FLAGS_2, (self.flags >> 64) as i64));
-        }
-
         let entry = |id: u32, value: &EntityDataValue, buf: &mut BytesMut| {
             buf.write_unsigned_var_int(id);
             buf.write_unsigned_var_int(value.format() as u32);
@@ -629,8 +670,8 @@ impl Wire for EntityDataMap {
             }
             value.write(buf, version)
         };
-        buf.write_unsigned_var_int((self.entries.len() + flag_groups.len()) as u32);
-        for (id, flags) in flag_groups {
+        buf.write_unsigned_var_int((self.entries.len() + self.flags.groups().count()) as u32);
+        for (id, flags) in self.flags.groups() {
             entry(id, &EntityDataValue::Long(flags), buf)?;
         }
         self.entries.iter().try_for_each(|(&id, value)| entry(id, value, buf))
@@ -649,8 +690,8 @@ impl Wire for EntityDataMap {
             }
             let format = EntityDataFormat::from_u32(format_id).ok_or(ProtocolError::InvalidEnumValue(format_id as i32))?;
             match (id, EntityDataValue::read(buf, format, version)?) {
-                (entity_data_id::FLAGS, EntityDataValue::Long(flags)) => map.flags |= flags as u64 as u128,
-                (entity_data_id::FLAGS_2, EntityDataValue::Long(flags)) => map.flags |= (flags as u64 as u128) << 64,
+                (entity_data_id::FLAGS, EntityDataValue::Long(flags)) => map.flags.add_group(0, flags),
+                (entity_data_id::FLAGS_2, EntityDataValue::Long(flags)) => map.flags.add_group(64, flags),
                 (id, value) => {
                     map.entries.insert(id, value);
                 }
@@ -720,15 +761,38 @@ mod tests {
     }
 
     #[test]
-    fn test_flag_groups_hold_their_own_flags() {
+    fn a_group_of_flags_is_sent_once_one_of_them_has_a_value() {
+        let written = |map: &EntityDataMap| {
+            let mut buf = BytesMut::new();
+            map.write(&mut buf, 2168).unwrap();
+            buf.freeze()
+        };
         let mut map = EntityDataMap::new();
-        map.flags = 1 << 1 | 1 << 64 | 1 << 127;
+        assert_eq!(written(&map)[..], [0]);
+        map.set_flag(EntityFlag::LayingDown, false);
+        assert_eq!(written(&map)[..], [1, 92, 7, 7, 0]);
+        map.set_flag(EntityFlag::Sneaking, true);
+        assert_eq!(written(&map)[..], [2, 0, 7, 7, 4, 92, 7, 7, 0]); // flag 1 as zigzag 4
 
-        let mut buf = BytesMut::new();
-        map.write(&mut buf, 2168).unwrap();
-        assert_eq!(buf[..6], [2, 0, 7, 7, 4, 92]); // flag 1 as zigzag 4, and none of the others
-        let decoded = EntityDataMap::read(&mut buf.freeze(), 2168).unwrap();
-        assert_eq!(decoded.flags, map.flags);
+        map.set_flag(EntityFlag::UsesLegacyFriction, true);
+        let read = EntityDataMap::read(&mut written(&map), 2168).unwrap();
+        assert!(read.has_flag(EntityFlag::Sneaking) && read.has_flag(EntityFlag::UsesLegacyFriction));
+        assert!(!read.has_flag(EntityFlag::LayingDown));
+        assert_eq!(written(&read), written(&map));
+    }
+
+    #[test]
+    fn flags_know_whether_they_change() {
+        let mut flags = EntityFlags::from([EntityFlag::OnFire, EntityFlag::Sneaking]);
+        assert!(!flags.set(EntityFlag::OnFire, true));
+        assert!(flags.set(EntityFlag::OnFire, false));
+        // Also if it had no value yet
+        assert!(flags.set(EntityFlag::Invisible, false));
+        assert!(!flags.set(EntityFlag::Invisible, false));
+
+        let mut others = EntityFlags::from([EntityFlag::OnFire, EntityFlag::Tamed]);
+        others.extend(flags);
+        assert!(!others.has(EntityFlag::OnFire) && others.has(EntityFlag::Tamed) && others.has(EntityFlag::Sneaking));
     }
 
     #[test]

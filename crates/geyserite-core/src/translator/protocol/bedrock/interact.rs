@@ -1,6 +1,6 @@
 //! Bedrock interact translator
 //!
-//! Ported from: org/geysermc/geyser/translator/protocol/bedrock/BedrockInteractTranslator.java
+//! Ported from: org/geysermc/geyser/translator/protocol/bedrock/entity/player/BedrockInteractTranslator.java
 //!
 //! Handles entity interaction packets from Bedrock clients.
 
@@ -93,7 +93,7 @@ fn interact(session: &GeyserSession, action: InteractAction, entity_id: i32, gey
             session.set_steering_left(false);
             session.set_steering_right(false);
 
-            if let Some(vehicle) = player.vehicle_geyser_id() {
+            if let Some(vehicle) = player.vehicle() {
                 session.set_should_send_sneak(true);
                 // The client leaves at once, but the server may not agree
                 session.schedule_dismount_check(vehicle);

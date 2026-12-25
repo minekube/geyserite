@@ -1,6 +1,7 @@
 //! Asks the Java server for its MOTD and player count now and then.
 //!
 //! Ported from: org/geysermc/geyser/ping/GeyserLegacyPingPassthrough.java
+//! Ported from: org/geysermc/geyser/ping/IGeyserPingPassthrough.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/ping/GeyserLegacyPingPassthrough.java
 
 use std::future::Future;

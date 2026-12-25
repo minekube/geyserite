@@ -47,6 +47,7 @@ impl CommandSource for SessionConnection {
         self.session.send_message(message);
     }
 
+    /// As in Java
     fn is_console(&self) -> bool {
         false
     }
@@ -136,6 +137,7 @@ impl GeyserConnection for SessionConnection {
         }
     }
 
+    /// Java doesn't know it either and returns false
     fn is_linked(&self) -> bool {
         false
     }

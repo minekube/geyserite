@@ -24,7 +24,7 @@ impl EntityClass for MobEntity {
 
     fn initialize_metadata(&self, cx: Cx) {
         self.parent.initialize_metadata(cx);
-        cx.class().set_leash_holder(cx, -1);
+        cx.class().set_leash_holder_id(cx, -1);
     }
 
     fn set_mob_flags(&self, cx: Cx, flags: i8) {
@@ -35,7 +35,7 @@ impl EntityClass for MobEntity {
         !cx.class().is_enemy(cx)
     }
 
-    fn set_leash_holder(&self, cx: Cx, holder: i64) {
+    fn set_leash_holder_id(&self, cx: Cx, holder: i64) {
         cx.base().set_leash_holder_bedrock_id(holder);
         cx.put(entity_data_id::LEASH_HOLDER, EntityDataValue::Long(holder));
     }
@@ -45,7 +45,7 @@ impl EntityClass for MobEntity {
             return InteractiveTag::None;
         }
         if cx.is_leashed_to_player() {
-            return InteractiveTag::RemoveLeash;
+            return InteractiveTag::Unleash;
         }
         let item = cx.item_in_hand(hand);
         if cx.is(&item, "name_tag") && cx.interact_with_name_tag(&item).consumes_action() {
@@ -80,7 +80,8 @@ impl MobEntity {
             && EQUIPMENT_SLOTS.into_iter().any(|slot| {
                 let item = cx.equipment(slot);
                 let prevents_change = || {
-                    ItemUtils::has_effect(cx.session, Some(&item), EnchantmentComponent::PreventArmorChange)
+                    let registries = cx.session.java_registries();
+                    ItemUtils::has_effect(&registries, &item, EnchantmentComponent::PreventArmorChange)
                 };
                 cx.equippable(&item).is_some_and(|equippable| equippable.can_be_sheared)
                     && (cx.session.game_mode() == 1 || !prevents_change())

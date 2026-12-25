@@ -10,10 +10,5 @@ mod section;
 
 pub use bit_storage::BitStorage;
 pub use data_palette::DataPalette;
-pub use palette::{GlobalPalette, ListPalette, MapPalette, Palette, PaletteType, SingletonPalette};
+pub use palette::{Palette, PaletteType};
 pub use section::ChunkSection;
-
-// Re-export palette types for convenience
-pub mod palettes {
-    pub use super::palette::*;
-}

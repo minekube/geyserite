@@ -37,8 +37,9 @@ fn seen(provider: &FakeProvider, operation: &str, live: bool) -> usize {
     provider.state().operations.iter().filter(|(seen, over)| seen == operation && *over == live).count()
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn signed_operations_use_the_live_connection_and_https_when_it_breaks() {
+    let _clock = StoppedClock::new();
     let provider = live_provider().await;
     let home = Home::new();
     let server = started(&home, &provider).await;
@@ -257,10 +258,12 @@ async fn says_from_the_start_whether_it_helps_players_to_connect() {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn helps_a_player_only_while_the_provider_may_ask() {
+    let clock = StoppedClock::new();
     let provider = live_provider().await;
     let mut server = started(&Home::new(), &provider).await;
+    clock.go_on().await;
     let profile = provider.state().last_profile.clone();
     let key = TestKey::new("T001");
     let login = OperatorIdentity::generate("player").public_key();
@@ -286,7 +289,7 @@ async fn helps_a_player_only_while_the_provider_may_ask() {
     let own = format!(" 127.0.0.1 {} ", server.port.number());
     let answer = said["answer"].as_str().unwrap().replace(&format!(" 8.8.8.8 {} ", server.port.number()), &own);
     let player = dialer.connect(&answer);
-    let connection = timeout(SOON, server.accepted.recv()).await.unwrap().unwrap();
+    let connection = timeout(PATIENCE, server.accepted.recv()).await.unwrap().unwrap();
     assert_eq!(connection.address(), player.address);
 
     // Five minutes after the last heartbeat the provider has no say anymore, had it not come sooner

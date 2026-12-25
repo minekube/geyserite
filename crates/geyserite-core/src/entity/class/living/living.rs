@@ -13,7 +13,7 @@ use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, Parti
 use geyserite_protocol_java::packets::serverbound::Hand;
 
 use super::super::{Cx, EntityClass, Field, Root, Rotation};
-use crate::entity::vehicle::{VehicleAttribute, VehicleKind, VehicleTrait};
+use crate::entity::vehicle::{VehicleAttribute, VehicleKind};
 use crate::entity::{riding, BedrockAttribute, EntityFlag, EquipmentSlot, GeyserAttributeType, Pose, Vec3f};
 use crate::inventory::GeyserItemStack;
 use crate::level::effect_type::EffectType;
@@ -123,7 +123,7 @@ impl EntityClass for LivingEntity {
         let item = cx.equipment(slot);
         let is_shield = cx.is(&item, "shield");
         // Bedrock would show the use of these in a wrong way
-        let has_other_animation = cx.is(&item, "ender_eye") || has_charged_projectiles(cx);
+        let has_other_animation = cx.is(&item, "ender_eye") || has_charged_projectiles(cx, &item);
 
         cx.set_flag(EntityFlag::UsingItem, is_using_item && !is_shield && !has_other_animation);
         cx.set_flag(EntityFlag::Blocking, is_using_item && is_shield);
@@ -277,14 +277,14 @@ impl EntityClass for LivingEntity {
         } else if is_banner(&chestplate) {
             chestplate = GeyserItemStack::EMPTY;
         }
-        let translate = |item| cx.item_data(item);
+        let translate = |item: &GeyserItemStack, slot| cx.class().translate_equipment(cx, item, slot);
         cx.session.send_packet(&MobArmorEquipmentPacket {
             runtime_entity_id: cx.entity.geyser_id(),
-            helmet: translate(&helmet),
-            chestplate: translate(&chestplate),
-            leggings: translate(&item(EquipmentSlot::Leggings)),
-            boots: translate(&item(EquipmentSlot::Boots)),
-            body: translate(&item(EquipmentSlot::Body)),
+            helmet: translate(&helmet, EquipmentSlot::Helmet),
+            chestplate: translate(&chestplate, EquipmentSlot::Chestplate),
+            leggings: translate(&item(EquipmentSlot::Leggings), EquipmentSlot::Leggings),
+            boots: translate(&item(EquipmentSlot::Boots), EquipmentSlot::Boots),
+            body: translate(&item(EquipmentSlot::Body), EquipmentSlot::Body),
         });
     }
 
@@ -293,14 +293,14 @@ impl EntityClass for LivingEntity {
     }
 
     fn update_off_hand(&self, cx: Cx) {
-        cx.send_hand(&cx.equipment(EquipmentSlot::OffHand), u8::MAX, OFFHAND);
+        cx.send_hand(&cx.equipment(EquipmentSlot::OffHand), EquipmentSlot::OffHand, u8::MAX);
     }
 
     fn update_attribute(&self, cx: Cx, attribute: &JavaAttribute, bedrock: &mut Vec<BedrockAttribute>) {
         let java_type = attribute.attribute_type;
         let value = attribute.calculate_value();
         if let Some(vehicle_attribute) = vehicle_attribute(java_type) {
-            cx.session.change_vehicle_trait(cx.entity, VehicleTrait::Attribute(vehicle_attribute, value));
+            cx.session.change_vehicle(cx.entity, |it| it.set_attribute(vehicle_attribute, value));
         }
         match java_type {
             JavaAttributeType::MaxHealth => {
@@ -314,7 +314,7 @@ impl EntityClass for LivingEntity {
                 cx.update_bedrock_metadata();
             }
             _ => {
-                let bedrock_type = java_type.to_geyser_type_for_protocol(cx.session.protocol_version());
+                let bedrock_type = java_type.to_geyser_type();
                 bedrock.extend(bedrock_type.and_then(|bedrock_type| {
                     cx.class().calculate_attribute(cx, bedrock_type, value as f32)
                 }));
@@ -430,10 +430,9 @@ fn is_near_player(cx: Cx, position: Vec3f) -> bool {
     position.distance_squared(cx.session.player_entity().position()) < MAX_LERP_DISTANCE_SQUARED
 }
 
-/// Whether a loaded crossbow is in the main hand
-fn has_charged_projectiles(cx: Cx) -> bool {
-    let item = cx.equipment(EquipmentSlot::MainHand);
-    match cx.component(&item, DataComponentType::ChargedProjectiles) {
+/// Whether the item is a loaded crossbow
+fn has_charged_projectiles(cx: Cx, item: &GeyserItemStack) -> bool {
+    match cx.component(item, DataComponentType::ChargedProjectiles) {
         Some(DataComponentValue::ItemStackList(projectiles)) => !projectiles.is_empty(),
         _ => false,
     }
@@ -496,12 +495,13 @@ impl Cx<'_> {
     }
 
     pub fn send_main_hand(self, item: &GeyserItemStack, hotbar_slot: u8) {
-        self.send_hand(item, hotbar_slot, INVENTORY);
+        self.send_hand(item, EquipmentSlot::MainHand, hotbar_slot);
     }
 
-    fn send_hand(self, item: &GeyserItemStack, hotbar_slot: u8, container: i8) {
+    fn send_hand(self, item: &GeyserItemStack, slot: EquipmentSlot, hotbar_slot: u8) {
         if self.base().is_valid() {
-            let item = self.item_data(item);
+            let item = self.class().translate_equipment(self, item, slot);
+            let container = if slot == EquipmentSlot::OffHand { OFFHAND } else { INVENTORY };
             self.session.send_packet(
                 &MobEquipmentPacket::new(self.entity.geyser_id(), item)
                     .with_inventory_slot(0)

@@ -48,35 +48,36 @@ impl Fraction {
     /// Panics if denominator is zero
     pub fn new(numerator: i32, denominator: i32) -> Self {
         assert!(denominator != 0, "denominator cannot be zero");
-        
-        let (num, den) = if denominator < 0 {
-            (-numerator, -denominator)
-        } else {
-            (numerator, denominator)
-        };
-        
-        Self { numerator: num, denominator: den }
+        Self::fit(numerator.into(), denominator.into())
+    }
+
+    /// The closest fraction of small enough numbers. Java throws an exception if they are too big,
+    /// but only a server that sends nonsense gets that far.
+    fn fit(mut numerator: i128, mut denominator: i128) -> Self {
+        const MAX: i128 = i32::MAX as i128;
+        if denominator < 0 {
+            (numerator, denominator) = (-numerator, -denominator);
+        }
+        while numerator.abs() > MAX || denominator > MAX {
+            if denominator == 1 {
+                numerator = numerator.signum() * MAX;
+            } else {
+                (numerator, denominator) = (numerator / 2, denominator / 2);
+            }
+        }
+        Self { numerator: numerator as i32, denominator: denominator as i32 }
+    }
+
+    /// Like [`Self::fit`], in simplest form
+    fn fit_reduced(numerator: i128, denominator: i128) -> Self {
+        let gcd = Self::gcd(numerator, denominator);
+        Self::fit(numerator / gcd, denominator / gcd)
     }
 
     /// Create a reduced fraction (simplest form)
     pub fn reduced(numerator: i32, denominator: i32) -> Self {
         assert!(denominator != 0, "denominator cannot be zero");
-        
-        if numerator == 0 {
-            return Self::ZERO;
-        }
-        
-        let (mut num, mut den) = if denominator < 0 {
-            (-numerator, -denominator)
-        } else {
-            (numerator, denominator)
-        };
-        
-        let gcd = Self::gcd(num.abs(), den);
-        num /= gcd;
-        den /= gcd;
-        
-        Self { numerator: num, denominator: den }
+        Self::fit_reduced(numerator.into(), denominator.into())
     }
 
     /// Get the numerator
@@ -116,11 +117,7 @@ impl Fraction {
 
     /// Get absolute value
     pub fn abs(&self) -> Self {
-        if self.numerator >= 0 {
-            *self
-        } else {
-            Self::new(-self.numerator, self.denominator)
-        }
+        if self.numerator >= 0 { *self } else { -*self }
     }
 
     /// Reduce to simplest form
@@ -134,51 +131,15 @@ impl Fraction {
     /// Panics if fraction is zero
     pub fn invert(&self) -> Self {
         assert!(self.numerator != 0, "cannot invert zero");
-        if self.numerator < 0 {
-            Self::new(-self.denominator, -self.numerator)
-        } else {
-            Self::new(self.denominator, self.numerator)
-        }
+        Self::new(self.denominator, self.numerator)
     }
 
-    /// Calculate GCD using binary algorithm
-    fn gcd(mut a: i32, mut b: i32) -> i32 {
-        if a == 0 {
-            return b.abs();
+    /// Not zero, unless both numbers are
+    fn gcd(mut a: i128, mut b: i128) -> i128 {
+        while b != 0 {
+            (a, b) = (b, a % b);
         }
-        if b == 0 {
-            return a.abs();
-        }
-        
-        a = a.abs();
-        b = b.abs();
-        
-        let mut k = 0;
-        while ((a | b) & 1) == 0 {
-            a >>= 1;
-            b >>= 1;
-            k += 1;
-        }
-        
-        while (a & 1) == 0 {
-            a >>= 1;
-        }
-        
-        loop {
-            while (b & 1) == 0 {
-                b >>= 1;
-            }
-            
-            if a > b {
-                std::mem::swap(&mut a, &mut b);
-            }
-            
-            b -= a;
-            
-            if b == 0 {
-                return a << k;
-            }
-        }
+        a.abs()
     }
 }
 
@@ -230,11 +191,9 @@ impl Add for Fraction {
     type Output = Self;
 
     fn add(self, other: Self) -> Self {
-        let gcd = Self::gcd(self.denominator, other.denominator);
-        let lcm = (self.denominator / gcd) * other.denominator;
-        let num = self.numerator * (lcm / self.denominator)
-            + other.numerator * (lcm / other.denominator);
-        Self::reduced(num, lcm)
+        let (a, b) = (i128::from(self.numerator), i128::from(self.denominator));
+        let (c, d) = (i128::from(other.numerator), i128::from(other.denominator));
+        Self::fit_reduced(a * d + c * b, b * d)
     }
 }
 
@@ -250,11 +209,9 @@ impl Mul for Fraction {
     type Output = Self;
 
     fn mul(self, other: Self) -> Self {
-        let gcd1 = Self::gcd(self.numerator.abs(), other.denominator);
-        let gcd2 = Self::gcd(other.numerator.abs(), self.denominator);
-        Self::new(
-            (self.numerator / gcd1) * (other.numerator / gcd2),
-            (self.denominator / gcd2) * (other.denominator / gcd1),
+        Self::fit_reduced(
+            i128::from(self.numerator) * i128::from(other.numerator),
+            i128::from(self.denominator) * i128::from(other.denominator),
         )
     }
 }
@@ -271,7 +228,7 @@ impl Neg for Fraction {
     type Output = Self;
 
     fn neg(self) -> Self {
-        Self::new(-self.numerator, self.denominator)
+        Self::fit(-i128::from(self.numerator), self.denominator.into())
     }
 }
 
@@ -326,6 +283,22 @@ mod tests {
         let f2 = Fraction::new(3, 4);
         let result = f1 * f2;
         assert_eq!(result, Fraction::ONE_HALF);
+    }
+
+    #[test]
+    fn numbers_that_are_too_big_become_the_closest_ones() {
+        let sum = [61, 67, 71, 73, 79, 83]
+            .into_iter()
+            .fold(Fraction::ZERO, |sum, size| sum + Fraction::new(1, size));
+        let expected: f64 = [61, 67, 71, 73, 79, 83].map(|size| 1.0 / f64::from(size)).iter().sum();
+        assert!((sum.to_f64() - expected).abs() < 1e-6, "{sum}");
+
+        let (most, least) = (Fraction::new(i32::MAX, 1), Fraction::new(i32::MIN, 1));
+        assert_eq!(most + most, most);
+        assert_eq!(most * least, -most);
+        assert_eq!(least.abs(), most);
+        assert_eq!(Fraction::new(1, i32::MIN).to_f32(), -0.0);
+        assert_eq!(Fraction::reduced(0, i32::MIN), Fraction::ZERO);
     }
 
     #[test]

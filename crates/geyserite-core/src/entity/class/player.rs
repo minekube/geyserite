@@ -8,8 +8,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{
-    Ability, AbilityLayer, AbilityLayerType, AddPlayerPacket, EntityLinkData, EntityLinkType, MoveMode,
-    MovePlayerPacket, SetEntityLinkPacket, TeleportationCause, UpdateAbilitiesPacket, BUILD_PLATFORM_UNKNOWN,
+    Ability, AbilityLayer, AbilityLayerType, AddPlayerPacket, EntityLinkData, EntityLinkType, ItemData,
+    MoveMode, MovePlayerPacket, SetEntityLinkPacket, TeleportationCause, UpdateAbilitiesPacket, BUILD_PLATFORM_UNKNOWN,
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use geyserite_api::{EventBus, GeyserEntity, ServerAttachParrotsEvent};
@@ -29,6 +29,7 @@ use crate::session::SessionConnection;
 use crate::skin::manager::{profile_textures, request_and_handle_skin_and_cape, resolve_profile};
 use crate::skin::{Avatar, Textures};
 use crate::translator::protocol::java::update_attributes::{JavaAttribute, JavaAttributeType};
+use crate::util::glider_utils::to_bedrock_chest;
 use crate::util::player_list_utils::{batch_send_player_list_remove, should_limit_player_list_entries};
 
 #[derive(Default)]
@@ -72,7 +73,7 @@ impl EntityClass for AvatarEntity {
         cx.session.send_packet(&packet);
     }
 
-    // The client already moves players smoothly
+    // The client already moves players smoothly, so Java doesn't either
     fn should_lerp(&self, _cx: Cx) -> bool {
         false
     }
@@ -235,7 +236,6 @@ impl EntityClass for PlayerClass {
             // They are only in a limited list because they were sent together with their skin
             if should_limit_player_list_entries(cx.session) {
                 batch_send_player_list_remove(cx.session, vec![player.tab_list_uuid()]);
-                cx.session.waypoint_unlist_player(player);
             }
             player.reset();
         }
@@ -255,8 +255,9 @@ impl EntityClass for PlayerClass {
         self.move_parrots(cx, teleported);
     }
 
-    // The name of a player is always their username
+    // Java ignores both as well, the name of a player is always their username
     fn set_custom_name(&self, _cx: Cx, _name: Option<String>) {}
+    // As in Java
     fn set_custom_name_visible(&self, _cx: Cx, _visible: bool) {}
 }
 
@@ -354,7 +355,10 @@ pub struct SessionPlayerClass {
 impl EntityClass for SessionPlayerClass {
     inherit!();
 
+    /// Empty in Java too, as the client already has its own player
     fn spawn(&self, _cx: Cx) {}
+
+    /// It isn't in the entity cache. In Java a server that removes the player takes it from the client.
     fn despawn(&self, _cx: Cx) {}
 
     fn move_relative_raw(&self, cx: Cx, delta: Vec3f, rotation: Rotation, on_ground: bool) {
@@ -382,6 +386,10 @@ impl EntityClass for SessionPlayerClass {
 
     fn set_air_supply(&self, cx: Cx, amount: i32) {
         cx.session.player_entity().set_air_supply(amount);
+    }
+
+    fn set_vehicle(&self, cx: Cx, vehicle: Option<u64>) {
+        cx.session.player_entity().set_vehicle(cx.session, vehicle);
     }
 
     fn set_pose(&self, cx: Cx, pose: Pose) {
@@ -419,6 +427,15 @@ impl EntityClass for SessionPlayerClass {
             EquipmentSlot::MainHand => cx.session.player_inventory().read().item_in_hand().clone(),
             EquipmentSlot::OffHand => cx.session.player_inventory().read().offhand().clone(),
             _ => self.parent.equipment(cx, slot),
+        }
+    }
+
+    fn translate_equipment(&self, cx: Cx, item: &GeyserItemStack, slot: EquipmentSlot) -> ItemData {
+        let data = self.parent.translate_equipment(cx, item, slot);
+        if slot == EquipmentSlot::Chestplate {
+            to_bedrock_chest(cx.session, item, data)
+        } else {
+            data
         }
     }
 

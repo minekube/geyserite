@@ -1,7 +1,8 @@
 //! Which packets a client may send, and which of them nobody has to read
 //!
-//! Ported from: org/geysermc/geyser/network/CodecProcessor.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/CodecProcessor.java
+//! Ported from: org/geysermc/geyser/network/bedrock/CodecProcessor.java
+//! Ported from: org/geysermc/geyser/network/bedrock/IllegalPacketException.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/bedrock/CodecProcessor.java
 
 use bedrock_protocol_rs::codec::{codec, PacketRecipient};
 use bedrock_protocol_rs::types::{ProtocolError, ProtocolResult, VarIntRead};
@@ -29,7 +30,10 @@ const ILLEGAL: [u32; 15] = [
 ];
 
 /// Packets that nobody needs. They aren't read, so they can't be broken, either.
-const IGNORED: [u32; 20] = [
+///
+/// Extensions get them before this, so partnered servers don't have to turn on the ones they use, as
+/// they do in Java with `Geyser.PartneredServerPackets`.
+const IGNORED: [u32; 21] = [
     4,   // ClientToServerHandshake
     32,  // MobArmorEquipment
     37,  // EntityFall
@@ -50,6 +54,7 @@ const IGNORED: [u32; 20] = [
     152, // EmoteList
     305, // RefreshEntitlements
     342, // PartyChanged
+    356, // ServerboundMatchmakingCancel
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,42 +79,20 @@ pub fn check(id: u32, version: i32) -> ClientPacket {
 /// The slot of the hotbar that the player holds now, and the container it is in.
 ///
 /// Items can have a lot of data that nobody needs here, so it's skipped.
-pub fn read_held_slot(buf: &mut Bytes, version: i32) -> ProtocolResult<(u8, i8)> {
+pub fn read_held_slot(buf: &mut Bytes) -> ProtocolResult<(u8, i8)> {
     buf.read_unsigned_var_long()?;
-    if version < 975 {
-        skip_item(buf)?;
-    } else {
-        skip_item_descriptor(buf, version)?;
-    }
+    skip_item_descriptor(buf)?;
     let [_inventory_slot, hotbar_slot, container_id] = *take(buf, 3)? else {
         return Err(ProtocolError::BufferUnderflow);
     };
     Ok((hotbar_slot, container_id as i8))
 }
 
-fn skip_item(buf: &mut Bytes) -> ProtocolResult<()> {
-    if buf.read_var_int()? == 0 {
-        return Ok(());
-    }
-    take(buf, 2)?;
-    buf.read_unsigned_var_int()?;
-    if take(buf, 1)?[0] != 0 {
-        buf.read_var_int()?;
-    }
-    buf.read_var_int()?;
-    skip_user_data(buf)
-}
-
-fn skip_item_descriptor(buf: &mut Bytes, version: i32) -> ProtocolResult<()> {
+fn skip_item_descriptor(buf: &mut Bytes) -> ProtocolResult<()> {
     take(buf, 4)?;
     buf.read_unsigned_var_int()?;
     if take(buf, 1)?[0] != 0 {
-        if version < 2168 {
-            let kind = buf.read_unsigned_var_int()?;
-            if kind > 2 {
-                return Err(ProtocolError::InvalidEnumValue(kind as i32));
-            }
-        }
+        // Geyser still skips the kind of the number too, which is gone since 26.40
         buf.read_var_int()?;
     }
     buf.read_unsigned_var_int()?;
@@ -136,6 +119,11 @@ mod tests {
     use bytes::BytesMut;
 
     use super::*;
+    use crate::network::protocol::SUPPORTED_PROTOCOLS;
+
+    fn versions() -> impl Iterator<Item = i32> {
+        SUPPORTED_PROTOCOLS.iter().map(|supported| supported.protocol)
+    }
 
     #[test]
     fn a_client_may_not_send_every_packet() {
@@ -146,9 +134,10 @@ mod tests {
             (49, ClientPacket::WrongDirection), // InventoryContent
             (93, ClientPacket::Ignored),        // PlayerSkin
             (144, ClientPacket::Readable),      // PlayerAuthInput
+            (356, ClientPacket::Ignored),       // ServerboundMatchmakingCancel
             (9999, ClientPacket::Ignored),      // Nobody knows it
         ];
-        for version in [0, 924, 975, 2168] {
+        for version in versions().chain([0]) {
             for (id, expected) in packets {
                 assert_eq!(check(id, version), expected, "{id} of {version}");
             }
@@ -166,7 +155,7 @@ mod tests {
             block_runtime_id: 1234,
             ..ItemData::AIR
         };
-        for version in [924, 944, 975, 1001, 2168] {
+        for version in versions() {
             for item in [&item, &ItemData::AIR] {
                 let packet = MobEquipmentPacket::new(300, item.clone())
                     .with_inventory_slot(7)
@@ -176,9 +165,9 @@ mod tests {
                 packet.serialize(&mut buf, version).unwrap();
                 let bytes = buf.freeze();
                 let mut rest = bytes.clone();
-                assert_eq!(read_held_slot(&mut rest, version).unwrap(), (3, 119), "{version}");
+                assert_eq!(read_held_slot(&mut rest).unwrap(), (3, 119), "{version}");
                 assert!(rest.is_empty(), "{version}");
-                assert!(read_held_slot(&mut bytes.slice(..bytes.len() - 1), version).is_err());
+                assert!(read_held_slot(&mut bytes.slice(..bytes.len() - 1)).is_err());
             }
         }
     }

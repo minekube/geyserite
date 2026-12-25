@@ -138,7 +138,7 @@ impl LoginPacketHandler {
         Ok(())
     }
 
-    async fn handle_login(&mut self, packet: LoginPacket) -> Option<PacketHandler> {
+    pub(super) async fn handle_login(&mut self, packet: LoginPacket) -> Option<PacketHandler> {
         let session = self.session.clone();
         if Geyser::try_instance().is_some_and(|geyser| geyser.is_shutting_down()) {
             // Don't allow new players in if we're no longer operating
@@ -206,6 +206,7 @@ impl LoginPacketHandler {
                 return None;
             }
             sessions.add_pending_session(session.clone());
+            session.forget_player_who_left();
 
             // Fired here, as we now know the client data
             let mut event = SessionInitializeEvent::new(Box::new(SessionConnection::new(session.clone())));

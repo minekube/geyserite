@@ -1,6 +1,7 @@
 //! The default components of items whose values depend on the registries of the server
 //!
 //! Ported from: org/geysermc/geyser/session/cache/ComponentCache.java
+//! Ported from: org/geysermc/geyser/item/components/resolvable/ResolvableComponentGetter.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/ComponentCache.java
 
 use std::collections::HashMap;

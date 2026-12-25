@@ -3,15 +3,15 @@
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    AddEntityPacket, AnimatePacket, BlockEntityDataPacket, EntityEventPacket, EntityEventType, InventoryTransactionPacket,
-    InventoryTransactionType, RemoveEntityPacket, SetEntityDataPacket, UpdateAttributesPacket, UpdateBlockPacket,
+    AddEntityPacket, AnimatePacket, BlockEntityDataPacket, DebugDrawerPacket, EntityEventPacket, EntityEventType, InventoryTransactionPacket,
+    InventoryTransactionType, ItemData, MobEquipmentPacket, RemoveEntityPacket, SetEntityDataPacket, UpdateAttributesPacket, UpdateBlockPacket,
     UpdateEquipPacket,
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue, Vector3i};
 use geyserite_protocol_java::data::component::{
     DataComponentValue, FireworkExplosion, Fireworks, SwingAnimation, SwingAnimationType,
 };
-use geyserite_protocol_java::data::{DataComponentType, DataComponents, EntityType};
+use geyserite_protocol_java::data::{DataComponentType, DataComponents, EntityType, ItemStackTemplate};
 use geyserite_protocol_java::packets::clientbound::{
     ClientboundAddEntityPacket, ClientboundEntityEventPacket, ClientboundEntityPositionSyncPacket,
     ClientboundMountScreenOpenPacket, ClientboundRemoveEntitiesPacket, ClientboundSwingAnimationPacket, Direction,
@@ -25,6 +25,8 @@ use geyserite_protocol_java::packets::{
 use nbtx::Value;
 
 use super::*;
+use crate::entity::class::Cx;
+use crate::level::block::JavaBlock;
 use crate::session::GeyserSession;
 use crate::translator::protocol::bedrock::interact::{
     BedrockInteractTranslator, InteractAction, ServerboundInteractPacket,
@@ -166,6 +168,28 @@ fn remove(session: &GeyserSession, id: i32) {
     JavaRemoveEntitiesTranslator.translate(session, ClientboundRemoveEntitiesPacket { entity_ids: vec![id] });
 }
 
+/// The client only glides itself with an elytra. Others are only shown gliding.
+#[tokio::test]
+async fn only_the_own_glider_is_an_elytra() {
+    use bedrock_protocol_rs::packet::MobArmorEquipmentPacket;
+
+    let session = session().await;
+    spawn(&session, 5, EntityType::Zombie as i32);
+    let mut glider = item(&session, "minecraft:diamond_chestplate");
+    let runtime_id = |identifier| session.item_mappings().get_bedrock_definition(identifier).unwrap();
+    let (chestplate, elytra) = (runtime_id("minecraft:diamond_chestplate"), runtime_id("minecraft:elytra"));
+    let own_id = session.player_entity().base().entity_id();
+    let worn = |id, item: &ItemStackJava| {
+        session.take_sent::<MobArmorEquipmentPacket>();
+        wear(&session, id, EquipmentSlotJava::Chestplate, item.clone());
+        session.take_sent::<MobArmorEquipmentPacket>().pop().unwrap().chestplate.runtime_id
+    };
+    assert_eq!(worn(own_id, &glider), chestplate);
+    glider.data_components.put(DataComponentType::Glider, DataComponentValue::Unit);
+    assert_eq!(worn(own_id, &glider), elytra);
+    assert_eq!(worn(5, &glider), chestplate);
+}
+
 #[tokio::test]
 async fn every_type_is_spawned_as_what_the_client_knows() {
     // These are not entities for the client, or need more than their type
@@ -231,7 +255,7 @@ async fn a_horse_is_steered_as_long_as_it_has_a_saddle() {
 async fn a_horse_that_is_fed_opens_its_mouth() {
     const FLAGS: u8 = 18;
     const TAMED_EATING_AND_MOUTH_OPEN: i8 = 0x02 | 0x10 | 0x40;
-    for (version, mouth_open) in [(1001, EntityDataValue::Int(0x80)), (2169, EntityDataValue::Long(0x80))] {
+    for version in [2168, 2259] {
         let session = session().await;
         session.upstream().write().set_protocol_version(version);
         spawn(&session, 5, EntityType::Horse as i32);
@@ -239,7 +263,7 @@ async fn a_horse_that_is_fed_opens_its_mouth() {
 
         set_data(&session, 5, FLAGS, EntityMetadataValue::Byte(TAMED_EATING_AND_MOUTH_OPEN));
         let sent = session.take_sent::<SetEntityDataPacket>().pop().unwrap().metadata;
-        assert_eq!(sent.get(entity_data_id::HORSE_FLAGS), Some(&mouth_open), "{version}");
+        assert_eq!(sent.get(entity_data_id::HORSE_FLAGS), Some(&EntityDataValue::Long(0x80)), "{version}");
         assert_eq!(sent.get(entity_data_id::CONTAINER_TYPE), Some(&EntityDataValue::Byte(12)));
         let particles = session.take_sent::<EntityEventPacket>().pop().unwrap();
         assert_eq!(particles.event_type, EntityEventType::EatingItem);
@@ -358,15 +382,57 @@ async fn text_on_a_mob_floats_where_the_server_wants_it() {
     const TRANSLATION: u8 = 11;
     let session = session().await;
     let text = spawn(&session, 5, EntityType::TextDisplay as i32);
-    spawn(&session, 6, EntityType::TextDisplay as i32);
-    let packet = ClientboundSetPassengersPacket { entity_id: 6, passenger_ids: vec![5] };
-    JavaSetPassengersTranslator.translate(&session, packet);
-    session.take_sent::<SetEntityDataPacket>();
-
+    let cow = spawn(&session, 6, EntityType::Cow as i32);
     set_data(&session, 5, TRANSLATION, EntityMetadataValue::Vector3 { x: 0.5, y: 1.0, z: 0.25 });
-    let sent = session.take_sent::<SetEntityDataPacket>().pop().unwrap();
-    assert_eq!(sent.runtime_entity_id, text.geyser_id());
-    assert_eq!(sent.metadata.get(entity_data_id::SEAT_OFFSET), Some(&EntityDataValue::Vector3f(0.5, 1.2, 0.25)));
+    let shown = || {
+        let shape = session.take_sent::<DebugDrawerPacket>().pop().unwrap().shapes.remove(0);
+        assert_eq!(shape.id, text.geyser_id());
+        (shape.attached_to_entity_id.unwrap() as u64, shape.position.unwrap())
+    };
+    let (attached_to, on_the_ground) = shown();
+    assert_eq!(attached_to, text.geyser_id());
+
+    let set_passengers = |passenger_ids| {
+        JavaSetPassengersTranslator.translate(&session, ClientboundSetPassengersPacket { entity_id: 6, passenger_ids });
+    };
+    set_passengers(vec![5]);
+    let seat = text.base().build_entity_data().entries[&entity_data_id::SEAT_OFFSET].clone();
+    assert_eq!(seat, EntityDataValue::Vector3f(0.0, 0.2, 0.0));
+    let (attached_to, on_cow) = shown();
+    assert_eq!(attached_to, cow.geyser_id());
+    assert!((on_cow.y - on_the_ground.y - (cow.base().bounding_box_height() - 0.2)).abs() < 1e-4);
+
+    set_passengers(vec![]);
+    assert_eq!(shown(), (text.geyser_id(), on_the_ground));
+}
+
+#[tokio::test]
+async fn text_comes_and_goes_with_its_entity() {
+    use crate::entity::spectate::EntitySpectateHelper;
+
+    const TEXT: u8 = 23;
+    let session = session().await;
+    let text = spawn(&session, 5, EntityType::TextDisplay as i32);
+    let shown = || -> Vec<bool> {
+        session.take_sent::<DebugDrawerPacket>().iter().map(|packet| packet.shapes[0].kind.is_some()).collect()
+    };
+    assert_eq!(shown(), [true]);
+    // Everything of one packet is one update
+    let metadata = [(TEXT, EntityMetadataValue::Component("Shop".into())), (24, EntityMetadataValue::Int(100))];
+    let metadata = metadata.into_iter().map(|(id, value)| EntityMetadataEntry { id, value }).collect();
+    JavaSetEntityDataTranslator.translate(&session, ClientboundSetEntityDataPacket { entity_id: 5, metadata });
+    assert_eq!(shown(), [true]);
+
+    // The camera is inside of it
+    EntitySpectateHelper::start(&session, text.clone());
+    assert_eq!(shown(), [false]);
+    set_data(&session, 5, TEXT, EntityMetadataValue::Component("Closed".into()));
+    assert_eq!(shown(), Vec::<bool>::new());
+    EntitySpectateHelper::stop(&session);
+    assert_eq!(shown(), [true]);
+
+    session.remove_entity(&text);
+    assert_eq!(shown(), [false]);
 }
 
 #[tokio::test]
@@ -502,7 +568,7 @@ async fn older_clients_get_an_entity_they_know() {
     }
     let shown = |entity, version| ENTITY_DEFINITIONS.get(entity).unwrap().identifier_for(version);
     assert_eq!(shown(EntityType::IceBall, 2168), "minecraft:snowball");
-    assert_eq!(shown(EntityType::Zombie, 924), "minecraft:zombie");
+    assert_eq!(shown(EntityType::Zombie, 2168), "minecraft:zombie");
 }
 
 #[tokio::test]
@@ -566,5 +632,40 @@ fn newer_entities_have_their_size() {
         let definition = ENTITY_DEFINITIONS.get(entity).unwrap();
         assert_eq!(definition.identifier, format!("minecraft:{identifier}"));
         assert_eq!((definition.width, definition.height), (width, height), "{identifier}");
+    }
+}
+
+#[tokio::test]
+async fn an_enderman_holds_its_block() {
+    const CARRIED: u8 = 16;
+    let session = session().await;
+    let enderman = spawn(&session, 5, EntityType::Enderman as i32);
+    session.take_sent::<MobEquipmentPacket>();
+    let dirt = JavaBlock::by_identifier("minecraft:dirt").unwrap().states().next().unwrap().java_id();
+    let cx = Cx::new(&session, enderman.as_ref());
+    let held = cx.item_data(&(&item(&session, "minecraft:dirt")).into());
+    for (state, expected) in [(Some(dirt), held), (None, ItemData::default())] {
+        set_data(&session, 5, CARRIED, EntityMetadataValue::OptionalBlockState(state));
+        let packets = session.take_sent::<MobEquipmentPacket>();
+        assert_eq!(packets.len(), 1);
+        assert_eq!((packets[0].container_id, packets[0].item.runtime_id), (0, expected.runtime_id));
+    }
+}
+
+/// Bedrock aims with a loaded crossbow by itself.
+#[tokio::test]
+async fn only_the_crossbow_in_use_stops_its_animation() {
+    const FLAGS: u8 = 8;
+    let session = session().await;
+    let skeleton = spawn(&session, 5, EntityType::Skeleton as i32);
+    let mut crossbow = item(&session, "minecraft:crossbow");
+    let ItemStackJava { item_id, data_components, .. } = item(&session, "minecraft:arrow");
+    let arrow = DataComponentValue::ItemStackList(vec![ItemStackTemplate { item_id, count: 1, data_components }]);
+    crossbow.data_components.put(DataComponentType::ChargedProjectiles, arrow);
+    wear(&session, 5, EquipmentSlotJava::OffHand, crossbow);
+    wear(&session, 5, EquipmentSlotJava::MainHand, item(&session, "minecraft:bow"));
+    for (hand, is_shown) in [(0b01, true), (0b11, false)] {
+        set_data(&session, 5, FLAGS, EntityMetadataValue::Byte(hand));
+        assert_eq!(skeleton.base().get_flag(EntityFlag::UsingItem), is_shown);
     }
 }

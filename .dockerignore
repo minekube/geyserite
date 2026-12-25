@@ -1,0 +1,6 @@
+# Only what the build reads
+*
+!Cargo.toml
+!Cargo.lock
+!crates
+!resources

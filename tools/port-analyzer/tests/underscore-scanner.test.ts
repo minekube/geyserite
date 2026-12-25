@@ -1,97 +1,34 @@
-/**
- * Tests for underscore-scanner module
- *
- * These tests verify the false positive fixes for underscore arguments.
- */
-
 import { describe, test, expect } from "bun:test";
 import { findUnderscoreArgs } from "../src/scanner/underscore-scanner.js";
+import { readFunctionValues } from "../src/utils/rust-parser.js";
+
+const find = (content: string) =>
+  findUnderscoreArgs(content, "test.rs").map((it) => [/_\w+/.exec(it.content)![0], it.severity]);
 
 describe("findUnderscoreArgs", () => {
-  test("does NOT flag empty body functions (trait stubs)", () => {
-    const content = `
-impl MinecraftPacket for MyPacket {
-    fn encode(&self, _buf: &mut BytesMut) {}
-}
-    `;
-    const actionable = findUnderscoreArgs(content, "test.rs");
-    expect(actionable.length).toBe(0);
+  test("finds ignored parameters, also in signatures over several lines", () => {
+    expect(find("fn process(&self, _data: Vec<u8>) { self.count += 1; }")).toEqual([["_data", "medium"]]);
+    expect(find("fn process(\n    &self,\n    java_id: i32,\n    _hand: Hand,\n) {\n    self.use_it(java_id);\n}"))
+      .toEqual([["_hand", "medium"]]);
   });
 
-  test("does NOT flag unimplemented with explanation", () => {
-    const content = `
-impl MinecraftPacket for MyPacket {
-    fn serialize(&self, _buf: &mut BytesMut) {
-        unimplemented!("serialize not needed for client")
-    }
-}
-    `;
-    const actionable = findUnderscoreArgs(content, "test.rs");
-    expect(actionable.length).toBe(0);
+  test("reports parameters with a known reason as low", () => {
+    expect(find("impl Class for Squid { fn tick(&self, _cx: Cx) { self.swim(); } }")).toEqual([["_cx", "low"]]);
+    expect(find("entity_methods! { fn tick(_cx, hand: Hand) { other(hand) } }")).toEqual([["_cx", "low"]]);
+    expect(find("/// Java ignores the hand here too\nfn interact(_hand: Hand) { swing(); }")).toEqual([["_hand", "low"]]);
+    expect(find("impl Squid { fn tick(&self, _cx: Cx) { self.swim(); } }")).toEqual([["_cx", "medium"]]);
   });
 
-  test("does NOT flag todo with explanation", () => {
-    const content = `
-fn process(&self, _data: Vec<u8>) {
-    todo!("blocked on feature X")
-}
-    `;
-    const actionable = findUnderscoreArgs(content, "test.rs");
-    expect(actionable.length).toBe(0);
+  test("knows that a table of functions dictates their signatures", () => {
+    const values = new Set(readFunctionValues("use a::B::other;\nconst T: Table = [Goat::set_horns, Goat::new()];"));
+    expect([...values]).toEqual(["set_horns"]);
+    const goat = "impl Goat { fn set_horns(&self, _cx: Cx) { self.swim(); } }";
+    expect(findUnderscoreArgs(goat, "test.rs", values).map((it) => it.severity)).toEqual(["low"]);
   });
 
-  test("does NOT flag when param is used in body (without underscore)", () => {
-    const content = `
-fn process(&self, _buf: &mut BytesMut) {
-    self.inner.encode(buf);
-}
-    `;
-    const actionable = findUnderscoreArgs(content, "test.rs");
-    expect(actionable.length).toBe(0);
-  });
-
-  test("DOES flag truly unused params with substantial body", () => {
-    const content = `
-fn process(&self, _data: Vec<u8>) {
-    self.count += 1;
-    self.notify_observers();
-}
-    `;
-    const actionable = findUnderscoreArgs(content, "test.rs");
-    expect(actionable.length).toBe(1);
-    expect(actionable[0].content).toContain("_data");
-  });
-
-  test("does NOT flag params in test functions", () => {
-    const content = `
-#[cfg(test)]
-mod tests {
-    fn test_something(_unused: u32) {
-        assert!(true);
-    }
-}
-    `;
-    const actionable = findUnderscoreArgs(content, "test.rs");
-    expect(actionable.length).toBe(0);
-  });
-
-  test("does NOT flag regular snake_case params", () => {
-    const content = `
-fn process(&self, java_id: u32) {
-    println!("{}", java_id);
-}
-    `;
-    const actionable = findUnderscoreArgs(content, "test.rs");
-    expect(actionable.length).toBe(0);
-  });
-
-  test("does NOT flag very short bodies", () => {
-    const content = `
-fn is_empty(&self, _x: u32) {
-    true
-}
-    `;
-    const actionable = findUnderscoreArgs(content, "test.rs");
-    expect(actionable.length).toBe(0);
+  test("leaves out used parameters, stubs and tests", () => {
+    expect(find("fn a(_x: i32) { call(_x); }")).toEqual([]);
+    expect(find("fn a(_x: i32) {}\nfn b(_x: i32) -> bool { true }")).toEqual([]);
+    expect(find("#[cfg(test)]\nmod tests { fn a(_x: i32) { call(); } }")).toEqual([]);
   });
 });

@@ -1,4 +1,6 @@
 //! How the skin code reaches Mojang
+//!
+//! No Java counterpart: it only lets tests answer for Mojang.
 
 #[cfg(not(test))]
 pub(super) async fn get(url: &str) -> Result<Vec<u8>, String> {

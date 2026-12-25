@@ -20,12 +20,9 @@ use crate::session::GeyserSession;
 use crate::translator::item::item_details::translated_item_nbt;
 use crate::util::entity_utils::EntityUtils;
 use crate::util::nbt_map::{as_compound, Compound, NbtMapExt};
+use crate::util::with_namespace;
 
 const AIR_ID: i32 = 0;
-
-fn with_namespace(key: &str) -> String {
-    if key.contains(':') { key.to_string() } else { format!("minecraft:{key}") }
-}
 
 fn item_id(session: &GeyserSession, identifier: &str) -> i32 {
     if identifier.is_empty() {
@@ -40,8 +37,8 @@ fn item_id(session: &GeyserSession, identifier: &str) -> i32 {
     }
 }
 
-fn registry_id(session: &GeyserSession, registry: &str, key: &str) -> i32 {
-    session.java_registries().keys(registry).and_then(|keys| keys.id(key)).unwrap_or(-1)
+fn registry_id(session: &GeyserSession, registry: &str, key: &str) -> Option<i32> {
+    session.java_registries().keys(registry)?.id(key)
 }
 
 fn dye_color(value: &Value) -> Option<DataComponentValue> {
@@ -67,10 +64,10 @@ fn banner_patterns(session: &GeyserSession, value: &Value) -> Option<DataCompone
         // Patterns can be an ID or inline
         let pattern = match layer.get("pattern")? {
             Value::String(id) => {
-                Holder::RegistryId(registry_id(session, "minecraft:banner_pattern", id))
+                Holder::RegistryId(registry_id(session, "minecraft:banner_pattern", id)?)
             }
             Value::Compound(inline) => Holder::Custom(BannerPattern {
-                asset_id: with_namespace(inline.string("asset_id")),
+                asset_id: with_namespace(inline.string("asset_id")).into_owned(),
                 translation_key: inline.string("translation_key").to_string(),
             }),
             _ => return None,
@@ -86,7 +83,7 @@ fn enchantments(session: &GeyserSession, value: &Value) -> Option<DataComponentV
         .iter()
         .map(|(key, level)| {
             let Value::Int(level) = level else { return None };
-            Some(Enchantment { id: registry_id(session, "minecraft:enchantment", key), level: *level })
+            Some(Enchantment { id: registry_id(session, "minecraft:enchantment", key)?, level: *level })
         })
         .collect::<Option<_>>()?;
     Some(DataComponentValue::Enchantments(ItemEnchantments { enchantments }))
@@ -154,6 +151,7 @@ pub fn parse_resolvable_profile(profile: &Compound) -> ResolvableProfile {
     ResolvableProfile { name, uuid, properties, dynamic, ..Default::default() }
 }
 
+/// `None` if it can't be parsed, the item is shown without it then
 fn parse_data_component(
     session: &GeyserSession,
     component: DataComponentType,
@@ -180,7 +178,7 @@ fn parse_data_component(
         }
         DataComponentType::FireworkExplosion => firework_explosion(raw),
         DataComponentType::ItemModel => match raw {
-            Value::String(model) => Some(DataComponentValue::String(with_namespace(model))),
+            Value::String(model) => Some(DataComponentValue::String(with_namespace(model).into_owned())),
             _ => None,
         },
         DataComponentType::PotDecorations => pot_decorations(session, raw),
@@ -188,6 +186,7 @@ fn parse_data_component(
             let raw = as_compound(raw)?;
             let potion = Potion::from_java_identifier(&with_namespace(raw.string("potion")));
             Some(DataComponentValue::PotionContents(PotionContents {
+                custom_name: raw.string_or_none("custom_name").map(str::to_string),
                 custom_color: raw.long_or_none("custom_color").map_or(-1, |color| color as i32),
                 ..potion.map_or(PotionContents::new(-1), Potion::to_component)
             }))
@@ -195,10 +194,8 @@ fn parse_data_component(
         DataComponentType::Profile => {
             Some(DataComponentValue::Profile(parse_resolvable_profile(as_compound(raw)?)))
         }
-        _ => {
-            tracing::debug!("Ignoring data component {component:?} whilst parsing NBT patch");
-            None
-        }
+        // The others don't change how the item looks
+        _ => None,
     }
 }
 
@@ -216,6 +213,8 @@ pub fn parse_data_component_patch(session: &GeyserSession, map: &Compound) -> Da
             patch.mark_removed(component);
         } else if let Some(value) = parse_data_component(session, component, raw) {
             patch.put(component, value);
+        } else {
+            tracing::debug!("Failed to parse component {key} from {raw:?}");
         }
     }
     patch
@@ -238,4 +237,49 @@ pub fn java_item_stack_to_bedrock(session: &GeyserSession, map: &Compound) -> Co
     let item =
         GeyserItemStack::with_data_components(item.item_id, item.count, item.data_components);
     translated_item_nbt(session, &item)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::registry::java::JavaRegistries;
+
+    fn text(text: &str) -> Value {
+        Value::String(text.to_string())
+    }
+
+    fn compound(entries: &[(&str, Value)]) -> Compound {
+        entries.iter().map(|(key, value)| (key.to_string(), value.clone())).collect()
+    }
+
+    #[tokio::test]
+    async fn components_with_unknown_entries_are_left_out() {
+        let session = GeyserSession::for_test().await;
+        session
+            .java_registry_cache()
+            .set_for_test(&[(JavaRegistries::ENCHANTMENT.name, &[("minecraft:mending", None), ("minecraft:sharpness", None)])]);
+        let parse = |component: &str, value: Value| {
+            let patch = parse_data_component_patch(&session, &compound(&[(component, value)]));
+            patch.get(DataComponentType::from_key(component).unwrap()).cloned()
+        };
+        let enchantments = |entries: &[(&str, Value)]| Value::Compound(compound(entries));
+
+        let sharpness = [Enchantment { id: 1, level: 3 }].to_vec();
+        assert_eq!(
+            parse("minecraft:enchantments", enchantments(&[("sharpness", Value::Int(3))])),
+            Some(DataComponentValue::Enchantments(ItemEnchantments { enchantments: sharpness }))
+        );
+        let unknown = enchantments(&[("sharpness", Value::Int(3)), ("other:unknown", Value::Int(1))]);
+        assert_eq!(parse("minecraft:enchantments", unknown), None);
+        let layer = compound(&[("pattern", text("other:unknown")), ("color", text("red"))]);
+        assert_eq!(parse("minecraft:banner_patterns", Value::List(vec![Value::Compound(layer)])), None);
+
+        let brew = compound(&[("potion", text("healing")), ("custom_name", text("brew"))]);
+        let expected =
+            PotionContents { custom_name: Some("brew".to_string()), ..Potion::Healing.to_component() };
+        assert_eq!(
+            parse("minecraft:potion_contents", Value::Compound(brew)),
+            Some(DataComponentValue::PotionContents(expected))
+        );
+    }
 }

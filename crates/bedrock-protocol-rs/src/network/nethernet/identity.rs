@@ -238,6 +238,7 @@ fn restrict_to_owner(path: &Path, metadata: &std::fs::Metadata) -> io::Result<()
     Ok(())
 }
 
+/// No Java counterpart. Other systems have no such permissions, a file belongs to its user there.
 #[cfg(not(unix))]
 fn restrict_to_owner(_path: &Path, _metadata: &std::fs::Metadata) -> io::Result<()> {
     Ok(())

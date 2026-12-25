@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use super::component::*;
 use super::{Effect, NbtComponentSerializer, Sound};
+use crate::nesting;
 use crate::packet::{write_string, write_varint};
 
 type Result<T> = std::result::Result<T, ComponentReadError>;
@@ -87,7 +88,9 @@ wire! {
     Consumable { consume_seconds, animation, sound, has_consume_particles, on_consume_effects }
     UseCooldown { seconds, cooldown_group }
     MobEffectInstance { effect, details }
-    MobEffectDetails { amplifier, duration, ambient, show_particles, show_icon, hidden_effect }
+    MobEffectDetails {
+        amplifier, duration, ambient, show_particles, show_icon, hidden_effect as nested_details,
+    }
     SuspiciousStewEffect { mob_effect_id, duration }
     WritableBookContent { pages }
     ArmorTrim { material, pattern }
@@ -250,6 +253,20 @@ mod optional_text {
     }
 }
 
+/// The effect under an effect, which can have one itself
+mod nested_details {
+    use super::*;
+
+    pub fn read(buf: &mut Bytes) -> Result<Option<Box<MobEffectDetails>>> {
+        let _level = nesting::enter()?;
+        Wire::read(buf)
+    }
+
+    pub fn write(details: &Option<Box<MobEffectDetails>>, buf: &mut BytesMut) {
+        details.write(buf);
+    }
+}
+
 /// Java has these in a map, so their order must not make a difference
 mod enchantments {
     use super::*;
@@ -277,7 +294,11 @@ fn read_list<T>(
     if size > max_size {
         return Err(invalid(format!("{size} elements exceeded max size of: {max_size}")));
     }
-    (0..size).map(|_| read(buf)).collect()
+    let mut list = Vec::new();
+    for _ in 0..size {
+        list.push(read(buf)?);
+    }
+    Ok(list)
 }
 
 fn write_list<T>(values: &[T], buf: &mut BytesMut, write: impl Fn(&T, &mut BytesMut)) {
@@ -820,8 +841,27 @@ fn read_component(buf: &mut Bytes, components: &mut DataComponents) -> Result<()
     Ok(())
 }
 
+/// Reads a value. Items in each other need the stack of this again and again, so everything that has
+/// no items is read elsewhere.
+///
 /// Ported from: `DataComponentTypes`
 fn read_value(buf: &mut Bytes, component: DataComponentType) -> Result<DataComponentValue> {
+    use DataComponentType::*;
+    use DataComponentValue as Value;
+    let _level = nesting::enter()?;
+    match component {
+        UseRemainder | SulfurCubeContent => Ok(Value::ItemStack(Wire::read(buf)?)),
+        ChargedProjectiles => Ok(Value::ItemStackList(read_list(buf, 1024, Wire::read)?)),
+        BundleContents => Ok(Value::ItemStackList(Wire::read(buf)?)),
+        Container => Ok(Value::Container(read_list(buf, 256, Wire::read)?)),
+        CanPlaceOn | CanBreak => Ok(Value::AdventureModePredicate(Wire::read(buf)?)),
+        PotDecorations => Ok(Value::PotDecorations(Wire::read(buf)?)),
+        _ => read_flat_value(buf, component),
+    }
+}
+
+#[inline(never)]
+fn read_flat_value(buf: &mut Bytes, component: DataComponentType) -> Result<DataComponentValue> {
     use DataComponentType::*;
     use DataComponentValue as Value;
     Ok(match component {
@@ -858,13 +898,11 @@ fn read_value(buf: &mut Bytes, component: DataComponentType) -> Result<DataCompo
         Lore => Value::StringList(read_list(buf, 256, text::read)?),
         UseEffects => Value::UseEffects(Wire::read(buf)?),
         Enchantments | StoredEnchantments => Value::Enchantments(Wire::read(buf)?),
-        CanPlaceOn | CanBreak => Value::AdventureModePredicate(Wire::read(buf)?),
         AttributeModifiers => Value::AttributeModifiers(Wire::read(buf)?),
         CustomModelData => Value::CustomModelData(Wire::read(buf)?),
         TooltipDisplay => Value::TooltipDisplay(Wire::read(buf)?),
         Food => Value::Food(Wire::read(buf)?),
         Consumable => Value::Consumable(Wire::read(buf)?),
-        UseRemainder | SulfurCubeContent => Value::ItemStack(Wire::read(buf)?),
         UseCooldown => Value::UseCooldown(Wire::read(buf)?),
         DamageResistant | Repairable | ProvidesBannerPatterns => {
             Value::HolderSet(Wire::read(buf)?)
@@ -878,8 +916,6 @@ fn read_value(buf: &mut Bytes, component: DataComponentType) -> Result<DataCompo
         PiercingWeapon => Value::PiercingWeapon(Wire::read(buf)?),
         KineticWeapon => Value::KineticWeapon(Wire::read(buf)?),
         AttackAnimation | InteractAnimation => Value::SwingAnimation(Wire::read(buf)?),
-        ChargedProjectiles => Value::ItemStackList(read_list(buf, 1024, Wire::read)?),
-        BundleContents => Value::ItemStackList(Wire::read(buf)?),
         PotionContents => Value::PotionContents(Wire::read(buf)?),
         SuspiciousStewEffects => Value::SuspiciousStewEffects(Wire::read(buf)?),
         WritableBookContent => Value::WritableBookContent(Wire::read(buf)?),
@@ -901,8 +937,6 @@ fn read_value(buf: &mut Bytes, component: DataComponentType) -> Result<DataCompo
         Fireworks => Value::Fireworks(Wire::read(buf)?),
         Profile => Value::Profile(Wire::read(buf)?),
         BannerPatterns => Value::BannerPatterns(Wire::read(buf)?),
-        PotDecorations => Value::PotDecorations(Wire::read(buf)?),
-        Container => Value::Container(read_list(buf, 256, Wire::read)?),
         BlockState => {
             Value::BlockState(<Vec<(String, String)>>::read(buf)?.into_iter().collect())
         }
@@ -914,6 +948,8 @@ fn read_value(buf: &mut Bytes, component: DataComponentType) -> Result<DataCompo
         BrewingFuel => Value::BrewingFuel(Wire::read(buf)?),
         MobVisibility => Value::MobVisibility(Wire::read(buf)?),
         SignTextFront | SignTextBack => Value::SignText(Wire::read(buf)?),
+        UseRemainder | SulfurCubeContent | ChargedProjectiles | BundleContents | Container | CanPlaceOn
+        | CanBreak | PotDecorations => unreachable!("{component:?} has items"),
     })
 }
 
@@ -1869,10 +1905,11 @@ mod tests {
         // Lists in lists without an end
         let nested = [9u8, 0, 0, 0, 1].repeat(100_000);
         assert!(read_nbt(&mut Bytes::from([&[9], nested.as_slice()].concat())).is_err());
-        for array in [7, 9, 11, 12] {
-            let negative = [array, 1, 0xFF, 0xFF, 0xFF, 0xFF];
-            let negative = if array == 9 { &negative[..] } else { &[array, 0xFF, 0xFF, 0xFF, 0xFF] };
-            assert!(read_nbt(&mut Bytes::copy_from_slice(negative)).is_err());
+        for array in [7, 11, 12] {
+            assert!(read_nbt(&mut Bytes::copy_from_slice(&[array, 0xFF, 0xFF, 0xFF, 0xFF])).is_err());
         }
+        // Not for a list, which is empty then
+        let list = read_nbt(&mut Bytes::from_static(&[9, 1, 0xFF, 0xFF, 0xFF, 0xFF])).unwrap();
+        assert_eq!(list, nbtx::Value::List(Vec::new()));
     }
 }

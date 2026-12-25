@@ -6,7 +6,7 @@
 
 use aes::Aes256;
 use bytes::{Bytes, BytesMut};
-use cipher::{KeyIvInit, StreamCipher};
+use ctr::cipher::{KeyIvInit, StreamCipher};
 use ctr::Ctr128BE;
 use sha2::{Digest, Sha256};
 

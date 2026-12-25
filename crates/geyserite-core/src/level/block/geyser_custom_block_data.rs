@@ -7,20 +7,9 @@ use crate::level::block::{GeyserCustomBlockState, GeyserCustomBlockStateBuilder,
 use geyserite_api::block::custom::nonvanilla::NonVanillaCustomBlockData;
 use geyserite_api::block::custom::CustomBlockPermutation;
 use geyserite_api::block::custom::property::{CustomBlockProperty, PropertyType, PropertyValue};
+pub use geyserite_api::util::CreativeCategory;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock, Weak};
-
-/// Creative inventory category for custom blocks
-///
-/// Determines which tab in the Bedrock creative inventory the block appears under.
-/// Based on Bedrock's creative category system.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CreativeCategory {
-    Construction,
-    Nature,
-    Equipment,
-    Items,
-}
 
 /// Geyser custom namespace
 const GEYSER_CUSTOM_NAMESPACE: &str = "geyser_custom";
@@ -277,8 +266,8 @@ impl geyserite_api::block::custom::CustomBlockData for GeyserCustomBlockData {
         GeyserCustomBlockData::included_in_creative_inventory(self)
     }
 
-    fn creative_category(&self) -> Option<geyserite_api::util::CreativeCategory> {
-        GeyserCustomBlockData::creative_category(self).map(CreativeCategory::into_api)
+    fn creative_category(&self) -> Option<CreativeCategory> {
+        GeyserCustomBlockData::creative_category(self)
     }
 
     fn creative_group(&self) -> Option<&str> {
@@ -313,16 +302,5 @@ impl geyserite_api::block::custom::CustomBlockData for GeyserCustomBlockData {
 
     fn as_non_vanilla(&self) -> Option<&dyn NonVanillaCustomBlockData> {
         self.is_non_vanilla.then_some(self)
-    }
-}
-
-impl CreativeCategory {
-    fn into_api(self) -> geyserite_api::util::CreativeCategory {
-        match self {
-            CreativeCategory::Construction => geyserite_api::util::CreativeCategory::Construction,
-            CreativeCategory::Nature => geyserite_api::util::CreativeCategory::Nature,
-            CreativeCategory::Equipment => geyserite_api::util::CreativeCategory::Equipment,
-            CreativeCategory::Items => geyserite_api::util::CreativeCategory::Items,
-        }
     }
 }

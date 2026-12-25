@@ -2,6 +2,8 @@
 //!
 //! Named as in Java, where they are looked up in the jar: `mappings/blocks.nbt`. Nothing is kept
 //! after reading, so a caller that parses a file once doesn't hold on to its text.
+//!
+//! Ported from: org/geysermc/geyser/GeyserResources.java
 
 use std::borrow::Cow;
 use std::io::Read;

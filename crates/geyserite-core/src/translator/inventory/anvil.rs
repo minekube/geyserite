@@ -17,7 +17,8 @@ use crate::inventory::updater::Updater;
 use crate::inventory::ContainerSlotType::{self, AnvilMaterial, AnvilResult};
 use crate::inventory::{GeyserItemStack, Inventory, InventoryHolder};
 use crate::session::GeyserSession;
-use crate::translator::item::item_translator::{hover_name, java_custom_name, shown_name};
+use crate::registry::ItemMapping;
+use crate::translator::item::item_name::{custom_name, hover_name, java_custom_name, java_name};
 use crate::translator::text::{convert_component_to_plain_text, convert_to_plain_text, is_java_blank};
 
 pub fn translator() -> BlockTranslator {
@@ -112,11 +113,16 @@ impl AnvilInput {
         let locale = session.locale();
         let mappings = session.item_mappings();
         let mapping = mappings.get_mapping(item.java_id());
-        let components = item.component_patch();
+        let patch = item.component_patch();
+        let names = mapping.map(|mapping| {
+            let components = item.gather_components(&mapping.java_identifier, &session.component_cache().read());
+            (shown_name(patch, &components, mapping, &locale), hover_name(patch, &components, mapping))
+        });
+        let (shown_name, hover_name) = names.unwrap_or_default();
         Self {
-            shown_name: mapping.map(|it| shown_name(item, it, &locale)).unwrap_or_default(),
-            hover_name: mapping.and_then(|it| hover_name(components, it, &locale)),
-            components: components.cloned(),
+            shown_name,
+            hover_name: hover_name.map(|name| convert_component_to_plain_text(&name.to_string(), &locale)),
+            components: patch.cloned(),
             block_legacy_codes,
             locale,
         }
@@ -125,7 +131,7 @@ impl AnvilInput {
     /// The name that Java keeps if nobody renames the item. Empty without one.
     pub(crate) fn plain_custom_name(&self) -> String {
         java_custom_name(self.components.as_ref())
-            .map(|name| convert_component_to_plain_text(&name, &self.locale))
+            .map(|name| convert_component_to_plain_text(&name.to_string(), &self.locale))
             .unwrap_or_default()
     }
 
@@ -174,6 +180,23 @@ impl AnvilInput {
         let prefix = &self.shown_name[..self.shown_name.len() - rest.as_str().len()];
         name.strip_prefix(prefix).unwrap_or(name)
     }
+}
+
+/// The name exactly as it is shown on Bedrock. Empty if the client names the item itself, or only gets
+/// the translated name of an item that it doesn't have.
+///
+/// Ported from: `AnvilContainer.bedrockInputName`
+fn shown_name(
+    patch: Option<&DataComponents>,
+    components: &DataComponents,
+    mapping: &ItemMapping,
+    locale: &str,
+) -> String {
+    let own_name = java_custom_name(patch).or_else(|| java_name(patch?, components, &mapping.java_identifier));
+    if own_name.is_none() {
+        return String::new();
+    }
+    custom_name(patch, components, mapping, locale).unwrap_or_default()
 }
 
 /// Ported from: org/geysermc/geyser/inventory/AnvilContainerTest.java

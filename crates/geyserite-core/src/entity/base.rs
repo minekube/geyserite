@@ -8,9 +8,8 @@
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 
-use bedrock_protocol_rs::packet::SetEntityDataPacket;
-use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue};
-use parking_lot::RwLock;
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue, EntityFlags};
+use parking_lot::{Mutex, RwLock};
 use uuid::Uuid;
 
 use super::class::living::{ArmorStandEntity, LivingEntity};
@@ -226,7 +225,7 @@ pub struct EntityBase {
     silent: AtomicBool,
 
     /// Bedrock entity flags, one bit each
-    flags: RwLock<u128>,
+    flags: RwLock<EntityFlags>,
 
     /// Whether the flags have been modified since last update
     flags_dirty: AtomicBool,
@@ -266,8 +265,8 @@ pub struct EntityBase {
     /// Set when entity mounts another entity.
     vehicle: RwLock<Option<u64>>,
 
-    /// Attributes and effects the server sent for this vehicle, before the player gets on it
-    vehicle_traits: RwLock<Vec<super::vehicle::VehicleTrait>>,
+    /// What is known about this vehicle while the player does not ride it
+    parked_vehicle: Mutex<Option<Box<super::vehicle::VehicleController>>>,
 
     /// Bedrock runtime ID of this mob's current leash holder, or `-1` when
     /// un-leashed. Java's `MobEntity.leashHolderBedrockId` is updated by the
@@ -293,13 +292,17 @@ impl std::fmt::Debug for EntityBase {
 }
 
 /// The flags of every new entity. Ported from: `Entity.initializeMetadata()`
-const DEFAULT_FLAGS: u128 = 1 << EntityFlag::HasCollision as u32
-    | 1 << EntityFlag::HasGravity as u32
-    | 1 << EntityFlag::CanShowName as u32
-    | 1 << EntityFlag::CanClimb as u32
-    | 1 << EntityFlag::HiddenWhenInvisible as u32
-    // The server sends all sounds
-    | 1 << EntityFlag::Silent as u32;
+fn default_flags() -> EntityFlags {
+    EntityFlags::from([
+        EntityFlag::HasCollision,
+        EntityFlag::HasGravity,
+        EntityFlag::CanShowName,
+        EntityFlag::CanClimb,
+        EntityFlag::HiddenWhenInvisible,
+        // The server sends all sounds
+        EntityFlag::Silent,
+    ])
+}
 
 const DEFAULT_SCALE: f32 = 1.0;
 /// The bounding box of a player
@@ -329,7 +332,7 @@ impl EntityBase {
             custom_name: RwLock::new(None),
             custom_name_visible: AtomicBool::new(false),
             silent: AtomicBool::new(false),
-            flags: RwLock::new(DEFAULT_FLAGS),
+            flags: RwLock::new(default_flags()),
             // Mark flags as dirty since we just set initial values
             flags_dirty: AtomicBool::new(true),
             scale: RwLock::new(DEFAULT_SCALE),
@@ -344,7 +347,7 @@ impl EntityBase {
             freezing_effect_strength: RwLock::new(0.0),
             extra_entity_data: crate::entity::GeyserEntityDataManager::new(super::data_behavior::TRACKED),
             vehicle: RwLock::new(None),
-            vehicle_traits: RwLock::default(),
+            parked_vehicle: Mutex::default(),
             leash_holder_bedrock_id: AtomicI64::new(-1),
             passengers: RwLock::new(Vec::new()),
         }
@@ -440,14 +443,8 @@ impl EntityBase {
         *self.vehicle.write() = vehicle_id;
     }
 
-    pub fn vehicle_traits(&self) -> Vec<super::vehicle::VehicleTrait> {
-        self.vehicle_traits.read().clone()
-    }
-
-    pub fn remember_vehicle_trait(&self, new: super::vehicle::VehicleTrait) {
-        let mut traits = self.vehicle_traits.write();
-        traits.retain(|old| !old.is_same_kind(new));
-        traits.push(new);
+    pub fn parked_vehicle(&self) -> &Mutex<Option<Box<super::vehicle::VehicleController>>> {
+        &self.parked_vehicle
     }
 
     /// Get this mob's Bedrock leash-holder runtime ID (`-1` when absent).
@@ -612,7 +609,7 @@ impl EntityBase {
     /// Set air supply
     pub fn set_air_supply(&self, air: i32) {
         let max = *self.air_supply_max.read();
-        let air = air.clamp(0, max.into()) as i16;
+        let air = crate::util::math::clamp(air, 0, max.into()) as i16;
         *self.air_supply.write() = air;
         self.set_entity_data(entity_data_id::AIR_SUPPLY, EntityDataValue::Short(air));
     }
@@ -789,27 +786,22 @@ impl EntityBase {
     ///
     /// Ported from: `Entity.setFlag()`
     pub fn set_flag(&self, flag: EntityFlag, value: bool) {
-        let bit = 1u128 << flag as u32;
-        let mut flags = self.flags.write();
-        let changed = if value { *flags | bit } else { *flags & !bit };
-        if changed != *flags {
-            *flags = changed;
+        if self.flags.write().set(flag, value) {
             self.flags_dirty.store(true, Ordering::Release);
         }
     }
 
     /// Get an entity flag value
     pub fn get_flag(&self, flag: EntityFlag) -> bool {
-        *self.flags.read() & (1u128 << flag as u32) != 0
+        self.flags.read().has(flag)
     }
 
     pub fn copy_flags(&self, other: &EntityBase) {
-        *self.flags.write() = other.combined_flags();
+        self.flags.write().extend(other.flags());
         self.flags_dirty.store(true, Ordering::Release);
     }
 
-    /// All flags in Bedrock's wire format
-    pub fn combined_flags(&self) -> u128 {
+    pub fn flags(&self) -> EntityFlags {
         *self.flags.read()
     }
 
@@ -855,9 +847,7 @@ impl EntityBase {
     /// Called during respawn when not keeping metadata
     pub fn reset_flags(&self) {
         *self.flags.write() =
-            [EntityFlag::HasCollision, EntityFlag::HasGravity, EntityFlag::CanClimb]
-                .into_iter()
-                .fold(0, |flags, flag| flags | 1 << flag as u32);
+            EntityFlags::from([EntityFlag::HasCollision, EntityFlag::HasGravity, EntityFlag::CanClimb]);
         self.flags_dirty.store(true, Ordering::Release);
     }
 
@@ -875,7 +865,7 @@ impl EntityBase {
             data.entries.insert(id, value);
         }
         self.extra_entity_data.apply_all(&mut data);
-        data.flags = self.combined_flags();
+        data.flags = self.flags();
         data
     }
 
@@ -893,7 +883,7 @@ impl EntityBase {
         let mut data = EntityDataMap::new();
         self.extra_entity_data.apply(&mut data);
         if self.flags_dirty.swap(false, Ordering::AcqRel) {
-            data.flags = self.combined_flags();
+            data.flags = self.flags();
         }
         data
     }
@@ -903,7 +893,7 @@ impl EntityBase {
     ///
     /// Ported from: `PlayerEntity.resetMetadata()`
     pub fn reset_entity_data(&self) {
-        *self.flags.write() = DEFAULT_FLAGS;
+        *self.flags.write() = default_flags();
         self.flags_dirty.store(true, Ordering::Release);
         self.extra_entity_data.reset_values();
         self.set_attribute_scale(DEFAULT_SCALE);
@@ -1047,22 +1037,12 @@ pub trait Entity: Send + Sync {
     /// model.
     ///
     /// Ported from: `Entity.spectateHiddenFlags`
-    fn spectate_hidden_flags(&self) -> u128 {
-        let flags = self.base().combined_flags() | 1 << EntityFlag::Invisible as u32;
+    fn spectate_hidden_flags(&self) -> EntityFlags {
+        let mut flags = self.base().flags();
+        flags.set(EntityFlag::Invisible, true);
         // Shulkers and spiders are partly shown although they're invisible
-        flags & !(1 << EntityFlag::RenderWhenInvisible as u32)
-    }
-
-    /// Hides the entity from the player of the session, or shows it again. Its flags stay the same.
-    ///
-    /// Ported from: `Entity.sendSpectateInvisible`
-    fn send_spectate_invisible(&self, session: &crate::session::GeyserSession, hidden: bool) {
-        if !self.is_valid() {
-            return;
-        }
-        let mut metadata = EntityDataMap::new();
-        metadata.flags = if hidden { self.spectate_hidden_flags() } else { self.base().combined_flags() };
-        session.send_packet(&SetEntityDataPacket::new(self.geyser_id()).with_metadata(metadata));
+        flags.set(EntityFlag::RenderWhenInvisible, false);
+        flags
     }
 
     fn java_entity_type(&self) -> super::JavaEntityType {
@@ -1127,14 +1107,11 @@ pub trait Entity: Send + Sync {
         }
     }
 
-    /// Whether this entity's nametag should ignore team-based visibility rules (always shown
-    /// regardless of `HideForOtherTeams`/`HideForOwnTeam`/`Never`).
+    /// Whether neither the team nor passengers hide the name
     ///
-    /// Ported from: Java's `ArmorStandEntity.updateNametag(Team)`, which always calls
-    /// `super.updateNametag(team, true)` - "unlike all other LivingEntities, armor stands are
-    /// not affected by team nametag visibility".
-    fn nametag_ignores_team_visibility(&self) -> bool {
-        self.class().is::<ArmorStandEntity>()
+    /// Ported from: `ArmorStandEntity.updateNametag` and `Entity.updateNametag`
+    fn nametag_is_always_visible(&self) -> bool {
+        !self.is_living_entity() || self.class().is::<ArmorStandEntity>()
     }
 
     /// Called whenever the entity's nametag visibility changes (empty vs non-empty), so
@@ -1193,10 +1170,15 @@ pub trait Entity: Send + Sync {
             None => self.display_name(self.base().custom_name_visible(), ctx.locale),
         };
         self.apply_nametag(nametag, true, ctx);
+        if !self.is_living_entity() {
+            return;
+        }
         let is_spectated = ctx.spectated_geyser_id == Some(self.geyser_id());
-        if self.is_living_entity()
-            && (!self.base().passengers().is_empty() || is_spectated)
-        {
+        let is_hidden_by_passengers = || {
+            let has_team = || self.team_identifier().is_some_and(|name| ctx.scoreboard.team_for(&name).is_some());
+            !self.nametag_is_always_visible() && !self.base().passengers().is_empty() && !has_team()
+        };
+        if is_spectated || is_hidden_by_passengers() {
             self.apply_nametag(Some(String::new()), false, ctx);
         }
     }
@@ -1256,38 +1238,21 @@ pub trait Entity: Send + Sync {
         self.score_visibility(!final_nametag.is_empty());
     }
 
-    /// Recomputes the nametag after `team` (or the lack thereof) changes, applying
-    /// `LivingEntity`+'s team-visibility check (whether this specific viewer should see the
-    /// team-styled name at all) - unless `nametag_ignores_team_visibility()` opts out, or this
-    /// entity isn't a living entity, in which case the name is always shown when a team exists.
-    /// A `LivingEntity` (or `ArmorStandEntity`) that currently has passengers is never visible,
-    /// regardless of team visibility - it's acting as a vehicle, and Java hides the mount's own
-    /// nametag in that case.
+    /// Sets the name again after the team or the passengers changed. The team of a living entity
+    /// decides who sees it. Without a team it is hidden while something rides the entity.
     ///
-    /// Ported from: Java's `Entity.updateNametag(Team)` / `LivingEntity.updateNametag(Team)` /
-    /// `ArmorStandEntity.updateNametag(Team)`, folded into one method since Rust uses
-    /// composition rather than inheritance for entity types. The passengers check was added by
-    /// commit 3e9112967 ("Fix: hide living entity name when it is a vehicle (#6290)").
+    /// Ported from: `updateNametag(Team)` of `Entity`, `LivingEntity` and `ArmorStandEntity`
     fn update_nametag(
         &self,
         team: Option<&crate::scoreboard::Team>,
         ctx: &NametagContext,
     ) {
-        let no_passengers = self.base().passengers().is_empty();
-        let visible = if self.nametag_ignores_team_visibility() {
-            // ArmorStandEntity.updateNametag: super.updateNametag(team, passengers.isEmpty()).
-            no_passengers
-        } else if self.is_living_entity() {
-            // LivingEntity.updateNametag: updateNametag(team, passengers.isEmpty() && (team ==
-            // null || team.isVisibleFor(...))).
-            no_passengers
-                && match team {
-                    None => true,
-                    Some(t) => t.is_visible_for(ctx.viewer_identifier.unwrap_or(""), ctx.scoreboard),
-                }
-        } else {
-            // Base (non-living) Entity.updateNametag(Team) always passes visible=true.
+        let visible = if self.nametag_is_always_visible() {
             true
+        } else if let Some(team) = team {
+            team.is_visible_for(ctx.viewer_identifier.unwrap_or(""), ctx.scoreboard)
+        } else {
+            self.base().passengers().is_empty()
         };
         self.update_nametag_with_visibility(team, visible, ctx);
     }
@@ -1354,7 +1319,7 @@ pub fn send_dirty_entity_data(session: &crate::session::GeyserSession, entity: &
     }
     let mut metadata = entity.base().take_changed_entity_data();
     // The camera is inside of an entity that is spectated in first person, so it stays hidden
-    if metadata.flags != 0
+    if !metadata.flags.is_empty()
         && session.spectate_mode() == crate::entity::spectate::SpectateMode::FirstPerson
         && session.spectated_entity().is_some_and(|spectated| spectated.geyser_id() == entity.geyser_id())
     {
@@ -1362,7 +1327,7 @@ pub fn send_dirty_entity_data(session: &crate::session::GeyserSession, entity: &
     }
     let (int_properties, float_properties) = entity.base().drain_registered_entity_properties();
     if !metadata.entries.is_empty()
-        || metadata.flags != 0
+        || !metadata.flags.is_empty()
         || !int_properties.is_empty()
         || !float_properties.is_empty()
     {
@@ -1638,11 +1603,6 @@ mod nametag_tests {
         assert!(!entity.base().is_metadata_dirty());
     }
 
-    // The following tests port GeyserMC/Geyser@3e9112967's
-    // `NameVisibilityScoreboardTest.anyPassengersHidePlayerName` /
-    // `anyPassengersHideArmorStandName` / `noPassengersShowsArmorStandName`: "hide living
-    // entity name when it is a vehicle".
-
     #[test]
     fn living_entity_with_passengers_hides_nametag_even_with_no_team() {
         let entity = TestEntity::new(1).living();
@@ -1655,20 +1615,18 @@ mod nametag_tests {
     }
 
     #[tokio::test]
-    async fn living_entity_with_passengers_hides_nametag_even_when_team_would_show_it() {
+    async fn the_team_decides_about_the_nametag_of_an_entity_with_passengers() {
         let entity = TestEntity::new(1).living();
         let scoreboard = scoreboard_with(&[("", NameTagVisibility::Always, &["entity-1"])]).await;
         entity.base().set_passengers(vec![99]);
 
         entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, Some("Viewer")));
 
-        assert_eq!(entity.base().nametag(), "");
+        assert_eq!(entity.base().nametag(), "§rBob§r");
     }
 
     #[test]
-    fn armor_stand_style_entity_with_passengers_hides_nametag() {
-        // ArmorStandEntity.updateNametag ignores team visibility but still checks
-        // passengers.isEmpty().
+    fn armor_stands_with_passengers_keep_their_nametag() {
         let entity = TestEntity::new(1)
             .armor_stand();
         let scoreboard = Scoreboard::default();
@@ -1676,7 +1634,7 @@ mod nametag_tests {
 
         entity.set_custom_name(Some("apples are gud".to_string()), &ctx(&scoreboard, None));
 
-        assert_eq!(entity.base().nametag(), "");
+        assert_eq!(entity.base().nametag(), "apples are gud");
     }
 
     #[test]

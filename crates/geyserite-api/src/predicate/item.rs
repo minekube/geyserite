@@ -1,6 +1,13 @@
 //! Standard custom-item predicate descriptors.
 //!
-//! Ported from: org/geysermc/geyser/api/predicate/item/
+//! Ported from: org/geysermc/geyser/api/predicate/item/ChargeTypePredicate.java
+//! Ported from: org/geysermc/geyser/api/predicate/item/CustomModelDataPredicate.java
+//! Ported from: org/geysermc/geyser/api/predicate/item/HasComponentPredicate.java
+//! Ported from: org/geysermc/geyser/api/predicate/item/ItemMatchPredicate.java
+//! Ported from: org/geysermc/geyser/api/predicate/item/ItemRangeDispatchPredicate.java
+//! Ported from: org/geysermc/geyser/api/predicate/item/RangeDispatchPredicate.java
+//! Ported from: org/geysermc/geyser/api/predicate/item/TrimMaterialPredicate.java
+//! Ported from: org/geysermc/geyser/item/custom/impl/predicates/GeyserChargedProjectile.java
 
 use std::any::Any;
 use std::sync::Arc;

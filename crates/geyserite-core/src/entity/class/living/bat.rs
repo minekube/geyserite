@@ -13,6 +13,7 @@ pub struct BatEntity {
 impl EntityClass for BatEntity {
     inherit!();
 
+    /// On Java nobody can put a lead on it
     fn can_be_leashed(&self, _cx: Cx) -> bool {
         false
     }

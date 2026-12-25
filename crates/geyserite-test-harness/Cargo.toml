@@ -64,3 +64,9 @@ name = "live"
 path = "tests/live/main.rs"
 harness = false
 test = false
+
+# Takes minutes, so only who asks for it gets it
+[[test]]
+name = "hostile"
+path = "tests/hostile/main.rs"
+test = false

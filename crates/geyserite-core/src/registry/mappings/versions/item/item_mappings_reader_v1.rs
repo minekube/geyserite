@@ -2,7 +2,6 @@
 //!
 //! Ported from: org/geysermc/geyser/registry/mappings/versions/item/ItemMappingsReader_v1.java
 
-use std::path::Path;
 use std::sync::Arc;
 
 use geyserite_api::{
@@ -11,29 +10,23 @@ use geyserite_api::{
 };
 use serde_json::{Map, Value};
 
+use crate::item::geyser_custom_item_data::to_definition;
 use crate::item::{GeyserCustomItemData, GeyserCustomItemOptions};
 use crate::registry::mappings::util::node_reader::{
     float, is_primitive, string, ReadResult,
 };
-use crate::registry::mappings::MappingsReader;
+use crate::registry::mappings::mappings_reader::{Context, MappingsReader};
 
 pub struct ItemMappingsReaderV1;
 
 impl MappingsReader<Identifier, Arc<dyn CustomItemDefinition>> for ItemMappingsReaderV1 {
-    fn read(
-        &self,
-        file: &Path,
-        mappings: &Map<String, Value>,
-        consumer: &mut dyn FnMut(Identifier, Arc<dyn CustomItemDefinition>),
-    ) {
-        for (key, entries) in mappings {
+    fn read(&self, context: &mut Context<'_, Identifier, Arc<dyn CustomItemDefinition>>) {
+        for (key, entries) in context.sorted_mappings() {
             for entry in entries.as_array().into_iter().flatten() {
-                match read_entry(key, entry) {
-                    Ok((vanilla_item, definition)) => consumer(vanilla_item, definition),
-                    Err(error) => tracing::error!(
-                        "Error in registering items for custom mapping file: {}: {error}",
-                        file.display()
-                    ),
+                let result = read_entry(key, entry)
+                    .and_then(|(vanilla_item, definition)| context.accept(vanilla_item, definition));
+                if let Err(error) = result {
+                    context.report_error(format!("failed registering items: {error}"));
                 }
             }
         }
@@ -93,7 +86,7 @@ fn read_item(
         data.tags(Some(tags.iter().map(string).collect::<Result<_, _>>()?));
     }
 
-    let definition = data.build()?.to_definition(vanilla_item.clone())?;
+    let definition = to_definition(&data.build()?, vanilla_item.clone())?;
     Box::new(definition).build().map_err(|error| error.to_string())
 }
 
@@ -173,14 +166,11 @@ mod tests {
 
     use super::*;
     use crate::item::GeyserRangeDispatchPredicate;
+    use crate::registry::mappings::mappings_reader::read_all;
 
     fn read(mappings: Value) -> Vec<(String, Arc<dyn CustomItemDefinition>)> {
-        let mut read = Vec::new();
-        let file = Path::new("custom.json");
-        ItemMappingsReaderV1.read(file, mappings.as_object().unwrap(), &mut |item, definition| {
-            read.push((item.to_string(), definition));
-        });
-        read
+        let (read, _) = read_all(&ItemMappingsReaderV1, &mappings);
+        read.into_iter().map(|(item, definition)| (item.to_string(), definition)).collect()
     }
 
     #[test]

@@ -46,4 +46,8 @@ impl ClientEmoteEvent {
     }
 }
 
-impl Event for ClientEmoteEvent {}
+impl Event for ClientEmoteEvent {
+    fn is_cancelled(&self) -> bool {
+        self.cancelled
+    }
+}

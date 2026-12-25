@@ -241,7 +241,7 @@ impl Signaling {
         response
     }
 
-    /// Ported from: org/cloudburstmc/netty/channel/http/HttpLoggingHandler.java
+    /// Ported from: org/cloudburstmc/netty/util/http/HttpLoggingHandler.java
     fn described(&self, client: SourcedAddress) -> String {
         match ((self.settings.log_addresses)(), client.via) {
             (false, _) => "<IP address withheld>".to_owned(),
@@ -615,6 +615,7 @@ mod tests {
 
         let mut roots = rustls::RootCertStore::empty();
         roots.add(certificate).unwrap();
+        #[allow(deprecated)]
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let trusting = rustls::ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
@@ -810,7 +811,7 @@ mod tests {
         }
     }
 
-    /// Ported from: org/cloudburstmc/netty/channel/http/HttpLoggingHandlerTest.java
+    /// Ported from: org/cloudburstmc/netty/util/http/HttpLoggingHandlerTest.java
     #[tokio::test]
     async fn addresses_stay_out_of_the_log_unless_allowed() {
         let address = "203.0.113.7:5555".parse().unwrap();

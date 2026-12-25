@@ -1,6 +1,8 @@
 //! What entities have to know about items
+//!
+//! Ported from: org/geysermc/geyser/item/type/DyeItem.java
 
-use bedrock_protocol_rs::packet::{ItemData, LevelSoundEventPacket};
+use bedrock_protocol_rs::packet::{EntityEventType, ItemData, LevelSoundEventPacket};
 use bedrock_protocol_rs::types::EntityDataValue;
 use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, Equippable};
 use geyserite_protocol_java::packets::serverbound::Hand;
@@ -9,7 +11,7 @@ use geyserite_protocol_java::packets::ItemStackJava;
 use super::living::MobEntity;
 use super::vehicle::BoatEntity;
 use super::Cx;
-use crate::entity::{EquipmentSlot, Vec3f};
+use crate::entity::{EntityFlag, EquipmentSlot, Vec3f};
 use crate::inventory::banner::DyeColor;
 use crate::inventory::GeyserItemStack;
 use crate::item::EnchantmentComponent;
@@ -33,6 +35,11 @@ impl<'a> Cx<'a> {
     /// Whether the session player has the item in one of the hands
     pub fn is_player_holding(self, item: &str) -> bool {
         [Hand::MainHand, Hand::OffHand].into_iter().any(|hand| self.is(&self.item_in_hand(hand), item))
+    }
+
+    /// Whether this entity has the item in one of its hands
+    pub fn is_holding(self, item: &str) -> bool {
+        [EquipmentSlot::MainHand, EquipmentSlot::OffHand].into_iter().any(|slot| self.is(&self.equipment(slot), item))
     }
 
     pub fn identifier(self, item: &GeyserItemStack) -> &'a str {
@@ -94,6 +101,21 @@ impl<'a> Cx<'a> {
 
     pub fn is_leashable(self) -> bool {
         self.class().is::<MobEntity>() || self.class().is::<BoatEntity>()
+    }
+
+    /// Shows the leash to its holder, or removes it
+    ///
+    /// Ported from: `Leashable.setLeashHolder`
+    pub fn set_leash_holder(self, holder: Option<u64>) {
+        if holder.is_none() && !self.is_leashed() {
+            return;
+        }
+        self.set_flag(EntityFlag::Leashed, holder.is_some());
+        self.class().set_leash_holder_id(self, holder.map_or(-1, |id| id as i64));
+        self.update_bedrock_metadata();
+        if holder.is_none() {
+            self.play_entity_event(EntityEventType::RemoveLeash, 0);
+        }
     }
 
     pub fn is_leashed(self) -> bool {
@@ -220,7 +242,11 @@ impl Cx<'_> {
 
     /// Whether the item stays on the entity, like with the curse of binding
     pub fn prevents_armor_change(self, item: &GeyserItemStack) -> bool {
-        ItemUtils::has_effect(self.session, Some(item), EnchantmentComponent::PreventArmorChange)
+        ItemUtils::has_effect(
+            &self.session.java_registries(),
+            item,
+            EnchantmentComponent::PreventArmorChange,
+        )
     }
 
     pub fn is_repaired_by(self, armor: &GeyserItemStack, item: &GeyserItemStack) -> bool {

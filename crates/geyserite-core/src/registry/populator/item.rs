@@ -9,6 +9,8 @@
 use super::conversion::ConversionHelper;
 use super::network_nbt::{read_gzip_nbt, to_network_nbt};
 use super::{read_resource, PALETTES};
+use crate::config::GameplayConfig;
+use crate::geyser::Geyser;
 use crate::registry::types::{BedrockBlock, BedrockBlockStateValue, BlockMappings, ItemMapping};
 use crate::registry::BlockRegistries;
 use crate::translator::item::ItemMappings;
@@ -25,15 +27,21 @@ use std::sync::{Arc, OnceLock};
 /// Items without a counterpart in Bedrock, in every version
 ///
 /// Ported from: `alwaysJavaOnlyItems` in `ItemRegistryPopulator`
-const ALWAYS_JAVA_ONLY: [&str; 7] = [
-    "minecraft:spectral_arrow",
-    "minecraft:tipped_arrow",
-    "minecraft:knowledge_book",
-    "minecraft:debug_stick",
-    "minecraft:furnace_minecart",
-    "minecraft:test_block",
-    "minecraft:test_instance_block",
-];
+fn always_java_only(config: &GameplayConfig) -> Vec<&'static str> {
+    let mut items = vec![
+        "minecraft:spectral_arrow",
+        "minecraft:tipped_arrow",
+        "minecraft:knowledge_book",
+        "minecraft:debug_stick",
+    ];
+    if !config.enable_custom_content {
+        items.push("minecraft:furnace_minecart");
+        if !config.enable_integrated_pack {
+            items.extend(["minecraft:test_block", "minecraft:test_instance_block"]);
+        }
+    }
+    items
+}
 
 /// Bedrock runtime item state from JSON
 #[derive(Debug, Clone, Deserialize)]
@@ -385,6 +393,7 @@ impl ItemMappingsBuilder {
     pub fn build(self, helper: Option<&ConversionHelper>) -> Result<ItemMappings, String> {
         let java_ids: HashMap<&str, i32> =
             super::item_id_order::JAVA_ITEM_ID_ORDER.iter().copied().zip(0..).collect();
+        let always_java_only = always_java_only(&Geyser::current_config().gameplay);
         let mut mappings = ItemMappings::new();
         let mut creative_items = self.creative_items.clone();
 
@@ -408,21 +417,22 @@ impl ItemMappingsBuilder {
                 creative_items[index].item.block_runtime_id = block;
             }
             // The client gets another item, with the name of this one
-            let is_java_only = ALWAYS_JAVA_ONLY.contains(&java_identifier.as_str())
+            let is_java_only = always_java_only.contains(&java_identifier.as_str())
                 || helper.is_some_and(|helper| helper.is_java_only(java_identifier));
             mappings.add(ItemMapping {
                 java_id,
                 bedrock_block_runtime_id: block,
                 bedrock_runtime_id,
                 bedrock_identifier: bedrock_identifier.clone(),
+                vanilla_bedrock_identifier: bedrock_identifier.clone(),
                 java_identifier: java_identifier.clone(),
                 translation_string: is_java_only.then(|| {
                     let kind = if entry.is_block { "block" } else { "item" };
                     format!("{kind}.{}", java_identifier.replace(':', "."))
                 }),
                 is_block: entry.is_block,
-                is_entity_placer: entry.is_entity_placer,
-                default_block_state_id: entry.first_block_runtime_id,
+                is_entity_placer: used.is_entity_placer,
+                default_block_state_id: used.first_block_runtime_id,
                 bedrock_data: used.bedrock_data,
             });
         }
@@ -573,9 +583,7 @@ pub fn populate_item_mappings_by_protocol() -> Result<Vec<(i32, ItemMappings)>, 
                     Arc::clone(&java_items),
                     BlockRegistries::get_mappings(*protocol_version),
                 );
-                // 26.20 has the creative inventory of 26.10
-                let creative = if *palette == "26_20" { "26_10" } else { palette };
-                let creative = format!("resources/bedrock/creative_items.{creative}.json");
+                let creative = format!("resources/bedrock/creative_items.{palette}.json");
                 builder.load_creative_items(&read_resource(&creative)?)?;
                 builder.build(ConversionHelper::for_protocol_version(*protocol_version))
             };
@@ -616,19 +624,48 @@ mod tests {
         };
         let native = |item: &str| (format!("minecraft:{item}"), false);
         let replaced = |item: &str| (format!("minecraft:{item}"), true);
-        for version in [924, 944, 975] {
-            assert_eq!(shown(version, "sulfur"), replaced("yellow_concrete"));
-            assert_eq!(shown(version, "cinnabar"), replaced("red_concrete"));
-        }
-        assert_eq!(shown(1001, "sulfur"), native("sulfur"));
-        assert_eq!(shown(924, "golden_dandelion"), replaced("dandelion"));
-        assert_eq!(shown(944, "golden_dandelion"), native("golden_dandelion"));
-        // One of each of the newest versions
+        assert_eq!(shown(2168, "sulfur"), native("sulfur"));
         assert_eq!(shown(2168, "red_wool_stairs"), replaced("crimson_stairs"));
         assert_eq!(shown(2193, "red_wool_stairs"), native("red_wool_stairs"));
         for item in ["spectral_arrow", "debug_stick"] {
             assert!(shown(2259, item).1, "{item}");
         }
+    }
+
+    #[test]
+    fn items_without_a_counterpart_depend_on_the_config() {
+        let count = |custom_content, integrated_pack| {
+            always_java_only(&GameplayConfig {
+                enable_custom_content: custom_content,
+                enable_integrated_pack: integrated_pack,
+                ..Default::default()
+            })
+            .len()
+        };
+        assert_eq!((count(true, true), count(false, true), count(false, false)), (4, 5, 7));
+
+        let mappings = mappings(2259);
+        let is_java_only = |name| mappings.get_by_identifier(name).unwrap().translation_string.is_some();
+        assert!(is_java_only("minecraft:tipped_arrow") && !is_java_only("minecraft:furnace_minecart"));
+    }
+
+    /// Bedrock has to know that a custom item for it places something
+    #[test]
+    fn an_item_that_is_shown_as_a_block_places_that_block() {
+        let json = read_resource("resources/mappings/items.json").unwrap();
+        let own: IndexMap<String, JavaItemEntry> = serde_json::from_slice(&json).unwrap();
+        let mut differ = 0;
+        for (palette, version) in PALETTES {
+            let Some(helper) = ConversionHelper::for_protocol_version(version) else { continue };
+            let mappings = mappings(version);
+            for mapping in mappings.iter() {
+                let used = mappings.get_by_identifier(helper.remap_item(&mapping.java_identifier)).unwrap();
+                let block = mapping.default_block_state_id;
+                assert_eq!(block, used.default_block_state_id, "{palette} {}", mapping.java_identifier);
+                differ += usize::from(block != own[&mapping.java_identifier].first_block_runtime_id);
+            }
+        }
+        assert_ne!(differ, 0);
     }
 
     /// The client looks up all the IDs we send in the list it got when it joined
@@ -659,8 +696,7 @@ mod tests {
         for (palette, version) in PALETTES {
             let mappings = mappings(version);
             let (items, groups) = (mappings.creative_items(), mappings.creative_item_groups());
-            let file = if palette == "26_20" { "26_10" } else { palette };
-            let json = read_resource(&format!("resources/bedrock/creative_items.{file}.json")).unwrap();
+            let json = read_resource(&format!("resources/bedrock/creative_items.{palette}.json")).unwrap();
             let json: CreativeItemsFile = serde_json::from_slice(&json).unwrap();
             assert_eq!(groups.len(), json.groups.len(), "{palette}");
             // All but the map that Java doesn't have

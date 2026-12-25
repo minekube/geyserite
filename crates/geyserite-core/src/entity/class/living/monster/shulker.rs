@@ -28,6 +28,7 @@ impl EntityClass for ShulkerEntity {
         cx.set_flag(EntityFlag::Bribed, true);
     }
 
+    /// Java never moves it smoothly
     fn should_lerp(&self, _cx: Cx) -> bool {
         false
     }

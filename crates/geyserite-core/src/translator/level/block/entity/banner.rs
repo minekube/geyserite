@@ -68,6 +68,15 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn patterns_without_a_namespace_and_unknown_ones_are_layers() {
+        let patterns = vec![pattern("creeper", "red"), pattern("my_pack:logo", "white")];
+        let java = map([("patterns", Value::List(patterns))]);
+        let tag = translate("red_banner", &[], Some(java)).await;
+        let layer = |id, color| compound([("Pattern", string(id)), ("Color", Value::Int(color))]);
+        assert_eq!(tag["Patterns"], Value::List(vec![layer("cre", 1), layer("b", 15)]));
+    }
+
+    #[tokio::test]
     async fn an_ominous_banner_is_a_type() {
         let patterns = OMINOUS_BANNER_PATTERN.iter().map(|(id, color)| {
             pattern(id.java_identifier(), color.java_identifier())

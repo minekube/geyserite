@@ -50,6 +50,18 @@ fn migrate(yaml: &str) -> (GeyserConfig, Document) {
     (config, Document::parse(&fs::read_to_string(file).unwrap()).unwrap())
 }
 
+#[test]
+fn can_be_read_without_touching_the_file() {
+    let files = Files::new();
+    let old = "bedrock:\n  port: 19133\nconfig-version: 11\n";
+    let file = files.write("config.yml", old);
+    assert_eq!(ConfigLoader::new(&file).load_without_saving().unwrap().bedrock.port, 19133);
+    assert_eq!(fs::read_to_string(file).unwrap(), old);
+
+    ConfigLoader::new(files.new_file()).load_without_saving().unwrap();
+    assert!(!files.new_file().exists());
+}
+
 fn latest_comment(path: &[&str]) -> String {
     let files = Files::new();
     load(files.new_file());

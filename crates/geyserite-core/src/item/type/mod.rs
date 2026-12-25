@@ -6,6 +6,7 @@
 //! What else the item classes of Java override is in `crate::translator::item`:
 //! `item_details` (to Bedrock) and `java_item` (to Java).
 
+pub mod armor_item;
 pub mod fishing_rod_item;
 
 pub use fishing_rod_item::FishingRodItem;

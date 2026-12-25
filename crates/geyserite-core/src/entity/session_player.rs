@@ -4,14 +4,13 @@
 //! Ported from: org/geysermc/geyser/entity/type/player/AvatarEntity.java
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use bedrock_protocol_rs::packet::{
     MoveMode, MovePlayerPacket, SetEntityMotionPacket, TeleportationCause, UpdateAttributesPacket,
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
-use geyserite_protocol_java::data::{
-    DataComponentType, DataComponentValue, Effect, EquipmentSlot,
-};
+use geyserite_protocol_java::data::{DataComponentType, Effect, EquipmentSlot};
 use geyserite_protocol_java::packets::clientbound::{BlockPos, GlobalPos};
 use geyserite_protocol_java::packets::serverbound::Hand;
 use parking_lot::Mutex;
@@ -22,6 +21,7 @@ use super::class::{Cx, PlayerClass};
 use super::{BedrockAttribute, Entity, EntityFlag, GeyserAttributeType, Pose, Vec3f};
 use crate::translator::protocol::java::update_attributes::JavaAttributeType;
 use crate::input::InputLocksFlag;
+use crate::inventory::GeyserItemStack;
 use crate::level::block::java_block::BlockClass;
 use crate::level::block::BlockState;
 use crate::level::physics::CollisionManager;
@@ -29,6 +29,8 @@ use crate::session::cache::tags::BlockTag;
 use crate::session::GeyserSession;
 
 const WIDTH: f32 = 0.6;
+/// Emotes that come faster are not shown to others
+const EMOTE_COOLDOWN: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
 pub(super) struct Body {
@@ -41,6 +43,7 @@ pub(super) struct Body {
     death_world: Mutex<Option<String>>,
     inside_scaffolding: AtomicBool,
     riding_in_front: AtomicBool,
+    last_emote: Mutex<Option<Instant>>,
 }
 
 /// A bed the player clicked on.
@@ -90,6 +93,16 @@ impl SessionPlayerEntity {
 
     pub fn set_pending_bed_interaction(&self, interaction: Option<PendingBedInteraction>) {
         *self.body.pending_bed_interaction.lock() = interaction;
+    }
+
+    /// Whether others may see an emote of the player. That starts the wait for the next one.
+    pub fn start_emote(&self) -> bool {
+        let mut last = self.body.last_emote.lock();
+        let is_allowed = last.is_none_or(|last| last.elapsed() >= EMOTE_COOLDOWN);
+        if is_allowed {
+            *last = Some(Instant::now());
+        }
+        is_allowed
     }
 
     pub fn is_inside_scaffolding(&self) -> bool {
@@ -440,45 +453,27 @@ impl SessionPlayerEntity {
         }
 
         let inventory = session.player_inventory().read();
-        let components = session.component_cache().read();
-        let identifier = |item: &crate::inventory::GeyserItemStack| {
-            session
-                .item_mappings()
-                .get_mapping(item.java_id())
-                .map(|mapping| mapping.java_identifier.clone())
+        let glides = |slot, item: &GeyserItemStack| {
+            item.has_component(DataComponentType::Glider)
+                && item.is_equippable_in(slot)
+                && !item.next_damage_will_break()
         };
-        // The client can't be forced to glide, and it only does that with an elytra
         let chest = inventory.get_item(6);
-        if identifier(chest).as_deref() != Some("minecraft:elytra") {
-            return false;
+        if glides(EquipmentSlot::Chestplate, chest) {
+            return true;
         }
-
-        // But the elytra can lack the component to glide, or another item can have it
-        let slots = [
-            (EquipmentSlot::MainHand, inventory.item_in_hand()),
-            (EquipmentSlot::OffHand, inventory.offhand()),
-            (EquipmentSlot::Boots, inventory.get_item(8)),
-            (EquipmentSlot::Leggings, inventory.get_item(7)),
-            (EquipmentSlot::Chestplate, chest),
-            (EquipmentSlot::Helmet, inventory.get_item(5)),
-        ];
-        let glides = slots.into_iter().any(|(slot, item)| {
-            let Some(identifier) = identifier(item) else { return false };
-            let components = item.gather_components(&identifier, &components);
-            let int = |kind| match components.get(kind) {
-                Some(DataComponentValue::Int(value)) => Some(*value),
-                _ => None,
-            };
-            let breaks_next = !components.contains(DataComponentType::Unbreakable)
-                && match (int(DataComponentType::MaxDamage), int(DataComponentType::Damage)) {
-                    (Some(max), Some(damage)) => damage >= max - 1,
-                    _ => false,
-                };
-            components.contains(DataComponentType::Glider)
-                && components.get_equippable().is_some_and(|it| it.slot == slot)
-                && !breaks_next
-        });
-        glides
+        // The client only glides with an elytra on the chest, which is what it sees in every glider
+        // there. It can lack the component to glide, but then another item can have it.
+        session.item_mappings().get_by_identifier("minecraft:elytra").is_some_and(|it| it.java_id == chest.java_id())
+            && [
+                (EquipmentSlot::MainHand, inventory.item_in_hand()),
+                (EquipmentSlot::OffHand, inventory.offhand()),
+                (EquipmentSlot::Boots, inventory.get_item(8)),
+                (EquipmentSlot::Leggings, inventory.get_item(7)),
+                (EquipmentSlot::Helmet, inventory.get_item(5)),
+            ]
+            .into_iter()
+            .any(|(slot, item)| glides(slot, item))
     }
 
     pub fn vehicle_entity(&self, session: &GeyserSession) -> Option<std::sync::Arc<dyn Entity>> {
@@ -486,18 +481,23 @@ impl SessionPlayerEntity {
     }
 
     /// The player got on a vehicle or left it
-    pub fn change_vehicle(&self, session: &GeyserSession, vehicle: Option<&dyn Entity>) {
+    pub(super) fn set_vehicle(&self, session: &GeyserSession, vehicle_id: Option<u64>) {
+        let vehicle = vehicle_id.and_then(|id| session.entity_cache().read().get_entity_by_geyser_id(id));
+        let vehicle = vehicle.as_deref();
         // A player in front of a boat would clip into it with the size it has on Java, so it's
         // bigger. But the rider needs the real size, or the boat stops before it touches a block.
         if let Some(boat) = vehicle.filter(|it| is_boat(*it)) {
             resize(session, boat, 1.375, 0.5625);
-        } else if vehicle.is_none() {
+        } else if vehicle_id.is_none() {
             let old = self.vehicle_entity(session).filter(|it| is_boat(it.as_ref()));
             if let Some(boat) = old {
                 resize(session, boat.as_ref(), boat.definition().width, boat.definition().height);
             }
         }
-        self.set_vehicle(vehicle.map(|it| it.geyser_id()));
+        if vehicle_id.is_some() {
+            self.set_removed_player_vehicle_id(None);
+        }
+        self.base().set_vehicle(vehicle_id);
         self.lock_jump_in_vehicle(session, vehicle);
     }
 

@@ -27,7 +27,7 @@ impl EntityClass for StriderEntity {
 
     fn tick(&self, cx: Cx) {
         self.parent.tick(cx);
-        cx.session.tick_vehicle_boost(cx.entity);
+        cx.session.tick_vehicle_boost(cx.entity, "warped_fungus_on_a_stick");
     }
 
     fn update_bedrock_metadata(&self, cx: Cx) {
@@ -76,7 +76,7 @@ impl EntityClass for StriderEntity {
 
 impl StriderEntity {
     pub fn set_boost(&self, cx: Cx, ticks: i32) {
-        cx.session.boost_vehicle(cx.entity.geyser_id(), ticks);
+        cx.session.change_vehicle(cx.entity, |it| it.start_boost(ticks));
     }
 
     pub fn set_cold(&self, _cx: Cx, is_cold: bool) {

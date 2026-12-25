@@ -8,18 +8,19 @@
 //! Link: https://github.com/CloudburstMC/Network/tree/develop/transport-raknet/src/main/java/org/cloudburstmc/netty
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 use bytes::{BufMut, Bytes, BytesMut};
 use tokio::net::UdpSocket;
+use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, oneshot, watch, Mutex};
 use tokio::time::MissedTickBehavior;
 use tracing::{debug, trace};
 
 use crate::protocol::{id, offline, write_address, Malformed, ReadExt, Reliability, SESSION_TIMEOUT};
-use crate::session::{max_message_size, Priority, Session};
+use crate::session::{max_message_size, Priority, Session, MAX_QUEUED_BYTES};
 
 /// Datagrams that wait for the session before more are dropped, as a full socket would.
 pub(crate) const DATAGRAM_QUEUE: usize = 2048;
@@ -93,6 +94,8 @@ pub struct Connection {
     max_message_size: usize,
     commands: mpsc::UnboundedSender<Command>,
     messages: Mutex<mpsc::Receiver<Bytes>>,
+    /// Bytes of them.
+    unread: Arc<AtomicUsize>,
     closed: watch::Receiver<Option<DisconnectReason>>,
     ping: Arc<AtomicI64>,
 }
@@ -132,7 +135,9 @@ impl Connection {
 
     /// The next message, or `None` once the connection is closed and everything was read.
     pub async fn recv(&self) -> Option<Bytes> {
-        self.messages.lock().await.recv().await
+        let message = self.messages.lock().await.recv().await?;
+        self.unread.fetch_sub(message.len(), Ordering::Relaxed);
+        Some(message)
     }
 
     /// Tells the peer, and waits until the connection is closed.
@@ -202,6 +207,7 @@ pub(crate) struct Runner {
     datagrams: Datagrams,
     commands: mpsc::UnboundedReceiver<Command>,
     messages: mpsc::Sender<Bytes>,
+    unread: Arc<AtomicUsize>,
     ping: Arc<AtomicI64>,
 }
 
@@ -247,6 +253,7 @@ fn parts(remote: SocketAddr, proxy: Option<SocketAddr>, mtu: u16) -> Parts {
         max_message_size: max_message_size(mtu, remote.ip()),
         commands: command_sender,
         messages: Mutex::new(message_receiver),
+        unread: Arc::default(),
         closed: closed_receiver,
         ping: Arc::default(),
     };
@@ -278,6 +285,7 @@ pub(crate) fn server(accepted: Accepted) -> Runner {
         datagrams: Datagrams::Forwarded(datagrams),
         commands,
         messages,
+        unread: connection.unread.clone(),
         ping: connection.ping.clone(),
         end: End { reason: None, closed, on_end: Some(on_end) },
         phase: Phase::ServerHandshake { guid, since: now, early: Vec::new(), accept: Some((connection, accept)) },
@@ -295,6 +303,7 @@ pub(crate) fn client(socket: Arc<UdpSocket>, remote: SocketAddr, mtu: u16, phase
         datagrams: Datagrams::Own(Box::new([0; 2048])),
         commands,
         messages,
+        unread: connection.unread.clone(),
         ping: connection.ping.clone(),
         end: End { reason: None, closed, on_end: None },
     };
@@ -387,8 +396,10 @@ impl Runner {
     }
 
     fn deliver(&mut self, message: Bytes) -> Result<(), Malformed> {
-        // Fails without a reader too, but then the connection was dropped, which ends it as well
-        if let Err(mpsc::error::TrySendError::Full(_)) = self.messages.try_send(message) {
+        let size = message.len();
+        let unread = self.unread.fetch_add(size, Ordering::Relaxed) + size;
+        // Sending fails without a reader too, but then the connection was dropped, which ends it as well
+        if unread > MAX_QUEUED_BYTES || matches!(self.messages.try_send(message), Err(TrySendError::Full(_))) {
             self.session.disconnect(now(), DisconnectReason::QueueTooLong);
         }
         Ok(())
@@ -512,4 +523,25 @@ fn local_addresses(remote: IpAddr) -> [SocketAddr; INTERNAL_ADDRESSES] {
     let mut addresses = [SocketAddr::from((unspecified, 0)); INTERNAL_ADDRESSES];
     addresses[0] = SocketAddr::from((loopback, 0));
     addresses
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn only_so_many_bytes_wait_to_be_read() {
+        let socket = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let (connection, mut runner) = client(socket, "127.0.0.1:9".parse().unwrap(), 1400, Phase::Active);
+        let message = Bytes::from(vec![0xfe; MAX_QUEUED_BYTES / 4]);
+        for _ in 0..4 {
+            runner.deliver(message.clone()).unwrap();
+        }
+        assert_eq!(runner.session.closed(), None);
+        connection.recv().await.unwrap();
+        runner.deliver(message.clone()).unwrap();
+        assert_eq!(runner.session.closed(), None);
+        runner.deliver(message).unwrap();
+        assert_eq!(runner.session.closed(), Some(DisconnectReason::QueueTooLong));
+    }
 }

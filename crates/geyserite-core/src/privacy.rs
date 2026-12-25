@@ -1,4 +1,6 @@
 //! Runtime privacy policy for Bedrock player diagnostics.
+//!
+//! No Java counterpart: Geyser has just the setting `log-player-ip-addresses`.
 
 use std::fmt;
 use std::net::SocketAddr;

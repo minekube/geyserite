@@ -12,7 +12,7 @@ use bedrock_protocol_rs::packet::{
     ResourcePackDataInfoPacket, ResourcePackResponse, ResourcePackStackPacket, ResourcePackType, ResourcePacksInfoPacket,
 };
 use geyserite_api::pack::ResourcePackOptionType;
-use geyserite_api::{AuthType, EventBus};
+use geyserite_api::AuthType;
 use tracing::{debug, info, warn};
 use uuid::Uuid;
 
@@ -48,7 +48,7 @@ impl PackTransfer {
     pub(super) fn offer(session: Arc<GeyserSession>) -> Self {
         let mut event = SessionLoadResourcePacksEventImpl::new(session.clone());
         if let Some(geyser) = Geyser::try_instance() {
-            geyser.event_bus().fire(&mut event);
+            geyser.event_bus().fire_event_else_kick(&mut event, &session);
         }
         let transfer = Self::new(session, event);
         // An extension could have sent the player away

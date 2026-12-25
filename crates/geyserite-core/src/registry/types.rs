@@ -34,6 +34,8 @@ pub struct ItemMapping {
     pub bedrock_runtime_id: i32,
     /// Bedrock item ID (string)
     pub bedrock_identifier: String,
+    /// The same, but not changed by a custom block that takes the place of the item's block
+    pub vanilla_bedrock_identifier: String,
     /// Java item identifier
     pub java_identifier: String,
     /// Whether this is a block item
@@ -84,47 +86,6 @@ impl ParticleEventType {
             }),
             Self::LevelEvent(level_event) => Some(level_event.id()),
         }
-    }
-}
-
-/// Biome mapping between Java and Bedrock
-///
-/// Based on biome identifier mappings
-#[derive(Debug, Clone)]
-pub struct BiomeMapping {
-    /// Java biome identifier
-    pub java_identifier: String,
-    /// Bedrock biome ID
-    pub bedrock_id: i32,
-}
-
-/// Item mappings for a specific protocol version
-///
-/// Based on Java's ItemMappings
-#[derive(Debug, Clone, Default)]
-pub struct ItemMappings {
-    /// Java ID to mapping
-    pub items: HashMap<i32, ItemMapping>,
-    /// Identifier to Java ID
-    pub identifier_to_java: HashMap<String, i32>,
-}
-
-impl ItemMappings {
-    /// Create new empty item mappings
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Get item mapping by Java ID
-    pub fn get_by_java_id(&self, id: i32) -> Option<&ItemMapping> {
-        self.items.get(&id)
-    }
-
-    /// Get item mapping by identifier
-    pub fn get_by_identifier(&self, identifier: &str) -> Option<&ItemMapping> {
-        self.identifier_to_java
-            .get(identifier)
-            .and_then(|id| self.items.get(id))
     }
 }
 

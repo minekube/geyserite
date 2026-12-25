@@ -53,13 +53,8 @@ impl PacketTranslator<SetPlayerGameTypePacket> for BedrockSetPlayerGameTypeTrans
             1 => GameMode::Creative,
             2 => GameMode::Adventure,
             6 => GameMode::Spectator,
-            5 => {
-                // Default game mode - Java Geyser queries WorldManager:
-                // session.getGeyser().getWorldManager().getDefaultGameMode(session)
-                // Falls back to Survival when WorldManager not available
-                GameMode::Survival
-            }
-            _ => GameMode::Survival, // 0 and any other value defaults to survival
+            // 5 is the default one, which is always survival in `GeyserWorldManager` too
+            _ => GameMode::Survival,
         };
 
         tracing::debug!(
