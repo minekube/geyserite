@@ -16,6 +16,11 @@ pub struct PigEntity {
 impl EntityClass for PigEntity {
     inherit!();
 
+    fn tick(&self, cx: Cx) {
+        self.parent.tick(cx);
+        cx.session.tick_vehicle_boost(cx.entity);
+    }
+
     fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
         Some("pig_food")
     }

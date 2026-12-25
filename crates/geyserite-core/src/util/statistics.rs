@@ -8,7 +8,7 @@ use geyserite_protocol_java::packets::Statistic;
 use geyserite_protocol_java::packets::StatisticCategory::{self, *};
 
 use crate::entity::definitions::JavaEntityType;
-use crate::registry::populator::block::BlockRegistryPopulator;
+use crate::level::block::java_block::JavaBlock;
 use crate::registry::ItemRegistries;
 use crate::session::form::Form;
 use crate::session::GeyserSession;
@@ -193,7 +193,7 @@ fn name_and_value(
             return Some((name, value.to_string()));
         }
         BreakBlock => {
-            let block = BlockRegistryPopulator::java_block_identifiers().get(index)?;
+            let block = JavaBlock::all().get(index)?.identifier();
             format!("block.{}", block.replace(':', "."))
         }
         BreakItem | CraftItem | UseItem | PickedUpItem | DropItem => {
@@ -210,7 +210,7 @@ fn name_and_value(
 fn item_translation_key(identifier: &str) -> String {
     // The only items with the name of a block that they don't place
     let is_block = !matches!(identifier, "minecraft:air" | "minecraft:wheat")
-        && BlockRegistryPopulator::java_block_identifiers().iter().any(|block| block == identifier);
+        && JavaBlock::by_identifier(identifier).is_some();
     format!("{}.{}", if is_block { "block" } else { "item" }, identifier.replace(':', "."))
 }
 

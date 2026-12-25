@@ -7,13 +7,12 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/EntitySpectateHelper.java
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{CameraEase, CameraEaseData, CameraInstructionPacket, CameraSetInstruction};
 use bedrock_protocol_rs::types::{entity_data_id, trig_math, EntityDataValue, Vector2f, Vector3f};
-use geyserite_api::CameraPerspective;
 
 use crate::entity::{Entity, EntityFlag};
+use crate::session::camera::SPECTATOR;
 use crate::session::GeyserSession;
 
 /// Third-person camera distance from the spectated entity, in blocks.
@@ -85,13 +84,12 @@ impl EntitySpectateHelper {
             }
         }
         set_self_hidden(session, true);
+        session.camera_view().on_spectating_started();
         apply(session, &target, SpectateMode::FirstPerson);
     }
 
     /// Stop spectating (if currently spectating): restores the spectated entity's visibility,
-    /// the spectator's own visibility, and hands the Bedrock camera back to the player -
-    /// first snapping it to the default first-person preset, then clearing the camera override
-    /// entirely a moment later so the client's own F5 perspective toggle works again.
+    /// the spectator's own visibility, and the camera from before.
     ///
     /// Ported from: Java's `EntitySpectateHelper.stop(GeyserSession)`.
     pub fn stop(session: &GeyserSession) {
@@ -105,23 +103,7 @@ impl EntitySpectateHelper {
             target.send_spectate_invisible(session, false);
         }
         set_self_hidden(session, false);
-
-        // Hand the camera back as the default first-person preset, then clear a few ticks later
-        // to re-enable F5. Clearing directly gets ignored after a reconnect while a camera set
-        // is still in flight, but a set instruction restores the view either way.
-        let reset = CameraInstructionPacket {
-            set_instruction: Some(CameraSetInstruction {
-                preset_id: CameraPerspective::FirstPerson as i32,
-                default_preset: Some(true),
-                ..Default::default()
-            }),
-            ..Default::default()
-        };
-        session.send_packet(&reset);
-
-        session.schedule_in_event_loop(Duration::from_millis(150), |session| {
-            session.send_packet(&CameraInstructionPacket { clear: Some(true), ..Default::default() });
-        });
+        session.camera_view().on_spectating_stopped();
     }
 
     /// Cycle to the next camera view (first-person -> third-person back -> third-person front)
@@ -187,6 +169,10 @@ fn set_self_hidden(session: &GeyserSession, hidden: bool) {
 /// `bedrock_protocol_rs::types::trig_math`'s module doc for the same float/double simplification
 /// already established for this port's other trig usage.
 fn send_camera(session: &GeyserSession, entity: &Arc<dyn Entity>, mode: SpectateMode) {
+    // An extension or an animation replaces the view for now
+    if !session.camera_view().is_spectator_view_active() {
+        return;
+    }
     let yaw = entity.base().head_yaw();
     let pitch = entity.base().pitch();
     let (forward_x, forward_y, forward_z) = calculate_view_vector(pitch, yaw);
@@ -208,7 +194,7 @@ fn send_camera(session: &GeyserSession, entity: &Arc<dyn Entity>, mode: Spectate
 
     let packet = CameraInstructionPacket {
         set_instruction: Some(CameraSetInstruction {
-            preset_id: CameraPerspective::Free as i32,
+            preset_id: SPECTATOR,
             pos: Some(Vector3f::new(cx, cy, cz)),
             rot: Some(Vector2f::new(rot_pitch, rot_yaw)),
             ease: Some(CameraEaseData {
@@ -217,6 +203,10 @@ fn send_camera(session: &GeyserSession, entity: &Arc<dyn Entity>, mode: Spectate
             }),
             ..Default::default()
         }),
+        // A target of an extension reaches every free preset, this one too, and a camera with a
+        // target doesn't move to the position of an eased set. The client switches cameras after
+        // the batch, so this only works from the second packet on (1.26.70).
+        remove_target: Some(true),
         ..Default::default()
     };
     session.send_packet(&packet);
@@ -240,7 +230,7 @@ fn eye_height(entity: &dyn Entity) -> f32 {
 /// (`org/cloudburstmc/math/TrigMath.java`); this port uses `f32::sin`/`cos` via
 /// `bedrock_protocol_rs::types::trig_math`, the same simplification already established there
 /// for this port's other camera/trig-adjacent code.
-fn calculate_view_vector(pitch: f32, yaw: f32) -> (f32, f32, f32) {
+pub(crate) fn calculate_view_vector(pitch: f32, yaw: f32) -> (f32, f32, f32) {
     let pitch_rad = pitch * 0.017_453_292_f32;
     let neg_yaw_rad = -yaw * 0.017_453_292_f32;
     let cos_yaw = trig_math::cos_f32(neg_yaw_rad);

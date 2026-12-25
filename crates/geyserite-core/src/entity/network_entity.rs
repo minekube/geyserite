@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use geyserite_api::{EntityPropertyValue, GeyserEntity, GeyserEntityDefinition, Identifier};
+use geyserite_api::{GeyserEntityDefinition, Identifier};
 use geyserite_protocol_java::packets::clientbound::ClientboundAddEntityPacket;
 use parking_lot::RwLock;
 use uuid::Uuid;
@@ -139,33 +139,5 @@ impl Entity for NetworkEntity {
             return crate::text::MinecraftLocale::get_locale_string("entity.minecraft.killer_bunny", locale);
         }
         crate::util::entity_utils::translated_entity_name(self.definition.entity_type, locale)
-    }
-}
-
-/// What plugins can do with an entity
-impl GeyserEntity for NetworkEntity {
-    fn java_id(&self) -> i32 {
-        self.base.entity_id()
-    }
-
-    fn geyser_id(&self) -> u64 {
-        self.base.geyser_id()
-    }
-
-    fn uuid(&self) -> Uuid {
-        self.base.uuid()
-    }
-
-    fn definition(&self) -> Arc<dyn GeyserEntityDefinition> {
-        self.bedrock_definition.read().clone()
-    }
-
-    fn position(&self) -> geyserite_api::Vector3f {
-        let Vec3f { x, y, z } = self.base.position();
-        geyserite_api::Vector3f::new(x, y, z)
-    }
-
-    fn update_property(&self, identifier: &Identifier, value: Option<EntityPropertyValue>) -> Result<(), String> {
-        self.base.update_entity_property(identifier, value).map_err(|error| error.to_string())
     }
 }

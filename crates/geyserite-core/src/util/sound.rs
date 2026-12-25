@@ -9,7 +9,8 @@ use bedrock_protocol_rs::packet::{
 use bedrock_protocol_rs::types::{LevelEvent, Vector3f};
 use geyserite_protocol_java::data::Sound;
 
-use crate::registry::{BlockRegistries, SoundMapping, SoundRegistries};
+use crate::level::block::types::BlockState;
+use crate::registry::{SoundMapping, SoundRegistries};
 use crate::session::GeyserSession;
 
 const JAVA_AIR_ID: i32 = 0;
@@ -132,10 +133,7 @@ pub fn play_sound(
         if identifier == ":" {
             tracing::debug!("The sound {sound} has no block");
         } else {
-            let java_id = BlockRegistries::java_block_state_identifier_to_id()
-                .get()
-                .and_then(|ids| ids.get(&identifier).copied())
-                .unwrap_or(JAVA_AIR_ID);
+            let java_id = BlockState::by_identifier(&identifier).map_or(JAVA_AIR_ID, |state| state.java_id());
             extra_data = session.bedrock_block_id(java_id) as i32;
         }
         identifier = ":".to_string();
@@ -161,7 +159,7 @@ mod tests {
     const POSITION: Vector3f = Vector3f { x: 1.0, y: 2.0, z: 3.0 };
 
     fn java_block(identifier: &str) -> i32 {
-        BlockRegistries::java_block_state_identifier_to_id().get().unwrap()[identifier]
+        BlockState::by_identifier(identifier).unwrap().java_id()
     }
 
     async fn session() -> GeyserSession {

@@ -36,24 +36,6 @@ impl PotionMixRegistryLoader {
         }
     }
 
-    /// Loads potion mix data from the default populated item mappings.
-    ///
-    /// Kept for non-session callers and focused loader tests. Live session translation uses
-    /// [`Self::load_for_protocol`] so every supported codec receives identifiers from its own
-    /// versioned item palette.
-    pub fn load() -> Vec<PotionMixData> {
-        match ItemRegistries::get_populated_mappings() {
-            Some(mappings) => Self::build(mappings),
-            None => {
-                tracing::warn!(
-                    "PotionMixRegistryLoader::load() called before item mappings were populated; \
-                     brewing stand potion mixing will not work for Bedrock players this session."
-                );
-                Vec::new()
-            }
-        }
-    }
-
     fn build(mappings: &ItemMappings) -> Vec<PotionMixData> {
         let ingredients: Vec<&ItemMapping> = [
             &*items::NETHER_WART,

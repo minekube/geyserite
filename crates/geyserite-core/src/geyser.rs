@@ -12,6 +12,7 @@ use std::time::Instant;
 use bedrock_protocol_rs::network::nethernet::ServerStatus;
 use geyserite_api::event::lifecycle::{GeyserDefineCustomBlocksEvent, GeyserDefineCustomItemsEvent};
 use geyserite_api::{
+    set_api,
     install_custom_item_definition_provider, install_entity_definition_provider, AuthType, EventBus, EventRegistrar,
     GeyserDefineEntitiesEvent, GeyserDefineEntityPropertiesEvent, GeyserPostInitializeEvent, GeyserShutdownEvent,
     Identifier,
@@ -133,13 +134,15 @@ fn vanilla_entity_definitions() -> BedrockEntityDefinitionRegistry {
 impl Geyser {
     /// Creates the instance without starting it. There is only one, later calls return the first.
     pub fn load(bootstrap: Box<dyn GeyserBootstrap>, config: GeyserConfig) -> &'static Self {
-        GEYSER.get_or_init(|| {
+        let geyser = GEYSER.get_or_init(|| {
             let geyser = Self::new(bootstrap, config);
             install_panic_hook(geyser.privacy_policy.clone());
             install_entity_definition_provider(geyser.entity_definitions.clone());
             install_custom_item_definition_provider(Arc::new(GeyserCustomItemDefinitionProvider));
             geyser
-        })
+        });
+        set_api(geyser);
+        geyser
     }
 
     fn new(bootstrap: Box<dyn GeyserBootstrap>, config: GeyserConfig) -> Self {
@@ -213,7 +216,12 @@ impl Geyser {
         }
         let started_at = Instant::now();
         self.initialize().await;
-        let commands = CommandRegistry::new(&self.extension_manager.extensions(), &self.event_bus, &self.config_folder);
+        let commands = CommandRegistry::new(
+            self.bootstrap.commands(),
+            &self.extension_manager.extensions(),
+            &self.event_bus,
+            &self.config_folder,
+        );
         let commands = self.command_registry.get_or_init(|| commands);
         self.start_instance(false).await?;
         commands.register_permissions(&self.event_bus);
@@ -254,14 +262,15 @@ impl Geyser {
 
         let custom_content = self.config().gameplay.enable_custom_content;
         if custom_content {
-            self.custom_item_registry.load(&self.event_bus);
+            let custom_mappings = self.config_folder().join("custom_mappings");
+            self.custom_item_registry.load(&custom_mappings, &self.event_bus);
         }
         // Before the blocks and the resource packs, which both depend on it
         custom_skull::populate(self).await;
         Registries::load();
         if custom_content {
-            for version in crate::network::SUPPORTED_PROTOCOLS {
-                custom_content::populate(&self.custom_item_registry, version.protocol);
+            for (index, version) in crate::network::SUPPORTED_PROTOCOLS.iter().enumerate() {
+                custom_content::populate(&self.custom_item_registry, version.protocol, index == 0);
             }
         }
 

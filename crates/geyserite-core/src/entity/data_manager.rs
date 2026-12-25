@@ -9,7 +9,7 @@ use parking_lot::RwLock;
 
 use bedrock_protocol_rs::packet::{EntityFloatProperty, EntityIntProperty};
 use bedrock_protocol_rs::types::{EntityDataMap, EntityDataValue};
-use geyserite_api::{EntityPropertyDescriptor, EntityPropertyValue, Identifier};
+use geyserite_api::{EntityPropertyDescriptor, EntityPropertyUpdate, EntityPropertyValue, Identifier};
 
 /// Separates server-provided metadata from API overrides while preserving the
 /// latest effective value sent to Bedrock.
@@ -96,6 +96,11 @@ impl GeyserEntityDataManager {
         Ok(self.overrides.read().get(&id).cloned())
     }
 
+    /// The value without an override
+    pub fn own_value(&self, id: u32) -> Option<EntityDataValue> {
+        self.values.read().get(&id).cloned()
+    }
+
     /// Reads the current effective value for arbitrary entity-specific data.
     pub fn get(&self, id: u32) -> Option<EntityDataValue> {
         let overridden = self.overrides.read().get(&id).cloned();
@@ -128,8 +133,9 @@ impl GeyserEntityDataManager {
         properties: impl IntoIterator<Item = EntityPropertyDescriptor>,
     ) {
         let mut definitions = self.properties.write();
-        let mut order = self.property_order.write();
+        // Everyone who holds several of them has to take them in this order
         let mut values = self.property_values.write();
+        let mut order = self.property_order.write();
         let mut dirty = self.dirty_properties.write();
         for property in properties {
             let identifier = property.identifier().clone();
@@ -149,22 +155,31 @@ impl GeyserEntityDataManager {
         identifier: &Identifier,
         value: Option<EntityPropertyValue>,
     ) -> Result<(), EntityDataManagerError> {
-        let definition = self
-            .properties
-            .read()
-            .get(identifier)
-            .cloned()
-            .ok_or_else(|| EntityDataManagerError::UnknownProperty(identifier.clone()))?;
-        let value = value.unwrap_or_else(|| definition.default_value());
-        if !definition.accepts(&value) {
-            return Err(EntityDataManagerError::InvalidPropertyValue(
-                identifier.clone(),
-            ));
+        self.update_properties(vec![(identifier.clone(), value)])
+    }
+
+    /// Does the same with several properties. All of them are validated first.
+    pub fn update_properties(&self, updates: Vec<EntityPropertyUpdate>) -> Result<(), EntityDataManagerError> {
+        let definitions = self.properties.read();
+        if definitions.is_empty() {
+            return Err(EntityDataManagerError::NoProperties);
         }
-        self.property_values
-            .write()
-            .insert(identifier.clone(), value);
-        self.dirty_properties.write().insert(identifier.clone());
+        let mut new_values = Vec::with_capacity(updates.len());
+        for (identifier, value) in updates {
+            let Some(definition) = definitions.get(&identifier) else {
+                return Err(EntityDataManagerError::UnknownProperty(identifier));
+            };
+            let value = value.unwrap_or_else(|| definition.default_value());
+            if !definition.accepts(&value) {
+                return Err(EntityDataManagerError::InvalidPropertyValue(identifier));
+            }
+            new_values.push((identifier, value));
+        }
+        drop(definitions);
+        // The values first, or else the old ones could be sent for the last time in between
+        let changed: Vec<_> = new_values.iter().map(|(identifier, _)| identifier.clone()).collect();
+        self.property_values.write().extend(new_values);
+        self.dirty_properties.write().extend(changed);
         Ok(())
     }
 
@@ -214,6 +229,8 @@ impl GeyserEntityDataManager {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EntityDataManagerError {
     Untracked(u32),
+    /// The definition of the entity has none at all
+    NoProperties,
     UnknownProperty(Identifier),
     InvalidPropertyValue(Identifier),
 }
@@ -224,6 +241,7 @@ impl std::fmt::Display for EntityDataManagerError {
             Self::Untracked(id) => {
                 write!(formatter, "entity data ID {id} is not exposed to the API")
             }
+            Self::NoProperties => formatter.write_str("the entity has no registered properties"),
             Self::UnknownProperty(identifier) => {
                 write!(formatter, "entity property is not registered: {identifier}")
             }

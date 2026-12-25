@@ -39,6 +39,7 @@ pub mod java_handler;
 mod java_handler_tests;
 pub mod java_login_handler;
 mod java_packet;
+mod join_address;
 pub mod nethernet_connection_stats;
 mod nethernet_server;
 pub mod protocol;
@@ -48,6 +49,8 @@ mod secret_value;
 mod server;
 mod trusted_proxies;
 pub mod upstream;
+
+pub use join_address::JoinAddress;
 
 pub use downstream::DownstreamSession;
 pub use handler::{PacketHandler, PacketResult, LoginState, packet_ids};

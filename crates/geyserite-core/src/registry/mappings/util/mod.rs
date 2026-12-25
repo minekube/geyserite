@@ -1,6 +1,7 @@
 //! Mapping utilities
 
 pub mod custom_block_components_mapping;
+pub mod node_reader;
 
 // Re-export the local types
 pub use custom_block_components_mapping::CustomBlockComponentsMapping;

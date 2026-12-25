@@ -4,9 +4,11 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/physics/PistonBehavior.java
 
 /// Defines how a block behaves when pushed by a piston
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PistonBehavior {
     /// Block can be pushed and pulled normally
+    #[default]
     Normal,
     /// Block cannot be moved by pistons
     Block,

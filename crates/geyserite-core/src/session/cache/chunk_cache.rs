@@ -33,6 +33,15 @@ impl ChunkCache {
         Self { chunks: HashMap::new(), min_y, height_y: height }
     }
 
+    /// How many chunks are cached
+    pub fn len(&self) -> usize {
+        self.chunks.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.chunks.is_empty()
+    }
+
     pub fn min_y(&self) -> i32 {
         self.min_y
     }

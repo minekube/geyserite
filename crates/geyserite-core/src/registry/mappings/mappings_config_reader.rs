@@ -102,13 +102,13 @@ impl MappingsConfigReader {
             return;
         };
 
-        let Some(format_version) = root.get("format_version").and_then(JsonValue::as_i64) else {
+        let Some(format_version) = root.get("format_version").and_then(format_version) else {
             GeyserImpl::instance()
                 .logger()
                 .error(&format!("Mappings file {} has an invalid format version", file.display()));
             return;
         };
-        let Some(reader) = mapping_type.reader(format_version as i32) else {
+        let Some(reader) = mapping_type.reader(format_version) else {
             GeyserImpl::instance().logger().error(&format!(
                 "Mappings file {} has an unsupported format version ({format_version}) for {} mappings",
                 file.display(),
@@ -129,7 +129,7 @@ impl MappingsConfigReader {
                 return None;
             }
         };
-        let root = match serde_json::from_str::<JsonValue>(&content) {
+        let root = match serde_json::from_str::<JsonValue>(&without_comments(&content)) {
             Ok(JsonValue::Object(root)) => root,
             Ok(_) => {
                 GeyserImpl::instance()
@@ -155,9 +155,59 @@ impl MappingsConfigReader {
     }
 }
 
+/// Java also takes texts and numbers with decimal places here
+fn format_version(version: &JsonValue) -> Option<i32> {
+    match version {
+        JsonValue::Number(number) => number.as_f64().map(|version| version as i32),
+        JsonValue::String(version) => version.parse().ok(),
+        _ => None,
+    }
+}
+
+/// Java's JSON reader is lenient, so mappings files can have comments. The line breaks are kept,
+/// which makes the lines in error messages the ones of the file.
+fn without_comments(json: &str) -> String {
+    let mut json = json.strip_prefix('\u{feff}').unwrap_or(json);
+    let mut output = String::with_capacity(json.len());
+    while let Some(next) = json.chars().next() {
+        let is_block = json.starts_with("/*");
+        let length = if next == '"' {
+            string_length(json)
+        } else if is_block {
+            json[2..].find("*/").map_or(json.len(), |end| end + 4)
+        } else if next == '#' || json.starts_with("//") {
+            json.find('\n').unwrap_or(json.len())
+        } else {
+            next.len_utf8()
+        };
+        let (part, rest) = json.split_at(length);
+        if is_block {
+            output.extend(part.chars().filter(|char| *char == '\n'));
+        } else if next == '"' || length == next.len_utf8() && next != '#' {
+            output.push_str(part);
+        }
+        json = rest;
+    }
+    output
+}
+
+/// How long the string at the start is, with its quotes
+fn string_length(json: &str) -> usize {
+    let mut is_escaped = false;
+    for (index, char) in json.char_indices().skip(1) {
+        match char {
+            _ if is_escaped => is_escaped = false,
+            '\\' => is_escaped = true,
+            '"' => return index + 1,
+            _ => {}
+        }
+    }
+    json.len()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::MappingsConfigReader;
+    use super::{format_version, without_comments, MappingsConfigReader};
     use crate::registry::mappings::{MappingsReader, MappingsType};
     use serde_json::{Map as JsonMap, Value as JsonValue};
     use std::collections::HashMap;
@@ -172,6 +222,21 @@ mod tests {
                 consumer(key.clone(), value.as_str().unwrap().to_string());
             }
         }
+    }
+
+    #[test]
+    fn comments_are_ignored() {
+        let json = "\u{feff}// first\n{ # second\n \"a//b\": \"#1 \\\" /* no */\", /* more\n lines */ \"ä\": 1 } //";
+        let value: JsonValue = serde_json::from_str(&without_comments(json)).unwrap();
+        assert_eq!(value, serde_json::json!({ "a//b": "#1 \" /* no */", "ä": 1 }));
+        assert_eq!(without_comments(json).lines().count(), 4);
+    }
+
+    #[test]
+    fn format_versions_are_numbers_or_texts() {
+        let version = |json: &str| format_version(&serde_json::from_str(json).unwrap());
+        assert_eq!([version("2"), version("2.0"), version("\"2\"")], [Some(2); 3]);
+        assert_eq!([version("true"), version("\"new\"")], [None; 2]);
     }
 
     #[test]

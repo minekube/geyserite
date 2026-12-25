@@ -144,10 +144,8 @@ async fn resolve(server: &RemoteServer) -> io::Result<SocketAddr> {
 fn handshake_hostname(session: &GeyserSession, server: &RemoteServer) -> anyhow::Result<String> {
     let client_data = session.client_data();
     let forward = Geyser::try_instance().is_some_and(|geyser| geyser.config().remote.forward_hostname);
-    let hostname = match &client_data {
-        Some(client_data) if forward => join_address(&client_data.server_address).to_owned(),
-        _ => server.address.clone(),
-    };
+    let join_address = session.join_address().filter(|_| forward);
+    let hostname = join_address.map_or_else(|| server.address.clone(), |address| address.host);
     if server.auth_type != AuthType::Floodgate {
         // A null character would let the player pretend to be somebody else
         floodgate::validate_java_handshake_hostname(&hostname)?;
@@ -177,13 +175,6 @@ fn handshake_hostname(session: &GeyserSession, server: &RemoteServer) -> anyhow:
     let hostname = suffix(subscriber.as_ref().map(|(id, code)| (*id, code.as_str()))).or_else(|_| suffix(None))?;
     floodgate::validate_floodgate_java_handshake_hostname(&hostname)?;
     Ok(hostname)
-}
-
-/// The address the player entered, without the port
-///
-/// Ported from: `GeyserSession.joinAddress`
-fn join_address(server_address: &str) -> &str {
-    server_address.rsplit_once(':').map_or(server_address, |(host, _)| host)
 }
 
 /// Ported from: `GeyserSessionAdapter.connected`
