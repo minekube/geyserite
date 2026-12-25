@@ -60,29 +60,23 @@ impl Default for BedrockNetworkStackLatencyTranslator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
 
-    #[test]
-    fn test_latency_translator_exists() {
-        let _translator = BedrockNetworkStackLatencyTranslator::new();
-    }
+    use parking_lot::Mutex;
 
-    #[test]
-    fn test_latency_packet() {
-        let packet = NetworkStackLatencyPacket {
-            timestamp: 12345,
-            needs_response: true,
-        };
-        assert!(packet.needs_response);
-    }
-
-    #[test]
-    fn test_negative_timestamp_detection() {
-        // Negative timestamps can occur in edge cases but are handled normally
-        // by the callback-based system which matches responses by queue order
-        let packet = NetworkStackLatencyPacket {
-            timestamp: -1,
-            needs_response: false,
-        };
-        assert!(packet.timestamp < 0);
+    #[tokio::test]
+    async fn answers_run_what_waits_for_them_in_order() {
+        let session = GeyserSession::for_test().await;
+        let ran = Arc::new(Mutex::new(Vec::new()));
+        for name in ["first", "second"] {
+            let ran = ran.clone();
+            session.send_network_latency_stack_packet(1, false, move |_| ran.lock().push(name));
+        }
+        // The client may round the time, so only the order counts. The third answer is for nothing.
+        for expected in [&["first"][..], &["first", "second"], &["first", "second"]] {
+            let answer = NetworkStackLatencyPacket { timestamp: -1, needs_response: false };
+            BedrockNetworkStackLatencyTranslator.translate(&session, answer);
+            assert_eq!(*ran.lock(), expected);
+        }
     }
 }

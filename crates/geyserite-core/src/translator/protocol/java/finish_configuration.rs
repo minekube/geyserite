@@ -142,6 +142,30 @@ mod tests {
         assert!(session.entity_cache().read().all_player_entities().is_empty());
     }
 
+    #[tokio::test]
+    async fn players_and_recipes_of_before_are_gone() {
+        use crate::entity::PlayerEntity;
+        use bedrock_protocol_rs::packet::{CraftingDataPacket, PlayerListAction, PlayerListPacket};
+
+        let session = GeyserSession::for_test().await;
+        let uuid = uuid::Uuid::from_u128(7);
+        let player = PlayerEntity::new(7, uuid, Some("Alex".to_owned()), None);
+        session.entity_cache().read().add_player_entity(std::sync::Arc::new(player));
+        // Back in the configuration from the game
+        session.set_sent_spawn_packet(true);
+        session.set_last_recipe_net_id(90);
+
+        JavaFinishConfigurationTranslator.translate(&session, ClientboundFinishConfigurationPacket);
+
+        let [list] = &session.take_sent::<PlayerListPacket>()[..] else { panic!("one packet") };
+        assert!(matches!(&list.action, PlayerListAction::Remove(uuids) if uuids[..] == [uuid]));
+        assert!(session.entity_cache().read().all_player_entities().is_empty());
+        let [recipes] = &session.take_sent::<CraftingDataPacket>()[..] else { panic!("one packet") };
+        assert!(recipes.clean_recipes);
+        assert_eq!(recipes.crafting_data.len(), CARTOGRAPHY_RECIPES.len());
+        assert_eq!(session.last_recipe_net_id(), LAST_RECIPE_NET_ID + 1);
+    }
+
     #[test]
     fn test_cartography_recipes_match_java_recipe_util() {
         use bedrock_protocol_rs::packet::CraftingDataType;

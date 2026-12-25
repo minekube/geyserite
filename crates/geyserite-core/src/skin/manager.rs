@@ -258,7 +258,7 @@ mod tests {
         url
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn skins_are_shown_through_the_player_list() {
         use bedrock_protocol_rs::packet::{PlayerListAction, PlayerListPacket};
 
