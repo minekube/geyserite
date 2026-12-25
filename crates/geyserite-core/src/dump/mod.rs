@@ -21,7 +21,7 @@ use crate::config::GeyserConfig;
 use crate::constants::NAME;
 use crate::geyser::Geyser;
 use crate::network::protocol::{java_versions, DEFAULT_BEDROCK_PROTOCOL, SUPPORTED_PROTOCOLS};
-use crate::registry::block::BlockRegistries;
+use crate::registry::BlockRegistries;
 use crate::registry::Registries;
 use crate::text::asterisk::{censor_endpoint, censor_ip};
 use crate::text::GeyserLocale;
@@ -46,7 +46,7 @@ pub async fn collect(geyser: &Geyser, full: bool, add_log: bool) -> Value {
         .map(|holder| {
             let codec = holder.codec();
             json!({
-                "name": holder.pack().manifest().header().name(),
+                "name": holder.pack().manifest().header.name,
                 "type": if codec.is_url_codec() { "GeyserUrlPackCodec" } else { "GeyserPathPackCodec" },
                 "size": format!("{:.2} MB", codec.size() as f64 / 1_000_000.0),
             })

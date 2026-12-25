@@ -117,7 +117,7 @@ impl CommandRegistry {
             event.register(permission, default);
         }
         for (permission, default) in Permissions::all_permissions() {
-            event.register(permission, default);
+            event.register(permission, *default);
         }
         events.fire(&mut event);
         for (permission, default) in event.permissions() {

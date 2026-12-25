@@ -124,10 +124,6 @@ fn hints(config: &GeyserConfig, port: u16, port_given: bool) -> Vec<String> {
                 "The port you are testing with ({port}) is not the same as you set in your Geyser configuration ({own_port})"
             ));
             hint("Re-run the command with the port in the config, or change the `bedrock` `port` in the config.");
-            if config.bedrock.clone_remote_port {
-                hint("You have `clone-remote-port` enabled. This option ignores the `bedrock` `port` in the config, and \
-                      uses the Java server port instead.");
-            }
         }
     } else if broadcast_port != port {
         hint(&format!(

@@ -4,11 +4,13 @@
 //! Ported from: org/geysermc/geyser/network/ConnectionRequests.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/RaknetServer.java
 
+use std::future::Future;
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use bedrock_protocol_rs::network::nethernet::NetherNetListener;
 use bedrock_protocol_rs::network::{Connection, ConnectionError, Listener};
 use geyserite_api::EventBus;
 use tokio::sync::watch;
@@ -64,7 +66,7 @@ impl RunningServer {
                     server.ports.push(address);
                     let accepting = server.accepting(geyser);
                     server.tasks.push(tokio::spawn(async move {
-                        accepting.run(async || listener.accept().await).await;
+                        accepting.run(&mut listener).await;
                         if let Err(error) = listener.stop().await {
                             warn!("Could not stop RakNet: {error}");
                         }
@@ -81,7 +83,7 @@ impl RunningServer {
                 server.nethernet = Some(NetherNetInfo { advertised: listener.advertised().to_vec() });
                 let accepting = server.accepting(geyser);
                 server.tasks.push(tokio::spawn(async move {
-                    accepting.run(async || listener.accept().await).await;
+                    accepting.run(&mut listener).await;
                     listener.stop();
                 }));
             }
@@ -129,12 +131,29 @@ struct Accepting {
     stopped: watch::Receiver<bool>,
 }
 
+/// A listener of either kind.
+trait Accept: Send {
+    fn accept(&mut self) -> impl Future<Output = Result<Connection, ConnectionError>> + Send;
+}
+
+impl Accept for Listener {
+    fn accept(&mut self) -> impl Future<Output = Result<Connection, ConnectionError>> + Send {
+        Listener::accept(self)
+    }
+}
+
+impl Accept for NetherNetListener {
+    fn accept(&mut self) -> impl Future<Output = Result<Connection, ConnectionError>> + Send {
+        NetherNetListener::accept(self)
+    }
+}
+
 impl Accepting {
-    async fn run(mut self, mut accept: impl AsyncFnMut() -> Result<Connection, ConnectionError>) {
+    async fn run(mut self, listener: &mut impl Accept) {
         loop {
             let accepted = tokio::select! {
                 _ = self.stopped.wait_for(|stopped| *stopped) => return,
-                accepted = accept() => accepted,
+                accepted = listener.accept() => accepted,
             };
             match accepted {
                 Ok(connection) => {

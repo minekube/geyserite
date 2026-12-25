@@ -291,9 +291,10 @@ impl Geyser {
         find_java_server(&mut config).await;
         *self.floodgate_cipher.write() = self.read_floodgate_key(&config)?.map(Arc::new);
         self.load_saved_auth_chains(&config);
-        self.set_config((*config).clone());
+        self.set_config(config);
         let config = self.config();
 
+        let cache_images = config.advanced.cache_images;
         let validates_logins = config.advanced.bedrock.validate_bedrock_login;
         let scoreboard_updater = ScoreboardUpdater::start(self.session_manager.clone())?;
         let server = match RunningServer::start(self, &config).await {
@@ -314,7 +315,7 @@ impl Geyser {
             housekeeping: tokio::spawn(async move {
                 tokio::join!(
                     save_regularly(code_of_conduct),
-                    clean_image_cache(self.config_folder(), config.advanced.cache_images)
+                    clean_image_cache(self.config_folder(), cache_images)
                 );
             }),
             skin_uploader: (self.floodgate_cipher().is_some() && validates_logins).then(FloodgateSkinUploader::start),

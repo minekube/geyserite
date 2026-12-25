@@ -277,7 +277,7 @@ impl ResourcePackLoader {
                             &[&url],
                         ));
                     instance.logger().error(&e);
-                    if instance.config().debug_mode() {
+                    if instance.config().debug_mode {
                         instance.logger().debug(&format!("Download error: {}", e));
                     }
                 }

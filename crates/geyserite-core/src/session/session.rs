@@ -29,6 +29,7 @@ use super::cache::{
 };
 use crate::entity::spectate::SpectateMode;
 use crate::entity::{Entity, EntityFlag, SessionPlayerEntity};
+use crate::Geyser;
 use crate::entity::vehicle::{ClientVehicle, VehicleAttribute, VehicleController, VehicleEffect, VehicleKind};
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
 use crate::network::{DownstreamSession, UpstreamSession};
@@ -1103,7 +1104,7 @@ impl GeyserSession {
         inventory_translator_registry: Arc<InventoryTranslatorRegistry>,
     ) -> Self {
         let gameplay = crate::geyser::Geyser::try_instance()
-            .map(|geyser| geyser.config().gameplay)
+            .map(|geyser| geyser.config().gameplay.clone())
             .unwrap_or_default();
         Self {
             geyser_id: GEYSER_ID_COUNTER.fetch_add(1, Ordering::Relaxed),
@@ -6187,6 +6188,8 @@ impl GeyserSession {
         self.form_cache.has_form_open() || self.dialog_manager.read().is_open()
     }
 
+    pub fn open_pause_screen_additions(&self) {}
+
     /// Open the quick actions menu
     ///
     /// Ported from: org/geysermc/geyser/session/GeyserSession.openQuickActions()
@@ -7017,7 +7020,7 @@ impl GeyserSession {
     /// Based on Java's GeyserConfig.getGameplay().getCommandSuggestions().
     pub fn command_suggestions_enabled(&self) -> bool {
         crate::geyser::Geyser::try_instance()
-            .map_or_else(crate::config::GeyserConfig::default, crate::geyser::Geyser::config)
+            .map_or_else(Default::default, crate::geyser::Geyser::config)
             .gameplay
             .command_suggestions
     }
