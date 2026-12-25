@@ -415,8 +415,8 @@ pub fn restore_correct_block_and_item(
     let runtime_id = defined_head
         .unwrap_or_else(|| session.bedrock_block_id(java_block_state));
 
-    let update_packet = UpdateBlockPacket::new(position.x, position.y, position.z, runtime_id);
-    session.send_packet(&update_packet);
+    let update = |id| UpdateBlockPacket::with_flag_all_priority(position.x, position.y, position.z, id);
+    session.send_packet(&update(runtime_id));
 
     let water_runtime_id = session.block_mappings().map_or(0, |mappings| {
         if is_waterlogged(java_block_state) {
@@ -425,8 +425,7 @@ pub fn restore_correct_block_and_item(
             mappings.bedrock_air.runtime_id
         }
     }) as u32;
-    let update_water_packet = UpdateBlockPacket::waterlog(position.x, position.y, position.z, water_runtime_id);
-    session.send_packet(&update_water_packet);
+    session.send_packet(&UpdateBlockPacket { data_layer: 1, ..update(water_runtime_id) });
 
     // Reset the item in hand to prevent "missing" blocks.
     let offset = session.player_inventory().read().offset_for_hotbar(hotbar_slot as usize);
@@ -482,6 +481,22 @@ impl BlockUtils {
 mod tests {
     use super::*;
     use crate::level::block::java_block::state;
+
+    /// Without the priority, the client may show what it predicted a bit longer
+    #[tokio::test]
+    async fn blocks_that_come_back_have_priority() {
+        use bedrock_protocol_rs::packet::{UpdateBlockFlag, UpdateBlockPacket};
+
+        let session = crate::session::GeyserSession::for_test().await;
+        let stone = state("stone", &[]).java_id();
+        restore_correct_block_and_item(&session, BlockPos { x: 1, y: 64, z: 1 }, stone, 0);
+        let sent = session.take_sent::<UpdateBlockPacket>();
+        assert_eq!(sent.iter().map(|packet| packet.data_layer).collect::<Vec<_>>(), [0, 1]);
+        for packet in sent {
+            let flags = [UpdateBlockFlag::Neighbors, UpdateBlockFlag::Network, UpdateBlockFlag::Priority];
+            assert_eq!(packet.flags, flags.into());
+        }
+    }
 
     #[tokio::test]
     async fn adventure_mode_looks_at_the_properties_of_a_block() {

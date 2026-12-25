@@ -175,7 +175,7 @@ fn translate_chunk(
         chunk_z: packet.z,
         dimension_id: bedrock_dimension_id,
         sub_chunk_count: section_count as u32,
-        data: output.to_vec(),
+        data: output.into(),
         ..Default::default()
     })
 }
