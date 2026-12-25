@@ -92,13 +92,11 @@
 //!   `grep -rn "impl.*SoundInteractionTranslator"`) and is a second, related but distinct orphan
 //!   - out of scope for this pass (outside `registry/loader/`), left untouched.
 
-pub mod potion_mix_registry_loader;
 pub mod registry_loader;
 pub mod registry_loaders;
 pub mod resource_pack_loader;
 pub mod waypoint_style_loader;
 
-pub use potion_mix_registry_loader::PotionMixRegistryLoader;
 pub use registry_loader::{load_registry, RegistryLoader};
 pub use registry_loaders::RegistryLoaders;
 pub use resource_pack_loader::ResourcePackLoader;

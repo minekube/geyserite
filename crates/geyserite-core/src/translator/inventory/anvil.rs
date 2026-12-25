@@ -7,17 +7,18 @@
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{ContainerType, ItemStackRequest, ItemStackRequestAction};
+use geyserite_protocol_java::data::{DataComponentType, DataComponents};
 
 use super::base::Outcome;
 use super::block::{named_slots, BlockTranslator};
+use crate::geyser::Geyser;
 use crate::inventory::holder::BlockInventoryHolder;
 use crate::inventory::updater::Updater;
-use crate::inventory::ContainerSlotType::{AnvilInput, AnvilMaterial, AnvilResult};
-use crate::inventory::InventoryHolder;
+use crate::inventory::ContainerSlotType::{self, AnvilMaterial, AnvilResult};
+use crate::inventory::{GeyserItemStack, Inventory, InventoryHolder};
 use crate::session::GeyserSession;
-use crate::translator::text::{
-    convert_component_to_plain_text, convert_incoming_to_plain_text, convert_message,
-};
+use crate::translator::item::item_translator::{hover_name, java_custom_name, shown_name};
+use crate::translator::text::{convert_component_to_plain_text, convert_to_plain_text, is_java_blank};
 
 pub fn translator() -> BlockTranslator {
     let block = BlockInventoryHolder::new(
@@ -25,7 +26,7 @@ pub fn translator() -> BlockTranslator {
         ContainerType::Anvil,
         &["minecraft:anvil", "minecraft:chipped_anvil", "minecraft:damaged_anvil"],
     );
-    let slots = named_slots([(AnvilInput, 1), (AnvilMaterial, 2), (AnvilResult, 50)]);
+    let slots = named_slots([(ContainerSlotType::AnvilInput, 1), (AnvilMaterial, 2), (AnvilResult, 50)]);
     BlockTranslator {
         output: Some(2),
         update_property,
@@ -70,30 +71,229 @@ fn special_request(
 ///
 /// Ported from: `AnvilContainer.checkForRename`
 pub fn rename(session: &GeyserSession, holder: &InventoryHolder, name: &str) -> String {
-    let locale = session.locale();
-    let original = {
+    let input = {
         let inventory = holder.inventory();
         inventory.set_anvil_rename_text(Some(name.to_string()));
         inventory.set_anvil_use_java_level_cost(false);
-        inventory.get_item(0).custom_name().map(str::to_string)
+        AnvilInput::new(session, &inventory)
     };
-    let plain_original = original
-        .as_deref()
-        .map(|name| convert_component_to_plain_text(name, &locale))
-        .unwrap_or_default();
-    let plain_new = convert_incoming_to_plain_text(name);
-
-    if plain_original == plain_new {
-        // Restore formatting for item since we're not renaming. Java Edition sends the original
-        // custom name then, or an empty string.
-        session.send_rename_item(plain_original);
-        original
-            .map(|name| convert_message(&name, &locale))
-            .unwrap_or_default()
+    if input.is_name_unchanged(name) {
+        // Not renaming: the custom name (a written book's title included), or an empty string
+        // without one. Both leave the item as it is, so its formatting is restored
+        session.send_rename_item(input.plain_custom_name());
+        input.shown_name
     } else {
-        // Strip out formatting since Java Edition does not allow it. It sends a packet every time
-        // an item is renamed even slightly in the GUI, which works out for us.
-        session.send_rename_item(plain_new.clone());
-        plain_new
+        // Strip out formatting unless legacy codes are allowed. Java Edition sends a packet every
+        // time an item is renamed even slightly in the GUI, which works out for us.
+        let plain = input.plain_rename(name);
+        session.send_rename_item(plain.clone());
+        plain
+    }
+}
+
+/// The item that gets renamed, with all that is needed to compare its name
+pub(crate) struct AnvilInput {
+    components: Option<DataComponents>,
+    /// The name as it is shown on Bedrock, empty if the client names the item itself
+    pub(crate) shown_name: String,
+    /// The name as it is shown on Java
+    hover_name: Option<String>,
+    block_legacy_codes: bool,
+    locale: String,
+}
+
+impl AnvilInput {
+    pub(crate) fn new(session: &GeyserSession, inventory: &Inventory) -> Self {
+        let block_legacy_codes = Geyser::current_config().gameplay.block_legacy_codes;
+        Self::of(session, inventory.get_item(0), block_legacy_codes)
+    }
+
+    fn of(session: &GeyserSession, item: &GeyserItemStack, block_legacy_codes: bool) -> Self {
+        let locale = session.locale();
+        let mappings = session.item_mappings();
+        let mapping = mappings.get_mapping(item.java_id());
+        let components = item.component_patch();
+        Self {
+            shown_name: mapping.map(|it| shown_name(item, it, &locale)).unwrap_or_default(),
+            hover_name: mapping.and_then(|it| hover_name(components, it, &locale)),
+            components: components.cloned(),
+            block_legacy_codes,
+            locale,
+        }
+    }
+
+    /// The name that Java keeps if nobody renames the item. Empty without one.
+    pub(crate) fn plain_custom_name(&self) -> String {
+        java_custom_name(self.components.as_ref())
+            .map(|name| convert_component_to_plain_text(&name, &self.locale))
+            .unwrap_or_default()
+    }
+
+    /// Whether a name from Bedrock's text field keeps the name of the item, as Java decides it: a
+    /// blank name only removes a custom name, any other name renames unless it is the hover name.
+    ///
+    /// The client fills the field with the name it was sent, codes included, so that exact text is
+    /// unchanged too, even when legacy codes aren't stripped.
+    ///
+    /// Ported from: `AnvilContainer.isNameUnchanged`
+    pub(crate) fn is_name_unchanged(&self, name: &str) -> bool {
+        if name == self.shown_name {
+            return true;
+        }
+        let plain = self.plain_rename(name);
+        if is_java_blank(&plain) {
+            let has_custom_name =
+                self.components.as_ref().is_some_and(|it| it.contains(DataComponentType::CustomName));
+            return !has_custom_name;
+        }
+        self.hover_name.as_ref() == Some(&plain)
+    }
+
+    fn plain_rename(&self, name: &str) -> String {
+        let typed = self.typed_name(name);
+        if self.block_legacy_codes {
+            convert_to_plain_text(typed)
+        } else {
+            typed.to_string()
+        }
+    }
+
+    /// The name from Bedrock's text field without the codes in front of the shown name. The field
+    /// starts with that name, and its codes aren't the player's, even when legacy codes are allowed.
+    ///
+    /// Ported from: `AnvilContainer.typedName`
+    fn typed_name<'a>(&self, name: &'a str) -> &'a str {
+        let mut rest = self.shown_name.chars();
+        while let Some(after) = rest.as_str().strip_prefix('§') {
+            let mut code = after.chars();
+            if code.next().is_none() {
+                break;
+            }
+            rest = code;
+        }
+        let prefix = &self.shown_name[..self.shown_name.len() - rest.as_str().len()];
+        name.strip_prefix(prefix).unwrap_or(name)
+    }
+}
+
+/// Ported from: org/geysermc/geyser/inventory/AnvilContainerTest.java
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::inventory::ContainerType as JavaContainerType;
+    use crate::registry::Registries;
+    use geyserite_protocol_java::data::{DataComponentValue, Filterable, WrittenBookContent};
+    use geyserite_protocol_java::packets::serverbound::ServerboundRenameItemPacket;
+
+    fn custom_name(name: &str) -> DataComponents {
+        let mut components = DataComponents::new();
+        components.set_custom_name(name.to_string());
+        components
+    }
+
+    async fn session() -> GeyserSession {
+        Registries::load();
+        GeyserSession::for_test().await
+    }
+
+    /// The input of an anvil with a stone that has these components
+    fn input(session: &GeyserSession, components: DataComponents, block_legacy_codes: bool) -> AnvilInput {
+        AnvilInput::of(session, &GeyserItemStack::with_data_components(1, 1, components), block_legacy_codes)
+    }
+
+    fn holder(components: DataComponents) -> InventoryHolder {
+        let mut inventory = Inventory::new(1, 3, Some(JavaContainerType::Anvil));
+        inventory.set_item(0, GeyserItemStack::with_data_components(1, 1, components));
+        InventoryHolder::new(inventory, Arc::new(translator()))
+    }
+
+    /// The name that the only packet of a rename has
+    fn sent_name(session: &GeyserSession) -> String {
+        let packets = std::mem::take(&mut *session.sent_java_packets.lock());
+        let [(id, body)] = packets.as_slice() else { panic!("one packet per rename") };
+        assert_eq!(*id, ServerboundRenameItemPacket::PACKET_ID);
+        String::from_utf8(body[1..].to_vec()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn unchanged_name_keeps_the_name_geyser_sent() {
+        let session = session().await;
+        let holder = holder(custom_name(r#"{"text":"custom","color":"red"}"#));
+        let sent = AnvilInput::new(&session, &holder.inventory()).shown_name;
+        assert!(sent.ends_with("§ccustom"), "{sent}");
+        assert_eq!(rename(&session, &holder, &sent), sent);
+        assert_eq!(sent_name(&session), "custom");
+    }
+
+    #[tokio::test]
+    async fn added_formatting_is_not_a_rename() {
+        let session = session().await;
+        let holder = holder(custom_name("custom"));
+        let shown = AnvilInput::new(&session, &holder.inventory()).shown_name;
+        assert_eq!(rename(&session, &holder, "§lcustom"), shown);
+        assert_eq!(sent_name(&session), "custom");
+    }
+
+    #[tokio::test]
+    async fn changed_text_is_renamed_without_formatting() {
+        let session = session().await;
+        let holder = holder(custom_name("custom"));
+        assert_eq!(rename(&session, &holder, "§lother"), "other");
+        assert_eq!(sent_name(&session), "other");
+    }
+
+    #[tokio::test]
+    async fn no_custom_name_restores_an_empty_name() {
+        let session = session().await;
+        let holder = holder(DataComponents::new());
+        assert_eq!(rename(&session, &holder, ""), "");
+        assert_eq!(sent_name(&session), "");
+    }
+
+    #[tokio::test]
+    async fn legacy_codes_can_be_allowed() {
+        let session = session().await;
+        let input = input(&session, custom_name(r#"{"text":"custom","color":"red"}"#), false);
+
+        // The name that Geyser sent is not a rename, and its codes are not a part of one
+        let sent = input.shown_name.clone();
+        assert!(input.is_name_unchanged(&sent));
+        assert!(!input.is_name_unchanged(&format!("{sent}2")));
+        assert_eq!(input.plain_rename(&format!("{sent}2")), "custom2");
+
+        // But the ones a player adds are
+        assert!(!input.is_name_unchanged("§acustom"));
+        assert_eq!(input.plain_rename("§acustom"), "§acustom");
+    }
+
+    #[tokio::test]
+    async fn untouched_item_name_is_not_a_rename() {
+        let session = session().await;
+        let mut components = DataComponents::new();
+        components.put(DataComponentType::ItemName, DataComponentValue::TextComponent("Foo".to_string()));
+        let input = input(&session, components, true);
+        let sent = input.shown_name.clone();
+        assert!(sent.starts_with("§r§f") && sent.ends_with("Foo"), "{sent}");
+        assert!(input.is_name_unchanged(&sent));
+        assert!(input.is_name_unchanged("Foo"));
+    }
+
+    #[tokio::test]
+    async fn book_title_is_not_a_rename() {
+        let session = session().await;
+        let mut components = DataComponents::new();
+        let title = Filterable::new("Title".to_string());
+        let book = WrittenBookContent { title, ..Default::default() };
+        components.put(DataComponentType::WrittenBookContent, DataComponentValue::WrittenBookContent(book));
+        let holder = holder(components);
+        assert_eq!(rename(&session, &holder, "Title"), "§r§fTitle");
+        assert_eq!(sent_name(&session), "Title");
+    }
+
+    #[tokio::test]
+    async fn blank_name_only_renames_a_custom_name() {
+        let session = session().await;
+        assert!(input(&session, DataComponents::new(), true).is_name_unchanged(" "));
+        assert!(!input(&session, custom_name("custom"), true).is_name_unchanged(" "));
     }
 }

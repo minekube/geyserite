@@ -34,14 +34,31 @@ const WIDTH: f32 = 0.6;
 pub(super) struct Body {
     /// Java never wraps the yaw at 180 degrees, but Bedrock does
     java_yaw: Mutex<f32>,
-    /// Where a touch player tapped on the screen, as pitch and yaw
-    interact_rotation: Mutex<(f32, f32)>,
     uses_off_hand: AtomicBool,
+    pending_bed_interaction: Mutex<Option<PendingBedInteraction>>,
     bed_position: Mutex<Option<(i32, i32, i32)>>,
     /// The world the player last died in
     death_world: Mutex<Option<String>>,
     inside_scaffolding: AtomicBool,
     riding_in_front: AtomicBool,
+}
+
+/// A bed the player clicked on.
+///
+/// Java teleports a player who goes to sleep to the head of the bed before anything else tells
+/// about the sleep. The Bedrock client would wake up from that, so such a teleport has to be
+/// recognized by its target.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PendingBedInteraction {
+    pub head_position: (i32, i32, i32),
+    pub y_offset: f64,
+}
+
+impl PendingBedInteraction {
+    pub fn expected_teleport_position(&self) -> (f64, f64, f64) {
+        let (x, y, z) = self.head_position;
+        (f64::from(x) + 0.5, f64::from(y) + self.y_offset, f64::from(z) + 0.5)
+    }
 }
 
 impl SessionPlayerEntity {
@@ -58,14 +75,6 @@ impl SessionPlayerEntity {
         self.set_java_yaw(yaw);
     }
 
-    pub fn interact_rotation(&self) -> (f32, f32) {
-        *self.body.interact_rotation.lock()
-    }
-
-    pub fn set_interact_rotation(&self, rotation: (f32, f32)) {
-        *self.body.interact_rotation.lock() = rotation;
-    }
-
     /// The hand whose item is in use, or was the last time
     pub fn used_item_hand(&self) -> Hand {
         if self.body.uses_off_hand.load(Ordering::Acquire) { Hand::OffHand } else { Hand::MainHand }
@@ -73,6 +82,14 @@ impl SessionPlayerEntity {
 
     pub fn set_used_item_hand(&self, hand: Hand) {
         self.body.uses_off_hand.store(hand == Hand::OffHand, Ordering::Release);
+    }
+
+    pub fn pending_bed_interaction(&self) -> Option<PendingBedInteraction> {
+        *self.body.pending_bed_interaction.lock()
+    }
+
+    pub fn set_pending_bed_interaction(&self, interaction: Option<PendingBedInteraction>) {
+        *self.body.pending_bed_interaction.lock() = interaction;
     }
 
     pub fn is_inside_scaffolding(&self) -> bool {

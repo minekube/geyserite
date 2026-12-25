@@ -5,10 +5,11 @@
 
 use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{ClientboundCloseFormPacket, ModalFormRequestPacket, ModalFormResponsePacket};
 use parking_lot::Mutex;
+use tokio::time::Instant;
 
 use crate::session::form::Form;
 use crate::session::GeyserSession;
@@ -178,19 +179,19 @@ mod tests {
         assert!(session.take_sent::<ClientboundCloseFormPacket>().is_empty());
     }
 
-    #[tokio::test]
-    async fn forms_come_again_after_a_container_but_not_too_often() {
+    #[tokio::test(start_paused = true)]
+    async fn closed_containers_show_the_forms_at_most_twice_a_second() {
         let session = GeyserSession::shared_for_test().await;
         let cache = session.form_cache();
-        // Without a form there is nothing to wait for
-        cache.resend_after_container_close(&session);
-        cache.add_form(Form::custom("form"));
-        cache.resend_after_container_close(&session);
-        cache.resend_after_container_close(&session);
-        assert_eq!(session.take_sent::<ModalFormRequestPacket>().len(), 1);
-        tokio::time::sleep(CONTAINER_CLOSE_RESEND_COOLDOWN).await;
-        cache.resend_after_container_close(&session);
-        assert_eq!(session.take_sent::<ModalFormRequestPacket>().len(), 1);
+        let resend = || {
+            cache.resend_after_container_close(&session);
+            session.take_sent::<ModalFormRequestPacket>().len()
+        };
+        assert_eq!(resend(), 0);
+        cache.add_form(Form::custom("shown again"));
+        assert_eq!((resend(), resend()), (1, 0));
+        tokio::time::advance(CONTAINER_CLOSE_RESEND_COOLDOWN).await;
+        assert_eq!(resend(), 1);
     }
 
     #[tokio::test(start_paused = true)]

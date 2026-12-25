@@ -7,6 +7,7 @@
 //! This involves clearing player lists, sending crafting data, and resetting scoreboards.
 
 use crate::inventory::recipe_util::CARTOGRAPHY_RECIPES;
+use crate::util::inventory_utils::LAST_RECIPE_NET_ID;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -71,17 +72,8 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         // `queue_post_start_game_packet` already sends immediately instead of queueing once
         // StartGame has been sent (see its doc), matching Java's
         // `if (session.isSentSpawnPacket()) { sendPacket(...) } else { queuePostStartGamePacket(...) }`.
-        //
-        // Java also adds `Registries.POTION_MIXES.forVersion(...)` to this packet so the
-        // Bedrock client accepts placing brewing ingredients into the brewing stand.
-        //
         let mut crafting_packet = CraftingDataPacket::with_clean(true);
         crafting_packet.crafting_data.extend(CARTOGRAPHY_RECIPES.iter().cloned());
-        crafting_packet.potion_mix_data.extend(
-            crate::registry::loader::PotionMixRegistryLoader::load_for_protocol(
-                session.protocol_version(),
-            ),
-        );
         session.queue_post_start_game_packet(&crafting_packet);
 
         // Ported from: JavaFinishConfigurationTranslator (upstream commit
@@ -95,14 +87,12 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         // silently losing recipes instead of duplicating them.
         //
         if session.sent_spawn_packet() {
-            // Java resets to `InventoryUtils.LAST_RECIPE_NET_ID + 1` = 5, reserving IDs 1-4 for
-            // the always-sent `CARTOGRAPHY_RECIPES` above. Matches the session's initial value
-            // (see `session.rs`'s `last_recipe_net_id` field init).
-            session.set_last_recipe_net_id(5);
+            // The ones before are for the cartography recipes above
+            session.set_last_recipe_net_id(LAST_RECIPE_NET_ID + 1);
             session.recipe_cache().clear_registered_recipes();
         }
 
-        // The base recipes and potion mixes above were just sent, so the immediately-following
+        // The base recipes above were just sent, so the immediately-following
         // update packet can contain only its dynamic recipes. Later updates set this back true.
         session.set_clean_recipes_required(false);
 

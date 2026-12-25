@@ -27,7 +27,9 @@ use crate::session::GeyserSession;
 use crate::text::MinecraftLocale;
 use crate::translator::item::{item_details, CustomItemTranslator};
 use crate::translator::item::potion_text::{effect_info, potion_name};
-use crate::translator::text::{convert_message, parse_component};
+use crate::translator::text::{
+    convert_component_to_plain_text, convert_message, convert_to_plain_text, is_java_blank, parse_component,
+};
 use crate::item::CustomItems;
 use crate::registry::populator::custom_content::{CustomBlockItem, CustomBlockItems};
 use crate::registry::populator::custom_item_context::CustomItemContext;
@@ -691,6 +693,75 @@ fn advanced_tooltip(
         locale,
     ));
     lore
+}
+
+/// The name that Java keeps when nobody changes it in an anvil, as a component: the custom name, or
+/// the title of a written book.
+///
+/// Ported from: `ItemTranslator.getJavaCustomName`
+pub fn java_custom_name(components: Option<&DataComponents>) -> Option<String> {
+    let components = components?;
+    if let Some(name) = components.get_text_component(DataComponentType::CustomName) {
+        return Some(name.to_string());
+    }
+    let title = &components.get_written_book()?.title.raw;
+    (!is_java_blank(title)).then(|| serde_json::json!({ "text": title }).to_string())
+}
+
+/// The name that an item gets from its own data, without the translated one of its type.
+///
+/// Ported from: `Item.javaName`
+fn java_name(components: &DataComponents, mapping: &ItemMapping, locale: &str) -> Option<String> {
+    let identifier = mapping.java_identifier.as_str();
+    if is_potion(identifier) {
+        let name = components.get_potion_contents().and_then(|it| potion_name(it, identifier, locale));
+        if name.is_some() {
+            return name;
+        }
+    }
+    if identifier == "minecraft:player_head" {
+        let name = item_details::head_name(components, locale);
+        if name.is_some() {
+            return name;
+        }
+    }
+    let name = components.get_text_component(DataComponentType::ItemName)?;
+    Some(convert_message(name, locale))
+}
+
+/// The name that Java shows, without colors and formats. `None` if the client has its own name for
+/// the item.
+///
+/// Ported from: `ItemTranslator.getHoverName`
+pub fn hover_name(components: Option<&DataComponents>, mapping: &ItemMapping, locale: &str) -> Option<String> {
+    if let Some(name) = java_custom_name(components) {
+        return Some(convert_component_to_plain_text(&name, locale));
+    }
+    components
+        .and_then(|components| java_name(components, mapping, locale))
+        .or_else(|| java_only_name(mapping, 'f', locale))
+        .map(|name| convert_to_plain_text(&name))
+}
+
+/// The name of an item exactly as it is shown on Bedrock. Empty if the client names it itself, or
+/// only gets the translated name of an item that it doesn't have.
+///
+/// Ported from: `AnvilContainer.bedrockInputName`
+pub fn shown_name(item: &GeyserItemStack, mapping: &ItemMapping, locale: &str) -> String {
+    let Some(components) = item.component_patch() else {
+        return String::new();
+    };
+    if java_custom_name(Some(components)).is_none() && java_name(components, mapping, locale).is_none() {
+        return String::new();
+    }
+    let rarity = match item.component(DataComponentType::Rarity) {
+        Some(DataComponentValue::Int(rarity)) => *rarity,
+        _ => 0,
+    };
+    let color = Rarity::from_id(rarity).color();
+    custom_name(Some(components), mapping, color, true, locale)
+        .or_else(|| item_details::head_name(components, locale))
+        .unwrap_or_default()
 }
 
 /// The name to show, or `None` if the client's own is right.

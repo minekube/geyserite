@@ -158,7 +158,8 @@ impl ContainerType {
 
     /// Get ContainerType from Java container type registry ID
     ///
-    /// Registry ordering from Minecraft 1.21.4 (protocol 774)
+    /// In the order of MCProtocolLib's `ContainerType`. The jukebox (8) is missing as it has no
+    /// translator on Java either, so its window is closed right away.
     pub fn from_id(id: i32) -> Option<Self> {
         match id {
             0 => Some(Self::Generic9x1),
@@ -169,23 +170,23 @@ impl ContainerType {
             5 => Some(Self::Generic9x6),
             6 => Some(Self::Generic3x3),
             7 => Some(Self::Crafter3x3),
-            8 => Some(Self::Anvil),
-            9 => Some(Self::Beacon),
-            10 => Some(Self::BlastFurnace),
-            11 => Some(Self::BrewingStand),
-            12 => Some(Self::Crafting),
-            13 => Some(Self::Enchantment),
-            14 => Some(Self::Furnace),
-            15 => Some(Self::Grindstone),
-            16 => Some(Self::Hopper),
-            17 => Some(Self::Lectern),
-            18 => Some(Self::Loom),
-            19 => Some(Self::Merchant),
-            20 => Some(Self::ShulkerBox),
-            21 => Some(Self::Smithing),
-            22 => Some(Self::Smoker),
-            23 => Some(Self::Cartography),
-            24 => Some(Self::Stonecutter),
+            9 => Some(Self::Anvil),
+            10 => Some(Self::Beacon),
+            11 => Some(Self::BlastFurnace),
+            12 => Some(Self::BrewingStand),
+            13 => Some(Self::Crafting),
+            14 => Some(Self::Enchantment),
+            15 => Some(Self::Furnace),
+            16 => Some(Self::Grindstone),
+            17 => Some(Self::Hopper),
+            18 => Some(Self::Lectern),
+            19 => Some(Self::Loom),
+            20 => Some(Self::Merchant),
+            21 => Some(Self::ShulkerBox),
+            22 => Some(Self::Smithing),
+            23 => Some(Self::Smoker),
+            24 => Some(Self::Cartography),
+            25 => Some(Self::Stonecutter),
             _ => None,
         }
     }

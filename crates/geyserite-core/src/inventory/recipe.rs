@@ -20,7 +20,10 @@ use parking_lot::RwLock;
 use uuid::Uuid;
 
 use super::recipe_util;
+use super::GeyserItemStack;
+use crate::registry::java::JavaRegistryProvider;
 use crate::session::GeyserSession;
+use crate::util::inventory_utils::accepts_as_input;
 
 /// A crafting recipe where the place of each ingredient matters
 #[derive(Debug, Clone)]
@@ -186,81 +189,80 @@ impl FurnaceRecipeType {
     }
 }
 
-/// Smithing table recipe (1.20+)
+/// A recipe of the smithing table
 ///
-/// Ported from: GeyserSmithingRecipe.java
+/// Ported from: `GeyserSmithingRecipe.Transform` and `GeyserSmithingRecipe.Trim`
 #[derive(Debug, Clone)]
 pub struct GeyserSmithingRecipe {
-    /// Recipe book / synthesized-recipe ID (Java `id`). See [`GeyserShapedRecipe::id`].
+    /// The id on Java, or a random one for a recipe that was learned from its result
     pub id: i32,
     /// The first Bedrock network ID assigned to this recipe. See [`GeyserShapedRecipe::net_id`].
     pub net_id: i32,
-    /// Template slot (smithing template item)
     pub template: SlotDisplay,
-    /// Base item slot (e.g., diamond armor)
+    /// For example diamond armor
     pub base: SlotDisplay,
-    /// Addition slot (e.g., netherite ingot)
+    /// For example a netherite ingot
     pub addition: SlotDisplay,
-    /// Recipe output
-    pub output: SlotDisplay,
+    /// `None` for a trim, as the client makes these results itself
+    pub output: Option<SlotDisplay>,
 }
 
 impl GeyserSmithingRecipe {
-    /// Create a new smithing recipe
-    pub fn new(
-        id: i32,
-        net_id: i32,
-        template: SlotDisplay,
-        base: SlotDisplay,
-        addition: SlotDisplay,
-        output: SlotDisplay,
-    ) -> Self {
-        Self {
-            id,
-            net_id,
-            template,
-            base,
-            addition,
-            output,
-        }
+    pub fn is_trim(&self) -> bool {
+        self.output.is_none()
     }
 
-    /// Convert to Bedrock `RecipeData` - one entry per (template, base, addition) candidate
-    /// combination.
+    /// Whether the smithing table shows this recipe with these items.
     ///
-    /// Ported from: `GeyserSmithingRecipe.asRecipeData(GeyserSession)`.
+    /// Ported from: `GeyserSmithingRecipe.matches`
+    pub fn matches(
+        &self,
+        registries: &JavaRegistryProvider,
+        template: &GeyserItemStack,
+        input: &GeyserItemStack,
+        material: &GeyserItemStack,
+    ) -> bool {
+        accepts_as_input(registries, &self.base, input)
+            && accepts_as_input(registries, &self.addition, material)
+            && accepts_as_input(registries, &self.template, template)
+    }
+
+    /// The recipes that Bedrock gets for this one: one for every combination of the items.
+    ///
+    /// Ported from: `GeyserSmithingRecipe.asRecipeData`
     pub fn as_recipe_data(&self, session: &GeyserSession) -> Vec<BedrockRecipeData> {
-        let Some((_, output)) = recipe_util::translate_to_output(session, &self.output) else {
-            return Vec::new();
+        let (recipe_type, outputs) = match &self.output {
+            None => (CraftingDataType::SmithingTrim, Vec::new()),
+            Some(output) => {
+                let Some((_, output)) = recipe_util::translate_to_output(session, output) else {
+                    return Vec::new();
+                };
+                (CraftingDataType::SmithingTransform, vec![output.to_item_data()])
+            }
         };
-        let Some(templates) = recipe_util::translate_to_input(session, &self.template) else {
-            return Vec::new();
-        };
-        let Some(bases) = recipe_util::translate_to_input(session, &self.base) else {
-            return Vec::new();
-        };
-        let Some(additions) = recipe_util::translate_to_input(session, &self.addition) else {
+        let translate = |display| recipe_util::translate_to_input(session, display);
+        let (Some(bases), Some(templates), Some(additions)) =
+            (translate(&self.base), translate(&self.template), translate(&self.addition))
+        else {
             return Vec::new();
         };
 
-        let output = output.to_item_data();
         let mut recipe_data = Vec::new();
-        let mut i = 0i32;
         for template in &templates {
             for base in &bases {
                 for addition in &additions {
+                    let i = recipe_data.len() as i32;
                     // Note: vanilla inputs use aux value of Short.MAX_VALUE
                     recipe_data.push(BedrockRecipeData {
-                        recipe_type: CraftingDataType::SmithingTransform,
+                        recipe_type,
                         recipe_id: format!("{}_{}", self.id, i),
                         tag: "smithing_table".to_string(),
                         net_id: (self.net_id + i) as u32,
                         inputs: vec![template.clone(), base.clone(), addition.clone()],
-                        outputs: vec![output.clone()],
+                        outputs: outputs.clone(),
                         priority: 0,
                         ..Default::default()
                     });
-                    i += 1;
                 }
             }
         }
@@ -277,12 +279,11 @@ pub struct GeyserStonecutterData {
     pub output: ItemStackTemplate,
 }
 
-/// A recipe of any kind that can be crafted by its network id
+/// A recipe that can be crafted by its network id. The ones for smithing never are.
 #[derive(Debug, Clone)]
 pub enum RecipeData {
     Shaped(GeyserShapedRecipe),
     Shapeless(GeyserShapelessRecipe),
-    Smithing(GeyserSmithingRecipe),
 }
 
 impl RecipeData {
@@ -291,7 +292,6 @@ impl RecipeData {
         match self {
             RecipeData::Shaped(r) => r.net_id,
             RecipeData::Shapeless(r) => r.net_id,
-            RecipeData::Smithing(r) => r.net_id,
         }
     }
 
@@ -299,7 +299,6 @@ impl RecipeData {
         match self {
             RecipeData::Shaped(r) => &r.output,
             RecipeData::Shapeless(r) => &r.output,
-            RecipeData::Smithing(r) => &r.output,
         }
     }
 
@@ -308,7 +307,6 @@ impl RecipeData {
         match self {
             RecipeData::Shaped(recipe) => recipe.as_recipe_data(session),
             RecipeData::Shapeless(recipe) => recipe.as_recipe_data(session),
-            RecipeData::Smithing(recipe) => recipe.as_recipe_data(session),
         }
     }
 }
@@ -444,6 +442,14 @@ impl RecipeCache {
 
     pub fn set_clean_recipes_required(&self, required: bool) {
         self.clean_recipes_required.store(required, Ordering::Release);
+    }
+
+    /// Forgets the recipes that Java sends again with its recipe book after a recipe update, where
+    /// the same recipe may have another id than before.
+    pub fn clear_recipe_book(&self) {
+        self.java_to_bedrock_ids.write().clear();
+        self.crafting_recipes.write().clear();
+        self.smithing_recipes.write().clear();
     }
 
     /// Clear only the crafting/stonecutter/smithing/recipe-id caches, matching
