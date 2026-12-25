@@ -61,50 +61,6 @@ pub struct ItemMapping {
     pub translation_string: Option<String>,
 }
 
-/// Sound mapping between Java and Bedrock
-///
-/// Based on Java's SoundMapping record
-#[derive(Debug, Clone)]
-pub struct SoundMapping {
-    /// Java sound identifier
-    pub java: String,
-    /// Bedrock sound identifier (None if same as Java)
-    pub bedrock: Option<String>,
-    /// Playsound identifier for Bedrock
-    pub playsound: Option<String>,
-    /// Extra data needed for Bedrock
-    pub extra_data: i32,
-    /// Entity identifier (default ":")
-    pub identifier: String,
-    /// Whether this is a level event
-    pub level_event: bool,
-    /// Pitch adjustment factor
-    pub pitch_adjust: f32,
-}
-
-impl SoundMapping {
-    /// Create a new sound mapping
-    pub fn new(
-        java: impl Into<String>,
-        bedrock: Option<String>,
-        playsound: Option<String>,
-        extra_data: i32,
-        identifier: Option<String>,
-        level_event: bool,
-        pitch_adjust: f32,
-    ) -> Self {
-        Self {
-            java: java.into(),
-            bedrock: bedrock.filter(|s| !s.is_empty()),
-            playsound: playsound.filter(|s| !s.is_empty()),
-            extra_data,
-            identifier: identifier.filter(|s| !s.is_empty()).unwrap_or_else(|| ":".to_string()),
-            level_event,
-            pitch_adjust,
-        }
-    }
-}
-
 /// A Bedrock event selected by `particles.json`.
 ///
 /// Either a `ParticleType` or a `LevelEvent` of Cloudburst. Particle IDs are

@@ -151,7 +151,7 @@ impl AvatarEntity {
         };
         cx.session.send_packet(&MovePlayerPacket {
             runtime_entity_id: base.geyser_id(),
-            position: cx.entity.bedrock_position().into(),
+            position: cx.bedrock_position().into(),
             rotation: base.bedrock_rotation().into(),
             on_ground,
             mode,
