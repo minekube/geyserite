@@ -11,20 +11,40 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 use super::clientbound::{BlockPos, MessageSignature};
 use super::wire::{
-    fields, ordinal, packet, Bool, ByteArray, Component, CompoundTag, Difficulty, Double, Id, List,
+    fields, packet, Bool, ByteArray, Component, CompoundTag, Difficulty, Double, Id, List,
     Long, Nullable, Text, VarInt, Wire,
 };
 use crate::data::level::LightUpdateData;
 use crate::data::recipe::RecipeDisplayData;
 use crate::error::Result;
-use crate::packet::{read_enum, read_string, write_string, write_varint};
+use crate::packet::{read_enum, read_string, read_varint, write_string, write_varint};
 use crate::registry::MinecraftPacket;
 
 // === Clientbound ===
 
-ordinal! {
-    /// What to do with the entries of a `ClientboundCustomChatCompletionsPacket`
-    enum ChatCompletionAction { Add, Remove, Set }
+/// What to do with the entries of a `ClientboundCustomChatCompletionsPacket`
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatCompletionAction {
+    Add,
+    Remove,
+    Set,
+}
+
+impl Wire for ChatCompletionAction {
+    type Value = Self;
+
+    fn read(buf: &mut Bytes) -> Result<Self> {
+        // Java takes unknown ids as the first value
+        Ok(match read_varint(buf)? {
+            1 => Self::Remove,
+            2 => Self::Set,
+            _ => Self::Add,
+        })
+    }
+
+    fn write(buf: &mut BytesMut, value: &Self) {
+        write_varint(buf, *value as i32);
+    }
 }
 
 fields! {
@@ -167,11 +187,11 @@ packet! {
         session_id: Id,
         expires_at: Long,
         /// The RSA key in X.509 format
-        public_key: ByteArray,
-        key_signature: ByteArray,
+        public_key: ByteArray<512>,
+        key_signature: ByteArray<4096>,
     }
 
-    struct ServerboundCommandSuggestionPacket { transaction_id: VarInt, text: Text }
+    struct ServerboundCommandSuggestionPacket { transaction_id: VarInt, text: Text<32500> }
 
     struct ServerboundEntityTagQuery { transaction_id: VarInt, entity_id: VarInt }
 
@@ -210,7 +230,7 @@ pub enum ServerboundSeenAdvancementsPacket {
 }
 
 impl ServerboundSeenAdvancementsPacket {
-    pub const PACKET_ID: i32 = 0x32;
+    pub const PACKET_ID: i32 = 0x33;
 }
 
 impl MinecraftPacket for ServerboundSeenAdvancementsPacket {
@@ -272,7 +292,6 @@ mod tests {
         let read: ClientboundCustomChatCompletionsPacket = packet(&[2, 1, 1, b'x']);
         assert_eq!(read.action, ChatCompletionAction::Set);
         assert_eq!(read.entries, ["x"]);
-        fails::<ClientboundCustomChatCompletionsPacket>(&[3, 0]);
     }
 
     #[test]
@@ -301,12 +320,12 @@ mod tests {
 
     #[test]
     fn light_update() {
-        // Sky light of the sections 0 and 1, no block light, the empty masks have one long each
+        // Sky light of the sections 0 and 1, no block light, the masks have one byte each
         let bytes = [
             &[1, 2][..],
-            &[1, 0, 0, 0, 0, 0, 0, 0, 1],
+            &[1, 1],
             &[0],
-            &[1, 0, 0, 0, 0, 0, 0, 0, 2],
+            &[1, 2],
             &[0],
             &[1, 3, 4, 5, 6],
             &[0],

@@ -8,10 +8,13 @@ use geyserite_protocol_java::packets::clientbound::ObjectData;
 
 pub use geyserite_protocol_java::packets::clientbound::ClientboundAddEntityPacket;
 
-use crate::entity::class::living::WardenEntity;
+use crate::entity::class::living::{FrostbiteEntity, WardenEntity};
 use crate::entity::class::projectile::FishingHookEntity;
 use crate::entity::class::{Cx, FallingBlockEntity, HangingEntity, PlayerClass};
-use crate::entity::{Entity, EntityApiView, JavaEntityType, NetworkEntity, PlayerEntity, Pose, SpawnContext, ENTITY_DEFINITIONS};
+use crate::entity::{
+    vanilla_definition, Entity, EntityApiView, JavaEntityType, NetworkEntity, PlayerEntity, Pose, SpawnContext,
+    ENTITY_DEFINITIONS,
+};
 use crate::geyser::Geyser;
 use crate::session::{GeyserSession, SessionConnection};
 use crate::skin::manager::request_and_handle_skin_and_cape;
@@ -38,6 +41,8 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             return;
         }
 
+        let version = session.protocol_version();
+        context.bedrock_definition = vanilla_definition(definition.identifier_for(version));
         let Some(shared) = session.get_arc() else { return };
         let mut event = ServerSpawnEntityEvent::new(
             Box::new(SessionConnection::new(shared)),
@@ -78,6 +83,13 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             ObjectData::Direction(direction) if class.is::<HangingEntity>() => class.set_direction(cx, direction),
             ObjectData::Warden { emerging: true } if class.is::<WardenEntity>() => class.set_pose(cx, Pose::Emerging),
             _ => {}
+        }
+        // A swing of a frostbite that just threw one is a throw
+        if let (JavaEntityType::IceBall, ObjectData::Projectile { owner_id }) = (definition.entity_type, &packet.data) {
+            let owner = session.get_entity_by_java_id(*owner_id);
+            if let Some(frostbite) = owner.as_ref().and_then(|owner| owner.as_entity().class().find::<FrostbiteEntity>()) {
+                frostbite.mark_ranged_attack();
+            }
         }
         let entity: Arc<dyn Entity> = entity;
         let view: Arc<dyn GeyserEntity> = Arc::new(EntityApiView::other(session, entity.clone()));

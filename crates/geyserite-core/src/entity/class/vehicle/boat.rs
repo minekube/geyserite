@@ -82,7 +82,7 @@ impl EntityClass for BoatEntity {
         cx.class().move_relative_raw(cx, Vec3f::zero(), rotation, on_ground);
     }
 
-    fn set_leash_holder(&self, cx: Cx, holder: i64) {
+    fn set_leash_holder_id(&self, cx: Cx, holder: i64) {
         cx.base().set_leash_holder_bedrock_id(holder);
         cx.put_long(entity_data_id::LEASH_HOLDER, holder);
     }
@@ -90,7 +90,7 @@ impl EntityClass for BoatEntity {
     fn test_interaction(&self, cx: Cx, hand: Hand) -> InteractiveTag {
         match self.parent.test_interaction(cx, hand) {
             InteractiveTag::None if !cx.session.sneaking() && cx.base().passengers().len() < 2 => {
-                InteractiveTag::BoardBoat
+                InteractiveTag::RideBoat
             }
             tag => tag,
         }
@@ -167,6 +167,7 @@ pub enum BoatVariant {
     Bamboo,
     Cherry,
     PaleOak,
+    Poplar,
 }
 
 impl BoatVariant {
@@ -184,6 +185,7 @@ impl BoatVariant {
             T::BambooRaft | T::BambooChestRaft => Self::Bamboo,
             T::CherryBoat | T::CherryChestBoat => Self::Cherry,
             T::PaleOakBoat | T::PaleOakChestBoat => Self::PaleOak,
+            T::PoplarBoat | T::PoplarChestBoat => Self::Poplar,
             _ => return None,
         })
     }

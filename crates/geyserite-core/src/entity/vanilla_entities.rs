@@ -200,6 +200,13 @@ fn add_objects(entities: &mut EntityDefinitions, entity: &Definition) {
             .size(0.25, 0.25)
             .add(ITEM_STACK, OminousItemSpawnerEntity::set_item),
     );
+    entities.add(
+        Type::Cushion,
+        entity.inherit()
+            .class::<CushionEntity>()
+            .size(1.0, 0.25)
+            .add(DYE_COLOR, CushionEntity::set_dye_color),
+    );
     entities.add(Type::ShulkerBullet, entity.inherit().class::<ProjectileEntity>().size(0.3125, 0.3125));
     entities.add(
         Type::Tnt,
@@ -217,12 +224,12 @@ fn add_objects(entities: &mut EntityDefinitions, entity: &Definition) {
         .skip() // Interpolation duration of the transformation
         .skip() // Interpolation duration of the position and rotation
         .add(VECTOR3, DisplayBaseEntity::set_translation)
-        .skip() // Scale
-        .skip() // Left rotation
-        .skip() // Right rotation
-        .skip() // Billboard
+        .add(VECTOR3, DisplayBaseEntity::set_scale)
+        .add(QUATERNION, DisplayBaseEntity::set_left_rotation)
+        .add(QUATERNION, DisplayBaseEntity::set_right_rotation)
+        .add(BYTE, DisplayBaseEntity::set_billboard)
         .skip() // Brightness
-        .skip() // View range
+        .add(FLOAT, DisplayBaseEntity::set_view_distance)
         .skip() // Shadow radius
         .skip() // Shadow strength
         .skip() // Width
@@ -234,10 +241,10 @@ fn add_objects(entities: &mut EntityDefinitions, entity: &Definition) {
             .class::<TextDisplayEntity>()
             .identifier(ARMOR_STAND)
             .add(COMPONENT, TextDisplayEntity::set_text)
-            .skip() // Line width
-            .skip() // Background color
-            .skip() // Text opacity
-            .skip(), // Flags
+            .add(INT, TextDisplayEntity::set_line_width)
+            .add(INT, TextDisplayEntity::set_background_color)
+            .add(BYTE, TextDisplayEntity::set_text_opacity)
+            .add(BYTE, TextDisplayEntity::set_style_flags),
     );
     entities.add(
         Type::Interaction,
@@ -265,7 +272,7 @@ fn add_objects(entities: &mut EntityDefinitions, entity: &Definition) {
         Type::Egg,
         throwable.inherit()
             .class::<ThrowableEggEntity>()
-            .property(enum_property(TEMPERATE_VARIANT, &TEMPERATE_VARIANTS)),
+            .property(enum_property(TEMPERATE_VARIANT, &variants::TEMPERATURE)),
     );
     entities.add(Type::EnderPearl, throwable.inherit());
     entities.add(Type::ExperienceBottle, throwable.inherit().identifier("minecraft:xp_bottle"));
@@ -273,6 +280,7 @@ fn add_objects(entities: &mut EntityDefinitions, entity: &Definition) {
     entities.add(Type::SplashPotion, potion.inherit().identifier(SPLASH_POTION));
     entities.add(Type::LingeringPotion, potion.inherit().identifier(SPLASH_POTION));
     entities.add(Type::Snowball, throwable.inherit());
+    entities.add(Type::IceBall, throwable.inherit());
 
     let wind_charge = entity.inherit().class::<AbstractWindChargeEntity>().size(0.3125, 0.3125);
     entities.add(
@@ -379,14 +387,14 @@ fn add_boats(entities: &mut EntityDefinitions, entity: &Definition) {
         .add_virtual(INT, int(data::BOAT_BUBBLE_TIME));
     for boat_type in [
         Type::AcaciaBoat, Type::BambooRaft, Type::BirchBoat, Type::CherryBoat, Type::DarkOakBoat,
-        Type::JungleBoat, Type::MangroveBoat, Type::OakBoat, Type::SpruceBoat, Type::PaleOakBoat,
+        Type::JungleBoat, Type::MangroveBoat, Type::OakBoat, Type::SpruceBoat, Type::PaleOakBoat, Type::PoplarBoat,
     ] {
         entities.add(boat_type, boat.inherit().identifier(BOAT));
     }
     for boat_type in [
         Type::AcaciaChestBoat, Type::BambooChestRaft, Type::BirchChestBoat, Type::CherryChestBoat,
         Type::DarkOakChestBoat, Type::JungleChestBoat, Type::MangroveChestBoat, Type::OakChestBoat,
-        Type::SpruceChestBoat, Type::PaleOakChestBoat,
+        Type::SpruceChestBoat, Type::PaleOakChestBoat, Type::PoplarChestBoat,
     ] {
         entities.add(boat_type, boat.inherit().class::<ChestBoatEntity>().identifier(CHEST_BOAT));
     }
@@ -568,7 +576,8 @@ fn add_mobs(entities: &mut EntityDefinitions, mob: &Definition) {
             .size(0.6, 1.8)
             .add(BOOLEAN, ZombieEntity::set_zombie_baby)
             .skip() // Special type
-            .add(BOOLEAN, ZombieEntity::set_converting_to_drowned),
+            .add(BOOLEAN, ZombieEntity::set_converting_to_drowned)
+            .add(BOOLEAN, ZombieEntity::set_converting_to_frostbite),
     );
     entities.add(
         Type::ZombieVillager,
@@ -587,6 +596,13 @@ fn add_mobs(entities: &mut EntityDefinitions, mob: &Definition) {
             .size(0.6, 1.95),
     );
     entities.add(Type::Drowned, zombie.inherit().size(0.6, 1.95));
+    entities.add(
+        Type::Frostbite,
+        zombie.inherit()
+            .class::<FrostbiteEntity>()
+            .size(0.6, 1.95)
+            .property(boolean_property(frostbite::IS_RANGED_MODE, false)),
+    );
     entities.add(Type::Husk, zombie.inherit());
     let guardian = entities.add(
         Type::Guardian,
@@ -672,7 +688,7 @@ fn add_mobs(entities: &mut EntityDefinitions, mob: &Definition) {
 }
 
 fn add_ageables(entities: &mut EntityDefinitions, ageable: &Definition) {
-    let temperate_variant = || enum_property(TEMPERATE_VARIANT, &TEMPERATE_VARIANTS);
+    let temperate_variant = || enum_property(TEMPERATE_VARIANT, &variants::TEMPERATURE);
     entities.add(
         Type::Armadillo,
         ageable.inherit()

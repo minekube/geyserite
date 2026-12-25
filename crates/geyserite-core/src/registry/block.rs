@@ -2,19 +2,14 @@
 //!
 //! Ported from: org/geysermc/geyser/registry/BlockRegistries.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/BlockRegistries.java
-//!
-//! This module contains:
-//! - Java to Bedrock block state mappings
-//! - Block identifier lookups
-//! - Waterlogged block handling
 
 use once_cell::sync::Lazy;
 use std::collections::HashSet;
 use std::sync::{Arc, OnceLock};
 
 use super::custom_types::CustomSkull;
-use super::types::{BedrockBlock, BlockMappings};
-use super::{MappedRegistry, StateSet, VersionedRegistry};
+use super::types::BlockMappings;
+use super::{MappedRegistry, VersionedRegistry};
 use crate::level::physics::BoundingBox;
 use crate::translator::collision::block_collision::BlockCollision;
 
@@ -48,14 +43,6 @@ impl BlockRegistries {
         hashes.iter().filter_map(|hash| Self::custom_skulls().get(hash)).collect()
     }
 
-    /// Waterlogged block states (Java block state IDs that are waterlogged)
-    ///
-    /// Ported from: `BlockRegistries.WATERLOGGED`
-    pub fn waterlogged_states() -> &'static StateSet {
-        static REGISTRY: StateSet = StateSet::new();
-        &REGISTRY
-    }
-
     /// The Java block states a click always does something with, so the item in the hand isn't used
     ///
     /// Ported from: `BlockRegistries.INTERACTIVE`
@@ -83,12 +70,6 @@ impl BlockRegistries {
     /// sent to a client has to come from `GeyserSession::block_mappings()`.
     pub fn get_default_mappings() -> Option<Arc<BlockMappings>> {
         Self::get_mappings(DEFAULT_BEDROCK_PROTOCOL)
-    }
-
-    /// Get the Bedrock block for a Java block state ID
-    pub fn get_bedrock_block(java_id: i32, protocol_version: i32) -> Option<BedrockBlock> {
-        Self::get_mappings(protocol_version)
-            .map(|mappings| mappings.get_bedrock_block(java_id).clone())
     }
 
     /// Block collision data indexed by Java block state ID

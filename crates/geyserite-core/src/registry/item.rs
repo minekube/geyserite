@@ -39,66 +39,16 @@ impl ItemRegistries {
         Self::get_mappings(DEFAULT_BEDROCK_PROTOCOL)
     }
 
-    /// Load all item registries
-    ///
-    /// This should be called during Geyser initialization.
-    /// Data is loaded from the mappings JSON files.
+    /// Loads the items of all Bedrock versions. The blocks have to be loaded before.
     pub fn load() {
-        use super::populator::item::populate_item_mappings_by_protocol;
-        use super::DEFAULT_BEDROCK_PROTOCOL;
-
-        match populate_item_mappings_by_protocol() {
-            Ok(versioned_mappings) => {
-                for (protocol_version, mappings) in versioned_mappings {
-                    Self::items().register(protocol_version, Arc::new(mappings));
-                }
-
-                if let Some(mappings) = Self::get_default_mappings() {
-                    tracing::debug!(
-                        "Item registries loaded successfully ({} default items)",
-                        mappings.len()
-                    );
-                } else {
-                    tracing::error!(
-                        "Item palette population did not produce v{}",
-                        DEFAULT_BEDROCK_PROTOCOL
-                    );
-                }
-            }
-            Err(e) => {
-                tracing::error!("Failed to load item registries: {}", e);
-            }
+        // Like Java, we don't start without them
+        let versions = super::populator::populate_item_mappings_by_protocol()
+            .unwrap_or_else(|error| panic!("{error}"));
+        for (protocol_version, mappings) in versions {
+            Self::items().register(protocol_version, Arc::new(mappings));
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// All Java `PaletteVersion` entries must be live in the Rust versioned registries, not just
-    /// returned transiently by the populator. Network negotiation deliberately remains outside
-    /// this registry test's scope.
-    #[test]
-    fn test_26_2_item_palettes_are_registered_by_protocol() {
-        ItemRegistries::load();
-
-        for protocol in [924, 944, 975, 1001, 2168, 2169, 2193, 2225, 2259] {
-            assert!(
-                ItemRegistries::get_mappings(protocol).is_some(),
-                "v{protocol} item palette should be registered"
-            );
+        if let Some(mappings) = Self::get_default_mappings() {
+            tracing::debug!("Loaded {} items", mappings.len());
         }
-
-        let old_mappings = ItemRegistries::get_mappings(944).expect("v944 mappings");
-        let old = old_mappings
-            .get_by_identifier("minecraft:sulfur")
-            .expect("sulfur mapping");
-        let native_mappings = ItemRegistries::get_mappings(1001).expect("v1001 mappings");
-        let native = native_mappings
-            .get_by_identifier("minecraft:sulfur")
-            .expect("sulfur mapping");
-        assert_eq!(old.bedrock_identifier, "minecraft:yellow_concrete");
-        assert_eq!(native.bedrock_identifier, "minecraft:sulfur");
     }
 }

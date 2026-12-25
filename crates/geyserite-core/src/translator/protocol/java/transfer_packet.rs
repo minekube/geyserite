@@ -39,7 +39,7 @@ mod tests {
     #[tokio::test]
     async fn without_a_known_bedrock_address_the_player_has_to_leave() {
         let session = GeyserSession::for_test().await;
-        let packet = ClientboundTransferPacket { host: "play.example.com".into(), port: 25565 };
+        let packet = ClientboundTransferPacket { host: "play.example.com".into(), port: 25565, properties: Vec::new() };
         JavaTransferPacketTranslator.translate(&session, packet);
         assert!(session.is_closed());
     }

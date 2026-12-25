@@ -6,13 +6,14 @@
 //! The translator system is the heart of Geyser - it converts packets
 //! bidirectionally between Bedrock and Java Edition protocols.
 
+mod bedrock_style_writer;
 pub mod collision;
+mod component;
 pub mod inventory;
 pub mod item;
 pub mod level;
 pub mod protocol;
 pub mod sound;
-mod component;
 pub mod text;
 
 use std::any::TypeId;

@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use geyserite_protocol_java::packets::clientbound::DialogHolder as Holder;
 use parking_lot::Mutex;
 
 use crate::session::GeyserSession;
@@ -28,12 +29,19 @@ impl DialogManager {
 
     /// Opens a dialog by its key in the registry of the server
     pub fn open_by_key(&self, session: &GeyserSession, key: &str) {
-        self.open_read(session, Dialog::from_key(session, key));
+        let dialog = Dialog::from_key(&session.java_registries(), key);
+        self.open_read(session, dialog);
     }
 
-    pub fn open_read(&self, session: &GeyserSession, dialog: Result<Dialog, &'static str>) {
+    /// Opens a dialog that the server sent or that is in its registry
+    pub fn open_holder(&self, session: &GeyserSession, dialog: &Holder) {
+        let dialog = Dialog::from_holder(&session.java_registries(), dialog);
+        self.open_read(session, dialog);
+    }
+
+    fn open_read(&self, session: &GeyserSession, dialog: Result<Arc<Dialog>, String>) {
         match dialog {
-            Ok(dialog) => self.open_dialog(session, Arc::new(dialog)),
+            Ok(dialog) => self.open_dialog(session, dialog),
             Err(error) => tracing::error!("Unable to open a dialog of the server: {error}"),
         }
     }

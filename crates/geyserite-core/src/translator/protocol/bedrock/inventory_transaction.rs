@@ -1,14 +1,15 @@
 //! What the client did with an item: dropped it, used it on a block, an entity or in the air
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/bedrock/BedrockInventoryTransactionTranslator.java
+//! Ported from: org/geysermc/geyser/item/type/BoatItem.java
+//! Ported from: org/geysermc/geyser/item/type/SpawnEggItem.java
 
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
     sound_events, ContainerOpenPacket, ContainerType, InventorySourceFlag, InventorySourceType,
-    InventoryTransactionPacket, InventoryTransactionType, LevelSoundEventPacket, PlaySoundPacket,
+    InventoryTransactionPacket, InventoryTransactionType, ItemData, LevelSoundEventPacket,
 };
-use bedrock_protocol_rs::types::Vector3f;
 use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 use geyserite_protocol_java::packets::serverbound::{
     Direction, GameMode, Hand, PlayerActionStatus, ServerboundUseItemOnPacket,
@@ -16,6 +17,7 @@ use geyserite_protocol_java::packets::serverbound::{
 
 use crate::entity::class::living::EnderDragonEntity;
 use crate::entity::class::{item_frame_at, Cx};
+use crate::entity::session_player::PendingBedInteraction;
 use crate::entity::{Entity, EntityFlag, Vec3f};
 use crate::inventory::holder::block::{block_at, BlockPos};
 use crate::inventory::instrument::GeyserInstrument;
@@ -24,8 +26,10 @@ use crate::level::block::java_block::{BlockClass, JavaBlock};
 use crate::level::block::BlockState;
 use crate::registry::BlockRegistries;
 use crate::session::GeyserSession;
+use crate::session::cache::tags::ItemTag;
 use crate::skin::fake_head_provider::{is_player_head, restore_original_skin, HELMET_SLOT};
 use crate::skin::Avatar;
+use crate::translator::item::ItemTranslator;
 use crate::translator::PacketTranslator;
 use crate::util::block_utils::{self, get_block_position_on_face, restore_correct_block_and_item};
 
@@ -52,9 +56,7 @@ impl PacketTranslator<InventoryTransactionPacket> for BedrockInventoryTransactio
             // The packet for the selected slot comes after this one if both happen in one tick.
             // The other transactions don't contain the slot: Geyser reads it as 0 there, and
             // selects the first slot on the server with every dropped item.
-            if packet.hotbar_slot != session.player_inventory().read().held_item_slot() as i32 {
-                session.switch_held_slot(packet.hotbar_slot);
-            }
+            session.switch_held_slot(packet.hotbar_slot);
         }
 
         match packet.transaction_type {
@@ -84,10 +86,7 @@ fn is_book_edit(session: &GeyserSession, packet: &InventoryTransactionPacket) ->
 }
 
 fn drop_item(session: &GeyserSession, packet: &InventoryTransactionPacket) {
-    let [first, second] = packet.actions.as_slice() else { return };
-    // Bedrock 26.30 turned the order around
-    let (world, container) =
-        if session.protocol_version() >= 1001 { (second, first) } else { (first, second) };
+    let [container, world] = packet.actions.as_slice() else { return };
     if world.source.source_type != InventorySourceType::WorldInteraction
         || world.source.flag != InventorySourceFlag::DropItem
     {
@@ -193,6 +192,8 @@ fn use_item_on_block(session: &GeyserSession, packet: &InventoryTransactionPacke
 
     let state = BlockState::from_java_id(block_at(session, clicked));
     let Some(block) = state.block() else { return };
+    // A click on another block means that the player doesn't go to bed
+    player.set_pending_bed_interaction(None);
     // Java doesn't let players press a button twice
     if block.class() == BlockClass::ButtonBlock && state.is_true("powered") {
         return;
@@ -201,9 +202,12 @@ fn use_item_on_block(session: &GeyserSession, packet: &InventoryTransactionPacke
         // Updates of the lower half count again
         session.set_last_lower_door_position(None);
     }
+    if block.class() == BlockClass::BedBlock || block.id() == "straw_bed" {
+        player.set_pending_bed_interaction(Some(clicked_bed(clicked, state, block)));
+    }
     if is_spawn_egg(item) && block.id() == "water" && state.number("level") == Some(0) {
         // Both packets together would spawn two mobs
-        use_item_after_click(session, packet, state, false);
+        use_item_after_click(session, packet, state, None);
         return;
     }
 
@@ -219,7 +223,9 @@ fn use_item_on_block(session: &GeyserSession, packet: &InventoryTransactionPacke
     });
 
     let (_, held_item) = held_item(session);
-    if !use_item_on_fluid(session, packet, item, held_item, state, block) {
+    // Java uses these items with a ray of its own, so aim it at the point the client clicked
+    let aim = rotation_towards(eyes, clicked, cursor);
+    if !use_item_on_fluid(session, packet, item, held_item, state, block, aim) {
         return;
     }
     if let Some(flower) = block.flower().and_then(JavaBlock::by_identifier) {
@@ -255,15 +261,16 @@ fn use_item_on_fluid(
     held_item: &str,
     state: BlockState,
     block: &JavaBlock,
+    aim: Rotation,
 ) -> bool {
     let is_cauldron = !session.sneaking() && block.class() == BlockClass::CauldronBlock;
     if is_boat(held_item) || matches!(held_item, "minecraft:lily_pad" | "minecraft:frogspawn") {
-        use_item_after_click(session, packet, state, true);
+        use_item_after_click(session, packet, state, Some(aim));
     } else if held_item == "minecraft:glass_bottle" {
         if is_cauldron && block.id() != "water_cauldron" {
             return false;
         }
-        use_item_after_click(session, packet, state, true);
+        use_item_after_click(session, packet, state, Some(aim));
     } else if item == "minecraft:powder_snow_bucket" {
         // This one is a block
         session.set_placed_bucket(true);
@@ -271,7 +278,7 @@ fn use_item_on_fluid(
         if is_cauldron {
             return false;
         }
-        session.set_placed_bucket(use_item_after_click(session, packet, state, true));
+        session.set_placed_bucket(use_item_after_click(session, packet, state, Some(aim)));
     }
     true
 }
@@ -281,7 +288,7 @@ fn use_item_after_click(
     session: &GeyserSession,
     packet: &InventoryTransactionPacket,
     state: BlockState,
-    at_touch: bool,
+    aim: Option<Rotation>,
 ) -> bool {
     // The client already changed the item
     update_hotbar_slot(session, packet.hotbar_slot);
@@ -310,12 +317,50 @@ fn use_item_after_click(
         }
     }
 
-    if at_touch {
-        session.use_item_at_touch(Hand::MainHand);
-    } else {
-        session.use_item(Hand::MainHand);
+    match aim {
+        Some(Rotation { yaw, pitch }) => session.use_item_towards(Hand::MainHand, yaw, pitch),
+        None => session.use_item(Hand::MainHand),
     }
     true
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Rotation {
+    yaw: f32,
+    pitch: f32,
+}
+
+/// The rotation that looks from the eyes at the clicked point, pulled slightly into the block.
+///
+/// A Java server traces the ray of an item use from its own position of the player, which lags
+/// behind the client by up to a tick, and from the rotation it is sent. Aiming from that position
+/// makes the ray hit the block the client clicked.
+fn rotation_towards(eyes: Vec3f, block: BlockPos, cursor: [f32; 3]) -> Rotation {
+    let [x, y, z] = cursor.map(|it| it.clamp(0.01, 0.99));
+    let dx = f64::from(block.0 as f32 + x - eyes.x);
+    let dy = f64::from(block.1 as f32 + y - eyes.y);
+    let dz = f64::from(block.2 as f32 + z - eyes.z);
+    Rotation {
+        yaw: (-dx).atan2(dz).to_degrees() as f32,
+        pitch: (-dy).atan2(dx.hypot(dz)).to_degrees() as f32,
+    }
+}
+
+/// Where the server puts a player who sleeps in this bed
+fn clicked_bed(clicked: BlockPos, state: BlockState, block: &JavaBlock) -> PendingBedInteraction {
+    let (x, y, z) = clicked;
+    let head_position = match state.facing().filter(|_| state.value("part") != Some("head")) {
+        Some(facing) => {
+            let offset = facing.unit_vector();
+            (x + offset.x, y + offset.y, z + offset.z)
+        }
+        None => clicked,
+    };
+    PendingBedInteraction {
+        head_position,
+        // Taken from what Java 26.3 sends
+        y_offset: if block.id() == "straw_bed" { 0.375 } else { 0.6875 },
+    }
 }
 
 /// Bedrock shows the flower of a pot in the inventory before the server decided about it
@@ -337,11 +382,16 @@ fn refresh_picked_flower(session: &GeyserSession, flower: &JavaBlock) {
 }
 
 fn use_item_in_air(session: &GeyserSession, packet: &InventoryTransactionPacket, item: &str) {
-    if !holds_expected_item(session, packet) {
+    let (stack, held_item) = held_item(session);
+    // As long as the client doesn't know that the crossbow is loaded, it doesn't mean to fire it
+    if !holds_expected_item(session, packet)
+        || held_item == "minecraft:crossbow"
+            && stack.has_charged_projectiles()
+            && !is_loaded(&packet.item_in_hand)
+    {
         update_hotbar_slot(session, packet.hotbar_slot);
         return;
     }
-    let (stack, held_item) = held_item(session);
     // Sneaking raises the shield, and the click on the block already used the others
     if held_item == "minecraft:shield"
         || is_bucket(item)
@@ -352,15 +402,23 @@ fn use_item_in_air(session: &GeyserSession, packet: &InventoryTransactionPacket,
     }
     session.remember_current_book(&stack);
     if held_item == "minecraft:goat_horn" && !session.world_cache().has_cooldown(session, &stack) {
-        play_goat_horn(session, packet, &stack);
+        play_goat_horn(session, &stack);
     }
 
     session.use_item(Hand::MainHand);
     restore_skin_below_swapped_head(session, packet);
 
-    if session.tag_cache().is_bundle(stack.java_id()) {
+    if session.java_registries().is(&ItemTag::BUNDLES, stack.java_id()) {
         session.bundle_cache().write().await_release(session.ticks() as i64);
     }
+}
+
+/// Whether the client sees a loaded crossbow
+fn is_loaded(crossbow: &ItemData) -> bool {
+    let tag = nbtx::from_le_bytes::<nbtx::Value, _>(&mut crossbow.nbt_data.as_slice());
+    let Ok(nbtx::Value::Compound(tag)) = tag else { return false };
+    let Some(nbtx::Value::Compound(charged)) = tag.get("chargedItem") else { return false };
+    matches!(charged.get("Count"), Some(nbtx::Value::Byte(count)) if *count != 0)
 }
 
 /// The player swaps an armor piece with the one in the hand. The inventory follows only once the
@@ -385,29 +443,24 @@ fn restore_skin_below_swapped_head(session: &GeyserSession, packet: &InventoryTr
 }
 
 /// The server only tells the other players about the sound
-fn play_goat_horn(session: &GeyserSession, packet: &InventoryTransactionPacket, horn: &GeyserItemStack) {
+fn play_goat_horn(session: &GeyserSession, horn: &GeyserItemStack) {
     let component = horn.get_component(
         "minecraft:goat_horn",
         &session.component_cache().read(),
         DataComponentType::Instrument,
     );
     let Some(DataComponentValue::Instrument(holder)) = component else { return };
-    let instrument = GeyserInstrument::from_component(session, &holder);
-    let position = &packet.player_position;
-    let position = Vector3f::new(position.x, position.y, position.z);
-    match instrument.bedrock_instrument {
-        Some(known) => session.send_packet(
+    let Some(instrument) = GeyserInstrument::from_component(&session.java_registries(), &holder) else { return };
+    let position = session.player_entity().bedrock_position(session).into();
+    if let Some(known) = instrument.bedrock_instrument {
+        session.send_packet(
             &LevelSoundEventPacket::new(sound_events::GOAT_CALL_0 + known.bedrock_id() as u32, position)
                 .with_extra_data(-1)
                 .with_identifier("minecraft:player"),
-        ),
-        None => session.send_packet(&PlaySoundPacket::new(
-            crate::util::sound::translate_play_sound(&instrument.sound_event),
-            position,
-            instrument.range / 16.0,
-            1.0,
-        )),
-    };
+        );
+    } else if let Some(sound) = &instrument.sound_event {
+        crate::util::sound::play_sound(session, sound, position, instrument.range / 16.0, 1.0);
+    }
 }
 
 fn stab(session: &GeyserSession) {
@@ -470,7 +523,7 @@ fn held_item(session: &GeyserSession) -> (GeyserItemStack, &str) {
 /// Whether the client holds the item the server knows about
 fn holds_expected_item(session: &GeyserSession, packet: &InventoryTransactionPacket) -> bool {
     let (stack, _) = held_item(session);
-    let expected = session.item_data(&stack).runtime_id;
+    let expected = ItemTranslator::bedrock_definition(session, &stack);
     let held = packet.item_in_hand.runtime_id;
     if expected != held {
         tracing::debug!(expected, held, "The client holds another item than the server knows");
@@ -620,7 +673,6 @@ fn interact_with_entity(
 
     let cx = Cx::new(session, entity);
     let mut hands = Vec::with_capacity(2);
-    let mut swing = None;
     for hand in [Hand::MainHand, Hand::OffHand] {
         hands.push(hand);
         if is_spectator(session) {
@@ -631,12 +683,10 @@ fn interact_with_entity(
             result = cx.class().interact(cx, hand);
         }
         if result.consumes_action() {
-            // The client swings the main hand itself
-            swing = (result.should_swing() && hand == Hand::OffHand).then_some(hand);
             break;
         }
     }
-    session.send_entity_interaction_sequence(entity.entity_id(), click, hands, swing);
+    session.send_entity_interaction_sequence(entity.entity_id(), click, hands);
 }
 
 fn relative_entity_click(
@@ -654,12 +704,13 @@ fn relative_entity_click(
 mod tests {
     use super::*;
     use crate::inventory::holder::block::block_state_id;
-    use bedrock_protocol_rs::packet::{InventoryActionData, InventorySource, ItemData};
-    use bedrock_protocol_rs::types::Vector3i;
+    use crate::session::cache::BundleData;
+    use bedrock_protocol_rs::packet::{InventoryActionData, InventoryContentPacket, InventorySource};
+    use bedrock_protocol_rs::types::{Vector3f, Vector3i};
     use bytes::{Bytes, BytesMut};
     use geyserite_protocol_java::packets::serverbound::{
         ServerboundContainerClickPacket, ServerboundPlayerActionPacket,
-        ServerboundSpectatorActionPacket, ServerboundSwingPacket, ServerboundUseItemPacket,
+        ServerboundPunchPacket, ServerboundSpectatorActionPacket, ServerboundUseItemPacket,
     };
 
     #[test]
@@ -905,13 +956,86 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn boats_go_where_the_player_taps() {
+    async fn boats_are_aimed_at_the_clicked_point() {
         let session = session_with(&[(36, "minecraft:oak_boat", 1)]).await;
-        session.player_entity().set_interact_rotation((30.0, 120.0));
         click_block(&session, STONE);
+        let eyes = Vec3f::new(0.0, session.player_entity().base().position().y + session.eye_height(), 0.0);
+        let Rotation { yaw, pitch } = rotation_towards(eyes, (1, 0, 1), [0.5, 1.0, 0.5]);
+        assert!((yaw + 45.0).abs() < 0.01, "{yaw}");
         let expected =
-            encoded(|buf| ServerboundUseItemPacket::new(Hand::MainHand, 2, 120.0, 30.0).encode(buf));
+            encoded(|buf| ServerboundUseItemPacket::new(Hand::MainHand, 2, yaw, pitch).encode(buf));
         assert_eq!(session.sent_java_packets.lock()[1], (USE, expected));
+    }
+
+    /// Ported from: `BedrockInventoryTransactionTranslatorTest.rotationTowardsAimsAtTheClickedPoint`
+    #[test]
+    fn rotation_towards_aims_at_the_clicked_point() {
+        let eyes = Vec3f::new(0.3, 65.62, -0.8);
+        // Points on the top, side and bottom of blocks around the player
+        for (block, click) in [
+            ((2, 63, 3), [0.25, 1.0, 0.75]),
+            ((-4, 65, 0), [1.0, 0.5, 0.2]),
+            ((1, 68, -2), [0.6, 0.0, 0.4]),
+        ] {
+            let Rotation { yaw, pitch } = rotation_towards(eyes, block, click);
+            let (yaw, pitch) = (f64::from(yaw).to_radians(), f64::from(pitch).to_radians());
+            // Java's view vector, from Entity#calculateViewVector
+            let direction = [-yaw.sin() * pitch.cos(), -pitch.sin(), yaw.cos() * pitch.cos()];
+            let target = [
+                block.0 as f32 + click[0] - eyes.x,
+                block.1 as f32 + click[1] - eyes.y,
+                block.2 as f32 + click[2] - eyes.z,
+            ]
+            .map(f64::from);
+            let length = target.iter().map(|it| it * it).sum::<f64>().sqrt();
+            for (expected, actual) in target.iter().zip(direction) {
+                assert!((expected / length - actual).abs() < 0.01, "{block:?}: {direction:?}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_clicked_bed_is_known_until_the_next_block() {
+        let session = session_with(&[]).await;
+        let target = || {
+            let bed = session.player_entity().pending_bed_interaction();
+            bed.map(|bed| bed.expected_teleport_position())
+        };
+        click_block(&session, "minecraft:red_bed[facing=east,occupied=false,part=foot]");
+        assert_eq!(target(), Some((2.5, 0.6875, 1.5)), "the head is one block further");
+        click_block(&session, "minecraft:red_bed[facing=east,occupied=false,part=head]");
+        assert_eq!(target(), Some((1.5, 0.6875, 1.5)));
+        click_block(&session, STONE);
+        assert_eq!(target(), None);
+    }
+
+    #[tokio::test]
+    async fn a_crossbow_that_the_client_does_not_know_as_loaded_is_not_fired() {
+        let session = session_with(&[(36, "minecraft:crossbow", 1), (37, "minecraft:arrow", 1)]).await;
+        let unloaded = held(&session, InventoryTransactionType::ItemUse);
+        let arrow = session.player_inventory().read().get_item(37).java_id();
+        let arrow = geyserite_protocol_java::data::ItemStackTemplate {
+            item_id: arrow,
+            count: 1,
+            data_components: Default::default(),
+        };
+        let mut crossbow = held_item(&session).0;
+        crossbow
+            .components_mut()
+            .put(DataComponentType::ChargedProjectiles, DataComponentValue::ItemStackList(vec![arrow]));
+        session.player_inventory_mut().set_item(36, crossbow);
+        let mut loaded = held(&session, InventoryTransactionType::ItemUse);
+        loaded.action_type = 1;
+
+        let unloaded = InventoryTransactionPacket {
+            action_type: 1,
+            item_in_hand: ItemData { nbt_data: unloaded.item_in_hand.nbt_data, ..loaded.item_in_hand.clone() },
+            ..loaded.clone()
+        };
+        BedrockInventoryTransactionTranslator.translate(&session, unloaded);
+        assert!(sent(&session).is_empty());
+        BedrockInventoryTransactionTranslator.translate(&session, loaded);
+        assert_eq!(sent(&session), [USE]);
     }
 
     #[tokio::test]
@@ -932,6 +1056,49 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn horns_that_bedrock_lacks_play_their_sound() {
+        use bedrock_protocol_rs::packet::PlaySoundPacket;
+        use geyserite_protocol_java::data::component::{DataComponents, Instrument, InstrumentHolder};
+        use geyserite_protocol_java::data::Sound;
+
+        let session = GeyserSession::for_test().await;
+        let mut components = DataComponents::new();
+        let instrument = Instrument {
+            sound_event: Sound::Custom { name: "minecraft:entity.parrot.imitate.evoker".to_string(), range: None },
+            use_duration: 7.0,
+            range: 32.0,
+            durability_damage: 0,
+            description: r#""Horn""#.to_string(),
+        };
+        let instrument = DataComponentValue::Instrument(InstrumentHolder::Custom(instrument));
+        components.put(DataComponentType::Instrument, instrument);
+        play_goat_horn(&session, &GeyserItemStack::with_data_components(1, 1, components));
+
+        let sent = &session.take_sent::<PlaySoundPacket>()[0];
+        let expected = ("mob.evocation_illager.cast_spell", 2.0 * 0.6, 1.8);
+        assert_eq!((sent.sound.as_str(), sent.volume, sent.pitch), expected);
+    }
+
+    #[tokio::test]
+    async fn a_click_does_not_send_the_contents_of_a_bundle_again() {
+        let session = session_with(&[]).await;
+        let id = |item| session.item_mappings().get_by_identifier(item).unwrap().java_id;
+        let mut bundle = GeyserItemStack::new(id("minecraft:bundle"), 1);
+        let contents = vec![GeyserItemStack::new(id(STONE), 3)];
+        bundle.set_bundle_data(Some(BundleData::with_contents(contents)));
+        session.set_player_inventory_item(36, bundle);
+        let packet = InventoryTransactionPacket {
+            action_type: 1,
+            ..held(&session, InventoryTransactionType::ItemUse)
+        };
+        assert_eq!(session.take_sent::<InventoryContentPacket>().len(), 1);
+
+        BedrockInventoryTransactionTranslator.translate(&session, packet);
+        assert!(sent(&session).contains(&USE));
+        assert!(session.take_sent::<InventoryContentPacket>().is_empty());
+    }
+
+    #[tokio::test]
     async fn releasing_an_item_stops_its_use() {
         let session = session_with(&[(36, "minecraft:bow", 1)]).await;
         session.player_entity().base().set_flag(EntityFlag::UsingItem, true);
@@ -943,10 +1110,10 @@ mod tests {
     #[tokio::test]
     async fn spears_stab_and_spectators_spectate() {
         const ACTION: i32 = ServerboundPlayerActionPacket::PACKET_ID;
-        const SWING: i32 = ServerboundSwingPacket::PACKET_ID;
+        const PUNCH: i32 = ServerboundPunchPacket::PACKET_ID;
         let session = session_with(&[(36, "minecraft:iron_spear", 1)]).await;
         click(&session, InventoryTransactionType::ItemUse, 3);
-        assert_eq!(sent(&session), [ACTION, SWING]);
+        assert_eq!(sent(&session), [ACTION, PUNCH]);
         click(&session, InventoryTransactionType::ItemUseOnEntity, 1);
         assert!(sent(&session).is_empty());
 

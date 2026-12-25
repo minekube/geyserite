@@ -82,6 +82,7 @@ mod tests {
         hidden.put(
             DataComponentType::TooltipDisplay,
             DataComponentValue::TooltipDisplay(TooltipDisplay {
+                split_lines: true,
                 hide_tooltip: false,
                 hidden_components: vec![DataComponentType::Unbreakable],
             }),
@@ -94,6 +95,7 @@ mod tests {
         all_hidden.put(
             DataComponentType::TooltipDisplay,
             DataComponentValue::TooltipDisplay(TooltipDisplay {
+                split_lines: true,
                 hide_tooltip: true,
                 hidden_components: Vec::new(),
             }),

@@ -8,7 +8,9 @@ use geyserite_api::{
     CreativeCategory, CustomRenderOffsets, Hand, Identifier, ItemConditionPredicate, Offset,
     OffsetXYZ, OldCustomItem,
 };
-use geyserite_protocol_java::data::component::{AttackRange, Consumable, EquipmentSlot, Equippable};
+use geyserite_protocol_java::data::component::{
+    AttackRange, Consumable, EquipmentSlot, Equippable, KineticWeaponCondition,
+};
 use geyserite_protocol_java::data::{
     AttributeModifierOperation, AttributeType, DataComponentType, DataComponentValue,
     EquipmentSlotGroup,
@@ -16,8 +18,9 @@ use geyserite_protocol_java::data::{
 use valence_nbt::{Compound, List, Value};
 
 use super::custom_item_context::CustomItemContext;
-use super::BlockRegistryPopulator;
+use super::network_nbt::to_network_nbt;
 use crate::item::BEDROCK_MAX_STACK_SIZE;
+use crate::util::sound::translate_sound_event;
 
 /// Default to high use duration to slow down the player
 const DEFAULT_ITEM_USE_DURATION: f32 = 1000.0;
@@ -30,17 +33,16 @@ const DEFAULT_ATTACK_RANGE: AttackRange = AttackRange {
     mob_factor: 1.0,
 };
 const DEFAULT_SPEED_MULTIPLIER: f32 = 0.2;
-const BEDROCK_1_26_30: i32 = 1001;
 
 /// Bedrock's name and id of a use animation, by the ordinal of Java's `ItemUseAnimation`. Those of
-/// tridents, goat horns and bundles don't exist on Bedrock.
+/// goat horns and bundles don't exist on Bedrock, and tridents have the one called spear.
 const USE_ANIMATIONS: [Option<(&str, i32)>; 12] = [
     Some(("none", 0)),
     Some(("eat", 1)),
     Some(("drink", 2)),
     Some(("block", 3)),
     Some(("bow", 4)),
-    None,
+    Some(("spear", 6)),
     Some(("crossbow", 9)),
     Some(("spyglass", 10)),
     None,
@@ -77,7 +79,7 @@ impl CustomItemContext<'_> {
             runtime_id: self.runtime_id as i16,
             component_based: true,
             version: ItemVersion::DataDriven,
-            component_data: BlockRegistryPopulator::serialize_network_compound(&self.component_nbt()),
+            component_data: to_network_nbt(&self.component_nbt()),
         }
     }
 
@@ -117,9 +119,23 @@ impl CustomItemContext<'_> {
             properties.insert("foil", *glint);
             components.insert("minecraft:glint", nbt! { "value": *glint });
         }
+        if let Some(color) = self.definition.bedrock_options().default_dyeable_color() {
+            // Java has recipes for it, which we don't know yet. So vanilla items that can be dyed,
+            // such as leather armor, also need it in their mapping.
+            let [_, red, green, blue] = color.to_be_bytes().map(i32::from);
+            let color = Value::IntArray(vec![red, green, blue]);
+            components.insert("minecraft:dyeable", nbt! { "default_color": color });
+        }
         self.add_weapon(&mut components);
         self.add_use(&mut properties, &mut components);
         self.add_placers(&mut components);
+        if self.components.contains(DataComponentType::Compostable) {
+            components.insert("minecraft:compostable", nbt! { "composting_chance": 1 });
+        }
+        if self.components.contains(DataComponentType::CookingFuel) {
+            // The client only lets an item into the slot for fuel when it has this
+            components.insert("minecraft:fuel", nbt! { "duration": 1.0f32 });
+        }
 
         if let Some(old_item) = self.definition.old_item() {
             if let Some(offsets) = old_render_offsets(old_item) {
@@ -143,7 +159,10 @@ impl CustomItemContext<'_> {
         // Without an icon, Bedrock makes a 3D render of the block that this item places
         let block_placer = definition.components().get(&geyser::block_placer());
         if !block_placer.is_some_and(|placer| placer.use_block_icon) {
-            let textures = nbt! { "default": definition.icon() };
+            let mut textures = nbt! { "default": definition.icon() };
+            if let Some(dyed) = &options.icons().dyed_icon {
+                textures.insert("dyed", dyed.clone());
+            }
             properties.insert("minecraft:icon", nbt! { "textures": textures });
         }
         if options.creative_category() != CreativeCategory::None {
@@ -164,22 +183,12 @@ impl CustomItemContext<'_> {
         properties.insert("allow_off_hand", options.allow_offhand());
         properties.insert("hand_equipped", options.display_handheld());
 
-        // Before 1.26.30, minecraft:wearable overrides this component, which leaves equippable
-        // items unstackable, see MCPE-176931
-        let send_stack_size = self.protocol_version >= BEDROCK_1_26_30;
-        let mut stack_size = self.number(DataComponentType::MaxStackSize).unwrap_or(1);
-        // Allows e.g. carved pumpkins to work as a base for items of the first mappings format
-        let is_equippable = self.components.contains(DataComponentType::Equippable);
-        if !send_stack_size && definition.old_item().is_some() && is_equippable {
-            stack_size = 1;
-        }
+        let stack_size = self.number(DataComponentType::MaxStackSize).unwrap_or(1);
         let stack_size = stack_size.min(BEDROCK_MAX_STACK_SIZE);
         properties.insert("max_stack_size", stack_size);
-        if send_stack_size {
-            // Without it minecraft:wearable resets the stack size to one, and the client refuses
-            // to move any slot holding more than one of the item
-            components.insert("minecraft:max_stack_size", nbt! { "value": stack_size as i8 });
-        }
+        // Without it minecraft:wearable resets the stack size to one, and the client refuses to
+        // move any slot holding more than one of the item
+        components.insert("minecraft:max_stack_size", nbt! { "value": stack_size as i8 });
 
         let max_damage = self.number(DataComponentType::MaxDamage).unwrap_or(0);
         let is_unbreakable = definition
@@ -251,21 +260,25 @@ impl CustomItemContext<'_> {
             let mut kinetic = reach.clone();
             kinetic.insert("delay", weapon.delay_ticks as i16);
             kinetic.insert("damage_modifier", 0.0f32);
-            kinetic.insert("damage_multiplier", 1.0f32);
-            if let Some(condition) = &weapon.dismount_conditions {
-                let condition = nbt! {
-                    "max_duration": condition.max_duration_ticks as i16,
-                    "min_speed": condition.min_speed,
-                    "min_relative_speed": condition.min_relative_speed,
-                };
-                kinetic.insert("dismount_conditions", condition);
+            kinetic.insert("damage_multiplier", weapon.damage_multiplier);
+            let conditions = [
+                ("damage_conditions", &weapon.damage_conditions),
+                ("knockback_conditions", &weapon.knockback_conditions),
+                ("dismount_conditions", &weapon.dismount_conditions),
+            ];
+            for (key, condition) in conditions {
+                if let Some(condition) = condition {
+                    kinetic.insert(key, kinetic_condition(condition));
+                }
             }
+            // BDS sends it inside of a second tag, without that the client reads only zeros
+            let kinetic = nbt! { "minecraft:kinetic_weapon": kinetic };
             components.insert("minecraft:kinetic_weapon", kinetic);
         }
         if self.components.contains(DataComponentType::PiercingWeapon) {
             components.insert("minecraft:piercing_weapon", reach);
         }
-        if let Some(swing) = component!(self, SwingAnimation) {
+        if let Some(swing) = component!(self, AttackAnimation, SwingAnimation) {
             // Java is in ticks, Bedrock is in seconds
             let duration = swing.duration as f32 / 20.0;
             components.insert("minecraft:swing_duration", nbt! { "value": duration });
@@ -275,7 +288,7 @@ impl CustomItemContext<'_> {
     /// What happens while the item is used: eating it, throwing it or drawing it like a bow
     fn add_use(&self, properties: &mut Compound, components: &mut Compound) {
         let own = self.definition.components();
-        let vanilla = self.vanilla_mapping.map_or("", |mapping| &mapping.bedrock_identifier);
+        let vanilla = self.vanilla_mapping.map_or("", |mapping| &mapping.vanilla_bedrock_identifier);
 
         // Tridents need it for their animation in third person
         let consume = match component!(self, Consumable) {
@@ -358,13 +371,17 @@ impl CustomItemContext<'_> {
         }
 
         // Bedrock doesn't really use these otherwise
-        if swings_when_thrown.is_some() || is_chargeable || consume.is_some() {
+        let kinetic = component!(self, KineticWeapon);
+        if swings_when_thrown.is_some() || is_chargeable || consume.is_some() || kinetic.is_some() {
             let duration = consume.map_or(DEFAULT_ITEM_USE_DURATION, |(seconds, _)| seconds);
             // In ticks, unlike the one of the component
             properties.insert("use_duration", (duration * 20.0) as i32);
             let speed = component!(self, UseEffects)
                 .map_or(DEFAULT_SPEED_MULTIPLIER, |effects| effects.speed_multiplier);
-            let modifiers = nbt! { "movement_modifier": speed, "use_duration": duration };
+            let mut modifiers = nbt! { "movement_modifier": speed, "use_duration": duration };
+            if let Some(sound) = kinetic.and_then(|weapon| weapon.sound.as_ref()) {
+                modifiers.insert("start_sound", translate_sound_event(&sound.name()).sound.clone());
+            }
             components.insert("minecraft:use_modifiers", modifiers);
         }
     }
@@ -375,7 +392,7 @@ impl CustomItemContext<'_> {
         let mapping = self.vanilla_mapping;
         let block_placer = match own.get(&geyser::block_placer()) {
             Some(placer) => Some((placer.block.to_string(), placer.use_block_icon)),
-            None => match mapping.map_or("", |mapping| &mapping.bedrock_identifier) {
+            None => match mapping.map_or("", |mapping| &mapping.vanilla_bedrock_identifier) {
                 "minecraft:fire_charge" | "minecraft:flint_and_steel" => {
                     Some(("minecraft:fire".to_string(), false))
                 }
@@ -402,6 +419,14 @@ impl CustomItemContext<'_> {
             };
             components.insert("minecraft:entity_placer", placer);
         }
+    }
+}
+
+fn kinetic_condition(condition: &KineticWeaponCondition) -> Compound {
+    nbt! {
+        "max_duration": condition.max_duration_ticks as i16,
+        "min_speed": condition.min_speed,
+        "min_relative_speed": condition.min_relative_speed,
     }
 }
 
@@ -471,8 +496,6 @@ mod tests {
     use crate::item::custom_v2::GeyserCustomItemDefinitionBuilder;
     use crate::registry::DEFAULT_BEDROCK_PROTOCOL;
 
-    const BEFORE_1_26_30: i32 = 975;
-
     /// The NBT of the only item in a mappings file
     fn nbt_of(java_item: &str, version: i32, item: serde_json::Value, protocol: i32) -> Compound {
         let file = json!({ "format_version": version, "items": { java_item: [item] } });
@@ -525,7 +548,7 @@ mod tests {
         assert_eq!(nbt.len(), 3);
 
         let property = |name| get(&nbt, &["item_properties", name]);
-        assert_eq!(get(&nbt, &["minecraft:display_name", "value"]), Some("§rRuby Sword".into()));
+        assert_eq!(get(&nbt, &["minecraft:display_name", "value"]), Some("Ruby Sword".into()));
         let icon = get(&nbt, &["item_properties", "minecraft:icon", "textures", "default"]);
         assert_eq!(icon, Some("ruby".into()));
         assert_eq!(property("creative_category"), Some(3.into()));
@@ -571,21 +594,72 @@ mod tests {
     }
 
     #[test]
-    fn stack_sizes_depend_on_the_version() {
-        let old = json!({ "name": "hat" });
-        let new = json!({ "bedrock_identifier": "hat", "model": "hat" });
-        let stack_size = |version, item: &serde_json::Value, protocol| {
-            let nbt = nbt_of("minecraft:carved_pumpkin", version, item.clone(), protocol);
-            let component = get(&nbt, &["minecraft:max_stack_size", "value"]);
-            (get(&nbt, &["item_properties", "max_stack_size"]).unwrap(), component)
+    fn stack_sizes_are_sent_twice() {
+        let stack_size = |nbt: &Compound| {
+            let component = get(nbt, &["minecraft:max_stack_size", "value"]).unwrap();
+            (get(nbt, &["item_properties", "max_stack_size"]).unwrap(), component)
         };
-        assert_eq!(stack_size(1, &old, BEFORE_1_26_30), (1.into(), None));
-        assert_eq!(stack_size(2, &new, BEFORE_1_26_30), (64.into(), None));
-        assert_eq!(stack_size(1, &old, BEDROCK_1_26_30), (64.into(), Some(64i8.into())));
-
+        // Also if they can be worn
+        let hat = json!({ "name": "hat" });
+        let hat = nbt_of("minecraft:carved_pumpkin", 1, hat, DEFAULT_BEDROCK_PROTOCOL);
+        assert_eq!(stack_size(&hat), (64.into(), 64i8.into()));
         // More than what Bedrock can have
-        let nbt = components_of("minecraft:stick", json!({ "max_stack_size": 99 }));
-        assert_eq!(get(&nbt, &["item_properties", "max_stack_size"]), Some(64.into()));
+        let stick = components_of("minecraft:stick", json!({ "max_stack_size": 99 }));
+        assert_eq!(stack_size(&stick), (64.into(), 64i8.into()));
+    }
+
+    #[test]
+    fn dyeable_items_have_their_color_and_icon() {
+        let item = json!({
+            "bedrock_identifier": "hat", "model": "hat", "bedrock_options": {
+                "icons": { "default": "hat", "dyed": "hat_dyed" },
+                "dyeable": { "default_color": "A06540" }
+            }
+        });
+        let nbt = nbt_of("minecraft:leather_helmet", 2, item, DEFAULT_BEDROCK_PROTOCOL);
+        let icon = |name| get(&nbt, &["item_properties", "minecraft:icon", "textures", name]);
+        assert_eq!((icon("default"), icon("dyed")), (Some("hat".into()), Some("hat_dyed".into())));
+        let color = get(&nbt, &["minecraft:dyeable", "default_color"]);
+        assert_eq!(color, Some(Value::IntArray(vec![0xA0, 0x65, 0x40])));
+        // Vanilla items that can be dyed need it in their mapping too
+        let nbt = components_of("minecraft:leather_helmet", json!({}));
+        assert_eq!(get(&nbt, &["minecraft:dyeable"]), None);
+    }
+
+    #[test]
+    fn spears_are_used_as_in_java() {
+        let nbt = components_of("minecraft:iron_spear", json!({}));
+        let kinetic =
+            |name| get(&nbt, &["minecraft:kinetic_weapon", "minecraft:kinetic_weapon", name]);
+        assert_eq!(kinetic("damage_multiplier"), Some(0.95f32.into()));
+        for condition in ["damage_conditions", "knockback_conditions", "dismount_conditions"] {
+            assert!(kinetic(condition).is_some(), "{condition}");
+        }
+        let modifier = |name| get(&nbt, &["minecraft:use_modifiers", name]);
+        assert_eq!(modifier("use_duration"), Some(1000.0f32.into()));
+        assert_eq!(modifier("start_sound"), Some("item.spear.use".into()));
+
+        // The weapon of a mapping has no sound
+        let nbt = components_of("minecraft:stick", json!({ "kinetic_weapon": { "delay_ticks": 5 } }));
+        assert!(get(&nbt, &["minecraft:use_modifiers"]).is_some());
+        assert_eq!(get(&nbt, &["minecraft:use_modifiers", "start_sound"]), None);
+    }
+
+    #[test]
+    fn items_can_be_fuel_and_go_into_composters() {
+        let nbt = components_of(
+            "minecraft:diamond",
+            json!({ "cooking_fuel": {}, "compostable": {}, "attack_animation": { "duration": 10 } }),
+        );
+        assert_eq!(get(&nbt, &["minecraft:fuel"]), Some(nbt! { "duration": 1.0f32 }.into()));
+        let compostable = nbt! { "composting_chance": 1 };
+        assert_eq!(get(&nbt, &["minecraft:compostable"]), Some(compostable.into()));
+        let swing = |nbt: &Compound| get(nbt, &["minecraft:swing_duration", "value"]);
+        assert_eq!(swing(&nbt), Some(0.5f32.into()));
+        // The old name still works
+        let nbt = components_of("minecraft:diamond", json!({ "swing_animation": { "duration": 4 } }));
+        assert_eq!(swing(&nbt), Some(0.2f32.into()));
+        assert_eq!(get(&nbt, &["minecraft:fuel"]), None);
     }
 
     #[test]
@@ -648,7 +722,8 @@ mod tests {
     #[test]
     fn some_vanilla_items_are_used_in_their_own_way() {
         let trident = components_of("minecraft:trident", json!({}));
-        assert_eq!(get(&trident, &["minecraft:use_animation"]), None);
+        let animation = get(&trident, &["minecraft:use_animation", "value"]);
+        assert_eq!(animation, Some("spear".into()));
         let use_duration = get(&trident, &["item_properties", "use_duration"]);
         assert_eq!(use_duration, Some(20_000.into()));
         let always = get(&trident, &["minecraft:food", "can_always_eat"]);

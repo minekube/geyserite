@@ -15,6 +15,8 @@ use std::collections::HashMap;
 pub struct GeometryComponent {
     identifier: String,
     bone_visibility: Option<HashMap<String, String>>,
+    culling: Option<String>,
+    culling_layer: Option<String>,
 }
 
 impl GeometryComponent {
@@ -23,6 +25,8 @@ impl GeometryComponent {
         Self {
             identifier,
             bone_visibility,
+            culling: None,
+            culling_layer: None,
         }
     }
 
@@ -36,6 +40,16 @@ impl GeometryComponent {
         self.bone_visibility.as_ref()
     }
 
+    /// The block culling rules, from the `block_culling` folder of a resource pack
+    pub fn culling(&self) -> Option<&str> {
+        self.culling.as_deref()
+    }
+
+    /// The layer for culling rules with the condition `same_culling_layer`
+    pub fn culling_layer(&self) -> Option<&str> {
+        self.culling_layer.as_deref()
+    }
+
     /// Create a new builder
     pub fn builder() -> GeometryComponentBuilder {
         GeometryComponentBuilder::default()
@@ -47,6 +61,8 @@ impl GeometryComponent {
 pub struct GeometryComponentBuilder {
     identifier: Option<String>,
     bone_visibility: Option<HashMap<String, String>>,
+    culling: Option<String>,
+    culling_layer: Option<String>,
 }
 
 impl GeometryComponentBuilder {
@@ -62,11 +78,25 @@ impl GeometryComponentBuilder {
         self
     }
 
+    /// Set the block culling rules, from the `block_culling` folder of a resource pack
+    pub fn culling(mut self, culling: Option<String>) -> Self {
+        self.culling = culling;
+        self
+    }
+
+    /// Set the layer for culling rules with the condition `same_culling_layer`
+    pub fn culling_layer(mut self, culling_layer: Option<String>) -> Self {
+        self.culling_layer = culling_layer;
+        self
+    }
+
     /// Build the GeometryComponent
     pub fn build(self) -> GeometryComponent {
         GeometryComponent {
             identifier: self.identifier.unwrap_or_default(),
             bone_visibility: self.bone_visibility,
+            culling: self.culling,
+            culling_layer: self.culling_layer,
         }
     }
 }

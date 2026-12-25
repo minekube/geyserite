@@ -18,8 +18,8 @@ use tokio::sync::{mpsc, oneshot};
 
 use super::GeyserSession;
 use crate::erosion::{self, ErosionCancellation};
+use crate::network::unhandled_packets::log_failure;
 use crate::privacy::runtime_detail;
-use crate::text::GeyserLocale;
 
 type Task = Box<dyn FnOnce(&GeyserSession) + Send>;
 
@@ -138,11 +138,7 @@ pub(crate) fn translate(session: &GeyserSession, packet: &str, translator: impl 
         tracing::debug!("Caught ErosionCancellation");
         return;
     }
-    tracing::error!(
-        "{} {}",
-        GeyserLocale::get_locale_string_log_args("geyser.network.translator.packet.failed", &[packet]),
-        runtime_detail(panic_message(&*panic))
-    );
+    log_failure(session, packet, &runtime_detail(panic_message(&*panic)).to_string());
 }
 
 /// The text of a panic, for the log

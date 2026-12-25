@@ -13,7 +13,7 @@ use geyserite_protocol_java::packets::clientbound::{
     ClientboundLevelChunkWithLightPacket, ClientboundMoveEntityPosRotPacket, ClientboundRemoveEntitiesPacket,
     ClientboundRotateHeadPacket, ClientboundSectionBlocksUpdatePacket, ClientboundSetDisplayObjectivePacket,
     ClientboundSetEntityDataPacket, ClientboundSetEntityMotionPacket, ClientboundSetObjectivePacket,
-    ClientboundSetPassengersPacket, ClientboundSetScorePacket, EntityMetadataEntry, EntityMetadataValue, ObjectiveAction, ScoreType,
+    ClientboundSetPassengersPacket, ClientboundSetScorePacket, EntityDelta, EntityMetadataEntry, EntityMetadataValue, ObjectiveAction, ScoreType,
     ScoreboardPosition,
 };
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
@@ -159,9 +159,8 @@ pub fn moves(tick: i32, mobs: i32) -> Vec<RawPacket> {
         let angle = f64::from(tick + entity_id) / 10.0;
         packets.push(packet(ClientboundMoveEntityPosRotPacket {
             entity_id,
-            delta_x: angle.cos() * 0.2,
-            delta_y: 0.0,
-            delta_z: angle.sin() * 0.2,
+            // 4096 of these are a block
+            delta: EntityDelta::Move([angle.cos(), 0.0, angle.sin()].map(|it| (it * 0.2 * 4096.0) as i16)),
             yaw: angle.to_degrees() as f32 % 180.0,
             pitch: 0.0,
             on_ground: true,
@@ -317,5 +316,5 @@ fn write_section(data: &mut BytesMut, seed: i32, palette_size: usize, terrain: T
     write_varint(data, 2);
     write_varint(data, 0);
     write_varint(data, 1);
-    data.put_i64(0x0F0F_0F0F_00FF_00FF);
+    (0..64).for_each(|_| data.put_i64(0x0F0F_0F0F_00FF_00FF));
 }

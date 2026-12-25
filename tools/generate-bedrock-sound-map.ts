@@ -77,13 +77,22 @@ for (const { version, path } of versionFiles) {
   maps.set(version, map);
 }
 
-// Every served version only appends to the map, so the newest served one has the IDs of all.
-const VERSION = 2169;
+// Only versions before 1001 send the IDs, and the newer ones have the same for all sounds of those.
+const VERSION = 2259;
+const dropped = new Set<string>();
 const events = maps.get(VERSION) ?? fail(`Cloudburst v${VERSION} did not define SOUND_EVENTS`);
+// Some only exist in a version between, which has the name on the wire. The ID is our own.
+for (const [version, map] of maps) {
+  if (version < 1001 || version > VERSION) continue;
+  for (const event of map.values()) {
+    if (![...events.values()].includes(event)) dropped.add(event);
+  }
+}
 const rows = [...events]
   .sort(([left], [right]) => left - right)
   // Removed sounds are UNDEFINED in the map. Only the last one is the real UNDEFINED.
   .filter(([id, event]) => event !== "UNDEFINED" || id === Math.max(...events.keys()))
+  .concat([...dropped].map((event, index) => [Math.max(...events.keys()) + 1 + index, event]))
   .map(([id, event]) => {
     const name = serializeNames.get(event) ?? fail(`SoundEvent.${event} has no serialize name`);
     return `    ${event} = ${id}, "${name}";\n`;

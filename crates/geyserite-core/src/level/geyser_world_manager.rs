@@ -9,7 +9,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/GeyserWorldManager.java
 //! Ported from: org/geysermc/geyser/level/WorldManager.java
 
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::level::physics::BlockPositionIterator;
 use crate::session::GeyserSession;
 

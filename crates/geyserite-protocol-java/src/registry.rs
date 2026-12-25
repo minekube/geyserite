@@ -44,6 +44,9 @@ pub type BoxedPacket = Box<dyn Any + Send + Sync>;
 /// Factory function for creating packets from bytes
 pub type DeserializeFn = fn(&mut Bytes) -> Result<BoxedPacket>;
 
+/// Writes a packet, which must have the type of the definition
+pub type SerializeFn = fn(&(dyn Any + Send + Sync), &mut BytesMut);
+
 /// Packet definition holding ID and factory
 pub struct PacketDefinition {
     /// Packet ID (assigned by registry)
@@ -54,6 +57,8 @@ pub struct PacketDefinition {
     name: &'static str,
     /// Factory function to deserialize the packet
     deserialize: DeserializeFn,
+    /// Writes a packet of this definition
+    serialize: SerializeFn,
 }
 
 impl PacketDefinition {
@@ -84,6 +89,11 @@ impl PacketDefinition {
             )));
         }
         Ok(packet)
+    }
+
+    /// Writes a packet that this definition has created
+    pub fn write(&self, packet: &BoxedPacket, buf: &mut BytesMut) {
+        (self.serialize)(packet.as_ref(), buf);
     }
 }
 
@@ -219,9 +229,10 @@ impl MinecraftPacketRegistryBuilder {
             id,
             type_id: TypeId::of::<T>(),
             name: std::any::type_name::<T>(),
-            deserialize: |buf| {
-                let packet = T::deserialize(buf)?;
-                Ok(Box::new(packet))
+            deserialize: |buf| Ok(Box::new(T::deserialize(buf)?)),
+            serialize: |packet, buf| {
+                let packet = packet.downcast_ref::<T>().expect("the type of the definition");
+                packet.serialize(buf);
             },
         };
 
@@ -249,9 +260,10 @@ impl MinecraftPacketRegistryBuilder {
             id,
             type_id: TypeId::of::<T>(),
             name: std::any::type_name::<T>(),
-            deserialize: |buf| {
-                let packet = T::deserialize(buf)?;
-                Ok(Box::new(packet))
+            deserialize: |buf| Ok(Box::new(T::deserialize(buf)?)),
+            serialize: |packet, buf| {
+                let packet = packet.downcast_ref::<T>().expect("the type of the definition");
+                packet.serialize(buf);
             },
         };
 

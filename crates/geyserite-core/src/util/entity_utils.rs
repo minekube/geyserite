@@ -58,7 +58,7 @@ pub struct EntityUtils;
 impl EntityUtils {
     /// Returns a new String array of all known effect identifiers
     pub fn get_all_effect_identifiers() -> Vec<String> {
-        Effect::values()
+        Effect::VALUES
             .iter()
             .map(|effect| format!("minecraft:{}", effect.name().to_lowercase()))
             .collect()

@@ -19,10 +19,14 @@ nbtx.workspace = true
 # Compression
 flate2 = "1.0"
 
-# Encryption (AES/CFB8 for Java protocol)
-aes = "0.8"
-cfb8 = "0.8"
-cipher = "0.4"
+# Encryption (X25519, HKDF and AES/CFB8 for the Java protocol)
+aes = "0.9"
+cfb8 = "0.9"
+hkdf = "0.12"
+hmac = "0.12"
+rand.workspace = true
+sha2.workspace = true
+x25519-dalek = "3"
 
 # Error handling
 thiserror.workspace = true

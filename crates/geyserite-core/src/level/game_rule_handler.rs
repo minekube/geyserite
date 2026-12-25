@@ -5,7 +5,6 @@
 
 use std::time::Duration;
 
-use geyserite_protocol_java::data::ResourceKey;
 use geyserite_protocol_java::packets::serverbound::{
     ClientCommand, ServerboundClientCommandPacket, ServerboundSetGameRulePacket,
 };
@@ -13,6 +12,7 @@ use geyserite_protocol_java::packets::ClientboundGameRuleValuesPacket;
 use parking_lot::Mutex;
 
 use crate::level::game_rule::{GameRule, GameRuleType};
+use crate::registry::java::JavaRegistries;
 use crate::session::form::{Form, FormValues};
 use crate::session::GeyserSession;
 use crate::text::MinecraftLocale;
@@ -63,36 +63,39 @@ impl GameRuleHandler {
         }
         self.set_state(State::Shown);
 
-        let mut rules: Vec<(&GameRule, String)> = packet
+        let registries = session.java_registries();
+        let game_rules = registries.registry(JavaRegistries::GAME_RULE);
+        let mut rules: Vec<(i32, &'static GameRule, String)> = packet
             .values
             .iter()
-            .filter_map(|(key, value)| match GameRule::from_key(&key.to_string()) {
-                Some(rule) => Some((rule, value.clone())),
-                None => {
+            .filter_map(|(key, value)| {
+                let id = game_rules.id(&key.to_string());
+                let Some((id, rule)) = id.and_then(|id| Some((id, *game_rules.get(id)?))) else {
                     tracing::debug!("Unknown gamerule: {key}");
-                    None
-                }
+                    return None;
+                };
+                Some((id, rule, value.clone()))
             })
             .collect();
-        rules.sort_by_key(|(rule, _)| (rule.category, rule.name));
+        rules.sort_by_key(|(_, rule, _)| (rule.category, rule.name));
 
         let locale = session.locale();
         let mut form = Form::custom(&convert_message(r#"{"translate":"editGamerule.title"}"#, &locale));
         let mut category = None;
-        for (rule, value) in &rules {
+        for (_, rule, value) in &rules {
             if category.replace(rule.category) != Some(rule.category) {
                 form = form.label(&rule.category.label(&locale));
             }
             let label = rule.label(&locale);
             form = match rule.value {
-                GameRuleType::Bool => form.toggle(&label, value.eq_ignore_ascii_case("true")),
+                GameRuleType::Bool { .. } => form.toggle(&label, value.eq_ignore_ascii_case("true")),
                 GameRuleType::Int { .. } => form.input(&label, value, value),
             };
         }
         session.send_form(form.on_values(move |session, values| {
             if let Some(mut values) = values {
-                let changes: Vec<_> =
-                    rules.iter().filter_map(|(rule, previous)| change(rule, previous, &mut values)).collect();
+                let changes = rules.iter().map(|(id, rule, previous)| Some((*id, change(rule, previous, &mut values)?)));
+                let changes: Vec<(i32, String)> = changes.flatten().collect();
                 if session.op_permission_level() >= 2 && !changes.is_empty() {
                     session.send_java_packet(&ServerboundSetGameRulePacket::new(changes.into_iter().collect()));
                 }
@@ -118,18 +121,18 @@ fn show_waiting_form(session: &GeyserSession) {
 /// The new value of a rule, if the player changed it to one that is allowed
 ///
 /// Ported from: `GameRuleHandler.handleUpdate`
-fn change(rule: &GameRule, previous: &str, values: &mut FormValues) -> Option<(ResourceKey, String)> {
+fn change(rule: &GameRule, previous: &str, values: &mut FormValues) -> Option<String> {
     let (changed, value) = match rule.value {
-        GameRuleType::Bool => {
+        GameRuleType::Bool { .. } => {
             let value = values.next_toggle();
             (previous.eq_ignore_ascii_case("true") != value, value.to_string())
         }
-        GameRuleType::Int { min, max } => {
+        GameRuleType::Int { min, max, .. } => {
             let value: i32 = values.next_text().parse().ok()?;
             ((min..=max).contains(&value) && previous.parse() != Ok(value), value.to_string())
         }
     };
-    changed.then(|| (ResourceKey::parse(&rule.key()), value))
+    changed.then_some(value)
 }
 
 #[cfg(test)]
@@ -137,6 +140,7 @@ mod tests {
     use std::sync::Arc;
 
     use bedrock_protocol_rs::packet::{ClientboundCloseFormPacket, ModalFormRequestPacket, ModalFormResponsePacket};
+    use geyserite_protocol_java::data::ResourceKey;
     use geyserite_protocol_java::MinecraftPacket;
 
     use super::*;
@@ -187,12 +191,12 @@ mod tests {
             ["label", "input", "label", "toggle", "label", "toggle", "toggle", "label", "input"]
         );
 
-        // The speed of a minecart can be 8 to 1000
+        // The speed of a minecart can be 1 to 1000
         session.form_cache().handle_response(
             &session,
             &ModalFormResponsePacket {
                 form_id: form.form_id,
-                form_data: Some(r#"[null,"5",null,true,null,true,true,null,"40"]"#.to_string()),
+                form_data: Some(r#"[null,"1001",null,true,null,true,true,null,"40"]"#.to_string()),
                 cancel_reason: None,
             },
         );
@@ -202,11 +206,10 @@ mod tests {
             .unwrap()
             .entries
             .into_iter()
-            .map(|(key, value)| (key.to_string(), value))
             .collect();
         changes.sort();
-        let expected = [("minecraft:keep_inventory", "true"), ("minecraft:random_tick_speed", "40")];
-        assert_eq!(changes, expected.map(|(key, value)| (key.to_string(), value.to_string())));
+        // Keep inventory and the random tick speed
+        assert_eq!(changes, [(18, "true".to_string()), (40, "40".to_string())]);
         assert!(!session.game_rule_handler().is_open());
     }
 

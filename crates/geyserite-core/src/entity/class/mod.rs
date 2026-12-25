@@ -4,6 +4,13 @@
 //! parent class. A method that a class doesn't have is looked up in its parent, which is the
 //! inheritance of Java: `self.parent.x(..)` is `super.x(..)`, and `cx.class().x(..)` calls the
 //! method of the actual class of the entity.
+//!
+//! Ported from: org/geysermc/geyser/entity/type/Leashable.java
+//! Ported from: org/geysermc/geyser/entity/type/Tickable.java
+//! Ported from: org/geysermc/geyser/entity/type/living/CreatureEntity.java
+//! Ported from: org/geysermc/geyser/entity/type/living/FlyingEntity.java
+//! Ported from: org/geysermc/geyser/entity/type/living/GolemEntity.java
+//! Ported from: org/geysermc/geyser/entity/type/living/animal/VariantIntHolder.java
 
 use std::any::Any;
 use std::sync::Arc;
@@ -11,7 +18,7 @@ use std::sync::Arc;
 use bedrock_protocol_rs::packet::{
     AddEntityPacket, EntityEventPacket, EntityEventType, LevelEventPacket, PlaySoundPacket,
 };
-use bedrock_protocol_rs::types::{EntityDataValue, ParticleType};
+use bedrock_protocol_rs::types::{EntityDataValue, ItemData, ParticleType};
 use geyserite_api::EntityPropertyValue;
 use geyserite_protocol_java::data::EntityType;
 use geyserite_protocol_java::packets::clientbound::Direction;
@@ -22,6 +29,8 @@ use parking_lot::Mutex;
 use super::definitions::vanilla_identifier;
 use super::{BedrockAttribute, Entity, EntityBase, EntityFlag, EquipmentSlot, GeyserAttributeType, Pose, Vec3f};
 use crate::inventory::GeyserItemStack;
+use crate::registry::java::RegistryUnit;
+use crate::session::cache::tags::Tag;
 use crate::session::GeyserSession;
 use crate::translator::protocol::java::update_attributes::JavaAttribute;
 use crate::util::{InteractionResult, InteractiveTag};
@@ -35,11 +44,14 @@ mod items;
 pub mod living;
 mod player;
 pub mod projectile;
+pub mod variants;
 pub mod vehicle;
 
 pub use decoration::*;
-pub use entity::Root;
+pub use entity::{stop_riding, Root};
 pub use player::{AvatarEntity, MannequinEntity, PlayerClass, SessionPlayerClass};
+
+pub type FoodTag = Tag<RegistryUnit>;
 
 /// The entity a method works on, and the session that sees it.
 #[derive(Clone, Copy)]
@@ -99,13 +111,15 @@ entity_methods! {
     fn set_pitch(cx, pitch: f32) { cx.base().set_pitch(pitch) }
     fn set_head_yaw(cx, head_yaw: f32) { cx.base().set_head_yaw(head_yaw) }
     fn set_motion(cx, motion: Vec3f) { cx.base().set_motion(motion) }
+    /// The motion that Bedrock should know
+    fn motion(cx) -> Vec3f { cx.base().motion() }
     /// Pitch, yaw and head yaw
     fn bedrock_rotation(cx) -> Vec3f { cx.base().bedrock_rotation() }
     fn should_lerp(_cx) -> bool { false }
     // What a projectile is slowed down by every tick
     fn gravity(_cx) -> f32 { 0.0 }
     fn drag(_cx) -> f32 { 1.0 }
-    fn is_in_water(cx) -> bool { crate::level::block::get_water_level(cx.block_at(cx.base().position())) != -1 }
+    fn is_in_water(cx) -> bool { crate::level::block::get_water_level(cx.block_at(cx.base().position())).is_some() }
 
     /// The size for everything that sits on the entity
     fn bounding_box_width(cx) -> f32 { cx.base().bounding_box_width() }
@@ -113,6 +127,9 @@ entity_methods! {
 
     /// Sends the changed metadata.
     fn update_bedrock_metadata(cx) { super::send_dirty_entity_data(cx.session, cx.entity) }
+    /// Hides the entity from the player who looks through its eyes, or shows it again. Its flags
+    /// stay the same.
+    fn send_spectate_invisible(cx, hidden: bool) { entity::send_spectate_invisible(cx, hidden) }
     fn set_flags(cx, flags: i8) { entity::set_flags(cx, flags) }
     fn set_invisible(cx, invisible: bool) { cx.set_flag(EntityFlag::Invisible, invisible) }
     fn set_sneaking(cx, sneaking: bool) { cx.set_flag(EntityFlag::Sneaking, sneaking) }
@@ -129,6 +146,7 @@ entity_methods! {
     fn set_freezing(cx, ticks: i32) -> f32 { entity::set_freezing(cx, ticks) }
     fn is_shaking(_cx) -> bool { false }
     fn does_jump_dismount(_cx) -> bool { true }
+    fn set_vehicle(cx, vehicle: Option<u64>) { cx.base().set_vehicle(vehicle) }
     /// Called after the entities that ride this one changed
     fn passengers_changed(_cx) {}
 
@@ -141,13 +159,16 @@ entity_methods! {
 
     // Leashable
     fn can_be_leashed(_cx) -> bool { true }
-    fn set_leash_holder(_cx, _holder: i64) {}
+    /// Only stores and shows it, use `Cx::set_leash_holder`
+    fn set_leash_holder_id(_cx, _holder: i64) {}
 
     // LivingEntity
     fn equipment(_cx, _slot: EquipmentSlot) -> GeyserItemStack { GeyserItemStack::EMPTY }
     fn set_equipment(_cx, _slot: EquipmentSlot, _item: GeyserItemStack) {}
     fn update_saddled(_cx, _saddled: bool) {}
     fn update_armor(_cx) {}
+    /// How Bedrock should see an item in this slot
+    fn translate_equipment(cx, item: &GeyserItemStack, _slot: EquipmentSlot) -> ItemData { cx.item_data(item) }
     fn update_main_hand(_cx) {}
     fn update_off_hand(_cx) {}
     fn can_use_slot(_cx, _slot: EquipmentSlot) -> bool { true }
@@ -184,7 +205,7 @@ entity_methods! {
     fn adult_size(_cx) -> f32 { 1.0 }
     fn baby_size(_cx) -> f32 { 0.5 }
     /// The items the animal eats
-    fn food_tag(_cx) -> Option<&'static str> { None }
+    fn food_tag(_cx) -> Option<FoodTag> { None }
 }
 
 impl dyn EntityClass {
@@ -321,10 +342,20 @@ impl<'a> Cx<'a> {
         }
     }
 
+    /// Where Bedrock has the entity. The player is already at the target of a teleport.
+    pub fn bedrock_position(self) -> Vec3f {
+        let player = self.session.player_entity();
+        if self.base().geyser_id() == player.geyser_id() {
+            player.bedrock_position(self.session)
+        } else {
+            self.entity.bedrock_position()
+        }
+    }
+
     pub fn play_sound(self, sound: &str, volume: f32, pitch: f32) {
         self.session.send_packet(&PlaySoundPacket {
             sound: sound.to_string(),
-            position: self.entity.bedrock_position().into(),
+            position: self.bedrock_position().into(),
             volume,
             pitch,
             ..Default::default()

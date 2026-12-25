@@ -15,6 +15,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use geyserite_core::text::GeyserLocale;
+use geyserite_core::util::build_data::{self, BuildData};
 use geyserite_core::{Geyser, GeyserBootstrap};
 use tokio::sync::Notify;
 use tracing::error;
@@ -25,6 +26,11 @@ use console::TerminalState;
 use geyser_standalone_logger::GeyserStandaloneLogger;
 
 fn main() -> ExitCode {
+    build_data::set(BuildData {
+        branch: env!("GEYSERITE_BRANCH"),
+        commit: env!("GEYSERITE_COMMIT"),
+        build_number: env!("GEYSERITE_BUILD_NUMBER"),
+    });
     GeyserLocale::init(Path::new("languages"));
     let arguments = match Arguments::parse(std::env::args_os().skip(1)) {
         Ok(arguments) => arguments,
@@ -37,6 +43,9 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if arguments.health {
+        return check_health(&arguments);
+    }
     let folder = bootstrap::folder(&arguments.config);
     let logger = GeyserStandaloneLogger::install(&folder);
     GeyserLocale::init(&folder.join("languages"));
@@ -56,6 +65,23 @@ fn main() -> ExitCode {
     terminal.restore();
     // Without waiting for tasks, such as one that still downloads something
     std::process::exit(result.is_err().into())
+}
+
+/// Nothing of it is logged, as the log belongs to the one that runs.
+fn check_health(arguments: &Arguments) -> ExitCode {
+    let checked = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(anyhow::Error::from).and_then(
+        |runtime| {
+            let config = bootstrap::config_loader(arguments).load_without_saving()?;
+            runtime.block_on(geyserite_core::network::health::check(&config))
+        },
+    );
+    match checked {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error:#}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 /// Returns once Geyser has stopped.

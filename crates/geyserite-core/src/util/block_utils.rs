@@ -8,7 +8,7 @@
 
 use geyserite_protocol_java::data::component::PropertyMatcher;
 
-use crate::level::block::types::BlockState;
+use crate::level::block::{is_waterlogged, BlockState, JavaBlock};
 
 /// Direction enumeration for block faces
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -188,7 +188,7 @@ pub fn get_block_mining_progress_per_tick(
 /// Ported from: `BlockUtils.hasCorrectTool`.
 pub fn has_correct_tool(
     session: &crate::session::GeyserSession,
-    block: &crate::level::block::Block,
+    block: &JavaBlock,
     stack: &crate::inventory::GeyserItemStack,
 ) -> bool {
     !block.requires_correct_tool_for_drops() || is_correct_item_for_drops(session, block, stack)
@@ -197,7 +197,7 @@ pub fn has_correct_tool(
 /// Ported from: `BlockUtils.isCorrectItemForDrops`.
 fn is_correct_item_for_drops(
     session: &crate::session::GeyserSession,
-    block: &crate::level::block::Block,
+    block: &JavaBlock,
     stack: &crate::inventory::GeyserItemStack,
 ) -> bool {
     use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
@@ -229,7 +229,7 @@ fn is_correct_item_for_drops(
 /// Ported from: `BlockUtils.getItemDestroySpeed`.
 fn get_item_destroy_speed(
     session: &crate::session::GeyserSession,
-    block: &crate::level::block::Block,
+    block: &JavaBlock,
     stack: &crate::inventory::GeyserItemStack,
 ) -> f32 {
     use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
@@ -261,7 +261,7 @@ fn get_item_destroy_speed(
 /// Ported from: `BlockUtils.getPlayerDestroySpeed`.
 fn get_player_destroy_speed(
     session: &crate::session::GeyserSession,
-    block: &crate::level::block::Block,
+    block: &JavaBlock,
     item_in_hand: &crate::inventory::GeyserItemStack,
 ) -> f32 {
     use crate::entity::player::AttributeType;
@@ -302,7 +302,7 @@ fn get_player_destroy_speed(
 /// Ported from: `BlockUtils.getBlockMiningProgressPerTick(GeyserSession, Block, GeyserItemStack)`.
 pub fn calculate_block_mining_progress_per_tick(
     session: &crate::session::GeyserSession,
-    block: &crate::level::block::Block,
+    block: &JavaBlock,
     item_in_hand: &crate::inventory::GeyserItemStack,
 ) -> f32 {
     let destroy_speed = get_player_destroy_speed(session, block, item_in_hand);
@@ -315,13 +315,6 @@ pub fn calculate_block_mining_progress_per_tick(
 /// default state is global palette ID `0`.
 pub const JAVA_AIR_STATE_ID: i32 = 0;
 
-/// How the block of a state is mined
-///
-/// Ported from: `BlockState.block()`
-pub fn resolve_block(java_state_id: i32) -> Option<crate::level::block::Block> {
-    BlockState::from_java_id(java_state_id).block()?.mining()
-}
-
 /// Whether a block is one of those an item can break or be placed on in adventure mode
 ///
 /// Like Java this doesn't look at the NBT or the components of a block entity.
@@ -332,12 +325,12 @@ pub fn block_matches_predicate(
     java_state_id: i32,
     predicate: &geyserite_protocol_java::data::component::BlockPredicate,
 ) -> bool {
+    let state = BlockState::from_java_id(java_state_id);
     if let Some(blocks) = &predicate.blocks {
-        if !resolve_block(java_state_id).is_some_and(|block| block.is(session, blocks)) {
+        if !state.block().is_some_and(|block| block.is(session, blocks)) {
             return false;
         }
     }
-    let state = BlockState::from_java_id(java_state_id);
     predicate.properties.iter().flatten().all(|matcher| property_matches(state, matcher))
 }
 
@@ -378,7 +371,7 @@ pub fn spawn_block_break_particles(
         Direction::West => level_events::PARTICLE_BREAK_BLOCK_WEST,
     };
     let (x, y, z) = position.to_float();
-    let runtime_id = session.get_bedrock_block(java_block_state).runtime_id;
+    let runtime_id = session.bedrock_block_id(java_block_state) as i32;
     let packet = LevelEventPacket::new(event_type, Vector3f::new(x, y, z), runtime_id);
     session.send_packet(&packet);
 }
@@ -399,7 +392,7 @@ pub fn send_bedrock_block_destroy(session: &crate::session::GeyserSession, posit
     use bedrock_protocol_rs::types::Vector3f;
 
     let (x, y, z) = position.to_float();
-    let runtime_id = session.get_bedrock_block(java_block_state).runtime_id;
+    let runtime_id = session.bedrock_block_id(java_block_state) as i32;
     let packet = LevelEventPacket::new(level_events::PARTICLE_DESTROY_BLOCK, Vector3f::new(x, y, z), runtime_id);
     session.send_packet(&packet);
 }
@@ -420,14 +413,13 @@ pub fn restore_correct_block_and_item(
     let defined_head =
         session.skull_cache().read().defined_block((position.x, position.y, position.z));
     let runtime_id = defined_head
-        .unwrap_or_else(|| session.get_bedrock_block(java_block_state).runtime_id as u32);
+        .unwrap_or_else(|| session.bedrock_block_id(java_block_state));
 
     let update_packet = UpdateBlockPacket::new(position.x, position.y, position.z, runtime_id);
     session.send_packet(&update_packet);
 
-    let is_waterlogged = crate::registry::BlockRegistries::waterlogged_states().contains(java_block_state);
     let water_runtime_id = session.block_mappings().map_or(0, |mappings| {
-        if is_waterlogged {
+        if is_waterlogged(java_block_state) {
             mappings.bedrock_water_id
         } else {
             mappings.bedrock_air.runtime_id

@@ -15,6 +15,7 @@ impl EntityClass for SlimeEntity {
         true
     }
 
+    /// The smallest ones are no babies in Java
     fn is_baby(&self, _cx: Cx) -> bool {
         false
     }

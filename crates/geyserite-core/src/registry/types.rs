@@ -3,23 +3,24 @@
 //! Ported from: org/geysermc/geyser/registry/type/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/registry/type
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use geyserite_protocol_java::packets::clientbound::Direction;
 
-/// One primitive value from a Bedrock block-palette `states` compound.
-///
-/// Retaining the typed palette values is required for moving-piston block
-/// entities: Bedrock's `MovingBlock.movingBlock` field is the *full* palette
-/// state, not merely its runtime ID.
+/// The value of a property in Bedrock's block palette
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum BedrockBlockStateValue {
     Byte(i8),
-    Short(i16),
     Int(i32),
-    Long(i64),
     String(String),
+}
+
+/// A block state as Bedrock's block palette has it, while it is remapped
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct BedrockBlockState {
+    pub identifier: String,
+    pub states: BTreeMap<String, BedrockBlockStateValue>,
 }
 
 /// Item mapping between Java and Bedrock
@@ -33,10 +34,10 @@ pub struct ItemMapping {
     pub bedrock_runtime_id: i32,
     /// Bedrock item ID (string)
     pub bedrock_identifier: String,
+    /// The same, but not changed by a custom block that takes the place of the item's block
+    pub vanilla_bedrock_identifier: String,
     /// Java item identifier
     pub java_identifier: String,
-    /// Stack size
-    pub stack_size: i32,
     /// Whether this is a block item
     pub is_block: bool,
     /// Whether this mapping represents a Bedrock entity placer (principally spawn eggs).
@@ -62,54 +63,9 @@ pub struct ItemMapping {
     pub translation_string: Option<String>,
 }
 
-/// Sound mapping between Java and Bedrock
-///
-/// Based on Java's SoundMapping record
-#[derive(Debug, Clone)]
-pub struct SoundMapping {
-    /// Java sound identifier
-    pub java: String,
-    /// Bedrock sound identifier (None if same as Java)
-    pub bedrock: Option<String>,
-    /// Playsound identifier for Bedrock
-    pub playsound: Option<String>,
-    /// Extra data needed for Bedrock
-    pub extra_data: i32,
-    /// Entity identifier (default ":")
-    pub identifier: String,
-    /// Whether this is a level event
-    pub level_event: bool,
-    /// Pitch adjustment factor
-    pub pitch_adjust: f32,
-}
-
-impl SoundMapping {
-    /// Create a new sound mapping
-    pub fn new(
-        java: impl Into<String>,
-        bedrock: Option<String>,
-        playsound: Option<String>,
-        extra_data: i32,
-        identifier: Option<String>,
-        level_event: bool,
-        pitch_adjust: f32,
-    ) -> Self {
-        Self {
-            java: java.into(),
-            bedrock: bedrock.filter(|s| !s.is_empty()),
-            playsound: playsound.filter(|s| !s.is_empty()),
-            extra_data,
-            identifier: identifier.filter(|s| !s.is_empty()).unwrap_or_else(|| ":".to_string()),
-            level_event,
-            pitch_adjust,
-        }
-    }
-}
-
 /// A Bedrock event selected by `particles.json`.
 ///
-/// Java's `ParticleTypesRegistryLoader` resolves `eventType` first as a
-/// Cloudburst `ParticleType`, then as a `LevelEvent`. Particle IDs are
+/// Either a `ParticleType` or a `LevelEvent` of Cloudburst. Particle IDs are
 /// protocol-versioned, so retaining the semantic value here is necessary to
 /// encode the right raw level-event ID for every session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,91 +89,32 @@ impl ParticleEventType {
     }
 }
 
-/// Particle mapping between Java and Bedrock.
-///
-/// Based on Java's `ParticleMapping` record. It preserves the resolved event
-/// object instead of reducing it to a JSON name, as the Java loader does.
-#[derive(Debug, Clone)]
-pub struct ParticleMapping {
-    /// Bedrock particle or level event selected by the mapping.
-    pub event_type: Option<ParticleEventType>,
-    /// Bedrock particle identifier (the bedrockId from JSON)
-    pub bedrock_identifier: Option<String>,
-}
-
-impl ParticleMapping {
-    /// Create a new particle mapping
-    pub fn new(event_type: Option<ParticleEventType>, bedrock_identifier: Option<String>) -> Self {
-        Self {
-            event_type,
-            bedrock_identifier: bedrock_identifier.filter(|s| !s.is_empty()),
-        }
-    }
-
-    /// Check if this mapping has any Bedrock equivalent
-    pub fn has_bedrock_mapping(&self) -> bool {
-        self.event_type.is_some() || self.bedrock_identifier.is_some()
-    }
-}
-
-/// Biome mapping between Java and Bedrock
-///
-/// Based on biome identifier mappings
-#[derive(Debug, Clone)]
-pub struct BiomeMapping {
-    /// Java biome identifier
-    pub java_identifier: String,
-    /// Bedrock biome ID
-    pub bedrock_id: i32,
-}
-
-/// Item mappings for a specific protocol version
-///
-/// Based on Java's ItemMappings
-#[derive(Debug, Clone, Default)]
-pub struct ItemMappings {
-    /// Java ID to mapping
-    pub items: HashMap<i32, ItemMapping>,
-    /// Identifier to Java ID
-    pub identifier_to_java: HashMap<String, i32>,
-}
-
-impl ItemMappings {
-    /// Create new empty item mappings
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Get item mapping by Java ID
-    pub fn get_by_java_id(&self, id: i32) -> Option<&ItemMapping> {
-        self.items.get(&id)
-    }
-
-    /// Get item mapping by identifier
-    pub fn get_by_identifier(&self, identifier: &str) -> Option<&ItemMapping> {
-        self.identifier_to_java
-            .get(identifier)
-            .and_then(|id| self.items.get(id))
-    }
-}
-
-/// The properties of a Bedrock block state with their values
+/// The properties of a Bedrock block state with their values, sorted by name
 pub type BedrockBlockStates = [(String, BedrockBlockStateValue)];
 
-/// A Bedrock block definition with runtime ID. The palettes of all versions share the texts.
+/// A block state in the palette of a Bedrock version. All versions share what they have in common.
+///
+/// Ported from: org/geysermc/geyser/registry/type/GeyserBedrockBlock.java
 #[derive(Debug, Clone)]
 pub struct BedrockBlock {
-    /// Bedrock runtime ID
     pub runtime_id: i32,
-    /// Block identifier (e.g., "minecraft:stone")
     pub identifier: Arc<str>,
-    /// Exact Bedrock palette state properties used by moving block NBT.
     pub states: Arc<BedrockBlockStates>,
 }
 
 impl BedrockBlock {
     pub fn state(&self, name: &str) -> Option<&BedrockBlockStateValue> {
         self.states.iter().find(|(it, _)| it == name).map(|(_, value)| value)
+    }
+
+    /// The properties as `name=value`, sorted by name and separated by a comma
+    pub fn properties(&self) -> String {
+        let properties = self.states.iter().map(|(name, value)| match value {
+            BedrockBlockStateValue::Byte(value) => format!("{name}={value}"),
+            BedrockBlockStateValue::Int(value) => format!("{name}={value}"),
+            BedrockBlockStateValue::String(value) => format!("{name}={value}"),
+        });
+        properties.collect::<Vec<_>>().join(",")
     }
 }
 
@@ -227,26 +124,23 @@ impl Default for BedrockBlock {
     }
 }
 
-/// Block mappings for a specific protocol version
+/// How a Bedrock version shows the blocks of Java
 ///
-/// Based on Java's BlockMappings class
-/// Contains mappings between Java block states and Bedrock runtime IDs
+/// Ported from: org/geysermc/geyser/registry/type/BlockMappings.java
 #[derive(Debug, Clone, Default)]
 pub struct BlockMappings {
-    /// The runtime ID of every Java block state, the index is the Java block state ID
+    /// The runtime ID of every Java block state
     pub java_to_bedrock: Vec<i32>,
-    /// Bedrock air block
-    pub bedrock_air: BedrockBlock,
     /// The whole Bedrock palette, the index is the runtime ID
     pub bedrock_blocks: Vec<BedrockBlock>,
-    /// Bedrock water block runtime ID
+    pub bedrock_air: BedrockBlock,
     pub bedrock_water_id: i32,
-    /// Bedrock's `minecraft:moving_block` palette definition.
+    /// What a block is while a piston moves it
     pub bedrock_moving_block: BedrockBlock,
     /// The runtime IDs of item frames without a map, by whether they glow and their direction
     pub item_frames: HashMap<(bool, i32), u32>,
-    /// Custom block definitions encoded as network-NBT compounds for StartGame's
-    /// `block_properties` field.
+    /// The blocks that the client gets from us at the start of the game, with their network NBT.
+    /// Those of Bedrock itself come first, then the custom ones.
     pub custom_block_properties: Vec<(String, Vec<u8>)>,
     /// The runtime IDs of the states of custom blocks, by identifier and properties
     pub custom_states: HashMap<(String, String), i32>,
@@ -262,28 +156,18 @@ impl BlockMappings {
         self.custom_states.get(&key).map(|id| *id as u32)
     }
 
-    /// Create new empty block mappings
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Get Bedrock runtime ID for a Java block state ID
+    /// The runtime ID of a Java block state
     pub fn get_bedrock_block_id(&self, java_id: i32) -> i32 {
         usize::try_from(java_id)
             .ok()
-            .and_then(|id| self.java_to_bedrock.get(id).copied())
+            .and_then(|java_id| self.java_to_bedrock.get(java_id).copied())
             .unwrap_or(self.bedrock_air.runtime_id)
     }
 
-    /// Get Bedrock block for a Java block state ID
     pub fn get_bedrock_block(&self, java_id: i32) -> &BedrockBlock {
-        let runtime_id = self.get_bedrock_block_id(java_id) as usize;
-        self.bedrock_blocks.get(runtime_id).unwrap_or(&self.bedrock_air)
-    }
-
-    /// Definition used by Java `PistonBlockEntity#createMovingBlocks`.
-    pub fn bedrock_moving_block(&self) -> &BedrockBlock {
-        &self.bedrock_moving_block
+        self.bedrock_blocks
+            .get(self.get_bedrock_block_id(java_id) as usize)
+            .unwrap_or(&self.bedrock_air)
     }
 
     /// The empty item frame that looks into a direction, as Java numbers them

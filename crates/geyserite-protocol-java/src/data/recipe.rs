@@ -10,15 +10,12 @@ use super::component_codec::{
     read_item_stack_template, read_trim_pattern_holder, write_item_stack_template,
     write_trim_pattern_holder,
 };
-use super::ItemStackTemplate;
+use super::{HolderSet, ItemStackTemplate};
 use crate::error::{JavaProtocolError, Result};
+use crate::nesting;
 use crate::packet::{
-    read_list, read_string, read_varint, write_list, write_string,
-    write_varint,
+    read_list, read_varint, write_list, write_varint,
 };
-
-/// How often displays may contain each other. A display that a server sends has very few.
-const MAX_DEPTH: usize = 64;
 
 /// What the recipe book shows for a recipe
 #[derive(Debug, Clone, PartialEq)]
@@ -181,7 +178,7 @@ pub enum SlotDisplayData {
     },
     Item(i32),
     ItemStack(ItemStackTemplate),
-    Tag(String),
+    Tag(HolderSet),
     Dyed {
         dye: Box<SlotDisplayData>,
         target: Box<SlotDisplayData>,
@@ -201,16 +198,8 @@ pub enum SlotDisplayData {
 impl SlotDisplayData {
     /// Ported from: `MinecraftTypes.readSlotDisplay`
     pub(crate) fn read(buf: &mut Bytes) -> Result<Self> {
-        Self::read_nested(buf, 0)
-    }
-
-    fn read_nested(buf: &mut Bytes, depth: usize) -> Result<Self> {
-        if depth > MAX_DEPTH {
-            return Err(JavaProtocolError::Decoding(
-                "Slot displays are nested too deep".to_string(),
-            ));
-        }
-        let slot = |buf: &mut Bytes| Self::read_nested(buf, depth + 1).map(Box::new);
+        let _level = nesting::enter()?;
+        let slot = |buf: &mut Bytes| Self::read(buf).map(Box::new);
         Ok(match read_varint(buf)? {
             0 => Self::Empty,
             1 => Self::AnyFuel,
@@ -223,7 +212,7 @@ impl SlotDisplayData {
             },
             4 => Self::Item(read_varint(buf)?),
             5 => Self::ItemStack(read_item_stack_template(buf)?),
-            6 => Self::Tag(read_string(buf)?),
+            6 => Self::Tag(HolderSet::read(buf)?),
             7 => Self::Dyed {
                 dye: slot(buf)?,
                 target: slot(buf)?,
@@ -237,7 +226,7 @@ impl SlotDisplayData {
                 input: slot(buf)?,
                 remainder: slot(buf)?,
             },
-            10 => Self::Composite(read_list(buf, |buf| Self::read_nested(buf, depth + 1))?),
+            10 => Self::Composite(read_list(buf, Self::read)?),
             id => {
                 return Err(JavaProtocolError::Decoding(format!(
                     "Unknown slot display {id}"
@@ -273,7 +262,7 @@ impl SlotDisplayData {
             }
             Self::Tag(tag) => {
                 write_varint(buf, 6);
-                write_string(buf, tag);
+                tag.write(buf);
             }
             Self::Dyed { dye, target } => {
                 write_varint(buf, 7);
@@ -322,7 +311,7 @@ mod tests {
         use SlotDisplayData as Slot;
 
         // Shapeless with [item 5, tag "a:b"], result item 6 x2, station empty
-        let display = read(&[0, 2, 4, 5, 6, 3, b'a', b':', b'b', 5, 6, 2, 0, 0, 0]).unwrap();
+        let display = read(&[0, 2, 4, 5, 6, 0, 3, b'a', b':', b'b', 5, 6, 2, 0, 0, 0]).unwrap();
         let RecipeDisplayData::Shapeless {
             ingredients,
             result,
@@ -331,7 +320,7 @@ mod tests {
         else {
             panic!("{display:?}");
         };
-        assert_eq!(ingredients, [Slot::Item(5), Slot::Tag("a:b".to_string())]);
+        assert_eq!(ingredients, [Slot::Item(5), Slot::Tag(HolderSet::Tag("a:b".to_string()))]);
         assert!(matches!(result, Slot::ItemStack(stack) if (stack.item_id, stack.count) == (6, 2)));
         assert_eq!(crafting_station, Slot::Empty);
 

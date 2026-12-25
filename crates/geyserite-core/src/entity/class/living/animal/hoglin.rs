@@ -4,6 +4,8 @@ use bedrock_protocol_rs::types::entity_data_id;
 
 use super::super::super::{Cx, EntityClass, Field};
 use super::AnimalEntity;
+use crate::entity::class::FoodTag;
+use crate::session::cache::tags::ItemTag;
 
 #[derive(Default)]
 pub struct HoglinEntity {
@@ -20,8 +22,8 @@ impl EntityClass for HoglinEntity {
         cx.update_shaking();
     }
 
-    fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
-        Some("hoglin_food")
+    fn food_tag(&self, _cx: Cx) -> Option<FoodTag> {
+        Some(ItemTag::HOGLIN_FOOD)
     }
 
     fn is_shaking(&self, cx: Cx) -> bool {

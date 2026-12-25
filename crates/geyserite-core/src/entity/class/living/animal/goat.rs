@@ -7,7 +7,9 @@ use geyserite_protocol_java::packets::serverbound::Hand;
 use super::super::super::{Cx, EntityClass, Field};
 use super::AnimalEntity;
 use crate::entity::Pose;
+use crate::entity::class::FoodTag;
 use crate::inventory::GeyserItemStack;
+use crate::session::cache::tags::ItemTag;
 use crate::util::InteractionResult;
 
 #[derive(Default)]
@@ -21,8 +23,8 @@ pub struct GoatEntity {
 impl EntityClass for GoatEntity {
     inherit!();
 
-    fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
-        Some("goat_food")
+    fn food_tag(&self, _cx: Cx) -> Option<FoodTag> {
+        Some(ItemTag::GOAT_FOOD)
     }
 
     fn set_dimensions_from_pose(&self, cx: Cx, pose: Pose) {

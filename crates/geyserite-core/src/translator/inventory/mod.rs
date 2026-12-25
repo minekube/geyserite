@@ -89,15 +89,32 @@ pub fn init_registry() -> InventoryTranslatorRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::level::block::types::BlockState;
+    use crate::level::block::BlockState;
 
     fn translators() -> impl Iterator<Item = (ContainerType, Arc<dyn InventoryTranslator>)> {
         let registry = init_registry();
-        // In the order of Java's registry
-        (0..=24).map(move |id| {
-            let container_type = ContainerType::from_id(id).unwrap();
-            (container_type, registry.get(container_type).expect("every type has a translator"))
+        // Geyser has no translator for the jukebox, whose window is closed again
+        ContainerType::VALUES.iter().filter(|kind| **kind != ContainerType::Jukebox).map(move |&kind| {
+            (kind, registry.get(kind).expect("every type has a translator"))
         })
+    }
+
+    #[test]
+    fn the_ids_of_java_open_the_blocks_they_are_for() {
+        let registry = init_registry();
+        let block = |id| {
+            let translator = registry.get(ContainerType::from_id(id).unwrap())?;
+            Some(translator.block_holder()?.default_state().to_string())
+        };
+        let name = |id| block(id).map(|state| state.split('[').next().unwrap().to_string());
+        // As the menus are registered in Java 26.4
+        assert_eq!(name(8), None, "jukebox");
+        assert_eq!(name(9).as_deref(), Some("minecraft:anvil"));
+        assert_eq!(name(14).as_deref(), Some("minecraft:enchanting_table"));
+        assert_eq!(name(15).as_deref(), Some("minecraft:furnace"));
+        assert_eq!(name(22).as_deref(), Some("minecraft:smithing_table"));
+        assert_eq!(name(25).as_deref(), Some("minecraft:stonecutter"));
+        assert_eq!(ContainerType::from_id(26), None);
     }
 
     #[test]

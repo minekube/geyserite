@@ -20,7 +20,7 @@ use crate::entity::player::PLAYER_OFFSET;
 use crate::entity::vehicle::{self, VehicleController};
 use crate::entity::{Entity, EntityFlag, Pose, Vec3f};
 use crate::input::InputLocksFlag;
-use crate::inventory::{GeyserItemStack, InventoryHolderRef, PlayerInventory};
+use crate::inventory::GeyserItemStack;
 use crate::level::physics::{BoundingBox, CollisionManager};
 
 const CREATIVE: u32 = 1;
@@ -274,26 +274,13 @@ impl GeyserSession {
         self.use_item_towards(hand, player.java_yaw(), player.base().pitch());
     }
 
-    /// Uses the item in a hand where the player tapped on the screen
-    pub fn use_item_at_touch(&self, hand: Hand) {
-        let (pitch, yaw) = self.player_entity().interact_rotation();
-        self.use_item_towards(hand, yaw, pitch);
-    }
-
-    fn use_item_towards(&self, hand: Hand, yaw: f32, pitch: f32) {
+    /// Uses the item in a hand with another rotation than that of the player
+    pub fn use_item_towards(&self, hand: Hand, yaw: f32, pitch: f32) {
         if self.player_entity().base().get_flag(EntityFlag::UsingItem) {
             return;
         }
         // A player who uses something else stops to use the shield
         self.disable_blocking();
-
-        // The player still holds the button from loading the crossbow, that should not fire it
-        if hand == Hand::MainHand && self.take_just_charged_projectiles() {
-            // The client already fired it
-            let slot = PlayerInventory::HOTBAR_START + self.player_inventory().read().held_item_slot();
-            InventoryHolderRef::Player.update_slot(self, slot as i32);
-            return;
-        }
 
         let sequence = self.world_cache().next_prediction_sequence();
         self.send_java(ServerboundUseItemPacket::PACKET_ID, |buf| {
@@ -374,7 +361,7 @@ impl GeyserSession {
     }
 
     pub fn with_mounted_vehicle<T>(&self, get: impl FnOnce(&VehicleController) -> T) -> Option<T> {
-        self.mounted_vehicle.read().as_ref().map(get)
+        self.mounted_vehicle.read().as_deref().map(get)
     }
 
     pub fn simulated_vehicle_box(&self) -> Option<BoundingBox> {

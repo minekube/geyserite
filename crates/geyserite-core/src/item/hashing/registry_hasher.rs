@@ -10,16 +10,15 @@ use nbtx::Value;
 
 use super::component_hasher::text_component;
 use super::data::FireworkExplosionShape;
-use super::encoder::{hash_list, hash_map, key, unit, HashCode, MinecraftHash};
+use super::encoder::{hash_list, hash_map, key, HashCode, MinecraftHash};
 use super::map_hasher::MapHasher;
 use crate::inventory::banner::DyeColor;
 use crate::inventory::potion::Potion;
-use crate::session::cache::registry::JavaRegistries;
-use crate::session::cache::RegistryCache;
+use crate::registry::java::{JavaRegistries, JavaRegistryKey, JavaRegistryProvider};
 
 /// Everything returns `None` if a part of the value doesn't exist on Java
 pub struct RegistryHasher<'a> {
-    pub registries: &'a RegistryCache,
+    pub registries: &'a JavaRegistryProvider,
 }
 
 pub fn by_id(names: &[&str], id: i32) -> Option<HashCode> {
@@ -160,7 +159,31 @@ pub fn direct_instrument(instrument: &Instrument) -> Option<HashCode> {
             .accept("sound_event", sound(&instrument.sound_event)?)
             .accept("use_duration", instrument.use_duration)
             .accept("range", instrument.range)
+            .optional("durability_damage", instrument.durability_damage, 0)
             .accept("description", text_component(&instrument.description)?)
+            .build(),
+    )
+}
+
+pub fn resolvable<T: MinecraftHash>(value: &Resolvable<T>) -> HashCode {
+    match value {
+        Resolvable::Constant(value) => value.hash_code(),
+        Resolvable::Key(provider) => key(provider),
+    }
+}
+
+pub fn sign_text(sign: &SignText) -> Option<HashCode> {
+    let lines = |lines: &[String; 4]| -> Option<Vec<_>> { lines.iter().map(|line| text_component(line)).collect() };
+    let filtered = match &sign.filtered_messages {
+        Some(filtered) => Some(hash_list(lines(filtered)?)),
+        None => None,
+    };
+    Some(
+        MapHasher::new()
+            .accept("messages", hash_list(lines(&sign.messages)?))
+            .nullable("filtered_messages", filtered)
+            .accept("color", dye_color(sign.color)?)
+            .accept("has_glowing_text", sign.has_glowing_text)
             .build(),
     )
 }
@@ -177,12 +200,9 @@ pub fn direct_jukebox_song(song: &JukeboxSong) -> Option<HashCode> {
 }
 
 pub fn direct_trim_material(material: &TrimMaterial) -> Option<HashCode> {
-    let assets = material.asset_overrides.iter();
-    let assets = hash_map(assets.map(|(armor, asset)| (key(armor), asset.hash_code())));
     Some(
         MapHasher::new()
-            .accept("asset_name", &material.asset_base)
-            .optional("override_armor_assets", assets, unit())
+            .accept("palette_id", key(&material.palette_id))
             .accept("description", text_component(&material.description)?)
             .build(),
     )
@@ -208,13 +228,13 @@ fn direct_banner_pattern(pattern: &BannerPattern) -> Option<HashCode> {
 }
 
 impl RegistryHasher<'_> {
-    pub fn entry(&self, registry: &str, id: i32) -> Option<HashCode> {
-        self.registries.key(registry, id).map(key)
+    pub fn entry<R>(&self, registry: JavaRegistryKey<R>, id: i32) -> Option<HashCode> {
+        self.registries.registry(registry).key(id).map(key)
     }
 
-    pub fn holder<T>(
+    pub fn holder<R, T>(
         &self,
-        registry: &str,
+        registry: JavaRegistryKey<R>,
         holder: &Holder<T>,
         direct: fn(&T) -> Option<HashCode>,
     ) -> Option<HashCode> {
@@ -224,14 +244,14 @@ impl RegistryHasher<'_> {
         }
     }
 
-    pub fn holder_set(&self, registry: &str, holders: &HolderSet) -> Option<HashCode> {
+    pub fn holder_set<R>(&self, registry: JavaRegistryKey<R>, holders: &HolderSet) -> Option<HashCode> {
         holder_set(holders, |id| self.entry(registry, id))
     }
 
     /// Like [`Self::holder_set`], but keeps `None` if there is no set
-    pub fn optional_holder_set(
+    pub fn optional_holder_set<R>(
         &self,
-        registry: &str,
+        registry: JavaRegistryKey<R>,
         holders: &Option<HolderSet>,
     ) -> Option<Option<HashCode>> {
         match holders {
@@ -344,9 +364,10 @@ pub fn consume_effect(consume_effect: &ConsumeEffect) -> Option<HashCode> {
             map.accept("type", key("remove_effects")).accept("effects", holder_set(effects, effect)?)
         }
         ConsumeEffect::ClearAllEffects => map.accept("type", key("clear_all_effects")),
-        ConsumeEffect::TeleportRandomly { diameter } => {
-            map.accept("type", key("teleport_randomly")).optional("diameter", *diameter, 16.0)
-        }
+        ConsumeEffect::TeleportRandomly { diameter, directional_particles } => map
+            .accept("type", key("teleport_randomly"))
+            .optional("diameter", *diameter, 16.0)
+            .optional("directional_particles", *directional_particles, true),
         ConsumeEffect::PlaySound(played) => {
             map.accept("type", key("play_sound")).accept("sound", sound(played)?)
         }

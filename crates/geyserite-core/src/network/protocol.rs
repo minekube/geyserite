@@ -1,14 +1,13 @@
 //! Protocol version handling - manages supported Bedrock protocol versions
 //!
-//! Ported from: org/geysermc/geyser/network/GameProtocol.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/GameProtocol.java
+//! Ported from: org/geysermc/geyser/network/bedrock/GameProtocol.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/bedrock/GameProtocol.java
 //!
 //! Each Bedrock codec can accept multiple Minecraft version strings (patch releases
 //! that don't change the wire protocol). Java's `SUPPORTED_BEDROCK_VERSIONS` is a flat
 //! list of `MinecraftVersion` entries (one per alias string), and `DEFAULT_BEDROCK_VERSION`
 //! is the *last* alias registered overall - not just the last codec's first alias.
-//! Rows up to 2169 are those of Geyser `b2dab3c73`. 2193 is from `bbd7e6747`, 2225 and 2259 are from
-//! `c1372cf`. Geyser dropped 924 to 1001 on the way, here they stay.
+//! The versions are those of Geyser `c1372cfba`, and the ones before 26.40 that it dropped.
 
 /// Protocol version info for a Bedrock version
 #[derive(Debug, Clone)]
@@ -21,7 +20,7 @@ pub struct BedrockProtocol {
 }
 
 /// All supported Bedrock protocol versions
-/// Strict ascending order, as in `GameProtocol`.
+/// Strict ascending order
 pub static SUPPORTED_PROTOCOLS: &[BedrockProtocol] = &[
     BedrockProtocol {
         protocol: 924,
@@ -114,11 +113,7 @@ pub fn version_string(protocol: i32) -> Option<&'static str> {
 ///
 /// Based on GameProtocol.getJavaVersions() in Java Geyser
 pub fn java_versions() -> Vec<&'static str> {
-    vec![
-        geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION,
-        "26.1.1",
-        "26.1.2",
-    ]
+    vec![geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION]
 }
 
 /// Get the supported Java Edition protocol version
@@ -228,13 +223,7 @@ mod tests {
 
     #[test]
     fn test_java_versions() {
-        let versions = java_versions();
-        assert!(!versions.is_empty());
-        assert_eq!(
-            versions[0],
-            geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION
-        );
-        assert_eq!(versions, vec!["26.2", "26.1.1", "26.1.2"]);
+        assert_eq!(java_versions(), ["26.4.1"]);
     }
 
     #[test]

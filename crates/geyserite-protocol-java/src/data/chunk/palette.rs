@@ -8,17 +8,14 @@
 pub enum PaletteType {
     /// Block state palette (4096 entries per section)
     BlockState,
-    /// Biome palette (64 entries per section, 4x4x4)
+    /// Biome palette (4096 entries per section)
     Biome,
 }
 
 impl PaletteType {
     /// Get storage size for this palette type
     pub fn storage_size(&self) -> usize {
-        match self {
-            Self::BlockState => 4096,
-            Self::Biome => 64,
-        }
+        4096
     }
 
     /// Get minimum bits per entry before switching to linear palette
@@ -31,10 +28,7 @@ impl PaletteType {
 
     /// Get maximum bits per entry before switching to global palette
     pub fn max_bits_per_entry(&self) -> u8 {
-        match self {
-            Self::BlockState => 8,
-            Self::Biome => 3,
-        }
+        8
     }
 }
 

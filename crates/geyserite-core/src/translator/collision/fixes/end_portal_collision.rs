@@ -1,7 +1,7 @@
 //! Ported from: org/geysermc/geyser/translator/collision/fixes/EndPortalCollision.java
 
 use super::super::block_collision::TouchedBox;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::level::physics::{Direction, COLLISION_TOLERANCE};
 
 const MAX_PUSH_DISTANCE: f64 = 0.1875 + COLLISION_TOLERANCE * 1.01;

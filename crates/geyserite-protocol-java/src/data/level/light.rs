@@ -3,24 +3,22 @@
 //! Ported from: org/geysermc/mcprotocollib/protocol/data/game/level/LightUpdateData.java
 //! Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data/game/level/LightUpdateData.java
 
-use std::collections::HashSet;
-
-use bytes::{Buf, BufMut, Bytes, BytesMut};
+use bytes::{Bytes, BytesMut};
 
 use crate::error::Result;
 use crate::packet::{read_byte_array, read_list, write_byte_array, write_list};
 
-/// Light update data sent with chunk data or as separate packet
+/// Light update data sent with chunk data or as separate packet. The masks have one bit per section.
 #[derive(Debug, Clone, Default)]
 pub struct LightUpdateData {
     /// Sections with sky light data
-    pub sky_light_mask: HashSet<i64>,
+    pub sky_light_mask: Vec<u8>,
     /// Sections with block light data
-    pub block_light_mask: HashSet<i64>,
+    pub block_light_mask: Vec<u8>,
     /// Sections with empty sky light
-    pub empty_sky_light_mask: HashSet<i64>,
+    pub empty_sky_light_mask: Vec<u8>,
     /// Sections with empty block light
-    pub empty_block_light_mask: HashSet<i64>,
+    pub empty_block_light_mask: Vec<u8>,
     /// Sky light data per section (2048 bytes each)
     pub sky_light: Vec<Vec<u8>>,
     /// Block light data per section (2048 bytes each)
@@ -29,10 +27,10 @@ pub struct LightUpdateData {
 
 impl LightUpdateData {
     pub fn new(
-        sky_light_mask: HashSet<i64>,
-        block_light_mask: HashSet<i64>,
-        empty_sky_light_mask: HashSet<i64>,
-        empty_block_light_mask: HashSet<i64>,
+        sky_light_mask: Vec<u8>,
+        block_light_mask: Vec<u8>,
+        empty_sky_light_mask: Vec<u8>,
+        empty_block_light_mask: Vec<u8>,
         sky_light: Vec<Vec<u8>>,
         block_light: Vec<Vec<u8>>,
     ) -> Self {
@@ -71,29 +69,21 @@ impl LightUpdateData {
     /// Create empty light data
     pub fn empty() -> Self {
         Self {
-            sky_light_mask: HashSet::new(),
-            block_light_mask: HashSet::new(),
-            empty_sky_light_mask: HashSet::new(),
-            empty_block_light_mask: HashSet::new(),
+            sky_light_mask: Vec::new(),
+            block_light_mask: Vec::new(),
+            empty_sky_light_mask: Vec::new(),
+            empty_block_light_mask: Vec::new(),
             sky_light: Vec::new(),
             block_light: Vec::new(),
         }
     }
 }
 
-/// Reads the indexes of the bits that are set in an array of longs
-fn read_bit_set(buf: &mut Bytes) -> Result<HashSet<i64>> {
-    let words = read_list(buf, |buf| Ok(buf.try_get_i64()?))?;
-    let bits = words.iter().zip(0..).flat_map(|(word, index)| {
-        (0..64).filter(move |bit| word >> bit & 1 != 0).map(move |bit| index * 64 + bit)
-    });
-    Ok(bits.collect())
+/// Reads the bytes of a bit set, the lowest bit is the first
+fn read_bit_set(buf: &mut Bytes) -> Result<Vec<u8>> {
+    read_byte_array(buf)
 }
 
-fn write_bit_set(buf: &mut BytesMut, bits: &HashSet<i64>) {
-    let mut words = vec![0i64; bits.iter().max().map_or(0, |last| *last as usize / 64 + 1)];
-    for bit in bits {
-        words[*bit as usize / 64] |= 1 << (bit % 64);
-    }
-    write_list(buf, &words, |buf, word| buf.put_i64(*word));
+fn write_bit_set(buf: &mut BytesMut, bytes: &[u8]) {
+    write_byte_array(buf, bytes);
 }

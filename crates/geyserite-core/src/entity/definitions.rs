@@ -3,6 +3,8 @@
 //! Ported from: org/geysermc/geyser/entity/EntityTypeBase.java
 //! Ported from: org/geysermc/geyser/entity/EntityTypeDefinition.java
 //! Ported from: org/geysermc/geyser/entity/VanillaEntityType.java
+//! Ported from: org/geysermc/geyser/entity/GeyserEntityType.java
+//! Ported from: org/geysermc/geyser/entity/factory/EntityFactory.java
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -14,6 +16,7 @@ pub use geyserite_protocol_java::data::EntityType as JavaEntityType;
 
 use super::class::{Cx, EntityClass, Root};
 use super::metadata::MetadataType;
+use crate::registry::populator::conversion::ConversionHelper;
 use super::network_entity::vanilla_definition;
 
 /// Applies one metadata value. Returns the type it expects if it gets another one.
@@ -38,6 +41,15 @@ pub struct EntityDefinition {
 }
 
 impl EntityDefinition {
+    /// The entity for clients of this version, which may lack the usual one
+    ///
+    /// Ported from: `EntityTypeDefinition.versionedBedrockDefinition`
+    pub fn identifier_for(&self, protocol_version: i32) -> &'static str {
+        ConversionHelper::for_protocol_version(protocol_version)
+            .and_then(|helper| ENTITY_DEFINITIONS.get(helper.remap_entity(self.entity_type)))
+            .map_or(self.identifier, |definition| definition.identifier)
+    }
+
     /// Ported from: `EntityTypeBase.translateMetadata`
     pub fn translate_metadata(&self, cx: Cx, index: u8, value: &EntityMetadataValue) {
         // Newer versions of Java can have more than we know

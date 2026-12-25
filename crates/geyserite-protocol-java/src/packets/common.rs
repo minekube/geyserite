@@ -17,15 +17,15 @@ pub enum Direction {
 }
 
 impl Direction {
-    pub fn from_id(id: i32) -> Option<Self> {
-        match id {
-            0 => Some(Direction::Down),
-            1 => Some(Direction::Up),
-            2 => Some(Direction::North),
-            3 => Some(Direction::South),
-            4 => Some(Direction::West),
-            5 => Some(Direction::East),
-            _ => None,
+    /// Like in Java, every id is a direction
+    pub fn from_id(id: i32) -> Self {
+        match id.rem_euclid(6) {
+            0 => Direction::Down,
+            1 => Direction::Up,
+            2 => Direction::North,
+            3 => Direction::South,
+            4 => Direction::West,
+            _ => Direction::East,
         }
     }
 }

@@ -64,11 +64,6 @@ impl PacketRecorder {
                 "only the secret-scanned JSONL trace-v2 writer is supported".to_owned(),
             ));
         }
-        if config.buffer_size == 0 {
-            return Err(CaptureError::InvalidConfig(
-                "buffer_size must be greater than zero".to_owned(),
-            ));
-        }
         if client_info.protocol_version <= 0 {
             return Err(CaptureError::InvalidConfig(
                 "bedrock protocol version must be greater than zero".to_owned(),
@@ -91,7 +86,7 @@ impl PacketRecorder {
         let file_path = config.output_dir.join(filename);
 
         // Create writer
-        let writer = PacketWriter::new(file_path, config.buffer_size)?;
+        let writer = PacketWriter::new(file_path)?;
 
         Ok(Arc::new(Self {
             config,
@@ -304,7 +299,6 @@ mod tests {
             output_dir: output_dir.clone(),
             format: OutputFormat::Jsonl,
             filter: Default::default(),
-            buffer_size: 2,
         };
         let recorder = PacketRecorder::new(
             "egress-order".to_owned(),

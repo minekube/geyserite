@@ -9,6 +9,7 @@ use super::monster_entity::is_aggressive;
 use super::MonsterEntity;
 use crate::entity::{EntityFlag, EquipmentSlot};
 use crate::inventory::GeyserItemStack;
+use crate::session::cache::tags::ItemTag;
 use crate::util::{InteractionResult, InteractiveTag};
 
 /// With any block, Bedrock shows how it hits. With none, it aims a crossbow.
@@ -89,7 +90,7 @@ impl EntityClass for PiglinEntity {
     }
 
     fn update_off_hand(&self, cx: Cx) {
-        cx.set_flag(EntityFlag::Admiring, cx.is_in_tag(&cx.equipment(EquipmentSlot::OffHand), "piglin_loved"));
+        cx.set_flag(EntityFlag::Admiring, cx.is_in_tag(&cx.equipment(EquipmentSlot::OffHand), &ItemTag::PIGLIN_LOVED));
         cx.update_bedrock_metadata();
         self.parent.update_off_hand(cx);
     }

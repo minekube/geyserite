@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/translator/protocol/java/JavaRecipeBookAddTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaRecipeBookAddTranslator.java
 
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{CraftingDataPacket, UnlockedRecipesPacket};
@@ -10,14 +11,15 @@ use geyserite_protocol_java::packets::clientbound::RecipeDisplayData;
 pub use geyserite_protocol_java::packets::ClientboundRecipeBookAddPacket;
 
 use crate::inventory::recipe::{
-    FurnaceRecipeType, GeyserShapedRecipe, GeyserShapelessRecipe, GeyserSmithingRecipe, RecipeData,
-    SlotDisplay,
+    FurnaceRecipeType, GeyserShapedRecipe, GeyserShapelessRecipe, RecipeData,
 };
+use crate::inventory::trim_recipe::add_smithing_recipe;
 use crate::session::GeyserSession;
+use crate::translator::inventory::smithing;
+use crate::translator::protocol::java::inventory::container_set_slot::{
+    update_crafting_grid, update_smithing_table_output,
+};
 use crate::translator::PacketTranslator;
-
-/// First Bedrock protocol that wants furnace recipes, as shapeless ones. It crashes without any.
-const BEDROCK_26_20_PROTOCOL: i32 = 975;
 
 /// Translator for Java recipe book add packets
 pub struct JavaRecipeBookAddTranslator;
@@ -28,6 +30,7 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
         let mut net_id = session.last_recipe_net_id();
         let mut crafting_data = CraftingDataPacket::new();
         let mut unlocked_recipes: Vec<String> = Vec::new();
+        let mut has_smithing_recipes = false;
 
         for entry in packet.entries {
             // The server sends the whole book again after a reconfiguration
@@ -49,9 +52,8 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
                     let recipe = GeyserShapelessRecipe::new(entry.id, net_id, ingredients, result);
                     RecipeData::Shapeless(recipe)
                 }
-                RecipeDisplayData::Furnace { ingredient, result, .. }
-                    if session.protocol_version() >= BEDROCK_26_20_PROTOCOL =>
-                {
+                // The client crashes when there are no furnace recipes, which have to be shapeless
+                RecipeDisplayData::Furnace { ingredient, result, .. } => {
                     RecipeData::Shapeless(GeyserShapelessRecipe::new_with_tag(
                         entry.id,
                         net_id,
@@ -60,21 +62,19 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
                         FurnaceRecipeType::from_category(entry.category).tag(),
                     ))
                 }
-                // Bedrock already knows about trims from the TrimDataPacket
-                RecipeDisplayData::Smithing { result: SlotDisplay::SmithingTrim { .. }, .. } => {
-                    continue;
-                }
                 RecipeDisplayData::Smithing { template, base, addition, result, .. } => {
-                    let recipe = GeyserSmithingRecipe::new(
-                        entry.id, net_id, template, base, addition, result,
-                    );
+                    let items = [template, base, addition];
+                    let recipe = add_smithing_recipe(session, entry.id, net_id, items, result);
                     let recipes = recipe.as_recipe_data(session);
                     net_id += recipes.len() as i32;
+                    has_smithing_recipes |= !recipes.is_empty();
                     crafting_data.crafting_data.extend(recipes);
-                    cache.add_smithing_recipe(recipe);
+                    // Smithing recipes can't be locked on Bedrock; this only stops a repeated
+                    // unlock from adding it twice
+                    cache.set_java_to_bedrock_mapping(entry.id, Vec::new());
                     continue;
                 }
-                RecipeDisplayData::Furnace { .. } | RecipeDisplayData::Stonecutter { .. } => {
+                RecipeDisplayData::Stonecutter { .. } => {
                     tracing::debug!("Ignoring the recipe display of {}", entry.id);
                     continue;
                 }
@@ -102,8 +102,34 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
                 UnlockedRecipesPacket::newly_unlocked(unlocked_recipes)
             };
             session.send_packet(&unlocked);
+        } else if has_smithing_recipes {
+            // Smithing recipes aren't unlocked on Bedrock, and Java sends each unlocked one in a
+            // packet of its own
+            session.send_packet(&crafting_data);
         }
         session.set_last_recipe_net_id(net_id);
+
+        let grid_hidden = &session.inventory_state().crafting_grid_hidden;
+        if let Some(holder) = session.current_inventory().filter(|_| packet.replace) {
+            let grid_size = holder.slots().grid_size();
+            if grid_size != -1 && grid_hidden.load(Ordering::Relaxed) {
+                for slot in 1..=grid_size {
+                    holder.update_slot(session, slot);
+                }
+            }
+            // Recipes learned from a result aren't in the recipe book, so learn the open
+            // inventory's result again
+            let result = |slot| {
+                let item = holder.item(session, slot);
+                item.to_java(item.amount())
+            };
+            update_crafting_grid(session, &holder, 0, &result(0));
+            if holder.is_smithing() {
+                let output = result(smithing::OUTPUT);
+                update_smithing_table_output(session, &holder, smithing::OUTPUT, &output);
+            }
+        }
+        grid_hidden.store(false, Ordering::Relaxed);
     }
 }
 
@@ -122,12 +148,14 @@ impl Default for JavaRecipeBookAddTranslator {
 #[cfg(test)]
 mod tests {
     use bedrock_protocol_rs::packet::{CraftingDataType, ItemDescriptor, ItemDescriptorWithCount};
-    use geyserite_protocol_java::data::{DataComponents, ItemStackTemplate, ResourceKey};
+    use geyserite_protocol_java::data::{DataComponents, HolderSet, ItemStackTemplate, ResourceKey};
+    use geyserite_protocol_java::data::component::TrimPatternHolder;
     use geyserite_protocol_java::packets::clientbound::RecipeBookEntry;
 
     use super::*;
     use crate::inventory::potion::Potion;
-    use crate::session::cache::tag_registry;
+    use crate::inventory::SlotDisplay;
+    use crate::registry::java::JavaRegistries;
 
     async fn session() -> GeyserSession {
         crate::registry::Registries::load();
@@ -253,19 +281,21 @@ mod tests {
     #[tokio::test]
     async fn an_item_tag_that_bedrock_has_as_well_stays_one_ingredient() {
         let session = session().await;
+        // Poplar is newer than the tags of Bedrock that we have
         let planks: Vec<i32> = session
             .item_mappings()
             .iter()
             .filter(|it| it.java_identifier.ends_with("_planks"))
+            .filter(|it| it.java_identifier != "minecraft:poplar_planks")
             .map(|it| it.java_id)
             .collect();
         assert!(planks.len() > 10);
         let tag = std::collections::HashMap::from([(ResourceKey::minecraft("planks"), planks)]);
         session
-            .tag_cache()
-            .load_tags(std::collections::HashMap::from([(tag_registry::item(), tag)]));
+            .java_registry_cache()
+            .load_tags(std::collections::HashMap::from([(ResourceKey::parse(JavaRegistries::ITEM.name), tag)]));
 
-        let planks = SlotDisplay::Tag("minecraft:planks".to_string());
+        let planks = SlotDisplay::Tag(HolderSet::Tag("minecraft:planks".to_string()));
         let remainder = SlotDisplay::WithRemainder {
             input: Box::new(item(&session, "milk_bucket")),
             remainder: Box::new(item(&session, "bucket")),
@@ -315,8 +345,36 @@ mod tests {
         assert_eq!(recipes.len(), 2);
         assert_eq!(recipes[0].recipe_type, CraftingDataType::SmithingTransform);
         assert_eq!(identifiers(&recipes[1].inputs)[1], ("minecraft:iron_sword", 0));
-        // Not unlockable, so it isn't remembered as such
-        assert!(!session.recipe_cache().has_java_recipe(7));
+        // It can't be unlocked, but isn't added a second time
+        assert!(session.recipe_cache().has_java_recipe(7));
+        assert!(session.recipe_cache().get_bedrock_ids(7).is_empty());
+        assert_eq!(session.take_sent::<CraftingDataPacket>().len(), 1);
+        assert!(session.take_sent::<UnlockedRecipesPacket>().is_empty());
+    }
+
+    #[tokio::test]
+    async fn trims_are_recipes_without_a_result() {
+        let session = session().await;
+        let first = session.last_recipe_net_id();
+        let recipes = add(
+            &session,
+            RecipeDisplayData::Smithing {
+                template: item(&session, "coast_armor_trim_smithing_template"),
+                base: item(&session, "iron_helmet"),
+                addition: SlotDisplay::Composite(vec![item(&session, "quartz"), item(&session, "iron_ingot")]),
+                result: SlotDisplay::SmithingTrim {
+                    base: Box::new(SlotDisplay::Empty),
+                    material: Box::new(SlotDisplay::Empty),
+                    pattern: TrimPatternHolder::RegistryId(0),
+                },
+                crafting_station: SlotDisplay::Empty,
+            },
+        );
+        assert_eq!(recipes.len(), 2);
+        assert!(recipes.iter().all(|it| it.recipe_type == CraftingDataType::SmithingTrim));
+        assert!(recipes.iter().all(|it| it.outputs.is_empty()));
+        assert_eq!(session.last_recipe_net_id(), first + 2);
+        assert_eq!(session.take_sent::<CraftingDataPacket>().len(), 1);
     }
 
     #[tokio::test]

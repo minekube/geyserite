@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use bytes::{BufMut, BytesMut};
 use geyserite_protocol_java::codec::PacketCodec;
+use geyserite_protocol_java::crypt::ConnectionSettings;
 use geyserite_protocol_java::packet::{OutboundDiagnosticKind, RawPacket};
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
 use geyserite_protocol_java::packets::serverbound::ServerboundChatCommandSignedPacket;
@@ -27,6 +28,9 @@ use tokio::sync::{mpsc, watch};
 
 /// How long connecting may take, and how long the server may be silent
 const TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long a server has to read the rest after the player left
+const LAST_PACKETS: Duration = Duration::from_secs(5);
 
 /// The message that tells the server where the player really connects from.
 ///
@@ -113,35 +117,39 @@ fn lifecycle_event_after_write(
 
 /// What the writing task does, in the order it was asked to
 enum Outgoing {
+    /// Can bring settings for everything that is sent after it
     Packet(RawPacket),
-    /// Compresses everything after it that is as big as this
-    Compression(i32),
-    /// Encrypts everything after it with this secret
-    Encryption([u8; 16]),
     Close,
 }
 
-/// Writes the packets until the connection is closed, which happens after the last one was written
+/// Writes the packets until the connection is closed, which happens after the last one was written.
+/// A server that reads nothing anymore can't keep it open.
+async fn write_until_closed(
+    outgoing: mpsc::UnboundedReceiver<Outgoing>,
+    mut writer: OwnedWriteHalf,
+    queued: Arc<AtomicUsize>,
+    mut connected: watch::Receiver<bool>,
+) {
+    let given_up = async {
+        // An error means that nobody has the connection anymore
+        let _ = connected.wait_for(|connected| !connected).await;
+        tokio::time::sleep(LAST_PACKETS).await;
+    };
+    tokio::select! {
+        () = write_packets(outgoing, &mut writer, queued) => { let _ = writer.shutdown().await; }
+        () = given_up => {}
+    }
+}
+
 async fn write_packets(
     mut outgoing: mpsc::UnboundedReceiver<Outgoing>,
-    mut writer: OwnedWriteHalf,
+    writer: &mut OwnedWriteHalf,
     queued: Arc<AtomicUsize>,
 ) {
     let mut codec = PacketCodec::new();
     while let Some(next) = outgoing.recv().await {
         queued.fetch_sub(1, Ordering::Relaxed);
-        let packet = match next {
-            Outgoing::Packet(packet) => packet,
-            Outgoing::Compression(threshold) => {
-                codec.enable_compression(threshold);
-                continue;
-            }
-            Outgoing::Encryption(secret) => {
-                codec.enable_encryption(&secret);
-                continue;
-            }
-            Outgoing::Close => break,
-        };
+        let Outgoing::Packet(packet) = next else { break };
         if let Some(event) = lifecycle_event_after_dequeue(packet.diagnostic_kind()) {
             crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(event);
         }
@@ -162,7 +170,6 @@ async fn write_packets(
             crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(event);
         }
     }
-    let _ = writer.shutdown().await;
 }
 
 /// Packet bytes can contain arbitrary player identity and are never diagnostic output.
@@ -223,15 +230,17 @@ impl DownstreamReader {
         }
     }
 
-    /// Expects everything that comes after the packet read last to be compressed
-    pub fn enable_compression(&mut self, threshold: i32) {
-        self.codec.enable_compression(threshold);
+    /// Expects the settings in everything that comes after the packet read last
+    pub fn apply(&mut self, settings: &ConnectionSettings) {
+        self.codec.apply(settings);
+        if settings.encryption.is_some() {
+            self.codec.decrypt_in_place(&mut self.buffer);
+        }
     }
 
-    /// Expects everything that comes after the packet read last to be encrypted
-    pub fn enable_encryption(&mut self, secret: &[u8; 16]) {
-        self.codec.enable_encryption(secret);
-        self.codec.decrypt_in_place(&mut self.buffer);
+    /// Tells whether the connection is encrypted and compressed
+    pub fn codec(&self) -> &PacketCodec {
+        &self.codec
     }
 }
 
@@ -267,7 +276,7 @@ impl DownstreamSession {
         let (reader, writer) = stream.into_split();
         let (outgoing, packets) = mpsc::unbounded_channel();
         let (session, connected) = Self::new(outgoing);
-        tokio::spawn(write_packets(packets, writer, session.queued.clone()));
+        tokio::spawn(write_until_closed(packets, writer, session.queued.clone(), connected.clone()));
         let reader = DownstreamReader {
             reader,
             codec: PacketCodec::new(),
@@ -296,7 +305,7 @@ impl DownstreamSession {
         self.session_ref = session;
     }
 
-    /// Queues a packet
+    /// Queues a packet. Its settings are for everything that is queued after it.
     pub fn send_packet(&self, packet: &RawPacket) -> Result<(), JavaProtocolError> {
         #[cfg(feature = "packet-capture")]
         if let Some(session) = self.session_ref.upgrade() {
@@ -309,30 +318,16 @@ impl DownstreamSession {
                 );
             }
         }
-        self.queue(Outgoing::Packet(packet.clone()))
-    }
-
-    fn queue(&self, outgoing: Outgoing) -> Result<(), JavaProtocolError> {
         if self.is_closed() {
             return Err(JavaProtocolError::ConnectionClosed);
         }
         self.queued.fetch_add(1, Ordering::Relaxed);
-        self.outgoing.send(outgoing).map_err(|_| JavaProtocolError::ConnectionClosed)
+        self.outgoing.send(Outgoing::Packet(packet.clone())).map_err(|_| JavaProtocolError::ConnectionClosed)
     }
 
     /// How many packets wait to be sent
     pub fn queued(&self) -> usize {
         self.queued.load(Ordering::Relaxed)
-    }
-
-    /// Compresses the packets that are sent from now on
-    pub fn enable_compression(&self, threshold: i32) -> Result<(), JavaProtocolError> {
-        self.queue(Outgoing::Compression(threshold))
-    }
-
-    /// Encrypts the packets that are sent from now on
-    pub fn enable_encryption(&self, secret: [u8; 16]) -> Result<(), JavaProtocolError> {
-        self.queue(Outgoing::Encryption(secret))
     }
 
     /// Closes the connection after everything queued was written. Returns whether it was open.
@@ -380,10 +375,28 @@ impl DownstreamSession {
 }
 
 #[cfg(test)]
+impl DownstreamSession {
+    /// A connection whose packets stay in the queue until somebody takes them
+    pub(crate) async fn with_queue() -> (Self, DownstreamReader, impl FnMut() -> Vec<RawPacket>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (_, mut reader) = Self::connect(listener.local_addr().unwrap(), None).await.unwrap();
+        let (outgoing, mut queue) = mpsc::unbounded_channel();
+        let (session, connected) = Self::new(outgoing);
+        reader.connected = connected;
+        let take = move || {
+            let packets = std::iter::from_fn(|| queue.try_recv().ok());
+            packets.filter_map(|next| if let Outgoing::Packet(packet) = next { Some(packet) } else { None }).collect()
+        };
+        (session, reader, take)
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent;
     use bytes::Bytes;
+    use geyserite_protocol_java::crypt::Encryption;
     use geyserite_protocol_java::packets::serverbound::{
         ServerboundChatCommandPacket, ServerboundKeepAlivePacket, ServerboundSelectKnownPacksPacket,
     };
@@ -428,14 +441,21 @@ mod tests {
         RawPacket::new(id, Bytes::from_static(data))
     }
 
+    /// The settings of the player and those of the server, which are the other way around
+    fn encryption() -> (ConnectionSettings, ConnectionSettings) {
+        let player = Encryption { in_key: [1; 16], out_key: [2; 16], in_iv: [3; 16], out_iv: [4; 16] };
+        let server = Encryption { in_key: [2; 16], out_key: [1; 16], in_iv: [4; 16], out_iv: [3; 16] };
+        let settings = |encryption| ConnectionSettings { encryption: Some(encryption), compression: None };
+        (settings(player), settings(server))
+    }
+
     #[tokio::test]
-    async fn compression_and_encryption_start_at_their_place_in_the_queue() {
+    async fn compression_and_encryption_start_after_the_packet_with_the_settings() {
         let (session, mut reader, mut server) = connected().await;
-        let secret = [7; 16];
-        session.send_packet(&packet(1, b"key")).unwrap();
-        session.enable_encryption(secret).unwrap();
-        session.send_packet(&packet(2, b"encrypted")).unwrap();
-        session.enable_compression(4).unwrap();
+        let (player_settings, server_settings) = encryption();
+        let compression = ConnectionSettings { encryption: None, compression: Some(4) };
+        session.send_packet(&packet(1, b"key").with_settings_after(player_settings)).unwrap();
+        session.send_packet(&packet(2, b"encrypted").with_settings_after(compression.clone())).unwrap();
         session.send_packet(&packet(3, b"compressed too")).unwrap();
         assert!(session.close());
 
@@ -443,10 +463,10 @@ mod tests {
         while server.read_buf(&mut received).await.unwrap() > 0 {}
         let mut codec = PacketCodec::new();
         assert_eq!(codec.decode(&mut received).unwrap().unwrap().id, 1);
-        codec.enable_encryption(&secret);
+        codec.apply(&server_settings);
         codec.decrypt_in_place(&mut received);
         assert_eq!(codec.decode(&mut received).unwrap().unwrap().data, b"encrypted"[..]);
-        codec.enable_compression(4);
+        codec.apply(&compression);
         assert_eq!(codec.decode(&mut received).unwrap().unwrap().data, b"compressed too"[..]);
         assert!(received.is_empty());
 
@@ -458,17 +478,16 @@ mod tests {
     #[tokio::test]
     async fn reads_what_arrived_together_with_the_last_unencrypted_packet() {
         let (session, mut reader, mut server) = connected().await;
-        let secret = [9; 16];
+        let (player_settings, server_settings) = encryption();
         let mut codec = PacketCodec::new();
-        let mut sent = codec.encode(&packet(1, b"hello")).unwrap().to_vec();
-        codec.enable_encryption(&secret);
+        let mut sent = codec.encode(&packet(1, b"hello").with_settings_after(server_settings)).unwrap().to_vec();
         sent.extend(codec.encode(&packet(2, b"first")).unwrap());
         let last = codec.encode(&packet(3, b"second")).unwrap();
         sent.extend(&last[..3]);
         server.write_all(&sent).await.unwrap();
 
         assert_eq!(reader.read().await.unwrap().id, 1);
-        reader.enable_encryption(&secret);
+        reader.apply(&player_settings);
         assert_eq!(reader.read().await.unwrap().data, b"first"[..]);
         server.write_all(&last[3..]).await.unwrap();
         assert_eq!(reader.read().await.unwrap().data, b"second"[..]);
@@ -476,6 +495,23 @@ mod tests {
         drop(server);
         assert!(matches!(reader.read().await, Err(ReadError::EndOfStream)));
         assert!(!session.is_closed());
+    }
+
+    #[tokio::test]
+    async fn a_server_that_reads_nothing_does_not_keep_the_connection() {
+        let (session, reader, mut server) = connected().await;
+        for _ in 0..64 {
+            session.send_packet(&RawPacket::new(1, vec![7; 1024 * 1024].into())).unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(session.queued() > 0, "the system has bigger buffers than expected");
+        session.close();
+        drop(reader);
+        tokio::time::sleep(LAST_PACKETS + Duration::from_secs(1)).await;
+        assert!(session.outgoing.is_closed());
+        // The connection is gone too, after what the system had taken already
+        let mut rest = vec![0; 1024 * 1024];
+        while server.read(&mut rest).await.is_ok_and(|read| read > 0) {}
     }
 
     #[test]

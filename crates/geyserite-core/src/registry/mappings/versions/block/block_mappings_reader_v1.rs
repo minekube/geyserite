@@ -3,16 +3,16 @@
 //! Ported from: org/geysermc/geyser/registry/mappings/versions/block/BlockMappingsReader_v1.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/mappings/versions/block/BlockMappingsReader_v1.java
 
-use crate::level::block::java_block::JavaBlock;
-use crate::level::block::types::BlockState;
+use crate::level::block::JavaBlock;
+use crate::level::block::BlockState;
 use crate::item::exception::InvalidCustomMappingsFileException;
 use crate::level::block::{GeyserCustomBlockComponents, GeyserCustomBlockData, GeyserMaterialInstance};
 use crate::level::block::geyser_custom_block_data::CreativeCategory;
-use crate::registry::mappings::{CustomBlockMapping, CustomBlockStateMapping, MappingsReader};
+use crate::registry::mappings::mappings_reader::{Context, MappingsReader};
+use crate::registry::mappings::CustomBlockMapping;
 use crate::level::physics::BoundingBox;
 use crate::registry::BlockRegistries;
 use crate::util::block_utils::BlockUtils;
-use crate::util::MinecraftKey;
 use crate::GeyserImpl;
 use geyserite_api::block::custom::component::{
     BoxComponent, CustomBlockComponents, GeometryComponent, MaterialInstance, PlacementConditions,
@@ -20,10 +20,10 @@ use geyserite_api::block::custom::component::{
     TransformationComponent,
 };
 use geyserite_api::block::custom::CustomBlockPermutation;
+use geyserite_api::Identifier;
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Map as JsonMap, Value as JsonValue};
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 
 /// An error refuses the whole block, like the exceptions of Java
 type Result<T, E = InvalidCustomMappingsFileException> = std::result::Result<T, E>;
@@ -32,23 +32,18 @@ type Result<T, E = InvalidCustomMappingsFileException> = std::result::Result<T, 
 pub struct BlockMappingsReaderV1;
 
 impl MappingsReader<String, CustomBlockMapping> for BlockMappingsReaderV1 {
-    fn read(&self, file: &Path, mappings: &JsonMap<String, JsonValue>, consumer: &mut dyn FnMut(String, CustomBlockMapping)) {
-        for (key, value) in mappings {
+    fn read(&self, context: &mut Context<'_, String, CustomBlockMapping>) {
+        for (key, value) in context.sorted_mappings() {
             if !value.is_object() {
                 continue;
             }
-            let identifier = MinecraftKey::parse(key).as_string();
-            match self.read_block_mapping_entry(&identifier, value) {
-                Ok(mapping) => consumer(identifier, mapping),
-                Err(error) => {
-                    GeyserImpl::instance().logger().error(&format!(
-                        "Error in registering blocks for custom mapping file: {}",
-                        file.display()
-                    ));
-                    GeyserImpl::instance()
-                        .logger()
-                        .error(&format!("due to entry: {key}: {error}"));
-                }
+            let result = Identifier::parse(key).map_err(|error| error.to_string()).and_then(|key| {
+                let key = key.to_string();
+                let mapping = self.read_block_mapping_entry(&key, value);
+                context.accept(key, mapping.map_err(|error| error.to_string())?)
+            });
+            if let Err(error) = result {
+                context.report_error(format!("failed registering blocks due to key {key}: {error}"));
             }
         }
     }
@@ -67,21 +62,15 @@ impl BlockMappingsReaderV1 {
         let name = &*name.ok_or_else(|| InvalidCustomMappingsFileException::new("A block entry has no name"))?;
         let flag = |key| object.get(key).map_or(Ok(false), as_bool);
         let included_in_creative_inventory = flag("included_in_creative_inventory")?;
-        let creative_category = match object.get("creative_category").map(as_string).transpose()? {
-            None => None,
-            Some(category) => match category.to_lowercase().as_str() {
-                "construction" => Some(CreativeCategory::Construction),
-                "nature" => Some(CreativeCategory::Nature),
-                "equipment" => Some(CreativeCategory::Equipment),
-                "items" => Some(CreativeCategory::Items),
-                "none" => None,
-                _ => {
-                    return Err(InvalidCustomMappingsFileException::new(format!(
-                        "Invalid creative category \"{category}\" for block \"{name}\""
-                    )));
-                }
-            },
-        };
+        let creative_category = object.get("creative_category").map(as_string).transpose()?;
+        let creative_category = creative_category.map(|category| {
+            CreativeCategory::from_name(&category.to_lowercase()).ok_or_else(|| {
+                InvalidCustomMappingsFileException::new(format!(
+                    "Invalid creative category \"{category}\" for block \"{name}\""
+                ))
+            })
+        });
+        let creative_category = creative_category.transpose()?;
         let creative_group = object.get("creative_group").map(as_string).transpose()?;
         let only_override_states = flag("only_override_states")?;
         let block_data_builder = GeyserCustomBlockData::builder()
@@ -96,12 +85,12 @@ impl BlockMappingsReaderV1 {
                 .components(components)
                 .build()
                 .map_err(InvalidCustomMappingsFileException::new)?;
-            let mut states = HashMap::new();
-            states.insert(
-                identifier.to_owned(),
-                CustomBlockStateMapping::new(data.default_block_state().clone(), None),
-            );
-            return Ok(CustomBlockMapping::new(data, states, identifier, !only_override_states));
+            return Ok(CustomBlockMapping {
+                states: HashMap::from([(identifier.to_owned(), data.default_block_state().clone())]),
+                data,
+                java_identifier: identifier.to_owned(),
+                override_item: !only_override_states,
+            });
         }
 
         let mut components_by_state = IndexMap::new();
@@ -186,9 +175,9 @@ impl BlockMappingsReaderV1 {
                 state_builder = state_builder.string_property(property, value);
             }
             let custom_state = state_builder.build().map_err(InvalidCustomMappingsFileException::new)?;
-            states.insert(state, CustomBlockStateMapping::new(custom_state, None));
+            states.insert(state, custom_state);
         }
-        Ok(CustomBlockMapping::new(data, states, identifier, override_item))
+        Ok(CustomBlockMapping { data, states, java_identifier: identifier.to_owned(), override_item })
     }
 
     fn create_custom_block_components_mapping(
@@ -245,6 +234,7 @@ impl BlockMappingsReaderV1 {
             builder = builder.light_dampening(as_i32(value)?).map_err(invalid)?;
         }
         builder = builder.place_air(node.get("place_air").map_or(Ok(true), as_bool)?);
+        builder = builder.interactable(node.get("interactable").map_or(Ok(false), as_bool)?);
         if let Some(value) = node.get("transformation") {
             let transformation = Self::create_transformation_component(value)?;
             builder = builder.transformation(transformation).map_err(invalid)?;
@@ -344,7 +334,10 @@ impl BlockMappingsReaderV1 {
             });
             builder = builder.bone_visibility(Some(values.collect::<Result<_>>()?));
         }
-        Ok(builder.build())
+        Ok(builder
+            .culling(object.get("culling").map(as_string).transpose()?)
+            .culling_layer(object.get("culling_layer").map(as_string).transpose()?)
+            .build())
     }
 
     fn create_transformation_component(element: &JsonValue) -> Result<TransformationComponent> {
@@ -361,11 +354,23 @@ impl BlockMappingsReaderV1 {
 
     fn create_material_instance_component(object: &JsonMap<String, JsonValue>) -> Result<MaterialInstance> {
         let render_method = object.get("render_method").map_or_else(|| Ok("opaque".to_owned()), as_string)?;
+        let flag = |key| object.get(key).map_or(Ok(false), as_bool);
+        let ambient_occlusion = match object.get("ambient_occlusion") {
+            None | Some(JsonValue::Bool(true)) => 1.0,
+            // It was only on or off in older formats of Bedrock
+            Some(JsonValue::Bool(false)) => 0.0,
+            Some(exponent) => as_f32(exponent)?,
+        };
         Ok(GeyserMaterialInstance::builder()
             .texture(object.get("texture").map(as_string).transpose()?)
             .render_method(Some(render_method))
             .face_dimming(object.get("face_dimming").map_or(Ok(true), as_bool)?)
-            .ambient_occlusion(object.get("ambient_occlusion").map_or(Ok(true), as_bool)?)
+            .ambient_occlusion_exponent(ambient_occlusion)
+            .map_err(InvalidCustomMappingsFileException::new)?
+            .tint_method(object.get("tint_method").map(as_string).transpose()?)
+            .isotropic(flag("isotropic")?)
+            .texture_variation(flag("texture_variation")?)
+            .alpha_masked_tint(flag("alpha_masked_tint")?)
             .build())
     }
 
@@ -477,13 +482,13 @@ fn as_three<T>(value: &JsonValue, read: fn(&JsonValue) -> Result<T>) -> Result<[
 #[cfg(test)]
 mod tests {
     use super::{BlockMappingsReaderV1, CustomBlockMapping};
-    use crate::level::block::java_block::JavaBlock;
+    use crate::level::block::JavaBlock;
     use geyserite_api::block::custom::component::{BoxComponent, CustomBlockComponents};
     use crate::level::block::geyser_custom_block_data::CreativeCategory;
     use crate::registry::mappings::mappings_config_reader::MappingsConfigReader;
-    use crate::registry::mappings::{MappingsReader, MappingsType};
+    use crate::registry::mappings::mappings_reader::read_all;
+    use crate::registry::mappings::MappingsType;
     use serde_json::json;
-    use std::path::Path;
 
     #[test]
     fn reads_a_single_state_block_and_its_creative_fields() {
@@ -496,10 +501,7 @@ mod tests {
                 "creative_group": "itemGroup.name.test"
             }
         });
-        let mut received = Vec::new();
-        BlockMappingsReaderV1.read(Path::new("test.json"), mappings.as_object().unwrap(), &mut |key, value| {
-            received.push((key, value));
-        });
+        let (mut received, _) = read_all(&BlockMappingsReaderV1, &mappings);
         assert_eq!(received.len(), 1);
         let (identifier, mapping) = received.pop().unwrap();
         assert_eq!(identifier, "minecraft:stone");
@@ -508,6 +510,21 @@ mod tests {
         assert_eq!(mapping.data.creative_group(), Some("itemGroup.name.test"));
         assert!(mapping.states.contains_key("minecraft:stone"));
         assert!(mapping.override_item);
+    }
+
+    #[test]
+    fn all_creative_categories_are_known() {
+        crate::registry::Registries::load();
+        let read = |category: &str| {
+            let block = json!({ "name": "stone", "creative_category": category });
+            let mapping = BlockMappingsReaderV1.read_block_mapping_entry("minecraft:stone", &block);
+            mapping.ok().map(|mapping| mapping.data.creative_category())
+        };
+        for category in CreativeCategory::VALUES {
+            assert_eq!(read(category.internal_name()), Some(Some(category)));
+        }
+        assert_eq!(read("ITEM_COMMAND_ONLY"), Some(Some(CreativeCategory::ItemCommandOnly)));
+        assert_eq!(read("weapons"), None);
     }
 
     #[test]
@@ -530,13 +547,47 @@ mod tests {
         assert_eq!(components.collision_boxes()[2].origin_y, 16.0);
     }
 
+    #[test]
+    fn looks_and_interactions_are_read() {
+        let components = |components: serde_json::Value| {
+            BlockMappingsReaderV1.create_custom_block_components_mapping(&components, "minecraft:stone", "test")
+        };
+        let read = components(json!({
+            "interactable": true,
+            "geometry": { "identifier": "geometry.test", "culling": "test:rules", "culling_layer": "test:layer" },
+            "material_instances": {
+                "*": {},
+                "up": {
+                    "texture": "top", "render_method": "blend", "tint_method": "grass",
+                    "face_dimming": false, "ambient_occlusion": 2.5, "isotropic": true,
+                    "texture_variation": true, "alpha_masked_tint": true
+                },
+                "down": { "ambient_occlusion": false }
+            }
+        }))
+        .unwrap();
+        assert!(read.interactable());
+        let geometry = read.geometry().unwrap();
+        assert_eq!((geometry.culling(), geometry.culling_layer()), (Some("test:rules"), Some("test:layer")));
+
+        let up = &read.material_instances()["up"];
+        assert_eq!((up.render_method(), up.tint_method()), (Some("blend"), Some("grass")));
+        assert!(!up.face_dimming() && up.isotropic() && up.texture_variation() && up.alpha_masked_tint());
+        let any = &read.material_instances()["*"];
+        assert_eq!((any.render_method(), any.tint_method()), (Some("opaque"), None));
+        assert!(any.face_dimming() && !any.isotropic() && !any.texture_variation() && !any.alpha_masked_tint());
+        let occlusion = ["*", "up", "down"].map(|face| read.material_instances()[face].ambient_occlusion_exponent());
+        assert_eq!(occlusion, [1.0, 2.5, 0.0]);
+
+        assert!(!components(json!({})).unwrap().interactable());
+        let material = json!({ "material_instances": { "*": { "ambient_occlusion": 11 } } });
+        assert!(components(material).is_err());
+    }
+
     fn read(mappings: serde_json::Value) -> Vec<CustomBlockMapping> {
         crate::registry::Registries::load();
-        let mut received = Vec::new();
-        let mappings = mappings.as_object().unwrap();
-        BlockMappingsReaderV1
-            .read(Path::new("test.json"), mappings, &mut |_, mapping| received.push(mapping));
-        received
+        let (received, _) = read_all(&BlockMappingsReaderV1, &mappings);
+        received.into_iter().map(|(_, mapping)| mapping).collect()
     }
 
     /// The boxes of a Java state that a mapping doesn't say anything about
@@ -637,7 +688,10 @@ mod tests {
         MappingsConfigReader::load_custom_mappings_from_directory(
             &MappingsType::blocks(),
             &directory,
-            &mut |identifier, mapping| mappings.push((identifier, mapping)),
+            &mut |identifier, mapping| {
+                mappings.push((identifier, mapping));
+                Ok(())
+            },
         );
         std::fs::remove_dir_all(&directory).unwrap();
 

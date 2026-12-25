@@ -12,11 +12,12 @@ use geyserite_protocol_java::data::level::BlockEntityInfo;
 use geyserite_protocol_java::packets::ClientboundLevelChunkWithLightPacket;
 
 use crate::level::block::java_block::JavaBlock;
-use crate::level::block::types::BlockState;
+use crate::level::block::{is_waterlogged, BlockState};
 use crate::level::block::update::refresh_item_frame;
 use crate::level::chunk::bitarray::BitArrayVersion;
 use crate::level::chunk::{BlockStorage, GeyserChunkSection, BLOCK_STORAGE_SIZE};
-use crate::registry::{BlockMappings, BlockRegistries};
+use crate::registry::BlockMappings;
+use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
 use crate::translator::level::block::entity::{
     bedrock_only_tag, block_entity_tag, has_bedrock_only_tag, translate_skull, BlockEntityType,
@@ -82,7 +83,9 @@ fn translate_chunk(
     let bedrock_dimension = session.bedrock_dimension_type();
     let bedrock_y_offset = bedrock_dimension.min_y >> 4;
     let bedrock_size = (bedrock_dimension.height >> 4) as usize;
-    let biome_registry_size = session.registry_cache().read().biomes().len();
+    let registries = session.java_registries();
+    let biomes = registries.registry(JavaRegistries::BIOME);
+    let biome_registry_size = biomes.len();
 
     let mut java_blocks = Vec::with_capacity(chunk_size);
     let mut java_biomes = Vec::with_capacity(chunk_size);
@@ -151,16 +154,21 @@ fn translate_chunk(
     // dimension is
     let bedrock_dimension_id = bedrock_dimension.bedrock_id();
     let dimension = session.dimension_type();
-    let biome_id = |java_id| {
-        session.registry_cache().read().bedrock_biome_id(java_id, dimension.as_deref())
-    };
+    let custom_biomes = session.custom_biome_cache().bedrock_ids();
+    let translator = BiomeTranslator::new(&biomes, &custom_biomes, dimension.as_deref());
+    // Most sections have the same biomes as the one below
+    let mut last: Option<(&DataPalette, BlockStorage)> = None;
     for section_y in (bedrock_y_offset..).take(bedrock_size) {
         match usize::try_from(section_y - y_offset) {
             // Below the height of the Java world
             Err(_) => output.put_slice(&EMPTY_BIOME_DATA),
             Ok(index) => match java_biomes.get(index) {
-                Some(biomes) => BiomeTranslator::to_bedrock_biome(biomes, biome_id)
-                    .write_to_network(&mut output),
+                Some(biomes) => {
+                    let same = last.take().filter(|(last, _)| *last == biomes);
+                    let (_, bedrock) =
+                        last.insert(same.unwrap_or_else(|| (biomes, translator.to_bedrock(biomes))));
+                    bedrock.write_to_network(&mut output);
+                }
                 // Above the height of the Java world
                 None => output.put_u8(SAME_BIOMES),
             },
@@ -288,10 +296,6 @@ fn translate_global_blocks(
     vec![BlockStorage::from_parts(blocks, palette), BlockStorage::from_parts(water, water_palette)]
 }
 
-fn is_waterlogged(java_id: i32) -> bool {
-    BlockRegistries::waterlogged_states().contains(java_id)
-}
-
 /// The block entities at the end of the packet
 struct BlockEntities<'a> {
     mappings: &'a BlockMappings,
@@ -344,6 +348,7 @@ impl BlockEntities<'_> {
 mod tests {
     use super::*;
     use crate::level::block::java_block::state;
+    use crate::session::cache::custom_biome_cache::tests::custom_biomes;
     use crate::session::cache::skull_cache::tests::session_with_defined_head;
     use crate::skin::web::testing::textures_property;
     use geyserite_protocol_java::data::chunk::BitStorage;
@@ -461,6 +466,27 @@ mod tests {
         let ends = (0..bedrock.data.len()).rev().filter(|index| bedrock.data[*index] == 10);
         let tag = ends.map(|index| tags(&bedrock.data[index..])).next().unwrap();
         assert_eq!(tag.iter().map(summary).collect::<Vec<_>>(), [("Chest".into(), [33, 64, -48])]);
+    }
+
+    #[tokio::test]
+    async fn a_chunk_has_the_custom_biomes_of_the_session() {
+        let session = GeyserSession::for_test().await;
+        session.java_registry_cache().set_for_test(&[(
+            "minecraft:worldgen/biome",
+            &[("test:biome", Some(nbtx::Value::Compound(Default::default())))],
+        )]);
+        let custom_biomes = custom_biomes(&[("test:biome", "test:bedrock_biome")]);
+        let registries = session.java_registries();
+        assert!(session.custom_biome_cache().update(&custom_biomes, &registries.registry(JavaRegistries::BIOME)));
+
+        let packet = chunk(vec![0; 8], vec![]);
+        let bedrock = translate_chunk(&session, &BlockMappings::default(), packet).unwrap();
+
+        // Without blocks there are only the biomes, one for each section, and the border blocks
+        let mut biome = BytesMut::new();
+        BlockStorage::with_version(30000, BitArrayVersion::V0).write_to_network(&mut biome);
+        assert_eq!(bedrock.sub_chunk_count, 0);
+        assert_eq!(bedrock.data, [biome.repeat(24), vec![0]].concat());
     }
 
     #[tokio::test]
@@ -589,7 +615,7 @@ mod tests {
     #[test]
     fn sections_of_every_size_are_the_same_as_block_by_block() {
         let water = state("oak_slab", &[("type", "bottom"), ("waterlogged", "true")]).java_id();
-        BlockRegistries::waterlogged_states().insert(water);
+        
         let mut mappings = BlockMappings::default();
         // Some blocks look the same in Bedrock, and air is not the first one
         mappings.java_to_bedrock = (0..JavaBlock::total_states() as i32).map(|id| 9 + id / 2).collect();

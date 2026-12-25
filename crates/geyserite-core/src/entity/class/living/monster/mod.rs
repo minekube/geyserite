@@ -20,6 +20,7 @@ mod vex;
 mod warden;
 pub mod wither;
 mod zoglin;
+pub mod frostbite;
 mod zombie;
 
 pub use blaze::BlazeEntity;
@@ -43,4 +44,5 @@ pub use vex::VexEntity;
 pub use warden::WardenEntity;
 pub use wither::WitherEntity;
 pub use zoglin::ZoglinEntity;
+pub use frostbite::FrostbiteEntity;
 pub use zombie::{ZombieEntity, ZombieVillagerEntity, ZombifiedPiglinEntity};

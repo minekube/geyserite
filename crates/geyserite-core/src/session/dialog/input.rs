@@ -15,22 +15,27 @@ use nbtx::Value;
 use crate::session::form::{Form, FormValues};
 use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
-use crate::translator::text::MessageTranslator;
+use crate::translator::text::TextTranslator;
 use crate::util::nbt_map::{Compound, NbtMapExt};
 use crate::util::MinecraftKey;
 
+use super::component;
+
+#[derive(Debug)]
 pub struct DialogInput {
     key: String,
-    label: String,
+    /// A component in JSON, `None` if it's hidden
+    label: Option<String>,
     kind: Kind,
     default: InputValue,
 }
 
+#[derive(Debug)]
 enum Kind {
     Boolean { on_true: String, on_false: String },
     NumberRange { start: f32, end: f32, step: f32 },
-    /// The IDs and labels of the options
-    SingleOption(Vec<(String, String)>),
+    /// The IDs and labels of the options, which are components in JSON
+    SingleOption(Vec<(String, Option<String>)>),
     Text { max_length: usize },
 }
 
@@ -43,15 +48,14 @@ enum InputValue {
 }
 
 impl DialogInput {
-    pub fn read(session: &GeyserSession, map: &Compound) -> Result<Self, &'static str> {
-        let text = |tag| MessageTranslator::convert_from_nullable_nbt_tag(session, tag);
+    pub fn read(map: &Compound) -> Result<Self, &'static str> {
         let number = |key, default| map.number(key).map_or(default, |value| value as f32);
-        let mut label = text(map.get("label")).unwrap_or_default();
+        let label = component(map.get("label"))?;
         let kind = MinecraftKey::parse(map.string("type")).to_string();
         // Only these have the option to hide it
-        if matches!(kind.as_str(), "minecraft:text" | "minecraft:single_option") && !map.bool_or("label_visible", true) {
-            label.clear();
-        }
+        let hidden = matches!(kind.as_str(), "minecraft:text" | "minecraft:single_option")
+            && !map.bool_or("label_visible", true);
+        let label = Some(label).filter(|_| !hidden);
 
         let (kind, default) = match kind.as_str() {
             "minecraft:boolean" => (
@@ -78,7 +82,7 @@ impl DialogInput {
                         initial = options.len();
                     }
                     let id = option.string("id").to_string();
-                    let label = text(option.get("display")).unwrap_or_else(|| id.clone());
+                    let label = option.get("display").map(|label| component(Some(label))).transpose()?;
                     options.push((id, label));
                 }
                 let default = options.get(initial).ok_or("an input has no options")?.0.clone();
@@ -93,19 +97,24 @@ impl DialogInput {
         Ok(Self { key: map.string("key").to_string(), label, kind, default })
     }
 
-    fn add_to(&self, form: Form, value: &InputValue) -> Form {
+    fn add_to(&self, form: Form, translator: &dyn TextTranslator, value: &InputValue) -> Form {
+        let label = self.label.as_ref().map_or_else(String::new, |label| translator.convert_text(label));
         match (&self.kind, value) {
-            (Kind::Boolean { .. }, InputValue::Boolean(value)) => form.toggle(&self.label, *value),
+            (Kind::Boolean { .. }, InputValue::Boolean(value)) => form.toggle(&label, *value),
             // Java shows the value in the label of the slider, a Bedrock client can't change it
             (Kind::NumberRange { start, end, step }, InputValue::Number(value)) => {
-                form.slider(&self.label, *start, *end, *step, *value)
+                form.slider(&label, *start, *end, *step, *value)
             }
             (Kind::SingleOption(options), InputValue::Text(value)) => {
-                let labels: Vec<_> = options.iter().map(|(_, label)| label).collect();
+                let text = |(id, label): &(String, Option<String>)| match label {
+                    Some(label) => translator.convert_text(label),
+                    None => id.clone(),
+                };
+                let labels: Vec<_> = options.iter().map(text).collect();
                 let selected = options.iter().position(|(id, _)| id == value).unwrap_or_default();
-                form.dropdown(&self.label, &labels, selected)
+                form.dropdown(&label, &labels, selected)
             }
-            (_, InputValue::Text(value)) => form.input(&self.label, "", value),
+            (_, InputValue::Text(value)) => form.input(&label, "", value),
             _ => form,
         }
     }
@@ -156,8 +165,9 @@ impl ParsedInputs {
     }
 
     /// Adds the fields with these values and what is wrong with them
-    pub fn add_to(&self, mut form: Form, locale: &str) -> Form {
-        let translate = |key, args: &[&str]| GeyserLocale::get_player_locale_string(key, locale, args);
+    pub fn add_to(&self, mut form: Form, session: &GeyserSession) -> Form {
+        let locale = session.locale();
+        let translate = |key, args: &[&str]| GeyserLocale::get_player_locale_string(key, &locale, args);
         for (input, value) in &self.values {
             if let Some(limit) = input.exceeded_limit(value) {
                 let error = translate("geyser.dialogs.text_input_limit", &[&limit.to_string()]);
@@ -165,7 +175,7 @@ impl ParsedInputs {
                     .label(&format!("§c{}", translate("geyser.dialogs.input_validation_error", &[&error])))
                     .label(&format!("§c{}", translate("geyser.dialogs.input_adjust", &[])));
             }
-            form = input.add_to(form, value);
+            form = input.add_to(form, session, value);
         }
         form
     }

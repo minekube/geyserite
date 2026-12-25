@@ -1,306 +1,313 @@
-//! Block tags
+//! The block tags of vanilla
 //!
 //! Ported from: org/geysermc/geyser/session/cache/tags/BlockTag.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/tags/BlockTag.java
-//!
-//! Lists vanilla block tags used for block categorization.
-//!
-//! Scope note: this catalog is a curated subset of Java's full `BlockTag.java` (which lists
-//! ~230+ constants), not a 1:1 port of every entry - that predates this file's most recent
-//! sync and is a pre-existing gap unrelated to any specific commit. This sync (from
-//! GeyserMC/Geyser@7ccf9d3a0..ee8e3d5c0, the 26.1 diamond merge) adds exactly the tag
-//! identifiers that diff introduced, and confirms the tags that diff *removed* from Java were
-//! never present here to begin with (see `test_removed_tags_were_never_present`). It does not
-//! attempt to backfill the rest of the pre-existing gap - that's a separate, larger task.
 
-/// Block tag reference
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct BlockTag {
-    /// Tag name (e.g., "wool", "planks")
-    pub name: String,
-}
+use crate::level::block::JavaBlock;
+use crate::registry::java::JavaRegistries;
 
-impl BlockTag {
-    /// Create a new block tag
-    pub const fn new_static(_name: &'static str) -> Self {
-        Self {
-            name: String::new(), // Will be replaced at runtime
-        }
-    }
-
-    /// Create a new block tag
-    pub fn new(name: impl Into<String>) -> Self {
-        Self { name: name.into() }
-    }
-
-    /// Get the full identifier (minecraft:name)
-    pub fn identifier(&self) -> String {
-        format!("minecraft:{}", self.name)
-    }
-}
-
-// Common block tags
-impl BlockTag {
-    pub fn wool() -> Self { Self::new("wool") }
-    pub fn planks() -> Self { Self::new("planks") }
-    pub fn stone_bricks() -> Self { Self::new("stone_bricks") }
-    pub fn wooden_buttons() -> Self { Self::new("wooden_buttons") }
-    pub fn stone_buttons() -> Self { Self::new("stone_buttons") }
-    pub fn buttons() -> Self { Self::new("buttons") }
-    pub fn wool_carpets() -> Self { Self::new("wool_carpets") }
-    pub fn wooden_doors() -> Self { Self::new("wooden_doors") }
-    pub fn wooden_stairs() -> Self { Self::new("wooden_stairs") }
-    pub fn wooden_slabs() -> Self { Self::new("wooden_slabs") }
-    pub fn wooden_fences() -> Self { Self::new("wooden_fences") }
-    pub fn fence_gates() -> Self { Self::new("fence_gates") }
-    pub fn doors() -> Self { Self::new("doors") }
-    pub fn saplings() -> Self { Self::new("saplings") }
-    pub fn logs() -> Self { Self::new("logs") }
-    pub fn logs_that_burn() -> Self { Self::new("logs_that_burn") }
-    pub fn sand() -> Self { Self::new("sand") }
-    pub fn slabs() -> Self { Self::new("slabs") }
-    pub fn walls() -> Self { Self::new("walls") }
-    pub fn stairs() -> Self { Self::new("stairs") }
-    pub fn anvil() -> Self { Self::new("anvil") }
-    pub fn rails() -> Self { Self::new("rails") }
-    pub fn leaves() -> Self { Self::new("leaves") }
-    pub fn prevents_nearby_leaf_decay() -> Self { Self::new("prevents_nearby_leaf_decay") }
-    pub fn trapdoors() -> Self { Self::new("trapdoors") }
-    pub fn small_flowers() -> Self { Self::new("small_flowers") }
-    pub fn flowers() -> Self { Self::new("flowers") }
-    pub fn beds() -> Self { Self::new("beds") }
-    pub fn fences() -> Self { Self::new("fences") }
-    pub fn candles() -> Self { Self::new("candles") }
-    pub fn gold_ores() -> Self { Self::new("gold_ores") }
-    pub fn iron_ores() -> Self { Self::new("iron_ores") }
-    pub fn diamond_ores() -> Self { Self::new("diamond_ores") }
-    pub fn coal_ores() -> Self { Self::new("coal_ores") }
-    pub fn copper_ores() -> Self { Self::new("copper_ores") }
-    pub fn dirt() -> Self { Self::new("dirt") }
-    pub fn mud() -> Self { Self::new("mud") }
-    pub fn moss_blocks() -> Self { Self::new("moss_blocks") }
-    pub fn grass_blocks() -> Self { Self::new("grass_blocks") }
-    pub fn terracotta() -> Self { Self::new("terracotta") }
-    pub fn shulker_boxes() -> Self { Self::new("shulker_boxes") }
-    pub fn signs() -> Self { Self::new("signs") }
-    pub fn all_signs() -> Self { Self::new("all_signs") }
-    pub fn banners() -> Self { Self::new("banners") }
-    pub fn flower_pots() -> Self { Self::new("flower_pots") }
-    pub fn ice() -> Self { Self::new("ice") }
-    pub fn valid_spawn() -> Self { Self::new("valid_spawn") }
-    pub fn coral_blocks() -> Self { Self::new("coral_blocks") }
-    pub fn dragon_immune() -> Self { Self::new("dragon_immune") }
-    pub fn wither_immune() -> Self { Self::new("wither_immune") }
-    pub fn beehives() -> Self { Self::new("beehives") }
-    pub fn crops() -> Self { Self::new("crops") }
-    pub fn fire() -> Self { Self::new("fire") }
-    pub fn beacon_base_blocks() -> Self { Self::new("beacon_base_blocks") }
-    pub fn climbable() -> Self { Self::new("climbable") }
-    pub fn campfires() -> Self { Self::new("campfires") }
-    pub fn snow() -> Self { Self::new("snow") }
-    
-    // Mineable tags
-    pub fn mineable_axe() -> Self { Self::new("mineable/axe") }
-    pub fn mineable_hoe() -> Self { Self::new("mineable/hoe") }
-    pub fn mineable_pickaxe() -> Self { Self::new("mineable/pickaxe") }
-    pub fn mineable_shovel() -> Self { Self::new("mineable/shovel") }
-    
-    // Tool requirement tags
-    pub fn needs_diamond_tool() -> Self { Self::new("needs_diamond_tool") }
-    pub fn needs_iron_tool() -> Self { Self::new("needs_iron_tool") }
-    pub fn needs_stone_tool() -> Self { Self::new("needs_stone_tool") }
-    
-    // Spawnable on tags
-    pub fn animals_spawnable_on() -> Self { Self::new("animals_spawnable_on") }
-    pub fn foxes_spawnable_on() -> Self { Self::new("foxes_spawnable_on") }
-    pub fn wolves_spawnable_on() -> Self { Self::new("wolves_spawnable_on") }
-    
-    // Misc
-    pub fn replaceable() -> Self { Self::new("replaceable") }
-    pub fn air() -> Self { Self::new("air") }
-    pub fn dampens_vibrations() -> Self { Self::new("dampens_vibrations") }
-    pub fn soul_fire_base_blocks() -> Self { Self::new("soul_fire_base_blocks") }
-    pub fn piglin_repellents() -> Self { Self::new("piglin_repellents") }
-    pub fn hoglin_repellents() -> Self { Self::new("hoglin_repellents") }
-    pub fn strider_warm_blocks() -> Self { Self::new("strider_warm_blocks") }
-    pub fn fall_damage_resetting() -> Self { Self::new("fall_damage_resetting") }
-    pub fn enchantment_power_provider() -> Self { Self::new("enchantment_power_provider") }
-
-    // Substrate / placement-support tags
-    // Added in GeyserMC/Geyser@7ccf9d3a0..ee8e3d5c0 (26.1 diamond merge). Java's diff also
-    // removed a handful of older tags this port never had (`bamboo_plantable_on`,
-    // `mushroom_grow_block`, `small_dripleaf_placeable`, `big_dripleaf_placeable`,
-    // `dry_vegetation_may_place_on`, `snow_layer_cannot_survive_on`,
-    // `snow_layer_can_survive_on`) - those are no-ops here since this catalog never listed them.
-    pub fn substrate_overworld() -> Self { Self::new("substrate_overworld") }
-    pub fn beneath_tree_podzol_replaceable() -> Self { Self::new("beneath_tree_podzol_replaceable") }
-    pub fn beneath_bamboo_podzol_replaceable() -> Self { Self::new("beneath_bamboo_podzol_replaceable") }
-    pub fn cannot_replace_below_tree_trunk() -> Self { Self::new("cannot_replace_below_tree_trunk") }
-    /// Blocks that a Java sulfur spike may replace while growing.
-    ///
-    /// Matches `BlockTag.SULFUR_SPIKE_REPLACEABLE_BLOCKS` added for Minecraft Java 26.2.
-    pub fn sulfur_spike_replaceable_blocks() -> Self { Self::new("sulfur_spike_replaceable_blocks") }
-    pub fn ice_spike_replaceable() -> Self { Self::new("ice_spike_replaceable") }
-    pub fn forest_rock_can_place_on() -> Self { Self::new("forest_rock_can_place_on") }
-    pub fn huge_brown_mushroom_can_place_on() -> Self { Self::new("huge_brown_mushroom_can_place_on") }
-    pub fn huge_red_mushroom_can_place_on() -> Self { Self::new("huge_red_mushroom_can_place_on") }
-    pub fn enables_bubble_column_drag_down() -> Self { Self::new("enables_bubble_column_drag_down") }
-    pub fn enables_bubble_column_push_up() -> Self { Self::new("enables_bubble_column_push_up") }
-    pub fn supports_vegetation() -> Self { Self::new("supports_vegetation") }
-    pub fn supports_dry_vegetation() -> Self { Self::new("supports_dry_vegetation") }
-    pub fn supports_crops() -> Self { Self::new("supports_crops") }
-    pub fn supports_stem_crops() -> Self { Self::new("supports_stem_crops") }
-    pub fn supports_stem_fruit() -> Self { Self::new("supports_stem_fruit") }
-    pub fn supports_pumpkin_stem() -> Self { Self::new("supports_pumpkin_stem") }
-    pub fn supports_melon_stem() -> Self { Self::new("supports_melon_stem") }
-    pub fn supports_pumpkin_stem_fruit() -> Self { Self::new("supports_pumpkin_stem_fruit") }
-    pub fn supports_melon_stem_fruit() -> Self { Self::new("supports_melon_stem_fruit") }
-    pub fn supports_sugar_cane() -> Self { Self::new("supports_sugar_cane") }
-    pub fn supports_sugar_cane_adjacently() -> Self { Self::new("supports_sugar_cane_adjacently") }
-    pub fn supports_bamboo() -> Self { Self::new("supports_bamboo") }
-    pub fn supports_small_dripleaf() -> Self { Self::new("supports_small_dripleaf") }
-    pub fn supports_big_dripleaf() -> Self { Self::new("supports_big_dripleaf") }
-    pub fn supports_cactus() -> Self { Self::new("supports_cactus") }
-    pub fn supports_chorus_plant() -> Self { Self::new("supports_chorus_plant") }
-    pub fn supports_chorus_flower() -> Self { Self::new("supports_chorus_flower") }
-    pub fn supports_nether_sprouts() -> Self { Self::new("supports_nether_sprouts") }
-    pub fn supports_azalea() -> Self { Self::new("supports_azalea") }
-    pub fn supports_warped_fungus() -> Self { Self::new("supports_warped_fungus") }
-    pub fn supports_crimson_fungus() -> Self { Self::new("supports_crimson_fungus") }
-    pub fn supports_mangrove_propagule() -> Self { Self::new("supports_mangrove_propagule") }
-    pub fn supports_hanging_mangrove_propagule() -> Self { Self::new("supports_hanging_mangrove_propagule") }
-    pub fn supports_nether_wart() -> Self { Self::new("supports_nether_wart") }
-    pub fn supports_crimson_roots() -> Self { Self::new("supports_crimson_roots") }
-    pub fn supports_warped_roots() -> Self { Self::new("supports_warped_roots") }
-    pub fn supports_wither_rose() -> Self { Self::new("supports_wither_rose") }
-    pub fn supports_cocoa() -> Self { Self::new("supports_cocoa") }
-    pub fn supports_lily_pad() -> Self { Self::new("supports_lily_pad") }
-    pub fn supports_frogspawn() -> Self { Self::new("supports_frogspawn") }
-    pub fn support_override_cactus_flower() -> Self { Self::new("support_override_cactus_flower") }
-    pub fn support_override_snow_layer() -> Self { Self::new("support_override_snow_layer") }
-    pub fn cannot_support_snow_layer() -> Self { Self::new("cannot_support_snow_layer") }
-    pub fn cannot_support_seagrass() -> Self { Self::new("cannot_support_seagrass") }
-    pub fn cannot_support_kelp() -> Self { Self::new("cannot_support_kelp") }
-    pub fn overrides_mushroom_light_requirement() -> Self { Self::new("overrides_mushroom_light_requirement") }
-    pub fn grows_crops() -> Self { Self::new("grows_crops") }
-}
-
-/// List of all standard block tag names
-pub const ALL_BLOCK_TAGS: &[&str] = &[
-    "wool", "planks", "stone_bricks", "wooden_buttons", "stone_buttons",
-    "buttons", "wool_carpets", "wooden_doors", "wooden_stairs", "wooden_slabs",
-    "wooden_fences", "fence_gates", "doors", "saplings", "logs", "logs_that_burn",
-    "sand", "slabs", "walls", "stairs", "anvil", "rails", "leaves", "prevents_nearby_leaf_decay",
-    "trapdoors",
-    "small_flowers", "flowers", "beds", "fences", "candles", "gold_ores",
-    "iron_ores", "diamond_ores", "coal_ores", "copper_ores", "dirt", "mud", "moss_blocks",
-    "grass_blocks", "terracotta",
-    "shulker_boxes", "signs", "all_signs", "banners", "flower_pots", "ice",
-    "valid_spawn", "coral_blocks", "dragon_immune", "wither_immune", "beehives",
-    "crops", "fire", "beacon_base_blocks", "climbable", "campfires", "snow",
-    "mineable/axe", "mineable/hoe", "mineable/pickaxe", "mineable/shovel",
-    "needs_diamond_tool", "needs_iron_tool", "needs_stone_tool",
-    "animals_spawnable_on", "foxes_spawnable_on", "wolves_spawnable_on",
-    "replaceable", "air", "dampens_vibrations", "soul_fire_base_blocks",
-    "piglin_repellents", "hoglin_repellents", "strider_warm_blocks",
-    "fall_damage_resetting", "enchantment_power_provider",
-    // Substrate / placement-support tags added in the 26.1 diamond merge
-    "substrate_overworld", "beneath_tree_podzol_replaceable", "beneath_bamboo_podzol_replaceable",
-    "cannot_replace_below_tree_trunk", "sulfur_spike_replaceable_blocks", "ice_spike_replaceable", "forest_rock_can_place_on",
-    "huge_brown_mushroom_can_place_on", "huge_red_mushroom_can_place_on",
-    "enables_bubble_column_drag_down", "enables_bubble_column_push_up", "supports_vegetation",
-    "supports_dry_vegetation", "supports_crops", "supports_stem_crops", "supports_stem_fruit",
-    "supports_pumpkin_stem", "supports_melon_stem", "supports_pumpkin_stem_fruit",
-    "supports_melon_stem_fruit", "supports_sugar_cane", "supports_sugar_cane_adjacently",
-    "supports_bamboo", "supports_small_dripleaf", "supports_big_dripleaf", "supports_cactus",
-    "supports_chorus_plant", "supports_chorus_flower", "supports_nether_sprouts",
-    "supports_azalea", "supports_warped_fungus", "supports_crimson_fungus",
-    "supports_mangrove_propagule", "supports_hanging_mangrove_propagule", "supports_nether_wart",
-    "supports_crimson_roots", "supports_warped_roots", "supports_wither_rose", "supports_cocoa",
-    "supports_lily_pad", "supports_frogspawn", "support_override_cactus_flower",
-    "support_override_snow_layer", "cannot_support_snow_layer", "cannot_support_seagrass",
-    "cannot_support_kelp", "overrides_mushroom_light_requirement", "grows_crops",
-];
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_block_tag() {
-        let tag = BlockTag::wool();
-        assert_eq!(tag.name, "wool");
-        assert_eq!(tag.identifier(), "minecraft:wool");
-    }
-
-    #[test]
-    fn test_mineable_tag() {
-        let tag = BlockTag::mineable_pickaxe();
-        assert_eq!(tag.name, "mineable/pickaxe");
-    }
-
-    #[test]
-    fn test_all_tags_list() {
-        assert!(ALL_BLOCK_TAGS.contains(&"wool"));
-        assert!(ALL_BLOCK_TAGS.contains(&"mineable/axe"));
-    }
-
-    /// New tag identifiers introduced by GeyserMC/Geyser@7ccf9d3a0..ee8e3d5c0's `BlockTag.java`
-    /// diff (the 26.1 diamond merge).
-    #[test]
-    fn test_26_1_diamond_merge_tags() {
-        assert_eq!(BlockTag::prevents_nearby_leaf_decay().identifier(), "minecraft:prevents_nearby_leaf_decay");
-        assert_eq!(BlockTag::mud().identifier(), "minecraft:mud");
-        assert_eq!(BlockTag::moss_blocks().identifier(), "minecraft:moss_blocks");
-        assert_eq!(BlockTag::grass_blocks().identifier(), "minecraft:grass_blocks");
-        assert_eq!(BlockTag::substrate_overworld().identifier(), "minecraft:substrate_overworld");
-        assert_eq!(BlockTag::grows_crops().identifier(), "minecraft:grows_crops");
-        assert_eq!(BlockTag::supports_lily_pad().identifier(), "minecraft:supports_lily_pad");
-
-        for name in [
-            "prevents_nearby_leaf_decay", "mud", "moss_blocks", "grass_blocks",
-            "substrate_overworld", "beneath_tree_podzol_replaceable",
-            "beneath_bamboo_podzol_replaceable", "cannot_replace_below_tree_trunk",
-            "ice_spike_replaceable", "forest_rock_can_place_on",
-            "huge_brown_mushroom_can_place_on", "huge_red_mushroom_can_place_on",
-            "enables_bubble_column_drag_down", "enables_bubble_column_push_up",
-            "supports_vegetation", "supports_dry_vegetation", "supports_crops",
-            "supports_stem_crops", "supports_stem_fruit", "supports_pumpkin_stem",
-            "supports_melon_stem", "supports_pumpkin_stem_fruit", "supports_melon_stem_fruit",
-            "supports_sugar_cane", "supports_sugar_cane_adjacently", "supports_bamboo",
-            "supports_small_dripleaf", "supports_big_dripleaf", "supports_cactus",
-            "supports_chorus_plant", "supports_chorus_flower", "supports_nether_sprouts",
-            "supports_azalea", "supports_warped_fungus", "supports_crimson_fungus",
-            "supports_mangrove_propagule", "supports_hanging_mangrove_propagule",
-            "supports_nether_wart", "supports_crimson_roots", "supports_warped_roots",
-            "supports_wither_rose", "supports_cocoa", "supports_lily_pad", "supports_frogspawn",
-            "support_override_cactus_flower", "support_override_snow_layer",
-            "cannot_support_snow_layer", "cannot_support_seagrass", "cannot_support_kelp",
-            "overrides_mushroom_light_requirement", "grows_crops",
-        ] {
-            assert!(ALL_BLOCK_TAGS.contains(&name), "missing tag: {name}");
-        }
-    }
-
-    /// `BlockTag.SULFUR_SPIKE_REPLACEABLE_BLOCKS`, introduced by the 26.2 Chaos Cubed merge,
-    /// must be addressable by the tag cache when the Java server supplies its entries.
-    #[test]
-    fn test_26_2_sulfur_spike_replaceable_blocks_tag() {
-        let tag = BlockTag::sulfur_spike_replaceable_blocks();
-        assert_eq!(tag.identifier(), "minecraft:sulfur_spike_replaceable_blocks");
-        assert!(ALL_BLOCK_TAGS.contains(&"sulfur_spike_replaceable_blocks"));
-    }
-
-    /// Tags removed by the same Java diff that this port never had in its (pre-existing, partial)
-    /// catalog - confirms removing them from Java is a no-op here, not a regression.
-    #[test]
-    fn test_removed_tags_were_never_present() {
-        for name in [
-            "bamboo_plantable_on", "mushroom_grow_block", "small_dripleaf_placeable",
-            "big_dripleaf_placeable", "dry_vegetation_may_place_on",
-            "snow_layer_cannot_survive_on", "snow_layer_can_survive_on",
-        ] {
-            assert!(!ALL_BLOCK_TAGS.contains(&name), "unexpectedly present: {name}");
-        }
-    }
+tags! {
+    BlockTag: &'static JavaBlock, BLOCK;
+    WOOL = "wool",
+    PLANKS = "planks",
+    STONE_BRICKS = "stone_bricks",
+    WOODEN_BUTTONS = "wooden_buttons",
+    STONE_BUTTONS = "stone_buttons",
+    BUTTONS = "buttons",
+    WOOL_CARPETS = "wool_carpets",
+    WOODEN_DOORS = "wooden_doors",
+    WOODEN_STAIRS = "wooden_stairs",
+    WOODEN_SLABS = "wooden_slabs",
+    WOODEN_FENCES = "wooden_fences",
+    FENCE_GATES = "fence_gates",
+    WOODEN_PRESSURE_PLATES = "wooden_pressure_plates",
+    WOODEN_SHELVES = "wooden_shelves",
+    DOORS = "doors",
+    SAPLINGS = "saplings",
+    BAMBOO_BLOCKS = "bamboo_blocks",
+    PALE_OAK_LOGS = "pale_oak_logs",
+    JUNGLE_LOGS = "jungle_logs",
+    WART_BLOCKS = "wart_blocks",
+    LOGS = "logs",
+    SAND = "sand",
+    SLABS = "slabs",
+    WALLS = "walls",
+    STAIRS = "stairs",
+    ANVIL = "anvil",
+    RAILS = "rails",
+    LEAVES = "leaves",
+    WOODEN_TRAPDOORS = "wooden_trapdoors",
+    TRAPDOORS = "trapdoors",
+    SMALL_FLOWERS = "small_flowers",
+    FLOWERS = "flowers",
+    BEDS = "beds",
+    FENCES = "fences",
+    SOUL_FIRE_BASE_BLOCKS = "soul_fire_base_blocks",
+    CANDLES = "candles",
+    DAMPENS_VIBRATIONS = "dampens_vibrations",
+    GOLD_ORES = "gold_ores",
+    IRON_ORES = "iron_ores",
+    COPPER_ORES = "copper_ores",
+    ORES = "ores",
+    DIRT = "dirt",
+    MUD = "mud",
+    MOSS_BLOCKS = "moss_blocks",
+    GRASS_BLOCKS = "grass_blocks",
+    TERRACOTTA = "terracotta",
+    GLAZED_TERRACOTTA = "glazed_terracotta",
+    CONCRETE = "concrete",
+    CONCRETE_SLABS = "concrete_slabs",
+    CONCRETE_STAIRS = "concrete_stairs",
+    CONCRETE_POWDERS = "concrete_powders",
+    COMPLETES_FIND_TREE_TUTORIAL = "completes_find_tree_tutorial",
+    SHULKER_BOXES = "shulker_boxes",
+    COPPER_CHESTS = "copper_chests",
+    JUKEBOX_CONTAINERS = "jukebox_containers",
+    LIGHTNING_RODS = "lightning_rods",
+    COPPER = "copper",
+    CHAINS = "chains",
+    COPPER_GOLEM_STATUES = "copper_golem_statues",
+    LANTERNS = "lanterns",
+    BARS = "bars",
+    SKULLS = "skulls",
+    WOOL_SLABS = "wool_slabs",
+    WOOL_STAIRS = "wool_stairs",
+    CEILING_HANGING_SIGNS = "ceiling_hanging_signs",
+    STANDING_SIGNS = "standing_signs",
+    BEE_ATTRACTIVE = "bee_attractive",
+    MOB_INTERACTABLE_DOORS = "mob_interactable_doors",
+    PRESSURE_PLATES = "pressure_plates",
+    STONE_PRESSURE_PLATES = "stone_pressure_plates",
+    OVERWORLD_NATURAL_LOGS = "overworld_natural_logs",
+    BANNERS = "banners",
+    PIGLIN_REPELLENTS = "piglin_repellents",
+    BADLANDS_TERRACOTTA = "badlands_terracotta",
+    FLOWER_POTS = "flower_pots",
+    ENDERMAN_HOLDABLE = "enderman_holdable",
+    ICE = "ice",
+    FACE_OCCLUDING_ICE_BLOCKS = "face_occluding_ice_blocks",
+    VALID_SPAWN = "valid_spawn",
+    IMPERMEABLE = "impermeable",
+    UNDERWATER_BONEMEALS = "underwater_bonemeals",
+    CORAL_BLOCKS = "coral_blocks",
+    WALL_CORALS = "wall_corals",
+    CORAL_PLANTS = "coral_plants",
+    CORALS = "corals",
+    WALL_SIGNS = "wall_signs",
+    SIGNS = "signs",
+    WALL_HANGING_SIGNS = "wall_hanging_signs",
+    ALL_HANGING_SIGNS = "all_hanging_signs",
+    ALL_SIGNS = "all_signs",
+    DRAGON_IMMUNE = "dragon_immune",
+    DRAGON_TRANSPARENT = "dragon_transparent",
+    WITHER_IMMUNE = "wither_immune",
+    WITHER_SUMMON_BASE_BLOCKS = "wither_summon_base_blocks",
+    BEEHIVES = "beehives",
+    CROPS = "crops",
+    BEE_GROWABLES = "bee_growables",
+    PORTALS = "portals",
+    FIRE = "fire",
+    NYLIUM = "nylium",
+    BEACON_BASE_BLOCKS = "beacon_base_blocks",
+    SOUL_SPEED_BLOCKS = "soul_speed_blocks",
+    WALL_POST_OVERRIDE = "wall_post_override",
+    WALL_SIDE_SHAPE_OVERRIDE = "wall_side_shape_override",
+    CLIMBABLE = "climbable",
+    FALL_DAMAGE_RESETTING = "fall_damage_resetting",
+    HOGLIN_REPELLENTS = "hoglin_repellents",
+    STRIDER_WARM_BLOCKS = "strider_warm_blocks",
+    CAMPFIRES = "campfires",
+    GUARDED_BY_PIGLINS = "guarded_by_piglins",
+    PREVENT_MOB_SPAWNING_INSIDE = "prevent_mob_spawning_inside",
+    UNSTABLE_BOTTOM_CENTER = "unstable_bottom_center",
+    EDIBLE_FOR_SHEEP = "edible_for_sheep",
+    CAN_GLIDE_THROUGH = "can_glide_through",
+    CAUSES_PERIODIC_GEYSER_ERUPTIONS = "causes_periodic_geyser_eruptions",
+    CAUSES_CONTINUOUS_GEYSER_ERUPTIONS = "causes_continuous_geyser_eruptions",
+    NETHER_PORTAL_FRAME = "nether_portal_frame",
+    CONDUIT_EFFECT_BLOCK = "conduit_effect_block",
+    INFINIBURN_OVERWORLD = "infiniburn_overworld",
+    INFINIBURN_NETHER = "infiniburn_nether",
+    INFINIBURN_END = "infiniburn_end",
+    SUBSTRATE_OVERWORLD = "substrate_overworld",
+    BASE_STONE_OVERWORLD = "base_stone_overworld",
+    STONE_ORE_REPLACEABLES = "stone_ore_replaceables",
+    HEIGHT_SPECIFIC_ORE_REPLACEABLES = "height_specific_ore_replaceables",
+    DEEPSLATE_ORE_REPLACEABLES = "deepslate_ore_replaceables",
+    ICE_CAVE_ORE_REPLACEABLES = "ice_cave_ore_replaceables",
+    ICE_CREVASSE_REPLACEABLES = "ice_crevasse_replaceables",
+    BASE_STONE_NETHER = "base_stone_nether",
+    BENEATH_TREE_PODZOL_REPLACEABLE = "beneath_tree_podzol_replaceable",
+    BENEATH_BAMBOO_PODZOL_REPLACEABLE = "beneath_bamboo_podzol_replaceable",
+    CANNOT_REPLACE_BELOW_TREE_TRUNK = "cannot_replace_below_tree_trunk",
+    CANNOT_PLACE_BASALT_PILLAR_ON = "cannot_place_basalt_pillar_on",
+    UNCARVABLE = "uncarvable",
+    CANDLE_CAKES = "candle_cakes",
+    CAULDRONS = "cauldrons",
+    CRYSTAL_SOUND_BLOCKS = "crystal_sound_blocks",
+    INSIDE_STEP_SOUND_BLOCKS = "inside_step_sound_blocks",
+    COMBINATION_STEP_SOUND_BLOCKS = "combination_step_sound_blocks",
+    CAMEL_SAND_STEP_SOUND_BLOCKS = "camel_sand_step_sound_blocks",
+    HAPPY_GHAST_AVOIDS = "happy_ghast_avoids",
+    OCCLUDES_VIBRATION_SIGNALS = "occludes_vibration_signals",
+    CUSHION_USES_COLLISION_SHAPE = "cushion_uses_collision_shape",
+    DRIPSTONE_REPLACEABLE_BLOCKS = "dripstone_replaceable_blocks",
+    SULFUR_SPIKE_REPLACEABLE_BLOCKS = "sulfur_spike_replaceable_blocks",
+    CAVE_VINES = "cave_vines",
+    MOSS_REPLACEABLE = "moss_replaceable",
+    LUSH_GROUND_REPLACEABLE = "lush_ground_replaceable",
+    AZALEA_ROOT_REPLACEABLE = "azalea_root_replaceable",
+    ICE_SPIKE_REPLACEABLE = "ice_spike_replaceable",
+    LARGE_ICICLE_REPLACEABLE = "large_icicle_replaceable",
+    FOREST_ROCK_CAN_PLACE_ON = "forest_rock_can_place_on",
+    HUGE_BROWN_MUSHROOM_CAN_PLACE_ON = "huge_brown_mushroom_can_place_on",
+    HUGE_RED_MUSHROOM_CAN_PLACE_ON = "huge_red_mushroom_can_place_on",
+    SNOW = "snow",
+    MINEABLE_AXE = "mineable/axe",
+    MINEABLE_HOE = "mineable/hoe",
+    MINEABLE_PICKAXE = "mineable/pickaxe",
+    MINEABLE_SHOVEL = "mineable/shovel",
+    SWORD_EFFICIENT = "sword_efficient",
+    SWORD_INSTANTLY_MINES = "sword_instantly_mines",
+    SHEARS_EXTREME_BREAKING_SPEED = "shears_extreme_breaking_speed",
+    SHEARS_MAJOR_BREAKING_SPEED = "shears_major_breaking_speed",
+    SHEARS_MINOR_BREAKING_SPEED = "shears_minor_breaking_speed",
+    TURNS_INTO_DIRT_PATH = "turns_into_dirt_path",
+    TURNS_INTO_FARMLAND = "turns_into_farmland",
+    NEEDS_DIAMOND_TOOL = "needs_diamond_tool",
+    NEEDS_IRON_TOOL = "needs_iron_tool",
+    NEEDS_STONE_TOOL = "needs_stone_tool",
+    INCORRECT_FOR_NETHERITE_TOOL = "incorrect_for_netherite_tool",
+    INCORRECT_FOR_DIAMOND_TOOL = "incorrect_for_diamond_tool",
+    INCORRECT_FOR_IRON_TOOL = "incorrect_for_iron_tool",
+    INCORRECT_FOR_COPPER_TOOL = "incorrect_for_copper_tool",
+    INCORRECT_FOR_STONE_TOOL = "incorrect_for_stone_tool",
+    INCORRECT_FOR_GOLD_TOOL = "incorrect_for_gold_tool",
+    INCORRECT_FOR_WOODEN_TOOL = "incorrect_for_wooden_tool",
+    FEATURES_CANNOT_REPLACE = "features_cannot_replace",
+    LAVA_POOL_STONE_CANNOT_REPLACE = "lava_pool_stone_cannot_replace",
+    GEODE_INVALID_BLOCKS = "geode_invalid_blocks",
+    FROG_PREFER_JUMP_TO = "frog_prefer_jump_to",
+    SCULK_GROWTH_INHIBITORS = "sculk_growth_inhibitors",
+    SCULK_REPLACEABLE = "sculk_replaceable",
+    SCULK_REPLACEABLE_WORLD_GEN = "sculk_replaceable_world_gen",
+    ANCIENT_CITY_REPLACEABLE = "ancient_city_replaceable",
+    VIBRATION_RESONATORS = "vibration_resonators",
+    ANIMALS_SPAWNABLE_ON = "animals_spawnable_on",
+    ARMADILLO_SPAWNABLE_ON = "armadillo_spawnable_on",
+    AXOLOTLS_SPAWNABLE_ON = "axolotls_spawnable_on",
+    GOATS_SPAWNABLE_ON = "goats_spawnable_on",
+    MOOSHROOMS_SPAWNABLE_ON = "mooshrooms_spawnable_on",
+    PARROTS_SPAWNABLE_ON = "parrots_spawnable_on",
+    POLAR_BEARS_SPAWNABLE_ON_ALTERNATE = "polar_bears_spawnable_on_alternate",
+    RABBITS_SPAWNABLE_ON = "rabbits_spawnable_on",
+    FOXES_SPAWNABLE_ON = "foxes_spawnable_on",
+    WOLVES_SPAWNABLE_ON = "wolves_spawnable_on",
+    FROGS_SPAWNABLE_ON = "frogs_spawnable_on",
+    BATS_SPAWNABLE_ON = "bats_spawnable_on",
+    CAMELS_SPAWNABLE_ON = "camels_spawnable_on",
+    AZALEA_GROWS_ON = "azalea_grows_on",
+    CONVERTIBLE_TO_MUD = "convertible_to_mud",
+    MANGROVE_LOGS_CAN_GROW_THROUGH = "mangrove_logs_can_grow_through",
+    MANGROVE_ROOTS_CAN_GROW_THROUGH = "mangrove_roots_can_grow_through",
+    SNAPS_GOAT_HORN = "snaps_goat_horn",
+    REPLACEABLE_BY_TREES = "replaceable_by_trees",
+    REPLACEABLE_BY_MUSHROOMS = "replaceable_by_mushrooms",
+    ENABLES_BUBBLE_COLUMN_DRAG_DOWN = "enables_bubble_column_drag_down",
+    ENABLES_BUBBLE_COLUMN_PUSH_UP = "enables_bubble_column_push_up",
+    CATS_CAN_SIT_ON = "cats_can_sit_on",
+    CATS_CAN_LIE_ON = "cats_can_lie_on",
+    SPEEDS_UP_ZOMBIE_VILLAGER_CURING = "speeds_up_zombie_villager_curing",
+    VILLAGERS_CAN_SLEEP_ON_BED = "villagers_can_sleep_on_bed",
+    VILLAGER_BABIES_CAN_JUMP_ON_BED = "villager_babies_can_jump_on_bed",
+    SUPPORTS_VEGETATION = "supports_vegetation",
+    SUPPORTS_DRY_VEGETATION = "supports_dry_vegetation",
+    SUPPORTS_CROPS = "supports_crops",
+    SUPPORTS_STEM_CROPS = "supports_stem_crops",
+    SUPPORTS_STEM_FRUIT = "supports_stem_fruit",
+    SUPPORTS_PUMPKIN_STEM = "supports_pumpkin_stem",
+    SUPPORTS_MELON_STEM = "supports_melon_stem",
+    SUPPORTS_PUMPKIN_STEM_FRUIT = "supports_pumpkin_stem_fruit",
+    SUPPORTS_MELON_STEM_FRUIT = "supports_melon_stem_fruit",
+    SUPPORTS_SUGAR_CANE = "supports_sugar_cane",
+    SUPPORTS_SUGAR_CANE_ADJACENTLY = "supports_sugar_cane_adjacently",
+    SUPPORTS_BAMBOO = "supports_bamboo",
+    SUPPORTS_SMALL_DRIPLEAF = "supports_small_dripleaf",
+    SUPPORTS_BIG_DRIPLEAF = "supports_big_dripleaf",
+    SUPPORTS_CACTUS = "supports_cactus",
+    SUPPORTS_CHORUS_PLANT = "supports_chorus_plant",
+    SUPPORTS_CHORUS_FLOWER = "supports_chorus_flower",
+    SUPPORTS_NETHER_SPROUTS = "supports_nether_sprouts",
+    SUPPORTS_AZALEA = "supports_azalea",
+    SUPPORTS_WARPED_FUNGUS = "supports_warped_fungus",
+    SUPPORTS_CRIMSON_FUNGUS = "supports_crimson_fungus",
+    SUPPORTS_MANGROVE_PROPAGULE = "supports_mangrove_propagule",
+    SUPPORTS_HANGING_MANGROVE_PROPAGULE = "supports_hanging_mangrove_propagule",
+    SUPPORTS_NETHER_WART = "supports_nether_wart",
+    SUPPORTS_CRIMSON_ROOTS = "supports_crimson_roots",
+    SUPPORTS_WARPED_ROOTS = "supports_warped_roots",
+    SUPPORTS_WITHER_ROSE = "supports_wither_rose",
+    SUPPORTS_COCOA = "supports_cocoa",
+    SUPPORTS_LILY_PAD = "supports_lily_pad",
+    SUPPORTS_FROGSPAWN = "supports_frogspawn",
+    PREVENTS_NEARBY_LEAF_DECAY = "prevents_nearby_leaf_decay",
+    SUPPORT_OVERRIDE_CACTUS_FLOWER = "support_override_cactus_flower",
+    SUPPORT_OVERRIDE_SNOW_LAYER = "support_override_snow_layer",
+    CANNOT_SUPPORT_SNOW_LAYER = "cannot_support_snow_layer",
+    CANNOT_SUPPORT_SEAGRASS = "cannot_support_seagrass",
+    CANNOT_SUPPORT_KELP = "cannot_support_kelp",
+    OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT = "overrides_mushroom_light_requirement",
+    GROWS_CROPS = "grows_crops",
+    INVALID_SPAWN_INSIDE = "invalid_spawn_inside",
+    SNIFFER_DIGGABLE_BLOCK = "sniffer_diggable_block",
+    SNIFFER_EGG_HATCH_BOOST = "sniffer_egg_hatch_boost",
+    TRAIL_RUINS_REPLACEABLE = "trail_ruins_replaceable",
+    REPLACEABLE = "replaceable",
+    ENCHANTMENT_POWER_PROVIDER = "enchantment_power_provider",
+    ENCHANTMENT_POWER_TRANSMITTER = "enchantment_power_transmitter",
+    MAINTAINS_FARMLAND = "maintains_farmland",
+    BLOCKS_WIND_CHARGE_EXPLOSIONS = "blocks_wind_charge_explosions",
+    DOES_NOT_BLOCK_HOPPERS = "does_not_block_hoppers",
+    SUPPRESSES_BOUNCE = "suppresses_bounce",
+    TRIGGERS_AMBIENT_DESERT_SAND_BLOCK_SOUNDS = "triggers_ambient_desert_sand_block_sounds",
+    TRIGGERS_AMBIENT_DESERT_DRY_VEGETATION_BLOCK_SOUNDS = "triggers_ambient_desert_dry_vegetation_block_sounds",
+    TRIGGERS_AMBIENT_DRIED_GHAST_BLOCK_SOUNDS = "triggers_ambient_dried_ghast_block_sounds",
+    TRIGGERS_AMBIENT_ICE_BLOCK_SOUNDS = "triggers_ambient_ice_block_sounds",
+    TRIGGERS_AMBIENT_ICE_CRYSTAL_SOUNDS = "triggers_ambient_ice_crystal_sounds",
+    REQUIRED_FOR_POPLAR_LEAF_AMBIENCE = "required_for_poplar_leaf_ambience",
+    SPELEOTHEMS = "speleothems",
+    DANGEROUS_FOR_TELEPORTATION = "dangerous_for_teleportation",
+    CAT_DOES_NOT_TELEPORT_TO = "cat_does_not_teleport_to",
+    ENDERMAN_DOES_NOT_TELEPORT_TO = "enderman_does_not_teleport_to",
+    SHULKER_DOES_NOT_TELEPORT_TO = "shulker_does_not_teleport_to",
+    CONSUMABLE_DOES_NOT_TELEPORT_TO = "consumable_does_not_teleport_to",
+    FOX_IMMUNE_TO = "fox_immune_to",
+    POLAR_BEAR_IMMUNE_TO = "polar_bear_immune_to",
+    SNOW_GOLEM_IMMUNE_TO = "snow_golem_immune_to",
+    STRAY_IMMUNE_TO = "stray_immune_to",
+    WITHER_IMMUNE_TO = "wither_immune_to",
+    WITHER_SKELETON_IMMUNE_TO = "wither_skeleton_immune_to",
+    DEFAULT_IMMUNE_TO = "default_immune_to",
+    BLOCKS_MOTION = "blocks_motion",
+    BLOCKS_MOTION_NO_LEAVES = "blocks_motion_no_leaves",
+    ENTITIES_CAN_TELEPORT_TO = "entities_can_teleport_to",
+    BLOCKS_DOLPHIN_JUMP = "blocks_dolphin_jump",
+    ICE_MELTS_WHEN_DESTROYED_ABOVE = "ice_melts_when_destroyed_above",
+    MELTS_ICICLE_ABOVE = "melts_icicle_above",
+    CAUSES_SUFFOCATION = "causes_suffocation",
+    BLOCKS_MOTION_IN_HEIGHTMAP = "blocks_motion_in_heightmap",
+    BLOCKS_MOTION_IN_HEIGHTMAP_NO_LEAVES = "blocks_motion_in_heightmap_no_leaves",
+    BLOCKS_LAVA_FIRE_SPREAD = "blocks_lava_fire_spread",
+    BLOCKS_FLUID_FLOW = "blocks_fluid_flow",
+    WASHED_AWAY_BY_FLUIDS = "washed_away_by_fluids",
+    DROP_DOWN = "drop_down",
+    PATHFINDING_AVOID_IN_AIR = "pathfinding/avoid_in_air",
+    PATHFINDING_DAMAGE_CAUTIOUS = "pathfinding/damage_cautious",
+    PATHFINDING_DAMAGING = "pathfinding/damaging",
+    PATHFINDING_DROP_DOWN = "pathfinding/drop_down",
+    PATHFINDING_LEAVES = "pathfinding/leaves",
+    PATHFINDING_OPEN = "pathfinding/open",
+    PATHFINDING_POWDER_SNOW = "pathfinding/powder_snow",
+    PATHFINDING_RAILS = "pathfinding/rails",
+    PATHFINDING_STICKY = "pathfinding/sticky",
+    AIR = "air",
 }

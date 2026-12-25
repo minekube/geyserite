@@ -11,15 +11,21 @@ use std::collections::HashMap;
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use nbtx::Value as NbtValue;
 
-use crate::data::{DataComponents, EntityType, ItemStackTemplate, Particle, ResolvableProfile};
+use crate::data::{
+    BlockParticleInfo, DataComponents, EntityType, ItemStackTemplate, Particle, ResolvableProfile, Sound, SwingAnimation,
+};
 use crate::data::level::{BlockEntityInfo, BlockEntityType, HeightmapTypes, LightUpdateData};
 use crate::error::{JavaProtocolError, Result};
 use crate::packet::{
-    by_ordinal, known, read_bool, read_byte_array, read_count, read_enum, read_list, read_list_max, read_nullable, read_string,
+    by_ordinal, known, read_bool, read_byte_array, read_byte_array_max, read_count, read_enum, read_list, read_list_max, read_nullable, read_string,
     read_string_max, read_uuid, read_varint, read_varlong, write_bool, write_byte_array,
     write_list, write_nullable, write_string, write_uuid, write_varint, write_varlong,
 };
 use crate::registry::MinecraftPacket;
+use super::serverbound::Hand;
+use super::wire::{
+    fields, ordinal, packet, Angle, Bool, Double, Float, Int, List, LpVec3, Nullable, Text, VarInt, Weighted, Wire,
+};
 
 /// Read a text component as its JSON text.
 ///
@@ -142,7 +148,6 @@ fn pack_lp_vec3_component(d: f64) -> u64 {
 /// Keep alive packet - server pings client periodically
 ///
 /// Reference: https://wiki.vg/Protocol#Keep_Alive_.28clientbound.29
-/// Game state packet ID: 43 (0x2B)
 #[derive(Debug, Clone)]
 pub struct ClientboundKeepAlivePacket {
     /// Keep alive ID to be echoed back
@@ -167,7 +172,6 @@ impl MinecraftPacket for ClientboundKeepAlivePacket {
 /// Ping packet - server pings client (different from keep alive)
 ///
 /// Reference: https://wiki.vg/Protocol#Ping_.28play.29
-/// Game state packet ID: 47 (0x2F)
 #[derive(Debug, Clone)]
 pub struct ClientboundPingPacket {
     /// Ping ID to be echoed back as pong
@@ -192,7 +196,6 @@ impl MinecraftPacket for ClientboundPingPacket {
 /// Disconnect packet - server disconnects client
 ///
 /// Reference: https://wiki.vg/Protocol#Disconnect_.28play.29
-/// Game state packet ID: 32 (0x20)
 #[derive(Debug, Clone)]
 pub struct ClientboundDisconnectPacket {
     /// Disconnect reason as JSON text component
@@ -213,7 +216,6 @@ impl MinecraftPacket for ClientboundDisconnectPacket {
 /// Change difficulty packet
 ///
 /// Reference: https://wiki.vg/Protocol#Change_Difficulty
-/// Game state packet ID: 10 (0x0A)
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundChangeDifficultyPacket {
     /// Difficulty level (0=peaceful, 1=easy, 2=normal, 3=hard), other values wrap around
@@ -239,7 +241,6 @@ impl MinecraftPacket for ClientboundChangeDifficultyPacket {
 /// Game event packet - various game state changes
 ///
 /// Reference: https://wiki.vg/Protocol#Game_Event
-/// Game state packet ID: 38 (0x26)
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundGameEventPacket {
     /// Event type
@@ -292,7 +293,7 @@ impl MinecraftPacket for ClientboundGameRuleValuesPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let size = read_count(buf)?;
-        let mut values = HashMap::with_capacity(size);
+        let mut values = HashMap::with_capacity(size.min(1024));
         for _ in 0..size {
             let key = crate::data::ResourceKey::read(buf)?;
             let value = read_string(buf)?;
@@ -313,11 +314,11 @@ pub struct ClientboundLowDiskSpaceWarningPacket;
 
 impl MinecraftPacket for ClientboundLowDiskSpaceWarningPacket {
     fn serialize(&self, _buf: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 
     fn deserialize(_buf: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }
@@ -375,7 +376,6 @@ mod game_rule_values_and_low_disk_space_tests {
 /// Ticking state packet - controls game tick rate
 ///
 /// Added in 1.20.3 for tick freezing
-/// Game state packet ID: 113 (0x71)
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundTickingStatePacket {
     /// Tick rate (default 20.0)
@@ -404,8 +404,6 @@ impl MinecraftPacket for ClientboundTickingStatePacket {
 }
 
 /// Ticking step packet - for debug stepping through ticks
-///
-/// Game state packet ID: 126 (0x7E)
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundTickingStepPacket {
     /// Number of ticks to step (0 = stop stepping)
@@ -423,35 +421,25 @@ impl MinecraftPacket for ClientboundTickingStepPacket {
     }
 }
 
-/// Transfer packet - server requests client transfer to another server
-///
-/// Ported from: ClientboundTransferPacket.java
-/// Game state packet ID: 127 (0x7F)
-#[derive(Debug, Clone)]
-pub struct ClientboundTransferPacket {
-    /// Host to transfer to
-    pub host: String,
-    /// Port to transfer to
-    pub port: i32,
+packet! {
+    /// Sends the client to another server
+    ///
+    /// Ported from: org/geysermc/mcprotocollib/protocol/packet/common/clientbound/ClientboundTransferPacket.java
+    struct ClientboundTransferPacket {
+        host: Text,
+        port: VarInt,
+        /// What the vanilla client adds to the address behind a "?"
+        properties: List<Property>,
+    }
 }
 
-impl MinecraftPacket for ClientboundTransferPacket {
-    fn serialize(&self, buf: &mut BytesMut) {
-        write_string(buf, &self.host);
-        write_varint(buf, self.port);
-    }
-
-    fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let host = read_string(buf)?;
-        let port = read_varint(buf)?;
-        Ok(Self { host, port })
-    }
+fields! {
+    struct Property { name: Text, value: Text }
 }
 
 /// Player rotation packet - updates player's rotation
 ///
 /// Reference: https://wiki.vg/Protocol#Player_Rotation
-/// Game state packet ID: 71 (0x47)
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundPlayerRotationPacket {
     /// Y rotation (yaw) in degrees
@@ -495,7 +483,6 @@ impl MinecraftPacket for ClientboundPlayerRotationPacket {
 /// (e.g. per-dimension or custom HUD clocks) instead of just the day-night cycle.
 ///
 /// Reference: https://wiki.vg/Protocol#Update_Time (pre-26.1 shape; see Java source for current)
-/// Game state packet ID: 99 (0x63) in protocol 774; shifts under 775's registration order (see
 /// `minecraft_codec.rs`).
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundSetTimePacket.java
@@ -529,7 +516,7 @@ impl MinecraftPacket for ClientboundSetTimePacket {
         let game_time = buf.try_get_i64()?;
 
         let size = read_count(buf)?;
-        let mut clock_updates = HashMap::with_capacity(size);
+        let mut clock_updates = HashMap::with_capacity(size.min(1024));
         for _ in 0..size {
             let clock_id = read_varint(buf)?;
             let total_ticks = read_varlong(buf)?;
@@ -600,7 +587,6 @@ mod set_time_tests {
 /// System chat packet - system messages (not player chat)
 ///
 /// Reference: https://wiki.vg/Protocol#System_Chat_Message
-/// Game state packet ID: 107 (0x6B)
 #[derive(Debug, Clone)]
 pub struct ClientboundSystemChatPacket {
     /// Chat message as JSON text component
@@ -630,7 +616,6 @@ impl MinecraftPacket for ClientboundSystemChatPacket {
 /// Player abilities packet - flight, creative mode, walk/fly speed
 ///
 /// Reference: https://wiki.vg/Protocol#Player_Abilities_.28clientbound.29
-/// Game state packet ID: 50 (0x32)
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundPlayerAbilitiesPacket {
     /// Whether the player is invincible (creative/spectator mode)
@@ -692,152 +677,149 @@ impl MinecraftPacket for ClientboundPlayerAbilitiesPacket {
     }
 }
 
-/// Move entity position packet - relative position update
+/// How far an entity moves, in steps of 1/4096 of a block
+#[derive(Debug, Clone, PartialEq)]
+pub enum EntityDelta {
+    Move([i16; 3]),
+    /// Several moves, each relative to the one before it
+    Steps {
+        start_immediately: bool,
+        steps: Vec<DeltaStep>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeltaStep {
+    pub ticks: i32,
+    pub delta: [i16; 3],
+}
+
+impl EntityDelta {
+    const ON_GROUND: i32 = 1;
+
+    /// The whole way
+    pub fn total(&self) -> [f64; 3] {
+        match self {
+            Self::Move(delta) => delta.map(f64::from),
+            Self::Steps { steps, .. } => steps.iter().fold([0.0; 3], |[x, y, z], step| {
+                let [dx, dy, dz] = step.delta.map(f64::from);
+                [x + dx, y + dy, z + dz]
+            }),
+        }
+    }
+
+    /// Also returns whether the entity is on the ground, which is in the same number as the
+    /// count of the steps
+    fn read(buf: &mut Bytes) -> Result<(Self, bool)> {
+        fn read_delta(buf: &mut Bytes) -> Result<[i16; 3]> {
+            Ok([buf.try_get_i16()?, buf.try_get_i16()?, buf.try_get_i16()?])
+        }
+
+        let properties = read_varint(buf)?;
+        let on_ground = properties & Self::ON_GROUND != 0;
+        let count = (properties as u32 >> 1) as usize;
+        if count == 0 {
+            return Ok((Self::Move(read_delta(buf)?), on_ground));
+        }
+        let start_immediately = read_bool(buf)?;
+        let max = buf.remaining() / 7;
+        if count > max {
+            return Err(JavaProtocolError::Decoding(format!(
+                "Number of steps {count} is larger than allowed {max}"
+            )));
+        }
+        let steps = (0..count)
+            .map(|_| Ok(DeltaStep { ticks: read_varint(buf)?, delta: read_delta(buf)? }))
+            .collect::<Result<_>>()?;
+        Ok((Self::Steps { start_immediately, steps }, on_ground))
+    }
+
+    fn write(&self, on_ground: bool, buf: &mut BytesMut) {
+        let count = match self {
+            Self::Move(_) => 0,
+            Self::Steps { steps, .. } => steps.len() as i32,
+        };
+        write_varint(buf, count << 1 | i32::from(on_ground));
+        match self {
+            Self::Move(delta) => delta.iter().for_each(|axis| buf.put_i16(*axis)),
+            Self::Steps { start_immediately, steps } => {
+                write_bool(buf, *start_immediately);
+                for step in steps {
+                    write_varint(buf, step.ticks);
+                    step.delta.iter().for_each(|axis| buf.put_i16(*axis));
+                }
+            }
+        }
+    }
+}
+
+/// Moves an entity relative to where it was
 ///
-/// Reference: https://wiki.vg/Protocol#Update_Entity_Position
-/// Game state packet ID: 51 (0x33)
-#[derive(Debug, Clone, Copy)]
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundMoveEntityPosPacket.java
+#[derive(Debug, Clone)]
 pub struct ClientboundMoveEntityPosPacket {
-    /// Entity ID
     pub entity_id: i32,
-    /// Relative X movement, in steps of 1/4096 of a block like the other two
-    pub delta_x: f64,
-    /// Relative Y movement
-    pub delta_y: f64,
-    /// Relative Z movement
-    pub delta_z: f64,
-    /// Whether entity is on ground
+    pub delta: EntityDelta,
     pub on_ground: bool,
 }
 
 impl MinecraftPacket for ClientboundMoveEntityPosPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         write_varint(buf, self.entity_id);
-        buf.put_i16(self.delta_x as i16);
-        buf.put_i16(self.delta_y as i16);
-        buf.put_i16(self.delta_z as i16);
-        buf.put_u8(if self.on_ground { 1 } else { 0 });
+        self.delta.write(self.on_ground, buf);
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let entity_id = read_varint(buf)?;
-        if buf.remaining() < 7 {
-            return Err(crate::error::JavaProtocolError::Decoding(
-                "MoveEntityPos packet too short".to_string(),
-            ));
-        }
-        let delta_x = buf.try_get_i16()?.into();
-        let delta_y = buf.try_get_i16()?.into();
-        let delta_z = buf.try_get_i16()?.into();
-        let on_ground = buf.try_get_u8()? != 0;
-        Ok(Self {
-            entity_id,
-            delta_x,
-            delta_y,
-            delta_z,
-            on_ground,
-        })
+        let (delta, on_ground) = EntityDelta::read(buf)?;
+        Ok(Self { entity_id, delta, on_ground })
     }
 }
 
-/// Move entity position and rotation packet
+/// Moves an entity relative to where it was and turns it
 ///
-/// Reference: https://wiki.vg/Protocol#Update_Entity_Position_and_Rotation
-/// Game state packet ID: 52 (0x34)
-#[derive(Debug, Clone, Copy)]
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundMoveEntityPosRotPacket.java
+#[derive(Debug, Clone)]
 pub struct ClientboundMoveEntityPosRotPacket {
-    /// Entity ID
     pub entity_id: i32,
-    /// Relative X movement, in steps of 1/4096 of a block like the other two
-    pub delta_x: f64,
-    /// Relative Y movement
-    pub delta_y: f64,
-    /// Relative Z movement
-    pub delta_z: f64,
-    /// Yaw rotation (degrees)
+    pub delta: EntityDelta,
+    /// Yaw in degrees
     pub yaw: f32,
-    /// Pitch rotation (degrees)
+    /// Pitch in degrees
     pub pitch: f32,
-    /// Whether entity is on ground
     pub on_ground: bool,
 }
 
 impl MinecraftPacket for ClientboundMoveEntityPosRotPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         write_varint(buf, self.entity_id);
-        buf.put_i16(self.delta_x as i16);
-        buf.put_i16(self.delta_y as i16);
-        buf.put_i16(self.delta_z as i16);
-        buf.put_i8((self.yaw * 256.0 / 360.0) as i8);
-        buf.put_i8((self.pitch * 256.0 / 360.0) as i8);
-        buf.put_u8(if self.on_ground { 1 } else { 0 });
+        self.delta.write(self.on_ground, buf);
+        Angle::write(buf, &self.yaw);
+        Angle::write(buf, &self.pitch);
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let entity_id = read_varint(buf)?;
-        if buf.remaining() < 9 {
-            return Err(crate::error::JavaProtocolError::Decoding(
-                "MoveEntityPosRot packet too short".to_string(),
-            ));
-        }
-        let delta_x = buf.try_get_i16()?.into();
-        let delta_y = buf.try_get_i16()?.into();
-        let delta_z = buf.try_get_i16()?.into();
-        let yaw = buf.try_get_i8()? as f32 * 360.0 / 256.0;
-        let pitch = buf.try_get_i8()? as f32 * 360.0 / 256.0;
-        let on_ground = buf.try_get_u8()? != 0;
+        let (delta, on_ground) = EntityDelta::read(buf)?;
         Ok(Self {
             entity_id,
-            delta_x,
-            delta_y,
-            delta_z,
-            yaw,
-            pitch,
+            delta,
+            yaw: Angle::read(buf)?,
+            pitch: Angle::read(buf)?,
             on_ground,
         })
     }
 }
 
-/// Move entity rotation packet - rotation only update
-///
-/// Reference: https://wiki.vg/Protocol#Update_Entity_Rotation
-/// Game state packet ID: 54 (0x36)
-#[derive(Debug, Clone, Copy)]
-pub struct ClientboundMoveEntityRotPacket {
-    /// Entity ID
-    pub entity_id: i32,
-    /// Yaw rotation (degrees)
-    pub yaw: f32,
-    /// Pitch rotation (degrees)
-    pub pitch: f32,
-    /// Whether entity is on ground
-    pub on_ground: bool,
-}
-
-impl MinecraftPacket for ClientboundMoveEntityRotPacket {
-    fn serialize(&self, buf: &mut BytesMut) {
-        write_varint(buf, self.entity_id);
-        buf.put_i8((self.yaw * 256.0 / 360.0) as i8);
-        buf.put_i8((self.pitch * 256.0 / 360.0) as i8);
-        buf.put_u8(if self.on_ground { 1 } else { 0 });
-    }
-
-    fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let entity_id = read_varint(buf)?;
-        if buf.remaining() < 3 {
-            return Err(crate::error::JavaProtocolError::Decoding(
-                "MoveEntityRot packet too short".to_string(),
-            ));
-        }
-        let yaw = buf.try_get_i8()? as f32 * 360.0 / 256.0;
-        let pitch = buf.try_get_i8()? as f32 * 360.0 / 256.0;
-        let on_ground = buf.try_get_u8()? != 0;
-        Ok(Self {
-            entity_id,
-            yaw,
-            pitch,
-            on_ground,
-        })
+packet! {
+    /// Turns an entity
+    ///
+    /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundMoveEntityRotPacket.java
+    struct ClientboundMoveEntityRotPacket {
+        entity_id: VarInt,
+        on_ground: Bool,
+        yaw: Angle,
+        pitch: Angle,
     }
 }
 
@@ -845,8 +827,6 @@ impl MinecraftPacket for ClientboundMoveEntityRotPacket {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundMoveVehiclePacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundMoveVehiclePacket.java
-///
-/// Game state packet ID: 55 (0x37)
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundMoveVehiclePacket {
     /// X position
@@ -895,7 +875,6 @@ impl MinecraftPacket for ClientboundMoveVehiclePacket {
 /// Remove entities packet - despawn entities
 ///
 /// Reference: https://wiki.vg/Protocol#Remove_Entities
-/// Game state packet ID: 63 (0x3F)
 #[derive(Debug, Clone)]
 pub struct ClientboundRemoveEntitiesPacket {
     /// Entity IDs to remove
@@ -912,7 +891,7 @@ impl MinecraftPacket for ClientboundRemoveEntitiesPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let count = read_count(buf)?;
-        let mut entity_ids = Vec::with_capacity(count);
+        let mut entity_ids = Vec::with_capacity(count.min(1024));
         for _ in 0..count {
             entity_ids.push(read_varint(buf)?);
         }
@@ -923,7 +902,6 @@ impl MinecraftPacket for ClientboundRemoveEntitiesPacket {
 /// Remove mob effect packet - removes a potion effect from an entity
 ///
 /// Reference: https://wiki.vg/Protocol#Remove_Entity_Effect
-/// Game state packet ID: 76
 #[derive(Debug, Clone)]
 pub struct ClientboundRemoveMobEffectPacket {
     /// Entity ID
@@ -953,7 +931,6 @@ impl MinecraftPacket for ClientboundRemoveMobEffectPacket {
 /// Set entity motion/velocity packet
 ///
 /// Reference: https://wiki.vg/Protocol#Set_Entity_Velocity
-/// Game state packet ID: 87 (0x57)
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetEntityMotionPacket {
     /// Entity ID
@@ -989,7 +966,6 @@ impl MinecraftPacket for ClientboundSetEntityMotionPacket {
 /// Respawn packet - sent when player respawns or changes dimension
 ///
 /// Reference: https://wiki.vg/Protocol#Respawn
-/// Game state packet ID: 68 (0x44)
 #[derive(Debug, Clone)]
 pub struct ClientboundRespawnPacket {
     /// Dimension, game mode etc.
@@ -1032,8 +1008,6 @@ impl MinecraftPacket for ClientboundRespawnPacket {
 // ============================================================================
 
 /// Set title text packet
-///
-/// Game state packet ID: 100 (0x64)
 #[derive(Debug, Clone)]
 pub struct ClientboundSetTitleTextPacket {
     /// Title text as JSON text component
@@ -1053,8 +1027,6 @@ impl MinecraftPacket for ClientboundSetTitleTextPacket {
 }
 
 /// Set subtitle text packet
-///
-/// Game state packet ID: 98 (0x62)
 #[derive(Debug, Clone)]
 pub struct ClientboundSetSubtitleTextPacket {
     /// Subtitle text as JSON text component
@@ -1074,8 +1046,6 @@ impl MinecraftPacket for ClientboundSetSubtitleTextPacket {
 }
 
 /// Set action bar text packet
-///
-/// Game state packet ID: 73 (0x49)
 #[derive(Debug, Clone)]
 pub struct ClientboundSetActionBarTextPacket {
     /// Action bar text as JSON text component
@@ -1095,8 +1065,6 @@ impl MinecraftPacket for ClientboundSetActionBarTextPacket {
 }
 
 /// Set titles animation packet
-///
-/// Game state packet ID: 101 (0x65)
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetTitlesAnimationPacket {
     /// Fade in time in ticks
@@ -1129,8 +1097,6 @@ impl MinecraftPacket for ClientboundSetTitlesAnimationPacket {
 }
 
 /// Clear titles packet
-///
-/// Game state packet ID: 14 (0x0E)
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundClearTitlesPacket {
     /// Whether to reset animation times
@@ -1161,7 +1127,6 @@ impl MinecraftPacket for ClientboundClearTitlesPacket {
 /// Player combat kill packet - sent when a player dies
 ///
 /// Reference: https://wiki.vg/Protocol#Player_Combat_Kill
-/// Game state packet ID: 66 (0x42)
 #[derive(Debug, Clone)]
 pub struct ClientboundPlayerCombatKillPacket {
     /// Entity ID of the player who died
@@ -1237,7 +1202,7 @@ impl ObjectData {
                 MinecartType::VALUES.get(usize::try_from(id).ok()?).copied()
             })?),
             EntityType::ItemFrame | EntityType::GlowItemFrame | EntityType::Painting => {
-                Self::Direction(known(value, "direction", Direction::from_id)?)
+                Self::Direction(known(value, "direction", |id| (0..6).contains(&id).then(|| Direction::from_id(id)))?)
             }
             EntityType::FallingBlock => {
                 Self::FallingBlock { block_state: value & 0xFFFF, metadata: value >> 16 }
@@ -1265,7 +1230,6 @@ impl ObjectData {
 /// Add entity packet - spawns a new entity
 ///
 /// Reference: https://wiki.vg/Protocol#Spawn_Entity
-/// Game state packet ID: 1 (0x01)
 #[derive(Debug, Clone)]
 pub struct ClientboundAddEntityPacket {
     /// Entity ID
@@ -1427,14 +1391,10 @@ pub struct PlayerSpawnInfo {
     pub dimension: i32,
     /// World name (resource location)
     pub world_name: String,
-    /// Hashed seed for biome noise
-    pub hashed_seed: i64,
     /// Player game mode
     pub game_mode: GameMode,
     /// Previous game mode (None if not set)
     pub previous_gamemode: Option<GameMode>,
-    /// Is debug world
-    pub is_debug: bool,
     /// Is flat/superflat world
     pub is_flat: bool,
     /// Last death position (if any)
@@ -1451,10 +1411,8 @@ impl PlayerSpawnInfo {
         Ok(Self {
             dimension: read_varint(buf)?,
             world_name: read_string(buf)?,
-            hashed_seed: buf.try_get_i64()?,
             game_mode: GameMode::by_id(buf.try_get_i8()?.into()),
             previous_gamemode: GameMode::from_nullable_id(buf.try_get_i8()?),
-            is_debug: read_bool(buf)?,
             is_flat: read_bool(buf)?,
             last_death_pos: read_nullable(buf, GlobalPos::read)?,
             portal_cooldown: read_varint(buf)?,
@@ -1466,10 +1424,8 @@ impl PlayerSpawnInfo {
     pub fn serialize(&self, buf: &mut BytesMut) {
         write_varint(buf, self.dimension);
         write_string(buf, &self.world_name);
-        buf.put_i64(self.hashed_seed);
         buf.put_i8(self.game_mode.id());
         buf.put_i8(self.previous_gamemode.map_or(-1, |mode| mode.id()));
-        write_bool(buf, self.is_debug);
         write_bool(buf, self.is_flat);
         write_nullable(buf, self.last_death_pos.as_ref(), |buf, position| position.write(buf));
         write_varint(buf, self.portal_cooldown);
@@ -1483,7 +1439,6 @@ impl PlayerSpawnInfo {
 /// It contains dimension info, game mode, and world settings.
 ///
 /// Reference: https://wiki.vg/Protocol#Login_.28play.29
-/// Game state packet ID: 48 (0x30)
 #[derive(Debug, Clone)]
 pub struct ClientboundLoginPacket {
     /// The player's entity ID
@@ -1546,7 +1501,7 @@ impl MinecraftPacket for ClientboundLoginPacket {
 
         // Read world names array
         let world_count = read_count(buf)?;
-        let mut world_names = Vec::with_capacity(world_count);
+        let mut world_names = Vec::with_capacity(world_count.min(1024));
         for _ in 0..world_count {
             world_names.push(read_string(buf)?);
         }
@@ -1602,10 +1557,8 @@ mod login_online_mode_tests {
     fn write_minimal_spawn_info(buf: &mut BytesMut) {
         write_varint(buf, 0); // dimension
         write_string(buf, "minecraft:overworld"); // world_name
-        buf.put_i64(0); // hashed_seed
         buf.put_i8(0); // game_mode = Survival
         buf.put_i8(-1); // previous_gamemode = None
-        buf.put_u8(0); // is_debug
         buf.put_u8(0); // is_flat
         buf.put_u8(0); // has_death_pos = false
         write_varint(buf, 0); // portal_cooldown
@@ -1850,7 +1803,6 @@ impl MinecraftPacket for ClientboundPlayerPositionPacket {
 /// Chunk batch finished packet - signals end of a chunk batch
 ///
 /// The client should respond with ServerboundChunkBatchReceivedPacket.
-/// Game state packet ID: 11
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundChunkBatchFinishedPacket {
     /// Number of chunks in the batch
@@ -1871,107 +1823,39 @@ impl MinecraftPacket for ClientboundChunkBatchFinishedPacket {
 /// Chunk batch start packet - signals start of a chunk batch
 ///
 /// This is an empty packet that signals the start of a new chunk batch.
-/// Game state packet ID: 12
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ClientboundChunkBatchStartPacket;
 
 impl MinecraftPacket for ClientboundChunkBatchStartPacket {
     fn serialize(&self, _: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 
     fn deserialize(_: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }
 
-/// Explode packet - handles explosion effects (TNT, creepers, etc)
-///
-/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundExplodePacket.java
-/// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundExplodePacket.java
-///
-/// Game state packet ID: 36
-#[derive(Debug, Clone)]
-pub struct ClientboundExplodePacket {
-    /// Explosion center X
-    pub center_x: f64,
-    /// Explosion center Y
-    pub center_y: f64,
-    /// Explosion center Z
-    pub center_z: f64,
-    /// Explosion power/radius
-    pub radius: f32,
-    /// Number of blocks affected (not actually used by Geyser, but in protocol)
-    pub block_count: i32,
-    /// Player knockback (if affected)
-    pub player_knockback: Option<(f64, f64, f64)>,
-    /// The particle to show for the explosion
-    pub explosion_particle: crate::data::Particle,
-    /// The sound to play for the explosion
-    pub explosion_sound: crate::data::Sound,
-    /// Weighted list of block particles
-    pub block_particles: crate::data::WeightedList<crate::data::BlockParticleInfo>,
-}
-
-impl MinecraftPacket for ClientboundExplodePacket {
-    fn serialize(&self, buf: &mut BytesMut) {
-        buf.put_f64(self.center_x);
-        buf.put_f64(self.center_y);
-        buf.put_f64(self.center_z);
-        buf.put_f32(self.radius);
-        buf.put_i32(self.block_count);
-        // Optional knockback
-        if let Some((kx, ky, kz)) = self.player_knockback {
-            buf.put_u8(1); // present
-            buf.put_f64(kx);
-            buf.put_f64(ky);
-            buf.put_f64(kz);
-        } else {
-            buf.put_u8(0); // not present
-        }
-        self.explosion_particle.write(buf);
-        self.explosion_sound.write(buf);
-        self.block_particles.write(buf, |buf, info| info.write(buf));
-    }
-
-    fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let center_x = buf.try_get_f64()?;
-        let center_y = buf.try_get_f64()?;
-        let center_z = buf.try_get_f64()?;
-        let radius = buf.try_get_f32()?;
-        let block_count = buf.try_get_i32()?;
-
-        // Optional knockback
-        let has_knockback = buf.try_get_u8()? != 0;
-        let player_knockback = if has_knockback {
-            Some((buf.try_get_f64()?, buf.try_get_f64()?, buf.try_get_f64()?))
-        } else {
-            None
-        };
-
-        let explosion_particle = crate::data::Particle::read(buf)?;
-        let explosion_sound = crate::data::Sound::read(buf)?;
-        let block_particles = crate::data::WeightedList::read(buf, crate::data::BlockParticleInfo::read)?;
-
-        Ok(Self {
-            center_x,
-            center_y,
-            center_z,
-            radius,
-            block_count,
-            player_knockback,
-            explosion_particle,
-            explosion_sound,
-            block_particles,
-        })
+packet! {
+    /// An explosion
+    ///
+    /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundExplodePacket.java
+    struct ClientboundExplodePacket {
+        center_x: Double,
+        center_y: Double,
+        center_z: Double,
+        radius: Float,
+        block_count: Int,
+        explosion_particle: Nullable<Particle>,
+        explosion_sound: Nullable<Sound>,
+        block_particles: Weighted<BlockParticleInfo>,
     }
 }
 
 /// Forget level chunk packet - tells client to unload a chunk
 ///
 /// The chunk position is encoded as a single long.
-/// Game state packet ID: 37
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundForgetLevelChunkPacket {
     /// Chunk X coordinate
@@ -2003,7 +1887,6 @@ impl MinecraftPacket for ClientboundForgetLevelChunkPacket {
 /// Set chunk cache center packet - updates the center of the client's chunk loading
 ///
 /// This tells the client where to center its chunk loading around.
-/// Game state packet ID: 92
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetChunkCacheCenterPacket {
     /// Chunk X coordinate
@@ -2028,7 +1911,6 @@ impl MinecraftPacket for ClientboundSetChunkCacheCenterPacket {
 /// Set chunk cache radius packet - updates the client's view distance
 ///
 /// This tells the client the server's render distance.
-/// Game state packet ID: 93
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetChunkCacheRadiusPacket {
     /// View distance in chunks
@@ -2049,7 +1931,6 @@ impl MinecraftPacket for ClientboundSetChunkCacheRadiusPacket {
 /// Set default spawn position packet - sets the world spawn point
 ///
 /// Tells the client where the world spawn is located (for compass pointing, respawn, etc.)
-/// Game state packet ID: 95
 #[derive(Debug, Clone)]
 pub struct ClientboundSetDefaultSpawnPositionPacket {
     /// Global position (dimension + block position)
@@ -2176,8 +2057,8 @@ impl ChatSession {
         Ok(Self {
             session_id: read_uuid(buf)?,
             expires_at: buf.try_get_i64()?,
-            public_key: read_byte_array(buf)?,
-            key_signature: read_byte_array(buf)?,
+            public_key: read_byte_array_max(buf, 512)?,
+            key_signature: read_byte_array_max(buf, 4096)?,
         })
     }
 
@@ -2233,7 +2114,6 @@ impl PlayerListEntry {
 /// Player info update packet - adds players and updates their info
 ///
 /// Reference: https://wiki.vg/Protocol#Player_Info_Update
-/// Game state packet ID: 68
 #[derive(Debug, Clone)]
 pub struct ClientboundPlayerInfoUpdatePacket {
     /// Action flags indicating which fields are present
@@ -2300,7 +2180,7 @@ impl MinecraftPacket for ClientboundPlayerInfoUpdatePacket {
         let actions = PlayerListEntryAction::new(buf.try_get_u8()?);
 
         let entry_count = read_count(buf)?;
-        let mut entries = Vec::with_capacity(entry_count);
+        let mut entries = Vec::with_capacity(entry_count.min(1024));
 
         for _ in 0..entry_count {
             if buf.remaining() < 16 {
@@ -2394,7 +2274,6 @@ impl MinecraftPacket for ClientboundPlayerInfoUpdatePacket {
 /// Player info remove packet - removes players from the tab list
 ///
 /// Reference: https://wiki.vg/Protocol#Player_Info_Remove
-/// Game state packet ID: 67
 #[derive(Debug, Clone)]
 pub struct ClientboundPlayerInfoRemovePacket {
     /// UUIDs of players to remove
@@ -2411,7 +2290,7 @@ impl MinecraftPacket for ClientboundPlayerInfoRemovePacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let count = read_count(buf)?;
-        let mut profile_ids = Vec::with_capacity(count);
+        let mut profile_ids = Vec::with_capacity(count.min(1024));
         for _ in 0..count {
             if buf.remaining() < 16 {
                 return Err(crate::error::JavaProtocolError::Decoding(
@@ -2431,7 +2310,6 @@ impl MinecraftPacket for ClientboundPlayerInfoRemovePacket {
 /// Rotate head packet - updates an entity's head rotation
 ///
 /// Reference: https://wiki.vg/Protocol#Rotate_Head
-/// Game state packet ID: 81
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundRotateHeadPacket {
     /// Entity ID (VarInt)
@@ -2465,7 +2343,6 @@ impl MinecraftPacket for ClientboundRotateHeadPacket {
 /// Disguised chat packet - system message that appears like player chat
 ///
 /// Reference: https://wiki.vg/Protocol#Disguised_Chat_Message
-/// Game state packet ID: 33
 #[derive(Debug, Clone)]
 pub struct ClientboundDisguisedChatPacket {
     /// Chat message (JSON text component)
@@ -2510,7 +2387,6 @@ impl MinecraftPacket for ClientboundDisguisedChatPacket {
 /// Entity event packet - triggers various entity events/animations
 ///
 /// Reference: https://wiki.vg/Protocol#Entity_Event
-/// Game state packet ID: 34
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundEntityEventPacket {
     /// Entity ID
@@ -2535,7 +2411,6 @@ impl MinecraftPacket for ClientboundEntityEventPacket {
 /// Hurt animation packet - plays damage animation for an entity
 ///
 /// Reference: https://wiki.vg/Protocol#Hurt_Animation
-/// Game state packet ID: 41
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundHurtAnimationPacket {
     /// Entity ID
@@ -2566,79 +2441,67 @@ impl MinecraftPacket for ClientboundHurtAnimationPacket {
 // Animation packets
 // ============================================================================
 
-/// Animation type enum
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/entity/player/Animation.java
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Animation {
-    SwingArm,
-    LeaveBed,
-    SwingOffhand,
+    WakeUp,
     CriticalHit,
-    EnchantmentCriticalHit,
+    MagicCriticalHit,
 }
 
-impl Animation {
-    /// Create from animation ID
-    pub fn from_id(id: u8) -> Option<Self> {
-        match id {
-            0 => Some(Self::SwingArm),
-            2 => Some(Self::LeaveBed),
-            3 => Some(Self::SwingOffhand),
-            4 => Some(Self::CriticalHit),
-            5 => Some(Self::EnchantmentCriticalHit),
-            _ => None,
-        }
+/// An unknown animation is none, the client does nothing then
+pub struct OptionalAnimation;
+
+impl Wire for OptionalAnimation {
+    type Value = Option<Animation>;
+
+    fn read(buf: &mut Bytes) -> Result<Option<Animation>> {
+        let id = buf.try_get_u8()?;
+        Ok(by_ordinal(
+            id.into(),
+            &[Animation::WakeUp, Animation::CriticalHit, Animation::MagicCriticalHit],
+        ))
     }
 
-    /// Get animation ID
-    pub fn id(&self) -> u8 {
-        match self {
-            Self::SwingArm => 0,
-            Self::LeaveBed => 2,
-            Self::SwingOffhand => 3,
-            Self::CriticalHit => 4,
-            Self::EnchantmentCriticalHit => 5,
-        }
+    fn write(buf: &mut BytesMut, value: &Option<Animation>) {
+        buf.put_u8(value.map_or(0xFF, |animation| animation as u8));
     }
 }
 
-/// Animate packet - entity animation events (arm swings, leaving bed, etc.)
-///
-/// Reference: https://wiki.vg/Protocol#Animate
-/// Game state packet ID: 2
-#[derive(Debug, Clone)]
-pub struct ClientboundAnimatePacket {
-    /// Entity ID
-    pub entity_id: i32,
-    /// Animation type (None if unknown ID)
-    pub animation: Option<Animation>,
-}
+packet! {
+    /// Shows an animation of an entity
+    ///
+    /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundAnimatePacket.java
+    struct ClientboundAnimatePacket { entity_id: VarInt, animation: OptionalAnimation }
 
-impl MinecraftPacket for ClientboundAnimatePacket {
-    fn serialize(&self, buf: &mut BytesMut) {
-        write_varint(buf, self.entity_id);
-        match &self.animation {
-            Some(anim) => buf.put_u8(anim.id()),
-            None => buf.put_u8(0xFF),
-        }
+    /// Swings an arm of an entity
+    ///
+    /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundSwingAnimationPacket.java
+    struct ClientboundSwingAnimationPacket {
+        entity_id: VarInt,
+        hand: Hand,
+        animation: SwingAnimation,
     }
 
-    fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let entity_id = read_varint(buf)?;
-        if buf.remaining() < 1 {
-            return Err(crate::error::JavaProtocolError::Decoding(
-                "Animate packet too short for animation".to_string(),
-            ));
-        }
-        let anim_id = buf.try_get_u8()?;
-        let animation = Animation::from_id(anim_id);
-        Ok(Self { entity_id, animation })
-    }
+    /// Pushes an entity
+    ///
+    /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundAddEntityMotionPacket.java
+    struct ClientboundAddEntityMotionPacket { id: VarInt, impulse: LpVec3 }
+
+    /// Shows a block for a short time
+    ///
+    /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundAddTransientBlockPacket.java
+    struct ClientboundAddTransientBlockPacket { position: BlockPos, block_state: VarInt }
+
+    /// The shaders on the screen of the player
+    ///
+    /// Ported from: org/geysermc/mcprotocollib/protocol/packet/common/clientbound/ClientboundPostEffectsPacket.java
+    struct ClientboundPostEffectsPacket { post_effects: List<Text> }
 }
 
 /// Damage event packet - entity took damage
 ///
 /// Reference: https://wiki.vg/Protocol#Damage_Event
-/// Game state packet ID: 35 (after EntityPositionSync)
 #[derive(Debug, Clone)]
 pub struct ClientboundDamageEventPacket {
     /// Entity ID that was damaged
@@ -2703,7 +2566,6 @@ impl MinecraftPacket for ClientboundDamageEventPacket {
 /// Set health packet - updates player health, food, and saturation
 ///
 /// Reference: https://wiki.vg/Protocol#Set_Health
-/// Game state packet ID: 102
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetHealthPacket {
     /// Player health (0.0 = dead, 20.0 = full)
@@ -2746,7 +2608,6 @@ impl MinecraftPacket for ClientboundSetHealthPacket {
 /// Set experience packet - updates player experience bar
 ///
 /// Reference: https://wiki.vg/Protocol#Set_Experience
-/// Game state packet ID: 101
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetExperiencePacket {
     /// Experience bar progress (0.0-1.0)
@@ -2810,7 +2671,6 @@ impl MinecraftPacket for ClientboundSetCameraPacket {
 /// Set held slot packet - changes the player's selected hotbar slot
 ///
 /// Reference: https://wiki.vg/Protocol#Set_Held_Item_(clientbound)
-/// Game state packet ID: 103
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetHeldSlotPacket {
     /// Hotbar slot (0-8)
@@ -2831,7 +2691,6 @@ impl MinecraftPacket for ClientboundSetHeldSlotPacket {
 /// Update mob effect packet - adds or updates a potion effect on an entity
 ///
 /// Reference: https://wiki.vg/Protocol#Update_Mob_Effect
-/// Game state packet ID: 130
 #[derive(Debug, Clone)]
 pub struct ClientboundUpdateMobEffectPacket {
     /// Entity ID
@@ -2908,7 +2767,6 @@ impl MinecraftPacket for ClientboundUpdateMobEffectPacket {
 /// Initialize border packet - sets all border properties at once
 ///
 /// Reference: https://wiki.vg/Protocol#Initialize_World_Border
-/// Game state packet ID: 42
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundInitializeBorderPacket {
     /// New center X coordinate
@@ -2971,7 +2829,6 @@ impl MinecraftPacket for ClientboundInitializeBorderPacket {
 /// Set border center packet
 ///
 /// Reference: https://wiki.vg/Protocol#Set_Border_Center
-/// Game state packet ID: 86
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetBorderCenterPacket {
     /// New center X coordinate
@@ -3002,7 +2859,6 @@ impl MinecraftPacket for ClientboundSetBorderCenterPacket {
 /// Set border lerp size packet - animates border size change
 ///
 /// Reference: https://wiki.vg/Protocol#Set_Border_Lerp_Size
-/// Game state packet ID: 87
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetBorderLerpSizePacket {
     /// Old border size (diameter)
@@ -3040,7 +2896,6 @@ impl MinecraftPacket for ClientboundSetBorderLerpSizePacket {
 /// Set border size packet - immediately sets border size
 ///
 /// Reference: https://wiki.vg/Protocol#Set_Border_Size
-/// Game state packet ID: 88
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetBorderSizePacket {
     /// Border size (diameter)
@@ -3067,7 +2922,6 @@ impl MinecraftPacket for ClientboundSetBorderSizePacket {
 /// Set border warning delay packet
 ///
 /// Reference: https://wiki.vg/Protocol#Set_Border_Warning_Delay
-/// Game state packet ID: 89
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetBorderWarningDelayPacket {
     /// Warning delay in seconds
@@ -3088,7 +2942,6 @@ impl MinecraftPacket for ClientboundSetBorderWarningDelayPacket {
 /// Set border warning distance packet
 ///
 /// Reference: https://wiki.vg/Protocol#Set_Border_Warning_Distance
-/// Game state packet ID: 90
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetBorderWarningDistancePacket {
     /// Warning distance in blocks
@@ -3113,7 +2966,6 @@ impl MinecraftPacket for ClientboundSetBorderWarningDistancePacket {
 /// Update tags packet - synchronizes server tags with client
 ///
 /// Reference: https://wiki.vg/Protocol#Update_Tags
-/// Game state packet ID: 139
 #[derive(Debug, Clone)]
 pub struct ClientboundUpdateTagsPacket {
     /// Tags grouped by registry (e.g., "minecraft:block", "minecraft:item")
@@ -3139,17 +2991,17 @@ impl MinecraftPacket for ClientboundUpdateTagsPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let registry_count = read_count(buf)?;
-        let mut tags = std::collections::HashMap::with_capacity(registry_count);
+        let mut tags = std::collections::HashMap::with_capacity(registry_count.min(1024));
 
         for _ in 0..registry_count {
             let registry_key = crate::data::ResourceKey::read(buf)?;
             let tag_count = read_count(buf)?;
-            let mut registry_tags = std::collections::HashMap::with_capacity(tag_count);
+            let mut registry_tags = std::collections::HashMap::with_capacity(tag_count.min(1024));
 
             for _ in 0..tag_count {
                 let tag_name = crate::data::ResourceKey::read(buf)?;
                 let entry_count = read_count(buf)?;
-                let mut entries = Vec::with_capacity(entry_count);
+                let mut entries = Vec::with_capacity(entry_count.min(1024));
 
                 for _ in 0..entry_count {
                     entries.push(read_varint(buf)?);
@@ -3173,8 +3025,6 @@ impl MinecraftPacket for ClientboundUpdateTagsPacket {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundSoundEntityPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundSoundEntityPacket.java
-///
-/// Game state packet ID: 114
 #[derive(Debug, Clone)]
 pub struct ClientboundSoundEntityPacket {
     /// The sound to play
@@ -3224,7 +3074,6 @@ impl MinecraftPacket for ClientboundSoundEntityPacket {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundSoundPacket.java
 /// Reference: https://wiki.vg/Protocol#Sound_Effect
-/// Game state packet ID: 115
 #[derive(Debug, Clone)]
 pub struct ClientboundSoundPacket {
     /// The sound to play
@@ -3291,7 +3140,6 @@ impl MinecraftPacket for ClientboundSoundPacket {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundStopSoundPacket.java
 /// Reference: https://wiki.vg/Protocol#Stop_Sound
-/// Game state packet ID: 117
 #[derive(Debug, Clone)]
 pub struct ClientboundStopSoundPacket {
     /// Sound category to stop (None = all categories)
@@ -3356,7 +3204,6 @@ impl MinecraftPacket for ClientboundStopSoundPacket {
 /// Player look at packet - makes player look at a position
 ///
 /// Reference: https://wiki.vg/Protocol#Player_Look_At
-/// Game state packet ID: 69 (0x45)
 #[derive(Debug, Clone)]
 pub struct ClientboundPlayerLookAtPacket {
     /// Origin point to look from (FEET or EYES)
@@ -3449,7 +3296,6 @@ impl MinecraftPacket for ClientboundPlayerLookAtPacket {
 /// Set entity link packet - attaches/detaches leash
 ///
 /// Reference: https://wiki.vg/Protocol#Set_Entity_Link
-/// Game state packet ID: 98 (0x62)
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetEntityLinkPacket {
     /// Entity ID of the entity being attached
@@ -3484,7 +3330,6 @@ impl MinecraftPacket for ClientboundSetEntityLinkPacket {
 /// Teleport entity packet - teleports an entity
 ///
 /// Reference: https://wiki.vg/Protocol#Teleport_Entity
-/// Game state packet ID: 123 (0x7B)
 #[derive(Debug, Clone)]
 pub struct ClientboundTeleportEntityPacket {
     /// Entity ID
@@ -3567,7 +3412,6 @@ impl MinecraftPacket for ClientboundTeleportEntityPacket {
 /// Level chunk with light packet - sends chunk data to the client
 ///
 /// Reference: https://wiki.vg/Protocol#Chunk_Data_and_Update_Light
-/// Game state packet ID: 39 (0x27)
 ///
 /// This packet contains:
 /// - Chunk coordinates
@@ -3661,7 +3505,7 @@ impl MinecraftPacket for ClientboundLevelChunkWithLightPacket {
 
         // Block entities
         let entity_count = read_count(buf)?;
-        let mut block_entities = Vec::with_capacity(entity_count);
+        let mut block_entities = Vec::with_capacity(entity_count.min(1024));
         for _ in 0..entity_count {
             if buf.remaining() < 3 {
                 return Err(crate::error::JavaProtocolError::Decoding(
@@ -3705,7 +3549,7 @@ impl MinecraftPacket for ClientboundLevelChunkWithLightPacket {
 // ============================================================================
 
 use crate::data::command::{
-    CommandNode, CommandParser, CommandProperties, CommandType, StringParserType, SuggestionType,
+    CommandNode, CommandParser, CommandProperties, CommandType, SuggestionType,
 };
 
 // ============================================================================
@@ -3723,8 +3567,6 @@ pub struct BlockChangeEntry {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundBlockUpdatePacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundBlockUpdatePacket.java
-///
-/// Game state packet ID: 9 (0x09)
 #[derive(Debug, Clone)]
 pub struct ClientboundBlockUpdatePacket {
     pub entry: BlockChangeEntry,
@@ -3810,8 +3652,6 @@ impl BlockBreakStage {
 /// Block destruction packet - sent when a player is breaking a block
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundBlockDestructionPacket.java
-///
-/// Game state packet ID: 5 (0x05)
 #[derive(Debug, Clone)]
 pub struct ClientboundBlockDestructionPacket {
     /// Entity ID of the player breaking the block
@@ -3859,8 +3699,6 @@ impl MinecraftPacket for ClientboundBlockDestructionPacket {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundSectionBlocksUpdatePacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundSectionBlocksUpdatePacket.java
-///
-/// Game state packet ID: 82 (0x52)
 #[derive(Debug, Clone)]
 pub struct ClientboundSectionBlocksUpdatePacket {
     /// Chunk section X (chunk X << 22 | chunk Z << 2 | section Y)
@@ -3905,7 +3743,7 @@ impl MinecraftPacket for ClientboundSectionBlocksUpdatePacket {
 
         // Read entries
         let count = read_count(buf)?;
-        let mut entries = Vec::with_capacity(count);
+        let mut entries = Vec::with_capacity(count.min(1024));
         for _ in 0..count {
             let packed_entry = read_varlong(buf)?;
             let block = (packed_entry >> 12) as i32;
@@ -3939,8 +3777,6 @@ impl MinecraftPacket for ClientboundSectionBlocksUpdatePacket {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundCommandsPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundCommandsPacket.java
-///
-/// Game state packet ID: 16 (0x10)
 #[derive(Debug, Clone)]
 pub struct ClientboundCommandsPacket {
     /// All command nodes in the tree
@@ -3973,7 +3809,7 @@ impl MinecraftPacket for ClientboundCommandsPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let node_count = read_count(buf)?;
-        let mut nodes = Vec::with_capacity(node_count);
+        let mut nodes = Vec::with_capacity(node_count.min(1024));
 
         for _ in 0..node_count {
             nodes.push(Self::read_node(buf)?);
@@ -3990,7 +3826,7 @@ impl MinecraftPacket for ClientboundCommandsPacket {
 
 impl ClientboundCommandsPacket {
     fn write_node(buf: &mut BytesMut, node: &CommandNode) {
-        let mut flags: u8 = (node.node_type as u8) & FLAG_TYPE_MASK;
+        let mut flags = node.node_type as u8;
 
         if node.executable {
             flags |= FLAG_EXECUTABLE;
@@ -4031,85 +3867,40 @@ impl ClientboundCommandsPacket {
         if node.node_type == CommandType::Argument {
             if let Some(parser) = node.parser {
                 write_varint(buf, parser.to_id());
-                Self::write_properties(buf, parser, &node.properties);
+                Self::write_properties(buf, &node.properties);
             }
 
             if let Some(ref suggestion_type) = node.suggestion_type {
-                write_string(buf, &suggestion_type.to_resource_location());
+                match suggestion_type {
+                    SuggestionType::AskServer => write_varint(buf, 0),
+                    SuggestionType::AvailableSounds => write_varint(buf, 1),
+                    SuggestionType::SummonableEntities => write_varint(buf, 2),
+                    SuggestionType::PostEffects => write_varint(buf, 3),
+                    SuggestionType::Literal(suggestions) => {
+                        write_varint(buf, 4);
+                        write_list(buf, suggestions, |buf, value| write_string(buf, value));
+                    }
+                }
             }
         }
     }
 
-    fn write_properties(buf: &mut BytesMut, parser: CommandParser, props: &CommandProperties) {
-        match (parser, props) {
-            (CommandParser::Double, CommandProperties::Double { min, max }) => {
-                let mut flags: u8 = 0;
-                if *min != -f64::MAX {
-                    flags |= NUMBER_FLAG_MIN_DEFINED;
-                }
-                if *max != f64::MAX {
-                    flags |= NUMBER_FLAG_MAX_DEFINED;
-                }
-                buf.put_u8(flags);
-                if flags & NUMBER_FLAG_MIN_DEFINED != 0 {
-                    buf.put_f64(*min);
-                }
-                if flags & NUMBER_FLAG_MAX_DEFINED != 0 {
-                    buf.put_f64(*max);
-                }
+    fn write_properties(buf: &mut BytesMut, props: &CommandProperties) {
+        match props {
+            CommandProperties::None => {}
+            CommandProperties::Double { min, max } => {
+                write_range(buf, (*min, *max), (-f64::MAX, f64::MAX), BytesMut::put_f64);
             }
-            (CommandParser::Float, CommandProperties::Float { min, max }) => {
-                let mut flags: u8 = 0;
-                if *min != -f32::MAX {
-                    flags |= NUMBER_FLAG_MIN_DEFINED;
-                }
-                if *max != f32::MAX {
-                    flags |= NUMBER_FLAG_MAX_DEFINED;
-                }
-                buf.put_u8(flags);
-                if flags & NUMBER_FLAG_MIN_DEFINED != 0 {
-                    buf.put_f32(*min);
-                }
-                if flags & NUMBER_FLAG_MAX_DEFINED != 0 {
-                    buf.put_f32(*max);
-                }
+            CommandProperties::Float { min, max } => {
+                write_range(buf, (*min, *max), (-f32::MAX, f32::MAX), BytesMut::put_f32);
             }
-            (CommandParser::Integer, CommandProperties::Integer { min, max }) => {
-                let mut flags: u8 = 0;
-                if *min != i32::MIN {
-                    flags |= NUMBER_FLAG_MIN_DEFINED;
-                }
-                if *max != i32::MAX {
-                    flags |= NUMBER_FLAG_MAX_DEFINED;
-                }
-                buf.put_u8(flags);
-                if flags & NUMBER_FLAG_MIN_DEFINED != 0 {
-                    buf.put_i32(*min);
-                }
-                if flags & NUMBER_FLAG_MAX_DEFINED != 0 {
-                    buf.put_i32(*max);
-                }
+            CommandProperties::Integer { min, max } => {
+                write_range(buf, (*min, *max), (i32::MIN, i32::MAX), BytesMut::put_i32);
             }
-            (CommandParser::Long, CommandProperties::Long { min, max }) => {
-                let mut flags: u8 = 0;
-                if *min != i64::MIN {
-                    flags |= NUMBER_FLAG_MIN_DEFINED;
-                }
-                if *max != i64::MAX {
-                    flags |= NUMBER_FLAG_MAX_DEFINED;
-                }
-                buf.put_u8(flags);
-                if flags & NUMBER_FLAG_MIN_DEFINED != 0 {
-                    buf.put_i64(*min);
-                }
-                if flags & NUMBER_FLAG_MAX_DEFINED != 0 {
-                    buf.put_i64(*max);
-                }
+            CommandProperties::Long { min, max } => {
+                write_range(buf, (*min, *max), (i64::MIN, i64::MAX), BytesMut::put_i64);
             }
-            (CommandParser::String, CommandProperties::String(string_type)) => {
-                write_varint(buf, *string_type as i32);
-            }
-            (CommandParser::Entity, CommandProperties::Entity { single_target, players_only }) => {
+            CommandProperties::Entity { single_target, players_only } => {
                 let mut flags: u8 = 0;
                 if *single_target {
                     flags |= ENTITY_FLAG_SINGLE_TARGET;
@@ -4119,23 +3910,16 @@ impl ClientboundCommandsPacket {
                 }
                 buf.put_u8(flags);
             }
-            (CommandParser::ScoreHolder, CommandProperties::ScoreHolder { allow_multiple }) => {
-                buf.put_u8(if *allow_multiple { 1 } else { 0 });
+            CommandProperties::ScoreHolder { allow_multiple: value }
+            | CommandProperties::Vector { center_correct: value } => write_bool(buf, *value),
+            CommandProperties::Resource { registry_key } => write_string(buf, registry_key),
+            CommandProperties::Validatable { loot_context_param_id } => {
+                write_varint(buf, *loot_context_param_id);
             }
-            (CommandParser::Time, CommandProperties::Time { min }) => {
-                buf.put_i32(*min);
+            CommandProperties::Pattern { pattern, error_message } => {
+                write_string(buf, pattern);
+                write_nullable(buf, error_message.as_ref(), |buf, message| write_component(buf, message));
             }
-            (
-                CommandParser::ResourceOrTag
-                | CommandParser::ResourceOrTagKey
-                | CommandParser::Resource
-                | CommandParser::ResourceKey
-                | CommandParser::ResourceSelector,
-                CommandProperties::Resource { registry_key },
-            ) => {
-                write_string(buf, registry_key);
-            }
-            _ => {} // No properties to write
         }
     }
 
@@ -4147,7 +3931,8 @@ impl ClientboundCommandsPacket {
         }
 
         let flags = buf.try_get_u8()?;
-        let node_type = CommandType::from_id(flags & FLAG_TYPE_MASK);
+        let node_type =
+            CommandType::from_id(i32::from(flags & FLAG_TYPE_MASK)).unwrap_or(CommandType::Root);
         let executable = (flags & FLAG_EXECUTABLE) != 0;
         let allows_restricted = (flags & FLAG_RESTRICTED) != 0;
         let has_redirect = (flags & FLAG_REDIRECT) != 0;
@@ -4155,7 +3940,7 @@ impl ClientboundCommandsPacket {
 
         // Read children
         let child_count = read_count(buf)?;
-        let mut child_indices = Vec::with_capacity(child_count);
+        let mut child_indices = Vec::with_capacity(child_count.min(1024));
         for _ in 0..child_count {
             child_indices.push(read_varint(buf)?);
         }
@@ -4180,8 +3965,7 @@ impl ClientboundCommandsPacket {
             let properties = Self::read_properties(buf, parser)?;
 
             let suggestion_type = if has_suggestion_type {
-                let location = read_string(buf)?;
-                Some(SuggestionType::from_resource_location(&location))
+                Some(Self::read_suggestion_type(buf)?)
             } else {
                 None
             };
@@ -4205,93 +3989,107 @@ impl ClientboundCommandsPacket {
     }
 
     fn read_properties(buf: &mut Bytes, parser: CommandParser) -> Result<CommandProperties> {
-        match parser {
+        Ok(match parser {
+            CommandParser::ContextFloatProvider
+            | CommandParser::ContextIntProvider
+            | CommandParser::LootModifier
+            | CommandParser::LootPredicate
+            | CommandParser::LootTable
+            | CommandParser::SlotSource => CommandProperties::Validatable {
+                loot_context_param_id: read_varint(buf)?,
+            },
             CommandParser::Double => {
-                let flags = buf.try_get_u8()?;
-                let min = if flags & NUMBER_FLAG_MIN_DEFINED != 0 {
-                    buf.try_get_f64()?
-                } else {
-                    -f64::MAX
-                };
-                let max = if flags & NUMBER_FLAG_MAX_DEFINED != 0 {
-                    buf.try_get_f64()?
-                } else {
-                    f64::MAX
-                };
-                Ok(CommandProperties::Double { min, max })
-            }
-            CommandParser::Float => {
-                let flags = buf.try_get_u8()?;
-                let min = if flags & NUMBER_FLAG_MIN_DEFINED != 0 {
-                    buf.try_get_f32()?
-                } else {
-                    -f32::MAX
-                };
-                let max = if flags & NUMBER_FLAG_MAX_DEFINED != 0 {
-                    buf.try_get_f32()?
-                } else {
-                    f32::MAX
-                };
-                Ok(CommandProperties::Float { min, max })
-            }
-            CommandParser::Integer => {
-                let flags = buf.try_get_u8()?;
-                let min = if flags & NUMBER_FLAG_MIN_DEFINED != 0 {
-                    buf.try_get_i32()?
-                } else {
-                    i32::MIN
-                };
-                let max = if flags & NUMBER_FLAG_MAX_DEFINED != 0 {
-                    buf.try_get_i32()?
-                } else {
-                    i32::MAX
-                };
-                Ok(CommandProperties::Integer { min, max })
-            }
-            CommandParser::Long => {
-                let flags = buf.try_get_u8()?;
-                let min = if flags & NUMBER_FLAG_MIN_DEFINED != 0 {
-                    buf.try_get_i64()?
-                } else {
-                    i64::MIN
-                };
-                let max = if flags & NUMBER_FLAG_MAX_DEFINED != 0 {
-                    buf.try_get_i64()?
-                } else {
-                    i64::MAX
-                };
-                Ok(CommandProperties::Long { min, max })
-            }
-            CommandParser::String => {
-                let string_type = read_enum(buf, "string type", StringParserType::from_id)?;
-                Ok(CommandProperties::String(string_type))
+                let (min, max) = read_range(buf, (-f64::MAX, f64::MAX), Bytes::try_get_f64)?;
+                CommandProperties::Double { min, max }
             }
             CommandParser::Entity => {
                 let flags = buf.try_get_u8()?;
-                Ok(CommandProperties::Entity {
+                CommandProperties::Entity {
                     single_target: (flags & ENTITY_FLAG_SINGLE_TARGET) != 0,
                     players_only: (flags & ENTITY_FLAG_PLAYERS_ONLY) != 0,
-                })
+                }
             }
-            CommandParser::ScoreHolder => {
-                let allow_multiple = buf.try_get_u8()? != 0;
-                Ok(CommandProperties::ScoreHolder { allow_multiple })
+            CommandParser::Float => {
+                let (min, max) = read_range(buf, (-f32::MAX, f32::MAX), Bytes::try_get_f32)?;
+                CommandProperties::Float { min, max }
             }
-            CommandParser::Time => {
-                let min = buf.try_get_i32()?;
-                Ok(CommandProperties::Time { min })
+            CommandParser::Integer | CommandParser::Time => {
+                let (min, max) = read_range(buf, (i32::MIN, i32::MAX), Bytes::try_get_i32)?;
+                CommandProperties::Integer { min, max }
             }
-            CommandParser::ResourceOrTag
-            | CommandParser::ResourceOrTagKey
-            | CommandParser::Resource
-            | CommandParser::ResourceKey
-            | CommandParser::ResourceSelector => {
-                let registry_key = read_string(buf)?;
-                Ok(CommandProperties::Resource { registry_key })
+            CommandParser::Long => {
+                let (min, max) = read_range(buf, (i64::MIN, i64::MAX), Bytes::try_get_i64)?;
+                CommandProperties::Long { min, max }
             }
-            _ => Ok(CommandProperties::None),
-        }
+            CommandParser::Pattern => CommandProperties::Pattern {
+                pattern: read_string(buf)?,
+                error_message: read_nullable(buf, read_component)?,
+            },
+            CommandParser::Resource
+            | CommandParser::ResourceOrTag
+            | CommandParser::ResourceSelector => CommandProperties::Resource {
+                registry_key: read_string(buf)?,
+            },
+            CommandParser::ScoreHolder => CommandProperties::ScoreHolder {
+                allow_multiple: read_bool(buf)?,
+            },
+            CommandParser::Vec2 | CommandParser::Vec3 => CommandProperties::Vector {
+                center_correct: read_bool(buf)?,
+            },
+            _ => CommandProperties::None,
+        })
     }
+
+    fn read_suggestion_type(buf: &mut Bytes) -> Result<SuggestionType> {
+        Ok(match read_varint(buf)? {
+            0 => SuggestionType::AskServer,
+            1 => SuggestionType::AvailableSounds,
+            2 => SuggestionType::SummonableEntities,
+            3 => SuggestionType::PostEffects,
+            4 => SuggestionType::Literal(read_list_max(buf, usize::MAX, read_string)?),
+            id => {
+                return Err(crate::error::JavaProtocolError::Decoding(format!(
+                    "Unknown suggestion type {id}"
+                )))
+            }
+        })
+    }
+}
+
+/// Write the ends of a number range that differ from the `default` ones
+fn write_range<T: Copy + PartialEq>(
+    buf: &mut BytesMut,
+    (min, max): (T, T),
+    default: (T, T),
+    write: fn(&mut BytesMut, T),
+) {
+    let has_min = min != default.0;
+    let has_max = max != default.1;
+    buf.put_u8(
+        if has_min { NUMBER_FLAG_MIN_DEFINED } else { 0 }
+            | if has_max { NUMBER_FLAG_MAX_DEFINED } else { 0 },
+    );
+    if has_min {
+        write(buf, min);
+    }
+    if has_max {
+        write(buf, max);
+    }
+}
+
+fn read_range<T>(
+    buf: &mut Bytes,
+    (mut min, mut max): (T, T),
+    read: fn(&mut Bytes) -> std::result::Result<T, bytes::TryGetError>,
+) -> Result<(T, T)> {
+    let flags = buf.try_get_u8()?;
+    if flags & NUMBER_FLAG_MIN_DEFINED != 0 {
+        min = read(buf)?;
+    }
+    if flags & NUMBER_FLAG_MAX_DEFINED != 0 {
+        max = read(buf)?;
+    }
+    Ok((min, max))
 }
 
 // ============================================================================
@@ -4337,6 +4135,7 @@ pub enum EntityMetadataValue {
     Quaternion { x: f32, y: f32, z: f32, w: f32 },
     ResolvableProfile(ResolvableProfile),
     HumanoidArm(i32),
+    DyeColor(i32),
 }
 
 /// A painting from the registry, or one that the server describes in place
@@ -4396,8 +4195,6 @@ pub struct EntityMetadataEntry {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundSetEntityDataPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundSetEntityDataPacket.java
-///
-/// Game state packet ID: 97 (0x61)
 #[derive(Debug, Clone)]
 pub struct ClientboundSetEntityDataPacket {
     /// The entity ID being updated
@@ -4460,7 +4257,7 @@ fn read_entity_metadata_value(buf: &mut Bytes, type_id: i32) -> Result<EntityMet
         },
         10 => Value::BlockPos(BlockPos::read(buf)?),
         11 => Value::OptionalBlockPos(read_nullable(buf, BlockPos::read)?),
-        12 => Value::Direction(read_enum(buf, "direction", Direction::from_id)?),
+        12 => Value::Direction(Direction::from_id(read_varint(buf)?)),
         13 => Value::OptionalUuid(read_nullable(buf, read_uuid)?),
         14 => Value::BlockState(read_varint(buf)?),
         15 => Value::OptionalBlockState(Some(read_varint(buf)?).filter(|state| *state != 0)),
@@ -4497,6 +4294,7 @@ fn read_entity_metadata_value(buf: &mut Bytes, type_id: i32) -> Result<EntityMet
         41 => Value::ResolvableProfile(crate::data::component_codec::read_resolvable_profile(buf)?),
         // Java takes unknown arms as the left one
         42 => Value::HumanoidArm(i32::from(read_varint(buf)? == 1)),
+        43 => Value::DyeColor(read_varint(buf)?),
         _ => {
             return Err(JavaProtocolError::Decoding(format!("Unknown entity metadata type {type_id}")));
         }
@@ -4511,8 +4309,6 @@ fn read_entity_metadata_value(buf: &mut Bytes, type_id: i32) -> Result<EntityMet
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundTakeItemEntityPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundTakeItemEntityPacket.java
-///
-/// Game state packet ID: 122 (0x7A)
 #[derive(Debug, Clone)]
 pub struct ClientboundTakeItemEntityPacket {
     /// The entity ID of the item/orb being collected
@@ -4640,8 +4436,6 @@ pub struct ChatTypeData {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundPlayerChatPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundPlayerChatPacket.java
-///
-/// Game state packet ID: 63 (0x3F)
 #[derive(Debug, Clone)]
 pub struct ClientboundPlayerChatPacket {
     /// Global message index
@@ -4905,6 +4699,7 @@ fn write_entity_metadata_value(buf: &mut BytesMut, value: &EntityMetadataValue) 
         Value::Quaternion { .. } => 40,
         Value::ResolvableProfile(_) => 41,
         Value::HumanoidArm(_) => 42,
+        Value::DyeColor(_) => 43,
     };
     write_varint(buf, type_id);
     match value {
@@ -4929,6 +4724,7 @@ fn write_entity_metadata_value(buf: &mut BytesMut, value: &EntityMetadataValue) 
         Value::BlockPos(pos) => pos.write(buf),
         Value::OptionalBlockPos(pos) => write_nullable(buf, *pos, |buf, pos| pos.write(buf)),
         Value::Direction(direction) => write_varint(buf, *direction as i32),
+        Value::DyeColor(value) => write_varint(buf, *value),
         Value::OptionalUuid(uuid) => write_nullable(buf, *uuid, write_uuid),
         Value::OptionalBlockState(state) => write_varint(buf, state.unwrap_or(0)),
         Value::Particle(particle) => particle.write(buf),
@@ -5045,8 +4841,6 @@ pub struct EquipmentEntryJava {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundSetEquipmentPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundSetEquipmentPacket.java
-///
-/// Game state packet ID: 100 (0x64)
 #[derive(Debug, Clone)]
 pub struct ClientboundSetEquipmentPacket {
     /// The entity ID
@@ -5175,8 +4969,6 @@ fn write_item_stack(buf: &mut BytesMut, item: &ItemStackJava, untrusted: bool) {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundSetPassengersPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundSetPassengersPacket.java
-///
-/// Game state packet ID: 105 (0x69)
 #[derive(Debug, Clone)]
 pub struct ClientboundSetPassengersPacket {
     /// The entity ID of the vehicle
@@ -5197,7 +4989,7 @@ impl MinecraftPacket for ClientboundSetPassengersPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let entity_id = read_varint(buf)?;
         let count = read_count(buf)?;
-        let mut passenger_ids = Vec::with_capacity(count);
+        let mut passenger_ids = Vec::with_capacity(count.min(1024));
         for _ in 0..count {
             passenger_ids.push(read_varint(buf)?);
         }
@@ -5216,8 +5008,6 @@ impl MinecraftPacket for ClientboundSetPassengersPacket {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/inventory/ClientboundContainerClosePacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/inventory/ClientboundContainerClosePacket.java
-///
-/// Game state packet ID: 17 (0x11)
 #[derive(Debug, Clone)]
 pub struct ClientboundContainerClosePacket {
     /// The container ID to close
@@ -5239,8 +5029,6 @@ impl MinecraftPacket for ClientboundContainerClosePacket {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/inventory/ClientboundContainerSetContentPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/inventory/ClientboundContainerSetContentPacket.java
-///
-/// Game state packet ID: 18 (0x12)
 #[derive(Debug, Clone)]
 pub struct ClientboundContainerSetContentPacket {
     /// The container ID
@@ -5268,7 +5056,7 @@ impl MinecraftPacket for ClientboundContainerSetContentPacket {
         let container_id = read_varint(buf)?;
         let state_id = read_varint(buf)?;
         let count = read_count(buf)?;
-        let mut items = Vec::with_capacity(count);
+        let mut items = Vec::with_capacity(count.min(1024));
         for _ in 0..count {
             items.push(read_optional_item_stack(buf)?);
         }
@@ -5286,8 +5074,6 @@ impl MinecraftPacket for ClientboundContainerSetContentPacket {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/inventory/ClientboundContainerSetSlotPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/inventory/ClientboundContainerSetSlotPacket.java
-///
-/// Game state packet ID: 20 (0x14)
 #[derive(Debug, Clone)]
 pub struct ClientboundContainerSetSlotPacket {
     /// The container ID (-1 for cursor, 0 for player inventory)
@@ -5327,105 +5113,37 @@ impl MinecraftPacket for ClientboundContainerSetSlotPacket {
     }
 }
 
-/// Container type enumeration for inventory windows
-///
-/// Matches Minecraft container types registry ordering
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[repr(i32)]
-pub enum ContainerType {
-    Generic9x1 = 0,
-    Generic9x2 = 1,
-    Generic9x3 = 2,
-    Generic9x4 = 3,
-    Generic9x5 = 4,
-    Generic9x6 = 5,
-    Generic3x3 = 6,
-    Crafter3x3 = 7,
-    Anvil = 8,
-    Beacon = 9,
-    BlastFurnace = 10,
-    BrewingStand = 11,
-    Crafting = 12,
-    Enchantment = 13,
-    Furnace = 14,
-    Grindstone = 15,
-    Hopper = 16,
-    Lectern = 17,
-    Loom = 18,
-    Merchant = 19,
-    ShulkerBox = 20,
-    Smithing = 21,
-    Smoker = 22,
-    Cartography = 23,
-    Stonecutter = 24,
-}
-
-impl ContainerType {
-    /// Get container type from registry ID
-    pub fn from_id(id: i32) -> Option<Self> {
-        match id {
-            0 => Some(Self::Generic9x1),
-            1 => Some(Self::Generic9x2),
-            2 => Some(Self::Generic9x3),
-            3 => Some(Self::Generic9x4),
-            4 => Some(Self::Generic9x5),
-            5 => Some(Self::Generic9x6),
-            6 => Some(Self::Generic3x3),
-            7 => Some(Self::Crafter3x3),
-            8 => Some(Self::Anvil),
-            9 => Some(Self::Beacon),
-            10 => Some(Self::BlastFurnace),
-            11 => Some(Self::BrewingStand),
-            12 => Some(Self::Crafting),
-            13 => Some(Self::Enchantment),
-            14 => Some(Self::Furnace),
-            15 => Some(Self::Grindstone),
-            16 => Some(Self::Hopper),
-            17 => Some(Self::Lectern),
-            18 => Some(Self::Loom),
-            19 => Some(Self::Merchant),
-            20 => Some(Self::ShulkerBox),
-            21 => Some(Self::Smithing),
-            22 => Some(Self::Smoker),
-            23 => Some(Self::Cartography),
-            24 => Some(Self::Stonecutter),
-            _ => None,
-        }
+crate::packet::numbered! {
+    /// Container type enumeration for inventory windows
+    ///
+    /// Matches Minecraft container types registry ordering
+    enum ContainerType: i32 {
+        Generic9x1, Generic9x2, Generic9x3, Generic9x4, Generic9x5, Generic9x6, Generic3x3,
+        Crafter3x3, Jukebox, Anvil, Beacon, BlastFurnace, BrewingStand, Crafting, Enchantment,
+        Furnace, Grindstone, Hopper, Lectern, Loom, Merchant, ShulkerBox, Smithing, Smoker,
+        Cartography, Stonecutter,
     }
 }
 
-/// Open sign editor packet - opens the sign editing interface
+/// Opens the screen to edit a sign
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundOpenSignEditorPacket.java
-/// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundOpenSignEditorPacket.java
-///
-/// Game state packet ID: 58
 #[derive(Debug, Clone)]
 pub struct ClientboundOpenSignEditorPacket {
-    /// Position of the sign
     pub position: BlockPos,
-    /// Whether editing the front side of the sign
     pub is_front_text: bool,
 }
 
 impl MinecraftPacket for ClientboundOpenSignEditorPacket {
     fn serialize(&self, buf: &mut BytesMut) {
-        buf.put_i64(self.position.to_packed());
-        buf.put_u8(if self.is_front_text { 1 } else { 0 });
+        self.position.write(buf);
+        write_bool(buf, self.is_front_text);
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        if buf.remaining() < 9 {
-            return Err(crate::error::JavaProtocolError::Decoding(
-                "Not enough bytes for OpenSignEditor packet".to_string(),
-            ));
-        }
-        let position = BlockPos::from_packed(buf.try_get_i64()?);
-        let is_front_text = buf.try_get_u8()? != 0;
-
         Ok(Self {
-            position,
-            is_front_text,
+            position: BlockPos::read(buf)?,
+            is_front_text: read_varint(buf)? == 1,
         })
     }
 }
@@ -5434,8 +5152,6 @@ impl MinecraftPacket for ClientboundOpenSignEditorPacket {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/inventory/ClientboundOpenScreenPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/inventory/ClientboundOpenScreenPacket.java
-///
-/// Game state packet ID: 57 (0x39)
 #[derive(Debug, Clone)]
 pub struct ClientboundOpenScreenPacket {
     /// The container ID for this window
@@ -5480,8 +5196,6 @@ impl MinecraftPacket for ClientboundOpenScreenPacket {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundBlockEntityDataPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundBlockEntityDataPacket.java
-///
-/// Game state packet ID: 6 (0x06)
 #[derive(Debug, Clone)]
 pub struct ClientboundBlockEntityDataPacket {
     /// Block position
@@ -5606,8 +5320,6 @@ impl BossBarDivision {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundBlockEventPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundBlockEventPacket.java
-///
-/// Game state packet ID: 7 (0x07)
 #[derive(Debug, Clone)]
 pub struct ClientboundBlockEventPacket {
     /// Block position
@@ -5652,8 +5364,6 @@ impl MinecraftPacket for ClientboundBlockEventPacket {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundBossEventPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundBossEventPacket.java
-///
-/// Game state packet ID: 8 (0x08)
 #[derive(Debug, Clone)]
 pub struct ClientboundBossEventPacket {
     /// Boss bar UUID
@@ -5765,8 +5475,6 @@ impl MinecraftPacket for ClientboundBossEventPacket {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundLevelEventPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundLevelEventPacket.java
-///
-/// Game state packet ID: 45 (0x2D)
 #[derive(Debug, Clone)]
 pub struct ClientboundLevelEventPacket {
     /// The event ID (e.g., 1000=dispenser dispense, 2001=break block particles)
@@ -5834,79 +5542,32 @@ impl MinecraftPacket for ClientboundLevelEventPacket {
     }
 }
 
-/// Level particles packet - spawns particles in the world
-///
-/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundLevelParticlesPacket.java
-/// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundLevelParticlesPacket.java
-///
-/// Game state packet ID: 46
-#[derive(Debug, Clone)]
-pub struct ClientboundLevelParticlesPacket {
-    /// Whether to render at long distances
-    pub long_distance: bool,
-    /// Whether to always show particles (ignore particle settings)
-    pub always_show: bool,
-    /// Position X
-    pub x: f64,
-    /// Position Y
-    pub y: f64,
-    /// Position Z
-    pub z: f64,
-    /// Offset X (random spread)
-    pub offset_x: f32,
-    /// Offset Y (random spread)
-    pub offset_y: f32,
-    /// Offset Z (random spread)
-    pub offset_z: f32,
-    /// Maximum speed/velocity offset
-    pub velocity_offset: f32,
-    /// Number of particles to spawn
-    pub amount: i32,
-    /// The particle type and data
-    pub particle: crate::data::Particle,
+ordinal! {
+    /// How the client picks place and speed of the particles
+    enum ParticleRandomization { Default, Alternative, AlternativeWithSpeed }
 }
 
-impl MinecraftPacket for ClientboundLevelParticlesPacket {
-    fn serialize(&self, buf: &mut BytesMut) {
-        buf.put_u8(if self.long_distance { 1 } else { 0 });
-        buf.put_u8(if self.always_show { 1 } else { 0 });
-        buf.put_f64(self.x);
-        buf.put_f64(self.y);
-        buf.put_f64(self.z);
-        buf.put_f32(self.offset_x);
-        buf.put_f32(self.offset_y);
-        buf.put_f32(self.offset_z);
-        buf.put_f32(self.velocity_offset);
-        buf.put_i32(self.amount);
-        self.particle.write(buf);
-    }
-
-    fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let long_distance = buf.try_get_u8()? != 0;
-        let always_show = buf.try_get_u8()? != 0;
-        let x = buf.try_get_f64()?;
-        let y = buf.try_get_f64()?;
-        let z = buf.try_get_f64()?;
-        let offset_x = buf.try_get_f32()?;
-        let offset_y = buf.try_get_f32()?;
-        let offset_z = buf.try_get_f32()?;
-        let velocity_offset = buf.try_get_f32()?;
-        let amount = buf.try_get_i32()?;
-        let particle = crate::data::Particle::read(buf)?;
-
-        Ok(Self {
-            long_distance,
-            always_show,
-            x,
-            y,
-            z,
-            offset_x,
-            offset_y,
-            offset_z,
-            velocity_offset,
-            amount,
-            particle,
-        })
+packet! {
+    /// Shows particles
+    ///
+    /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundLevelParticlesPacket.java
+    struct ClientboundLevelParticlesPacket {
+        particle: Particle,
+        /// Whether players far away see them too
+        long_distance: Bool,
+        /// Whether the particle setting of the player does not matter
+        always_show: Bool,
+        x: Double,
+        y: Double,
+        z: Double,
+        offset_x: Float,
+        offset_y: Float,
+        offset_z: Float,
+        max_speed_x: Float,
+        max_speed_y: Float,
+        max_speed_z: Float,
+        amount: VarInt,
+        randomization: ParticleRandomization,
     }
 }
 
@@ -5918,8 +5579,6 @@ impl MinecraftPacket for ClientboundLevelParticlesPacket {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundCooldownPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundCooldownPacket.java
-///
-/// Game state packet ID: 22 (0x16)
 #[derive(Debug, Clone)]
 pub struct ClientboundCooldownPacket {
     /// The cooldown group identifier (e.g., "minecraft:shield", "minecraft:ender_pearl")
@@ -5948,80 +5607,68 @@ impl MinecraftPacket for ClientboundCooldownPacket {
 // Entity Position Sync Packet
 // ============================================================================
 
-/// Entity position sync packet - authoritative position synchronization
-///
-/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundEntityPositionSyncPacket.java
-/// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundEntityPositionSyncPacket.java
-///
-/// Game state packet ID: 35 (0x23)
+/// Where an entity is
 #[derive(Debug, Clone)]
-pub struct ClientboundEntityPositionSyncPacket {
-    /// The entity ID
-    pub id: i32,
-    /// X position
-    pub x: f64,
-    /// Y position
-    pub y: f64,
-    /// Z position
-    pub z: f64,
-    /// Velocity X (delta movement)
-    pub velocity_x: f64,
-    /// Velocity Y (delta movement)
-    pub velocity_y: f64,
-    /// Velocity Z (delta movement)
-    pub velocity_z: f64,
-    /// Yaw rotation
-    pub yaw: f32,
-    /// Pitch rotation
-    pub pitch: f32,
-    /// Whether the entity is on ground
-    pub on_ground: bool,
+pub enum SyncedPosition {
+    End([f64; 3]),
+    /// Several positions on the way
+    Steps {
+        steps: Vec<PositionStep>,
+        start_immediately: bool,
+    },
 }
 
-impl MinecraftPacket for ClientboundEntityPositionSyncPacket {
-    fn serialize(&self, buf: &mut BytesMut) {
-        write_varint(buf, self.id);
-        buf.put_f64(self.x);
-        buf.put_f64(self.y);
-        buf.put_f64(self.z);
-        buf.put_f64(self.velocity_x);
-        buf.put_f64(self.velocity_y);
-        buf.put_f64(self.velocity_z);
-        buf.put_f32(self.yaw);
-        buf.put_f32(self.pitch);
-        buf.put_u8(if self.on_ground { 1 } else { 0 });
+fields! {
+    struct PositionStep { x: Double, y: Double, z: Double, tick_offset: VarInt }
+}
+
+impl SyncedPosition {
+    /// The last position. A list without steps has none.
+    pub fn end(&self) -> Option<[f64; 3]> {
+        match self {
+            Self::End(position) => Some(*position),
+            Self::Steps { steps, .. } => steps.last().map(|step| [step.x, step.y, step.z]),
+        }
+    }
+}
+
+impl Wire for SyncedPosition {
+    type Value = Self;
+
+    fn read(buf: &mut Bytes) -> Result<Self> {
+        Ok(if read_varint(buf)? == 1 {
+            Self::Steps { steps: List::<PositionStep>::read(buf)?, start_immediately: read_bool(buf)? }
+        } else {
+            Self::End([buf.try_get_f64()?, buf.try_get_f64()?, buf.try_get_f64()?])
+        })
     }
 
-    fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let id = read_varint(buf)?;
-
-        if buf.remaining() < 57 {
-            return Err(crate::error::JavaProtocolError::Decoding(
-                "EntityPositionSync packet too short".to_string(),
-            ));
+    fn write(buf: &mut BytesMut, value: &Self) {
+        match value {
+            Self::Steps { steps, start_immediately } => {
+                write_bool(buf, true);
+                List::<PositionStep>::write(buf, steps);
+                write_bool(buf, *start_immediately);
+            }
+            Self::End(position) => {
+                write_bool(buf, false);
+                position.iter().for_each(|axis| buf.put_f64(*axis));
+            }
         }
-        let x = buf.try_get_f64()?;
-        let y = buf.try_get_f64()?;
-        let z = buf.try_get_f64()?;
-        let velocity_x = buf.try_get_f64()?;
-        let velocity_y = buf.try_get_f64()?;
-        let velocity_z = buf.try_get_f64()?;
-        let yaw = buf.try_get_f32()?;
-        let pitch = buf.try_get_f32()?;
-        let on_ground = buf.try_get_u8()? != 0;
+    }
+}
 
-        Ok(Self {
-            id,
-            x,
-            y,
-            z,
-            velocity_x,
-            velocity_y,
-            velocity_z,
-            yaw,
-            pitch,
-            on_ground,
-        })
+packet! {
+    /// Puts an entity to a position
+    ///
+    /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundEntityPositionSyncPacket.java
+    struct ClientboundEntityPositionSyncPacket {
+        id: VarInt,
+        position: SyncedPosition,
+        yaw: Float,
+        pitch: Float,
+        head_yaw: Float,
+        on_ground: Bool,
     }
 }
 
@@ -6073,8 +5720,6 @@ pub struct EntityAttribute {
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundUpdateAttributesPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundUpdateAttributesPacket.java
-///
-/// Game state packet ID: 129 (0x81)
 #[derive(Debug, Clone)]
 pub struct ClientboundUpdateAttributesPacket {
     /// The entity ID
@@ -6126,7 +5771,7 @@ impl MinecraftPacket for ClientboundUpdateAttributesPacket {
             let value = buf.try_get_f64()?;
 
             let modifier_count = read_count(buf)?;
-            let mut modifiers = Vec::with_capacity(modifier_count);
+            let mut modifiers = Vec::with_capacity(modifier_count.min(1024));
 
             for _ in 0..modifier_count {
                 let id = read_string(buf)?;
@@ -6352,8 +5997,6 @@ fn write_number_format(buf: &mut BytesMut, format: &NumberFormat) {
 /// Set display objective packet - sets which scoreboard to display in a position
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/scoreboard/ClientboundSetDisplayObjectivePacket.java
-///
-/// Game state packet ID: 96 (0x60)
 #[derive(Debug, Clone)]
 pub struct ClientboundSetDisplayObjectivePacket {
     /// The position to display the objective
@@ -6378,8 +6021,6 @@ impl MinecraftPacket for ClientboundSetDisplayObjectivePacket {
 /// Set objective packet - create/update/remove a scoreboard objective
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/scoreboard/ClientboundSetObjectivePacket.java
-///
-/// Game state packet ID: 104 (0x68)
 #[derive(Debug, Clone)]
 pub struct ClientboundSetObjectivePacket {
     /// Objective name (unique identifier)
@@ -6458,8 +6099,6 @@ impl MinecraftPacket for ClientboundSetObjectivePacket {
 /// Set score packet - add or update a score entry
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/scoreboard/ClientboundSetScorePacket.java
-///
-/// Game state packet ID: 108 (0x6C)
 #[derive(Debug, Clone)]
 pub struct ClientboundSetScorePacket {
     /// Entity name/score holder (player name or entity selector)
@@ -6539,8 +6178,6 @@ impl MinecraftPacket for ClientboundSetScorePacket {
 /// Reset score packet - remove a score entry
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/scoreboard/ClientboundResetScorePacket.java
-///
-/// Game state packet ID: 77 (0x4D)
 #[derive(Debug, Clone)]
 pub struct ClientboundResetScorePacket {
     /// Entity name/score holder to reset
@@ -6708,8 +6345,6 @@ impl CollisionRule {
 /// Set player team packet - create, update, or modify team membership
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/scoreboard/ClientboundSetPlayerTeamPacket.java
-///
-/// Game state packet ID: 107 (0x6B)
 ///
 /// Wire shape as of protocol 776 (26.2, MCProtocolLib commits `5b6f7a1c`/`3105a782`):
 /// `displayName`, `playerPrefix`, `playerSuffix`, `nameTagVisibility`, `collisionRule`,
@@ -6933,86 +6568,15 @@ impl MinecraftPacket for ClientboundCustomPayloadPacket {
 // Map Item Data Packet
 // ============================================================================
 
-/// Map icon types from Java
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
-pub enum MapIconType {
-    WhiteArrow = 0,
-    GreenArrow = 1,
-    RedArrow = 2,
-    BlueArrow = 3,
-    WhiteCross = 4,
-    RedPointer = 5,
-    WhiteCircle = 6,
-    SmallWhiteCircle = 7,
-    Mansion = 8,
-    Temple = 9,
-    WhiteBanner = 10,
-    OrangeBanner = 11,
-    MagentaBanner = 12,
-    LightBlueBanner = 13,
-    YellowBanner = 14,
-    LimeBanner = 15,
-    PinkBanner = 16,
-    GrayBanner = 17,
-    LightGrayBanner = 18,
-    CyanBanner = 19,
-    PurpleBanner = 20,
-    BlueBanner = 21,
-    BrownBanner = 22,
-    GreenBanner = 23,
-    RedBanner = 24,
-    BlackBanner = 25,
-    TreasureMarker = 26,
-    DesertVillage = 27,
-    PlainsVillage = 28,
-    SavannaVillage = 29,
-    SnowyVillage = 30,
-    TaigaVillage = 31,
-    JungleTemple = 32,
-    SwampHut = 33,
-    TrialChambers = 34,
-}
-
-impl MapIconType {
-    pub fn from_id(id: i32) -> Option<Self> {
-        by_ordinal(id, &[
-                Self::WhiteArrow,
-                Self::GreenArrow,
-                Self::RedArrow,
-                Self::BlueArrow,
-                Self::WhiteCross,
-                Self::RedPointer,
-                Self::WhiteCircle,
-                Self::SmallWhiteCircle,
-                Self::Mansion,
-                Self::Temple,
-                Self::WhiteBanner,
-                Self::OrangeBanner,
-                Self::MagentaBanner,
-                Self::LightBlueBanner,
-                Self::YellowBanner,
-                Self::LimeBanner,
-                Self::PinkBanner,
-                Self::GrayBanner,
-                Self::LightGrayBanner,
-                Self::CyanBanner,
-                Self::PurpleBanner,
-                Self::BlueBanner,
-                Self::BrownBanner,
-                Self::GreenBanner,
-                Self::RedBanner,
-                Self::BlackBanner,
-                Self::TreasureMarker,
-                Self::DesertVillage,
-                Self::PlainsVillage,
-                Self::SavannaVillage,
-                Self::SnowyVillage,
-                Self::TaigaVillage,
-                Self::JungleTemple,
-                Self::SwampHut,
-                Self::TrialChambers,
-            ])
+crate::packet::numbered! {
+    /// Map icon types from Java
+    enum MapIconType: i32 {
+        Player, Frame, RedMarker, BlueMarker, TargetX, TargetPoint, PlayerOffMap, PlayerOffLimits,
+        Mansion, Monument, BannerWhite, BannerOrange, BannerMagenta, BannerLightBlue, BannerYellow,
+        BannerLime, BannerPink, BannerGray, BannerLightGray, BannerCyan, BannerPurple, BannerBlue,
+        BannerBrown, BannerGreen, BannerRed, BannerBlack, RedX, VillageDesert, VillagePlains,
+        VillageSavanna, VillageSnowy, VillageTaiga, JungleTemple, SwampHut, TrialChambers,
+        AbandonedCamp, AncientCity, DesertPyramid, Mineshaft, OceanRuinWarm,
     }
 }
 
@@ -7049,7 +6613,7 @@ pub struct MapData {
 /// Map item data packet
 ///
 /// Reference: https://wiki.vg/Protocol#Map_Data
-/// Ported from: ClientboundMapItemDataPacket.java
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundMapItemDataPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundMapItemDataPacket {
     /// Map ID
@@ -7120,7 +6684,7 @@ impl MinecraftPacket for ClientboundMapItemDataPacket {
 
         let icons = if has_icons {
             let icon_count = read_count(buf)?;
-            let mut icons = Vec::with_capacity(icon_count);
+            let mut icons = Vec::with_capacity(icon_count.min(1024));
             for _ in 0..icon_count {
                 let icon_type = read_enum(buf, "map icon", MapIconType::from_id)?;
                 if buf.remaining() < 3 {
@@ -7261,7 +6825,7 @@ impl MinecraftPacket for ClientboundMoveMinecartPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let entity_id = read_varint(buf)?;
         let step_count = read_count(buf)?;
-        let mut lerp_steps = Vec::with_capacity(step_count);
+        let mut lerp_steps = Vec::with_capacity(step_count.min(1024));
         for _ in 0..step_count {
             if buf.remaining() < 54 {
                 return Err(crate::error::JavaProtocolError::Decoding(
@@ -7514,8 +7078,6 @@ impl MinecraftPacket for ClientboundSelectAdvancementsTabPacket {
 ///
 /// Ported from: ClientboundContainerSetDataPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/inventory/ClientboundContainerSetDataPacket.java
-///
-/// Game state packet ID: 19 (0x13)
 #[derive(Debug, Clone)]
 pub struct ClientboundContainerSetDataPacket {
     /// Container ID (window ID)
@@ -7554,18 +7116,16 @@ impl MinecraftPacket for ClientboundContainerSetDataPacket {
 ///
 /// Ported from: ClientboundStartConfigurationPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundStartConfigurationPacket.java
-///
-/// Game state packet ID: 116 (0x74)
 #[derive(Debug, Clone)]
 pub struct ClientboundStartConfigurationPacket;
 
 impl MinecraftPacket for ClientboundStartConfigurationPacket {
     fn serialize(&self, _: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 
     fn deserialize(_: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }
@@ -7574,8 +7134,6 @@ impl MinecraftPacket for ClientboundStartConfigurationPacket {
 ///
 /// Ported from: ClientboundOpenBookPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundOpenBookPacket.java
-///
-/// Game state packet ID: 56 (0x38)
 #[derive(Debug, Clone)]
 pub struct ClientboundOpenBookPacket {
     /// Which hand the book is in (0 = main hand, 1 = off hand)
@@ -7598,8 +7156,6 @@ impl MinecraftPacket for ClientboundOpenBookPacket {
 ///
 /// Ported from: ClientboundSetCursorItemPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundSetCursorItemPacket.java
-///
-/// Game state packet ID: 94 (0x5E)
 #[derive(Debug, Clone)]
 pub struct ClientboundSetCursorItemPacket {
     /// The item held by the cursor
@@ -7621,8 +7177,6 @@ impl MinecraftPacket for ClientboundSetCursorItemPacket {
 ///
 /// Ported from: ClientboundSetPlayerInventoryPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundSetPlayerInventoryPacket.java
-///
-/// Game state packet ID: 106 (0x6A)
 #[derive(Debug, Clone)]
 pub struct ClientboundSetPlayerInventoryPacket {
     /// The slot index
@@ -7647,8 +7201,6 @@ impl MinecraftPacket for ClientboundSetPlayerInventoryPacket {
 /// Mount screen open packet - opens horse/mount inventory
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/inventory/ClientboundMountScreenOpenPacket.java
-///
-/// Game state packet ID: 41 (0x29)
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClientboundMountScreenOpenPacket {
     pub container_id: i32,
@@ -7734,8 +7286,6 @@ pub struct VillagerTradeOffer {
 ///
 /// Ported from: ClientboundMerchantOffersPacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/inventory/ClientboundMerchantOffersPacket.java
-///
-/// Game state packet ID: 50 (0x32)
 #[derive(Debug, Clone)]
 pub struct ClientboundMerchantOffersPacket {
     /// Container ID for trading window
@@ -7779,7 +7329,9 @@ impl MinecraftPacket for ClientboundMerchantOffersPacket {
             offers: read_list(buf, |buf| {
                 Ok(VillagerTradeOffer {
                     cost_a: TradeItemCost::read(buf)?,
-                    result: read_optional_item_stack(buf)?,
+                    result: Some(read_optional_item_stack(buf)?)
+                        .filter(|item| !item.is_empty())
+                        .ok_or_else(|| JavaProtocolError::Decoding("Trade without a result".to_string()))?,
                     cost_b: read_nullable(buf, TradeItemCost::read)?,
                     out_of_stock: read_bool(buf)?,
                     uses: buf.try_get_i32()?,
@@ -8004,11 +7556,11 @@ pub struct ClientboundClearDialogPacket;
 
 impl MinecraftPacket for ClientboundClearDialogPacket {
     fn serialize(&self, _: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 
     fn deserialize(_: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }
@@ -8092,11 +7644,11 @@ pub struct ClientboundFinishConfigurationPacket;
 
 impl MinecraftPacket for ClientboundFinishConfigurationPacket {
     fn serialize(&self, _: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 
     fn deserialize(_: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }
@@ -8133,7 +7685,7 @@ impl MinecraftPacket for ClientboundSelectKnownPacksPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let count = read_count(buf)?;
-        let mut known_packs = Vec::with_capacity(count);
+        let mut known_packs = Vec::with_capacity(count.min(1024));
         for _ in 0..count {
             let namespace = read_string(buf)?;
             let id = read_string(buf)?;
@@ -8201,7 +7753,7 @@ impl MinecraftPacket for ClientboundRegistryDataPacket {
             entries: read_list(buf, |buf| {
                 Ok(RegistryEntry {
                     id: read_string(buf)?,
-                    data: read_nullable(buf, read_compound_tag)?.flatten(),
+                    data: read_nullable(buf, |buf| Ok(crate::data::read_nbt(buf)?))?,
                 })
             })?,
         })
@@ -8227,7 +7779,7 @@ impl MinecraftPacket for ClientboundUpdateEnabledFeaturesPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let count = read_count(buf)?;
-        let mut features = Vec::with_capacity(count);
+        let mut features = Vec::with_capacity(count.min(1024));
         for _ in 0..count {
             features.push(read_string(buf)?);
         }
@@ -8366,7 +7918,7 @@ impl MinecraftPacket for ClientboundShowDialogConfigurationPacket {
 // Recipe Book Packets (Game state)
 // ============================================================================
 
-/// Recipe book add packet (ID 72)
+/// Recipe book add packet
 ///
 /// Adds recipes to the player's recipe book.
 /// Ported from: ClientboundRecipeBookAddPacket.java
@@ -8435,7 +7987,7 @@ impl MinecraftPacket for ClientboundRecipeBookAddPacket {
     }
 }
 
-/// Recipe book remove packet (ID 73)
+/// Recipe book remove packet
 ///
 /// Removes recipes from the player's recipe book.
 #[derive(Debug, Clone)]
@@ -8458,7 +8010,7 @@ impl MinecraftPacket for ClientboundRecipeBookRemovePacket {
 // Advancement Packets (Game state)
 // ============================================================================
 
-/// Update advancements packet (ID 128)
+/// Update advancements packet
 ///
 /// Updates the player's advancement progress.
 #[derive(Debug, Clone)]
@@ -8488,6 +8040,9 @@ pub struct AdvancementData {
     pub requirements: Vec<Vec<String>>,
     /// Whether to send telemetry
     pub sends_telemetry: bool,
+    /// Position in the advancements screen
+    pub x: f32,
+    pub y: f32,
 }
 
 /// Advancement display data (protocol version)
@@ -8504,10 +8059,6 @@ pub struct AdvancementDisplayDataProto {
     pub flags: i32,
     /// Background texture (for root advancements)
     pub background: Option<String>,
-    /// X position
-    pub x: f32,
-    /// Y position
-    pub y: f32,
 }
 
 /// Criterion progress
@@ -8526,7 +8077,8 @@ impl AdvancementDisplayDataProto {
         let title = read_component(buf)?;
         let description = read_component(buf)?;
         let icon = crate::data::component_codec::read_item_stack_template(buf)?;
-        let frame_type = read_ordinal(buf, "advancement type", 3)?;
+        // Java takes an unknown one as a task
+        let frame_type = Some(read_varint(buf)?).filter(|id| (0..3).contains(id)).unwrap_or(0);
         let flags = buf.try_get_i32()?;
         let has_background = flags & Self::FLAG_HAS_BACKGROUND != 0;
         Ok(Self {
@@ -8536,8 +8088,6 @@ impl AdvancementDisplayDataProto {
             frame_type,
             flags,
             background: has_background.then(|| read_string(buf)).transpose()?,
-            x: buf.try_get_f32()?,
-            y: buf.try_get_f32()?,
         })
     }
 
@@ -8551,8 +8101,6 @@ impl AdvancementDisplayDataProto {
         if let Some(background) = &self.background {
             write_string(buf, background);
         }
-        buf.put_f32(self.x);
-        buf.put_f32(self.y);
     }
 }
 
@@ -8566,6 +8114,8 @@ impl MinecraftPacket for ClientboundUpdateAdvancementsPacket {
             write_nullable(buf, advancement.display.as_ref(), |buf, display| display.write(buf));
             write_list(buf, &advancement.requirements, |buf, any| write_list(buf, any, write_text));
             write_bool(buf, advancement.sends_telemetry);
+            buf.put_f32(advancement.x);
+            buf.put_f32(advancement.y);
         });
         write_list(buf, &self.removed, write_text);
         write_list(buf, &self.progress, |buf, (advancement, criteria)| {
@@ -8588,6 +8138,8 @@ impl MinecraftPacket for ClientboundUpdateAdvancementsPacket {
                     display: read_nullable(buf, AdvancementDisplayDataProto::read)?,
                     requirements: read_list(buf, |buf| read_list(buf, read_string))?,
                     sends_telemetry: read_bool(buf)?,
+                    x: buf.try_get_f32()?,
+                    y: buf.try_get_f32()?,
                 })
             })?,
             removed: read_list(buf, read_string)?,
@@ -8780,7 +8332,7 @@ mod update_advancements_tests {
 // Recipe Packets (Game state)
 // ============================================================================
 
-/// Update recipes packet (ID 131)
+/// Update recipes packet
 ///
 /// Sends recipe definitions to the client.
 ///

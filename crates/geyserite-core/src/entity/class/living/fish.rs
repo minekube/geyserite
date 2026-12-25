@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/entity/type/living/AbstractFishEntity.java
 //! Ported from: org/geysermc/geyser/entity/type/living/WaterEntity.java
 //! Ported from: org/geysermc/geyser/entity/type/living/TadpoleEntity.java
-//! Ported from: org/geysermc/geyser/entity/type/living/monster/PufferFishEntity.java
+//! Ported from: org/geysermc/geyser/entity/type/living/animal/PufferFishEntity.java
 //! Ported from: org/geysermc/geyser/entity/type/living/animal/TropicalFishEntity.java
 
 use bedrock_protocol_rs::types::entity_data_id;
@@ -13,6 +13,7 @@ use super::super::{Cx, EntityClass};
 use super::MobEntity;
 use crate::entity::EntityFlag;
 use crate::inventory::GeyserItemStack;
+use crate::session::cache::tags::ItemTag;
 use crate::util::{InteractionResult, InteractiveTag};
 
 #[derive(Default)]
@@ -31,6 +32,7 @@ impl EntityClass for AbstractFishEntity {
         cx.set_flag(EntityFlag::HasGravity, false);
     }
 
+    /// On Java nobody can put a lead on it
     fn can_be_leashed(&self, _cx: Cx) -> bool {
         false
     }
@@ -53,7 +55,7 @@ impl EntityClass for TadpoleEntity {
     inherit!();
 
     fn test_mob_interaction(&self, cx: Cx, hand: Hand, item: &GeyserItemStack) -> InteractiveTag {
-        if cx.is_in_tag(item, "frog_food") {
+        if cx.is_in_tag(item, &ItemTag::FROG_FOOD) {
             InteractiveTag::Feed
         } else {
             self.parent.test_mob_interaction(cx, hand, item)
@@ -61,7 +63,7 @@ impl EntityClass for TadpoleEntity {
     }
 
     fn mob_interact(&self, cx: Cx, hand: Hand, item: &GeyserItemStack) -> InteractionResult {
-        if cx.is_in_tag(item, "frog_food") {
+        if cx.is_in_tag(item, &ItemTag::FROG_FOOD) {
             InteractionResult::Success
         } else {
             self.parent.mob_interact(cx, hand, item)

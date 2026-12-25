@@ -14,8 +14,7 @@ use super::encoder::{hash_list, hash_map, int_array, key, unit, HashCode, Minecr
 use super::map_hasher::MapHasher;
 use super::registry_hasher::*;
 use crate::inventory::item_stack::GeyserItemStack;
-use crate::session::cache::registry::JavaRegistries;
-use crate::session::cache::RegistryCache;
+use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 
 /// Components that only exist while an item is sent, never when it's saved or hashed
 const NOT_HASHED: [Type; 3] = [Type::CreativeSlotLock, Type::MapPostProcessing, Type::AdditionalTradeCost];
@@ -28,7 +27,7 @@ const SWING_ANIMATIONS: &[&str] = &["none", "whack", "stab"];
 const RARITIES: &[&str] = &["common", "uncommon", "rare", "epic"];
 
 /// `None` for an empty stack
-pub fn hash_stack(registries: &RegistryCache, item: &GeyserItemStack) -> Option<HashedStack> {
+pub fn hash_stack(registries: &JavaRegistryProvider, item: &GeyserItemStack) -> Option<HashedStack> {
     if item.is_empty() {
         return None;
     }
@@ -83,9 +82,19 @@ impl RegistryHasher<'_> {
             Value::String(value) => key(value),
             Value::TextComponent(json) => text_component(json)?,
             Value::StringList(lines) => hash_list(all(lines, |line| text_component(line))?),
-            Value::IntList(items) => {
-                hash_list(all(items, |item| self.entry(JavaRegistries::ITEM, *item))?)
+            Value::PotDecorations(pot) => {
+                let face = |item: &Option<ItemStackTemplate>| match item {
+                    Some(item) => self.item_stack(item).map(Some),
+                    None => Some(None),
+                };
+                map.nullable("back", face(&pot.back)?)
+                    .nullable("left", face(&pot.left)?)
+                    .nullable("right", face(&pot.right)?)
+                    .nullable("front", face(&pot.front)?)
+                    .build()
             }
+            // The key of a behavior, or one that isn't in the registry
+            Value::Nbt(nbtx::Value::String(value)) if component == Type::DispenseBehavior => key(value),
             Value::Nbt(value) => value.hash_code(),
             Value::Sound(value) => sound(value)?,
             Value::HolderSet(holders) => match component {
@@ -145,7 +154,7 @@ impl RegistryHasher<'_> {
                     by_id(ITEM_USE_ANIMATIONS, consumable.animation)?,
                     "eat".hash_code(),
                 )
-                .optional("sound", sound(&consumable.sound)?, key("entity.generic.eat"))
+                .nullable("sound", optional_sound(&consumable.sound)?)
                 .optional("has_consume_particles", consumable.has_consume_particles, true)
                 .list("on_consume_effects", all(&consumable.on_consume_effects, consume_effect)?)
                 .build(),
@@ -193,7 +202,7 @@ impl RegistryHasher<'_> {
                     .build()
             }
             Value::SwingAnimation(animation) => map
-                .optional("type", by_id(SWING_ANIMATIONS, animation.kind)?, "whack".hash_code())
+                .optional("type", by_id(SWING_ANIMATIONS, animation.animation_type as i32)?, "whack".hash_code())
                 .optional("duration", animation.duration, 6)
                 .build(),
             Value::BlocksAttacks(blocking) => {
@@ -275,7 +284,7 @@ impl RegistryHasher<'_> {
                 let entities =
                     self.optional_holder_set(JavaRegistries::ENTITY_TYPE, &equippable.allowed_entities)?;
                 map.accept("slot", slot)
-                    .optional("equip_sound", sound(&equippable.equip_sound)?, key("item.armor.equip_generic"))
+                    .nullable("equip_sound", optional_sound(&equippable.equip_sound)?)
                     .nullable("asset_id", equippable.model.as_deref().map(key))
                     .nullable("camera_overlay", equippable.camera_overlay.as_deref().map(key))
                     .nullable("allowed_entities", entities)
@@ -284,7 +293,7 @@ impl RegistryHasher<'_> {
                     .optional("damage_on_hurt", equippable.damage_on_hurt, true)
                     .optional("equip_on_interact", equippable.equip_on_interact, false)
                     .optional("can_be_sheared", equippable.can_be_sheared, false)
-                    .optional("shearing_sound", sound(&equippable.shearing_sound)?, key("item.shears.snip"))
+                    .nullable("shearing_sound", optional_sound(&equippable.shearing_sound)?)
                     .build()
             }
             Value::Trim(trim) => self.armor_trim(trim)?,
@@ -334,51 +343,70 @@ impl RegistryHasher<'_> {
             Value::PaintingVariant(painting) => {
                 self.entry(JavaRegistries::PAINTING_VARIANT, painting.id()?)?
             }
+            Value::Compostable(layers) => map.accept("layers", resolvable(layers)).build(),
+            Value::CookingFuel(fuel) => map
+                .accept("burn_time", resolvable(&fuel.burn_time))
+                .accept("speed_multiplier", resolvable(&fuel.speed_multiplier))
+                .build(),
+            Value::BrewingFuel(fuel) => map
+                .accept("uses", resolvable(&fuel.uses))
+                .accept("speed_multiplier", resolvable(&fuel.speed_multiplier))
+                .build(),
+            Value::MobVisibility(visibility) => {
+                let entities = &visibility.targeting_entity_types;
+                map.accept("targeting_entity_types", self.holder_set(JavaRegistries::ENTITY_TYPE, entities)?)
+                    .accept("visibility", visibility.visibility)
+                    .build()
+            }
+            Value::SignText(sign) => sign_text(sign)?,
         })
     }
 
     fn int_component(&self, component: Type, value: i32) -> Option<HashCode> {
-        let registry = match component {
-            Type::DamageType => JavaRegistries::DAMAGE_TYPE,
-            Type::WolfVariant => JavaRegistries::WOLF_VARIANT,
-            Type::WolfSoundVariant => JavaRegistries::WOLF_SOUND_VARIANT,
-            Type::PigVariant => JavaRegistries::PIG_VARIANT,
-            Type::PigSoundVariant => JavaRegistries::PIG_SOUND_VARIANT,
-            Type::CowVariant => JavaRegistries::COW_VARIANT,
-            Type::CowSoundVariant => JavaRegistries::COW_SOUND_VARIANT,
-            Type::ChickenVariant => JavaRegistries::CHICKEN_VARIANT,
-            Type::ChickenSoundVariant => JavaRegistries::CHICKEN_SOUND_VARIANT,
-            Type::ZombieNautilusVariant => JavaRegistries::ZOMBIE_NAUTILUS_VARIANT,
-            Type::FrogVariant => JavaRegistries::FROG_VARIANT,
-            Type::CatVariant => JavaRegistries::CAT_VARIANT,
-            Type::CatSoundVariant => JavaRegistries::CAT_SOUND_VARIANT,
-            Type::Rarity => return by_id(RARITIES, value),
+        match component {
+            Type::DamageType => self.entry(JavaRegistries::DAMAGE_TYPE, value),
+            Type::WolfVariant => self.entry(JavaRegistries::WOLF_VARIANT, value),
+            Type::WolfSoundVariant => self.entry(JavaRegistries::WOLF_SOUND_VARIANT, value),
+            Type::PigVariant => self.entry(JavaRegistries::PIG_VARIANT, value),
+            Type::PigSoundVariant => self.entry(JavaRegistries::PIG_SOUND_VARIANT, value),
+            Type::CowVariant => self.entry(JavaRegistries::COW_VARIANT, value),
+            Type::CowSoundVariant => self.entry(JavaRegistries::COW_SOUND_VARIANT, value),
+            Type::ChickenVariant => self.entry(JavaRegistries::CHICKEN_VARIANT, value),
+            Type::ChickenSoundVariant => self.entry(JavaRegistries::CHICKEN_SOUND_VARIANT, value),
+            Type::ZombieNautilusVariant => self.entry(JavaRegistries::ZOMBIE_NAUTILUS_VARIANT, value),
+            Type::FrogVariant => self.entry(JavaRegistries::FROG_VARIANT, value),
+            Type::CatVariant => self.entry(JavaRegistries::CAT_VARIANT, value),
+            Type::CatSoundVariant => self.entry(JavaRegistries::CAT_SOUND_VARIANT, value),
+            Type::BlockTransformer => self.entry(JavaRegistries::BLOCK_TRANSFORMER, value),
+            Type::ProvidesPotteryPattern => self.entry(JavaRegistries::DECORATED_POT_PATTERN, value),
+            Type::Rarity => by_id(RARITIES, value),
             Type::VillagerVariant => {
-                return variant::VILLAGER.get(usize::try_from(value).ok()?).copied().map(key)
+                variant::VILLAGER.get(usize::try_from(value).ok()?).copied().map(key)
             }
-            Type::FoxVariant => return by_id(variant::FOX, value),
-            Type::SalmonSize => return by_id(variant::SALMON, value),
-            Type::ParrotVariant => return by_id(variant::PARROT, value),
-            Type::MooshroomVariant => return by_id(variant::MOOSHROOM, value),
-            Type::HorseVariant => return by_id(variant::HORSE, value),
-            Type::LlamaVariant => return by_id(variant::LLAMA, value),
-            Type::AxolotlVariant => return by_id(variant::AXOLOTL, value),
-            Type::RabbitVariant => return variant::rabbit(value).map(|name| name.hash_code()),
+            Type::FoxVariant => by_id(variant::FOX, value),
+            Type::SalmonSize => by_id(variant::SALMON, value),
+            Type::ParrotVariant => by_id(variant::PARROT, value),
+            Type::MooshroomVariant => by_id(variant::MOOSHROOM, value),
+            Type::HorseVariant => by_id(variant::HORSE, value),
+            Type::LlamaVariant => by_id(variant::LLAMA, value),
+            Type::AxolotlVariant => by_id(variant::AXOLOTL, value),
+            Type::RabbitVariant => variant::rabbit(value).map(|name| name.hash_code()),
             Type::TropicalFishPattern => {
-                return variant::tropical_fish_pattern(value).map(|name| name.hash_code())
+                variant::tropical_fish_pattern(value).map(|name| name.hash_code())
             }
             Type::Dye
             | Type::BaseColor
             | Type::WolfCollar
             | Type::CatCollar
             | Type::SheepColor
+            | Type::CushionColor
             | Type::ShulkerColor
             | Type::TropicalFishBaseColor
-            | Type::TropicalFishPatternColor => return dye_color(value),
-            Type::Enchantable => return Some(MapHasher::new().accept("value", value).build()),
-            _ => return Some(value.hash_code()),
-        };
-        self.entry(registry, value)
+            | Type::TropicalFishPatternColor => dye_color(value),
+            Type::Enchantable => Some(MapHasher::new().accept("value", value).build()),
+            Type::VillagerFood => Some(MapHasher::new().accept("nutrition", value).build()),
+            _ => Some(value.hash_code()),
+        }
     }
 
     fn item_stack(&self, item: &ItemStackTemplate) -> Option<HashCode> {
@@ -409,24 +437,25 @@ mod tests {
 
     use super::*;
     use crate::inventory::potion::Potion;
+    use crate::registry::java::JavaRegistryKey;
     use crate::registry::Registries;
+    use crate::session::cache::registry::JavaRegistryTagCache;
 
-    static REGISTRIES: LazyLock<RegistryCache> = LazyLock::new(|| {
+    static REGISTRIES: LazyLock<JavaRegistryProvider> = LazyLock::new(|| {
         Registries::load();
-        let mut registries = RegistryCache::new();
-        for registry in JavaRegistries::DATA_DRIVEN {
-            let entry = |name: &str| format!("minecraft:{name}");
-            registries.load_keys(registry, vec![entry("first"), entry("second"), entry("third")]);
-        }
-        registries
+        let entries = ["first", "second", "third"].map(|key| (key, None));
+        let registries: Vec<_> = JavaRegistries::NETWORKED.iter().map(|it| (*it, entries.as_slice())).collect();
+        let cache = JavaRegistryTagCache::default();
+        cache.set_for_test(&registries);
+        cache.get()
     });
 
     fn hash(component: Type, value: Value) -> i32 {
         RegistryHasher { registries: &REGISTRIES }.component(component, &value).expect("a hash").0
     }
 
-    fn id(registry: &str, name: &str) -> i32 {
-        (0..).find(|id| REGISTRIES.key(registry, *id).unwrap().trim_start_matches("minecraft:") == name).unwrap()
+    fn id<T>(registry: JavaRegistryKey<T>, name: &str) -> i32 {
+        REGISTRIES.registry(registry).id(name).unwrap()
     }
 
     fn item(name: &str, count: i32, components: &[(Type, Value)]) -> ItemStackTemplate {
@@ -587,7 +616,7 @@ mod tests {
     #[test]
     fn tooltip_display() {
         let hash = |hide_tooltip, hidden_components| {
-            let display = TooltipDisplay { hide_tooltip, hidden_components };
+            let display = TooltipDisplay { hide_tooltip, hidden_components, split_lines: false };
             hash(Type::TooltipDisplay, Value::TooltipDisplay(display))
         };
         assert_eq!(hash(false, vec![Type::Consumable, Type::Damage]), -816418453);
@@ -608,11 +637,11 @@ mod tests {
         let consumable = Consumable {
             consume_seconds: 2.0,
             animation: 1,
-            sound: builtin("item.ominous_bottle.dispose"),
+            sound: Some(builtin("item.ominous_bottle.dispose")),
             has_consume_particles: true,
             on_consume_effects: vec![
                 ConsumeEffect::RemoveEffects(HolderSet::Direct(effects.into())),
-                ConsumeEffect::TeleportRandomly { diameter: 3.0 },
+                ConsumeEffect::TeleportRandomly { diameter: 3.0, directional_particles: true },
             ],
         };
         assert_eq!(hash(Type::Consumable, Value::Consumable(consumable)), 1742669333);
@@ -680,7 +709,7 @@ mod tests {
     fn equippable() {
         let default = |slot| Equippable {
             slot,
-            equip_sound: builtin("item.armor.equip_generic"),
+            equip_sound: None,
             model: None,
             camera_overlay: None,
             allowed_entities: None,
@@ -689,40 +718,40 @@ mod tests {
             damage_on_hurt: true,
             equip_on_interact: false,
             can_be_sheared: false,
-            shearing_sound: builtin("item.shears.snip"),
+            shearing_sound: None,
         };
         let hash = |equippable| hash(Type::Equippable, Value::Equippable(equippable));
         assert_eq!(hash(default(EquipmentSlot::Body)), 1294431019);
         assert_eq!(hash(default(EquipmentSlot::Helmet)), 497790992);
         assert_eq!(
             hash(Equippable {
-                equip_sound: builtin("item.armor.equip_chain"),
+                equip_sound: Some(builtin("item.armor.equip_chain")),
                 model: Some("minecraft:testing".into()),
                 can_be_sheared: true,
-                shearing_sound: builtin("item.bone_meal.use"),
+                shearing_sound: Some(builtin("item.bone_meal.use")),
                 ..default(EquipmentSlot::Body)
             }),
             -801616214
         );
         assert_eq!(
             hash(Equippable {
-                equip_sound: builtin("ambient.cave"),
+                equip_sound: Some(builtin("ambient.cave")),
                 dispensable: false,
                 damage_on_hurt: false,
-                shearing_sound: Sound::Custom { name: "testing_equippable".into(), range: Some(10.0) },
+                shearing_sound: Some(Sound::Custom { name: "testing_equippable".into(), range: Some(10.0) }),
                 ..default(EquipmentSlot::Body)
             }),
             -1145684769
         );
         assert_eq!(
             hash(Equippable {
-                equip_sound: builtin("entity.breeze.wind_burst"),
+                equip_sound: Some(builtin("entity.breeze.wind_burst")),
                 camera_overlay: Some("minecraft:testing".into()),
                 allowed_entities: Some(HolderSet::Direct(vec![0])),
                 dispensable: false,
                 damage_on_hurt: false,
                 can_be_sheared: true,
-                shearing_sound: builtin("block.netherite_block.place"),
+                shearing_sound: Some(builtin("block.netherite_block.place")),
                 ..default(EquipmentSlot::Body)
             }),
             -115079770
@@ -803,6 +832,8 @@ mod tests {
             Type::FrogVariant,
             Type::CatVariant,
             Type::CatSoundVariant,
+            Type::BlockTransformer,
+            Type::ProvidesPotteryPattern,
         ] {
             assert_eq!(hash(component, Value::Int(1)), second, "{}", component.key());
         }
@@ -832,6 +863,55 @@ mod tests {
         let stone_hash = MapHasher::new().accept("id", "minecraft:stone").accept("count", 2).build();
         let expected = hash_list([MapHasher::new().accept("slot", 1).accept("item", stone_hash).build()]);
         assert_eq!(hash(Type::Container, Value::Container(vec![None, Some(stone)])), expected.0);
+    }
+
+    #[test]
+    fn components_of_java_26_4() {
+        let brick = item("brick", 1, &[]);
+        let pot = PotDecorations { left: Some(brick), ..Default::default() };
+        let brick = MapHasher::new().accept("id", "minecraft:brick").build();
+        let expected = MapHasher::new().accept("left", brick).build();
+        assert_eq!(hash(Type::PotDecorations, Value::PotDecorations(Box::new(pot))), expected.0);
+
+        let fuel = CookingFuel {
+            burn_time: Resolvable::Constant(200),
+            speed_multiplier: Resolvable::Key("minecraft:fast".into()),
+        };
+        let expected = MapHasher::new().accept("burn_time", 200).accept("speed_multiplier", "minecraft:fast").build();
+        assert_eq!(hash(Type::CookingFuel, Value::CookingFuel(fuel)), expected.0);
+        let expected = MapHasher::new().accept("layers", 2).build();
+        assert_eq!(hash(Type::Compostable, Value::Compostable(Resolvable::Constant(2))), expected.0);
+        let expected = MapHasher::new().accept("nutrition", 4).build();
+        assert_eq!(hash(Type::VillagerFood, Value::Int(4)), expected.0);
+
+        let visibility =
+            MobVisibility { targeting_entity_types: HolderSet::Tag("minecraft:undead".into()), visibility: 0.5 };
+        let expected =
+            MapHasher::new().accept("targeting_entity_types", "#minecraft:undead").accept("visibility", 0.5f32).build();
+        assert_eq!(hash(Type::MobVisibility, Value::MobVisibility(visibility)), expected.0);
+
+        let line = |text: &str| serde_json::json!(text).to_string();
+        let sign = SignText {
+            messages: ["a", "b", "", ""].map(line),
+            filtered_messages: None,
+            color: 15,
+            has_glowing_text: true,
+        };
+        let expected = MapHasher::new()
+            .accept("messages", hash_list(["a", "b", "", ""].map(|line| line.hash_code())))
+            .accept("color", "black")
+            .accept("has_glowing_text", true)
+            .build();
+        assert_eq!(hash(Type::SignTextFront, Value::SignText(Box::new(sign))), expected.0);
+
+        // Both kinds of animations have the same defaults
+        let animation = SwingAnimation { animation_type: SwingAnimationType::Stab, duration: 6 };
+        let expected = MapHasher::new().accept("type", "stab").build();
+        for component in [Type::AttackAnimation, Type::InteractAnimation] {
+            assert_eq!(hash(component, Value::SwingAnimation(animation)), expected.0);
+        }
+        let behavior = |tag| hash(Type::DispenseBehavior, Value::Nbt(tag));
+        assert_eq!(behavior(nbtx::Value::String("boat".into())), "minecraft:boat".hash_code().0);
     }
 
     #[test]

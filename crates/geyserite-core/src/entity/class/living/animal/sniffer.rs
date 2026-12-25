@@ -4,7 +4,9 @@ use bedrock_protocol_rs::packet::{level_events, sound_events, LevelEventPacket, 
 
 use super::super::super::{Cx, EntityClass, Field};
 use super::AnimalEntity;
+use crate::entity::class::FoodTag;
 use crate::entity::{EntityFlag, Pose, Vec3f};
+use crate::session::cache::tags::ItemTag;
 
 const DIG_TICKS: i32 = 120;
 /// How many ticks before the end the ground breaks
@@ -29,8 +31,8 @@ pub struct SnifferEntity {
 impl EntityClass for SnifferEntity {
     inherit!();
 
-    fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
-        Some("sniffer_food")
+    fn food_tag(&self, _cx: Cx) -> Option<FoodTag> {
+        Some(ItemTag::SNIFFER_FOOD)
     }
 
     fn set_pose(&self, cx: Cx, pose: Pose) {

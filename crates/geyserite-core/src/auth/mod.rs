@@ -16,6 +16,7 @@ mod full_token;
 pub mod microsoft;
 pub mod saved_auth_chains;
 pub mod session_service;
+mod validity;
 
 pub use chain::{AuthChainData, AuthError, AuthPayloadKind, IdentityData, create_encryption_handshake, parse_auth_chain, parse_auth_payload, parse_login_chain, validate_self_signed_token, verify_client_data_jwt, verify_jwt_chain};
 pub(crate) use chain::{name_uuid_from_bytes, offline_uuid};
@@ -25,6 +26,7 @@ pub use client_data::{
 };
 pub(crate) use full_token::prefetch_full_token_keys;
 pub use full_token::{validate_full_token, FullTokenValidator, HttpJsonFetcher, TokenValidationError};
+pub use session_service::{JavaAccount, SessionService};
 pub use microsoft::{
     // Core types
     MicrosoftAuthClient, MicrosoftAuthError, MsaApplicationConfig,

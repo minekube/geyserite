@@ -1,22 +1,61 @@
-//! Display entities, of which Bedrock can only show text
-//!
 //! Ported from: org/geysermc/geyser/entity/type/DisplayBaseEntity.java
-//! Ported from: org/geysermc/geyser/entity/type/TextDisplayEntity.java
 
-use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+use bedrock_protocol_rs::types::entity_data_id;
 
-use super::super::{Cx, EntityClass, Field, Root, Rotation};
-use super::name_tag::NameTag;
+use super::super::{Cx, EntityClass, Field, Root};
 use crate::entity::{riding, Vec3f};
-use crate::translator::text::{convert_component_to_plain_text, convert_message};
-use crate::util::nbt_map::Compound;
 
-const LINE_HEIGHT_OFFSET: f32 = 0.1414;
+/// How the text turns to the camera
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Billboard {
+    #[default]
+    Fixed,
+    Vertical,
+    Horizontal,
+    Center,
+}
+
+impl Billboard {
+    pub fn from_id(id: i8) -> Self {
+        match id {
+            1 => Self::Vertical,
+            2 => Self::Horizontal,
+            3 => Self::Center,
+            _ => Self::Fixed,
+        }
+    }
+}
+
+/// How the server wants it to be shown
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Transformation {
+    pub translation: Vec3f,
+    pub scale: Vec3f,
+    pub left_rotation: vek::Quaternion<f32>,
+    pub right_rotation: vek::Quaternion<f32>,
+    pub billboard: Billboard,
+    /// A multiplier of 64 blocks
+    pub view_distance: f32,
+}
+
+impl Default for Transformation {
+    fn default() -> Self {
+        Self {
+            translation: Vec3f::zero(),
+            scale: Vec3f::new(1.0, 1.0, 1.0),
+            left_rotation: vek::Quaternion::identity(),
+            right_rotation: vek::Quaternion::identity(),
+            billboard: Billboard::Fixed,
+            view_distance: 1.0,
+        }
+    }
+}
 
 #[derive(Default)]
 pub struct DisplayBaseEntity {
     parent: Root,
-    translation: Field<Vec3f>,
+    transformation: Field<Transformation>,
+    is_dirty: Field<bool>,
 }
 
 impl EntityClass for DisplayBaseEntity {
@@ -24,14 +63,30 @@ impl EntityClass for DisplayBaseEntity {
 }
 
 impl DisplayBaseEntity {
-    pub fn translation(&self) -> Vec3f {
-        self.translation.get()
+    pub fn transformation(&self) -> Transformation {
+        self.transformation.get()
+    }
+
+    /// What the client sees has changed, and is sent with the next metadata update.
+    pub fn mark_dirty(&self) {
+        self.is_dirty.set(true);
+    }
+
+    /// Returns whether something has changed since the last time.
+    pub fn take_dirty(&self) -> bool {
+        self.is_dirty.replace(false)
+    }
+
+    fn change(&self, change: impl FnOnce(&mut Transformation)) {
+        self.transformation.with(change);
+        self.mark_dirty();
     }
 
     pub fn set_translation(&self, cx: Cx, translation: Vec3f) {
-        if self.translation.replace(translation) == translation {
+        if self.transformation().translation == translation {
             return;
         }
+        self.change(|it| it.translation = translation);
         if cx.base().vehicle().is_some() {
             riding::update_own_seat(cx.session, cx.entity);
         } else {
@@ -40,95 +95,24 @@ impl DisplayBaseEntity {
             cx.class().move_absolute_raw(cx, base.position(), cx.rotation(), base.is_on_ground(), true);
         }
     }
-}
 
-#[derive(Default)]
-pub struct TextDisplayEntity {
-    parent: DisplayBaseEntity,
-    /// The custom name, as the name of the entity itself is the text
-    name_tag: NameTag,
-    is_invisible: Field<bool>,
-    line_count: Field<u32>,
-}
-
-impl EntityClass for TextDisplayEntity {
-    inherit!();
-
-    fn initialize_metadata(&self, cx: Cx) {
-        self.parent.initialize_metadata(cx);
-        // Only the name of the armor stand is there
-        cx.put_nbt(entity_data_id::HITBOX, Compound::new());
-        cx.put_float(entity_data_id::SCALE, 0.0);
-        cx.put_byte(entity_data_id::NAMETAG_ALWAYS_SHOW, 1);
+    pub fn set_scale(&self, _cx: Cx, scale: Vec3f) {
+        self.change(|it| it.scale = scale);
     }
 
-    fn set_invisible(&self, cx: Cx, invisible: bool) {
-        self.is_invisible.set(invisible);
-        self.update_name_tag(cx);
+    pub fn set_left_rotation(&self, _cx: Cx, rotation: vek::Quaternion<f32>) {
+        self.change(|it| it.left_rotation = rotation);
     }
 
-    fn set_custom_name(&self, cx: Cx, name: Option<String>) {
-        self.parent.set_custom_name(cx, name);
-        self.update_name_tag(cx);
+    pub fn set_right_rotation(&self, _cx: Cx, rotation: vek::Quaternion<f32>) {
+        self.change(|it| it.right_rotation = rotation);
     }
 
-    fn set_custom_name_visible(&self, cx: Cx, visible: bool) {
-        self.parent.set_custom_name_visible(cx, visible);
-        self.update_name_tag(cx);
+    pub fn set_billboard(&self, _cx: Cx, billboard: i8) {
+        self.change(|it| it.billboard = Billboard::from_id(billboard));
     }
 
-    fn despawn(&self, cx: Cx) {
-        self.name_tag.remove(cx);
-        self.parent.despawn(cx);
-    }
-
-    fn move_relative_raw(&self, cx: Cx, delta: Vec3f, rotation: Rotation, on_ground: bool) {
-        self.name_tag.move_relative(cx, delta, rotation, on_ground);
-        self.parent.move_relative_raw(cx, delta, rotation, on_ground);
-    }
-
-    fn move_absolute_raw(&self, cx: Cx, position: Vec3f, rotation: Rotation, on_ground: bool, teleported: bool) {
-        let name_position = position.down(LINE_HEIGHT_OFFSET);
-        self.name_tag.move_absolute(cx, name_position, rotation, on_ground, teleported);
-        self.parent.move_absolute_raw(cx, position, rotation, on_ground, teleported);
-    }
-
-    fn update_bedrock_metadata(&self, cx: Cx) {
-        self.name_tag.update(cx);
-        self.parent.update_bedrock_metadata(cx);
-    }
-}
-
-impl TextDisplayEntity {
-    pub fn translation(&self) -> Vec3f {
-        self.parent.translation()
-    }
-
-    pub fn line_count(&self) -> u32 {
-        self.line_count.get()
-    }
-
-    pub fn set_text(&self, cx: Cx, text: String) {
-        let locale = cx.session.locale();
-        cx.put(entity_data_id::NAME, EntityDataValue::String(convert_message(&text, &locale)));
-
-        let plain = convert_component_to_plain_text(&text, &locale);
-        // Lines at the end that are empty don't count
-        let line_count = plain.trim_end_matches('\n').split('\n').count() as u32;
-        if self.line_count.replace(line_count) != line_count {
-            let base = cx.base();
-            base.set_offset(-0.6 + LINE_HEIGHT_OFFSET * line_count as f32);
-            cx.class().move_absolute_raw(cx, base.position(), cx.rotation(), base.is_on_ground(), false);
-        }
-    }
-
-    fn update_name_tag(&self, cx: Cx) {
-        let base = cx.base();
-        // Other than the text, the name has to be marked as visible
-        if base.nametag().trim().is_empty() || self.is_invisible.get() || !base.custom_name_visible() {
-            self.name_tag.remove(cx);
-        } else {
-            self.name_tag.show(cx, base.position().down(LINE_HEIGHT_OFFSET), true);
-        }
+    pub fn set_view_distance(&self, _cx: Cx, distance: f32) {
+        self.change(|it| it.view_distance = distance);
     }
 }

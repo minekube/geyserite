@@ -1,6 +1,7 @@
 //! The types of metadata that Java sends for its entities
 //!
 //! Ported from: org/geysermc/mcprotocollib/protocol/data/game/entity/metadata/MetadataTypes.java
+//! Ported from: org/geysermc/geyser/translator/entity/EntityMetadataTranslator.java
 
 use geyserite_protocol_java::data::{Particle, ResolvableProfile};
 use geyserite_protocol_java::packets::clientbound::{Direction, EntityMetadataValue, PaintingVariantHolder};
@@ -68,6 +69,8 @@ metadata_types! {
     VARIANT: i32 = Value::Variant { variant, .. } => Some(*variant);
     SNIFFER_STATE: i32 = Value::SnifferState(value) => Some(*value);
     ARMADILLO_STATE: i32 = Value::ArmadilloState(value) => Some(*value);
+    /// The number of the color on Java
+    DYE_COLOR: i32 = Value::DyeColor(value) => Some(*value);
     COPPER_GOLEM_STATE: i32 = Value::CopperGolemState(value) => Some(*value);
     WEATHERING_COPPER_STATE: i32 = Value::WeatheringCopperState(value) => Some(*value);
     PARTICLE: Particle = Value::Particle(value) => Some(value.clone());
@@ -75,4 +78,5 @@ metadata_types! {
     PAINTING_VARIANT: PaintingVariantHolder = Value::PaintingVariant(value) => Some(value.clone());
     RESOLVABLE_PROFILE: ResolvableProfile = Value::ResolvableProfile(value) => Some(value.clone());
     VECTOR3: Vec3f = Value::Vector3 { x, y, z } => Some(Vec3f::new(*x, *y, *z));
+    QUATERNION: vek::Quaternion<f32> = Value::Quaternion { x, y, z, w } => Some(vek::Quaternion::from_xyzw(*x, *y, *z, *w));
 }

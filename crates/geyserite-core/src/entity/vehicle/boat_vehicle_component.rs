@@ -4,7 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/vehicle/BoatVehicleComponent.java
 
 use crate::entity::Vec3f;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::level::block::{get_slipperiness, get_water_height};
 use crate::level::physics::BoundingBox;
 use crate::util::block_utils::BlockUtils;

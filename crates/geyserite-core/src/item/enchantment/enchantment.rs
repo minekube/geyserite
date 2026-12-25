@@ -1,245 +1,122 @@
 //! Enchantment data for items
 //!
 //! Ported from: org/geysermc/geyser/item/enchantment/Enchantment.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/item/enchantment/Enchantment.java
+
+use std::collections::HashSet;
 
 use crate::inventory::BedrockEnchantment;
 use crate::item::enchantment_component::EnchantmentComponent;
-use crate::item::Item;
-use crate::session::cache::registry::{JavaRegistryKey, RegistryEntryContext};
+use crate::registry::java::reader::Context;
+use crate::registry::java::{JavaRegistries, RegistryUnit};
 use crate::session::cache::tags::GeyserHolderSet;
-use nbtx::Value as NbtValue;
-use std::collections::{HashMap, HashSet};
+use crate::util::nbt_map::{Compound, NbtMapExt};
 
-/// Enchantment data
-///
-/// Contains all properties of an enchantment including effects, supported items,
-/// level constraints, and Bedrock mapping.
-///
-/// The `description` field is only populated if `bedrock_enchantment` is None.
-/// The `anvil_cost` field also serves as a rarity multiplier.
 #[derive(Debug, Clone)]
 pub struct Enchantment {
-    /// Set of components that modify enchantment behavior
     pub effects: HashSet<EnchantmentComponent>,
-
-    /// Items this enchantment can be applied to
-    pub supported_items: GeyserHolderSet<Item>,
-
-    /// Maximum level for this enchantment
+    /// The items this enchantment can be applied to
+    pub supported_items: GeyserHolderSet<RegistryUnit>,
     pub max_level: i32,
-
-    /// Description text (only populated if bedrock_enchantment is None)
+    /// A component in JSON, only for enchantments that Bedrock doesn't have
     pub description: Option<String>,
-
-    /// Anvil cost (also used as rarity multiplier)
+    /// Also the factor of the rarity
     pub anvil_cost: i32,
-
-    /// Set of enchantments that are mutually exclusive with this one
+    /// The enchantments that an item can't have together with this one
     pub exclusive_set: GeyserHolderSet<Enchantment>,
-
-    /// Corresponding Bedrock enchantment, if any
     pub bedrock_enchantment: Option<BedrockEnchantment>,
 }
 
 impl Enchantment {
-    /// Reads enchantment data from registry entry context
-    ///
-    /// # Arguments
-    /// * `context` - Registry entry context containing NBT data
-    /// * `item_registry` - The registry key for items
-    /// * `enchantment_registry` - The registry key for enchantments
-    ///
-    /// # Returns
-    /// The parsed enchantment
-    pub fn read(
-        context: &RegistryEntryContext,
-        item_registry: JavaRegistryKey<Item>,
-        enchantment_registry: JavaRegistryKey<Enchantment>,
-    ) -> Self {
-        let data = context.data();
-
-        // Read enchantment effects/components from the "effects" compound
-        let effects = if let NbtValue::Compound(compound) = data {
-            if let Some(NbtValue::Compound(effects_compound)) = compound.get("effects") {
-                Self::read_enchantment_components(effects_compound)
-            } else {
-                HashSet::new()
-            }
-        } else {
-            HashSet::new()
+    pub fn read(context: &Context) -> Result<Self, String> {
+        let data = context.data_as_map()?;
+        let registries = context.registries;
+        let bedrock_enchantment = context.key.and_then(BedrockEnchantment::from_java_identifier);
+        let description = match bedrock_enchantment {
+            Some(_) => None,
+            None => Some(context.parse_description()?),
         };
-
-        // Read supported items using GeyserHolderSet
-        let supported_items = if let NbtValue::Compound(compound) = data {
-            let supported_items_tag = compound.get("supported_items");
-            GeyserHolderSet::read_holder_set(
-                item_registry,
-                supported_items_tag,
-                |key| context.get_network_id(key),
-            )
-        } else {
-            GeyserHolderSet::empty(item_registry)
-        };
-
-        // Read max level (default 1)
-        let max_level = if let NbtValue::Compound(compound) = data {
-            Self::get_int(compound, "max_level").unwrap_or(1)
-        } else {
-            1
-        };
-
-        // Read anvil cost (default 0)
-        let anvil_cost = if let NbtValue::Compound(compound) = data {
-            Self::get_int(compound, "anvil_cost").unwrap_or(0)
-        } else {
-            0
-        };
-
-        // Read exclusive set of mutually exclusive enchantments
-        let exclusive_set = if let NbtValue::Compound(compound) = data {
-            let exclusive_set_tag = compound.get("exclusive_set");
-            GeyserHolderSet::read_holder_set(
-                enchantment_registry,
-                exclusive_set_tag,
-                |key| context.get_network_id(key),
-            )
-        } else {
-            GeyserHolderSet::empty(enchantment_registry)
-        };
-
-        // Get Bedrock enchantment mapping by Java identifier
-        let bedrock_enchantment = BedrockEnchantment::from_java_identifier(context.id());
-
-        // Only need description if there's no Bedrock enchantment
-        let description = if bedrock_enchantment.is_none() {
-            Some(context.deserialize_description())
-        } else {
-            None
-        };
-
-        Self {
-            effects,
-            supported_items,
-            max_level,
+        Ok(Self {
+            effects: data.compound("effects").map(read_components).unwrap_or_default(),
+            supported_items: GeyserHolderSet::read(
+                registries,
+                JavaRegistries::ITEM,
+                data.get("supported_items"),
+            )?,
+            max_level: data.int("max_level"),
             description,
-            anvil_cost,
-            exclusive_set,
+            anvil_cost: data.int("anvil_cost"),
+            exclusive_set: GeyserHolderSet::read(
+                registries,
+                JavaRegistries::ENCHANTMENT,
+                data.get("exclusive_set"),
+            )?,
             bedrock_enchantment,
-        }
+        })
     }
 
-    /// Reads enchantment components from NBT compound
-    ///
-    /// Currently only recognizes "minecraft:prevent_armor_change".
-    /// Additional components can be added as needed.
-    ///
-    /// # Arguments
-    /// * `effects` - NBT compound containing effect data
-    ///
-    /// # Returns
-    /// Set of enchantment components
-    fn read_enchantment_components(effects: &HashMap<String, NbtValue>) -> HashSet<EnchantmentComponent> {
-        let mut components = HashSet::new();
-        for key in effects.keys() {
-            match key.as_str() {
-                "minecraft:prevent_armor_change" => {
-                    components.insert(EnchantmentComponent::PreventArmorChange);
-                }
-                // Additional components can be added here as the Java implementation expands
-                _ => {}
-            }
-        }
-        components
+    /// The ID on Bedrock, or -1 if it doesn't have the enchantment
+    pub fn bedrock_id(&self) -> i32 {
+        self.bedrock_enchantment.map_or(-1, |enchantment| enchantment.id() as i32)
     }
+}
 
-    /// Helper to extract an integer from an NBT compound
-    fn get_int(compound: &HashMap<String, NbtValue>, key: &str) -> Option<i32> {
-        match compound.get(key)? {
-            NbtValue::Int(v) => Some(*v),
-            NbtValue::Long(v) => Some(*v as i32),
-            NbtValue::Short(v) => Some(*v as i32),
-            NbtValue::Byte(v) => Some(*v as i32),
-            _ => None,
-        }
-    }
-
-    /// Gets the maximum level for this enchantment
-    pub fn max_level(&self) -> i32 {
-        self.max_level
-    }
-
-    /// Gets the anvil cost (also used as rarity multiplier)
-    pub fn anvil_cost(&self) -> i32 {
-        self.anvil_cost
-    }
-
-    /// Gets the Bedrock enchantment mapping, if any
-    pub fn bedrock_enchantment(&self) -> Option<BedrockEnchantment> {
-        self.bedrock_enchantment
-    }
-
-    /// Gets the description text (only present if no Bedrock mapping exists)
-    pub fn description(&self) -> Option<&str> {
-        self.description.as_deref()
-    }
-
-    /// Gets the set of enchantment components
-    pub fn effects(&self) -> &HashSet<EnchantmentComponent> {
-        &self.effects
-    }
-
-    /// Gets the supported items holder set
-    pub fn supported_items(&self) -> &GeyserHolderSet<Item> {
-        &self.supported_items
-    }
-
-    /// Gets the exclusive set of mutually exclusive enchantments
-    pub fn exclusive_set(&self) -> &GeyserHolderSet<Enchantment> {
-        &self.exclusive_set
-    }
+/// Ported from: `Enchantment.readEnchantmentComponents`
+fn read_components(effects: &Compound) -> HashSet<EnchantmentComponent> {
+    let prevents_change = effects.contains_key("minecraft:prevent_armor_change");
+    prevents_change.then_some(EnchantmentComponent::PreventArmorChange).into_iter().collect()
 }
 
 #[cfg(test)]
 mod tests {
+    use nbtx::Value;
+
     use super::*;
+    use crate::session::cache::registry::JavaRegistryTagCache;
 
-    #[test]
-    fn test_enchantment_component_variants() {
-        let component = EnchantmentComponent::PreventArmorChange;
-        assert_eq!(component, EnchantmentComponent::PreventArmorChange);
+    fn text(text: &str) -> Value {
+        Value::String(text.to_string())
+    }
+
+    fn compound(entries: &[(&str, Value)]) -> Value {
+        Value::Compound(entries.iter().map(|(key, value)| (key.to_string(), value.clone())).collect())
     }
 
     #[test]
-    fn test_read_enchantment_components_empty() {
-        let effects = HashMap::new();
-        let components = Enchantment::read_enchantment_components(&effects);
-        assert!(components.is_empty());
-    }
+    fn enchantments_name_items_and_other_enchantments() {
+        let curse = compound(&[
+            ("effects", compound(&[("minecraft:prevent_armor_change", compound(&[]))])),
+            ("supported_items", text("minecraft:stone")),
+            ("max_level", Value::Int(3)),
+            ("anvil_cost", Value::Int(8)),
+            // This one comes later in the registry
+            ("exclusive_set", text("other:late")),
+            ("description", compound(&[("text", text("Curse"))])),
+        ]);
+        let broken = compound(&[("exclusive_set", text("other:missing"))]);
+        let cache = JavaRegistryTagCache::default();
+        cache.set_for_test(&[(
+            JavaRegistries::ENCHANTMENT.name,
+            &[
+                ("other:curse", Some(curse)),
+                ("other:broken", Some(broken)),
+                ("other:late", None),
+                ("minecraft:sharpness", None),
+            ],
+        )]);
+        let registries = cache.get();
+        let enchantments = registries.registry(JavaRegistries::ENCHANTMENT);
 
-    #[test]
-    fn test_read_enchantment_components_prevent_armor_change() {
-        let mut effects = HashMap::new();
-        effects.insert("minecraft:prevent_armor_change".to_string(), NbtValue::Compound(HashMap::new()));
-        let components = Enchantment::read_enchantment_components(&effects);
-        assert_eq!(components.len(), 1);
-        assert!(components.contains(&EnchantmentComponent::PreventArmorChange));
-    }
+        let curse = enchantments.get(0).unwrap();
+        assert!(curse.effects.contains(&EnchantmentComponent::PreventArmorChange));
+        assert!(curse.supported_items.contains(&registries, 1));
+        assert!(curse.exclusive_set.contains(&registries, 2));
+        assert_eq!((curse.max_level, curse.anvil_cost, curse.bedrock_id()), (3, 8, -1));
+        assert!(curse.description.as_ref().unwrap().contains("Curse"));
 
-    #[test]
-    fn test_get_int() {
-        let mut compound = HashMap::new();
-        compound.insert("int_val".to_string(), NbtValue::Int(42));
-        compound.insert("long_val".to_string(), NbtValue::Long(100));
-        compound.insert("short_val".to_string(), NbtValue::Short(10));
-        compound.insert("byte_val".to_string(), NbtValue::Byte(5));
-        compound.insert("string_val".to_string(), NbtValue::String("not a number".to_string()));
-
-        assert_eq!(Enchantment::get_int(&compound, "int_val"), Some(42));
-        assert_eq!(Enchantment::get_int(&compound, "long_val"), Some(100));
-        assert_eq!(Enchantment::get_int(&compound, "short_val"), Some(10));
-        assert_eq!(Enchantment::get_int(&compound, "byte_val"), Some(5));
-        assert_eq!(Enchantment::get_int(&compound, "string_val"), None);
-        assert_eq!(Enchantment::get_int(&compound, "missing"), None);
+        assert!(enchantments.get(1).is_none());
+        assert_eq!(enchantments.key(1), Some("other:broken"));
+        // The server leaves out what Java knows
+        let sharpness = enchantments.get(3).unwrap();
+        assert_eq!((sharpness.max_level, sharpness.bedrock_id(), &sharpness.description), (5, 9, &None));
     }
 }

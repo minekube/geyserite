@@ -4,9 +4,9 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaMapItemDataTranslator.java
 
 use bedrock_protocol_rs::packet::{self as bedrock, MapDecoration, MapTrackedObject};
-use geyserite_protocol_java::packets::ClientboundMapItemDataPacket;
+use geyserite_protocol_java::packets::{ClientboundMapItemDataPacket, MapIcon};
 
-use crate::level::{bedrock_map_icon, map_color_to_abgr};
+use crate::level::{map_color_to_abgr, BedrockMapIcon};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -36,20 +36,10 @@ impl PacketTranslator<ClientboundMapItemDataPacket> for JavaMapItemDataTranslato
 
         // Bedrock needs an entity id to display an icon
         if !packet.icons.is_empty() {
-            let objects = (0..packet.icons.len()).map(|id| MapTrackedObject::Entity { entity_id: id as i64 });
+            let decorations: Vec<_> = packet.icons.iter().filter_map(map_decoration).collect();
+            let objects = (0..decorations.len()).map(|id| MapTrackedObject::Entity { entity_id: id as i64 });
             map.tracked_objects = Some(objects.collect());
-            let decorations = packet.icons.into_iter().map(|icon| {
-                let (image, color) = bedrock_map_icon(icon.icon_type);
-                MapDecoration {
-                    image,
-                    rotation: icon.rotation as u8,
-                    x_offset: icon.x,
-                    y_offset: icon.z,
-                    label: String::new(),
-                    color,
-                }
-            });
-            map.decorations = Some(decorations.collect());
+            map.decorations = Some(decorations);
         }
 
         // Client will ignore if sent too early
@@ -57,10 +47,25 @@ impl PacketTranslator<ClientboundMapItemDataPacket> for JavaMapItemDataTranslato
     }
 }
 
+fn map_decoration(icon: &MapIcon) -> Option<MapDecoration> {
+    let Some(bedrock) = BedrockMapIcon::of(icon.icon_type) else {
+        tracing::debug!("Missed map icon: {:?} because no mapping for it exists", icon.icon_type);
+        return None;
+    };
+    Some(MapDecoration {
+        image: bedrock.id,
+        rotation: icon.rotation as u8,
+        x_offset: icon.x,
+        y_offset: icon.z,
+        label: String::new(),
+        color: bedrock.argb(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use geyserite_protocol_java::packets::{MapData, MapIcon, MapIconType};
+    use geyserite_protocol_java::packets::{MapData, MapIconType};
 
     #[tokio::test]
     async fn pixels_and_icons_are_drawn() {
@@ -77,7 +82,7 @@ mod tests {
             map_id: 9,
             scale: 2,
             locked: true,
-            icons: vec![icon(MapIconType::GreenArrow), icon(MapIconType::RedBanner), icon(MapIconType::WhiteCross)],
+            icons: vec![icon(MapIconType::Frame), icon(MapIconType::BannerRed), icon(MapIconType::TargetX)],
             data: Some(MapData { columns: 2, rows: 1, x: 200, y: 4, data: vec![0, 34] }),
         };
         JavaMapItemDataTranslator.translate(&session, packet);

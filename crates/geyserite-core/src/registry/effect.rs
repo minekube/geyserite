@@ -50,6 +50,7 @@ enum Effect {
     Unmapped,
 }
 
+/// What Java uses if there is none
 fn no_extra_data() -> i32 {
     -1
 }
@@ -106,8 +107,8 @@ mod tests {
 
     #[test]
     fn every_sound_of_effects_json_is_known() {
-        // 41 entries, of which the jukebox and three without a sound are not here
-        assert_eq!(SOUND_LEVEL_EVENTS.len(), 37);
+        // 43 entries, of which the jukebox and three without a sound are not here
+        assert_eq!(SOUND_LEVEL_EVENTS.len(), 39);
         assert_eq!(
             sound_level_event(LevelEventType::SOUND_DISPENSER_FAIL),
             Some(&LevelEventTranslator::SoundLevel { event: LevelEvent::SoundClickFail, data: 1200 })

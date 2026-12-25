@@ -16,6 +16,9 @@ use crate::{EndiannessImpl, FieldType, NbtError, NetworkLittleEndian, Variant};
 /// enum then, because `serde` has no arrays. Everybody else gets them as sequences, like lists.
 pub(crate) const VALUE: &str = "nbtx::Value";
 
+/// As deep as Java Edition reads its NBT. Every level needs a part of the stack.
+const MAX_DEPTH: usize = 512;
+
 /// Verifies that the deserialized type is equal to the expected type.
 macro_rules! is_ty {
     ($expected: ident, $actual: expr) => {
@@ -55,6 +58,8 @@ where
     input: &'re mut R,
     next_ty: FieldType,
     is_key: bool,
+    /// How many lists and compounds may still be opened inside of each other
+    depth: usize,
     _marker: PhantomData<&'de F>,
 }
 
@@ -77,6 +82,7 @@ where
             input,
             next_ty,
             is_key: false,
+            depth: MAX_DEPTH,
             _marker: PhantomData,
         };
 
@@ -100,6 +106,17 @@ where
             return Err(io::Error::from(io::ErrorKind::UnexpectedEof).into());
         }
         Ok(buf)
+    }
+
+    /// Reads a list or a compound, unless it is nested too deeply
+    fn nested<T>(&mut self, read: impl FnOnce(&mut Self) -> Result<T, NbtError>) -> Result<T, NbtError> {
+        let Some(depth) = self.depth.checked_sub(1) else {
+            return Err(NbtError::Other(Cow::Borrowed("NBT is nested too deeply")));
+        };
+        self.depth = depth;
+        let result = read(self);
+        self.depth += 1;
+        result
     }
 
     fn read_len(&mut self) -> Result<i32, NbtError> {
@@ -515,8 +532,7 @@ where
             }
         };
 
-        let de = SeqDeserializer::new(self, ty, remaining, len as u32)?;
-        visitor.visit_seq(de)
+        self.nested(|de| visitor.visit_seq(SeqDeserializer::new(de, ty, remaining, len as u32)?))
     }
 
     fn deserialize_tuple_struct<V>(
@@ -540,8 +556,7 @@ where
     {
         is_ty!(Compound, self.next_ty);
 
-        let de = MapDeserializer::from(self);
-        visitor.visit_map(de)
+        self.nested(|de| visitor.visit_map(MapDeserializer::from(de)))
     }
 
     #[inline]

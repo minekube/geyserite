@@ -1,4 +1,6 @@
 //! Java entity position and rotation translator
+//!
+//! Ported from: org/geysermc/geyser/translator/protocol/java/entity/JavaMoveEntityPosRotTranslator.java
 
 use geyserite_protocol_java::packets::clientbound::ClientboundMoveEntityPosRotPacket;
 
@@ -12,7 +14,7 @@ impl PacketTranslator<ClientboundMoveEntityPosRotPacket> for JavaMoveEntityPosRo
     fn translate(&self, session: &GeyserSession, packet: ClientboundMoveEntityPosRotPacket) {
         let Some(entity) = session.get_entity_by_java_id(packet.entity_id) else { return };
         let cx = entity.cx(session);
-        let delta = blocks(packet.delta_x, packet.delta_y, packet.delta_z);
+        let delta = blocks(packet.delta.total());
         cx.class().update_position_and_rotation(cx, delta, packet.yaw, packet.pitch, packet.on_ground);
     }
 }

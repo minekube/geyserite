@@ -160,7 +160,7 @@ impl SkinConversionUploader {
                 self.state.lock().on_unreachable(started_at);
                 Next::Done
             }
-            // We did reach the API, so that is most likely temporary
+            // We did reach the API, so it most likely works again soon
             Err(PostError::AfterConnect(error)) => {
                 self.errors.log(&ConnectError::Other(error));
                 Next::Retry(backoff)

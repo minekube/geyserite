@@ -17,6 +17,9 @@ pub struct ProjectileEntity {
     parent: Root,
     /// Where Java saw it last. Movements are relative to this, and not to the simulated position.
     last_java_position: Field<Vec3f>,
+    /// Where Bedrock was told it is. Not the same as the position on Bedrock before a movement, as
+    /// the offset can change, or a fishing hook starts to float over lava.
+    last_sent_position: Field<Option<Vec3f>>,
 }
 
 impl EntityClass for ProjectileEntity {
@@ -25,6 +28,11 @@ impl EntityClass for ProjectileEntity {
     fn initialize_metadata(&self, cx: Cx) {
         self.parent.initialize_metadata(cx);
         self.last_java_position.set(cx.base().position());
+    }
+
+    fn spawn(&self, cx: Cx) {
+        self.parent.spawn(cx);
+        self.last_sent_position.set(Some(cx.entity.bedrock_position()));
     }
 
     fn tick(&self, cx: Cx) {
@@ -46,9 +54,10 @@ impl EntityClass for ProjectileEntity {
         // The snap is its own field since 26.40
         packet.set_flag(MoveEntityDeltaFlag::ForceMoveLocalEntity, teleported);
 
-        let previous = cx.entity.bedrock_position();
+        let before = cx.entity.bedrock_position();
         base.set_position(position);
         let position = cx.entity.bedrock_position();
+        let previous = self.last_sent_position.replace(Some(position)).unwrap_or(before);
         (packet.x, packet.y, packet.z) = (position.x, position.y, position.z);
         packet.set_flag(MoveEntityDeltaFlag::HasX, position.x != previous.x);
         packet.set_flag(MoveEntityDeltaFlag::HasY, position.y != previous.y);
@@ -116,7 +125,7 @@ impl EntityClass for ProjectileEntity {
     }
 
     fn is_in_water(&self, cx: Cx) -> bool {
-        get_water_level(cx.block_at(cx.base().position())) != -1
+        get_water_level(cx.block_at(cx.base().position())).is_some()
     }
 
     fn despawn(&self, cx: Cx) {

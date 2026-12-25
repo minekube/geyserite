@@ -6,7 +6,7 @@
 //! Handles block pick requests (middle-click to get block in creative)
 
 use crate::entity::class::item_frame_at;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::util::block_utils::JAVA_AIR_STATE_ID;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;

@@ -601,7 +601,7 @@ jq '.readyToPort | sort_by(-.priority) | .[0:10]' output/dependencies.json
 After significant porting work, verify it actually works:
 
 ```bash
-cd e2e && bun test
+cargo test -p geyserite-test-harness --test live
 ```
 
 See `$geyser-equivalence-testing` and its E2E reference for full setup.
@@ -765,7 +765,7 @@ geyserite/
 │   ├── geyserite-standalone/    # CLI entry point
 │   ├── geyserite-protocol-java/ # Java Edition protocol
 │   ├── bedrock-protocol-rs/     # Bedrock protocol (CloudburstMC port)
-│   └── bedrock/                 # Legacy bedrock-rs fork (being replaced)
+│   └── bedrock/nbtx/            # NBT, forked from bedrock-rs
 ├── upstream/                    # Java source submodules (READ-ONLY)
 │   ├── GeyserMC/Geyser/         # Main Geyser source
 │   ├── CloudburstMC/Protocol/   # Bedrock protocol reference
@@ -812,7 +812,7 @@ Ported from: GeyserMC/Geyser@<commit-sha>
 
 use crate::session::GeyserSession;
 use geyserite_protocol_java::packet::FooPacket;
-use bedrockrs_proto::packets::BarPacket;
+use bedrock_protocol_rs::packet::BarPacket;
 
 pub struct JavaFooTranslator;
 
@@ -894,13 +894,6 @@ See `$geyser-protocol-parity` and its Bedrock/Java references for serialization 
 ```bash
 # Make sure submodules are initialized
 git submodule update --init --recursive
-```
-
-### "E2E tests fail to start"
-
-```bash
-cd e2e
-bun run docker:up  # Start Paper server first
 ```
 
 ## Resources

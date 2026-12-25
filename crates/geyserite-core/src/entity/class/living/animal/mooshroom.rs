@@ -20,10 +20,10 @@ impl EntityClass for MooshroomEntity {
     fn test_mob_interaction(&self, cx: Cx, hand: Hand, item: &GeyserItemStack) -> InteractiveTag {
         if !cx.class().is_baby(cx) {
             if cx.is(item, "bowl") {
-                return InteractiveTag::MooshroomMilkStew;
+                return InteractiveTag::Moostew;
             }
             if cx.is_alive() && cx.is(item, "shears") {
-                return InteractiveTag::MooshroomShear;
+                return InteractiveTag::Mooshear;
             }
         }
         self.parent.test_mob_interaction(cx, hand, item)

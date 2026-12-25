@@ -5,7 +5,9 @@ use geyserite_protocol_java::packets::serverbound::Hand;
 use super::super::super::{Cx, EntityClass};
 use super::{saddled, TemperatureVariantAnimal};
 use crate::entity::EquipmentSlot;
+use crate::entity::class::FoodTag;
 use crate::inventory::GeyserItemStack;
+use crate::session::cache::tags::ItemTag;
 use crate::util::{InteractionResult, InteractiveTag};
 
 #[derive(Default)]
@@ -21,8 +23,8 @@ impl EntityClass for PigEntity {
         cx.session.tick_vehicle_boost(cx.entity);
     }
 
-    fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
-        Some("pig_food")
+    fn food_tag(&self, _cx: Cx) -> Option<FoodTag> {
+        Some(ItemTag::PIG_FOOD)
     }
 
     fn test_mob_interaction(&self, cx: Cx, hand: Hand, item: &GeyserItemStack) -> InteractiveTag {
@@ -40,6 +42,6 @@ impl EntityClass for PigEntity {
 
 impl PigEntity {
     pub fn set_boost(&self, cx: Cx, ticks: i32) {
-        cx.session.boost_vehicle(cx.entity.geyser_id(), ticks);
+        cx.session.change_vehicle(cx.entity, |it| it.start_boost(ticks));
     }
 }

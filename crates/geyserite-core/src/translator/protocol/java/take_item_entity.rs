@@ -17,7 +17,7 @@ impl PacketTranslator<ClientboundTakeItemEntityPacket> for JavaTakeItemEntityTra
         let Some(collector) = session.get_entity_by_java_id(packet.collector_entity_id) else { return };
         if collected.class().is::<ExpOrbEntity>() {
             let sound = level_events::SOUND_EXPERIENCE_ORB_PICKUP;
-            session.send_packet(&LevelEventPacket::new(sound, collected.bedrock_position().into(), 0));
+            session.send_packet(&LevelEventPacket::new(sound, collected.bedrock_position(session).into(), 0));
         } else {
             session.send_packet(&TakeItemEntityPacket::new(collected.geyser_id(), collector.geyser_id()));
         }

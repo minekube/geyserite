@@ -9,6 +9,8 @@ use super::super::super::super::{Cx, EntityClass, Field};
 use super::AbstractCubeEntity;
 use crate::entity::EquipmentSlot;
 use crate::inventory::GeyserItemStack;
+use crate::registry::java::JavaRegistries;
+use crate::session::cache::tags::Tag;
 
 pub const ARCHETYPE: &str = "sulfur_cube_archetype";
 /// All but the first have an item tag of the same name
@@ -66,7 +68,7 @@ impl EntityClass for SulfurCubeEntity {
         cx.update_bedrock_metadata();
     }
 
-    // Its size only depends on its age
+    // Java ignores the scale here as well, the size only depends on the age
     fn set_cube_scale(&self, _cx: Cx, _size: i32) {}
 
     fn baby_size(&self, _cx: Cx) -> f32 {
@@ -97,9 +99,9 @@ fn archetype(cx: Cx, item: &GeyserItemStack) -> &'static str {
     if item.is_empty() {
         return "none";
     }
-    ARCHETYPES
-        .into_iter()
-        .skip(1)
-        .find(|archetype| cx.is_in_tag(item, &format!("sulfur_cube_archetype/{archetype}")))
-        .unwrap_or("regular")
+    let is_in_tag = |archetype: &&str| {
+        let key = format!("minecraft:sulfur_cube_archetype/{archetype}").into();
+        cx.is_in_tag(item, &Tag { registry: JavaRegistries::ITEM, key })
+    };
+    ARCHETYPES.into_iter().skip(1).find(is_in_tag).unwrap_or("regular")
 }

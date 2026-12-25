@@ -155,9 +155,6 @@ pub struct SessionPlayerEntity {
     /// The body of the player, see `session_player.rs`
     pub(super) body: super::session_player::Body,
 
-    /// The vehicle this player is riding (if any)
-    vehicle_geyser_id: RwLock<Option<u64>>,
-
     /// Java entity ID of the vehicle that was removed while carrying this player.
     /// Ported from `SessionPlayerEntity.removedPlayerVehicleId`.
     removed_player_vehicle_id: RwLock<Option<i32>>,
@@ -270,7 +267,6 @@ impl SessionPlayerEntity {
             experience_progress: RwLock::new(0.0),
             total_experience: AtomicI32::new(0),
             body: Default::default(),
-            vehicle_geyser_id: RwLock::new(None),
             removed_player_vehicle_id: RwLock::new(None),
             colliding_vertically: AtomicBool::new(false),
             last_tick_end_velocity: RwLock::new(Vec3f::zero()),
@@ -319,7 +315,7 @@ impl SessionPlayerEntity {
     pub fn set_health(&self, health: f32) -> bool {
         let mut attrs = self.attributes.write();
         if let Some(attr) = attrs.get_mut(&AttributeType::Health) {
-            let clamped = health.clamp(attr.min, attr.max);
+            let clamped = crate::util::math::clamp(health, attr.min, attr.max);
             let changed = attr.current != clamped;
             attr.current = clamped;
             changed
@@ -421,15 +417,7 @@ impl SessionPlayerEntity {
 
     /// Get the Geyser ID of the vehicle this player is riding
     pub fn vehicle(&self) -> Option<u64> {
-        *self.vehicle_geyser_id.read()
-    }
-
-    /// Set the vehicle this player is riding
-    pub fn set_vehicle(&self, vehicle_id: Option<u64>) {
-        *self.vehicle_geyser_id.write() = vehicle_id;
-        if vehicle_id.is_some() {
-            *self.removed_player_vehicle_id.write() = None;
-        }
+        self.base().vehicle()
     }
 
     pub fn removed_player_vehicle_id(&self) -> Option<i32> {
@@ -442,7 +430,7 @@ impl SessionPlayerEntity {
 
     /// Check if player is in a vehicle
     pub fn is_in_vehicle(&self) -> bool {
-        self.vehicle_geyser_id.read().is_some()
+        self.vehicle().is_some()
     }
 
     // Collision tracking
@@ -496,11 +484,6 @@ impl SessionPlayerEntity {
             .get(&attr_type)
             .map(|data| data.current)
             .unwrap_or_else(|| attr_type.default_value())
-    }
-
-    /// Get the vehicle Geyser ID (alias for vehicle())
-    pub fn vehicle_geyser_id(&self) -> Option<u64> {
-        self.vehicle()
     }
 
     /// Get all attributes as a list for Bedrock protocol

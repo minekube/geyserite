@@ -9,9 +9,11 @@ use geyserite_protocol_java::packets::clientbound::{Direction, PaintingVariantHo
 use super::super::{Cx, EntityClass, Field, Root};
 use crate::entity::Vec3f;
 use crate::level::PaintingType;
+use crate::registry::java::JavaRegistries;
 
-/// How far a painting is away from the middle of its block
-const OFFSET: f32 = 0.46875;
+/// How far a painting is away from one side of its block, and from the other
+const NEAR: f32 = 1.0 / 32.0;
+const FAR: f32 = 31.0 / 32.0;
 
 #[derive(Default)]
 pub struct HangingEntity {
@@ -40,7 +42,7 @@ impl EntityClass for PaintingEntity {
     inherit!();
 
     fn spawn(&self, _cx: Cx) {
-        // The metadata tells which painting it is
+        // Java waits as well, as the metadata tells which painting it is
     }
 
     fn set_direction(&self, cx: Cx, direction: Direction) {
@@ -49,7 +51,7 @@ impl EntityClass for PaintingEntity {
     }
 
     fn update_head_look_rotation(&self, _cx: Cx, _head_yaw: f32) {
-        // It would turn the painting
+        // Java ignores it too, as it would turn the painting
     }
 }
 
@@ -67,7 +69,8 @@ impl PaintingEntity {
             return;
         };
         cx.class().despawn(cx);
-        let Some(painting) = cx.session.registry_cache().read().painting_type(variant) else {
+        let registries = cx.session.java_registries();
+        let Some(painting) = registries.registry(JavaRegistries::PAINTING_VARIANT).get(variant).copied() else {
             return;
         };
         let direction = self.direction.get();
@@ -91,19 +94,50 @@ impl PaintingEntity {
 
 fn bedrock_position(cx: Cx, painting: PaintingType, direction: Direction) -> Vec3f {
     let mut position = cx.base().position();
-    // ViaVersion already does this for older servers
-    if cx.session.tag_cache().emulate_post_1_18_logic() {
-        position = position.add(Vec3f::new(0.5, 0.5, 0.5));
+    // ViaVersion already adds this for older servers
+    if !cx.session.emulate_post_1_18_logic() {
+        position = position.sub(Vec3f::new(0.5, 0.5, 0.5));
     }
-    // The middle of an even number of blocks is between two of them, except for three
-    let offset = |size: i32| if size > 1 && size != 3 { 0.5 } else { 0.0 };
+    // The middle of an even number of blocks is between two of them
     let (width, height) = painting.size();
-    let (side, height) = (offset(width), offset(height));
+    let (right, left) = if width % 2 == 0 { (1.0, 0.0) } else { (0.5, 0.5) };
+    let height = if height % 2 == 0 { 1.0 } else { 0.5 };
     position.add(match direction {
-        Direction::South => Vec3f::new(side, height, -OFFSET),
-        Direction::West => Vec3f::new(OFFSET, height, side),
-        Direction::North => Vec3f::new(-side, height, OFFSET),
-        Direction::East => Vec3f::new(-OFFSET, height, -side),
+        Direction::South => Vec3f::new(right, height, NEAR),
+        Direction::West => Vec3f::new(FAR, height, right),
+        Direction::North => Vec3f::new(left, height, FAR),
+        Direction::East => Vec3f::new(NEAR, height, left),
         Direction::Up | Direction::Down => return position,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::entity::{Entity, JavaEntityType, NetworkEntity, SpawnContext, ENTITY_DEFINITIONS};
+    use crate::session::GeyserSession;
+
+    #[tokio::test]
+    async fn paintings_are_in_front_of_their_wall() {
+        let session = GeyserSession::for_test().await;
+        let context = SpawnContext::new(ENTITY_DEFINITIONS.get(JavaEntityType::Painting).unwrap(), Vec3f::zero());
+        let entity = NetworkEntity::new(&session, context);
+        // Newer servers send the corner of the block, older ones the middle
+        let corner = if session.emulate_post_1_18_logic() { 0.0 } else { 0.5 };
+        entity.base().set_position(Vec3f::new(8.0 + corner, 64.0 + corner, -3.0 + corner));
+        let cx = Cx::new(&session, entity.as_ref());
+        let offset = |painting, direction| bedrock_position(cx, painting, direction).sub(Vec3f::new(8.0, 64.0, -3.0));
+
+        let small = PaintingType::Kebab;
+        assert_eq!(offset(small, Direction::South), Vec3f::new(0.5, 0.5, NEAR));
+        assert_eq!(offset(small, Direction::East), Vec3f::new(NEAR, 0.5, 0.5));
+        assert_eq!(offset(small, Direction::North), Vec3f::new(0.5, 0.5, FAR));
+        assert_eq!(offset(small, Direction::West), Vec3f::new(FAR, 0.5, 0.5));
+        // 4 x 3 blocks
+        let big = PaintingType::Skeleton;
+        assert_eq!(offset(big, Direction::South), Vec3f::new(1.0, 0.5, NEAR));
+        assert_eq!(offset(big, Direction::East), Vec3f::new(NEAR, 0.5, 0.0));
+        assert_eq!(offset(big, Direction::North), Vec3f::new(0.0, 0.5, FAR));
+        assert_eq!(offset(big, Direction::West), Vec3f::new(FAR, 0.5, 1.0));
+    }
 }

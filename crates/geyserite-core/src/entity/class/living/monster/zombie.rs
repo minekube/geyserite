@@ -16,13 +16,14 @@ use crate::util::{InteractionResult, InteractiveTag};
 pub struct ZombieEntity {
     parent: MonsterEntity,
     is_converting_to_drowned: Field<bool>,
+    is_converting_to_frostbite: Field<bool>,
 }
 
 impl EntityClass for ZombieEntity {
     inherit!();
 
     fn is_shaking(&self, cx: Cx) -> bool {
-        self.is_converting_to_drowned.get() || self.parent.is_shaking(cx)
+        self.is_converting_to_drowned.get() || self.is_converting_to_frostbite.get() || self.parent.is_shaking(cx)
     }
 
     fn use_arm_swing_attack(&self, _cx: Cx) -> bool {
@@ -37,6 +38,11 @@ impl ZombieEntity {
 
     pub fn set_converting_to_drowned(&self, cx: Cx, is_converting: bool) {
         self.is_converting_to_drowned.set(is_converting);
+        cx.update_shaking();
+    }
+
+    pub fn set_converting_to_frostbite(&self, cx: Cx, is_converting: bool) {
+        self.is_converting_to_frostbite.set(is_converting);
         cx.update_shaking();
     }
 }

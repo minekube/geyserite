@@ -18,10 +18,15 @@
 //! Packet IDs are determined by registration order in the codec, not stored in packets.
 
 pub mod client;
+pub mod client_login;
 pub mod codec;
+pub mod crypt;
 pub mod data;
 pub mod error;
+#[cfg(test)]
+mod java_vectors;
 pub mod minecraft_codec;
+pub mod nesting;
 pub mod packet;
 pub mod packets;
 pub mod protocol_codec;

@@ -8,8 +8,8 @@ use geyserite_protocol_java::packets::Statistic;
 use geyserite_protocol_java::packets::StatisticCategory::{self, *};
 
 use crate::entity::definitions::JavaEntityType;
-use crate::level::block::java_block::JavaBlock;
-use crate::registry::r#type::java_item_identifier;
+use crate::level::block::JavaBlock;
+use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 use crate::session::form::Form;
 use crate::session::GeyserSession;
 use crate::text::{GeyserLocale, MinecraftLocale};
@@ -30,7 +30,7 @@ enum StatisticFormat {
 /// Name and format of the statistics that don't belong to a block, an item or an entity
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/data/game/statistic/CustomStatistic.java
-const CUSTOM: [(&str, StatisticFormat); 77] = [
+const CUSTOM: [(&str, StatisticFormat); 78] = [
     ("leave_game", Integer),
     ("play_time", Time),
     ("total_world_time", Time),
@@ -92,6 +92,7 @@ const CUSTOM: [(&str, StatisticFormat); 77] = [
     ("interact_with_crafting_table", Integer),
     ("open_chest", Integer),
     ("sleep_in_bed", Integer),
+    ("sleep_in_straw_bed", Integer),
     ("open_shulker_box", Integer),
     ("open_barrel", Integer),
     ("interact_with_blast_furnace", Integer),
@@ -193,11 +194,11 @@ fn name_and_value(
             return Some((name, value.to_string()));
         }
         BreakBlock => {
-            let block = JavaBlock::by_registry_id(id)?.identifier();
+            let block = JavaRegistryProvider::default().registry(JavaRegistries::BLOCK).key(id)?.to_string();
             format!("block.{}", block.replace(':', "."))
         }
         BreakItem | CraftItem | UseItem | PickedUpItem | DropItem => {
-            item_translation_key(java_item_identifier(id)?)
+            item_translation_key(JavaRegistryProvider::default().registry(JavaRegistries::ITEM).key(id)?)
         }
     };
     // Only the general statistics have a format in Java
@@ -303,7 +304,8 @@ mod tests {
         assert_eq!(CUSTOM[5], ("sneak_time", Time));
         assert_eq!(CUSTOM[22], ("nautilus_one_cm", Distance));
         assert_eq!(CUSTOM[25], ("damage_dealt", Tenths));
-        assert_eq!(CUSTOM[76], ("interact_with_smithing_table", Integer));
+        assert_eq!(CUSTOM[61], ("sleep_in_straw_bed", Integer));
+        assert_eq!(CUSTOM[77], ("interact_with_smithing_table", Integer));
     }
 
     #[test]
@@ -333,7 +335,7 @@ mod tests {
         };
 
         // Without the player asking for them they are only stored
-        let stick = crate::registry::r#type::java_item_id("minecraft:stick").unwrap();
+        let stick = session.java_registries().registry(JavaRegistries::ITEM).id("minecraft:stick").unwrap();
         let statistics = [(Custom, 23, 3), (Custom, 1, 1200), (Custom, 0, 7), (BreakBlock, 9, 1000), (PickedUpItem, stick, 6), (KillEntity, 32, 2)];
         let statistics: HashMap<_, _> = statistics
             .map(|(category, stat_id, value)| (Statistic { category, stat_id }, value))

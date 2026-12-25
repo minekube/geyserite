@@ -7,10 +7,11 @@
 //! This includes custom names, damage, enchantments, book contents, and many other
 //! item-specific data. How they are read and written is in [`super::component_codec`].
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
+use bytes::{Buf, BufMut, Bytes, BytesMut, TryGetError};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::data::{Effect, Sound};
+use crate::packet;
 
 macro_rules! component_types {
     ($($name:ident = $key:literal,)*) => {
@@ -78,12 +79,15 @@ component_types! {
     BlocksAttacks = "blocks_attacks",
     PiercingWeapon = "piercing_weapon",
     KineticWeapon = "kinetic_weapon",
-    SwingAnimation = "swing_animation",
+    AttackAnimation = "attack_animation",
+    InteractAnimation = "interact_animation",
     AdditionalTradeCost = "additional_trade_cost",
+    BlockTransformer = "block_transformer",
+    VillagerFood = "villager_food",
+    DispenseBehavior = "dispense_behavior",
     StoredEnchantments = "stored_enchantments",
     Dye = "dye",
     DyedColor = "dyed_color",
-    MapColor = "map_color",
     MapId = "map_id",
     MapDecorations = "map_decorations",
     MapPostProcessing = "map_post_processing",
@@ -120,6 +124,10 @@ component_types! {
     Lock = "lock",
     ContainerLoot = "container_loot",
     BreakSound = "break_sound",
+    Compostable = "compostable",
+    CookingFuel = "cooking_fuel",
+    BrewingFuel = "brewing_fuel",
+    MobVisibility = "mob_visibility",
     VillagerVariant = "villager/variant",
     WolfVariant = "wolf/variant",
     WolfSoundVariant = "wolf/sound_variant",
@@ -149,6 +157,11 @@ component_types! {
     CatCollar = "cat/collar",
     SheepColor = "sheep/color",
     ShulkerColor = "shulker/color",
+    ProvidesPotteryPattern = "provides_pottery_pattern",
+    SignTextFront = "sign_text_front",
+    SignTextBack = "sign_text_back",
+    Waxed = "waxed",
+    CushionColor = "cushion/color",
 }
 
 impl DataComponentType {
@@ -193,8 +206,7 @@ pub enum DataComponentValue {
     TextComponent(String),
     /// Text components (JSON), the lines of the lore
     StringList(Vec<String>),
-    /// Item IDs of the sherds in a pot
-    IntList(Vec<i32>),
+    PotDecorations(Box<PotDecorations>),
     /// Data that Java keeps as NBT
     Nbt(nbtx::Value),
     Sound(Sound),
@@ -250,6 +262,11 @@ pub enum DataComponentValue {
     BlockState(BTreeMap<String, String>),
     Bees(Vec<BeehiveOccupant>),
     PaintingVariant(PaintingVariantHolder),
+    Compostable(Resolvable<i32>),
+    CookingFuel(CookingFuel),
+    BrewingFuel(BrewingFuel),
+    MobVisibility(MobVisibility),
+    SignText(Box<SignText>),
 }
 
 /// A `Holder` of MCProtocolLib: the ID of a registry entry, or the data of one that isn't in it
@@ -301,10 +318,11 @@ pub struct ItemStackTemplate {
 
 /// Java `TooltipDisplay` item component.
 ///
-/// Ported from: org.geysermc.mcprotocollib.protocol.data/game/item/component/TooltipDisplay.java
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/TooltipDisplay.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data/game/item/component/TooltipDisplay.java
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TooltipDisplay {
+    pub split_lines: bool,
     pub hide_tooltip: bool,
     pub hidden_components: Vec<DataComponentType>,
 }
@@ -336,7 +354,7 @@ pub struct Consumable {
     pub consume_seconds: f32,
     /// Ordinal of `ItemUseAnimation`
     pub animation: i32,
-    pub sound: Sound,
+    pub sound: Option<Sound>,
     pub has_consume_particles: bool,
     pub on_consume_effects: Vec<ConsumeEffect>,
 }
@@ -347,7 +365,7 @@ pub enum ConsumeEffect {
     ApplyEffects { effects: Vec<MobEffectInstance>, probability: f32 },
     RemoveEffects(HolderSet),
     ClearAllEffects,
-    TeleportRandomly { diameter: f32 },
+    TeleportRandomly { diameter: f32, directional_particles: bool },
     PlaySound(Sound),
 }
 
@@ -485,12 +503,69 @@ pub struct KineticWeapon {
     pub hit_sound: Option<Sound>,
 }
 
+crate::packet::numbered! {
+    /// Ported from: `SwingAnimation.Type`
+    enum SwingAnimationType: i32 { None, Whack, Stab }
+}
+
 /// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/SwingAnimation.java
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SwingAnimation {
-    /// Ordinal of `SwingAnimation.Type`
-    pub kind: i32,
+    pub animation_type: SwingAnimationType,
     pub duration: i32,
+}
+
+/// The items a pot was made of, by their side
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/PotDecorations.java
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PotDecorations {
+    pub back: Option<ItemStackTemplate>,
+    pub left: Option<ItemStackTemplate>,
+    pub right: Option<ItemStackTemplate>,
+    pub front: Option<ItemStackTemplate>,
+}
+
+/// A number, or the key of what provides it on the server
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/ResolvableInt.java
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/ResolvableFloat.java
+#[derive(Debug, Clone, PartialEq)]
+pub enum Resolvable<T> {
+    Constant(T),
+    Key(String),
+}
+
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/CookingFuel.java
+#[derive(Debug, Clone, PartialEq)]
+pub struct CookingFuel {
+    pub burn_time: Resolvable<i32>,
+    pub speed_multiplier: Resolvable<f32>,
+}
+
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/BrewingFuel.java
+#[derive(Debug, Clone, PartialEq)]
+pub struct BrewingFuel {
+    pub uses: Resolvable<i32>,
+    pub speed_multiplier: Resolvable<f32>,
+}
+
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/MobVisibility.java
+#[derive(Debug, Clone, PartialEq)]
+pub struct MobVisibility {
+    pub targeting_entity_types: HolderSet,
+    pub visibility: f32,
+}
+
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/SignText.java
+#[derive(Debug, Clone, PartialEq)]
+pub struct SignText {
+    /// Text components (JSON)
+    pub messages: [String; 4],
+    /// Text components (JSON)
+    pub filtered_messages: Option<[String; 4]>,
+    pub color: i32,
+    pub has_glowing_text: bool,
 }
 
 /// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/BlocksAttacks.java
@@ -715,7 +790,7 @@ impl EquipmentSlot {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Equippable {
     pub slot: EquipmentSlot,
-    pub equip_sound: Sound,
+    pub equip_sound: Option<Sound>,
     pub model: Option<String>,
     pub camera_overlay: Option<String>,
     pub allowed_entities: Option<HolderSet>,
@@ -724,7 +799,7 @@ pub struct Equippable {
     pub damage_on_hurt: bool,
     pub equip_on_interact: bool,
     pub can_be_sheared: bool,
-    pub shearing_sound: Sound,
+    pub shearing_sound: Option<Sound>,
 }
 
 /// A registry holder set encoded either as a tag or as explicit numeric IDs.
@@ -781,10 +856,8 @@ pub struct ArmorTrim {
 /// Ported from: `ArmorTrim.TrimMaterial`
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrimMaterial {
-    /// The base texture asset identifier
-    pub asset_base: String,
-    /// The texture for certain armor materials, as pairs of the key and the asset name
-    pub asset_overrides: Vec<(String, String)>,
+    /// The key of the colors, e.g. `minecraft:trims/color_palettes/diamond`
+    pub palette_id: String,
     /// Text component (JSON)
     pub description: String,
 }
@@ -806,6 +879,7 @@ pub struct Instrument {
     pub sound_event: Sound,
     pub use_duration: f32,
     pub range: f32,
+    pub durability_damage: i32,
     /// Text component (JSON)
     pub description: String,
 }
@@ -1233,6 +1307,18 @@ impl std::fmt::Display for ComponentReadError {
 
 impl std::error::Error for ComponentReadError {}
 
+impl From<TryGetError> for ComponentReadError {
+    fn from(_: TryGetError) -> Self {
+        Self::BufferTooShort
+    }
+}
+
+impl From<crate::nesting::TooDeep> for ComponentReadError {
+    fn from(error: crate::nesting::TooDeep) -> Self {
+        Self::InvalidData(error.to_string())
+    }
+}
+
 impl From<ComponentReadError> for crate::error::JavaProtocolError {
     fn from(error: ComponentReadError) -> Self {
         Self::Decoding(error.to_string())
@@ -1248,7 +1334,7 @@ pub(super) fn read_varint(buf: &mut Bytes) -> Result<i32, ComponentReadError> {
         if !buf.has_remaining() {
             return Err(ComponentReadError::BufferTooShort);
         }
-        let byte = buf.get_u8();
+        let byte = buf.try_get_u8()?;
         value |= ((byte & 0x7F) as i32) << position;
 
         if byte & 0x80 == 0 {
@@ -1266,26 +1352,35 @@ pub(super) fn read_varint(buf: &mut Bytes) -> Result<i32, ComponentReadError> {
     Ok(value)
 }
 
-/// Read a string from the buffer
-pub(super) fn read_string(buf: &mut Bytes) -> Result<String, ComponentReadError> {
-    let length = read_varint(buf)? as usize;
-    if buf.remaining() < length {
+/// Read the length of a list, whose elements have at least one byte each
+pub(super) fn read_count(buf: &mut Bytes) -> Result<usize, ComponentReadError> {
+    let count = usize::try_from(read_varint(buf)?)
+        .map_err(|_| ComponentReadError::InvalidData("Negative length".to_string()))?;
+    if buf.remaining() < count {
         return Err(ComponentReadError::BufferTooShort);
     }
-    let bytes = buf.copy_to_bytes(length);
-    String::from_utf8(bytes.to_vec())
-        .map_err(|e| ComponentReadError::InvalidData(format!("Invalid UTF-8: {e}")))
+    Ok(count)
 }
 
-/// Read network NBT, which has no name, from the buffer.
+/// Read a string from the buffer
+pub(super) fn read_string(buf: &mut Bytes) -> Result<String, ComponentReadError> {
+    packet::read_string(buf).map_err(|e| ComponentReadError::InvalidData(e.to_string()))
+}
+
+/// The values that may be around another one in NBT, and the bytes of all of it, as in Java
+const MAX_NBT_DEPTH: usize = 512;
+const MAX_NBT_LENGTH: usize = 2_097_152;
+
+/// Read NBT data from the buffer, parsed into an [`nbtx::Value`] tree.
 ///
 /// Ported from: `MinecraftTypes.readAnyTag`
 pub fn read_nbt(buf: &mut Bytes) -> Result<nbtx::Value, ComponentReadError> {
-    if !buf.has_remaining() {
-        return Err(ComponentReadError::BufferTooShort);
-    }
-    let tag_type = buf.get_u8();
-    read_nbt_payload(buf, tag_type)
+    let tag_type = buf.try_get_u8()?;
+    let mut limited = buf.slice(..buf.len().min(MAX_NBT_LENGTH));
+    let length = limited.len();
+    let value = read_nbt_payload(&mut limited, tag_type, MAX_NBT_DEPTH)?;
+    buf.advance(length - limited.len());
+    Ok(value)
 }
 
 /// Write what [`read_nbt`] reads.
@@ -1362,7 +1457,7 @@ fn write_nbt_payload(buf: &mut BytesMut, value: &nbtx::Value) {
 ///
 /// Ported from: `DataInput.readUTF`
 fn read_nbt_string(buf: &mut Bytes) -> Result<String, ComponentReadError> {
-    let length = buf.get_u16() as usize;
+    let length = usize::from(buf.try_get_u16()?);
     if buf.remaining() < length {
         return Err(ComponentReadError::BufferTooShort);
     }
@@ -1403,138 +1498,81 @@ fn to_modified_utf8(string: &str) -> Vec<u8> {
     bytes
 }
 
-/// Read an NBT payload based on tag type (does not read the tag type byte itself)
-fn read_nbt_payload(buf: &mut Bytes, tag_type: u8) -> Result<nbtx::Value, ComponentReadError> {
-    match tag_type {
-        0 => Ok(nbtx::Value::Compound(HashMap::new())), // TAG_End - shouldn't normally be read directly
-        1 => {
-            // TAG_Byte
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::Byte(buf.get_i8()))
-        }
-        2 => {
-            // TAG_Short
-            if buf.remaining() < 2 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::Short(buf.get_i16()))
-        }
-        3 => {
-            // TAG_Int
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::Int(buf.get_i32()))
-        }
-        4 => {
-            // TAG_Long
-            if buf.remaining() < 8 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::Long(buf.get_i64()))
-        }
-        5 => {
-            // TAG_Float
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::Float(buf.get_f32()))
-        }
-        6 => {
-            // TAG_Double
-            if buf.remaining() < 8 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::Double(buf.get_f64()))
-        }
-        7 => {
-            // TAG_Byte_Array
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let length = buf.get_i32() as usize;
-            if buf.remaining() < length {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let bytes = buf.copy_to_bytes(length);
-            Ok(nbtx::Value::ByteArray(bytes.to_vec()))
-        }
-        8 => {
-            // TAG_String
-            if buf.remaining() < 2 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::String(read_nbt_string(buf)?))
-        }
-        9 => {
-            // TAG_List
-            if buf.remaining() < 5 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let element_type = buf.get_u8();
-            let length = buf.get_i32() as usize;
-            let mut items = Vec::with_capacity(length.min(1024));
-            for _ in 0..length {
-                items.push(read_nbt_payload(buf, element_type)?);
-            }
-            Ok(nbtx::Value::List(items))
-        }
-        10 => {
-            // TAG_Compound
-            let mut map = HashMap::new();
-            loop {
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let child_type = buf.get_u8();
-                if child_type == 0 {
-                    break; // TAG_End
-                }
-                if buf.remaining() < 2 {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let name = read_nbt_string(buf)?;
-                let value = read_nbt_payload(buf, child_type)?;
-                map.insert(name, value);
-            }
-            Ok(nbtx::Value::Compound(map))
-        }
-        11 => {
-            // TAG_Int_Array
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let length = buf.get_i32() as usize;
-            if buf.remaining() < length * 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let mut values = Vec::with_capacity(length);
-            for _ in 0..length {
-                values.push(buf.get_i32());
-            }
-            Ok(nbtx::Value::IntArray(values))
-        }
-        12 => {
-            // TAG_Long_Array
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let length = buf.get_i32() as usize;
-            if buf.remaining() < length * 8 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let mut values = Vec::with_capacity(length);
-            for _ in 0..length {
-                values.push(buf.get_i64());
-            }
-            Ok(nbtx::Value::LongArray(values))
-        }
-        _ => Err(ComponentReadError::InvalidData(format!(
-            "Unknown NBT tag type: {tag_type}"
-        ))),
+/// Reads the length of an array and its values
+fn read_nbt_array<T>(
+    buf: &mut Bytes,
+    read: impl Fn(&mut Bytes) -> Result<T, TryGetError>,
+) -> Result<Vec<T>, ComponentReadError> {
+    let length = buf.try_get_i32()?;
+    let length = usize::try_from(length)
+        .map_err(|_| ComponentReadError::InvalidData(format!("Negative array length {length}")))?;
+    if buf.len() / size_of::<T>() < length {
+        return Err(ComponentReadError::BufferTooShort);
     }
+    Ok((0..length).map(|_| read(buf)).collect::<Result<_, _>>()?)
+}
+
+/// Reads a value without its type, which may have `depth` others inside of each other.
+///
+/// Every level of the NBT needs the stack of this once more, so what isn't nested is read elsewhere.
+///
+/// Ported from: `NBTInputStream.deserialize`
+fn read_nbt_payload(buf: &mut Bytes, tag_type: u8, depth: usize) -> Result<nbtx::Value, ComponentReadError> {
+    match tag_type {
+        9 => read_nbt_list(buf, depth),
+        10 => read_nbt_compound(buf, depth),
+        _ => read_flat_nbt(buf, tag_type),
+    }
+}
+
+fn deeper(depth: usize) -> Result<usize, ComponentReadError> {
+    depth.checked_sub(1).ok_or_else(|| ComponentReadError::InvalidData("NBT is nested too deeply".to_string()))
+}
+
+fn read_nbt_list(buf: &mut Bytes, depth: usize) -> Result<nbtx::Value, ComponentReadError> {
+    let element_type = buf.try_get_u8()?;
+    let length = buf.try_get_i32()?;
+    let mut list = Vec::new();
+    // Without a type there is nothing in it, whatever the length says
+    if element_type != 0 {
+        for _ in 0..length {
+            list.push(read_nbt_payload(buf, element_type, deeper(depth)?)?);
+        }
+    }
+    Ok(nbtx::Value::List(list))
+}
+
+fn read_nbt_compound(buf: &mut Bytes, depth: usize) -> Result<nbtx::Value, ComponentReadError> {
+    let mut map = HashMap::new();
+    loop {
+        let tag_type = buf.try_get_u8()?;
+        if tag_type == 0 {
+            return Ok(nbtx::Value::Compound(map));
+        }
+        let name = read_nbt_string(buf)?;
+        let value = read_nbt_payload(buf, tag_type, deeper(depth)?)?;
+        map.insert(name, value);
+    }
+}
+
+#[inline(never)]
+fn read_flat_nbt(buf: &mut Bytes, tag_type: u8) -> Result<nbtx::Value, ComponentReadError> {
+    use nbtx::Value;
+    Ok(match tag_type {
+        // An end shouldn't be read directly
+        0 => Value::Compound(HashMap::new()),
+        1 => Value::Byte(buf.try_get_i8()?),
+        2 => Value::Short(buf.try_get_i16()?),
+        3 => Value::Int(buf.try_get_i32()?),
+        4 => Value::Long(buf.try_get_i64()?),
+        5 => Value::Float(buf.try_get_f32()?),
+        6 => Value::Double(buf.try_get_f64()?),
+        7 => Value::ByteArray(read_nbt_array(buf, Bytes::try_get_u8)?),
+        8 => Value::String(read_nbt_string(buf)?),
+        11 => Value::IntArray(read_nbt_array(buf, Bytes::try_get_i32)?),
+        12 => Value::LongArray(read_nbt_array(buf, Bytes::try_get_i64)?),
+        _ => return Err(ComponentReadError::InvalidData(format!("Unknown NBT tag type: {tag_type}"))),
+    })
 }
 
 #[cfg(test)]
@@ -1552,6 +1590,34 @@ mod tests {
         assert_eq!(to_modified_utf8("😀"), [0xED, 0xA0, 0xBD, 0xED, 0xB8, 0x80]);
         assert_eq!(from_modified_utf8(&[0xC3]), None);
         assert_eq!(from_modified_utf8(&[0xF0, 0x9F, 0x98, 0x80]), None);
+    }
+
+    #[test]
+    fn nbt_ends_before_the_stack_and_the_memory_do() {
+        let nested = |depth: usize| {
+            let mut lists = vec![9];
+            lists.extend([9, 0, 0, 0, 1].repeat(depth - 1));
+            lists.extend([0, 0, 0, 0, 0]);
+            read_nbt(&mut lists.into())
+        };
+        assert!(nested(513).is_ok());
+        assert!(nested(514).is_err());
+        assert!(nested(1_000_000).is_err());
+
+        let compounds = [10].into_iter().chain([10, 0, 0].repeat(1_000_000)).collect::<Vec<_>>();
+        assert!(read_nbt(&mut compounds.into()).is_err());
+
+        let array = |length: usize| read_nbt(&mut [&[7], &(length as i32).to_be_bytes()[..], &vec![0; length]].concat().into());
+        assert!(array(2_097_152 - 4).is_ok());
+        assert!(array(2_097_152 - 3).is_err());
+
+        // Two billion entries of nothing
+        let mut nothing = Bytes::from_static(&[9, 0, 0x7F, 0xFF, 0xFF, 0xFF]);
+        assert_eq!(read_nbt(&mut nothing).unwrap(), nbtx::Value::List(Vec::new()));
+        assert!(nothing.is_empty());
+        for array in [7, 11, 12] {
+            assert!(read_nbt(&mut vec![array, 0xFF, 0xFF, 0xFF, 0xFF].into()).is_err());
+        }
     }
 
     #[test]
@@ -1581,21 +1647,17 @@ mod tests {
     }
 
     #[test]
-    fn component_ids_include_every_interleaved_type() {
+    fn components_have_the_ids_of_java() {
         use DataComponentType::*;
-        for (id, expected) in [
-            (40, SwingAnimation), (41, AdditionalTradeCost), (42, StoredEnchantments),
-            (43, Dye), (44, DyedColor), (49, ChargedProjectiles), (50, BundleContents),
-            (51, PotionContents), (56, Trim), (61, Instrument), (62, ProvidesTrimMaterial),
-            (63, OminousBottleAmplifier), (64, JukeboxPlayable), (78, SulfurCubeContent), (79, Lock),
-            (80, ContainerLoot), (81, BreakSound), (82, VillagerVariant), (94, PigVariant),
-            (95, PigSoundVariant), (107, CatSoundVariant), (110, ShulkerColor),
+        for (id, component) in [
+            (40, AttackAnimation), (43, BlockTransformer), (49, MapId), (60, DebugStickState),
+            (76, BaseColor), (85, Compostable), (107, ZombieNautilusVariant), (122, CushionColor),
         ] {
-            assert_eq!(DataComponentType::from_id(id), Some(expected));
+            assert_eq!(DataComponentType::from_id(id), Some(component));
         }
-        assert_eq!(DataComponentType::from_id(111), None);
-        assert_eq!(DataComponentType::from_key("minecraft:shulker/color"), Some(ShulkerColor));
-        assert_eq!(ShulkerColor.key(), "minecraft:shulker/color");
+        assert_eq!(DataComponentType::from_id(123), None);
+        assert_eq!(DataComponentType::from_key("minecraft:cushion/color"), Some(CushionColor));
+        assert_eq!(DataComponentType::from_key("sign_text_front"), Some(SignTextFront));
     }
 
     #[test]

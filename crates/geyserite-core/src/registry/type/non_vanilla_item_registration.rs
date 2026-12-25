@@ -9,9 +9,6 @@ use geyserite_protocol_java::data::DataComponents;
 use parking_lot::RwLock;
 
 use crate::item::ResolvableComponent;
-use crate::registry::populator::item_id_order::JAVA_ITEM_ID_ORDER;
-
-const AIR: &str = "minecraft:air";
 
 /// What is known about an item, no matter which Bedrock version it is shown on
 #[derive(Debug)]
@@ -58,30 +55,5 @@ impl NonVanillaItem {
     /// In the order of their IDs
     pub fn all() -> Vec<&'static Self> {
         ITEMS.read().by_id.values().copied().collect()
-    }
-}
-
-/// The identifier of any Java item. IDs between the items of mods are air.
-///
-/// Ported from: `Registries.JAVA_ITEMS.get(int)`
-pub fn java_item_identifier(java_id: i32) -> Option<&'static str> {
-    if let Some(identifier) = JAVA_ITEM_ID_ORDER.get(usize::try_from(java_id).ok()?) {
-        return Some(identifier);
-    }
-    let items = ITEMS.read();
-    match items.by_id.get(&java_id) {
-        Some(item) => Some(&item.identifier),
-        None => (java_id < *items.by_id.last_key_value()?.0).then_some(AIR),
-    }
-}
-
-/// The ID of any Java item
-///
-/// Ported from: `Registries.JAVA_ITEM_IDENTIFIERS.get(String)`
-pub fn java_item_id(identifier: &str) -> Option<i32> {
-    let vanilla = JAVA_ITEM_ID_ORDER.iter().position(|item| *item == identifier);
-    match vanilla {
-        Some(id) => Some(id as i32),
-        None => Some(NonVanillaItem::by_identifier(identifier)?.java_id),
     }
 }

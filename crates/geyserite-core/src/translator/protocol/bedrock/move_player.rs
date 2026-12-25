@@ -31,8 +31,6 @@ pub(super) fn move_player(session: &GeyserSession, packet: &PlayerAuthInputPacke
     let new_position = Vec3f::from(packet.position);
     let velocity = Vec3f::from(packet.delta);
 
-    player.set_interact_rotation(packet.interact_rotation);
-
     if session.unconfirmed_teleport().is_some() {
         session.confirm_teleport(new_position.down(PLAYER_OFFSET));
         return;

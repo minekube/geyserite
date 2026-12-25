@@ -1,4 +1,4 @@
-import { PortingStats } from "./generate-svg.ts";
+import { type PortingStats } from "./generate-svg.ts";
 
 const GIST_ID = "b340d9a85a64d5a26bb396e7bc12f6f4";
 

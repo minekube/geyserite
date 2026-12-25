@@ -164,7 +164,7 @@ func run(addr string, offline bool, dialTimeout, spawnTO, hold time.Duration,
 	fmt.Printf("--- dialing (login + resource packs) ---\n")
 	rec.SetRemote(addr)
 	rec.Reset()
-	conn, err := d.DialContext(ctx, "raknet", addr)
+	dialed, err := d.DialContext(ctx, "raknet", addr)
 	if err != nil {
 		rec.Summary(tailN)
 		if traceErr := rec.Err(); traceErr != nil {
@@ -178,7 +178,8 @@ func run(addr string, offline bool, dialTimeout, spawnTO, hold time.Duration,
 		}
 		return errors.New("dial/login failed; transport error redacted")
 	}
-	defer conn.Close()
+	defer dialed.Close()
+	conn := &answeringConn{Conn: dialed}
 	diagnostic.Stages.DialCompleted = true
 
 	gd := conn.GameData()

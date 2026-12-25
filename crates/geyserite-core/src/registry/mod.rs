@@ -14,7 +14,6 @@
 //! ## Registry Types
 //!
 //! - `MappedRegistry<K, V>`: Key-value mapping registry
-//! - `ListRegistry<T>`: List-based registry with index lookup
 //! - `VersionedRegistry<T>`: Protocol version-specific registry
 
 mod biome;
@@ -22,28 +21,27 @@ mod block;
 pub mod custom_types;
 mod effect;
 mod item;
-mod list_registry;
+pub mod java;
 pub mod loader;
 pub mod mappings;
 mod particle;
 pub mod populator;
 mod registries;
-mod registry;
 mod sound;
 pub mod r#type;
 mod types;
 
-pub use biome::{BiomeIdentifiers, BiomeDefinitions};
+pub use biome::{vanilla_biomes, BiomeIdentifiers};
 pub use block::{BlockRegistries, DEFAULT_BEDROCK_PROTOCOL};
 pub use populator::BlockRegistryPopulator;
 pub use effect::sound_level_event;
 pub use item::ItemRegistries;
-pub use particle::ParticleRegistries;
+pub use particle::particle_mapping;
 pub use registries::Registries;
 pub use sound::SoundRegistries;
 pub use types::*;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::hash::Hash;
 
 use parking_lot::RwLock;
@@ -55,30 +53,6 @@ pub trait Registry {
 
     /// Check if the registry is loaded
     fn is_loaded(&self) -> bool;
-}
-
-/// Some of the Java block states, as one bit for each
-#[derive(Default)]
-pub struct StateSet(RwLock<Vec<u64>>);
-
-impl StateSet {
-    pub const fn new() -> Self {
-        Self(RwLock::new(Vec::new()))
-    }
-
-    pub fn insert(&self, java_id: i32) {
-        let Ok(java_id) = usize::try_from(java_id) else { return };
-        let mut words = self.0.write();
-        if words.len() <= java_id / 64 {
-            words.resize(java_id / 64 + 1, 0);
-        }
-        words[java_id / 64] |= 1 << (java_id % 64);
-    }
-
-    pub fn contains(&self, java_id: i32) -> bool {
-        let Ok(java_id) = usize::try_from(java_id) else { return false };
-        self.0.read().get(java_id / 64).is_some_and(|word| word >> (java_id % 64) & 1 == 1)
-    }
 }
 
 /// A simple key-value mapping registry
@@ -247,7 +221,7 @@ impl<T> Registry for ListRegistry<T> {
 /// Stores different data for different protocol versions.
 pub struct VersionedRegistry<T> {
     /// Map of protocol version to data
-    versions: RwLock<HashMap<i32, T>>,
+    versions: RwLock<BTreeMap<i32, T>>,
     loaded: RwLock<bool>,
 }
 
@@ -255,40 +229,19 @@ impl<T> VersionedRegistry<T> {
     /// Create a new empty versioned registry
     pub fn new() -> Self {
         Self {
-            versions: RwLock::new(HashMap::new()),
+            versions: RwLock::new(BTreeMap::new()),
             loaded: RwLock::new(false),
         }
     }
 
-    /// Get data for a specific protocol version
+    /// The data of the newest version at or below the given one
+    ///
+    /// Ported from: `VersionedRegistry.forVersion`
     pub fn get(&self, version: i32) -> Option<T>
     where
         T: Clone,
     {
-        self.versions.read().get(&version).cloned()
-    }
-
-    /// Get data for a version, falling back to nearest lower version
-    pub fn get_or_lower(&self, version: i32) -> Option<T>
-    where
-        T: Clone,
-    {
-        let versions = self.versions.read();
-
-        // Try exact match first
-        if let Some(data) = versions.get(&version) {
-            return Some(data.clone());
-        }
-
-        // Find nearest lower version
-        let mut best_version = None;
-        for &v in versions.keys() {
-            if v <= version && (best_version.is_none() || v > best_version.unwrap()) {
-                best_version = Some(v);
-            }
-        }
-
-        best_version.and_then(|v| versions.get(&v).cloned())
+        self.versions.read().range(..=version).next_back().map(|(_, data)| data.clone())
     }
 
     /// Insert data for a protocol version

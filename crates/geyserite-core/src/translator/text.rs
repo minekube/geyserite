@@ -7,15 +7,20 @@
 //! between Bedrock and Java Edition formats.
 
 use bedrock_protocol_rs::packet::{TextPacket, TextType};
+use geyserite_protocol_java::data::NbtComponentSerializer;
 use geyserite_protocol_java::packets::ChatTypeHolder;
-use serde_json::{json, Map, Value};
+use geyserite_protocol_java::JavaProtocolError;
+use serde_json::Value;
 use uuid::Uuid;
 
-use crate::session::cache::{chat_style, ChatDecoration, ChatDecorationParameter};
+use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
-use crate::text::{GeyserLocale, MinecraftLocale};
+use crate::text::chat_decoration::{chat_style, ChatDecoration, Parameter};
+use crate::text::{chat_color, GeyserLocale, MinecraftLocale};
 use crate::translator::component;
-use crate::util::nbt_map::NbtMapExt;
+use crate::util::get_character_width;
+
+pub use crate::translator::bedrock_style_writer::BedrockStyle;
 
 /// Minecraft color code escape character (section sign)
 pub const COLOR_ESCAPE: char = '\u{00A7}';
@@ -25,6 +30,9 @@ pub const MAX_MESSAGE_LENGTH: usize = 256;
 
 /// Reset format code
 pub const RESET: &str = "\u{00A7}r";
+
+/// What the player sees instead of a broken message
+const ERROR_MESSAGE: &str = "§cReport to Geyser";
 
 /// Converts a Java message to Bedrock's legacy format, with a leading reset: in some places
 /// Bedrock has built-in colors.
@@ -43,66 +51,218 @@ pub fn convert_message_raw(message: &str, locale: &str) -> String {
     component::to_bedrock(&parse_component(message), locale, false)
 }
 
-/// Converts a component in NBT like [`convert_message_raw`].
+/// Converts a Java message to Bedrock's legacy format without the colors of its components.
 ///
-/// Ported from: `MessageTranslator.signTextFromNbtTag`
-pub fn convert_nbt_tag_raw(tag: &nbtx::Value, locale: &str) -> String {
-    component::to_bedrock(&component_from_nbt(tag, &Map::new()), locale, false)
+/// Ported from: `MessageTranslator.convertNoColorMessage(Component, String)`
+pub fn convert_no_color_message(message: &str, locale: &str) -> String {
+    component::to_bedrock_without_colors(&parse_component(message), locale)
 }
 
-/// Converts a component in NBT to JSON. Unlike in packets the first one of a list isn't the parent
-/// of the others, and arguments keep the style around their translation.
+/// Converts a Java message for a place where the Bedrock client already puts its own format codes
+/// in front of the text, such as item names and lore. Codes are only written where the style of
+/// the message differs from that.
 ///
-/// Ported from: `MessageTranslator.componentFromNbtTag(Object, Style)`
-fn component_from_nbt(tag: &nbtx::Value, style: &Map<String, Value>) -> Value {
-    const STYLE_KEYS: [&str; 6] = ["color", "bold", "italic", "underlined", "strikethrough", "obfuscated"];
-    let list = |list: &[nbtx::Value], style: &Map<String, Value>| -> Vec<Value> {
-        list.iter().map(|tag| component_from_nbt(tag, style)).collect()
-    };
-    let map = match tag {
-        nbtx::Value::String(text) => return text.as_str().into(),
-        nbtx::Value::List(tags) => return json!({ "text": "", "extra": list(tags, style) }),
-        nbtx::Value::Compound(map) => map,
-        _ => &Default::default(),
-    };
+/// `message` has its base style, such as the color of the item's rarity. `client` is what the
+/// client applies, without a color if that is unknown, so one is always written. `trailing` is the
+/// style to switch back to at the end if the client appends more text.
+///
+/// Ported from: `MessageTranslator.convertMessageAfterClientStyle(Component, String, Style, Style)`
+pub fn convert_message_after_client_style(
+    message: &str,
+    locale: &str,
+    client: BedrockStyle,
+    trailing: Option<BedrockStyle>,
+) -> String {
+    component::to_bedrock_after(&parse_component(message), locale, client, trailing)
+}
 
-    let mut component: Map<_, _> = STYLE_KEYS
-        .iter()
-        .filter_map(|key| Some((key.to_string(), MessageTranslator::nbt_to_json(map.get(*key)?)?)))
-        .collect();
-    let mut inherited = style.clone();
-    inherited.extend(component.clone());
+/// Converts a text in Java's legacy format.
+///
+/// Ported from: `MessageTranslator.convertLegacyMessage(String, String)`
+pub fn convert_legacy_message(message: &str) -> String {
+    component::legacy_to_bedrock(message, true)
+}
 
-    let string = |key| map.string_or_none(key);
-    if let Some(text) = string("text").or_else(|| string("")) {
-        component.insert("text".into(), text.into());
-    } else if let Some(key) = string("translate") {
-        component.insert("translate".into(), key.into());
-        if let Some(fallback) = string("fallback") {
-            component.insert("fallback".into(), fallback.into());
-        }
-        let arguments = match map.get("with") {
-            Some(nbtx::Value::List(arguments)) => list(arguments, style),
-            Some(argument) => vec![component_from_nbt(argument, style)],
-            None => vec![],
-        };
-        let styled = arguments.into_iter().map(|argument| -> Value {
-            let mut component = style.clone();
-            match argument {
-                Value::Object(argument) => component.extend(argument),
-                text => drop(component.insert("text".into(), text)),
+/// The JSON of a component in NBT, which is empty if there is no tag.
+///
+/// Ported from: `MessageTranslator.componentFromNbtTag(Object)`
+pub fn component_from_nbt_tag(tag: Option<&nbtx::Value>) -> Result<String, JavaProtocolError> {
+    match tag {
+        Some(tag) => NbtComponentSerializer::tag_component_to_json(tag),
+        None => Ok(r#""""#.to_string()),
+    }
+}
+
+/// Converts a component in NBT like [`convert_message`]. Prefer [`convert_lenient_nbt_message`].
+///
+/// Ported from: `MessageTranslator.convertNbtMessage(Object, String)`
+pub fn convert_nbt_message(tag: Option<&nbtx::Value>, locale: &str) -> Result<String, JavaProtocolError> {
+    Ok(convert_message(&component_from_nbt_tag(tag)?, locale))
+}
+
+/// Converts a component in NBT. Blank texts stay as they are, and a tag that is no component
+/// becomes an error message.
+///
+/// Ported from: `MessageTranslator.convertLenientNbtMessage(Object, String)`
+pub fn convert_lenient_nbt_message(tag: Option<&nbtx::Value>, locale: &str) -> String {
+    // `String.isBlank` doesn't know the spaces that don't break
+    let is_blank = |c| is_java_space(c) && !matches!(c, '\u{a0}' | '\u{2007}' | '\u{202f}');
+    match tag {
+        None => String::new(),
+        Some(nbtx::Value::String(text)) if text.chars().all(is_blank) => text.clone(),
+        Some(nbtx::Value::List(list)) if list.is_empty() => String::new(),
+        tag => convert_nbt_message(tag, locale).unwrap_or_else(|error| {
+            tracing::debug!("Failed to translate a message in NBT: {error}");
+            ERROR_MESSAGE.to_string()
+        }),
+    }
+}
+
+/// The lines of a sign. They are converted one by one: the list can have both texts and
+/// components.
+///
+/// Ported from: `MessageTranslator.signTextFromNbtTag(GeyserSession, Object)`
+pub fn sign_text_from_nbt_tag(tag: &nbtx::Value, locale: &str) -> Vec<String> {
+    let nbtx::Value::List(lines) = tag else {
+        tracing::debug!("Failed to translate the text of a sign, it isn't a list of components");
+        return vec![ERROR_MESSAGE.to_string()];
+    };
+    let lines = lines.iter().map(|line| {
+        let component = component_from_nbt_tag(Some(NbtComponentSerializer::unwrap_list_element(line)))?;
+        Ok(convert_message_raw(&component, locale))
+    });
+    lines.collect::<Result<_, JavaProtocolError>>().unwrap_or_else(|error| {
+        tracing::debug!("Failed to translate the text of a sign: {error}");
+        vec![ERROR_MESSAGE.to_string()]
+    })
+}
+
+/// Converts components for a player, so code that shows texts only needs this instead of the
+/// session.
+///
+/// Ported from: org/geysermc/geyser/translator/text/TextTranslator.java
+pub trait TextTranslator {
+    /// Converts a component to Bedrock's legacy format
+    fn convert_text(&self, component: &str) -> String;
+}
+
+impl TextTranslator for GeyserSession {
+    fn convert_text(&self, component: &str) -> String {
+        convert_message(component, &self.locale())
+    }
+}
+
+/// Converts components to a language
+pub struct LocaleTranslator<'a>(pub &'a str);
+
+/// Ported from: `TextTranslator.forLocale(String)`
+impl TextTranslator for LocaleTranslator<'_> {
+    fn convert_text(&self, component: &str) -> String {
+        convert_message(component, self.0)
+    }
+}
+
+/// Whether Java counts a character as a whitespace or space
+fn is_java_space(c: char) -> bool {
+    matches!(c, '\u{1c}'..='\u{1f}') || c.is_whitespace() && c != '\u{85}'
+}
+
+/// Whether a text is empty or has only whitespaces and spaces, also those that don't break.
+///
+/// Ported from: `MessageTranslator.isJavaBlank(String)`
+pub fn is_java_blank(text: &str) -> bool {
+    text.chars().all(is_java_space)
+}
+
+/// Breaks the lines of a text in Bedrock's legacy format where Java would, `width` is in pixels.
+///
+/// Ported from: `MessageTranslator.wrapLines(String, int)`
+pub fn wrap_lines(text: &str, width: i32) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
+    let mut lines = Vec::new();
+    // Bedrock only keeps colors across new lines, so every line gets the formats that are active
+    let mut formatting = String::new();
+    for line in text.split('\n') {
+        formatting = wrap_line(formatting, line, width, &mut lines);
+    }
+    lines.join("\n")
+}
+
+/// Returns the formats that are active at the end of the line
+fn wrap_line(mut prefix: String, line: &str, width: i32, lines: &mut Vec<String>) -> String {
+    let mut formatting = prefix.clone();
+    let mut bold = prefix.contains(chat_color::BOLD);
+    let mut start = 0;
+    let mut line_width = 0;
+    // Where the line can break, with the formats there
+    let mut last_space: Option<(usize, String, bool)> = None;
+
+    let mut position = 0;
+    while let Some(c) = line[position..].chars().next() {
+        let next = position + c.len_utf8();
+        if c == COLOR_ESCAPE {
+            if let Some(code) = line[next..].chars().next() {
+                position = next + code.len_utf8();
+                let code = code.to_ascii_lowercase();
+                // Colors reset any other format
+                if code == 'r' || code.is_ascii_hexdigit() {
+                    formatting.clear();
+                    bold = false;
+                }
+                if code != 'r' {
+                    formatting.extend([COLOR_ESCAPE, code]);
+                    bold |= code == 'l';
+                }
+                continue;
             }
-            component.into()
-        });
-        component.insert("with".into(), Value::Array(styled.collect()));
-    } else {
-        tracing::error!("Expected a text, a list of components, or a component with a text or translate key");
-        return "".into();
+        }
+        if c == ' ' {
+            last_space = Some((position, formatting.clone(), bold));
+        }
+        // Java measures UTF-16 code units
+        let char_width = (get_character_width(c) + i32::from(bold)) * c.len_utf16() as i32;
+        if line_width > 0 && line_width + char_width > width {
+            match last_space.take().filter(|(space, ..)| *space > start) {
+                Some((space, formatting_at_space, bold_at_space)) => {
+                    // The space isn't shown
+                    add_line(prefix + &line[start..space], lines);
+                    start = space + 1;
+                    formatting = formatting_at_space;
+                    bold = bold_at_space;
+                }
+                None => {
+                    add_line(prefix + &line[start..position], lines);
+                    start = position;
+                }
+            }
+            prefix = formatting.clone();
+            line_width = 0;
+            position = start;
+            continue;
+        }
+        line_width += char_width;
+        position = next;
     }
-    if let Some(extra) = map.get("extra") {
-        component.insert("extra".into(), vec![component_from_nbt(extra, &inherited)].into());
+    add_line(prefix + &line[start..], lines);
+    formatting
+}
+
+fn add_line(mut line: String, lines: &mut Vec<String>) {
+    // Bedrock drops lines without a text, so they need something to show
+    let mut chars = line.chars();
+    let has_text = loop {
+        match chars.next() {
+            None => break false,
+            Some(COLOR_ESCAPE) if chars.next().is_some() => {}
+            Some(_) => break true,
+        }
+    };
+    if !has_text {
+        line.push('\u{a0}');
     }
-    component.into()
+    lines.push(line);
 }
 
 /// Converts a Java message to its text, without any formats.
@@ -262,6 +422,18 @@ pub(crate) fn color_to_code(color: &str) -> Option<char> {
     Some(COLOR_PALETTE[index].0)
 }
 
+/// The value of a color like `red` or `#RRGGBB`
+///
+/// Ported from: `net.kyori.adventure.text.format.TextColor.value()`
+pub(crate) fn color_to_rgb(color: &str) -> Option<i32> {
+    let (r, g, b) = parse_hex_color(color).or_else(|| {
+        let index = COLOR_NAMES.iter().position(|name| *name == color)?;
+        let (_, r, g, b) = COLOR_PALETTE[index];
+        Some((r, g, b))
+    })?;
+    Some(i32::from_be_bytes([0, r, g, b]))
+}
+
 /// Whether a color is one of Java's 16 named colors, also if it's written as RGB
 ///
 /// Ported from: `net.kyori.adventure.text.format.TextColor.color(int)`
@@ -276,28 +448,7 @@ pub(crate) fn is_named_color(color: &str) -> bool {
 ///
 /// Ported from: `MessageTranslator.convertMessageForTooltip(Component, String)`
 pub fn convert_message_for_tooltip(message: &str, locale: &str) -> String {
-    format!("{RESET}{}{}", crate::text::chat_color::GRAY, convert_message_raw(message, locale))
-}
-
-/// Converts a Java message that is either a component in JSON or a text in the legacy format.
-///
-/// Ported from: `MessageTranslator.convertMessageLenient(String, String)`
-pub fn convert_message_lenient(message: &str, locale: &str) -> String {
-    if message.trim().is_empty() {
-        return message.to_string();
-    }
-    if let Ok(component) = serde_json::from_str(message) {
-        return component::to_bedrock(&component, locale, true);
-    }
-    // Gson also reads a single word without quotes as a text
-    let is_word = !message.contains(|c: char| c.is_whitespace() || "/\\;#=[]{}:,'\"".contains(c));
-    let component = if is_word { message.into() } else { component::from_legacy(message) };
-    let converted = component::to_bedrock(&component, locale, true);
-    // An empty message loses its reset
-    if message.starts_with(RESET) && !converted.starts_with(RESET) {
-        return format!("{RESET}{converted}");
-    }
-    converted
+    format!("{RESET}{}{}", chat_color::GRAY, convert_message_raw(message, locale))
 }
 
 /// The text of a message that is either a component in JSON or a text in the legacy format.
@@ -306,7 +457,10 @@ pub fn convert_message_lenient(message: &str, locale: &str) -> String {
 pub fn convert_to_plain_text_lenient(message: &str, locale: &str) -> String {
     let is_object = message.starts_with('{') && message.ends_with('}');
     let component = if is_object { serde_json::from_str(message).ok() } else { None };
-    component::to_plain_text(&component.unwrap_or_else(|| component::from_legacy(message)), locale)
+    match component {
+        Some(component) => component::to_plain_text(&component, locale),
+        None => component::legacy_to_plain_text(message),
+    }
 }
 
 /// Whether a component is equal to `Component.empty()`: a text without content, style and children
@@ -348,19 +502,17 @@ pub fn handle_chat_packet(
     };
     let component = match chat_type {
         ChatTypeHolder::Id(id) => {
-            let registries = session.registry_cache().read();
-            registries
-                .chat_type_by_id(*id)
-                .map(|chat_type| chat_type.chat.decorate(message, sender_name, target_name))
+            let registries = session.java_registries();
+            let chat_type = registries.registry(JavaRegistries::CHAT_TYPE).get(*id);
+            let decoration = chat_type.and_then(Option::as_ref);
+            decoration.map(|chat| chat.decorate(message, sender_name, target_name))
         }
         ChatTypeHolder::Custom(chat_type) => {
             let chat = &chat_type.chat;
             let parameters = chat.parameters.iter();
             let decoration = ChatDecoration {
                 translation_key: chat.translation_key.clone(),
-                parameters: parameters
-                    .filter_map(|name| ChatDecorationParameter::from_str(name))
-                    .collect(),
+                parameters: parameters.filter_map(|name| Parameter::by_name(name)).collect(),
                 style: chat_style(&chat.style),
             };
             Some(decoration.decorate(message, sender_name, target_name))
@@ -528,75 +680,6 @@ pub fn is_too_long(message: &str, session: &GeyserSession) -> bool {
 pub struct MessageTranslator;
 
 impl MessageTranslator {
-    /// Deserialize an NbtMap with a description text component (usually provided from a registry)
-    /// into a Bedrock-formatted string.
-    ///
-    /// Ported from: MessageTranslator.deserializeDescription(GeyserSession, NbtMap)
-    pub fn deserialize_description(session: &GeyserSession, tag: &nbtx::Value) -> String {
-        let description = match tag {
-            nbtx::Value::Compound(map) => map.get("description"),
-            _ => None,
-        };
-        Self::convert_from_nullable_nbt_tag(session, description).unwrap_or_default()
-    }
-
-    /// Convert an optional NBT text component tag to a Bedrock-formatted string.
-    ///
-    /// Ported from: MessageTranslator.convertFromNullableNbtTag(Optional<GeyserSession>, Object)
-    pub fn convert_from_nullable_nbt_tag(session: &GeyserSession, tag: Option<&nbtx::Value>) -> Option<String> {
-        let component = component_from_nbt(tag?, &Map::new());
-        Some(component::to_bedrock(&component, &session.locale(), true))
-    }
-
-    /// Convert an NBT value to a JSON value for component parsing
-    pub(crate) fn nbt_to_json(value: &nbtx::Value) -> Option<Value> {
-        match value {
-            nbtx::Value::String(s) => Some(Value::String(s.clone())),
-            nbtx::Value::Byte(b) => Some(Value::Number((*b as i64).into())),
-            nbtx::Value::Short(s) => Some(Value::Number((*s as i64).into())),
-            nbtx::Value::Int(i) => Some(Value::Number((*i as i64).into())),
-            nbtx::Value::Long(l) => Some(Value::Number((*l).into())),
-            nbtx::Value::Float(f) => serde_json::Number::from_f64(*f as f64)
-                .map(Value::Number),
-            nbtx::Value::Double(d) => serde_json::Number::from_f64(*d)
-                .map(Value::Number),
-            nbtx::Value::Compound(map) => {
-                let mut obj = Map::new();
-                for (key, val) in map {
-                    if let Some(json_val) = Self::nbt_to_json(val) {
-                        obj.insert(key.clone(), json_val);
-                    }
-                }
-                Some(Value::Object(obj))
-            }
-            nbtx::Value::List(list) => {
-                let arr: Vec<Value> = list
-                    .iter()
-                    .filter_map(Self::nbt_to_json)
-                    .collect();
-                Some(Value::Array(arr))
-            }
-            nbtx::Value::ByteArray(arr) => {
-                let values: Vec<Value> = arr.iter()
-                    .map(|b| Value::Number((*b as i64).into()))
-                    .collect();
-                Some(Value::Array(values))
-            }
-            nbtx::Value::IntArray(arr) => {
-                let values: Vec<Value> = arr.iter()
-                    .map(|i| Value::Number((*i as i64).into()))
-                    .collect();
-                Some(Value::Array(values))
-            }
-            nbtx::Value::LongArray(arr) => {
-                let values: Vec<Value> = arr.iter()
-                    .map(|l| Value::Number((*l).into()))
-                    .collect();
-                Some(Value::Array(values))
-            }
-        }
-    }
-
     /// Convert a message to plain text by stripping formatting codes
     ///
     /// Delegates to the standalone `convert_to_plain_text` function.
@@ -618,8 +701,8 @@ mod tests {
 
     #[test]
     fn chat_types_decorate_the_message() {
-        use ChatDecorationParameter::{Content, Sender, Target};
-        let decorate = |key: &str, parameters: &[ChatDecorationParameter], style: &str| {
+        use Parameter::{Content, Sender, Target};
+        let decorate = |key: &str, parameters: &[Parameter], style: &str| {
             let decoration = ChatDecoration {
                 translation_key: key.to_string(),
                 parameters: parameters.to_vec(),
@@ -830,23 +913,100 @@ mod tests {
                 r#"{"text":"abc§","color":"yellow"}"#,
                 "§r§eabc",
             ),
+            (r#"{"text":"\n\n\n\n"}"#, "§r\n\n\n\n"),
+            (r#"{"text":""}"#, ""),
+            (r#"{"text":"§r§eGame Selector"}"#, "§r§eGame Selector"),
+            (r#"{"text":"§r§r§d[Test]§r"}"#, "§r§d[Test]"),
         ] {
             assert_eq!(convert_message(json, "en_US"), expected, "{json}");
         }
     }
 
-    /// Ported from: `MessageTranslatorTest.convertMessageLenient`
+    /// Ported from: `MessageTranslatorTest.convertNoColorMessageEndsStyles`
     #[test]
-    fn lenient_messages_are_converted_like_java() {
-        for (message, expected) in [
-            ("\n\n\n\n", "\n\n\n\n"),
-            ("", ""),
-            ("§r§eGame Selector", "§r§eGame Selector"),
-            ("§m§nBold Underline", "§rBold Underline"),
-            ("§r§r§d[Test]§r", "§r§d[Test]"),
+    fn messages_without_colors_end_their_styles() {
+        for (component, expected) in [
+            (
+                r#"{"text":"","extra":[{"text":"Title","color":"red","bold":true},{"text":"\nbody","color":"red"}]}"#,
+                "§lTitle§r\nbody",
+            ),
+            (
+                r##"{"text":"","extra":[{"text":"Title","color":"#123456","bold":true},{"text":"\nbody","color":"#123456"}]}"##,
+                "§lTitle§r\nbody",
+            ),
+            (r#"{"text":"§aGreen §fWhite"}"#, "§r§aGreen §r§fWhite"),
+            (r#"{"text":"plain"}"#, "plain"),
+            (r#"{"text":"§lTitle §cRed"}"#, "§lTitle §r§cRed"),
+            (r##"{"translate":"%s","color":"#123456","with":[{"text":"5","color":"#123456"}]}"##, "5"),
         ] {
-            assert_eq!(convert_message_lenient(message, "en_US"), expected, "{message}");
+            assert_eq!(convert_no_color_message(component, "en_US"), expected, "{component}");
         }
+    }
+
+    /// The width of `a`, `b` and `c` is 6, a space has 4, bold adds 1
+    ///
+    /// Ported from: `MessageTranslatorTest.wrapLines`
+    #[test]
+    fn lines_are_wrapped_like_java() {
+        for (text, width, expected) in [
+            // No wrapping needed
+            ("", 100, ""),
+            ("hello", 100, "hello"),
+            ("aaa", 18, "aaa"),
+            // Breaks at the last space, dropping it
+            ("aaa bbb", 30, "aaa\nbbb"),
+            ("aaa bbb ccc", 50, "aaa bbb\nccc"),
+            // Breaks mid-word when there is no space to break at
+            ("aaaaaa", 20, "aaa\naaa"),
+            // A single character wider than the limit still gets its own line
+            ("aaa", 3, "a\na\na"),
+            // Formats take no width and are carried onto wrapped lines
+            ("§caaa bbb", 30, "§caaa\n§cbbb"),
+            ("aaa §cbbb", 30, "aaa\n§cbbb"),
+            // Bold characters are one pixel wider
+            ("aaa", 20, "aaa"),
+            ("§laaa", 20, "§laa\n§la"),
+            ("§c§laaa", 20, "§c§laa\n§c§la"),
+            ("§Laaa", 20, "§Laa\n§la"),
+            // A color resets bold
+            ("§l§caaa", 20, "§l§caaa"),
+            // Existing newlines are kept and formats are carried across them
+            ("§ca\nb", 100, "§ca\n§cb"),
+            // A reset clears them
+            ("§ca§rb\nc", 100, "§ca§rb\nc"),
+            // Lines without a text get a space that doesn't break, so they still render
+            ("a\n\nb\n", 100, "a\n\u{a0}\nb\n\u{a0}"),
+            ("§c\nb", 100, "§c\u{a0}\n§cb"),
+            ("§ca\n\nb", 100, "§ca\n§c\u{a0}\n§cb"),
+            // Not in the Java test
+            ("aé😀é", 23, "aé\n😀é"),
+            ("a§", 100, "a§"),
+        ] {
+            assert_eq!(wrap_lines(text, width), expected, "{text} with {width}");
+        }
+    }
+
+    #[test]
+    fn blank_texts_of_java() {
+        assert!(is_java_blank(""));
+        assert!(is_java_blank(" \t\n\u{1f}\u{a0}\u{2007}\u{3000}"));
+        assert!(!is_java_blank("\u{85}"));
+        assert!(!is_java_blank("\u{200b}"));
+        assert!(!is_java_blank(" a "));
+    }
+
+    #[test]
+    fn messages_in_the_legacy_format() {
+        assert_eq!(convert_legacy_message("§m§nBold Underline"), "§rBold Underline");
+        assert_eq!(convert_legacy_message("§r§r§d[Test]§r"), "§r§d[Test]");
+        // This isn't parsed
+        assert_eq!(convert_legacy_message(r#"{"text":"a"}"#), r#"§r{"text":"a"}"#);
+    }
+
+    #[test]
+    fn translators_know_the_language() {
+        let translator: &dyn TextTranslator = &LocaleTranslator("en_us");
+        assert_eq!(translator.convert_text(r#"{"text":"a","color":"red"}"#), "§r§ca");
     }
 
     /// Ported from: `MessageTranslatorTest.convertIncomingToPlainText`
@@ -867,53 +1027,37 @@ mod tests {
     }
 
     #[test]
-    fn components_in_nbt_have_no_parent_in_lists() {
+    fn components_in_nbt() {
         use nbtx::Value;
-        let text = |text: &str, color: &str| {
-            Value::Compound([("text", text), ("color", color)].map(|(key, value)| (key.into(), Value::String(value.into()))).into())
-        };
-        let list = Value::List(vec![text("a", "red"), Value::String("b".into())]);
-        assert_eq!(convert_nbt_tag_raw(&list, "en_us"), "§ca§rb");
-        // The argument has the style around the translation, not the one of it
-        let translation = Value::Compound(
-            [
-                ("translate".into(), Value::String("%s!".into())),
-                ("color".into(), Value::String("red".into())),
-                ("with".into(), Value::List(vec![Value::String("a".into())])),
-            ]
-            .into(),
-        );
-        assert_eq!(convert_nbt_tag_raw(&translation, "en_us"), "§ca!");
-        let mut outer = Value::Compound([("text".into(), Value::String("b".into())), ("color".into(), Value::String("blue".into()))].into());
-        if let Value::Compound(outer) = &mut outer {
-            outer.insert("extra".into(), Value::List(vec![translation]));
-        }
-        assert_eq!(convert_nbt_tag_raw(&outer, "en_us"), "§9ba§r§c!");
-        assert_eq!(convert_nbt_tag_raw(&Value::Int(1), "en_us"), "");
+        let string = |text: &str| Value::String(text.into());
+        let red = |key: &str, text| Value::Compound([(key.into(), string(text)), ("color".into(), string("red"))].into());
+        let convert = |tag: &Value| convert_lenient_nbt_message(Some(tag), "en_us");
+
+        assert_eq!(convert(&red("text", "a")), "§r§ca");
+        // The first one of a list is the parent of the others
+        assert_eq!(convert(&Value::List(vec![red("text", "a"), string("b")])), "§r§cab");
+        assert_eq!(convert_lenient_nbt_message(None, "en_us"), "");
+        assert_eq!(convert(&Value::List(vec![])), "");
+        assert_eq!(convert(&string(" \n")), " \n");
+        assert_eq!(convert(&string("\u{a0}")), "§r\u{a0}");
+        assert_eq!(convert(&Value::Compound([("a".into(), Value::Int(1))].into())), "§cReport to Geyser");
+        assert_eq!(convert_nbt_message(None, "en_us").unwrap(), "");
+        assert!(convert_nbt_message(Some(&Value::Compound(Default::default())), "en_us").is_err());
     }
 
     #[test]
-    fn test_convert_message_lenient() {
-        // JSON should be parsed
-        assert_eq!(
-            convert_message_lenient(r#"{"text":"Hello"}"#, "en_US"),
-            "§rHello"
-        );
-
-        // Plain text should pass through
-        assert_eq!(
-            convert_message_lenient("Plain text", "en_US"),
-            "§rPlain text"
-        );
-
-        // Invalid JSON falls back to plain text
-        assert_eq!(
-            convert_message_lenient("{invalid json", "en_US"),
-            "§r{invalid json"
-        );
-
-        // Empty string
-        assert_eq!(convert_message_lenient("", "en_US"), "");
+    fn lines_of_a_sign_have_no_parent() {
+        use nbtx::Value;
+        let compound = |entries: &[(&str, &str)]| {
+            Value::Compound(entries.iter().map(|(key, value)| (key.to_string(), Value::String(value.to_string()))).collect())
+        };
+        // A list with both has its texts in a compound
+        let lines = Value::List(vec![compound(&[("text", "a"), ("color", "red")]), compound(&[("", "b")])]);
+        assert_eq!(sign_text_from_nbt_tag(&lines, "en_us"), ["§ca", "b"]);
+        assert_eq!(sign_text_from_nbt_tag(&Value::List(vec![]), "en_us"), [""; 0]);
+        assert_eq!(sign_text_from_nbt_tag(&Value::Int(1), "en_us"), ["§cReport to Geyser"]);
+        let broken = Value::List(vec![compound(&[("text", "a")]), compound(&[("a", "b"), ("c", "d")])]);
+        assert_eq!(sign_text_from_nbt_tag(&broken, "en_us"), ["§cReport to Geyser"]);
     }
 
     #[test]

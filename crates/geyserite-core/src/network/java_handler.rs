@@ -24,12 +24,14 @@ use geyserite_protocol_java::MINECRAFT_CODEC;
 use tracing::warn;
 
 use super::java_packet::read;
+use super::unhandled_packets::log_unhandled_java;
 
 use crate::session::cache::WaypointOperation;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::translator::protocol::java::{
     ClientboundTrackedWaypointPacket, WaypointData, WaypointIcon, WaypointIdentity, WaypointPayload,
+    JavaAddEntityMotionTranslator,
     JavaAddEntityTranslator,
     JavaAnimateTranslator,
     JavaAwardStatsTranslator,
@@ -105,6 +107,7 @@ use crate::translator::protocol::java::{
     JavaSoundEntityTranslator,
     JavaSoundTranslator,
     JavaStopSoundTranslator,
+    JavaSwingAnimationTranslator,
     JavaSystemChatTranslator,
     JavaResourcePackPushTranslator,
     JavaSelectAdvancementsTabTranslator,
@@ -163,6 +166,10 @@ impl JavaPacketHandler {
         Self { session }
     }
 
+    pub fn session(&self) -> &GeyserSession {
+        &self.session
+    }
+
     /// Handle a received raw packet from the Java server
     ///
     /// Decodes the packet and dispatches to the appropriate translator.
@@ -203,8 +210,12 @@ impl JavaPacketHandler {
             return;
         } else if Some(id) == registry.get_clientbound_id::<ClientboundAddEntityPacket>() {
             self.handle_add_entity(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundAddEntityMotionPacket>() {
+            self.handle_add_entity_motion(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundAnimatePacket>() {
             self.handle_animate(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundSwingAnimationPacket>() {
+            self.handle_swing_animation(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundAwardStatsPacket>() {
             self.handle_award_stats(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundBlockChangedAckPacket>() {
@@ -223,8 +234,6 @@ impl JavaPacketHandler {
             self.handle_change_difficulty(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundChunkBatchFinishedPacket>() {
             self.handle_chunk_batch_finished(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundChunkBatchStartPacket>() {
-            self.handle_chunk_batch_start(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundSystemChatPacket>() {
             self.handle_system_chat(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundDisconnectPacket>() {
@@ -433,8 +442,7 @@ impl JavaPacketHandler {
         } else if Some(id) == registry.get_clientbound_id::<ClientboundGameRuleValuesPacket>() {
             self.handle_game_rule_values(&mut data);
         } else {
-            // Unknown or unhandled packet
-            tracing::debug!("[JAVA HANDLER] Unhandled Java packet ID: 0x{:02X} ({})", id, id);
+            log_unhandled_java(ProtocolState::Game, id);
         }
     }
 
@@ -609,6 +617,13 @@ impl JavaPacketHandler {
         }
     }
 
+    fn handle_add_entity_motion(&self, data: &mut Bytes) {
+        match read::<ClientboundAddEntityMotionPacket>(data) {
+            Ok(pkt) => JavaAddEntityMotionTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode AddEntityMotion packet: {}", e),
+        }
+    }
+
     fn handle_set_entity_motion(&self, data: &mut Bytes) {
         match read::<ClientboundSetEntityMotionPacket>(data) {
             Ok(pkt) => JavaSetEntityMotionTranslator.translate(&self.session, pkt),
@@ -705,15 +720,6 @@ impl JavaPacketHandler {
         }
     }
 
-    fn handle_chunk_batch_start(&self, data: &mut Bytes) {
-        match read::<ClientboundChunkBatchStartPacket>(data) {
-            Ok(_pkt) => {
-                tracing::debug!("[CHUNK BATCH] Batch started");
-            }
-            Err(e) => warn!("Failed to decode ChunkBatchStart packet: {}", e),
-        }
-    }
-
     fn handle_explode(&self, data: &mut Bytes) {
         match read::<ClientboundExplodePacket>(data) {
             Ok(pkt) => JavaExplodeTranslator.translate(&self.session, pkt),
@@ -806,6 +812,13 @@ impl JavaPacketHandler {
         match read::<ClientboundAnimatePacket>(data) {
             Ok(pkt) => JavaAnimateTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode Animate packet: {}", e),
+        }
+    }
+
+    fn handle_swing_animation(&self, data: &mut Bytes) {
+        match read::<ClientboundSwingAnimationPacket>(data) {
+            Ok(pkt) => JavaSwingAnimationTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode SwingAnimation packet: {}", e),
         }
     }
 
@@ -1354,21 +1367,7 @@ mod dispatch_tests {
     /// `else if` branch is missing, the packet silently falls through to the trailing
     /// `else` ("Unhandled Java packet") and is dropped.
     ///
-    /// A full end-to-end test that proves `handle_packet` routes a live
-    /// `ClientboundLowDiskSpaceWarningPacket` all the way to
-    /// `JavaLowDiskSpaceWarningTranslator::translate` (and out as a Bedrock
-    /// `ToastRequestPacket`) would require a real `GeyserSession`, which requires a
-    /// live `bedrock_protocol_rs::network::Connection` - that type's only constructor
-    /// (`Connection::from_rak`) is `pub(crate)` to `bedrock-protocol-rs`, and
-    /// `GeyserSession::new` (session/session.rs) is out of scope for this change. So
-    /// instead this pins the one fact `handle_packet`'s new branch actually depends on
-    /// at runtime: that `ClientboundLowDiskSpaceWarningPacket` is registered in the
-    /// live GAME registry and resolves to a concrete, stable clientbound ID (50, per
-    /// the `// ID 50: LowDiskSpaceWarning (NEW in 775)` comment in minecraft_codec.rs).
-    /// `handle_packet`'s dispatch branch calls this exact same
-    /// `registry.get_clientbound_id::<ClientboundLowDiskSpaceWarningPacket>()`
-    /// expression (not a separately hand-maintained constant), so this test failing
-    /// would mean the dispatch condition can never match any incoming packet either.
+    /// `handle_packet` compares with this id.
     #[test]
     fn low_disk_space_warning_is_registered_at_the_id_dispatch_depends_on() {
         let registry = MINECRAFT_CODEC
@@ -1379,8 +1378,8 @@ mod dispatch_tests {
 
         assert_eq!(
             id,
-            Some(50),
-            "ClientboundLowDiskSpaceWarningPacket must resolve to clientbound ID 50 - the \
+            Some(52),
+            "ClientboundLowDiskSpaceWarningPacket must resolve to clientbound ID 52 - the \
              exact value `handle_packet`'s `else if Some(id) == \
              registry.get_clientbound_id::<ClientboundLowDiskSpaceWarningPacket>()` branch \
              compares against. If this changes or returns None, the dispatch branch added \
@@ -1393,8 +1392,7 @@ mod dispatch_tests {
     /// spectating feature's `JavaSetCameraTranslator` (`handle_set_camera`'s `else if Some(id)
     /// == registry.get_clientbound_id::<ClientboundSetCameraPacket>()` branch in
     /// `handle_packet`, added alongside `JavaSetCameraTranslator`). Pins the exact clientbound
-    /// ID (93, per the `// ID 93: SetCamera` comment in minecraft_codec.rs, replacing the
-    /// previous `skip_clientbound(1)` placeholder) that dispatch depends on resolving.
+    /// ID that dispatch depends on resolving.
     #[test]
     fn set_camera_is_registered_at_the_id_dispatch_depends_on() {
         let registry = MINECRAFT_CODEC
@@ -1405,8 +1403,8 @@ mod dispatch_tests {
 
         assert_eq!(
             id,
-            Some(93),
-            "ClientboundSetCameraPacket must resolve to clientbound ID 93 - the exact value \
+            Some(96),
+            "ClientboundSetCameraPacket must resolve to clientbound ID 96 - the exact value \
              `handle_packet`'s `else if Some(id) == \
              registry.get_clientbound_id::<ClientboundSetCameraPacket>()` branch compares \
              against. If this changes or returns None, the dispatch branch added for \

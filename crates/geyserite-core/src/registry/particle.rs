@@ -1,168 +1,95 @@
-//! Particle registries - manages particle mappings between Java and Bedrock
+//! What Bedrock shows for the particles of Java
 //!
-//! Ported from:
-//! - org/geysermc/geyser/registry/Registries.java (particle-related)
-//! - org/geysermc/geyser/registry/loader/ParticleTypesRegistryLoader.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/Registries.java
-//!
-//! This module contains:
-//! - Java to Bedrock particle mappings
-//! - Level event type translations for particles
+//! Ported from: org/geysermc/geyser/registry/loader/ParticleTypesRegistryLoader.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/loader/ParticleTypesRegistryLoader.java
 
 use std::collections::HashMap;
-use once_cell::sync::Lazy;
-use serde::Deserialize;
+use std::sync::LazyLock;
 
-use super::MappedRegistry;
-use super::types::{ParticleEventType, ParticleMapping};
 use bedrock_protocol_rs::types::{LevelEvent, ParticleType as BedrockParticleType};
+use geyserite_protocol_java::data::ParticleType;
+use serde_json::Value;
 
-/// JSON structure for particle mapping entries
-#[derive(Debug, Deserialize)]
-struct ParticleMappingJson {
-    /// Bedrock particle/level event type
-    #[serde(rename = "eventType")]
-    event_type: Option<String>,
-    /// Bedrock particle identifier
-    #[serde(rename = "bedrockId")]
-    bedrock_id: Option<String>,
+use super::types::ParticleEventType;
+use crate::level::particle::{ParticleColor, ParticleMapping};
+use crate::util::entity_utils::pascal_to_snake_case;
+
+static PARTICLES: LazyLock<HashMap<ParticleType, ParticleMapping>> = LazyLock::new(|| {
+    let mappings: HashMap<String, Value> =
+        serde_json::from_str(include_str!("../../../../resources/mappings/particles.json"))
+            .expect("particles.json is valid");
+    // The types are named after their identifier: ElderGuardian is elder_guardian
+    let types: HashMap<String, ParticleType> = ParticleType::VALUES
+        .iter()
+        .map(|it| (format!("minecraft:{}", pascal_to_snake_case(&format!("{it:?}"))), *it))
+        .collect();
+    mappings
+        .iter()
+        .map(|(name, json)| {
+            let java = types.get(name).unwrap_or_else(|| panic!("unknown particle {name}"));
+            let mapping = parse(json).unwrap_or_else(|| panic!("bad mapping of {name}: {json}"));
+            (*java, mapping)
+        })
+        .collect()
+});
+
+/// Like Java, we don't start if we don't understand the mappings
+pub fn load_particles() {
+    tracing::debug!("Loaded {} particle mappings", PARTICLES.len());
 }
 
-/// Particle registries holder
-///
-/// Based on PARTICLES registry in Java's Registries class
-pub struct ParticleRegistries;
-
-impl ParticleRegistries {
-    /// Java particle type to particle mapping
-    ///
-    /// Maps Java particle types (e.g., "ANGRY_VILLAGER") to their Bedrock equivalents
-    pub fn particles() -> &'static MappedRegistry<String, ParticleMapping> {
-        static REGISTRY: Lazy<MappedRegistry<String, ParticleMapping>> =
-            Lazy::new(MappedRegistry::new);
-        &REGISTRY
-    }
-
-    /// Load all particle registries
-    ///
-    /// This should be called during Geyser initialization.
-    /// Data is loaded from the mappings JSON files.
-    pub fn load() {
-        let json = include_str!("../../../../resources/mappings/particles.json");
-
-        match serde_json::from_str::<HashMap<String, ParticleMappingJson>>(json) {
-            Ok(mappings) => {
-                let registry = Self::particles();
-                let mut count = 0;
-                let mut skipped = 0;
-
-                for (java_particle, mapping_json) in mappings {
-                    // Skip particles that have no Bedrock equivalent
-                    if mapping_json.event_type.is_none() && mapping_json.bedrock_id.is_none() {
-                        tracing::debug!("Skipping particle {} - no Bedrock equivalent", java_particle);
-                        skipped += 1;
-                        continue;
-                    }
-
-                    let event_type = match mapping_json.event_type {
-                        Some(event_type) => match bedrock_event_type(&event_type) {
-                            Some(event_type) => Some(event_type),
-                            None => {
-                                tracing::error!(
-                                    particle = java_particle,
-                                    event_type,
-                                    "particles.json names an unknown Bedrock event type"
-                                );
-                                continue;
-                            }
-                        },
-                        None => None,
-                    };
-                    let particle_mapping = ParticleMapping::new(event_type, mapping_json.bedrock_id);
-
-                    registry.register(java_particle, particle_mapping);
-                    count += 1;
-                }
-
-                tracing::debug!("Loaded {} particle mappings ({} skipped)", count, skipped);
-            }
-            Err(e) => {
-                tracing::error!("Failed to load particle mappings: {}", e);
-            }
-        }
-    }
+/// `None` if Bedrock has nothing like this particle
+pub fn particle_mapping(particle: ParticleType) -> Option<&'static ParticleMapping> {
+    PARTICLES.get(&particle)
 }
 
-/// A `ParticleType` of Bedrock or else a `LevelEvent`, as in Java's `ParticleTypesRegistryLoader`
-fn bedrock_event_type(name: &str) -> Option<ParticleEventType> {
-    BedrockParticleType::value_of(name)
-        .map(ParticleEventType::Particle)
-        .or_else(|| LevelEvent::value_of(name).map(ParticleEventType::LevelEvent))
+/// Ported from: `ParticleTypesRegistryLoader.parseParticleMapping`
+fn parse(json: &Value) -> Option<ParticleMapping> {
+    if let Some(identifier) = json.get("bedrock_id") {
+        let color = match json.get("color") {
+            Some(color) => Some(ParticleColor::parse(color)?),
+            None => None,
+        };
+        return Some(ParticleMapping::Effect { identifier: identifier.as_str()?.to_string(), color });
+    }
+    if let Some(particle) = json.get("particle_type") {
+        let particle = BedrockParticleType::value_of(particle.as_str()?)?;
+        return Some(ParticleMapping::Event(ParticleEventType::Particle(particle)));
+    }
+    if let Some(event) = json.get("level_event") {
+        let event = LevelEvent::value_of(event.as_str()?)?;
+        return Some(ParticleMapping::Event(ParticleEventType::LevelEvent(event)));
+    }
+    json.get("built_in").map(|_| ParticleMapping::BuiltIn)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Once;
 
-    static INIT: Once = Once::new();
-
-    /// Loads the real particles.json into the real `ParticleRegistries::particles()` registry
-    /// exactly once per test binary (the registry is a process-wide `Lazy` static).
-    fn ensure_loaded() {
-        INIT.call_once(ParticleRegistries::load);
+    #[test]
+    fn particles_json_is_understood() {
+        assert_eq!(PARTICLES.len(), 125);
+        // Bedrock has nothing like it
+        assert_eq!(particle_mapping(ParticleType::BlockMarker), None);
+        let effect = |identifier: &str| ParticleMapping::Effect {
+            identifier: identifier.to_string(),
+            color: None,
+        };
+        assert_eq!(particle_mapping(ParticleType::Ash), Some(&effect("geyseropt:ash")));
+        assert_eq!(particle_mapping(ParticleType::Dust), Some(&ParticleMapping::BuiltIn));
+        let slime = ParticleEventType::Particle(BedrockParticleType::Slime);
+        assert_eq!(particle_mapping(ParticleType::ItemSlime), Some(&ParticleMapping::Event(slime)));
+        let guardian = ParticleEventType::LevelEvent(LevelEvent::ParticleSoundGuardianGhost);
+        let expected = ParticleMapping::Event(guardian);
+        assert_eq!(particle_mapping(ParticleType::ElderGuardian), Some(&expected));
     }
 
     #[test]
-    fn test_load_particles() {
-        ensure_loaded();
-        let particles = ParticleRegistries::particles();
-        // 125 JSON entries, four intentionally empty mappings. Every mapping
-        // with a Bedrock target must survive typed event resolution.
-        assert_eq!(particles.len(), 121);
-
-        // Check a specific particle mapping with both an event type and a bedrock id
-        let angry_villager = particles
-            .get(&"ANGRY_VILLAGER".to_string())
-            .expect("ANGRY_VILLAGER should exist");
-        assert_eq!(
-            angry_villager.event_type,
-            Some(ParticleEventType::Particle(BedrockParticleType::VillagerAngry))
-        );
-        assert_eq!(
-            angry_villager.bedrock_identifier,
-            Some("minecraft:villager_angry".to_string())
-        );
-
-        // Check a particle with only a bedrock id
-        let ash = particles.get(&"ASH".to_string()).expect("ASH should exist");
-        assert_eq!(ash.event_type, None);
-        assert_eq!(ash.bedrock_identifier, Some("geyseropt:ash".to_string()));
-
-        // Check a particle with only an event type
-        let dust = particles.get(&"DUST".to_string()).expect("DUST should exist");
-        assert_eq!(
-            dust.event_type,
-            Some(ParticleEventType::Particle(BedrockParticleType::RedDust))
-        );
-        assert_eq!(dust.bedrock_identifier, None);
-
-        // Particles with no Bedrock equivalent should be skipped entirely
-        assert!(particles.get(&"BLOCK_MARKER".to_string()).is_none());
-
-        // A non-particle `eventType` takes Java's LevelEvent fallback.
-        let elder_guardian = particles
-            .get(&"ELDER_GUARDIAN".to_string())
-            .expect("ELDER_GUARDIAN should exist");
-        assert_eq!(
-            elder_guardian.event_type,
-            Some(ParticleEventType::LevelEvent(LevelEvent::ParticleSoundGuardianGhost))
-        );
-        assert_eq!(
-            elder_guardian
-                .event_type
-                .and_then(|event_type| event_type.id_for_protocol(975)),
-            Some(2006)
-        );
+    fn mappings_we_do_not_understand_are_an_error() {
+        use serde_json::json;
+        assert_eq!(parse(&json!({"particle_type": "NEW"})), None);
+        assert_eq!(parse(&json!({"bedrock_id": "minecraft:a", "color": "red"})), None);
+        assert_eq!(parse(&json!({})), None);
     }
 }

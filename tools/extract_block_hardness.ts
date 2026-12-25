@@ -1,6 +1,6 @@
 /**
- * Extract per-block destroy time / correct-tool-for-drops / block-registry-ID data from the
- * pinned Geyser upstream's Blocks.java, and write it as resources/mappings/block_hardness.json.
+ * Extract per-block destroy time / correct-tool-for-drops / push reaction / block-registry-ID data
+ * from the pinned Geyser upstream's Blocks.java, and write it as resources/mappings/block_hardness.json.
  *
  * Blocks.java has no machine-readable equivalent (it is a 1000+-entry hand-written static
  * registration file), so this reads it directly rather than guessing values. javaId is each
@@ -19,7 +19,7 @@ const blocksJavaPath = join(
 
 const source = await readFile(blocksJavaPath, "utf8");
 
-type Entry = { javaId: number; destroyTime: number; requiresCorrectTool: boolean };
+type Entry = { javaId: number; destroyTime: number; requiresCorrectTool: boolean; pushReaction?: string };
 const entries: Record<string, Entry> = {};
 
 // `Blocks.java`'s private `register(T block)` helper assigns `block.javaId =
@@ -60,7 +60,10 @@ while ((match = registerRe.exec(source)) !== null) {
   const destroyTime = destroyTimeMatch ? parseFloat(destroyTimeMatch[1]) : 0.0;
   const requiresCorrectTool = /\.requiresCorrectToolForDrops\(\)/.test(statement);
 
-  entries[identifier] = { javaId, destroyTime, requiresCorrectTool };
+  // Left out where the block keeps the builder's default, PUSH_PULL.
+  const pushReaction = statement.match(/\.pushReaction\(PistonBehavior\.(\w+)\)/)?.[1];
+
+  entries[identifier] = { javaId, destroyTime, requiresCorrectTool, pushReaction };
   count++;
 }
 

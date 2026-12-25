@@ -18,17 +18,18 @@
 //! - `upstream`: UpstreamSession - wrapper around Bedrock client connections
 //! - `downstream`: DownstreamSession - wrapper around Java server connections
 //! - `protocol`: Protocol version handling and constants
-//! - `handler`: PacketHandler - routes the packets of a Bedrock client to their translators
-//! - `bedrock_login`: how a Bedrock client agrees on a compression and logs in
+//! - `login_packet_handler`: how a Bedrock client agrees on a compression and logs in
+//! - `login_identity`: checks who a player is that logs in
+//! - `handler`: PacketHandler - routes the packets of a client that logged in to their translators
 //! - `resource_packs`: how a client gets the resource packs of the server
 //! - `codec_processor`: which packets a Bedrock client may send
 //! - `java_handler`: JavaPacketHandler - handles packets from Java server (GAME state)
 //! - `java_config_handler`: JavaConfigHandler - handles Configuration state packets from Java server
 //! - `java_login_handler`: JavaLoginHandler - handles Login state packets from Java server
+//! - `unhandled_packets`: what the log says about packets that nobody handles or that fail
 //! - `connection_handler`: creates the sessions of new connections and reads their packets
 
 pub mod api;
-mod bedrock_login;
 mod bedrock_ping_handler;
 mod codec_processor;
 mod connection_handler;
@@ -37,14 +38,21 @@ pub mod downstream;
 mod external_signaling;
 mod game_outcome_reporter;
 pub mod handler;
+pub mod health;
 pub mod java_config_handler;
 pub mod java_handler;
 #[cfg(test)]
 mod java_handler_tests;
+#[cfg(test)]
+mod robustness_tests;
 pub mod java_login_handler;
 mod java_packet;
 mod join_address;
+mod login_identity;
+mod login_packet_handler;
 pub mod nethernet_connection_stats;
+#[cfg(test)]
+mod nesting_tests;
 mod nethernet_server;
 pub mod protocol;
 mod raknet_server;
@@ -52,12 +60,13 @@ mod resource_packs;
 mod secret_value;
 mod server;
 mod trusted_proxies;
+pub mod unhandled_packets;
 pub mod upstream;
 
 pub use join_address::JoinAddress;
 
 pub use downstream::DownstreamSession;
-pub use handler::{PacketHandler, PacketResult, LoginState, packet_ids};
+pub use handler::{PacketHandler, PacketResult, packet_ids};
 pub use java_config_handler::JavaConfigHandler;
 pub use java_handler::JavaPacketHandler;
 pub use java_login_handler::JavaLoginHandler;

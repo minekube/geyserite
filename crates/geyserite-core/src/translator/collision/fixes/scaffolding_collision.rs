@@ -1,7 +1,7 @@
 //! Ported from: org/geysermc/geyser/translator/collision/fixes/ScaffoldingCollision.java
 
 use super::super::block_collision::BlockCollision;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::level::physics::{BoundingBox, COLLISION_TOLERANCE};
 use crate::session::GeyserSession;
 

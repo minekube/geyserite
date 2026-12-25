@@ -5,6 +5,9 @@
 //!
 //! A player may leave the game while they allow Geyser to use their Microsoft account, and is
 //! logged in once they come back.
+//!
+//! The environment variable `GEYSER_MICROSOFT_LOGIN_THREADS` stands for the system property
+//! `Geyser.MicrosoftLoginThreads`: how many players can log in at once. The others wait.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -12,9 +15,12 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use parking_lot::Mutex;
+use tokio::sync::Semaphore;
 use tokio::task::AbortHandle;
 
 use crate::auth::microsoft::{authenticate_device_code, JavaAuthManager, MicrosoftAuthError, MsaDeviceCode};
+
+const DEFAULT_LOGINS_AT_ONCE: usize = 16;
 
 /// What came out of a login
 pub type LoginResult = Result<JavaAuthManager, MicrosoftAuthError>;
@@ -23,11 +29,18 @@ pub type LoginResult = Result<JavaAuthManager, MicrosoftAuthError>;
 pub struct PendingMicrosoftAuthentication {
     timeout: Duration,
     tasks: Mutex<HashMap<String, Arc<AuthenticationTask>>>,
+    /// Every login needs a place, as it asks Microsoft again and again until the player is done
+    places: Arc<Semaphore>,
 }
 
 impl PendingMicrosoftAuthentication {
     pub fn new(timeout_seconds: u32) -> Self {
-        Self { timeout: Duration::from_secs(timeout_seconds.into()), tasks: Mutex::default() }
+        let logins = std::env::var("GEYSER_MICROSOFT_LOGIN_THREADS").ok().and_then(|value| value.parse().ok());
+        Self {
+            timeout: Duration::from_secs(timeout_seconds.into()),
+            tasks: Mutex::default(),
+            places: Arc::new(Semaphore::new(logins.unwrap_or(DEFAULT_LOGINS_AT_ONCE).max(1))),
+        }
     }
 
     #[cfg(test)]
@@ -45,6 +58,7 @@ impl PendingMicrosoftAuthentication {
                 xuid: xuid.to_owned(),
                 timeout: self.timeout,
                 pending: Arc::downgrade(self),
+                places: self.places.clone(),
                 running: Mutex::default(),
                 result: Mutex::default(),
             })
@@ -58,6 +72,7 @@ pub struct AuthenticationTask {
     xuid: String,
     timeout: Duration,
     pending: Weak<PendingMicrosoftAuthentication>,
+    places: Arc<Semaphore>,
     running: Mutex<Option<AbortHandle>>,
     result: Mutex<Option<Arc<LoginResult>>>,
 }
@@ -103,8 +118,10 @@ impl AuthenticationTask {
     ) {
         let task = self.clone();
         let running = tokio::spawn(async move {
+            let place = task.places.acquire().await;
             tokio::time::sleep(Duration::from_secs(1)).await;
             let result = login.await;
+            drop(place);
             *task.result.lock() = Some(Arc::new(result));
             on_complete(&task);
             // The player might never come back
@@ -160,6 +177,25 @@ mod tests {
 
         tokio::time::sleep(Duration::from_secs(60)).await;
         assert!(pending.get_task("1").is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_login_waits_until_another_one_ends() {
+        let pending = pending();
+        let login = |xuid: usize| {
+            let task = pending.get_or_create_task(&xuid.to_string());
+            task.run(std::future::pending(), |_| {});
+            task
+        };
+        let running: Vec<_> = (0..DEFAULT_LOGINS_AT_ONCE).map(login).collect();
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        let waiting = pending.get_or_create_task("waiting");
+        waiting.run(async { Err(MicrosoftAuthError::Timeout) }, |_| {});
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        assert!(waiting.result().is_none());
+        running[3].reset_running_flow();
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        assert!(waiting.result().is_some());
     }
 
     #[tokio::test(start_paused = true)]

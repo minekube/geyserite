@@ -3,30 +3,34 @@
 //! Ported from: org/geysermc/geyser/session/dialog/DialogButton.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/dialog/DialogButton.java
 
-use crate::session::GeyserSession;
-use crate::translator::text::MessageTranslator;
+use crate::registry::java::JavaRegistryProvider;
 use crate::util::nbt_map::{Compound, NbtMapExt};
 
 use super::action::DialogAction;
+use super::component;
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct DialogButton {
+    /// A component in JSON
     pub label: String,
     pub action: Option<DialogAction>,
 }
 
 impl DialogButton {
-    pub fn read(session: &GeyserSession, map: &Compound) -> Result<Self, &'static str> {
+    pub fn read(registries: &JavaRegistryProvider, map: &Compound) -> Result<Self, String> {
         Ok(Self {
-            label: MessageTranslator::convert_from_nullable_nbt_tag(session, map.get("label")).unwrap_or_default(),
-            action: map.compound("action").map(DialogAction::read).transpose()?.flatten(),
+            label: component(map.get("label"))?,
+            action: match map.compound("action") {
+                Some(action) => DialogAction::read(registries, action)?,
+                None => None,
+            },
         })
     }
 
     pub fn read_list<'a>(
-        session: &GeyserSession,
+        registries: &JavaRegistryProvider,
         maps: impl Iterator<Item = &'a Compound>,
-    ) -> Result<Vec<Self>, &'static str> {
-        maps.map(|map| Self::read(session, map)).collect()
+    ) -> Result<Vec<Self>, String> {
+        maps.map(|map| Self::read(registries, map)).collect()
     }
 }

@@ -49,7 +49,7 @@ pub fn switch_dimension(session: &GeyserSession, dimension: Arc<JavaDimension>) 
     for effect in effects {
         session.send_packet(&MobEffectPacket::remove(player_id, effect.to_bedrock_id()));
     }
-    session.effect_cache().write().clear();
+    session.effect_cache().write().reset_effects();
 
     // Always reset weather, as it sometimes suddenly starts raining.
     // See https://github.com/GeyserMC/Geyser/issues/3679
@@ -76,7 +76,7 @@ pub fn fast_switch_dimension(session: &GeyserSession, bedrock_dimension: i32) {
 }
 
 fn change_dimension(session: &GeyserSession, bedrock_dimension: i32) {
-    if session.server_render_distance() > 32 && !session.tag_cache().emulate_post_1_13_logic() {
+    if session.server_render_distance() > 32 && !session.emulate_post_1_13_logic() {
         // The server-sided view distance wasn't a thing until Minecraft Java 1.14
         // So ViaVersion compensates by sending a "view distance" of 64
         // That's fine, except when the actual view distance sent from the server is five chunks

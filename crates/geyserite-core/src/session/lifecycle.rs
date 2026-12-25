@@ -1,6 +1,7 @@
 //! How a session logs in, connects to the Java server and ends
 //!
 //! Ported from: org/geysermc/geyser/session/GeyserSession.java
+//! Ported from: org/geysermc/geyser/event/type/SessionDisconnectEventImpl.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSession.java
 
 use std::collections::HashMap;
@@ -45,7 +46,7 @@ impl GeyserSession {
         self.java_profile.read().clone()
     }
 
-    fn set_java_profile(&self, id: Uuid, name: String, access_token: Option<String>) {
+    pub(crate) fn set_java_profile(&self, id: Uuid, name: String, access_token: Option<String>) {
         *self.java_profile.write() = Some(Arc::new(JavaProfile { id, name, access_token }));
     }
 
@@ -251,14 +252,9 @@ impl GeyserSession {
                 self.send_packet(&DisconnectPacket { kick_message: message, ..Default::default() });
                 self.upstream().read().close();
             }
+            self.forget_player();
             if let Some(geyser) = geyser {
-                geyser.session_manager().remove_session(self);
                 geyser.players_changed();
-            }
-            // Unless the same player is already back
-            let uuid = self.player_entity().base().uuid();
-            if crate::skin::provider::connection_by_uuid(&uuid).is_none() {
-                crate::skin::provider::remove_bedrock_skin(&uuid);
             }
 
             #[cfg(feature = "packet-capture")]
@@ -279,6 +275,25 @@ impl GeyserSession {
         self.closed.store(true, Ordering::Release);
         self.erosion().close();
         self.camera_view().on_disconnect();
+    }
+
+    /// Removes what the proxy knows about the player, unless the same player is already back.
+    fn forget_player(&self) {
+        if let Some(geyser) = Geyser::try_instance() {
+            geyser.session_manager().remove_session(self);
+        }
+        let uuid = self.player_entity().base().uuid();
+        if crate::skin::provider::connection_by_uuid(&uuid).is_none() {
+            crate::skin::provider::remove_bedrock_skin(&uuid);
+        }
+    }
+
+    /// To be called after the player became known. If they left at the same time, nobody else would
+    /// remove them anymore, and they could never join again.
+    pub(crate) fn forget_player_who_left(&self) {
+        if self.is_disconnecting() {
+            self.forget_player();
+        }
     }
 
     /// Sends the player to another Bedrock server

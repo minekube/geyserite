@@ -4,7 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/item/GeyserNonVanillaCustomItemData.java
 
 use super::custom_v2::GeyserNonVanillaCustomItemDefinitionBuilder;
-use super::geyser_custom_item_data::GeyserCustomItemData;
+use super::geyser_custom_item_data::{bedrock_options, GeyserCustomItemData};
 use geyserite_api::item::custom::v2::add_component;
 use geyserite_api::item::custom::v2::component::geyser::{
     self, GeyserBlockPlacer, GeyserChargeable,
@@ -34,14 +34,11 @@ pub struct GeyserNonVanillaCustomItemData {
     max_damage: i32,
     attack_damage: i32,
     tool_type: Option<String>,
-    tool_tier: Option<String>,
     armor_type: Option<String>,
     protection_value: i32,
     translation_string: Option<String>,
-    repair_materials: Option<HashSet<String>>,
     is_hat: bool,
     is_foil: bool,
-    is_tool: bool,
     is_edible: bool,
     can_always_eat: bool,
     is_chargeable: bool,
@@ -53,56 +50,58 @@ impl GeyserNonVanillaCustomItemData {
     pub fn builder() -> Builder {
         Builder::new()
     }
+}
 
-    /// The same item in the current API
-    pub fn to_definition(&self) -> Result<GeyserNonVanillaCustomItemDefinitionBuilder, String> {
-        let identifier = |identifier: &str| {
-            Identifier::parse(identifier).map_err(|error: IdentifierError| error.to_string())
-        };
-        let item = identifier(&self.identifier)?;
-        let mut options = self.base.bedrock_options()?;
-        options.protection_value(self.protection_value);
+/// The same item in the current API
+pub fn to_definition(
+    data: &(impl NonVanillaCustomItemData + ?Sized),
+) -> Result<GeyserNonVanillaCustomItemDefinitionBuilder, String> {
+    let identifier = |identifier: &str| {
+        Identifier::parse(identifier).map_err(|error: IdentifierError| error.to_string())
+    };
+    let item = identifier(data.identifier())?;
+    let mut options = bedrock_options(data)?;
+    options.protection_value(data.protection_value())?;
 
-        let mut definition =
-            GeyserNonVanillaCustomItemDefinitionBuilder::new(item.clone(), item, self.java_id);
-        definition.display_name(self.base.display_name().to_string());
-        definition.bedrock_options(Box::new(options));
-        definition.translation_string(self.translation_string.clone());
-        add_component(&mut definition, &java::max_stack_size(), self.stack_size)?;
-        add_component(&mut definition, &java::max_damage(), self.max_damage)?;
-        add_component(&mut definition, &geyser::attack_damage(), self.attack_damage)?;
+    let mut definition =
+        GeyserNonVanillaCustomItemDefinitionBuilder::new(item.clone(), item, data.java_id());
+    definition.display_name(data.display_name().to_string());
+    definition.bedrock_options(Box::new(options))?;
+    definition.translation_string(data.translation_string().map(str::to_string));
+    add_component(&mut definition, &java::max_stack_size(), data.stack_size())?;
+    add_component(&mut definition, &java::max_damage(), data.max_damage())?;
+    add_component(&mut definition, &geyser::attack_damage(), data.attack_damage())?;
 
-        let slot = match self.armor_type.as_deref() {
-            _ if self.is_hat => Some(EquipmentSlot::Head),
-            Some("helmet") => Some(EquipmentSlot::Head),
-            Some("chestplate") => Some(EquipmentSlot::Chest),
-            Some("leggings") => Some(EquipmentSlot::Legs),
-            Some("boots") => Some(EquipmentSlot::Feet),
-            _ => None,
-        };
-        if let Some(slot) = slot {
-            add_component(&mut definition, &java::equippable(), JavaEquippable { slot })?;
-        }
-        if self.is_edible {
-            let consumable = JavaConsumable::new(1.6, ConsumeAnimation::Eat)?;
-            add_component(&mut definition, &java::consumable(), consumable)?;
-            if self.can_always_eat {
-                add_component(&mut definition, &java::food(), JavaFoodProperties::new(0, 0.0, true)?)?;
-            }
-        }
-        if let (true, Some(tool)) = (self.is_chargeable, self.tool_type.as_deref()) {
-            let is_bow = tool == "bow";
-            let max_draw_duration = if is_bow { 1.0 } else { 0.0 };
-            let chargeable =
-                GeyserChargeable::new(max_draw_duration, is_bow, vec![identifier("arrow")?])?;
-            add_component(&mut definition, &geyser::chargeable(), chargeable)?;
-        }
-        if let Some(block) = &self.block {
-            let placer = GeyserBlockPlacer::new(identifier(block)?, false);
-            add_component(&mut definition, &geyser::block_placer(), placer)?;
-        }
-        Ok(definition)
+    let slot = match data.armor_type() {
+        _ if data.is_hat() => Some(EquipmentSlot::Head),
+        Some("helmet") => Some(EquipmentSlot::Head),
+        Some("chestplate") => Some(EquipmentSlot::Chest),
+        Some("leggings") => Some(EquipmentSlot::Legs),
+        Some("boots") => Some(EquipmentSlot::Feet),
+        _ => None,
+    };
+    if let Some(slot) = slot {
+        add_component(&mut definition, &java::equippable(), JavaEquippable { slot })?;
     }
+    if data.is_edible() {
+        let consumable = JavaConsumable::new(1.6, ConsumeAnimation::Eat)?;
+        add_component(&mut definition, &java::consumable(), consumable)?;
+        if data.can_always_eat() {
+            add_component(&mut definition, &java::food(), JavaFoodProperties::new(0, 0.0, true)?)?;
+        }
+    }
+    if let (true, Some(tool)) = (data.is_chargeable(), data.tool_type()) {
+        let is_bow = tool == "bow";
+        let max_draw_duration = if is_bow { 1.0 } else { 0.0 };
+        let chargeable =
+            GeyserChargeable::new(max_draw_duration, is_bow, vec![identifier("arrow")?])?;
+        add_component(&mut definition, &geyser::chargeable(), chargeable)?;
+    }
+    if let Some(block) = data.block() {
+        let placer = GeyserBlockPlacer::new(identifier(block)?, false);
+        add_component(&mut definition, &geyser::block_placer(), placer)?;
+    }
+    Ok(definition)
 }
 
 impl CustomItemData for GeyserNonVanillaCustomItemData {
@@ -176,10 +175,6 @@ impl NonVanillaCustomItemData for GeyserNonVanillaCustomItemData {
         self.tool_type.as_deref()
     }
 
-    fn tool_tier(&self) -> Option<&str> {
-        self.tool_tier.as_deref()
-    }
-
     fn armor_type(&self) -> Option<&str> {
         self.armor_type.as_deref()
     }
@@ -192,20 +187,12 @@ impl NonVanillaCustomItemData for GeyserNonVanillaCustomItemData {
         self.translation_string.as_deref()
     }
 
-    fn repair_materials(&self) -> Option<&HashSet<String>> {
-        self.repair_materials.as_ref()
-    }
-
     fn is_hat(&self) -> bool {
         self.is_hat
     }
 
     fn is_foil(&self) -> bool {
         self.is_foil
-    }
-
-    fn is_tool(&self) -> bool {
-        self.is_tool
     }
 
     fn is_edible(&self) -> bool {
@@ -234,14 +221,11 @@ pub struct Builder {
     max_damage: i32,
     attack_damage: i32,
     tool_type: Option<String>,
-    tool_tier: Option<String>,
     armor_type: Option<String>,
     protection_value: i32,
     translation_string: Option<String>,
-    repair_materials: Option<HashSet<String>>,
     hat: bool,
     foil: bool,
-    tool: bool,
     edible: bool,
     can_always_eat: bool,
     chargeable: bool,
@@ -259,14 +243,11 @@ impl Builder {
             max_damage: 0,
             attack_damage: 0,
             tool_type: None,
-            tool_tier: None,
             armor_type: None,
             protection_value: 0,
             translation_string: None,
-            repair_materials: None,
             hat: false,
             foil: false,
-            tool: false,
             edible: false,
             can_always_eat: false,
             chargeable: false,
@@ -366,12 +347,6 @@ impl Builder {
         self
     }
 
-    /// Set tool tier
-    pub fn tool_tier(&mut self, tool_tier: Option<String>) -> &mut Self {
-        self.tool_tier = tool_tier;
-        self
-    }
-
     /// Set armor type
     pub fn armor_type(&mut self, armor_type: Option<String>) -> &mut Self {
         self.armor_type = armor_type;
@@ -387,12 +362,6 @@ impl Builder {
     /// Set translation string
     pub fn translation_string(&mut self, translation_string: Option<String>) -> &mut Self {
         self.translation_string = translation_string;
-        self
-    }
-
-    /// Set repair materials
-    pub fn repair_materials(&mut self, repair_materials: Option<HashSet<String>>) -> &mut Self {
-        self.repair_materials = repair_materials;
         self
     }
 
@@ -465,14 +434,11 @@ impl Builder {
             max_damage: self.max_damage,
             attack_damage: self.attack_damage,
             tool_type: self.tool_type.clone(),
-            tool_tier: self.tool_tier.clone(),
             armor_type: self.armor_type.clone(),
             protection_value: self.protection_value,
             translation_string: self.translation_string.clone(),
-            repair_materials: self.repair_materials.clone(),
             is_hat: self.hat,
             is_foil: self.foil,
-            is_tool: self.tool,
             is_edible: self.edible,
             can_always_eat: self.can_always_eat,
             is_chargeable: self.chargeable,
@@ -497,7 +463,7 @@ mod tests {
     /// What the client gets about an item
     fn sent(builder: &mut Builder) -> String {
         builder.name("test".to_string()).identifier("mymod:test".to_string()).java_id(7000);
-        let definition = builder.build().unwrap().to_definition().unwrap();
+        let definition = to_definition(&builder.build().unwrap()).unwrap();
         let definition = Box::new(definition).build_non_vanilla().unwrap();
         assert_eq!((definition.java_id(), definition.identifier().to_string()), (7000, "mymod:test".to_string()));
         let context = CustomItemContext::non_vanilla(definition, 9, DEFAULT_BEDROCK_PROTOCOL).unwrap();
@@ -537,6 +503,6 @@ mod tests {
         let mut builder = Builder::new();
         builder.name("test".to_string()).identifier("mymod:test".to_string()).java_id(7000);
         let item = builder.block(Some("My Block".to_string())).build().unwrap();
-        assert!(item.to_definition().is_err());
+        assert!(to_definition(&item).is_err());
     }
 }

@@ -18,7 +18,7 @@ use uuid::Uuid;
 use super::base::Vec3f;
 use super::player::{build_move_player_packet, PLAYER_OFFSET};
 use crate::level::block::java_block::wall_skull_degrees;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::level::physics::Direction;
 use crate::session::GeyserSession;
 use crate::skin::skull_skin::request_and_handle_skin;

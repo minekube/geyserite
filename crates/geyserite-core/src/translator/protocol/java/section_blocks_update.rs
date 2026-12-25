@@ -31,27 +31,13 @@
 //! Blocks of a special type don't go into the packet with all changes. They are sent on their own
 //! by [`send_block`], which may need the chunk cache. That's why it happens after this translator
 //! is done with it.
-//!
-//! The "hack to avoid looking up blockstates for the currently broken position each tick"
-//! (Java's `BlockBreakHandler#getCurrentBlockPos` / `#setUpdatedServerBlockStateId`) and the
-//! unverified-prediction rollback map (`WorldCache#removePrediction`) are ported and wired
-//! here, matching Java's `translate()` exactly: `session.getWorldCache().removePrediction()`
-//! and the break-position hack both run for every entry, before the "skip unchanged blocks"
-//! check. `GeyserSession::block_break_handler()` and `WorldCache`'s prediction map
-//! (`WorldCache::update_server_correct_block_state` / `remove_prediction` /
-//! `end_predictions_up_to`) are the session-level wiring this depends on - see those for
-//! details. `BlockBreakHandler` is fed real Bedrock `PlayerAuthInputPacket` data (see
-//! `network::handler::handle_player_auth_input`), so `current_block_pos()` reflects a real
-//! in-progress break whenever one exists, matching Java.
 
-use crate::registry::BlockRegistries;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-use crate::level::block::types::BlockState;
+use crate::level::block::{is_waterlogged, BlockState};
 use crate::level::block::update::{is_special, refresh_item_frame, send_block};
 use crate::session::cache::block_break::BlockPos as BreakBlockPos;
-use crate::session::cache::world_cache::block_break_hack_matches;
 
 // Re-export protocol types for use by java_handler
 pub use geyserite_protocol_java::packets::ClientboundSectionBlocksUpdatePacket;
@@ -92,7 +78,6 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
             None => return,
         };
 
-        let waterlogged_states = BlockRegistries::waterlogged_states();
         // Fetched once for the whole packet rather than per-entry.
         let mappings = session.block_mappings();
 
@@ -110,13 +95,9 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
             let pos = entry.position;
             let pos_tuple: BreakBlockPos = (pos.x, pos.y, pos.z);
 
-            // Matches Java's `session.getWorldCache().removePrediction(entry.getPosition());`
-            // and the immediately following break-position hack - both run for *every* entry,
-            // even ones the "skip unchanged blocks" check below will later ignore.
+            // Both also for the unchanged blocks that are skipped below
             session.world_cache().remove_prediction(pos_tuple);
-
-            // Hack to avoid looking up blockstates for the currently broken position each tick.
-            if block_break_hack_matches(client_break_pos, pos_tuple) {
+            if client_break_pos == Some(pos_tuple) {
                 session
                     .block_break_handler()
                     .set_updated_server_block_state_id(Some(entry.block));
@@ -161,10 +142,10 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
                 FLAG_ALL,
             ));
 
-            let is_waterlogged = waterlogged_states.contains(entry.block);
-            let was_waterlogged = waterlogged_states.contains(old_block);
-            if was_waterlogged != is_waterlogged {
-                let layer_runtime_id = if is_waterlogged {
+            let waterlogged = is_waterlogged(entry.block);
+            let was_waterlogged = is_waterlogged(old_block);
+            if was_waterlogged != waterlogged {
+                let layer_runtime_id = if waterlogged {
                     mappings.as_ref().map(|m| m.bedrock_water_id as u32).unwrap_or(0)
                 } else {
                     mappings

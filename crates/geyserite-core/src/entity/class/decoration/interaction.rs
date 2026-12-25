@@ -46,17 +46,16 @@ impl EntityClass for InteractionEntity {
         self.update_name_tag(cx);
     }
 
-    fn interact(&self, cx: Cx, hand: Hand) -> InteractionResult {
+    fn interact(&self, cx: Cx, _hand: Hand) -> InteractionResult {
         if !self.response.get() {
             return InteractionResult::Consume;
         }
-        // The client doesn't swing the arm at an armor stand by itself
+        // The client doesn't swing the arm at an armor stand by itself. The Java server does it for us.
         cx.session.send_packet(&AnimatePacket {
             action: AnimateAction::SwingArm,
             runtime_entity_id: cx.session.player_entity().geyser_id(),
             ..Default::default()
         });
-        cx.session.send_swing_hand(hand);
         InteractionResult::Success
     }
 

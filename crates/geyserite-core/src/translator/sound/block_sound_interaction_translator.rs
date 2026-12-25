@@ -17,7 +17,7 @@ use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 use once_cell::sync::Lazy;
 
 use crate::inventory::GeyserItemStack;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::session::GeyserSession;
 
 use super::block::{

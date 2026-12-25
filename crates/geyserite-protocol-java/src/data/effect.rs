@@ -3,105 +3,22 @@
 //! Ported from: org/geysermc/mcprotocollib/protocol/data/game/entity/Effect.java
 //! Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data/game/entity/Effect.java
 
-/// Mob effect types in Java Edition
-///
-/// The ordinal value corresponds to the protocol ID minus one
-/// (e.g., SPEED has ordinal 0 but protocol ID 1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[repr(i32)]
-pub enum Effect {
-    Speed = 0,
-    Slowness = 1,
-    Haste = 2,
-    MiningFatigue = 3,
-    Strength = 4,
-    InstantHealth = 5,
-    InstantDamage = 6,
-    JumpBoost = 7,
-    Nausea = 8,
-    Regeneration = 9,
-    Resistance = 10,
-    FireResistance = 11,
-    WaterBreathing = 12,
-    Invisibility = 13,
-    Blindness = 14,
-    NightVision = 15,
-    Hunger = 16,
-    Weakness = 17,
-    Poison = 18,
-    Wither = 19,
-    HealthBoost = 20,
-    Absorption = 21,
-    Saturation = 22,
-    Glowing = 23,
-    Levitation = 24,
-    Luck = 25,
-    Unluck = 26,
-    SlowFalling = 27,
-    ConduitPower = 28,
-    DolphinsGrace = 29,
-    BadOmen = 30,
-    HeroOfTheVillage = 31,
-    Darkness = 32,
-    TrialOmen = 33,
-    RaidOmen = 34,
-    WindCharged = 35,
-    Weaving = 36,
-    Oozing = 37,
-    Infested = 38,
-    BreathOfTheNautilus = 39,
+crate::packet::numbered! {
+    /// Mob effect types in Java Edition
+    ///
+    /// The ordinal value corresponds to the protocol ID minus one
+    /// (e.g., SPEED has ordinal 0 but protocol ID 1).
+    enum Effect: i32 {
+        Speed, Slowness, Haste, MiningFatigue, Strength, InstantHealth, InstantDamage, JumpBoost,
+        Nausea, Regeneration, Resistance, FireResistance, WaterBreathing, Invisibility, Blindness,
+        NightVision, Hunger, Weakness, Poison, Wither, HealthBoost, Absorption, Saturation, Glowing,
+        Levitation, Luck, Unluck, SlowFalling, ConduitPower, DolphinsGrace, BadOmen,
+        HeroOfTheVillage, Darkness, TrialOmen, RaidOmen, WindCharged, Weaving, Oozing, Infested,
+        BreathOfTheNautilus, Freezing,
+    }
 }
 
-/// All effect values as a static array (equivalent to Java's Effect.VALUES)
-pub static VALUES: &[Effect] = &[
-    Effect::Speed,
-    Effect::Slowness,
-    Effect::Haste,
-    Effect::MiningFatigue,
-    Effect::Strength,
-    Effect::InstantHealth,
-    Effect::InstantDamage,
-    Effect::JumpBoost,
-    Effect::Nausea,
-    Effect::Regeneration,
-    Effect::Resistance,
-    Effect::FireResistance,
-    Effect::WaterBreathing,
-    Effect::Invisibility,
-    Effect::Blindness,
-    Effect::NightVision,
-    Effect::Hunger,
-    Effect::Weakness,
-    Effect::Poison,
-    Effect::Wither,
-    Effect::HealthBoost,
-    Effect::Absorption,
-    Effect::Saturation,
-    Effect::Glowing,
-    Effect::Levitation,
-    Effect::Luck,
-    Effect::Unluck,
-    Effect::SlowFalling,
-    Effect::ConduitPower,
-    Effect::DolphinsGrace,
-    Effect::BadOmen,
-    Effect::HeroOfTheVillage,
-    Effect::Darkness,
-    Effect::TrialOmen,
-    Effect::RaidOmen,
-    Effect::WindCharged,
-    Effect::Weaving,
-    Effect::Oozing,
-    Effect::Infested,
-    Effect::BreathOfTheNautilus,
-];
-
 impl Effect {
-    /// Get all effect values (equivalent to Java's Effect.values())
-    pub fn values() -> &'static [Effect] {
-        VALUES
-    }
-
     /// Get the name of this effect in lowercase (for identifiers)
     pub fn name(self) -> &'static str {
         match self {
@@ -145,53 +62,7 @@ impl Effect {
             Effect::Oozing => "oozing",
             Effect::Infested => "infested",
             Effect::BreathOfTheNautilus => "breath_of_the_nautilus",
-        }
-    }
-
-    /// Create an Effect from a protocol ID (varint)
-    pub fn from_id(id: i32) -> Option<Self> {
-        match id {
-            0 => Some(Effect::Speed),
-            1 => Some(Effect::Slowness),
-            2 => Some(Effect::Haste),
-            3 => Some(Effect::MiningFatigue),
-            4 => Some(Effect::Strength),
-            5 => Some(Effect::InstantHealth),
-            6 => Some(Effect::InstantDamage),
-            7 => Some(Effect::JumpBoost),
-            8 => Some(Effect::Nausea),
-            9 => Some(Effect::Regeneration),
-            10 => Some(Effect::Resistance),
-            11 => Some(Effect::FireResistance),
-            12 => Some(Effect::WaterBreathing),
-            13 => Some(Effect::Invisibility),
-            14 => Some(Effect::Blindness),
-            15 => Some(Effect::NightVision),
-            16 => Some(Effect::Hunger),
-            17 => Some(Effect::Weakness),
-            18 => Some(Effect::Poison),
-            19 => Some(Effect::Wither),
-            20 => Some(Effect::HealthBoost),
-            21 => Some(Effect::Absorption),
-            22 => Some(Effect::Saturation),
-            23 => Some(Effect::Glowing),
-            24 => Some(Effect::Levitation),
-            25 => Some(Effect::Luck),
-            26 => Some(Effect::Unluck),
-            27 => Some(Effect::SlowFalling),
-            28 => Some(Effect::ConduitPower),
-            29 => Some(Effect::DolphinsGrace),
-            30 => Some(Effect::BadOmen),
-            31 => Some(Effect::HeroOfTheVillage),
-            32 => Some(Effect::Darkness),
-            33 => Some(Effect::TrialOmen),
-            34 => Some(Effect::RaidOmen),
-            35 => Some(Effect::WindCharged),
-            36 => Some(Effect::Weaving),
-            37 => Some(Effect::Oozing),
-            38 => Some(Effect::Infested),
-            39 => Some(Effect::BreathOfTheNautilus),
-            _ => None,
+            Effect::Freezing => "freezing",
         }
     }
 

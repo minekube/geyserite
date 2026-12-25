@@ -15,12 +15,12 @@ pub struct ItemEntity {
     parent: ProjectileEntity,
     item: Field<Option<BedrockItemData>>,
     /// -1 is no water
-    water_level: Field<i32>,
+    water_level: Field<Option<i32>>,
 }
 
 impl Default for ItemEntity {
     fn default() -> Self {
-        Self { parent: ProjectileEntity::default(), item: Field::default(), water_level: Field::new(-1) }
+        Self { parent: ProjectileEntity::default(), item: Field::default(), water_level: Field::default() }
     }
 }
 
@@ -65,7 +65,7 @@ impl EntityClass for ItemEntity {
     fn move_absolute_immediate(&self, cx: Cx, position: Vec3f, _rotation: Rotation, on_ground: bool, teleported: bool) {
         let offset = cx.definition().offset;
         // In a full block of water it would float above it
-        cx.base().set_offset(if self.water_level.get() == 0 { -offset } else { offset });
+        cx.base().set_offset(if self.water_level.get() == Some(0) { -offset } else { offset });
         self.parent.move_absolute_immediate(cx, position, Rotation::default(), on_ground, teleported);
         self.water_level.set(get_water_level(cx.block_at(position)));
     }
@@ -88,7 +88,7 @@ impl EntityClass for ItemEntity {
     }
 
     fn is_in_water(&self, _cx: Cx) -> bool {
-        self.water_level.get() != -1
+        self.water_level.get().is_some()
     }
 }
 

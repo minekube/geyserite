@@ -1,25 +1,59 @@
 //! The blocks of Java Edition and the properties of their states
 //!
 //! Ported from: org/geysermc/geyser/level/block/type/Block.java
+//! Ported from: org/geysermc/geyser/item/type/BlockItem.java
 //! Ported from: org/geysermc/geyser/level/block/type/BlockState.java
 //! Ported from: org/geysermc/geyser/level/block/type/BannerBlock.java
 //! Ported from: org/geysermc/geyser/level/block/type/ChestBlock.java
 //! Ported from: org/geysermc/geyser/level/block/type/WallSkullBlock.java
+//! Ported from: org/geysermc/geyser/level/block/property/Property.java
+//! Ported from: org/geysermc/geyser/level/block/property/BasicEnumProperty.java
+//! Ported from: org/geysermc/geyser/level/block/property/BooleanProperty.java
+//! Ported from: org/geysermc/geyser/level/block/property/EnumProperty.java
+//! Ported from: org/geysermc/geyser/level/block/property/IntegerProperty.java
+//! Ported from: org/geysermc/geyser/level/block/property/Properties.java
+//! Ported from: org/geysermc/geyser/level/block/property/ChestType.java
+//! Ported from: org/geysermc/geyser/level/block/property/FrontAndTop.java
+//! Ported from: org/geysermc/geyser/level/block/type/ButtonBlock.java
+//! Ported from: org/geysermc/geyser/level/block/type/FurnaceBlock.java
+//! Ported from: org/geysermc/geyser/level/block/type/TrapDoorBlock.java
+//! Ported from: org/geysermc/geyser/item/type/BlockItem.java
 //!
-//! `block_states.json` is extracted from Blocks.java by `tools/extract_block_states.ts`.
+//! `block_states.json` has the blocks of Blocks.java with the values of their properties. It and
+//! `block_hardness.json` are extracted by `tools/extract_block_states.ts` and
+//! `tools/extract_block_hardness.ts`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::iter::repeat_n;
 use std::sync::OnceLock;
 
 use geyserite_api::block::custom::nonvanilla::JavaBlockState;
+use geyserite_protocol_java::data::component::HolderSet;
 use geyserite_protocol_java::data::BlockEntityType;
+use serde::de::DeserializeOwned;
 use serde::Deserialize;
 
-use super::types::{Block, BlockState};
 use crate::level::physics::{Direction, PistonBehavior};
+use crate::registry::java::JavaRegistries;
+use crate::session::GeyserSession;
 
 const NAMESPACE: &str = "minecraft:";
+
+/// The state of a Java block. What it means follows from its id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct BlockState {
+    java_id: i32,
+}
+
+impl BlockState {
+    pub fn from_java_id(java_id: i32) -> Self {
+        Self { java_id }
+    }
+
+    pub fn java_id(&self) -> i32 {
+        self.java_id
+    }
+}
 
 /// The subclass of `Block` in Java
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -53,8 +87,6 @@ pub struct JavaBlock {
     states: Vec<(String, Vec<String>)>,
     #[serde(default, rename = "entity", deserialize_with = "block_entity_type")]
     block_entity_type: Option<BlockEntityType>,
-    #[serde(default, rename = "push")]
-    push_reaction: PistonBehavior,
     #[serde(default)]
     class: BlockClass,
     /// What the constructor of the subclass gets on top of the identifier
@@ -66,21 +98,31 @@ pub struct JavaBlock {
     first_state: i32,
     #[serde(skip)]
     registry_id: i32,
-    /// How a block of a mod is mined, which can differ between its states
     #[serde(skip)]
-    mining: Option<Block>,
+    breaking: Breaking,
+}
+
+/// What Blocks.java says about breaking and moving a block
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Breaking {
+    destroy_time: f32,
+    requires_correct_tool: bool,
+    push_reaction: Option<String>,
+}
+
+fn load_mapping<T: DeserializeOwned>(name: &str) -> T {
+    serde_json::from_str(&crate::resources::text(&format!("mappings/{name}")))
+        .unwrap_or_else(|error| panic!("mappings/{name}: {error}"))
 }
 
 /// The blocks that mods add to the Java server, by the IDs the server has for them
 #[derive(Debug)]
 pub struct NonVanillaBlocks {
-    /// Java has a block for each of the states too
-    by_state: HashMap<i32, JavaBlock>,
-    /// The last state of the block with the ID
-    state_by_registry_id: HashMap<i32, i32>,
+    /// Java has a block for each of the states too, because they can differ in how they are mined
+    by_state: BTreeMap<i32, JavaBlock>,
     state_by_identifier: HashMap<String, i32>,
-    last_state: i32,
-    last_registry_id: i32,
+    waterlogged: HashSet<i32>,
 }
 
 static NON_VANILLA: OnceLock<NonVanillaBlocks> = OnceLock::new();
@@ -94,11 +136,9 @@ impl NonVanillaBlocks {
     ) -> Result<Self, String> {
         let vanilla_states = JavaBlock::vanilla_states() as i32;
         let mut blocks = Self {
-            by_state: HashMap::new(),
-            state_by_registry_id: HashMap::new(),
+            by_state: BTreeMap::new(),
             state_by_identifier: HashMap::new(),
-            last_state: vanilla_states - 1,
-            last_registry_id: JavaBlock::all().len() as i32 - 1,
+            waterlogged: HashSet::new(),
         };
         for state in states {
             let (identifier, java_id) = (state.identifier(), state.java_id());
@@ -108,33 +148,30 @@ impl NonVanillaBlocks {
                      vanilla block state ({vanilla_states})"
                 ));
             }
-            let clean_identifier = identifier.split('[').next().unwrap_or_default();
-            let registry_id = state.state_group_id();
-            let mut mining = Block::new(clean_identifier);
-            mining.destroy_time = state.block_hardness();
-            mining.requires_correct_tool_for_drops = !state.can_break_with_hand();
-            mining.java_id = registry_id;
             let block = JavaBlock {
-                identifier: clean_identifier.to_string(),
+                identifier: identifier.split('[').next().unwrap_or_default().to_string(),
                 states: Vec::new(),
                 block_entity_type: None,
-                push_reaction: state.piston_behavior().map_or(PistonBehavior::Normal, PistonBehavior::by_name),
                 class: BlockClass::Block,
                 argument: None,
                 item: None,
                 first_state: java_id,
-                registry_id,
-                mining: Some(mining),
+                registry_id: state.state_group_id(),
+                breaking: Breaking {
+                    destroy_time: state.block_hardness(),
+                    requires_correct_tool: !state.can_break_with_hand(),
+                    push_reaction: state.piston_behavior().map(str::to_string),
+                },
             };
             if blocks.by_state.insert(java_id, block).is_some() {
                 return Err(format!(
                     "Duplicate runtime ID {java_id} for non vanilla Java block state {identifier}"
                 ));
             }
-            blocks.state_by_registry_id.insert(registry_id, java_id);
             blocks.state_by_identifier.insert(identifier.to_string(), java_id);
-            blocks.last_state = blocks.last_state.max(java_id);
-            blocks.last_registry_id = blocks.last_registry_id.max(registry_id);
+            if state.waterlogged() {
+                blocks.waterlogged.insert(java_id);
+            }
         }
         Ok(blocks)
     }
@@ -144,8 +181,13 @@ impl NonVanillaBlocks {
         let _ = NON_VANILLA.set(self);
     }
 
-    fn by_registry_id(&self, id: i32) -> Option<&JavaBlock> {
-        self.by_state.get(self.state_by_registry_id.get(&id)?)
+    /// Whether a mod says that water is in the block with the state
+    pub(super) fn is_waterlogged(state: i32) -> bool {
+        NON_VANILLA.get().is_some_and(|blocks| blocks.waterlogged.contains(&state))
+    }
+
+    fn last_state(&self) -> Option<i32> {
+        Some(*self.by_state.last_key_value()?.0)
     }
 }
 
@@ -185,11 +227,14 @@ impl JavaBlock {
     pub fn all() -> &'static [JavaBlock] {
         static BLOCKS: OnceLock<Vec<JavaBlock>> = OnceLock::new();
         BLOCKS.get_or_init(|| {
-            let json = crate::resources::text("mappings/block_states.json");
-            let mut blocks: Vec<JavaBlock> =
-                serde_json::from_str(&json).expect("block_states.json is made by our tool");
+            let mut blocks: Vec<JavaBlock> = load_mapping("block_states.json");
+            let mut breaking: HashMap<String, Breaking> = load_mapping("block_hardness.json");
             let mut next_state = 0;
             for (id, block) in (0..).zip(&mut blocks) {
+                match breaking.remove(&block.identifier) {
+                    Some(it) => block.breaking = it,
+                    None => tracing::error!("block_hardness.json lacks {}", block.identifier),
+                }
                 block.identifier.insert_str(0, NAMESPACE);
                 block.registry_id = id;
                 block.first_state = next_state;
@@ -208,38 +253,14 @@ impl JavaBlock {
     ///
     /// Ported from: `BlockRegistries.BLOCK_STATES.get().size()`
     pub fn total_states() -> usize {
-        match NON_VANILLA.get() {
-            Some(blocks) => blocks.last_state as usize + 1,
-            None => Self::vanilla_states(),
-        }
+        let last = NON_VANILLA.get().and_then(NonVanillaBlocks::last_state);
+        last.map_or_else(Self::vanilla_states, |last| last as usize + 1)
     }
 
-    /// The block with the ID that tags use. IDs between the blocks of mods are air.
-    ///
-    /// Ported from: `BlockRegistries.JAVA_BLOCKS.get(int)`
-    pub fn by_registry_id(id: i32) -> Option<&'static JavaBlock> {
-        let non_vanilla = NON_VANILLA.get();
-        if let Some(block) = non_vanilla.and_then(|blocks| blocks.by_registry_id(id)) {
-            return Some(block);
-        }
-        let index = usize::try_from(id).ok()?;
-        let is_gap = |blocks: &NonVanillaBlocks| id <= blocks.last_registry_id;
-        let air = || non_vanilla.is_some_and(is_gap).then(|| &Self::all()[0]);
-        Self::all().get(index).or_else(air)
-    }
-
-    /// The other way around
-    pub fn registry_id_of(identifier: &str) -> Option<i32> {
-        let vanilla = Self::by_identifier(identifier).filter(|block| block.identifier == identifier);
-        let non_vanilla = || NON_VANILLA.get()?.by_state.values().find(|block| block.identifier == identifier);
-        vanilla.or_else(non_vanilla).map(Self::registry_id)
-    }
-
-    /// The identifiers of all blocks, in the order of their registry ids
-    pub fn identifiers() -> impl Iterator<Item = &'static str> {
-        let vanilla = Self::all().len() as i32;
-        let count = NON_VANILLA.get().map_or(vanilla, |blocks| blocks.last_registry_id + 1);
-        (0..count).filter_map(Self::by_registry_id).map(Self::identifier)
+    /// The blocks of mods with their registry ids. The states of a block share one entry.
+    pub(crate) fn non_vanilla() -> impl Iterator<Item = (i32, &'static JavaBlock)> {
+        let blocks = NON_VANILLA.get().into_iter().flat_map(|blocks| blocks.by_state.values());
+        blocks.map(|block| (block.registry_id, block))
     }
 
     /// Finds a block of vanilla
@@ -261,12 +282,7 @@ impl JavaBlock {
 
     /// Whether it comes from a mod of the Java server
     pub fn is_non_vanilla(&self) -> bool {
-        self.mining.is_some()
-    }
-
-    /// Everything that matters when a player mines the block
-    pub fn mining(&self) -> Option<Block> {
-        self.mining.clone().or_else(|| super::blocks::get_block(&self.identifier))
+        self.first_state >= Self::vanilla_states() as i32
     }
 
     /// Tags use it
@@ -278,12 +294,28 @@ impl JavaBlock {
         self.class
     }
 
-    pub fn push_reaction(&self) -> PistonBehavior {
-        self.push_reaction
-    }
-
     pub fn block_entity_type(&self) -> Option<BlockEntityType> {
         self.block_entity_type
+    }
+
+    /// How long it takes to break the block, -1 if it can't be broken
+    pub fn destroy_time(&self) -> f32 {
+        self.breaking.destroy_time
+    }
+
+    pub fn requires_correct_tool_for_drops(&self) -> bool {
+        self.breaking.requires_correct_tool
+    }
+
+    pub fn push_reaction(&self) -> PistonBehavior {
+        self.breaking.push_reaction.as_deref().map_or_else(Default::default, PistonBehavior::by_name)
+    }
+
+    /// Whether the block is in a list or a tag of the server
+    ///
+    /// Ported from: `Block.is(GeyserSession, HolderSet)`
+    pub fn is(&self, session: &GeyserSession, blocks: &HolderSet) -> bool {
+        session.java_registries().is_in_set(JavaRegistries::BLOCK, blocks, self.registry_id)
     }
 
     /// The item that places the block, without its namespace
@@ -302,7 +334,7 @@ impl JavaBlock {
 
     /// Java's `instanceof BlockItem`
     pub fn is_block_item(identifier: &str) -> bool {
-        let id = identifier.strip_prefix("minecraft:").unwrap_or(identifier);
+        let id = identifier.strip_prefix(NAMESPACE).unwrap_or(identifier);
         Self::all().iter().any(|block| block.item() == Some(id))
     }
 
@@ -383,7 +415,10 @@ impl BlockState {
         if let Some(index) = indexes.get(usize::try_from(self.java_id()).ok()?) {
             return blocks.get(usize::from(*index));
         }
-        let non_vanilla = NON_VANILLA.get().filter(|blocks| self.java_id() <= blocks.last_state)?;
+        let non_vanilla = NON_VANILLA.get()?;
+        if self.java_id() > non_vanilla.last_state()? {
+            return None;
+        }
         // IDs between the blocks of mods are air
         Some(non_vanilla.by_state.get(&self.java_id()).unwrap_or(&blocks[0]))
     }
@@ -393,6 +428,13 @@ impl BlockState {
     /// Ported from: `BlockRegistries.NON_VANILLA_BLOCK_IDS.get().get(int)`
     pub fn is_non_vanilla(&self) -> bool {
         self.block().is_some_and(JavaBlock::is_non_vanilla)
+    }
+
+    /// Whether this is a state of the block with this id, which comes without a namespace
+    ///
+    /// Ported from: `BlockState.is`
+    pub fn is(&self, block_id: &str) -> bool {
+        self.block().is_some_and(|block| block.id() == block_id)
     }
 
     /// The identifier of the block, without the properties of the state
@@ -526,7 +568,7 @@ pub(crate) fn register_mod_blocks() -> i32 {
     };
     let states = [
         state("mymod:crate[open=false]", 0, MOD_CRATE_ID, |it| {
-            it.block_hardness(2.0).piston_behavior(Some("destroy".to_string()));
+            it.block_hardness(2.0).piston_behavior(Some("popped".to_string()));
         }),
         state("mymod:crate[open=true]", 1, MOD_CRATE_ID, |it| {
             it.block_hardness(4.0).can_break_with_hand(true).waterlogged(true);
@@ -548,6 +590,7 @@ pub(crate) const MOD_CRATE_ID: i32 = 5000;
 mod tests {
     use super::*;
     use crate::level::block::GeyserJavaBlockState;
+    use crate::registry::java::JavaRegistryProvider;
 
     #[test]
     fn states_know_their_block_and_properties() {
@@ -578,10 +621,22 @@ mod tests {
     }
 
     #[test]
+    fn blocks_know_how_they_break() {
+        let block = |id| JavaBlock::by_identifier(id).unwrap();
+        assert_eq!(block("stone").destroy_time(), 1.5);
+        assert!(block("stone").requires_correct_tool_for_drops());
+        assert_eq!(block("bedrock").destroy_time(), -1.0);
+        assert_eq!(block("oak_planks").push_reaction(), PistonBehavior::PushPull);
+        assert_eq!(block("oak_sapling").push_reaction(), PistonBehavior::Popped);
+        assert_eq!(block("red_glazed_terracotta").push_reaction(), PistonBehavior::Push);
+        assert_eq!(block("moving_piston").push_reaction(), PistonBehavior::Immoveable);
+    }
+
+    #[test]
     fn states_are_found_by_how_they_are_written() {
         for state in JavaBlock::all().iter().flat_map(JavaBlock::states) {
             let found = BlockState::by_identifier(&state.to_string());
-            assert_eq!(found.map(|it| it.java_id()), Some(state.java_id()));
+            assert_eq!(found, Some(state));
             assert_eq!(state.identifier(), state.to_string().split('[').next());
         }
         for unknown in [
@@ -603,14 +658,14 @@ mod tests {
         let state = |id| BlockState::from_java_id(first + id);
         let closed = state(0).block().unwrap();
         assert_eq!((closed.identifier(), closed.id()), ("mymod:crate", "mymod:crate"));
-        assert_eq!(closed.push_reaction(), PistonBehavior::Destroy);
-        assert_eq!(state(1).block().unwrap().push_reaction(), PistonBehavior::Normal);
+        assert_eq!(closed.push_reaction(), PistonBehavior::Popped);
+        assert_eq!(state(1).block().unwrap().push_reaction(), PistonBehavior::PushPull);
         assert_eq!((closed.block_entity_type(), closed.item_identifier()), (None, None));
         assert_eq!(closed.states().map(|it| it.java_id()).collect::<Vec<_>>(), [first]);
         // Every state is mined in its own way
         let mining = |id| {
-            let block = state(id).block().unwrap().mining().unwrap();
-            (block.destroy_time(), block.requires_correct_tool_for_drops(), block.java_id)
+            let block = state(id).block().unwrap();
+            (block.destroy_time(), block.requires_correct_tool_for_drops(), block.registry_id())
         };
         assert_eq!(mining(0), (2.0, true, MOD_CRATE_ID));
         assert_eq!(mining(1), (4.0, false, MOD_CRATE_ID));
@@ -636,17 +691,17 @@ mod tests {
     #[test]
     fn blocks_of_mods_have_the_ids_that_tags_use() {
         register_mod_blocks();
-        let name = |id| JavaBlock::by_registry_id(id).map(JavaBlock::identifier);
+        let registries = JavaRegistryProvider::default();
+        let blocks = registries.registry(JavaRegistries::BLOCK);
+        let name = |id| blocks.get(id).map(|block| block.identifier());
         assert_eq!((name(0), name(1)), (Some("minecraft:air"), Some("minecraft:stone")));
         assert_eq!(name(MOD_CRATE_ID), Some("mymod:crate"));
-        assert_eq!(name(MOD_CRATE_ID + 1), Some("minecraft:air"));
-        assert_eq!(name(MOD_CRATE_ID + 2), Some("mymod:lamp"));
+        assert_eq!((name(MOD_CRATE_ID + 1), name(MOD_CRATE_ID + 2)), (None, Some("mymod:lamp")));
         assert_eq!((name(MOD_CRATE_ID + 3), name(-1)), (None, None));
-        assert_eq!(JavaBlock::registry_id_of("mymod:lamp"), Some(MOD_CRATE_ID + 2));
-        assert_eq!(JavaBlock::registry_id_of("minecraft:stone"), Some(1));
-        assert_eq!(JavaBlock::registry_id_of("stone"), None);
-        let names: Vec<_> = JavaBlock::identifiers().collect();
-        assert_eq!((names.len() as i32, names[1]), (MOD_CRATE_ID + 3, "minecraft:stone"));
+        assert_eq!(blocks.id("mymod:lamp"), Some(MOD_CRATE_ID + 2));
+        assert_eq!((blocks.id("minecraft:stone"), blocks.id("lamp")), (Some(1), None));
+        let names: Vec<_> = blocks.keys().collect();
+        assert_eq!((names.len(), names[1]), (JavaBlock::all().len() + 2, "minecraft:stone"));
         assert_eq!(names.last(), Some(&"mymod:lamp"));
     }
 
@@ -687,6 +742,25 @@ mod tests {
         assert!(!block("minecraft:zombie_head").is_player_head());
         assert_eq!(block("oak_shelf").block_entity_type(), Some(BlockEntityType::Shelf));
         assert_eq!(block("stone").block_entity_type(), None);
+    }
+
+    /// The values that aren't in the order of the alphabet decide the ids of the states
+    #[test]
+    fn values_have_the_order_of_java() {
+        let values = |id: &str, property: &str| {
+            let block = JavaBlock::by_identifier(id).unwrap();
+            let (_, values) = block.states.iter().find(|(name, _)| name == property).unwrap();
+            values.clone()
+        };
+        assert_eq!(values("chest", "type"), ["single", "left", "right"]);
+        let orientations = values("crafter", "orientation");
+        assert_eq!(orientations.len(), 12);
+        assert_eq!(orientations[0], "down_east");
+        let instruments = values("note_block", "instrument");
+        assert_eq!(instruments.len(), 27);
+        let pling = instruments.iter().position(|it| it == "pling").unwrap();
+        let trumpets = ["trumpet", "trumpet_exposed", "trumpet_oxidized", "trumpet_weathered"];
+        assert_eq!(instruments[pling + 1..pling + 5], trumpets);
     }
 
     #[test]

@@ -28,12 +28,12 @@ impl VersionedPacket for ClientboundCloseFormPacket {
         310
     }
 
-    /// Signal-only packet with no data fields. Parameters intentionally unused.
+    /// The packet has no fields in Java
     fn serialize(&self, _: &mut BytesMut, _: i32) -> Result<(), ProtocolError> {
         Ok(())
     }
 
-    /// Signal-only packet with no data fields. Parameters intentionally unused.
+    /// The packet has no fields in Java
     fn deserialize(_: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
         Ok(Self)
     }

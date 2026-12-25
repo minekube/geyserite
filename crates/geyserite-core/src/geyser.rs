@@ -14,8 +14,8 @@ use geyserite_api::event::lifecycle::{GeyserDefineCustomBlocksEvent, GeyserDefin
 use geyserite_api::{
     set_api,
     install_custom_item_definition_provider, install_entity_definition_provider, AuthType, EventBus, EventRegistrar,
-    GeyserDefineEntitiesEvent, GeyserDefineEntityPropertiesEvent, GeyserPostInitializeEvent, GeyserShutdownEvent,
-    Identifier,
+    GeyserDefineEntitiesEvent, GeyserDefineEntityPropertiesEvent, GeyserPostInitializeEvent, GeyserPostReloadEvent,
+    GeyserPreInitializeEvent, GeyserPreReloadEvent, GeyserShutdownEvent, Identifier,
 };
 use once_cell::sync::OnceCell;
 use parking_lot::{Mutex, RwLock};
@@ -29,7 +29,7 @@ use crate::config::GeyserConfig;
 use crate::constants::NAME;
 use crate::entity::class::projectile::DANGEROUS_SKULL;
 use crate::entity::{BedrockEntityDefinition, BedrockEntityDefinitionRegistry, ENTITY_DEFINITIONS};
-use crate::event::{GeyserEventBus, GeyserPostReloadEvent, GeyserPreInitializeEvent, GeyserPreReloadEvent};
+use crate::event::GeyserEventBus;
 use crate::extension::GeyserExtensionManager;
 use crate::item::GeyserCustomItemDefinitionProvider;
 use crate::level::bedrock_dimension::change_bedrock_nether_id;
@@ -39,7 +39,8 @@ use crate::privacy::{install_panic_hook, PrivacyPolicy};
 use crate::registry::loader::ResourcePackLoader;
 use crate::registry::mappings::built_in_mappings::BuiltInMappings;
 use crate::registry::populator::custom_item::CustomItemRegistry;
-use crate::registry::populator::{custom_content, custom_skull};
+use crate::registry::java::BuiltInJavaRegistries;
+use crate::registry::populator::{custom_biome, custom_content, custom_skull};
 use crate::registry::Registries;
 use crate::scoreboard::ScoreboardUpdater;
 use crate::session::{PendingMicrosoftAuthentication, SessionManager};
@@ -279,18 +280,20 @@ impl Geyser {
         self.event_bus.subscribe(|event: &mut GeyserDefineCustomItemsEvent| BuiltInMappings::register_items(event));
 
         let custom_content = self.config().gameplay.enable_custom_content;
+        let custom_mappings = self.config_folder().join("custom_mappings");
         if custom_content {
-            let custom_mappings = self.config_folder().join("custom_mappings");
             self.custom_item_registry.load(&custom_mappings, &self.event_bus);
         }
         // Before the blocks and the resource packs, which both depend on it
         custom_skull::populate(self).await;
         Registries::load();
         if custom_content {
-            for (index, version) in crate::network::SUPPORTED_PROTOCOLS.iter().enumerate() {
-                custom_content::populate(&self.custom_item_registry, version.protocol, index == 0);
+            Registries::set_custom_biomes(custom_biome::define(&custom_mappings, &self.event_bus));
+            for (index, (_, protocol)) in crate::registry::populator::PALETTES.into_iter().enumerate() {
+                custom_content::populate(&self.custom_item_registry, protocol, index == 0);
             }
         }
+        BuiltInJavaRegistries::freeze();
     }
 
     /// The part of the start that a reload repeats.
@@ -335,7 +338,7 @@ impl Geyser {
                 return Err(error);
             }
         };
-        let news = NewsHandler::start(build_data::BRANCH, build_data::build_number());
+        let news = NewsHandler::start(build_data::branch(), build_data::build_number());
         news.handle_news(NewsItemAction::OnServerStarted);
         *self.running.lock() = Some(Running {
             server,
@@ -401,7 +404,7 @@ impl Geyser {
             self.disable().await;
         }
         self.event_bus.fire(&mut GeyserShutdownEvent);
-        self.extension_manager.disable_extensions();
+        self.extension_manager.disable_extensions(&self.event_bus);
         info!("{}", GeyserLocale::get_locale_string_log("geyser.core.shutdown.done"));
     }
 

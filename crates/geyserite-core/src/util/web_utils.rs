@@ -319,7 +319,7 @@ impl WebUtils {
             .map_err(|e| format!("Failed to create cache directory: {}", e))?;
 
         let client = get_client();
-        let response = client
+        let mut response = client
             .get(url)
             .send()
             .await
@@ -414,26 +414,27 @@ impl WebUtils {
 
         let download_path = cache_dir.join(format!("{}_{}.zip", url_hash, timestamp));
 
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|e| format!("Failed to download pack from {}: {}", url, e))?;
+        // Never in memory as a whole, as a pack can be larger than what a small container has
+        let mut file = File::create(&download_path)
+            .map_err(|e| format!("Failed to create pack file: {}", e))?;
+        let mut size = 0;
+        while let Some(part) =
+            response.chunk().await.map_err(|e| format!("Failed to download pack from {}: {}", url, e))?
+        {
+            file.write_all(&part).map_err(|e| format!("Failed to write pack file: {}", e))?;
+            size += part.len();
+        }
 
         // Verify size
-        if bytes.len() != content_length {
+        if size != content_length {
+            let _ = fs::remove_file(&download_path);
             return Err(format!(
                 "Size mismatch with resource pack at url: {}. Downloaded pack has {} bytes, expected {} bytes!",
                 url,
-                bytes.len(),
+                size,
                 content_length
             ));
         }
-
-        // Write file
-        let mut file = File::create(&download_path)
-            .map_err(|e| format!("Failed to create pack file: {}", e))?;
-        file.write_all(&bytes)
-            .map_err(|e| format!("Failed to write pack file: {}", e))?;
 
         // Check if this is a zip containing a zip (some servers do this)
         let final_path = match check_and_extract_nested_zip(&download_path, &cache_dir, url_hash, timestamp) {

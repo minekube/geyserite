@@ -1,31 +1,37 @@
-//! Tag data structure
+//! Names a tag of a registry
 //!
 //! Ported from: org/geysermc/geyser/session/cache/tags/Tag.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/tags/Tag.java
 
-use geyserite_api::util::Identifier;
-use super::super::registry::JavaRegistryKey;
-use std::hash::Hash;
+use std::borrow::Cow;
 
-/// A tag in any of the registries that tags are loaded for by Geyser
-///
-/// Ported from: org/geysermc/geyser/session/cache/tags/Tag.java
-/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/tags/Tag.java
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Tag<T: Clone + Send + Sync + PartialEq + Eq + Hash> {
-    /// The registry this tag belongs to
+use crate::registry::java::JavaRegistryKey;
+
+/// A group of entries of a registry, like all blocks that are made of wool
+pub struct Tag<T: 'static> {
     pub registry: JavaRegistryKey<T>,
-    /// The tag identifier
-    pub tag: Identifier,
+    pub key: Cow<'static, str>,
 }
 
-impl<T: Clone + Send + Sync + PartialEq + Eq + Hash> Tag<T> {
-    /// Create a new tag
-    ///
-    /// # Parameters
-    /// - `registry`: The registry this tag belongs to
-    /// - `tag`: The tag identifier
-    pub fn new(registry: JavaRegistryKey<T>, tag: Identifier) -> Self {
-        Self { registry, tag }
+impl<T> Tag<T> {
+    pub const fn new(registry: JavaRegistryKey<T>, key: &'static str) -> Self {
+        Self { registry, key: Cow::Borrowed(key) }
+    }
+}
+
+impl<T> Clone for Tag<T> {
+    fn clone(&self) -> Self {
+        Self { registry: self.registry, key: self.key.clone() }
+    }
+}
+
+impl<T> PartialEq for Tag<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.registry == other.registry && self.key == other.key
+    }
+}
+
+impl<T> std::fmt::Debug for Tag<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "#{} of {}", self.key, self.registry.name)
     }
 }

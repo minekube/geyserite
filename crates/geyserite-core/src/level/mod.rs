@@ -9,30 +9,28 @@ pub mod block;
 pub mod chunk;
 pub mod effect_type;
 pub mod firework_color;
-pub mod fluid;
 pub mod game_rule;
 pub mod game_rule_handler;
 pub mod geyser_advancement;
 mod geyser_world_manager;
+mod java_biome;
 pub mod java_dimension;
 pub mod jukebox_song;
 mod map_color;
 pub mod painting_type;
+pub mod particle;
 pub mod physics;
 
 pub use bedrock_dimension::BedrockDimension;
-pub use bedrock_map_icon::bedrock_map_icon;
+pub use bedrock_map_icon::BedrockMapIcon;
 pub use effect_type::EffectType;
-pub use block::{
-    contains_water, get_slipperiness, get_water_height, get_water_level, is_waterlogged,
-    DEFAULT_SLIPPERINESS, WATER_LEVEL_FULL, WATER_LEVEL_MAX, WATER_LEVEL_NONE,
-};
+pub use block::{get_slipperiness, get_water_height, get_water_level, is_waterlogged};
 pub use chunk::{BlockStorage, GeyserChunkSection};
+pub use java_biome::JavaBiome;
 pub use java_dimension::JavaDimension;
 pub use jukebox_song::JukeboxSong;
 pub use map_color::map_color_to_abgr;
 pub use physics::{BoundingBox, CollisionManager};
 pub use firework_color::FireworkColor;
-pub use fluid::Fluid;
 pub use geyser_advancement::GeyserAdvancement;
 pub use painting_type::PaintingType;

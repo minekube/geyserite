@@ -11,7 +11,7 @@ use bedrock_protocol_rs::types::Vector3f;
 use crate::translator::sound::block_sound_interaction_translator::{
     can_interact, item_java_identifier,
 };
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::session::GeyserSession;
 use crate::translator::sound::SoundInteractionTranslator;
 

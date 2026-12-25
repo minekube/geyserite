@@ -1,22 +1,23 @@
 //! What entities have to know about items
+//!
+//! Ported from: org/geysermc/geyser/item/type/DyeItem.java
 
-use bedrock_protocol_rs::packet::{ItemData, LevelSoundEventPacket};
+use bedrock_protocol_rs::packet::{EntityEventType, ItemData, LevelSoundEventPacket};
 use bedrock_protocol_rs::types::EntityDataValue;
-use geyserite_protocol_java::data::{
-    DataComponentType, DataComponentValue, Equippable, HolderSet, ResourceKey,
-};
+use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, Equippable};
 use geyserite_protocol_java::packets::serverbound::Hand;
 use geyserite_protocol_java::packets::ItemStackJava;
 
 use super::living::MobEntity;
 use super::vehicle::BoatEntity;
 use super::Cx;
-use crate::entity::{EquipmentSlot, Vec3f};
+use crate::entity::{EntityFlag, EquipmentSlot, Vec3f};
 use crate::inventory::banner::DyeColor;
 use crate::inventory::GeyserItemStack;
 use crate::item::EnchantmentComponent;
 use crate::level::BoundingBox;
-use crate::session::cache::tag_cache::registry;
+use crate::registry::java::{JavaRegistries, RegistryUnit};
+use crate::session::cache::tags::Tag;
 use crate::translator::item::{BedrockItemData, ItemTranslator};
 use crate::util::item_utils::ItemUtils;
 use crate::util::nbt_map::Compound;
@@ -57,9 +58,8 @@ impl<'a> Cx<'a> {
         !item.is_empty() && holders.iter().any(|holder| holder.as_string() == identifier)
     }
 
-    /// Looks into an item tag of vanilla, without `minecraft:`.
-    pub fn is_in_tag(self, item: &GeyserItemStack, tag: &str) -> bool {
-        !item.is_empty() && self.session.tag_cache().is_item_in_tag(&ResourceKey::minecraft(tag), item.java_id())
+    pub fn is_in_tag(self, item: &GeyserItemStack, tag: &Tag<RegistryUnit>) -> bool {
+        !item.is_empty() && self.session.java_registries().is(tag, item.java_id())
     }
 
     pub fn component(self, item: &GeyserItemStack, component: DataComponentType) -> Option<DataComponentValue> {
@@ -79,13 +79,9 @@ impl<'a> Cx<'a> {
     /// Ported from: `EntityUtils.equipmentUsableByEntity`
     pub fn can_equip(self, equippable: &Equippable) -> bool {
         let id = self.java_type().id() as i32;
-        match &equippable.allowed_entities {
-            None => true,
-            Some(HolderSet::Direct(entities)) => entities.contains(&id),
-            Some(HolderSet::Tag(tag)) => {
-                self.session.tag_cache().is_in_tag(&registry::entity_type(), &ResourceKey::parse(tag), id)
-            }
-        }
+        let registries = self.session.java_registries();
+        let allowed = equippable.allowed_entities.as_ref();
+        allowed.is_none_or(|allowed| registries.is_in_set(JavaRegistries::ENTITY_TYPE, allowed, id))
     }
 
     /// Name tags without a name do nothing.
@@ -100,6 +96,21 @@ impl<'a> Cx<'a> {
 
     pub fn is_leashable(self) -> bool {
         self.class().is::<MobEntity>() || self.class().is::<BoatEntity>()
+    }
+
+    /// Shows the leash to its holder, or removes it
+    ///
+    /// Ported from: `Leashable.setLeashHolder`
+    pub fn set_leash_holder(self, holder: Option<u64>) {
+        if holder.is_none() && !self.is_leashed() {
+            return;
+        }
+        self.set_flag(EntityFlag::Leashed, holder.is_some());
+        self.class().set_leash_holder_id(self, holder.map_or(-1, |id| id as i64));
+        self.update_bedrock_metadata();
+        if holder.is_none() {
+            self.play_entity_event(EntityEventType::RemoveLeash, 0);
+        }
     }
 
     pub fn is_leashed(self) -> bool {
@@ -217,7 +228,7 @@ impl Cx<'_> {
     pub fn play_sound_event(self, sound: u32) {
         self.session.send_packet(&LevelSoundEventPacket {
             sound,
-            position: self.entity.bedrock_position().into(),
+            position: self.bedrock_position().into(),
             extra_data: -1,
             identifier: ":".to_string(),
             ..Default::default()
@@ -226,14 +237,18 @@ impl Cx<'_> {
 
     /// Whether the item stays on the entity, like with the curse of binding
     pub fn prevents_armor_change(self, item: &GeyserItemStack) -> bool {
-        ItemUtils::has_effect(self.session, Some(item), EnchantmentComponent::PreventArmorChange)
+        ItemUtils::has_effect(
+            &self.session.java_registries(),
+            item,
+            EnchantmentComponent::PreventArmorChange,
+        )
     }
 
     pub fn is_repaired_by(self, armor: &GeyserItemStack, item: &GeyserItemStack) -> bool {
         match self.component(armor, DataComponentType::Repairable) {
-            Some(DataComponentValue::HolderSet(HolderSet::Direct(items))) => items.contains(&item.java_id()),
-            Some(DataComponentValue::HolderSet(HolderSet::Tag(tag))) => {
-                self.session.tag_cache().is_item_in_tag(&ResourceKey::parse(&tag), item.java_id())
+            Some(DataComponentValue::HolderSet(items)) => {
+                let registries = self.session.java_registries();
+                registries.is_in_set(JavaRegistries::ITEM, &items, item.java_id())
             }
             _ => false,
         }

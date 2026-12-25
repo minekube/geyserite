@@ -10,6 +10,7 @@
 //! Ported: 118 translators
 
 pub mod add_entity;
+pub mod add_entity_motion;
 pub mod award_stats;
 pub mod block_destruction;
 pub mod block_event;
@@ -74,6 +75,7 @@ pub mod sound;
 pub mod stop_sound;
 pub mod set_title_text;
 pub mod set_titles_animation;
+pub mod swing_animation;
 pub mod system_chat;
 pub mod teleport_entity;
 pub mod ticking_state;
@@ -117,11 +119,10 @@ pub mod update_enabled_features;
 pub mod update_recipes;
 
 pub use add_entity::JavaAddEntityTranslator;
+pub use add_entity_motion::JavaAddEntityMotionTranslator;
 pub use award_stats::JavaAwardStatsTranslator;
 pub use code_of_conduct::JavaCodeOfConductTranslator;
-pub use block_destruction::{
-    BlockBreakStage, ClientboundBlockDestructionPacket, JavaBlockDestructionTranslator,
-};
+pub use block_destruction::JavaBlockDestructionTranslator;
 pub use block_event::{ClientboundBlockEventPacket, JavaBlockEventTranslator};
 pub use animate::JavaAnimateTranslator;
 pub use change_difficulty::JavaChangeDifficultyTranslator;
@@ -140,9 +141,7 @@ pub use initialize_border::JavaInitializeBorderTranslator;
 pub use keep_alive::JavaKeepAliveTranslator;
 pub use level_chunk_with_light::JavaLevelChunkWithLightTranslator;
 pub use level_event::{ClientboundLevelEventPacket, JavaLevelEventTranslator};
-pub use level_particles::{
-    ClientboundLevelParticlesPacket, JavaLevelParticlesTranslator, ParticleType,
-};
+pub use level_particles::{ClientboundLevelParticlesPacket, JavaLevelParticlesTranslator};
 pub use login::JavaLoginTranslator;
 pub use low_disk_space_warning::{
     ClientboundLowDiskSpaceWarningPacket, JavaLowDiskSpaceWarningTranslator,
@@ -187,6 +186,7 @@ pub use sound::JavaSoundTranslator;
 pub use stop_sound::JavaStopSoundTranslator;
 pub use set_title_text::JavaSetTitleTextTranslator;
 pub use set_titles_animation::JavaSetTitlesAnimationTranslator;
+pub use swing_animation::JavaSwingAnimationTranslator;
 pub use system_chat::JavaSystemChatTranslator;
 pub use teleport_entity::JavaTeleportEntityTranslator;
 pub use ticking_state::JavaTickingStateTranslator;

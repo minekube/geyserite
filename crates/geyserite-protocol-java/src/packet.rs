@@ -6,6 +6,7 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use uuid::Uuid;
 
+use crate::crypt::ConnectionSettings;
 use crate::error::{JavaProtocolError, Result};
 use crate::state::ProtocolState;
 
@@ -56,6 +57,8 @@ pub struct RawPacket {
     /// Raw packet data (after ID)
     pub data: Bytes,
     diagnostic_kind: OutboundDiagnosticKind,
+    /// What the connection uses once this packet was sent
+    settings_after: Option<ConnectionSettings>,
 }
 
 impl RawPacket {
@@ -65,7 +68,18 @@ impl RawPacket {
             id,
             data,
             diagnostic_kind: OutboundDiagnosticKind::None,
+            settings_after: None,
         }
+    }
+
+    /// Everything after this packet is sent with the settings
+    pub fn with_settings_after(mut self, settings: ConnectionSettings) -> Self {
+        self.settings_after = Some(settings);
+        self
+    }
+
+    pub fn settings_after(&self) -> Option<&ConnectionSettings> {
+        self.settings_after.as_ref()
     }
 
     /// Mark this packet as the fixed Java-chat-command milestone for the explicit, test-only
@@ -212,7 +226,15 @@ pub(crate) fn read_bytes(buf: &mut impl Buf, length: usize) -> Result<Vec<u8>> {
 
 /// Read a byte array with its length in front
 pub(crate) fn read_byte_array(buf: &mut impl Buf) -> Result<Vec<u8>> {
+    read_byte_array_max(buf, usize::MAX)
+}
+
+/// Read a byte array that Java limits to `max` bytes
+pub(crate) fn read_byte_array_max(buf: &mut impl Buf, max: usize) -> Result<Vec<u8>> {
     let length = read_length(buf)?;
+    if length > max {
+        return Err(decoding(format!("Byte array of {length}, but the limit is {max}")));
+    }
     read_bytes(buf, length)
 }
 
@@ -274,8 +296,8 @@ pub(crate) fn read_list_max<B: Buf, T>(
     if length > max {
         return Err(decoding(format!("List of {length}, but the limit is {max}")));
     }
-    // Every element has at least one byte, so a wrong length can't reserve much memory
-    let mut list = Vec::with_capacity(length.min(buf.remaining()));
+    // A wrong length can't reserve much memory
+    let mut list = Vec::with_capacity(length.min(buf.remaining()).min(1024));
     for _ in 0..length {
         list.push(read(buf)?);
     }
@@ -298,6 +320,28 @@ pub(crate) fn rest(buf: &mut impl Buf) -> Vec<u8> {
 pub(crate) fn by_ordinal<T: Copy>(id: i32, values: &[T]) -> Option<T> {
     values.get(usize::try_from(id).ok()?).copied()
 }
+
+/// An enum whose values have their position as id, like the enums of Java
+macro_rules! numbered {
+    ($(#[$attribute:meta])* enum $name:ident: $int:ident { $($(#[$doc:meta])* $value:ident),* $(,)? }) => {
+        $(#[$attribute])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        #[repr($int)]
+        pub enum $name {
+            $($(#[$doc])* $value),*
+        }
+
+        impl $name {
+            /// All values, ordered by their id
+            pub const VALUES: &'static [Self] = &[$(Self::$value),*];
+
+            pub fn from_id(id: $int) -> Option<Self> {
+                Self::VALUES.get(usize::try_from(id).ok()?).copied()
+            }
+        }
+    };
+}
+pub(crate) use numbered;
 
 /// Read a VarInt that is the id of a value
 pub(crate) fn read_enum<T>(

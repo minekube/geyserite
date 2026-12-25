@@ -9,7 +9,7 @@ use crate::error::Result;
 use crate::packet::{
     by_ordinal, known, read_byte_array, read_count, read_enum, read_list_max,
     read_nullable, read_string, read_string_max, read_uuid, read_varint, read_varlong, rest,
-    write_list, write_nullable, write_string, write_varint, write_varlong,
+    write_bool, write_list, write_nullable, write_string, write_varint, write_varlong,
 };
 use crate::packets::clientbound::{read_ordinal, BlockPos};
 
@@ -255,15 +255,6 @@ impl ServerboundClientCommandPacket {
     }
 }
 
-/// Swing arm packet - player swings arm
-///
-/// Reference: https://wiki.vg/Protocol#Swing_Arm
-#[derive(Debug, Clone, Copy)]
-pub struct ServerboundSwingPacket {
-    /// Hand used (0 = main hand, 1 = off hand)
-    pub hand: Hand,
-}
-
 /// Player hand
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(i32)]
@@ -279,23 +270,33 @@ impl Hand {
     }
 }
 
-impl ServerboundSwingPacket {
-    pub const PACKET_ID: i32 = 0x3F; // Protocol 774 (1.21.11)
+impl crate::packets::wire::Wire for Hand {
+    type Value = Self;
 
-    pub fn new(hand: Hand) -> Self {
-        Self { hand }
+    fn read(buf: &mut Bytes) -> Result<Self> {
+        Ok(Self::by_id(read_varint(buf)?))
     }
 
-    pub fn main_hand() -> Self {
-        Self::new(Hand::MainHand)
+    fn write(buf: &mut BytesMut, value: &Self) {
+        write_varint(buf, *value as i32);
     }
+}
 
-    pub fn off_hand() -> Self {
-        Self::new(Hand::OffHand)
-    }
+/// The player hits, always with the main hand
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundPunchPacket.java
+#[derive(Debug, Clone, Copy)]
+pub struct ServerboundPunchPacket;
 
-    pub fn encode(&self, buf: &mut BytesMut) {
-        write_varint(buf, self.hand as i32);
+impl ServerboundPunchPacket {
+    pub const PACKET_ID: i32 = 0x2E;
+}
+
+impl MinecraftPacket for ServerboundPunchPacket {
+    fn serialize(&self, _: &mut BytesMut) {}
+
+    fn deserialize(_: &mut Bytes) -> Result<Self> {
+        Ok(Self)
     }
 }
 
@@ -354,24 +355,30 @@ impl ServerboundClientInformationPacket {
     }
 }
 
-/// Accept teleportation packet - confirms a teleport from the server
+/// Confirms a teleport from the server, with the position it led to
 ///
-/// Reference: https://wiki.vg/Protocol#Confirm_Teleportation
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/level/ServerboundAcceptTeleportationPacket.java
 #[derive(Debug, Clone, Copy)]
 pub struct ServerboundAcceptTeleportationPacket {
     /// Teleport ID from the server's player position packet
     pub teleport_id: i32,
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub yaw: f32,
+    pub pitch: f32,
 }
 
 impl ServerboundAcceptTeleportationPacket {
-    pub const PACKET_ID: i32 = 0x00; // 1.21.4
-
-    pub fn new(teleport_id: i32) -> Self {
-        Self { teleport_id }
-    }
+    pub const PACKET_ID: i32 = 0x00;
 
     pub fn encode(&self, buf: &mut BytesMut) {
         write_varint(buf, self.teleport_id);
+        for axis in [self.x, self.y, self.z] {
+            buf.put_f64(axis);
+        }
+        buf.put_f32(self.yaw);
+        buf.put_f32(self.pitch);
     }
 }
 
@@ -642,7 +649,7 @@ impl ServerboundPlayerLoadedPacket {
     }
 
     pub fn encode(&self, _: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 }
 
@@ -806,31 +813,23 @@ impl ServerboundInteractPacket {
 // Player action packet (digging, etc.)
 // ============================================================================
 
-/// Player action status
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(i32)]
-pub enum PlayerActionStatus {
-    /// Started digging
-    StartedDigging = 0,
-    /// Cancelled digging
-    CancelledDigging = 1,
-    /// Finished digging
-    FinishedDigging = 2,
-    /// Drop item stack
-    DropItemStack = 3,
-    /// Drop item
-    DropItem = 4,
-    /// Shoot arrow / finish eating
-    ReleaseUseItem = 5,
-    /// Swap item in hand
-    SwapItemInHand = 6,
-    /// Attack with a spear
-    Stab = 7,
-}
-
-impl PlayerActionStatus {
-    fn from_id(id: i32) -> Option<Self> {
-        by_ordinal(id, &[Self::StartedDigging, Self::CancelledDigging, Self::FinishedDigging, Self::DropItemStack, Self::DropItem, Self::ReleaseUseItem, Self::SwapItemInHand, Self::Stab])
+crate::packet::numbered! {
+    /// Player action status
+    ///
+    /// Ported from: org/geysermc/mcprotocollib/protocol/data/game/entity/player/PlayerAction.java
+    enum PlayerActionStatus: i32 {
+        StartedDigging,
+        ChangeDigDirection,
+        CancelledDigging,
+        FinishedDigging,
+        DropItemStack,
+        DropItem,
+        /// Shoot arrow / finish eating
+        ReleaseUseItem,
+        CancelUseItem,
+        SwapItemInHand,
+        /// Attack with a spear
+        Stab,
     }
 }
 
@@ -1083,7 +1082,7 @@ pub struct ServerboundSetCarriedItemPacket {
 }
 
 impl ServerboundSetCarriedItemPacket {
-    pub const PACKET_ID: i32 = 0x35; // 1.21.4
+    pub const PACKET_ID: i32 = 0x36;
 
     pub fn new(slot: i16) -> Self {
         Self { slot }
@@ -1311,7 +1310,7 @@ pub struct ServerboundSetCommandBlockPacket {
 }
 
 impl ServerboundSetCommandBlockPacket {
-    pub const PACKET_ID: i32 = 0x36; // ID 54 in game state registry
+    pub const PACKET_ID: i32 = 0x37;
 
     const FLAG_TRACK_OUTPUT: u8 = 0x01;
     const FLAG_CONDITIONAL: u8 = 0x02;
@@ -1378,7 +1377,7 @@ pub struct ServerboundSetBeaconPacket {
 }
 
 impl ServerboundSetBeaconPacket {
-    pub const PACKET_ID: i32 = 0x34; // 1.21.4
+    pub const PACKET_ID: i32 = 0x35;
 
     pub fn new(primary_effect: Option<i32>, secondary_effect: Option<i32>) -> Self {
         Self {
@@ -1427,7 +1426,7 @@ pub struct ServerboundSetCommandMinecartPacket {
 }
 
 impl ServerboundSetCommandMinecartPacket {
-    pub const PACKET_ID: i32 = 0x37; // 1.21.4 (was incorrect at 0x33)
+    pub const PACKET_ID: i32 = 0x38;
 
     pub fn new(entity_id: i32, command: String, track_output: bool) -> Self {
         Self {
@@ -1468,7 +1467,7 @@ pub struct ServerboundSetCreativeModeSlotPacket {
 }
 
 impl ServerboundSetCreativeModeSlotPacket {
-    pub const PACKET_ID: i32 = 0x38; // ID 56 in game state registry
+    pub const PACKET_ID: i32 = 0x39;
 
     pub fn new(slot: i16, clicked_item: crate::packets::clientbound::ItemStackJava) -> Self {
         Self { slot, clicked_item }
@@ -1503,7 +1502,8 @@ pub struct ServerboundSignUpdatePacket {
 }
 
 impl ServerboundSignUpdatePacket {
-    pub const PACKET_ID: i32 = 0x3D; // ID 61 in game state registry
+    const MAX_LINE_LENGTH: usize = 384;
+    pub const PACKET_ID: i32 = 0x3E;
 
     pub fn new(x: i32, y: i32, z: i32, is_front_text: bool, lines: [String; 4]) -> Self {
         Self {
@@ -1517,10 +1517,10 @@ impl ServerboundSignUpdatePacket {
 
     pub fn encode(&self, buf: &mut BytesMut) {
         BlockPos::new(self.x, self.y, self.z).write(buf);
-        buf.put_u8(if self.is_front_text { 1 } else { 0 });
         for line in &self.lines {
             write_string(buf, line);
         }
+        write_bool(buf, self.is_front_text);
     }
 }
 
@@ -1536,22 +1536,21 @@ impl ServerboundSignUpdatePacket {
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/ServerboundSetGameRulePacket.java
 #[derive(Debug, Clone, Default)]
 pub struct ServerboundSetGameRulePacket {
-    /// Game rule key -> string value, e.g. ("minecraft:do_daylight_cycle", "true")
-    pub entries: std::collections::HashMap<crate::data::ResourceKey, String>,
+    /// Value by the id of the game rule in its registry
+    pub entries: std::collections::HashMap<i32, String>,
 }
 
 impl ServerboundSetGameRulePacket {
-    /// ID 57 (0x39) at protocol 775 - see `minecraft_codec.rs`'s serverbound registration.
-    pub const PACKET_ID: i32 = 0x39;
+    pub const PACKET_ID: i32 = 0x3A;
 
-    pub fn new(entries: std::collections::HashMap<crate::data::ResourceKey, String>) -> Self {
+    pub fn new(entries: std::collections::HashMap<i32, String>) -> Self {
         Self { entries }
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
         write_varint(buf, self.entries.len() as i32);
-        for (key, value) in &self.entries {
-            key.write(buf);
+        for (id, value) in &self.entries {
+            write_varint(buf, *id);
             write_string(buf, value);
         }
     }
@@ -1565,33 +1564,11 @@ impl MinecraftPacket for ServerboundSetGameRulePacket {
         let size = read_count(buf)?;
         let mut entries = std::collections::HashMap::with_capacity(size);
         for _ in 0..size {
-            let key = crate::data::ResourceKey::read(buf)?;
+            let key = read_varint(buf)?;
             let value = read_string(buf)?;
             entries.insert(key, value);
         }
         Ok(Self { entries })
-    }
-}
-
-#[cfg(test)]
-mod set_game_rule_tests {
-    use super::*;
-
-    #[test]
-    fn round_trips() {
-        let mut entries = std::collections::HashMap::new();
-        entries.insert(crate::data::ResourceKey::minecraft("keep_inventory"), "true".to_string());
-        let packet = ServerboundSetGameRulePacket::new(entries);
-
-        let mut buf = BytesMut::new();
-        packet.serialize(&mut buf);
-        let mut frozen: Bytes = buf.freeze();
-        let decoded = ServerboundSetGameRulePacket::deserialize(&mut frozen).expect("should decode");
-        assert_eq!(decoded.entries.len(), 1);
-        assert_eq!(
-            decoded.entries.get(&crate::data::ResourceKey::minecraft("keep_inventory")),
-            Some(&"true".to_string())
-        );
     }
 }
 
@@ -1628,7 +1605,7 @@ pub struct ServerboundSetJigsawBlockPacket {
 }
 
 impl ServerboundSetJigsawBlockPacket {
-    pub const PACKET_ID: i32 = 0x3A; // ID 58 in game state registry
+    pub const PACKET_ID: i32 = 0x3B;
 
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -1742,8 +1719,10 @@ pub enum JavaStructureRotation {
 }
 
 impl JavaStructureRotation {
-    fn from_id(id: i32) -> Option<Self> {
-        by_ordinal(id, &[Self::None, Self::Clockwise90, Self::Clockwise180, Self::Counterclockwise90])
+    /// Like in Java, every id is a rotation
+    fn from_id(id: i32) -> Self {
+        [Self::None, Self::Clockwise90, Self::Clockwise180, Self::Counterclockwise90]
+            [id.rem_euclid(4) as usize]
     }
 }
 
@@ -1798,7 +1777,7 @@ pub struct ServerboundSetStructureBlockPacket {
 }
 
 impl ServerboundSetStructureBlockPacket {
-    pub const PACKET_ID: i32 = 0x3B; // ID 59 in game state registry
+    pub const PACKET_ID: i32 = 0x3C;
 
     const FLAG_IGNORE_ENTITIES: u8 = 0x01;
     const FLAG_SHOW_AIR: u8 = 0x02;
@@ -1885,28 +1864,6 @@ impl ServerboundSetStructureBlockPacket {
     }
 }
 
-#[cfg(test)]
-mod set_structure_block_id_tests {
-    use super::*;
-
-    #[test]
-    fn packet_id_does_not_collide_with_set_command_minecart() {
-        // Regression test: ServerboundSetStructureBlockPacket previously used the
-        // same wire ID as ServerboundSetCommandMinecartPacket, so the
-        // Java server would misinterpret one as the other. SetStructureBlock is
-        // registered after SetJigsawBlock in the game state registry, so its real ID
-        // is one higher. Protocol 775 (26.1) shifted both IDs by +2 vs. protocol 774
-        // (SetJigsawBlock 56->58, SetStructureBlock 57->59) due to `ServerboundSetGameRulePacket`
-        // being inserted before SetJigsawBlock - see minecraft_codec.rs.
-        assert_eq!(ServerboundSetJigsawBlockPacket::PACKET_ID, 0x3A);
-        assert_eq!(ServerboundSetStructureBlockPacket::PACKET_ID, 0x3B);
-        assert_ne!(
-            ServerboundSetStructureBlockPacket::PACKET_ID,
-            ServerboundSetCommandMinecartPacket::PACKET_ID
-        );
-    }
-}
-
 // ============================================================================
 // Select trade packet (villager trading)
 // ============================================================================
@@ -1923,7 +1880,7 @@ pub struct ServerboundSelectTradePacket {
 }
 
 impl ServerboundSelectTradePacket {
-    pub const PACKET_ID: i32 = 0x33; // ID 51 in game state registry
+    pub const PACKET_ID: i32 = 0x34;
 
     pub fn new(slot: i32) -> Self {
         Self { slot }
@@ -2010,7 +1967,7 @@ impl ServerboundClientTickEndPacket {
     }
 
     pub fn encode(&self, _: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 }
 
@@ -2490,7 +2447,7 @@ pub struct ServerboundRecipeBookChangeSettingsPacket {
 }
 
 impl ServerboundRecipeBookChangeSettingsPacket {
-    pub const PACKET_ID: i32 = 0x2E; // ID 46 in game state registry
+    pub const PACKET_ID: i32 = 0x2F;
 
     pub fn new(book_type: CraftingBookStateType, book_open: bool, filter_active: bool) -> Self {
         Self {
@@ -2780,7 +2737,7 @@ pub struct ServerboundRenameItemPacket {
 }
 
 impl ServerboundRenameItemPacket {
-    pub const PACKET_ID: i32 = 0x30; // ID 48 in game state registry
+    pub const PACKET_ID: i32 = 0x31;
 
     pub fn new(name: impl Into<String>) -> Self {
         Self { name: name.into() }
@@ -2805,12 +2762,12 @@ impl ServerboundAcceptCodeOfConductPacket {
 
     /// Encode the packet (no payload - marker packet)
     pub fn encode(&self, _: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 
     /// Decode the packet (no payload - marker packet)
     pub fn decode(_: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }
@@ -2828,6 +2785,11 @@ impl MinecraftPacket for ServerboundAcceptTeleportationPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         Ok(Self {
             teleport_id: read_varint(buf)?,
+            x: buf.try_get_f64()?,
+            y: buf.try_get_f64()?,
+            z: buf.try_get_f64()?,
+            yaw: buf.try_get_f32()?,
+            pitch: buf.try_get_f32()?,
         })
     }
 }
@@ -2948,7 +2910,7 @@ impl MinecraftPacket for ServerboundClientTickEndPacket {
         self.encode(buf);
     }
     fn deserialize(_: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }
@@ -2960,7 +2922,7 @@ impl MinecraftPacket for ServerboundClientInformationPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let locale = read_string(buf)?;
         let view_distance = buf.try_get_i8()?;
-        let chat_mode = read_ordinal(buf, "chat visibility", 3)?;
+        let chat_mode = read_varint(buf)?.rem_euclid(3);
         let chat_colors = buf.try_get_u8()? != 0;
         let displayed_skin_parts = buf.try_get_u8()?;
         // Java takes unknown arms as the left one
@@ -2994,7 +2956,7 @@ impl ServerboundConfigurationAcknowledgedPacket {
     }
 
     pub fn encode(&self, _: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 }
 
@@ -3003,7 +2965,7 @@ impl MinecraftPacket for ServerboundConfigurationAcknowledgedPacket {
         self.encode(buf);
     }
     fn deserialize(_: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }
@@ -3195,16 +3157,6 @@ mod set_creative_mode_slot_tests {
         assert!(decoded.clicked_item.is_empty());
         assert!(!bytes.has_remaining());
     }
-
-    /// `PACKET_ID` must stay in sync with the `minecraft_codec.rs` game-state serverbound
-    /// registry position (ID 55) - see the `minecraft_codec.rs` comment at that registration
-    /// site. A mismatch here would silently send this packet under the wrong id.
-    #[test]
-    fn packet_id_matches_registry_position() {
-        // Protocol 775 (26.1): shifted from 55 to 56 vs. protocol 774 due to
-        // `ServerboundAttackPacket` being inserted early in the registry - see minecraft_codec.rs.
-        assert_eq!(ServerboundSetCreativeModeSlotPacket::PACKET_ID, 56);
-    }
 }
 
 impl MinecraftPacket for ServerboundContainerClosePacket {
@@ -3353,7 +3305,7 @@ pub struct ServerboundSpectatorActionPacket {
 
 impl ServerboundSpectatorActionPacket {
     /// Protocol 776 (26.2) play-state serverbound packet ID.
-    pub const PACKET_ID: i32 = 0x3E;
+    pub const PACKET_ID: i32 = 0x3F;
 
     pub fn new(entity_id: Option<i32>) -> Self {
         Self { entity_id }
@@ -3455,10 +3407,6 @@ mod interact_attack_spectate_tests {
         assert_eq!(raw, 1);
     }
 
-    #[test]
-    fn spectator_action_packet_uses_26_2_id() {
-        assert_eq!(ServerboundSpectatorActionPacket::PACKET_ID, 0x3E);
-    }
 }
 
 impl MinecraftPacket for ServerboundKeepAlivePacket {
@@ -3624,7 +3572,9 @@ impl MinecraftPacket for ServerboundPlayerActionPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let status = read_enum(buf, "player action", PlayerActionStatus::from_id)?;
         let BlockPos { x, y, z } = BlockPos::read(buf)?;
-        let face = known(buf.try_get_u8()?, "direction", |id| Direction::from_id(id.into()))?;
+        let face = known(buf.try_get_u8()?, "direction", |id| {
+            (id < 6).then(|| Direction::from_id(id.into()))
+        })?;
         let sequence = read_varint(buf)?;
         Ok(Self {
             status,
@@ -3667,7 +3617,7 @@ impl MinecraftPacket for ServerboundPlayerLoadedPacket {
         self.encode(buf);
     }
     fn deserialize(_: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }
@@ -3847,7 +3797,7 @@ impl MinecraftPacket for ServerboundSetStructureBlockPacket {
         let [offset_x, offset_y, offset_z] = [buf.try_get_i8()?, buf.try_get_i8()?, buf.try_get_i8()?];
         let [size_x, size_y, size_z] = [buf.try_get_u8()?, buf.try_get_u8()?, buf.try_get_u8()?];
         let mirror = read_enum(buf, "structure mirror", JavaStructureMirror::from_id)?;
-        let rotation = read_enum(buf, "structure rotation", JavaStructureRotation::from_id)?;
+        let rotation = JavaStructureRotation::from_id(read_varint(buf)?);
         let metadata = read_string(buf)?;
         let integrity = buf.try_get_f32()?;
         let seed = read_varlong(buf)?;
@@ -3884,13 +3834,9 @@ impl MinecraftPacket for ServerboundSignUpdatePacket {
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let BlockPos { x, y, z } = BlockPos::read(buf)?;
-        let is_front_text = buf.try_get_u8()? != 0;
-        let lines = [
-            read_string(buf)?,
-            read_string(buf)?,
-            read_string(buf)?,
-            read_string(buf)?,
-        ];
+        let mut line = || read_string_max(buf, Self::MAX_LINE_LENGTH);
+        let lines = [line()?, line()?, line()?, line()?];
+        let is_front_text = read_varint(buf)? == 1;
         Ok(Self {
             x,
             y,
@@ -3901,16 +3847,6 @@ impl MinecraftPacket for ServerboundSignUpdatePacket {
     }
 }
 
-impl MinecraftPacket for ServerboundSwingPacket {
-    fn serialize(&self, buf: &mut BytesMut) {
-        self.encode(buf);
-    }
-    fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let hand = Hand::by_id(read_varint(buf)?);
-        Ok(Self { hand })
-    }
-}
-
 impl MinecraftPacket for ServerboundUseItemOnPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         self.encode(buf);
@@ -3918,7 +3854,7 @@ impl MinecraftPacket for ServerboundUseItemOnPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let hand = Hand::by_id(read_varint(buf)?);
         let BlockPos { x, y, z } = BlockPos::read(buf)?;
-        let face = read_enum(buf, "direction", Direction::from_id)?;
+        let face = Direction::from_id(read_varint(buf)?);
         let cursor_x = buf.try_get_f32()?;
         let cursor_y = buf.try_get_f32()?;
         let cursor_z = buf.try_get_f32()?;
@@ -4007,7 +3943,7 @@ impl ServerboundFinishConfigurationPacket {
     }
 
     pub fn encode(&self, _: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 }
 
@@ -4016,7 +3952,7 @@ impl MinecraftPacket for ServerboundFinishConfigurationPacket {
         self.encode(buf);
     }
     fn deserialize(_: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }
@@ -4054,14 +3990,8 @@ mod gamerule_packet_tests {
     }
 
     #[test]
-    fn set_game_rule_packet_id_matches_protocol_775_registration() {
-        assert_eq!(ServerboundSetGameRulePacket::PACKET_ID, 0x39);
-    }
-
-    #[test]
     fn chat_command_776_contains_only_the_command_string() {
         let packet = ServerboundChatCommandPacket::new("geyseritee2e marker-v1".to_string());
-        assert_eq!(ServerboundChatCommandPacket::PACKET_ID, 0x07);
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf);
         assert_eq!(buf.len(), 23); // one-byte string length plus 22 ASCII bytes
@@ -4099,5 +4029,86 @@ mod gamerule_packet_tests {
         let decoded = ServerboundChatCommandSignedPacket::deserialize(&mut frozen).unwrap();
         assert_eq!(decoded.checksum, 0xa5);
         assert!(!frozen.has_remaining());
+    }
+}
+
+#[cfg(test)]
+mod packet_id_tests {
+    use super::*;
+    use crate::minecraft_codec::MINECRAFT_CODEC;
+    use crate::state::ProtocolState;
+
+    macro_rules! assert_ids {
+        ($state:ident: $($packet:ident),* $(,)?) => {
+            let registry = MINECRAFT_CODEC.get_registry(ProtocolState::$state).unwrap();
+            $(assert_eq!(registry.get_serverbound_id::<$packet>(), Some($packet::PACKET_ID), stringify!($packet));)*
+        };
+    }
+
+    #[test]
+    fn packet_ids_are_those_of_the_codec() {
+        assert_ids!(Login: ServerboundCustomQueryAnswerPacket);
+        assert_ids!(
+            Configuration:
+            ServerboundResourcePackResponsePacket,
+            ServerboundSelectKnownPacksPacket,
+            ServerboundAcceptCodeOfConductPacket,
+            ServerboundFinishConfigurationPacket,
+        );
+        assert_ids!(
+            Game:
+            ServerboundKeepAlivePacket,
+            ServerboundPongPacket,
+            ServerboundChatPacket,
+            ServerboundChatCommandPacket,
+            ServerboundChatCommandSignedPacket,
+            ServerboundClientCommandPacket,
+            ServerboundPunchPacket,
+            ServerboundClientInformationPacket,
+            ServerboundAcceptTeleportationPacket,
+            ServerboundMovePlayerPosRotPacket,
+            ServerboundMovePlayerPosPacket,
+            ServerboundMovePlayerRotPacket,
+            ServerboundMoveVehiclePacket,
+            ServerboundPaddleBoatPacket,
+            ServerboundChunkBatchReceivedPacket,
+            ServerboundCookieResponsePacket,
+            ServerboundPlayerLoadedPacket,
+            ServerboundPlayerCommandPacket,
+            ServerboundPlayerAbilitiesPacket,
+            ServerboundInteractPacket,
+            ServerboundPlayerActionPacket,
+            ServerboundUseItemOnPacket,
+            ServerboundUseItemPacket,
+            ServerboundPickItemFromBlockPacket,
+            ServerboundPickItemFromEntityPacket,
+            ServerboundSetCarriedItemPacket,
+            ServerboundContainerClosePacket,
+            ServerboundContainerSlotStateChangedPacket,
+            ServerboundEditBookPacket,
+            ServerboundContainerButtonClickPacket,
+            ServerboundChangeGameModePacket,
+            ServerboundSetCommandBlockPacket,
+            ServerboundSetBeaconPacket,
+            ServerboundSetCommandMinecartPacket,
+            ServerboundSetCreativeModeSlotPacket,
+            ServerboundSignUpdatePacket,
+            ServerboundSetGameRulePacket,
+            ServerboundSetJigsawBlockPacket,
+            ServerboundSetStructureBlockPacket,
+            ServerboundSelectTradePacket,
+            ServerboundClientTickEndPacket,
+            ServerboundContainerClickPacket,
+            ServerboundCustomPayloadPacket,
+            ServerboundSelectBundleItemPacket,
+            ServerboundRecipeBookChangeSettingsPacket,
+            ServerboundPlayerInputPacket,
+            ServerboundCustomClickActionPacket,
+            ServerboundRenameItemPacket,
+            ServerboundConfigurationAcknowledgedPacket,
+            ServerboundAttackPacket,
+            ServerboundSpectatorActionPacket,
+            ServerboundMovePlayerStatusOnlyPacket,
+        );
     }
 }

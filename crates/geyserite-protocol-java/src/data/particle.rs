@@ -10,151 +10,34 @@ use crate::error::{JavaProtocolError, Result};
 use crate::packet::{read_enum, read_list, read_varint, write_list, write_varint};
 use crate::packets::clientbound::BlockPos;
 
-/// Particle types
-///
-/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/level/particle/ParticleType.java
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(i32)]
-pub enum ParticleType {
-    AngryVillager = 0,
-    Block = 1,
-    BlockMarker = 2,
-    Bubble = 3,
-    SulfurBubbles = 4,
-    NoxiousGas = 5,
-    NoxiousGasCloud = 6,
-    Geyser = 7,
-    GeyserBase = 8,
-    GeyserPoof = 9,
-    GeyserPlume = 10,
-    Cloud = 11,
-    CopperFireFlame = 12,
-    Crit = 13,
-    DamageIndicator = 14,
-    DragonBreath = 15,
-    DrippingLava = 16,
-    FallingLava = 17,
-    LandingLava = 18,
-    DrippingWater = 19,
-    FallingWater = 20,
-    Dust = 21,
-    DustColorTransition = 22,
-    Effect = 23,
-    ElderGuardian = 24,
-    EnchantedHit = 25,
-    Enchant = 26,
-    EndRod = 27,
-    EntityEffect = 28,
-    ExplosionEmitter = 29,
-    Explosion = 30,
-    Gust = 31,
-    SmallGust = 32,
-    GustEmitterLarge = 33,
-    GustEmitterSmall = 34,
-    SonicBoom = 35,
-    FallingDust = 36,
-    Firework = 37,
-    Fishing = 38,
-    Flame = 39,
-    Infested = 40,
-    CherryLeaves = 41,
-    PaleOakLeaves = 42,
-    TintedLeaves = 43,
-    SculkSoul = 44,
-    SculkCharge = 45,
-    SculkChargePop = 46,
-    SoulFireFlame = 47,
-    Soul = 48,
-    Flash = 49,
-    HappyVillager = 50,
-    Composter = 51,
-    Heart = 52,
-    InstantEffect = 53,
-    Item = 54,
-    Vibration = 55,
-    Trail = 56,
-    PauseMobGrowth = 57,
-    ResetMobGrowth = 58,
-    ItemSlime = 59,
-    ItemCobweb = 60,
-    ItemSnowball = 61,
-    LargeSmoke = 62,
-    Lava = 63,
-    Mycelium = 64,
-    Note = 65,
-    Poof = 66,
-    Portal = 67,
-    Rain = 68,
-    Smoke = 69,
-    WhiteSmoke = 70,
-    Sneeze = 71,
-    Spit = 72,
-    SquidInk = 73,
-    SweepAttack = 74,
-    TotemOfUndying = 75,
-    Underwater = 76,
-    Splash = 77,
-    Witch = 78,
-    BubblePop = 79,
-    CurrentDown = 80,
-    BubbleColumnUp = 81,
-    Nautilus = 82,
-    Dolphin = 83,
-    CampfireCosySmoke = 84,
-    CampfireSignalSmoke = 85,
-    DrippingHoney = 86,
-    FallingHoney = 87,
-    LandingHoney = 88,
-    FallingNectar = 89,
-    FallingSporeBlossom = 90,
-    Ash = 91,
-    CrimsonSpore = 92,
-    WarpedSpore = 93,
-    SporeBlossomAir = 94,
-    DrippingObsidianTear = 95,
-    FallingObsidianTear = 96,
-    LandingObsidianTear = 97,
-    ReversePortal = 98,
-    WhiteAsh = 99,
-    SmallFlame = 100,
-    Snowflake = 101,
-    DrippingDripstoneLava = 102,
-    FallingDripstoneLava = 103,
-    DrippingDripstoneWater = 104,
-    FallingDripstoneWater = 105,
-    GlowSquidInk = 106,
-    Glow = 107,
-    WaxOn = 108,
-    WaxOff = 109,
-    ElectricSpark = 110,
-    Scrape = 111,
-    Shriek = 112,
-    EggCrack = 113,
-    DustPlume = 114,
-    TrialSpawnerDetectedPlayer = 115,
-    TrialSpawnerDetectedPlayerOminous = 116,
-    VaultConnection = 117,
-    DustPillar = 118,
-    OminousSpawning = 119,
-    RaidOmen = 120,
-    TrialOmen = 121,
-    BlockCrumble = 122,
-    Firefly = 123,
-    SulfurCubeGoo = 124,
+crate::packet::numbered! {
+    /// Particle types
+    ///
+    /// Ported from: org/geysermc/mcprotocollib/protocol/data/game/level/particle/ParticleType.java
+    enum ParticleType: i32 {
+        AngryVillager, Block, BlockMarker, Bubble, SulfurBubbles, NoxiousGas, NoxiousGasCloud,
+        Geyser, GeyserBase, GeyserPoof, GeyserPlume, Cloud, CopperFireFlame, Crit, DamageIndicator,
+        DragonBreath, DrippingLava, FallingLava, LandingLava, DrippingWater, FallingWater, Dust,
+        DustColorTransition, Effect, ElderGuardian, EnchantedHit, Enchant, EndRod, EntityEffect,
+        ExplosionEmitter, Explosion, Freezing, Gust, SmallGust, GustEmitterLarge, GustEmitterSmall,
+        SonicBoom, FallingDust, Firework, Fishing, Flame, Infested, CherryLeaves, PaleOakLeaves,
+        RedPoplarLeaves, OrangePoplarLeaves, YellowPoplarLeaves, TintedLeaves, SculkSoul,
+        SculkCharge, SculkChargePop, SoulFireFlame, Soul, Flash, HappyVillager, Composter, Heart,
+        InstantEffect, Item, Vibration, Trail, PauseMobGrowth, ResetMobGrowth, ItemSlime,
+        ItemCobweb, LargeSmoke, Lava, Mycelium, Note, Poof, Portal, Rain, Smoke, WhiteSmoke, Sneeze,
+        Spit, SquidInk, SweepAttack, TotemOfUndying, Underwater, Splash, Witch, BubblePop,
+        CurrentDown, BubbleColumnUp, Nautilus, Dolphin, CampfireCosySmoke, CampfireSignalSmoke,
+        DrippingHoney, FallingHoney, LandingHoney, FallingNectar, FallingSporeBlossom, Ash,
+        CrimsonSpore, WarpedSpore, SporeBlossomAir, DrippingObsidianTear, FallingObsidianTear,
+        LandingObsidianTear, ReversePortal, WhiteAsh, SmallFlame, Snowflake, DrippingDripstoneLava,
+        FallingDripstoneLava, DrippingDripstoneWater, FallingDripstoneWater, GlowSquidInk, Glow,
+        WaxOn, WaxOff, ElectricSpark, Scrape, Shriek, EggCrack, DustPlume, TrialSpawnerDetection,
+        TrialSpawnerDetectionOminous, VaultConnection, DustPillar, OminousSpawning, RaidOmen,
+        TrialOmen, BlockCrumble, Firefly, SulfurCubeGoo,
+    }
 }
 
 impl ParticleType {
-    /// Convert from raw ID
-    pub fn from_id(id: i32) -> Option<Self> {
-        // Use a range check since we have sequential IDs
-        if (0..=124).contains(&id) {
-            // SAFETY: We've verified the value is in range
-            Some(unsafe { std::mem::transmute::<i32, ParticleType>(id) })
-        } else {
-            None
-        }
-    }
-
     /// Get the raw ID
     pub fn id(&self) -> i32 {
         *self as i32
@@ -216,6 +99,8 @@ pub enum ParticleData {
     Shriek(i32),
     Trail { target_x: f64, target_y: f64, target_z: f64, color: i32, duration: i32 },
     Vibration { source: PositionSource, arrival_ticks: i32 },
+    CurrentDown { radius: f32 },
+    BubbleColumnUp { pop_chance: f32 },
 }
 
 impl ParticleData {
@@ -258,6 +143,8 @@ impl ParticleData {
                 source: PositionSource::read(buf)?,
                 arrival_ticks: read_varint(buf)?,
             },
+            Type::CurrentDown => Self::CurrentDown { radius: buf.try_get_f32()? },
+            Type::BubbleColumnUp => Self::BubbleColumnUp { pop_chance: buf.try_get_f32()? },
             _ => Self::None,
         })
     }
@@ -270,7 +157,10 @@ impl ParticleData {
             Self::None => {}
             Self::Block(value) | Self::Shriek(value) => write_varint(buf, *value),
             Self::Geyser { water_blocks: value } | Self::Color(value) => buf.put_i32(*value),
-            Self::Power(value) | Self::SculkCharge { roll: value } => buf.put_f32(*value),
+            Self::Power(value)
+            | Self::SculkCharge { roll: value }
+            | Self::CurrentDown { radius: value }
+            | Self::BubbleColumnUp { pop_chance: value } => buf.put_f32(*value),
             Self::GeyserBase { water_blocks: value, burst_impulse_base: float }
             | Self::Dust { color: value, scale: float }
             | Self::Spell { color: value, power: float } => {
@@ -430,13 +320,13 @@ mod tests {
     fn particles_have_the_data_of_java() {
         let one = 1f32.to_be_bytes();
         let with = |start: &[u8], end: &[u8]| [start, end].concat();
-        check(&[62], ParticleType::LargeSmoke, ParticleData::None);
+        check(&[65], ParticleType::LargeSmoke, ParticleData::None);
         for (id, particle_type) in [
             (1, ParticleType::Block),
             (2, ParticleType::BlockMarker),
-            (36, ParticleType::FallingDust),
-            (118, ParticleType::DustPillar),
-            (122, ParticleType::BlockCrumble),
+            (37, ParticleType::FallingDust),
+            (121, ParticleType::DustPillar),
+            (125, ParticleType::BlockCrumble),
         ] {
             check(&[id, 0x80, 0x01], particle_type, ParticleData::Block(128));
         }
@@ -455,22 +345,22 @@ mod tests {
             ParticleType::DustColorTransition,
             ParticleData::DustColorTransition { color: 0x00FF_8001, new_color: 2, scale: 1.0 },
         );
-        for (id, particle_type) in [(23, ParticleType::Effect), (53, ParticleType::InstantEffect)] {
+        for (id, particle_type) in [(23, ParticleType::Effect), (57, ParticleType::InstantEffect)] {
             let data = ParticleData::Spell { color: 3, power: 1.0 };
             check(&with(&[id, 0, 0, 0, 3], &one), particle_type, data);
         }
         for (id, particle_type) in [
             (28, ParticleType::EntityEffect),
-            (43, ParticleType::TintedLeaves),
-            (49, ParticleType::Flash),
+            (47, ParticleType::TintedLeaves),
+            (53, ParticleType::Flash),
         ] {
             check(&[id, 0xFF, 0, 0, 3], particle_type, ParticleData::Color(0xFF00_0003_u32 as i32));
         }
-        check(&with(&[45], &one), ParticleType::SculkCharge, ParticleData::SculkCharge { roll: 1.0 });
-        check(&[112, 5], ParticleType::Shriek, ParticleData::Shriek(5));
+        check(&with(&[49], &one), ParticleType::SculkCharge, ParticleData::SculkCharge { roll: 1.0 });
+        check(&[115, 5], ParticleType::Shriek, ParticleData::Shriek(5));
         let target = [12.5f64.to_be_bytes(), (-8.25f64).to_be_bytes(), 0.75f64.to_be_bytes()].concat();
         check(
-            &with(&with(&[56], &target), &[0, 0x12, 0x34, 0x56, 47]),
+            &with(&with(&[60], &target), &[0, 0x12, 0x34, 0x56, 47]),
             ParticleType::Trail,
             ParticleData::Trail {
                 target_x: 12.5,
@@ -485,7 +375,7 @@ mod tests {
     #[test]
     fn an_item_particle_keeps_its_item() {
         // Item 7, five of them, with a damage of 3 and without an item model
-        let bytes = [54, 7, 5, 1, 1, 3, 3, 10];
+        let bytes = [58, 7, 5, 1, 1, 3, 3, 10];
         let mut buf = Bytes::copy_from_slice(&bytes);
         let particle = Particle::read(&mut buf).unwrap();
         assert!(buf.is_empty());
@@ -502,7 +392,7 @@ mod tests {
         // x << 38 | z << 12 | y & 0xFFF
         let position = (-3i64 << 38) | (5 << 12) | 0xFFE;
         check(
-            &[&[55, 0], position.to_be_bytes().as_slice(), &[20]].concat(),
+            &[&[59, 0], position.to_be_bytes().as_slice(), &[20]].concat(),
             ParticleType::Vibration,
             ParticleData::Vibration {
                 source: PositionSource::Block(BlockPos::new(-3, -2, 5)),
@@ -510,18 +400,18 @@ mod tests {
             },
         );
         check(
-            &[&[55, 1, 9], 1.5f32.to_be_bytes().as_slice(), &[20]].concat(),
+            &[&[59, 1, 9], 1.5f32.to_be_bytes().as_slice(), &[20]].concat(),
             ParticleType::Vibration,
             ParticleData::Vibration {
                 source: PositionSource::Entity { entity_id: 9, y_offset: 1.5 },
                 arrival_ticks: 20,
             },
         );
-        assert!(Particle::read(&mut Bytes::from_static(&[55, 2, 0, 0, 0, 0, 0])).is_err());
+        assert!(Particle::read(&mut Bytes::from_static(&[59, 2, 0, 0, 0, 0, 0])).is_err());
     }
 
     #[test]
     fn an_unknown_particle_is_refused() {
-        assert!(Particle::read(&mut Bytes::from_static(&[125])).is_err());
+        assert!(Particle::read(&mut Bytes::from_static(&[128, 1])).is_err());
     }
 }

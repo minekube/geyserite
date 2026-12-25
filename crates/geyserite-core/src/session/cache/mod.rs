@@ -10,6 +10,7 @@ pub mod boss_bar;
 pub mod bundle_cache;
 pub mod chunk_cache;
 pub mod component_cache;
+pub mod custom_biome_cache;
 pub mod piston_cache;
 pub mod effect_cache;
 pub mod entity_cache;
@@ -18,11 +19,9 @@ pub mod input_cache;
 pub mod lodestone_cache;
 pub mod preferences;
 pub mod registry;
-pub mod registry_cache;
 pub mod shared_section;
 pub mod skull_cache;
 pub mod structure_block;
-pub mod tag_cache;
 pub mod tags;
 pub mod teleport_cache;
 pub mod waypoint_cache;
@@ -30,27 +29,20 @@ pub mod world_border;
 pub mod world_cache;
 
 pub use advancements::AdvancementsCache;
-pub use block_break::{BlockBreakHandler, BlockBreakStage, Direction as BlockBreakDirection};
+pub use block_break::{BlockBreakHandler, DestructionProgress, Direction as BlockBreakDirection};
 pub use book_edit::BookEditCache;
 pub use boss_bar::{BossBar, BossBarCache};
 pub use chunk_cache::{ChunkCache, AIR_BLOCK_STATE};
 pub use component_cache::ComponentCache;
+pub use custom_biome_cache::CustomBiomeCache;
 pub use effect_cache::EntityEffectCache;
 
 pub use entity_cache::EntityCache;
 pub use structure_block::StructureBlockCache;
-pub use tag_cache::{registry as tag_registry, TagCache};
 pub use teleport_cache::{TeleportCache, TeleportType};
 pub use waypoint_cache::{WaypointCache, WaypointColor, WaypointOperation};
 pub use preferences::{CooldownType, PreferencesCache};
-pub use registry::{
-    JavaRegistry, JavaRegistryKey, JavaRegistryProvider, RegistryEntryContext, RegistryLookup,
-    RegistryCacheLookup, SimpleJavaRegistry, Tag,
-};
-pub use registry_cache::{
-    chat_style, BiomeData, ChatDecoration, ChatDecorationParameter, ChatType, DamageType,
-    RegistryCache, RegistryEntryData, RegistryUnit, TrimMaterial, TrimPattern,
-};
+pub use registry::JavaRegistryTagCache;
 pub use world_border::WorldBorder;
 pub use world_cache::{Difficulty, WorldCache};
 pub use skull_cache::SkullCache;

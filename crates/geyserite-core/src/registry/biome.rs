@@ -7,21 +7,19 @@
 //!
 //! This module provides:
 //! - BiomeIdentifiers: Maps Java biome identifiers to Bedrock biome IDs (from mappings/biomes.json)
-//! - BiomeDefinitions: Bedrock biome definitions for BiomeDefinitionListPacket (from stripped_biome_definitions.json)
+//! - vanilla_biomes: Bedrock biome definitions for BiomeDefinitionListPacket (from stripped_biome_definitions.json)
 
 use crate::level::bedrock_dimension::END_ID;
 use crate::level::JavaDimension;
 use std::collections::HashMap;
-use std::sync::OnceLock;
-use bytes::{BufMut, BytesMut};
-use indexmap::IndexSet;
+use std::sync::{LazyLock, OnceLock};
+
+use bedrock_protocol_rs::packet::{BiomeDefinitionData, BiomeDefinitions, IndexedBiomeDefinition};
+use indexmap::IndexMap;
 use serde::Deserialize;
 
 /// Biomes.json content embedded at compile time
 const BIOMES_JSON: &str = include_str!("../../../../resources/mappings/biomes.json");
-
-/// Stripped biome definitions for v800+ Bedrock protocol
-const STRIPPED_BIOME_DEFINITIONS_JSON: &str = include_str!("../../../../resources/bedrock/stripped_biome_definitions.json");
 
 /// Static biome identifier mappings
 static BIOME_IDENTIFIERS: OnceLock<HashMap<String, i32>> = OnceLock::new();
@@ -95,7 +93,7 @@ impl BiomeIdentifiers {
     /// identifier has no mapping at all - distinct from a real mapping that happens to be ID 0
     /// (ocean), which [`Self::get_bedrock_id`] can't distinguish from "unmapped".
     ///
-    /// Ported from: `BiomeTranslator.loadServerBiome(RegistryEntryContext)`'s
+    /// Ported from: `BiomeTranslator.loadServerBiome`'s
     /// `getOrDefault(javaIdentifier, UNKNOWN_BIOME)`.
     pub fn get_bedrock_id_or_unknown(java_identifier: &str) -> i32 {
         BIOME_IDENTIFIERS
@@ -113,6 +111,62 @@ impl BiomeIdentifiers {
     /// Get all biome mappings
     pub fn all() -> Option<&'static HashMap<String, i32>> {
         BIOME_IDENTIFIERS.get()
+    }
+}
+
+/// The vanilla biomes that a client is told about, by their names
+///
+/// Ported from: org/geysermc/geyser/registry/loader/BiomeLoader.java
+pub fn vanilla_biomes() -> &'static BiomeDefinitions {
+    static BIOMES: LazyLock<BiomeDefinitions> = LazyLock::new(|| {
+        let json = crate::resources::text("bedrock/stripped_biome_definitions.json");
+        let biomes: IndexMap<String, JsonBiome> = serde_json::from_str(&json).expect("the file is valid");
+        let definitions = biomes.into_iter().map(|(name, biome)| IndexedBiomeDefinition {
+            name: name.into(),
+            definition: biome.into(),
+        });
+        BiomeDefinitions { definitions: definitions.collect(), strings: Vec::new() }
+    });
+    &BIOMES
+}
+
+/// Vanilla biomes have no id
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct JsonBiome {
+    temperature: f32,
+    downfall: f32,
+    foliage_snow: f32,
+    depth: f32,
+    scale: f32,
+    map_water_color: JsonColor,
+    rain: bool,
+    tags: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+struct JsonColor {
+    r: u8,
+    g: u8,
+    b: u8,
+    a: u8,
+}
+
+impl From<JsonBiome> for BiomeDefinitionData {
+    fn from(biome: JsonBiome) -> Self {
+        let JsonColor { r, g, b, a } = biome.map_water_color;
+        Self {
+            id: None,
+            temperature: biome.temperature,
+            downfall: biome.downfall,
+            foliage_snow: biome.foliage_snow,
+            depth: biome.depth,
+            scale: biome.scale,
+            map_water_color: u32::from_be_bytes([a, r, g, b]),
+            rain: biome.rain,
+            tags: biome.tags.map(|tags| tags.into_iter().map(Into::into).collect()),
+            chunk_gen_data: None,
+        }
     }
 }
 
@@ -180,230 +234,15 @@ mod tests {
         // With the workaround for building above the bedrock of the nether
         assert_eq!(fallback(Some((END_ID, true))), id("minecraft:nether_wastes"));
     }
-}
-
-// ============================================================================
-// Biome Definitions for v800+ BiomeDefinitionListPacket
-// ============================================================================
-
-/// Static serialized biome definitions for v800+ protocol
-static BIOME_DEFINITIONS_V800: OnceLock<Vec<u8>> = OnceLock::new();
-
-/// Color from JSON (RGBA components)
-#[derive(Debug, Clone, Deserialize)]
-struct JsonColor {
-    r: u8,
-    g: u8,
-    b: u8,
-    a: u8,
-}
-
-impl JsonColor {
-    /// Convert to ARGB integer (Bedrock format)
-    fn to_argb(&self) -> i32 {
-        ((self.a as i32) << 24) | ((self.r as i32) << 16) | ((self.g as i32) << 8) | (self.b as i32)
-    }
-}
-
-/// Biome definition data from JSON
-///
-/// Matches the structure in stripped_biome_definitions.json
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct JsonBiomeDefinition {
-    temperature: f32,
-    downfall: f32,
-    #[serde(default)]
-    foliage_snow: f32,
-    depth: f32,
-    scale: f32,
-    map_water_color: JsonColor,
-    rain: bool,
-    #[serde(default)]
-    tags: Option<Vec<String>>,
-    id: Option<String>,
-}
-
-/// Biome definitions registry for BiomeDefinitionListPacket
-///
-/// Ported from: org/geysermc/geyser/registry/loader/BiomeLoader.java
-pub struct BiomeDefinitions;
-
-impl BiomeDefinitions {
-    /// Load and serialize biome definitions for v800+ protocol
-    ///
-    /// This pre-serializes the biome data so it can be sent efficiently to each client.
-    pub fn load() {
-        let _ = BIOME_DEFINITIONS_V800.get_or_init(|| {
-            Self::serialize_v844()
-        });
-    }
-
-    /// Get the pre-serialized biome definitions data for v800+ protocol
-    pub fn get_serialized_v800() -> &'static [u8] {
-        BIOME_DEFINITIONS_V800.get().map(|v| v.as_slice()).unwrap_or(&[0, 0])
-    }
-
-    /// Check if biome definitions have been loaded
-    pub fn is_loaded() -> bool {
-        BIOME_DEFINITIONS_V800.get().is_some()
-    }
-
-    /// Serialize biome definitions to v844+ wire format
-    ///
-    /// Format:
-    /// 1. VarInt - number of biome definitions
-    /// 2. For each biome:
-    ///    - ShortLE - biome name index in string table
-    ///    - Definition fields (see writeDefinition in v844 serializer)
-    /// 3. VarInt - number of strings
-    /// 4. For each string:
-    ///    - VarInt - string length
-    ///    - UTF-8 bytes
-    fn serialize_v844() -> Vec<u8> {
-        // Parse the JSON
-        let biomes: HashMap<String, JsonBiomeDefinition> = match serde_json::from_str(STRIPPED_BIOME_DEFINITIONS_JSON) {
-            Ok(b) => b,
-            Err(e) => {
-                tracing::error!("Failed to parse stripped_biome_definitions.json: {}", e);
-                return vec![0, 0]; // Empty arrays
-            }
-        };
-
-        let mut buf = BytesMut::with_capacity(64 * 1024); // ~64KB should be enough
-        let mut strings: IndexSet<String> = IndexSet::new();
-
-        // Write biome count as VarInt
-        write_var_int(&mut buf, biomes.len() as i32);
-
-        // Write each biome definition
-        for (name, def) in &biomes {
-            // Add biome name to string table and write index
-            let name_idx = strings.insert_full(name.clone()).0;
-            buf.put_i16_le(name_idx as i16);
-
-            // Write definition fields (v844+ format)
-            Self::write_definition_v844(&mut buf, def, &mut strings);
-        }
-
-        // Write string table
-        write_var_int(&mut buf, strings.len() as i32);
-        for s in &strings {
-            write_string(&mut buf, s);
-        }
-
-        tracing::debug!(
-            "Serialized {} biome definitions ({} bytes, {} strings)",
-            biomes.len(),
-            buf.len(),
-            strings.len()
-        );
-
-        buf.to_vec()
-    }
-
-    /// Write a biome definition in v844+ format
-    ///
-    /// Ported from: BiomeDefinitionListSerializer_v844.writeDefinition()
-    fn write_definition_v844(buf: &mut BytesMut, def: &JsonBiomeDefinition, strings: &mut IndexSet<String>) {
-        // Write biome ID as i16_le (v827+ format: -1 for null, string index otherwise)
-        // Vanilla biomes from stripped_biome_definitions.json don't have an ID field.
-        if let Some(id) = &def.id {
-            let id_idx = strings.insert_full(id.clone()).0;
-            buf.put_i16_le(id_idx as i16);
-        } else {
-            buf.put_i16_le(-1); // -1 = no ID (vanilla biome)
-        }
-
-        // v844+ format: temperature, downfall, foliageSnow, depth, scale
-        // (spore densities removed in v844)
-        buf.put_f32_le(def.temperature);
-        buf.put_f32_le(def.downfall);
-        buf.put_f32_le(def.foliage_snow);
-        buf.put_f32_le(def.depth);
-        buf.put_f32_le(def.scale);
-
-        // Map water color as ARGB integer
-        buf.put_i32_le(def.map_water_color.to_argb());
-
-        // Rain flag
-        buf.put_u8(if def.rain { 1 } else { 0 });
-
-        // Tags (optional)
-        if let Some(tags) = &def.tags {
-            buf.put_u8(1); // present
-            write_var_uint(buf, tags.len() as u32);
-            for tag in tags {
-                let tag_idx = strings.insert_full(tag.clone()).0;
-                buf.put_i16_le(tag_idx as i16);
-            }
-        } else {
-            buf.put_u8(0); // not present
-        }
-
-        // Chunk gen data, which BiomeLoader never sets
-        buf.put_u8(0); // not present
-    }
-}
-
-/// Write a VarInt to buffer
-fn write_var_int(buf: &mut BytesMut, mut value: i32) {
-    loop {
-        let mut byte = (value & 0x7F) as u8;
-        value >>= 7;
-        if value != 0 {
-            byte |= 0x80;
-        }
-        buf.put_u8(byte);
-        if value == 0 {
-            break;
-        }
-    }
-}
-
-/// Write an unsigned VarInt to buffer
-fn write_var_uint(buf: &mut BytesMut, mut value: u32) {
-    loop {
-        let mut byte = (value & 0x7F) as u8;
-        value >>= 7;
-        if value != 0 {
-            byte |= 0x80;
-        }
-        buf.put_u8(byte);
-        if value == 0 {
-            break;
-        }
-    }
-}
-
-/// Write a length-prefixed string
-fn write_string(buf: &mut BytesMut, s: &str) {
-    let bytes = s.as_bytes();
-    write_var_uint(buf, bytes.len() as u32);
-    buf.extend_from_slice(bytes);
-}
-
-#[cfg(test)]
-mod biome_definitions_tests {
-    use super::*;
 
     #[test]
-    fn test_load_biome_definitions() {
-        BiomeDefinitions::load();
-        assert!(BiomeDefinitions::is_loaded());
-
-        let data = BiomeDefinitions::get_serialized_v800();
-        assert!(data.len() > 10, "Biome definitions should have substantial data");
-
-        // First byte should be VarInt for count (likely >= 80 biomes = 0x50)
-        assert!(data[0] > 0, "Should have biome definitions");
-    }
-
-    #[test]
-    fn test_json_color_to_argb() {
-        let color = JsonColor { r: 255, g: 128, b: 64, a: 200 };
-        let argb = color.to_argb();
-        // ARGB format: 0xC8FF8040
-        assert_eq!(argb, 0xC8FF8040u32 as i32);
+    fn vanilla_biomes_are_sent_with_their_values() {
+        let biomes = vanilla_biomes();
+        assert_eq!(biomes.definitions.len(), 90);
+        let ocean = &biomes.definitions[0];
+        assert_eq!(ocean.name, "minecraft:deep_ocean".into());
+        assert_eq!(ocean.definition.depth, -1.8);
+        assert_eq!(ocean.definition.map_water_color, 0xA5_17_87_D4);
+        assert_eq!(ocean.definition.tags.as_ref().unwrap()[0], "deep".into());
     }
 }

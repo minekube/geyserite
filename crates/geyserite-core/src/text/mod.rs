@@ -8,10 +8,10 @@
 //! - GeyserLocale: Geyser's own UI/logging strings (.properties)
 //! - AsteriskSerializer: Censors sensitive IP addresses
 //! - ChatColor: Minecraft color codes
-//! - DummyLegacyHoverEventSerializer: Legacy hover event handling
 
 pub mod asterisk;
 pub mod chat_color;
+pub mod chat_decoration;
 pub mod geyser_locale;
 pub mod minecraft_locale;
 pub mod minecraft_translation_registry;

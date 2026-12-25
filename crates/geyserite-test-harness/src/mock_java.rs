@@ -15,19 +15,79 @@
 
 use crate::capture::{Capture, CaptureData, CaptureEntry};
 use crate::error::{HarnessError, HarnessResult};
+use bytes::Bytes;
 use geyserite_debug::{Direction, Protocol};
+use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
+use geyserite_protocol_java::packet::read_varint as read_packet_varint;
+use geyserite_protocol_java::packets::login::{
+    ClientboundApplyOptionsPacket, ClientboundLoginFinishedPacket, ClientboundSetupCompressionPacket,
+    ServerboundLoginAcknowledgedPacket, ServerboundOptionsAppliedPacket,
+};
+use geyserite_protocol_java::registry::PacketRegistry;
+use geyserite_protocol_java::ProtocolState;
 use parking_lot::Mutex;
 use std::collections::VecDeque;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::timeout;
 
-/// Login state LoginCompression packet ID
-const LOGIN_COMPRESSION_PACKET_ID: u32 = 3;
+/// When both sides of a login start to compress
+///
+/// The server announces the threshold. The compression starts after the packet that has the option
+/// for it, and for the client after its answer to that packet.
+#[derive(Debug, Default)]
+struct LoginCompression {
+    announced: Option<i32>,
+    server: bool,
+    client: bool,
+    /// The ids mean something else after the login
+    finished: bool,
+}
+
+impl LoginCompression {
+    /// Whether this packet is sent in the format of the compression. `packet` starts with the id.
+    fn send(&mut self, packet: &[u8]) -> bool {
+        let compressed = self.server;
+        if !self.finished {
+            let mut data = Bytes::copy_from_slice(packet);
+            let decoded = read_packet_varint(&mut data).and_then(|id| {
+                login_registry().create_clientbound_packet(id, &mut data)
+            });
+            if let Ok(decoded) = decoded {
+                if let Some(setup) = decoded.downcast_ref::<ClientboundSetupCompressionPacket>() {
+                    self.announced = Some(setup.threshold).filter(|threshold| *threshold >= 0);
+                } else if let Some(apply) = decoded.downcast_ref::<ClientboundApplyOptionsPacket>() {
+                    self.server |= apply.options.compression();
+                } else if let Some(login) = decoded.downcast_ref::<ClientboundLoginFinishedPacket>() {
+                    self.server |= login.options.compression() && self.announced.is_some();
+                    self.finished = true;
+                }
+            }
+        }
+        compressed
+    }
+
+    /// Whether the next packet of the client is in the format of the compression
+    fn client_compresses(&self) -> bool {
+        self.client
+    }
+
+    fn received(&mut self, packet_id: i32) {
+        let answers = [
+            login_registry().get_serverbound_id::<ServerboundOptionsAppliedPacket>(),
+            login_registry().get_serverbound_id::<ServerboundLoginAcknowledgedPacket>(),
+        ];
+        self.client |= self.server && answers.contains(&Some(packet_id));
+    }
+}
+
+fn login_registry() -> &'static PacketRegistry {
+    MINECRAFT_CODEC.get_registry(ProtocolState::Login).expect("the codec has a login")
+}
 
 /// Configuration for the mock Java server
 #[derive(Debug, Clone)]
@@ -68,8 +128,6 @@ pub struct MockJavaServer {
     packet_counter: Arc<AtomicUsize>,
     /// Whether the server is running
     running: Arc<AtomicBool>,
-    /// Compression threshold (-1 = disabled, set after LoginCompression packet)
-    compression_threshold: Arc<AtomicI32>,
 }
 
 /// A packet queued to be sent
@@ -122,7 +180,6 @@ impl MockJavaServer {
             received_packets: Arc::new(Mutex::new(Vec::new())),
             packet_counter: Arc::new(AtomicUsize::new(0)),
             running: Arc::new(AtomicBool::new(true)),
-            compression_threshold: Arc::new(AtomicI32::new(-1)),
         })
     }
 
@@ -260,7 +317,6 @@ impl MockJavaServer {
             self.running.clone(),
             self.config.read_timeout,
             self.config.write_timeout,
-            self.compression_threshold.clone(),
         );
 
         Ok(session)
@@ -324,10 +380,7 @@ pub struct MockJavaSession {
     read_timeout: Duration,
     /// Write timeout
     write_timeout: Duration,
-    /// Compression threshold (-1 = disabled)
-    compression_threshold: Arc<AtomicI32>,
-    /// Counter for packets read from client (first 2 are always uncompressed)
-    read_packet_count: Arc<AtomicUsize>,
+    compression: Arc<Mutex<LoginCompression>>,
 }
 
 impl MockJavaSession {
@@ -342,7 +395,6 @@ impl MockJavaSession {
         running: Arc<AtomicBool>,
         read_timeout: Duration,
         write_timeout: Duration,
-        compression_threshold: Arc<AtomicI32>,
     ) -> Self {
         Self {
             remote_addr,
@@ -354,8 +406,7 @@ impl MockJavaSession {
             running,
             read_timeout,
             write_timeout,
-            compression_threshold,
-            read_packet_count: Arc::new(AtomicUsize::new(0)),
+            compression: Arc::default(),
         }
     }
 
@@ -379,31 +430,8 @@ impl MockJavaSession {
             };
 
             if let Some(packet) = packet {
-                // Check if compression is enabled
-                let threshold = self.compression_threshold.load(Ordering::Relaxed);
-
-                // Transform packet data for compression if needed
-                let data_to_send = if threshold >= 0 {
-                    reframe_for_compression(&packet.data)?
-                } else {
-                    packet.data.clone()
-                };
-
-                self.send_raw(&data_to_send).await?;
-                tracing::debug!("Sent proactive packet: {} (id={}) compression={}",
-                    packet.name, packet.packet_id, threshold >= 0);
-
-                // If this was LoginCompression packet, enable compression for subsequent packets
-                if packet.packet_id == LOGIN_COMPRESSION_PACKET_ID {
-                    if let Some(extracted_threshold) = extract_compression_threshold(&packet.data) {
-                        tracing::info!(
-                            "Enabling compression with threshold {} for mock Java server (proactive)",
-                            extracted_threshold
-                        );
-                        self.compression_threshold.store(extracted_threshold, Ordering::Relaxed);
-                    }
-                }
-
+                self.send_queued(&packet).await?;
+                tracing::debug!("Sent proactive packet: {} (id={})", packet.name, packet.packet_id);
                 sent += 1;
             } else {
                 break;
@@ -411,6 +439,16 @@ impl MockJavaSession {
         }
 
         Ok(sent)
+    }
+
+    async fn send_queued(&self, packet: &QueuedPacket) -> HarnessResult<()> {
+        let (_, start) = read_varint(&packet.data);
+        let compressed = self.compression.lock().send(&packet.data[start..]);
+        if compressed {
+            self.send_raw(&reframe_for_compression(&packet.data)?).await
+        } else {
+            self.send_raw(&packet.data).await
+        }
     }
 
     /// Send the next N responses from the queue
@@ -421,27 +459,7 @@ impl MockJavaSession {
             let packet = self.response_queue.lock().pop_front();
 
             if let Some(packet) = packet {
-                let threshold = self.compression_threshold.load(Ordering::Relaxed);
-
-                let data_to_send = if threshold >= 0 {
-                    reframe_for_compression(&packet.data)?
-                } else {
-                    packet.data.clone()
-                };
-
-                self.send_raw(&data_to_send).await?;
-
-                // If this was LoginCompression packet, enable compression for subsequent packets
-                if packet.packet_id == LOGIN_COMPRESSION_PACKET_ID {
-                    if let Some(extracted_threshold) = extract_compression_threshold(&packet.data) {
-                        tracing::info!(
-                            "Enabling compression with threshold {} for mock Java server",
-                            extracted_threshold
-                        );
-                        self.compression_threshold.store(extracted_threshold, Ordering::Relaxed);
-                    }
-                }
-
+                self.send_queued(&packet).await?;
                 sent += 1;
             } else {
                 break;
@@ -458,16 +476,10 @@ impl MockJavaSession {
     /// - Compressed format: [packet_length][data_length][packet_id][payload]
     ///   where data_length=0 means uncompressed, >0 means compressed data follows
     ///
-    /// The first 2 packets from Geyserite (Handshake, Login) are always uncompressed.
-    /// After that, we use compression format if threshold is set.
+    /// The second one is used after the client has answered the packet that starts the compression.
     pub async fn read_packet(&self) -> HarnessResult<CaptureEntry> {
         let mut stream = self.stream.lock().await;
-        let packet_num = self.read_packet_count.fetch_add(1, Ordering::Relaxed);
-        let threshold = self.compression_threshold.load(Ordering::Relaxed);
-
-        // First 2 packets (Handshake, Login) are always uncompressed format
-        // After that, use compression format if threshold is positive
-        let use_compression_format = threshold >= 0 && packet_num >= 2;
+        let use_compression_format = self.compression.lock().client_compresses();
 
         // Read packet length (varint)
         let packet_len = self.read_varint(&mut *stream).await?;
@@ -514,6 +526,8 @@ impl MockJavaSession {
             eprintln!("[MOCK JAVA READ] No compression: packet_id={}", id);
             (id, raw_data)
         };
+
+        self.compression.lock().received(packet_id as i32);
 
         // Create capture entry
         let timestamp = self.packet_counter.fetch_add(1000, Ordering::Relaxed) as u64;
@@ -610,11 +624,7 @@ impl MockJavaSession {
     /// 3. Records received packets for later comparison
     pub async fn handle_packets(&self) -> HarnessResult<()> {
         let total_queued = self.response_queue.lock().len();
-        let compression_threshold = self.compression_threshold.load(Ordering::Relaxed);
-        eprintln!(
-            "[MOCK JAVA] Starting Java packet handler with {} queued responses, compression={}",
-            total_queued, compression_threshold
-        );
+        eprintln!("[MOCK JAVA] Starting Java packet handler with {} queued responses", total_queued);
 
         let mut total_sent = 0;
         let mut iteration = 0;
@@ -778,29 +788,6 @@ fn reframe_for_compression(framed_data: &[u8]) -> HarnessResult<Vec<u8>> {
     Ok(result)
 }
 
-/// Extract compression threshold from a LoginCompression packet
-///
-/// Framed format: [length][packet_id=3][threshold_varint]
-fn extract_compression_threshold(framed_data: &[u8]) -> Option<i32> {
-    // Parse length
-    let (length, length_consumed) = read_varint(framed_data);
-    if length_consumed == 0 || framed_data.len() < length_consumed + length as usize {
-        return None;
-    }
-
-    // Parse packet ID
-    let inner_data = &framed_data[length_consumed..];
-    let (packet_id, id_consumed) = read_varint(inner_data);
-    if id_consumed == 0 || packet_id != LOGIN_COMPRESSION_PACKET_ID as u32 {
-        return None;
-    }
-
-    // Parse threshold
-    let threshold_data = &inner_data[id_consumed..];
-    let (threshold, _) = read_varint(threshold_data);
-    Some(threshold as i32)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -825,6 +812,43 @@ mod tests {
         let packet = vec![0x01, 0xAB, 0xCD];
         let framed = frame_packet(&packet);
         assert_eq!(framed, vec![0x03, 0x01, 0xAB, 0xCD]); // length=3
+    }
+
+    #[test]
+    fn compression_starts_with_the_option_for_it() {
+        use geyserite_protocol_java::packets::login::ConnectionOptions;
+        let compress = ConnectionOptions(ConnectionOptions::COMPRESSION);
+        let setup = clientbound(ClientboundSetupCompressionPacket { threshold: 64 });
+        let login = |options| {
+            let id = uuid::Uuid::nil();
+            clientbound(ClientboundLoginFinishedPacket::new(id, "Steve".into(), Vec::new(), id, options))
+        };
+
+        let mut state = LoginCompression::default();
+        assert!(!state.send(&setup) && !state.send(&login(compress)));
+        // The client answers without compression, everything after it has it
+        assert!(!state.client_compresses());
+        state.received(3);
+        assert!(state.client_compresses() && state.send(&[0]));
+
+        let mut state = LoginCompression::default();
+        assert!(!state.send(&setup));
+        assert!(!state.send(&clientbound(ClientboundApplyOptionsPacket { options: compress })));
+        state.received(5);
+        assert!(state.client_compresses() && state.send(&login(ConnectionOptions::default())));
+
+        let mut state = LoginCompression::default();
+        assert!(!state.send(&setup) && !state.send(&login(ConnectionOptions::default())));
+        state.received(3);
+        assert!(!state.client_compresses() && !state.send(&setup));
+    }
+
+    fn clientbound<T: geyserite_protocol_java::MinecraftPacket>(packet: T) -> Vec<u8> {
+        let mut data = bytes::BytesMut::new();
+        let id = login_registry().get_clientbound_id::<T>().unwrap();
+        geyserite_protocol_java::packet::write_varint(&mut data, id);
+        packet.serialize(&mut data);
+        data.to_vec()
     }
 
     #[tokio::test]

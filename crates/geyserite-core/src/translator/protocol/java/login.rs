@@ -35,7 +35,7 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
         player.base().set_entity_id(packet.entity_id);
 
         let spawn_info = packet.spawn_info;
-        let new_dimension = session.registry_cache().read().dimension_by_id(spawn_info.dimension);
+        let new_dimension = session.dimension_type_by_id(spawn_info.dimension);
         let Some(new_dimension) = new_dimension else {
             tracing::error!("The server uses the unknown dimension type {}", spawn_info.dimension);
             return;
@@ -84,7 +84,7 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
             session.change_game_mode(spawn_info.game_mode);
         }
 
-        player.set_last_death_position(spawn_info.last_death_pos.as_ref());
+        player.set_last_death_position(session, spawn_info.last_death_pos.as_ref());
         player.update_bedrock_metadata(session);
 
         // Send if client should show respawn screen

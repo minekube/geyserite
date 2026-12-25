@@ -8,19 +8,21 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Once, RwLock};
+use std::sync::{Arc, LazyLock, Once, OnceLock, RwLock};
 
+use geyserite_api::biome::custom::CustomBiomeDefinition;
 use geyserite_api::{CustomWaypointStyle, Identifier};
+use indexmap::IndexMap;
 use once_cell::sync::Lazy;
 use uuid::Uuid;
 
 use super::populator::{DataComponentRegistryPopulator, TagRegistryPopulator};
 use super::{
-    BiomeDefinitions, BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, ItemRegistries,
-    ParticleRegistries, SoundRegistries, VersionedRegistry,
+    BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, ItemRegistries, SoundRegistries,
+    VersionedRegistry,
 };
 use crate::pack::ResourcePackHolder;
-use crate::registry::loader::{RegistryLoader, WaypointStyleLoader};
+use crate::registry::loader::WaypointStyleLoader;
 use crate::registry::mappings::MappingsType;
 
 /// Global flag to track if registries have been loaded
@@ -91,6 +93,9 @@ static TAG_REGISTRY: Lazy<VersionedRegistry<Arc<HashMap<Vec<i32>, String>>>> =
 static WAYPOINT_STYLE_MAPPINGS: Lazy<RwLock<HashMap<Identifier, Arc<dyn CustomWaypointStyle>>>> =
     Lazy::new(|| RwLock::new(HashMap::new()));
 
+/// What extensions registered at the start, by the Java biome
+static CUSTOM_BIOMES: OnceLock<IndexMap<Identifier, CustomBiomeDefinition>> = OnceLock::new();
+
 /// Central registries coordinator
 ///
 /// Provides static access to all registries and handles initialization.
@@ -121,36 +126,37 @@ impl Registries {
     fn load_all() {
         tracing::debug!("Loading registries...");
 
-        // Load block registries using the populator (loads actual NBT data)
-        BlockRegistryPopulator::load_all();
-
-        // Load biome identifier mappings and definitions
-        BiomeIdentifiers::load();
-        BiomeDefinitions::load();
-
-        // Load other sub-registries
-        ItemRegistries::load();
-        // Tags resolve Bedrock item identifiers through the item mappings, so this must remain
-        // immediately after `ItemRegistries::load()` rather than the unreachable optional
-        // `populate()` coordinator.
-        TagRegistryPopulator::populate();
-        SoundRegistries::load();
-        ParticleRegistries::load();
-
-        // Load static and resolvable default item data components (`mappings/item_data_components.json`
-        // and `mappings/resolvable_item_data_components.json`
-        // - Java 26.2's generalized `ResolvableComponent` system, see
-        // `crate::item::resolvable_component`'s doc comment). This is a plain static-file parse
-        // with no version-negotiation dependency, so - unlike `TagRegistryPopulator::populate()`
-        // and `packet_registry_populator::populate()` below in `populate()`, which really do need
-        // to run after item mappings are loaded/protocol negotiation completes - it belongs here
-        // in `load()` rather than `populate()`. This also matters concretely: `populate()` is
-        // never actually called from production startup (only `load()` is, from `Geyser::start()`/
-        // `reload_geyser()`) - putting it there would make it unreachable in a real server.
+        // What Java has built in, everything else builds on it
         DataComponentRegistryPopulator::populate();
         DataComponentRegistryPopulator::load_resolvable_components();
 
+        // Load block registries using the populator (loads actual NBT data)
+        BlockRegistryPopulator::load_all();
+
+        BiomeIdentifiers::load();
+
+        // Load other sub-registries
+        ItemRegistries::load();
+        // The tags are looked up in the item mappings
+        TagRegistryPopulator::populate();
+        SoundRegistries::load();
+        super::particle::load_particles();
+        crate::level::BedrockMapIcon::load();
+
         tracing::debug!("Registries loaded successfully");
+    }
+
+    /// The custom biomes by the Java biomes that they are for. There are none before they are set.
+    pub fn custom_biomes() -> &'static IndexMap<Identifier, CustomBiomeDefinition> {
+        static NONE: LazyLock<IndexMap<Identifier, CustomBiomeDefinition>> = LazyLock::new(IndexMap::new);
+        CUSTOM_BIOMES.get().unwrap_or(&NONE)
+    }
+
+    /// Sessions and the resource pack rely on the custom biomes, so they stay as they are at first
+    pub fn set_custom_biomes(custom_biomes: IndexMap<Identifier, CustomBiomeDefinition>) {
+        if CUSTOM_BIOMES.set(custom_biomes).is_err() {
+            tracing::warn!("The custom biomes can only be set once");
+        }
     }
 
     /// Reads the waypoint styles, which a reload does again.
@@ -161,34 +167,6 @@ impl Registries {
 
     pub fn clear_waypoint_styles() {
         WAYPOINT_STYLE_MAPPINGS.write().expect("waypoint style registry lock poisoned").clear();
-    }
-
-    /// Populate registries with version-specific data
-    ///
-    /// This should be called after load() and after protocol version
-    /// negotiation is complete. Populates version-specific mappings.
-    pub fn populate() {
-        if !Self::is_loaded() {
-            tracing::warn!("Attempted to populate registries before loading");
-            Self::load();
-        }
-
-        tracing::debug!("Populating registries with version-specific data...");
-
-        // Matches Java's Registries.populate(), whose first line is
-        // `PacketRegistryPopulator.populate();`. In this port that function is a documented
-        // no-op (translators are dispatched statically instead of via a discovered registry -
-        // see `registry::populator::packet_registry_populator`'s module doc comment), so calling
-        // it here is behaviorally a no-op too, but keeps the call site matching Java's structure.
-        super::populator::packet_registry_populator::populate();
-
-        // Note: Block registry is already populated in load() via BlockRegistryPopulator
-        // Item registry is populated from runtime_item_states.json in ItemRegistries::load()
-        //
-        // Item, tag, and data-component registries are populated during `load()` because that is
-        // the production startup path in this port. Repeating this optional coordinator is safe.
-
-        tracing::debug!("Registry population complete");
     }
 
     // Re-export commonly used registry access methods for convenience
@@ -208,12 +186,6 @@ impl Registries {
     /// Get the sound registries
     pub fn sounds() -> &'static SoundRegistries {
         static INSTANCE: SoundRegistries = SoundRegistries;
-        &INSTANCE
-    }
-
-    /// Get the particle registries
-    pub fn particles() -> &'static ParticleRegistries {
-        static INSTANCE: ParticleRegistries = ParticleRegistries;
         &INSTANCE
     }
 
@@ -248,30 +220,9 @@ impl Registries {
 mod tests {
     use super::*;
 
-    /// Regression test for the registry-audit finding that `packet_registry_populator::populate()`
-    /// was declared, compiled, and exported but never actually called from `Registries::populate()`
-    /// (unlike Java's `Registries.populate()`, whose first line calls it). Doesn't assert any
-    /// observable side effect - `populate()` is a documented no-op by design in this port (see its
-    /// module doc comment) - just that `Registries::populate()` runs it without panicking, closing
-    /// the "implemented but never invoked" gap structurally.
     #[test]
-    fn test_populate_does_not_panic() {
+    fn tags_of_several_items_are_loaded() {
         Registries::load();
-        Registries::populate();
-        assert!(Registries::is_loaded());
-    }
-
-    /// Regression test for the registry-audit finding that `TagRegistryPopulator::populate()`
-    /// was declared, compiled, and exported but never actually called from `Registries::populate()`
-    /// (unlike Java's `Registries.populate()`, whose last line calls it). Unlike
-    /// `packet_registry_populator`, this one has real, observable output: after `populate()`
-    /// runs, `Registries::tags()` must contain a non-empty map for the default Bedrock protocol
-    /// version, and it must contain at least one multi-item tag (e.g. `minecraft:planks`) whose
-    /// sorted Java item ID set round-trips back to that tag name.
-    #[test]
-    fn test_populate_wires_tag_registry() {
-        Registries::load();
-        Registries::populate();
 
         let tags = Registries::tags()
             .get(super::super::DEFAULT_BEDROCK_PROTOCOL)

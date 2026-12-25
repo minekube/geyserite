@@ -8,7 +8,7 @@
 use bedrock_protocol_rs::packet::{level_events, LevelEventPacket};
 use bedrock_protocol_rs::types::Vector3f;
 
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::session::GeyserSession;
 use crate::translator::sound::SoundInteractionTranslator;
 

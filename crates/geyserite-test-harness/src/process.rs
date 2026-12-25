@@ -93,7 +93,12 @@ impl Drop for JavaGeyserProcess {
     }
 }
 
-const PAPER_CONTAINER: &str = "geyserite-e2e-paper";
+/// The container of the Paper server. With another name and other ports, several checkouts can test
+/// at the same time.
+fn paper_container() -> String {
+    std::env::var("GEYSERITE_LIVE_PAPER_NAME").unwrap_or_else(|_| "geyserite-e2e-paper".to_owned())
+}
+
 /// The first start downloads the server
 const PAPER_PATIENCE: Duration = Duration::from_secs(300);
 const PROXY_PATIENCE: Duration = Duration::from_secs(60);
@@ -113,7 +118,7 @@ impl Paper {
             Self::remove().await?;
         }
         let compose = repository().join("e2e/docker-compose.yml");
-        docker(&["compose", "-f", &compose.to_string_lossy(), "up", "-d", "paper-live"]).await?;
+        docker(&["compose", "-p", &paper_container(), "-f", &compose.to_string_lossy(), "up", "-d", "paper-live"]).await?;
         let deadline = Instant::now() + PAPER_PATIENCE;
         loop {
             // The console opens after the world is loaded
@@ -128,7 +133,7 @@ impl Paper {
     }
 
     pub async fn remove() -> Result<()> {
-        docker(&["rm", "-f", PAPER_CONTAINER]).await
+        docker(&["rm", "-f", &paper_container()]).await
     }
 
     /// Runs a command in the console and returns what it says.
@@ -184,6 +189,24 @@ fn port_from(variable: &str, default: u16) -> Result<u16> {
         Ok(port) => port.parse().with_context(|| format!("{variable} is not a port")),
         Err(_) => Ok(default),
     }
+}
+
+/// The proxy of this checkout, built like the tests, or the one of `GEYSERITE_BIN`
+pub fn proxy_binary() -> Result<PathBuf> {
+    if let Some(binary) = std::env::var_os("GEYSERITE_BIN") {
+        return Ok(binary.into());
+    }
+    let mut build = std::process::Command::new(env!("CARGO"));
+    build.args(["build", "-p", "geyserite-standalone"]);
+    if !cfg!(debug_assertions) {
+        build.arg("--release");
+    }
+    build.current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    ensure!(build.status()?.success(), "the proxy can not be built");
+    // The tests are somewhere below <target>/<profile>, how deep depends on the version of cargo
+    let tests = std::env::current_exe()?;
+    let binary = tests.ancestors().map(|directory| directory.join("geyserite")).find(|binary| binary.is_file());
+    binary.context("the tests are not in a target directory")
 }
 
 /// The proxy under test, in a process of its own
@@ -268,6 +291,11 @@ advanced:
 
     pub fn is_running(&mut self) -> Result<bool> {
         Ok(self.process.try_wait()?.is_none())
+    }
+
+    /// Files and sockets that are open, where the system tells it
+    pub fn open_files(&self) -> Result<usize> {
+        Ok(std::fs::read_dir(format!("/proc/{}/fd", self.process.id()))?.count())
     }
 
     /// The memory in use, in MiB

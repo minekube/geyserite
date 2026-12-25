@@ -1,7 +1,7 @@
 //! Ported from: org/geysermc/geyser/translator/collision/fixes/TrapdoorCollision.java
 
 use super::super::block_collision::TouchedBox;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::level::physics::{Axis, Direction};
 
 /// Trapdoors are 0.1875 blocks thick on Java but 0.1825 blocks on Bedrock

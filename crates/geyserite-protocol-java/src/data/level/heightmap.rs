@@ -31,4 +31,9 @@ impl HeightmapTypes {
     pub fn id(&self) -> i32 {
         *self as i32
     }
+
+    /// Whether only the world generation uses it
+    pub fn is_world_gen(self) -> bool {
+        matches!(self, Self::WorldSurfaceWg | Self::OceanFloorWg)
+    }
 }

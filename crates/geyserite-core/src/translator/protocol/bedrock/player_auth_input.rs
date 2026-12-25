@@ -21,8 +21,6 @@ use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::cooldown_utils;
 
-const PROTOCOL_26_10: i32 = 944;
-
 pub struct BedrockPlayerAuthInputTranslator;
 
 impl PacketTranslator<PlayerAuthInputPacket> for BedrockPlayerAuthInputTranslator {
@@ -32,8 +30,7 @@ impl PacketTranslator<PlayerAuthInputPacket> for BedrockPlayerAuthInputTranslato
         session.camera_view().on_player_auth_input();
         session.set_in_client_predicted_vehicle(
             has(PlayerAuthInputData::InClientPredictedInVehicle)
-                && session.player_entity().is_in_vehicle()
-                && session.protocol_version() >= PROTOCOL_26_10,
+                && session.player_entity().is_in_vehicle(),
         );
 
         let was_jumping = session.input_cache().was_jumping();
@@ -241,7 +238,9 @@ fn steer_vehicle(session: &GeyserSession, packet: &PlayerAuthInputPacket, was_ju
         session.input_cache().reset_vehicle_jump();
     }
 
+    // The Java server doesn't accept moves of a vehicle that rides something itself
     let client_moves_vehicle = session.in_client_predicted_vehicle()
+        && vehicle.base().vehicle().is_none()
         && match kind {
             Some(VehicleKind::Horse | VehicleKind::Camel) => true,
             // Only the one in front steers
@@ -301,14 +300,13 @@ fn move_vehicle(session: &GeyserSession, vehicle: &dyn Entity, packet: &PlayerAu
 
     base.set_position(new_position);
     session.sync_client_vehicle_position(vehicle.geyser_id(), new_position);
-    let (_, vehicle_yaw) = packet.vehicle_rotation;
+    let (vehicle_pitch, vehicle_yaw) = packet.vehicle_rotation;
     session.send_vehicle_move(
         new_position.x as f64,
         new_position.y as f64,
         new_position.z as f64,
         java_yaw(vehicle_yaw),
-        // Java Geyser really sends the position here, and servers ignore the pitch
-        new_position.x,
+        vehicle_pitch,
         base.is_on_ground(),
     );
 }
@@ -318,14 +316,14 @@ pub(crate) mod tests {
     use std::sync::Arc;
 
     use bytes::{Bytes, BytesMut};
-    use geyserite_protocol_java::data::{Effect, EntityType};
+    use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, Effect, EntityType};
     use geyserite_protocol_java::packets::clientbound::{ClientboundAddEntityPacket, ObjectData};
     use geyserite_protocol_java::packets::serverbound::{
         ServerboundClientTickEndPacket,
         ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
         ServerboundMovePlayerRotPacket, ServerboundMovePlayerStatusOnlyPacket,
         ServerboundPlayerAbilitiesPacket, ServerboundPlayerCommandPacket,
-        ServerboundPlayerInputPacket, ServerboundSwingPacket,
+        ServerboundPlayerInputPacket, ServerboundPunchPacket,
     };
 
     use super::PlayerAuthInputData as D;
@@ -344,7 +342,7 @@ pub(crate) mod tests {
     const POSITION_ROTATION: i32 = ServerboundMovePlayerPosRotPacket::PACKET_ID;
     const ROTATION: i32 = ServerboundMovePlayerRotPacket::PACKET_ID;
     const STATUS: i32 = ServerboundMovePlayerStatusOnlyPacket::PACKET_ID;
-    const SWING: i32 = ServerboundSwingPacket::PACKET_ID;
+    const SWING: i32 = ServerboundPunchPacket::PACKET_ID;
     const TICK_END: i32 = ServerboundClientTickEndPacket::PACKET_ID;
 
     /// A player who stands on a floor of stone, at 8.5 64 8.5
@@ -620,6 +618,70 @@ pub(crate) mod tests {
         session.player_entity().base().set_on_ground(true);
         press(&session, &[D::StopGliding]);
         assert!(!glides(), "landed");
+    }
+
+    /// Bedrock sees an elytra in every glider for the chest. Elsewhere they only help an elytra that
+    /// can't glide itself.
+    #[tokio::test]
+    async fn every_glider_on_the_chest_glides() {
+        use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, DataComponents};
+        const HELMET: usize = 5;
+        const CHEST: usize = 6;
+        let session = standing_player().await;
+        let item = |name: &str, glides: bool, damage: i32| {
+            let id = session.item_mappings().get_by_identifier(name).unwrap().java_id;
+            let mut item = crate::inventory::GeyserItemStack::new(id, 1);
+            let mut components = DataComponents::new();
+            components.put(DataComponentType::Damage, DataComponentValue::Int(damage));
+            if glides {
+                components.put(DataComponentType::Glider, DataComponentValue::Unit);
+            } else {
+                components.mark_removed(DataComponentType::Glider);
+            }
+            *item.components_mut() = components;
+            item
+        };
+        let glides = |helmet, chest| {
+            session.player_inventory().write().set_item(HELMET, helmet);
+            session.player_inventory().write().set_item(CHEST, chest);
+            session.player_entity().base().set_on_ground(false);
+            session.player_entity().can_start_gliding(&session)
+        };
+        let (helmet, chestplate, elytra) =
+            ("minecraft:diamond_helmet", "minecraft:diamond_chestplate", "minecraft:elytra");
+        for (helmet_glides, chest, chest_glides, damage, expected) in [
+            (false, elytra, true, 0, true),
+            (false, elytra, true, 431, false),
+            (false, elytra, false, 0, false),
+            (true, elytra, false, 0, true),
+            (false, chestplate, true, 0, true),
+            (false, chestplate, false, 0, false),
+            (true, chestplate, false, 0, false),
+        ] {
+            assert_eq!(
+                glides(item(helmet, helmet_glides, 0), item(chest, chest_glides, damage)),
+                expected,
+                "{chest} {chest_glides} {damage} {helmet_glides}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_chestplate_only_glides_with_the_component() {
+        let session = standing_player().await;
+        DataComponentRegistryPopulator::populate();
+        let chestplate = session.item_mappings().get_by_identifier("minecraft:diamond_chestplate").unwrap().java_id;
+        let mut item = crate::inventory::GeyserItemStack::new(chestplate, 1);
+        for (has_glider, glides) in [(false, false), (true, true)] {
+            if has_glider {
+                item.components_mut().put(DataComponentType::Glider, DataComponentValue::Unit);
+            }
+            session.player_inventory().write().set_item(6, item.clone());
+            session.player_entity().base().set_on_ground(false);
+            let sent = tick(&session, standing(&session, &[D::StartGliding]));
+            assert_eq!(sent.contains(&command(&session, PlayerState::StartElytraFlying)), glides);
+            assert_eq!(session.player_entity().base().get_flag(EntityFlag::Gliding), glides);
+        }
     }
 
     #[tokio::test]

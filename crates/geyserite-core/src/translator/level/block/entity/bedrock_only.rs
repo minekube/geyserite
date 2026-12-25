@@ -11,7 +11,7 @@ use nbtx::Value;
 
 use super::{constant_tag, Position};
 use crate::level::block::java_block::{BlockClass, JavaBlock};
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::registry::{BedrockBlock, BedrockBlockStateValue, BlockMappings};
 use crate::translator::inventory::lectern::get_base_lectern_tag;
 use crate::util::nbt_map::Compound;
@@ -104,9 +104,7 @@ pub(crate) fn block_state_nbt(block: &BedrockBlock) -> Compound {
     let states = block.states.iter().map(|(name, value)| {
         let value = match value {
             BedrockBlockStateValue::Byte(value) => Value::Byte(*value),
-            BedrockBlockStateValue::Short(value) => Value::Short(*value),
             BedrockBlockStateValue::Int(value) => Value::Int(*value),
-            BedrockBlockStateValue::Long(value) => Value::Long(*value),
             BedrockBlockStateValue::String(value) => Value::String(value.clone()),
         };
         (name.clone(), value)
@@ -122,18 +120,11 @@ mod tests {
     use super::super::test_util::*;
     use super::*;
     use crate::level::block::java_block::state;
+    use crate::registry::{BlockRegistries, Registries, DEFAULT_BEDROCK_PROTOCOL};
 
     fn tag(state: BlockState) -> Option<Compound> {
-        let mut java_to_bedrock = vec![0; 40_000];
-        let propagule = JavaBlock::by_identifier("mangrove_propagule").unwrap().states().last();
-        java_to_bedrock[propagule.unwrap().java_id() as usize] = 1;
-        let propagule = BedrockBlock {
-            runtime_id: 1,
-            identifier: "minecraft:mangrove_propagule".into(),
-            states: [("hanging".to_string(), BedrockBlockStateValue::Byte(0))].into(),
-        };
-        let bedrock_blocks = vec![BedrockBlock::default(), propagule];
-        let mappings = BlockMappings { java_to_bedrock, bedrock_blocks, ..Default::default() };
+        Registries::load();
+        let mappings = BlockRegistries::get_mappings(DEFAULT_BEDROCK_PROTOCOL).unwrap();
         let tag = bedrock_only_tag(&mappings, state, (1, 2, 3));
         assert_eq!(tag.is_some(), has_bedrock_only_tag(state));
         tag.map(|mut tag| {
@@ -165,7 +156,7 @@ mod tests {
         let plant = tag(state("potted_mangrove_propagule", &[])).unwrap();
         let expected = compound([
             ("name", string("minecraft:mangrove_propagule")),
-            ("states", compound([("hanging", Value::Byte(0))])),
+            ("states", compound([("hanging", Value::Byte(0)), ("propagule_stage", Value::Int(4))])),
         ]);
         assert_eq!(plant["PlantBlock"], expected);
     }

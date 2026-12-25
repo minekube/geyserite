@@ -7,15 +7,16 @@ use geyserite_protocol_java::packets::serverbound::Hand;
 
 use super::super::super::{Cx, EntityClass};
 use super::TameableEntity;
+use crate::entity::class::FoodTag;
 use crate::entity::{EntityFlag, EquipmentSlot};
 use crate::inventory::GeyserItemStack;
+use crate::registry::java::JavaRegistries;
+use crate::session::cache::tags::ItemTag;
 use crate::util::InteractiveTag;
 
 /// The name of the property on Bedrock
 pub const VARIANT: &str = "variant";
 pub const VARIANTS: [&str; 2] = ["default", "coral"];
-/// What Java calls them
-const JAVA_VARIANTS: [&str; 2] = ["temperate", "warm"];
 
 #[derive(Default)]
 pub struct AbstractNautilusEntity {
@@ -31,8 +32,8 @@ impl EntityClass for AbstractNautilusEntity {
         cx.set_flag(EntityFlag::WasdControlled, true);
     }
 
-    fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
-        Some("nautilus_food")
+    fn food_tag(&self, _cx: Cx) -> Option<FoodTag> {
+        Some(ItemTag::NAUTILUS_FOOD)
     }
 
     fn update_saddled(&self, cx: Cx, saddled: bool) {
@@ -67,7 +68,7 @@ impl EntityClass for AbstractNautilusEntity {
             if cx.can_eat(item) {
                 return InteractiveTag::Feed;
             }
-        } else if cx.is_in_tag(item, "nautilus_taming_items") {
+        } else if cx.is_in_tag(item, &ItemTag::NAUTILUS_TAMING_ITEMS) {
             return InteractiveTag::Tame;
         }
         self.parent.test_mob_interaction(cx, hand, item)
@@ -83,7 +84,7 @@ impl AbstractNautilusEntity {
     pub fn set_dashing(&self, cx: Cx, is_dashing: bool) {
         if is_dashing {
             cx.set_flag(EntityFlag::HasDashCooldown, true);
-            cx.session.start_vehicle_dash(cx.entity.geyser_id());
+            cx.session.change_vehicle(cx.entity, |it| it.start_dash(cx.session.ticks()));
         }
     }
 }
@@ -120,7 +121,8 @@ impl EntityClass for ZombieNautilusEntity {
 
 impl ZombieNautilusEntity {
     pub fn set_variant(&self, cx: Cx, variant: i32) {
-        let variant = cx.variant("zombie_nautilus_variant", variant, &JAVA_VARIANTS, 0);
-        cx.set_enum_property(VARIANT, VARIANTS[variant]);
+        if let Some(variant) = cx.variant(JavaRegistries::ZOMBIE_NAUTILUS_VARIANT, variant) {
+            cx.set_enum_property(VARIANT, VARIANTS[variant]);
+        }
     }
 }

@@ -3,6 +3,8 @@
 //! Ported from: org/geysermc/geyser/inventory/updater/AnvilInventoryUpdater.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/updater/AnvilInventoryUpdater.java
 
+use crate::translator::inventory::anvil::AnvilInput;
+
 /// The maximum level cost Bedrock will display - Java items can still exceed this to rename.
 ///
 /// Ported from: `AnvilInventoryUpdater.MAX_LEVEL_COST`.
@@ -97,11 +99,12 @@ fn get_enchantments(
     let component_cache = session.component_cache().read();
     match item_stack.get_component(&java_identifier, &component_cache, component_type) {
         Some(DataComponentValue::Enchantments(enchantments)) => {
-            let registry_cache = session.registry_cache().read();
+            let registries = session.java_registries();
+            let known = registries.registry(crate::registry::java::JavaRegistries::ENCHANTMENT);
             enchantments
                 .enchantments
                 .iter()
-                .filter(|entry| registry_cache.enchantment_by_id(entry.id).is_some())
+                .filter(|entry| known.get(entry.id).is_some())
                 .map(|entry| (entry.id, entry.level))
                 .collect()
         }
@@ -139,22 +142,16 @@ pub fn calc_merge_enchantment_cost(
     let mut material_entries: Vec<(i32, i32)> = material_enchantments.into_iter().collect();
     material_entries.sort_by_key(|&(id, _)| id);
 
+    let registries = session.java_registries();
     for (enchantment_id, level) in material_entries {
-        let registry_cache = session.registry_cache().read();
-        let Some(enchantment) = registry_cache.enchantment_by_id(enchantment_id) else {
+        let Some(enchantment) = registries.registry(crate::registry::java::JavaRegistries::ENCHANTMENT).get(enchantment_id) else {
             continue;
         };
 
         let mut can_apply = is_enchanted_book(session, input)
-            || enchantment
-                .supported_items()
-                .contains_id(session.tag_cache(), input.java_id());
+            || enchantment.supported_items.contains(&registries, input.java_id());
 
-        let incompatible_ids = enchantment
-            .exclusive_set()
-            .resolve_raw(session.tag_cache())
-            .unwrap_or_default();
-        for incompatible_id in incompatible_ids {
+        for incompatible_id in enchantment.exclusive_set.ids(&registries) {
             if incompatible_id != enchantment_id && combined_enchantments.contains_key(&incompatible_id) {
                 can_apply = false;
                 if !bedrock {
@@ -170,12 +167,12 @@ pub fn calc_merge_enchantment_cost(
                 new_level += 1;
             }
             new_level = new_level.max(current_level);
-            if new_level > enchantment.max_level() {
-                new_level = enchantment.max_level();
+            if new_level > enchantment.max_level {
+                new_level = enchantment.max_level;
             }
             combined_enchantments.insert(enchantment_id, new_level);
 
-            let mut rarity_multiplier = enchantment.anvil_cost();
+            let mut rarity_multiplier = enchantment.anvil_cost;
             if is_enchanted_book(session, material) && rarity_multiplier > 1 {
                 rarity_multiplier /= 2;
             }
@@ -183,9 +180,9 @@ pub fn calc_merge_enchantment_cost(
                 if new_level > current_level {
                     has_compatible = true;
                 }
-                if enchantment.bedrock_enchantment() == Some(BedrockEnchantment::Impaling) {
+                if enchantment.bedrock_enchantment == Some(BedrockEnchantment::Impaling) {
                     rarity_multiplier /= 2;
-                } else if enchantment.bedrock_enchantment().is_none() {
+                } else if enchantment.bedrock_enchantment.is_none() {
                     rarity_multiplier = 0;
                 }
                 cost += rarity_multiplier * (new_level - current_level);
@@ -220,15 +217,12 @@ pub fn is_combining(
 /// (absent means `input` can't be repaired by anything).
 ///
 /// Ported from: `AnvilInventoryUpdater.isRepairing(GeyserItemStack, GeyserItemStack, GeyserSession)`.
-/// `REPAIRABLE`'s `HolderSet` is the raw MCPL wire type (tag name or direct network IDs) here,
-/// not this port's richer `GeyserHolderSet<T>` - resolved directly against `TagCache` since
-/// `HolderSet::Direct` already carries network IDs, needing no ID-mapper.
 pub fn is_repairing(
     session: &crate::session::GeyserSession,
     input: &crate::inventory::GeyserItemStack,
     material: &crate::inventory::GeyserItemStack,
 ) -> bool {
-    use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, HolderSet};
+    use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 
     let Some(java_identifier) = session
         .item_mappings()
@@ -245,22 +239,13 @@ pub fn is_repairing(
         return false;
     };
 
-    match repairable {
-        HolderSet::Direct(ids) => ids.contains(&material.java_id()),
-        HolderSet::Tag(tag_name) => {
-            let registry_key = geyserite_protocol_java::data::ResourceKey::minecraft("item");
-            let tag_key = geyserite_protocol_java::data::ResourceKey::parse(&tag_name);
-            session
-                .tag_cache()
-                .is_in_tag(&registry_key, &tag_key, material.java_id())
-        }
-    }
+    session.java_registries().is_in_set(crate::registry::java::JavaRegistries::ITEM, &repairable, material.java_id())
 }
 
 /// Whether the anvil result differs in name from the input, i.e. a rename is being applied.
 ///
-/// This should really always check the name field, but that requires the localized name of the
-/// item, which can change depending on NBT and Minecraft Edition (matches Java's own comment).
+/// The name field can only be checked when Geyser named the item: the client's own name for an item
+/// can differ from Java's.
 ///
 /// Ported from: `AnvilInventoryUpdater.isRenaming(GeyserSession, AnvilContainer, boolean)`.
 pub fn is_renaming(
@@ -273,16 +258,13 @@ pub fn is_renaming(
         return false;
     }
 
-    let original_name = inventory.get_item(0).custom_name();
-    if bedrock {
-        let rename_text = inventory.anvil_rename_text();
-        if let (Some(original), Some(new_name)) = (original_name, rename_text.as_deref()) {
-            // Check text and formatting.
-            let legacy_original_name = crate::translator::text::convert_message(original, &session.locale());
-            return legacy_original_name != new_name;
+    if let Some(new_name) = inventory.anvil_rename_text().filter(|_| bedrock) {
+        let input = AnvilInput::new(session, inventory);
+        if !input.shown_name.is_empty() {
+            return !input.is_name_unchanged(&new_name);
         }
     }
-    original_name != result.custom_name()
+    inventory.get_item(0).custom_name() != result.custom_name()
 }
 
 /// The item TYPE's default max damage (`Item.defaultMaxDamage()`), unpatched by any per-stack
@@ -376,8 +358,6 @@ pub fn calc_level_cost(
 ///
 /// Ported from: `AnvilInventoryUpdater.updateInventoryState(GeyserSession, AnvilContainer)`.
 pub fn update_inventory_state(session: &crate::session::GeyserSession, inventory: &crate::inventory::Inventory) {
-    use crate::translator::text::convert_component_to_plain_text;
-
     let input = inventory.get_item(0);
     if *input != inventory.anvil_last_input() {
         inventory.set_anvil_last_input(input.clone());
@@ -385,11 +365,7 @@ pub fn update_inventory_state(session: &crate::session::GeyserSession, inventory
 
         // Changing the item in the input slot resets the name field on Bedrock, but does not
         // result in a FilterTextPacket.
-        let original_name = input
-            .custom_name()
-            .map(|name| convert_component_to_plain_text(name, &session.locale()))
-            .unwrap_or_default();
-        session.send_rename_item(&original_name);
+        session.send_rename_item(AnvilInput::new(session, inventory).plain_custom_name());
 
         inventory.set_anvil_rename_text(None);
     }

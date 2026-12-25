@@ -12,9 +12,8 @@ use bedrock_protocol_rs::packet::{
     ContainerClosePacket, ContainerOpenPacket, ContainerType, UpdateBlockPacket,
 };
 
-use crate::level::block::java_block::BlockClass;
-use crate::level::block::types::BlockState;
 use crate::inventory::{Inventory, InventoryHolder};
+use crate::level::block::{BlockClass, BlockState};
 use crate::registry::populator::CustomBlockRegistryPopulator;
 use crate::session::GeyserSession;
 use crate::util::block_entity_utils::update_block_entity;

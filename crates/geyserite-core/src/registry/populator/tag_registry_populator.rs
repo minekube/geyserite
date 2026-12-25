@@ -14,9 +14,7 @@
 //! `ItemTagDescriptor` for a recipe ingredient position, instead of listing every concrete item
 //! individually, whenever the position's resolved Java items exactly match a known Bedrock tag.
 //!
-//! The tag tables are versioned alongside the block and item palettes. Java 26.2 loads distinct
-//! resources for v924, v944, v975, and v1001; recipe translation must therefore select the table
-//! for the session's negotiated protocol instead of reusing the v924 table for every client.
+//! Every Bedrock version has its own tags, as it has its own items.
 //!
 //! ## What this enables
 //!
@@ -26,6 +24,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use super::{read_resource, PALETTES};
 use crate::registry::{ItemRegistries, Registries};
 
 /// Populates tag registries for item tag lookups
@@ -38,53 +37,23 @@ pub struct TagRegistryPopulator;
 impl TagRegistryPopulator {
     /// Populates the tag registry for all supported protocol versions.
     ///
-    /// Ported from `TagRegistryPopulator.populate()`. Requires item mappings to already be
-    /// loaded (`ItemRegistries::load()`, called from `Registries::load()`, which always runs
-    /// before `Registries::populate()` calls this) - if they aren't, this logs a warning and
-    /// leaves the tag registry empty rather than panicking, matching this port's general
-    /// "degrade, don't crash" pattern for populate-time ordering issues.
+    /// Ported from: `TagRegistryPopulator.populate`. The items have to be loaded already.
     pub fn populate() {
-        const PALETTES: [(i32, &str, &str); 9] = [
-            (
-                924,
-                "26_0",
-                include_str!("../../../../../resources/bedrock/item_tags.26_0.json"),
-            ),
-            (
-                944,
-                "26_10",
-                include_str!("../../../../../resources/bedrock/item_tags.26_10.json"),
-            ),
-            (
-                975,
-                "26_20",
-                include_str!("../../../../../resources/bedrock/item_tags.26_20.json"),
-            ),
-            (
-                1001,
-                "26_30",
-                include_str!("../../../../../resources/bedrock/item_tags.26_30.json"),
-            ),
-            // The tags didn't change since
-            (2168, "26_30", include_str!("../../../../../resources/bedrock/item_tags.26_30.json")),
-            (2169, "26_30", include_str!("../../../../../resources/bedrock/item_tags.26_30.json")),
-            (2193, "26_30", include_str!("../../../../../resources/bedrock/item_tags.26_30.json")),
-            (2225, "26_30", include_str!("../../../../../resources/bedrock/item_tags.26_30.json")),
-            (2259, "26_30", include_str!("../../../../../resources/bedrock/item_tags.26_30.json")),
-        ];
-
-        for (protocol_version, version_str, json) in PALETTES {
+        for (palette, protocol_version) in PALETTES {
             let Some(mappings) = ItemRegistries::get_mappings(protocol_version) else {
-                tracing::warn!(
-                    "TagRegistryPopulator: item mappings for protocol v{protocol_version} are not loaded; skipping item_tags.{version_str}.json"
-                );
+                tracing::warn!("The items of Bedrock {palette} have to be loaded before its tags");
                 continue;
             };
-
-            let bedrock_tags: HashMap<String, Vec<String>> = match serde_json::from_str(json) {
-                Ok(v) => v,
-                Err(e) => {
-                    tracing::error!("Failed to parse item_tags.{version_str}.json: {e}");
+            // The tags of 26.30 are the newest that Geyser has
+            let file = if protocol_version > 1001 { "26_30" } else { palette };
+            let path = format!("resources/bedrock/item_tags.{file}.json");
+            let read = read_resource(&path).and_then(|json| {
+                serde_json::from_slice(&json).map_err(|error| format!("Bad {path}: {error}"))
+            });
+            let bedrock_tags: HashMap<String, Vec<String>> = match read {
+                Ok(tags) => tags,
+                Err(error) => {
+                    tracing::error!("{error}");
                     continue;
                 }
             };
@@ -147,10 +116,10 @@ mod tests {
     /// to the expected sorted Java item ID set for each protocol.
     #[test]
     fn test_populate_loads_known_tags() {
-        ItemRegistries::load();
+        Registries::load();
         TagRegistryPopulator::populate();
 
-        for protocol in [924, 944, 975, 1001, 2168, 2169, 2193, 2225, 2259] {
+        for (_, protocol) in PALETTES {
             let tags = Registries::tags()
                 .get(protocol)
                 .unwrap_or_else(|| panic!("tag registry should be populated for v{protocol}"));
@@ -160,9 +129,11 @@ mod tests {
                 .unwrap_or_else(|| panic!("item mappings should be populated for v{protocol}"));
 
             // `minecraft:planks` should contain every plank-type Java item, sorted by Java ID.
+            // Poplar is newer than the tags of Bedrock that we have.
             let mut expected_planks: Vec<i32> = mappings
                 .iter()
                 .filter(|m| m.java_identifier.ends_with("_planks"))
+                .filter(|m| m.java_identifier != "minecraft:poplar_planks")
                 .map(|m| m.java_id)
                 .collect();
             expected_planks.sort_unstable();
@@ -181,10 +152,10 @@ mod tests {
     /// non-empty, more than one item (single/empty-value tag entries are skipped entirely).
     #[test]
     fn test_populate_invariants() {
-        ItemRegistries::load();
+        Registries::load();
         TagRegistryPopulator::populate();
 
-        for protocol in [924, 944, 975, 1001, 2193, 2225, 2259] {
+        for (_, protocol) in PALETTES {
             let tags = Registries::tags()
                 .get(protocol)
                 .unwrap_or_else(|| panic!("tag registry should be populated for v{protocol}"));

@@ -18,8 +18,8 @@ use crate::inventory::holder::block::{
 use crate::inventory::holder::BlockInventoryHolder;
 use crate::inventory::updater::Updater;
 use crate::inventory::{BedrockContainerSlot, ContainerSlotType, InventoryHolder};
-use crate::level::block::java_block::BlockClass;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockClass;
+use crate::level::block::BlockState;
 use crate::level::physics::{Axis, Direction};
 use crate::session::GeyserSession;
 use crate::translator::level::block::entity::pair_position;

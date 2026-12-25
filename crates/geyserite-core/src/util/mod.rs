@@ -18,6 +18,7 @@ pub mod dimension;
 pub mod entity_utils;
 pub mod expiring_cache;
 pub mod fraction;
+pub mod glider_utils;
 pub mod interaction_result;
 pub mod interactive_tag;
 pub mod inventory_utils;
@@ -50,7 +51,7 @@ pub mod web_utils;
 
 pub use attribute::{calculate_value as calculate_attribute_value, Attribute, AttributeModifier, ModifierOperation};
 pub use chunk::{index_yzx_to_xzy, index_xzy_to_yzx, block_position, square_to_circle, EMPTY_BIOME_DATA, EMPTY_CHUNK_SECTION_SIZE};
-pub use color_utils::{Hsv, argb_alpha, argb_blue, argb_color, argb_green, argb_opaque, argb_red, distance as color_distance, mix_dyes, to_hsv};
+pub use color_utils::{Hsv, argb_alpha, argb_blue, argb_color, argb_green, argb_opaque, argb_red, distance as color_distance, extract_all_colors, mix_dyes, to_hsv};
 pub use cooldown_utils::{clear_cooldown, set_cooldown_hit_time, tick_cooldown};
 pub use creative_category::CreativeCategory;
 pub use dimension::{java_to_bedrock, get_temporary_dimension, BEDROCK_FOG_HELL};
@@ -62,8 +63,8 @@ pub use metrics::Metrics;
 pub use player_list_utils::{batch_send_player_list_add, batch_send_player_list_remove};
 pub use plugin_message_utils::{get_geyser_brand_data, send_message as send_plugin_message};
 pub use sign::{get_character_width, get_sign_width_max, wrap_sign_text, SIGN_WIDTH_MAX, HANGING_SIGN_WIDTH_MAX};
-pub use sound::{play_sound, translate_play_sound, to_sound_event};
-pub use minecraft_key::MinecraftKey;
+pub use sound::{play_sound, translate_play_sound};
+pub use minecraft_key::{with_namespace, MinecraftKey};
 pub use interactive_tag::InteractiveTag;
 pub use geyserite_api::TriState;
 pub use login_encryption::{

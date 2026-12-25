@@ -32,6 +32,7 @@ use crate::network::downstream::{proxy_protocol_header, DownstreamReader, Downst
 use crate::network::java_config_handler::JavaConfigHandler;
 use crate::network::java_handler::JavaPacketHandler;
 use crate::network::java_login_handler::JavaLoginHandler;
+use crate::network::unhandled_packets::java_packet_name;
 use crate::privacy::runtime_detail;
 use crate::text::GeyserLocale;
 use crate::translator::text::convert_message;
@@ -105,7 +106,7 @@ async fn run_connection(session: Arc<GeyserSession>, transferring: bool) {
     send(&downstream, &ServerboundLoginHelloPacket::new(profile.name.clone(), profile.id), Lifecycle::LoginHelloQueued);
 
     connected(&session, &server, &profile.name);
-    receive(&session, &downstream, reader).await;
+    receive(&session, &downstream, reader, profile.name.clone()).await;
     record(Lifecycle::DownstreamClosed);
 }
 
@@ -151,7 +152,7 @@ const MAX_HOSTNAME_LENGTH: usize = 255;
 fn handshake_hostname(session: &GeyserSession, server: &RemoteServer) -> anyhow::Result<String> {
     let client_data = session.client_data();
     let forward = Geyser::try_instance().is_some_and(|geyser| geyser.config().remote.forward_hostname);
-    let join_address = session.join_address().filter(|_| forward);
+    let join_address = session.join_address().filter(|address| forward && !address.host.trim().is_empty());
     let hostname = join_address.map_or_else(|| server.address.clone(), |address| address.host);
     if server.auth_type != AuthType::Floodgate {
         // A null character would let the player pretend to be somebody else
@@ -265,9 +266,14 @@ pub fn generic_reason(error: &dyn std::fmt::Display) -> Value {
     json!({"translate": "disconnect.genericReason", "with": [format!("Internal Exception: {error}")]})
 }
 
-/// Handles the packets of the server until the connection ends
-async fn receive(session: &Arc<GeyserSession>, downstream: &DownstreamSession, mut reader: DownstreamReader) {
-    let login = JavaLoginHandler::new(session.clone(), downstream.clone());
+/// Handles the packets of the server until the connection ends. The name is the one it was told.
+async fn receive(
+    session: &Arc<GeyserSession>,
+    downstream: &DownstreamSession,
+    mut reader: DownstreamReader,
+    name: String,
+) {
+    let mut login = JavaLoginHandler::new(session.clone(), downstream.clone(), name);
     let configuration = Arc::new(JavaConfigHandler::new(session.clone()));
     let game = Arc::new(JavaPacketHandler::new(session.clone()));
     loop {
@@ -391,10 +397,7 @@ fn translate(
 }
 
 fn packet_name(state: ProtocolState, id: i32) -> &'static str {
-    MINECRAFT_CODEC
-        .get_registry(state)
-        .and_then(|registry| registry.get_clientbound_definition(id))
-        .map_or("of an unknown type", |definition| definition.name())
+    java_packet_name(state, id).unwrap_or("of an unknown type")
 }
 
 #[cfg(test)]
@@ -410,8 +413,6 @@ mod tests {
     use geyserite_protocol_java::codec::PacketCodec;
     use geyserite_protocol_java::packets::login::*;
     use geyserite_protocol_java::packets::serverbound::ServerboundClientInformationPacket;
-    use rsa::pkcs8::EncodePublicKey;
-    use rsa::{Pkcs1v15Encrypt, RsaPrivateKey};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
     use uuid::Uuid;
@@ -427,7 +428,6 @@ mod tests {
         received: BytesMut,
         codec: PacketCodec,
         state: ProtocolState,
-        encrypted: bool,
     }
 
     impl Server {
@@ -439,7 +439,6 @@ mod tests {
                 received: BytesMut::new(),
                 codec: PacketCodec::new(),
                 state: ProtocolState::Handshake,
-                encrypted: false,
             };
             let intention = server.expect().await;
             server.state = ProtocolState::Login;
@@ -458,9 +457,6 @@ mod tests {
                 let count = reading.await.expect("the player says nothing").unwrap();
                 if count == 0 {
                     return None;
-                }
-                if self.encrypted {
-                    self.codec.decrypt_in_place(&mut bytes[..count]);
                 }
                 self.received.extend_from_slice(&bytes[..count]);
             }
@@ -481,13 +477,14 @@ mod tests {
             self.stream.write_all(&bytes).await.unwrap();
         }
 
-        /// Lets the player in, up to the configuration of the game
-        async fn let_in(&mut self) {
+        /// Lets the player in, up to the configuration of the game. The options start after that.
+        async fn let_in(&mut self, options: ConnectionOptions) {
             let finished = ClientboundLoginFinishedPacket {
                 profile_id: Uuid::from_u128(5),
                 username: "Renamed".into(),
                 properties: Vec::new(),
                 session_id: Uuid::from_u128(6),
+                options,
             };
             self.send(&finished).await;
             self.expect::<ServerboundLoginAcknowledgedPacket>().await;
@@ -519,7 +516,7 @@ mod tests {
         let (session, listener) = player(AuthType::Offline).await;
         session.authenticate("Some Name");
         let (mut server, ..) = Server::accept(&listener).await;
-        server.let_in().await;
+        server.let_in(ConnectionOptions::default()).await;
         (session, server)
     }
 
@@ -550,9 +547,12 @@ mod tests {
         assert_eq!(hello.username, "Some_Name");
         assert_eq!(Some(hello.profile_id), session.java_profile().map(|profile| profile.id));
 
-        server.send(&ClientboundLoginCompressionPacket::new(16)).await;
+        // Nothing is compressed before the server asks for it
+        server.send(&ClientboundSetupCompressionPacket { threshold: 16 }).await;
+        server.send(&ClientboundApplyOptionsPacket { options: ConnectionOptions(ConnectionOptions::COMPRESSION) }).await;
+        server.expect::<ServerboundOptionsAppliedPacket>().await;
         server.codec.enable_compression(16);
-        server.let_in().await;
+        server.let_in(ConnectionOptions::default()).await;
         assert!(session.is_logged_in());
         assert_eq!(session.username(), "Renamed");
         assert_eq!(session.player_uuid(), Uuid::from_u128(5));
@@ -590,7 +590,7 @@ mod tests {
         })
         .await;
         server.send(&ClientboundLoginDisconnectPacket::new(r#"{"text":"Not today"}"#.into())).await;
-        server.let_in().await;
+        server.let_in(ConnectionOptions::default()).await;
         assert!(session.is_logged_in());
         assert_eq!(*states.lock(), [DefineNetworkChannelsState::Authenticated, DefineNetworkChannelsState::LoggedIn]);
 
@@ -606,11 +606,11 @@ mod tests {
     #[tokio::test]
     async fn a_failing_handler_for_a_packet_of_the_server_ends_the_session() {
         let (session, mut server) = player_with_handlers("failing extension", |event| {
-            let fail = event.define_packet(&java_channel::<ClientboundLoginCompressionPacket>("test"));
+            let fail = event.define_packet(&java_channel::<ClientboundSetupCompressionPacket>("test"));
             let _ = fail.clientbound(|_| Err("boom".into())).register();
         })
         .await;
-        server.send(&ClientboundLoginCompressionPacket::new(16)).await;
+        server.send(&ClientboundSetupCompressionPacket { threshold: 16 }).await;
         server.left().await;
         ended(&session).await;
         let reason = generic_reason(&"").to_string();
@@ -620,21 +620,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn encrypts_the_connection_without_asking_mojang() {
+    async fn a_server_that_breaks_the_protocol_loses_the_player() {
         let (session, listener) = player(AuthType::Offline).await;
         session.authenticate("Name");
         let (mut server, ..) = Server::accept(&listener).await;
-
-        let private_key = RsaPrivateKey::new(&mut rand::thread_rng(), 1024).unwrap();
-        let public_key = private_key.to_public_key().to_public_key_der().unwrap().into_vec();
-        server.send(&ClientboundLoginHelloPacket::new(String::new(), public_key, vec![1, 2, 3, 4], false)).await;
-        let answer: ServerboundKeyPacket = server.expect().await;
-        assert_eq!(private_key.decrypt(Pkcs1v15Encrypt, &answer.encrypted_challenge).unwrap(), [1, 2, 3, 4]);
-        let secret = private_key.decrypt(Pkcs1v15Encrypt, &answer.shared_secret).unwrap();
-        server.codec.enable_encryption(&secret);
-        server.encrypted = true;
-        server.let_in().await;
-        assert!(session.is_logged_in());
+        // There is no key for it
+        server.send(&ClientboundApplyOptionsPacket { options: ConnectionOptions(ConnectionOptions::ENCRYPTION) }).await;
+        server.left().await;
+        ended(&session).await;
+        assert!(!kick_message(&session).is_empty());
     }
 
     #[tokio::test]
@@ -647,7 +641,13 @@ mod tests {
             session.authenticate("Name");
             let (mut server, ..) = Server::accept(&listener).await;
             session.remote_server.write().auth_type = auth_type;
-            server.send(&ClientboundLoginHelloPacket::new(String::new(), vec![1], vec![2], true)).await;
+            let key = ClientboundKeyPacket {
+                salt: 1,
+                server_id: String::new(),
+                public_key: [9; 32],
+                should_authenticate: true,
+            };
+            server.send(&key).await;
             server.left().await;
             ended(&session).await;
             assert_eq!(kick_message(&session), session.translate(message));

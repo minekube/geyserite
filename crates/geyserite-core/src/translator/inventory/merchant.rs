@@ -90,7 +90,7 @@ impl InventoryTranslator for MerchantTranslator {
     }
 
     fn open_inventory(&self, _: &GeyserSession, _: &InventoryHolder) {
-        // Handled in translator/protocol/java/inventory/merchant_offers.rs
+        // As in Java, the packet with the trades opens it
     }
 
     fn close_inventory(&self, session: &GeyserSession, holder: &InventoryHolder, _: bool) {
@@ -129,7 +129,7 @@ fn handle_trade(
     session.send_select_trade(trade);
 
     let window = InventoryHolderRef::Container(holder.clone());
-    if session.tag_cache().emulate_post_1_13_logic() {
+    if session.emulate_post_1_13_logic() {
         select_trade(session, holder, trade);
         return session.carry_out_request(&window, &request.actions);
     }

@@ -12,7 +12,7 @@ use nbtx::Value;
 use super::{bedrock_only_tag, block_state_nbt, constant_tag, piston_tag};
 use crate::entity::Vec3f;
 use crate::level::block::java_block::BlockClass;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::level::block::update::update_block;
 use crate::level::block::{
     can_piston_destroy_block, can_piston_move_block, is_block_attached, is_block_sticky,
@@ -411,7 +411,7 @@ fn create_moving_blocks(session: &GeyserSession, piston: &PistonState) {
             // https://bugs.mojang.com/browse/MCPE-96035
             continue;
         }
-        let moving_block = mappings.bedrock_moving_block().runtime_id as u32;
+        let moving_block = mappings.bedrock_moving_block.runtime_id as u32;
         session.send_packet(&UpdateBlockPacket::with_flag_all(end.0, end.1, end.2, moving_block));
         update_block_entity(session, &moving_block_tag(&mappings, end, state, piston), end);
     }
@@ -591,19 +591,11 @@ mod tests {
     #[test]
     fn a_moving_block_knows_its_piston() {
         use crate::level::block::java_block::state;
-        use crate::registry::{BedrockBlock, BedrockBlockStateValue};
+        use crate::registry::{BlockRegistries, Registries, DEFAULT_BEDROCK_PROTOCOL};
 
+        Registries::load();
+        let mappings = BlockRegistries::get_mappings(DEFAULT_BEDROCK_PROTOCOL).unwrap();
         let log = state("oak_log", &[("axis", "x")]);
-        let bedrock_log = BedrockBlock {
-            runtime_id: 0,
-            identifier: "minecraft:oak_log".into(),
-            states: [("pillar_axis".into(), BedrockBlockStateValue::String("x".into()))].into(),
-        };
-        let mappings = BlockMappings {
-            java_to_bedrock: vec![0; log.java_id() as usize + 1],
-            bedrock_blocks: vec![bedrock_log],
-            ..Default::default()
-        };
         let mut piston = PistonState::new((4, 65, -2), Direction::East, false, false);
         piston.action = PistonAction::Pushing;
 

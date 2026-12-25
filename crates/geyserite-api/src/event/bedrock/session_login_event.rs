@@ -143,4 +143,8 @@ impl SessionLoginEvent {
     }
 }
 
-impl Event for SessionLoginEvent {}
+impl Event for SessionLoginEvent {
+    fn is_cancelled(&self) -> bool {
+        self.cancelled
+    }
+}

@@ -3,7 +3,7 @@
 use nbtx::Value;
 
 use super::BlockEntityTranslator;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::item::parser::java_item_stack_to_bedrock;
 use crate::session::GeyserSession;
 use crate::translator::item::item_details::item_nbt;

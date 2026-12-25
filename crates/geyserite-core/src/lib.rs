@@ -9,7 +9,6 @@ extern crate self as geyserite_core;
 
 mod api;
 pub mod auth;
-pub mod block;
 pub mod bootstrap;
 pub mod command;
 pub mod config;

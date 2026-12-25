@@ -43,7 +43,7 @@ ordinal! {
         Open,
         Walkable,
         WalkableDoor,
-        Trapdoor,
+        DropDown,
         PowderSnow,
         DangerPowderSnow,
         Fence,
@@ -61,10 +61,11 @@ ordinal! {
         DoorIronClosed,
         Breach,
         Leaves,
-        StickyHoney,
-        Cocoa,
+        Sticky,
+        AvoidInAir,
         DamageCautious,
-        DangerTrapdoor,
+        OnTopOfDropDown,
+        BigMobsCloseToDanger,
     }
 }
 
@@ -412,7 +413,7 @@ mod tests {
         );
         assert_eq!((path.nodes.len(), path.target_nodes.len()), (1, 0));
         assert_eq!((path.open_set.len(), path.closed_set.len()), (0, 1));
-        assert_eq!(path.nodes[0].path_type, PathType::DangerTrapdoor);
+        assert_eq!(path.nodes[0].path_type, PathType::OnTopOfDropDown);
     }
 
     #[test]

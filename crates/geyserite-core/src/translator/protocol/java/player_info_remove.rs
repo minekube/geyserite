@@ -40,6 +40,8 @@ impl PacketTranslator<ClientboundPlayerInfoRemovePacket> for JavaPlayerInfoRemov
             if !player.is_listed() {
                 continue;
             }
+            // Java forgets this. A skin that is sent a moment later would list the player again, for good
+            player.set_listed(false);
 
             // Just remove the entity's player list status
             // Don't despawn the entity - the Java server will also take care of that
@@ -59,5 +61,34 @@ impl PacketTranslator<ClientboundPlayerInfoRemovePacket> for JavaPlayerInfoRemov
         if !tab_list_uuids.is_empty() {
             batch_send_player_list_remove(session, tab_list_uuids);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use bedrock_protocol_rs::packet::{PlayerListAction, PlayerListPacket};
+    use uuid::Uuid;
+
+    use super::*;
+    use crate::entity::PlayerEntity;
+    use crate::skin::{manager, provider, Avatar};
+
+    #[tokio::test]
+    async fn a_late_skin_does_not_bring_a_player_back() {
+        let session = GeyserSession::shared_for_test().await;
+        let uuid = Uuid::from_u128(81);
+        let player = Arc::new(PlayerEntity::new(81, uuid, Some("Alex".to_string()), None));
+        session.entity_cache().write().add_player_entity(player.clone());
+        player.set_listed(true);
+        manager::send_skin_packet(&session, &Avatar::player(&player), &provider::determine_fallback_skin_data(uuid));
+        let packet = ClientboundPlayerInfoRemovePacket { profile_ids: vec![uuid] };
+        JavaPlayerInfoRemoveTranslator.translate(&session, packet);
+
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let last = session.take_sent::<PlayerListPacket>().pop().map(|packet| packet.action);
+        assert!(matches!(last, Some(PlayerListAction::Remove(removed)) if removed == [uuid]));
     }
 }

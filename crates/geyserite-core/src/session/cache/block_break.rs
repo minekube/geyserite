@@ -27,6 +27,7 @@ use bedrock_protocol_rs::packet::{
 };
 use bedrock_protocol_rs::types::Vector3f;
 use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
+use geyserite_protocol_java::packets::BlockBreakStage;
 use geyserite_protocol_java::packets::serverbound::{
     Direction as JavaDirection, Hand, PlayerActionStatus,
 };
@@ -34,7 +35,7 @@ use parking_lot::Mutex;
 
 use crate::entity::class::item_frame_at;
 use crate::inventory::GeyserItemStack;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::registry::populator::CustomBlockRegistryPopulator;
 use crate::session::GeyserSession;
 use crate::translator::item::ItemTranslator;
@@ -42,48 +43,6 @@ use crate::util::block_utils;
 
 /// Block position type
 pub type BlockPos = (i32, i32, i32);
-
-/// Block break stage from Java
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[repr(i32)]
-pub enum BlockBreakStage {
-    Stage0 = 0,
-    Stage1 = 1,
-    Stage2 = 2,
-    Stage3 = 3,
-    Stage4 = 4,
-    Stage5 = 5,
-    Stage6 = 6,
-    Stage7 = 7,
-    Stage8 = 8,
-    Stage9 = 9,
-    Reset = 10,
-}
-
-impl BlockBreakStage {
-    /// Get from ordinal value
-    pub fn from_ordinal(ordinal: i32) -> Option<Self> {
-        match ordinal {
-            0 => Some(Self::Stage0),
-            1 => Some(Self::Stage1),
-            2 => Some(Self::Stage2),
-            3 => Some(Self::Stage3),
-            4 => Some(Self::Stage4),
-            5 => Some(Self::Stage5),
-            6 => Some(Self::Stage6),
-            7 => Some(Self::Stage7),
-            8 => Some(Self::Stage8),
-            9 => Some(Self::Stage9),
-            10 => Some(Self::Reset),
-            _ => None,
-        }
-    }
-
-    /// Get ordinal value
-    pub fn ordinal(&self) -> i32 {
-        *self as i32
-    }
-}
 
 /// Direction for block breaking
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -112,37 +71,18 @@ impl Direction {
     }
 }
 
-/// Cached destruction stage entry
-#[derive(Debug, Clone)]
-pub struct DestructionStageEntry {
-    /// Entity ID that caused this stage
-    pub entity_id: i64,
-    /// The break stage
+/// How far another player is with breaking a block, and what we told the client about it
+///
+/// Ported from: `BlockBreakHandler.DestructionProgress`
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DestructionProgress {
+    /// The client tick of the update
+    pub tick: u64,
     pub stage: BlockBreakStage,
-    /// The session's client-tick counter (`GeyserSession::client_ticks()`) when this entry was
-    /// recorded. Matches Java's `Pair<Long, BlockBreakStage>` first element - used by
-    /// `JavaBlockDestructionTranslator` to estimate a Bedrock break-time from the ticks elapsed
-    /// between successive stage updates, not wall-clock time.
-    pub client_tick: u64,
-    /// When this entry was created
-    pub timestamp: Instant,
-}
-
-impl DestructionStageEntry {
-    /// Create a new entry
-    pub fn new(entity_id: i64, stage: BlockBreakStage, client_tick: u64) -> Self {
-        Self {
-            entity_id,
-            stage,
-            client_tick,
-            timestamp: Instant::now(),
-        }
-    }
-
-    /// Check if this entry is expired (3 minutes)
-    pub fn is_expired(&self) -> bool {
-        self.timestamp.elapsed() > Duration::from_secs(180)
-    }
+    /// How broken the block looked for the client at that time, from 0 to 1
+    pub displayed_progress: f64,
+    /// By how much of 65535 it goes on in each tick
+    pub rate: i32,
 }
 
 /// Block break handler for managing block breaking state
@@ -172,8 +112,8 @@ pub struct BlockBreakHandler {
     restored_blocks: Mutex<HashSet<BlockPos>>,
     /// Item frame position (to ignore interactions)
     item_frame_pos: RwLock<Option<BlockPos>>,
-    /// Destruction stage cache for other players
-    destruction_stage_cache: Mutex<Vec<(BlockPos, DestructionStageEntry)>>,
+    /// The blocks other players break, the oldest one first
+    destruction_progress: Mutex<Vec<(BlockPos, Instant, DestructionProgress)>>,
     /// The last item used to break blocks. Used to track whether block breaking should be
     /// re-started as the held item changed.
     current_item_stack: RwLock<Option<GeyserItemStack>>,
@@ -233,8 +173,8 @@ fn bu_pos(position: BlockPos) -> block_utils::BlockPos {
 }
 
 impl BlockBreakHandler {
-    /// Maximum cache size for destruction stages
-    const MAX_CACHE_SIZE: usize = 200;
+    const MAX_DESTRUCTION_PROGRESS: usize = 200;
+    const DESTRUCTION_PROGRESS_LIFETIME: Duration = Duration::from_secs(3 * 60);
 
     /// Create a new block break handler
     pub fn new() -> Self {
@@ -248,7 +188,7 @@ impl BlockBreakHandler {
             last_mined_position: RwLock::new(None),
             restored_blocks: Mutex::new(HashSet::new()),
             item_frame_pos: RwLock::new(None),
-            destruction_stage_cache: Mutex::new(Vec::new()),
+            destruction_progress: Mutex::new(Vec::new()),
             current_item_stack: RwLock::new(None),
             block_predicate_cache: Mutex::new(BlockPredicateCacheState::default()),
         }
@@ -350,50 +290,23 @@ impl BlockBreakHandler {
         *self.item_frame_pos.write().unwrap() = pos;
     }
 
-    /// Get cached destruction stage for a position
-    pub fn get_destruction_stage(&self, pos: &BlockPos) -> Option<DestructionStageEntry> {
-        let cache = self.destruction_stage_cache.lock();
-        cache
-            .iter()
-            .find(|(p, entry)| p == pos && !entry.is_expired())
-            .map(|(_, entry)| entry.clone())
+    pub fn destruction_progress(&self, position: BlockPos) -> Option<DestructionProgress> {
+        let mut entries = self.destruction_progress.lock();
+        entries.retain(|(_, written, _)| written.elapsed() < Self::DESTRUCTION_PROGRESS_LIFETIME);
+        entries.iter().find(|(at, ..)| *at == position).map(|(.., progress)| *progress)
     }
 
-    /// Cache a destruction stage
-    pub fn cache_destruction_stage(
-        &self,
-        pos: BlockPos,
-        entity_id: i64,
-        stage: BlockBreakStage,
-        client_tick: u64,
-    ) {
-        let mut cache = self.destruction_stage_cache.lock();
-
-        // Remove expired entries and limit size
-        cache.retain(|(_, entry)| !entry.is_expired());
-        if cache.len() >= Self::MAX_CACHE_SIZE {
-            cache.remove(0);
+    pub fn put_destruction_progress(&self, position: BlockPos, progress: DestructionProgress) {
+        let mut entries = self.destruction_progress.lock();
+        entries.retain(|(at, ..)| *at != position);
+        if entries.len() >= Self::MAX_DESTRUCTION_PROGRESS {
+            entries.remove(0);
         }
-
-        // Update existing or add new
-        if let Some((_, entry)) = cache.iter_mut().find(|(p, _)| *p == pos) {
-            entry.entity_id = entity_id;
-            entry.stage = stage;
-            entry.client_tick = client_tick;
-            entry.timestamp = Instant::now();
-        } else {
-            cache.push((pos, DestructionStageEntry::new(entity_id, stage, client_tick)));
-        }
+        entries.push((position, Instant::now(), progress));
     }
 
-    /// Invalidate (remove) a cached destruction stage for a position.
-    ///
-    /// Ported from: `session.getBlockBreakHandler().getDestructionStageCache().invalidate(pos)`
-    /// (`JavaBlockDestructionTranslator`'s `RESET` branch).
-    pub fn invalidate_destruction_stage(&self, pos: &BlockPos) {
-        self.destruction_stage_cache
-            .lock()
-            .retain(|(p, _)| p != pos);
+    pub fn remove_destruction_progress(&self, position: BlockPos) {
+        self.destruction_progress.lock().retain(|(at, ..)| *at != position);
     }
 
     /// Check if break may proceed based on progress
@@ -421,7 +334,7 @@ impl BlockBreakHandler {
     pub fn reset(&self) {
         self.clear_current();
         self.set_last_mined_position(None);
-        self.destruction_stage_cache.lock().clear();
+        self.destruction_progress.lock().clear();
     }
 
     /// Main entrypoint that handles block breaking actions, if present. Ticks the handler if no
@@ -553,6 +466,20 @@ impl BlockBreakHandler {
                     // broken the block.
                     if self.last_mined_position() == Some(position) {
                         self.set_last_mined_position(None);
+                        // The server's answer to our break corrects this prediction. But a client
+                        // that mines slower than we calculated only predicts after the answer.
+                        // Nothing else would bring the block back if the server kept it.
+                        if session.emulate_post_1_18_logic()
+                            && !session.world_cache().has_unverified_prediction(position)
+                        {
+                            let (x, y, z) = position;
+                            block_utils::restore_correct_block_and_item(
+                                session,
+                                bu_pos(position),
+                                session.get_block_at(x, y, z),
+                                session.held_item_slot(),
+                            );
+                        }
                         continue;
                     }
 
@@ -632,19 +559,21 @@ impl BlockBreakHandler {
 
         // Account for fire - the client likes to hit the block behind.
         let fire_pos = block_utils::get_block_position_on_face(bu_pos(position), to_bu_direction(face));
-        let fire_state = session.get_block_at(fire_pos.x, fire_pos.y, fire_pos.z);
-        if let Some(fire_block) = block_utils::resolve_block(fire_state) {
-            if fire_block.java_identifier == "minecraft:fire" || fire_block.java_identifier == "minecraft:soul_fire" {
-                let sequence = session.world_cache().next_prediction_sequence();
-                session.send_player_action(
-                    PlayerActionStatus::StartedDigging,
-                    fire_pos.x,
-                    fire_pos.y,
-                    fire_pos.z,
-                    to_java_direction(face),
-                    sequence,
-                );
-            }
+        let fire_state = session
+            .chunk_cache()
+            .read()
+            .get_block_at(fire_pos.x, fire_pos.y, fire_pos.z);
+        let fire_state = BlockState::from_java_id(fire_state);
+        if fire_state.is("fire") || fire_state.is("soul_fire") {
+            let sequence = session.world_cache().next_prediction_sequence();
+            session.send_player_action(
+                PlayerActionStatus::StartedDigging,
+                fire_pos.x,
+                fire_pos.y,
+                fire_pos.z,
+                to_java_direction(face),
+                sequence,
+            );
         }
 
         // % block breaking progress in this tick.
@@ -940,11 +869,12 @@ impl BlockBreakHandler {
             }
         }
 
-        if let Some(block) = block_utils::resolve_block(state) {
+        if let Some(block) = BlockState::from_java_id(state).block() {
+            let block = block.identifier();
             let is_game_master_block = crate::registry::r#type::UtilMappings::get()
                 .game_master_blocks()
                 .iter()
-                .any(|identifier| identifier.as_string() == block.java_identifier);
+                .any(|identifier| identifier.as_string() == block);
             if is_game_master_block && (!instabuild || session.op_permission_level() < 2) {
                 return false;
             }
@@ -975,8 +905,8 @@ impl BlockBreakHandler {
 
     /// Ported from: `BlockBreakHandler.calculateBreakProgress`.
     fn calculate_break_progress(&self, session: &GeyserSession, state: i32, stack: &GeyserItemStack) -> f32 {
-        match block_utils::resolve_block(state) {
-            Some(block) => block_utils::calculate_block_mining_progress_per_tick(session, &block, stack),
+        match BlockState::from_java_id(state).block() {
+            Some(block) => block_utils::calculate_block_mining_progress_per_tick(session, block, stack),
             None => 0.0,
         }
     }
@@ -1084,7 +1014,10 @@ impl Default for BlockBreakHandler {
 
 #[cfg(test)]
 mod tests {
+    use bedrock_protocol_rs::packet::{PlayerBlockActionData, UpdateBlockPacket};
+
     use super::*;
+    use crate::translator::protocol::bedrock::player_auth_input::tests::{place, standing_player};
 
     /// The client doesn't know how long blocks and items of mods take, so it is told and Geyserite
     /// decides when the block is broken
@@ -1111,13 +1044,6 @@ mod tests {
         assert_eq!(start(first + 4), (true, 0));
         let stone = BlockState::by_identifier("minecraft:stone").unwrap();
         assert_eq!(start(stone.java_id()), (false, 65535 / 150));
-    }
-
-    #[test]
-    fn test_block_break_stage() {
-        assert_eq!(BlockBreakStage::from_ordinal(5), Some(BlockBreakStage::Stage5));
-        assert_eq!(BlockBreakStage::Stage5.ordinal(), 5);
-        assert_eq!(BlockBreakStage::Reset.ordinal(), 10);
     }
 
     #[test]
@@ -1165,34 +1091,68 @@ mod tests {
         assert_eq!(handler.current_progress(), 0.0);
     }
 
-    #[test]
-    fn test_destruction_stage_cache_roundtrip() {
-        let handler = BlockBreakHandler::new();
-        let pos = (1, 2, 3);
-        assert!(handler.get_destruction_stage(&pos).is_none());
+    /// A client that breaks slower than we do tells us about it when the block is already gone
+    #[tokio::test]
+    async fn a_late_prediction_is_corrected_if_the_server_already_answered() {
+        let session = standing_player().await;
+        session.set_emulate_post_1_18_logic(true);
+        let position = (9, 64, 8);
+        let predict = || {
+            let handler = session.block_break_handler();
+            handler.set_last_mined_position(Some(position));
+            let mut packet = PlayerAuthInputPacket::default();
+            packet.input_data.insert(PlayerAuthInputData::PerformBlockActions);
+            packet.player_actions.push(PlayerBlockActionData {
+                action: PlayerActionType::BlockPredictDestroy,
+                block_position: position,
+                face: 1,
+            });
+            session.take_sent::<UpdateBlockPacket>();
+            handler.handle_player_auth_input_packet(&session, &packet);
+            assert_eq!(handler.last_mined_position(), None);
+            session.take_sent::<UpdateBlockPacket>()
+        };
 
-        handler.cache_destruction_stage(pos, 42, BlockBreakStage::Stage3, 100);
-        let entry = handler.get_destruction_stage(&pos).unwrap();
-        assert_eq!(entry.entity_id, 42);
-        assert_eq!(entry.stage, BlockBreakStage::Stage3);
-        assert_eq!(entry.client_tick, 100);
+        // The answer to our own break comes later and corrects it
+        place(&session, position, "minecraft:stone");
+        session.world_cache().next_prediction_sequence();
+        session.world_cache().mark_position_in_sequence(&session, position);
+        assert!(predict().is_empty());
 
-        // Updating the same position overwrites in place.
-        handler.cache_destruction_stage(pos, 42, BlockBreakStage::Stage5, 108);
-        let entry = handler.get_destruction_stage(&pos).unwrap();
-        assert_eq!(entry.stage, BlockBreakStage::Stage5);
-        assert_eq!(entry.client_tick, 108);
+        // The server kept the block
+        session.world_cache().end_predictions_up_to(&session, 1);
+        let sent = predict();
+        let stone = session.bedrock_block_id(session.get_block_at(9, 64, 8));
+        assert_eq!(sent.len(), 2, "the block and its water");
+        assert_eq!(sent[0].definition_runtime_id, stone);
+
+        session.set_emulate_post_1_18_logic(false);
+        assert!(predict().is_empty());
     }
 
     #[test]
-    fn test_invalidate_destruction_stage() {
+    fn only_the_last_200_blocks_others_break_are_known() {
         let handler = BlockBreakHandler::new();
-        let pos = (5, 5, 5);
-        handler.cache_destruction_stage(pos, 1, BlockBreakStage::Stage1, 10);
-        assert!(handler.get_destruction_stage(&pos).is_some());
+        let progress = |tick| DestructionProgress {
+            tick,
+            stage: BlockBreakStage::Stage1,
+            displayed_progress: 0.0,
+            rate: 10,
+        };
+        for x in 0..200 {
+            handler.put_destruction_progress((x, 0, 0), progress(1));
+        }
+        // An update doesn't take the place of another block, but makes it the newest one
+        handler.put_destruction_progress((0, 0, 0), progress(2));
+        assert_eq!(handler.destruction_progress((1, 0, 0)), Some(progress(1)));
+        handler.put_destruction_progress((200, 0, 0), progress(3));
+        assert_eq!(handler.destruction_progress((1, 0, 0)), None);
+        assert_eq!(handler.destruction_progress((0, 0, 0)), Some(progress(2)));
 
-        handler.invalidate_destruction_stage(&pos);
-        assert!(handler.get_destruction_stage(&pos).is_none());
+        handler.remove_destruction_progress((0, 0, 0));
+        assert_eq!(handler.destruction_progress((0, 0, 0)), None);
+        handler.reset();
+        assert_eq!(handler.destruction_progress((200, 0, 0)), None);
     }
 
     #[test]

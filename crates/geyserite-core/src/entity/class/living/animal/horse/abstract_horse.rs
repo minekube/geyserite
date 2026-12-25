@@ -8,8 +8,10 @@ use geyserite_protocol_java::packets::serverbound::Hand;
 
 use super::super::super::super::{Cx, EntityClass, Field};
 use super::super::AnimalEntity;
+use crate::entity::class::FoodTag;
 use crate::entity::{BedrockAttribute, EntityFlag, EquipmentSlot, GeyserAttributeType};
 use crate::inventory::GeyserItemStack;
+use crate::session::cache::tags::ItemTag;
 use crate::util::{InteractionResult, InteractiveTag};
 
 pub struct AbstractHorseEntity {
@@ -60,8 +62,8 @@ impl EntityClass for AbstractHorseEntity {
         cx.put_byte(entity_data_id::CONTAINER_TYPE, container);
     }
 
-    fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
-        Some("horse_food")
+    fn food_tag(&self, _cx: Cx) -> Option<FoodTag> {
+        Some(ItemTag::HORSE_FOOD)
     }
 
     fn test_mob_interaction(&self, cx: Cx, hand: Hand, item: &GeyserItemStack) -> InteractiveTag {

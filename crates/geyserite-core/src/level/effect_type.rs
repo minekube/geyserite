@@ -50,6 +50,7 @@ pub enum EffectType {
     Infested,
     RaidOmen,
     BreathOfTheNautilus,
+    Freezing,
     // Java-exclusive effects
     Glowing,
     Luck,
@@ -99,6 +100,7 @@ impl EffectType {
             EffectType::Infested => 35,
             EffectType::RaidOmen => 36,
             EffectType::BreathOfTheNautilus => 37,
+            EffectType::Freezing => 38,
             // Java-exclusive effects have no Bedrock equivalent
             EffectType::Glowing | EffectType::Luck | EffectType::BadLuck | EffectType::DolphinsGrace => 0,
         }
@@ -145,6 +147,7 @@ impl EffectType {
             EffectType::Infested => 0x8C9B8C,
             EffectType::RaidOmen => 0xDE4058,
             EffectType::BreathOfTheNautilus => 0x00FFEE,
+            EffectType::Freezing => 0x9EEEEE,
             // Java-exclusive effects
             EffectType::Glowing => 0x94A061,
             EffectType::Luck => 0x59C106,
@@ -193,6 +196,7 @@ impl EffectType {
             EffectType::Infested => Some(Effect::Infested),
             EffectType::RaidOmen => Some(Effect::RaidOmen),
             EffectType::BreathOfTheNautilus => Some(Effect::BreathOfTheNautilus),
+            EffectType::Freezing => Some(Effect::Freezing),
             EffectType::Glowing => Some(Effect::Glowing),
             EffectType::Luck => Some(Effect::Luck),
             EffectType::BadLuck => Some(Effect::Unluck),
@@ -239,6 +243,7 @@ impl EffectType {
             Effect::Infested => EffectType::Infested,
             Effect::RaidOmen => EffectType::RaidOmen,
             Effect::BreathOfTheNautilus => EffectType::BreathOfTheNautilus,
+            Effect::Freezing => EffectType::Freezing,
             Effect::Glowing => EffectType::Glowing,
             Effect::Luck => EffectType::Luck,
             Effect::Unluck => EffectType::BadLuck,
@@ -289,6 +294,7 @@ impl EffectType {
             EffectType::Infested,
             EffectType::RaidOmen,
             EffectType::BreathOfTheNautilus,
+            EffectType::Freezing,
             EffectType::Glowing,
             EffectType::Luck,
             EffectType::BadLuck,

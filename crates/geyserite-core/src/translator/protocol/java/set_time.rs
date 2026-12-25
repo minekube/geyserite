@@ -20,7 +20,7 @@
 
 use geyserite_protocol_java::packets::clientbound::ClientboundSetTimePacket;
 
-use crate::session::cache::registry::JavaRegistries;
+use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -39,12 +39,12 @@ impl PacketTranslator<ClientboundSetTimePacket> for JavaSetTimeTranslator {
         // custom dimensions. Nevertheless, this is the best effort we can do right now, and
         // better than just translating the overworld clock.
         let default_clock = session.dimension_default_clock();
-        let registries = session.registry_cache().read();
+        let registries = session.java_registries();
+        let clocks = registries.registry(JavaRegistries::WORLD_CLOCK);
         let network_id = match &default_clock {
-            Some(default_clock) => registries.network_id(JavaRegistries::WORLD_CLOCK, default_clock),
-            None => Some(0).filter(|_| registries.registry_size(JavaRegistries::WORLD_CLOCK) == 1),
+            Some(default_clock) => clocks.id(default_clock),
+            None => Some(0).filter(|_| clocks.len() == 1),
         };
-        drop(registries);
         let Some(network_id) = network_id else {
             return;
         };

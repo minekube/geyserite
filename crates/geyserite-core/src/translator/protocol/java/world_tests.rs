@@ -13,12 +13,13 @@ use geyserite_protocol_java::packets::clientbound::{
 };
 use geyserite_protocol_java::packets::common::GameMode;
 use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
+use nbtx::Value;
 
 use super::{JavaGameEventTranslator, JavaLoginTranslator, JavaRespawnTranslator};
 use crate::entity::{EntityFlag, Vec3f};
-use crate::level::bedrock_dimension::{DEFAULT_NETHER_ID, END_ID, OVERWORLD_ID};
-use crate::level::JavaDimension;
+use crate::level::bedrock_dimension::{DEFAULT_NETHER_ID, OVERWORLD_ID};
 use crate::network::api::define_event;
+use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -26,27 +27,20 @@ const OVERWORLD: i32 = 0;
 const NETHER: i32 = 1;
 const SECOND_OVERWORLD: i32 = 2;
 
-fn dimension(bedrock_id: i32, min_y: i32, height: i32) -> JavaDimension {
-    JavaDimension {
-        min_y,
-        height,
-        piglin_safe: false,
-        ultrawarm: false,
-        bedrock_id,
-        is_nether_like: bedrock_id == DEFAULT_NETHER_ID,
-        default_clock: None,
-    }
-}
-
 /// A session of a player in the overworld
 async fn session() -> GeyserSession {
     let session = GeyserSession::for_test().await;
-    session.registry_cache().write().load_dimensions(vec![
-        ("minecraft:overworld".to_string(), dimension(OVERWORLD_ID, -64, 384)),
-        ("minecraft:the_nether".to_string(), dimension(DEFAULT_NETHER_ID, 0, 256)),
-        ("custom:overworld".to_string(), dimension(OVERWORLD_ID, 0, 128)),
-    ]);
-    let overworld = session.registry_cache().read().dimension_by_id(OVERWORLD).unwrap();
+    let own_overworld = [("min_y", Value::Int(0)), ("height", Value::Int(128))];
+    let own_overworld = own_overworld.map(|(key, value)| (key.to_string(), value)).into();
+    session.java_registry_cache().set_for_test(&[(
+        JavaRegistries::DIMENSION_TYPE.name,
+        &[
+            ("minecraft:overworld", None),
+            ("minecraft:the_nether", None),
+            ("custom:overworld", Some(Value::Compound(own_overworld))),
+        ],
+    )]);
+    let overworld = session.dimension_type_by_id(OVERWORLD).unwrap();
     session.set_dimension_type(overworld);
     session.set_world_name("minecraft:overworld".to_string());
     session.set_spawned(true);
@@ -58,10 +52,8 @@ fn spawn_info(dimension: i32, world_name: &str) -> PlayerSpawnInfo {
     PlayerSpawnInfo {
         dimension,
         world_name: world_name.to_string(),
-        hashed_seed: 0,
         game_mode: GameMode::Survival,
         previous_gamemode: None,
-        is_debug: false,
         is_flat: false,
         last_death_pos: None,
         portal_cooldown: 0,
@@ -149,19 +141,25 @@ async fn a_world_of_the_same_bedrock_dimension_needs_another_one_in_between() {
 async fn the_compass_points_to_the_last_death() {
     let session = session().await;
     let death = GlobalPos {
-        dimension: "minecraft:the_end".to_string(),
+        dimension: "custom:second_world".to_string(),
         position: BlockPos { x: 100, y: -5, z: -30_000 },
     };
-    let info = PlayerSpawnInfo { last_death_pos: Some(death), ..spawn_info(OVERWORLD, "") };
-    let packets = respawn(&session, info);
+    let info = PlayerSpawnInfo { last_death_pos: Some(death), ..spawn_info(OVERWORLD, "minecraft:overworld") };
+    let packets = respawn(&session, info.clone());
 
     let metadata = all::<SetEntityDataPacket>(&packets, SetEntityDataPacket::PACKET_ID);
     let value = |id| metadata.iter().find_map(|packet| packet.metadata.get(id)).cloned();
     let position = EntityDataValue::Vector3i(100, -5, -30_000);
     assert_eq!(value(entity_data_id::PLAYER_LAST_DEATH_POS), Some(position));
-    let dimension = EntityDataValue::Int(END_ID);
+    // Not the world the player is in, although it is an overworld, too
+    let dimension = EntityDataValue::Int(OVERWORLD_ID + 1);
     assert_eq!(value(entity_data_id::PLAYER_LAST_DEATH_DIMENSION), Some(dimension));
     assert_eq!(value(entity_data_id::PLAYER_HAS_DIED), Some(EntityDataValue::Byte(1)));
+
+    let info = PlayerSpawnInfo { world_name: "custom:second_world".into(), ..info };
+    respawn(&session, info);
+    let dimension = session.player_entity().base().get_entity_data(entity_data_id::PLAYER_LAST_DEATH_DIMENSION);
+    assert_eq!(dimension, Some(EntityDataValue::Int(OVERWORLD_ID)));
 }
 
 /// A plugin message of an extension

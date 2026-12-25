@@ -83,7 +83,11 @@ macro_rules! spawn_event {
             }
         }
 
-        impl $crate::Event for $name {}
+        impl $crate::Event for $name {
+            fn is_cancelled(&self) -> bool {
+                self.spawn.is_cancelled()
+            }
+        }
     };
 }
 pub(crate) use spawn_event;

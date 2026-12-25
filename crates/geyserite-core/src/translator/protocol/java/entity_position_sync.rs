@@ -24,7 +24,8 @@ impl PacketTranslator<ClientboundEntityPositionSyncPacket> for JavaEntityPositio
         if session.should_simulate_vehicle(entity.geyser_id()) {
             return;
         }
-        let position = Vec3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
+        let Some([x, y, z]) = packet.position.end() else { return };
+        let position = Vec3f::new(x as f32, y as f32, z as f32);
         // Java clients don't move the entity smoothly either if it's further away
         let teleported = entity.position().distance_squared(position) > 64.0 * 64.0;
         session.sync_client_vehicle_position(entity.geyser_id(), position);
@@ -45,30 +46,5 @@ impl JavaEntityPositionSyncTranslator {
 impl Default for JavaEntityPositionSyncTranslator {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_packet_creation() {
-        let packet = ClientboundEntityPositionSyncPacket {
-            id: 123,
-            x: 100.0,
-            y: 64.0,
-            z: 200.0,
-            velocity_x: 0.0,
-            velocity_y: 0.0,
-            velocity_z: 0.0,
-            yaw: 45.0,
-            pitch: 0.0,
-            on_ground: true,
-        };
-
-        assert_eq!(packet.id, 123);
-        assert_eq!(packet.x, 100.0);
-        assert!(packet.on_ground);
     }
 }

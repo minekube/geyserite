@@ -7,7 +7,9 @@ use geyserite_protocol_java::packets::serverbound::Hand;
 use super::super::super::{Cx, EntityClass, Field};
 use super::AnimalEntity;
 use crate::entity::EntityFlag;
+use crate::entity::class::FoodTag;
 use crate::inventory::GeyserItemStack;
+use crate::session::cache::tags::ItemTag;
 use crate::util::{InteractionResult, InteractiveTag};
 
 /// The value is the variant on Bedrock
@@ -51,10 +53,11 @@ pub struct PandaEntity {
 impl EntityClass for PandaEntity {
     inherit!();
 
-    fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
-        Some("panda_food")
+    fn food_tag(&self, _cx: Cx) -> Option<FoodTag> {
+        Some(ItemTag::PANDA_FOOD)
     }
 
+    /// On Java nobody can put a lead on it
     fn can_be_leashed(&self, _cx: Cx) -> bool {
         false
     }

@@ -5,6 +5,7 @@
 //!
 //! A Minecraft key is a namespaced identifier like "minecraft:stone" or "geyser:custom_item".
 
+use std::borrow::Cow;
 use std::fmt;
 
 /// A Minecraft resource key (namespace:path)
@@ -74,6 +75,15 @@ impl MinecraftKey {
     /// Convert to string format "namespace:path"
     pub fn as_string(&self) -> String {
         format!("{}:{}", self.namespace, self.path)
+    }
+}
+
+/// A key as text. Only keys of Minecraft may lack their namespace.
+pub fn with_namespace(key: &str) -> Cow<'_, str> {
+    if key.contains(':') {
+        Cow::Borrowed(key)
+    } else {
+        Cow::Owned(format!("{}:{key}", MinecraftKey::MINECRAFT_NAMESPACE))
     }
 }
 

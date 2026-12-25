@@ -57,22 +57,8 @@ impl JavaBlockState for GeyserJavaBlockState {
         self.can_break_with_hand
     }
 
-    /// Returns None - deprecated in Java Geyser, block picking handled elsewhere.
-    fn pick_item(&self) -> Option<&str> {
-        None
-    }
-
     fn piston_behavior(&self) -> Option<&str> {
         self.piston_behavior.as_deref()
-    }
-
-    /// Matches Java: `GeyserJavaBlockState.hasBlockEntity()` is itself marked
-    /// `@SuppressWarnings("removal")` and also unconditionally returns `false` - it's
-    /// legacy/deprecated behavior kept for compatibility, not a real per-state field.
-    /// (Java's `Builder.hasBlockEntity(boolean)` doesn't store a field either; it only
-    /// has a side effect of defaulting `pistonBehavior` to `"BLOCK"` when unset.)
-    fn has_block_entity(&self) -> bool {
-        false
     }
 }
 
@@ -145,25 +131,9 @@ impl Builder {
         self
     }
 
-    /// Set pick item (deprecated)
-    #[deprecated]
-    pub fn pick_item(&mut self, _pick_item: Option<String>) -> &mut Self {
-        self
-    }
-
     /// Set piston behavior
     pub fn piston_behavior(&mut self, piston_behavior: Option<String>) -> &mut Self {
         self.piston_behavior = piston_behavior;
-        self
-    }
-
-    /// Set has block entity (deprecated)
-    #[deprecated]
-    pub fn has_block_entity(&mut self, has_block_entity: bool) -> &mut Self {
-        // keep the current behavior
-        if self.piston_behavior.is_none() && has_block_entity {
-            self.piston_behavior = Some("BLOCK".to_string());
-        }
         self
     }
 

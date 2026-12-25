@@ -3,191 +3,36 @@
 //! Ported from: org/geysermc/mcprotocollib/protocol/data/game/entity/type/EntityType.java
 //! Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data/game/entity/type/EntityType.java
 
-/// Java Edition entity types
-///
-/// The ordinal value matches the protocol ID sent over the network.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[repr(u32)]
-pub enum EntityType {
-    AcaciaBoat = 0,
-    AcaciaChestBoat = 1,
-    Allay = 2,
-    AreaEffectCloud = 3,
-    Armadillo = 4,
-    ArmorStand = 5,
-    Arrow = 6,
-    Axolotl = 7,
-    BambooChestRaft = 8,
-    BambooRaft = 9,
-    Bat = 10,
-    Bee = 11,
-    BirchBoat = 12,
-    BirchChestBoat = 13,
-    Blaze = 14,
-    BlockDisplay = 15,
-    Bogged = 16,
-    Breeze = 17,
-    BreezeWindCharge = 18,
-    Camel = 19,
-    CamelHusk = 20,
-    Cat = 21,
-    CaveSpider = 22,
-    CherryBoat = 23,
-    CherryChestBoat = 24,
-    ChestMinecart = 25,
-    Chicken = 26,
-    Cod = 27,
-    CopperGolem = 28,
-    CommandBlockMinecart = 29,
-    Cow = 30,
-    Creaking = 31,
-    Creeper = 32,
-    DarkOakBoat = 33,
-    DarkOakChestBoat = 34,
-    Dolphin = 35,
-    Donkey = 36,
-    DragonFireball = 37,
-    Drowned = 38,
-    Egg = 39,
-    ElderGuardian = 40,
-    Enderman = 41,
-    Endermite = 42,
-    EnderDragon = 43,
-    EnderPearl = 44,
-    EndCrystal = 45,
-    Evoker = 46,
-    EvokerFangs = 47,
-    ExperienceBottle = 48,
-    ExperienceOrb = 49,
-    EyeOfEnder = 50,
-    FallingBlock = 51,
-    Fireball = 52,
-    FireworkRocket = 53,
-    Fox = 54,
-    Frog = 55,
-    FurnaceMinecart = 56,
-    Ghast = 57,
-    HappyGhast = 58,
-    Giant = 59,
-    GlowItemFrame = 60,
-    GlowSquid = 61,
-    Goat = 62,
-    Guardian = 63,
-    Hoglin = 64,
-    HopperMinecart = 65,
-    Horse = 66,
-    Husk = 67,
-    Illusioner = 68,
-    Interaction = 69,
-    IronGolem = 70,
-    Item = 71,
-    ItemDisplay = 72,
-    ItemFrame = 73,
-    JungleBoat = 74,
-    JungleChestBoat = 75,
-    LeashKnot = 76,
-    LightningBolt = 77,
-    Llama = 78,
-    LlamaSpit = 79,
-    MagmaCube = 80,
-    MangroveBoat = 81,
-    MangroveChestBoat = 82,
-    Mannequin = 83,
-    Marker = 84,
-    Minecart = 85,
-    Mooshroom = 86,
-    Mule = 87,
-    Nautilus = 88,
-    OakBoat = 89,
-    OakChestBoat = 90,
-    Ocelot = 91,
-    OminousItemSpawner = 92,
-    Painting = 93,
-    PaleOakBoat = 94,
-    PaleOakChestBoat = 95,
-    Panda = 96,
-    Parched = 97,
-    Parrot = 98,
-    Phantom = 99,
-    Pig = 100,
-    Piglin = 101,
-    PiglinBrute = 102,
-    Pillager = 103,
-    PolarBear = 104,
-    SplashPotion = 105,
-    LingeringPotion = 106,
-    Pufferfish = 107,
-    Rabbit = 108,
-    Ravager = 109,
-    Salmon = 110,
-    Sheep = 111,
-    Shulker = 112,
-    ShulkerBullet = 113,
-    Silverfish = 114,
-    Skeleton = 115,
-    SkeletonHorse = 116,
-    Slime = 117,
-    SmallFireball = 118,
-    Sniffer = 119,
-    Snowball = 120,
-    SnowGolem = 121,
-    SpawnerMinecart = 122,
-    SpectralArrow = 123,
-    Spider = 124,
-    SpruceBoat = 125,
-    SpruceChestBoat = 126,
-    Squid = 127,
-    Stray = 128,
-    Strider = 129,
-    /// Sulfur Cube - new in the 26.2 "Chaos Cubed" diamond merge
-    /// (GeyserMC/MCProtocolLib@feature/26.2, `EntityType.java`). Sits alphabetically between
-    /// `STRIDER` and `TADPOLE` in Java's real enum declaration order, which is why it was
-    /// missing here previously - this port's `EntityType` had already been bumped for the
-    /// 26.2 wire protocol (776) elsewhere but this one new entity type was missed, silently
-    /// shifting every entity type from `Tadpole` onward by one ordinal relative to the real
-    /// server. Verified directly against `upstream/GeyserMC/MCProtocolLib` `feature/26.2`
-    /// branch (`8dc21ac6`), not guessed.
-    SulfurCube = 130,
-    Tadpole = 131,
-    TextDisplay = 132,
-    Tnt = 133,
-    TntMinecart = 134,
-    TraderLlama = 135,
-    Trident = 136,
-    TropicalFish = 137,
-    Turtle = 138,
-    Vex = 139,
-    Villager = 140,
-    Vindicator = 141,
-    WanderingTrader = 142,
-    Warden = 143,
-    WindCharge = 144,
-    Witch = 145,
-    Wither = 146,
-    WitherSkeleton = 147,
-    WitherSkull = 148,
-    Wolf = 149,
-    Zoglin = 150,
-    Zombie = 151,
-    ZombieHorse = 152,
-    ZombieNautilus = 153,
-    ZombieVillager = 154,
-    ZombifiedPiglin = 155,
-    Player = 156,
-    FishingBobber = 157,
+crate::packet::numbered! {
+    /// Java Edition entity types
+    ///
+    /// The ordinal value matches the protocol ID sent over the network.
+    enum EntityType: u32 {
+        AcaciaBoat, AcaciaChestBoat, Allay, AreaEffectCloud, Armadillo, ArmorStand, Arrow, Axolotl,
+        BambooChestRaft, BambooRaft, Bat, Bee, BirchBoat, BirchChestBoat, Blaze, BlockDisplay,
+        Bogged, Breeze, BreezeWindCharge, Camel, CamelHusk, Cat, CaveSpider, CherryBoat,
+        CherryChestBoat, ChestMinecart, Chicken, Cod, CopperGolem, CommandBlockMinecart, Cow,
+        Creaking, Creeper, Cushion, DarkOakBoat, DarkOakChestBoat, Dolphin, Donkey, DragonFireball,
+        Drowned, Egg, ElderGuardian, Enderman, Endermite, EnderDragon, EnderPearl, EndCrystal,
+        Evoker, EvokerFangs, ExperienceBottle, ExperienceOrb, EyeOfEnder, FallingBlock, Fireball,
+        FireworkRocket, Fox, Frog, Frostbite, FurnaceMinecart, Ghast, HappyGhast, Giant,
+        GlowItemFrame, GlowSquid, Goat, Guardian, Hoglin, HopperMinecart, Horse, Husk, IceBall,
+        Illusioner, Interaction, IronGolem, Item, ItemDisplay, ItemFrame, JungleBoat,
+        JungleChestBoat, LeashKnot, LightningBolt, Llama, LlamaSpit, MagmaCube, MangroveBoat,
+        MangroveChestBoat, Mannequin, Marker, Minecart, Mooshroom, Mule, Nautilus, OakBoat,
+        OakChestBoat, Ocelot, OminousItemSpawner, Painting, PaleOakBoat, PaleOakChestBoat, Panda,
+        Parched, Parrot, Phantom, Pig, Piglin, PiglinBrute, Pillager, PolarBear, PoplarBoat,
+        PoplarChestBoat, SplashPotion, LingeringPotion, Pufferfish, Rabbit, Ravager, Salmon, Sheep,
+        Shulker, ShulkerBullet, Silverfish, Skeleton, SkeletonHorse, Slime, SmallFireball, Sniffer,
+        Snowball, SnowGolem, SpawnerMinecart, SpectralArrow, Spider, SpruceBoat, SpruceChestBoat,
+        Squid, Stray, Strider, SulfurCube, Tadpole, TextDisplay, Tnt, TntMinecart, TraderLlama,
+        Trident, TropicalFish, Turtle, Vex, Villager, Vindicator, WanderingTrader, Warden,
+        WindCharge, Witch, Wither, WitherSkeleton, WitherSkull, Wolf, Zoglin, Zombie, ZombieHorse,
+        ZombieNautilus, ZombieVillager, ZombifiedPiglin, Player, FishingBobber,
+    }
 }
 
 impl EntityType {
-    /// Get entity type from protocol ID
-    pub fn from_id(id: u32) -> Option<Self> {
-        // Check if within valid range
-        if id > Self::FishingBobber as u32 {
-            return None;
-        }
-        // SAFETY: We've verified the id is within the valid enum range
-        Some(unsafe { std::mem::transmute(id) })
-    }
-
     /// Get the protocol ID
     pub fn id(&self) -> u32 {
         *self as u32
@@ -205,6 +50,7 @@ impl EntityType {
                 | Self::ExperienceBottle
                 | Self::Fireball
                 | Self::FireworkRocket
+                | Self::IceBall
                 | Self::LlamaSpit
                 | Self::ShulkerBullet
                 | Self::SmallFireball
@@ -255,6 +101,7 @@ impl EntityType {
             Self::Cow => "cow",
             Self::Creaking => "creaking",
             Self::Creeper => "creeper",
+            Self::Cushion => "cushion",
             Self::DarkOakBoat => "dark_oak_boat",
             Self::DarkOakChestBoat => "dark_oak_chest_boat",
             Self::Dolphin => "dolphin",
@@ -278,6 +125,7 @@ impl EntityType {
             Self::FireworkRocket => "firework_rocket",
             Self::Fox => "fox",
             Self::Frog => "frog",
+            Self::Frostbite => "frostbite",
             Self::FurnaceMinecart => "furnace_minecart",
             Self::Ghast => "ghast",
             Self::HappyGhast => "happy_ghast",
@@ -290,6 +138,7 @@ impl EntityType {
             Self::HopperMinecart => "hopper_minecart",
             Self::Horse => "horse",
             Self::Husk => "husk",
+            Self::IceBall => "ice_ball",
             Self::Illusioner => "illusioner",
             Self::Interaction => "interaction",
             Self::IronGolem => "iron_golem",
@@ -327,6 +176,8 @@ impl EntityType {
             Self::PiglinBrute => "piglin_brute",
             Self::Pillager => "pillager",
             Self::PolarBear => "polar_bear",
+            Self::PoplarBoat => "poplar_boat",
+            Self::PoplarChestBoat => "poplar_chest_boat",
             Self::SplashPotion => "splash_potion",
             Self::LingeringPotion => "lingering_potion",
             Self::Pufferfish => "pufferfish",
@@ -391,26 +242,28 @@ mod tests {
     #[test]
     fn test_entity_from_id() {
         assert_eq!(EntityType::from_id(0), Some(EntityType::AcaciaBoat));
-        assert_eq!(EntityType::from_id(156), Some(EntityType::Player));
+        assert_eq!(EntityType::from_id(161), Some(EntityType::Player));
         assert_eq!(EntityType::from_id(200), None);
     }
 
-    /// Sulfur Cube (26.2 "Chaos Cubed" diamond) sits between Strider and Tadpole in real
-    /// declaration order - regression guard for the off-by-one this introduced for every
-    /// entity type from Tadpole onward until it was added here.
+    /// The new types of 26.4.1 move all that follow
     #[test]
-    fn test_sulfur_cube_and_shifted_ids() {
-        assert_eq!(EntityType::from_id(129), Some(EntityType::Strider));
-        assert_eq!(EntityType::from_id(130), Some(EntityType::SulfurCube));
-        assert_eq!(EntityType::from_id(131), Some(EntityType::Tadpole));
+    fn test_new_types_and_shifted_ids() {
+        assert_eq!(EntityType::from_id(134), Some(EntityType::Strider));
+        assert_eq!(EntityType::from_id(135), Some(EntityType::SulfurCube));
+        assert_eq!(EntityType::from_id(136), Some(EntityType::Tadpole));
         assert_eq!(EntityType::SulfurCube.name(), "sulfur_cube");
-        assert_eq!(EntityType::from_id(157), Some(EntityType::FishingBobber));
+        assert_eq!(EntityType::from_id(162), Some(EntityType::FishingBobber));
+        assert_eq!(EntityType::from_id(33), Some(EntityType::Cushion));
+        assert_eq!(EntityType::IceBall.name(), "ice_ball");
+        assert_eq!(EntityType::VALUES.len(), 163);
     }
 
     #[test]
     fn test_entity_is_projectile() {
         assert!(EntityType::Arrow.is_projectile());
         assert!(EntityType::Snowball.is_projectile());
+        assert!(EntityType::IceBall.is_projectile());
         assert!(!EntityType::Player.is_projectile());
         assert!(!EntityType::Cow.is_projectile());
     }

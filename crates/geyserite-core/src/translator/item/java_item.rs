@@ -26,9 +26,9 @@ use nbtx::Value;
 use super::item_translator::is_potion;
 use crate::inventory::banner::OMINOUS_BANNER_PATTERN;
 use crate::inventory::{GeyserInstrument, GeyserItemStack, Potion};
+use crate::item::Rarity;
 use crate::level::FireworkColor;
-use crate::session::cache::registry::JavaRegistries;
-use crate::session::cache::RegistryCache;
+use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 use crate::translator::item::ItemMappings;
 
 type Compound = HashMap<String, Value>;
@@ -36,7 +36,7 @@ type Compound = HashMap<String, Value>;
 /// Ported from: `ItemTranslator.translateToJava` and the methods of the same name of each item
 pub fn item_data_to_java(
     mappings: &ItemMappings,
-    registries: &RegistryCache,
+    registries: &JavaRegistryProvider,
     data: &ItemData,
 ) -> GeyserItemStack {
     if data.is_air() {
@@ -65,7 +65,7 @@ pub fn item_data_to_java(
             DataComponentType::Instrument,
             // This could cause an issue since -1 is returned for non-vanilla goat horns
             DataComponentValue::Instrument(InstrumentHolder::RegistryId(
-                GeyserInstrument::bedrock_id_to_java_in(registries, damage),
+                GeyserInstrument::bedrock_id_to_java(registries, damage),
             )),
         ),
         identifier if is_potion(identifier) => {
@@ -90,7 +90,7 @@ pub fn item_data_to_java(
 
 /// Ported from: `Item.translateNbtToJava` of the items that do something in it
 fn translate_nbt(
-    registries: &RegistryCache,
+    registries: &JavaRegistryProvider,
     java_identifier: &str,
     tag: &Compound,
     components: &mut DataComponents,
@@ -100,7 +100,8 @@ fn translate_nbt(
             let enchantments: Vec<_> = compounds(tag.get("ench"))
                 .filter_map(|entry| {
                     let bedrock_id = number(entry.get("id"))?;
-                    let id = registries.java_enchantment_id(bedrock_id);
+                    let mut known = registries.registry(JavaRegistries::ENCHANTMENT).entries();
+                    let id = known.find(|(_, _, it)| it.bedrock_id() == bedrock_id).map(|(id, ..)| id);
                     if id.is_none() {
                         tracing::debug!("Unknown bedrock enchantment: {bedrock_id}");
                     }
@@ -143,7 +144,8 @@ fn translate_nbt(
             let layers = OMINOUS_BANNER_PATTERN.iter().map(|(pattern, color)| BannerPatternLayer {
                 pattern: Holder::RegistryId(
                     registries
-                        .network_id(JavaRegistries::BANNER_PATTERN, pattern.java_identifier())
+                        .registry(JavaRegistries::BANNER_PATTERN)
+                        .id(pattern.java_identifier())
                         .unwrap_or(-1),
                 ),
                 color_id: i32::from(color.ordinal()),
@@ -157,6 +159,7 @@ fn translate_nbt(
             components.put(
                 DataComponentType::TooltipDisplay,
                 DataComponentValue::TooltipDisplay(TooltipDisplay {
+                    split_lines: true,
                     hide_tooltip: false,
                     hidden_components: vec![DataComponentType::BannerPatterns],
                 }),
@@ -164,10 +167,12 @@ fn translate_nbt(
             components.put(
                 DataComponentType::ItemName,
                 DataComponentValue::TextComponent(
-                    r##"{"translate":"block.minecraft.ominous_banner","color":"#ffaa00"}"##
-                        .to_string(),
+                    r#"{"translate":"block.minecraft.ominous_banner"}"#.to_string(),
                 ),
             );
+            // Decides the color of the name
+            components
+                .put(DataComponentType::Rarity, DataComponentValue::Int(Rarity::Uncommon as i32));
         }
         _ => {}
     }
@@ -212,22 +217,27 @@ fn number(value: Option<&Value>) -> Option<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::registry::populator::item::populate_item_mappings;
-    use crate::registry::Registries;
+    use crate::registry::{ItemRegistries, Registries};
+    use crate::translator::item::item_name::custom_name;
+
+    fn item_mappings() -> std::sync::Arc<ItemMappings> {
+        Registries::load();
+        ItemRegistries::get_default_mappings().unwrap()
+    }
 
     fn number_tag(name: &str, value: Value) -> Compound {
         Compound::from([(name.to_string(), value)])
     }
 
     fn translate(java_identifier: &str, damage: i32, nbt: Option<Compound>) -> GeyserItemStack {
-        let mappings = populate_item_mappings().unwrap();
+        let mappings = item_mappings();
         let mapping = mappings.get_by_identifier(java_identifier).unwrap();
         let mut item = ItemData::new(mapping.bedrock_runtime_id, 3, damage);
         item.block_runtime_id = mapping.bedrock_block_runtime_id.unwrap_or(0);
         if let Some(nbt) = nbt {
             item.nbt_data = crate::translator::item::item_nbt_bytes(Value::Compound(nbt));
         }
-        let stack = item_data_to_java(&mappings, &RegistryCache::new(), &item);
+        let stack = item_data_to_java(&mappings, &JavaRegistryProvider::default(), &item);
         assert_eq!(stack.amount(), 3);
         stack
     }
@@ -238,14 +248,13 @@ mod tests {
 
     #[test]
     fn every_creative_item_is_one_of_java() {
-        Registries::load();
-        let mappings = populate_item_mappings().unwrap();
+        let mappings = item_mappings();
         assert!(!mappings.creative_items().is_empty());
         let missing: Vec<_> = mappings
             .creative_items()
             .iter()
             .filter(|creative| {
-                item_data_to_java(&mappings, &RegistryCache::new(), &creative.item).is_empty()
+                item_data_to_java(&mappings, &JavaRegistryProvider::default(), &creative.item).is_empty()
             })
             .map(|creative| (creative.item.runtime_id, creative.item.damage))
             .collect();
@@ -257,7 +266,7 @@ mod tests {
 
     #[test]
     fn items_stay_what_they_are() {
-        let mappings = populate_item_mappings().unwrap();
+        let mappings = item_mappings();
         for identifier in ["minecraft:stone", "minecraft:oak_planks", "minecraft:diamond_sword"] {
             let id = mappings.get_by_identifier(identifier).unwrap().java_id;
             let stack = translate(identifier, 0, None);
@@ -268,7 +277,7 @@ mod tests {
 
     #[test]
     fn damage_selects_the_potion() {
-        let mappings = populate_item_mappings().unwrap();
+        let mappings = item_mappings();
         let potion = component(&translate("minecraft:potion", 5, None), DataComponentType::PotionContents);
         let expected = Potion::from_bedrock_id(5).unwrap().to_component();
         assert_eq!(potion, Some(DataComponentValue::PotionContents(expected.clone())));
@@ -311,19 +320,36 @@ mod tests {
         );
     }
 
+    /// Ported from: `BannerItemTest`
     #[test]
-    fn an_ominous_banner_gets_its_name_and_patterns() {
-        let banner = translate(
-            "minecraft:white_banner",
-            15,
-            Some(number_tag("Type", Value::Int(1))),
-        );
-        for kind in [
-            DataComponentType::BannerPatterns,
-            DataComponentType::TooltipDisplay,
-            DataComponentType::ItemName,
-        ] {
-            assert!(component(&banner, kind).is_some(), "{kind:?}");
-        }
+    fn an_ominous_banner_gets_its_patterns_and_rarity_but_no_color() {
+        let banner =
+            translate("minecraft:white_banner", 15, Some(number_tag("Type", Value::Int(1))));
+        let rarity = DataComponentValue::Int(Rarity::Uncommon as i32);
+        assert_eq!(component(&banner, DataComponentType::Rarity), Some(rarity));
+        let name = r#"{"translate":"block.minecraft.ominous_banner"}"#.to_string();
+        let name = DataComponentValue::TextComponent(name);
+        assert_eq!(component(&banner, DataComponentType::ItemName), Some(name));
+        let Some(DataComponentValue::BannerPatterns(patterns)) =
+            component(&banner, DataComponentType::BannerPatterns)
+        else {
+            panic!("the banner has no patterns")
+        };
+        assert_eq!(patterns.len(), 8);
+
+        let mappings = item_mappings();
+        let mapping = mappings.get_by_identifier("minecraft:white_banner").unwrap();
+        let named = |name: &str| {
+            let mut components = banner.component_patch().unwrap().clone();
+            components
+                .put(DataComponentType::ItemName, DataComponentValue::TextComponent(name.to_string()));
+            custom_name(Some(&components), &components, mapping, "en_us").unwrap()
+        };
+        assert_eq!(named(r#"{"text":"Ominous Banner"}"#), "§r§eOminous Banner");
+        assert_eq!(named(r#"{"text":"Named Banner","color":"red"}"#), "§r§cNamed Banner");
+
+        let ordinary = translate("minecraft:white_banner", 15, None);
+        assert_eq!(component(&ordinary, DataComponentType::Rarity), None);
+        assert_eq!(component(&ordinary, DataComponentType::ItemName), None);
     }
 }

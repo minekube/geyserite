@@ -8,6 +8,8 @@
 //! Ported from: org/geysermc/geyser/api/bedrock/camera/CameraShake.java
 //! Ported from: org/geysermc/geyser/api/bedrock/camera/GuiElement.java
 //! Ported from: org/geysermc/geyser/impl/camera/CameraValidation.java
+//! Ported from: org/geysermc/geyser/impl/camera/GeyserCameraFade.java
+//! Ported from: org/geysermc/geyser/impl/camera/GeyserCameraPosition.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/bedrock/camera
 
 use std::collections::HashSet;

@@ -23,7 +23,7 @@ use super::packet::{
 };
 use crate::entity::Entity;
 use crate::level::block::can_piston_move_block;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::level::physics::BlockPositionIterator;
 use crate::session::cache::{PistonAction, PistonState};
 use crate::session::GeyserSession;

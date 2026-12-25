@@ -109,15 +109,8 @@ impl FloodgateCipher {
         .map_err(|_| FloodgateError::Encryption)
     }
 
-    /// Build the exact pinned Java `BedrockData.of(...).toString()` suffix without logging
-    /// identity input.
+    /// The name of the server with the encrypted `BedrockData` of the player behind it
     ///
-    /// `GeyserSessionAdapter` supplies these same arguments. The pinned Java
-    /// `BedrockData#of` constructor passes `inputMode` to the `uiProfile` field and `uiProfile`
-    /// to the `inputMode` field; `toString()` then writes those stored fields in that order.
-    /// This looks inverted but is the actual Java wire output. Gate's current `ReadBedrockData`
-    /// decoder treats fields five and six as UI profile and input mode respectively, so it will
-    /// observe the same swapped semantics until Gate changes its decoder.
     /// The last two fields let Floodgate subscribe to the skins we upload, and are `-1` and
     /// `null` without `subscriber`. No linked player is known here, which is `null` and `0`.
     #[allow(clippy::too_many_arguments)]
@@ -152,8 +145,8 @@ impl FloodgateCipher {
             xuid,
             &device_os.to_string(),
             language,
-            &input_mode.to_string(),
             &ui_profile.to_string(),
+            &input_mode.to_string(),
             &ip.to_string(),
             "null",
             "0",
@@ -180,9 +173,8 @@ pub fn validate_java_handshake_hostname(hostname: &str) -> Result<(), FloodgateE
 mod tests {
     use super::*;
 
-    // Golden emitted by the pinned Java BedrockData.of(...).toString() path:
-    // its constructor swaps UI profile and input mode before toString() serializes fields.
-    const DATA: &str = "1.21.10\0Bedrock\042\01\0en_US\02\01\0198.51.100.9\0null\00\0-1\0null";
+    /// What `BedrockData.toString` writes: the UI profile comes before the input mode
+    const DATA: &str = "1.21.10\0Bedrock\042\01\0en_US\01\02\0198.51.100.9\0null\00\0-1\0null";
 
     #[test]
     fn floodgate_and_gate_aes_key_sizes_round_trip() {
@@ -197,16 +189,12 @@ mod tests {
             assert_eq!(cipher.decrypt(&encrypted).unwrap(), DATA.as_bytes());
         }
         let cipher = FloodgateCipher::new(&[0x24; 16]).unwrap();
-        // Gate's pre-existing cipher vector used its old, manually ordered fixture. Keep it as
-        // an AES interoperability vector; BedrockData ordering is covered by the Java golden
-        // above and must not be "fixed" to fit Gate's decoder.
-        const GATE_VECTOR_DATA: &str = "1.21.10\0Bedrock\042\01\0en_US\01\02\0198.51.100.9\0null\00\0-1\0null";
-        assert_eq!(cipher.encrypt_with_nonce(GATE_VECTOR_DATA.as_bytes(), [1; 12]).unwrap(), GATE_AES128_VECTOR);
-        assert_eq!(cipher.decrypt(GATE_AES128_VECTOR).unwrap(), GATE_VECTOR_DATA.as_bytes());
+        assert_eq!(cipher.encrypt_with_nonce(DATA.as_bytes(), [1; 12]).unwrap(), GATE_AES128_VECTOR);
+        assert_eq!(cipher.decrypt(GATE_AES128_VECTOR).unwrap(), DATA.as_bytes());
     }
 
     #[test]
-    fn hostname_suffix_has_pinned_java_bedrock_data_order_and_defaults() {
+    fn hostname_suffix_has_the_order_and_the_defaults_of_java() {
         let cipher = FloodgateCipher::new(&[0x24; 16]).unwrap();
         let hostname = cipher
             .hostname_suffix(
@@ -242,7 +230,7 @@ mod tests {
         assert_eq!(original, host);
         assert_eq!(
             String::from_utf8(cipher.decrypt(encrypted).unwrap()).unwrap(),
-            "1.21.10\0Flood gate\0\01\0en_US\02\01\0198.51.100.9\0null\00\07\0code",
+            "1.21.10\0Flood gate\0\01\0en_US\01\02\0198.51.100.9\0null\00\07\0code",
         );
     }
 

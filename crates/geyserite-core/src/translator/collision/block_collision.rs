@@ -9,10 +9,10 @@ use std::sync::Arc;
 
 use super::fixes::{
     BellCollision, ChestCollision, ConduitCollision, DoorCollision, EndPortalCollision,
-    GlassPaneAndIronBarsCollision, LanternCollision, ScaffoldingCollision, SeaPickleCollision,
-    TrapdoorCollision,
+    GlassPaneAndBarsCollision, LanternCollision, ScaffoldingCollision, SeaPickleCollision,
+    TrapdoorCollision, TurtleEggCollision,
 };
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::level::physics::{Axis, BoundingBox, Direction, COLLISION_TOLERANCE};
 use crate::session::GeyserSession;
 
@@ -35,11 +35,12 @@ enum CollisionFix {
     Conduit(ConduitCollision),
     Door(DoorCollision),
     EndPortal(EndPortalCollision),
-    GlassPane(GlassPaneAndIronBarsCollision),
+    GlassPane(GlassPaneAndBarsCollision),
     Lantern(LanternCollision),
     Scaffolding(ScaffoldingCollision),
     SeaPickle(SeaPickleCollision),
     Trapdoor(TrapdoorCollision),
+    TurtleEgg(TurtleEggCollision),
 }
 
 impl CollisionFix {
@@ -53,13 +54,14 @@ impl CollisionFix {
             "lantern" | "soul_lantern" => Self::Lantern(LanternCollision::new(state)),
             "scaffolding" => Self::Scaffolding(ScaffoldingCollision::new(state)),
             "sea_pickle" => Self::SeaPickle(SeaPickleCollision),
+            "turtle_egg" => Self::TurtleEgg(TurtleEggCollision::new(state)),
             name if name.ends_with("_door") => Self::Door(DoorCollision::new(state)?),
             name if name.ends_with("_trapdoor") => Self::Trapdoor(TrapdoorCollision::new(state)?),
             name if name.ends_with("copper_lantern") => {
                 Self::Lantern(LanternCollision::new(state))
             }
-            name if name.ends_with("glass_pane") || name.ends_with("iron_bars") => {
-                Self::GlassPane(GlassPaneAndIronBarsCollision::new(state))
+            name if ["glass_pane", "iron_bars", "copper_bars"].iter().any(|end| name.ends_with(end)) => {
+                Self::GlassPane(GlassPaneAndBarsCollision::new(state))
             }
             _ => return None,
         })
@@ -130,6 +132,7 @@ impl BlockCollision {
     pub fn push_up_for_teleport(&self) -> f64 {
         match self.fix {
             Some(CollisionFix::Chest(chest)) => chest.push_up_for_teleport(),
+            Some(CollisionFix::TurtleEgg(eggs)) => eggs.push_up_for_teleport(),
             _ => 0.0,
         }
     }
@@ -190,6 +193,7 @@ impl BlockCollision {
                 Some(CollisionFix::Lantern(fix)) => fix.push(touched),
                 Some(CollisionFix::SeaPickle(fix)) => fix.push(touched),
                 Some(CollisionFix::Trapdoor(fix)) => fix.push(touched),
+                Some(CollisionFix::TurtleEgg(fix)) => fix.push(touched),
                 Some(CollisionFix::Chest(_) | CollisionFix::Scaffolding(_)) | None => {}
             }
         }
@@ -295,7 +299,7 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn only_a_chest_pushes_teleports_up() {
+    fn a_chest_pushes_teleports_up() {
         assert_eq!(full_block("chest", &[]).push_up_for_teleport(), 0.075);
         assert_eq!(full_block("trapped_chest", &[]).push_up_for_teleport(), 0.0);
         assert_eq!(full_block("ender_chest", &[]).push_up_for_teleport(), 0.0);

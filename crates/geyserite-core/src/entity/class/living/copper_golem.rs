@@ -7,6 +7,7 @@ use super::super::{Cx, EntityClass};
 use super::MobEntity;
 use crate::entity::EquipmentSlot;
 use crate::inventory::GeyserItemStack;
+use crate::session::cache::tags::ItemTag;
 use crate::util::{InteractionResult, InteractiveTag};
 
 pub const HAS_FLOWER: &str = "has_flower";
@@ -40,7 +41,7 @@ impl EntityClass for CopperGolemEntity {
             InteractiveTag::Shear
         } else if cx.is(item, "honeycomb") {
             InteractiveTag::WaxOn
-        } else if cx.is_in_tag(item, "axes") {
+        } else if cx.is_in_tag(item, &ItemTag::AXES) {
             // Java doesn't send if it has wax to scrape off
             InteractiveTag::Scrape
         } else {
@@ -74,5 +75,5 @@ fn gives_item(cx: Cx, item: &GeyserItemStack) -> bool {
 fn can_be_sheared(cx: Cx, item: &GeyserItemStack) -> bool {
     cx.is(item, "shears")
         && cx.is_alive()
-        && cx.is_in_tag(&cx.equipment(EquipmentSlot::Helmet), "shearable_from_copper_golem")
+        && cx.is_in_tag(&cx.equipment(EquipmentSlot::Helmet), &ItemTag::SHEARABLE_FROM_COPPER_GOLEM)
 }
