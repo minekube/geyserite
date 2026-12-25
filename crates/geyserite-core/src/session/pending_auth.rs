@@ -26,8 +26,9 @@ pub struct PendingMicrosoftAuthentication {
 }
 
 impl PendingMicrosoftAuthentication {
-    pub fn new(timeout_seconds: u32) -> Self {
-        Self { timeout: Duration::from_secs(timeout_seconds.into()), tasks: Mutex::default() }
+    /// With a negative timeout, a login has failed as soon as the player has the code.
+    pub fn new(timeout_seconds: i32) -> Self {
+        Self { timeout: Duration::from_secs(timeout_seconds.try_into().unwrap_or(0)), tasks: Mutex::default() }
     }
 
     #[cfg(test)]
@@ -139,6 +140,12 @@ mod tests {
         let next = pending.get_or_create_task("1");
         task.cleanup();
         assert!(Arc::ptr_eq(&next, &pending.get_task("1").unwrap()));
+    }
+
+    #[test]
+    fn a_negative_timeout_is_over_at_once() {
+        assert_eq!(PendingMicrosoftAuthentication::new(-1).timeout(), Duration::ZERO);
+        assert_eq!(PendingMicrosoftAuthentication::new(7).timeout(), Duration::from_secs(7));
     }
 
     #[tokio::test(start_paused = true)]

@@ -113,7 +113,8 @@ fn limits(config: &GeyserConfig, property: impl Fn(&str) -> Option<String>) -> L
     // Behind WaterdogPE all players share its address
     let unlimited = enabled("GEYSER_RAK_RATE_LIMITING_DISABLED", bedrock.use_waterdogpe_forwarding);
     ListenerConfig {
-        max_mtu: bedrock.mtu,
+        // No client fits in a negative one
+        max_mtu: bedrock.mtu.clamp(0, u16::MAX.into()) as u16,
         packet_limit: if unlimited { 0 } else { packet_limit },
         global_packet_limit: positive("GEYSER_RAK_GLOBAL_PACKET_LIMIT", defaults.global_packet_limit),
         cookie_mode: if enabled("GEYSER_RAK_SEND_COOKIE", true) { CookieMode::Active } else { CookieMode::Invalid },
@@ -192,6 +193,11 @@ mod tests {
         let throttle = default.throttle.unwrap();
         assert_eq!((throttle.max_connections, throttle.max_connects), (10, 3));
         assert_eq!(throttle.window, Duration::from_millis(4000));
+
+        for (mtu, limit) in [(-1, 0), (70_000, u16::MAX)] {
+            config.advanced.bedrock.mtu = mtu;
+            assert_eq!(limits(&config, |_| None).max_mtu, limit);
+        }
 
         config.advanced.bedrock.use_waterdogpe_forwarding = true;
         let behind_waterdog = limits(&config, |_| None);
