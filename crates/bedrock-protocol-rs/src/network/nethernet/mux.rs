@@ -112,6 +112,12 @@ impl UdpMux {
         self.port
     }
 
+    /// Where this listens, for the operator.
+    pub fn bound_to(&self) -> SocketAddr {
+        let every = if self.ipv6 { Ipv6Addr::UNSPECIFIED.into() } else { Ipv4Addr::UNSPECIFIED.into() };
+        SocketAddr::new(self.bound.unwrap_or(every), self.port)
+    }
+
     /// Whether only clients on this machine can reach the port.
     pub fn is_loopback(&self) -> bool {
         self.bound.is_some_and(|bound| bound.is_loopback())

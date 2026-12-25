@@ -11,6 +11,7 @@ use std::sync::Arc;
 use geyserite_api::EventRegistrar;
 use parking_lot::RwLock;
 
+use super::load_order::load_order;
 use super::{Extension, ExtensionDescription};
 use crate::event::GeyserEventBus;
 use crate::text::GeyserLocale;
@@ -52,8 +53,10 @@ impl GeyserExtensionManager {
             tracing::warn!("Cannot load extension {name}, as it is written for Java. Geyserite only runs extensions written for it.");
         }
 
-        let enabled: Vec<_> = self
-            .extensions()
+        // An extension that is enabled may ask for the others, so the refused ones have to be gone
+        let extensions = load_order(self.extensions());
+        *self.extensions.write() = extensions.clone();
+        let enabled: Vec<_> = extensions
             .into_iter()
             .filter(|extension| {
                 let name = extension.description().name();
@@ -116,6 +119,8 @@ fn read_description(jar: &Path) -> Option<ExtensionDescription> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::extension::description::ExtensionDescriptionBuilder;
+    use crate::extension::Dependency;
     use geyserite_api::{EventBus, GeyserPreInitializeEvent};
     use std::io::Write;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -170,6 +175,42 @@ mod tests {
         manager.disable_extensions(&events);
         assert!(owners().is_empty());
         assert!(good.disabled.load(Ordering::Relaxed) && !bad.disabled.load(Ordering::Relaxed));
+    }
+
+    /// Asks for all extensions when it is enabled
+    struct Curious {
+        manager: std::sync::Weak<GeyserExtensionManager>,
+        description: ExtensionDescription,
+        others: RwLock<Vec<String>>,
+    }
+
+    impl Extension for Curious {
+        fn description(&self) -> &ExtensionDescription {
+            &self.description
+        }
+
+        fn enable(&self, _: &GeyserEventBus) -> anyhow::Result<()> {
+            let extensions = self.manager.upgrade().unwrap().extensions();
+            *self.others.write() = extensions.iter().map(|it| it.description().id().to_owned()).collect();
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn refused_extensions_are_gone_before_the_first_is_enabled() {
+        let folder = tempfile::tempdir().unwrap();
+        let manager = Arc::new(GeyserExtensionManager::new(folder.path()));
+        let curious = Arc::new(Curious {
+            manager: Arc::downgrade(&manager),
+            description: ExtensionDescription::new("curious", "1", "curious"),
+            others: RwLock::default(),
+        });
+        let refused = ExtensionDescriptionBuilder::new().id("refused").version("1");
+        let description = refused.dependency("missing", Dependency::default()).build().unwrap();
+        manager.register(curious.clone());
+        manager.register(Arc::new(Test { description, works: true, disabled: AtomicBool::new(false) }));
+        manager.init(&GeyserEventBus::new());
+        assert_eq!(*curious.others.read(), ["curious"]);
     }
 
     #[test]
