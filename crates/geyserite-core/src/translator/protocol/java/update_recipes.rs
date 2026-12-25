@@ -6,7 +6,6 @@
 //! Handles recipe definitions from the Java server.
 //! Bedrock requires a CraftingDataPacket to be sent in order to craft anything.
 
-use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 
 use indexmap::{IndexMap, IndexSet};
@@ -116,7 +115,8 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
             tracing::debug!("The server sent too many stonecutter recipes, only using the first {MAX_STONECUTTER_RECIPES}");
         }
 
-        let mut stonecutter_recipes = HashMap::new();
+        let first_stonecutter_net_id = net_id;
+        let mut stonecutter_recipes = Vec::new();
         let mut budget = RecipeBudget::default();
         for (java_input, outputs) in raw_stonecutter_data {
             let descriptor = from_item(session, java_input);
@@ -146,7 +146,7 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
                 shapeless.tag = "stonecutter".to_string();
                 shapeless.net_id = net_id as u32;
                 shapeless.requirement = RecipeUnlockingRequirement::invalid();
-                if !budget.take(std::slice::from_ref(&shapeless)) {
+                if !budget.take(std::slice::from_ref(&shapeless), 0) {
                     // Java counts this button as well
                     button_id += 1;
                     continue;
@@ -156,7 +156,7 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
                 // Save the button to press and the output for when it is crafted. Stonecutter
                 // recipes are not (un)locked on Bedrock, so their identifiers aren't needed.
                 let recipe = GeyserStonecutterData { button_id, output: java_output.clone() };
-                stonecutter_recipes.insert(net_id, recipe);
+                stonecutter_recipes.push(recipe);
                 net_id += 1;
                 button_id += 1;
             }
@@ -164,7 +164,7 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
 
         budget.log_skipped();
         session.send_packet(&crafting_data_packet);
-        session.recipe_cache().set_stonecutter_recipes(stonecutter_recipes);
+        session.recipe_cache().set_stonecutter_recipes(first_stonecutter_net_id, &stonecutter_recipes);
         session.set_last_recipe_net_id(net_id);
     }
 }
@@ -288,6 +288,8 @@ mod tests {
 
     use geyserite_protocol_java::packets::clientbound::HolderSet;
     use super::*;
+    use crate::inventory::recipe::RecipeDisplayData;
+    use crate::inventory::recipe_cache::StoredRecipe;
     use crate::inventory::{GeyserShapelessRecipe, InventoryHolderRef, RecipeData};
     use crate::translator::protocol::java::recipe_book_add::{
         ClientboundRecipeBookAddPacket, JavaRecipeBookAddTranslator,
@@ -299,7 +301,8 @@ mod tests {
         let session = GeyserSession::for_test().await;
         let id = |name| session.item_mappings().get_by_identifier(name).unwrap().java_id;
         let mut data_components = geyserite_protocol_java::data::DataComponents::new();
-        data_components.set_custom_name("Fancy".to_string());
+        // As it is read from what a server sends
+        data_components.set_custom_name(r#""Fancy""#.to_string());
         let output = |name, count, data_components| StonecutterRecipeEntry {
             input: HolderSet::Direct(vec![id("minecraft:stone")]),
             result: SlotDisplay::ItemStack(ItemStackTemplate {
@@ -321,15 +324,15 @@ mod tests {
         // After the upgrades of the old smithing table
         let first = first + NETHERITE_UPGRADES.len() as i32;
         let cache = session.recipe_cache();
-        let slab = cache.get_stonecutter_recipe(first).unwrap();
+        let slab = cache.stonecutter_recipe(first).unwrap();
         assert_eq!((slab.button_id, slab.output.count), (0, 2));
-        let bricks = cache.get_stonecutter_recipe(first + 1).unwrap();
+        let bricks = cache.stonecutter_recipe(first + 1).unwrap();
         assert_eq!(bricks.button_id, 1);
         assert_eq!(bricks.output.data_components, data_components);
 
         // The next update takes the place of this one
         JavaUpdateRecipesTranslator.translate(&session, packet());
-        assert!(cache.get_stonecutter_recipe(first).is_none());
+        assert!(cache.stonecutter_recipe(first).is_none());
     }
 
     #[tokio::test]
@@ -375,10 +378,18 @@ mod tests {
         let player = session.player_inventory();
         player.write().set_item(2, GeyserItemStack::new(id("minecraft:stone"), 1));
         session.set_current_inventory(Some(InventoryHolderRef::Player));
-        let recipe = |id| GeyserShapelessRecipe::new(id, id, Vec::new(), SlotDisplay::Empty);
+        let recipe = || GeyserShapelessRecipe::new(Vec::new(), SlotDisplay::Empty);
         let learn = |id| {
-            session.recipe_cache().set_java_to_bedrock_mapping(id, Vec::new());
-            session.recipe_cache().add_crafting_recipe(id, RecipeData::Shapeless(recipe(id)));
+            let cache = session.recipe_cache();
+            let display = RecipeDisplayData::Shapeless {
+                ingredients: Vec::new(),
+                result: SlotDisplay::Empty,
+                crafting_station: SlotDisplay::Empty,
+            };
+            let mut recipes = cache.new_recipes(id);
+            recipes.add(id, StoredRecipe::new(&display, 0), 0);
+            cache.add_to_book(recipes);
+            cache.learn(id, RecipeData::Shapeless(recipe()));
         };
 
         // The first update follows the base recipes, so nothing is forgotten
@@ -391,7 +402,7 @@ mod tests {
 
         update();
         assert!(!session.recipe_cache().has_java_recipe(20));
-        assert!(session.recipe_cache().crafting_recipes().is_empty());
+        assert!(session.recipe_cache().crafting_recipes().next().is_none());
         assert_eq!(grid(), [(28, true), (29, true), (30, true), (31, true)]);
         let [packet] = session.take_sent::<CraftingDataPacket>().try_into().ok().unwrap();
         assert!(packet.clean_recipes);

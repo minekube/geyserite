@@ -76,11 +76,12 @@ impl RecipeBudget {
         Self::FOR_ONE / Self::size(inputs, outputs)
     }
 
-    /// Whether there is room for these. If not, they have to be left out.
-    pub fn take(&mut self, recipes: &[RecipeData]) -> bool {
+    /// Whether there is room for these, and for this many bytes that are kept. If not, they have to be
+    /// left out.
+    pub fn take(&mut self, recipes: &[RecipeData], kept: usize) -> bool {
         let sizes = recipes.iter().map(|recipe| Self::size(recipe.inputs.len(), &recipe.outputs));
         // One that becomes nothing is remembered as well
-        let rest = self.left.checked_sub(sizes.sum::<usize>() + 64);
+        let rest = self.left.checked_sub(sizes.sum::<usize>() + kept + 64);
         self.left = rest.unwrap_or(self.left);
         self.skipped += usize::from(rest.is_none());
         rest.is_some()

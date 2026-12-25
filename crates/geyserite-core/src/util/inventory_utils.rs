@@ -8,7 +8,8 @@
 
 use std::sync::Arc;
 
-use crate::inventory::recipe::{RecipeCache, RecipeData, SlotDisplay};
+use crate::inventory::recipe::{RecipeData, SlotDisplay};
+use crate::inventory::RecipeCache;
 use crate::inventory::recipe_util::CARTOGRAPHY_RECIPE_IDS;
 use crate::inventory::updater::container_id;
 use crate::inventory::{GeyserItemStack, Inventory, InventoryHolderRef};
@@ -674,14 +675,12 @@ mod tests {
         let cache = RecipeCache::new();
         let registries = JavaRegistryProvider::default();
         let recipe = GeyserShapedRecipe::new(
-            0,
-            0,
             2,
             1,
             vec![SlotDisplay::Item(1), SlotDisplay::Item(2)],
             SlotDisplay::Item(100),
         );
-        cache.add_crafting_recipe(1, RecipeData::Shaped(recipe));
+        cache.learn(1, RecipeData::Shaped(recipe));
 
         // 2x2 grid (grid_dimensions=2), only row 0 populated: slot1=item1, slot2=item2.
         let inv = grid(vec![
@@ -698,14 +697,12 @@ mod tests {
         let registries = JavaRegistryProvider::default();
         // Asymmetric recipe: [Item(1), Item(2)] != its mirror [Item(2), Item(1)].
         let recipe = GeyserShapedRecipe::new(
-            0,
-            0,
             2,
             1,
             vec![SlotDisplay::Item(1), SlotDisplay::Item(2)],
             SlotDisplay::Item(100),
         );
-        cache.add_crafting_recipe(1, RecipeData::Shaped(recipe));
+        cache.learn(1, RecipeData::Shaped(recipe));
 
         // Grid holds the *mirrored* placement: slot1=item2, slot2=item1.
         let inv = grid(vec![
@@ -721,14 +718,12 @@ mod tests {
         let cache = RecipeCache::new();
         let registries = JavaRegistryProvider::default();
         let recipe = GeyserShapedRecipe::new(
-            0,
-            0,
             2,
             1,
             vec![SlotDisplay::Item(1), SlotDisplay::Item(2)],
             SlotDisplay::Item(100),
         );
-        cache.add_crafting_recipe(1, RecipeData::Shaped(recipe));
+        cache.learn(1, RecipeData::Shaped(recipe));
 
         // Only one item placed - grid bounding box is 1x1, recipe needs 2x1.
         let inv = grid(vec![(1, GeyserItemStack::new(1, 1))]);
@@ -741,12 +736,10 @@ mod tests {
         let cache = RecipeCache::new();
         let registries = JavaRegistryProvider::default();
         let recipe = GeyserShapelessRecipe::new(
-            0,
-            0,
             vec![SlotDisplay::Item(1), SlotDisplay::Item(2)],
             SlotDisplay::Item(100),
         );
-        cache.add_crafting_recipe(1, RecipeData::Shapeless(recipe));
+        cache.learn(1, RecipeData::Shapeless(recipe));
 
         // Swapped placement relative to ingredient declaration order - still valid, shapeless.
         let inv = grid(vec![
@@ -762,12 +755,10 @@ mod tests {
         let cache = RecipeCache::new();
         let registries = JavaRegistryProvider::default();
         let recipe = GeyserShapelessRecipe::new(
-            0,
-            0,
             vec![SlotDisplay::Item(1), SlotDisplay::Item(2)],
             SlotDisplay::Item(100),
         );
-        cache.add_crafting_recipe(1, RecipeData::Shapeless(recipe));
+        cache.learn(1, RecipeData::Shapeless(recipe));
 
         // Only one non-empty slot, but the recipe requires 2 ingredients.
         let inv = grid(vec![(1, GeyserItemStack::new(1, 1))]);
@@ -780,14 +771,12 @@ mod tests {
         let cache = RecipeCache::new();
         let registries = JavaRegistryProvider::default();
         let recipe = GeyserShapedRecipe::new(
-            0,
-            0,
             2,
             1,
             vec![SlotDisplay::Item(1), SlotDisplay::Item(2)],
             SlotDisplay::Item(100),
         );
-        cache.add_crafting_recipe(1, RecipeData::Shaped(recipe));
+        cache.learn(1, RecipeData::Shaped(recipe));
 
         let inv = grid(vec![
             (1, GeyserItemStack::new(1, 1)),

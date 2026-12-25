@@ -4,16 +4,13 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaRecipeBookAddTranslator.java
 
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{CraftingDataPacket, UnlockedRecipesPacket};
 use geyserite_protocol_java::packets::clientbound::RecipeDisplayData;
 pub use geyserite_protocol_java::packets::ClientboundRecipeBookAddPacket;
 
-use crate::inventory::recipe::{
-    FurnaceRecipeType, GeyserShapedRecipe, GeyserShapelessRecipe, RecipeData,
-};
-use crate::inventory::trim_recipe::smithing_recipe;
+use crate::inventory::recipe::{FurnaceRecipeType, GeyserSmithingRecipe, RecipeData};
+use crate::inventory::recipe_cache::StoredRecipe;
 use crate::session::GeyserSession;
 use crate::translator::inventory::smithing;
 use crate::translator::protocol::java::inventory::container_set_slot::{
@@ -27,80 +24,46 @@ pub struct JavaRecipeBookAddTranslator;
 impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundRecipeBookAddPacket) {
         let cache = session.recipe_cache();
-        let mut net_id = session.last_recipe_net_id();
         let mut crafting_data = CraftingDataPacket::new();
         let mut unlocked_recipes: Vec<String> = Vec::new();
         let mut has_smithing_recipes = false;
         let mut budget = cache.book_budget().lock();
+        let mut new = cache.new_recipes(session.last_recipe_net_id());
 
         for entry in packet.entries {
             // The server sends the whole book again after a reconfiguration
-            if cache.has_java_recipe(entry.id) {
+            if new.is_known(entry.id) {
                 continue;
             }
-            let recipe = match entry.display {
-                RecipeDisplayData::Shaped { width, height, ingredients, result, .. } => {
-                    RecipeData::Shaped(GeyserShapedRecipe::new(
-                        entry.id,
-                        net_id,
-                        width,
-                        height,
-                        ingredients,
-                        result,
-                    ))
-                }
-                RecipeDisplayData::Shapeless { ingredients, result, .. } => {
-                    let recipe = GeyserShapelessRecipe::new(entry.id, net_id, ingredients, result);
-                    RecipeData::Shapeless(recipe)
-                }
-                // The client crashes when there are no furnace recipes, which have to be shapeless
-                RecipeDisplayData::Furnace { ingredient, result, .. } => {
-                    RecipeData::Shapeless(GeyserShapelessRecipe::new_with_tag(
-                        entry.id,
-                        net_id,
-                        vec![ingredient],
-                        result,
-                        FurnaceRecipeType::from_category(entry.category).tag(),
-                    ))
-                }
-                RecipeDisplayData::Smithing { template, base, addition, result, .. } => {
-                    let items = [template, base, addition];
-                    let recipe = smithing_recipe(entry.id, net_id, items, result);
-                    let recipes = recipe.as_recipe_data(session);
-                    if !budget.take(&recipes) {
-                        continue;
-                    }
-                    cache.add_smithing_recipe(recipe);
-                    net_id += recipes.len() as i32;
-                    has_smithing_recipes |= !recipes.is_empty();
-                    crafting_data.crafting_data.extend(recipes);
-                    // Smithing recipes can't be locked on Bedrock; this only stops a repeated
-                    // unlock from adding it twice
-                    cache.set_java_to_bedrock_mapping(entry.id, Vec::new());
-                    continue;
-                }
-                RecipeDisplayData::Stonecutter { .. } => {
-                    tracing::debug!("Ignoring the recipe display of {}", entry.id);
-                    continue;
-                }
+            let (id, net_id) = (entry.id, new.next_net_id());
+            let is_smithing = matches!(entry.display, RecipeDisplayData::Smithing { .. });
+            let recipes = if is_smithing {
+                GeyserSmithingRecipe::from_display(entry.display.clone())
+                    .map(|recipe| recipe.as_recipe_data(session, id, net_id))
+            } else {
+                RecipeData::from_display(entry.display.clone(), FurnaceRecipeType::from_category(entry.category))
+                    .map(|recipe| recipe.as_recipe_data(session, id, net_id))
             };
-
-            let recipe = Arc::new(recipe);
-            let recipes = recipe.as_recipe_data(session);
-            if !budget.take(&recipes) {
+            let Some(recipes) = recipes else {
+                tracing::debug!("Ignoring the recipe display of {id}");
+                continue;
+            };
+            let stored = StoredRecipe::new(&entry.display, entry.category);
+            if !budget.take(&recipes, stored.size()) {
                 continue;
             }
-            let mut bedrock_ids = Vec::with_capacity(recipes.len());
-            for data in recipes {
-                bedrock_ids.push(data.recipe_id.clone());
-                crafting_data.crafting_data.push(data);
-                cache.add_crafting_recipe(net_id, recipe.clone());
-                net_id += 1;
+            new.add(id, stored, recipes.len());
+            if is_smithing {
+                // Smithing recipes can't be locked on Bedrock, so they aren't unlocked either
+                has_smithing_recipes |= !recipes.is_empty();
+            } else {
+                unlocked_recipes.extend(recipes.iter().map(|recipe| recipe.recipe_id.clone()));
             }
-            unlocked_recipes.extend(bedrock_ids.iter().cloned());
-            cache.set_java_to_bedrock_mapping(entry.id, bedrock_ids);
+            crafting_data.crafting_data.extend(recipes);
         }
 
+        let next_net_id = new.next_net_id();
+        cache.add_to_book(new);
         budget.log_skipped();
         drop(budget);
 
@@ -118,7 +81,7 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
             // packet of its own
             session.send_packet(&crafting_data);
         }
-        session.set_last_recipe_net_id(net_id);
+        session.set_last_recipe_net_id(next_net_id);
 
         let grid_hidden = &session.inventory_state().crafting_grid_hidden;
         if let Some(holder) = session.current_inventory().filter(|_| packet.replace) {
@@ -203,11 +166,13 @@ mod tests {
             }],
             replace: false,
         };
+        let first = session.last_recipe_net_id();
         JavaRecipeBookAddTranslator.translate(session, packet);
         let cache = session.recipe_cache();
-        match cache.crafting_recipes().first() {
-            Some(recipe) => recipe.as_recipe_data(session),
-            None => cache.smithing_recipes().iter().flat_map(|it| it.as_recipe_data(session)).collect(),
+        let net_id = first;
+        match cache.crafting_recipes().next() {
+            Some(recipe) => recipe.as_recipe_data(session, 7, net_id),
+            None => cache.smithing_recipes().flat_map(|it| it.as_recipe_data(session, 7, net_id)).collect(),
         }
     }
 
@@ -256,10 +221,10 @@ mod tests {
         assert_eq!((output.damage, output.count), (potion + 1, 8));
         assert!(recipes[0].assume_symmetry);
         assert_eq!(recipes[0].recipe_id, "7_0");
-        assert_eq!(session.recipe_cache().get_bedrock_ids(7), ["7_0"]);
+        assert_eq!(session.recipe_cache().bedrock_ids(&[7]), ["7_0"]);
 
         // The result is still the item of Java when the recipe is crafted
-        let recipe = session.recipe_cache().get_crafting_recipe(recipes[0].net_id as i32).unwrap();
+        let recipe = session.recipe_cache().crafting_recipe(recipes[0].net_id as i32).unwrap();
         assert_eq!(*recipe.result(), arrow);
     }
 
@@ -323,6 +288,29 @@ mod tests {
         assert!(learn(0..1) > full);
     }
 
+    /// The client gets nothing for them, but they would be kept
+    #[tokio::test]
+    async fn large_recipes_for_nothing_have_an_end() {
+        let session = session().await;
+        let mut name = DataComponents::new();
+        name.set_custom_name("a".repeat(1024 * 1024));
+        let entry = |id| RecipeBookEntry {
+            id,
+            display: shapeless(vec![stack(&session, "stone", 1, name.clone())], SlotDisplay::Empty),
+            group: None,
+            category: 0,
+            crafting_requirements: None,
+            notify: false,
+            highlight: false,
+        };
+        for id in 0..40 {
+            let packet = ClientboundRecipeBookAddPacket { entries: vec![entry(id)], replace: false };
+            JavaRecipeBookAddTranslator.translate(&session, packet);
+        }
+        let known = (0..40).filter(|id| session.recipe_cache().has_java_recipe(*id)).count();
+        assert!((30..=32).contains(&known), "{known}");
+    }
+
     #[tokio::test]
     async fn any_potion_becomes_a_recipe_for_each() {
         let session = session().await;
@@ -331,7 +319,7 @@ mod tests {
         let recipes = add(&session, shapeless(vec![potions], item(&session, "tipped_arrow")));
         assert_eq!(recipes.len(), Potion::VALUES.len());
         assert_eq!(session.last_recipe_net_id(), first + recipes.len() as i32);
-        assert_eq!(session.recipe_cache().get_bedrock_ids(7).len(), recipes.len());
+        assert_eq!(session.recipe_cache().bedrock_ids(&[7]).len(), recipes.len());
     }
 
     #[tokio::test]
@@ -418,7 +406,7 @@ mod tests {
         assert_eq!(identifiers(&recipes[1].inputs)[1], ("minecraft:iron_sword", 0));
         // It can't be unlocked, but isn't added a second time
         assert!(session.recipe_cache().has_java_recipe(7));
-        assert!(session.recipe_cache().get_bedrock_ids(7).is_empty());
+        assert!(session.recipe_cache().bedrock_ids(&[7]).is_empty());
         assert_eq!(session.take_sent::<CraftingDataPacket>().len(), 1);
         assert!(session.take_sent::<UnlockedRecipesPacket>().is_empty());
     }

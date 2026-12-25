@@ -55,6 +55,18 @@ pub enum RecipeDisplayData {
 }
 
 impl RecipeDisplayData {
+    /// The display as a server sends it, the same for the same display
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut buf = BytesMut::new();
+        self.write(&mut buf);
+        buf.to_vec()
+    }
+
+    /// Reads what [`to_bytes`](Self::to_bytes) gives
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        Self::read(&mut Bytes::copy_from_slice(bytes))
+    }
+
     /// Ported from: `MinecraftTypes.readRecipeDisplay`
     pub(crate) fn read(buf: &mut Bytes) -> Result<Self> {
         let slot = SlotDisplayData::read;
