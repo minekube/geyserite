@@ -3558,6 +3558,14 @@ impl GeyserSession {
     /// Packets are queued to a channel and sent asynchronously by a dedicated
     /// background task, ensuring reliable delivery and proper ordering.
     pub fn send_packet<P: bedrock_protocol_rs::packet::VersionedPacket>(&self, packet: &P) -> bool {
+        self.send_packet_with(packet, UpstreamSession::send)
+    }
+
+    fn send_packet_with<P: bedrock_protocol_rs::packet::VersionedPacket>(
+        &self,
+        packet: &P,
+        send: fn(&UpstreamSession, bytes::Bytes) -> bool,
+    ) -> bool {
         use bedrock_protocol_rs::types::VarIntWrite;
         use bytes::BytesMut;
 
@@ -3610,21 +3618,21 @@ impl GeyserSession {
             }
         }
 
-        let sent = self.upstream.read().send(data);
+        let sent = send(&self.upstream.read(), data);
         if !sent {
             tracing::debug!("Not sending packet {packet_id}: the connection is closed");
         }
         sent
     }
 
-    /// Send a packet immediately to the Bedrock client (alias for send_packet)
+    /// Sends a packet to the client in a batch of its own. It keeps its place among the others.
     ///
-    /// In the current implementation, all sends are immediate via async tasks.
+    /// Ported from: `GeyserSession.sendUpstreamPacketImmediately`
     pub fn send_packet_immediately<P: bedrock_protocol_rs::packet::VersionedPacket>(
         &self,
         packet: &P,
     ) {
-        self.send_packet(packet);
+        self.send_packet_with(packet, UpstreamSession::send_alone);
     }
 
     /// Tells the client how packets are compressed, and compresses everything after it
