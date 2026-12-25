@@ -32,6 +32,9 @@ const RAKNET_PORT: &str = "GEYSER_RAKNET_PORT";
 /// How long kicked players have to read why.
 const LAST_PACKETS: Duration = Duration::from_millis(200);
 
+/// How long the end of the program waits for the server to stop. Docker ends whoever takes longer than
+/// 10 seconds.
+const LAST_WAIT: Duration = Duration::from_secs(7);
 /// How long the ports have to become free.
 const PORTS_WAIT: Duration = Duration::from_secs(3);
 
@@ -44,7 +47,7 @@ pub(crate) struct RunningServer {
     tasks: Vec<JoinHandle<()>>,
     /// The UDP ports, which are free once the last connection is gone
     ports: Vec<SocketAddr>,
-    /// What answers while players can join over NetherNet
+    /// What answers while players can join
     probe: Option<Probe>,
 }
 
@@ -71,6 +74,8 @@ impl RunningServer {
             match raknet_server::bind(geyser, config, raknet, server.connection_attempts.clone()).await {
                 Ok(mut listener) => {
                     server.ports.push(raknet);
+                    // NetherNet replaces it if it starts too, as its signaling can answer
+                    server.probe = Some(Probe::Udp(listener.address()));
                     let accepting = server.accepting(geyser);
                     server.tasks.push(tokio::spawn(async move {
                         accepting.run(&mut listener).await;
@@ -192,6 +197,13 @@ impl RunningServer {
             while UdpSocket::bind(port).is_err() && Instant::now() < deadline {
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
+        }
+    }
+
+    /// For the end of the program, which cannot wait long. Nothing needs the files and ports after it.
+    pub async fn shutdown_for_good(self) {
+        if tokio::time::timeout(LAST_WAIT, self.shutdown()).await.is_err() {
+            warn!("Not everything has stopped after {} seconds", LAST_WAIT.as_secs());
         }
     }
 
@@ -525,8 +537,40 @@ mod tests {
         assert!(is_registered(&server).await);
         service.state().refuse("heartbeat", u32::MAX, 503, serde_json::json!({}), Some("10"));
         let stopping = Instant::now();
-        server.shutdown().await;
+        server.shutdown_for_good().await;
         assert!(stopping.elapsed() < Duration::from_secs(9), "{:?}", stopping.elapsed());
+    }
+
+    /// Otherwise the files of the service would still be in use when it starts again
+    #[tokio::test]
+    async fn a_reload_waits_longer_for_the_external_service() {
+        let (service, folder) = (FakeProvider::start().await, tempfile::tempdir().unwrap());
+        let server = start("nxs", 0, &service, &folder).await.unwrap();
+        assert!(is_registered(&server).await);
+        service.state().refuse("heartbeat", 1, 503, serde_json::json!({}), Some("8"));
+        server.shutdown().await;
+        assert_eq!(service.state().last_heartbeat()["acceptingPlayers"], false);
+        let server = start("nxs", 0, &service, &folder).await.unwrap();
+        assert!(is_registered(&server).await);
+        server.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn raknet_alone_is_healthy() {
+        // Signaling cannot start
+        let (taken, folder) = (take_signaling_port(), tempfile::tempdir().unwrap());
+        let config: GeyserConfig = serde_yaml::from_str(&format!(
+            "bedrock: {{ address: 127.0.0.1, port: {}, transport: both, signaling: {{ stun-discovery: false }} }}",
+            taken.local_addr().unwrap().port()
+        ))
+        .unwrap();
+        let geyser = Box::leak(Box::new(Geyser::new(Box::new(Folder(folder.path().to_owned())), config.clone())));
+        let server = RunningServer::start(geyser, &config).await.unwrap();
+        assert!(server.nethernet().builtin.is_none());
+        health::announce(folder.path(), server.probe());
+        health::check(folder.path()).unwrap();
+        server.shutdown().await;
+        assert!(health::check(folder.path()).is_err());
     }
 
     #[tokio::test]

@@ -22,8 +22,12 @@ tmp/
 # Local test server
 minecraft-server/
 
-# Runtime data
+# Runtime data, with private keys such as nethernet/identity.pem and key.pem of Floodgate
+*.pem
 /nethernet/
+/e2e/nethernet/
+/e2e/cache/
+/e2e/fixtures/config/cache/
 /e2e/fixtures/config/nethernet/
 /cache/
 logs/

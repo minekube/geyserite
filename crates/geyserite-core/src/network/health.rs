@@ -21,7 +21,7 @@ pub(crate) enum Probe {
     Http(SocketAddr),
     /// Signaling with a certificate tells everybody without TLS to use it.
     Https(SocketAddr),
-    /// Nobody here can ask external signaling, so it is enough that the port of NetherNet is in use.
+    /// Nobody here can ask external signaling, so it is enough that the port of the players is in use.
     Udp(SocketAddr),
 }
 

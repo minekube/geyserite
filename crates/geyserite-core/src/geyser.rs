@@ -379,8 +379,8 @@ impl Geyser {
             .then(|| SavedAuthChains::load(&self.bootstrap.saved_user_logins_folder(), &config.saved_user_logins));
     }
 
-    /// Disconnects everyone and frees the ports.
-    async fn disable(&self) {
+    /// Disconnects everyone and frees the ports, unless that takes too long `for_good`.
+    async fn disable(&self, for_good: bool) {
         self.shutting_down.store(true, Ordering::Release);
         info!("{}", GeyserLocale::get_locale_string_log("geyser.core.shutdown"));
         let players = self.session_manager.size();
@@ -398,7 +398,11 @@ impl Geyser {
             if let Some(uploader) = running.skin_uploader {
                 uploader.close();
             }
-            running.server.shutdown().await;
+            if for_good {
+                running.server.shutdown_for_good().await;
+            } else {
+                running.server.shutdown().await;
+            }
         }
         ResourcePackLoader::clear();
         Registries::clear_waypoint_styles();
@@ -410,7 +414,7 @@ impl Geyser {
     pub async fn shutdown(&self) {
         let _lifecycle = self.lifecycle.lock().await;
         if self.is_started() {
-            self.disable().await;
+            self.disable(true).await;
         }
         self.event_bus.fire(&mut GeyserShutdownEvent);
         self.extension_manager.disable_extensions(&self.event_bus);
@@ -422,7 +426,7 @@ impl Geyser {
         let _lifecycle = self.lifecycle.lock().await;
         let config = self.bootstrap.load_config()?;
         self.event_bus.fire(&mut GeyserPreReloadEvent);
-        self.disable().await;
+        self.disable(false).await;
         self.bootstrap.set_debug(config.debug_mode, config.advanced.bedrock.nethernet_debug);
         self.set_config(config);
         self.start_instance(true).await
