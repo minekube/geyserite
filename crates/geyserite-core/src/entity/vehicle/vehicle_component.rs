@@ -275,7 +275,7 @@ pub struct VehicleController {
     kind: VehicleKind,
     vehicle_geyser_id: u64,
     component: VehicleComponent,
-    input: (f32, f32),
+    pub(crate) input: (f32, f32),
     jump_strength: f32,
     boat: BoatVehicleComponent,
     boostable: BoostableVehicleComponent,

@@ -192,31 +192,252 @@ impl Default for JavaSetPassengersTranslator {
 
 #[cfg(test)]
 mod tests {
+    use bedrock_protocol_rs::packet::{InputMode, PlayerAuthInputData as D, PlayerAuthInputPacket};
+    use bytes::Bytes;
+    use geyserite_protocol_java::data::EntityType;
+    use geyserite_protocol_java::packets::clientbound::{
+        ClientboundRemoveEntitiesPacket, ClientboundTeleportEntityPacket,
+    };
+    use geyserite_protocol_java::packets::serverbound::{
+        PlayerState, ServerboundClientTickEndPacket, ServerboundMovePlayerRotPacket,
+        ServerboundMoveVehiclePacket, ServerboundPaddleBoatPacket, ServerboundPlayerCommandPacket,
+        ServerboundPlayerInputPacket,
+    };
+
     use super::*;
+    use crate::entity::player::PLAYER_OFFSET;
+    use crate::entity::vehicle::{ClientVehicle, VehicleAttribute, VehicleTrait};
+    use crate::entity::EntityFlag;
+    use crate::translator::protocol::bedrock::player_auth_input::tests::{
+        encoded, place, spawn, standing, standing_player, tick,
+    };
+    use crate::translator::protocol::java::remove_entities::JavaRemoveEntitiesTranslator;
+    use crate::translator::protocol::java::teleport_entity::JavaTeleportEntityTranslator;
 
-    #[test]
-    fn test_link_type_values() {
-        assert_eq!(EntityLinkType::Remove as u8, 0);
-        assert_eq!(EntityLinkType::Rider as u8, 1);
-        assert_eq!(EntityLinkType::Passenger as u8, 2);
+    const PLAYER: i32 = 1;
+    const VEHICLE: i32 = 7;
+    const TICK_END: i32 = ServerboundClientTickEndPacket::PACKET_ID;
+    const MOVE_VEHICLE: i32 = ServerboundMoveVehiclePacket::PACKET_ID;
+    const ROTATION: i32 = ServerboundMovePlayerRotPacket::PACKET_ID;
+
+    async fn session_with(vehicle: EntityType) -> (GeyserSession, Arc<dyn Entity>) {
+        let session = standing_player().await;
+        session.player_entity().base().set_entity_id(PLAYER);
+        let vehicle = spawn(&session, VEHICLE, vehicle, (8.5, 64.0, 8.5));
+        (session, vehicle)
     }
 
-    #[test]
-    fn test_empty_passengers() {
-        let packet = ClientboundSetPassengersPacket {
-            entity_id: 100,
-            passenger_ids: vec![],
-        };
-        assert!(packet.passenger_ids.is_empty());
+    fn set_passengers(session: &GeyserSession, passenger_ids: &[i32]) {
+        let passenger_ids = passenger_ids.to_vec();
+        let packet = ClientboundSetPassengersPacket { entity_id: VEHICLE, passenger_ids };
+        JavaSetPassengersTranslator.translate(session, packet);
     }
 
-    #[test]
-    fn test_multiple_passengers() {
-        let packet = ClientboundSetPassengersPacket {
-            entity_id: 100,
-            passenger_ids: vec![101, 102, 103],
+    fn sent(session: &GeyserSession) -> Vec<(i32, Bytes)> {
+        std::mem::take(&mut *session.sent_java_packets.lock())
+    }
+
+    /// What a client sends that moves the vehicle itself
+    fn riding(session: &GeyserSession, vehicle: &dyn Entity, inputs: &[D]) -> PlayerAuthInputPacket {
+        let mut packet = standing(session, inputs);
+        packet.input_data.insert(D::InClientPredictedInVehicle);
+        let position = vehicle.bedrock_position();
+        packet.position = (position.x, position.y, position.z);
+        packet
+    }
+
+    fn seat(passenger: &dyn Entity) -> (f32, f32, f32) {
+        match passenger.base().build_entity_data().entries[&entity_data_id::SEAT_OFFSET] {
+            EntityDataValue::Vector3f(x, y, z) => (x, y, z),
+            ref value => panic!("{value:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn the_client_steers_a_horse_itself() {
+        let (session, horse) = session_with(EntityType::Horse).await;
+        set_passengers(&session, &[PLAYER]);
+
+        let mut packet = riding(&session, horse.as_ref(), &[]);
+        packet.position.0 += 0.3;
+        packet.rotation.1 = 45.0;
+        packet.vehicle_rotation = (0.0, 40.0);
+        let sent = tick(&session, packet);
+        let ids: Vec<_> = sent.iter().map(|(id, _)| *id).collect();
+        assert_eq!(ids, [MOVE_VEHICLE, ROTATION, TICK_END]);
+        let expected = encoded(|buf| {
+            ServerboundMoveVehiclePacket::new(8.8_f32.into(), 64.0, 8.5, 40.0, 8.8, true).encode(buf);
+        });
+        assert_eq!(sent[0].1, expected);
+        assert_eq!(horse.position(), Vec3f::new(8.8, 64.0, 8.5));
+        assert!((session.player_entity().position().x - 8.8).abs() < 1e-5);
+    }
+
+    #[tokio::test]
+    async fn a_horse_jumps_with_the_time_the_key_was_held() {
+        let (session, horse) = session_with(EntityType::Horse).await;
+        set_passengers(&session, &[PLAYER]);
+        let holds = [D::Jumping, D::JumpDown];
+        for _ in 0..6 {
+            tick(&session, riding(&session, horse.as_ref(), &holds));
+        }
+        let sent = tick(&session, riding(&session, horse.as_ref(), &[]));
+        let jump = encoded(|buf| {
+            ServerboundPlayerCommandPacket::with_data(PLAYER, PlayerState::StartHorseJump, 50)
+                .encode(buf);
+        });
+        assert!(sent.contains(&(ServerboundPlayerCommandPacket::PACKET_ID, jump)), "{sent:?}");
+    }
+
+    #[tokio::test]
+    async fn boats_are_turned_and_paddled() {
+        let (session, boat) = session_with(EntityType::OakBoat).await;
+        assert_eq!(boat.yaw(), 90.0, "the model is turned on Bedrock");
+        set_passengers(&session, &[PLAYER]);
+
+        let mut packet = riding(&session, boat.as_ref(), &[D::PaddleLeft]);
+        packet.vehicle_rotation = (0.0, 100.0);
+        let moves = tick(&session, packet);
+        let expected = encoded(|buf| {
+            ServerboundMoveVehiclePacket::new(8.5, 64.0, 8.5, 10.0, 8.5, true).encode(buf);
+        });
+        assert!(moves.contains(&(MOVE_VEHICLE, expected)), "{moves:?}");
+
+        session.tick();
+        let paddles = encoded(|buf| ServerboundPaddleBoatPacket::new(false, true).encode(buf));
+        assert_eq!(sent(&session), [(ServerboundPaddleBoatPacket::PACKET_ID, paddles)]);
+    }
+
+    #[tokio::test]
+    async fn touch_players_have_a_button_for_each_paddle() {
+        use bedrock_protocol_rs::packet::InputInteractionModel;
+
+        let (session, boat) = session_with(EntityType::OakBoat).await;
+        set_passengers(&session, &[PLAYER]);
+        let mut packet = riding(&session, boat.as_ref(), &[D::PaddleLeft, D::PaddleRight]);
+        packet.input_data.remove(&D::InClientPredictedInVehicle);
+        packet.input_mode = InputMode::Touch;
+        packet.input_interaction_model = InputInteractionModel::Classic;
+        tick(&session, packet);
+        let input = session.with_mounted_vehicle(|vehicle| vehicle.input).unwrap();
+        assert_eq!(input, (0.0, 1.0));
+    }
+
+    #[tokio::test]
+    async fn only_the_player_in_front_steers_a_boat() {
+        let (session, boat) = session_with(EntityType::OakBoat).await;
+        let cow = spawn(&session, 8, EntityType::Cow, (8.5, 64.0, 8.5));
+        let player = session.player_entity();
+
+        set_passengers(&session, &[8, PLAYER]);
+        assert!(seat(player).0 < 0.0 && seat(cow.as_ref()).0 > 0.0);
+        let packet = riding(&session, boat.as_ref(), &[]);
+        assert!(tick(&session, packet).iter().all(|(id, _)| *id != MOVE_VEHICLE));
+
+        set_passengers(&session, &[PLAYER, 8]);
+        assert!(seat(player).0 > 0.0);
+        let packet = riding(&session, boat.as_ref(), &[]);
+        assert!(tick(&session, packet).iter().any(|(id, _)| *id == MOVE_VEHICLE));
+    }
+
+    #[tokio::test]
+    async fn passengers_of_a_boat_can_not_look_behind_them() {
+        let (session, _) = session_with(EntityType::OakBoat).await;
+        let lock = || {
+            session.player_entity().base().build_entity_data().entries
+                [&entity_data_id::SEAT_LOCK_RIDER_ROTATION]
+                .clone()
         };
-        assert_eq!(packet.passenger_ids.len(), 3);
-        assert_eq!(packet.passenger_ids[0], 101); // Rider
+        set_passengers(&session, &[PLAYER]);
+        assert_eq!(lock(), EntityDataValue::Byte(1));
+        assert!(session.player_entity().base().get_flag(EntityFlag::Riding));
+        set_passengers(&session, &[]);
+        assert_eq!(lock(), EntityDataValue::Byte(0));
+        assert!(!session.player_entity().base().get_flag(EntityFlag::Riding));
+        assert!(!session.player_entity().is_in_vehicle());
+    }
+
+    #[tokio::test]
+    async fn a_pig_goes_where_the_player_looks() {
+        let (session, pig) = session_with(EntityType::Pig).await;
+        pig.base().set_flag(EntityFlag::Saddled, true);
+        let id = |name| session.item_mappings().get_by_identifier(name).unwrap().java_id;
+        let stick = crate::inventory::GeyserItemStack::new(id("minecraft:carrot_on_a_stick"), 1);
+        session.player_inventory().write().set_item(36, stick);
+        // Known before the player sits on it
+        let speed = VehicleTrait::Attribute(VehicleAttribute::MovementSpeed, 0.25);
+        session.change_vehicle_trait(pig.as_ref(), speed);
+        set_passengers(&session, &[PLAYER]);
+        let known = session.with_mounted_vehicle(|vehicle| vehicle.component().move_speed);
+        assert_eq!(known, Some(0.25));
+
+        for _ in 0..10 {
+            session.tick();
+        }
+        let position = pig.position();
+        assert!(position.z > 8.6, "{position:?}");
+        assert!((position.x - 8.5).abs() < 1e-3 && (position.y - 64.0).abs() < 1e-3, "{position:?}");
+        let moves = sent(&session);
+        assert_eq!(moves.len(), 10);
+        assert!(moves.iter().all(|(id, _)| *id == MOVE_VEHICLE));
+
+        // Until there is a wall
+        for (x, y) in [(7, 64), (8, 64), (9, 64), (7, 65), (8, 65), (9, 65)] {
+            place(&session, (x, y, 11), "minecraft:stone");
+        }
+        for _ in 0..60 {
+            session.tick();
+        }
+        assert!((pig.position().z - 10.55).abs() < 0.01, "{:?}", pig.position());
+    }
+
+    #[tokio::test]
+    async fn a_removed_vehicle_throws_the_player_off() {
+        let (session, _) = session_with(EntityType::Horse).await;
+        set_passengers(&session, &[PLAYER]);
+        let removed = ClientboundRemoveEntitiesPacket { entity_ids: vec![VEHICLE] };
+        JavaRemoveEntitiesTranslator.translate(&session, removed);
+        assert!(!session.player_entity().is_in_vehicle());
+        assert_eq!(session.mounted_vehicle_kind(), None);
+
+        // The server tells the new position of the player with the id of the vehicle
+        JavaTeleportEntityTranslator.translate(
+            &session,
+            ClientboundTeleportEntityPacket {
+                id: VEHICLE,
+                x: 3.5,
+                y: 64.0,
+                z: 4.5,
+                delta_x: 0.0,
+                delta_y: 0.0,
+                delta_z: 0.0,
+                y_rot: 0.0,
+                x_rot: 0.0,
+                relatives: 0,
+                on_ground: true,
+            },
+        );
+        assert_eq!(session.player_entity().position(), Vec3f::new(3.5, 64.0, 4.5));
+    }
+
+    #[tokio::test]
+    async fn the_player_sits_as_high_as_on_java() {
+        let (session, horse) = session_with(EntityType::Horse).await;
+        set_passengers(&session, &[PLAYER]);
+        let height = horse.base().bounding_box_height() * 0.75 - 0.35 + PLAYER_OFFSET;
+        assert_eq!(seat(session.player_entity()), (0.0, height, 0.0));
+    }
+
+    #[tokio::test]
+    async fn sneaking_is_the_way_to_get_off() {
+        let (session, horse) = session_with(EntityType::Horse).await;
+        set_passengers(&session, &[PLAYER]);
+        session.set_should_send_sneak(true);
+        let sent = tick(&session, riding(&session, horse.as_ref(), &[]));
+        let sneak = encoded(|buf| {
+            ServerboundPlayerInputPacket::new(false, false, false, false, false, true, false)
+                .encode(buf);
+        });
+        assert_eq!(sent[0], (ServerboundPlayerInputPacket::PACKET_ID, sneak));
     }
 }

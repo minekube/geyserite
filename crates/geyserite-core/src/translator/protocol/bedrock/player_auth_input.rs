@@ -315,3 +315,363 @@ fn move_vehicle(session: &GeyserSession, vehicle: &dyn Entity, packet: &PlayerAu
         base.is_on_ground(),
     );
 }
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::sync::Arc;
+
+    use bytes::{Bytes, BytesMut};
+    use geyserite_protocol_java::data::{Effect, EntityType};
+    use geyserite_protocol_java::packets::clientbound::{ClientboundAddEntityPacket, ObjectData};
+    use geyserite_protocol_java::packets::serverbound::{
+        ServerboundClientTickEndPacket,
+        ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
+        ServerboundMovePlayerRotPacket, ServerboundMovePlayerStatusOnlyPacket,
+        ServerboundPlayerAbilitiesPacket, ServerboundPlayerCommandPacket,
+        ServerboundPlayerInputPacket, ServerboundSwingPacket,
+    };
+
+    use super::PlayerAuthInputData as D;
+    use super::*;
+    use crate::config::GeyserConfig;
+    use crate::entity::player::PLAYER_OFFSET;
+    use crate::entity::Pose;
+    use crate::geyser::Geyser;
+    use crate::level::block::java_block::JavaBlock;
+    use crate::registry::populator::DataComponentRegistryPopulator;
+    use crate::session::cache::teleport_cache::{TeleportCache, TeleportType};
+    use crate::translator::protocol::java::add_entity::JavaAddEntityTranslator;
+
+    const INPUT: i32 = ServerboundPlayerInputPacket::PACKET_ID;
+    const ABILITIES: i32 = ServerboundPlayerAbilitiesPacket::PACKET_ID;
+    const COMMAND: i32 = ServerboundPlayerCommandPacket::PACKET_ID;
+    const POSITION: i32 = ServerboundMovePlayerPosPacket::PACKET_ID;
+    const POSITION_ROTATION: i32 = ServerboundMovePlayerPosRotPacket::PACKET_ID;
+    const ROTATION: i32 = ServerboundMovePlayerRotPacket::PACKET_ID;
+    const STATUS: i32 = ServerboundMovePlayerStatusOnlyPacket::PACKET_ID;
+    const SWING: i32 = ServerboundSwingPacket::PACKET_ID;
+    const TICK_END: i32 = ServerboundClientTickEndPacket::PACKET_ID;
+
+    /// A player who stands on a floor of stone, at 8.5 64 8.5
+    pub(crate) async fn standing_player() -> GeyserSession {
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        session.set_logged_in(true);
+        session.set_spawned(true);
+        session.chunk_cache().write().add_empty_chunk(0, 0);
+        for (x, z) in (0..16).flat_map(|x| (0..16).map(move |z| (x, z))) {
+            place(&session, (x, 63, z), "minecraft:stone");
+        }
+        session.player_entity().set_position(&session, Vec3f::new(8.5, 64.0, 8.5));
+        session.player_entity().base().set_on_ground(true);
+        session.player_entity().set_last_tick_end_velocity(Vec3f::new(0.0, -0.0784, 0.0));
+        session
+    }
+
+    pub(crate) fn place(session: &GeyserSession, (x, y, z): (i32, i32, i32), block: &str) {
+        let block = JavaBlock::by_identifier(block).unwrap();
+        let state = block.states().next().unwrap().java_id();
+        session.chunk_cache().write().update_block(x, y, z, state);
+    }
+
+    pub(crate) fn spawn(
+        session: &GeyserSession,
+        id: i32,
+        entity_type: EntityType,
+        (x, y, z): (f64, f64, f64),
+    ) -> Arc<dyn Entity> {
+        Geyser::init(GeyserConfig::default(), None);
+        JavaAddEntityTranslator.translate(
+            session,
+            ClientboundAddEntityPacket {
+                entity_id: id,
+                uuid: uuid::Uuid::from_u128(id as u128),
+                entity_type: entity_type as i32,
+                x,
+                y,
+                z,
+                velocity_x: 0.0,
+                velocity_y: 0.0,
+                velocity_z: 0.0,
+                pitch: 0.0,
+                yaw: 0.0,
+                head_yaw: 0.0,
+                data: ObjectData::None,
+            },
+        );
+        session.entity_cache().read().get_entity_by_java_id(id).unwrap()
+    }
+
+    /// What the client sends while the player stands still, with some more inputs
+    pub(crate) fn standing(session: &GeyserSession, inputs: &[D]) -> PlayerAuthInputPacket {
+        let player = session.player_entity();
+        let position = player.bedrock_position(session);
+        PlayerAuthInputPacket {
+            position: (position.x, position.y, position.z),
+            rotation: (player.base().pitch(), player.base().yaw(), player.base().head_yaw()),
+            delta: (0.0, -0.0784, 0.0),
+            input_mode: InputMode::Mouse,
+            input_data: inputs.iter().copied().chain([D::VerticalCollision]).collect(),
+            ..Default::default()
+        }
+    }
+
+    /// Plays a tick and returns the packets the Java server got
+    pub(crate) fn tick(session: &GeyserSession, packet: PlayerAuthInputPacket) -> Vec<(i32, Bytes)> {
+        BedrockPlayerAuthInputTranslator.translate(session, packet);
+        std::mem::take(&mut *session.sent_java_packets.lock())
+    }
+
+    fn ids(session: &GeyserSession, packet: PlayerAuthInputPacket) -> Vec<i32> {
+        tick(session, packet).into_iter().map(|(id, _)| id).collect()
+    }
+
+    fn press(session: &GeyserSession, inputs: &[D]) -> Vec<i32> {
+        ids(session, standing(session, inputs))
+    }
+
+    pub(crate) fn encoded(encode: impl FnOnce(&mut BytesMut)) -> Bytes {
+        let mut buf = BytesMut::new();
+        encode(&mut buf);
+        buf.freeze()
+    }
+
+    fn command(session: &GeyserSession, state: PlayerState) -> (i32, Bytes) {
+        let id = session.player_entity().base().entity_id();
+        (COMMAND, encoded(|buf| ServerboundPlayerCommandPacket::new(id, state).encode(buf)))
+    }
+
+    #[tokio::test]
+    async fn every_tick_ends_exactly_once() {
+        let session = standing_player().await;
+        assert_eq!(press(&session, &[]), [TICK_END]);
+        assert_eq!(press(&session, &[]), [TICK_END]);
+
+        session.set_spawned(false);
+        assert_eq!(press(&session, &[]), [0; 0], "the game did not start yet");
+    }
+
+    #[tokio::test]
+    async fn the_position_is_repeated_once_a_second() {
+        let session = standing_player().await;
+        for _ in 0..2 {
+            for _ in 0..19 {
+                assert_eq!(press(&session, &[]), [TICK_END]);
+            }
+            assert_eq!(press(&session, &[]), [POSITION, TICK_END]);
+        }
+    }
+
+    #[tokio::test]
+    async fn java_gets_the_packets_of_a_tick_in_its_order() {
+        let session = standing_player().await;
+        session.set_can_fly(true);
+        let mut packet = standing(&session, &[D::Up, D::SprintDown, D::StartSprinting, D::StartFlying]);
+        packet.position.0 += 0.2;
+        packet.rotation.1 = 30.0;
+        assert_eq!(ids(&session, packet), [INPUT, ABILITIES, COMMAND, POSITION_ROTATION, TICK_END]);
+    }
+
+    #[tokio::test]
+    async fn walking_sends_the_feet_of_the_player() {
+        let session = standing_player().await;
+        let mut packet = standing(&session, &[]);
+        packet.position.0 = 8.7;
+        let sent = tick(&session, packet);
+        let expected = encoded(|buf| {
+            ServerboundMovePlayerPosPacket::new(8.7, 64.0, 8.5, true, false).encode(buf);
+        });
+        assert_eq!(sent[0], (POSITION, expected));
+        assert_eq!(session.player_entity().position(), Vec3f::new(8.7, 64.0, 8.5));
+    }
+
+    #[tokio::test]
+    async fn turning_does_not_wrap_the_yaw() {
+        let session = standing_player().await;
+        for (bedrock, java) in [(170.0, 170.0), (-170.0, 190.0), (0.0, 360.0)] {
+            let mut packet = standing(&session, &[]);
+            packet.rotation = (5.0, bedrock, bedrock);
+            let expected = encoded(|buf| {
+                ServerboundMovePlayerRotPacket::new(java, 5.0, true, false).encode(buf);
+            });
+            assert_eq!(tick(&session, packet)[0], (ROTATION, expected), "{bedrock}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_wall_or_the_end_of_the_ground_is_a_packet_of_its_own() {
+        let session = standing_player().await;
+        assert_eq!(press(&session, &[D::HorizontalCollision]), [STATUS, TICK_END]);
+        assert_eq!(press(&session, &[D::HorizontalCollision]), [TICK_END]);
+        let mut packet = standing(&session, &[D::HorizontalCollision]);
+        packet.input_data.remove(&D::VerticalCollision);
+        assert_eq!(ids(&session, packet), [STATUS, TICK_END]);
+        assert!(!session.player_entity().base().is_on_ground());
+    }
+
+    #[tokio::test]
+    async fn a_jump_leaves_the_ground_at_once() {
+        let session = standing_player().await;
+        assert!(session.player_entity().base().is_on_ground());
+        let mut packet = standing(&session, &[D::StartJumping, D::Jumping]);
+        packet.position.1 += 0.42;
+        packet.delta.1 = 0.33;
+        let expected = encoded(|buf| {
+            ServerboundMovePlayerPosPacket::new(8.5, 64.42, 8.5, false, false).encode(buf);
+        });
+        assert_eq!(tick(&session, packet)[0], (POSITION, expected));
+    }
+
+    #[tokio::test]
+    async fn impossible_movements_are_taken_back() {
+        let session = standing_player().await;
+        for x in [f32::NAN, f32::INFINITY, 100.0] {
+            let mut packet = standing(&session, &[]);
+            packet.position.0 = x;
+            assert_eq!(ids(&session, packet), [TICK_END], "{x}");
+            assert_eq!(session.player_entity().position().x, 8.5);
+        }
+    }
+
+    #[tokio::test]
+    async fn sprinting_starts_and_stops() {
+        let session = standing_player().await;
+        let sent = tick(&session, standing(&session, &[D::StartSprinting]));
+        assert_eq!(sent[0], command(&session, PlayerState::StartSprinting));
+        assert_eq!(press(&session, &[D::StartSprinting]), [TICK_END], "already sprinting");
+        // The client can send both in the same tick
+        let sent = tick(&session, standing(&session, &[D::StartSprinting, D::StopSprinting]));
+        assert_eq!(sent[0], command(&session, PlayerState::StopSprinting));
+        assert_eq!(press(&session, &[D::StopSprinting]), [TICK_END], "already stopped");
+    }
+
+    #[tokio::test]
+    async fn sneaking_is_a_key_and_makes_the_player_smaller() {
+        let session = standing_player().await;
+        assert_eq!(press(&session, &[D::StartSneaking]), [INPUT, TICK_END]);
+        assert!(session.sneaking());
+        assert_eq!(session.pose(), Pose::Sneaking);
+        assert_eq!(session.collision_manager().player_bounding_box().size_y(), 1.5);
+        assert_eq!(press(&session, &[]), [TICK_END]);
+        assert_eq!(press(&session, &[D::StopSneaking]), [INPUT, TICK_END]);
+        assert_eq!(session.pose(), Pose::Standing);
+    }
+
+    #[tokio::test]
+    async fn swimmers_and_crawlers_are_flat() {
+        let session = standing_player().await;
+        for (start, stop) in [
+            (D::StartSwimming, D::StopSwimming),
+            (D::StartCrawling, D::StopCrawling),
+        ] {
+            press(&session, &[start]);
+            assert_eq!(session.pose(), Pose::Swimming);
+            let height = session.collision_manager().player_bounding_box().size_y();
+            assert!((height - 0.6).abs() < 1e-6, "{height}");
+            press(&session, &[stop]);
+            assert_eq!(session.pose(), Pose::Standing);
+        }
+    }
+
+    #[tokio::test]
+    async fn only_players_who_may_fly_do() {
+        let session = standing_player().await;
+        assert_eq!(press(&session, &[D::StartFlying]), [TICK_END]);
+        assert!(!session.flying());
+
+        session.set_can_fly(true);
+        assert_eq!(press(&session, &[D::StartFlying]), [ABILITIES, TICK_END]);
+        assert!(session.flying());
+        assert_eq!(press(&session, &[D::StopFlying]), [ABILITIES, TICK_END]);
+        assert!(!session.flying());
+    }
+
+    fn wear_elytra(session: &GeyserSession) {
+        DataComponentRegistryPopulator::populate();
+        let elytra = session.item_mappings().get_by_identifier("minecraft:elytra").unwrap().java_id;
+        let item = crate::inventory::GeyserItemStack::new(elytra, 1);
+        session.player_inventory().write().set_item(6, item);
+    }
+
+    #[tokio::test]
+    async fn an_elytra_only_opens_in_the_air() {
+        let session = standing_player().await;
+        let glides = || session.player_entity().base().get_flag(EntityFlag::Gliding);
+        press(&session, &[D::StartGliding]);
+        assert!(!glides(), "no elytra");
+
+        wear_elytra(&session);
+        press(&session, &[D::StartGliding]);
+        assert!(!glides(), "on the ground");
+
+        session.player_entity().base().set_on_ground(false);
+        let sent = tick(&session, standing(&session, &[D::StartGliding]));
+        assert_eq!(sent[0], command(&session, PlayerState::StartElytraFlying));
+        assert!(glides());
+        assert_eq!(session.pose(), Pose::FallFlying);
+
+        // The client can't end it in the air, only the server can
+        session.player_entity().base().set_on_ground(false);
+        assert!(!press(&session, &[D::StopGliding]).contains(&COMMAND));
+        assert!(glides());
+
+        session.player_entity().base().set_on_ground(true);
+        press(&session, &[D::StopGliding]);
+        assert!(!glides(), "landed");
+    }
+
+    #[tokio::test]
+    async fn levitating_players_do_not_glide() {
+        let session = standing_player().await;
+        wear_elytra(&session);
+        session.player_entity().base().set_on_ground(false);
+        session.effect_cache().write().set_effect(Effect::Levitation, 0);
+        press(&session, &[D::StartGliding]);
+        assert!(!session.player_entity().base().get_flag(EntityFlag::Gliding));
+    }
+
+    #[tokio::test]
+    async fn a_missed_swing_reaches_java_once() {
+        let session = standing_player().await;
+        assert_eq!(press(&session, &[D::MissedSwing]), [SWING, TICK_END]);
+        // The animate packet of the same swing already sent it
+        assert_eq!(session.arm_animation_ticks(), 0);
+        assert_eq!(press(&session, &[D::MissedSwing]), [TICK_END]);
+    }
+
+    #[tokio::test]
+    async fn spectators_only_end_the_tick_while_they_watch() {
+        let session = standing_player().await;
+        session.set_game_mode(3);
+        let cow = spawn(&session, 7, EntityType::Cow, (8.0, 64.0, 8.0));
+        EntitySpectateHelper::start(&session, cow);
+        let mut packet = standing(&session, &[D::StartSprinting]);
+        packet.position.0 += 0.2;
+        assert_eq!(ids(&session, packet), [TICK_END]);
+        assert_eq!(session.player_entity().position().x, 8.5);
+    }
+
+    #[tokio::test]
+    async fn movement_does_not_count_until_the_client_teleported() {
+        let session = standing_player().await;
+        let target = Vec3f::new(3.5, 64.0, 3.5);
+        let old = standing(&session, &[]);
+        session.set_unconfirmed_teleport(Some(TeleportCache::new(
+            &session, target, Vec3f::zero(), 0.0, 0.0, 1, TeleportType::KeepVelocity,
+        )));
+        session.player_entity().set_position(&session, target);
+
+        // The client is still where it was
+        assert_eq!(ids(&session, old), [TICK_END]);
+        assert!(session.unconfirmed_teleport().is_some());
+
+        let arrived = standing(&session, &[D::HandleTeleport]);
+        assert_eq!(arrived.position, (3.5, 64.0 + PLAYER_OFFSET, 3.5));
+        assert_eq!(ids(&session, arrived), [TICK_END]);
+        assert!(session.unconfirmed_teleport().is_none());
+
+        let mut packet = standing(&session, &[]);
+        packet.position.0 += 0.2;
+        assert_eq!(ids(&session, packet), [POSITION, TICK_END]);
+    }
+}

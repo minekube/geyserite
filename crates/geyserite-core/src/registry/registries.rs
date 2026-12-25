@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Once, RwLock};
 
 use geyserite_api::{CustomWaypointStyle, Identifier};
 use once_cell::sync::Lazy;
@@ -24,7 +24,7 @@ use crate::registry::loader::{RegistryLoader, WaypointStyleLoader};
 use crate::registry::mappings::MappingsType;
 
 /// Global flag to track if registries have been loaded
-static LOADED: AtomicBool = AtomicBool::new(false);
+static LOADED: Once = Once::new();
 
 /// Simple resource pack registry (stub)
 pub struct ResourcePackRegistry {
@@ -100,7 +100,7 @@ pub struct Registries;
 impl Registries {
     /// Check if registries have been loaded
     pub fn is_loaded() -> bool {
-        LOADED.load(Ordering::Acquire)
+        LOADED.is_completed()
     }
 
     /// Load all registries
@@ -114,12 +114,11 @@ impl Registries {
     /// assert!(Registries::is_loaded());
     /// ```
     pub fn load() {
-        // Only load once
-        if LOADED.swap(true, Ordering::AcqRel) {
-            tracing::debug!("Registries already loaded, skipping");
-            return;
-        }
+        // Whoever comes second waits until everything is loaded
+        LOADED.call_once(Self::load_all);
+    }
 
+    fn load_all() {
         tracing::info!("Loading registries...");
 
         // Load block registries using the populator (loads actual NBT data)
