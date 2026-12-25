@@ -95,7 +95,7 @@ export interface StubFunction {
   line: number;
   name: string;
   signature: string;
-  stubType: "empty" | "default_return" | "panic_unimplemented" | "single_line_trivial";
+  stubType: "empty" | "default_return" | "panic_unimplemented";
   returnExpr: string | null;
   severity: "high" | "medium" | "low";
 }
@@ -148,7 +148,6 @@ export interface StubStats {
   emptyBodies: number;
   defaultReturns: number;
   panicUnimplemented: number;
-  singleLineTrivial: number;
   highSeverity: number;
   mediumSeverity: number;
   lowSeverity: number;
@@ -169,11 +168,6 @@ export interface ActionablePattern {
   pattern: RegExp;
   category: ActionableComment["category"];
   severity: ActionableComment["severity"];
-}
-
-export interface MacroPattern {
-  pattern: RegExp;
-  macro: MacroCall["macro"];
 }
 
 export interface StubReturnPattern {
@@ -207,13 +201,4 @@ export interface CliConfig {
   isCustomTarget: boolean;
   checkMode: boolean;
   uploadGist: boolean;
-}
-
-// =============================================================================
-// Function Body Extraction Types
-// =============================================================================
-
-export interface FunctionBodyResult {
-  body: string;
-  endLine: number;
 }

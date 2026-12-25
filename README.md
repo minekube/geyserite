@@ -77,6 +77,22 @@ With `mode: nxs` or `hybrid` under `signaling`, players find the server through 
 at `nxs.endpoint`. Geyserite never contacts it in the default mode, `builtin`. To see what NetherNet does, set
 `GEYSER_NETHERNET_LOG_LEVEL=DEBUG`.
 
+### In a container
+
+```bash
+docker build -t geyserite --build-arg GEYSERITE_COMMIT=$(git rev-parse HEAD) .
+docker run -d --name geyserite -p 19132:19132/tcp -p 19132:19132/udp -v geyserite:/data \
+  -e GEYSER_JAVA_ADDRESS=java.example.com -e GEYSER_BEDROCK_SIGNALING_ADVERTISE_ADDRESSES=203.0.113.7 \
+  --read-only --cap-drop ALL --memory 256m geyserite
+```
+
+It runs as the user 65532, needs no capabilities and only writes to `/data`, which has to belong to that user (`fsGroup: 65532`
+in Kubernetes). Keep that volume: it has the config and the key that players trust. A config from a read-only file works as well.
+
+`geyserite --health` succeeds if the Geyserite that runs with the same config takes players. Docker asks it every 30 seconds.
+Kubernetes can do without it, as signaling answers `GET /v1/join` with 200 on the Bedrock port. SIGTERM tells the players that the
+server stops, and ends the process after about a second.
+
 ### Profiling
 
 The running binary can tell where its processor time and its memory go, without a rebuild. Type into its console:

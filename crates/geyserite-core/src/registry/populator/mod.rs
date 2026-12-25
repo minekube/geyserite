@@ -1,14 +1,10 @@
-//! Registry populator modules
-//!
-//! Ported from: org/geysermc/geyser/registry/populator/
-//! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/registry/populator
-//!
-//! These modules fill the registries from the files in `resources`.
+//! What fills the registries for each version of Bedrock
 
 use std::borrow::Cow;
 
 pub mod block;
 pub mod conversion;
+pub mod custom_biome;
 pub mod custom_block_registry_populator;
 pub mod custom_content;
 pub mod custom_skull;
@@ -19,7 +15,6 @@ pub mod data_component_registry_populator;
 pub mod item;
 pub mod item_id_order;
 pub mod network_nbt;
-pub mod packet_registry_populator;
 pub mod tag_registry_populator;
 
 pub use block::BlockRegistryPopulator;
@@ -29,7 +24,6 @@ pub use item::{
     get_bedrock_item_definitions, populate_item_mappings_by_protocol, BedrockItemState,
     ItemMappingsBuilder,
 };
-pub use packet_registry_populator::populate;
 pub use tag_registry_populator::TagRegistryPopulator;
 
 /// The palettes of Bedrock and the first protocol version that uses each of them

@@ -9,12 +9,18 @@ use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{ClientboundCloseFormPacket, ModalFormRequestPacket, ModalFormResponsePacket};
 use parking_lot::Mutex;
+use tokio::time::Instant;
 
 use crate::session::form::Form;
 use crate::session::GeyserSession;
 
 /// It must be negative, so that the answer isn't taken for the one to a keep alive packet
 const MAGIC_FORM_IMAGE_HACK_TIMESTAMP: i64 = -1234567890;
+
+/// How often a client can ask for the settings
+const SETTINGS_REQUEST_COOLDOWN: Duration = Duration::from_secs(1);
+/// How often the client gets its forms again because it closed a container
+const CONTAINER_CLOSE_RESEND_COOLDOWN: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
 struct Forms {
@@ -25,6 +31,8 @@ struct Forms {
 #[derive(Default)]
 pub struct FormCache {
     forms: Mutex<Forms>,
+    last_settings_request: Mutex<Option<Instant>>,
+    last_container_close_resend: Mutex<Option<Instant>>,
 }
 
 impl FormCache {
@@ -54,6 +62,18 @@ impl FormCache {
         }
     }
 
+    /// Whether the settings can be built for a request now
+    pub fn allow_settings_request(&self) -> bool {
+        is_over(&self.last_settings_request, SETTINGS_REQUEST_COOLDOWN)
+    }
+
+    /// Sends the forms again after the client closed a container, which would have hidden them
+    pub fn resend_after_container_close(&self, session: &GeyserSession) {
+        if self.has_form_open() && is_over(&self.last_container_close_resend, CONTAINER_CLOSE_RESEND_COOLDOWN) {
+            self.resend_all_forms(session);
+        }
+    }
+
     pub fn resend_all_forms(&self, session: &GeyserSession) {
         let forms: Vec<_> =
             self.forms.lock().open.iter().map(|(id, form)| (*id, form.json(), form.is_simple())).collect();
@@ -80,6 +100,16 @@ impl FormCache {
             respond(session, form, "", "closing form");
         }
     }
+}
+
+/// Whether the cooldown is over. A new one begins then.
+fn is_over(last: &Mutex<Option<Instant>>, cooldown: Duration) -> bool {
+    let mut last = last.lock();
+    let is_over = last.is_none_or(|last| last.elapsed() >= cooldown);
+    if is_over {
+        *last = Some(Instant::now());
+    }
+    is_over
 }
 
 fn respond(session: &GeyserSession, form: Form, response: &str, doing: &str) {
@@ -147,6 +177,21 @@ mod tests {
 
         cache.close_forms(&session);
         assert!(session.take_sent::<ClientboundCloseFormPacket>().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn closed_containers_show_the_forms_at_most_twice_a_second() {
+        let session = GeyserSession::shared_for_test().await;
+        let cache = session.form_cache();
+        let resend = || {
+            cache.resend_after_container_close(&session);
+            session.take_sent::<ModalFormRequestPacket>().len()
+        };
+        assert_eq!(resend(), 0);
+        cache.add_form(Form::custom("shown again"));
+        assert_eq!((resend(), resend()), (1, 0));
+        tokio::time::advance(CONTAINER_CLOSE_RESEND_COOLDOWN).await;
+        assert_eq!(resend(), 1);
     }
 
     #[tokio::test(start_paused = true)]

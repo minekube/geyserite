@@ -1,4 +1,7 @@
 //! How piglins and pillagers hold a crossbow
+//!
+//! Ported from: org/geysermc/geyser/entity/type/living/monster/PiglinEntity.java
+//! Ported from: org/geysermc/geyser/entity/type/living/monster/raid/PillagerEntity.java
 
 use bedrock_protocol_rs::types::entity_data_id;
 use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};

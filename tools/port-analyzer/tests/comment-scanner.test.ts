@@ -13,8 +13,8 @@ let y = 2;
     `;
     const comments = extractComments(content, "test.rs");
     expect(comments.length).toBe(1);
-    expect(comments[0].content).toBe("This is a comment");
-    expect(comments[0].type).toBe("line");
+    expect(comments[0]!.content).toBe("This is a comment");
+    expect(comments[0]!.type).toBe("line");
   });
 
   test("extracts doc comments", () => {
@@ -24,8 +24,8 @@ fn foo() {}
     `;
     const comments = extractComments(content, "test.rs");
     expect(comments.length).toBe(1);
-    expect(comments[0].content).toBe("This is a doc comment");
-    expect(comments[0].type).toBe("doc");
+    expect(comments[0]!.content).toBe("This is a doc comment");
+    expect(comments[0]!.type).toBe("doc");
   });
 
   test("extracts module doc comments", () => {
@@ -35,8 +35,8 @@ fn foo() {}
     `;
     const comments = extractComments(content, "test.rs");
     expect(comments.length).toBe(1);
-    expect(comments[0].content).toBe("This is a module doc");
-    expect(comments[0].type).toBe("doc");
+    expect(comments[0]!.content).toBe("This is a module doc");
+    expect(comments[0]!.type).toBe("doc");
   });
 
   test("extracts block comments", () => {
@@ -47,8 +47,8 @@ fn foo() {}
     `;
     const comments = extractComments(content, "test.rs");
     expect(comments.length).toBe(1);
-    expect(comments[0].content).toContain("block comment");
-    expect(comments[0].type).toBe("block");
+    expect(comments[0]!.content).toContain("block comment");
+    expect(comments[0]!.type).toBe("block");
   });
 
   test("extracts doc block comments", () => {
@@ -58,19 +58,19 @@ fn foo() {}
     `;
     const comments = extractComments(content, "test.rs");
     expect(comments.length).toBe(1);
-    expect(comments[0].content).toBe("This is a doc block");
-    expect(comments[0].type).toBe("doc-block");
+    expect(comments[0]!.content).toBe("This is a doc block");
+    expect(comments[0]!.type).toBe("doc-block");
   });
 
   test("ignores comments inside strings", () => {
     const content = `
 let s = "// not a comment";
-let t = '// also not a comment';
+let t = "\\"// also not a comment";
 // this is a real comment
     `;
     const comments = extractComments(content, "test.rs");
     expect(comments.length).toBe(1);
-    expect(comments[0].content).toBe("this is a real comment");
+    expect(comments[0]!.content).toBe("this is a real comment");
   });
 });
 
@@ -127,27 +127,16 @@ describe("classifyComment", () => {
     expect(result!.severity).toBe("medium");
   });
 
-  test("does NOT classify skip_clientbound docs as actionable", () => {
-    const comment = {
-      file: "test.rs",
-      line: 1,
-      type: "doc" as const,
-      content: "Use skip_clientbound() to maintain correct packet ID ordering when skipping",
-    };
-    const result = classifyComment(comment);
-    // Should be null because it matches an exclusion pattern
-    expect(result).toBeNull();
+  test("does NOT classify what is skipped by design as actionable", () => {
+    const content = "Use skip_clientbound() for packets that should be skipped, to keep the ids in order";
+    expect(classifyComment({ file: "test.rs", line: 1, type: "doc" as const, content })).toBeNull();
   });
 
-  test("does NOT classify 'should be skipped' docs as actionable", () => {
-    const comment = {
-      file: "test.rs",
-      line: 1,
-      type: "doc" as const,
-      content: "Whether this field should be skipped during serialization",
-    };
-    const result = classifyComment(comment);
-    expect(result).toBeNull();
+  test("does NOT classify a TODO of Java, but one of ours", () => {
+    const classify = (content: string) => classifyComment({ file: "test.rs", line: 1, type: "line" as const, content });
+    expect(classify("Java's TODO wants another sound here")).toBeNull();
+    expect(classify("Java's TODO, and TODO: port the rest")?.severity).toBe("high");
+    expect(classify("A hack that matches Java")?.severity).toBe("high");
   });
 
   test("classifies NOTE as low severity", () => {
@@ -202,6 +191,6 @@ fn broken() {}
     const actionable = findActionableComments(content, "test.rs");
     // Only the "skip for now" comment should be flagged
     expect(actionable.length).toBe(1);
-    expect(actionable[0].content).toContain("skip for now");
+    expect(actionable[0]!.content).toContain("skip for now");
   });
 });

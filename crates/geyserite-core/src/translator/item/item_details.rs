@@ -1,11 +1,11 @@
 //! What only some items have on Bedrock, such as the contents of a shulker box
 //!
+//! Ported from: org/geysermc/geyser/item/type/ArmorItem.java
 //! Ported from: org/geysermc/geyser/item/type/AxolotlBucketItem.java
 //! Ported from: org/geysermc/geyser/item/type/BannerItem.java
 //! Ported from: org/geysermc/geyser/item/type/CompassItem.java
 //! Ported from: org/geysermc/geyser/item/type/CrossbowItem.java
 //! Ported from: org/geysermc/geyser/item/type/DecoratedPotItem.java
-//! Ported from: org/geysermc/geyser/item/type/FilledMapItem.java
 //! Ported from: org/geysermc/geyser/item/type/FireworkRocketItem.java
 //! Ported from: org/geysermc/geyser/item/type/FireworkStarItem.java
 //! Ported from: org/geysermc/geyser/item/type/FishingRodItem.java
@@ -13,12 +13,12 @@
 //! Ported from: org/geysermc/geyser/item/type/LightItem.java
 //! Ported from: org/geysermc/geyser/item/type/MapItem.java
 //! Ported from: org/geysermc/geyser/item/type/OminousBottleItem.java
-//! Ported from: org/geysermc/geyser/item/type/PlayerHeadItem.java
 //! Ported from: org/geysermc/geyser/item/type/PotionItem.java
 //! Ported from: org/geysermc/geyser/item/type/ShieldItem.java
 //! Ported from: org/geysermc/geyser/item/type/ShulkerBoxItem.java
 //! Ported from: org/geysermc/geyser/item/type/TippedArrowItem.java
 //! Ported from: org/geysermc/geyser/item/type/TropicalFishBucketItem.java
+//! Ported from: org/geysermc/geyser/translator/item/BedrockItemBuilder.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/item/type
 
 use std::collections::HashMap;
@@ -32,12 +32,12 @@ use geyserite_protocol_java::data::{
 };
 use nbtx::Value;
 
-use super::item_translator::{custom_name, gray_unless_colored, is_potion, ItemTranslator};
+use super::item_name::{container_line_name, lore_line, with_fallback_style};
+use super::item_translator::{is_potion, ItemTranslator};
 use super::CustomItemTranslator;
 use crate::inventory::banner::OMINOUS_BANNER_PATTERN;
 use crate::inventory::{GeyserInstrument, GeyserItemStack, Potion};
 use crate::item::tooltip_options::TooltipOptions;
-use crate::item::Rarity;
 use crate::level::FireworkColor;
 use crate::registry::custom_types::CustomSkull;
 use crate::registry::BlockRegistries;
@@ -46,7 +46,7 @@ use crate::session::GeyserSession;
 use crate::skin::manager::{profile_textures, resolve_profile_now};
 use crate::text::MinecraftLocale;
 use crate::translator::level::block::entity::pot_decorations;
-use crate::translator::text::convert_message;
+use crate::translator::text::{convert_message, parse_component};
 
 type Compound = HashMap<String, Value>;
 
@@ -96,8 +96,37 @@ pub fn data_value(
             (id >= 0).then_some(id as i16)
         }
         identifier if is_potion(identifier) => Some(potion()?.bedrock_id()),
-        _ => None,
+        identifier => explorer_map(identifier).filter(|data| *data != -1),
     }
+}
+
+/// Java has one item for each explorer map, Bedrock one with a data value for each. -1 for the
+/// maps without one, `None` if the item isn't a map.
+///
+/// Ported from: `MapItem.EXPLORER_MAP_METADATA`
+fn explorer_map(java_identifier: &str) -> Option<i16> {
+    Some(match java_identifier.strip_prefix("minecraft:")? {
+        "map" | "filled_map" => -1,
+        "ocean_monument_map" => 3,
+        "woodland_mansion_map" => 4,
+        "buried_treasure_map" => 5,
+        "snowy_village_map" => 7,
+        "taiga_village_map" => 8,
+        "plains_village_map" => 9,
+        "savanna_village_map" => 10,
+        "desert_village_map" => 11,
+        "jungle_pyramid_map" => 12,
+        "swamp_hut_map" => 13,
+        "buried_trial_chambers_map" => 14,
+        // Bedrock has one for each biome. Only the name differs, and the server sends its own for
+        // the ones in loot.
+        "abandoned_camp_map" => 18,
+        "buried_ancient_city_map" => 23,
+        "buried_mineshaft_map" => 24,
+        "desert_pyramid_map" => 25,
+        "warm_ocean_ruins_map" => 26,
+        _ => return None,
+    })
 }
 
 /// Adds the user data and the lore that only this kind of item has.
@@ -156,7 +185,7 @@ pub fn apply(
                 tag.insert("sherds".into(), pot_decorations(&session.java_registries(), &components, pot));
             }
         }
-        "minecraft:filled_map" => {
+        map if explorer_map(map).is_some() => {
             if let Some(id) = components.get_int(DataComponentType::MapId) {
                 tag.insert("map_uuid".into(), Value::Long(i64::from(id)));
                 tag.insert("map_name_index".into(), Value::Int(id));
@@ -194,7 +223,9 @@ pub fn apply(
                 .filter(|_| tooltip.show_in_tooltip(DataComponentType::Instrument))
                 .and_then(|instrument| GeyserInstrument::from_component(&session.java_registries(), instrument));
             if let Some(instrument) = instrument.filter(|it| it.bedrock_instrument.is_none()) {
-                lore.push(gray_unless_colored(&instrument.description, &locale));
+                let description = parse_component(&instrument.description);
+                let line = with_fallback_style(description, &[("color", "gray".into())]);
+                lore.push(lore_line(line.into(), &locale));
             }
         }
         "minecraft:shield" => {
@@ -221,23 +252,6 @@ pub fn apply(
         }
         _ => {}
     }
-}
-
-/// The name of a player's head
-///
-/// Ported from: `PlayerHeadItem.translateComponentsToBedrock`
-pub fn head_name(components: &DataComponents, locale: &str) -> Option<String> {
-    // If it isn't known yet, it probably is the next time the item is sent. There is no way to tell
-    // where the item is by then.
-    let profile = resolve_profile_now(components.get_profile()?)?;
-    // Use the correct color, determined by the rarity of the item
-    let rarity = components.get_int(DataComponentType::Rarity).unwrap_or(0);
-    let text = |key| MinecraftLocale::get_locale_string(key, locale);
-    let name = match &profile.name {
-        Some(name) => text("block.minecraft.player_head.named").replace("%s", name),
-        None => text("block.minecraft.player_head"),
-    };
-    Some(format!("§r§{}{name}", Rarity::from_id(rarity).color()))
 }
 
 /// The custom block of a player's head, if the server owner has defined one for this skin
@@ -321,7 +335,8 @@ fn shulker_box_item(
     } else {
         // Manual checks for potions/tipped arrows
         let identifier = mapping.java_identifier.as_str();
-        let has_potion = is_potion(identifier) || identifier.ends_with("arrow");
+        let has_potion = is_potion(identifier)
+            || matches!(identifier, "minecraft:arrow" | "minecraft:tipped_arrow");
         let potion = components
             .get_potion_contents()
             .filter(|_| has_potion)
@@ -330,17 +345,14 @@ fn shulker_box_item(
         item_nbt(&mapping.bedrock_identifier, template.count, data)
     };
     nbt.insert("Slot".into(), Value::Byte(slot as i8));
-    nbt.insert("WasPickedUp".into(), Value::Byte(0)); // ??? TODO might not be needed
+    // Java isn't sure whether the client needs it
+    nbt.insert("WasPickedUp".into(), Value::Byte(0));
 
     // Only the display name is what we have interest in, so just translate that if relevant
     let name = is_changed
-        .then(|| custom_name(Some(&components), mapping, '7', true, locale))
+        .then(|| container_line_name(&template.data_components, &components, mapping, locale))
         .flatten();
-    if let Some(mut name) = name {
-        // Fix count display (e.g., x16) with incorrect color due to some items with colored names
-        if name.contains('§') {
-            name.push_str("§r§7");
-        }
+    if let Some(name) = name {
         let display = Compound::from([("Name".into(), Value::String(name))]);
         let tag = Compound::from([("display".into(), Value::Compound(display))]);
         nbt.insert("tag".into(), Value::Compound(tag));
@@ -625,5 +637,25 @@ mod tests {
         let mut tag = Compound::new();
         banner_patterns(&JavaRegistryProvider::default(), &DataComponents::new(), &mut tag);
         assert!(tag.is_empty());
+    }
+
+    #[test]
+    fn explorer_maps_are_one_item_with_a_data_value() {
+        let none = DataComponents::new();
+        assert_eq!(data("minecraft:ocean_monument_map", &none), Some(3));
+        assert_eq!(data("minecraft:warm_ocean_ruins_map", &none), Some(26));
+        assert_eq!(data("minecraft:filled_map", &none), None);
+        assert_eq!(data("minecraft:map", &none), None);
+
+        // None is missing: a new one would have the look of an ordinary map
+        crate::registry::Registries::load();
+        let mappings = crate::registry::ItemRegistries::get_default_mappings().unwrap();
+        let maps: Vec<_> = mappings
+            .iter()
+            .map(|mapping| mapping.java_identifier.as_str())
+            .filter(|identifier| identifier.ends_with("_map"))
+            .collect();
+        assert_eq!(maps.len(), 17);
+        assert!(maps.iter().all(|map| explorer_map(map).is_some()), "{maps:?}");
     }
 }

@@ -4,7 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/item/GeyserNonVanillaCustomItemData.java
 
 use super::custom_v2::GeyserNonVanillaCustomItemDefinitionBuilder;
-use super::geyser_custom_item_data::GeyserCustomItemData;
+use super::geyser_custom_item_data::{bedrock_options, GeyserCustomItemData};
 use geyserite_api::item::custom::v2::add_component;
 use geyserite_api::item::custom::v2::component::geyser::{
     self, GeyserBlockPlacer, GeyserChargeable,
@@ -53,56 +53,58 @@ impl GeyserNonVanillaCustomItemData {
     pub fn builder() -> Builder {
         Builder::new()
     }
+}
 
-    /// The same item in the current API
-    pub fn to_definition(&self) -> Result<GeyserNonVanillaCustomItemDefinitionBuilder, String> {
-        let identifier = |identifier: &str| {
-            Identifier::parse(identifier).map_err(|error: IdentifierError| error.to_string())
-        };
-        let item = identifier(&self.identifier)?;
-        let mut options = self.base.bedrock_options()?;
-        options.protection_value(self.protection_value);
+/// The same item in the current API
+pub fn to_definition(
+    data: &(impl NonVanillaCustomItemData + ?Sized),
+) -> Result<GeyserNonVanillaCustomItemDefinitionBuilder, String> {
+    let identifier = |identifier: &str| {
+        Identifier::parse(identifier).map_err(|error: IdentifierError| error.to_string())
+    };
+    let item = identifier(data.identifier())?;
+    let mut options = bedrock_options(data)?;
+    options.protection_value(data.protection_value());
 
-        let mut definition =
-            GeyserNonVanillaCustomItemDefinitionBuilder::new(item.clone(), item, self.java_id);
-        definition.display_name(self.base.display_name().to_string());
-        definition.bedrock_options(Box::new(options));
-        definition.translation_string(self.translation_string.clone());
-        add_component(&mut definition, &java::max_stack_size(), self.stack_size)?;
-        add_component(&mut definition, &java::max_damage(), self.max_damage)?;
-        add_component(&mut definition, &geyser::attack_damage(), self.attack_damage)?;
+    let mut definition =
+        GeyserNonVanillaCustomItemDefinitionBuilder::new(item.clone(), item, data.java_id());
+    definition.display_name(data.display_name().to_string());
+    definition.bedrock_options(Box::new(options));
+    definition.translation_string(data.translation_string().map(str::to_string));
+    add_component(&mut definition, &java::max_stack_size(), data.stack_size())?;
+    add_component(&mut definition, &java::max_damage(), data.max_damage())?;
+    add_component(&mut definition, &geyser::attack_damage(), data.attack_damage())?;
 
-        let slot = match self.armor_type.as_deref() {
-            _ if self.is_hat => Some(EquipmentSlot::Head),
-            Some("helmet") => Some(EquipmentSlot::Head),
-            Some("chestplate") => Some(EquipmentSlot::Chest),
-            Some("leggings") => Some(EquipmentSlot::Legs),
-            Some("boots") => Some(EquipmentSlot::Feet),
-            _ => None,
-        };
-        if let Some(slot) = slot {
-            add_component(&mut definition, &java::equippable(), JavaEquippable { slot })?;
-        }
-        if self.is_edible {
-            let consumable = JavaConsumable::new(1.6, ConsumeAnimation::Eat)?;
-            add_component(&mut definition, &java::consumable(), consumable)?;
-            if self.can_always_eat {
-                add_component(&mut definition, &java::food(), JavaFoodProperties::new(0, 0.0, true)?)?;
-            }
-        }
-        if let (true, Some(tool)) = (self.is_chargeable, self.tool_type.as_deref()) {
-            let is_bow = tool == "bow";
-            let max_draw_duration = if is_bow { 1.0 } else { 0.0 };
-            let chargeable =
-                GeyserChargeable::new(max_draw_duration, is_bow, vec![identifier("arrow")?])?;
-            add_component(&mut definition, &geyser::chargeable(), chargeable)?;
-        }
-        if let Some(block) = &self.block {
-            let placer = GeyserBlockPlacer::new(identifier(block)?, false);
-            add_component(&mut definition, &geyser::block_placer(), placer)?;
-        }
-        Ok(definition)
+    let slot = match data.armor_type() {
+        _ if data.is_hat() => Some(EquipmentSlot::Head),
+        Some("helmet") => Some(EquipmentSlot::Head),
+        Some("chestplate") => Some(EquipmentSlot::Chest),
+        Some("leggings") => Some(EquipmentSlot::Legs),
+        Some("boots") => Some(EquipmentSlot::Feet),
+        _ => None,
+    };
+    if let Some(slot) = slot {
+        add_component(&mut definition, &java::equippable(), JavaEquippable { slot })?;
     }
+    if data.is_edible() {
+        let consumable = JavaConsumable::new(1.6, ConsumeAnimation::Eat)?;
+        add_component(&mut definition, &java::consumable(), consumable)?;
+        if data.can_always_eat() {
+            add_component(&mut definition, &java::food(), JavaFoodProperties::new(0, 0.0, true)?)?;
+        }
+    }
+    if let (true, Some(tool)) = (data.is_chargeable(), data.tool_type()) {
+        let is_bow = tool == "bow";
+        let max_draw_duration = if is_bow { 1.0 } else { 0.0 };
+        let chargeable =
+            GeyserChargeable::new(max_draw_duration, is_bow, vec![identifier("arrow")?])?;
+        add_component(&mut definition, &geyser::chargeable(), chargeable)?;
+    }
+    if let Some(block) = data.block() {
+        let placer = GeyserBlockPlacer::new(identifier(block)?, false);
+        add_component(&mut definition, &geyser::block_placer(), placer)?;
+    }
+    Ok(definition)
 }
 
 impl CustomItemData for GeyserNonVanillaCustomItemData {
@@ -497,7 +499,7 @@ mod tests {
     /// What the client gets about an item
     fn sent(builder: &mut Builder) -> String {
         builder.name("test".to_string()).identifier("mymod:test".to_string()).java_id(7000);
-        let definition = builder.build().unwrap().to_definition().unwrap();
+        let definition = to_definition(&builder.build().unwrap()).unwrap();
         let definition = Box::new(definition).build_non_vanilla().unwrap();
         assert_eq!((definition.java_id(), definition.identifier().to_string()), (7000, "mymod:test".to_string()));
         let context = CustomItemContext::non_vanilla(definition, 9, DEFAULT_BEDROCK_PROTOCOL).unwrap();
@@ -537,6 +539,6 @@ mod tests {
         let mut builder = Builder::new();
         builder.name("test".to_string()).identifier("mymod:test".to_string()).java_id(7000);
         let item = builder.block(Some("My Block".to_string())).build().unwrap();
-        assert!(item.to_definition().is_err());
+        assert!(to_definition(&item).is_err());
     }
 }

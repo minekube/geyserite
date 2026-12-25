@@ -93,6 +93,7 @@ impl GeyserEntityDefinition for CustomEntityDefinition {
     fn properties(&self) -> Vec<EntityPropertyDescriptor> {
         self.properties.read().clone()
     }
+    /// Java's `custom()` definitions are never vanilla
     fn vanilla(&self) -> bool {
         false
     }

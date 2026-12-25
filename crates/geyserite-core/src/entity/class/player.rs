@@ -73,7 +73,7 @@ impl EntityClass for AvatarEntity {
         cx.session.send_packet(&packet);
     }
 
-    // The client already moves players smoothly
+    // The client already moves players smoothly, so Java doesn't either
     fn should_lerp(&self, _cx: Cx) -> bool {
         false
     }
@@ -256,8 +256,9 @@ impl EntityClass for PlayerClass {
         self.move_parrots(cx, teleported);
     }
 
-    // The name of a player is always their username
+    // Java ignores both as well, the name of a player is always their username
     fn set_custom_name(&self, _cx: Cx, _name: Option<String>) {}
+    // As in Java
     fn set_custom_name_visible(&self, _cx: Cx, _visible: bool) {}
 }
 
@@ -355,7 +356,10 @@ pub struct SessionPlayerClass {
 impl EntityClass for SessionPlayerClass {
     inherit!();
 
+    /// Empty in Java too, as the client already has its own player
     fn spawn(&self, _cx: Cx) {}
+
+    /// It isn't in the entity cache. In Java a server that removes the player takes it from the client.
     fn despawn(&self, _cx: Cx) {}
 
     fn move_relative_raw(&self, cx: Cx, delta: Vec3f, rotation: Rotation, on_ground: bool) {

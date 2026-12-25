@@ -66,7 +66,7 @@ mod tests {
     use bedrock_protocol_rs::packet::{DisconnectPacket, RequestNetworkSettingsPacket};
     use parking_lot::Mutex;
 
-    use super::super::handler::PacketHandler;
+    use super::super::login_packet_handler::LoginPacketHandler;
     use super::super::protocol::DEFAULT_BEDROCK_PROTOCOL;
     use super::*;
     use crate::session::GeyserSession;
@@ -94,7 +94,8 @@ mod tests {
 
     async fn says_its_version(session: &Arc<GeyserSession>, protocol_version: i32) {
         let packet = RequestNetworkSettingsPacket { protocol_version };
-        PacketHandler::new(session.clone()).handle_request_network_settings(packet).await;
+        let mut handler = LoginPacketHandler::new(session.clone());
+        handler.handle_request_network_settings(packet).await.unwrap();
     }
 
     fn reported(outcome: GameOutcome, reason: &str) -> Vec<(String, GameOutcome, String)> {

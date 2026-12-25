@@ -47,7 +47,7 @@ impl SessionLoadResourcePacksEventImpl {
     }
 
     #[cfg(test)]
-    fn from_packs_for_test(packs: HashMap<Uuid, ResourcePackHolder>) -> Self {
+    pub(crate) fn from_packs_for_test(packs: HashMap<Uuid, ResourcePackHolder>) -> Self {
         Self {
             connection: None,
             session: None,
@@ -155,18 +155,7 @@ impl SessionLoadResourcePacksEvent for SessionLoadResourcePacksEventImpl {
         self.packs.values().map(|holder| holder.pack() as &dyn ResourcePack).collect()
     }
 
-    #[allow(deprecated)]
-    fn register(&mut self, pack: Box<dyn ResourcePack>) -> bool {
-        let Some(pack) = pack.as_any().downcast_ref::<GeyserResourcePack>().cloned() else {
-            return false;
-        };
-        let normal = PriorityOption::new(PriorityOption::NORMAL).expect("normal priority is valid");
-        self.register_geyser_pack(pack, vec![Box::new(normal)])
-            .inspect_err(|error| tracing::error!("An exception occurred while registering resource pack: {error}"))
-            .is_ok()
-    }
-
-    fn register_with_options(
+    fn register(
         &mut self,
         pack: Box<dyn ResourcePack>,
         options: Vec<Box<dyn ResourcePackOption>>,
@@ -253,7 +242,7 @@ mod tests {
         packs.insert(first_uuid, ResourcePackHolder::of(first));
         let mut event = SessionLoadResourcePacksEventImpl::from_packs_for_test(packs);
 
-        event.register_with_options(
+        event.register(
             Box::new(second.clone()),
             vec![Box::new(PriorityOption::new(PriorityOption::HIGH).unwrap()), Box::new(SubpackOption::empty())],
         ).unwrap();

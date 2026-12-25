@@ -19,6 +19,7 @@ pub struct JavaStartConfigurationTranslator;
 
 impl PacketTranslator<ClientboundStartConfigurationPacket> for JavaStartConfigurationTranslator {
     fn translate(&self, session: &GeyserSession, _: ClientboundStartConfigurationPacket) {
+        session.custom_biome_cache().start_configuration(session.sent_spawn_packet());
         // The next server may not have Erosion
         session.erosion().reset();
         session.send_java_packet(&ServerboundConfigurationAcknowledgedPacket::new());

@@ -72,11 +72,11 @@ impl InventoryTranslator for MountTranslator {
     }
 
     fn open_inventory(&self, _: &GeyserSession, _: &InventoryHolder) {
-        // The packet that shows the equipment opens it already
+        // Empty in Java too, the packet that shows the equipment opens it already
     }
 
     fn close_inventory(&self, _: &GeyserSession, _: &InventoryHolder, _: bool) {
-        // There is no way to close it that the client listens to
+        // Empty in Java too, there is no way to close it that the client listens to
     }
 
     fn update_inventory(&self, session: &GeyserSession, holder: &InventoryHolder) {

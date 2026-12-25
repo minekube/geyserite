@@ -137,7 +137,7 @@ packet! {
 
 /// What a connection starts to use from now on
 ///
-/// Ported from: org/geysermc/mcprotocollib/protocol/packet/login/clientbound/ConnectionOptionsPacket.java
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/login/ConnectionOptionsPacket.java
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ConnectionOptions(pub i8);
 
@@ -181,7 +181,7 @@ impl ServerboundLoginAcknowledgedPacket {
     }
 
     pub fn encode(&self, _: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 }
 
@@ -191,7 +191,7 @@ impl MinecraftPacket for ServerboundLoginAcknowledgedPacket {
     }
 
     fn deserialize(_: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }

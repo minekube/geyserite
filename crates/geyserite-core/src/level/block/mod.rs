@@ -12,7 +12,6 @@ pub mod geyser_java_block_state;
 pub mod geyser_material_instance;
 pub mod geyser_non_vanilla_custom_block_data;
 pub mod java_block;
-pub mod property;
 pub mod update;
 
 pub use block_state_values::{
@@ -27,5 +26,4 @@ pub use geyser_custom_block_state::{GeyserCustomBlockState, GeyserCustomBlockSta
 pub use geyser_geometry_component::GeyserGeometryComponent;
 pub use geyser_java_block_state::GeyserJavaBlockState;
 pub use geyser_material_instance::{GeyserMaterialInstance, GeyserMaterialInstanceBuilder};
-pub use property::{BasicEnumProperty, ChestType, FrontAndTop, Property};
 pub use java_block::{BlockClass, BlockState, JavaBlock};

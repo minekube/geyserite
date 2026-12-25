@@ -213,6 +213,7 @@ impl SlotTranslator for PlayerInventoryTranslator {
         }
     }
 
+    /// Java has no single answer either, the containers of the slots decide
     fn java_slot_to_bedrock(&self, _: i32) -> i32 {
         -1
     }

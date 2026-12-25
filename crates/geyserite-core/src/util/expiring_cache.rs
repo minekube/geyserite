@@ -1,4 +1,6 @@
 //! A cache that forgets what nobody asked for in a while, like Guava's `expireAfterAccess`
+//!
+//! No Java counterpart: Geyser gets this from the library Guava.
 
 use std::collections::HashMap;
 use std::hash::Hash;

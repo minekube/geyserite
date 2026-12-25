@@ -57,6 +57,7 @@ impl EntityClass for PandaEntity {
         Some(ItemTag::PANDA_FOOD)
     }
 
+    /// On Java nobody can put a lead on it
     fn can_be_leashed(&self, _cx: Cx) -> bool {
         false
     }

@@ -1,6 +1,7 @@
 //! Turns the displays that Java describes recipes with into ingredients and results for Bedrock
 //!
 //! Ported from: org/geysermc/geyser/inventory/recipe/RecipeUtil.java
+//! Ported from: org/geysermc/geyser/item/type/BedrockRequiresTagItem.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/recipe/RecipeUtil.java
 
 use bedrock_protocol_rs::packet::{ItemDescriptor, ItemDescriptorWithCount, RecipeData};
@@ -15,21 +16,24 @@ use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
 use crate::translator::item::{BedrockItemData, ItemTranslator};
 
-/// Fixed Bedrock cartography-table recipes. Java allocates their network IDs first, producing
-/// the stable range 1-4 and leaving dynamic per-session recipes to begin at 5.
+/// The recipes that a client needs to put items into a cartography table
+pub const CARTOGRAPHY_RECIPE_IDS: [&str; 4] = [
+    "8b36268c-1829-483c-a0f1-993b7156a8f2",
+    "442d85ed-8272-4543-a6f1-418f90ded05d",
+    "98c84b38-1085-46bd-b1ce-dd38c159e6cc",
+    "602234e4-cac1-4353-8bb7-b1ebff70024b",
+];
+
+/// They have the network ids from 1 on, the recipes of a session come after them.
 pub static CARTOGRAPHY_RECIPES: Lazy<Vec<RecipeData>> = Lazy::new(|| {
-    [
-        ("8b36268c-1829-483c-a0f1-993b7156a8f2", 1u32),
-        ("442d85ed-8272-4543-a6f1-418f90ded05d", 2),
-        ("98c84b38-1085-46bd-b1ce-dd38c159e6cc", 3),
-        ("602234e4-cac1-4353-8bb7-b1ebff70024b", 4),
-    ]
-    .into_iter()
-    .map(|(uuid, net_id)| RecipeData {
-        net_id,
-        ..RecipeData::multi(Uuid::parse_str(uuid).expect("hardcoded cartography recipe UUID"))
-    })
-    .collect()
+    CARTOGRAPHY_RECIPE_IDS
+        .iter()
+        .zip(1..)
+        .map(|(uuid, net_id)| RecipeData {
+            net_id,
+            ..RecipeData::multi(Uuid::parse_str(uuid).expect("hardcoded cartography recipe UUID"))
+        })
+        .collect()
 });
 
 /// Port of `RecipeUtil.translateToInput`.
@@ -108,10 +112,7 @@ pub fn translate_to_input(
             source,
             component_id: _,
         } => {
-            // FIXME I don't think there's a proper way to do this? How do we tell bedrock that
-            // the item has to have a certain component? (Matches Java's comment verbatim - the
-            // component is deliberately ignored here, unlike `GeyserItemStack::from_slot_display`'s
-            // `OnlyWithComponent` handling, which does check it.)
+            // Java knows no way to tell Bedrock about the component either
             translate_to_input(session, source)
         }
         SlotDisplay::WithAnyPotion(display) => {
@@ -150,6 +151,8 @@ pub fn translate_to_output(
 ) -> Option<(i32, BedrockItemData)> {
     match slot_display {
         SlotDisplay::Empty => None,
+        // Just show the first one
+        SlotDisplay::Composite(contents) => translate_to_output(session, contents.first()?),
         SlotDisplay::Item(item_id) => {
             let stack = GeyserItemStack::new(*item_id, 1);
             Some((

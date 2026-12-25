@@ -134,12 +134,6 @@ pub fn argb_opaque(color: i32) -> i32 {
 /// color, matching Java/Bedrock's leather-armor-style dye mixing.
 ///
 /// Ported from: `ColorUtils.mixDyes(Integer, List<DyeColor>)`.
-///
-/// Not yet wired to a caller in this port: Java's only call site (`GeyserItemStack.from`'s
-/// handling of `DyedSlotDisplay`, added in the same diamond-merge as this function) depends on
-/// MCProtocolLib `SlotDisplay` variants that live in the (out-of-scope-for-this-change)
-/// `geyserite-protocol-java` crate. This function is otherwise complete and tested in isolation,
-/// ready for that future translator to call.
 pub fn mix_dyes(current: Option<i32>, dyes: &[DyeColor]) -> i32 {
     let mut total_red: i32 = 0;
     let mut total_green: i32 = 0;

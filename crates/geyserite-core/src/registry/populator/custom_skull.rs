@@ -66,6 +66,7 @@ fn register_mappings(event: &mut GeyserDefineCustomSkullsEvent, folder: &Path) {
                     );
                 }
             }
+            Ok(())
         },
     );
 }

@@ -128,7 +128,7 @@ mod tests {
                 holder.translator().block_holder().unwrap().default_state().to_string() == "minecraft:smithing_table"
             })
         };
-        let (anvil, smithing) = (8, 21);
+        let (anvil, smithing) = (9, 22);
         let title = r#"{"translate":"container.upgrade"}"#;
         // The test session has no translators, except for this one
         assert!(!is_smithing_table(anvil, title));

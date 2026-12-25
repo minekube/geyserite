@@ -80,7 +80,8 @@ impl MobEntity {
             && EQUIPMENT_SLOTS.into_iter().any(|slot| {
                 let item = cx.equipment(slot);
                 let prevents_change = || {
-                    ItemUtils::has_effect(cx.session, Some(&item), EnchantmentComponent::PreventArmorChange)
+                    let registries = cx.session.java_registries();
+                    ItemUtils::has_effect(&registries, &item, EnchantmentComponent::PreventArmorChange)
                 };
                 cx.equippable(&item).is_some_and(|equippable| equippable.can_be_sheared)
                     && (cx.session.game_mode() == 1 || !prevents_change())

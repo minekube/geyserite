@@ -38,10 +38,10 @@ pub fn packet<P: MinecraftPacket>(packet: P) -> RawPacket {
     RawPacket::new(id, data.freeze())
 }
 
-/// The world, its mobs and a sidebar
-pub fn join(view_distance: i32, mobs: i32) -> Vec<RawPacket> {
+/// The world around a chunk, its mobs and a sidebar
+pub fn join(first_chunk: i32, view_distance: i32, mobs: i32) -> Vec<RawPacket> {
     let mut packets = Vec::new();
-    for x in -view_distance..=view_distance {
+    for x in first_chunk - view_distance..=first_chunk + view_distance {
         for z in -view_distance..=view_distance {
             let terrain = if (x + z) % 4 == 0 { Terrain::Mixed } else { Terrain::Surface };
             packets.push(chunk(x, z, terrain));

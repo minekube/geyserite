@@ -87,47 +87,6 @@ impl ParticleEventType {
     }
 }
 
-/// Biome mapping between Java and Bedrock
-///
-/// Based on biome identifier mappings
-#[derive(Debug, Clone)]
-pub struct BiomeMapping {
-    /// Java biome identifier
-    pub java_identifier: String,
-    /// Bedrock biome ID
-    pub bedrock_id: i32,
-}
-
-/// Item mappings for a specific protocol version
-///
-/// Based on Java's ItemMappings
-#[derive(Debug, Clone, Default)]
-pub struct ItemMappings {
-    /// Java ID to mapping
-    pub items: HashMap<i32, ItemMapping>,
-    /// Identifier to Java ID
-    pub identifier_to_java: HashMap<String, i32>,
-}
-
-impl ItemMappings {
-    /// Create new empty item mappings
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Get item mapping by Java ID
-    pub fn get_by_java_id(&self, id: i32) -> Option<&ItemMapping> {
-        self.items.get(&id)
-    }
-
-    /// Get item mapping by identifier
-    pub fn get_by_identifier(&self, identifier: &str) -> Option<&ItemMapping> {
-        self.identifier_to_java
-            .get(identifier)
-            .and_then(|id| self.items.get(id))
-    }
-}
-
 /// The properties of a Bedrock block state with their values, sorted by name
 pub type BedrockBlockStates = [(String, BedrockBlockStateValue)];
 

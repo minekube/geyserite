@@ -1,4 +1,6 @@
 //! What entities have to know about items
+//!
+//! Ported from: org/geysermc/geyser/item/type/DyeItem.java
 
 use bedrock_protocol_rs::packet::{EntityEventType, ItemData, LevelSoundEventPacket};
 use bedrock_protocol_rs::types::EntityDataValue;
@@ -235,7 +237,11 @@ impl Cx<'_> {
 
     /// Whether the item stays on the entity, like with the curse of binding
     pub fn prevents_armor_change(self, item: &GeyserItemStack) -> bool {
-        ItemUtils::has_effect(self.session, Some(item), EnchantmentComponent::PreventArmorChange)
+        ItemUtils::has_effect(
+            &self.session.java_registries(),
+            item,
+            EnchantmentComponent::PreventArmorChange,
+        )
     }
 
     pub fn is_repaired_by(self, armor: &GeyserItemStack, item: &GeyserItemStack) -> bool {

@@ -152,7 +152,7 @@ const MAX_HOSTNAME_LENGTH: usize = 255;
 fn handshake_hostname(session: &GeyserSession, server: &RemoteServer) -> anyhow::Result<String> {
     let client_data = session.client_data();
     let forward = Geyser::try_instance().is_some_and(|geyser| geyser.config().remote.forward_hostname);
-    let join_address = session.join_address().filter(|_| forward);
+    let join_address = session.join_address().filter(|address| forward && !address.host.trim().is_empty());
     let hostname = join_address.map_or_else(|| server.address.clone(), |address| address.host);
     if server.auth_type != AuthType::Floodgate {
         // A null character would let the player pretend to be somebody else

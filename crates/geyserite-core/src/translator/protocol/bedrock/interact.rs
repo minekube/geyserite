@@ -1,6 +1,6 @@
 //! Bedrock interact translator
 //!
-//! Ported from: org/geysermc/geyser/translator/protocol/bedrock/BedrockInteractTranslator.java
+//! Ported from: org/geysermc/geyser/translator/protocol/bedrock/entity/player/BedrockInteractTranslator.java
 //!
 //! Handles entity interaction packets from Bedrock clients.
 

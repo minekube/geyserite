@@ -1,7 +1,7 @@
 //! Starts a session for every client that connects, and hands it the packets of the client
 //!
 //! Ported from: org/geysermc/geyser/network/GeyserServerInitializer.java
-//! Ported from: org/geysermc/geyser/network/InvalidPacketHandler.java
+//! Ported from: org/geysermc/geyser/network/bedrock/InvalidPacketHandler.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/GeyserServerInitializer.java
 
 use std::panic::AssertUnwindSafe;
@@ -16,6 +16,7 @@ use geyserite_api::DefineNetworkChannelsState;
 use super::api::define_network_channels;
 use super::game_outcome_reporter::GameOutcomeReporter;
 use super::handler::{PacketHandler, PacketResult};
+use super::login_packet_handler::LoginPacketHandler;
 use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
 use crate::geyser::Geyser;
 use crate::privacy::PrivacyPolicy;
@@ -26,6 +27,30 @@ use crate::text::GeyserLocale;
 
 /// How often to look whether a client that says nothing is still there
 const CLOSED_CHECK_INTERVAL: Duration = Duration::from_secs(1);
+
+/// Who handles the packets of a client
+enum Handler {
+    Login(LoginPacketHandler),
+    Upstream(Box<PacketHandler>),
+}
+
+impl Handler {
+    async fn handle(&mut self, session: &GeyserSession, id: u32, data: bytes::Bytes) -> PacketResult {
+        match self {
+            Self::Login(login) => match login.handle_packet(id, data).await {
+                Ok(Some(upstream)) => *self = Self::Upstream(Box::new(upstream)),
+                Ok(None) => {}
+                Err(failed) => return failed,
+            },
+            Self::Upstream(upstream) => {
+                if let Some((id, data)) = session.bedrock_packet_received(id, data) {
+                    return upstream.handle_packet_raw(id, data).await;
+                }
+            }
+        }
+        PacketResult::Handled
+    }
+}
 
 /// Creates the session of a new connection and starts to read its packets
 ///
@@ -52,7 +77,7 @@ pub(super) fn init_session(geyser: &Geyser, connection: Connection, outcomes: &A
 /// Handles the packets of a client until its connection is closed. That ends the session, too.
 async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<PrivacyPolicy>) {
     let connection = session.upstream().read().connection();
-    let mut handler = PacketHandler::new(session.clone());
+    let mut handler = Handler::Login(LoginPacketHandler::new(session.clone()));
     // Packets could get lost if this stopped to receive because an extension has one
     let mut receiving = pin!(connection.recv());
     loop {
@@ -74,13 +99,11 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
                 }
             }
             Err(_) if connection.is_closed_async().await => break,
+            // One report per connection is enough
+            Err(_) if session.is_closed() => {}
             Err(error) => {
-                tracing::error!(
-                    "Illegal packet from {}: {}",
-                    privacy_policy.detail(&session.bedrock_username()),
-                    privacy_policy.detail(&error)
-                );
-                session.disconnect("Invalid packet received!");
+                report_exception(session, &error, privacy_policy);
+                session.disconnect("An internal error occurred!");
             }
         }
     }
@@ -94,15 +117,22 @@ async fn closed(connection: &Connection) {
     }
 }
 
+fn report_exception(session: &GeyserSession, error: &dyn std::fmt::Display, privacy_policy: &Arc<PrivacyPolicy>) {
+    tracing::error!(
+        "Exception caught in session of {}: {}",
+        privacy_policy.detail(&session.bedrock_username()),
+        privacy_policy.detail(error)
+    );
+}
+
 async fn handle_packet(
     session: &GeyserSession,
-    handler: &mut PacketHandler,
+    handler: &mut Handler,
     id: u32,
     data: bytes::Bytes,
     privacy_policy: &Arc<PrivacyPolicy>,
 ) {
-    let Some((id, data)) = session.bedrock_packet_received(id, data) else { return };
-    let reason = match AssertUnwindSafe(handler.handle_packet_raw(id, data)).catch_unwind().await {
+    let reason = match AssertUnwindSafe(handler.handle(session, id, data)).catch_unwind().await {
         Ok(PacketResult::Handled) => return session.wait_for_room().await,
         Ok(PacketResult::Illegal) => {
             tracing::error!("Illegal packet from {}", privacy_policy.detail(&session.bedrock_username()));
@@ -113,11 +143,7 @@ async fn handle_packet(
             "An internal error occurred!"
         }
         Err(panic) => {
-            tracing::error!(
-                "Exception caught in session of {}: {}",
-                privacy_policy.detail(&session.bedrock_username()),
-                privacy_policy.detail(panic_message(&*panic))
-            );
+            report_exception(session, &panic_message(&*panic), privacy_policy);
             "An internal error occurred!"
         }
     };
@@ -140,12 +166,13 @@ fn end_message(reason: Option<DisconnectReason>) -> String {
 mod tests {
     use bedrock_protocol_rs::packet::{DisconnectPacket, SetTimePacket};
     use geyserite_api::network::message::HandlerState;
-    use geyserite_api::{EventRegistrar, MessageDirection, SessionDefineNetworkChannelsEvent};
-    use tokio::sync::Notify;
+    use geyserite_api::MessageDirection;
 
-    use super::super::handler::{packet_ids, LoginState};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use super::super::handler::packet_ids;
     use super::*;
-    use crate::network::api::bedrock_channel;
+    use crate::network::api::{bedrock_channel, define_event};
     use crate::network::DownstreamSession;
 
     #[tokio::test]
@@ -169,34 +196,41 @@ mod tests {
         assert!(downstream.is_closed());
     }
 
+    /// The handler of a client that logged in
+    fn upstream(session: &Arc<GeyserSession>) -> Handler {
+        Handler::Upstream(Box::new(PacketHandler::new(session.clone())))
+    }
+
     #[tokio::test]
-    async fn an_extension_can_talk_from_the_start() {
-        let handled = Arc::new(Notify::new());
-        let notify = handled.clone();
-        Geyser::init(Default::default(), None);
-        Geyser::instance().event_bus().subscribe(move |event: &mut SessionDefineNetworkChannelsEvent| {
-            if event.state() != DefineNetworkChannelsState::Created {
-                return;
-            }
-            let notify = notify.clone();
-            let channel = bedrock_channel::<SetTimePacket>("test");
-            let builder = event.define_packet(&channel).serverbound(move |_| {
-                notify.notify_one();
+    async fn an_extension_cannot_speak_for_a_client_before_its_login() {
+        let session = GeyserSession::shared_for_test().await;
+        let handled = Arc::new(AtomicBool::new(false));
+        let event = define_event(&session, DefineNetworkChannelsState::Created);
+        let channel = bedrock_channel::<SetTimePacket>("test");
+        let builder = event.define_packet(&channel).serverbound({
+            let handled = handled.clone();
+            move |_| {
+                handled.store(true, Ordering::Release);
                 Ok(HandlerState::Handled)
-            });
-            builder.register().unwrap();
-            let network = event.connection().network();
-            network.send_packet(&channel, &SetTimePacket { time: 1 }, MessageDirection::Serverbound, &[]).unwrap();
+            }
         });
-        let outcomes = Arc::new(GameOutcomeReporter::new(Box::new(|_, _, _| unreachable!("nobody sent this player"))));
-        init_session(Geyser::instance(), Connection::for_test().await, &outcomes);
-        tokio::time::timeout(Duration::from_secs(5), handled.notified()).await.expect("nobody got the packet");
+        builder.register().unwrap();
+        let network = event.connection().network();
+        network.send_packet(&channel, &SetTimePacket { time: 1 }, MessageDirection::Serverbound, &[]).unwrap();
+
+        let policy = Arc::new(PrivacyPolicy::new(false));
+        let (id, data) = session.network().next_from_client().await;
+        let mut login = Handler::Login(LoginPacketHandler::new(session.clone()));
+        handle_packet(&session, &mut login, id, data.clone(), &policy).await;
+        assert!(session.is_closed());
+        assert!(!handled.load(Ordering::Acquire));
+        handle_packet(&session, &mut upstream(&session), id, data, &policy).await;
+        assert!(handled.load(Ordering::Acquire));
     }
 
     #[tokio::test]
     async fn illegal_and_broken_packets_leave_the_java_server() {
         let packets = [
-            (packet_ids::LOGIN, "An internal error occurred!"),
             // Only a server starts the game
             (11, "An internal error occurred!"),
             // Clients move with their input instead of this packet
@@ -209,7 +243,7 @@ mod tests {
             let session = GeyserSession::shared_for_test().await;
             session.set_downstream(downstream.clone());
 
-            let mut handler = PacketHandler::new(session.clone());
+            let mut handler = upstream(&session);
             let policy = Arc::new(PrivacyPolicy::new(false));
             handle_packet(&session, &mut handler, id, bytes::Bytes::from_static(&[0]), &policy).await;
             assert!(session.is_closed(), "{id}");
@@ -222,10 +256,10 @@ mod tests {
     #[tokio::test]
     async fn packets_that_nobody_needs_are_ignored() {
         let session = GeyserSession::shared_for_test().await;
-        let mut handler = PacketHandler::new(session.clone());
+        let mut handler = upstream(&session);
         let policy = Arc::new(PrivacyPolicy::new(false));
-        // The skin of a player, and one that doesn't exist
-        for id in [93, 9999] {
+        // The skin of a player, one that belongs to the login, and one that doesn't exist
+        for id in [93, packet_ids::LOGIN, 9999] {
             handle_packet(&session, &mut handler, id, bytes::Bytes::from_static(&[0]), &policy).await;
         }
         assert!(!session.is_closed());
@@ -237,8 +271,7 @@ mod tests {
 
         let session = GeyserSession::shared_for_test().await;
         session.start_event_loop();
-        let mut handler = PacketHandler::new(session.clone());
-        handler.state = LoginState::Playing;
+        let mut handler = upstream(&session);
         let policy = Arc::new(PrivacyPolicy::new(false));
         let (go_on, blocked) = std::sync::mpsc::channel::<()>();
         session.execute_in_event_loop(move |_| _ = blocked.recv());
