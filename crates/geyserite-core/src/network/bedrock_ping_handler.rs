@@ -165,6 +165,30 @@ mod tests {
         assert_eq!((status.players, status.max_players), (1, 2));
     }
 
+    /// The MOTD after a Java server answered with a description. It is made on a thread with as much
+    /// stack as those of tokio have.
+    fn passed_through(description: serde_json::Value) -> String {
+        let answer = serde_json::json!({ "description": description }).to_string();
+        let query = move || query(&config("own", "own sub"), serde_json::from_str(&answer).unwrap(), 1).motd;
+        std::thread::Builder::new().stack_size(2 * 1024 * 1024).spawn(query).unwrap().join().unwrap()
+    }
+
+    #[test]
+    fn many_decorations_of_a_java_server_do_not_end_the_process() {
+        let length = MAGIC_RAKNET_LENGTH - DEFAULT_BEDROCK_VERSION.len() - "own sub".len();
+        assert_eq!(passed_through("§la".repeat(500).into()), "a".repeat(length));
+        assert_eq!(passed_through("§la".repeat(100_000).into()), NAME);
+    }
+
+    #[test]
+    fn a_small_description_does_not_become_endless() {
+        // Every level shows the next one twice
+        let text = (0..45).fold("a".into(), |inner: serde_json::Value, _| {
+            serde_json::json!({"translate": "no.key", "fallback": "%1$s%1$s", "with": [inner]})
+        });
+        assert_eq!(passed_through(text), NAME);
+    }
+
     #[test]
     fn extensions_can_change_it() {
         let events = GeyserEventBus::new();

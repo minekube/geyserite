@@ -12,6 +12,7 @@
 use std::sync::Arc;
 
 use geyserite_protocol_java::data::ResourceKey;
+use geyserite_protocol_java::nesting;
 use geyserite_protocol_java::packets::clientbound::{ServerLinkEntry, ServerLinkType};
 use nbtx::Value;
 
@@ -97,6 +98,8 @@ impl Dialog {
     }
 
     fn read(session: &GeyserSession, map: &Compound) -> Result<Self, &'static str> {
+        // A list of dialogs can have the dialogs in it, which can be lists themselves
+        let _level = nesting::enter().map_err(|_| "it is nested too deeply")?;
         let text = |key| MessageTranslator::convert_from_nullable_nbt_tag(session, map.get(key));
         let button = |key| map.compound(key).map(|map| DialogButton::read(session, map)).transpose();
 

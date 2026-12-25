@@ -48,6 +48,8 @@ pub mod java_login_handler;
 mod java_packet;
 mod join_address;
 pub mod nethernet_connection_stats;
+#[cfg(test)]
+mod nesting_tests;
 mod nethernet_server;
 pub mod protocol;
 mod raknet_server;

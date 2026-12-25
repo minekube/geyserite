@@ -72,5 +72,11 @@ impl From<bytes::TryGetError> for JavaProtocolError {
     }
 }
 
+impl From<crate::nesting::TooDeep> for JavaProtocolError {
+    fn from(error: crate::nesting::TooDeep) -> Self {
+        Self::Decoding(error.to_string())
+    }
+}
+
 /// Result type for Java protocol operations
 pub type Result<T> = std::result::Result<T, JavaProtocolError>;

@@ -7,10 +7,11 @@
 //! This includes custom names, damage, enchantments, book contents, and many other
 //! item-specific data. How they are read and written is in [`super::component_codec`].
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
+use bytes::{Buf, BufMut, Bytes, BytesMut, TryGetError};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::data::{Effect, Sound};
+use crate::packet;
 
 macro_rules! component_types {
     ($($name:ident = $key:literal,)*) => {
@@ -1233,6 +1234,18 @@ impl std::fmt::Display for ComponentReadError {
 
 impl std::error::Error for ComponentReadError {}
 
+impl From<TryGetError> for ComponentReadError {
+    fn from(_: TryGetError) -> Self {
+        Self::BufferTooShort
+    }
+}
+
+impl From<crate::nesting::TooDeep> for ComponentReadError {
+    fn from(error: crate::nesting::TooDeep) -> Self {
+        Self::InvalidData(error.to_string())
+    }
+}
+
 impl From<ComponentReadError> for crate::error::JavaProtocolError {
     fn from(error: ComponentReadError) -> Self {
         Self::Decoding(error.to_string())
@@ -1268,27 +1281,23 @@ pub(super) fn read_varint(buf: &mut Bytes) -> Result<i32, ComponentReadError> {
 
 /// Read a string from the buffer
 pub(super) fn read_string(buf: &mut Bytes) -> Result<String, ComponentReadError> {
-    let length = read_varint(buf)? as usize;
-    if buf.remaining() < length {
-        return Err(ComponentReadError::BufferTooShort);
-    }
-    let bytes = buf.copy_to_bytes(length);
-    String::from_utf8(bytes.to_vec())
-        .map_err(|e| ComponentReadError::InvalidData(format!("Invalid UTF-8: {e}")))
+    packet::read_string(buf).map_err(|e| ComponentReadError::InvalidData(e.to_string()))
 }
 
-/// How deep NBT may be nested, as in `MinecraftTypes.readAnyTag`
+/// The values that may be around another one in NBT, and the bytes of all of it, as in Java
 const MAX_NBT_DEPTH: usize = 512;
+const MAX_NBT_LENGTH: usize = 2_097_152;
 
 /// Read network NBT, which has no name, from the buffer.
 ///
 /// Ported from: `MinecraftTypes.readAnyTag`
 pub fn read_nbt(buf: &mut Bytes) -> Result<nbtx::Value, ComponentReadError> {
-    if !buf.has_remaining() {
-        return Err(ComponentReadError::BufferTooShort);
-    }
-    let tag_type = buf.get_u8();
-    read_nbt_payload(buf, tag_type, MAX_NBT_DEPTH)
+    let tag_type = buf.try_get_u8()?;
+    let mut limited = buf.slice(..buf.len().min(MAX_NBT_LENGTH));
+    let length = limited.len();
+    let value = read_nbt_payload(&mut limited, tag_type, MAX_NBT_DEPTH)?;
+    buf.advance(length - limited.len());
+    Ok(value)
 }
 
 /// Write what [`read_nbt`] reads.
@@ -1365,7 +1374,7 @@ fn write_nbt_payload(buf: &mut BytesMut, value: &nbtx::Value) {
 ///
 /// Ported from: `DataInput.readUTF`
 fn read_nbt_string(buf: &mut Bytes) -> Result<String, ComponentReadError> {
-    let length = buf.get_u16() as usize;
+    let length = usize::from(buf.try_get_u16()?);
     if buf.remaining() < length {
         return Err(ComponentReadError::BufferTooShort);
     }
@@ -1406,149 +1415,81 @@ fn to_modified_utf8(string: &str) -> Vec<u8> {
     bytes
 }
 
-/// The length of an array, which was already checked to exist
-fn nbt_length(buf: &mut Bytes) -> Result<usize, ComponentReadError> {
-    let length = buf.get_i32();
-    usize::try_from(length).map_err(|_| ComponentReadError::InvalidData(format!("Negative array length {length}")))
+/// Reads the length of an array and its values
+fn read_nbt_array<T>(
+    buf: &mut Bytes,
+    read: impl Fn(&mut Bytes) -> Result<T, TryGetError>,
+) -> Result<Vec<T>, ComponentReadError> {
+    let length = buf.try_get_i32()?;
+    let length = usize::try_from(length)
+        .map_err(|_| ComponentReadError::InvalidData(format!("Negative array length {length}")))?;
+    if buf.len() / size_of::<T>() < length {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    Ok((0..length).map(|_| read(buf)).collect::<Result<_, _>>()?)
 }
 
-/// Read an NBT payload based on tag type (does not read the tag type byte itself)
+/// Reads a value without its type, which may have `depth` others inside of each other.
+///
+/// Every level of the NBT needs the stack of this once more, so what isn't nested is read elsewhere.
+///
+/// Ported from: `NBTInputStream.deserialize`
 fn read_nbt_payload(buf: &mut Bytes, tag_type: u8, depth: usize) -> Result<nbtx::Value, ComponentReadError> {
-    let Some(deeper) = depth.checked_sub(1) else {
-        return Err(ComponentReadError::InvalidData("NBT is nested too deeply".to_string()));
-    };
     match tag_type {
-        0 => Ok(nbtx::Value::Compound(HashMap::new())), // TAG_End - shouldn't normally be read directly
-        1 => {
-            // TAG_Byte
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::Byte(buf.get_i8()))
-        }
-        2 => {
-            // TAG_Short
-            if buf.remaining() < 2 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::Short(buf.get_i16()))
-        }
-        3 => {
-            // TAG_Int
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::Int(buf.get_i32()))
-        }
-        4 => {
-            // TAG_Long
-            if buf.remaining() < 8 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::Long(buf.get_i64()))
-        }
-        5 => {
-            // TAG_Float
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::Float(buf.get_f32()))
-        }
-        6 => {
-            // TAG_Double
-            if buf.remaining() < 8 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::Double(buf.get_f64()))
-        }
-        7 => {
-            // TAG_Byte_Array
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let length = nbt_length(buf)?;
-            if buf.remaining() < length {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let bytes = buf.copy_to_bytes(length);
-            Ok(nbtx::Value::ByteArray(bytes.to_vec()))
-        }
-        8 => {
-            // TAG_String
-            if buf.remaining() < 2 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::String(read_nbt_string(buf)?))
-        }
-        9 => {
-            // TAG_List
-            if buf.remaining() < 5 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let element_type = buf.get_u8();
-            let length = buf.get_i32().max(0);
-            // Without a type there is nothing in it, whatever the length says
-            let length = if element_type == 0 { 0 } else { length };
-            let mut items = Vec::with_capacity(length.min(64) as usize);
-            for _ in 0..length {
-                items.push(read_nbt_payload(buf, element_type, deeper)?);
-            }
-            Ok(nbtx::Value::List(items))
-        }
-        10 => {
-            // TAG_Compound
-            let mut map = HashMap::new();
-            loop {
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let child_type = buf.get_u8();
-                if child_type == 0 {
-                    break; // TAG_End
-                }
-                if buf.remaining() < 2 {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let name = read_nbt_string(buf)?;
-                let value = read_nbt_payload(buf, child_type, deeper)?;
-                map.insert(name, value);
-            }
-            Ok(nbtx::Value::Compound(map))
-        }
-        11 => {
-            // TAG_Int_Array
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let length = nbt_length(buf)?;
-            if buf.remaining() / 4 < length {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let mut values = Vec::with_capacity(length);
-            for _ in 0..length {
-                values.push(buf.get_i32());
-            }
-            Ok(nbtx::Value::IntArray(values))
-        }
-        12 => {
-            // TAG_Long_Array
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let length = nbt_length(buf)?;
-            if buf.remaining() / 8 < length {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let mut values = Vec::with_capacity(length);
-            for _ in 0..length {
-                values.push(buf.get_i64());
-            }
-            Ok(nbtx::Value::LongArray(values))
-        }
-        _ => Err(ComponentReadError::InvalidData(format!(
-            "Unknown NBT tag type: {tag_type}"
-        ))),
+        9 => read_nbt_list(buf, depth),
+        10 => read_nbt_compound(buf, depth),
+        _ => read_flat_nbt(buf, tag_type),
     }
+}
+
+fn deeper(depth: usize) -> Result<usize, ComponentReadError> {
+    depth.checked_sub(1).ok_or_else(|| ComponentReadError::InvalidData("NBT is nested too deeply".to_string()))
+}
+
+fn read_nbt_list(buf: &mut Bytes, depth: usize) -> Result<nbtx::Value, ComponentReadError> {
+    let element_type = buf.try_get_u8()?;
+    let length = buf.try_get_i32()?;
+    let mut list = Vec::new();
+    // Without a type there is nothing in it, whatever the length says
+    if element_type != 0 {
+        for _ in 0..length {
+            list.push(read_nbt_payload(buf, element_type, deeper(depth)?)?);
+        }
+    }
+    Ok(nbtx::Value::List(list))
+}
+
+fn read_nbt_compound(buf: &mut Bytes, depth: usize) -> Result<nbtx::Value, ComponentReadError> {
+    let mut map = HashMap::new();
+    loop {
+        let tag_type = buf.try_get_u8()?;
+        if tag_type == 0 {
+            return Ok(nbtx::Value::Compound(map));
+        }
+        let name = read_nbt_string(buf)?;
+        let value = read_nbt_payload(buf, tag_type, deeper(depth)?)?;
+        map.insert(name, value);
+    }
+}
+
+#[inline(never)]
+fn read_flat_nbt(buf: &mut Bytes, tag_type: u8) -> Result<nbtx::Value, ComponentReadError> {
+    use nbtx::Value;
+    Ok(match tag_type {
+        // An end shouldn't be read directly
+        0 => Value::Compound(HashMap::new()),
+        1 => Value::Byte(buf.try_get_i8()?),
+        2 => Value::Short(buf.try_get_i16()?),
+        3 => Value::Int(buf.try_get_i32()?),
+        4 => Value::Long(buf.try_get_i64()?),
+        5 => Value::Float(buf.try_get_f32()?),
+        6 => Value::Double(buf.try_get_f64()?),
+        7 => Value::ByteArray(read_nbt_array(buf, Bytes::try_get_u8)?),
+        8 => Value::String(read_nbt_string(buf)?),
+        11 => Value::IntArray(read_nbt_array(buf, Bytes::try_get_i32)?),
+        12 => Value::LongArray(read_nbt_array(buf, Bytes::try_get_i64)?),
+        _ => return Err(ComponentReadError::InvalidData(format!("Unknown NBT tag type: {tag_type}"))),
+    })
 }
 
 #[cfg(test)]
@@ -1576,12 +1517,16 @@ mod tests {
             lists.extend([0, 0, 0, 0, 0]);
             read_nbt(&mut lists.into())
         };
-        assert!(nested(512).is_ok());
-        assert!(nested(513).is_err());
+        assert!(nested(513).is_ok());
+        assert!(nested(514).is_err());
         assert!(nested(1_000_000).is_err());
 
         let compounds = [10].into_iter().chain([10, 0, 0].repeat(1_000_000)).collect::<Vec<_>>();
         assert!(read_nbt(&mut compounds.into()).is_err());
+
+        let array = |length: usize| read_nbt(&mut [&[7], &(length as i32).to_be_bytes()[..], &vec![0; length]].concat().into());
+        assert!(array(2_097_152 - 4).is_ok());
+        assert!(array(2_097_152 - 3).is_err());
 
         // Two billion entries of nothing
         let mut nothing = Bytes::from_static(&[9, 0, 0x7F, 0xFF, 0xFF, 0xFF]);

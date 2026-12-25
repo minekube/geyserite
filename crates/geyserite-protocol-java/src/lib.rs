@@ -22,6 +22,7 @@ pub mod codec;
 pub mod data;
 pub mod error;
 pub mod minecraft_codec;
+pub mod nesting;
 pub mod packet;
 pub mod packets;
 pub mod protocol_codec;
