@@ -101,10 +101,8 @@ use crate::translator::protocol::bedrock::{
     BedrockShowCreditsTranslator, BedrockStructureBlockUpdateTranslator,
     BedrockStructureTemplateDataRequestTranslator, BedrockTextTranslator,
     BedrockToggleCrafterSlotRequestTranslator, InteractAction as GeyseriteInteractAction,
-    ServerboundBlockEntityDataPacket, ServerboundBlockPickRequestPacket, ServerboundBookEditAction,
-    ServerboundBookEditPacket, ServerboundCommandBlockUpdatePacket, ServerboundEntityPickRequestPacket,
+    ServerboundBlockPickRequestPacket, ServerboundCommandBlockUpdatePacket, ServerboundEntityPickRequestPacket,
     ServerboundFilterTextPacket, ServerboundInteractPacket, ServerboundLecternUpdatePacket,
-    ServerboundStructureBlockUpdatePacket, ServerboundStructureTemplateDataRequestPacket,
     ServerboundToggleCrafterSlotRequestPacket,
 };
 
@@ -1377,134 +1375,8 @@ impl PacketHandler {
                 let packet_len = data.len();
                 match InventoryTransactionPacket::deserialize(&mut data, self.protocol_version) {
                     Ok(pkt) => {
-                        use crate::translator::protocol::bedrock::inventory_transaction::*;
-                        use bedrock_protocol_rs::packet::InventoryTransactionType as BrTransType;
-
-                        let transaction_type = match pkt.transaction_type {
-                            BrTransType::Normal => TransactionType::Normal,
-                            BrTransType::InventoryMismatch => TransactionType::Mismatch,
-                            BrTransType::ItemUse => TransactionType::ItemUse,
-                            BrTransType::ItemUseOnEntity => TransactionType::ItemUseOnEntity,
-                            BrTransType::ItemRelease => TransactionType::ItemRelease,
-                        };
-
-                        let actions = pkt
-                            .actions
-                            .iter()
-                            .map(|a| TransactionAction {
-                                source_type: a.source.source_type,
-                                window_id: a.source.container_id,
-                                source_flag: a.source.flag,
-                                slot: a.slot,
-                                old_item: Some(TransactionItem {
-                                    network_id: a.from_item.runtime_id,
-                                    count: a.from_item.count as u32,
-                                    aux: a.from_item.damage as u32,
-                                    block_runtime_id: a.from_item.block_runtime_id as u32,
-                                }),
-                                new_item: Some(TransactionItem {
-                                    network_id: a.to_item.runtime_id,
-                                    count: a.to_item.count as u32,
-                                    aux: a.to_item.damage as u32,
-                                    block_runtime_id: a.to_item.block_runtime_id as u32,
-                                }),
-                            })
-                            .collect();
-
-                        let item_use_data = if pkt.transaction_type == BrTransType::ItemUse {
-                            let action = match pkt.action_type {
-                                0 => ItemUseAction::ClickBlock,
-                                1 => ItemUseAction::ClickAir,
-                                2 => ItemUseAction::BreakBlock,
-                                _ => ItemUseAction::ClickBlock,
-                            };
-                            Some(ItemUseData {
-                                action,
-                                block_position: (
-                                    pkt.block_position.x,
-                                    pkt.block_position.y as i32,
-                                    pkt.block_position.z,
-                                ),
-                                block_face: pkt.block_face,
-                                hotbar_slot: pkt.hotbar_slot,
-                                held_item: None,
-                                player_position: (
-                                    pkt.player_position.x,
-                                    pkt.player_position.y,
-                                    pkt.player_position.z,
-                                ),
-                                click_position: (
-                                    pkt.click_position.x,
-                                    pkt.click_position.y,
-                                    pkt.click_position.z,
-                                ),
-                                block_runtime_id: pkt.block_runtime_id,
-                                client_prediction: pkt.client_interact_prediction.id() as i32,
-                            })
-                        } else {
-                            None
-                        };
-
-                        let item_use_on_entity_data =
-                            if pkt.transaction_type == BrTransType::ItemUseOnEntity {
-                                let action = match pkt.action_type {
-                                    0 => ItemUseOnEntityAction::Interact,
-                                    1 => ItemUseOnEntityAction::Attack,
-                                    _ => ItemUseOnEntityAction::Interact,
-                                };
-                                Some(ItemUseOnEntityData {
-                                    entity_runtime_id: pkt.runtime_entity_id,
-                                    action,
-                                    hotbar_slot: pkt.hotbar_slot,
-                                    held_item: None,
-                                    player_position: (
-                                        pkt.player_position.x,
-                                        pkt.player_position.y,
-                                        pkt.player_position.z,
-                                    ),
-                                    click_position: (
-                                        pkt.click_position.x,
-                                        pkt.click_position.y,
-                                        pkt.click_position.z,
-                                    ),
-                                })
-                            } else {
-                                None
-                            };
-
-                        let item_release_data = if pkt.transaction_type == BrTransType::ItemRelease
-                        {
-                            let action = match pkt.action_type {
-                                0 => ItemReleaseAction::Release,
-                                1 => ItemReleaseAction::Consume,
-                                _ => ItemReleaseAction::Release,
-                            };
-                            Some(ItemReleaseData {
-                                action,
-                                hotbar_slot: pkt.hotbar_slot,
-                                held_item: None,
-                                head_position: (
-                                    pkt.head_position.x,
-                                    pkt.head_position.y,
-                                    pkt.head_position.z,
-                                ),
-                            })
-                        } else {
-                            None
-                        };
-
-                        let serverbound = ServerboundInventoryTransactionPacket {
-                            legacy_request_id: pkt.legacy_request_id,
-                            transaction_type,
-                            has_network_ids: pkt.using_net_ids,
-                            hotbar_slot: pkt.hotbar_slot,
-                            actions,
-                            item_use_data,
-                            item_use_on_entity_data,
-                            item_release_data,
-                            legacy_slots: pkt.legacy_slots,
-                        };
-                        BedrockInventoryTransactionTranslator.translate(&self.session, serverbound);
+                        crate::translator::protocol::bedrock::BedrockInventoryTransactionTranslator
+                            .translate(&self.session, pkt);
                     }
                     Err(_) => {
                         log_inventory_transaction_decode_failure(self.protocol_version, packet_len);
@@ -1577,8 +1449,7 @@ impl PacketHandler {
                 if let Ok(pkt) =
                     BlockEntityDataPacket::deserialize(&mut data, self.protocol_version)
                 {
-                    BedrockBlockEntityDataTranslator
-                        .translate(&self.session, convert_block_entity_data_packet(pkt));
+                    BedrockBlockEntityDataTranslator.translate(&self.session, pkt);
                 }
             }
             packet_ids::ENTITY_EVENT => {
@@ -1657,10 +1528,10 @@ impl PacketHandler {
             }
             packet_ids::BLOCK_PICK_REQUEST => if let Ok(packet) = BlockPickRequestPacket::deserialize(&mut data, self.protocol_version) { BedrockBlockPickRequestTranslator.translate(&self.session, convert_block_pick_request_packet(packet)); },
             packet_ids::ENTITY_PICK_REQUEST => if let Ok(packet) = EntityPickRequestPacket::deserialize(&mut data, self.protocol_version) { BedrockEntityPickRequestTranslator.translate(&self.session, convert_entity_pick_request_packet(packet)); },
-            packet_ids::BOOK_EDIT => if let Ok(packet) = BookEditPacket::deserialize(&mut data, self.protocol_version) { if let Some(packet) = convert_book_edit_packet(packet) { BedrockBookEditTranslator.translate(&self.session, packet); } },
+            packet_ids::BOOK_EDIT => if let Ok(packet) = BookEditPacket::deserialize(&mut data, self.protocol_version) { BedrockBookEditTranslator.translate(&self.session, packet); },
             packet_ids::COMMAND_BLOCK_UPDATE => if let Ok(packet) = CommandBlockUpdatePacket::deserialize(&mut data, self.protocol_version) { BedrockCommandBlockUpdateTranslator.translate(&self.session, convert_command_block_update_packet(packet)); },
-            packet_ids::STRUCTURE_BLOCK_UPDATE => if let Ok(packet) = StructureBlockUpdatePacket::deserialize(&mut data, self.protocol_version) { BedrockStructureBlockUpdateTranslator.translate(&self.session, convert_structure_block_update_packet(packet)); },
-            packet_ids::STRUCTURE_TEMPLATE_DATA_REQUEST => if let Ok(packet) = StructureTemplateDataRequestPacket::deserialize(&mut data, self.protocol_version) { if let Some(packet) = convert_structure_template_data_request_packet(packet) { BedrockStructureTemplateDataRequestTranslator.translate(&self.session, packet); } },
+            packet_ids::STRUCTURE_BLOCK_UPDATE => if let Ok(packet) = StructureBlockUpdatePacket::deserialize(&mut data, self.protocol_version) { BedrockStructureBlockUpdateTranslator.translate(&self.session, packet); },
+            packet_ids::STRUCTURE_TEMPLATE_DATA_REQUEST => if let Ok(packet) = StructureTemplateDataRequestPacket::deserialize(&mut data, self.protocol_version) { BedrockStructureTemplateDataRequestTranslator.translate(&self.session, packet); },
             _ => {
                 // Unhandled packet type
                 debug!("Unhandled Bedrock packet ID: {}", packet_id);
@@ -2325,22 +2196,6 @@ fn convert_interact_packet(pkt: InteractPacket) -> ServerboundInteractPacket {
     }
 }
 
-/// Converts a wire-format `BlockEntityDataPacket` into
-/// `BedrockBlockEntityDataTranslator`'s `ServerboundBlockEntityDataPacket`.
-///
-/// Extracted from `translate_packet_raw`'s `BLOCK_ENTITY_DATA` arm for unit testing (see
-/// `convert_interact_packet` doc comment for why).
-fn convert_block_entity_data_packet(
-    pkt: BlockEntityDataPacket,
-) -> ServerboundBlockEntityDataPacket {
-    ServerboundBlockEntityDataPacket {
-        x: pkt.block_position.x,
-        y: pkt.block_position.y as i32,
-        z: pkt.block_position.z,
-        nbt: pkt.data,
-    }
-}
-
 /// Converts a wire-format `FilterTextPacket` into `BedrockFilterTextTranslator`'s
 /// `ServerboundFilterTextPacket`.
 ///
@@ -2394,20 +2249,6 @@ fn convert_entity_pick_request_packet(pkt: EntityPickRequestPacket) -> Serverbou
     ServerboundEntityPickRequestPacket { runtime_entity_id: pkt.runtime_entity_id, hotbar_slot: pkt.hotbar_slot, with_data: pkt.with_data }
 }
 
-fn convert_book_edit_packet(pkt: BookEditPacket) -> Option<ServerboundBookEditPacket> {
-    let inventory_slot = u8::try_from(pkt.inventory_slot).ok()?;
-    let page_index = u8::try_from(pkt.page_number).ok()?;
-    let secondary_page_index = u8::try_from(pkt.secondary_page_number).ok()?;
-    let action = match pkt.action {
-        bedrock_protocol_rs::packet::BookEditAction::ReplacePage => ServerboundBookEditAction::ReplacePage,
-        bedrock_protocol_rs::packet::BookEditAction::AddPage => ServerboundBookEditAction::AddPage,
-        bedrock_protocol_rs::packet::BookEditAction::DeletePage => ServerboundBookEditAction::DeletePage,
-        bedrock_protocol_rs::packet::BookEditAction::SwapPages => ServerboundBookEditAction::SwapPages,
-        bedrock_protocol_rs::packet::BookEditAction::SignBook => ServerboundBookEditAction::Sign,
-    };
-    Some(ServerboundBookEditPacket { action, inventory_slot, page_index, secondary_page_index, text: pkt.text, photo_name: pkt.photo_name, title: pkt.title, author: pkt.author, xuid: pkt.xuid })
-}
-
 fn convert_command_block_update_packet(pkt: CommandBlockUpdatePacket) -> ServerboundCommandBlockUpdatePacket {
     let mode = match pkt.mode {
         bedrock_protocol_rs::packet::CommandBlockMode::Impulse => crate::translator::protocol::bedrock::BedrockCommandBlockMode::Impulse,
@@ -2415,22 +2256,6 @@ fn convert_command_block_update_packet(pkt: CommandBlockUpdatePacket) -> Serverb
         bedrock_protocol_rs::packet::CommandBlockMode::Chain => crate::translator::protocol::bedrock::BedrockCommandBlockMode::Chain,
     };
     ServerboundCommandBlockUpdatePacket { is_block: pkt.is_block, block_x: pkt.block_position.x, block_y: pkt.block_position.y, block_z: pkt.block_position.z, minecart_entity_id: pkt.minecart_runtime_entity_id, command: pkt.command, last_output: pkt.last_output, name: pkt.name, should_track_output: pkt.output_tracked, tick_delay: pkt.tick_delay as i32, execute_on_first_tick: pkt.executing_on_first_tick, mode, conditional: pkt.conditional, redstone_mode: pkt.redstone_mode }
-}
-
-fn convert_structure_block_update_packet(pkt: StructureBlockUpdatePacket) -> ServerboundStructureBlockUpdatePacket {
-    use crate::translator::protocol::bedrock::{StructureAnimationMode, StructureMirror, StructureMode, StructureRotation, StructureSettings};
-    let structure_mode = match pkt.structure_type { bedrock_protocol_rs::types::StructureBlockType::Data => StructureMode::Data, bedrock_protocol_rs::types::StructureBlockType::Save => StructureMode::Save, bedrock_protocol_rs::types::StructureBlockType::Load => StructureMode::Load, bedrock_protocol_rs::types::StructureBlockType::Corner => StructureMode::Corner, bedrock_protocol_rs::types::StructureBlockType::Invalid => StructureMode::Invalid, bedrock_protocol_rs::types::StructureBlockType::Export => StructureMode::Export };
-    let rotation = match pkt.settings.rotation { bedrock_protocol_rs::types::StructureRotation::None => StructureRotation::None, bedrock_protocol_rs::types::StructureRotation::Rotate90 => StructureRotation::Rotate90, bedrock_protocol_rs::types::StructureRotation::Rotate180 => StructureRotation::Rotate180, bedrock_protocol_rs::types::StructureRotation::Rotate270 => StructureRotation::Rotate270 };
-    let mirror = match pkt.settings.mirror { bedrock_protocol_rs::types::StructureMirror::None => StructureMirror::None, bedrock_protocol_rs::types::StructureMirror::X => StructureMirror::X, bedrock_protocol_rs::types::StructureMirror::Z => StructureMirror::Z, bedrock_protocol_rs::types::StructureMirror::Xz => StructureMirror::Xz };
-    let animation_mode = match pkt.settings.animation_mode { bedrock_protocol_rs::types::StructureAnimationMode::None => StructureAnimationMode::None, bedrock_protocol_rs::types::StructureAnimationMode::Layer => StructureAnimationMode::Layer, bedrock_protocol_rs::types::StructureAnimationMode::Blocks => StructureAnimationMode::Block };
-    let settings = StructureSettings { palette_name: pkt.settings.palette_name, ignore_entities: pkt.settings.ignoring_entities, ignore_blocks: pkt.settings.ignoring_blocks, non_ticking_players_and_ticking_areas: pkt.settings.non_ticking_players_and_ticking_areas_enabled, size_x: pkt.settings.size.x, size_y: pkt.settings.size.y, size_z: pkt.settings.size.z, offset_x: pkt.settings.offset.x, offset_y: pkt.settings.offset.y, offset_z: pkt.settings.offset.z, last_editing_player_entity_id: pkt.settings.last_edited_by_entity_id as u64, rotation, mirror, animation_mode, animation_seconds: pkt.settings.animation_seconds, integrity: pkt.settings.integrity_value, integrity_seed: pkt.settings.integrity_seed as u32, pivot_x: pkt.settings.pivot.x, pivot_y: pkt.settings.pivot.y, pivot_z: pkt.settings.pivot.z };
-    ServerboundStructureBlockUpdatePacket { block_x: pkt.block_position.x, block_y: pkt.block_position.y, block_z: pkt.block_position.z, structure_name: pkt.name, data_field: pkt.data_field, include_players: pkt.including_players, show_bounding_box: pkt.bounding_box_visible, structure_mode, settings, redstone_save_mode: pkt.redstone_save_mode as i32, should_trigger: pkt.powered, waterlogged: pkt.waterlogged }
-}
-
-fn convert_structure_template_data_request_packet(pkt: StructureTemplateDataRequestPacket) -> Option<ServerboundStructureTemplateDataRequestPacket> {
-    use crate::translator::protocol::bedrock::StructureTemplateRequestType;
-    let request_type = match pkt.operation { bedrock_protocol_rs::types::StructureTemplateRequestOperation::ExportFromSavedMode => StructureTemplateRequestType::ExportFromSaveMode, bedrock_protocol_rs::types::StructureTemplateRequestOperation::ExportFromLoadMode => StructureTemplateRequestType::ExportFromLoadMode, bedrock_protocol_rs::types::StructureTemplateRequestOperation::QuerySavedStructure => StructureTemplateRequestType::QuerySavedStructure, bedrock_protocol_rs::types::StructureTemplateRequestOperation::Import => StructureTemplateRequestType::ImportFromSaveMode, bedrock_protocol_rs::types::StructureTemplateRequestOperation::None => return None };
-    Some(ServerboundStructureTemplateDataRequestPacket { structure_name: pkt.name, block_x: pkt.position.x, block_y: pkt.position.y, block_z: pkt.position.z, request_type })
 }
 
 #[cfg(test)]
@@ -2608,10 +2433,6 @@ mod dispatch_wiring_tests {
     fn inbound_editor_packet_converters_preserve_live_translator_fields() {
         let block = convert_block_pick_request_packet(BlockPickRequestPacket { block_position: bedrock_protocol_rs::types::Vector3i::new(1, 2, 3), add_user_data: true, hotbar_slot: 5 });
         assert_eq!((block.x, block.y, block.z, block.include_data, block.hotbar_slot), (1, 2, 3, true, 5));
-        let book = convert_book_edit_packet(BookEditPacket { action: bedrock_protocol_rs::packet::BookEditAction::SignBook, inventory_slot: 1, title: "Title".into(), author: "Author".into(), ..Default::default() }).unwrap();
-        assert_eq!(book.action, ServerboundBookEditAction::Sign);
-        assert_eq!((book.title, book.author), ("Title".to_string(), "Author".to_string()));
-        assert!(convert_book_edit_packet(BookEditPacket { inventory_slot: 256, ..Default::default() }).is_none());
     }
 
     #[test]
@@ -2681,23 +2502,6 @@ mod dispatch_wiring_tests {
             };
             assert_eq!(convert_interact_packet(pkt).action, expected);
         }
-    }
-
-    #[test]
-    fn convert_block_entity_data_packet_maps_position_and_nbt_without_transposing_axes() {
-        use bedrock_protocol_rs::packet::BlockPosition;
-
-        let pkt = BlockEntityDataPacket {
-            block_position: BlockPosition {
-                x: 10,
-                y: 20,
-                z: -30,
-            },
-            data: vec![1, 2, 3],
-        };
-        let serverbound = convert_block_entity_data_packet(pkt);
-        assert_eq!((serverbound.x, serverbound.y, serverbound.z), (10, 20, -30));
-        assert_eq!(serverbound.nbt, vec![1, 2, 3]);
     }
 
     #[test]

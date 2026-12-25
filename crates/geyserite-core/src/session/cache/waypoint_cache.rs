@@ -485,11 +485,9 @@ fn legacy_waypoint_texture(distance_squared: f32) -> i32 {
     }
 }
 
-fn waypoint_group_uuid(waypoint: &WaypointData) -> Uuid {
-    waypoint.identity.uuid().unwrap_or_else(|| {
-        Uuid::parse_str(&waypoint.identity.cache_key())
-            .expect("Java string waypoint IDs must contain a UUID")
-    })
+/// Bedrock needs a UUID, but servers may use any text as the id
+fn waypoint_group_uuid(waypoint: &WaypointData) -> Option<Uuid> {
+    waypoint.identity.uuid().or_else(|| Uuid::parse_str(&waypoint.identity.cache_key()).ok())
 }
 
 /// Ported from: `AzimuthWaypoint.updatePosition()` - "Unintuitively, the
@@ -613,8 +611,11 @@ impl WaypointCache {
                 let Some(kind) = kind_for_payload(payload) else {
                     return;
                 };
+                let Some(group_uuid) = waypoint_group_uuid(&waypoint) else {
+                    tracing::warn!("The id of a waypoint isn't a UUID");
+                    return;
+                };
                 let color = resolve_waypoint_color(&waypoint);
-                let group_uuid = waypoint_group_uuid(&waypoint);
                 let style_identifier =
                     Identifier::parse(&waypoint.icon.style).unwrap_or_else(|error| {
                         let _ = error;
@@ -749,7 +750,6 @@ impl WaypointCache {
     /// Note: Use `GeyserSession::clear_waypoints()` to also send the locatorBar game rule update
     pub fn clear(&mut self) {
         self.waypoints.clear();
-        self.waypoint_colors.clear();
     }
 
     /// Tick the waypoint cache (for animations, updates, etc.)
@@ -838,6 +838,20 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn an_id_that_is_no_uuid_shows_nothing() {
+        let session = GeyserSession::for_test().await;
+        let waypoint = WaypointData {
+            identity: WaypointIdentity::Id("home".to_string()),
+            icon: Default::default(),
+            payload: Some(WaypointPayload::Vec3i { x: 0, y: 0, z: 0 }),
+        };
+        let mut cache = WaypointCache::new();
+        cache.handle_packet(&session, WaypointOperation::Track, waypoint);
+        assert!(cache.is_empty());
+        assert!(session.take_sent::<LocatorBarPacket>().is_empty());
+    }
+
     #[test]
     fn test_distance_squared() {
         let a = Vector3f::new(0.0, 0.0, 0.0);
@@ -863,7 +877,7 @@ mod tests {
             icon: Default::default(),
             payload: Some(WaypointPayload::Vec3i { x: 0, y: 0, z: 0 }),
         };
-        assert_eq!(waypoint_group_uuid(&waypoint), uuid);
+        assert_eq!(waypoint_group_uuid(&waypoint), Some(uuid));
     }
 
     #[test]

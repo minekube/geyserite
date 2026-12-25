@@ -1,231 +1,186 @@
-//! Bedrock book edit translator
+//! The player writes in a book
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/bedrock/BedrockBookEditTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockBookEditTranslator.java
-//!
-//! Handles book editing from Bedrock clients.
-//! Uses a BookEditCache to rate-limit updates and avoid server kicks.
 
-use crate::session::cache::{BookEditAction, PendingBookEdit};
+use bedrock_protocol_rs::packet::{BookEditAction, BookEditPacket};
+use geyserite_protocol_java::data::{
+    DataComponentType, DataComponentValue, Filterable, WritableBookContent,
+};
+use geyserite_protocol_java::packets::serverbound::ServerboundEditBookPacket;
+
+use crate::inventory::{GeyserItemStack, InventoryHolderRef};
 use crate::session::GeyserSession;
+use crate::translator::text::convert_incoming_to_plain_text;
 use crate::translator::PacketTranslator;
 
-/// Bedrock book edit action (from the packet)
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ServerboundBookEditAction {
-    /// Replace a page
-    ReplacePage,
-    /// Add a page
-    AddPage,
-    /// Delete a page
-    DeletePage,
-    /// Swap pages
-    SwapPages,
-    /// Finalize/sign the book
-    Sign,
-}
+/// The limits of the server, from `WrittenBookItem`
+const MAXIMUM_PAGE_EDIT_LENGTH: usize = 1024;
+/// Java edition limit. Bedrock edition has a limit of 50 pages.
+const MAXIMUM_PAGE_COUNT: usize = 100;
+const MAXIMUM_TITLE_LENGTH: usize = 16;
 
-/// Bedrock book edit packet
-#[derive(Debug, Clone)]
-pub struct ServerboundBookEditPacket {
-    /// Action type
-    pub action: ServerboundBookEditAction,
-    /// Inventory slot containing book
-    pub inventory_slot: u8,
-    /// Page index (for page operations)
-    pub page_index: u8,
-    /// Secondary page index (for swap)
-    pub secondary_page_index: u8,
-    /// Page text content
-    pub text: String,
-    /// Photo name (not used in Java)
-    pub photo_name: String,
-    /// Book title (for signing)
-    pub title: String,
-    /// Author name (for signing)
-    pub author: String,
-    /// XUID of author
-    pub xuid: String,
-}
-
-/// Translator for Bedrock book edit packets
 pub struct BedrockBookEditTranslator;
 
-/// Maximum page length allowed by Java Edition
-const MAXIMUM_PAGE_EDIT_LENGTH: usize = 8192;
-/// Maximum number of pages allowed in a book
-const MAXIMUM_PAGE_COUNT: usize = 100;
-/// Maximum title length allowed
-const MAXIMUM_TITLE_LENGTH: usize = 128;
-
-impl PacketTranslator<ServerboundBookEditPacket> for BedrockBookEditTranslator {
-    fn translate(&self, session: &GeyserSession, packet: ServerboundBookEditPacket) {
-        // Validate page length
-        if !packet.text.is_empty() && packet.text.len() > MAXIMUM_PAGE_EDIT_LENGTH {
-            tracing::warn!(
-                "Book page length {} exceeds maximum {}",
-                packet.text.len(),
-                MAXIMUM_PAGE_EDIT_LENGTH
-            );
+impl PacketTranslator<BookEditPacket> for BedrockBookEditTranslator {
+    fn translate(&self, session: &GeyserSession, packet: BookEditPacket) {
+        if packet.text.encode_utf16().count() > MAXIMUM_PAGE_EDIT_LENGTH {
+            tracing::warn!("Page length greater than server allowed!");
             return;
         }
-
-        let page = packet.page_index as usize;
+        let page = packet.page_number as usize;
         if page >= MAXIMUM_PAGE_COUNT {
-            tracing::warn!("Book page index {} out of acceptable bounds", page);
+            tracing::warn!("Edited page is out of acceptable bounds!");
             return;
         }
 
-        // Get held slot for the book
-        let held_slot = session.held_item_slot();
-
-        // Convert Bedrock formatting to plain text (strip formatting codes)
-        let plain_text = convert_incoming_to_plain_text(&packet.text);
-
-        // Convert to cache action type
-        let cache_action = match packet.action {
-            ServerboundBookEditAction::ReplacePage => BookEditAction::ReplacePage,
-            ServerboundBookEditAction::AddPage => BookEditAction::AddPage,
-            ServerboundBookEditAction::DeletePage => BookEditAction::DeletePage,
-            ServerboundBookEditAction::SwapPages => BookEditAction::SwapPages,
-            ServerboundBookEditAction::Sign => BookEditAction::Sign,
+        let _turn = session.inventory_turn();
+        let (book, slot) = {
+            let inventory = session.player_inventory().read();
+            (inventory.item_in_hand().clone(), inventory.held_item_slot())
         };
+        if book.is_empty() {
+            return;
+        }
+        let mut components = book.component_patch().cloned().unwrap_or_default();
+        let mut pages: Vec<String> = components.get_writable_book().map_or(vec![], |content| {
+            content.pages.iter().map(|page| page.raw.clone()).collect()
+        });
 
-        // Apply the edit to the cache and get the updated page list
-        let pages = session.book_edit_cache().write().apply_edit(
-            held_slot,
-            cache_action,
-            page,
-            packet.secondary_page_index as usize,
-            plain_text.clone(),
-        );
-
+        let text = || convert_incoming_to_plain_text(&packet.text);
         match packet.action {
-            ServerboundBookEditAction::ReplacePage
-            | ServerboundBookEditAction::AddPage
-            | ServerboundBookEditAction::DeletePage
-            | ServerboundBookEditAction::SwapPages => {
-                // Queue the update in the cache (rate-limited)
-                let pending = PendingBookEdit {
-                    slot: held_slot,
-                    pages,
-                    title: None,
-                };
-                session.book_edit_cache().write().set_packet(pending);
-
-                tracing::debug!(
-                    "Book edit queued: {:?} page {} ({} chars)",
-                    packet.action,
-                    page,
-                    packet.text.len()
-                );
+            BookEditAction::AddPage | BookEditAction::ReplacePage if page >= pages.len() => {
+                // Add empty pages in between
+                pages.resize(page, String::new());
+                pages.push(text());
             }
-            ServerboundBookEditAction::Sign => {
-                // Validate title length
-                let title = convert_incoming_to_plain_text(&packet.title);
-                if title.len() > MAXIMUM_TITLE_LENGTH {
-                    tracing::warn!(
-                        "Book title length {} exceeds maximum {}",
-                        title.len(),
-                        MAXIMUM_TITLE_LENGTH
-                    );
-                    return;
+            BookEditAction::AddPage => pages.insert(page, text()),
+            BookEditAction::ReplacePage => pages[page] = text(),
+            BookEditAction::DeletePage => {
+                if page < pages.len() {
+                    pages.remove(page);
                 }
-
-                // When signing, send the full page list with title
-                let pending = PendingBookEdit {
-                    slot: held_slot,
-                    pages,
-                    title: Some(title.clone()),
-                };
-                session.book_edit_cache().write().set_packet(pending);
-
-                // Force send immediately since there won't be more edits after signing
-                session.check_book_edit_for_send();
-
-                // Clear the book state since it's been signed
-                session.book_edit_cache().write().clear_book();
-
-                log_book_signed(title.len(), packet.author.len());
             }
+            BookEditAction::SwapPages => {
+                let other = packet.secondary_page_number as usize;
+                if page < pages.len() && other < pages.len() {
+                    pages.swap(page, other);
+                }
+            }
+            // As of JE 1.20.5, client no longer adds title and author on its own
+            BookEditAction::SignBook => {}
         }
-    }
-}
-
-/// Book metadata is client-controlled; diagnostic output intentionally carries lengths only.
-pub(crate) fn log_book_signed(title_len: usize, author_len: usize) {
-    tracing::debug!("Book signed (title_len={title_len}, author_len={author_len})");
-}
-
-/// Convert Bedrock formatting codes in incoming book text to plain text.
-///
-/// Strips § formatting codes from text. Java Edition doesn't support
-/// formatting codes in book text, so they need to be removed - unless the
-/// `gameplay.block-legacy-codes` config option is disabled, in which case the
-/// text is passed through unchanged (matches
-/// `MessageTranslator.convertIncomingToPlainText` from GeyserMC/Geyser@850d4deed).
-fn convert_incoming_to_plain_text(text: &str) -> String {
-    let block_legacy_codes = crate::geyser::Geyser::try_instance()
-        .map(|geyser| geyser.config().gameplay.block_legacy_codes)
-        .unwrap_or(true);
-
-    if !block_legacy_codes {
-        return text.to_string();
-    }
-
-    // Remove § formatting codes (each § followed by a color/format character)
-    let mut result = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-
-    while let Some(c) = chars.next() {
-        if c == '§' {
-            // Skip the formatting code character
-            chars.next();
-        } else {
-            result.push(c);
+        // Remove empty pages at the end
+        while pages.last().is_some_and(String::is_empty) {
+            pages.pop();
         }
-    }
 
-    result
-}
+        // Update local copy
+        let content =
+            WritableBookContent { pages: pages.iter().cloned().map(Filterable::new).collect() };
+        components.put(
+            DataComponentType::WritableBookContent,
+            DataComponentValue::WritableBookContent(content),
+        );
+        let book = GeyserItemStack::with_data_components(book.java_id(), book.amount(), components);
+        session.set_player_inventory_item(36 + slot, book);
+        InventoryHolderRef::Player.update_inventory(session);
 
-impl BedrockBookEditTranslator {
-    pub fn new() -> Self {
-        Self
-    }
-}
-
-impl Default for BedrockBookEditTranslator {
-    fn default() -> Self {
-        Self::new()
+        // The title tells the server that we're signing
+        let sign = packet.action == BookEditAction::SignBook;
+        let title = sign.then(|| convert_incoming_to_plain_text(&packet.title));
+        if title.as_ref().is_some_and(|it| it.encode_utf16().count() > MAXIMUM_TITLE_LENGTH) {
+            tracing::warn!("Book title larger than server allows!");
+            return;
+        }
+        let packet = ServerboundEditBookPacket::new(slot as i32, pages, title);
+        session.book_edit_cache().set_packet(packet);
+        if sign {
+            // There won't be any more book updates after this, so we can try sending the edit
+            // packet immediately
+            session.book_edit_cache().check_for_send(session);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::translator::inventory::RequestInfo;
 
-    #[test]
-    fn test_sign_book() {
-        let packet = ServerboundBookEditPacket {
-            action: ServerboundBookEditAction::Sign,
-            inventory_slot: 0,
-            page_index: 0,
-            secondary_page_index: 0,
-            text: String::new(),
-            photo_name: String::new(),
-            title: "My Book".to_string(),
-            author: "Player".to_string(),
-            xuid: "123".to_string(),
-        };
-        assert_eq!(packet.action, ServerboundBookEditAction::Sign);
+    fn edit(action: BookEditAction, page: i32, text: &str) -> BookEditPacket {
+        BookEditPacket { action, page_number: page, text: text.to_string(), ..Default::default() }
     }
 
-    #[test]
-    fn test_convert_incoming_to_plain_text() {
-        assert_eq!(convert_incoming_to_plain_text("Hello §aWorld"), "Hello World");
-        assert_eq!(convert_incoming_to_plain_text("§l§nBold"), "Bold");
-        assert_eq!(convert_incoming_to_plain_text("No formatting"), "No formatting");
-        assert_eq!(convert_incoming_to_plain_text("§"), "");
+    fn pages(session: &GeyserSession) -> Vec<String> {
+        let inventory = session.player_inventory().read();
+        let components = inventory.item_in_hand().component_patch().unwrap();
+        let book = components.get_writable_book().unwrap();
+        book.pages.iter().map(|page| page.raw.clone()).collect()
+    }
+
+    fn encoded(pages: &[&str], title: Option<&str>) -> (i32, bytes::Bytes) {
+        let pages = pages.iter().map(|page| page.to_string()).collect();
+        let packet = ServerboundEditBookPacket::new(2, pages, title.map(str::to_string));
+        let mut buf = bytes::BytesMut::new();
+        packet.encode(&mut buf);
+        (ServerboundEditBookPacket::PACKET_ID, buf.freeze())
+    }
+
+    #[tokio::test]
+    async fn edits_continue_what_is_in_the_book() {
+        let session = GeyserSession::for_test().await;
+        let id = (0..2000)
+            .find(|id| {
+                let item = GeyserItemStack::new(*id, 1);
+                session.identifier(&item).as_deref() == Some("minecraft:writable_book")
+            })
+            .unwrap();
+        let mut components = geyserite_protocol_java::data::DataComponents::default();
+        let content = WritableBookContent {
+            pages: ["one", "two"].map(|page| Filterable::new(page.to_string())).to_vec(),
+        };
+        components.put(
+            DataComponentType::WritableBookContent,
+            DataComponentValue::WritableBookContent(content),
+        );
+        let book = GeyserItemStack::with_data_components(id, 1, components);
+        session.player_inventory_mut().set_held_item_slot(2);
+        session.set_player_inventory_item(38, book);
+        let translate = |packet| BedrockBookEditTranslator.translate(&session, packet);
+
+        translate(edit(BookEditAction::ReplacePage, 1, "§lzwei"));
+        assert_eq!(pages(&session), ["one", "zwei"]);
+        translate(edit(BookEditAction::AddPage, 3, "vier"));
+        assert_eq!(pages(&session), ["one", "zwei", "", "vier"]);
+        translate(edit(BookEditAction::DeletePage, 3, ""));
+        assert_eq!(pages(&session), ["one", "zwei"]);
+        let swap = BookEditPacket {
+            secondary_page_number: 1,
+            ..edit(BookEditAction::SwapPages, 0, "")
+        };
+        translate(swap);
+        assert_eq!(pages(&session), ["zwei", "one"]);
+        translate(edit(BookEditAction::AddPage, 0, &"a".repeat(1025)));
+        translate(edit(BookEditAction::AddPage, 100, "too far"));
+        assert_eq!(pages(&session), ["zwei", "one"]);
+
+        // The server only gets the last state
+        assert!(session.sent_java_packets.lock().is_empty());
+        session.check_book_edit_for_send();
+        let sent = std::mem::take(&mut *session.sent_java_packets.lock());
+        assert_eq!(sent, [encoded(&["zwei", "one"], None)]);
+
+        // The next one has to wait, even the one that signs
+        let title = |title: &str| BookEditPacket {
+            title: title.to_string(),
+            ..edit(BookEditAction::SignBook, 0, "")
+        };
+        translate(title("A title that is too long"));
+        translate(title("§cNumbers"));
+        assert!(session.sent_java_packets.lock().is_empty());
+        tokio::time::sleep(std::time::Duration::from_millis(1010)).await;
+        session.check_book_edit_for_send();
+        assert_eq!(*session.sent_java_packets.lock(), [encoded(&["zwei", "one"], Some("Numbers"))]);
     }
 }

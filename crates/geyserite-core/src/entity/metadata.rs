@@ -16,6 +16,7 @@ use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use super::base::{Entity, EntityFlag};
 use super::boat::Paddle;
 use super::definitions::JavaEntityType;
+use crate::inventory::Potion;
 use crate::translator::protocol::java::set_entity_data::MetadataType;
 
 /// Type alias for a metadata translator function
@@ -112,6 +113,7 @@ fn register_all_translators(registry: &EntityMetadataRegistry) {
     register_enderman_translators(registry);
     register_spider_translators(registry);
     register_arrow_translators(registry);
+    register_thrown_potion_translators(registry);
     register_panda_translators(registry);
     register_boat_translators(registry);
 
@@ -245,8 +247,6 @@ fn translate_living_health(entity: &dyn Entity, metadata: &MetadataType) {
 
 /// Translate potion effect color (the color particles around the entity)
 fn translate_potion_effect_color(entity: &dyn Entity, metadata: &MetadataType) {
-    use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
-
     if let MetadataType::Int(color) = metadata {
         // Bedrock uses EFFECT_COLOR (8) for the color of potion particles
         // The color is an RGB integer on Bedrock (Java sends ARGB, we strip alpha)
@@ -261,8 +261,6 @@ fn translate_potion_effect_color(entity: &dyn Entity, metadata: &MetadataType) {
 
 /// Translate potion effect ambient flag
 fn translate_potion_effect_ambient(entity: &dyn Entity, metadata: &MetadataType) {
-    use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
-
     if let MetadataType::Boolean(ambient) = metadata {
         // Ambient effects have less visible, translucent particles (like from beacons)
         // Bedrock uses EFFECT_AMBIENT (9) as a byte (0 or 1)
@@ -449,8 +447,6 @@ fn translate_sulfur_cube_baby(entity: &dyn Entity, metadata: &MetadataType) {
 ///
 /// Ported from: `SulfurCubeEntity.setMaxFuse()`.
 fn translate_sulfur_cube_max_fuse(entity: &dyn Entity, metadata: &MetadataType) {
-    use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
-
     if let MetadataType::Int(fuse) = metadata {
         entity.set_fuse_tick_time(*fuse);
         entity
@@ -546,8 +542,6 @@ fn translate_panda_hidden_gene(entity: &dyn Entity, metadata: &MetadataType) {
 /// Ported from: `PandaEntity.setPandaFlags(ByteEntityMetadata)`. Only bits 0x02/0x04/0x08/0x10
 /// are read, matching Java exactly (it does not read bit 0x01 either).
 fn translate_panda_flags(entity: &dyn Entity, metadata: &MetadataType) {
-    use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
-
     if let MetadataType::Byte(flags) = metadata {
         let sitting = (*flags & 0x08) != 0;
         entity.base().set_flag(EntityFlag::Sneezing, (*flags & 0x02) != 0);
@@ -1032,8 +1026,6 @@ fn translate_horse_flags(entity: &dyn Entity, metadata: &MetadataType) {
 /// Bedrock uses separate VARIANT for color and MARK_VARIANT for markings.
 /// Ported from: HorseEntity.setHorseVariant()
 fn translate_horse_variant(entity: &dyn Entity, metadata: &MetadataType) {
-    use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
-
     if let MetadataType::Int(variant) = metadata {
         // Lower 8 bits = color (0-6 valid)
         let color = *variant & 0xFF;
@@ -1107,7 +1099,6 @@ fn register_enderman_translators(registry: &EntityMetadataRegistry) {
 ///
 /// Ported from: EndermanEntity.setCarriedBlock()
 fn translate_enderman_block(entity: &dyn Entity, metadata: &MetadataType) {
-    use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
     use crate::registry::BlockRegistries;
 
     if let MetadataType::OptionalBlockState(block) = metadata {
@@ -1199,6 +1190,56 @@ fn register_arrow_translators(registry: &EntityMetadataRegistry) {
         // physics simulation (see CachedEntityWithType::tick_projectile in add_entity.rs).
         registry.register(entity_type, 10, translate_arrow_in_ground);
     }
+    registry.register(JavaEntityType::Arrow, 11, translate_arrow_color);
+}
+
+/// Bedrock shows the effect of a tipped arrow, Java only sends the color of its particles.
+///
+/// Ported from: `ArrowEntity.setPotionEffectColor`
+fn translate_arrow_color(entity: &dyn Entity, metadata: &MetadataType) {
+    if let MetadataType::Int(color) = metadata {
+        // -1 means no color. The others can have an alpha channel, which Bedrock doesn't know
+        let effect = match color {
+            -1 => 0,
+            color => Potion::color_to_tipped_arrow_id(color & 0xFF_FFFF),
+        };
+        entity.base().set_entity_data(entity_data_id::CUSTOM_DISPLAY, EntityDataValue::Byte(effect));
+        entity.base().mark_metadata_dirty();
+    }
+}
+
+fn register_thrown_potion_translators(registry: &EntityMetadataRegistry) {
+    registry.register(JavaEntityType::Potion, 8, translate_thrown_potion);
+    registry.register(JavaEntityType::LingeringPotion, 8, translate_thrown_potion);
+}
+
+/// Ported from: `ThrownPotionEntity.setItem`
+fn translate_thrown_potion(entity: &dyn Entity, metadata: &MetadataType) {
+    let MetadataType::ItemStack(item) = metadata else {
+        return;
+    };
+    let base = entity.base();
+    let set_potion = |id| base.set_entity_data(entity_data_id::AUX_VALUE_DATA, EntityDataValue::Short(id));
+    if item.is_empty() {
+        set_potion(0);
+        base.set_flag(EntityFlag::Enchanted, false);
+        base.set_flag(EntityFlag::Lingering, false);
+    } else {
+        // Java doesn't care if the item is a potion
+        if let Some(contents) = item.data_components.get_potion_contents() {
+            if let Some(potion) = Potion::from_java_id(contents.potion_id()) {
+                set_potion(potion.bedrock_id());
+                let has_effect =
+                    !matches!(potion, Potion::Water | Potion::Mundane | Potion::Thick | Potion::Awkward);
+                base.set_flag(EntityFlag::Enchanted, has_effect);
+            } else {
+                set_potion(0);
+                tracing::debug!("Unknown Java potion: {}", contents.potion_id());
+            }
+        }
+        base.set_flag(EntityFlag::Lingering, entity.java_entity_type() == Some(JavaEntityType::LingeringPotion));
+    }
+    base.mark_metadata_dirty();
 }
 
 /// Translate the arrow/trident "in ground" flag.
@@ -1321,5 +1362,67 @@ mod tests {
             translator(&entity, &MetadataType::Int(4));
             assert_eq!(entity.base().scale(), 4.10, "{label} size 4");
         }
+    }
+
+    fn data_of(entity_type: JavaEntityType, id: i32, values: &[MetadataType]) -> EntityBase {
+        let entity = TypedEntity(EntityBase::new(1), entity_type);
+        let translator = ENTITY_METADATA_REGISTRY.get(entity_type, id).unwrap();
+        for value in values {
+            translator(&entity, value);
+        }
+        entity.0
+    }
+
+    struct TypedEntity(EntityBase, JavaEntityType);
+
+    impl Entity for TypedEntity {
+        fn base(&self) -> &EntityBase {
+            &self.0
+        }
+
+        fn bedrock_entity_type(&self) -> &str {
+            "minecraft:test"
+        }
+
+        fn java_entity_type(&self) -> Option<JavaEntityType> {
+            Some(self.1)
+        }
+    }
+
+    #[test]
+    fn arrows_show_the_effect_that_has_their_color() {
+        let effect = |color| {
+            data_of(JavaEntityType::Arrow, 11, &[MetadataType::Int(color)])
+                .get_entity_data(entity_data_id::CUSTOM_DISPLAY)
+        };
+        let healing = Potion::Healing.java_color() | 0xFF00_0000_u32 as i32;
+        let expected = Potion::Healing.tipped_arrow_id();
+        assert_eq!(effect(healing), Some(EntityDataValue::Byte(expected)));
+        assert_eq!(effect(-1), Some(EntityDataValue::Byte(0)));
+    }
+
+    #[test]
+    fn thrown_potions_look_like_their_item() {
+        use geyserite_protocol_java::data::DataComponents;
+        use geyserite_protocol_java::packets::ItemStackJava;
+
+        let item = |potion: Potion| {
+            let mut data_components = DataComponents::new();
+            data_components.set_potion_contents(potion.to_component());
+            MetadataType::ItemStack(ItemStackJava { item_id: 1, count: 1, data_components })
+        };
+        let aux = |base: &EntityBase| base.get_entity_data(entity_data_id::AUX_VALUE_DATA);
+
+        let splash = data_of(JavaEntityType::Potion, 8, &[item(Potion::Harming)]);
+        assert_eq!(aux(&splash), Some(EntityDataValue::Short(23)));
+        assert!(splash.get_flag(EntityFlag::Enchanted) && !splash.get_flag(EntityFlag::Lingering));
+
+        let lingering = data_of(JavaEntityType::LingeringPotion, 8, &[item(Potion::Water)]);
+        assert_eq!(aux(&lingering), Some(EntityDataValue::Short(0)));
+        assert!(!lingering.get_flag(EntityFlag::Enchanted) && lingering.get_flag(EntityFlag::Lingering));
+
+        let none = MetadataType::ItemStack(ItemStackJava::empty());
+        let emptied = data_of(JavaEntityType::LingeringPotion, 8, &[item(Potion::Harming), none]);
+        assert!(!emptied.get_flag(EntityFlag::Enchanted) && !emptied.get_flag(EntityFlag::Lingering));
     }
 }

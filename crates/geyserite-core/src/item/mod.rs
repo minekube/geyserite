@@ -53,8 +53,8 @@ pub use items::{
 pub use rarity::Rarity;
 pub use resolvable_component::{ResolvableComponent, ResolvedComponentValue};
 pub use types::{
-    ArmorItem, ArmorSlot, ArrowItem, AxolotlBucketItem, BlockItem, BlockToItemMap, BoatItem, Item,
-    ItemBuilder, ItemType, TippedArrowItem,
+    ArmorItem, ArmorSlot, BlockItem, BlockToItemMap, BoatItem, Item,
+    ItemBuilder, ItemType,
 };
 
 // Alias for Java-style access

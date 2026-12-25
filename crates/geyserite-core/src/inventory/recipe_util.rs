@@ -1,62 +1,7 @@
-//! Converts compact [`SlotDisplay`] recipe descriptions built from *live* inventory contents
-//! into Bedrock wire-format ingredient/output descriptors.
+//! Turns the displays that Java describes recipes with into ingredients and results for Bedrock
 //!
 //! Ported from: org/geysermc/geyser/inventory/recipe/RecipeUtil.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/recipe/RecipeUtil.java
-//!
-//! This is used by [`GeyserShapedRecipe::as_recipe_data`](super::recipe::GeyserShapedRecipe::as_recipe_data),
-//! [`GeyserShapelessRecipe::as_recipe_data`](super::recipe::GeyserShapelessRecipe::as_recipe_data), and
-//! [`GeyserSmithingRecipe::as_recipe_data`](super::recipe::GeyserSmithingRecipe::as_recipe_data) - all three
-//! only ever get constructed from a player's *live* crafting-grid/smithing-table contents (see
-//! `translator/protocol/java/inventory/container_set_slot.rs`), so every `SlotDisplay` this module
-//! sees resolves to exactly one concrete item (from [`GeyserItemStack::as_ingredient`]), never a
-//! composite/tag with multiple candidates from an actual server-declared recipe.
-//!
-//! This is functionally separate from `translator/protocol/java/recipe_book_add.rs` /
-//! `update_recipes.rs`, which translate the *static* recipe book (declared recipes, operating on
-//! raw Java item IDs) straight into Bedrock recipes without going through this `SlotDisplay`-based
-//! path - matching upstream Java, where `JavaRecipeBookAddTranslator`/`JavaUpdateRecipesTranslator`
-//! and this module's callers are also two independent (if similar) translation pipelines.
-//!
-//! ## Bedrock tag lookup (`RecipeUtil.lookupBedrockTag`)
-//!
-//! [`translate_to_input`]'s [`SlotDisplay::Composite`] and [`SlotDisplay::Tag`] branches first
-//! try to collapse their resolved Java item ID set into a single Bedrock `ItemTagDescriptor` via
-//! [`lookup_bedrock_tag`], backed by `Registries::tags()` (populated by
-//! `registry::populator::tag_registry_populator::TagRegistryPopulator::populate`). Only when no
-//! exact match exists do they fall back to expanding into multiple concrete `DefaultDescriptor`s
-//! (Java's `fallbackCompositeMapping`/per-item `Set<ItemDescriptorWithCount>` construction) -
-//! functionally equivalent either way (`lookupBedrockTag` requires an *exact* sorted-array match,
-//! and Java itself falls back to the same per-item expansion when it doesn't find one), just less
-//! compact on the wire when the fallback triggers.
-//!
-//! As with `recipe_book_add.rs`, this collapsing is currently unreachable in practice for this
-//! module's actual callers: a live `GeyserItemStack::as_ingredient()` never produces a
-//! `Composite` or `Tag` `SlotDisplay` (those only come from server-declared recipe ingredient
-//! trees, which this module never receives) - but it's still ported faithfully, both because
-//! `RecipeUtil.lookupBedrockTag` is unconditional in Java (it doesn't know its only caller here
-//! happens to never hit these branches) and because `Registries::tags()` now has a second,
-//! reachable consumer via [`lookup_bedrock_tag`]'s own unit tests.
-//!
-//! One piece of Java's `RecipeUtil` is deliberately *not* ported: the per-Bedrock-protocol-version
-//! `ThreadLocal<Map<int[], List<ItemDescriptorWithCount>>>` memoization cache around the
-//! `SlotDisplay::Tag` branch's `lookupBedrockTag` call. It's a pure performance optimization (avoid
-//! re-resolving the same tag's item list to descriptors repeatedly within one thread) with no
-//! observable behavioral effect, and Java's `ThreadLocal`-per-OS-thread model doesn't map onto how
-//! `GeyserSession` is used here.
-//!
-//! ## Protocol 775 (26.1): `Dyed`/`OnlyWithComponent`/`WithAnyPotion`
-//!
-//! [`translate_to_input`]/[`translate_to_output`] both handle [`SlotDisplay::Dyed`],
-//! [`SlotDisplay::OnlyWithComponent`], and [`SlotDisplay::WithAnyPotion`] (matching Java's
-//! `RecipeUtil.translateToInput`/`translateToOutput`, including Java's own gaps - see each
-//! branch's doc comment). Same as `Composite`/`Tag` above, these are currently unreachable from
-//! this module's actual callers (`GeyserItemStack::as_ingredient`/`as_result_display` never
-//! construct them - only a full wire-format `SlotDisplayData` -> [`SlotDisplay`] conversion for
-//! *server-declared* recipes would, which this port doesn't have yet), but are ported faithfully
-//! for the same reason: Java's `RecipeUtil` doesn't know its only caller here happens to never
-//! hit these branches either, and leaving them unhandled would silently diverge from Java the
-//! moment a caller does start producing them.
 
 use bedrock_protocol_rs::packet::{ItemDescriptor, ItemDescriptorWithCount, RecipeData};
 use once_cell::sync::Lazy;
@@ -125,29 +70,19 @@ pub fn translate_to_input(
         }
         SlotDisplay::WithRemainder { input, .. } => translate_to_input(session, input),
         SlotDisplay::Item(item_id) => Some(vec![from_item(session, *item_id)]),
-        SlotDisplay::ItemStack {
-            item_id,
-            count,
-            components,
-        } => {
-            let stack = live_stack(*item_id, *count, components);
+        SlotDisplay::ItemStack(stack) => {
+            let stack = GeyserItemStack::from_template(stack);
             let bedrock = ItemTranslator::translate_to_bedrock(session, &stack);
             Some(vec![descriptor_from_bedrock_item(&bedrock)])
         }
         SlotDisplay::Tag(tag) => {
             let key = ResourceKey::parse(tag);
-            let mut items = session.tag_cache().get_raw(&tag_registry::item(), &key);
+            let items = session.tag_cache().get_raw(&tag_registry::item(), &key);
             if items.is_empty() {
                 Some(vec![ItemDescriptorWithCount::empty()])
             } else if items.len() == 1 {
                 Some(vec![from_item(session, items[0])])
             } else {
-                // Java's `TagCache.loadTags` pre-sorts item-registry tag arrays at load time
-                // specifically so this lookup can compare them directly against `Registries.TAGS`'
-                // sorted keys (see `TagCache.loadTags(..., sort=true)` for the item registry).
-                // This port's `tag_cache` doesn't pre-sort, so sort locally here instead - same
-                // result, just deferred to point of use.
-                items.sort_unstable();
                 if let Some(tag_descriptor) = lookup_bedrock_tag(session, &items) {
                     return Some(tag_descriptor);
                 }
@@ -198,6 +133,10 @@ pub fn translate_to_input(
         // The dye affects the result; the recipe input is its target item.
         // Ported from `RecipeUtil.translateToInput(DyedSlotDisplay)`.
         SlotDisplay::Dyed { target, .. } => translate_to_input(session, target),
+        SlotDisplay::AnyFuel | SlotDisplay::SmithingTrim { .. } => {
+            tracing::warn!("Unimplemented slot display type for input: {slot_display:?}");
+            None
+        }
     }
 }
 
@@ -219,14 +158,10 @@ pub fn translate_to_output(
                 ItemTranslator::translate_to_bedrock(session, &stack),
             ))
         }
-        SlotDisplay::ItemStack {
-            item_id,
-            count,
-            components,
-        } => {
-            let stack = live_stack(*item_id, *count, components);
+        SlotDisplay::ItemStack(template) => {
+            let stack = GeyserItemStack::from_template(template);
             Some((
-                *item_id,
+                template.item_id,
                 ItemTranslator::translate_to_bedrock(session, &stack),
             ))
         }
@@ -335,19 +270,6 @@ pub fn combinations(
     Some((final_recipes, output.to_item_data()))
 }
 
-/// Build a live `GeyserItemStack` from a `SlotDisplay::ItemStack`'s fields, for feeding into
-/// `ItemTranslator::translate_to_bedrock`.
-fn live_stack(
-    item_id: i32,
-    count: i32,
-    components: &Option<crate::inventory::ItemComponents>,
-) -> GeyserItemStack {
-    match components {
-        Some(components) => GeyserItemStack::with_components(item_id, count, components.clone()),
-        None => GeyserItemStack::new(item_id, count),
-    }
-}
-
 /// Reduces a `CompositeSlotDisplay`'s contents to a sorted array of plain Java item IDs, for
 /// [`lookup_bedrock_tag`], or `None` if any sub-display isn't a "normal" single item (matches
 /// Java's `id == -1` -> early-return-to-fallback logic in `translateToInput`'s
@@ -359,11 +281,11 @@ fn composite_to_sorted_item_ids(contents: &[SlotDisplay]) -> Option<Vec<i32>> {
     for sub in contents {
         let id = match sub {
             SlotDisplay::Item(item_id) => Some(*item_id),
-            SlotDisplay::ItemStack {
-                item_id,
-                count,
-                components,
-            } if *count == 1 && components.is_none() => Some(*item_id),
+            SlotDisplay::ItemStack(stack)
+                if stack.count == 1 && stack.data_components.is_empty() =>
+            {
+                Some(stack.item_id)
+            }
             _ => None,
         };
         match id {
@@ -394,11 +316,7 @@ fn lookup_bedrock_tag(
 
 /// Matches Java's `RecipeUtil.fromItem`: item ID 0 (air) becomes the EMPTY sentinel, otherwise a
 /// `DefaultDescriptor` built directly from the item mapping.
-///
-/// Note: aux_value is always 0 here - the item registry doesn't currently track a Bedrock
-/// damage/aux value (Java's `mapping.getBedrockData()`); this matches the same documented gap in
-/// `recipe_book_add.rs::from_item`.
-fn from_item(session: &GeyserSession, java_item_id: i32) -> ItemDescriptorWithCount {
+pub(crate) fn from_item(session: &GeyserSession, java_item_id: i32) -> ItemDescriptorWithCount {
     if java_item_id == GeyserItemStack::AIR_ID {
         return ItemDescriptorWithCount::empty();
     }
@@ -407,7 +325,7 @@ fn from_item(session: &GeyserSession, java_item_id: i32) -> ItemDescriptorWithCo
     };
     ItemDescriptorWithCount::default_item_with_identifier(
         mapping.bedrock_runtime_id,
-        0,
+        mapping.bedrock_data,
         mapping.bedrock_identifier.clone(),
         1,
     )
@@ -415,7 +333,7 @@ fn from_item(session: &GeyserSession, java_item_id: i32) -> ItemDescriptorWithCo
 
 /// Matches `ItemDescriptorWithCount.fromItem(ItemData)` from CloudburstMC/Protocol: a
 /// `DefaultDescriptor` carrying the item's real runtime id/damage/count (as opposed to
-/// [`from_item`], which always forces count 1 and damage 0).
+/// [`from_item`], which always forces count 1).
 fn descriptor_from_bedrock_item(item: &BedrockItemData) -> ItemDescriptorWithCount {
     if item.is_empty() {
         return ItemDescriptorWithCount::empty();
@@ -478,7 +396,13 @@ fn cartesian_product(
 
 #[cfg(test)]
 mod tests {
+    use geyserite_protocol_java::data::{DataComponents, ItemStackTemplate};
+
     use super::*;
+
+    fn stack_display(item_id: i32, count: i32, data_components: DataComponents) -> SlotDisplay {
+        SlotDisplay::ItemStack(ItemStackTemplate { item_id, count, data_components })
+    }
 
     #[test]
     fn test_cartesian_product_basic() {
@@ -548,11 +472,7 @@ mod tests {
     fn test_composite_to_sorted_item_ids_accepts_componentless_single_item_stacks() {
         let contents = vec![
             SlotDisplay::Item(5),
-            SlotDisplay::ItemStack {
-                item_id: 1,
-                count: 1,
-                components: None,
-            },
+            stack_display(1, 1, DataComponents::new()),
         ];
         assert_eq!(composite_to_sorted_item_ids(&contents), Some(vec![1, 5]));
     }
@@ -560,13 +480,11 @@ mod tests {
     #[test]
     fn test_composite_to_sorted_item_ids_rejects_stack_with_components() {
         // Matches Java's `itemStack.getDataComponentsPatch() != null` -> id = -1 -> bail out.
+        let mut components = DataComponents::new();
+        components.set_custom_name("Named".to_string());
         let contents = vec![
             SlotDisplay::Item(1),
-            SlotDisplay::ItemStack {
-                item_id: 2,
-                count: 1,
-                components: Some(crate::inventory::ItemComponents::default()),
-            },
+            stack_display(2, 1, components),
         ];
         assert_eq!(composite_to_sorted_item_ids(&contents), None);
     }
@@ -576,11 +494,7 @@ mod tests {
         // Matches Java's `itemStack.getAmount() == 1` check.
         let contents = vec![
             SlotDisplay::Item(1),
-            SlotDisplay::ItemStack {
-                item_id: 2,
-                count: 2,
-                components: None,
-            },
+            stack_display(2, 2, DataComponents::new()),
         ];
         assert_eq!(composite_to_sorted_item_ids(&contents), None);
     }
@@ -594,13 +508,6 @@ mod tests {
         assert_eq!(composite_to_sorted_item_ids(&contents), None);
     }
 
-    /// Exercises the same `Registries::tags()` map lookup [`lookup_bedrock_tag`] performs
-    /// (`&GeyserSession`-taking wrapper isn't independently unit-tested here - this codebase has
-    /// no lightweight `GeyserSession` test constructor, see `recipe.rs`'s own tests, which for
-    /// the same reason never exercise `as_recipe_data`/its `GeyserSession`-taking callees either
-    /// - but the real map contents and lookup semantics it depends on are covered here and in
-    /// `registry::populator::tag_registry_populator`'s tests, against the real
-    /// protocol-specific `item_tags.26_*.json` resource files).
     #[test]
     fn test_bedrock_tag_lookup_against_real_registry_data() {
         use crate::registry::populator::TagRegistryPopulator;

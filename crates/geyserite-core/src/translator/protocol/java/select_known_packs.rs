@@ -5,6 +5,8 @@
 //!
 //! Handles known data pack selection during configuration phase.
 
+use geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION;
+
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -16,12 +18,8 @@ const KNOWN_PACK_IDS: &[&str] = &[
     "minecart_improvements",
 ];
 
-/// Supported Minecraft version for known packs
-/// This should match the Java Edition version we're targeting
-const SUPPORTED_MINECRAFT_VERSION: &str = "1.21.4";
-
 /// A known data pack
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct KnownPack {
     /// Namespace (usually "minecraft")
     pub namespace: String,
@@ -43,25 +41,7 @@ pub struct JavaSelectKnownPacksTranslator;
 
 impl PacketTranslator<ClientboundSelectKnownPacksPacket> for JavaSelectKnownPacksTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSelectKnownPacksPacket) {
-        // Filter to packs we recognize
-        let mut recognized_packs = Vec::new();
-
-        for pack in &packet.known_packs {
-            if pack.namespace == "minecraft" && KNOWN_PACK_IDS.contains(&pack.id.as_str()) {
-                // Check if version matches - we accept if version matches or if it's a newer version
-                // (packs are generally backwards compatible)
-                if pack.version == SUPPORTED_MINECRAFT_VERSION || version_is_compatible(&pack.version) {
-                    recognized_packs.push(pack.clone());
-                } else {
-                    tracing::debug!(
-                        "Skipping known pack {} - version {} doesn't match {}",
-                        pack.id,
-                        pack.version,
-                        SUPPORTED_MINECRAFT_VERSION
-                    );
-                }
-            }
-        }
+        let recognized_packs = recognized_packs(&packet.known_packs);
 
         tracing::debug!(
             "Selected {}/{} known packs: {:?}",
@@ -87,22 +67,14 @@ impl Default for JavaSelectKnownPacksTranslator {
     }
 }
 
-/// Check if a pack version is compatible with our supported version
-///
-/// We consider a version compatible if it's the same major.minor version
-/// (e.g., 1.21.x versions are compatible with 1.21.4)
-fn version_is_compatible(version: &str) -> bool {
-    // Parse both versions to compare major.minor
-    let supported_parts: Vec<&str> = SUPPORTED_MINECRAFT_VERSION.split('.').collect();
-    let pack_parts: Vec<&str> = version.split('.').collect();
-
-    // Must have at least major.minor
-    if supported_parts.len() < 2 || pack_parts.len() < 2 {
-        return false;
-    }
-
-    // Compare major and minor versions - same major.minor is compatible
-    supported_parts[0] == pack_parts[0] && supported_parts[1] == pack_parts[1]
+/// The server doesn't send what is in these, so they have to be of exactly this version
+fn recognized_packs(packs: &[KnownPack]) -> Vec<KnownPack> {
+    packs
+        .iter()
+        .filter(|pack| pack.namespace == "minecraft" && pack.version == MINECRAFT_VERSION)
+        .filter(|pack| KNOWN_PACK_IDS.contains(&pack.id.as_str()))
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]
@@ -110,35 +82,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_packet_creation() {
-        let packet = ClientboundSelectKnownPacksPacket {
-            known_packs: vec![KnownPack {
-                namespace: "minecraft".to_string(),
-                id: "core".to_string(),
-                version: "1.21.4".to_string(),
-            }],
+    fn only_the_packs_of_this_version_are_known() {
+        let pack = |namespace: &str, id: &str, version: &str| KnownPack {
+            namespace: namespace.to_string(),
+            id: id.to_string(),
+            version: version.to_string(),
         };
-        assert_eq!(packet.known_packs.len(), 1);
-    }
-
-    #[test]
-    fn test_known_pack_ids() {
-        assert!(KNOWN_PACK_IDS.contains(&"core"));
-        assert!(!KNOWN_PACK_IDS.contains(&"unknown"));
-    }
-
-    #[test]
-    fn test_version_compatibility() {
-        // Same version should be compatible
-        assert!(version_is_compatible("1.21.4"));
-        // Same major.minor should be compatible
-        assert!(version_is_compatible("1.21.3"));
-        assert!(version_is_compatible("1.21.5"));
-        // Different minor version should not be compatible
-        assert!(!version_is_compatible("1.20.4"));
-        assert!(!version_is_compatible("1.22.0"));
-        // Invalid versions should not be compatible
-        assert!(!version_is_compatible("invalid"));
-        assert!(!version_is_compatible("1"));
+        let core = pack("minecraft", "core", MINECRAFT_VERSION);
+        let packs = [
+            core.clone(),
+            pack("minecraft", "core", "26.1"),
+            pack("minecraft", "unknown", MINECRAFT_VERSION),
+            pack("other", "core", MINECRAFT_VERSION),
+        ];
+        assert_eq!(recognized_packs(&packs), [core]);
     }
 }

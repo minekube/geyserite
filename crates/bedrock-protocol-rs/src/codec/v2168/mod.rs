@@ -77,7 +77,7 @@
 //! - `SOUND_EVENTS` replaces ID 611 (was `UNDEFINED` at v1001) with `MOUNT`
 //!   and inserts 612-614 (`DISMOUNT`, `STRAW_BED_BREAK_LEAVE`, a new
 //!   `UNDEFINED`) - ported as named constants in
-//!   `packet::level_sound_event::sound_events` (not currently constructed by
+//!   `packet::sound_events` (not currently constructed by
 //!   any translator, matching Geyser's own lack of usage at this pin).
 //!
 //! `BedrockCodecHelper_v2168` and this module's own `create_codec` are not

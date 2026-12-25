@@ -239,7 +239,7 @@ pub fn is_repairing(
     };
 
     let component_cache = session.component_cache().read();
-    let Some(DataComponentValue::Repairable(repairable)) =
+    let Some(DataComponentValue::HolderSet(repairable)) =
         input.get_component(&java_identifier, &component_cache, DataComponentType::Repairable)
     else {
         return false;
@@ -376,7 +376,7 @@ pub fn calc_level_cost(
 ///
 /// Ported from: `AnvilInventoryUpdater.updateInventoryState(GeyserSession, AnvilContainer)`.
 pub fn update_inventory_state(session: &crate::session::GeyserSession, inventory: &crate::inventory::Inventory) {
-    use crate::translator::text::MessageTranslator;
+    use crate::translator::text::convert_component_to_plain_text;
 
     let input = inventory.get_item(0);
     if *input != inventory.anvil_last_input() {
@@ -387,7 +387,7 @@ pub fn update_inventory_state(session: &crate::session::GeyserSession, inventory
         // result in a FilterTextPacket.
         let original_name = input
             .custom_name()
-            .map(MessageTranslator::convert_to_plain_text)
+            .map(|name| convert_component_to_plain_text(name, &session.locale()))
             .unwrap_or_default();
         session.send_rename_item(&original_name);
 
@@ -515,5 +515,29 @@ mod tests {
     fn calc_merge_repair_cost_is_zero_when_material_damaged_112_percent_or_more() {
         // 112% of 250 = 280. Material damage >= 280 means material won't help.
         assert_eq!(calc_merge_repair_cost(50, 280, 250), 0);
+    }
+
+    #[tokio::test]
+    async fn a_new_item_sends_its_name_as_plain_text() {
+        use crate::inventory::{ContainerType, GeyserItemStack, Inventory};
+        use geyserite_protocol_java::data::DataComponents;
+        use geyserite_protocol_java::packets::serverbound::ServerboundRenameItemPacket;
+
+        let session = crate::session::GeyserSession::for_test().await;
+        let mut components = DataComponents::new();
+        components.set_custom_name(
+            r#"{"text":"Old ","color":"red","extra":["Sword"]}"#.into(),
+        );
+        let mut inventory = Inventory::new(1, 3, Some(ContainerType::Anvil));
+        inventory.set_item(0, GeyserItemStack::with_data_components(1, 1, components));
+
+        update_inventory_state(&session, &inventory);
+        // Nothing changed, so nothing is sent
+        update_inventory_state(&session, &inventory);
+
+        let sent = session.sent_java_packets.lock();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, ServerboundRenameItemPacket::PACKET_ID);
+        assert_eq!(&sent[0].1[..], b"\x09Old Sword");
     }
 }
