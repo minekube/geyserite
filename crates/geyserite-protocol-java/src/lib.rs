@@ -26,6 +26,7 @@ pub mod error;
 #[cfg(test)]
 mod java_vectors;
 pub mod minecraft_codec;
+pub mod nesting;
 pub mod packet;
 pub mod packets;
 pub mod protocol_codec;

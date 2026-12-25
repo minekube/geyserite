@@ -29,6 +29,13 @@ use tokio::sync::{mpsc, watch};
 /// How long connecting may take, and how long the server may be silent
 const TIMEOUT: Duration = Duration::from_secs(30);
 
+/// The buffer for what the server sends, and how much may be in it before a new one takes its place
+const BUFFER: usize = 4096;
+const LARGE: usize = 16 * 1024;
+
+/// How long a server has to read the rest after the player left
+const LAST_PACKETS: Duration = Duration::from_secs(5);
+
 /// The message that tells the server where the player really connects from.
 ///
 /// Ported from: `NettyHelper.initializeHAProxySupport`, which sends version 2 of the PROXY protocol
@@ -119,10 +126,28 @@ enum Outgoing {
     Close,
 }
 
-/// Writes the packets until the connection is closed, which happens after the last one was written
+/// Writes the packets until the connection is closed, which happens after the last one was written.
+/// A server that reads nothing anymore can't keep it open.
+async fn write_until_closed(
+    outgoing: mpsc::UnboundedReceiver<Outgoing>,
+    mut writer: OwnedWriteHalf,
+    queued: Arc<AtomicUsize>,
+    mut connected: watch::Receiver<bool>,
+) {
+    let given_up = async {
+        // An error means that nobody has the connection anymore
+        let _ = connected.wait_for(|connected| !connected).await;
+        tokio::time::sleep(LAST_PACKETS).await;
+    };
+    tokio::select! {
+        () = write_packets(outgoing, &mut writer, queued) => { let _ = writer.shutdown().await; }
+        () = given_up => {}
+    }
+}
+
 async fn write_packets(
     mut outgoing: mpsc::UnboundedReceiver<Outgoing>,
-    mut writer: OwnedWriteHalf,
+    writer: &mut OwnedWriteHalf,
     queued: Arc<AtomicUsize>,
 ) {
     let mut codec = PacketCodec::new();
@@ -149,7 +174,6 @@ async fn write_packets(
             crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(event);
         }
     }
-    let _ = writer.shutdown().await;
 }
 
 /// Packet bytes can contain arbitrary player identity and are never diagnostic output.
@@ -181,6 +205,8 @@ pub struct DownstreamReader {
     reader: OwnedReadHalf,
     codec: PacketCodec,
     buffer: BytesMut,
+    /// Whether more was in the buffer than it should keep room for
+    is_large: bool,
     connected: watch::Receiver<bool>,
 }
 
@@ -196,6 +222,11 @@ impl DownstreamReader {
                 Ok(None) => {}
                 Err(error) => return Err(ReadError::Failed(error.to_string())),
             }
+            if self.is_large && self.buffer.is_empty() {
+                // It would stay as big as the largest packet, like a chunk, until the player leaves
+                self.buffer = BytesMut::with_capacity(BUFFER);
+                self.is_large = false;
+            }
             let encrypted_from = self.buffer.len();
             let read = tokio::select! {
                 read = tokio::time::timeout(TIMEOUT, self.reader.read_buf(&mut self.buffer)) => read,
@@ -204,7 +235,10 @@ impl DownstreamReader {
             match read {
                 Err(_) => return Err(ReadError::TimedOut),
                 Ok(Ok(0)) => return Err(ReadError::EndOfStream),
-                Ok(Ok(_)) => self.codec.decrypt_in_place(&mut self.buffer[encrypted_from..]),
+                Ok(Ok(_)) => {
+                    self.is_large |= self.buffer.len() > LARGE;
+                    self.codec.decrypt_in_place(&mut self.buffer[encrypted_from..]);
+                }
                 Ok(Err(error)) => return Err(ReadError::Failed(error.to_string())),
             }
         }
@@ -256,11 +290,12 @@ impl DownstreamSession {
         let (reader, writer) = stream.into_split();
         let (outgoing, packets) = mpsc::unbounded_channel();
         let (session, connected) = Self::new(outgoing);
-        tokio::spawn(write_packets(packets, writer, session.queued.clone()));
+        tokio::spawn(write_until_closed(packets, writer, session.queued.clone(), connected.clone()));
         let reader = DownstreamReader {
             reader,
             codec: PacketCodec::new(),
-            buffer: BytesMut::with_capacity(4096),
+            buffer: BytesMut::with_capacity(BUFFER),
+            is_large: false,
             connected,
         };
         Ok((session, reader))
@@ -475,6 +510,41 @@ mod tests {
         drop(server);
         assert!(matches!(reader.read().await, Err(ReadError::EndOfStream)));
         assert!(!session.is_closed());
+    }
+
+    #[tokio::test]
+    async fn a_large_packet_does_not_keep_its_buffer() {
+        let (_session, mut reader, mut server) = connected().await;
+        let mut codec = PacketCodec::new();
+        for size in [300_000, 10, 20, 30, 1_000_000, 40, 50] {
+            let sent = RawPacket::new(1, vec![7; size].into());
+            let encoded = codec.encode(&sent).unwrap().repeat(2);
+            // At the same time, as the system doesn't always have room for all of it
+            let read = async { [reader.read().await.unwrap().data, reader.read().await.unwrap().data] };
+            let (written, received) = tokio::join!(server.write_all(&encoded), read);
+            written.unwrap();
+            assert_eq!(received, [sent.data.clone(), sent.data]);
+        }
+        // Reading on is what finds the buffer empty
+        assert!(tokio::time::timeout(Duration::from_millis(50), reader.read()).await.is_err());
+        assert!(reader.buffer.capacity() <= BUFFER, "{}", reader.buffer.capacity());
+    }
+
+    #[tokio::test]
+    async fn a_server_that_reads_nothing_does_not_keep_the_connection() {
+        let (session, reader, mut server) = connected().await;
+        for _ in 0..64 {
+            session.send_packet(&RawPacket::new(1, vec![7; 1024 * 1024].into())).unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(session.queued() > 0, "the system has bigger buffers than expected");
+        session.close();
+        drop(reader);
+        tokio::time::sleep(LAST_PACKETS + Duration::from_secs(1)).await;
+        assert!(session.outgoing.is_closed());
+        // The connection is gone too, after what the system had taken already
+        let mut rest = vec![0; 1024 * 1024];
+        while server.read(&mut rest).await.is_ok_and(|read| read > 0) {}
     }
 
     #[test]

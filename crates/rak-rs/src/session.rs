@@ -25,7 +25,7 @@ use crate::split_packet::SplitPacket;
 const MAX_RECEIVE_GAP: i64 = 32_768;
 /// Charged per queued ordered message on top of its payload.
 const ORDERING_ENTRY_OVERHEAD: usize = 2048;
-const MAX_QUEUED_BYTES: usize = 64 * 1024 * 1024;
+pub(crate) const MAX_QUEUED_BYTES: usize = 64 * 1024 * 1024;
 const MAX_SPLIT_QUEUED_BYTES: usize = 8 * 1024 * 1024;
 const MAX_ORDERING_QUEUED_BYTES: usize = 8 * 1024 * 1024;
 /// Split messages a peer can have in progress.
@@ -81,7 +81,10 @@ pub struct Session {
     /// Reliable indices from `expected_reliable` on, true if still missing.
     missing_reliable: VecDeque<bool>,
     expected_ordered: [u32; ORDERING_CHANNELS],
-    ordering_queues: [BTreeMap<u32, Bytes>; ORDERING_CHANNELS],
+    /// By ordering index, then by when they arrived. A peer can use an index twice, both are held then.
+    ordering_queues: [BTreeMap<(u32, u64), Bytes>; ORDERING_CHANNELS],
+    /// Messages that were ever put into the ordering queues.
+    ordering_queued: u64,
     ordering_queued_bytes: usize,
     splits: Vec<Option<SplitPacket>>,
     split_queued_bytes: usize,
@@ -123,6 +126,7 @@ impl Session {
             missing_reliable: VecDeque::new(),
             expected_ordered: [0; ORDERING_CHANNELS],
             ordering_queues: Default::default(),
+            ordering_queued: 0,
             ordering_queued_bytes: 0,
             splits: (0..SPLIT_SLOTS).map(|_| None).collect(),
             split_queued_bytes: 0,
@@ -173,11 +177,16 @@ impl Session {
         }
         let weight = self.next_weight(priority);
         for frame in frames {
-            self.queued_bytes += frame.payload.len();
+            hold(&mut self.queued_bytes, frame.payload.len());
             self.outgoing.insert((weight, self.queued_frames), frame);
             self.queued_frames += 1;
         }
         Ok(())
+    }
+
+    /// Bytes that wait to be sent for the first time.
+    pub fn queued_bytes(&self) -> usize {
+        self.queued_bytes
     }
 
     /// Takes one datagram of the peer. An error means it is broken and the session has ended.
@@ -217,7 +226,7 @@ impl Session {
         // First drop what the peer gave up on, so that it does not count against it
         for slot in &mut self.splits {
             if let Some(split) = slot.take_if(|split| split.expired(now)) {
-                self.split_queued_bytes -= split.size();
+                release(&mut self.split_queued_bytes, split.size());
             }
         }
         if self.split_queued_bytes > MAX_SPLIT_QUEUED_BYTES {
@@ -336,7 +345,7 @@ impl Session {
             if !other.expired(now) {
                 return Ok(None);
             }
-            self.split_queued_bytes -= other.size();
+            release(&mut self.split_queued_bytes, other.size());
             *slot = None;
         }
         let split = match slot {
@@ -345,9 +354,9 @@ impl Session {
         };
         let before = split.size();
         let message = split.add(part, payload)?;
-        self.split_queued_bytes += split.size() - before;
+        hold(&mut self.split_queued_bytes, split.size() - before);
         if message.is_some() {
-            self.split_queued_bytes -= split.size();
+            release(&mut self.split_queued_bytes, split.size());
             *slot = None;
         }
         Ok(message)
@@ -364,10 +373,9 @@ impl Session {
             return Ok(());
         }
         if distance > 0 {
-            let size = message.len() + ORDERING_ENTRY_OVERHEAD;
-            if self.ordering_queues[channel].insert(index, message).is_none() {
-                self.ordering_queued_bytes += size;
-            }
+            hold(&mut self.ordering_queued_bytes, message.len() + ORDERING_ENTRY_OVERHEAD);
+            self.ordering_queues[channel].insert((index, self.ordering_queued), message);
+            self.ordering_queued += 1;
             return Ok(());
         }
         if distance < 0 {
@@ -375,8 +383,13 @@ impl Session {
         }
         self.expected_ordered[channel] += 1;
         self.deliver(now, message)?;
-        while let Some(message) = self.ordering_queues[channel].remove(&self.expected_ordered[channel]) {
-            self.ordering_queued_bytes -= message.len() + ORDERING_ENTRY_OVERHEAD;
+        while let Some(entry) = self.ordering_queues[channel].first_entry() {
+            // Also at a second message of an index that was delivered. It stays, so the limit ends such a session.
+            if entry.key().0 != self.expected_ordered[channel] {
+                break;
+            }
+            let message = entry.remove();
+            release(&mut self.ordering_queued_bytes, message.len() + ORDERING_ENTRY_OVERHEAD);
             self.expected_ordered[channel] += 1;
             self.deliver(now, message)?;
         }
@@ -417,12 +430,17 @@ impl Session {
                 self.acknowledge(&datagram);
             }
         }
+        // Resent after all ranges were read. Other ranges could cover the new indices too, and one
+        // datagram would make this side send everything in flight hundreds of times.
+        let mut lost = Vec::new();
         for range in std::mem::take(&mut self.incoming_nacks) {
-            // Resent under a new index past this range
             while let Some(datagram) = self.take_sent(range) {
                 self.window.on_nack();
-                self.send_datagram(now, datagram, false);
+                lost.push(datagram);
             }
+        }
+        for datagram in lost {
+            self.send_datagram(now, datagram, false);
         }
         while !self.outgoing_acks.is_empty() {
             let acks = encode_ranges(false, &mut self.outgoing_acks, self.mtu - DATAGRAM_HEADER_SIZE);
@@ -509,7 +527,7 @@ impl Session {
             }
             bandwidth -= size;
             let frame = entry.remove();
-            self.queued_bytes -= frame.payload.len();
+            release(&mut self.queued_bytes, frame.payload.len());
             if datagram.size() + frame.size() > self.mtu - DATAGRAM_HEADER_SIZE {
                 self.send_datagram(now, std::mem::take(&mut datagram), true);
             }
@@ -594,6 +612,17 @@ impl Session {
         self.last_minimum_weight = next - step * level + level;
         next
     }
+}
+
+/// Adds to a count of queued bytes.
+fn hold(count: &mut usize, size: usize) {
+    *count = count.saturating_add(size);
+}
+
+/// Takes from a count of queued bytes. One that would fall below zero is wrong and no longer limits anything, so it
+/// becomes the maximum, which ends the session at the next tick.
+fn release(count: &mut usize, size: usize) {
+    *count = count.checked_sub(size).unwrap_or(usize::MAX);
 }
 
 fn initial_weights() -> [i64; 4] {

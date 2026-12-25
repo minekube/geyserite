@@ -1,7 +1,8 @@
 //! Reads what Cloudburst's own codec wrote and writes the same bytes again
 //!
 //! `fixtures/cloudburst.tsv` holds random packets of every version, one per line: version, packet
-//! name, id and the bytes in hex. `CLOUDBURST_VECTORS` names another file to check instead.
+//! name, id and the bytes in hex. `tools/java-wire-vectors/BedrockVectors.java` makes more of them, and
+//! `CLOUDBURST_VECTORS` names another file to check instead.
 
 use std::collections::BTreeMap;
 use std::panic::catch_unwind;
@@ -26,16 +27,19 @@ fn check(version: i32, name: &str, id: u32, bytes: &[u8]) -> Result<String, Stri
     }
     let mut written = BytesMut::new();
     codec.try_encode(&mut written, packet.as_ref()).map_err(|e| format!("can't write it: {e}"))?;
-    if UNORDERED.contains(&name) {
-        let again = codec.try_decode(&mut written.freeze(), id).map_err(|e| format!("can't read its own bytes: {e}"))?;
-        return if format!("{again:?}") == format!("{packet:?}") { Ok(format!("{packet:?}")) } else { Err(format!("reads {packet:?} but writes {again:?}")) };
-    }
-    // The entries of a compound come in any order
+    // The entries of a map or a compound come in any order
     let sorted = |bytes: &[u8]| {
         let mut bytes = bytes.to_vec();
         bytes.sort_unstable();
         bytes
     };
+    if UNORDERED.contains(&name) {
+        if !name.contains("Login") && sorted(&written) != sorted(bytes) {
+            return Err(format!("writes {written:02x?} for {packet:?}"));
+        }
+        let again = codec.try_decode(&mut written.clone().freeze(), id).map_err(|e| format!("can't read its own bytes: {e}"))?;
+        return if format!("{again:?}") == format!("{packet:?}") { Ok(format!("{packet:?}")) } else { Err(format!("reads {packet:?} but writes {again:?}")) };
+    }
     if name == "LevelEventGenericPacket" && sorted(&written) == sorted(bytes) {
         return Ok(name.to_string());
     }

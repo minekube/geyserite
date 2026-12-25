@@ -21,13 +21,17 @@ use p384::ecdsa::{
 };
 use p384::pkcs8::{DecodePublicKey, EncodePublicKey};
 use rand::{rngs::OsRng, RngCore};
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
+use super::validity::Validity;
+
 /// `LoginLimits.MAX_JWT_HEADER_LENGTH`
 const MAX_JWT_HEADER_LENGTH: usize = 4096;
+/// How far this clock may be off from the one of Mojang, in seconds
+const ALLOWED_CLOCK_SKEW: i64 = 60;
 
 /// Mojang's root public key for Xbox Live authentication
 /// This is the base64-encoded X.509 SubjectPublicKeyInfo for the ECDSA P-384 key
@@ -253,7 +257,7 @@ fn split_connection_request(data: &str) -> Result<(String, String), AuthError> {
     let mut escape_next = false;
     let mut json_end = 0;
 
-    for (i, ch) in data.chars().enumerate() {
+    for (i, ch) in data.char_indices() {
         if escape_next {
             escape_next = false;
             continue;
@@ -361,6 +365,10 @@ fn parse_compact_token_identity(token: &str) -> Result<IdentityData, AuthError> 
 
 /// Decode the payload portion of a JWT (without verification)
 fn decode_jwt_payload(jwt: &str) -> Result<JwtPayload, AuthError> {
+    decode_jwt_claims(jwt)
+}
+
+fn decode_jwt_claims<T: DeserializeOwned>(jwt: &str) -> Result<T, AuthError> {
     let parts: Vec<&str> = jwt.split('.').collect();
     if parts.len() != 3 {
         return Err(AuthError::InvalidJwt("JWT must have 3 parts".to_string()));
@@ -511,6 +519,7 @@ struct JwtHeader {
 /// This verifies that:
 /// 1. The first JWT is signed by Mojang's root public key
 /// 2. Each subsequent JWT is signed by the public key from the previous JWT
+/// 3. What Mojang signed is valid at this time
 ///
 /// # Arguments
 /// * `chain` - The JWT chain to verify
@@ -535,25 +544,18 @@ pub fn verify_jwt_chain(chain: &[String]) -> Result<bool, AuthError> {
             "certificate chain must contain one or three JWTs".to_owned(),
         ));
     }
-    verify_jwt_chain_with_root(chain, &parse_public_key(MOJANG_ROOT_PUBLIC_KEY)?)
+    verify_jwt_chain_with_root(chain, &parse_public_key(MOJANG_ROOT_PUBLIC_KEY)?, unix_seconds()?)
 }
 
 /// Validate the SELF_SIGNED TokenPayload boundary.
 ///
-/// Cloudburst's `OFFLINE_CONSUMER` skips signature verification and requires `exp`. We keep
-/// that expiry policy, but deliberately require a structurally valid ES384 compact JWS with a
-/// non-empty signature segment before accepting an unsigned token. This is a *stricter security
-/// policy* than jose4j's skip-signature consumer, not a claim of byte-for-byte jose4j parity.
+/// Cloudburst's `OFFLINE_CONSUMER` checks neither the signature nor any date, as it has
+/// `setSkipAllValidators`. The client signs this token itself, so its dates prove nothing. We
+/// deliberately require a structurally valid ES384 compact JWS with a non-empty signature segment
+/// before accepting an unsigned token. This is a *stricter security policy* than jose4j's
+/// skip-signature consumer, not a claim of byte-for-byte jose4j parity.
 /// FULL TokenPayloads are validated separately against the discovered Microsoft JWKS.
 pub fn validate_self_signed_token(token: &str) -> Result<(), AuthError> {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|error| AuthError::InvalidJwt(format!("system clock before Unix epoch: {error}")))?
-        .as_secs();
-    validate_self_signed_token_at(token, now)
-}
-
-fn validate_self_signed_token_at(token: &str, now: u64) -> Result<(), AuthError> {
     let parts: Vec<&str> = token.split('.').collect();
     if parts.len() != 3 || parts.iter().any(|part| part.is_empty()) {
         return Err(AuthError::InvalidJwt(
@@ -584,25 +586,22 @@ fn validate_self_signed_token_at(token: &str, now: u64) -> Result<(), AuthError>
     let payload_bytes = URL_SAFE_NO_PAD
         .decode(parts[1])
         .map_err(|error| AuthError::InvalidJwt(format!("Base64 decode failed: {error}")))?;
-    let claims: serde_json::Value = serde_json::from_slice(&payload_bytes)
+    serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(&payload_bytes)
         .map_err(|error| AuthError::InvalidJwt(format!("JSON parse failed: {error}")))?;
-    let expiration = claims
-        .get("exp")
-        .and_then(serde_json::Value::as_u64)
-        .ok_or_else(|| {
-            AuthError::InvalidJwt("SELF_SIGNED token is missing numeric exp".to_owned())
-        })?;
-    if expiration <= now {
-        return Err(AuthError::InvalidJwt(
-            "SELF_SIGNED token is expired".to_owned(),
-        ));
-    }
     Ok(())
+}
+
+fn unix_seconds() -> Result<u64, AuthError> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|time| time.as_secs())
+        .map_err(|error| AuthError::InvalidJwt(format!("system clock before Unix epoch: {error}")))
 }
 
 fn verify_jwt_chain_with_root(
     chain: &[String],
     mojang_root: &VerifyingKey,
+    now: u64,
 ) -> Result<bool, AuthError> {
     let mut current_key: Option<VerifyingKey> = None;
     for (index, jwt) in chain.iter().enumerate() {
@@ -634,6 +633,12 @@ fn verify_jwt_chain_with_root(
             return Err(AuthError::SignatureInvalid(
                 "certificate chain does not terminate at Mojang's root key".to_owned(),
             ));
+        }
+        // The client signs the first one itself, so its dates are worth nothing
+        if index > 0 && !decode_jwt_claims::<Validity>(jwt)?.holds(now, ALLOWED_CLOCK_SKEW) {
+            return Err(AuthError::InvalidJwt(format!(
+                "certificate JWT {index} is expired or not yet valid"
+            )));
         }
         let payload = decode_jwt_payload(jwt)?;
         let next = payload.identity_public_key.ok_or_else(|| {
@@ -710,6 +715,13 @@ fn parse_ec_public_key(key_b64: &str) -> Result<p384::PublicKey, AuthError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_name_that_is_not_ascii_splits_a_login_too() {
+        let split = split_connection_request(r#"{"name":"äöü"}jwt"#).unwrap();
+        assert_eq!(split, (r#"{"name":"äöü"}"#.to_owned(), "jwt".to_owned()));
+    }
 
     fn public_key_b64(key: &SigningKey) -> String {
         let public = p384::PublicKey::from_sec1_bytes(
@@ -797,24 +809,17 @@ mod tests {
     }
 
     #[test]
-    fn self_signed_token_has_documented_stricter_structural_boundary_and_expiry_requirement() {
-        let token = |exp| {
-            format!(
-                "{}.{}.{}",
-                URL_SAFE_NO_PAD.encode(br#"{"alg":"ES384"}"#),
-                URL_SAFE_NO_PAD
-                    .encode(serde_json::to_vec(&serde_json::json!({"exp": exp})).unwrap()),
-                URL_SAFE_NO_PAD.encode(b"not-verified")
-            )
-        };
-        validate_self_signed_token_at(&token(101), 100).unwrap();
-        assert!(validate_self_signed_token_at(&token(100), 100).is_err());
-        assert!(validate_self_signed_token_at("header.e30.signature", 100).is_err());
-        assert!(validate_self_signed_token_at("e30.eyJleHAiOjEwMX0.c2ln", 100).is_err());
-        assert!(
-            validate_self_signed_token_at("eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjEwMX0.c2ln", 100)
-                .is_err()
-        );
+    fn a_self_signed_token_needs_the_right_form_but_no_date() {
+        for claims in [r#"{"exp":100}"#, r#"{"exp":"soon"}"#, "{}"] {
+            let parts = [r#"{"alg":"ES384"}"#, claims, "not verified"].map(|part| URL_SAFE_NO_PAD.encode(part));
+            validate_self_signed_token(&parts.join(".")).unwrap();
+        }
+        let (es384, hs256) = ("eyJhbGciOiJFUzM4NCJ9", "eyJhbGciOiJIUzI1NiJ9");
+        let unsigned = format!("{es384}.e30.");
+        let wrong_algorithm = format!("{hs256}.e30.c2ln");
+        for token in ["header.e30.signature", "e30.e30.c2ln", &wrong_algorithm, &unsigned] {
+            assert!(validate_self_signed_token(token).is_err(), "{token}");
+        }
     }
 
     #[test]
@@ -968,30 +973,43 @@ mod tests {
 
     #[test]
     fn complete_chain_and_tampered_chain_follow_cloudburst_rules() {
-        let first = SigningKey::random(&mut OsRng);
-        let mojang_root = SigningKey::random(&mut OsRng);
-        let third = SigningKey::random(&mut OsRng);
-        let client = SigningKey::random(&mut OsRng);
-        let first_jwt = signed_jwt(
-            &first,
-            serde_json::json!({"alg": "ES384", "x5u": public_key_b64(&first)}),
-            serde_json::json!({"identityPublicKey": public_key_b64(&mojang_root)}),
-        );
-        let second_jwt = signed_jwt(
-            &mojang_root,
-            serde_json::json!({"alg": "ES384", "x5u": public_key_b64(&mojang_root)}),
-            serde_json::json!({"identityPublicKey": public_key_b64(&third)}),
-        );
-        let third_jwt = signed_jwt(
-            &third,
-            serde_json::json!({"alg": "ES384", "x5u": public_key_b64(&third)}),
-            serde_json::json!({"identityPublicKey": public_key_b64(&client)}),
-        );
-        let chain = vec![first_jwt, second_jwt, third_jwt];
-        verify_jwt_chain_with_root(&chain, mojang_root.verifying_key()).unwrap();
+        let (chain, root) = chain_with(json!({"exp": NOW + 1}), json!({"exp": NOW + 1}), json!({"exp": NOW + 1}));
+        verify_jwt_chain_with_root(&chain, &root, NOW).unwrap();
         let mut tampered = chain;
         tampered[2].push('A');
-        assert!(verify_jwt_chain_with_root(&tampered, mojang_root.verifying_key()).is_err());
+        assert!(verify_jwt_chain_with_root(&tampered, &root, NOW).is_err());
+    }
+
+    #[test]
+    fn what_mojang_signed_only_holds_for_its_time() {
+        let valid = json!({"exp": NOW + 1, "nbf": NOW});
+        // The client signs the first one itself, so whatever it says about time is worth nothing
+        for first in [json!({}), json!({"exp": 1}), json!({"nbf": NOW + 1_000_000})] {
+            let (chain, root) = chain_with(first, valid.clone(), valid.clone());
+            verify_jwt_chain_with_root(&chain, &root, NOW).unwrap();
+        }
+        for wrong in [json!({}), json!({"exp": NOW - 60}), json!({"exp": NOW + 1000, "nbf": NOW + 61})] {
+            for (second, third) in [(&wrong, &valid), (&valid, &wrong)] {
+                let (chain, root) = chain_with(json!({}), second.clone(), third.clone());
+                assert!(verify_jwt_chain_with_root(&chain, &root, NOW).is_err(), "{second} {third}");
+            }
+        }
+    }
+
+    const NOW: u64 = 1_800_000_000;
+
+    /// A chain with these claims next to the keys, and the key that stands for the one of Mojang.
+    fn chain_with(
+        first: serde_json::Value,
+        second: serde_json::Value,
+        third: serde_json::Value,
+    ) -> (Vec<String>, VerifyingKey) {
+        let keys: [_; 4] = std::array::from_fn(|_| SigningKey::random(&mut OsRng));
+        let entries = [first, second, third].into_iter().enumerate().map(|(index, mut claims)| {
+            claims["identityPublicKey"] = public_key_b64(&keys[index + 1]).into();
+            signed_jwt(&keys[index], json!({"alg": "ES384", "x5u": public_key_b64(&keys[index])}), claims)
+        });
+        (entries.collect(), *keys[1].verifying_key())
     }
 
     #[test]
@@ -1017,7 +1035,7 @@ mod tests {
             serde_json::json!({"alg": "ES384", "x5u": public_key_b64(&mojang_root)}),
             serde_json::json!({
                 "identityPublicKey": public_key_b64(&third),
-                "xname": "earlier-two", "xid": "200", "cpk": public_key_b64(&mojang_root)
+                "xname": "earlier-two", "xid": "200", "cpk": public_key_b64(&mojang_root), "exp": NOW + 1
             }),
         );
         let final_jwt = signed_jwt(
@@ -1029,11 +1047,11 @@ mod tests {
                     "XUID": "300", "displayName": "final-player",
                     "identity": "00000000-0000-0000-0000-000000000300"
                 },
-                "certificateAuthority": true
+                "certificateAuthority": true, "exp": NOW + 1
             }),
         );
         let chain = vec![first_jwt, second_jwt, final_jwt];
-        verify_jwt_chain_with_root(&chain, mojang_root.verifying_key()).unwrap();
+        verify_jwt_chain_with_root(&chain, mojang_root.verifying_key(), NOW).unwrap();
 
         let client_data = signed_jwt(
             &client,

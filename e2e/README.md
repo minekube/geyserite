@@ -1,28 +1,6 @@
 # Geyserite E2E Tests
 
-End-to-end tests for the Geyserite Bedrock→Java proxy using [PrismarineJS bedrock-protocol](https://github.com/PrismarineJS/bedrock-protocol).
-
-## Quick Start
-
-```bash
-# Install dependencies
-bun install
-
-# Start test servers (requires Docker)
-bun run docker:up
-
-# Wait for servers to be ready, then run tests
-bun test
-
-# Cleanup
-bun run docker:down
-```
-
-## Requirements
-
-- [Bun](https://bun.sh/) (v1.0+)
-- [Docker](https://docker.com/) & Docker Compose
-- Rust toolchain (for building Geyserite)
+End-to-end tests for the Geyserite Bedrock→Java proxy.
 
 ## Whole sessions on a real server
 
@@ -42,7 +20,8 @@ removes at the end. The logins are not checked, so nobody needs a Microsoft acco
 
 | Scenarios | What they prove |
 |-----------|-----------------|
-| `join::` | Joining over both transports and with every version of the game, leaving, joining again at once and ten times in a row, resource packs, a client that vanishes |
+| `join::` | Joining over both transports, leaving, joining again at once and ten times in a row, resource packs, a client that vanishes |
+| `versions::` | A client of every supported version of the game does everything once: chunks, a chest, breaking and placing, walking, chat, the scoreboard, being kicked. Blocks, items and mobs its version lacks are something else for it. Clients that are too old or too new read which versions work |
 | `players::` | Several players see each other with skin, name, equipment and movement. Abilities, operator level, inventory, health and position belong to the right one |
 | `world::` | Chunks, block changes, breaking and placing, a chest, death and respawn, the Nether and the End, long teleports |
 | `entities::` | Mobs, dropped items, item frames, armor stands, riding a horse, trading with a villager |
@@ -61,6 +40,7 @@ the server.
 |----------|-------------|
 | `GEYSERITE_BIN` | Another binary of the proxy instead of the one of this checkout |
 | `GEYSERITE_LIVE_KEEP_PAPER` | Lets the Paper server run at the end and uses it again, which saves its start |
+| `GEYSERITE_LIVE_PAPER_NAME` | The container of the Paper server, `geyserite-e2e-paper` |
 | `GEYSERITE_LIVE_PAPER_PORT`, `GEYSERITE_LIVE_RCON_PORT` | The ports of the Paper server, 25580 and 25581 |
 | `GEYSERITE_LIVE_LOAD_SECONDS` | How long the twenty players play, 180 |
 | `GEYSERITE_LIVE_CLIENT_LOG` | What the clients log, such as `bedrock_protocol_rs=debug` |
@@ -68,112 +48,45 @@ the server.
 
 The clients are in `crates/geyserite-test-harness/src/client`, the scenarios in `tests/live` next to it.
 
-## Test Scenarios
+## Clients and servers that misbehave
 
-| Test | Description | Backend |
-|------|-------------|---------|
-| `connection.test.ts` | Basic proxy connection, ping, packet handling | Paper (offline mode) |
-| `floodgate.test.ts` | Floodgate authentication flow | Paper + Floodgate |
-
-## Running Locally
-
-### 1. Start Backend Servers
+These need no Docker, only the proxy and a small Java server of their own:
 
 ```bash
-# Start Paper server (takes ~2 minutes first time)
-bun run docker:up
+cargo test -p geyserite-test-harness --test hostile -- --test-threads=1   # about ten minutes
+cargo test -p geyserite-test-harness --test decoding                      # random bytes for every packet
+cargo test -p geyserite-core --lib robustness                             # nonsense for every translator
+```
 
-# Check logs
+Clients vanish in every phase of the login, send packets in the wrong phase, flood the proxy and
+open thousands of connections. Servers hang, close, kick and send garbage in every state. Somebody
+else plays all the time and must not notice, and memory and open files must not grow.
+
+| Variable | Description |
+|----------|-------------|
+| `GEYSERITE_HOSTILE_SECONDS` | How long players come and go, 60 |
+| `GEYSERITE_FUZZ_ROUNDS` | How many inputs each packet gets |
+| `GEYSERITE_FUZZ_SEED` | Which inputs those are |
+
+## Floodgate
+
+```bash
+bun test tests/floodgate.test.ts
+```
+
+Proves that a login over Floodgate reaches the plugin on a real Paper server. It needs Docker, Go and
+`/dev/shm`, so it is skipped on macOS. It starts the proxy and the server itself.
+
+## Playing by hand
+
+```bash
+bun run docker:up       # Paper on port 25565, or bun run paper:start without Docker
+bun run geyserite:run   # the proxy on port 19132, with fixtures/config/test-config.yml
 bun run docker:logs
+bun run docker:down
 ```
 
-### 2. Start Geyserite
+## On GitHub
 
-In a separate terminal:
-
-```bash
-# From repo root
-cargo run -p geyserite-standalone -- --config e2e/fixtures/config/test-config.yml
-```
-
-### 3. Run Tests
-
-```bash
-bun test
-
-# Or specific test file
-bun test tests/connection.test.ts
-```
-
-## Environment Variables
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `GEYSERITE_HOST` | `localhost` | Geyserite proxy host |
-| `GEYSERITE_PORT` | `19132` | Geyserite proxy port |
-| `PAPER_HOST` | `localhost` | Paper server host |
-| `PAPER_PORT` | `25565` | Paper server port |
-| `RUST_LOG` | `info` | Geyserite log level |
-| `DEBUG` | - | Set `bedrock-protocol*` for client debug logs |
-
-## CI/CD
-
-Tests run automatically on GitHub Actions for every PR and push to main.
-
-**Local/CI Parity**: The CI workflow uses the exact same `docker-compose.yml` as local development
-(not GitHub's `services:` block), ensuring identical behavior across environments.
-
-See `.github/workflows/e2e.yml` for the workflow configuration.
-
-## Writing Tests
-
-```typescript
-import { test, expect } from "bun:test";
-import { createBedrockClient } from "../src/client";
-
-test("example test", async () => {
-  const client = await createBedrockClient({
-    host: "localhost",
-    port: 19132,
-    username: "TestPlayer",
-    offline: true,
-  });
-
-  expect(client.isConnected()).toBe(true);
-  
-  // Wait for specific packet
-  const packet = await client.waitForPacket("start_game", 10000);
-  expect(packet).toBeDefined();
-
-  client.disconnect();
-});
-```
-
-## Troubleshooting
-
-### Server Not Starting
-
-```bash
-# Check Docker logs
-docker compose logs paper
-
-# Check if port is in use
-lsof -i :25565
-lsof -i :19132
-```
-
-### Connection Timeouts
-
-- Ensure Paper server is fully started (check health)
-- Ensure Geyserite is running and listening
-- Check firewall settings
-
-### bedrock-protocol Issues
-
-```bash
-# Update to latest version
-bun update bedrock-protocol
-
-# Run with debug logging
-DEBUG=bedrock-protocol* bun test
-```
+`.github/workflows/e2e.yml` runs the scenarios and the Floodgate proof for every pull request and every
+push to main. The unit tests are in `ci.yml`.

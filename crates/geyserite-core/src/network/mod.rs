@@ -43,12 +43,16 @@ pub mod java_config_handler;
 pub mod java_handler;
 #[cfg(test)]
 mod java_handler_tests;
+#[cfg(test)]
+mod robustness_tests;
 pub mod java_login_handler;
 mod java_packet;
 mod join_address;
 mod login_identity;
 mod login_packet_handler;
 pub mod nethernet_connection_stats;
+#[cfg(test)]
+mod nesting_tests;
 mod nethernet_server;
 pub mod protocol;
 mod raknet_server;

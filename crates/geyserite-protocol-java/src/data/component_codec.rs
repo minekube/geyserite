@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use super::component::*;
 use super::{Effect, NbtComponentSerializer, Sound};
+use crate::nesting;
 use crate::packet::{write_string, write_varint};
 
 type Result<T> = std::result::Result<T, ComponentReadError>;
@@ -87,7 +88,9 @@ wire! {
     Consumable { consume_seconds, animation, sound, has_consume_particles, on_consume_effects }
     UseCooldown { seconds, cooldown_group }
     MobEffectInstance { effect, details }
-    MobEffectDetails { amplifier, duration, ambient, show_particles, show_icon, hidden_effect }
+    MobEffectDetails {
+        amplifier, duration, ambient, show_particles, show_icon, hidden_effect as nested_details,
+    }
     SuspiciousStewEffect { mob_effect_id, duration }
     WritableBookContent { pages }
     ArmorTrim { material, pattern }
@@ -146,11 +149,21 @@ mod ints {
 /// Java refuses to read no tag at all in most places
 ///
 /// Ported from: `MinecraftTypes.readAnyTagOrThrow`
-fn read_any_tag(buf: &mut Bytes) -> Result<nbtx::Value> {
+fn read_any_tag<T>(buf: &mut Bytes, read: impl FnOnce(&mut Bytes) -> Result<T>) -> Result<T> {
     if buf.first() == Some(&0) {
         return Err(invalid("expected a tag, but got an end tag"));
     }
-    read_nbt(buf)
+    read(buf)
+}
+
+/// NBT whose tag has to have this type
+fn read_tag_of(tag_type: u8, buf: &mut Bytes) -> Result<RawNbt> {
+    match buf.first() {
+        Some(found) if *found != tag_type => {
+            Err(invalid(format!("expected a tag of the type {tag_type}, but got {found}")))
+        }
+        _ => RawNbt::read_from(buf),
+    }
 }
 
 /// NBT that has to be a compound
@@ -159,26 +172,23 @@ fn read_any_tag(buf: &mut Bytes) -> Result<nbtx::Value> {
 mod compound {
     use super::*;
 
-    pub fn read(buf: &mut Bytes) -> Result<nbtx::Value> {
-        match read_any_tag(buf)? {
-            tag @ nbtx::Value::Compound(_) => Ok(tag),
-            tag => Err(invalid(format!("expected a compound, but got {tag:?}"))),
-        }
+    pub fn read(buf: &mut Bytes) -> Result<RawNbt> {
+        read_tag_of(10, buf)
     }
 
-    pub fn write(tag: &nbtx::Value, buf: &mut BytesMut) {
-        write_nbt(buf, tag);
+    pub fn write(tag: &RawNbt, buf: &mut BytesMut) {
+        tag.write_to(buf);
     }
 }
 
 mod optional_compound {
     use super::*;
 
-    pub fn read(buf: &mut Bytes) -> Result<Option<nbtx::Value>> {
+    pub fn read(buf: &mut Bytes) -> Result<Option<RawNbt>> {
         read_nullable(buf, compound::read)
     }
 
-    pub fn write(tag: &Option<nbtx::Value>, buf: &mut BytesMut) {
+    pub fn write(tag: &Option<RawNbt>, buf: &mut BytesMut) {
         write_nullable(tag, buf, compound::write);
     }
 }
@@ -230,7 +240,7 @@ mod text {
     use super::*;
 
     pub fn read(buf: &mut Bytes) -> Result<String> {
-        NbtComponentSerializer::tag_component_to_json(&read_any_tag(buf)?).map_err(invalid)
+        NbtComponentSerializer::tag_component_to_json(&read_any_tag(buf, read_nbt)?).map_err(invalid)
     }
 
     pub fn write(json: &String, buf: &mut BytesMut) {
@@ -247,6 +257,20 @@ mod optional_text {
 
     pub fn write(json: &Option<String>, buf: &mut BytesMut) {
         write_nullable(json, buf, text::write);
+    }
+}
+
+/// The effect under an effect, which can have one itself
+mod nested_details {
+    use super::*;
+
+    pub fn read(buf: &mut Bytes) -> Result<Option<Box<MobEffectDetails>>> {
+        let _level = nesting::enter()?;
+        Wire::read(buf)
+    }
+
+    pub fn write(details: &Option<Box<MobEffectDetails>>, buf: &mut BytesMut) {
+        details.write(buf);
     }
 }
 
@@ -277,7 +301,11 @@ fn read_list<T>(
     if size > max_size {
         return Err(invalid(format!("{size} elements exceeded max size of: {max_size}")));
     }
-    (0..size).map(|_| read(buf)).collect()
+    let mut list = Vec::new();
+    for _ in 0..size {
+        list.push(read(buf)?);
+    }
+    Ok(list)
 }
 
 fn write_list<T>(values: &[T], buf: &mut BytesMut, write: impl Fn(&T, &mut BytesMut)) {
@@ -409,13 +437,13 @@ impl Wire for Uuid {
     }
 }
 
-impl Wire for nbtx::Value {
+impl Wire for RawNbt {
     fn read(buf: &mut Bytes) -> Result<Self> {
-        read_nbt(buf)
+        Self::read_from(buf)
     }
 
     fn write(&self, buf: &mut BytesMut) {
-        write_nbt(buf, self);
+        self.write_to(buf);
     }
 }
 
@@ -820,20 +848,37 @@ fn read_component(buf: &mut Bytes, components: &mut DataComponents) -> Result<()
     Ok(())
 }
 
+/// Reads a value. Items in each other need the stack of this again and again, so everything that has
+/// no items is read elsewhere.
+///
 /// Ported from: `DataComponentTypes`
 fn read_value(buf: &mut Bytes, component: DataComponentType) -> Result<DataComponentValue> {
+    use DataComponentType::*;
+    use DataComponentValue as Value;
+    let _level = nesting::enter()?;
+    match component {
+        UseRemainder | SulfurCubeContent => Ok(Value::ItemStack(Wire::read(buf)?)),
+        ChargedProjectiles => Ok(Value::ItemStackList(read_list(buf, 1024, Wire::read)?)),
+        BundleContents => Ok(Value::ItemStackList(Wire::read(buf)?)),
+        Container => Ok(Value::Container(read_list(buf, 256, Wire::read)?)),
+        CanPlaceOn | CanBreak => Ok(Value::AdventureModePredicate(Wire::read(buf)?)),
+        PotDecorations => Ok(Value::PotDecorations(Wire::read(buf)?)),
+        _ => read_flat_value(buf, component),
+    }
+}
+
+#[inline(never)]
+fn read_flat_value(buf: &mut Bytes, component: DataComponentType) -> Result<DataComponentValue> {
     use DataComponentType::*;
     use DataComponentValue as Value;
     Ok(match component {
         CustomData | MapDecorations | DebugStickState | BucketEntityData | Lock | ContainerLoot => {
             Value::Nbt(compound::read(buf)?)
         }
-        Recipes => match read_any_tag(buf)? {
-            tag @ nbtx::Value::List(_) => Value::Nbt(tag),
-            tag => return Err(invalid(format!("expected a list, but got {tag:?}"))),
-        },
+        // A list
+        Recipes => Value::Nbt(read_tag_of(9, buf)?),
         // A key, or data that only the server knows
-        DispenseBehavior => Value::Nbt(read_any_tag(buf)?),
+        DispenseBehavior => Value::Nbt(read_any_tag(buf, RawNbt::read_from)?),
         MaxStackSize | MaxDamage | Damage | DamageType | Rarity | RepairCost | Enchantable
         | AdditionalTradeCost | BlockTransformer | VillagerFood | ProvidesPotteryPattern
         | CushionColor | Dye | MapId | MapPostProcessing | OminousBottleAmplifier
@@ -858,13 +903,11 @@ fn read_value(buf: &mut Bytes, component: DataComponentType) -> Result<DataCompo
         Lore => Value::StringList(read_list(buf, 256, text::read)?),
         UseEffects => Value::UseEffects(Wire::read(buf)?),
         Enchantments | StoredEnchantments => Value::Enchantments(Wire::read(buf)?),
-        CanPlaceOn | CanBreak => Value::AdventureModePredicate(Wire::read(buf)?),
         AttributeModifiers => Value::AttributeModifiers(Wire::read(buf)?),
         CustomModelData => Value::CustomModelData(Wire::read(buf)?),
         TooltipDisplay => Value::TooltipDisplay(Wire::read(buf)?),
         Food => Value::Food(Wire::read(buf)?),
         Consumable => Value::Consumable(Wire::read(buf)?),
-        UseRemainder | SulfurCubeContent => Value::ItemStack(Wire::read(buf)?),
         UseCooldown => Value::UseCooldown(Wire::read(buf)?),
         DamageResistant | Repairable | ProvidesBannerPatterns => {
             Value::HolderSet(Wire::read(buf)?)
@@ -878,8 +921,6 @@ fn read_value(buf: &mut Bytes, component: DataComponentType) -> Result<DataCompo
         PiercingWeapon => Value::PiercingWeapon(Wire::read(buf)?),
         KineticWeapon => Value::KineticWeapon(Wire::read(buf)?),
         AttackAnimation | InteractAnimation => Value::SwingAnimation(Wire::read(buf)?),
-        ChargedProjectiles => Value::ItemStackList(read_list(buf, 1024, Wire::read)?),
-        BundleContents => Value::ItemStackList(Wire::read(buf)?),
         PotionContents => Value::PotionContents(Wire::read(buf)?),
         SuspiciousStewEffects => Value::SuspiciousStewEffects(Wire::read(buf)?),
         WritableBookContent => Value::WritableBookContent(Wire::read(buf)?),
@@ -901,8 +942,6 @@ fn read_value(buf: &mut Bytes, component: DataComponentType) -> Result<DataCompo
         Fireworks => Value::Fireworks(Wire::read(buf)?),
         Profile => Value::Profile(Wire::read(buf)?),
         BannerPatterns => Value::BannerPatterns(Wire::read(buf)?),
-        PotDecorations => Value::PotDecorations(Wire::read(buf)?),
-        Container => Value::Container(read_list(buf, 256, Wire::read)?),
         BlockState => {
             Value::BlockState(<Vec<(String, String)>>::read(buf)?.into_iter().collect())
         }
@@ -914,6 +953,8 @@ fn read_value(buf: &mut Bytes, component: DataComponentType) -> Result<DataCompo
         BrewingFuel => Value::BrewingFuel(Wire::read(buf)?),
         MobVisibility => Value::MobVisibility(Wire::read(buf)?),
         SignTextFront | SignTextBack => Value::SignText(Wire::read(buf)?),
+        UseRemainder | SulfurCubeContent | ChargedProjectiles | BundleContents | Container | CanPlaceOn
+        | CanBreak | PotDecorations => unreachable!("{component:?} has items"),
     })
 }
 
@@ -990,7 +1031,7 @@ fn write_value(buf: &mut BytesMut, component: DataComponentType, value: &DataCom
 }
 
 impl DataComponents {
-    /// The same for all components that are equal, but not the one that Java has
+    /// The same for components that are equal, but not the one that Java has.
     pub fn content_hash(&self) -> u64 {
         let mut buf = BytesMut::new();
         write_data_component_patch(&mut buf, self, false);
@@ -1869,10 +1910,11 @@ mod tests {
         // Lists in lists without an end
         let nested = [9u8, 0, 0, 0, 1].repeat(100_000);
         assert!(read_nbt(&mut Bytes::from([&[9], nested.as_slice()].concat())).is_err());
-        for array in [7, 9, 11, 12] {
-            let negative = [array, 1, 0xFF, 0xFF, 0xFF, 0xFF];
-            let negative = if array == 9 { &negative[..] } else { &[array, 0xFF, 0xFF, 0xFF, 0xFF] };
-            assert!(read_nbt(&mut Bytes::copy_from_slice(negative)).is_err());
+        for array in [7, 11, 12] {
+            assert!(read_nbt(&mut Bytes::copy_from_slice(&[array, 0xFF, 0xFF, 0xFF, 0xFF])).is_err());
         }
+        // Not for a list, which is empty then
+        let list = read_nbt(&mut Bytes::from_static(&[9, 1, 0xFF, 0xFF, 0xFF, 0xFF])).unwrap();
+        assert_eq!(list, nbtx::Value::List(Vec::new()));
     }
 }

@@ -248,14 +248,14 @@ impl CustomBlockRegistryPopulator {
                     .item_overrides
                     .insert(mapping.java_identifier.clone(), Arc::clone(&mapping.data) as Arc<dyn CustomBlockData>);
             }
-            for (java_state, state_mapping) in mapping.states {
+            for (java_state, custom_state) in mapping.states {
                 let Some(java_id) = state_id(&java_state) else {
                     // The reader normally validates this; retain Java's defensive behavior for
                     // mappings supplied by a future reader implementation.
                     tracing::warn!(%java_state, "Skipping custom mapping for unknown Java block state");
                     continue;
                 };
-                resolved_overrides.insert(java_id, Arc::new(state_mapping.state));
+                resolved_overrides.insert(java_id, Arc::new(custom_state));
             }
         }
 
@@ -425,19 +425,26 @@ impl CustomBlockRegistryPopulator {
                 }
                 value.insert("bone_visibility".to_string(), vnbt::Value::Compound(visibility));
             }
+            if let Some(culling) = geometry.culling() {
+                value.insert("culling".to_string(), vnbt::Value::String(culling.to_string()));
+            }
+            if let Some(culling_layer) = geometry.culling_layer() {
+                value.insert("culling_layer".to_string(), vnbt::Value::String(culling_layer.to_string()));
+            }
             result.insert("minecraft:geometry".to_string(), vnbt::Value::Compound(value));
         }
         if !components.material_instances().is_empty() {
             let mut materials = vnbt::Compound::new();
             for (name, material) in components.material_instances() {
                 let mut entry = vnbt::Compound::new();
-                // Bedrock stopped accepting a byte here in 1.26.20; it must be a float.
-                // Ported from GeyserMC/Geyser@0460080aa ("Fix: Serialize custom block
-                // ambient_occlusion as a float").
-                let ambient_occlusion = if material.ambient_occlusion() { 1.0f32 } else { 0.0f32 };
+                // Bedrock stopped accepting a byte here in 1.26.20; it must be a float
+                let ambient_occlusion = material.ambient_occlusion_exponent();
                 entry.insert("ambient_occlusion".to_string(), vnbt::Value::Float(ambient_occlusion));
-                entry.insert("isotropic".to_string(), vnbt::Value::Byte(material.isotropic() as i8));
-                entry.insert("packed_bools".to_string(), vnbt::Value::Byte(material.face_dimming() as i8));
+                let flags = i8::from(material.face_dimming())
+                    | i8::from(material.isotropic()) << 1
+                    | i8::from(material.texture_variation()) << 2
+                    | i8::from(material.alpha_masked_tint()) << 3;
+                entry.insert("packed_bools".to_string(), vnbt::Value::Byte(flags));
                 if let Some(render_method) = material.render_method() {
                     entry.insert("render_method".to_string(), vnbt::Value::String(render_method.to_string()));
                 }
@@ -515,6 +522,11 @@ impl CustomBlockRegistryPopulator {
         }
         if components.place_air() {
             result.insert("minecraft:on_player_placing".to_string(), vnbt::Value::Compound(vnbt::Compound::from_iter([("triggerType".to_string(), vnbt::Value::String("geyser:place_event".to_string()))])));
+        }
+        // What BDS sends for a block with an onPlayerInteract event. The client then predicts the
+        // interaction, so the arm of the player swings.
+        if components.interactable() {
+            result.insert("minecraft:custom_components".to_string(), vnbt::Value::Compound(vnbt::Compound::from_iter([("hasPlayerInteract".to_string(), vnbt::Value::Byte(1))])));
         }
         for tag in components.tags() {
             result.insert(format!("tag:{tag}"), vnbt::Value::Compound(vnbt::Compound::new()));
@@ -627,6 +639,44 @@ mod tests {
         let nbt = CustomBlockRegistryPopulator::components_nbt(&components, 2259);
         let Some(vnbt::Value::Compound(nbt)) = nbt.get("minecraft:transformation") else { panic!() };
         assert_eq!(["RX", "RY", "RZ"].map(|axis| nbt[axis].clone()), [3, 1, 2].map(vnbt::Value::Int));
+    }
+
+    #[test]
+    fn looks_and_interactions_are_sent() {
+        use geyserite_api::block::custom::component::{GeometryComponent, MaterialInstance};
+
+        let geometry = GeometryComponent::builder()
+            .identifier("geometry.test".to_string())
+            .culling(Some("test:rules".to_string()))
+            .culling_layer(Some("test:layer".to_string()));
+        let builder = || MaterialInstance::builder().ambient_occlusion_exponent(2.5).unwrap();
+        let materials = [
+            ("north", builder().face_dimming(true).build()),
+            ("south", builder().isotropic(true).build()),
+            ("east", builder().texture_variation(true).build()),
+            ("west", builder().alpha_masked_tint(true).face_dimming(true).build()),
+        ];
+        let mut components =
+            GeyserCustomBlockComponents::builder().geometry(geometry.build()).interactable(true);
+        for (face, material) in materials {
+            components = components.material_instance(face.to_string(), material);
+        }
+        let nbt = CustomBlockRegistryPopulator::components_nbt(&components.build(), 2259);
+        let get = |path: &[&str]| {
+            let mut value = &nbt[path[0]];
+            for name in &path[1..] {
+                let vnbt::Value::Compound(compound) = value else { panic!() };
+                value = &compound[*name];
+            }
+            value.clone()
+        };
+        assert_eq!(get(&["minecraft:geometry", "culling"]), vnbt::Value::String("test:rules".to_string()));
+        assert_eq!(get(&["minecraft:geometry", "culling_layer"]), vnbt::Value::String("test:layer".to_string()));
+        assert_eq!(get(&["minecraft:custom_components", "hasPlayerInteract"]), vnbt::Value::Byte(1));
+        let material = |face, name| get(&["minecraft:material_instances", "materials", face, name]);
+        assert_eq!(material("north", "ambient_occlusion"), vnbt::Value::Float(2.5));
+        let flags = ["north", "south", "east", "west"].map(|face| material(face, "packed_bools"));
+        assert_eq!(flags, [1, 2, 4, 9].map(vnbt::Value::Byte));
     }
 
     #[test]

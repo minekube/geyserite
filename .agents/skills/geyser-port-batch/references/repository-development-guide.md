@@ -601,7 +601,7 @@ jq '.readyToPort | sort_by(-.priority) | .[0:10]' output/dependencies.json
 After significant porting work, verify it actually works:
 
 ```bash
-cd e2e && bun test
+cargo test -p geyserite-test-harness --test live
 ```
 
 See `$geyser-equivalence-testing` and its E2E reference for full setup.
@@ -894,13 +894,6 @@ See `$geyser-protocol-parity` and its Bedrock/Java references for serialization 
 ```bash
 # Make sure submodules are initialized
 git submodule update --init --recursive
-```
-
-### "E2E tests fail to start"
-
-```bash
-cd e2e
-bun run docker:up  # Start Paper server first
 ```
 
 ## Resources

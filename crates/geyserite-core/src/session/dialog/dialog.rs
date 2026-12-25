@@ -11,6 +11,7 @@
 
 use std::sync::Arc;
 
+use geyserite_protocol_java::nesting;
 use geyserite_protocol_java::packets::clientbound::{DialogHolder, ServerLinkEntry, ServerLinkType};
 use nbtx::Value;
 use serde_json::json;
@@ -93,6 +94,8 @@ impl Dialog {
     }
 
     fn from_nbt(registries: &JavaRegistryProvider, dialog: &Value) -> Result<Self, String> {
+        // A list of dialogs can have the dialogs in it, which can be lists themselves
+        let _level = nesting::enter().map_err(|_| "it is nested too deeply")?;
         let map = as_compound(dialog).ok_or("it isn't a compound")?;
         let button = |key| map.compound(key).map(|map| DialogButton::read(registries, map)).transpose();
 

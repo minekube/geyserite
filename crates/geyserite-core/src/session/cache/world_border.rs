@@ -21,6 +21,7 @@ use crate::entity::{
 };
 use crate::level::physics::{BoundingBox, COLLISION_TOLERANCE};
 use crate::session::GeyserSession;
+use crate::util::math::clamp;
 use crate::util::nbt_map::Compound;
 
 /// Default world border size (practically infinite)
@@ -210,10 +211,10 @@ impl WorldBorder {
         let center_z = *self.center_z.read();
 
         // Clamp boundaries to absolute limits
-        *self.min_x.write() = (center_x - radius).clamp(absolute_min, absolute_max);
-        *self.min_z.write() = (center_z - radius).clamp(absolute_min, absolute_max);
-        *self.max_x.write() = (center_x + radius).clamp(absolute_min, absolute_max);
-        *self.max_z.write() = (center_z + radius).clamp(absolute_min, absolute_max);
+        *self.min_x.write() = clamp(center_x - radius, absolute_min, absolute_max);
+        *self.min_z.write() = clamp(center_z - radius, absolute_min, absolute_max);
+        *self.max_x.write() = clamp(center_x + radius, absolute_min, absolute_max);
+        *self.max_z.write() = clamp(center_z + radius, absolute_min, absolute_max);
 
         // Update warning boundaries
         let warning = self.warning_blocks.load(Ordering::Acquire) as f64;
@@ -270,7 +271,7 @@ impl WorldBorder {
             } else if room < COLLISION_TOLERANCE {
                 Some(0.0)
             } else {
-                Some(movement.clamp(-room, room))
+                Some(clamp(movement, -room, room))
             }
         };
         let limited_x = limit_axis(x, bounding_box.min_x(), bounding_box.max_x(), min_x, max_x);
@@ -809,6 +810,15 @@ mod collision_tests {
         border.set_center(0.0, 0.0);
         border.create_static(size);
         border
+    }
+
+    #[test]
+    fn a_limit_that_makes_no_sense_is_taken_like_in_java() {
+        let border = WorldBorder::new();
+        border.set_absolute_max_size(-10);
+        assert_eq!(border.boundaries(), (10.0, 10.0, -10.0, -10.0));
+        let player = BoundingBox::new(0.0, 0.0, 0.0, 0.6, 1.8, 0.6);
+        border.correct_movement(&player, (f64::NAN, 0.0, 1.0));
     }
 
     #[tokio::test]

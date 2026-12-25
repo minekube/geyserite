@@ -229,6 +229,9 @@ impl GeyserSession {
                 }
             }
 
+            // Nothing can be sent after the connections are closed. This may be another thread than
+            // the one of the event loop, but now the order of the last packets matters less.
+            self.hand_over_packets();
             let downstream = self.downstream().read().clone();
             match downstream {
                 Some(downstream) => {
@@ -250,16 +253,12 @@ impl GeyserSession {
             if !self.upstream().read().is_closed() {
                 self.upstream().read().sent_away();
                 self.send_packet(&DisconnectPacket { kick_message: message, ..Default::default() });
+                self.hand_over_packets();
                 self.upstream().read().close();
             }
+            self.forget_player();
             if let Some(geyser) = geyser {
-                geyser.session_manager().remove_session(self);
                 geyser.players_changed();
-            }
-            // Unless the same player is already back
-            let uuid = self.player_entity().base().uuid();
-            if crate::skin::provider::connection_by_uuid(&uuid).is_none() {
-                crate::skin::provider::remove_bedrock_skin(&uuid);
             }
 
             #[cfg(feature = "packet-capture")]
@@ -280,6 +279,25 @@ impl GeyserSession {
         self.closed.store(true, Ordering::Release);
         self.erosion().close();
         self.camera_view().on_disconnect();
+    }
+
+    /// Removes what the proxy knows about the player, unless the same player is already back.
+    fn forget_player(&self) {
+        if let Some(geyser) = Geyser::try_instance() {
+            geyser.session_manager().remove_session(self);
+        }
+        let uuid = self.player_entity().base().uuid();
+        if crate::skin::provider::connection_by_uuid(&uuid).is_none() {
+            crate::skin::provider::remove_bedrock_skin(&uuid);
+        }
+    }
+
+    /// To be called after the player became known. If they left at the same time, nobody else would
+    /// remove them anymore, and they could never join again.
+    pub(crate) fn forget_player_who_left(&self) {
+        if self.is_disconnecting() {
+            self.forget_player();
+        }
     }
 
     /// Sends the player to another Bedrock server

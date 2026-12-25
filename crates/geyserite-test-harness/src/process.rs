@@ -191,9 +191,29 @@ fn port_from(variable: &str, default: u16) -> Result<u16> {
     }
 }
 
+/// The proxy of this checkout, built like the tests, or the one of `GEYSERITE_BIN`
+pub fn proxy_binary() -> Result<PathBuf> {
+    if let Some(binary) = std::env::var_os("GEYSERITE_BIN") {
+        return Ok(binary.into());
+    }
+    let mut build = std::process::Command::new(env!("CARGO"));
+    build.args(["build", "-p", "geyserite-standalone"]);
+    if !cfg!(debug_assertions) {
+        build.arg("--release");
+    }
+    build.current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    ensure!(build.status()?.success(), "the proxy can not be built");
+    // The tests are somewhere below <target>/<profile>, how deep depends on the version of cargo
+    let tests = std::env::current_exe()?;
+    let binary = tests.ancestors().map(|directory| directory.join("geyserite")).find(|binary| binary.is_file());
+    binary.context("the tests are not in a target directory")
+}
+
 /// The proxy under test, in a process of its own
 pub struct Geyserite {
     pub address: SocketAddr,
+    binary: PathBuf,
+    config: PathBuf,
     process: Child,
     log: Arc<Mutex<Vec<String>>>,
 }
@@ -241,7 +261,7 @@ advanced:
         tokio::spawn(keep_lines(output, log.clone()));
         tokio::spawn(keep_lines(errors, log.clone()));
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-        let mut proxy = Self { address, process, log };
+        let mut proxy = Self { address, binary: binary.to_owned(), config, process, log };
 
         let deadline = Instant::now() + PROXY_PATIENCE;
         while !proxy.log_since(0).iter().any(|line| line.contains("INFO] Done (")) {
@@ -273,6 +293,26 @@ advanced:
 
     pub fn is_running(&mut self) -> Result<bool> {
         Ok(self.process.try_wait()?.is_none())
+    }
+
+    /// Whether `--health` says that it takes players, as a container asks
+    pub async fn is_healthy(&self) -> Result<bool> {
+        let directory = self.config.parent().context("the config is in a directory")?;
+        let mut check = Command::new(&self.binary);
+        let output = check.arg("--health").arg("--config").arg(&self.config).current_dir(directory).output().await?;
+        Ok(output.status.success())
+    }
+
+    /// The most memory that was in use at once, in MiB, where the system tells it
+    pub fn peak_memory(&self) -> Result<f64> {
+        let status = std::fs::read_to_string(format!("/proc/{}/status", self.process.id()))?;
+        let peak = status.lines().find_map(|line| line.strip_prefix("VmHWM:")?.trim().strip_suffix(" kB"));
+        Ok(peak.context("the system tells no peak")?.parse::<f64>()? / 1024.0)
+    }
+
+    /// Files and sockets that are open, where the system tells it
+    pub fn open_files(&self) -> Result<usize> {
+        Ok(std::fs::read_dir(format!("/proc/{}/fd", self.process.id()))?.count())
     }
 
     /// The memory in use, in MiB

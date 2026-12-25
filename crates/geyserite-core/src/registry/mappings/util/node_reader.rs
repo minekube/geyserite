@@ -177,6 +177,14 @@ pub fn bounded_int(min: i32, max: i32) -> impl Fn(&Value) -> ReadResult<i32> {
     }
 }
 
+/// Such as `#ff00ff`, also without the `#`
+pub fn hex_int(value: &Value) -> ReadResult<i32> {
+    let text = string(value)?;
+    let digits = text.strip_prefix('#').unwrap_or(&text);
+    i32::from_str_radix(digits, 16)
+        .map_err(|_| format!("failed to parse hexadecimal string: {digits}"))
+}
+
 pub fn index(value: &Value) -> ReadResult<usize> {
     non_negative_int(value).map(|index| index as usize)
 }

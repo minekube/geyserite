@@ -4,6 +4,7 @@
 //! Ported from: org/geysermc/geyser/network/bedrock/InvalidPacketHandler.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/GeyserServerInitializer.java
 
+use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::pin::pin;
 use std::sync::Arc;
@@ -50,7 +51,25 @@ impl Handler {
         }
         PacketResult::Handled
     }
+
+    /// Waits until the client should get the next part of a resource pack it asked for
+    async fn next_chunk_is_due(&self) {
+        match self {
+            Self::Login(_) => std::future::pending().await,
+            Self::Upstream(upstream) => upstream.packs.next_chunk_is_due().await,
+        }
+    }
+
+    async fn send_next_chunk(&mut self) -> PacketResult {
+        if let Self::Upstream(upstream) = self {
+            upstream.packs.send_next_chunk();
+        }
+        PacketResult::Handled
+    }
 }
+
+/// How many packets may wait for the Java server before the client has to wait, too
+const MAX_WAITING: usize = 4096;
 
 /// Creates the session of a new connection and starts to read its packets
 ///
@@ -84,17 +103,26 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
         let received = tokio::select! {
             received = receiving.as_mut() => {
                 receiving.set(connection.recv());
+                if session.is_closed() {
+                    // The client has to leave, but may still send something until it does
+                    connection.discard().await;
+                    break;
+                }
                 received
             }
             packet = session.network().next_from_client() => Ok(vec![packet]),
+            () = handler.next_chunk_is_due() => {
+                handle(session, handler.send_next_chunk(), privacy_policy).await;
+                continue;
+            }
             () = closed(&connection) => break,
         };
         match received {
             Ok(packets) => {
                 for (id, data) in packets {
-                    // A client that has to leave may still send something until it does
                     if !session.is_closed() {
                         handle_packet(session, &mut handler, id, data, privacy_policy).await;
+                        wait_for_server(session, &connection).await;
                     }
                 }
             }
@@ -125,6 +153,18 @@ fn report_exception(session: &GeyserSession, error: &dyn std::fmt::Display, priv
     );
 }
 
+/// Makes the client wait while the Java server reads slower than the client sends. If that takes too
+/// long, the queue of its transport is full and it has to leave.
+async fn wait_for_server(session: &GeyserSession, connection: &Connection) {
+    let behind = || {
+        let downstream = session.downstream().read();
+        downstream.as_ref().is_some_and(|downstream| !downstream.is_closed() && downstream.queued() > MAX_WAITING)
+    };
+    while behind() && !connection.is_closed() && connection.disconnect_reason().is_none() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
 async fn handle_packet(
     session: &GeyserSession,
     handler: &mut Handler,
@@ -132,7 +172,16 @@ async fn handle_packet(
     data: bytes::Bytes,
     privacy_policy: &Arc<PrivacyPolicy>,
 ) {
-    let reason = match AssertUnwindSafe(handler.handle(session, id, data)).catch_unwind().await {
+    handle(session, handler.handle(session, id, data), privacy_policy).await;
+}
+
+/// Ends the session if that fails
+async fn handle(
+    session: &GeyserSession,
+    handling: impl Future<Output = PacketResult>,
+    privacy_policy: &Arc<PrivacyPolicy>,
+) {
+    let reason = match AssertUnwindSafe(handling).catch_unwind().await {
         Ok(PacketResult::Handled) => return session.wait_for_room().await,
         Ok(PacketResult::Illegal) => {
             tracing::error!("Illegal packet from {}", privacy_policy.detail(&session.bedrock_username()));
@@ -226,6 +275,24 @@ mod tests {
         assert!(!handled.load(Ordering::Acquire));
         handle_packet(&session, &mut upstream(&session), id, data, &policy).await;
         assert!(handled.load(Ordering::Acquire));
+    }
+
+    #[tokio::test]
+    async fn a_client_waits_for_a_slow_server() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (downstream, _reader) = DownstreamSession::connect(listener.local_addr().unwrap(), None).await.unwrap();
+        let session = GeyserSession::shared_for_test().await;
+        session.set_downstream(downstream.clone());
+        let connection = session.upstream().read().connection();
+        for _ in 0..MAX_WAITING * 2 {
+            let packet = geyserite_protocol_java::packet::RawPacket::new(1, vec![0; 8192].into());
+            downstream.send_packet(&packet).unwrap();
+        }
+        let wait = || tokio::time::timeout(Duration::from_millis(200), wait_for_server(&session, &connection));
+        assert!(wait().await.is_err());
+        // Not if one of them is gone
+        downstream.close();
+        assert!(wait().await.is_ok());
     }
 
     #[tokio::test]

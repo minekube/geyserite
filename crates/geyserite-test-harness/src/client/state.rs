@@ -108,7 +108,7 @@ impl ClientState {
     /// Reads a packet and takes note of what it says. The packet has to be exactly what our own
     /// codec writes, byte for byte.
     pub(super) fn receive(&mut self, id: u32, payload: Bytes) -> Option<Arc<dyn BedrockPacket>> {
-        let codec = codec(self.version.protocol).expect("every version has a codec");
+        let codec = codec(self.version.codec).expect("every version has a codec");
         // The other bits say which player of a splitscreen it is for
         let Some(definition) = codec.definition(id & 0x3FF) else {
             self.problem(format!("got a packet with the id {id}, which {} does not have", self.version.name));
@@ -322,17 +322,21 @@ impl ClientState {
                     entity.yaw = p.rotation.y;
                 }
             };
-            MoveEntityDeltaPacket => |p| if let Some(entity) = self.entity(name, p.runtime_entity_id) {
-                use MoveEntityDeltaFlag as Flag;
-                let has = |flag: Flag| p.flags & flag.bit() != 0;
-                for (flag, value, new) in [
-                    (Flag::HasX, &mut entity.position.x, p.x),
-                    (Flag::HasY, &mut entity.position.y, p.y),
-                    (Flag::HasZ, &mut entity.position.z, p.z),
-                    (Flag::HasYaw, &mut entity.yaw, p.yaw),
-                ] {
-                    if has(flag) {
-                        *value = new;
+            // The server repeats the position of an entity now and then. Geyser passes that on as a move
+            // without any change, also for an item frame, which is a block and no entity for Bedrock.
+            MoveEntityDeltaPacket => |p| if p.flags != 0 {
+                if let Some(entity) = self.entity(name, p.runtime_entity_id) {
+                    use MoveEntityDeltaFlag as Flag;
+                    let has = |flag: Flag| p.flags & flag.bit() != 0;
+                    for (flag, value, new) in [
+                        (Flag::HasX, &mut entity.position.x, p.x),
+                        (Flag::HasY, &mut entity.position.y, p.y),
+                        (Flag::HasZ, &mut entity.position.z, p.z),
+                        (Flag::HasYaw, &mut entity.yaw, p.yaw),
+                    ] {
+                        if has(flag) {
+                            *value = new;
+                        }
                     }
                 }
             };
@@ -490,9 +494,7 @@ fn plain(unique_id: i64, identifier: &str, position: Vector3f) -> SeenEntity {
 /// An update only has what changed
 fn merge(known: &mut EntityDataMap, update: &EntityDataMap) {
     known.entries.extend(update.entries.iter().map(|(id, value)| (*id, value.clone())));
-    if update.flags != 0 {
-        known.flags = update.flags;
-    }
+    known.flags.extend(update.flags);
 }
 
 impl SeenEntity {

@@ -34,14 +34,11 @@ pub struct GeyserNonVanillaCustomItemData {
     max_damage: i32,
     attack_damage: i32,
     tool_type: Option<String>,
-    tool_tier: Option<String>,
     armor_type: Option<String>,
     protection_value: i32,
     translation_string: Option<String>,
-    repair_materials: Option<HashSet<String>>,
     is_hat: bool,
     is_foil: bool,
-    is_tool: bool,
     is_edible: bool,
     can_always_eat: bool,
     is_chargeable: bool,
@@ -64,12 +61,12 @@ pub fn to_definition(
     };
     let item = identifier(data.identifier())?;
     let mut options = bedrock_options(data)?;
-    options.protection_value(data.protection_value());
+    options.protection_value(data.protection_value())?;
 
     let mut definition =
         GeyserNonVanillaCustomItemDefinitionBuilder::new(item.clone(), item, data.java_id());
     definition.display_name(data.display_name().to_string());
-    definition.bedrock_options(Box::new(options));
+    definition.bedrock_options(Box::new(options))?;
     definition.translation_string(data.translation_string().map(str::to_string));
     add_component(&mut definition, &java::max_stack_size(), data.stack_size())?;
     add_component(&mut definition, &java::max_damage(), data.max_damage())?;
@@ -178,10 +175,6 @@ impl NonVanillaCustomItemData for GeyserNonVanillaCustomItemData {
         self.tool_type.as_deref()
     }
 
-    fn tool_tier(&self) -> Option<&str> {
-        self.tool_tier.as_deref()
-    }
-
     fn armor_type(&self) -> Option<&str> {
         self.armor_type.as_deref()
     }
@@ -194,20 +187,12 @@ impl NonVanillaCustomItemData for GeyserNonVanillaCustomItemData {
         self.translation_string.as_deref()
     }
 
-    fn repair_materials(&self) -> Option<&HashSet<String>> {
-        self.repair_materials.as_ref()
-    }
-
     fn is_hat(&self) -> bool {
         self.is_hat
     }
 
     fn is_foil(&self) -> bool {
         self.is_foil
-    }
-
-    fn is_tool(&self) -> bool {
-        self.is_tool
     }
 
     fn is_edible(&self) -> bool {
@@ -236,14 +221,11 @@ pub struct Builder {
     max_damage: i32,
     attack_damage: i32,
     tool_type: Option<String>,
-    tool_tier: Option<String>,
     armor_type: Option<String>,
     protection_value: i32,
     translation_string: Option<String>,
-    repair_materials: Option<HashSet<String>>,
     hat: bool,
     foil: bool,
-    tool: bool,
     edible: bool,
     can_always_eat: bool,
     chargeable: bool,
@@ -261,14 +243,11 @@ impl Builder {
             max_damage: 0,
             attack_damage: 0,
             tool_type: None,
-            tool_tier: None,
             armor_type: None,
             protection_value: 0,
             translation_string: None,
-            repair_materials: None,
             hat: false,
             foil: false,
-            tool: false,
             edible: false,
             can_always_eat: false,
             chargeable: false,
@@ -368,12 +347,6 @@ impl Builder {
         self
     }
 
-    /// Set tool tier
-    pub fn tool_tier(&mut self, tool_tier: Option<String>) -> &mut Self {
-        self.tool_tier = tool_tier;
-        self
-    }
-
     /// Set armor type
     pub fn armor_type(&mut self, armor_type: Option<String>) -> &mut Self {
         self.armor_type = armor_type;
@@ -389,12 +362,6 @@ impl Builder {
     /// Set translation string
     pub fn translation_string(&mut self, translation_string: Option<String>) -> &mut Self {
         self.translation_string = translation_string;
-        self
-    }
-
-    /// Set repair materials
-    pub fn repair_materials(&mut self, repair_materials: Option<HashSet<String>>) -> &mut Self {
-        self.repair_materials = repair_materials;
         self
     }
 
@@ -467,14 +434,11 @@ impl Builder {
             max_damage: self.max_damage,
             attack_damage: self.attack_damage,
             tool_type: self.tool_type.clone(),
-            tool_tier: self.tool_tier.clone(),
             armor_type: self.armor_type.clone(),
             protection_value: self.protection_value,
             translation_string: self.translation_string.clone(),
-            repair_materials: self.repair_materials.clone(),
             is_hat: self.hat,
             is_foil: self.foil,
-            is_tool: self.tool,
             is_edible: self.edible,
             can_always_eat: self.can_always_eat,
             is_chargeable: self.chargeable,

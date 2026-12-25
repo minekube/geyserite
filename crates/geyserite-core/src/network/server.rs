@@ -276,7 +276,8 @@ impl Accepting {
                     if listener.admits(self.geyser, &self.attempts, &connection) {
                         init_session(self.geyser, connection, &self.outcomes);
                     } else {
-                        connection.close().await;
+                        // This takes a moment over NetherNet, and others want to join
+                        tokio::spawn(async move { connection.close().await });
                     }
                 }
                 Err(ConnectionError::Closed) => {
@@ -351,6 +352,16 @@ mod tests {
         false
     }
 
+    /// Holds a port that built-in signaling needs. Its number is free for the UDP socket of the players.
+    fn take_signaling_port() -> std::net::TcpListener {
+        loop {
+            let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            if std::net::UdpSocket::bind(taken.local_addr().unwrap()).is_ok() {
+                return taken;
+            }
+        }
+    }
+
     #[tokio::test]
     async fn only_uses_the_external_service_in_the_modes_that_name_it() {
         for (mode, builtin) in [("nxs", false), ("hybrid", true)] {
@@ -376,7 +387,7 @@ mod tests {
         server.shutdown().await;
 
         // Nor when nobody could join otherwise
-        let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let taken = take_signaling_port();
         let refused = start("builtin", taken.local_addr().unwrap().port(), &service, &folder).await.err().unwrap();
         assert!(refused.to_string().contains("set \"mode\" under \"bedrock.signaling\" to \"nxs\""), "{refused}");
         assert_eq!(service.state().connections, 0);
@@ -386,7 +397,7 @@ mod tests {
     #[tokio::test]
     async fn the_service_makes_up_for_built_in_signaling_that_cannot_start() {
         let (service, folder) = (FakeProvider::start().await, tempfile::tempdir().unwrap());
-        let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let taken = take_signaling_port();
         let server = start("hybrid", taken.local_addr().unwrap().port(), &service, &folder).await.unwrap();
         assert!(is_registered(&server).await);
         assert!(server.nethernet().builtin.is_none());

@@ -9,7 +9,7 @@ use crate::item::exception::InvalidCustomMappingsFileException;
 use crate::level::block::{GeyserCustomBlockComponents, GeyserCustomBlockData, GeyserMaterialInstance};
 use crate::level::block::geyser_custom_block_data::CreativeCategory;
 use crate::registry::mappings::mappings_reader::{Context, MappingsReader};
-use crate::registry::mappings::{CustomBlockMapping, CustomBlockStateMapping};
+use crate::registry::mappings::CustomBlockMapping;
 use crate::level::physics::BoundingBox;
 use crate::registry::BlockRegistries;
 use crate::util::block_utils::BlockUtils;
@@ -62,21 +62,15 @@ impl BlockMappingsReaderV1 {
         let name = &*name.ok_or_else(|| InvalidCustomMappingsFileException::new("A block entry has no name"))?;
         let flag = |key| object.get(key).map_or(Ok(false), as_bool);
         let included_in_creative_inventory = flag("included_in_creative_inventory")?;
-        let creative_category = match object.get("creative_category").map(as_string).transpose()? {
-            None => None,
-            Some(category) => match category.to_lowercase().as_str() {
-                "construction" => Some(CreativeCategory::Construction),
-                "nature" => Some(CreativeCategory::Nature),
-                "equipment" => Some(CreativeCategory::Equipment),
-                "items" => Some(CreativeCategory::Items),
-                "none" => None,
-                _ => {
-                    return Err(InvalidCustomMappingsFileException::new(format!(
-                        "Invalid creative category \"{category}\" for block \"{name}\""
-                    )));
-                }
-            },
-        };
+        let creative_category = object.get("creative_category").map(as_string).transpose()?;
+        let creative_category = creative_category.map(|category| {
+            CreativeCategory::from_name(&category.to_lowercase()).ok_or_else(|| {
+                InvalidCustomMappingsFileException::new(format!(
+                    "Invalid creative category \"{category}\" for block \"{name}\""
+                ))
+            })
+        });
+        let creative_category = creative_category.transpose()?;
         let creative_group = object.get("creative_group").map(as_string).transpose()?;
         let only_override_states = flag("only_override_states")?;
         let block_data_builder = GeyserCustomBlockData::builder()
@@ -91,12 +85,12 @@ impl BlockMappingsReaderV1 {
                 .components(components)
                 .build()
                 .map_err(InvalidCustomMappingsFileException::new)?;
-            let mut states = HashMap::new();
-            states.insert(
-                identifier.to_owned(),
-                CustomBlockStateMapping::new(data.default_block_state().clone(), None),
-            );
-            return Ok(CustomBlockMapping::new(data, states, identifier, !only_override_states));
+            return Ok(CustomBlockMapping {
+                states: HashMap::from([(identifier.to_owned(), data.default_block_state().clone())]),
+                data,
+                java_identifier: identifier.to_owned(),
+                override_item: !only_override_states,
+            });
         }
 
         let mut components_by_state = IndexMap::new();
@@ -181,9 +175,9 @@ impl BlockMappingsReaderV1 {
                 state_builder = state_builder.string_property(property, value);
             }
             let custom_state = state_builder.build().map_err(InvalidCustomMappingsFileException::new)?;
-            states.insert(state, CustomBlockStateMapping::new(custom_state, None));
+            states.insert(state, custom_state);
         }
-        Ok(CustomBlockMapping::new(data, states, identifier, override_item))
+        Ok(CustomBlockMapping { data, states, java_identifier: identifier.to_owned(), override_item })
     }
 
     fn create_custom_block_components_mapping(
@@ -240,6 +234,7 @@ impl BlockMappingsReaderV1 {
             builder = builder.light_dampening(as_i32(value)?).map_err(invalid)?;
         }
         builder = builder.place_air(node.get("place_air").map_or(Ok(true), as_bool)?);
+        builder = builder.interactable(node.get("interactable").map_or(Ok(false), as_bool)?);
         if let Some(value) = node.get("transformation") {
             let transformation = Self::create_transformation_component(value)?;
             builder = builder.transformation(transformation).map_err(invalid)?;
@@ -339,7 +334,10 @@ impl BlockMappingsReaderV1 {
             });
             builder = builder.bone_visibility(Some(values.collect::<Result<_>>()?));
         }
-        Ok(builder.build())
+        Ok(builder
+            .culling(object.get("culling").map(as_string).transpose()?)
+            .culling_layer(object.get("culling_layer").map(as_string).transpose()?)
+            .build())
     }
 
     fn create_transformation_component(element: &JsonValue) -> Result<TransformationComponent> {
@@ -356,11 +354,23 @@ impl BlockMappingsReaderV1 {
 
     fn create_material_instance_component(object: &JsonMap<String, JsonValue>) -> Result<MaterialInstance> {
         let render_method = object.get("render_method").map_or_else(|| Ok("opaque".to_owned()), as_string)?;
+        let flag = |key| object.get(key).map_or(Ok(false), as_bool);
+        let ambient_occlusion = match object.get("ambient_occlusion") {
+            None | Some(JsonValue::Bool(true)) => 1.0,
+            // It was only on or off in older formats of Bedrock
+            Some(JsonValue::Bool(false)) => 0.0,
+            Some(exponent) => as_f32(exponent)?,
+        };
         Ok(GeyserMaterialInstance::builder()
             .texture(object.get("texture").map(as_string).transpose()?)
             .render_method(Some(render_method))
             .face_dimming(object.get("face_dimming").map_or(Ok(true), as_bool)?)
-            .ambient_occlusion(object.get("ambient_occlusion").map_or(Ok(true), as_bool)?)
+            .ambient_occlusion_exponent(ambient_occlusion)
+            .map_err(InvalidCustomMappingsFileException::new)?
+            .tint_method(object.get("tint_method").map(as_string).transpose()?)
+            .isotropic(flag("isotropic")?)
+            .texture_variation(flag("texture_variation")?)
+            .alpha_masked_tint(flag("alpha_masked_tint")?)
             .build())
     }
 
@@ -503,6 +513,21 @@ mod tests {
     }
 
     #[test]
+    fn all_creative_categories_are_known() {
+        crate::registry::Registries::load();
+        let read = |category: &str| {
+            let block = json!({ "name": "stone", "creative_category": category });
+            let mapping = BlockMappingsReaderV1.read_block_mapping_entry("minecraft:stone", &block);
+            mapping.ok().map(|mapping| mapping.data.creative_category())
+        };
+        for category in CreativeCategory::VALUES {
+            assert_eq!(read(category.internal_name()), Some(Some(category)));
+        }
+        assert_eq!(read("ITEM_COMMAND_ONLY"), Some(Some(CreativeCategory::ItemCommandOnly)));
+        assert_eq!(read("weapons"), None);
+    }
+
+    #[test]
     fn reads_collision_box_arrays_and_deprecated_extended_collision() {
         crate::registry::Registries::load();
         let components = BlockMappingsReaderV1
@@ -520,6 +545,43 @@ mod tests {
             .unwrap();
         assert_eq!(components.collision_boxes().len(), 3);
         assert_eq!(components.collision_boxes()[2].origin_y, 16.0);
+    }
+
+    #[test]
+    fn looks_and_interactions_are_read() {
+        let components = |components: serde_json::Value| {
+            BlockMappingsReaderV1.create_custom_block_components_mapping(&components, "minecraft:stone", "test")
+        };
+        let read = components(json!({
+            "interactable": true,
+            "geometry": { "identifier": "geometry.test", "culling": "test:rules", "culling_layer": "test:layer" },
+            "material_instances": {
+                "*": {},
+                "up": {
+                    "texture": "top", "render_method": "blend", "tint_method": "grass",
+                    "face_dimming": false, "ambient_occlusion": 2.5, "isotropic": true,
+                    "texture_variation": true, "alpha_masked_tint": true
+                },
+                "down": { "ambient_occlusion": false }
+            }
+        }))
+        .unwrap();
+        assert!(read.interactable());
+        let geometry = read.geometry().unwrap();
+        assert_eq!((geometry.culling(), geometry.culling_layer()), (Some("test:rules"), Some("test:layer")));
+
+        let up = &read.material_instances()["up"];
+        assert_eq!((up.render_method(), up.tint_method()), (Some("blend"), Some("grass")));
+        assert!(!up.face_dimming() && up.isotropic() && up.texture_variation() && up.alpha_masked_tint());
+        let any = &read.material_instances()["*"];
+        assert_eq!((any.render_method(), any.tint_method()), (Some("opaque"), None));
+        assert!(any.face_dimming() && !any.isotropic() && !any.texture_variation() && !any.alpha_masked_tint());
+        let occlusion = ["*", "up", "down"].map(|face| read.material_instances()[face].ambient_occlusion_exponent());
+        assert_eq!(occlusion, [1.0, 2.5, 0.0]);
+
+        assert!(!components(json!({})).unwrap().interactable());
+        let material = json!({ "material_instances": { "*": { "ambient_occlusion": 11 } } });
+        assert!(components(material).is_err());
     }
 
     fn read(mappings: serde_json::Value) -> Vec<CustomBlockMapping> {

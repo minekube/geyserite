@@ -19,6 +19,9 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 use tokio::sync::Mutex;
+use tracing::debug;
+
+use super::validity::Validity;
 
 const DISCOVERY_URL: &str =
     "https://client.discovery.minecraft-services.net/api/v1.0/discovery/MinecraftPE/builds/1.0.0.0";
@@ -26,7 +29,10 @@ const REQUIRED_AUDIENCE: &str = "api://auth-minecraft-services/multiplayer";
 const MAX_DOCUMENT_BYTES: usize = 256 * 1024;
 const MAX_TOKEN_BYTES: usize = 32 * 1024;
 const MAX_KID_BYTES: usize = 128;
+/// How long keys are used before new ones are read
 const CACHE_TTL: Duration = Duration::from_secs(300);
+/// How long keys are still used while new ones are read, or while that fails. Cloudburst reads them again after this.
+const MAX_KEY_AGE: Duration = Duration::from_secs(3600);
 const UNKNOWN_KID_REFRESH_COOLDOWN: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
@@ -156,15 +162,25 @@ struct CacheState {
     metadata: Option<Metadata>,
     generation: u64,
     last_unknown_kid_refresh: Option<u64>,
+    /// How often reading the keys failed, and how it did last
+    failures: (u64, Option<TokenValidationError>),
+}
+
+/// Who signs tokens, and where to get the keys
+struct Service {
+    issuer: String,
+    jwks_url: reqwest::Url,
 }
 
 pub struct FullTokenValidator<F: JsonFetcher> {
     fetcher: F,
+    /// Only looked up once, as in Cloudburst
+    service: tokio::sync::OnceCell<Service>,
     clock: Arc<dyn Clock>,
     cache: Mutex<CacheState>,
     // Serializes only metadata I/O. Cached-key validation never acquires this
     // lock and therefore remains prompt while an unknown kid is refreshing.
-    refresh: Mutex<()>,
+    refresh: Arc<Mutex<()>>,
 }
 
 impl<F: JsonFetcher> FullTokenValidator<F> {
@@ -175,13 +191,14 @@ impl<F: JsonFetcher> FullTokenValidator<F> {
     pub fn with_clock(fetcher: F, clock: Arc<dyn Clock>) -> Self {
         Self {
             fetcher,
+            service: tokio::sync::OnceCell::new(),
             clock,
             cache: Mutex::new(CacheState::default()),
-            refresh: Mutex::new(()),
+            refresh: Arc::default(),
         }
     }
 
-    pub async fn validate(&self, token: &str) -> Result<(), TokenValidationError> {
+    pub async fn validate(self: &Arc<Self>, token: &str) -> Result<(), TokenValidationError> {
         if token.len() > MAX_TOKEN_BYTES {
             return Err(TokenValidationError::Header);
         }
@@ -202,8 +219,8 @@ impl<F: JsonFetcher> FullTokenValidator<F> {
             .iter()
             .all(|key| key.common.key_id.as_deref() != Some(&kid))
         {
-            // An unknown kid may be a normal Microsoft key rotation. Reload
-            // discovery and JWKS once, then fail closed if it remains absent.
+            // An unknown kid may be a normal Microsoft key rotation. Reload the
+            // keys once, then fail closed if it remains absent.
             let refreshed = self.refresh_for_unknown_kid(metadata.generation).await?;
             if refreshed
                 .jwks
@@ -228,9 +245,13 @@ impl<F: JsonFetcher> FullTokenValidator<F> {
         verify(token, jwk, &metadata.issuer, self.clock.unix_seconds()?)
     }
 
-    async fn metadata(&self) -> Result<Metadata, TokenValidationError> {
+    async fn metadata(self: &Arc<Self>) -> Result<Metadata, TokenValidationError> {
         let now = self.clock.unix_seconds()?;
+        let failures = self.cache.lock().await.failures.0;
         if let Some(value) = self.cached_metadata(now).await {
+            if now.saturating_sub(value.loaded_at) >= CACHE_TTL.as_secs() {
+                self.refresh_in_background();
+            }
             return Ok(value);
         }
         let _refresh = self.refresh.lock().await;
@@ -238,7 +259,25 @@ impl<F: JsonFetcher> FullTokenValidator<F> {
         if let Some(value) = self.cached_metadata(now).await {
             return Ok(value);
         }
+        // Everyone who waited for the same attempt fails with it, instead of trying again one after another
+        if let (count, Some(error)) = self.cache.lock().await.failures {
+            if count != failures {
+                return Err(error);
+            }
+        }
         self.load_and_store_metadata().await
+    }
+
+    /// Reads new keys, unless somebody does that already. Nobody has to wait for them.
+    fn refresh_in_background(self: &Arc<Self>) {
+        let Ok(refreshing) = self.refresh.clone().try_lock_owned() else { return };
+        let validator = self.clone();
+        tokio::spawn(async move {
+            let _refreshing = refreshing;
+            if let Err(error) = validator.load_and_store_metadata().await {
+                debug!("Could not read the keys of Minecraft's authorization service again: {error}");
+            }
+        });
     }
 
     async fn refresh_for_unknown_kid(
@@ -262,7 +301,7 @@ impl<F: JsonFetcher> FullTokenValidator<F> {
         }
         // Reserve the *global* negative-refresh budget before any I/O. A
         // failing endpoint must not let each arbitrary, attacker-selected kid
-        // trigger another discovery/JWKS fan-out.
+        // trigger another request.
         self.reserve_unknown_kid_refresh(now).await;
         self.load_and_store_metadata().await
     }
@@ -273,7 +312,7 @@ impl<F: JsonFetcher> FullTokenValidator<F> {
             .await
             .metadata
             .as_ref()
-            .filter(|value| now.saturating_sub(value.loaded_at) < CACHE_TTL.as_secs())
+            .filter(|value| now.saturating_sub(value.loaded_at) < MAX_KEY_AGE.as_secs())
             .cloned()
     }
 
@@ -300,6 +339,35 @@ impl<F: JsonFetcher> FullTokenValidator<F> {
     }
 
     async fn load_and_store_metadata(&self) -> Result<Metadata, TokenValidationError> {
+        let loaded = self.load_metadata().await;
+        let mut state = self.cache.lock().await;
+        match loaded {
+            Ok(mut metadata) => {
+                state.generation = state.generation.wrapping_add(1);
+                metadata.generation = state.generation;
+                state.metadata = Some(metadata.clone());
+                Ok(metadata)
+            }
+            Err(error) => {
+                state.failures = (state.failures.0.wrapping_add(1), Some(error));
+                Err(error)
+            }
+        }
+    }
+
+    async fn load_metadata(&self) -> Result<Metadata, TokenValidationError> {
+        let service = self.service.get_or_try_init(|| self.find_service()).await?;
+        let jwks = serde_json::from_slice(&self.fetcher.get_json(service.jwks_url.as_str()).await?)
+            .map_err(|_| TokenValidationError::Metadata)?;
+        Ok(Metadata {
+            issuer: service.issuer.clone(),
+            jwks,
+            loaded_at: self.clock.unix_seconds()?,
+            generation: 0,
+        })
+    }
+
+    async fn find_service(&self) -> Result<Service, TokenValidationError> {
         let discovery: Discovery =
             serde_json::from_slice(&self.fetcher.get_json(DISCOVERY_URL).await?)
                 .map_err(|_| TokenValidationError::Metadata)?;
@@ -320,20 +388,7 @@ impl<F: JsonFetcher> FullTokenValidator<F> {
         if !is_trusted_metadata_url(&jwks_url) || !is_trusted_issuer(&openid.issuer) {
             return Err(TokenValidationError::Metadata);
         }
-        let jwks = serde_json::from_slice(&self.fetcher.get_json(jwks_url.as_str()).await?)
-            .map_err(|_| TokenValidationError::Metadata)?;
-        let value = Metadata {
-            issuer: openid.issuer,
-            jwks,
-            loaded_at: self.clock.unix_seconds()?,
-            generation: 0,
-        };
-        let mut state = self.cache.lock().await;
-        state.generation = state.generation.wrapping_add(1);
-        let mut value = value;
-        value.generation = state.generation;
-        state.metadata = Some(value.clone());
-        Ok(value)
+        Ok(Service { issuer: openid.issuer, jwks_url })
     }
 }
 
@@ -373,9 +428,8 @@ struct OpenId {
 #[derive(Clone, Deserialize)]
 struct Claims {
     sub: String,
-    exp: u64,
-    #[serde(default)]
-    nbf: Option<u64>,
+    #[serde(flatten)]
+    validity: Validity,
     aud: serde_json::Value,
     iss: String,
 }
@@ -409,8 +463,8 @@ fn claims_are_valid(claims: &Claims, issuer: &str, now: u64) -> bool {
     !claims.sub.is_empty()
         && claims.iss == issuer
         && audience_contains(&claims.aud)
-        && claims.exp > now
-        && claims.nbf.is_none_or(|not_before| not_before <= now)
+        // Unlike for the chain, Cloudburst allows for no clock that is off
+        && claims.validity.holds(now, 0)
 }
 
 fn audience_contains(audience: &serde_json::Value) -> bool {
@@ -437,12 +491,16 @@ pub async fn validate_full_token(token: &str) -> Result<(), TokenValidationError
 /// Fetches the signing keys now, so that the first token does not wait for them.
 ///
 /// Ported from: org/cloudburstmc/netty/util/nethernet/IdentityUtils.java
-pub(crate) async fn prefetch_full_token_keys() -> Result<(), TokenValidationError> {
-    default_validator()?.metadata().await.map(drop)
+pub(crate) async fn prefetch_full_token_keys() {
+    let keys = async { default_validator()?.metadata().await };
+    if let Err(error) = keys.await {
+        debug!("Could not fetch the keys of Minecraft's authorization service ahead of time: {error}");
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::validity::Date;
     use super::*;
     use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
     use std::collections::{HashMap, VecDeque};
@@ -551,8 +609,78 @@ mod tests {
         ])
     }
 
-    fn validator(fetcher: MockFetcher) -> FullTokenValidator<MockFetcher> {
-        FullTokenValidator::with_clock(fetcher, Arc::new(FixedClock))
+    fn validator(fetcher: MockFetcher) -> Arc<FullTokenValidator<MockFetcher>> {
+        Arc::new(FullTokenValidator::with_clock(fetcher, Arc::new(FixedClock)))
+    }
+
+    /// Answers with these keys, one after the other
+    fn answers(times: &[Result<&str, TokenValidationError>]) -> MockFetcher {
+        let mut all = documents(&[]);
+        let keys = |time: &Result<&str, _>| time.and_then(|kid| documents(&[kid]).remove(JWKS).unwrap().remove(0).unwrap());
+        all.insert(JWKS.to_owned(), times.iter().map(keys).collect());
+        MockFetcher { responses: Mutex::new(all), calls: Mutex::new(0) }
+    }
+
+    #[tokio::test]
+    async fn nobody_waits_for_new_keys_while_the_known_ones_are_good() {
+        let clock = Arc::new(AtomicClock::new(150));
+        let fetcher = BlockingFetcher {
+            inner: answers(&[Ok("pinned-key"), Err(TokenValidationError::Fetch), Ok("new-key")]),
+            block_next: AtomicBool::new(false),
+            entered: Notify::new(),
+            release: Notify::new(),
+        };
+        let validator = Arc::new(FullTokenValidator::with_clock(fetcher, clock.clone()));
+        assert_eq!(validator.metadata().await.unwrap().generation, 1);
+
+        clock.set(150 + CACHE_TTL.as_secs());
+        validator.fetcher.block_next.store(true, Ordering::SeqCst);
+        // Both get the old keys, and only one of them reads new ones
+        for _ in 0..2 {
+            let known = tokio::time::timeout(Duration::from_secs(5), validator.metadata()).await;
+            assert_eq!(known.expect("it waits for new keys").unwrap().generation, 1);
+        }
+        validator.fetcher.entered.notified().await;
+        validator.fetcher.release.notify_one();
+        drop(validator.refresh.lock().await);
+        assert_eq!(*validator.fetcher.inner.calls.lock().await, 4, "only the keys are read again");
+
+        // That is no reason to refuse anyone, and the next one tries again
+        assert_eq!(validator.metadata().await.unwrap().generation, 1);
+        while validator.cache.lock().await.generation == 1 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(validator.metadata().await.unwrap().generation, 2);
+        assert_eq!(*validator.fetcher.inner.calls.lock().await, 5);
+    }
+
+    #[tokio::test]
+    async fn keys_that_are_too_old_are_not_used() {
+        let clock = Arc::new(AtomicClock::new(150));
+        let fetcher = answers(&[Ok("pinned-key"), Err(TokenValidationError::Fetch)]);
+        let validator = Arc::new(FullTokenValidator::with_clock(fetcher, clock.clone()));
+        validator.metadata().await.unwrap();
+        clock.set(150 + MAX_KEY_AGE.as_secs());
+        assert_eq!(validator.metadata().await.err(), Some(TokenValidationError::Fetch));
+    }
+
+    #[tokio::test]
+    async fn who_waits_together_fails_together() {
+        let fetcher = BlockingFetcher {
+            inner: answers(&[Err(TokenValidationError::Fetch), Ok("pinned-key")]),
+            block_next: AtomicBool::new(true),
+            entered: Notify::new(),
+            release: Notify::new(),
+        };
+        let validator = Arc::new(FullTokenValidator::with_clock(fetcher, Arc::new(FixedClock)));
+        let release = async {
+            validator.fetcher.entered.notified().await;
+            validator.fetcher.release.notify_one();
+        };
+        let (first, second, ()) = tokio::join!(validator.metadata(), validator.metadata(), release);
+        assert_eq!([first.err(), second.err()], [Some(TokenValidationError::Fetch); 2]);
+        assert_eq!(*validator.fetcher.inner.calls.lock().await, 3);
+        assert!(validator.metadata().await.is_ok());
     }
 
     #[tokio::test]
@@ -617,14 +745,14 @@ mod tests {
             validator.validate(&unknown_kid_token("later-random")).await,
             Err(TokenValidationError::UnknownKey)
         );
-        // Three initial documents plus exactly one three-document rotation reload.
-        assert_eq!(*validator.fetcher.calls.lock().await, 6);
+        // Three initial documents plus the keys exactly once more.
+        assert_eq!(*validator.fetcher.calls.lock().await, 4);
     }
 
     #[tokio::test]
     async fn failed_unknown_kid_refresh_is_still_globally_rate_limited() {
         let mut docs = documents(&["old-key"]);
-        docs.get_mut(DISCOVERY_URL)
+        docs.get_mut(JWKS)
             .unwrap()
             .push_back(Err(TokenValidationError::Fetch));
         let validator = validator(MockFetcher {
@@ -641,7 +769,7 @@ mod tests {
                 .await,
             Err(TokenValidationError::UnknownKey)
         );
-        // Initial discovery/JWKS plus the single failed rotation discovery;
+        // Initial discovery/JWKS plus the single failed request for new keys;
         // the second attacker-controlled kid cannot fan out another request.
         assert_eq!(*validator.fetcher.calls.lock().await, 4);
     }
@@ -754,7 +882,7 @@ mod tests {
         };
         let validator = validator(fetcher);
         assert_eq!(validator.validate(TOKEN).await, Ok(()));
-        assert_eq!(*validator.fetcher.calls.lock().await, 6);
+        assert_eq!(*validator.fetcher.calls.lock().await, 4);
     }
 
     #[tokio::test]
@@ -794,8 +922,7 @@ mod tests {
             sub: "subject".into(),
             iss: ISSUER.into(),
             aud: serde_json::json!(REQUIRED_AUDIENCE),
-            exp: 200,
-            nbf: Some(100),
+            validity: Validity { exp: Date(200), nbf: Some(Date(100)), iat: None },
         };
         assert!(claims_are_valid(&valid, ISSUER, 150));
         for invalid in [
@@ -812,11 +939,11 @@ mod tests {
                 ..valid.clone()
             },
             Claims {
-                exp: 150,
+                validity: Validity { exp: Date(150), ..valid.validity },
                 ..valid.clone()
             },
             Claims {
-                nbf: Some(151),
+                validity: Validity { nbf: Some(Date(151)), ..valid.validity },
                 ..valid
             },
         ] {

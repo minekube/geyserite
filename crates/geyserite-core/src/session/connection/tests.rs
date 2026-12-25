@@ -176,7 +176,7 @@ async fn extensions_find_players_through_the_api() {
     let versions = api.supported_bedrock_versions();
     let newest = versions.last().unwrap();
     assert_eq!((newest.protocol_version, newest.version_string.as_str()), (2259, "26.71"));
-    assert_eq!(versions[0].version_string, "26.0");
+    assert_eq!(versions[0].version_string, "26.40");
     assert!(api.console_command_source().is_console());
     assert_eq!(api.username_prefix(), None);
 }

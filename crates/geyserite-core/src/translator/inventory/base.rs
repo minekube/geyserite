@@ -234,6 +234,11 @@ pub trait InventoryTranslator: SlotTranslator {
         window_id: i32,
         container_type: Option<ContainerType>,
     ) -> Inventory {
+        let title = if session.integrated_pack_active() {
+            format!("{}{title}", integrated_pack_prefix(container_type))
+        } else {
+            title
+        };
         let mut inventory =
             Inventory::with_title(window_id, self.size() as usize, container_type, title);
         session.avoid_used_bedrock_id(&mut inventory);
@@ -252,6 +257,22 @@ pub trait InventoryTranslator: SlotTranslator {
 
     fn is_smithing(&self) -> bool {
         false
+    }
+}
+
+/// What the integrated pack recognizes a window by. Color codes, even invalid ones like these, keep
+/// the client from cropping a long title.
+///
+/// Ported from: `Container.getIntegratedPackTitlePrefix`
+fn integrated_pack_prefix(container_type: Option<ContainerType>) -> &'static str {
+    match container_type {
+        Some(ContainerType::Generic9x1) => "§z§1§r",
+        Some(ContainerType::Generic9x2) => "§z§2§r",
+        Some(ContainerType::Generic9x3) => "§z§3§r",
+        Some(ContainerType::Generic9x4) => "§z§4§r",
+        Some(ContainerType::Generic9x5) => "§z§5§r",
+        Some(ContainerType::Generic9x6) => "§z§6§r",
+        _ => "",
     }
 }
 
@@ -286,5 +307,25 @@ impl InventoryTranslatorRegistry {
 
     pub fn get(&self, container_type: ContainerType) -> Option<Arc<dyn InventoryTranslator>> {
         self.translators.get(&container_type).cloned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::translator::inventory::init_registry;
+
+    #[tokio::test]
+    async fn the_integrated_pack_recognizes_chests_by_their_title() {
+        let session = GeyserSession::for_test().await;
+        let title = |kind| {
+            let translator = init_registry().get(kind).unwrap();
+            translator.create_inventory(&session, "Loot".to_string(), 1, Some(kind)).title().to_string()
+        };
+        assert_eq!(title(ContainerType::Generic9x3), "Loot");
+        session.set_integrated_pack_active(true);
+        assert_eq!(title(ContainerType::Generic9x1), "§z§1§rLoot");
+        assert_eq!(title(ContainerType::Generic9x6), "§z§6§rLoot");
+        assert_eq!(title(ContainerType::Hopper), "Loot");
     }
 }

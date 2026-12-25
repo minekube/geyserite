@@ -103,10 +103,7 @@ pub use server_settings_request::BedrockServerSettingsRequestTranslator;
 pub use set_default_game_type::BedrockSetDefaultGameTypeTranslator;
 pub use set_difficulty::BedrockSetDifficultyTranslator;
 pub use set_player_game_type::BedrockSetPlayerGameTypeTranslator;
-pub use set_player_inventory_options::{
-    BedrockSetPlayerInventoryOptionsTranslator, InventoryLayout, InventoryLeftTab,
-    InventoryRightTab, ServerboundSetPlayerInventoryOptionsPacket,
-};
+pub use set_player_inventory_options::BedrockSetPlayerInventoryOptionsTranslator;
 
 // Initialization/latency translators
 pub use set_local_player_as_initialized::{
