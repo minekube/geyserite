@@ -87,12 +87,21 @@ enum Command {
     Disconnect,
 }
 
+/// Bytes that wait to be sent for the first time.
+#[derive(Default)]
+struct Unsent {
+    /// Of messages the session did not take yet
+    handed_over: AtomicUsize,
+    in_session: AtomicUsize,
+}
+
 /// Dropping it disconnects.
 pub struct Connection {
     remote: SocketAddr,
     proxy: Option<SocketAddr>,
     max_message_size: usize,
     commands: mpsc::UnboundedSender<Command>,
+    unsent: Arc<Unsent>,
     messages: Mutex<mpsc::Receiver<Bytes>>,
     /// Bytes of them.
     unread: Arc<AtomicUsize>,
@@ -130,7 +139,14 @@ impl Connection {
         if message.len() > self.max_message_size {
             return Err(SendError::TooLarge { size: message.len(), max: self.max_message_size });
         }
+        self.unsent.handed_over.fetch_add(message.len(), Ordering::Relaxed);
         self.commands.send(Command::Send { message, reliability }).map_err(|_| SendError::Closed)
+    }
+
+    /// How many bytes wait to be sent for the first time.
+    pub fn unsent_bytes(&self) -> usize {
+        // In the order they move, so that none are missed
+        self.unsent.handed_over.load(Ordering::Acquire) + self.unsent.in_session.load(Ordering::Acquire)
     }
 
     /// The next message, or `None` once the connection is closed and everything was read.
@@ -206,6 +222,7 @@ pub(crate) struct Runner {
     remote: SocketAddr,
     datagrams: Datagrams,
     commands: mpsc::UnboundedReceiver<Command>,
+    unsent: Arc<Unsent>,
     messages: mpsc::Sender<Bytes>,
     unread: Arc<AtomicUsize>,
     ping: Arc<AtomicI64>,
@@ -252,6 +269,7 @@ fn parts(remote: SocketAddr, proxy: Option<SocketAddr>, mtu: u16) -> Parts {
         proxy,
         max_message_size: max_message_size(mtu, remote.ip()),
         commands: command_sender,
+        unsent: Arc::default(),
         messages: Mutex::new(message_receiver),
         unread: Arc::default(),
         closed: closed_receiver,
@@ -284,6 +302,7 @@ pub(crate) fn server(accepted: Accepted) -> Runner {
         remote,
         datagrams: Datagrams::Forwarded(datagrams),
         commands,
+        unsent: connection.unsent.clone(),
         messages,
         unread: connection.unread.clone(),
         ping: connection.ping.clone(),
@@ -302,6 +321,7 @@ pub(crate) fn client(socket: Arc<UdpSocket>, remote: SocketAddr, mtu: u16, phase
         remote,
         datagrams: Datagrams::Own(Box::new([0; 2048])),
         commands,
+        unsent: connection.unsent.clone(),
         messages,
         unread: connection.unread.clone(),
         ping: connection.ping.clone(),
@@ -338,9 +358,12 @@ impl Runner {
                 },
                 command = self.commands.recv() => match command {
                     Some(Command::Send { message, reliability }) => {
+                        let size = message.len();
                         if let Err(error) = self.session.send(now(), message, reliability, Priority::Normal) {
                             debug!("Could not send a RakNet message: {error}");
                         }
+                        self.unsent.in_session.store(self.session.queued_bytes(), Ordering::Release);
+                        self.unsent.handed_over.fetch_sub(size, Ordering::Release);
                     }
                     Some(Command::Disconnect) | None => {
                         // What was queued before goes out first, as it may say why
@@ -352,6 +375,7 @@ impl Runner {
                     let now = now();
                     self.check_handshake(now);
                     self.session.tick(now);
+                    self.unsent.in_session.store(self.session.queued_bytes(), Ordering::Release);
                     self.ping.store(self.session.ping(), Ordering::Relaxed);
                 }
             }

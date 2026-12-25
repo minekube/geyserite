@@ -20,7 +20,8 @@ removes at the end. The logins are not checked, so nobody needs a Microsoft acco
 
 | Scenarios | What they prove |
 |-----------|-----------------|
-| `join::` | Joining over both transports and with every version of the game, leaving, joining again at once and ten times in a row, resource packs, a client that vanishes |
+| `join::` | Joining over both transports, leaving, joining again at once and ten times in a row, resource packs, a client that vanishes |
+| `versions::` | A client of every supported version of the game does everything once: chunks, a chest, breaking and placing, walking, chat, the scoreboard, being kicked. Blocks, items and mobs its version lacks are something else for it. Clients that are too old or too new read which versions work |
 | `players::` | Several players see each other with skin, name, equipment and movement. Abilities, operator level, inventory, health and position belong to the right one |
 | `world::` | Chunks, block changes, breaking and placing, a chest, death and respawn, the Nether and the End, long teleports |
 | `entities::` | Mobs, dropped items, item frames, armor stands, riding a horse, trading with a villager |

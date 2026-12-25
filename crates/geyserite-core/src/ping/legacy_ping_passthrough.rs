@@ -19,6 +19,7 @@ use tracing::{debug, error, warn};
 
 use super::GeyserPingInfo;
 use crate::config::GeyserConfig;
+use crate::util::web_utils::resolve_address;
 
 const HAPROXY_BINARY_PREFIX: [u8; 12] = [13, 10, 13, 10, 0, 13, 10, 81, 85, 73, 84, 10];
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -103,11 +104,7 @@ fn update(latest: &RwLock<Option<GeyserPingInfo>>, answer: Result<GeyserPingInfo
 
 async fn ping(config: &GeyserConfig) -> Result<GeyserPingInfo, PingError> {
     let (host, port) = (config.remote.address.as_str(), config.remote.port);
-    let address = tokio::net::lookup_host((host, port))
-        .await
-        .ok()
-        .and_then(|mut addresses| addresses.next())
-        .ok_or(PingError::UnknownHost)?;
+    let address = resolve_address(host, port).await.map_err(|_| PingError::UnknownHost)?;
     let mut stream = in_time(TcpStream::connect(address)).await?;
 
     let mut handshake = vec![0];
@@ -229,7 +226,8 @@ mod tests {
 
     #[tokio::test]
     async fn asks_the_java_server() {
-        let listener = TcpListener::bind("localhost:0").await.unwrap();
+        // The name has an IPv6 address too, on most computers
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let mut expected = vec![0];
         write_var_int(&mut expected, JAVA_PROTOCOL_VERSION as u32);
@@ -243,7 +241,8 @@ mod tests {
         let long = "x".repeat(200);
         let json = format!(r#"{{"description":{{"text":"{long}"}},"players":{{"max":20,"online":3}}}}"#);
         let config = config(port);
-        let (info, request) = tokio::join!(ping(&config), answer_with(listener, &json, expected.len()));
+        let both = async { tokio::join!(ping(&config), answer_with(listener, &json, expected.len())) };
+        let (info, request) = tokio::time::timeout(Duration::from_secs(10), both).await.expect("it asked somewhere else");
         assert_eq!(request, expected);
         let info = info.ok().expect("an answer");
         assert_eq!(info.description, Some(format!(r#"{{"text":"{long}"}}"#)));
