@@ -24,6 +24,7 @@ const PUSH_AWAY_TOLERANCE: f64 = COLLISION_TOLERANCE * 1.1;
 pub struct BlockCollision {
     boxes: Arc<[BoundingBox]>,
     fix: Option<CollisionFix>,
+    is_solid: bool,
 }
 
 /// A block that differs between Java and Bedrock. In Java these are the subclasses.
@@ -85,23 +86,36 @@ impl TouchedBox<'_> {
 
 impl BlockCollision {
     pub fn new(boxes: Vec<BoundingBox>) -> Self {
-        Self { boxes: boxes.into(), fix: None }
+        Self { boxes: boxes.into(), fix: None, is_solid: false }
     }
 
     /// The collision of a block state with the boxes the mappings have for it, `None` if a player
     /// can walk through it
     ///
     /// Ported from: `CollisionRegistryLoader.instantiateCollision`
-    pub fn for_state(state: BlockState, default_boxes: &Arc<[BoundingBox]>) -> Option<Self> {
+    pub fn for_state(
+        state: BlockState,
+        default_boxes: &Arc<[BoundingBox]>,
+        is_full_block: bool,
+    ) -> Option<Self> {
         // The mappings have no boxes for these because it depends on the block entity
         if state.block().is_some_and(|block| block.id().ends_with("shulker_box")) {
-            return Some(Self::new(vec![BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0)]));
+            let full_block = Self::new(vec![BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0)]);
+            return Some(Self { is_solid: true, ..full_block });
         }
         let fix = CollisionFix::of(state);
         if fix.is_none() && default_boxes.is_empty() {
             return None;
         }
-        Some(Self { boxes: default_boxes.clone(), fix })
+        let is_solid = is_full_block && fix.is_none();
+        Some(Self { boxes: default_boxes.clone(), fix, is_solid })
+    }
+
+    /// Whether this is a full block without anything special
+    ///
+    /// Ported from: `instanceof SolidCollision`
+    pub fn is_solid(&self) -> bool {
+        self.is_solid
     }
 
     pub fn bounding_boxes(&self) -> &[BoundingBox] {
@@ -237,7 +251,7 @@ pub(super) mod tests {
             .find(|state| properties.iter().all(|(key, value)| state.value(key) == Some(value)))
             .unwrap_or_else(|| panic!("{name} has no {properties:?}"));
         let boxes = [BoundingBox::from_min_max(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)];
-        BlockCollision::for_state(state, &boxes.into()).unwrap()
+        BlockCollision::for_state(state, &boxes.into(), false).unwrap()
     }
 
     /// Where a player ends up next to the block at 0, 0, 0
@@ -275,8 +289,8 @@ pub(super) mod tests {
     #[test]
     fn only_blocks_with_boxes_have_a_collision() {
         let state = |name: &str| JavaBlock::by_identifier(name).unwrap().states().next().unwrap();
-        assert!(BlockCollision::for_state(state("air"), &Arc::default()).is_none());
-        let shulker_box = BlockCollision::for_state(state("red_shulker_box"), &Arc::default()).unwrap();
+        assert!(BlockCollision::for_state(state("air"), &Arc::default(), false).is_none());
+        let shulker_box = BlockCollision::for_state(state("red_shulker_box"), &Arc::default(), false).unwrap();
         assert_eq!(shulker_box.bounding_boxes().len(), 1);
     }
 

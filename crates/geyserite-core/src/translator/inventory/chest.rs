@@ -18,9 +18,9 @@ use crate::inventory::holder::block::{
 use crate::inventory::holder::BlockInventoryHolder;
 use crate::inventory::updater::Updater;
 use crate::inventory::{BedrockContainerSlot, ContainerSlotType, InventoryHolder};
-use crate::level::block::property::ChestType;
+use crate::level::block::java_block::BlockClass;
+use crate::level::block::types::BlockState;
 use crate::level::physics::{Axis, Direction};
-use crate::registry::BlockRegistries;
 use crate::session::GeyserSession;
 use crate::translator::level::block::entity::pair_position;
 use crate::util::block_entity_utils::update_block_entity;
@@ -92,10 +92,7 @@ impl InventoryTranslator for SingleChestTranslator {
 }
 
 fn is_single_chest(session: &GeyserSession, (x, y, z): BlockPos, identifier: &str, state: i32) -> bool {
-    if BlockRegistries::chest_type().get(&state) != Some(ChestType::Single) {
-        return false;
-    }
-    let Some(facing) = BlockRegistries::chest_horizontal_facing().get(&state) else {
+    let Some(("single", facing)) = chest_type_and_facing(state) else {
         return false;
     };
     // On 1.21.110 and above the client likes to merge single chests next to each other, even
@@ -106,8 +103,15 @@ fn is_single_chest(session: &GeyserSession, (x, y, z): BlockPos, identifier: &st
         let offset = direction.unit_vector();
         let neighbor = block_at(session, (x + offset.x, y + offset.y, z + offset.z));
         block_identifier(neighbor) == Some(identifier)
-            && BlockRegistries::chest_horizontal_facing().get(&neighbor) == Some(facing)
+            && BlockState::from_java_id(neighbor).facing() == Some(facing)
     })
+}
+
+/// `single`, `left` or `right` and where the chest faces, if it is one that can be double
+fn chest_type_and_facing(state: i32) -> Option<(&'static str, Direction)> {
+    let state = BlockState::from_java_id(state);
+    state.block().filter(|block| block.class() == BlockClass::ChestBlock)?;
+    Some((state.value("type")?, state.facing()?))
 }
 
 fn directions_beside(facing: Direction) -> [Direction; 2] {
@@ -206,19 +210,14 @@ fn use_real_block(session: &GeyserSession, holder: &InventoryHolder) -> bool {
     let Some((position, state)) = clicked_block(session) else {
         return false;
     };
-    let chest_type = BlockRegistries::chest_type().get(&state);
-    let facing = BlockRegistries::chest_horizontal_facing().get(&state);
-    let (Some(chest_type), Some(facing)) = (chest_type, facing) else {
+    let Some((half @ ("left" | "right"), facing)) = chest_type_and_facing(state) else {
         return false;
     };
-    if chest_type == ChestType::Single {
-        return false;
-    }
 
     let mut inventory = holder.inventory_mut();
     inventory.set_holder_position(position);
     inventory.use_real_block("minecraft:chest");
-    let is_left = chest_type == ChestType::Left;
+    let is_left = half == "left";
     let pair = pair_position(position.0, position.2, facing, is_left);
     let tag = chest_tag(position, inventory.title(), pair, (!is_left).then_some(true));
     update_block_entity(session, &tag, position);
@@ -256,6 +255,20 @@ pub(crate) fn log_double_chest_prepare(position: BlockPos, title_len: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_chests_that_can_be_double_have_a_type() {
+        let state = |block, properties: &[_]| {
+            chest_type_and_facing(crate::level::block::java_block::state(block, properties).java_id())
+        };
+        let east = ("facing", "east");
+        assert_eq!(state("chest", &[east, ("type", "left")]), Some(("left", Direction::East)));
+        let copper = state("waxed_oxidized_copper_chest", &[("type", "right"), east]);
+        assert_eq!(copper, Some(("right", Direction::East)));
+        assert_eq!(state("ender_chest", &[east]), None);
+        // They have a `type` as well
+        assert_eq!(state("oak_slab", &[]), None);
+    }
 
     #[test]
     fn items_stay_out_of_slots_that_java_lacks() {

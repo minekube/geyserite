@@ -238,59 +238,6 @@ impl GeyserCustomBlockComponentsBuilder {
         self
     }
 
-    // ========== Unchecked setters for internal use ==========
-    // These methods skip validation and are used by the mappings system
-    // where the data is already validated or known to be safe.
-
-    /// Set selection box without validation (internal use)
-    pub fn selection_box_unchecked(mut self, selection_box: BoxComponent) -> Self {
-        self.selection_box = Some(selection_box);
-        self
-    }
-
-    /// Set collision box without validation (internal use)
-    pub fn collision_box_unchecked(mut self, collision_box: BoxComponent) -> Self {
-        self.collision_boxes = vec![collision_box];
-        self
-    }
-
-    /// Sets all collision boxes without validation for mapping data that Java
-    /// Geyser accepts and normalizes during registration.
-    pub fn collision_boxes_unchecked(mut self, collision_boxes: Vec<BoxComponent>) -> Self {
-        self.collision_boxes = collision_boxes;
-        self
-    }
-
-    /// Set destructible by mining without validation (internal use)
-    pub fn destructible_by_mining_unchecked(mut self, destructible_by_mining: f32) -> Self {
-        self.destructible_by_mining = Some(destructible_by_mining);
-        self
-    }
-
-    /// Set friction without validation (internal use)
-    pub fn friction_unchecked(mut self, friction: f32) -> Self {
-        self.friction = Some(friction);
-        self
-    }
-
-    /// Set light emission without validation (internal use)
-    pub fn light_emission_unchecked(mut self, light_emission: i32) -> Self {
-        self.light_emission = Some(light_emission);
-        self
-    }
-
-    /// Set light dampening without validation (internal use)
-    pub fn light_dampening_unchecked(mut self, light_dampening: i32) -> Self {
-        self.light_dampening = Some(light_dampening);
-        self
-    }
-
-    /// Set transformation without validation (internal use)
-    pub fn transformation_unchecked(mut self, transformation: TransformationComponent) -> Self {
-        self.transformation = Some(transformation);
-        self
-    }
-
     /// Build the CustomBlockComponents
     pub fn build(self) -> GeyserCustomBlockComponents {
         // If unit_cube is set and geometry is None, set default full block geometry

@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/level/block/type/Block.java
 //! Ported from: org/geysermc/geyser/level/block/type/BlockState.java
 //! Ported from: org/geysermc/geyser/level/block/type/BannerBlock.java
+//! Ported from: org/geysermc/geyser/level/block/type/ChestBlock.java
 //! Ported from: org/geysermc/geyser/level/block/type/WallSkullBlock.java
 //!
 //! `block_states.json` is extracted from Blocks.java by `tools/extract_block_states.ts`.
@@ -14,7 +15,7 @@ use geyserite_protocol_java::data::BlockEntityType;
 use serde::Deserialize;
 
 use super::types::BlockState;
-use crate::level::physics::Direction;
+use crate::level::physics::{Direction, PistonBehavior};
 
 const NAMESPACE: &str = "minecraft:";
 
@@ -50,6 +51,8 @@ pub struct JavaBlock {
     states: Vec<(String, Vec<String>)>,
     #[serde(default, rename = "entity", deserialize_with = "block_entity_type")]
     block_entity_type: Option<BlockEntityType>,
+    #[serde(default, rename = "push")]
+    push_reaction: PistonBehavior,
     #[serde(default)]
     class: BlockClass,
     /// What the constructor of the subclass gets on top of the identifier
@@ -61,6 +64,26 @@ pub struct JavaBlock {
     first_state: i32,
     #[serde(skip)]
     registry_id: i32,
+}
+
+/// The value of a property, which compares to others like in Java
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+pub enum PropertyValue<'a> {
+    /// Numbers, and enums by their order
+    Number(i32),
+    Text(&'a str),
+}
+
+fn direction(name: &str) -> Option<Direction> {
+    Some(match name {
+        "down" => Direction::Down,
+        "up" => Direction::Up,
+        "north" => Direction::North,
+        "south" => Direction::South,
+        "west" => Direction::West,
+        "east" => Direction::East,
+        _ => return None,
+    })
 }
 
 fn block_entity_type<'de, D: serde::Deserializer<'de>>(
@@ -123,6 +146,10 @@ impl JavaBlock {
         self.class
     }
 
+    pub fn push_reaction(&self) -> PistonBehavior {
+        self.push_reaction
+    }
+
     pub fn block_entity_type(&self) -> Option<BlockEntityType> {
         self.block_entity_type
     }
@@ -178,6 +205,30 @@ impl JavaBlock {
     pub fn states(&self) -> impl Iterator<Item = BlockState> {
         let first = self.first_state;
         (first..first + self.state_count()).map(BlockState::from_java_id)
+    }
+
+    pub fn has_property(&self, property: &str) -> bool {
+        self.states.iter().any(|(name, _)| name == property)
+    }
+
+    /// Reads a value of a property of the block, `None` if the property can't have it
+    ///
+    /// Ported from: `Property.valueOf`
+    pub fn parse_value<'a>(&self, property: &str, value: &'a str) -> Option<PropertyValue<'a>> {
+        let (_, values) = self.states.iter().find(|(name, _)| name == property)?;
+        if values[0].parse::<i32>().is_ok() {
+            let number: i32 = value.parse().ok()?;
+            let is_known = values.iter().any(|it| it.parse() == Ok(number));
+            return is_known.then_some(PropertyValue::Number(number));
+        }
+        let index = values.iter().position(|it| it == value)?;
+        Some(match property {
+            "facing" | "vertical_direction" => PropertyValue::Number(direction(value)? as i32),
+            // The other enums of Java that aren't in the order of the alphabet
+            "orientation" => PropertyValue::Number(index as i32),
+            "type" if self.class == BlockClass::ChestBlock => PropertyValue::Number(index as i32),
+            _ => PropertyValue::Text(value),
+        })
     }
 
     fn state_count(&self) -> i32 {
@@ -248,15 +299,7 @@ impl BlockState {
 
     /// The direction the property `facing` points to
     pub fn facing(&self) -> Option<Direction> {
-        Some(match self.value("facing")? {
-            "down" => Direction::Down,
-            "up" => Direction::Up,
-            "north" => Direction::North,
-            "south" => Direction::South,
-            "west" => Direction::West,
-            "east" => Direction::East,
-            _ => return None,
-        })
+        direction(self.value("facing")?)
     }
 
     /// The state of the same block with another value for one property

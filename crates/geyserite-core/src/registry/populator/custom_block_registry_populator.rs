@@ -480,9 +480,9 @@ impl CustomBlockRegistryPopulator {
         }
         if let Some(value) = components.transformation() {
             let mut transformation = vnbt::Compound::new();
-            transformation.insert("RX".to_string(), vnbt::Value::Int(value.rx / 90));
-            transformation.insert("RY".to_string(), vnbt::Value::Int(value.ry / 90));
-            transformation.insert("RZ".to_string(), vnbt::Value::Int(value.rz / 90));
+            transformation.insert("RX".to_string(), vnbt::Value::Int(value.rx.rem_euclid(360) / 90));
+            transformation.insert("RY".to_string(), vnbt::Value::Int(value.ry.rem_euclid(360) / 90));
+            transformation.insert("RZ".to_string(), vnbt::Value::Int(value.rz.rem_euclid(360) / 90));
             transformation.insert("SX".to_string(), vnbt::Value::Float(value.sx));
             transformation.insert("SY".to_string(), vnbt::Value::Float(value.sy));
             transformation.insert("SZ".to_string(), vnbt::Value::Float(value.sz));
@@ -590,6 +590,21 @@ mod tests {
             .and_then(|value| match value { vnbt::Value::List(vnbt::List::Compound(value)) => Some(value), _ => None })
             .expect("custom block property data must contain collision boxes");
         assert_eq!(boxes.len(), 2);
+    }
+
+    #[test]
+    fn rotations_are_counted_in_quarters_of_a_full_turn() {
+        use geyserite_api::block::custom::component::TransformationComponent;
+
+        let transformation =
+            TransformationComponent::new(-90, 450, 180, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0);
+        let components = GeyserCustomBlockComponents::builder()
+            .transformation(transformation)
+            .unwrap()
+            .build();
+        let nbt = CustomBlockRegistryPopulator::components_nbt(&components, 2259);
+        let Some(vnbt::Value::Compound(nbt)) = nbt.get("minecraft:transformation") else { panic!() };
+        assert_eq!(["RX", "RY", "RZ"].map(|axis| nbt[axis].clone()), [3, 1, 2].map(vnbt::Value::Int));
     }
 
     #[test]

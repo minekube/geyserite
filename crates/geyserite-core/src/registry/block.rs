@@ -15,8 +15,7 @@ use std::sync::{Arc, OnceLock};
 use super::custom_types::CustomSkull;
 use super::types::{BedrockBlock, BlockMappings};
 use super::{MappedRegistry, VersionedRegistry};
-use crate::level::block::property::ChestType;
-use crate::level::physics::Direction;
+use crate::level::physics::BoundingBox;
 use crate::translator::collision::block_collision::BlockCollision;
 
 pub use crate::network::DEFAULT_BEDROCK_PROTOCOL;
@@ -52,118 +51,6 @@ impl BlockRegistries {
     /// Waterlogged block states (Java block state IDs that are waterlogged)
     pub fn waterlogged_states() -> &'static MappedRegistry<i32, bool> {
         static REGISTRY: Lazy<MappedRegistry<i32, bool>> = Lazy::new(MappedRegistry::new);
-        &REGISTRY
-    }
-
-    /// Java `Block#pushReaction()` decoded for every Java block state during
-    /// registry population. Consumers must use this state-keyed registry,
-    /// never re-infer piston semantics from an identifier at movement time.
-    pub fn piston_behavior() -> &'static MappedRegistry<i32, crate::level::physics::PistonBehavior> {
-        static REGISTRY: Lazy<MappedRegistry<i32, crate::level::physics::PistonBehavior>> =
-            Lazy::new(MappedRegistry::new);
-        &REGISTRY
-    }
-
-    /// Lectern `has_book` block state property (Java block state ID -> `Properties.HAS_BOOK`)
-    ///
-    /// Presence of a Java block state ID in this map means that state is a `minecraft:lectern`
-    /// block. There's no per-property Java block state decoder in this port (see
-    /// `crate::level::block::chest_block::BlockState::get_chest_type` for the same gap on
-    /// chests), so this is populated directly from the raw state ordering during block registry
-    /// load - see `BlockRegistryPopulator::register_java_blocks` for the derivation.
-    ///
-    /// Based on `Properties.HAS_BOOK`, read via `LecternBlock#updateBlock`/`#createTag` in Java.
-    pub fn lectern_has_book() -> &'static MappedRegistry<i32, bool> {
-        static REGISTRY: Lazy<MappedRegistry<i32, bool>> = Lazy::new(MappedRegistry::new);
-        &REGISTRY
-    }
-
-    /// `OPEN` block state property (Java block state ID -> `Properties.OPEN`), populated for
-    /// every door/trapdoor/fence_gate block state.
-    ///
-    /// Same gap and same derivation approach as [`BlockRegistries::lectern_has_book`] - see
-    /// `BlockRegistryPopulator::register_bedrock_blocks`'s door/trapdoor/fence_gate derivation
-    /// comment for the exact per-family combinatorial math. Consumed by
-    /// [`crate::translator::sound::block::OpenableSoundInteractionTranslator`].
-    ///
-    /// Based on `Properties.OPEN`, read via `OpenableSoundInteractionTranslator#translate` in Java.
-    pub fn open() -> &'static MappedRegistry<i32, bool> {
-        static REGISTRY: Lazy<MappedRegistry<i32, bool>> = Lazy::new(MappedRegistry::new);
-        &REGISTRY
-    }
-
-    /// `POWERED` block state property (Java block state ID -> `Properties.POWERED`), populated
-    /// for `minecraft:lever` and every button block state.
-    ///
-    /// Same gap and same derivation approach as [`BlockRegistries::lectern_has_book`]. Doors,
-    /// trapdoors, fence gates, and comparators also have a `POWERED` property in Java, but nothing
-    /// in this port reads it for those block types (only [`BlockRegistries::open`] /
-    /// [`BlockRegistries::comparator_compare_mode`] are needed there), so it's intentionally only
-    /// populated for lever/button here. Consumed by
-    /// [`crate::translator::sound::block::LeverSoundInteractionTranslator`] and
-    /// [`crate::translator::sound::block::ButtonSoundInteractionTranslator`].
-    ///
-    /// Based on `Properties.POWERED`, read via `LeverSoundInteractionTranslator#translate` /
-    /// `ButtonSoundInteractionTranslator#translate` in Java.
-    pub fn powered() -> &'static MappedRegistry<i32, bool> {
-        static REGISTRY: Lazy<MappedRegistry<i32, bool>> = Lazy::new(MappedRegistry::new);
-        &REGISTRY
-    }
-
-    /// Comparator `MODE_COMPARATOR` block state property (Java block state ID -> `true` when
-    /// `Properties.MODE_COMPARATOR` is `"compare"`, `false` when `"subtract"`), populated for
-    /// every `minecraft:comparator` block state.
-    ///
-    /// Same gap and same derivation approach as [`BlockRegistries::lectern_has_book`]. Consumed by
-    /// [`crate::translator::sound::block::ComparatorSoundInteractionTranslator`].
-    ///
-    /// Based on `Properties.MODE_COMPARATOR.equals("compare")`, read via
-    /// `ComparatorSoundInteractionTranslator#translate` in Java.
-    pub fn comparator_compare_mode() -> &'static MappedRegistry<i32, bool> {
-        static REGISTRY: Lazy<MappedRegistry<i32, bool>> = Lazy::new(MappedRegistry::new);
-        &REGISTRY
-    }
-
-    /// Chest `CHEST_TYPE` block state property (Java block state ID -> `Properties.CHEST_TYPE`)
-    ///
-    /// Populated only for Java block states belonging to a `ChestBlock`-family block - see
-    /// `crate::level::block::chest_block::CHEST_BLOCK_IDENTIFIERS` for the exact list (plain
-    /// chest, trapped chest, and the eight copper chest variants). Presence of a Java block
-    /// state ID in this map means that state belongs to one of those blocks; absence means
-    /// it doesn't (or the block registry hasn't been populated yet).
-    ///
-    /// Same gap and same workaround as [`BlockRegistries::lectern_has_book`]: there's no
-    /// generic per-property Java block state decoder in this port, so this is populated
-    /// directly from the raw combinatorial state ordering during block registry load - see
-    /// `BlockRegistryPopulator::register_bedrock_blocks` for the derivation.
-    ///
-    /// Based on `Properties.CHEST_TYPE`, read via the `BlockInventoryHolder#isValidBlock`
-    /// override in `SingleChestInventoryTranslator`'s Java constructor.
-    pub fn chest_type() -> &'static MappedRegistry<i32, ChestType> {
-        static REGISTRY: Lazy<MappedRegistry<i32, ChestType>> = Lazy::new(MappedRegistry::new);
-        &REGISTRY
-    }
-
-    /// Chest `HORIZONTAL_FACING` block state property (Java block state ID ->
-    /// `Properties.HORIZONTAL_FACING`)
-    ///
-    /// Same population scope, derivation approach, and Java source as
-    /// [`BlockRegistries::chest_type`] - the two are always populated together for the same
-    /// set of Java block state IDs.
-    pub fn chest_horizontal_facing() -> &'static MappedRegistry<i32, Direction> {
-        static REGISTRY: Lazy<MappedRegistry<i32, Direction>> = Lazy::new(MappedRegistry::new);
-        &REGISTRY
-    }
-
-    /// Shulker box `Properties.FACING` block state property (Java block state ID -> `Direction`).
-    ///
-    /// Same population scope, derivation approach, and Java source pattern as
-    /// [`BlockRegistries::chest_type`]/[`BlockRegistries::chest_horizontal_facing`], derived in
-    /// `BlockRegistryPopulator::register_bedrock_blocks` for all 17 shulker box color
-    /// identifiers. Consumed by `ShulkerBoxBlockEntityTranslator` to set the block entity's
-    /// "facing" byte (Bedrock stores this in the block actor, not the block state).
-    pub fn shulker_box_facing() -> &'static MappedRegistry<i32, Direction> {
-        static REGISTRY: Lazy<MappedRegistry<i32, Direction>> = Lazy::new(MappedRegistry::new);
         &REGISTRY
     }
 
@@ -215,6 +102,15 @@ impl BlockRegistries {
     /// Returns None if the block has no collision (air, passthrough blocks)
     pub fn get_collision(block_id: i32) -> Option<BlockCollision> {
         Self::collisions().get(&block_id)
+    }
+
+    /// The outline of every Java block state, which is what the player can click. The boxes inside
+    /// it are different from the ones of [`Self::collisions`] for many blocks.
+    ///
+    /// Ported from: `BlockRegistries.SHAPES`
+    pub fn shapes() -> &'static OnceLock<Vec<Arc<[BoundingBox]>>> {
+        static REGISTRY: OnceLock<Vec<Arc<[BoundingBox]>>> = OnceLock::new();
+        &REGISTRY
     }
 
     /// Load all block registries

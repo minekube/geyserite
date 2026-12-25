@@ -4,7 +4,6 @@
 
 pub mod block_state_values;
 pub mod blocks;
-pub mod chest_block;
 pub mod custom_block_components;
 pub mod fluid;
 pub mod geyser_custom_block_data;

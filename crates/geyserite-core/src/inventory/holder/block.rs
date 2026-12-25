@@ -12,10 +12,10 @@ use bedrock_protocol_rs::packet::{
     ContainerClosePacket, ContainerOpenPacket, ContainerType, UpdateBlockPacket,
 };
 
+use crate::level::block::java_block::BlockClass;
 use crate::level::block::types::BlockState;
 use crate::inventory::{Inventory, InventoryHolder};
 use crate::registry::populator::CustomBlockRegistryPopulator;
-use crate::registry::BlockRegistries;
 use crate::session::GeyserSession;
 use crate::util::block_entity_utils::update_block_entity;
 
@@ -99,7 +99,7 @@ pub fn find_available_world_space(session: &GeyserSession) -> Option<BlockPos> {
     let player = player_block_position(session);
     choose_world_space(player, min_y, max_y, |position| {
         // Block entities require more data to be restored, so avoid these positions
-        !block_identifier(block_at(session, position)).is_some_and(has_block_entity)
+        !has_block_entity(block_at(session, position))
     })
 }
 
@@ -118,25 +118,9 @@ fn choose_world_space(
 
 /// Whether Java stores more than the state of this block
 ///
-/// Ported from: the `setBlockEntity` calls in org/geysermc/geyser/level/block/Blocks.java
-fn has_block_entity(identifier: &str) -> bool {
-    const FAMILIES: [&str; 9] = [
-        "_sign", "_banner", "_shelf", "shulker_box", "_skull", "_golem_statue", "command_block",
-        "chest", "sculk_sensor",
-    ];
-    const SINGLE: [&str; 48] = [
-        "suspicious_sand", "suspicious_gravel", "dispenser", "moving_piston", "chiseled_bookshelf",
-        "spawner", "creaking_heart", "furnace", "jukebox", "enchanting_table", "brewing_stand",
-        "end_portal", "beacon", "zombie_head", "zombie_wall_head", "player_head", "player_wall_head",
-        "creeper_head", "creeper_wall_head", "dragon_head", "dragon_wall_head", "piglin_head",
-        "piglin_wall_head", "comparator", "daylight_detector", "hopper", "dropper", "end_gateway",
-        "conduit", "barrel", "smoker", "blast_furnace", "lectern", "bell", "campfire",
-        "soul_campfire", "structure_block", "jigsaw", "test_block", "test_instance_block",
-        "bee_nest", "beehive", "potent_sulfur", "sculk_catalyst", "sculk_shrieker",
-        "decorated_pot", "crafter", "trial_spawner",
-    ];
-    let name = identifier.strip_prefix("minecraft:").unwrap_or(identifier);
-    name == "vault" || SINGLE.contains(&name) || FAMILIES.iter().any(|family| name.ends_with(family))
+/// Ported from: `Block.hasBlockEntity`
+fn has_block_entity(state: i32) -> bool {
+    BlockState::from_java_id(state).block().is_some_and(|block| block.block_entity_type().is_some())
 }
 
 /// The tag that gives a block the title of its inventory
@@ -147,7 +131,9 @@ fn custom_name_tag((x, y, z): BlockPos, title: &str, state: i32) -> nbtx::Value 
         ("z".to_string(), nbtx::Value::Int(z)),
         ("CustomName".to_string(), nbtx::Value::String(title.to_string())),
     ]);
-    if let Some(facing) = BlockRegistries::shulker_box_facing().get(&state) {
+    let state = BlockState::from_java_id(state);
+    let is_shulker_box = state.block().is_some_and(|block| block.class() == BlockClass::ShulkerBoxBlock);
+    if let Some(facing) = state.facing().filter(|_| is_shulker_box) {
         // Don't reset the direction of shulker boxes
         tag.insert("facing".to_string(), nbtx::Value::Byte(facing as i8));
     }
@@ -329,15 +315,28 @@ mod tests {
 
     #[test]
     fn blocks_with_contents_are_not_replaced() {
+        let state = |block| crate::level::block::java_block::state(block, &[]).java_id();
         for block in [
             "chest", "waxed_oxidized_copper_chest", "oak_hanging_sign", "light_blue_shulker_box",
             "bamboo_shelf", "sculk_sensor", "calibrated_sculk_sensor", "vault", "barrel",
             "repeating_command_block", "wither_skeleton_wall_skull",
         ] {
-            assert!(has_block_entity(&format!("minecraft:{block}")), "{block}");
+            assert!(has_block_entity(state(block)), "{block}");
         }
         for block in ["stone", "air", "bookshelf", "crafting_table", "smithing_table", "anvil", "loom"] {
-            assert!(!has_block_entity(&format!("minecraft:{block}")), "{block}");
+            assert!(!has_block_entity(state(block)), "{block}");
         }
+    }
+
+    #[test]
+    fn a_shulker_box_keeps_its_direction() {
+        use crate::level::block::java_block::state;
+        let facing = |state: BlockState| match custom_name_tag((1, 2, 3), "Box", state.java_id()) {
+            nbtx::Value::Compound(tag) => tag.get("facing").cloned(),
+            _ => None,
+        };
+        let shulker_box = state("red_shulker_box", &[("facing", "west")]);
+        assert_eq!(facing(shulker_box), Some(nbtx::Value::Byte(4)));
+        assert_eq!(facing(state("barrel", &[("facing", "west")])), None);
     }
 }

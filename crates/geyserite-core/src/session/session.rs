@@ -36,7 +36,7 @@ use super::dialog::{dialogs_with_tag, BuiltInDialog, DialogManager};
 use super::movement::MovementState;
 use super::cache::tags::DialogTag;
 use super::cache::{
-    AdvancementsCache, BlockBreakHandler, BlockEntityCache, BookEditCache, BossBarCache,
+    AdvancementsCache, BlockBreakHandler, BookEditCache, BossBarCache,
     BundleCache, ChunkCache, ComponentCache, EntityCache, EntityEffectCache,
     FormCache, LodestoneCache, PistonCache, PreferencesCache, RegistryCache,
     SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
@@ -344,8 +344,6 @@ pub struct GeyserSession {
     item_frame_cache: RwLock<HashMap<(i32, i32, i32), u64>>,
     /// Lodestone cache for compass tracking
     lodestone_cache: RwLock<LodestoneCache>,
-    /// Block entity cache for decorated pots, signs, etc.
-    block_entity_cache: RwLock<BlockEntityCache>,
     /// Form cache for managing forms and their response handlers
     form_cache: FormCache,
     pub(super) camera: Mutex<super::camera::GeyserCameraData>,
@@ -643,7 +641,6 @@ impl GeyserSession {
             piston_cache: RwLock::new(PistonCache::new()),
             item_frame_cache: RwLock::default(),
             lodestone_cache: RwLock::new(LodestoneCache::new()),
-            block_entity_cache: RwLock::new(BlockEntityCache::new()),
             form_cache: FormCache::default(),
             camera: Mutex::default(),
             recipe_cache: RecipeCache::new(),
@@ -2506,11 +2503,6 @@ impl GeyserSession {
     /// Manages lodestone compass tracking positions.
     pub fn lodestone_cache(&self) -> &RwLock<LodestoneCache> {
         &self.lodestone_cache
-    }
-
-    /// Get the block entity cache
-    pub fn block_entity_cache(&self) -> &RwLock<BlockEntityCache> {
-        &self.block_entity_cache
     }
 
     /// Check if there's a pending book edit and try to send it
