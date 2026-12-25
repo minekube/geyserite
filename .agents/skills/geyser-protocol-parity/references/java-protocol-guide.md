@@ -42,7 +42,6 @@ src/
 ├── minecraft_codec.rs      # MINECRAFT_CODEC for v774 (1.21.11)
 ├── codec.rs                # Low-level framing, compression, encryption
 ├── state.rs                # ProtocolState enum
-├── client.rs               # JavaClient for TCP connections
 ├── error.rs                # Error types
 ├── packets/
 │   ├── mod.rs
