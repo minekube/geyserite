@@ -74,6 +74,11 @@ impl GeyserItemStack {
         Self { components: Some(components).filter(|it| !it.is_empty()), ..Self::new(java_id, amount) }
     }
 
+    /// A stack that Java describes in a recipe
+    pub fn from_template(stack: &ItemStackTemplate) -> Self {
+        Self::with_data_components(stack.item_id, stack.count, stack.data_components.clone())
+    }
+
     /// A stack without components, or [`Self::EMPTY`]
     pub fn from_item_stack(java_id: i32, amount: i32) -> Self {
         if amount <= 0 {
@@ -251,11 +256,7 @@ impl GeyserItemStack {
         if !self.has_non_base_components() {
             SlotDisplay::Item(self.java_id())
         } else {
-            SlotDisplay::ItemStack {
-                item_id: self.java_id(),
-                count: 1,
-                components: self.component_patch().cloned(),
-            }
+            SlotDisplay::ItemStack(ItemStackTemplate { count: 1, ..self.to_template() })
         }
     }
 
@@ -270,11 +271,7 @@ impl GeyserItemStack {
         use crate::inventory::recipe::SlotDisplay;
 
         debug_assert!(!self.is_empty(), "recipe result slot must not be empty");
-        SlotDisplay::ItemStack {
-            item_id: self.java_id(),
-            count: self.amount(),
-            components: self.component_patch().cloned(),
-        }
+        SlotDisplay::ItemStack(self.to_template())
     }
 
     /// Resolve a recipe [`SlotDisplay`] down to a single concrete item stack, matching Java's
@@ -302,15 +299,7 @@ impl GeyserItemStack {
         match slot_display {
             SlotDisplay::Empty => GeyserItemStack::EMPTY,
             SlotDisplay::Item(item_id) => GeyserItemStack::new(*item_id, 1),
-            SlotDisplay::ItemStack {
-                item_id,
-                count,
-                components,
-            } => GeyserItemStack::with_data_components(
-                *item_id,
-                *count,
-                components.clone().unwrap_or_default(),
-            ),
+            SlotDisplay::ItemStack(stack) => Self::from_template(stack),
             // Just create the first display - matches Java's comment verbatim.
             SlotDisplay::Composite(contents) => match contents.first() {
                 Some(first) => Self::from_slot_display(tag_cache, item_mappings, first),
@@ -363,7 +352,9 @@ impl GeyserItemStack {
                 stack.set_potion_contents(Potion::Water.to_component());
                 stack
             }
-            SlotDisplay::WithRemainder { .. } => {
+            SlotDisplay::WithRemainder { .. }
+            | SlotDisplay::AnyFuel
+            | SlotDisplay::SmithingTrim { .. } => {
                 tracing::warn!("Unsure how to convert to ItemStack: {slot_display:?}");
                 GeyserItemStack::EMPTY
             }
@@ -718,11 +709,11 @@ mod tests {
         let item = GeyserItemStack::with_data_components(5, 64, components.clone());
         assert_eq!(
             item.as_ingredient(),
-            crate::inventory::recipe::SlotDisplay::ItemStack {
+            crate::inventory::recipe::SlotDisplay::ItemStack(ItemStackTemplate {
                 item_id: 5,
                 count: 1,
-                components: Some(components),
-            }
+                data_components: components,
+            })
         );
     }
 
@@ -731,11 +722,11 @@ mod tests {
         let item = GeyserItemStack::new(5, 3);
         assert_eq!(
             item.as_result_display(),
-            crate::inventory::recipe::SlotDisplay::ItemStack {
+            crate::inventory::recipe::SlotDisplay::ItemStack(ItemStackTemplate {
                 item_id: 5,
                 count: 3,
-                components: None,
-            }
+                data_components: DataComponents::new(),
+            })
         );
     }
 
@@ -826,11 +817,11 @@ mod tests {
         let tags = TagCache::new();
         let mappings = ItemMappings::new();
         let components = named("Named");
-        let display = SlotDisplay::ItemStack {
-            item_id: 9,
-            count: 4,
-            components: Some(components.clone()),
-        };
+        let display = SlotDisplay::ItemStack(ItemStackTemplate {
+                item_id: 9,
+                count: 4,
+                data_components: components.clone(),
+            });
         let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &display);
         assert_eq!(stack.java_id(), 9);
         assert_eq!(stack.amount(), 4);
@@ -944,11 +935,11 @@ mod tests {
 
         // Build a source display resolving to an item stack that has the component tracked.
         let components = named("Named");
-        let source = SlotDisplay::ItemStack {
-            item_id: 5,
-            count: 1,
-            components: Some(components),
-        };
+        let source = SlotDisplay::ItemStack(ItemStackTemplate {
+                item_id: 5,
+                count: 1,
+                data_components: components,
+            });
         let display = SlotDisplay::OnlyWithComponent {
             source: Box::new(source),
             component_id: DataComponentType::CustomName as i32,

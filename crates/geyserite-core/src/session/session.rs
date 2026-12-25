@@ -5958,8 +5958,7 @@ impl GeyserSession {
     /// Based on Java's `session.getLastRecipeNetId().incrementAndGet()`, used by
     /// `JavaContainerSetSlotTranslator` when synthesizing a recipe from live inventory contents.
     /// This is the *same* counter `last_recipe_net_id()`/`set_last_recipe_net_id()` expose
-    /// (shared with `JavaRecipeBookAddTranslator`/`JavaUpdateRecipesTranslator`'s Rust ports) -
-    /// not `RecipeCache::next_net_id()`, which is a separate, currently-unused counter.
+    /// (shared with `JavaRecipeBookAddTranslator`/`JavaUpdateRecipesTranslator`).
     pub fn next_recipe_net_id(&self) -> i32 {
         self.last_recipe_net_id.fetch_add(1, Ordering::AcqRel) + 1
     }

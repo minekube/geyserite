@@ -6,18 +6,21 @@
 //! Handles recipe definitions from the Java server.
 //! Bedrock requires a CraftingDataPacket to be sent in order to craft anything.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use indexmap::IndexMap;
 
 use bedrock_protocol_rs::packet::{
     CraftingDataPacket, CraftingDataType, ItemData, ItemDescriptorWithCount,
-    RecipeData as BedrockRecipeData,
+    RecipeData as BedrockRecipeData, RecipeUnlockingRequirement,
 };
-use geyserite_protocol_java::data::ResourceKey;
+use geyserite_protocol_java::data::{ItemStackTemplate, ResourceKey};
+use geyserite_protocol_java::packets::clientbound::HolderSet;
+pub use geyserite_protocol_java::packets::clientbound::ClientboundUpdateRecipesPacket;
 
-use crate::inventory::recipe::{GeyserStonecutterData, ItemStackData};
-use crate::inventory::recipe_util::CARTOGRAPHY_RECIPES;
+use crate::inventory::recipe::{GeyserStonecutterData, SlotDisplay};
+use crate::inventory::recipe_util::{from_item, CARTOGRAPHY_RECIPES};
+use crate::inventory::GeyserItemStack;
 use crate::session::cache::tag_registry;
 use crate::session::GeyserSession;
 use crate::translator::item::ItemTranslator;
@@ -38,74 +41,6 @@ const NETHERITE_UPGRADES: &[&str] = &[
     "minecraft:netherite_leggings",
     "minecraft:netherite_boots",
 ];
-
-/// Item cost for villager trades (with predicate matching)
-#[derive(Debug, Clone)]
-pub struct ItemCost {
-    /// Item ID
-    pub item_id: i32,
-    /// Item count
-    pub count: i32,
-    /// Optional component predicates
-    pub components: HashMap<String, String>,
-}
-
-/// A selectable recipe entry
-#[derive(Debug, Clone)]
-pub struct SelectableRecipe {
-    /// Input item set
-    pub input: RecipeInput,
-    /// Recipe result display
-    pub recipe: RecipeSlotDisplay,
-}
-
-/// Recipe input definition
-#[derive(Debug, Clone)]
-pub enum RecipeInput {
-    /// Holder set (list of items or tag)
-    HolderSet { values: Vec<i32> },
-    /// Tag reference
-    Tag { tag: String },
-}
-
-/// Recipe slot display types
-#[derive(Debug, Clone)]
-pub enum RecipeSlotDisplay {
-    /// Empty slot
-    Empty,
-    /// Specific item
-    Item { item_id: i32 },
-    /// Item stack with components
-    ItemStack {
-        item_id: i32,
-        count: i32,
-        components: HashMap<String, String>,
-    },
-    /// Tag reference
-    Tag { tag: String },
-    /// Smithing trim result
-    SmithingTrim {
-        base: Box<RecipeSlotDisplay>,
-        material: Box<RecipeSlotDisplay>,
-        pattern: Box<RecipeSlotDisplay>,
-    },
-    /// Display with remainder
-    WithRemainder {
-        input: Box<RecipeSlotDisplay>,
-        remainder: Box<RecipeSlotDisplay>,
-    },
-    /// Composite display (multiple options)
-    Composite { options: Vec<RecipeSlotDisplay> },
-}
-
-/// Java update recipes packet
-#[derive(Debug, Clone)]
-pub struct ClientboundUpdateRecipesPacket {
-    /// Item sets by key
-    pub item_sets: HashMap<String, Vec<i32>>,
-    /// Stonecutter recipes
-    pub stonecutter_recipes: Vec<SelectableRecipe>,
-}
 
 /// Translator for Java update recipes packets
 pub struct JavaUpdateRecipesTranslator;
@@ -135,7 +70,12 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
                 ),
             );
 
+            // A recipe is there once for each network id it has on Bedrock
+            let mut known = HashSet::new();
             for recipe in session.recipe_cache().crafting_recipes() {
+                if !known.insert(recipe.net_id()) {
+                    continue;
+                }
                 crafting_data_packet
                     .crafting_data
                     .extend(recipe.as_recipe_data(session));
@@ -152,12 +92,10 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
         session.set_clean_recipes_required(true);
 
         // Check if using old smithing table (pre-1.20 style).
-        let smithing_base = packet.item_sets.get("minecraft:smithing_base");
-        let smithing_template = packet.item_sets.get("minecraft:smithing_template");
-        let smithing_addition = packet.item_sets.get("minecraft:smithing_addition");
-
         let old_smithing_table =
-            smithing_base.is_none() || smithing_template.is_none() || smithing_addition.is_none();
+            ["minecraft:smithing_base", "minecraft:smithing_template", "minecraft:smithing_addition"]
+                .iter()
+                .any(|set| !packet.item_sets.iter().any(|(key, _)| key == set));
 
         if old_smithing_table {
             add_smithing_transform_recipes(session, &mut crafting_data_packet, &mut net_id);
@@ -190,94 +128,72 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
 
         // Group stonecutter recipes by resolved Java input item ID, preserving encounter order
         // (matches Java's Int2ObjectOpenHashMap insertion-order iteration).
-        let mut raw_stonecutter_data: IndexMap<i32, Vec<&SelectableRecipe>> = IndexMap::new();
+        let mut raw_stonecutter_data: IndexMap<i32, Vec<&ItemStackTemplate>> = IndexMap::new();
         for recipe in &packet.stonecutter_recipes {
-            if !matches!(recipe.recipe, RecipeSlotDisplay::ItemStack { .. }) {
-                tracing::warn!("Ignoring stonecutter recipe for weird output: {:?}", recipe);
+            // Hardcoding the heck out of this until we see different examples of how this works.
+            let SlotDisplay::ItemStack(output) = &recipe.result else {
+                tracing::warn!("Ignoring stonecutter recipe for weird output: {recipe:?}");
                 continue;
-            }
-            for ingredient in resolve_recipe_input(session, &recipe.input) {
-                raw_stonecutter_data.entry(ingredient).or_default().push(recipe);
+            };
+            for ingredient in resolve_input(session, &recipe.input) {
+                raw_stonecutter_data.entry(ingredient).or_default().push(output);
             }
         }
 
-        let mut stonecutter_recipes_stored = 0usize;
-        for (java_input, recipes) in &raw_stonecutter_data {
-            let Some(mapping) = session.item_mappings().get_mapping(*java_input) else {
-                continue;
-            };
-            if mapping.java_identifier == "minecraft:air" {
+        let mut stonecutter_recipes = HashMap::new();
+        for (java_input, outputs) in raw_stonecutter_data {
+            let descriptor = from_item(session, java_input);
+            if descriptor.is_empty() {
                 // Modded?
                 continue;
             }
-
-            let mut button_id = 0i32;
-            for recipe in recipes {
-                let RecipeSlotDisplay::ItemStack { item_id, count, .. } = &recipe.recipe else {
-                    continue;
-                };
-
-                let descriptor = ItemDescriptorWithCount::default_item_with_identifier(
-                    mapping.bedrock_runtime_id,
-                    0,
-                    mapping.bedrock_identifier.clone(),
-                    1,
+            let mut button_id = 0;
+            for java_output in outputs {
+                let output = ItemTranslator::translate_to_bedrock(
+                    session,
+                    &GeyserItemStack::from_template(java_output),
                 );
-                let stack = crate::inventory::GeyserItemStack::new(*item_id, (*count).max(1));
-                let output = ItemTranslator::translate_to_bedrock(session, &stack);
                 if output.is_empty() {
-                    // Probably modded items.
+                    // Probably modded items
                     continue;
                 }
 
-                let recipe_net_id = net_id;
-                net_id += 1;
-
+                // We need to register stonecutting recipes, so they show up on Bedrock. They are
+                // in the order of the server, which is the one of the buttons.
                 let mut shapeless = BedrockRecipeData::shapeless(
-                    vec![descriptor],
+                    vec![descriptor.clone()],
                     vec![output.to_item_data()],
                     uuid::Uuid::new_v4(),
                 );
-                shapeless.recipe_id = format!("stonecutter_{}_{}", java_input, button_id);
+                shapeless.recipe_id = format!("stonecutter_{java_input}_{button_id}");
                 shapeless.tag = "stonecutter".to_string();
-                shapeless.priority = 0;
-                shapeless.net_id = recipe_net_id as u32;
+                shapeless.net_id = net_id as u32;
+                shapeless.requirement = RecipeUnlockingRequirement::invalid();
                 crafting_data_packet.crafting_data.push(shapeless);
 
-                session.recipe_cache().add_stonecutter_recipe(
-                    recipe_net_id,
-                    GeyserStonecutterData::new(button_id, Some(ItemStackData::new(*item_id, *count))),
-                );
-                stonecutter_recipes_stored += 1;
-
+                // Save the button to press and the output for when it is crafted. Stonecutter
+                // recipes are not (un)locked on Bedrock, so their identifiers aren't needed.
+                let recipe = GeyserStonecutterData { button_id, output: java_output.clone() };
+                stonecutter_recipes.insert(net_id, recipe);
+                net_id += 1;
                 button_id += 1;
-                // Currently, stone cutter recipes are not locked/unlocked on Bedrock; so no
-                // need to cache their identifiers.
             }
         }
 
         session.send_packet(&crafting_data_packet);
-        tracing::debug!(
-            "Sent CraftingDataPacket with {} recipes ({} stonecutter)",
-            crafting_data_packet.crafting_data.len(),
-            stonecutter_recipes_stored
-        );
+        session.recipe_cache().set_stonecutter_recipes(stonecutter_recipes);
         session.set_last_recipe_net_id(net_id);
-        // Ported from: `session.setStonecutterRecipes(stonecutterRecipeMap)`, which transitions
-        // Java's `getStonecutterRecipes()` from null to non-null - used by
-        // `JavaFinishConfigurationTranslator` to know whether recipes have ever been received.
-        session.recipe_cache().mark_recipes_received();
     }
 }
 
-/// Resolve a `RecipeInput` (either a direct holder set or a tag reference) to concrete Java
-/// item IDs. Ported from `GeyserHolderSet.fromHolderSet(...).resolveRaw(session.getTagCache())`.
-fn resolve_recipe_input(session: &GeyserSession, input: &RecipeInput) -> Vec<i32> {
+/// The Java ids of the items that can be cut
+///
+/// Ported from: `GeyserHolderSet.resolveRaw`
+fn resolve_input(session: &GeyserSession, input: &HolderSet) -> Vec<i32> {
     match input {
-        RecipeInput::HolderSet { values } => values.clone(),
-        RecipeInput::Tag { tag } => {
-            let key = ResourceKey::parse(tag);
-            session.tag_cache().get_raw(&tag_registry::item(), &key)
+        HolderSet::Direct(items) => items.clone(),
+        HolderSet::Tag(tag) => {
+            session.tag_cache().get_raw(&tag_registry::item(), &ResourceKey::parse(tag))
         }
     }
 }
@@ -290,21 +206,12 @@ fn add_smithing_transform_recipes(
     crafting_data_packet: &mut CraftingDataPacket,
     net_id: &mut i32,
 ) {
-    let Some(template) =
-        descriptor_from_identifier(session, "minecraft:netherite_upgrade_smithing_template")
-    else {
-        return;
-    };
+    let template = descriptor_from_identifier(session, "minecraft:netherite_upgrade_smithing_template");
 
     for identifier in NETHERITE_UPGRADES {
         let diamond_identifier = identifier.replacen("netherite", "diamond", 1);
-        let Some(base) = descriptor_from_identifier(session, &diamond_identifier) else {
-            continue;
-        };
-        let Some(addition) = descriptor_from_identifier(session, "minecraft:netherite_ingot")
-        else {
-            continue;
-        };
+        let base = descriptor_from_identifier(session, &diamond_identifier);
+        let addition = descriptor_from_identifier(session, "minecraft:netherite_ingot");
         let Some(result_mapping) = session.item_mappings().get_by_identifier(identifier) else {
             tracing::debug!("Unable to find item with identifier {}", identifier);
             continue;
@@ -328,17 +235,12 @@ fn add_smithing_transform_recipes(
 /// Look up a Java item identifier and build a `DefaultDescriptor` ingredient for it.
 ///
 /// Ported from `JavaUpdateRecipesTranslator.getDescriptorFromId`.
-fn descriptor_from_identifier(session: &GeyserSession, identifier: &str) -> Option<ItemDescriptorWithCount> {
+fn descriptor_from_identifier(session: &GeyserSession, identifier: &str) -> ItemDescriptorWithCount {
     match session.item_mappings().get_by_identifier(identifier) {
-        Some(mapping) => Some(ItemDescriptorWithCount::default_item_with_identifier(
-            mapping.bedrock_runtime_id,
-            0,
-            mapping.bedrock_identifier.clone(),
-            1,
-        )),
+        Some(mapping) => from_item(session, mapping.java_id),
         None => {
-            tracing::debug!("Unable to find item with identifier {}", identifier);
-            None
+            tracing::debug!("Unable to find item with identifier {identifier}");
+            ItemDescriptorWithCount::empty()
         }
     }
 }
@@ -405,15 +307,47 @@ impl Default for JavaUpdateRecipesTranslator {
 
 #[cfg(test)]
 mod tests {
+    use geyserite_protocol_java::packets::clientbound::StonecutterRecipeEntry;
+
     use super::*;
 
-    #[test]
-    fn test_packet_creation() {
-        let packet = ClientboundUpdateRecipesPacket {
-            item_sets: HashMap::new(),
-            stonecutter_recipes: vec![],
+    #[tokio::test]
+    async fn the_stonecutter_gives_the_item_with_its_components() {
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        let id = |name| session.item_mappings().get_by_identifier(name).unwrap().java_id;
+        let mut data_components = geyserite_protocol_java::data::DataComponents::new();
+        data_components.set_custom_name("Fancy".to_string());
+        let output = |name, count, data_components| StonecutterRecipeEntry {
+            input: HolderSet::Direct(vec![id("minecraft:stone")]),
+            result: SlotDisplay::ItemStack(ItemStackTemplate {
+                item_id: id(name),
+                count,
+                data_components,
+            }),
         };
-        assert!(packet.stonecutter_recipes.is_empty());
+        let first = session.last_recipe_net_id();
+        let packet = || ClientboundUpdateRecipesPacket {
+            item_sets: Vec::new(),
+            stonecutter_recipes: vec![
+                output("minecraft:stone_slab", 2, Default::default()),
+                output("minecraft:stone_bricks", 1, data_components.clone()),
+            ],
+        };
+        JavaUpdateRecipesTranslator.translate(&session, packet());
+
+        // After the upgrades of the old smithing table
+        let first = first + NETHERITE_UPGRADES.len() as i32;
+        let cache = session.recipe_cache();
+        let slab = cache.get_stonecutter_recipe(first).unwrap();
+        assert_eq!((slab.button_id, slab.output.count), (0, 2));
+        let bricks = cache.get_stonecutter_recipe(first + 1).unwrap();
+        assert_eq!(bricks.button_id, 1);
+        assert_eq!(bricks.output.data_components, data_components);
+
+        // The next update takes the place of this one
+        JavaUpdateRecipesTranslator.translate(&session, packet());
+        assert!(cache.get_stonecutter_recipe(first).is_none());
     }
 
     #[test]

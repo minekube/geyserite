@@ -8831,7 +8831,7 @@ pub struct RecipeBookEntry {
 }
 
 /// Recipe display variants for the recipe book
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum RecipeDisplayData {
     /// Shaped crafting recipe
     Shaped {
@@ -8880,7 +8880,7 @@ pub enum RecipeDisplayData {
 /// which shifted every wire ordinal after `AnyFuel` - see `read_slot_display` for the exact
 /// new ordinal table (matches `RecipeSlotType`'s declaration order, which determines the wire
 /// `ordinal()`, not the order Java's `switch` statement happens to list cases in).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum SlotDisplayData {
     /// Empty slot
     Empty,
@@ -8902,8 +8902,8 @@ pub enum SlotDisplayData {
     },
     /// Specific item by ID
     Item(i32),
-    /// Item stack with count (components skipped during parsing)
-    ItemStack { item_id: i32, count: i32 },
+    /// Item stack with count and components
+    ItemStack(crate::data::ItemStackTemplate),
     /// Tag reference
     Tag(String),
     /// Dyes the target display with the given dye
@@ -9017,7 +9017,7 @@ fn read_slot_display(buf: &mut Bytes) -> Result<SlotDisplayData> {
         5 => {
             // ITEM_STACK
             let stack = crate::data::read_item_stack_template(buf).map_err(component_error)?;
-            Ok(SlotDisplayData::ItemStack { item_id: stack.item_id, count: stack.count })
+            Ok(SlotDisplayData::ItemStack(stack))
         }
         6 => {
             // TAG: resource location
@@ -9132,14 +9132,19 @@ mod slot_display_775_tests {
         write_varint(&mut buf, 5); // ITEM_STACK
         write_varint(&mut buf, 42); // item id
         write_varint(&mut buf, 3); // count
-        write_varint(&mut buf, 0); // data component patch: 0 non-null
+        write_varint(&mut buf, 1); // data component patch: 1 non-null
         write_varint(&mut buf, 0); // data component patch: 0 null
+        write_varint(&mut buf, 1); // max_stack_size
+        write_varint(&mut buf, 16);
         let mut frozen: Bytes = buf.freeze();
         let display = read_slot_display(&mut frozen).expect("should decode");
         match display {
-            SlotDisplayData::ItemStack { item_id, count } => {
-                assert_eq!(item_id, 42);
-                assert_eq!(count, 3);
+            SlotDisplayData::ItemStack(stack) => {
+                assert_eq!((stack.item_id, stack.count), (42, 3));
+                assert_eq!(
+                    stack.data_components.get(crate::data::DataComponentType::MaxStackSize),
+                    Some(&crate::data::DataComponentValue::Int(16))
+                );
             }
             other => panic!("expected ItemStack, got {other:?}"),
         }

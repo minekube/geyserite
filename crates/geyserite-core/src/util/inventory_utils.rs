@@ -7,6 +7,7 @@
 //! closing, and updating inventories.
 
 use std::sync::atomic::Ordering;
+use std::sync::Arc;
 
 use crate::inventory::recipe::{RecipeCache, RecipeData, SlotDisplay};
 use crate::inventory::updater::container_id;
@@ -228,15 +229,12 @@ pub fn accepts_as_input(
         }
         SlotDisplay::WithRemainder { input, .. } => accepts_as_input(tag_cache, input, item_stack),
         SlotDisplay::Item(item_id) => item_stack.java_id() == *item_id,
-        SlotDisplay::ItemStack {
-            item_id,
-            count,
-            components,
-        } => {
+        SlotDisplay::ItemStack(other) => {
             // Amount check might be flimsy? (matches Java's own comment)
-            item_stack.java_id() == *item_id
-                && item_stack.amount() >= *count
-                && item_stack.component_patch() == components.as_ref()
+            item_stack.java_id() == other.item_id
+                && item_stack.amount() >= other.count
+                && item_stack.component_patch()
+                    == Some(&other.data_components).filter(|it| !it.is_empty())
         }
         SlotDisplay::Tag(tag) => {
             let key = ResourceKey::parse(tag);
@@ -255,13 +253,9 @@ pub fn accepts_as_input(
         SlotDisplay::Dyed { target, .. } => accepts_as_input(tag_cache, target, item_stack),
         // Potion variants only differ in their contents, so compare them without
         SlotDisplay::WithAnyPotion(display) => match display.as_ref() {
-            SlotDisplay::ItemStack {
-                item_id,
-                count,
-                components,
-            } => {
-                let mut expected = components.clone().unwrap_or_default();
-                expected.remove(DataComponentType::PotionContents);
+            SlotDisplay::ItemStack(stack) => {
+                let mut expected = stack.clone();
+                expected.data_components.remove(DataComponentType::PotionContents);
                 let mut actual = item_stack.component_patch().cloned().unwrap_or_default();
                 actual.remove(DataComponentType::PotionContents);
                 let actual = GeyserItemStack::with_data_components(
@@ -271,16 +265,16 @@ pub fn accepts_as_input(
                 );
                 accepts_as_input(
                     tag_cache,
-                    &SlotDisplay::ItemStack {
-                        item_id: *item_id,
-                        count: *count,
-                        components: Some(expected).filter(|it| !it.is_empty()),
-                    },
+                    &SlotDisplay::ItemStack(expected),
                     &actual,
                 )
             }
             other => accepts_as_input(tag_cache, other, item_stack),
         },
+        SlotDisplay::AnyFuel | SlotDisplay::SmithingTrim { .. } => {
+            tracing::warn!("Unknown slot display type: {slot_display:?}");
+            false
+        }
     }
 }
 
@@ -303,7 +297,7 @@ pub fn get_valid_recipe(
     height: i32,
     first_col: i32,
     width: i32,
-) -> Option<RecipeData> {
+) -> Option<Arc<RecipeData>> {
     // Used for shapeless recipes for amount of items needed in recipe
     let mut non_air_count = 0i32;
     for row in first_row..(height + first_row) {
@@ -315,7 +309,7 @@ pub fn get_valid_recipe(
     }
 
     'recipes: for recipe in recipe_cache.crafting_recipes() {
-        match &recipe {
+        match recipe.as_ref() {
             RecipeData::Shaped(shaped) => {
                 if let Some(output_item) = output {
                     if !accepts_as_input(tag_cache, &shaped.output, output_item) {
@@ -440,6 +434,8 @@ fn test_shaped_recipe(
 mod tests {
     use std::collections::HashMap;
 
+    use geyserite_protocol_java::data::{DataComponents, ItemStackTemplate};
+
     use super::*;
     use crate::inventory::recipe::{
         GeyserShapedRecipe, GeyserShapelessRecipe, GeyserSmithingRecipe,
@@ -500,11 +496,11 @@ mod tests {
     #[test]
     fn test_accepts_item_stack_checks_id_count_and_components() {
         let tags = TagCache::new();
-        let display = SlotDisplay::ItemStack {
-            item_id: 5,
-            count: 2,
-            components: None,
-        };
+        let display = SlotDisplay::ItemStack(ItemStackTemplate {
+                item_id: 5,
+                count: 2,
+                data_components: DataComponents::new(),
+            });
         // Same id, enough count, matching (absent) components.
         assert!(accepts_as_input(
             &tags,
@@ -535,11 +531,11 @@ mod tests {
         let named_stack = GeyserItemStack::with_data_components(5, 2, components.clone());
         assert!(!accepts_as_input(&tags, &display, &named_stack));
 
-        let display_with_components = SlotDisplay::ItemStack {
-            item_id: 5,
-            count: 2,
-            components: Some(components),
-        };
+        let display_with_components = SlotDisplay::ItemStack(ItemStackTemplate {
+                item_id: 5,
+                count: 2,
+                data_components: components,
+            });
         assert!(accepts_as_input(
             &tags,
             &display_with_components,
@@ -671,11 +667,11 @@ mod tests {
         let mut required = geyserite_protocol_java::data::DataComponents::new();
         required.set_custom_name("custom".to_string());
         required.set_potion_contents(geyserite_protocol_java::data::PotionContents::new(1));
-        let with_any_potion = SlotDisplay::WithAnyPotion(Box::new(SlotDisplay::ItemStack {
-            item_id: 3,
-            count: 1,
-            components: Some(required),
-        }));
+        let with_any_potion = SlotDisplay::WithAnyPotion(Box::new(SlotDisplay::ItemStack(ItemStackTemplate {
+                item_id: 3,
+                count: 1,
+                data_components: required,
+            })));
         let mut actual = geyserite_protocol_java::data::DataComponents::new();
         actual.set_custom_name("custom".to_string());
         actual.set_potion_contents(geyserite_protocol_java::data::PotionContents::new(25));
@@ -729,7 +725,7 @@ mod tests {
             (2, GeyserItemStack::new(2, 1)),
         ]);
         let result = get_valid_recipe(&cache, &tags, None, inv, 2, 0, 1, 0, 2);
-        assert!(matches!(result, Some(RecipeData::Shaped(_))));
+        assert!(matches!(result.as_deref(), Some(RecipeData::Shaped(_))));
     }
 
     #[test]
@@ -794,7 +790,7 @@ mod tests {
             (2, GeyserItemStack::new(1, 1)),
         ]);
         let result = get_valid_recipe(&cache, &tags, None, inv, 2, 0, 1, 0, 2);
-        assert!(matches!(result, Some(RecipeData::Shapeless(_))));
+        assert!(matches!(result.as_deref(), Some(RecipeData::Shapeless(_))));
     }
 
     #[test]
