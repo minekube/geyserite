@@ -2,12 +2,15 @@
 //! the registries as the real program does. It is on its own because the registries are only
 //! filled once in a process.
 
+use std::io::Write;
+use std::sync::{Arc, Mutex};
+
 use geyserite_api::block::custom::nonvanilla::JavaBoundingBox;
 use geyserite_api::block::custom::CustomBlockData;
 use geyserite_api::item::custom::v2::add_component;
 use geyserite_api::item::custom::v2::component::geyser::{block_placer, GeyserBlockPlacer};
 use geyserite_api::{
-    CreativeCategory, CustomItemBedrockOptionsBuilder, CustomItemDefinitionBuilder, EventBus,
+    CreativeCategory, CustomItemBedrockOptionsBuilder, CustomItemDefinitionBuilder, EventRegistrar,
     GeyserDefineCustomBlocksEvent, GeyserDefineCustomItemsEvent, Identifier,
     NonVanillaCustomItemDefinitionBuilder,
 };
@@ -17,6 +20,7 @@ use geyserite_core::item::custom_v2::{
 };
 use geyserite_core::level::block::java_block::JavaBlock;
 use geyserite_core::level::block::{BlockState, GeyserCustomBlockData, GeyserJavaBlockState};
+use geyserite_core::level::physics::BoundingBox;
 use geyserite_core::network::SUPPORTED_PROTOCOLS;
 use geyserite_core::registry::{BlockRegistries, ItemRegistries};
 use geyserite_core::Geyser;
@@ -46,7 +50,7 @@ fn define_blocks(event: &mut GeyserDefineCustomBlocksEvent) {
             size_z: 1.0,
         }]);
         let java = Box::new(java.build().unwrap());
-        event.register_override_by_state(java, state.build().unwrap()).unwrap();
+        event.register_override_by_state(java, Box::new(state.build().unwrap())).unwrap();
     }
 }
 
@@ -61,12 +65,44 @@ fn define_items(event: &mut GeyserDefineCustomItemsEvent) {
     event.register_non_vanilla(Box::new(item).build_non_vanilla().unwrap()).unwrap();
 }
 
+/// Keeps what is logged
+#[derive(Clone, Default)]
+struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().write(bytes)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 #[tokio::test]
 async fn items_and_blocks_of_mods_are_loaded_for_every_version() {
+    let log = Log::default();
+    let writer = log.clone();
+    tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::INFO)
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .init();
     let geyser = Geyser::init(GeyserConfig::default(), None);
     geyser.event_bus().subscribe(define_blocks);
     geyser.event_bus().subscribe(define_items);
     geyser.load_registries().await;
+
+    // The same numbers as in Java, which has 7 custom blocks without the one of the mod
+    let log = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    for line in [
+        "Registered 199 custom block overrides.",
+        "Registered 2 custom block item overrides.",
+        "Registered 2 non-vanilla block overrides.",
+        "Registered 8 custom blocks.",
+    ] {
+        assert!(log.contains(line), "{line} is missing in:\n{log}");
+    }
 
     let first = JavaBlock::vanilla_states() as i32 + 3;
     for version in SUPPORTED_PROTOCOLS {
@@ -74,16 +110,16 @@ async fn items_and_blocks_of_mods_are_loaded_for_every_version() {
         let blocks = BlockRegistries::get_mappings(version).unwrap();
         assert_eq!(blocks.java_to_bedrock.len() as i32, first + 2, "{version}");
         let block = |id| blocks.get_bedrock_block(first + id);
-        assert_eq!((block(0).identifier.as_str(), block(1).identifier.as_str()), ("mymod:crate", "mymod:crate"));
+        assert_eq!((&*block(0).identifier, &*block(1).identifier), ("mymod:crate", "mymod:crate"));
         assert_ne!(block(0).runtime_id, block(1).runtime_id);
         let state = |open| blocks.custom_state_id("mymod:crate", open);
         assert_eq!(state("open=0"), Some(block(0).runtime_id as u32));
         assert_eq!(state("open=1"), Some(block(1).runtime_id as u32));
         // Between and after them is air, the last ones of vanilla still have their own block
         for gap in [-3, -1, 2] {
-            assert_eq!(block(gap).identifier, "minecraft:air");
+            assert_eq!(&*block(gap).identifier, "minecraft:air");
         }
-        assert_ne!(block(-4).identifier, "minecraft:air");
+        assert_ne!(&*block(-4).identifier, "minecraft:air");
         // The client gets the definition of the block and knows the order of the palette
         let properties = blocks.custom_block_properties.iter();
         let crates: Vec<_> = properties.filter(|(name, _)| name == "mymod:crate").collect();
@@ -113,8 +149,7 @@ async fn items_and_blocks_of_mods_are_loaded_for_every_version() {
     assert_eq!(BlockRegistries::waterlogged_states().get(&first), None);
     assert_eq!(BlockRegistries::waterlogged_states().get(&(first + 1)), Some(true));
     let collision = BlockRegistries::get_collision(first).unwrap();
-    let boxes = collision.bounding_boxes();
-    assert_eq!((boxes.len(), boxes[0].middle_y, boxes[0].size_y), (1, 0.25, 0.5));
+    assert_eq!(collision.bounding_boxes(), [BoundingBox::new(0.5, 0.25, 0.5, 1.0, 0.5, 1.0)]);
     assert_eq!(BlockState::from_java_id(first).identifier(), Some("mymod:crate"));
     assert_eq!(JavaBlock::by_registry_id(BLOCK_ID).unwrap().identifier(), "mymod:crate");
 }
