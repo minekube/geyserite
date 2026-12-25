@@ -555,11 +555,7 @@ impl BlockBreakHandler {
 
         // Account for fire - the client likes to hit the block behind.
         let fire_pos = block_utils::get_block_position_on_face(bu_pos(position), to_bu_direction(face));
-        let fire_state = session
-            .chunk_cache()
-            .read()
-            .get_block_at(fire_pos.x, fire_pos.y, fire_pos.z);
-        let fire_state = BlockState::from_java_id(fire_state);
+        let fire_state = session.block_at((fire_pos.x, fire_pos.y, fire_pos.z));
         if fire_state.is("fire") || fire_state.is("soul_fire") {
             let sequence = session.world_cache().next_prediction_sequence();
             session.send_player_action(
