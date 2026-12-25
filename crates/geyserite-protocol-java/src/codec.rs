@@ -196,6 +196,22 @@ impl PacketCodec {
         Ok(None)
     }
 
+    /// How many bytes the next packet has once it is decompressed, as far as it says so. `None` if a part of it is
+    /// still to come. Whatever is wrong with it is an error in [`Self::decode`].
+    pub fn next_packet_size(&self, buf: &[u8]) -> Option<usize> {
+        let mut rest = buf;
+        loop {
+            let length = usize::try_from(read_varint(&mut rest).ok()?).ok()?;
+            let mut frame = rest.get(..length)?;
+            rest = &rest[length..];
+            let decompressed = if self.is_compression_enabled() { read_varint(&mut frame).unwrap_or(0) } else { 0 };
+            // Empty packets are skipped, so they must not hide what comes behind them
+            if decompressed != 0 || !frame.is_empty() {
+                return Some(length.max(usize::try_from(decompressed).unwrap_or(0)));
+            }
+        }
+    }
+
     /// Decrypt incoming data in-place
     ///
     /// Call this on raw bytes received from the network before passing to decode.
@@ -267,6 +283,27 @@ fn decompress(mut frame: BytesMut) -> Result<BytesMut> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_packet_tells_its_size_before_it_is_decompressed() {
+        let mut codec = PacketCodec::new();
+        for (threshold, sizes) in [(-1, [10, 100_000]), (256, [10, 5_000_000])] {
+            codec.enable_compression(threshold);
+            for size in sizes {
+                let frame = codec.encode(&RawPacket::new(1, vec![0; size].into())).unwrap();
+                assert_eq!(codec.next_packet_size(&frame[..frame.len() - 1]), None);
+                let told = codec.next_packet_size(&frame).unwrap();
+                assert!((size + 1..size + 3).contains(&told), "{told} of {size}");
+            }
+        }
+        assert_eq!(codec.next_packet_size(&[]), None);
+        // An empty packet, one that is empty after decompression, and a large one behind them
+        let large = codec.encode(&RawPacket::new(1, vec![0; 5_000_000].into())).unwrap();
+        let hidden = [&[0, 1, 0][..], &large].concat();
+        assert!(codec.next_packet_size(&hidden).unwrap() > 5_000_000);
+        assert_eq!(codec.next_packet_size(&hidden[..3]), None);
+        assert_eq!(codec.decode(&mut BytesMut::from(&hidden[..])).unwrap().unwrap().data.len(), 5_000_000);
+    }
 
     #[test]
     fn a_waiting_packet_does_not_keep_the_buffer() {

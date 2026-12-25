@@ -269,6 +269,8 @@ async fn receive(
     let configuration = Arc::new(JavaConfigHandler::new(session.clone()));
     let game = Arc::new(JavaPacketHandler::new(session.clone()));
     loop {
+        // The packet before is done, or its task waits for an answer. Either way the others don't wait for us.
+        reader.let_others_go_on();
         let next = async {
             // It can make us answer, so it only gets on if it reads that
             downstream.wait_for_server().await?;
@@ -310,7 +312,11 @@ async fn receive(
             }
         };
         match downstream.state_sync() {
-            ProtocolState::Login => login.handle_packet(packet, &mut reader).await,
+            ProtocolState::Login => {
+                // Mojang can be asked who the player is
+                reader.let_others_go_on();
+                login.handle_packet(packet, &mut reader).await;
+            }
             state @ ProtocolState::Configuration => {
                 if runs_on_network_thread(state, &packet) {
                     let name = packet_name(state, packet.id);

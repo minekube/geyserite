@@ -24,7 +24,7 @@ use geyserite_protocol_java::{JavaProtocolError, ProtocolState};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::TcpStream;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, watch, Semaphore, SemaphorePermit};
 
 /// How long connecting may take, and how long the server may be silent
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -36,6 +36,13 @@ const LARGE: usize = 16 * 1024;
 /// How many packets, and how many bytes, may wait for the server before whoever makes us send more has to wait
 const MAX_QUEUED: usize = 4096;
 const MAX_QUEUED_BYTES: usize = 1024 * 1024;
+
+/// A packet that is larger than this is only decompressed after the one of another player is done. The largest
+/// have 8 MiB, which is too much for everybody at the same time. Normal packets are smaller and never wait.
+const LARGE_PACKET: usize = 1024 * 1024;
+
+/// Who has a large packet
+static LARGE_PACKETS: Semaphore = Semaphore::const_new(1);
 
 /// How long a server has to read the rest after the player left
 const LAST_PACKETS: Duration = Duration::from_secs(5);
@@ -227,14 +234,24 @@ pub struct DownstreamReader {
     /// Whether more was in the buffer than it should keep room for
     is_large: bool,
     connected: watch::Receiver<bool>,
+    /// Kept while somebody has the large packet that was read last
+    large_packet: Option<SemaphorePermit<'static>>,
 }
 
 impl DownstreamReader {
-    /// Waits for the next packet of the server
+    /// Waits for the next packet of the server. Whoever calls this is done with the one before.
     pub async fn read(&mut self) -> Result<RawPacket, ReadError> {
+        self.let_others_go_on();
         loop {
             if !*self.connected.borrow() {
                 return Err(ReadError::Closed);
+            }
+            let size = self.codec.next_packet_size(&self.buffer);
+            if self.large_packet.is_none() && size.is_some_and(|size| size > LARGE_PACKET) {
+                self.large_packet = tokio::select! {
+                    permit = LARGE_PACKETS.acquire() => permit.ok(),
+                    _ = self.connected.wait_for(|connected| !connected) => return Err(ReadError::Closed),
+                };
             }
             match self.codec.decode(&mut self.buffer) {
                 Ok(Some(packet)) => return Ok(packet),
@@ -269,6 +286,12 @@ impl DownstreamReader {
         if settings.encryption.is_some() {
             self.codec.decrypt_in_place(&mut self.buffer);
         }
+    }
+
+    /// Lets others have a large packet. To be called before anything that can wait for more than the event loop of
+    /// the player: everybody else with a large packet waits for this.
+    pub fn let_others_go_on(&mut self) {
+        self.large_packet = None;
     }
 
     /// Tells whether the connection is encrypted and compressed
@@ -314,6 +337,7 @@ impl DownstreamSession {
             codec: PacketCodec::new(),
             buffer: BytesMut::with_capacity(BUFFER),
             is_large: false,
+            large_packet: None,
             connected,
         };
         Ok((session, reader))
@@ -525,6 +549,42 @@ mod tests {
         assert!(!session.close());
         assert!(session.send_packet(&packet(4, b"late")).is_err());
         assert!(matches!(reader.read().await, Err(ReadError::Closed)));
+    }
+
+    #[tokio::test]
+    async fn only_one_player_has_a_large_packet() {
+        async fn next(reader: &mut DownstreamReader) -> Option<usize> {
+            let read = tokio::time::timeout(Duration::from_millis(100), reader.read()).await;
+            read.ok().map(|packet| packet.unwrap().data.len())
+        }
+        const SIZE: usize = 5_000_000;
+        let compression = ConnectionSettings { encryption: None, compression: Some(256) };
+        let mut players = Vec::new();
+        for _ in 0..3 {
+            let (session, mut reader, mut server) = connected().await;
+            let mut codec = PacketCodec::new();
+            codec.apply(&compression);
+            reader.apply(&compression);
+            for size in [10, SIZE, 20] {
+                server.write_all(&codec.encode(&RawPacket::new(1, vec![0; size].into())).unwrap()).await.unwrap();
+            }
+            players.push((session, reader, server));
+        }
+        let [(_a, a, _), (_b, b, _), (c_session, c, _)] = &mut players[..] else { unreachable!() };
+        // Normal ones wait for nobody, also while somebody has a large one
+        assert_eq!(next(a).await, Some(10));
+        assert_eq!(next(a).await, Some(SIZE));
+        assert_eq!(next(b).await, Some(10));
+        assert_eq!(next(b).await, None);
+        assert_eq!(next(c).await, Some(10));
+        // It is done with it once it reads on
+        assert_eq!(next(a).await, Some(20));
+        assert_eq!(next(b).await, Some(SIZE));
+        // Who waits can still leave
+        c_session.close();
+        assert!(matches!(c.read().await, Err(ReadError::Closed)));
+        b.let_others_go_on();
+        assert_eq!(LARGE_PACKETS.available_permits(), 1);
     }
 
     #[tokio::test]
