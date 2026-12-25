@@ -22,6 +22,7 @@ use crate::level::block::property::ChestType;
 use crate::level::physics::{Axis, Direction};
 use crate::registry::BlockRegistries;
 use crate::session::GeyserSession;
+use crate::translator::level::block::entity::pair_position;
 use crate::util::block_entity_utils::update_block_entity;
 
 const DEFAULT_STATE: &str = "minecraft:chest[facing=north,type=single,waterlogged=false]";
@@ -247,20 +248,6 @@ fn chest_tag(
     nbtx::Value::Compound(tag)
 }
 
-/// Where the other half of a double chest is.
-///
-/// Ported from: `DoubleChestBlockEntityTranslator.translateChestValue`
-fn pair_position(x: i32, z: i32, facing: Direction, is_left: bool) -> (i32, i32) {
-    let offset = if is_left { 1 } else { -1 };
-    match facing {
-        Direction::East => (x, z + offset),
-        Direction::South => (x - offset, z),
-        Direction::West => (x, z - offset),
-        Direction::North => (x + offset, z),
-        Direction::Up | Direction::Down => (x, z),
-    }
-}
-
 /// Inventory titles are free-form components and must not be rendered in diagnostics.
 pub(crate) fn log_double_chest_prepare(position: BlockPos, title_len: usize) {
     tracing::debug!("Fake double chest at {position:?} (title_len={title_len})");
@@ -269,16 +256,6 @@ pub(crate) fn log_double_chest_prepare(position: BlockPos, title_len: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_other_half_depends_on_where_the_chest_faces() {
-        let left = |facing| pair_position(5, 10, facing, true);
-        let right = |facing| pair_position(5, 10, facing, false);
-        assert_eq!((left(Direction::East), right(Direction::East)), ((5, 11), (5, 9)));
-        assert_eq!((left(Direction::West), right(Direction::West)), ((5, 9), (5, 11)));
-        assert_eq!((left(Direction::South), right(Direction::South)), ((4, 10), (6, 10)));
-        assert_eq!((left(Direction::North), right(Direction::North)), ((6, 10), (4, 10)));
-    }
 
     #[test]
     fn items_stay_out_of_slots_that_java_lacks() {

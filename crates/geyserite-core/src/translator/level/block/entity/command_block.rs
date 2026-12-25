@@ -1,103 +1,74 @@
-//! Command block entity translator
-//!
 //! Ported from: org/geysermc/geyser/translator/level/block/entity/CommandBlockBlockEntityTranslator.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/level/block/entity/CommandBlockBlockEntityTranslator.java
-//!
-//! Translates command block entity data from Java to Bedrock format.
 
-use super::{BlockEntityNbtBuilder, BlockEntityTranslator};
+use nbtx::Value;
+
+use super::BlockEntityTranslator;
+use crate::level::block::types::BlockState;
+use crate::session::GeyserSession;
 use crate::translator::text::convert_message_lenient;
+use crate::util::nbt_map::{Compound, NbtMapExt};
 
-/// Translator for command block entities
 pub struct CommandBlockBlockEntityTranslator;
 
 impl BlockEntityTranslator for CommandBlockBlockEntityTranslator {
     fn translate_tag(
         &self,
-        java_nbt: Option<&nbtx::Value>,
-        _block_state: i32,
-        builder: &mut BlockEntityNbtBuilder,
+        session: &GeyserSession,
+        bedrock: &mut Compound,
+        java: Option<&Compound>,
+        state: BlockState,
     ) {
-        let java_nbt = match java_nbt {
-            Some(nbt) => nbt,
-            None => return,
-        };
-
-        if let nbtx::Value::Compound(compound) = java_nbt {
-            // Check if we have enough data
-            if compound.len() < 5 {
-                return;
-            }
-
-            // Java infers conditional from block state, but Bedrock needs it in tag
-            // Default to false since we don't have block state property access
-            builder.put_bool("conditionalMode", false);
-
-            // Copy Java values to Bedrock
-            if let Some(nbtx::Value::Byte(v)) = compound.get("conditionMet") {
-                builder.put_byte("conditionMet", *v);
-            }
-
-            if let Some(nbtx::Value::Byte(v)) = compound.get("auto") {
-                builder.put_byte("auto", *v);
-            }
-
-            if let Some(nbtx::Value::String(v)) = compound.get("CustomName") {
-                let name = convert_message_lenient(v, &builder.locale);
-                builder.put_string("CustomName", name);
-            }
-
-            if let Some(nbtx::Value::Byte(v)) = compound.get("powered") {
-                builder.put_byte("powered", *v);
-            }
-
-            if let Some(nbtx::Value::String(v)) = compound.get("Command") {
-                builder.put_string("Command", v.clone());
-            }
-
-            if let Some(nbtx::Value::Int(v)) = compound.get("SuccessCount") {
-                builder.put_int("SuccessCount", *v);
-            }
-
-            if let Some(nbtx::Value::Byte(v)) = compound.get("TrackOutput") {
-                builder.put_byte("TrackOutput", *v);
-            }
-
-            if let Some(nbtx::Value::Byte(v)) = compound.get("UpdateLastExecution") {
-                builder.put_byte("UpdateLastExecution", *v);
-            }
-
-            if let Some(nbtx::Value::Long(v)) = compound.get("LastExecution") {
-                builder.put_long("LastExecution", *v);
-            }
+        // Otherwise the values aren't there
+        let Some(java) = java.filter(|java| java.len() >= 5) else { return };
+        // Java infers from the block state, but Bedrock needs it in the tag
+        let conditional = Value::Byte(state.is_true("conditional").into());
+        bedrock.insert("conditionalMode".into(), conditional);
+        // Java and Bedrock values
+        for key in ["conditionMet", "auto", "powered", "TrackOutput", "UpdateLastExecution"] {
+            bedrock.insert(key.into(), Value::Byte(java.byte(key)));
         }
+        let name = convert_message_lenient(java.string("CustomName"), &session.locale());
+        bedrock.insert("CustomName".into(), Value::String(name));
+        bedrock.insert("Command".into(), Value::String(java.string("Command").into()));
+        bedrock.insert("SuccessCount".into(), Value::Int(java.int("SuccessCount")));
+        bedrock.insert("LastExecution".into(), Value::Long(java.long("LastExecution")));
+    }
+
+    fn requires_block_state(&self) -> bool {
+        true
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::test_util::*;
     use super::*;
-    use crate::translator::level::block::entity::BlockEntityType;
-    use std::collections::HashMap;
 
-    #[test]
-    fn test_translate_command_block() {
-        let translator = CommandBlockBlockEntityTranslator;
-        let mut builder = BlockEntityNbtBuilder::new(BlockEntityType::CommandBlock, 0, 64, 0);
-
-        let mut compound = HashMap::new();
-        compound.insert("conditionMet".to_string(), nbtx::Value::Byte(1));
-        compound.insert("auto".to_string(), nbtx::Value::Byte(0));
-        compound.insert("CustomName".to_string(), nbtx::Value::String("Test".to_string()));
-        compound.insert("powered".to_string(), nbtx::Value::Byte(1));
-        compound.insert("Command".to_string(), nbtx::Value::String("say hello".to_string()));
-        compound.insert("SuccessCount".to_string(), nbtx::Value::Int(5));
-        compound.insert("TrackOutput".to_string(), nbtx::Value::Byte(1));
-
-        let java_nbt = nbtx::Value::Compound(compound);
-        translator.translate_tag(Some(&java_nbt), 0, &mut builder);
-
-        assert!(builder.fields.iter().any(|(k, _)| k == "Command"));
-        assert!(builder.fields.iter().any(|(k, _)| k == "SuccessCount"));
+    #[tokio::test]
+    async fn the_block_knows_whether_it_is_conditional() {
+        let java = map([
+            ("Command", string("say hi")),
+            ("SuccessCount", Value::Int(3)),
+            ("auto", Value::Byte(1)),
+            ("powered", Value::Byte(0)),
+            ("CustomName", string("Bob")),
+        ]);
+        let conditional = [("conditional", "true")];
+        let tag = translate("command_block", &conditional, Some(java)).await;
+        let expected = map([
+            ("conditionalMode", Value::Byte(1)),
+            ("conditionMet", Value::Byte(0)),
+            ("auto", Value::Byte(1)),
+            ("powered", Value::Byte(0)),
+            ("TrackOutput", Value::Byte(0)),
+            ("UpdateLastExecution", Value::Byte(0)),
+            ("CustomName", string("§rBob")),
+            ("Command", string("say hi")),
+            ("SuccessCount", Value::Int(3)),
+            ("LastExecution", Value::Long(0)),
+        ]);
+        assert_eq!(tag, expected);
+        let little = map([("Command", string("say hi"))]);
+        assert_eq!(translate("command_block", &conditional, Some(little)).await, map([]));
     }
 }

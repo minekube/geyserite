@@ -9,10 +9,6 @@ pub mod event;
 pub mod level_event;
 
 pub use biome::BiomeTranslator;
-pub use block::{
-    BlockEntityNbtBuilder, BlockEntityTranslator, BlockEntityType, NbtValue,
-    get_block_entity_translator,
-};
 pub use level_event::{
     BedrockLevelEvent, BedrockLevelEventType, LevelEventData, LevelEventTranslator,
 };

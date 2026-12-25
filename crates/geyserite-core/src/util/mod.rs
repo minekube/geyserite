@@ -28,6 +28,7 @@ pub mod math;
 pub mod metrics;
 pub mod minecraft_key;
 pub mod minecraft_version;
+pub mod nbt_map;
 pub mod news_handler;
 pub mod platform_type;
 pub mod player_list_utils;

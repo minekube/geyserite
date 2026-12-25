@@ -3,11 +3,14 @@
 //! Ported from: org/geysermc/geyser/translator/level/block/entity/SignBlockEntityTranslator.java
 //! Ported from: org/geysermc/geyser/translator/level/block/entity/HangingSignBlockEntityTranslator.java
 
-use std::collections::HashMap;
+use nbtx::Value;
 
-use super::{BlockEntityNbtBuilder, BlockEntityTranslator, NbtValue};
+use super::BlockEntityTranslator;
+use crate::level::block::types::BlockState;
+use crate::session::GeyserSession;
 use crate::translator::text::{convert_nbt_tag_raw, COLOR_ESCAPE};
 use crate::util::get_character_width;
+use crate::util::nbt_map::{Compound, NbtMapExt};
 
 /// Translator for sign block entities
 pub struct SignBlockEntityTranslator {
@@ -18,30 +21,27 @@ pub struct SignBlockEntityTranslator {
 impl BlockEntityTranslator for SignBlockEntityTranslator {
     fn translate_tag(
         &self,
-        java_nbt: Option<&nbtx::Value>,
-        _block_state: i32,
-        builder: &mut BlockEntityNbtBuilder,
+        session: &GeyserSession,
+        bedrock: &mut Compound,
+        java: Option<&Compound>,
+        _: BlockState,
     ) {
-        let Some(nbtx::Value::Compound(tag)) = java_nbt else { return };
-        for (java, bedrock) in [("front_text", "FrontText"), ("back_text", "BackText")] {
-            let side = match tag.get(java) {
-                Some(nbtx::Value::Compound(side)) => side,
-                _ => &HashMap::new(),
-            };
-            let side = self.translate_side(side, &builder.locale);
-            builder.put_compound(bedrock, side);
+        let Some(java) = java else { return };
+        let locale = session.locale();
+        let empty = Compound::new();
+        for (java_side, bedrock_side) in [("front_text", "FrontText"), ("back_text", "BackText")] {
+            let side = java.compound(java_side).unwrap_or(&empty);
+            let side = self.translate_side(side, &locale);
+            bedrock.insert(bedrock_side.into(), Value::Compound(side));
         }
-        builder.put_bool("IsWaxed", is_true(tag.get("is_waxed")));
+        bedrock.insert("IsWaxed".into(), is_true(java, "is_waxed"));
     }
 }
 
 impl SignBlockEntityTranslator {
-    fn translate_side(&self, side: &HashMap<String, nbtx::Value>, locale: &str) -> Vec<(String, NbtValue)> {
-        let lines = match side.get("messages") {
-            Some(nbtx::Value::List(lines)) => lines.as_slice(),
-            _ => &[],
-        };
-        let lines: Vec<String> = lines
+    fn translate_side(&self, side: &Compound, locale: &str) -> Compound {
+        let lines: Vec<String> = side
+            .list("messages")
             .iter()
             .map(|line| fitting_text(&convert_nbt_tag_raw(line, locale), self.width_max))
             .collect();
@@ -49,19 +49,20 @@ impl SignBlockEntityTranslator {
         // go over the screen
         let text = lines.join("\n").trim_end_matches('\n').to_string();
 
-        let mut fields = vec![("Text".to_string(), NbtValue::String(text))];
+        let mut result = Compound::from([
+            ("Text".into(), Value::String(text)),
+            ("IgnoreLighting".into(), is_true(side, "has_glowing_text")),
+        ]);
         // Java Edition 1.14 added the ability to change the text color of the whole sign using dye
-        if let Some(nbtx::Value::String(color)) = side.get("color") {
-            fields.push(("SignTextColor".to_string(), NbtValue::Int(bedrock_sign_color(color))));
+        if let Some(color) = side.string_or_none("color") {
+            result.insert("SignTextColor".into(), Value::Int(bedrock_sign_color(color)));
         }
-        let glowing = is_true(side.get("has_glowing_text"));
-        fields.push(("IgnoreLighting".to_string(), NbtValue::Byte(glowing.into())));
-        fields
+        result
     }
 }
 
-fn is_true(value: Option<&nbtx::Value>) -> bool {
-    matches!(value, Some(nbtx::Value::Byte(value)) if *value != 0)
+fn is_true(tag: &Compound, key: &str) -> Value {
+    Value::Byte((tag.byte(key) != 0).into())
 }
 
 /// The start of a line that fits on the sign. Bedrock would move the rest to the next line, but
@@ -114,42 +115,28 @@ fn bedrock_sign_color(java_color: &str) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    use super::super::test_util::*;
     use super::*;
-    use crate::translator::level::block::entity::BlockEntityType;
 
-    fn compound(fields: Vec<(&str, nbtx::Value)>) -> nbtx::Value {
-        nbtx::Value::Compound(fields.into_iter().map(|(key, value)| (key.to_string(), value)).collect())
-    }
-
-    fn string(text: &str) -> nbtx::Value {
-        nbtx::Value::String(text.to_string())
-    }
-
-    fn translate(tag: nbtx::Value, width_max: i32) -> HashMap<String, nbtx::Value> {
-        let mut builder = BlockEntityNbtBuilder::new(BlockEntityType::Sign, 0, 0, 0);
-        SignBlockEntityTranslator { width_max }.translate_tag(Some(&tag), 0, &mut builder);
-        let nbtx::Value::Compound(tag) = builder.to_nbt_value() else { unreachable!() };
-        tag
-    }
-
-    #[test]
-    fn a_sign_has_two_sides() {
-        let red = compound(vec![("text", string("red")), ("color", string("red"))]);
-        let front = compound(vec![
-            ("messages", nbtx::Value::List(vec![string("Hello"), red, string(""), string("")])),
+    #[tokio::test]
+    async fn a_sign_has_two_sides() {
+        let red = compound([("text", string("red")), ("color", string("red"))]);
+        let front = compound([
+            ("messages", Value::List(vec![string("Hello"), red, string(""), string("")])),
             ("color", string("blue")),
-            ("has_glowing_text", nbtx::Value::Byte(1)),
+            ("has_glowing_text", Value::Byte(1)),
         ]);
-        let tag = translate(compound(vec![("front_text", front), ("is_waxed", nbtx::Value::Byte(1))]), 90);
-        let front = compound(vec![
+        let java = map([("front_text", front), ("is_waxed", Value::Byte(1))]);
+        let tag = translate("oak_sign", &[], Some(java)).await;
+        let front = compound([
             ("Text", string("Hello\n§cred")),
-            ("SignTextColor", nbtx::Value::Int(3949738 | (255 << 24))),
-            ("IgnoreLighting", nbtx::Value::Byte(1)),
+            ("SignTextColor", Value::Int(3949738 | (255 << 24))),
+            ("IgnoreLighting", Value::Byte(1)),
         ]);
-        let back = compound(vec![("Text", string("")), ("IgnoreLighting", nbtx::Value::Byte(0))]);
+        let back = compound([("Text", string("")), ("IgnoreLighting", Value::Byte(0))]);
         assert_eq!(tag["FrontText"], front);
         assert_eq!(tag["BackText"], back);
-        assert_eq!(tag["IsWaxed"], nbtx::Value::Byte(1));
+        assert_eq!(tag["IsWaxed"], Value::Byte(1));
     }
 
     #[test]

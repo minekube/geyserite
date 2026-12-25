@@ -28,7 +28,7 @@ pub mod updater;
 
 // Re-exports for convenience
 pub use banner::{
-    convert_banner_pattern, convert_banner_patterns_from_nbt, get_loom_button_index,
+    convert_banner_patterns_from_nbt, get_loom_button_index,
     is_ominous_banner, is_ominous_banner_nbt, BannerPattern, DyeColor, NO_ITEM_REQUIRED_PATTERNS,
 };
 pub use click::{Click, ClickPlan};

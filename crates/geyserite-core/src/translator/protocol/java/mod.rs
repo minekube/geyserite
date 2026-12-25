@@ -212,7 +212,7 @@ pub use boss_event::{
 pub use set_entity_data::{
     ClientboundSetEntityDataPacket, EntityMetadata, JavaSetEntityDataTranslator, MetadataType,
 };
-pub use block_update::{BlockPosition, ClientboundBlockUpdatePacket, JavaBlockUpdateTranslator};
+pub use block_update::{ClientboundBlockUpdatePacket, JavaBlockUpdateTranslator};
 pub use section_blocks_update::{
     ClientboundSectionBlocksUpdatePacket, JavaSectionBlocksUpdateTranslator,
 };

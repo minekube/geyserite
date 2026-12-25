@@ -1,124 +1,112 @@
-//! Mob spawner block entity translator
-//!
 //! Ported from: org/geysermc/geyser/translator/level/block/entity/SpawnerBlockEntityTranslator.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/level/block/entity/SpawnerBlockEntityTranslator.java
-//!
-//! Translates mob spawner block entity data from Java to Bedrock format.
 
-use super::{BlockEntityNbtBuilder, BlockEntityTranslator};
+use bedrock_protocol_rs::packet::UpdateBlockPacket;
+use nbtx::Value;
 
-/// Translator for mob spawner block entities
+use super::{constant_tag, BlockEntityTranslator, BlockEntityType, Position};
+use crate::entity::definitions::ENTITY_DEFINITIONS;
+use crate::level::block::types::BlockState;
+use crate::session::GeyserSession;
+use crate::util::nbt_map::{Compound, NbtMapExt};
+
 pub struct SpawnerBlockEntityTranslator;
 
 impl BlockEntityTranslator for SpawnerBlockEntityTranslator {
+    fn block_entity_tag(
+        &self,
+        session: &GeyserSession,
+        _: BlockEntityType,
+        position: Position,
+        java: Option<&Compound>,
+        state: BlockState,
+    ) -> Compound {
+        let mut tag = constant_tag("MobSpawner", position);
+        let Some(java) = java else { return tag };
+        let entity = java.compound("SpawnData").and_then(|data| data.compound("entity"));
+        if entity.is_none_or(Compound::is_empty) {
+            // Sending an empty EntityIdentifier to empty the spawner is ignored by the client, so
+            // we send a whole new spawner!
+            // Fixes https://github.com/GeyserMC/Geyser/issues/4214
+            replace_block(session, position, state);
+        }
+        self.translate_tag(session, &mut tag, Some(java), state);
+        tag
+    }
+
     fn translate_tag(
         &self,
-        java_nbt: Option<&nbtx::Value>,
-        _block_state: i32,
-        builder: &mut BlockEntityNbtBuilder,
+        _: &GeyserSession,
+        bedrock: &mut Compound,
+        java: Option<&Compound>,
+        _: BlockState,
     ) {
-        let java_nbt = match java_nbt {
-            Some(nbt) => nbt,
-            None => return,
-        };
-
-        if let nbtx::Value::Compound(compound) = java_nbt {
-            // Copy spawner properties with same names
-            copy_short_if_exists(compound, builder, "MaxNearbyEntities");
-            copy_short_if_exists(compound, builder, "RequiredPlayerRange");
-            copy_short_if_exists(compound, builder, "SpawnCount");
-            copy_short_if_exists(compound, builder, "MaxSpawnDelay");
-            copy_short_if_exists(compound, builder, "Delay");
-            copy_short_if_exists(compound, builder, "SpawnRange");
-            copy_short_if_exists(compound, builder, "MinSpawnDelay");
-
-            // Translate spawn data
-            if let Some(nbtx::Value::Compound(spawn_data)) = compound.get("SpawnData") {
-                translate_spawn_data(spawn_data, builder);
+        let Some(java) = java else { return };
+        for key in [
+            "MaxNearbyEntities",
+            "RequiredPlayerRange",
+            "SpawnCount",
+            "MaxSpawnDelay",
+            "Delay",
+            "SpawnRange",
+            "MinSpawnDelay",
+        ] {
+            if let Some(value) = java.get(key) {
+                bedrock.insert(key.into(), value.clone());
             }
-
-            // Bedrock requires isMovable
-            builder.put_byte("isMovable", 1);
         }
+        if let Some(data) = java.compound("SpawnData") {
+            // As of 1.19.3, spawners can be empty
+            let entity = data.compound("entity").map_or("", |entity| entity.string("id"));
+            bedrock.insert("EntityIdentifier".into(), Value::String(entity.into()));
+            if let Some(definition) = ENTITY_DEFINITIONS.by_java_identifier(entity) {
+                bedrock.insert("DisplayEntityWidth".into(), Value::Float(definition.width));
+                bedrock.insert("DisplayEntityHeight".into(), Value::Float(definition.height));
+                bedrock.insert("DisplayEntityScale".into(), Value::Float(1.0));
+            }
+        }
+        bedrock.insert("isMovable".into(), Value::Byte(1));
     }
 }
 
-/// Copy a short value if it exists
-fn copy_short_if_exists(
-    compound: &std::collections::HashMap<String, nbtx::Value>,
-    builder: &mut BlockEntityNbtBuilder,
-    name: &str,
-) {
-    if let Some(value) = compound.get(name) {
-        match value {
-            nbtx::Value::Short(v) => builder.put_short(name, *v),
-            nbtx::Value::Int(v) => builder.put_short(name, *v as i16),
-            _ => {}
-        }
-    }
-}
-
-/// Translate spawn data from Java to Bedrock format
-fn translate_spawn_data(
-    spawn_data: &std::collections::HashMap<String, nbtx::Value>,
-    builder: &mut BlockEntityNbtBuilder,
-) {
-    if let Some(nbtx::Value::Compound(entity_tag)) = spawn_data.get("entity") {
-        if let Some(nbtx::Value::String(entity_id)) = entity_tag.get("id") {
-            // Set the entity identifier
-            builder.put_string("EntityIdentifier", entity_id.clone());
-
-            // Set display dimensions based on entity type
-            // These are defaults - full implementation would look up entity definitions
-            let (width, height) = get_entity_dimensions(entity_id);
-            builder.put_float("DisplayEntityWidth", width);
-            builder.put_float("DisplayEntityHeight", height);
-            builder.put_float("DisplayEntityScale", 1.0);
-        }
-    }
-}
-
-/// Get default entity dimensions for spawner display
-fn get_entity_dimensions(entity_id: &str) -> (f32, f32) {
-    // Common mob dimensions - full implementation would use entity registry
-    match entity_id {
-        "minecraft:zombie" | "minecraft:skeleton" | "minecraft:creeper" => (0.6, 1.95),
-        "minecraft:spider" => (1.4, 0.9),
-        "minecraft:cave_spider" => (0.7, 0.5),
-        "minecraft:blaze" => (0.6, 1.8),
-        "minecraft:silverfish" => (0.4, 0.3),
-        "minecraft:pig" | "minecraft:sheep" | "minecraft:cow" => (0.9, 1.4),
-        "minecraft:chicken" => (0.4, 0.7),
-        _ => (0.6, 1.8), // Default dimensions
+/// Sets the block to air and back, because the client keeps some things if it's only updated
+pub(super) fn replace_block(session: &GeyserSession, (x, y, z): Position, state: BlockState) {
+    let Some(mappings) = session.block_mappings() else { return };
+    let block = mappings.get_bedrock_block(state.java_id());
+    for block in [&mappings.bedrock_air, block] {
+        let mut packet = UpdateBlockPacket::new(x, y, z, block.runtime_id as u32);
+        packet.flags.clear();
+        session.send_packet(&packet);
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::test_util::*;
     use super::*;
-    use crate::translator::level::block::entity::BlockEntityType;
-    use std::collections::HashMap;
 
-    #[test]
-    fn test_translate_spawner() {
-        let translator = SpawnerBlockEntityTranslator;
-        let mut builder = BlockEntityNbtBuilder::new(BlockEntityType::MobSpawner, 0, 64, 0);
+    #[tokio::test]
+    async fn the_entity_has_its_size() {
+        let entity = compound([("id", string("minecraft:zombified_piglin"))]);
+        let java = map([
+            ("SpawnData", compound([("entity", entity)])),
+            ("Delay", Value::Short(20)),
+            ("SpawnPotentials", Value::List(vec![])),
+        ]);
+        let expected = map([
+            ("Delay", Value::Short(20)),
+            ("EntityIdentifier", string("minecraft:zombified_piglin")),
+            ("DisplayEntityWidth", Value::Float(0.6)),
+            ("DisplayEntityHeight", Value::Float(1.95)),
+            ("DisplayEntityScale", Value::Float(1.0)),
+            ("isMovable", Value::Byte(1)),
+        ]);
+        assert_eq!(translate("spawner", &[], Some(java)).await, expected);
+    }
 
-        let mut entity = HashMap::new();
-        entity.insert("id".to_string(), nbtx::Value::String("minecraft:zombie".to_string()));
-
-        let mut spawn_data = HashMap::new();
-        spawn_data.insert("entity".to_string(), nbtx::Value::Compound(entity));
-
-        let mut compound = HashMap::new();
-        compound.insert("SpawnData".to_string(), nbtx::Value::Compound(spawn_data));
-        compound.insert("SpawnCount".to_string(), nbtx::Value::Short(4));
-        compound.insert("SpawnRange".to_string(), nbtx::Value::Short(4));
-
-        let java_nbt = nbtx::Value::Compound(compound);
-        translator.translate_tag(Some(&java_nbt), 0, &mut builder);
-
-        assert!(builder.fields.iter().any(|(k, _)| k == "EntityIdentifier"));
-        assert!(builder.fields.iter().any(|(k, _)| k == "SpawnCount"));
+    #[tokio::test]
+    async fn a_spawner_can_be_empty() {
+        let java = map([("SpawnData", compound([("entity", compound([]))]))]);
+        let expected = map([("EntityIdentifier", string("")), ("isMovable", Value::Byte(1))]);
+        assert_eq!(translate("spawner", &[], Some(java)).await, expected);
     }
 }

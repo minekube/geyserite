@@ -419,7 +419,6 @@ mod tests {
             crate::translator::protocol::java::inventory::open_screen::log_open_screen(
                 1, 2, text_sentinel.len(),
             );
-            crate::translator::level::block::entity::log_skull_profile(text_sentinel.len());
             crate::translator::protocol::java::scoreboard::set_display_objective::log_display_objective(
                 "sidebar", text_sentinel.len(), false,
             );
@@ -524,7 +523,6 @@ mod tests {
             crate::translator::protocol::java::inventory::open_screen::log_open_screen(
                 1, 2, text_sentinel.len(),
             );
-            crate::translator::level::block::entity::log_skull_profile(text_sentinel.len());
             crate::translator::protocol::java::scoreboard::set_display_objective::log_display_objective(
                 "sidebar", text_sentinel.len(), false,
             );
@@ -633,12 +631,6 @@ mod tests {
         // tests above exercise the helpers; these assertions make a new direct interpolation
         // of a packet title/name/NBT/JSON value, identity, address, or payload fail review.
         let audit = [
-            (
-                "skull profile",
-                include_str!("translator/level/block/entity/skull.rs"),
-                "log_skull_profile(name.len())",
-                "Skull profile name: {}",
-            ),
             (
                 "display objective",
                 include_str!("translator/protocol/java/scoreboard/set_display_objective.rs"),

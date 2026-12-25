@@ -4,12 +4,8 @@
 
 pub mod block_state_values;
 pub mod blocks;
-pub mod cauldron_block;
 pub mod chest_block;
 pub mod custom_block_components;
-pub mod door_block;
-pub mod entity;
-pub mod skull_block;
 pub mod fluid;
 pub mod geyser_custom_block_data;
 pub mod geyser_custom_block_state;
@@ -17,9 +13,10 @@ pub mod geyser_geometry_component;
 pub mod geyser_java_block_state;
 pub mod geyser_material_instance;
 pub mod geyser_non_vanilla_custom_block_data;
+pub mod java_block;
 pub mod property;
-pub mod r#type;
 pub mod types;
+pub mod update;
 
 pub use block_state_values::{
     contains_lava, contains_water, get_lava_height, get_lava_level, get_slipperiness,
@@ -37,12 +34,4 @@ pub use geyser_java_block_state::GeyserJavaBlockState;
 pub use geyser_material_instance::{GeyserMaterialInstance, GeyserMaterialInstanceBuilder};
 pub use geyser_non_vanilla_custom_block_data::{GeyserNonVanillaCustomBlockData, GeyserNonVanillaCustomBlockDataBuilder};
 pub use property::{BasicEnumProperty, ChestType, FrontAndTop, Property};
-pub use cauldron_block::{BedrockChunkWantsBlockEntityTag, CauldronBlock};
-pub use chest_block::ChestBlock;
-pub use door_block::DoorBlock;
-pub use skull_block::{SkullBlock, SkullType};
-pub use types::{
-    BannerBlock, BedBlock, Block, BlockBuilder, BlockState, ButtonBlock, DyeColor, FenceGateBlock,
-    FlowerPotBlock, PistonBlock, PressurePlateBlock, SlabBlock, StairsBlock, TrapdoorBlock,
-    WallSkullBlock, WaterBlock,
-};
+pub use types::{Block, BlockBuilder, BlockState};

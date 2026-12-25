@@ -6,8 +6,19 @@
 //! This translator handles block events like chest opening, bells ringing,
 //! pistons extending/retracting, note blocks playing, etc.
 
+use nbtx::Value;
+
+use crate::level::block::java_block::BlockClass;
+use crate::level::block::types::BlockState;
+use crate::level::block::update::update_block;
+use crate::registry::BlockMappings;
+use crate::session::cache::{PistonAction, PistonDirection, PistonState};
 use crate::session::GeyserSession;
+use crate::translator::level::block::entity::{
+    bedrock_only_tag, block_state_nbt, constant_tag, piston_tag,
+};
 use crate::translator::PacketTranslator;
+use crate::util::block_entity_utils::update_block_entity;
 
 // Re-export protocol packet and types for java_handler
 pub use geyserite_protocol_java::packets::{ClientboundBlockEventPacket, BlockPos};
@@ -140,25 +151,16 @@ impl PacketTranslator<ClientboundBlockEventPacket> for JavaBlockEventTranslator 
             session.send_packet(&block_event);
         } else if block_id == BELL {
             // Bell ringing - needs BlockEntityDataPacket with NBT
-            use bedrock_protocol_rs::packet::BlockEntityDataPacket;
-
             let direction = Direction::from_id((raw_value % 6) as i32);
-            let nbt = build_bell_nbt(x, y, z, direction.to_bell_direction());
-
-            let block_entity_packet = BlockEntityDataPacket::with_data(
-                bedrock_protocol_rs::packet::BlockPosition::new(x, y as u32, z),
-                nbt,
-            );
-            session.send_packet(&block_entity_packet);
+            let tag = bell_tag((x, y, z), direction.to_bell_direction());
+            update_block_entity(session, &tag, (x, y, z));
 
             tracing::trace!("Bell ring at ({}, {}, {}) direction {:?}", x, y, z, direction);
         } else if block_id == DECORATED_POT {
             // Decorated pot wobble - requires BlockEntityDataPacket with NBT
             // We need to include the sherd data for the animation to display correctly
-            use bedrock_protocol_rs::packet::BlockEntityDataPacket;
-
             // The animation byte: 2 for positive wobble (0), 1 for negative wobble (1)
-            let animation = if (raw_value % 2) == 0 { 2u8 } else { 1u8 };
+            let animation = if (raw_value % 2) == 0 { 2 } else { 1 };
 
             // Try to get sherds from block entity cache
             // The sherds are stored when we first receive the block entity data for this pot
@@ -168,13 +170,8 @@ impl PacketTranslator<ClientboundBlockEventPacket> for JavaBlockEventTranslator 
                 .cloned()
                 .unwrap_or_default();
 
-            let nbt = build_decorated_pot_nbt(x, y, z, animation, &sherds);
-
-            let block_entity_packet = BlockEntityDataPacket::with_data(
-                bedrock_protocol_rs::packet::BlockPosition::new(x, y as u32, z),
-                nbt,
-            );
-            session.send_packet(&block_entity_packet);
+            let tag = decorated_pot_tag(pos, animation, &sherds);
+            update_block_entity(session, &tag, pos);
 
             tracing::trace!(
                 "Decorated pot wobble at ({}, {}, {}): animation={}, sherds={:?}",
@@ -250,15 +247,7 @@ fn handle_piston_event(session: &GeyserSession, x: i32, y: i32, z: i32, directio
     // final-state pass can re-read server state rather than replay this stale
     // snapshot.
     for block_pos in state.attached_blocks.keys() {
-        crate::translator::protocol::java::block_update::update_block(
-            session,
-            &crate::translator::protocol::java::block_update::BlockPosition::new(
-                block_pos.0,
-                block_pos.1,
-                block_pos.2,
-            ),
-            0,
-        );
+        update_block(session, 0, (block_pos.0, block_pos.1, block_pos.2));
     }
     create_moving_blocks(session, &state);
     send_piston_block_entity(session, &state);
@@ -279,7 +268,7 @@ fn handle_piston_event(session: &GeyserSession, x: i32, y: i32, z: i32, directio
 /// locations. A Bedrock moving block is not self-describing, therefore every
 /// update is followed by its `MovingBlock` NBT carrying the complete mapped
 /// block palette state.
-fn create_moving_blocks(session: &GeyserSession, piston: &crate::session::cache::PistonState) {
+fn create_moving_blocks(session: &GeyserSession, piston: &PistonState) {
     use bedrock_protocol_rs::packet::{UpdateBlockPacket};
 
     let movement = piston.get_movement();
@@ -288,7 +277,7 @@ fn create_moving_blocks(session: &GeyserSession, piston: &crate::session::cache:
         .map(|mappings| mappings.bedrock_moving_block().runtime_id as u32)
         .unwrap_or_default();
     let mut player_box = active_player_box(session);
-    if piston.direction == crate::session::cache::PistonDirection::Up {
+    if piston.direction == PistonDirection::Up {
         // Java catches a player falling onto an upward-moving piston even when
         // the current player box is well above the source block.
         player_box.extend(0.0, -256.0, 0.0);
@@ -339,7 +328,7 @@ fn active_player_box(session: &GeyserSession) -> crate::level::physics::Bounding
 /// block cache just as Java asks its `WorldManager` at placement time.
 pub(crate) fn place_final_piston_blocks(
     session: &GeyserSession,
-    piston: &crate::session::cache::PistonState,
+    piston: &PistonState,
 ) {
     let player_box = active_player_box(session);
     let movement = piston.get_movement();
@@ -351,15 +340,9 @@ pub(crate) fn place_final_piston_blocks(
             continue;
         }
         let server_state = session.chunk_cache().read().get_block_at(target.0, target.1, target.2);
-        crate::translator::protocol::java::block_update::update_block(
-            session,
-            &crate::translator::protocol::java::block_update::BlockPosition::new(
-                target.0, target.1, target.2,
-            ),
-            server_state,
-        );
+        update_block(session, server_state, (target.0, target.1, target.2));
     }
-    if piston.action == crate::session::cache::PistonAction::Pushing {
+    if piston.action == PistonAction::Pushing {
         let head = piston.piston_head_pos();
         let target = (head.0 + movement.0, head.1 + movement.1, head.2 + movement.2);
         if !crate::level::physics::BoundingBox::for_block(target.0, target.1, target.2)
@@ -372,26 +355,20 @@ pub(crate) fn place_final_piston_blocks(
             let server_state = piston_head_state(piston.direction).unwrap_or_else(|| {
                 session.chunk_cache().read().get_block_at(target.0, target.1, target.2)
             });
-            crate::translator::protocol::java::block_update::update_block(
-                session,
-                &crate::translator::protocol::java::block_update::BlockPosition::new(
-                    target.0, target.1, target.2,
-                ),
-                server_state,
-            );
+            update_block(session, server_state, (target.0, target.1, target.2));
         }
     }
 }
 
-fn piston_head_state(direction: crate::session::cache::PistonDirection) -> Option<i32> {
+fn piston_head_state(direction: PistonDirection) -> Option<i32> {
     use crate::registry::{BedrockBlockStateValue, BlockRegistries};
     let expected_facing = match direction {
-        crate::session::cache::PistonDirection::Down => 0,
-        crate::session::cache::PistonDirection::Up => 1,
-        crate::session::cache::PistonDirection::North => 2,
-        crate::session::cache::PistonDirection::South => 3,
-        crate::session::cache::PistonDirection::West => 4,
-        crate::session::cache::PistonDirection::East => 5,
+        PistonDirection::Down => 0,
+        PistonDirection::Up => 1,
+        PistonDirection::North => 2,
+        PistonDirection::South => 3,
+        PistonDirection::West => 4,
+        PistonDirection::East => 5,
     };
     let mappings = BlockRegistries::get_default_mappings()?;
     BlockRegistries::java_state_identifiers()
@@ -430,11 +407,11 @@ fn piston_head_state(direction: crate::session::cache::PistonDirection) -> Optio
 fn find_affected_blocks(
     session: &GeyserSession,
     piston_pos: (i32, i32, i32),
-    direction: crate::session::cache::PistonDirection,
-    action: crate::session::cache::PistonAction,
+    direction: PistonDirection,
+    action: PistonAction,
     sticky: bool,
 ) -> std::collections::HashMap<(i32, i32, i32), i32> {
-    use crate::session::cache::PistonAction;
+    
 
     if action == PistonAction::Pulling && !sticky {
         return std::collections::HashMap::new();
@@ -523,15 +500,9 @@ fn find_affected_blocks(
 /// `BlockEntityUtils.updateBlockEntity(session, buildPistonTag(), position)`.
 pub(crate) fn send_piston_block_entity(
     session: &GeyserSession,
-    piston: &crate::session::cache::PistonState,
+    piston: &PistonState,
 ) {
-    use bedrock_protocol_rs::packet::{BlockEntityDataPacket, BlockPosition};
-    let (x, y, z) = piston.position;
-    let packet = BlockEntityDataPacket::with_data(
-        BlockPosition::new(x, y as u32, z),
-        build_piston_nbt(piston),
-    );
-    session.send_packet(&packet);
+    update_block_entity(session, &moving_piston_tag(piston), piston.position);
 }
 
 impl JavaBlockEventTranslator {
@@ -546,343 +517,66 @@ impl Default for JavaBlockEventTranslator {
     }
 }
 
-/// Build NBT data for a piston block entity
-///
-/// Bedrock piston block entity format:
-/// - id: "PistonArm"
-/// - x, y, z: Position
-/// - State: Current state (0=retracted, 1=extending, 2=extended, 3=retracting)
-/// - NewState: Target state
-/// - Sticky: Whether this is a sticky piston
-/// - isMovable: Always true for pistons
-fn build_piston_nbt(piston: &crate::session::cache::PistonState) -> Vec<u8> {
-    use bytes::BufMut;
-    let (x, y, z) = piston.position;
-
-    // Build NBT manually since we're using nbtx
-    // Format: Compound { id, x, y, z, State, NewState, Sticky, isMovable }
-    let mut buf = Vec::new();
-
-    // Compound tag (type 10) with empty name
-    buf.put_u8(10); // TAG_Compound
-    buf.put_i16_le(0); // Empty name length
-
-    // id: "PistonArm"
-    buf.put_u8(8); // TAG_String
-    buf.put_i16_le(2); // "id" length
-    buf.extend_from_slice(b"id");
-    let id_str = "PistonArm";
-    buf.put_i16_le(id_str.len() as i16);
-    buf.extend_from_slice(id_str.as_bytes());
-
-    // x: int
-    buf.put_u8(3); // TAG_Int
-    buf.put_i16_le(1);
-    buf.extend_from_slice(b"x");
-    buf.put_i32_le(x);
-
-    // y: int
-    buf.put_u8(3);
-    buf.put_i16_le(1);
-    buf.extend_from_slice(b"y");
-    buf.put_i32_le(y);
-
-    // z: int
-    buf.put_u8(3);
-    buf.put_i16_le(1);
-    buf.extend_from_slice(b"z");
-    buf.put_i32_le(z);
-
-    // State: byte
-    buf.put_u8(1); // TAG_Byte
-    buf.put_i16_le(5);
-    buf.extend_from_slice(b"State");
-    buf.put_u8(piston.get_bedrock_state());
-
-    // NewState: byte (same as State for immediate transitions)
-    buf.put_u8(1);
-    buf.put_i16_le(8);
-    buf.extend_from_slice(b"NewState");
-    buf.put_u8(piston.get_bedrock_state());
-
-    // Progress and LastProgress are required for the two-tick Bedrock arm
-    // interpolation. Java sends these on every `updateMovement` call.
-    buf.put_u8(5); // TAG_Float
-    buf.put_i16_le(8);
-    buf.extend_from_slice(b"Progress");
-    buf.put_f32_le(piston.progress);
-
-    buf.put_u8(5); // TAG_Float
-    buf.put_i16_le(12);
-    buf.extend_from_slice(b"LastProgress");
-    buf.put_f32_le(piston.last_progress);
-
-    // Sticky: byte (0 or 1)
-    buf.put_u8(1);
-    buf.put_i16_le(6);
-    buf.extend_from_slice(b"Sticky");
-    buf.put_u8(if piston.sticky { 1 } else { 0 });
-
-    // isMovable: byte (always 1)
-    buf.put_u8(1);
-    buf.put_i16_le(9);
-    buf.extend_from_slice(b"isMovable");
-    buf.put_u8(0); // Java PistonBlockEntity.buildPistonTag: false
-
-    // AttachedBlocks is TAG_Int_Array, flattened XYZ exactly as Java's
-    // `flattenPositions()` output.
-    buf.put_u8(11);
-    buf.put_i16_le(14);
-    buf.extend_from_slice(b"AttachedBlocks");
-    let attached = piston.flattened_attached_blocks();
-    buf.put_i32_le(attached.len() as i32);
-    for value in attached {
-        buf.put_i32_le(value);
-    }
-
-    // End compound
-    buf.put_u8(0);
-
-    buf
+/// Ported from: `PistonBlockEntity.buildPistonTag`
+fn moving_piston_tag(piston: &PistonState) -> Value {
+    let state = piston.get_bedrock_state() as i8;
+    let (progress, last_progress) = (piston.progress, piston.last_progress);
+    let mut tag = piston_tag(piston.position, progress, last_progress, state, piston.sticky);
+    let blocks = piston.flattened_attached_blocks();
+    tag.insert("AttachedBlocks".into(), Value::IntArray(blocks));
+    Value::Compound(tag)
 }
 
-/// Emits Java `buildMovingBlockTag` as a standalone Bedrock block-entity
-/// update. The `movingBlock` compound retains the original palette `name` and
-/// typed `states`, rather than a lossy runtime ID.
 fn send_moving_block_entity(
     session: &GeyserSession,
     position: (i32, i32, i32),
-    state: i32,
-    piston: &crate::session::cache::PistonState,
+    java_state: i32,
+    piston: &PistonState,
 ) {
-    use bedrock_protocol_rs::packet::{BlockEntityDataPacket, BlockPosition};
-    let block = session.get_bedrock_block(state);
-    let packet = BlockEntityDataPacket::with_data(
-        BlockPosition::new(position.0, position.1 as u32, position.2),
-        build_moving_block_nbt(position, &block, piston),
-    );
-    session.send_packet(&packet);
+    if let Some(mappings) = session.block_mappings() {
+        let state = BlockState::from_java_id(java_state);
+        update_block_entity(session, &moving_block_tag(&mappings, position, state, piston), position);
+    }
 }
 
-fn write_nbt_name(buf: &mut Vec<u8>, name: &str) {
-    use bytes::BufMut;
-    buf.put_i16_le(name.len() as i16);
-    buf.extend_from_slice(name.as_bytes());
-}
-
-fn write_nbt_string(buf: &mut Vec<u8>, name: &str, value: &str) {
-    use bytes::BufMut;
-    buf.put_u8(8);
-    write_nbt_name(buf, name);
-    buf.put_i16_le(value.len() as i16);
-    buf.extend_from_slice(value.as_bytes());
-}
-
-fn write_nbt_int(buf: &mut Vec<u8>, name: &str, value: i32) {
-    use bytes::BufMut;
-    buf.put_u8(3);
-    write_nbt_name(buf, name);
-    buf.put_i32_le(value);
-}
-
-fn write_nbt_bool(buf: &mut Vec<u8>, name: &str, value: bool) {
-    use bytes::BufMut;
-    buf.put_u8(1);
-    write_nbt_name(buf, name);
-    buf.put_u8(value as u8);
-}
-
-/// Serializes the nested `movingBlock` state from `BedrockBlock` exactly as
-/// `BlockMappings#getBedrockBlock(state).getState()` does in Java.
-fn write_moving_block_state(buf: &mut Vec<u8>, block: &crate::registry::BedrockBlock) {
-    use bytes::BufMut;
-    use crate::registry::BedrockBlockStateValue;
-
-    buf.put_u8(10); // TAG_Compound
-    write_nbt_name(buf, "movingBlock");
-    write_nbt_string(buf, "name", &block.identifier);
-    buf.put_u8(10); // states compound
-    write_nbt_name(buf, "states");
-    let mut states: Vec<_> = block.states.iter().collect();
-    states.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
-    for (name, value) in states {
-        match value {
-            BedrockBlockStateValue::Byte(value) => {
-                buf.put_u8(1);
-                write_nbt_name(buf, name);
-                buf.put_i8(*value);
-            }
-            BedrockBlockStateValue::Short(value) => {
-                buf.put_u8(2);
-                write_nbt_name(buf, name);
-                buf.put_i16_le(*value);
-            }
-            BedrockBlockStateValue::Int(value) => write_nbt_int(buf, name, *value),
-            BedrockBlockStateValue::Long(value) => {
-                buf.put_u8(4);
-                write_nbt_name(buf, name);
-                buf.put_i64_le(*value);
-            }
-            BedrockBlockStateValue::String(value) => write_nbt_string(buf, name, value),
+/// Ported from: `PistonBlockEntity.buildMovingBlockTag`
+fn moving_block_tag(
+    mappings: &BlockMappings,
+    position: (i32, i32, i32),
+    state: BlockState,
+    piston: &PistonState,
+) -> Value {
+    let block = block_state_nbt(mappings.get_bedrock_block(state.java_id()));
+    let expanding = piston.action == PistonAction::Pushing;
+    let mut tag = constant_tag("MovingBlock", position);
+    tag.insert("expanding".into(), Value::Byte(expanding.into()));
+    tag.insert("movingBlock".into(), Value::Compound(block));
+    tag.insert("isMovable".into(), Value::Byte(1));
+    tag.insert("pistonPosX".into(), Value::Int(piston.position.0));
+    tag.insert("pistonPosY".into(), Value::Int(piston.position.1));
+    tag.insert("pistonPosZ".into(), Value::Int(piston.position.2));
+    if state.block().is_some_and(|block| block.class() == BlockClass::PistonBlock) {
+        if let Some(entity) = bedrock_only_tag(mappings, state, position) {
+            tag.insert("movingEntity".into(), Value::Compound(entity));
         }
     }
-    buf.put_u8(0); // states
-    buf.put_u8(0); // movingBlock
+    Value::Compound(tag)
 }
 
-fn build_moving_block_nbt(
-    position: (i32, i32, i32),
-    block: &crate::registry::BedrockBlock,
-    piston: &crate::session::cache::PistonState,
-) -> Vec<u8> {
-    use bytes::BufMut;
-    let mut buf = Vec::new();
-    buf.put_u8(10); // root TAG_Compound
-    buf.put_i16_le(0);
-    write_nbt_string(&mut buf, "id", "MovingBlock");
-    write_nbt_int(&mut buf, "x", position.0);
-    write_nbt_int(&mut buf, "y", position.1);
-    write_nbt_int(&mut buf, "z", position.2);
-    write_nbt_bool(&mut buf, "expanding", piston.action == crate::session::cache::PistonAction::Pushing);
-    write_moving_block_state(&mut buf, block);
-    write_nbt_bool(&mut buf, "isMovable", true);
-    write_nbt_int(&mut buf, "pistonPosX", piston.position.0);
-    write_nbt_int(&mut buf, "pistonPosY", piston.position.1);
-    write_nbt_int(&mut buf, "pistonPosZ", piston.position.2);
-    buf.put_u8(0);
-    buf
+fn bell_tag(position: (i32, i32, i32), direction: i32) -> Value {
+    let mut tag = constant_tag("Bell", position);
+    tag.insert("Direction".into(), Value::Int(direction));
+    tag.insert("Ringing".into(), Value::Byte(1));
+    tag.insert("Ticks".into(), Value::Int(0));
+    Value::Compound(tag)
 }
 
-/// Build NBT data for a bell block entity ringing animation
-///
-/// Bedrock bell block entity format:
-/// - id: "Bell"
-/// - x, y, z: Position
-/// - Direction: Ring direction (0=South, 1=West, 2=North, 3=East)
-/// - Ringing: byte (1 = ringing)
-/// - Ticks: int (0 at start of animation)
-fn build_bell_nbt(x: i32, y: i32, z: i32, direction: i32) -> Vec<u8> {
-    use bytes::BufMut;
-
-    let mut buf = Vec::new();
-
-    // Compound tag (type 10) with empty name
-    buf.put_u8(10); // TAG_Compound
-    buf.put_i16_le(0); // Empty name length
-
-    // id: "Bell"
-    buf.put_u8(8); // TAG_String
-    buf.put_i16_le(2); // "id" length
-    buf.extend_from_slice(b"id");
-    let id_str = "Bell";
-    buf.put_i16_le(id_str.len() as i16);
-    buf.extend_from_slice(id_str.as_bytes());
-
-    // x: int
-    buf.put_u8(3); // TAG_Int
-    buf.put_i16_le(1);
-    buf.extend_from_slice(b"x");
-    buf.put_i32_le(x);
-
-    // y: int
-    buf.put_u8(3);
-    buf.put_i16_le(1);
-    buf.extend_from_slice(b"y");
-    buf.put_i32_le(y);
-
-    // z: int
-    buf.put_u8(3);
-    buf.put_i16_le(1);
-    buf.extend_from_slice(b"z");
-    buf.put_i32_le(z);
-
-    // Direction: int
-    buf.put_u8(3); // TAG_Int
-    buf.put_i16_le(9);
-    buf.extend_from_slice(b"Direction");
-    buf.put_i32_le(direction);
-
-    // Ringing: byte (1 = ringing)
-    buf.put_u8(1); // TAG_Byte
-    buf.put_i16_le(7);
-    buf.extend_from_slice(b"Ringing");
-    buf.put_u8(1);
-
-    // Ticks: int (0 at start)
-    buf.put_u8(3); // TAG_Int
-    buf.put_i16_le(5);
-    buf.extend_from_slice(b"Ticks");
-    buf.put_i32_le(0);
-
-    // End compound
-    buf.put_u8(0);
-
-    buf
-}
-
-/// Build NBT data for a decorated pot block entity wobble animation
-///
-/// Bedrock decorated pot block entity format:
-/// - id: "DecoratedPot"
-/// - x, y, z: Position
-/// - animation: byte (1=negative wobble, 2=positive wobble)
-/// - sherds: list of strings (the sherd names for each face)
-fn build_decorated_pot_nbt(x: i32, y: i32, z: i32, animation: u8, sherds: &[String]) -> Vec<u8> {
-    use bytes::BufMut;
-
-    let mut buf = Vec::new();
-
-    // Compound tag (type 10) with empty name
-    buf.put_u8(10); // TAG_Compound
-    buf.put_i16_le(0); // Empty name length
-
-    // id: "DecoratedPot"
-    buf.put_u8(8); // TAG_String
-    buf.put_i16_le(2); // "id" length
-    buf.extend_from_slice(b"id");
-    let id_str = "DecoratedPot";
-    buf.put_i16_le(id_str.len() as i16);
-    buf.extend_from_slice(id_str.as_bytes());
-
-    // x: int
-    buf.put_u8(3); // TAG_Int
-    buf.put_i16_le(1);
-    buf.extend_from_slice(b"x");
-    buf.put_i32_le(x);
-
-    // y: int
-    buf.put_u8(3);
-    buf.put_i16_le(1);
-    buf.extend_from_slice(b"y");
-    buf.put_i32_le(y);
-
-    // z: int
-    buf.put_u8(3);
-    buf.put_i16_le(1);
-    buf.extend_from_slice(b"z");
-    buf.put_i32_le(z);
-
-    // animation: byte (1=negative, 2=positive)
-    buf.put_u8(1); // TAG_Byte
-    buf.put_i16_le(9);
-    buf.extend_from_slice(b"animation");
-    buf.put_u8(animation);
-
-    // sherds: list of strings (the sherd names for each face)
-    buf.put_u8(9); // TAG_List
-    buf.put_i16_le(6);
-    buf.extend_from_slice(b"sherds");
-    buf.put_u8(8); // String type for list elements
-    buf.put_i32_le(sherds.len() as i32);
-    for sherd in sherds {
-        buf.put_i16_le(sherd.len() as i16);
-        buf.extend_from_slice(sherd.as_bytes());
-    }
-
-    // End compound
-    buf.put_u8(0);
-
-    buf
+fn decorated_pot_tag(position: (i32, i32, i32), animation: i8, sherds: &[String]) -> Value {
+    let sherds = sherds.iter().cloned().map(Value::String).collect();
+    let mut tag = constant_tag("DecoratedPot", position);
+    tag.insert("sherds".into(), Value::List(sherds));
+    tag.insert("animation".into(), Value::Byte(animation));
+    Value::Compound(tag)
 }
 
 #[cfg(test)]
@@ -975,58 +669,45 @@ mod tests {
     }
 
     #[test]
-    fn test_build_bell_nbt() {
-        let nbt = build_bell_nbt(10, 64, -20, 2);
-
-        // Should be a valid NBT compound
-        assert!(!nbt.is_empty());
-        // First byte is compound tag type
-        assert_eq!(nbt[0], 10);
-        // Should contain "Bell" identifier somewhere in the data
-        let nbt_str = String::from_utf8_lossy(&nbt);
-        assert!(nbt_str.contains("Bell"));
-        assert!(nbt_str.contains("Direction"));
-        assert!(nbt_str.contains("Ringing"));
-        assert!(nbt_str.contains("Ticks"));
-    }
-
-    #[test]
-    fn test_build_decorated_pot_nbt() {
-        let sherds = vec![
-            "minecraft:brick".to_string(),
-            "minecraft:brick".to_string(),
-            "minecraft:brick".to_string(),
-            "minecraft:brick".to_string(),
-        ];
-        let nbt = build_decorated_pot_nbt(5, 72, 30, 2, &sherds);
-
-        // Should be a valid NBT compound
-        assert!(!nbt.is_empty());
-        // First byte is compound tag type
-        assert_eq!(nbt[0], 10);
-        // Should contain "DecoratedPot" identifier
-        let nbt_str = String::from_utf8_lossy(&nbt);
-        assert!(nbt_str.contains("DecoratedPot"));
-        assert!(nbt_str.contains("animation"));
-        assert!(nbt_str.contains("sherds"));
-    }
-
-    #[test]
-    fn moving_block_nbt_retains_palette_name_states_and_piston_origin() {
+    fn a_moving_block_knows_its_piston() {
+        use crate::level::block::java_block::state;
         use crate::registry::{BedrockBlock, BedrockBlockStateValue};
-        let mut block = BedrockBlock::default();
-        block.identifier = "minecraft:oak_log".to_owned();
-        block.states.insert("pillar_axis".to_owned(), BedrockBlockStateValue::String("x".to_owned()));
-        let mut piston = crate::session::cache::PistonState::new(
-            (4, 65, -2), crate::session::cache::PistonDirection::East, false, false,
-        );
-        piston.action = crate::session::cache::PistonAction::Pushing;
-        let nbt = build_moving_block_nbt((5, 65, -2), &block, &piston);
-        let text = String::from_utf8_lossy(&nbt);
-        assert!(text.contains("MovingBlock"));
-        assert!(text.contains("movingBlock"));
-        assert!(text.contains("minecraft:oak_log"));
-        assert!(text.contains("pillar_axis"));
-        assert!(text.contains("pistonPosX"));
+
+        let log = state("oak_log", &[("axis", "x")]);
+        let mut blocks = vec![BedrockBlock::default(); log.java_id() as usize + 1];
+        blocks[log.java_id() as usize] = BedrockBlock {
+            identifier: "minecraft:oak_log".into(),
+            states: [("pillar_axis".into(), BedrockBlockStateValue::String("x".into()))].into(),
+            ..Default::default()
+        };
+        let mappings = BlockMappings { java_to_bedrock: blocks, ..Default::default() };
+        let mut piston = PistonState::new((4, 65, -2), PistonDirection::East, false, false);
+        piston.action = PistonAction::Pushing;
+
+        let moving = |state| match moving_block_tag(&mappings, (5, 65, -2), state, &piston) {
+            Value::Compound(tag) => tag,
+            _ => unreachable!(),
+        };
+        let tag = moving(log);
+        let states = [("pillar_axis".to_string(), Value::String("x".into()))];
+        let expected = [
+            ("name".to_string(), Value::String("minecraft:oak_log".into())),
+            ("states".to_string(), Value::Compound(states.into())),
+        ];
+        assert_eq!(tag["movingBlock"], Value::Compound(expected.into()));
+        assert_eq!(tag["pistonPosX"], Value::Int(4));
+        assert_eq!(tag["expanding"], Value::Byte(1));
+        assert!(!tag.contains_key("movingEntity"));
+        assert!(moving(state("piston", &[])).contains_key("movingEntity"));
+    }
+
+    #[test]
+    fn a_moving_piston_has_the_blocks_it_moves() {
+        let mut piston = PistonState::new((4, 65, -2), PistonDirection::East, true, false);
+        piston.attached_blocks.insert((5, 65, -2), 1);
+        let Value::Compound(tag) = moving_piston_tag(&piston) else { unreachable!() };
+        assert_eq!(tag["AttachedBlocks"], Value::IntArray(vec![5, 65, -2]));
+        assert_eq!(tag["Sticky"], Value::Byte(1));
+        assert_eq!(tag["isMovable"], Value::Byte(0));
     }
 }

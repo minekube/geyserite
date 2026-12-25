@@ -28,24 +28,9 @@
 //! `bedrock_protocol_rs::packet::UpdateSubChunkBlocksPacket` for the wire
 //! format.
 //!
-//! ## Per-block-class special handling (beds/shulker boxes/chests/lecterns)
-//!
-//! Java's translator falls back to `blockState.block().updateBlock(session, blockState, position)`
-//! for any Java block state whose backing `Block` is not the generic `Block`
-//! class (e.g. pistons mid-extension, trapdoors, walls with skulls, chests, shulker boxes,
-//! lecterns) *instead* of emitting a generic `UpdateBlockPacket`/`BlockChangeEntry` for it -
-//! and, critically, `continue`s without ever adding that entry to the batch at all. This port's
-//! single-block-update path (`crate::translator::protocol::java::block_update::update_block`)
-//! ports that dispatch for beds/shulker boxes/chests/lecterns (see its doc comment), but that
-//! function itself is *not* reusable here: this translator holds `session.chunk_cache()`'s write
-//! lock for its entire loop below to mutate the chunk-section palette directly, and
-//! `update_block()` takes that same lock internally, so calling it from inside this loop would
-//! self-deadlock. Instead, `is_specially_handled_block_state`/`lectern_update_guard`/
-//! `send_update_block_packet`/`send_waterlogged_update`/`resend_bedrock_only_block_entity_tag`
-//! (all confirmed not to touch `chunk_cache`) are called directly against the already-held
-//! `palette`, matching `update_block()`'s behavior without its locking. Every remaining entry
-//! still goes through the generic `standard_blocks` batch path below, matching Java's `else`
-//! branch exactly.
+//! Blocks of a special type don't go into the packet with all changes. They are sent on their own
+//! by [`send_block`], which may need the chunk cache. That's why it happens after this translator
+//! is done with it.
 //!
 //! The "hack to avoid looking up blockstates for the currently broken position each tick"
 //! (Java's `BlockBreakHandler#getCurrentBlockPos` / `#setUpdatedServerBlockStateId`) and the
@@ -61,10 +46,10 @@
 
 use crate::registry::BlockRegistries;
 use crate::session::GeyserSession;
-use crate::translator::protocol::java::block_update;
 use crate::translator::PacketTranslator;
 
-use crate::entity::item_frame::BlockPos as ItemFrameBlockPos;
+use crate::level::block::types::BlockState;
+use crate::level::block::update::{is_special, refresh_item_frame, send_block};
 use crate::session::cache::block_break::BlockPos as BreakBlockPos;
 use crate::session::cache::skull_cache::BlockPos as SkullBlockPos;
 use crate::session::cache::world_cache::block_break_hack_matches;
@@ -116,6 +101,7 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
         // computed once before the loop.
         let client_break_pos: Option<BreakBlockPos> = session.block_break_handler().current_block_pos();
 
+        let mut special_blocks = Vec::new();
         let mut standard_blocks = Vec::new();
         let mut extra_blocks = Vec::new();
 
@@ -149,41 +135,14 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
 
             palette.set(local_x, local_y, local_z, entry.block);
 
-            if entry.block == AIR_BLOCK_STATE {
-                // Item frames are entities on Java but a block entity on Bedrock. If an
-                // item frame is still occupying this now-air position, refresh the frame
-                // instead of treating this as a generic block change.
-                let item_frame = session
-                    .item_frame_cache()
-                    .read()
-                    .get(&ItemFrameBlockPos::new(pos.x, pos.y, pos.z))
-                    .cloned();
-                if let Some(item_frame) = item_frame {
-                    item_frame.update_block(session, true);
-                    continue;
-                }
+            // Item frames are blocks in Bedrock. If there is still one, air must not replace it.
+            if entry.block == AIR_BLOCK_STATE && refresh_item_frame(session, pos_tuple) {
+                continue;
             }
 
-            // Matches Java's `blockState.block().updateBlock(...)` fallback for specialized
-            // `Block` subclasses (chests, shulker boxes, beds, lecterns) - `continue`s instead
-            // of batching the entry, sending its own single `UpdateBlockPacket` + waterlogged
-            // layer + block-entity tag resend the same way the single-block-update path does.
-            // Deliberately does NOT call `block_update::update_block` (it re-acquires
-            // `session.chunk_cache()`'s write lock internally, which this loop is already
-            // holding via `palette` - see the module-level doc comment "Known gap: per-block-
-            // class special handling" for why); every function called below is confirmed not to
-            // touch that lock.
-            if block_update::is_specially_handled_block_state(entry.block) {
-                let single_pos = block_update::BlockPosition::new(pos.x, pos.y, pos.z);
-                if !block_update::lectern_update_guard(session, &single_pos, entry.block) {
-                    let bedrock_block_id = mappings
-                        .as_ref()
-                        .map(|m| m.get_bedrock_block(entry.block).runtime_id as u32)
-                        .unwrap_or(0);
-                    block_update::send_update_block_packet(session, &single_pos, bedrock_block_id);
-                    block_update::send_waterlogged_update(session, &single_pos, entry.block);
-                    block_update::resend_bedrock_only_block_entity_tag(session, &single_pos, entry.block);
-                }
+            let state = BlockState::from_java_id(entry.block);
+            if is_special(state) {
+                special_blocks.push((state, pos_tuple));
                 continue;
             }
 
@@ -225,6 +184,10 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
         }
 
         drop(chunk_cache);
+
+        for (state, position) in special_blocks {
+            send_block(session, state, position);
+        }
 
         if standard_blocks.is_empty() {
             return;

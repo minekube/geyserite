@@ -120,6 +120,11 @@ impl BlockEntityType {
         }
     }
 
+    /// The name of the constant, e.g. `EnderChest`
+    pub fn name(&self) -> String {
+        format!("{self:?}")
+    }
+
     /// Get the ID for this type
     pub fn id(&self) -> i32 {
         *self as i32

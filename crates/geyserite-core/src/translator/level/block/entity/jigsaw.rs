@@ -1,97 +1,56 @@
-//! Jigsaw block entity translator
-//!
 //! Ported from: org/geysermc/geyser/translator/level/block/entity/JigsawBlockBlockEntityTranslator.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/level/block/entity/JigsawBlockBlockEntityTranslator.java
-//!
-//! Translates jigsaw block entity data from Java to Bedrock format.
-//! Jigsaw blocks are used for structure generation.
 
-use super::{BlockEntityNbtBuilder, BlockEntityTranslator};
+use nbtx::Value;
 
-/// Translator for jigsaw block entities
-pub struct JigsawBlockEntityTranslator;
+use super::BlockEntityTranslator;
+use crate::level::block::types::BlockState;
+use crate::session::GeyserSession;
+use crate::util::nbt_map::{Compound, NbtMapExt};
 
-impl BlockEntityTranslator for JigsawBlockEntityTranslator {
+pub struct JigsawBlockBlockEntityTranslator;
+
+impl BlockEntityTranslator for JigsawBlockBlockEntityTranslator {
     fn translate_tag(
         &self,
-        java_nbt: Option<&nbtx::Value>,
-        _block_state: i32,
-        builder: &mut BlockEntityNbtBuilder,
+        _: &GeyserSession,
+        bedrock: &mut Compound,
+        java: Option<&Compound>,
+        state: BlockState,
     ) {
-        let java_nbt = match java_nbt {
-            Some(nbt) => nbt,
-            None => return,
-        };
-
-        if let nbtx::Value::Compound(compound) = java_nbt {
-            // Joint type - defaults based on orientation if not present
-            // "aligned" for horizontal, "rollable" for vertical
-            if let Some(nbtx::Value::String(joint)) = compound.get("joint") {
-                builder.put_string("joint", joint.clone());
-            } else {
-                // Default to "rollable" since we can't check orientation without block state
-                builder.put_string("joint", "rollable".to_string());
-            }
-
-            // Copy string properties
-            if let Some(nbtx::Value::String(name)) = compound.get("name") {
-                builder.put_string("name", name.clone());
-            }
-
-            if let Some(nbtx::Value::String(target_pool)) = compound.get("target_pool") {
-                builder.put_string("target_pool", target_pool.clone());
-            }
-
-            if let Some(nbtx::Value::String(final_state)) = compound.get("final_state") {
-                builder.put_string("final_state", final_state.clone());
-            }
-
-            if let Some(nbtx::Value::String(target)) = compound.get("target") {
-                builder.put_string("target", target.clone());
-            }
+        let Some(java) = java else { return };
+        let joint = java.string_or_none("joint").unwrap_or_else(|| {
+            // Tag is not present in at least 1.14.4 Paper. The name of an orientation starts with
+            // the direction of the front.
+            let orientation = state.value("orientation").unwrap_or_default();
+            let vertical = orientation.starts_with("up") || orientation.starts_with("down");
+            if vertical { "rollable" } else { "aligned" }
+        });
+        bedrock.insert("joint".into(), Value::String(joint.into()));
+        for key in ["name", "target_pool", "final_state", "target"] {
+            bedrock.insert(key.into(), Value::String(java.string(key).into()));
         }
+    }
+
+    fn requires_block_state(&self) -> bool {
+        true
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::translator::level::block::entity::BlockEntityType;
-    use std::collections::HashMap;
+    use super::super::test_util::*;
 
-    #[test]
-    fn test_translate_jigsaw() {
-        let translator = JigsawBlockEntityTranslator;
-        let mut builder = BlockEntityNbtBuilder::new(BlockEntityType::Jigsaw, 0, 64, 0);
-
-        let mut compound = HashMap::new();
-        compound.insert("joint".to_string(), nbtx::Value::String("aligned".to_string()));
-        compound.insert("name".to_string(), nbtx::Value::String("minecraft:empty".to_string()));
-        compound.insert("target_pool".to_string(), nbtx::Value::String("minecraft:village/plains/houses".to_string()));
-        compound.insert("final_state".to_string(), nbtx::Value::String("minecraft:air".to_string()));
-        compound.insert("target".to_string(), nbtx::Value::String("minecraft:bottom".to_string()));
-
-        let java_nbt = nbtx::Value::Compound(compound);
-        translator.translate_tag(Some(&java_nbt), 0, &mut builder);
-
-        assert!(builder.fields.iter().any(|(k, _)| k == "joint"));
-        assert!(builder.fields.iter().any(|(k, _)| k == "name"));
-        assert!(builder.fields.iter().any(|(k, _)| k == "target_pool"));
-    }
-
-    #[test]
-    fn test_translate_jigsaw_default_joint() {
-        let translator = JigsawBlockEntityTranslator;
-        let mut builder = BlockEntityNbtBuilder::new(BlockEntityType::Jigsaw, 0, 64, 0);
-
-        // No joint specified - should default
-        let mut compound = HashMap::new();
-        compound.insert("name".to_string(), nbtx::Value::String("test".to_string()));
-
-        let java_nbt = nbtx::Value::Compound(compound);
-        translator.translate_tag(Some(&java_nbt), 0, &mut builder);
-
-        // Should have default joint
-        assert!(builder.fields.iter().any(|(k, _)| k == "joint"));
+    #[tokio::test]
+    async fn the_joint_may_follow_from_the_orientation() {
+        for (orientation, joint) in [("up_north", "rollable"), ("west_up", "aligned")] {
+            let java = map([("name", string("a:b"))]);
+            let tag = translate("jigsaw", &[("orientation", orientation)], Some(java)).await;
+            assert_eq!(tag["joint"], string(joint));
+            assert_eq!(tag["name"], string("a:b"));
+            assert_eq!(tag["target"], string(""));
+        }
+        let java = map([("joint", string("rollable"))]);
+        let tag = translate("jigsaw", &[("orientation", "west_up")], Some(java)).await;
+        assert_eq!(tag["joint"], string("rollable"));
     }
 }

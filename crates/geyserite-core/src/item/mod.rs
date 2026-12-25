@@ -21,6 +21,7 @@ pub mod geyser_custom_item_options;
 pub mod geyser_non_vanilla_custom_item_data;
 pub mod hashing;
 pub mod items;
+pub mod parser;
 pub mod rarity;
 pub mod resolvable_component;
 pub mod tooltip_options;

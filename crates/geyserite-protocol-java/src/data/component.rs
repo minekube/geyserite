@@ -135,6 +135,27 @@ pub enum DataComponentType {
 }
 
 impl DataComponentType {
+    /// Get the component type from its key. The namespace may be missing if it's `minecraft`.
+    ///
+    /// Ported from: `DataComponentTypes.fromKey`
+    pub fn from_key(key: &str) -> Option<Self> {
+        let key = key.strip_prefix("minecraft:").unwrap_or(key);
+        (0..).map_while(Self::from_id).find(|component| component.has_key(key))
+    }
+
+    /// The keys are the names of the types in snake case, with a slash after the entity
+    fn has_key(self, key: &str) -> bool {
+        let mut snake_case = String::new();
+        for c in format!("{self:?}").chars() {
+            if c.is_ascii_uppercase() && !snake_case.is_empty() {
+                snake_case.push('_');
+            }
+            snake_case.push(c.to_ascii_lowercase());
+        }
+        let has_entity = self as i32 >= Self::VillagerVariant as i32;
+        snake_case == key.replace('/', "_") && has_entity == key.contains('/')
+    }
+
     /// Get the component type from its numeric ID
     pub fn from_id(id: i32) -> Option<Self> {
         match id {

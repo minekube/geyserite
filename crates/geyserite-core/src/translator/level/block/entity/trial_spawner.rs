@@ -1,105 +1,50 @@
-//! Trial spawner block entity translator
-//!
 //! Ported from: org/geysermc/geyser/translator/level/block/entity/TrialSpawnerBlockEntityTranslator.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/level/block/entity/TrialSpawnerBlockEntityTranslator.java
-//!
-//! Translates trial spawner block entity data from Java to Bedrock format.
-//! Trial spawners are special spawners found in trial chambers.
 
-use super::{BlockEntityNbtBuilder, BlockEntityTranslator, NbtValue};
+use nbtx::Value;
 
-/// Translator for trial spawner block entities
+use super::BlockEntityTranslator;
+use crate::level::block::types::BlockState;
+use crate::entity::definitions::ENTITY_DEFINITIONS;
+use crate::session::GeyserSession;
+use crate::util::nbt_map::{Compound, NbtMapExt};
+
 pub struct TrialSpawnerBlockEntityTranslator;
 
 impl BlockEntityTranslator for TrialSpawnerBlockEntityTranslator {
     fn translate_tag(
         &self,
-        java_nbt: Option<&nbtx::Value>,
-        _block_state: i32,
-        builder: &mut BlockEntityNbtBuilder,
+        _: &GeyserSession,
+        bedrock: &mut Compound,
+        java: Option<&Compound>,
+        _: BlockState,
     ) {
-        let java_nbt = match java_nbt {
-            Some(nbt) => nbt,
-            None => return,
-        };
-
-        if let nbtx::Value::Compound(compound) = java_nbt {
-            // Get spawn_data.entity
-            if let Some(nbtx::Value::Compound(spawn_data)) = compound.get("spawn_data") {
-                if let Some(nbtx::Value::Compound(entity_data)) = spawn_data.get("entity") {
-                    if entity_data.is_empty() {
-                        return;
-                    }
-
-                    // Build Bedrock spawn_data compound
-                    let mut bedrock_spawn_data = Vec::new();
-
-                    // Get entity type ID
-                    if let Some(nbtx::Value::String(entity_id)) = entity_data.get("id") {
-                        // Convert Java entity ID to Bedrock identifier
-                        bedrock_spawn_data.push(("TypeId".to_string(), NbtValue::String(entity_id.clone())));
-                    }
-
-                    // Weight - use Size if present, otherwise default to 1
-                    let weight = entity_data.get("Size").and_then(|v| {
-                        if let nbtx::Value::Int(i) = v { Some(*i) } else { None }
-                    }).unwrap_or(1);
-                    bedrock_spawn_data.push(("Weight".to_string(), NbtValue::Int(weight)));
-
-                    if !bedrock_spawn_data.is_empty() {
-                        builder.put_compound("spawn_data", bedrock_spawn_data);
-                    }
-                }
-            }
+        let entity = java
+            .and_then(|java| java.compound("spawn_data")?.compound("entity"))
+            .filter(|entity| !entity.is_empty());
+        let Some(entity) = entity else { return };
+        let mut data = Compound::new();
+        if let Some(definition) = ENTITY_DEFINITIONS.by_java_identifier(entity.string("id")) {
+            data.insert("TypeId".into(), Value::String(definition.identifier.into()));
         }
+        // Presumably, since these are the only other two extra attributes
+        let weight = entity.long_or_none("Size").map_or(1, |size| size as i32);
+        data.insert("Weight".into(), Value::Int(weight));
+        bedrock.insert("spawn_data".into(), Value::Compound(data));
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::test_util::*;
     use super::*;
-    use crate::translator::level::block::entity::BlockEntityType;
-    use std::collections::HashMap;
 
-    #[test]
-    fn test_translate_trial_spawner() {
-        let translator = TrialSpawnerBlockEntityTranslator;
-        let mut builder = BlockEntityNbtBuilder::new(BlockEntityType::TrialSpawner, 0, 64, 0);
-
-        let mut entity = HashMap::new();
-        entity.insert("id".to_string(), nbtx::Value::String("minecraft:breeze".to_string()));
-        entity.insert("Size".to_string(), nbtx::Value::Int(1));
-
-        let mut spawn_data = HashMap::new();
-        spawn_data.insert("entity".to_string(), nbtx::Value::Compound(entity));
-
-        let mut compound = HashMap::new();
-        compound.insert("spawn_data".to_string(), nbtx::Value::Compound(spawn_data));
-
-        let java_nbt = nbtx::Value::Compound(compound);
-        translator.translate_tag(Some(&java_nbt), 0, &mut builder);
-
-        assert!(builder.fields.iter().any(|(k, _)| k == "spawn_data"));
-    }
-
-    #[test]
-    fn test_translate_trial_spawner_empty() {
-        let translator = TrialSpawnerBlockEntityTranslator;
-        let mut builder = BlockEntityNbtBuilder::new(BlockEntityType::TrialSpawner, 0, 64, 0);
-
-        // Empty entity data
-        let entity: HashMap<String, nbtx::Value> = HashMap::new();
-
-        let mut spawn_data = HashMap::new();
-        spawn_data.insert("entity".to_string(), nbtx::Value::Compound(entity));
-
-        let mut compound = HashMap::new();
-        compound.insert("spawn_data".to_string(), nbtx::Value::Compound(spawn_data));
-
-        let java_nbt = nbtx::Value::Compound(compound);
-        translator.translate_tag(Some(&java_nbt), 0, &mut builder);
-
-        // Should not have spawn_data for empty entity
-        assert!(!builder.fields.iter().any(|(k, _)| k == "spawn_data"));
+    #[tokio::test]
+    async fn the_entity_is_the_one_of_bedrock() {
+        let entity = compound([("id", string("minecraft:evoker"))]);
+        let java = map([("spawn_data", compound([("entity", entity)]))]);
+        let data = [("TypeId", string("minecraft:evocation_illager")), ("Weight", Value::Int(1))];
+        let tag = translate("trial_spawner", &[], Some(java)).await;
+        assert_eq!(tag, map([("spawn_data", compound(data))]));
+        assert_eq!(translate("trial_spawner", &[], Some(map([]))).await, map([]));
     }
 }

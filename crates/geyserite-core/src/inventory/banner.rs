@@ -12,7 +12,7 @@
 use std::collections::HashMap;
 use once_cell::sync::Lazy;
 
-use crate::translator::level::block::entity::NbtValue;
+use crate::util::nbt_map::{as_compound, NbtMapExt};
 
 /// Banner pattern enum
 ///
@@ -506,97 +506,22 @@ pub fn is_ominous_banner(patterns: &[(&str, &str)]) -> bool {
     true
 }
 
-/// Convert Java banner pattern NBT to Bedrock format
+/// The patterns of a banner in the format of Bedrock. The ones it doesn't know are left out.
 ///
-/// Ported from: BannerItem.convertBannerPattern(List<NbtMap>)
-///
-/// Takes a list of (pattern_id, color_id) tuples from Java NBT and returns
-/// Bedrock NBT format.
-pub fn convert_banner_pattern(patterns: &[(&str, &str)]) -> Vec<(String, NbtValue)> {
-    let mut result = Vec::new();
-
-    for (pattern_id, color_id) in patterns {
-        // Get Bedrock pattern identifier
-        // Strip "minecraft:" prefix if present for lookup
-        let pattern_key = pattern_id.strip_prefix("minecraft:").unwrap_or(pattern_id);
-        let full_pattern_id = if pattern_key.contains(':') {
-            pattern_id.to_string()
-        } else {
-            format!("minecraft:{}", pattern_key)
-        };
-
-        let bedrock_pattern = if let Some(pattern) = BannerPattern::from_java_identifier(&full_pattern_id) {
-            pattern.bedrock_identifier().to_string()
-        } else {
-            continue; // Skip unknown patterns
-        };
-
-        // Get color (Bedrock uses inverted color: 15 - ordinal)
-        let bedrock_color = if let Some(color) = DyeColor::from_java_identifier(color_id) {
-            15 - color.ordinal() as i32
-        } else {
-            continue; // Skip unknown colors
-        };
-
-        // Build the pattern compound
-        let pattern_compound = vec![
-            ("Pattern".to_string(), NbtValue::String(bedrock_pattern)),
-            ("Color".to_string(), NbtValue::Int(bedrock_color)),
-        ];
-
-        result.push(("".to_string(), NbtValue::Compound(pattern_compound)));
-    }
-
-    result
-}
-
-/// Convert banner patterns from nbtx::Value format to Bedrock format
-///
-/// This is a convenience function that extracts pattern data from parsed NBT
-pub fn convert_banner_patterns_from_nbt(java_patterns: &[nbtx::Value]) -> Vec<NbtValue> {
-    let mut result = Vec::new();
-
-    for pattern_nbt in java_patterns {
-        if let nbtx::Value::Compound(compound) = pattern_nbt {
-            let pattern_id = compound.get("pattern").and_then(|v| {
-                if let nbtx::Value::String(s) = v { Some(s.as_str()) } else { None }
-            });
-            let color_id = compound.get("color").and_then(|v| {
-                if let nbtx::Value::String(s) = v { Some(s.as_str()) } else { None }
-            });
-
-            if let (Some(pattern), Some(color)) = (pattern_id, color_id) {
-                // Strip "minecraft:" prefix if present for lookup
-                let pattern_key = pattern.strip_prefix("minecraft:").unwrap_or(pattern);
-                let full_pattern_id = if pattern_key.contains(':') {
-                    pattern.to_string()
-                } else {
-                    format!("minecraft:{}", pattern_key)
-                };
-
-                let bedrock_pattern = if let Some(bp) = BannerPattern::from_java_identifier(&full_pattern_id) {
-                    bp.bedrock_identifier().to_string()
-                } else {
-                    continue;
-                };
-
-                let bedrock_color = if let Some(dc) = DyeColor::from_java_identifier(color) {
-                    15 - dc.ordinal() as i32
-                } else {
-                    continue;
-                };
-
-                let pattern_compound = vec![
-                    ("Pattern".to_string(), NbtValue::String(bedrock_pattern)),
-                    ("Color".to_string(), NbtValue::Int(bedrock_color)),
-                ];
-
-                result.push(NbtValue::Compound(pattern_compound));
-            }
-        }
-    }
-
-    result
+/// Ported from: `BannerItem.convertBannerPattern`
+pub fn convert_banner_patterns_from_nbt(java_patterns: &[nbtx::Value]) -> Vec<nbtx::Value> {
+    java_patterns
+        .iter()
+        .filter_map(as_compound)
+        .filter_map(|layer| {
+            let pattern = BannerPattern::from_java_identifier(layer.string("pattern"))?;
+            let color = DyeColor::from_java_identifier(layer.string("color"))?;
+            let pattern = nbtx::Value::String(pattern.bedrock_identifier().into());
+            let color = nbtx::Value::Int(15 - i32::from(color.ordinal()));
+            let layer = [("Pattern".to_string(), pattern), ("Color".to_string(), color)];
+            Some(nbtx::Value::Compound(layer.into()))
+        })
+        .collect()
 }
 
 /// Check if nbtx::Value patterns represent an ominous banner
@@ -794,30 +719,5 @@ mod tests {
             ("minecraft:rhombus", "cyan"),
         ];
         assert!(!is_ominous_banner(&wrong_length));
-    }
-
-    #[test]
-    fn test_convert_banner_pattern() {
-        let patterns = vec![
-            ("minecraft:creeper", "black"),
-        ];
-
-        let converted = convert_banner_pattern(&patterns);
-        assert_eq!(converted.len(), 1);
-
-        // Check the compound structure
-        if let NbtValue::Compound(fields) = &converted[0].1 {
-            let pattern = fields.iter().find(|(k, _)| k == "Pattern");
-            let color = fields.iter().find(|(k, _)| k == "Color");
-
-            if let (Some((_, NbtValue::String(p))), Some((_, NbtValue::Int(c)))) = (pattern, color) {
-                assert_eq!(p, "cre"); // Creeper bedrock ID
-                assert_eq!(*c, 0); // 15 - 15 (black) = 0
-            } else {
-                panic!("Expected Pattern and Color fields");
-            }
-        } else {
-            panic!("Expected Compound");
-        }
     }
 }

@@ -160,13 +160,7 @@ pub fn apply(
         "minecraft:crossbow" => {
             let projectiles = components.get_item_stack_list(DataComponentType::ChargedProjectiles);
             if let Some(projectile) = projectiles.and_then(<[_]>::first) {
-                let item = ItemTranslator::translate_to_bedrock(session, &stack(projectile));
-                let mut nbt = item_nbt(&item.identifier, i32::from(item.count), item.damage);
-                if let Some(Ok(user_data)) =
-                    item.nbt.map(|nbt| nbtx::from_le_bytes(&mut nbt.as_slice()))
-                {
-                    nbt.insert("tag".into(), user_data);
-                }
+                let nbt = translated_item_nbt(session, &stack(projectile));
                 tag.insert("chargedItem".into(), Value::Compound(nbt));
             }
         }
@@ -312,8 +306,20 @@ fn stack(template: &ItemStackTemplate) -> GeyserItemStack {
     )
 }
 
+/// The translated item with its own tag, for the use in the tag of something else
+///
+/// Ported from: `BedrockItemBuilder.createItemNbt(ItemData)`
+pub(crate) fn translated_item_nbt(session: &GeyserSession, item: &GeyserItemStack) -> Compound {
+    let item = ItemTranslator::translate_to_bedrock(session, item);
+    let mut nbt = item_nbt(&item.identifier, i32::from(item.count), item.damage);
+    if let Some(Ok(user_data)) = item.nbt.map(|nbt| nbtx::from_le_bytes(&mut nbt.as_slice())) {
+        nbt.insert("tag".into(), user_data);
+    }
+    nbt
+}
+
 /// Ported from: `BedrockItemBuilder.createItemNbt`
-fn item_nbt(bedrock_identifier: &str, count: i32, data: i16) -> Compound {
+pub(crate) fn item_nbt(bedrock_identifier: &str, count: i32, data: i16) -> Compound {
     Compound::from([
         ("Name".into(), Value::String(bedrock_identifier.to_string())),
         ("Count".into(), Value::Byte(count as i8)),

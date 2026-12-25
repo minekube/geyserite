@@ -23,6 +23,7 @@ use nbtx::{from_be_bytes, Value};
 use parking_lot::RwLock;
 use valence_nbt as vnbt;
 
+use crate::level::block::java_block::JavaBlock;
 use crate::level::block::property::ChestType;
 use crate::level::physics::{BoundingBox, Direction, PistonBehavior};
 use crate::registry::block::BlockRegistries;
@@ -495,50 +496,13 @@ impl BlockRegistryPopulator {
     }
 
     /// Loads the name of every Java block state in state ID order, e.g.
-    /// `minecraft:oak_log[axis=y]`, from `resources/mappings/block_states.json`.
-    ///
-    /// Ported from: `Block.Builder.build()` and `BlockState.toString()`. The file is extracted
-    /// from Blocks.java by `tools/extract_block_states.ts`: blocks in declaration order with their
-    /// properties, the last of which changes fastest.
+    /// `minecraft:oak_log[axis=y]`.
     pub(crate) fn load_java_block_states() -> Vec<String> {
-        type Declaration = (String, Vec<(String, Vec<String>)>);
-
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../resources/mappings/block_states.json");
-        let declarations: Vec<Declaration> = match std::fs::read(&path)
-            .map_err(|error| error.to_string())
-            .and_then(|json| serde_json::from_slice(&json).map_err(|error| error.to_string()))
-        {
-            Ok(declarations) => declarations,
-            Err(error) => {
-                tracing::error!("Failed to load {}: {}", path.display(), error);
-                return Vec::new();
-            }
-        };
-
-        let mut states = Vec::new();
-        for (identifier, properties) in declarations {
-            let mut combinations = vec![String::new()];
-            for (name, values) in &properties {
-                combinations = combinations
-                    .iter()
-                    .flat_map(|previous| {
-                        let separator = if previous.is_empty() { "" } else { "," };
-                        values
-                            .iter()
-                            .map(move |value| format!("{previous}{separator}{name}={value}"))
-                    })
-                    .collect();
-            }
-            for combination in combinations {
-                states.push(if combination.is_empty() {
-                    format!("minecraft:{identifier}")
-                } else {
-                    format!("minecraft:{identifier}[{combination}]")
-                });
-            }
-        }
-        states
+        JavaBlock::all()
+            .iter()
+            .flat_map(JavaBlock::states)
+            .map(|state| state.to_string())
+            .collect()
     }
 
     /// Whether Bedrock needs water in the second layer of this Java block state.

@@ -4,7 +4,13 @@
  *
  * The file is an array in declaration order, because Java numbers block states by walking the
  * blocks in that order and, inside a block, its properties with the last one changing fastest
- * (`Block.Builder.build()`). Each entry is `[identifier, [[property, [values...]], ...]]`.
+ * (`Block.Builder.build()`). An entry has:
+ * - `id`: the identifier without its namespace
+ * - `states`: `[[property, [values...]], ...]`
+ * - `entity`: the `BlockEntityType` of `setBlockEntity`, in the spelling of the Rust enum
+ * - `class`: the subclass of `Block`, as that decides how the block is sent to Bedrock
+ * - `argument`: what the subclass is told on top of that: the dye color of banners and beds, the
+ *   type of skulls and the identifier of the flower in a flower pot
  */
 import { join, resolve } from "node:path";
 
@@ -83,8 +89,20 @@ for (const found of propertySource.matchAll(/(\w+)(?:<\w+>)? (\w+) = (\w+)\.crea
   } else properties.set(constant, { name, values: values(list.slice(1)) });
 }
 
-const blocks: [string, [string, string[]][]][] = [];
+interface Block {
+  id: string;
+  states?: [string, string[]][];
+  entity?: string;
+  class?: string;
+  argument?: string;
+}
+
+const blocks: Block[] = [];
 const source = await read("block/Blocks.java");
+/** The constants of Blocks.java and the identifiers they were registered with. */
+const identifiers = new Map(
+  [...source.matchAll(/ Block (\w+) = register\(new \w+\("([^"]+)"/g)].map(([, constant, id]) => [constant, id]),
+);
 for (const found of source.matchAll(/= register\(/g)) {
   const { list } = args(source, found.index + found[0].length - 1);
   const statement = list.join(", ");
@@ -98,10 +116,28 @@ for (const found of source.matchAll(/= register\(/g)) {
     // An enum property may be narrowed to, or reordered as, the values a block really has.
     states.push([property.name, rest.length ? values(rest) : property.values]);
   }
-  blocks.push([identifier, states]);
+  const block: Block = { id: identifier };
+  if (states.length) block.states = states;
+  const entity = statement.match(/\.setBlockEntity\(BlockEntityType\.(\w+)\)/);
+  if (entity) block.entity = entity[1].replace(/([A-Z])([A-Z]*)_?/g, (_, first, rest) => first + rest.toLowerCase());
+  const type = statement.match(/^new (\w+)\(/);
+  if (!type) throw new Error(`Unknown kind of block: ${statement.slice(0, 80)}`);
+  if (type[1] !== "Block") {
+    block.class = type[1];
+    const constructor = args(statement, type[0].length - 1).list;
+    if (constructor.length === 3) {
+      const argument = constructor[1];
+      const value = /^\d+$/.test(argument)
+        ? argument
+        : (argument.match(/^SkullBlock\.Type\.(\w+)$/)?.[1].toLowerCase() ?? identifiers.get(argument));
+      if (!value) throw new Error(`Unknown argument ${argument} of ${identifier}`);
+      block.argument = value;
+    } else if (constructor.length !== 2) throw new Error(`Unknown arguments of ${identifier}`);
+  }
+  blocks.push(block);
 }
 
-const count = blocks.reduce((sum, [, states]) => sum + states.reduce((n, [, v]) => n * v.length, 1), 0);
+const count = blocks.reduce((sum, { states }) => sum + (states ?? []).reduce((n, [, v]) => n * v.length, 1), 0);
 const output = join(root, "resources/mappings/block_states.json");
 await Bun.write(output, `[\n${blocks.map((block) => JSON.stringify(block)).join(",\n")}\n]\n`);
 console.error(`Wrote ${blocks.length} blocks with ${count} states to ${output}`);

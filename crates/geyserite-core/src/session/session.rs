@@ -1305,6 +1305,15 @@ impl GeyserSession {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) async fn for_test() -> Self {
+        Self::new(
+            Connection::for_test().await,
+            crate::network::DEFAULT_BEDROCK_PROTOCOL,
+            Arc::new(crate::translator::inventory::InventoryTranslatorRegistry::new()),
+        )
+    }
+
     /// Get the Geyser session ID
     pub fn geyser_id(&self) -> u64 {
         self.geyser_id

@@ -1524,6 +1524,13 @@ impl EntityDefinitions {
     }
 
     /// Iterates all Java-to-Bedrock definitions for startup registry setup.
+    pub fn by_java_identifier(&self, identifier: &str) -> Option<&EntityDefinition> {
+        let name = identifier.strip_prefix("minecraft:")?;
+        // The types are named after their identifier: ZombifiedPiglin is zombified_piglin
+        let name: String = name.split('_').collect();
+        self.values().find(|it| format!("{:?}", it.entity_type).eq_ignore_ascii_case(&name))
+    }
+
     pub fn values(&self) -> impl Iterator<Item = &EntityDefinition> {
         self.definitions.values()
     }

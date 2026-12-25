@@ -15,7 +15,7 @@ use crate::level::{GameRule, GameRuleType, GeyserWorldManager};
 use crate::scoreboard::scoreboard_updater::ScoreboardSession;
 use crate::session::cache::block_break::BlockPos;
 use crate::session::GeyserSession;
-use crate::translator::protocol::java::block_update::{self, BlockPosition};
+use crate::level::block::update::update_block;
 
 /// World cache for a session
 ///
@@ -385,8 +385,7 @@ impl WorldCache {
                 .set_updated_server_block_state_id(Some(block_state));
         }
 
-        let (x, y, z) = position;
-        block_update::update_block(session, &BlockPosition::new(x, y, z), block_state);
+        update_block(session, block_state, position);
     }
 
     /// Removes any unverified prediction for `position` without applying a block update.
@@ -454,7 +453,7 @@ impl WorldCache {
         let world_manager = GeyserWorldManager::new();
         for (x, y, z) in to_roll_back {
             let java_block_state = world_manager.get_block_at(session, x, y, z);
-            block_update::update_block(session, &BlockPosition::new(x, y, z), java_block_state);
+            update_block(session, java_block_state, (x, y, z));
         }
     }
 

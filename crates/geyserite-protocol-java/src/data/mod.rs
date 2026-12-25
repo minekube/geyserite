@@ -46,7 +46,7 @@ pub use component::{
     AttributeModifierOperation,
     // Component reading functions
     ComponentReadError,
-    DataComponentType,
+    CustomModelData, DataComponentType,
     DataComponentValue,
     DataComponents,
     Consumable,

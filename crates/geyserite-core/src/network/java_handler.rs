@@ -813,9 +813,10 @@ impl JavaPacketHandler {
                 // Uses the RegistryCache which was populated during the configuration phase
                 // from the server's registry data. This maps biome identifiers like
                 // "minecraft:plains" to their corresponding Bedrock biome IDs.
-                let registry_cache = self.session.registry_cache().read();
+                // The lock isn't kept, because block entities need the registries, too.
                 let current_bedrock_dimension = self.session.bedrock_dimension();
                 let biome_lookup = |java_id: i32| -> i32 {
+                    let registry_cache = self.session.registry_cache().read();
                     registry_cache.bedrock_biome_id(java_id, current_bedrock_dimension)
                 };
 
@@ -831,7 +832,7 @@ impl JavaPacketHandler {
                     &waterlogged_blocks,
                     biome_lookup,
                     &pkt.block_entities,
-                    &self.session.locale(),
+                    &self.session,
                 ) {
                     // Send chunk to Bedrock client
                     let level_chunk = bedrock_protocol_rs::packet::LevelChunkPacket::new(
