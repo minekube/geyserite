@@ -384,14 +384,7 @@ impl JavaBuild {
     /// The one that speaks to the same Java servers as this checkout
     fn of_this_version() -> Result<Self> {
         match geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION {
-            "26.2" => Ok(Self {
-                url: "https://download.geysermc.org/v2/projects/geyser/versions/2.11.2/builds/1231/downloads/standalone",
-                sha256: "555575927aaeb722c62a537c6afbd3db826aa3571c8e2d727f8d1c1a225bd8d9",
-                config_version: 7,
-                bedrock: 2169,
-                transport: "",
-            }),
-            "26.4" | "26.4.1" => Ok(Self {
+            "26.4.1" => Ok(Self {
                 url: "https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1354/downloads/standalone",
                 sha256: "4bf5b58ff1b56508c1df0059f2954d31611305d7f7ca622cbb28bc578206c2be",
                 config_version: 12,
