@@ -39,7 +39,16 @@ use crate::registry::types::{
 };
 
 /// What blocks.nbt says about the Java block states, until the Bedrock blocks are registered
-static BLOCKS_NBT: Mutex<Vec<vnbt::Compound>> = Mutex::new(Vec::new());
+static JAVA_MAPPINGS: Mutex<Vec<JavaMapping>> = Mutex::new(Vec::new());
+
+/// The Bedrock block of a Java block state. Most texts are shared, while the NBT of all states needs
+/// tens of megabytes, which would be there at the same time as a palette of the same size.
+struct JavaMapping {
+    /// Nothing if it is called as in Java
+    identifier: Option<Arc<str>>,
+    /// As from `compound_to_state_string`
+    states: Arc<str>,
+}
 
 /// One Bedrock block palette and its protocol-specific Java-to-Bedrock remapper.
 ///
@@ -335,10 +344,6 @@ impl BlockRegistryPopulator {
             }
         };
 
-        // Extract bedrock_mappings list. `Compound` is IndexMap-backed and each of the
-        // ~29k block-state sub-compounds carries real per-node overhead, so this list is
-        // tens of MB - take ownership via `remove` instead of `get().clone()` to avoid
-        // briefly holding two full copies of it.
         let bedrock_mappings = match blocks_nbt.remove("bedrock_mappings") {
             Some(vnbt::Value::List(vnbt::List::Compound(list))) => list,
             _ => {
@@ -349,7 +354,21 @@ impl BlockRegistryPopulator {
 
         let count = bedrock_mappings.len();
 
-        *BLOCKS_NBT.lock() = bedrock_mappings;
+        let mut shared = HashSet::new();
+        *JAVA_MAPPINGS.lock() = bedrock_mappings
+            .into_iter()
+            .map(|entry| {
+                let identifier = match entry.get("bedrock_identifier") {
+                    Some(vnbt::Value::String(name)) => Some(share(&mut shared, format!("minecraft:{name}").into())),
+                    _ => None,
+                };
+                let states = match entry.get("state") {
+                    Some(vnbt::Value::Compound(states)) => Self::compound_to_state_string(states),
+                    _ => String::new(),
+                };
+                JavaMapping { identifier, states: share(&mut shared, states.into()) }
+            })
+            .collect();
 
         if JavaBlock::total_states() != count {
             tracing::error!(
@@ -477,9 +496,9 @@ impl BlockRegistryPopulator {
     /// 2. Builds a lookup map from (name + states) -> runtime ID
     /// 3. For each Java block state, builds the corresponding Bedrock tag and finds its runtime ID
     fn register_bedrock_blocks() {
-        // Nothing needs them after this, and they are tens of megabytes
-        let blocks_nbt_data = std::mem::take(&mut *BLOCKS_NBT.lock());
-        if blocks_nbt_data.is_empty() {
+        // Nothing needs them after this
+        let java_mappings = std::mem::take(&mut *JAVA_MAPPINGS.lock());
+        if java_mappings.is_empty() {
             tracing::error!("blocks.nbt data not loaded - call register_java_blocks first");
             return;
         }
@@ -546,7 +565,8 @@ impl BlockRegistryPopulator {
             let mut bedrock_blocks: Vec<BedrockBlock> = Vec::with_capacity(palette_blocks.len());
             let mut name_to_first_runtime_id: HashMap<String, i32> = HashMap::new();
 
-            for (runtime_id, block_entry) in palette_blocks.iter().enumerate() {
+            // Each entry is freed when it is read, as all of them are tens of megabytes
+            for (runtime_id, block_entry) in palette_blocks.into_iter().enumerate() {
                 let name = block_entry
                     .get("name")
                     .and_then(|v| match v {
@@ -606,30 +626,14 @@ impl BlockRegistryPopulator {
                 .unwrap_or_default();
 
             // Now map each Java block state to Bedrock
-            let java_block_count = blocks_nbt_data.len();
+            let java_block_count = java_mappings.len();
             let mut java_to_bedrock: Vec<i32> = Vec::with_capacity(java_block_count);
-            for (java_runtime_id, nbt_entry) in blocks_nbt_data.iter().enumerate() {
-                // Get bedrock_identifier override from NBT, or fall back to Java identifier from items.json
-                // Blocks without an explicit bedrock_identifier use the same identifier as Java
-                let bedrock_identifier =
-                    nbt_entry.get("bedrock_identifier").and_then(|v| match v {
-                        vnbt::Value::String(s) => Some(format!("minecraft:{}", s)),
-                        _ => None,
-                    });
-
-                // Get state compound and convert to string for lookup
-                let state_str = nbt_entry
-                    .get("state")
-                    .and_then(|v| match v {
-                        vnbt::Value::Compound(c) => Some(Self::compound_to_state_string(c)),
-                        _ => None,
-                    })
-                    .unwrap_or_default();
-
+            for (java_runtime_id, mapping) in java_mappings.iter().enumerate() {
+                let state_str = mapping.states.to_string();
                 let java_state = BlockState::from_java_id(java_runtime_id as i32);
                 let java_identifier = java_state.identifier();
                 let effective_identifier =
-                    bedrock_identifier.or_else(|| java_identifier.map(str::to_string));
+                    mapping.identifier.as_deref().or(java_identifier).map(str::to_string);
 
                 let (effective_identifier, state_str) = match effective_identifier {
                     Some(identifier) => {
