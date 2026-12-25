@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::{BufMut, BytesMut};
-use geyserite_protocol_java::codec::PacketCodec;
+use geyserite_protocol_java::codec::{frame_size, PacketCodec};
 use geyserite_protocol_java::crypt::ConnectionSettings;
 use geyserite_protocol_java::packet::{OutboundDiagnosticKind, RawPacket};
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
@@ -226,6 +226,11 @@ impl DownstreamReader {
                 // It would stay as big as the largest packet, like a chunk, until the player leaves
                 self.buffer = BytesMut::with_capacity(BUFFER);
                 self.is_large = false;
+            }
+            // Without this it would double until the packet fits
+            let size = frame_size(&self.buffer).map_err(|error| ReadError::Failed(error.to_string()))?;
+            if let Some(size) = size.filter(|size| *size > self.buffer.capacity()) {
+                self.buffer.reserve(size.max(BUFFER) - self.buffer.len());
             }
             let encrypted_from = self.buffer.len();
             let read = tokio::select! {
