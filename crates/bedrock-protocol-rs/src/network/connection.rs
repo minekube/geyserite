@@ -647,6 +647,9 @@ impl Connection {
     ///
     /// Returns packet ID and raw bytes for each packet in the batch.
     /// The caller is responsible for deserializing based on packet ID.
+    ///
+    /// The header also says which player of a split screen sent it, and to which one. Only the first one is known here,
+    /// so packets to the others are dropped.
     pub async fn recv(&self) -> Result<Vec<(u32, Bytes)>, ConnectionError> {
         let raw_packets = self.recv_raw().await?;
 
@@ -656,12 +659,14 @@ impl Connection {
                 continue;
             }
 
-            // Read packet ID
-            let packet_id = packet
+            // Ported from: org/cloudburstmc/protocol/bedrock/netty/codec/packet/BedrockPacketCodec_v3.java
+            let header = packet
                 .read_unsigned_var_int()
                 .map_err(|e| ConnectionError::DecodeError(e.to_string()))?;
-
-            result.push((packet_id, packet));
+            let target = header >> 12 & 3;
+            if target == 0 {
+                result.push((header & 0x3ff, packet));
+            }
         }
 
         Ok(result)
