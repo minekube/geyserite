@@ -129,6 +129,8 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
                 packet.dimension_name
             );
 
+            session.skull_cache().write().clear(session);
+
             // Update session dimension tracking
             session.set_dimension(packet.dimension_name.clone());
 
@@ -153,10 +155,7 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
             session.world_border().clear_collision();
 
             // Remove all entities except the player
-            let removed_entities = {
-                let mut entity_cache = session.entity_cache().write();
-                entity_cache.clear_non_player_entities()
-            };
+            let removed_entities = session.entity_cache().write().remove_all_entities();
             for entity in removed_entities {
                 session.waypoint_remove_entity(entity.as_ref());
                 // Ported from: `FireworkEntity.despawnEntity()` override, same as

@@ -133,8 +133,8 @@ impl FloodgateCipher {
     /// This looks inverted but is the actual Java wire output. Gate's current `ReadBedrockData`
     /// decoder treats fields five and six as UI profile and input mode respectively, so it will
     /// observe the same swapped semantics until Gate changes its decoder.
-    /// No linked player or skin-uploader data is available in this standalone path; Floodgate's
-    /// `BedrockData#toString` represents those fields as `null`, `0`, `-1`, and `null`.
+    /// The last two fields let Floodgate subscribe to the skins we upload, and are `-1` and
+    /// `null` without `subscriber`. No linked player is known here, which is `null` and `0`.
     #[allow(clippy::too_many_arguments)]
     pub fn hostname_suffix(
         &self,
@@ -147,6 +147,7 @@ impl FloodgateCipher {
         ui_profile: i32,
         input_mode: i32,
         ip: IpAddr,
+        subscriber: Option<(i64, &str)>,
     ) -> Result<String, FloodgateError> {
         let supplied_fields = [hostname, game_version, username, xuid, language];
         if supplied_fields.iter().any(|field| field.contains('\0')) {
@@ -169,6 +170,7 @@ impl FloodgateCipher {
             return Err(FloodgateError::PayloadTooLarge);
         }
 
+        let (subscribe_id, verify_code) = subscriber.unwrap_or((-1, "null"));
         let fixed_fields = [
             device_os.to_string(),
             input_mode.to_string(),
@@ -176,8 +178,8 @@ impl FloodgateCipher {
             ip.to_string(),
             "null".to_owned(),
             "0".to_owned(),
-            "-1".to_owned(),
-            "null".to_owned(),
+            subscribe_id.to_string(),
+            verify_code.to_owned(),
         ];
         let plaintext_len = [game_version, username, xuid, language]
             .into_iter()
@@ -328,6 +330,7 @@ mod tests {
                 1,
                 2,
                 "198.51.100.9".parse().unwrap(),
+                None,
             )
             .unwrap();
         let (original, encrypted) = hostname.split_once('\0').unwrap();
@@ -356,6 +359,7 @@ mod tests {
                 1,
                 2,
                 "198.51.100.9".parse().unwrap(),
+                None,
             )
             .unwrap();
         let (_, encrypted) = hostname.split_once('\0').unwrap();
@@ -390,6 +394,7 @@ mod tests {
                 1,
                 2,
                 "198.51.100.9".parse().unwrap(),
+                None,
             )
             .unwrap();
 
@@ -437,6 +442,7 @@ mod tests {
                 1,
                 1,
                 "127.0.0.1".parse().unwrap(),
+                None,
             )
             .unwrap_err();
         assert!(matches!(error, FloodgateError::NulInjection));
@@ -460,6 +466,7 @@ mod tests {
                     1,
                     1,
                     "127.0.0.1".parse().unwrap(),
+                    None,
                 ),
                 Err(FloodgateError::MissingFields)
             ));
@@ -484,6 +491,7 @@ mod tests {
                 1,
                 2,
                 "198.51.100.9".parse().unwrap(),
+                None,
             )
             .unwrap_err();
         assert!(matches!(error, FloodgateError::PayloadTooLarge));
@@ -503,6 +511,7 @@ mod tests {
                 1,
                 2,
                 "198.51.100.9".parse().unwrap(),
+                None,
             ),
             Err(FloodgateError::PayloadTooLarge)
         ));

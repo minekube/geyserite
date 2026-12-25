@@ -354,16 +354,8 @@ async fn cleanup_session(session: &GeyserSession) {
     let session_manager = Geyser::instance().session_manager();
 
     // Remove from pending or active sessions
-    let geyser_id = session.geyser_id();
-    session_manager.remove_pending_session(geyser_id);
-
-    // If the session was fully logged in, also remove from active sessions
-    if session.is_logged_in() {
-        let uuid = session.uuid();
-        if !uuid.is_nil() {
-            session_manager.remove_session(&uuid);
-        }
-    }
+    session_manager.remove_pending_session(session.geyser_id());
+    session_manager.remove_session(session);
 
     // Close the session if not already closed
     if !session.is_closed() {

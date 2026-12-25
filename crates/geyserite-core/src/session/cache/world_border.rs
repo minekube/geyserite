@@ -465,7 +465,7 @@ impl WorldBorder {
     /// these placeholders are never registered in `EntityCache`'s maps (see
     /// [`Self::x_collision_entity`]'s doc), so the generic "remove every cached entity" loop
     /// that runs alongside this call on the Java side (`EntityCache.removeAllEntities()`, ported
-    /// as `crate::session::cache::entity_cache::EntityCache::clear_non_player_entities`) would
+    /// as `crate::session::cache::entity_cache::EntityCache::remove_all_entities`) would
     /// never have found them anyway - the Bedrock client implicitly clears *all* entities on
     /// `ChangeDimensionPacket`/respawn, so the stale placeholders vanish client-side regardless.
     ///

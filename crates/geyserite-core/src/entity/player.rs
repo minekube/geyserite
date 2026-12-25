@@ -8,10 +8,21 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::Arc;
 
+use bedrock_protocol_rs::packet::AddPlayerPacket;
+use bedrock_protocol_rs::types::EntityDataMap;
 use parking_lot::RwLock;
 
 use super::base::{Entity, EntityBase, NametagContext, Vec3f};
+use super::living::{
+    item_to_item_data_with_session, send_armor, send_mob_equipment_main_hand,
+    send_mob_equipment_off_hand, EquipmentSlot,
+};
+use crate::inventory::GeyserItemStack;
+use crate::session::GeyserSession;
+use crate::skin::manager::request_and_handle_skin_and_cape;
+use crate::skin::{Avatar, Textures};
 
 /// Exact player offset sent by Bedrock, verified against Bedrock 26.23.
 ///
@@ -153,8 +164,8 @@ pub struct SessionPlayerEntity {
 
     /// Skin and cape the server gave this player.
     ///
-    /// Ported from: AvatarEntity.texturesProperty
-    textures_property: RwLock<Option<String>>,
+    /// Ported from: AvatarEntity.textures
+    textures: RwLock<Option<Arc<Textures>>>,
 
     /// Whether the server lists this player in the tab list.
     ///
@@ -163,12 +174,19 @@ pub struct SessionPlayerEntity {
 }
 
 impl SessionPlayerEntity {
-    pub fn textures_property(&self) -> Option<String> {
-        self.textures_property.read().clone()
+    pub fn textures(&self) -> Option<Arc<Textures>> {
+        self.textures.read().clone()
     }
 
-    pub fn set_textures_property(&self, textures: Option<String>) {
-        *self.textures_property.write() = textures;
+    /// Shows this player the skin the server gave it.
+    ///
+    /// Ported from: `AvatarEntity.setSkin`
+    pub fn set_skin(&self, session: &GeyserSession, textures: Option<Textures>) {
+        if self.textures().as_deref() == textures.as_ref() {
+            return;
+        }
+        *self.textures.write() = textures.map(Arc::new);
+        request_and_handle_skin_and_cape(session, Avatar::own(session));
     }
 
     pub fn is_listed(&self) -> bool {
@@ -240,7 +258,7 @@ impl SessionPlayerEntity {
             last_tick_end_velocity: RwLock::new(Vec3f::zero()),
             left_shoulder_parrot: RwLock::new(None),
             right_shoulder_parrot: RwLock::new(None),
-            textures_property: RwLock::new(None),
+            textures: RwLock::new(None),
             listed: AtomicBool::new(false),
         }
     }
@@ -566,7 +584,7 @@ impl SessionPlayerEntity {
     /// Update Bedrock metadata
     ///
     /// Sends entity metadata update to Bedrock client
-    pub fn update_bedrock_metadata(&self, session: &crate::session::GeyserSession) {
+    pub fn update_bedrock_metadata(&self, session: &GeyserSession) {
         if !self.base.is_valid() {
             return;
         }
@@ -658,7 +676,7 @@ impl SessionPlayerEntity {
     /// Update bounding box for Bedrock
     ///
     /// Sends bounding box update - required since Bedrock 1.19.40 after respawn
-    pub fn update_bounding_box(&self, session: &crate::session::GeyserSession) {
+    pub fn update_bounding_box(&self, session: &GeyserSession) {
         // Player bounding box dimensions
         const PLAYER_WIDTH: f32 = 0.6;
         const PLAYER_HEIGHT: f32 = 1.8;
@@ -720,8 +738,8 @@ pub struct PlayerEntity {
     /// Player username
     username: RwLock<Option<String>>,
 
-    /// Textures property value (base64 encoded skin data)
-    textures_property: RwLock<Option<String>>,
+    /// Skin and cape, `None` if the server gave none that could be used
+    textures: RwLock<Option<Arc<Textures>>>,
 
     /// Whether this player is listed in the tab list
     listed: RwLock<bool>,
@@ -750,6 +768,9 @@ pub struct PlayerEntity {
     ///
     /// Ported from: Java's `LivingEntity.maxHealth`.
     max_health: RwLock<f32>,
+
+    /// What this player wears and holds
+    equipment: RwLock<HashMap<EquipmentSlot, GeyserItemStack>>,
 }
 
 impl PlayerEntity {
@@ -758,7 +779,7 @@ impl PlayerEntity {
         geyser_id: u64,
         uuid: uuid::Uuid,
         username: Option<String>,
-        textures_property: Option<String>,
+        textures: Option<Arc<Textures>>,
     ) -> Self {
         let base = EntityBase::new(geyser_id);
         base.set_uuid(uuid);
@@ -778,13 +799,14 @@ impl PlayerEntity {
             base,
             uuid,
             username: RwLock::new(username),
-            textures_property: RwLock::new(textures_property),
+            textures: RwLock::new(textures),
             listed: RwLock::new(false),
             tab_list_uuid: uuid, // Default to same as entity UUID
             cached_score: RwLock::new(String::new()),
             score_visible: RwLock::new(true), // Default to visible like Java
             health: RwLock::new(1.0), // Matches Java: default before any entity metadata is sent
             max_health: RwLock::new(20.0), // Matches Java: default if no attribute is given
+            equipment: RwLock::default(),
         }
     }
 
@@ -794,7 +816,7 @@ impl PlayerEntity {
         uuid: uuid::Uuid,
         position: Vec3f,
         username: Option<String>,
-        textures_property: Option<String>,
+        textures: Option<Arc<Textures>>,
     ) -> Self {
         let base = EntityBase::with_position(geyser_id, position);
         base.set_uuid(uuid);
@@ -806,13 +828,14 @@ impl PlayerEntity {
             base,
             uuid,
             username: RwLock::new(username),
-            textures_property: RwLock::new(textures_property),
+            textures: RwLock::new(textures),
             listed: RwLock::new(false),
             tab_list_uuid: uuid,
             cached_score: RwLock::new(String::new()),
             score_visible: RwLock::new(true),
             health: RwLock::new(1.0), // Matches Java: default before any entity metadata is sent
             max_health: RwLock::new(20.0), // Matches Java: default if no attribute is given
+            equipment: RwLock::default(),
         }
     }
 
@@ -831,14 +854,8 @@ impl PlayerEntity {
         *self.username.write() = username;
     }
 
-    /// Get the textures property
-    pub fn textures_property(&self) -> Option<String> {
-        self.textures_property.read().clone()
-    }
-
-    /// Set the textures property
-    pub fn set_textures_property(&self, textures: Option<String>) {
-        *self.textures_property.write() = textures;
+    pub fn textures(&self) -> Option<Arc<Textures>> {
+        self.textures.read().clone()
     }
 
     /// Check if this player is listed in the tab list
@@ -862,32 +879,18 @@ impl PlayerEntity {
     ///
     /// This spawns the player entity in the world if they exist in the entity cache.
     /// The player must have been added to the cache first via player list update.
-    pub fn send_player(&self, session: &crate::session::GeyserSession) {
-        use bedrock_protocol_rs::packet::{AddPlayerPacket, ItemData};
-        use bedrock_protocol_rs::types::EntityDataMap;
-
-        // Check if player is in the entity cache
-        if session
-            .entity_cache()
-            .read()
-            .get_player_entity(&self.uuid)
-            .is_none()
-        {
+    pub fn send_player(self: &Arc<Self>, session: &GeyserSession) {
+        // A second body of the session's own player isn't in the cache of the other players
+        let known = self.uuid == session.player_entity().base().uuid()
+            || session.entity_cache().read().get_player_entity(&self.uuid).is_some();
+        if !known {
+            tracing::warn!("Attempted to spawn player, but player could not be found in entity cache!");
             return;
         }
 
-        // Spawn the entity in the cache
-        {
-            let entity = std::sync::Arc::new(PlayerEntity::with_position(
-                self.geyser_id(),
-                self.uuid,
-                self.base.position(),
-                self.username(),
-                self.textures_property(),
-            ));
-            if session.entity_cache().write().spawn_entity(entity.clone()) {
-                session.waypoint_add_entity(entity.as_ref());
-            }
+        let spawned = session.entity_cache().write().spawn_entity(self.clone());
+        if spawned {
+            session.waypoint_add_entity(self.as_ref());
         }
 
         // Create AddPlayerPacket for Bedrock
@@ -902,7 +905,7 @@ impl PlayerEntity {
             position: (position.x, position.y, position.z),
             motion: (0.0, 0.0, 0.0),
             rotation: (self.base.pitch(), self.base.yaw(), self.base.head_yaw()),
-            hand: ItemData::air(),
+            hand: item_to_item_data_with_session(session, &self.item_in(EquipmentSlot::MainHand)),
             game_type: Default::default(),
             metadata: EntityDataMap::default(),
             properties: Default::default(),
@@ -914,6 +917,10 @@ impl PlayerEntity {
         };
 
         session.send_packet(&packet);
+    }
+
+    fn item_in(&self, slot: EquipmentSlot) -> GeyserItemStack {
+        self.equipment.read().get(&slot).cloned().unwrap_or(GeyserItemStack::EMPTY)
     }
 
     /// Set position
@@ -1056,6 +1063,50 @@ impl Entity for PlayerEntity {
         &self.base
     }
 
+    fn as_player(self: Arc<Self>) -> Option<Arc<PlayerEntity>> {
+        Some(self)
+    }
+
+    /// The same entity is used again when the player comes back, so nothing may stay behind.
+    ///
+    /// Ported from: `PlayerEntity.despawnEntity`
+    fn despawn(&self) {
+        self.base.set_valid(false);
+        self.base.reset_flags();
+        self.base.set_nametag(self.username().unwrap_or_default());
+        self.base.set_nametag_always_show(true);
+        self.equipment.write().clear();
+    }
+
+    fn set_equipment_slot(&self, slot: EquipmentSlot, item: GeyserItemStack) -> bool {
+        self.equipment.write().insert(slot, item);
+        true
+    }
+
+    fn equipment_item(&self, slot: EquipmentSlot) -> GeyserItemStack {
+        self.item_in(slot)
+    }
+
+    fn update_armor(&self, session: &GeyserSession) {
+        if self.base.is_valid() {
+            send_armor(session, self.geyser_id(), |slot| self.item_in(slot));
+        }
+    }
+
+    fn update_main_hand(&self, session: &GeyserSession) {
+        if self.base.is_valid() {
+            let item = self.item_in(EquipmentSlot::MainHand);
+            send_mob_equipment_main_hand(session, self.geyser_id(), &item);
+        }
+    }
+
+    fn update_off_hand(&self, session: &GeyserSession) {
+        if self.base.is_valid() {
+            let item = self.item_in(EquipmentSlot::OffHand);
+            send_mob_equipment_off_hand(session, self.geyser_id(), &item);
+        }
+    }
+
     fn bedrock_entity_type(&self) -> &str {
         "minecraft:player"
     }
@@ -1161,7 +1212,7 @@ impl Entity for PlayerEntity {
         head_yaw: f32,
         on_ground: bool,
         teleported: bool,
-        session: &crate::session::GeyserSession,
+        session: &GeyserSession,
     ) {
         self.base.set_position(position);
         self.base.set_yaw(yaw);
@@ -1201,7 +1252,7 @@ impl Entity for PlayerEntity {
         pitch: f32,
         head_yaw: f32,
         on_ground: bool,
-        session: &crate::session::GeyserSession,
+        session: &GeyserSession,
     ) {
         // Matches the /4096 short-delta convention used by `EntityBase::move_relative_raw`
         // and `CachedEntityWithType::move_relative` elsewhere in this port.
@@ -1241,7 +1292,7 @@ impl Entity for PlayerEntity {
 /// `AvatarEntity.moveAbsoluteRaw`/`moveRelativeRaw`. `this instanceof SessionPlayerEntity`
 /// is always `false` for callers of this function (only `PlayerEntity` calls it), so the
 /// mode simplifies to `teleported ? TELEPORT : NORMAL`.
-fn build_move_player_packet(
+pub(crate) fn build_move_player_packet(
     geyser_id: u64,
     position: Vec3f,
     pitch: f32,

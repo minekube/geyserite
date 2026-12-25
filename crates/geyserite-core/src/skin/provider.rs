@@ -1,762 +1,595 @@
-//! Skin provider and caching
+//! Loads the skins and capes of players, and remembers them
 //!
 //! Ported from: org/geysermc/geyser/skin/SkinProvider.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/skin/SkinProvider.java
-//!
-//! Handles downloading, caching, and processing of player skins and capes.
 
 use std::collections::HashMap;
+use std::future::Future;
+use std::hash::Hash;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
-use std::time::{Duration, Instant};
-
-use parking_lot::RwLock;
-use uuid::Uuid;
+use std::time::{Duration, SystemTime};
 
 use base64::Engine;
+use bedrock_protocol_rs::packet::PlayerListSkin;
+use futures::future::{BoxFuture, Shared};
+use futures::FutureExt;
+use geyserite_api::{AuthType, EventBus};
+use image::RgbaImage;
+use parking_lot::{Mutex, RwLock};
+use uuid::Uuid;
 
-use super::provided::ProvidedSkins;
-use super::types::{Cape, GameProfileData, Skin, SkinAndCape, SkinData, SkinGeometry};
+use super::avatar::Avatar;
+use super::provided;
+use super::types::{Cape, GameProfileData, Skin, SkinData, SkinGeometry};
+use crate::auth::name_uuid_from_bytes;
+use crate::event::SessionSkinApplyEvent;
+use crate::geyser::Geyser;
+use crate::session::GeyserSession;
+use crate::util::expiring_cache::ExpiringCache;
 
-/// Time to cache skins/capes before expiring (1 hour)
-const CACHE_DURATION: Duration = Duration::from_secs(3600);
+const KEEP: Duration = Duration::from_secs(60 * 60);
+const DAY: Duration = Duration::from_secs(60 * 60 * 24);
 
-/// Pixels in the Java skin base layer that must be opaque. Mojang's skin server accepts
-/// transparency in these areas, but Bedrock treats it differently; Java Geyser applies these
-/// exact masks before forwarding the skin.
+/// Bedrock shows a transparent base layer where Java shows a solid one. A set bit marks a pixel
+/// that has to be opaque.
 static SKIN_MASK: LazyLock<Vec<u8>> = LazyLock::new(|| {
     base64::engine::general_purpose::STANDARD
         .decode("AP//AAAAAAAA//8AAAAAAAD//wAAAAAAAP//AAAAAAAA//8AAAAAAAD//wAAAAAAAP//AAAAAAAA//8AAAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAADwD/D/D/8AAPAP8P8P/wAA8A/w/w//AADwD/D/D/8AAP///////w8A////////DwD///////8PAP///////w8A////////DwD///////8PAP///////w8A////////DwD///////8PAP///////w8A////////DwD///////8PAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwD/APAAAAAPAP8A8AAAAA8A/wDwAAAADwD/APAAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAAD/////AAA=")
         .expect("SkinProvider SKIN_MASK is valid base64")
 });
 
+/// The same for skins from before 1.8, which are half as high.
 static SKIN_MASK_LEGACY: LazyLock<Vec<u8>> = LazyLock::new(|| {
     base64::engine::general_purpose::STANDARD
         .decode("AP//AAAAAAAA//8AAAAAAAD//wAAAAAAAP//AAAAAAAA//8AAAAAAAD//wAAAAAAAP//AAAAAAAA//8AAAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAADwD/D/D/APAPAP8P8P8A8A8A/w/w/wDwDwD/D/D/APAP////////8A/////////wD/////////AP////////8A/////////wD/////////AP////////8A/////////wD/////////AP////////8A/////////wD/////////AA==")
         .expect("SkinProvider SKIN_MASK_LEGACY is valid base64")
 });
 
-/// Empty skin (pink/black checkerboard pattern)
-///
-/// Ported from: `SkinProvider`'s static initializer building `EMPTY_SKIN`
-/// (SkinProvider.java:106-125). The boundary is `y > 32`, not `y >= 32` -
-/// at exactly `y == 32` Java falls into the "else" (`y <= 32`) branch.
-fn create_empty_skin() -> Skin {
-    // Generate 64x64 pink/black checkerboard pattern (emergency fallback)
-    const PINK: u32 = 0xFFF800F8;
-    const BLACK: u32 = 0xFF000000;
-
-    let mut data = Vec::with_capacity(64 * 64 * 4);
-    for y in 0..64 {
-        for x in 0..64 {
-            let color = if y > 32 {
-                if x >= 32 { PINK } else { BLACK }
-            } else {
-                if x >= 32 { BLACK } else { PINK }
-            };
-            // RGBA format
-            data.push(((color >> 16) & 0xFF) as u8); // R
-            data.push(((color >> 8) & 0xFF) as u8);  // G
-            data.push((color & 0xFF) as u8);         // B
-            data.push(((color >> 24) & 0xFF) as u8); // A
-        }
-    }
-
-    Skin::with_failed("geysermc:empty", data, true)
+/// Loads something once however many ask for it at the same time, and remembers it for an hour.
+pub(super) struct Loader<K, V: Clone> {
+    loaded: ExpiringCache<K, V>,
+    loading: Mutex<HashMap<K, Shared<BoxFuture<'static, V>>>>,
 }
 
-/// Escapes a string the way json-simple's `JSONValue.escape()` does (only
-/// the handful of JSON-significant characters need escaping for our one
-/// caller below, but this mirrors the general algorithm rather than special
-/// -casing just quotes).
-fn json_escape(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
+impl<K, V> Loader<K, V>
+where
+    K: Eq + Hash + Clone + Send + Sync + 'static,
+    V: Clone + Send + Sync + 'static,
+{
+    pub(super) fn new() -> Self {
+        Self { loaded: ExpiringCache::new(KEEP), loading: Mutex::new(HashMap::new()) }
     }
-    out
+
+    /// Starts to load right away, also if nobody waits for it.
+    pub(super) fn get(
+        &'static self,
+        key: K,
+        load: impl Future<Output = V> + Send + 'static,
+    ) -> Shared<BoxFuture<'static, V>> {
+        let mut loading = self.loading.lock();
+        if let Some(running) = loading.get(&key) {
+            return running.clone();
+        }
+        if let Some(value) = self.loaded.get(&key) {
+            return futures::future::ready(value).boxed().shared();
+        }
+        let task = tokio::spawn({
+            let key = key.clone();
+            async move {
+                let value = load.await;
+                let mut loading = self.loading.lock();
+                self.loaded.insert(key.clone(), value.clone());
+                loading.remove(&key);
+                value
+            }
+        });
+        let running = async move { task.await.expect("nothing cancels it") }.boxed().shared();
+        loading.insert(key, running.clone());
+        running
+    }
+
+    pub(super) fn loaded(&self, key: &K) -> Option<V> {
+        self.loaded.get(key)
+    }
 }
 
-/// Build the fixed pink/black-checkerboard "no skin" serialized skin sent for
-/// non-player waypoint entities (Bedrock rejects a `PlayerListPacket` entry
-/// with no skin at all).
+static JAVA_SKINS: LazyLock<Loader<String, Skin>> = LazyLock::new(Loader::new);
+static JAVA_CAPES: LazyLock<Loader<String, Cape>> = LazyLock::new(Loader::new);
+static BEDROCK_SKINS: LazyLock<ExpiringCache<String, Skin>> =
+    LazyLock::new(|| ExpiringCache::new(KEEP));
+static BEDROCK_CAPES: LazyLock<ExpiringCache<String, Cape>> =
+    LazyLock::new(|| ExpiringCache::new(KEEP));
+static BEDROCK_GEOMETRIES: LazyLock<RwLock<HashMap<Uuid, SkinGeometry>>> =
+    LazyLock::new(Default::default);
+
+/// Pink and black squares, for when there is nothing better
+static EMPTY_SKIN_IMAGE: LazyLock<RgbaImage> = LazyLock::new(|| {
+    const PINK: image::Rgba<u8> = image::Rgba([0xF8, 0x00, 0xF8, 0xFF]);
+    const BLACK: image::Rgba<u8> = image::Rgba([0x00, 0x00, 0x00, 0xFF]);
+    RgbaImage::from_fn(64, 64, |x, y| if (y > 32) == (x >= 32) { PINK } else { BLACK })
+});
+
+static EMPTY_SKIN: LazyLock<Skin> =
+    LazyLock::new(|| Skin::with_failed("geysermc:empty", EMPTY_SKIN_IMAGE.as_raw().clone(), true));
+
+/// `SkinProvider.EMPTY_SKIN`
+pub fn empty_skin() -> Skin {
+    EMPTY_SKIN.clone()
+}
+
+/// Width and height of an image from the number of bytes it has, as in `ImageData.of`. `None` if
+/// Bedrock has no use for that size.
+pub(crate) fn image_size(image: &[u8]) -> Option<(u32, u32)> {
+    match image.len() / 4 {
+        _ if image.len() % 4 != 0 => None,
+        0 => Some((0, 0)),
+        2048 => Some((64, 32)),
+        4096 => Some((64, 64)),
+        8192 => Some((128, 64)),
+        16384 => Some((128, 128)),
+        65536 => Some((256, 256)),
+        _ => None,
+    }
+}
+
+/// A skin for the waypoints of whatever isn't a player, because Bedrock requires one.
 ///
-/// Ported from: `SkinProvider.EMPTY_SERIALIZED_SKIN` (SkinProvider.java:137-146):
-/// ```java
-/// EMPTY_SERIALIZED_SKIN = SerializedSkin.builder()
-///     .fullSkinId("emptyFullSkinId")
-///     .skinId("skinId")
-///     .skinData(ImageData.of(EMPTY_SKIN.skinData()))
-///     .capeData(ImageData.EMPTY)
-///     .geometryName(SkinGeometry.SLIM.geometryName())
-///     .geometryData(SkinGeometry.SLIM.geometryData())
-///     .premium(true)
-///     .build();
-/// ```
-/// `SerializedSkin.getSkinResourcePatch()` lazily derives the wire
-/// `skinResourcePatch` from the legacy `geometryName` field when
-/// `skinResourcePatch` itself was never set (as here):
-/// `{"geometry" : {"default" : "<escaped geometryName>"}}` - since
-/// `SkinGeometry.SLIM.geometryName()` is itself already a JSON string
-/// (`{"geometry" :{"default" :"geometry.humanoid.customSlim"}}`), this
-/// produces a JSON string containing an escaped JSON string. That's odd, but
-/// it's what Java puts on the wire, and this entity is never actually
-/// rendered as a visible player model (it exists only so Bedrock accepts the
-/// synthetic waypoint entry), so we replicate it exactly rather than "fixing"
-/// it. `SerializedSkin.getSkinColor()` similarly lazily derives from the
-/// (unset, so default-transparent) `color` field to `"#0"`.
-pub fn empty_serialized_skin() -> bedrock_protocol_rs::packet::PlayerListSkin {
-    use bedrock_protocol_rs::packet::PlayerListSkin;
-
-    const LEGACY_GEOMETRY_NAME: &str =
-        "{\"geometry\" :{\"default\" :\"geometry.humanoid.customSlim\"}}";
-
-    let skin_resource_patch = format!(
-        "{{\"geometry\" : {{\"default\" : \"{}\"}}}}",
-        json_escape(LEGACY_GEOMETRY_NAME)
-    );
-
-    let empty_skin = create_empty_skin();
-
+/// Ported from: `SkinProvider.EMPTY_SERIALIZED_SKIN`
+pub fn empty_serialized_skin() -> PlayerListSkin {
+    // `SerializedSkin` wraps the legacy geometry name into a resource patch. The name Geyser
+    // gives it already is one, so it ends up in there twice.
+    let geometry_name = serde_json::Value::from(SkinGeometry::slim().geometry_name).to_string();
     PlayerListSkin {
         skin_id: "skinId".to_string(),
-        play_fab_id: String::new(),
-        skin_resource_patch,
+        skin_resource_patch: format!("{{\"geometry\" : {{\"default\" : {geometry_name}}}}}"),
         skin_width: 64,
         skin_height: 64,
-        skin_data: empty_skin.skin_data().to_vec(),
-        animations: Vec::new(),
-        cape_width: 0,
-        cape_height: 0,
-        cape_data: Vec::new(),
-        geometry_data: String::new(),
+        skin_data: EMPTY_SKIN_IMAGE.as_raw().clone(),
         geometry_data_engine_version: "0.0.0".to_string(),
-        animation_data: String::new(),
-        cape_id: String::new(),
         full_skin_id: "emptyFullSkinId".to_string(),
         arm_size: "wide".to_string(),
         skin_color: "#0".to_string(),
-        persona_pieces: Vec::new(),
-        tint_colors: Vec::new(),
         premium: true,
-        persona: false,
-        cape_on_classic: false,
-        primary_user: false,
-        override_arm_size: false,
-        trusted: false,
-        profile_hash: String::new(),
+        trusted: true,
+        ..Default::default()
     }
 }
 
-/// Empty cape (no cape)
-fn create_empty_cape() -> Cape {
-    Cape::with_failed("", "no-cape", Vec::new(), true)
-}
-
-/// Cached entry with expiration
-struct CacheEntry<T> {
-    value: T,
-    expires: Instant,
-}
-
-impl<T: Clone> CacheEntry<T> {
-    fn new(value: T) -> Self {
-        Self {
-            value,
-            expires: Instant::now() + CACHE_DURATION,
-        }
-    }
-
-    fn is_expired(&self) -> bool {
-        Instant::now() > self.expires
-    }
-}
-
-/// Skin provider with caching
+/// Deletes the images nobody needed for as long as the config says, once a day.
 ///
-/// Manages downloading and caching of player skins and capes.
-pub struct SkinProvider {
-    /// Cached Java skins by texture URL
-    java_skins: RwLock<HashMap<String, CacheEntry<Skin>>>,
-    /// Cached Java capes by texture URL
-    java_capes: RwLock<HashMap<String, CacheEntry<Cape>>>,
-    /// Cached Bedrock skins by skin ID
-    bedrock_skins: RwLock<HashMap<String, CacheEntry<Skin>>>,
-    /// Cached Bedrock capes by cape ID
-    bedrock_capes: RwLock<HashMap<String, CacheEntry<Cape>>>,
-    /// Cached geometry by player UUID
-    cached_geometry: RwLock<HashMap<Uuid, SkinGeometry>>,
-    /// Empty skin singleton
-    empty_skin: Skin,
-    /// Empty cape singleton
-    empty_cape: Cape,
+/// Ported from: `SkinProvider.registerCacheImageTask`
+pub fn register_cache_image_task(config_folder: &Path, days: u32) {
+    if days == 0 {
+        return;
+    }
+    let folder = image_folder(config_folder);
+    tokio::spawn(async move {
+        tokio::time::sleep(10 * DAY).await;
+        loop {
+            let count = delete_unused_images(&folder, days * DAY);
+            if count > 0 {
+                tracing::debug!("Removed {count} cached image files as they have expired");
+            }
+            tokio::time::sleep(DAY).await;
+        }
+    });
 }
 
-impl SkinProvider {
-    /// Create a new skin provider
-    pub fn new() -> Self {
-        Self {
-            java_skins: RwLock::new(HashMap::new()),
-            java_capes: RwLock::new(HashMap::new()),
-            bedrock_skins: RwLock::new(HashMap::new()),
-            bedrock_capes: RwLock::new(HashMap::new()),
-            cached_geometry: RwLock::new(HashMap::new()),
-            empty_skin: create_empty_skin(),
-            empty_cape: create_empty_cape(),
-        }
-    }
+fn image_folder(config_folder: &Path) -> PathBuf {
+    config_folder.join("cache").join("images")
+}
 
-    /// Get the empty/fallback skin
-    pub fn empty_skin(&self) -> &Skin {
-        &self.empty_skin
-    }
-
-    /// Get the empty/fallback cape
-    pub fn empty_cape(&self) -> &Cape {
-        &self.empty_cape
-    }
-
-    /// Get cached Java skin by texture URL
-    pub fn get_cached_skin(&self, skin_url: &str) -> Option<Skin> {
-        let cache = self.java_skins.read();
-        cache.get(skin_url).and_then(|entry| {
-            if entry.is_expired() {
-                None
-            } else {
-                Some(entry.value.clone())
-            }
+fn delete_unused_images(folder: &Path, unused_for: Duration) -> usize {
+    let Ok(files) = std::fs::read_dir(folder) else { return 0 };
+    files
+        .flatten()
+        .filter(|file| {
+            let used = file.metadata().and_then(|metadata| metadata.modified());
+            let unused = used.ok().and_then(|used| used.elapsed().ok());
+            unused.is_some_and(|unused| unused > unused_for)
+                && std::fs::remove_file(file.path()).is_ok()
         })
-    }
+        .count()
+}
 
-    /// Get cached Java cape by texture URL
-    pub fn get_cached_cape(&self, cape_url: &str) -> Option<Cape> {
-        let cache = self.java_capes.read();
-        cache.get(cape_url).and_then(|entry| {
-            if entry.is_expired() {
-                None
-            } else {
-                Some(entry.value.clone())
-            }
-        })
-    }
+/// Ported from: `SkinProvider.getCachedSkin`
+pub(super) fn cached_skin(url: &str) -> Option<Skin> {
+    JAVA_SKINS.loaded(&url.to_string())
+}
 
-    /// Store a Java skin in cache
-    pub fn cache_java_skin(&self, texture_url: String, skin: Skin) {
-        let mut cache = self.java_skins.write();
-        cache.insert(texture_url, CacheEntry::new(skin));
-    }
+/// Ported from: `SkinProvider.getCachedCape`
+pub(super) fn cached_cape(url: &str) -> Option<Cape> {
+    JAVA_CAPES.loaded(&url.to_string())
+}
 
-    /// Store a Java cape in cache
-    pub fn cache_java_cape(&self, texture_url: String, cape: Cape) {
-        let mut cache = self.java_capes.write();
-        cache.insert(texture_url, CacheEntry::new(cape));
-    }
+/// Ported from: `GeyserImpl.connectionByUuid`
+pub(crate) fn connection_by_uuid(uuid: &Uuid) -> Option<Arc<GeyserSession>> {
+    Geyser::try_instance()?.session_manager().get_session(uuid)
+}
 
-    /// Store a Bedrock skin in cache
-    pub fn store_bedrock_skin(&self, skin_id: String, skin_data: Vec<u8>) {
-        let skin = Skin::new(&skin_id, skin_data);
-        let mut cache = self.bedrock_skins.write();
-        cache.insert(skin_id, CacheEntry::new(skin));
-    }
+/// What someone looks like if the server doesn't say, or if that couldn't be loaded.
+///
+/// Ported from: `SkinProvider.determineFallbackSkinData`
+pub fn determine_fallback_skin_data(uuid: Uuid) -> SkinData {
+    // On a server in online mode a Bedrock player shows up with the skin of their Java account
+    let online = Geyser::try_instance()
+        .is_some_and(|geyser| geyser.config().remote.auth_type == AuthType::Online);
+    let session = if online { None } else { connection_by_uuid(&uuid) };
+    fallback_skin_data(uuid, session.as_deref())
+}
 
-    /// Store a Bedrock cape in cache
-    pub fn store_bedrock_cape(&self, cape_id: String, cape_data: Vec<u8>) {
-        let cape = Cape::new(&cape_id, &cape_id, cape_data);
-        let mut cache = self.bedrock_capes.write();
-        cache.insert(cape_id, CacheEntry::new(cape));
-    }
-
-    /// Store Bedrock geometry for a player
-    pub fn store_bedrock_geometry(&self, player_uuid: Uuid, geometry_name: Vec<u8>, geometry_data: Vec<u8>) {
-        let geometry = SkinGeometry::new(
-            String::from_utf8_lossy(&geometry_name).to_string(),
-            String::from_utf8_lossy(&geometry_data).to_string(),
-        );
-        let mut cache = self.cached_geometry.write();
-        cache.insert(player_uuid, geometry);
-    }
-
-    /// Get cached Bedrock skin by skin ID
-    pub fn get_bedrock_skin(&self, skin_id: &str) -> Option<Skin> {
-        let cache = self.bedrock_skins.read();
-        cache.get(skin_id).and_then(|entry| {
-            if entry.is_expired() {
-                None
-            } else {
-                Some(entry.value.clone())
-            }
-        })
-    }
-
-    /// Get cached Bedrock cape by cape ID
-    pub fn get_bedrock_cape(&self, cape_id: &str) -> Option<Cape> {
-        let cache = self.bedrock_capes.read();
-        cache.get(cape_id).and_then(|entry| {
-            if entry.is_expired() {
-                None
-            } else {
-                Some(entry.value.clone())
-            }
-        })
-    }
-
-    /// Get cached geometry for a player
-    pub fn get_geometry(&self, player_uuid: &Uuid) -> Option<SkinGeometry> {
-        self.cached_geometry.read().get(player_uuid).cloned()
-    }
-
-    /// Determine fallback skin data for a player when skin loading fails
-    ///
-    /// Checks if player is a Bedrock player and uses their cached skin,
-    /// otherwise falls back to default provided skins.
-    pub fn determine_fallback_skin_data(&self, uuid: Uuid, bedrock_session_data: Option<BedrockSkinInfo>) -> SkinData {
-        let mut skin: Option<Skin> = None;
-        let mut cape: Option<Cape> = None;
-        let mut geometry = SkinGeometry::wide();
-
-        // If we have Bedrock session data, try to use that player's cached skin
-        if let Some(bedrock_data) = bedrock_session_data {
-            skin = self.get_bedrock_skin(&bedrock_data.skin_id);
-            cape = self.get_bedrock_cape(&bedrock_data.cape_id);
-            if let Some(geo) = self.get_geometry(&uuid) {
-                geometry = geo;
-            }
+fn fallback_skin_data(uuid: Uuid, bedrock: Option<&GeyserSession>) -> SkinData {
+    let ids = bedrock.and_then(GeyserSession::bedrock_skin_ids);
+    let (skin, cape) = match ids {
+        Some((skin_id, cape_id)) => {
+            (BEDROCK_SKINS.get(&skin_id), BEDROCK_CAPES.get(&cape_id))
         }
-
-        // Fall back to default provided skin
-        if skin.is_none() {
-            let provided = ProvidedSkins::get_default_skin(uuid);
-            skin = Some(provided.skin.clone());
-            geometry = if provided.is_slim {
-                SkinGeometry::slim()
-            } else {
-                SkinGeometry::wide()
-            };
+        None => (None, None),
+    };
+    let (skin, geometry) = match skin {
+        Some(skin) => {
+            let geometry = BEDROCK_GEOMETRIES.read().get(&uuid).cloned();
+            (skin, geometry.unwrap_or_default())
         }
+        None => {
+            let (skin, slim) = provided::default_player_skin(uuid);
+            (skin, SkinGeometry::for_model(slim))
+        }
+    };
+    SkinData::new(skin, cape.unwrap_or_else(Cape::empty), geometry)
+}
 
-        SkinData::new(
-            skin.unwrap_or_else(|| self.empty_skin.clone()),
-            cape.unwrap_or_else(|| self.empty_cape.clone()),
-            geometry,
-        )
+/// Ported from: `SkinProvider.getCachedBedrockCape`
+fn cached_bedrock_cape(uuid: &Uuid) -> Option<Cape> {
+    let (_, cape_id) = connection_by_uuid(uuid)?.bedrock_skin_ids()?;
+    BEDROCK_CAPES.get(&cape_id)
+}
+
+/// Ported from: `SkinProvider.requestSkinData`
+pub(super) async fn request_skin_data(avatar: &Avatar, session: &GeyserSession) -> SkinData {
+    let Some(data) = GameProfileData::from_textures(avatar.textures.as_deref()) else {
+        // This player likely does not have a textures property
+        return determine_fallback_skin_data(avatar.uuid);
+    };
+
+    let (skin, mut cape) = tokio::join!(
+        request_skin(&data.skin_url),
+        request_cape(data.cape_url.as_deref().unwrap_or_default())
+    );
+    // Not a Java player, so maybe one from Bedrock who brought a cape
+    if cape.failed && avatar.uuid.get_version_num() != 4 {
+        cape = cached_bedrock_cape(&avatar.uuid).unwrap_or_else(Cape::empty);
     }
+    let original = SkinData::new(skin, cape, SkinGeometry::for_model(data.is_slim));
 
-    /// Request skin data for a player entity
-    ///
-    /// If textures property is available, downloads the skin/cape.
-    /// Otherwise falls back to default skins.
-    pub async fn request_skin_data(
-        &self,
-        uuid: Uuid,
-        textures_property: Option<&str>,
-        bedrock_session_data: Option<BedrockSkinInfo>,
-    ) -> SkinData {
-        // Try to parse game profile data
-        let profile_data = textures_property.and_then(GameProfileData::from_textures_property);
+    let Some(geyser) = Geyser::try_instance() else { return original };
+    let mut event = SessionSkinApplyEvent::new(
+        session.geyser_id(),
+        avatar.username.clone(),
+        avatar.uuid,
+        data.is_slim,
+        connection_by_uuid(&avatar.uuid).is_some(),
+        original.clone(),
+    );
+    geyser.event_bus().fire(&mut event);
+    let changed = event.skin_data;
+    if image_size(changed.skin.skin_data()).is_none() || image_size(changed.cape.cape_data()).is_none() {
+        tracing::warn!("An extension gave a player a skin or cape of a size Bedrock can't show");
+        return original;
+    }
+    changed
+}
 
-        match profile_data {
-            Some(data) => {
-                // Request skin and cape
-                let skin_and_cape = self.request_skin_and_cape(uuid, &data.skin_url, data.cape_url.as_deref()).await;
-
-                let skin = skin_and_cape.skin;
-                let mut cape = skin_and_cape.cape;
-                let geometry = if data.is_alex {
-                    SkinGeometry::slim()
-                } else {
-                    SkinGeometry::wide()
-                };
-
-                // If cape failed and player might be Bedrock, try their cached cape
-                if cape.failed {
-                    if let Some(ref bedrock_data) = bedrock_session_data {
-                        if let Some(bedrock_cape) = self.get_bedrock_cape(&bedrock_data.cape_id) {
-                            cape = bedrock_cape;
-                        }
-                    }
-                }
-
-                SkinData::new(skin, cape, geometry)
-            }
-            None => {
-                // No textures property, use fallback
-                self.determine_fallback_skin_data(uuid, bedrock_session_data)
+/// Ported from: `SkinProvider.requestSkin`
+pub(super) fn request_skin(url: &str) -> Shared<BoxFuture<'static, Skin>> {
+    if url.is_empty() {
+        return futures::future::ready(empty_skin()).boxed().shared();
+    }
+    let url = url.to_string();
+    JAVA_SKINS.get(url.clone(), async move {
+        match request_image(&url, false).await {
+            Ok(image) => Skin::new(url, image.into_raw()),
+            Err(error) => {
+                tracing::debug!("Couldn't load a skin: {error}");
+                Skin::with_failed("empty", EMPTY_SKIN_IMAGE.as_raw().clone(), true)
             }
         }
+    })
+}
+
+/// Ported from: `SkinProvider.requestCape`
+fn request_cape(url: &str) -> Shared<BoxFuture<'static, Cape>> {
+    if url.is_empty() {
+        return futures::future::ready(Cape::empty()).boxed().shared();
     }
-
-    /// Request skin and cape from URLs
-    async fn request_skin_and_cape(
-        &self,
-        player_uuid: Uuid,
-        skin_url: &str,
-        cape_url: Option<&str>,
-    ) -> SkinAndCape {
-        let skin = self.request_skin(player_uuid, skin_url).await;
-        let cape = match cape_url {
-            Some(url) => self.request_cape(url).await,
-            None => self.empty_cape.clone(),
-        };
-
-        SkinAndCape::new(skin, cape)
-    }
-
-    /// Request a skin from URL (with caching)
-    async fn request_skin(&self, _: Uuid, texture_url: &str) -> Skin {
-        if texture_url.is_empty() {
-            return self.empty_skin.clone();
-        }
-
-        // Check cache first
-        if let Some(cached) = self.get_cached_skin(texture_url) {
-            return cached;
-        }
-
-        // Download skin
-        match self.download_skin(texture_url).await {
-            Ok(skin) => {
-                self.cache_java_skin(texture_url.to_string(), skin.clone());
-                skin
-            }
-            Err(e) => {
-                tracing::debug!("Failed to download skin from {}: {}", texture_url, e);
-                self.empty_skin.clone()
-            }
-        }
-    }
-
-    /// Request a cape from URL (with caching)
-    async fn request_cape(&self, texture_url: &str) -> Cape {
-        if texture_url.is_empty() {
-            return self.empty_cape.clone();
-        }
-
-        // Check cache first
-        if let Some(cached) = self.get_cached_cape(texture_url) {
-            return cached;
-        }
-
-        // Download cape
-        match self.download_cape(texture_url).await {
-            Ok(cape) => {
-                self.cache_java_cape(texture_url.to_string(), cape.clone());
-                cape
-            }
-            Err(e) => {
-                tracing::debug!("Failed to download cape from {}: {}", texture_url, e);
-                self.empty_cape.clone()
-            }
-        }
-    }
-
-    /// Download skin from URL
-    async fn download_skin(&self, url: &str) -> Result<Skin, SkinDownloadError> {
-        let image_data = self.download_image(url, false).await?;
-        Ok(Skin::new(url, image_data))
-    }
-
-    /// Download cape from URL
-    async fn download_cape(&self, url: &str) -> Result<Cape, SkinDownloadError> {
-        let image_data = self.download_image(url, true).await?;
-
-        // Extract cape ID from URL (last segment)
-        let cape_id = url
-            .rsplit('/')
-            .next()
-            .unwrap_or("unknown")
-            .to_string();
-
-        Ok(Cape::new(url, cape_id, image_data))
-    }
-
-    /// Download image from URL and convert to RGBA bytes
-    async fn download_image(&self, url: &str, is_cape: bool) -> Result<Vec<u8>, SkinDownloadError> {
-        // Ported from: `SkinProvider.downloadImage`'s `TextureUrlChecker.isAllowedTextureDomain`
-        // guard. The texture URL is fully controlled by whichever Java server this session is
-        // connected to (via the player's `textures` game profile property) - without this
-        // check, a malicious or compromised server could point it at an internal/private
-        // address and this server would fetch it (SSRF). Java returns a blank placeholder image
-        // on rejection instead of erroring; this port's callers already fall back to
-        // `empty_skin`/`empty_cape` on any `Err`, which is the same observable outcome.
-        if !super::texture_url_checker::is_allowed_texture_domain(url) {
-            return Err(SkinDownloadError::DisallowedDomain(url.to_string()));
-        }
-
-        // Use reqwest for HTTP download
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(10))
-            .build()
-            .map_err(|e| SkinDownloadError::HttpError(e.to_string()))?;
-
-        let response = client
-            .get(url)
-            .header("User-Agent", "Geyserite/1.0")
-            .send()
-            .await
-            .map_err(|e| SkinDownloadError::HttpError(e.to_string()))?;
-
-        if !response.status().is_success() {
-            return Err(SkinDownloadError::HttpError(format!(
-                "HTTP {}", response.status()
-            )));
-        }
-
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|e| SkinDownloadError::HttpError(e.to_string()))?;
-
-        // Decode PNG to RGBA
-        let image = image::load_from_memory(&bytes)
-            .map_err(|e| SkinDownloadError::ImageError(e.to_string()))?;
-
-        let rgba = image.to_rgba8();
-        let (width, height) = rgba.dimensions();
-
-        // Validate/resize image
-        let final_image = if is_cape {
-            self.process_cape_image(rgba, width, height)?
-        } else {
-            self.process_skin_image(rgba, width, height, url)?
-        };
-
-        Ok(final_image)
-    }
-
-    /// Validate a Java skin and force the base layer opaque using Geyser's exact pixel mask.
-    fn process_skin_image(
-        &self,
-        mut image: image::RgbaImage,
-        width: u32,
-        height: u32,
-        url: &str,
-    ) -> Result<Vec<u8>, SkinDownloadError> {
-        let mask = match (width, height) {
-            (64, 32) => &*SKIN_MASK_LEGACY,
-            (64, 64) => &*SKIN_MASK,
-            _ => {
-                return Err(SkinDownloadError::ImageError(format!(
-                    "Discarding incorrectly sized ({width}x{height}) skin texture from {url}"
-                )));
+    let url = url.to_string();
+    JAVA_CAPES.get(url.clone(), async move {
+        let cape = match request_image(&url, true).await {
+            Ok(image) => image.into_raw(),
+            Err(error) => {
+                tracing::debug!("Couldn't load a cape: {error}");
+                Vec::new()
             }
         };
+        let id = url.trim_end_matches('/').rsplit('/').next().unwrap_or_default().to_string();
+        let failed = cape.is_empty();
+        Cape::with_failed(url, id, cape, failed)
+    })
+}
 
-        for (index, pixel) in image.pixels_mut().enumerate() {
-            if ((mask[index >> 3] >> (index & 7)) & 1) != 0 {
-                pixel.0[3] = u8::MAX;
-            }
+/// Ported from: `SkinProvider.storeBedrockSkin`
+pub(super) fn store_bedrock_skin(skin_id: &str, skin_data: &[u8]) {
+    BEDROCK_SKINS.insert(skin_id.to_string(), Skin::new(skin_id, skin_data));
+}
+
+/// Ported from: `SkinProvider.storeBedrockCape`
+pub(super) fn store_bedrock_cape(cape_id: &str, cape_data: &[u8]) {
+    BEDROCK_CAPES.insert(cape_id.to_string(), Cape::new(cape_id, cape_id, cape_data));
+}
+
+/// Ported from: `SkinProvider.storeBedrockGeometry`
+pub(super) fn store_bedrock_geometry(player: Uuid, geometry: SkinGeometry) {
+    BEDROCK_GEOMETRIES.write().insert(player, geometry);
+}
+
+/// Loads an image from the cache folder or from Mojang, and makes it one Bedrock can show.
+///
+/// Ported from: `SkinProvider.requestImage`
+pub(crate) async fn request_image(url: &str, is_cape: bool) -> Result<RgbaImage, String> {
+    let (folder, days) = match Geyser::try_instance() {
+        Some(geyser) => {
+            (Some(image_folder(geyser.config_folder())), geyser.config().advanced.cache_images)
         }
+        None => (None, 0),
+    };
+    let image = load_image(url, folder.as_deref(), days > 0).await?;
+    if is_cape {
+        Ok(fit_cape(image))
+    } else {
+        make_base_layer_opaque(image)
+    }
+}
 
-        Ok(image.into_raw())
+async fn load_image(url: &str, folder: Option<&Path>, keep: bool) -> Result<RgbaImage, String> {
+    let file = folder.map(|folder| folder.join(format!("{}.png", name_uuid_from_bytes(url))));
+    if let Some(image) = file.as_deref().and_then(read_cached_image) {
+        return Ok(image);
     }
 
-    /// Process cape image (resize to 64x32 if needed)
-    fn process_cape_image(
-        &self,
-        image: image::RgbaImage,
-        width: u32,
-        height: u32,
-    ) -> Result<Vec<u8>, SkinDownloadError> {
-        if width > 64 || height > 32 {
-            // Scale down to 64x32
-            let resized = image::imageops::resize(
-                &image,
-                64,
-                32,
-                image::imageops::FilterType::Triangle,
-            );
-            Ok(resized.into_raw())
-        } else if width < 64 || height < 32 {
-            // Bedrock doesn't like smaller capes, pad to 64x32
-            let mut padded = image::RgbaImage::new(64, 32);
-            image::imageops::overlay(&mut padded, &image, 0, 0);
-            Ok(padded.into_raw())
-        } else {
-            Ok(image.into_raw())
+    let image = if super::texture_url_checker::is_allowed_texture_domain(url) {
+        let bytes = super::web::get(url).await?;
+        image::load_from_memory(&bytes).map_err(|error| error.to_string())?.to_rgba8()
+    } else {
+        EMPTY_SKIN_IMAGE.clone()
+    };
+    if let Some(file) = file.filter(|_| keep) {
+        let folder = file.parent().expect("it is in the folder for images");
+        let written = std::fs::create_dir_all(folder)
+            .map_err(image::ImageError::from)
+            .and_then(|()| image.save(&file));
+        if let Err(error) = written {
+            tracing::error!("Failed to write a skin to {}: {error}", file.display());
         }
     }
+    Ok(image)
+}
 
-    /// Clear expired entries from all caches
-    pub fn cleanup_expired(&self) {
-        self.java_skins.write().retain(|_, e| !e.is_expired());
-        self.java_capes.write().retain(|_, e| !e.is_expired());
-        self.bedrock_skins.write().retain(|_, e| !e.is_expired());
-        self.bedrock_capes.write().retain(|_, e| !e.is_expired());
+fn read_cached_image(file: &Path) -> Option<RgbaImage> {
+    let image = image::open(file).ok()?.to_rgba8();
+    // The task that deletes images goes by when they were last used
+    let _ = std::fs::File::options()
+        .write(true)
+        .open(file)
+        .and_then(|file| file.set_modified(SystemTime::now()));
+    Some(image)
+}
+
+fn make_base_layer_opaque(mut image: RgbaImage) -> Result<RgbaImage, String> {
+    let mask = match image.dimensions() {
+        (64, 64) => &*SKIN_MASK,
+        (64, 32) => &*SKIN_MASK_LEGACY,
+        (width, height) => return Err(format!("a skin can't be {width}x{height}")),
+    };
+    for (index, pixel) in image.pixels_mut().enumerate() {
+        if (mask[index >> 3] >> (index & 7)) & 1 != 0 {
+            pixel.0[3] = u8::MAX;
+        }
+    }
+    Ok(image)
+}
+
+/// Bedrock wants capes to be 64x32.
+fn fit_cape(cape: RgbaImage) -> RgbaImage {
+    let (width, height) = cape.dimensions();
+    if width > 64 || height > 32 {
+        // Prevent weirdly-scaled capes from being cut off
+        let mut canvas = RgbaImage::new(128, 64);
+        image::imageops::replace(&mut canvas, &cape, 0, 0);
+        halve(&canvas)
+    } else if width < 64 || height < 32 {
+        let mut canvas = RgbaImage::new(64, 32);
+        image::imageops::replace(&mut canvas, &cape, 0, 0);
+        canvas
+    } else {
+        cape
     }
 }
 
-impl Default for SkinProvider {
-    fn default() -> Self {
-        Self::new()
-    }
+/// Makes every pixel the average of the four it covers, of which transparent ones have no color.
+fn halve(image: &RgbaImage) -> RgbaImage {
+    RgbaImage::from_fn(image.width() / 2, image.height() / 2, |x, y| {
+        let covered = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(dx, dy)| image.get_pixel(2 * x + dx, 2 * y + dy).0);
+        let alpha: u32 = covered.iter().map(|pixel| u32::from(pixel[3])).sum();
+        if alpha == 0 {
+            return image::Rgba([0; 4]);
+        }
+        let color = |channel: usize| {
+            let sum: u32 =
+                covered.iter().map(|pixel| u32::from(pixel[channel]) * u32::from(pixel[3])).sum();
+            ((sum + alpha / 2) / alpha) as u8
+        };
+        image::Rgba([color(0), color(1), color(2), ((alpha + 2) / 4) as u8])
+    })
 }
 
-/// Bedrock skin info needed for fallback lookups
-#[derive(Debug, Clone)]
-pub struct BedrockSkinInfo {
-    /// Skin ID
-    pub skin_id: String,
-    /// Cape ID
-    pub cape_id: String,
+async fn get_json(url: &str) -> Option<serde_json::Value> {
+    let answer = match super::web::get(url).await {
+        Ok(answer) => serde_json::from_slice(&answer).map_err(|error| error.to_string()),
+        Err(error) => Err(error),
+    };
+    answer
+        .inspect_err(|error| tracing::debug!("Mojang didn't tell about a profile: {error}"))
+        .ok()
 }
 
-/// Skin download errors
-#[derive(Debug, thiserror::Error)]
-pub enum SkinDownloadError {
-    #[error("HTTP error: {0}")]
-    HttpError(String),
-    #[error("Image error: {0}")]
-    ImageError(String),
-    #[error("texture URL domain not allowed: {0}")]
-    DisallowedDomain(String),
+/// Ported from: `SkinProvider.requestUsernameFromUUID`
+pub async fn request_username_from_uuid(uuid: Uuid) -> Option<String> {
+    let url = format!("https://api.minecraftservices.com/minecraft/profile/lookup/{}", uuid.simple());
+    Some(get_json(&url).await?.get("name")?.as_str()?.to_string())
 }
 
-/// Global skin provider instance
-static SKIN_PROVIDER: once_cell::sync::OnceCell<Arc<SkinProvider>> = once_cell::sync::OnceCell::new();
+/// Ported from: `SkinProvider.requestUUIDFromUsername`
+pub async fn request_uuid_from_username(username: &str) -> Option<Uuid> {
+    let url = format!(
+        "https://api.mojang.com/users/profiles/minecraft/{}",
+        crate::util::web::url_encode(username)
+    );
+    get_json(&url).await?.get("id")?.as_str()?.parse().ok()
+}
 
-/// Get or initialize the global skin provider
-pub fn skin_provider() -> &'static Arc<SkinProvider> {
-    SKIN_PROVIDER.get_or_init(|| Arc::new(SkinProvider::new()))
+/// Ported from: `SkinProvider.requestTexturesFromUUID`
+pub async fn request_textures_from_uuid(uuid: Uuid) -> Option<String> {
+    let url = format!("https://sessionserver.mojang.com/session/minecraft/profile/{}", uuid.simple());
+    Some(get_json(&url).await?.get("properties")?.get(0)?.get("value")?.as_str()?.to_string())
+}
+
+/// Ported from: `SkinProvider.requestTexturesFromUsername`
+pub async fn request_textures_from_username(username: &str) -> Option<String> {
+    request_textures_from_uuid(request_uuid_from_username(username).await?).await
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
-    #[test]
-    fn test_empty_skin_creation() {
-        let skin = create_empty_skin();
-        assert_eq!(skin.texture_url(), "geysermc:empty");
-        assert!(skin.failed());
-        // 64x64 RGBA = 16384 bytes
-        assert_eq!(skin.skin_data().len(), 64 * 64 * 4);
+    use super::*;
+    use crate::skin::web::testing::{answer, png, requests};
+
+    const RED: image::Rgba<u8> = image::Rgba([255, 0, 0, 255]);
+
+    fn texture(name: &str) -> String {
+        format!("https://textures.minecraft.net/texture/{name}")
+    }
+
+    #[tokio::test]
+    async fn loads_only_once_for_everyone_who_asks() {
+        static LOADER: LazyLock<Loader<&str, usize>> = LazyLock::new(Loader::new);
+        static LOADS: AtomicUsize = AtomicUsize::new(0);
+        let get = || {
+            LOADER.get("key", async {
+                tokio::task::yield_now().await;
+                LOADS.fetch_add(1, Ordering::Relaxed)
+            })
+        };
+        assert_eq!(LOADER.loaded(&"key"), None);
+        assert_eq!(tokio::join!(get(), get()), (0, 0));
+        assert_eq!(get().await, 0);
+        assert_eq!(LOADER.loaded(&"key"), Some(0));
+    }
+
+    #[tokio::test]
+    async fn images_are_kept_in_the_cache_folder() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path().join("images");
+        let url = texture("kept");
+        let image = RgbaImage::from_pixel(64, 64, RED);
+        answer(&url, png(&image));
+
+        assert_eq!(load_image(&url, Some(&folder), false).await.unwrap(), image);
+        assert!(!folder.exists());
+        for _ in 0..2 {
+            assert_eq!(load_image(&url, Some(&folder), true).await.unwrap(), image);
+        }
+        assert_eq!(requests(&url), 2, "the last one comes from the folder");
+
+        assert_eq!(delete_unused_images(&folder, DAY), 0);
+        let file = std::fs::read_dir(&folder).unwrap().next().unwrap().unwrap().path();
+        let make_old = |file: &Path| {
+            let opened = std::fs::File::options().write(true).open(file).unwrap();
+            opened.set_modified(SystemTime::now() - 2 * DAY).unwrap();
+        };
+        make_old(&file);
+        load_image(&url, Some(&folder), true).await.unwrap();
+        assert_eq!(delete_unused_images(&folder, DAY), 0, "it was just used");
+        make_old(&file);
+        assert_eq!(delete_unused_images(&folder, DAY), 1);
+        assert!(!file.exists());
+    }
+
+    #[tokio::test]
+    async fn other_hosts_are_never_asked() {
+        let url = "https://example.com/skin.png";
+        assert_eq!(load_image(url, None, false).await.unwrap(), *EMPTY_SKIN_IMAGE);
+        assert_eq!(requests(url), 0);
+    }
+
+    #[tokio::test]
+    async fn what_can_not_be_loaded_has_failed() {
+        let skin = request_skin(&texture("missing")).await;
+        assert!(skin.failed);
+        assert_eq!(skin.skin_data(), EMPTY_SKIN_IMAGE.as_raw().as_slice());
+        assert!(request_cape(&texture("missing")).await.failed);
+
+        answer(&texture("odd"), png(&RgbaImage::new(65, 64)));
+        assert!(request_skin(&texture("odd")).await.failed);
     }
 
     #[test]
-    fn java_skin_base_layer_mask_is_applied_exactly() {
-        let provider = SkinProvider::new();
-
-        for height in [32, 64] {
-            let image = image::RgbaImage::from_pixel(64, height, image::Rgba([1, 2, 3, 7]));
-            let data = provider
-                .process_skin_image(image, 64, height, "https://example.test/skin.png")
-                .expect("valid Java skin dimensions");
-
-            // Both Java masks begin with an unset byte followed by a set byte. This verifies
-            // the exact least-significant-bit-first mask traversal used by SkinProvider.java.
-            assert_eq!(data[3], 7);
-            assert_eq!(data[(8 * 4) + 3], 255);
+    fn only_the_base_layer_has_to_be_opaque() {
+        for height in [64, 32] {
+            let image = make_base_layer_opaque(RgbaImage::new(64, height)).unwrap();
+            assert_eq!(image.get_pixel(8, 8).0, [0, 0, 0, 255], "the face");
+            assert_eq!(image.get_pixel(40, 8).0, [0; 4], "the hat");
+            assert_eq!(image.get_pixel(20, 20).0, [0, 0, 0, 255], "the body");
         }
     }
 
     #[test]
-    fn incorrectly_sized_java_skin_is_rejected() {
-        let provider = SkinProvider::new();
-        let image = image::RgbaImage::new(128, 128);
-        let error = provider
-            .process_skin_image(image, 128, 128, "https://example.test/skin.png")
-            .expect_err("Java Geyser rejects non-64-wide skins");
+    fn capes_are_made_to_fit() {
+        let small = fit_cape(RgbaImage::from_pixel(22, 17, RED));
+        assert_eq!(small.dimensions(), (64, 32));
+        assert_eq!((*small.get_pixel(21, 16), small.get_pixel(22, 16).0), (RED, [0; 4]));
 
-        assert_eq!(
-            error.to_string(),
-            "Image error: Discarding incorrectly sized (128x128) skin texture from https://example.test/skin.png"
-        );
+        let large = fit_cape(RgbaImage::from_pixel(128, 64, RED));
+        assert_eq!(large, RgbaImage::from_pixel(64, 32, RED));
+
+        let mut half = RgbaImage::new(2, 2);
+        half.put_pixel(0, 0, RED);
+        half.put_pixel(1, 0, image::Rgba([0, 0, 255, 255]));
+        assert_eq!(halve(&half).get_pixel(0, 0).0, [128, 0, 128, 128]);
     }
 
-    /// Ported from: SkinProvider.java:110-124's checkerboard loop - verifies the
-    /// `y > 32` boundary (not `y >= 32`) is honored, matching Java exactly.
-    #[test]
-    fn test_empty_skin_checkerboard_boundary() {
-        let skin = create_empty_skin();
-        let data = skin.skin_data();
-        const BLACK: [u8; 4] = [0, 0, 0, 255];
-        const PINK: [u8; 4] = [248, 0, 248, 255];
-        let pixel = |x: usize, y: usize| -> [u8; 4] {
-            let idx = (y * 64 + x) * 4;
-            [data[idx], data[idx + 1], data[idx + 2], data[idx + 3]]
-        };
-        // Row 32 (y == 32, not `y > 32`) must use the y<=32 branch: x<32 -> pink, x>=32 -> black.
-        assert_eq!(pixel(0, 32), PINK);
-        assert_eq!(pixel(32, 32), BLACK);
-        // Row 33 (y > 32) flips: x<32 -> black, x>=32 -> pink.
-        assert_eq!(pixel(0, 33), BLACK);
-        assert_eq!(pixel(32, 33), PINK);
-    }
+    #[tokio::test]
+    async fn bedrock_players_keep_the_look_they_brought() {
+        let session = GeyserSession::for_test().await;
+        let uuid = Uuid::from_u128(0xBED);
+        let default = provided::default_player_skin(uuid);
+        assert_eq!(fallback_skin_data(uuid, Some(&session)).skin.texture_url, default.0.texture_url);
 
-    /// Ported from: SkinProvider.java:137-146 (`EMPTY_SERIALIZED_SKIN`). Cross-checks
-    /// the derived `skinResourcePatch` against the value Java's
-    /// `SerializedSkin.getSkinResourcePatch()` -> `convertLegacyGeometryName()` ->
-    /// `JSONValue.escape()` produces for `SkinGeometry.SLIM.geometryName()`.
-    #[test]
-    fn test_empty_serialized_skin() {
-        let skin = empty_serialized_skin();
-        assert_eq!(skin.skin_id, "skinId");
-        assert_eq!(skin.full_skin_id, "emptyFullSkinId");
-        assert_eq!(skin.skin_width, 64);
-        assert_eq!(skin.skin_height, 64);
-        assert_eq!(skin.skin_data.len(), 64 * 64 * 4);
-        assert!(skin.cape_data.is_empty());
-        assert!(skin.premium);
-        assert_eq!(skin.geometry_data_engine_version, "0.0.0");
-        assert_eq!(skin.skin_color, "#0");
-        assert_eq!(
-            skin.skin_resource_patch,
-            "{\"geometry\" : {\"default\" : \"{\\\"geometry\\\" :{\\\"default\\\" :\\\"geometry.humanoid.customSlim\\\"}}\"}}"
-        );
-    }
+        let mut client_data = crate::auth::ClientData::default();
+        client_data.skin.skin_id = "own skin".to_string();
+        client_data.skin.skin_data = vec![7; 64 * 64 * 4];
+        client_data.skin.skin_resource_patch = "own patch".to_string();
+        client_data.skin.geometry_data = "own geometry".to_string();
+        client_data.skin.cape_id = "own cape".to_string();
+        client_data.skin.cape_data = vec![8; 64 * 32 * 4];
+        crate::skin::manager::handle_bedrock_skin(uuid, &client_data);
+        session.set_client_data(client_data);
 
-    #[test]
-    fn test_json_escape() {
-        assert_eq!(json_escape("plain"), "plain");
-        assert_eq!(json_escape("has \"quotes\""), "has \\\"quotes\\\"");
-        assert_eq!(json_escape("back\\slash"), "back\\\\slash");
-    }
-
-    #[test]
-    fn test_empty_cape_creation() {
-        let cape = create_empty_cape();
-        assert_eq!(cape.cape_id(), "no-cape");
-        assert!(cape.failed());
-        assert!(cape.cape_data().is_empty());
-    }
-
-    #[test]
-    fn test_cache_operations() {
-        let provider = SkinProvider::new();
-
-        // Test skin caching
-        let skin = Skin::new("test-url", vec![1, 2, 3, 4]);
-        provider.cache_java_skin("test-url".to_string(), skin.clone());
-
-        let cached = provider.get_cached_skin("test-url");
-        assert!(cached.is_some());
-        assert_eq!(cached.unwrap().skin_data(), &[1, 2, 3, 4]);
-
-        // Test cape caching
-        let cape = Cape::new("cape-url", "cape-id", vec![5, 6, 7, 8]);
-        provider.cache_java_cape("cape-url".to_string(), cape);
-
-        let cached = provider.get_cached_cape("cape-url");
-        assert!(cached.is_some());
-        assert_eq!(cached.unwrap().cape_data(), &[5, 6, 7, 8]);
-    }
-
-    #[test]
-    fn test_bedrock_skin_storage() {
-        let provider = SkinProvider::new();
-
-        provider.store_bedrock_skin("bedrock-skin-id".to_string(), vec![10, 20, 30]);
-        let skin = provider.get_bedrock_skin("bedrock-skin-id");
-        assert!(skin.is_some());
-        assert_eq!(skin.unwrap().skin_data(), &[10, 20, 30]);
+        let shown = fallback_skin_data(uuid, Some(&session));
+        assert_eq!(shown.skin.texture_url, "own skin");
+        assert_eq!(shown.skin.skin_data(), [7; 64 * 64 * 4]);
+        assert_eq!(shown.cape.cape_id, "own cape");
+        assert_eq!(shown.geometry, SkinGeometry::new("own patch", "own geometry"));
     }
 }

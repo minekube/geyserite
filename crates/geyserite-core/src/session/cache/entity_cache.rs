@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
+use geyserite_protocol_java::data::component::ResolvableProfile;
 use geyserite_protocol_java::packets::serverbound::Hand;
 use parking_lot::RwLock;
 use uuid::Uuid;
@@ -167,6 +168,11 @@ pub struct EntityCache {
     /// Ported from: Java's PlayerEntity.vehicle field
     /// Set when player mounts a vehicle via SetPassengersPacket
     player_vehicle_geyser_id: RwLock<Option<u64>>,
+
+    /// The player heads that players wear on their skin right now
+    ///
+    /// Ported from: `GeyserSession.playerWithCustomHeads`
+    custom_heads: RwLock<HashMap<Uuid, ResolvableProfile>>,
 }
 
 impl EntityCache {
@@ -181,7 +187,13 @@ impl EntityCache {
             // Start at 2 - 1 is reserved for the session player
             next_geyser_id: AtomicU64::new(2),
             player_vehicle_geyser_id: RwLock::new(None),
+            custom_heads: RwLock::default(),
         }
+    }
+
+    /// The player heads that players wear on their skin right now, by the UUID of the player
+    pub fn custom_heads(&self) -> &RwLock<HashMap<Uuid, ResolvableProfile>> {
+        &self.custom_heads
     }
 
     /// Get the Geyser ID of the vehicle the player is currently riding
@@ -286,18 +298,8 @@ impl EntityCache {
     ///
     /// Ported from: Java's EntityCache.removeEntity(int).
     pub fn remove_entity_by_java_id(&self, java_id: i32) -> Option<Arc<dyn Entity>> {
-        let geyser_id = self.java_to_geyser_id.write().remove(&java_id)?;
-        self.geyser_to_java_id.write().remove(&geyser_id);
-        let entity = self.entities.write().remove(&geyser_id)?;
-        if !entity.uuid().is_nil() {
-            self.uuid_to_geyser_id.write().remove(&entity.uuid());
-        }
-        entity.despawn();
-
-        // Remove from tickable list if present
-        self.tickable_entity_ids.write().remove(&geyser_id);
-
-        Some(entity)
+        let geyser_id = self.get_geyser_id(java_id)?;
+        self.remove_entity_by_geyser_id(geyser_id)
     }
 
     /// Remove an entity by Geyser ID
@@ -309,6 +311,7 @@ impl EntityCache {
         let entity = self.entities.write().remove(&geyser_id)?;
         if !entity.uuid().is_nil() {
             self.uuid_to_geyser_id.write().remove(&entity.uuid());
+            self.custom_heads.write().remove(&entity.uuid());
         }
         entity.despawn();
 
@@ -485,6 +488,7 @@ impl EntityCache {
         self.uuid_to_geyser_id.write().clear();
         self.player_entities.write().clear();
         self.tickable_entity_ids.write().clear();
+        self.custom_heads.write().clear();
     }
 
     /// Clear only player entities (used during configuration phase transition)
@@ -513,51 +517,16 @@ impl EntityCache {
         }
     }
 
-    /// Clear all non-player entities (used during dimension change)
+    /// Removes everything from the world, and gives it back so the session can finish the removal
+    /// after releasing this cache lock. Players stay known for the player list and to spawn again.
     ///
-    /// Removes all entities except player entities, as players persist across dimensions.
-    pub fn clear_non_player_entities(&mut self) -> Vec<Arc<dyn Entity>> {
-        // Get all non-player entity IDs
-        let player_geyser_ids: std::collections::HashSet<_> = self
-            .player_entities
-            .read()
-            .values()
-            .map(|e| e.geyser_id())
-            .collect();
-
-        // Collect non-player entity IDs to remove
-        let entities_to_remove: Vec<_> = self
-            .entities
-            .read()
-            .iter()
-            .filter(|(id, _)| !player_geyser_ids.contains(*id))
-            .map(|(id, _)| *id)
-            .collect();
-
-        // Remove each non-player entity and return it so the session can run
-        // cross-cache teardown hooks after releasing this cache lock.
-        let mut removed_entities = Vec::with_capacity(entities_to_remove.len());
-        for geyser_id in entities_to_remove {
-            if let Some(entity) = self.entities.write().remove(&geyser_id) {
-                // Despawn the entity
-                entity.despawn();
-
-                // Remove from ID mappings
-                let java_id = entity.entity_id();
-                self.java_to_geyser_id.write().remove(&java_id);
-                self.geyser_to_java_id.write().remove(&geyser_id);
-                if !entity.uuid().is_nil() {
-                    self.uuid_to_geyser_id.write().remove(&entity.uuid());
-                }
-
-                // Remove from tickable list
-                self.tickable_entity_ids.write().remove(&geyser_id);
-                removed_entities.push(entity);
-            }
-        }
-
-        tracing::debug!("Cleared non-player entities from cache");
-        removed_entities
+    /// Ported from: `EntityCache.removeAllEntities`
+    pub fn remove_all_entities(&self) -> Vec<Arc<dyn Entity>> {
+        let geyser_ids: Vec<u64> = self.geyser_to_java_id.read().keys().copied().collect();
+        let removed =
+            geyser_ids.into_iter().filter_map(|id| self.remove_entity_by_geyser_id(id)).collect();
+        self.custom_heads.write().clear();
+        removed
     }
 
     /// Remove all boss bars

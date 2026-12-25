@@ -1,29 +1,19 @@
-//! Skin handling and management
+//! What players and player heads look like
 //!
 //! Ported from: org/geysermc/geyser/skin/
-//! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/skin
-//!
-//! This module handles:
-//! - Skin/cape data types and caching
-//! - Downloading and processing Java player skins
-//! - Converting between Java and Bedrock skin formats
-//! - Building Bedrock skin packets
 
-pub mod cache;
-pub mod cape;
+pub mod avatar;
 pub mod fake_head_provider;
 pub mod manager;
-pub mod provided;
+pub(crate) mod provided;
 pub mod provider;
 pub mod skull_skin;
-pub mod texture;
 pub mod texture_url_checker;
+pub mod textures;
 pub mod types;
 pub mod uploader;
+pub(crate) mod web;
 
-pub use cape::ApiCape;
-pub use fake_head_provider::{fake_head_provider, FakeHeadEntity, FakeHeadProvider};
-pub use types::{Cape, Skin, SkinData, SkinGeometry, SkinAndCape, GameProfileData};
-pub use provider::SkinProvider;
-pub use manager::SkinManager;
-pub use provided::ProvidedSkins;
+pub use avatar::Avatar;
+pub use textures::{Texture, Textures};
+pub use types::{Cape, GameProfileData, Skin, SkinData, SkinGeometry};
