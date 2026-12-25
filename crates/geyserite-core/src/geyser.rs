@@ -17,6 +17,7 @@ use crate::extension::GeyserExtensionManager;
 use crate::item::GeyserCustomItemDefinitionProvider;
 use crate::network::{ConnectionHandler, GeyserServer};
 use crate::privacy::{install_panic_hook, PrivacyPolicy};
+use crate::registry::loader::ResourcePackLoader;
 use crate::registry::{populator::custom_item::CustomItemRegistry, ItemRegistries, Registries};
 use crate::scoreboard::ScoreboardUpdater;
 use crate::session::{PendingMicrosoftAuthentication, SessionManager};
@@ -246,6 +247,10 @@ impl Geyser {
         // Buffer size of 16 should be plenty for connection handoff
         let (connection_tx, connection_rx) = mpsc::channel(16);
 
+        // Before anybody can join
+        let packs = ResourcePackLoader::load(self).await;
+        Registries::resource_packs().replace(packs);
+
         // Create and bind the Bedrock server
         let mut server = GeyserServer::new_with_privacy_policy(Arc::new(config.clone()), self.privacy_policy.clone())
             .with_config_folder(self.config_folder().to_path_buf());
@@ -321,6 +326,8 @@ impl Geyser {
         if let Some(uploader) = self.skin_uploader.get() {
             uploader.close();
         }
+
+        ResourcePackLoader::clear();
 
         // Abort the accept loop task
         if let Some(task) = self.accept_task.write().take() {
