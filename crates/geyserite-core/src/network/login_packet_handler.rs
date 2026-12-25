@@ -146,7 +146,7 @@ impl LoginPacketHandler {
             return None;
         }
         self.stage = Stage::Done;
-        let result = match check_login(&session, packet).await {
+        let result = match check_login(&session, &Geyser::current_config(), packet).await {
             Ok(login) => self.start_session(login).await,
             Err(error) => Err(error),
         };
