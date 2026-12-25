@@ -386,25 +386,15 @@ impl BlockRegistryPopulator {
             requires_may_build: Vec<String>,
         }
 
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../resources/mappings/interactions.json");
-        let interactions: Interactions = match std::fs::read(&path)
-            .map_err(|error| error.to_string())
-            .and_then(|json| serde_json::from_slice(&json).map_err(|error| error.to_string()))
-        {
-            Ok(interactions) => interactions,
-            Err(error) => {
-                tracing::error!("Failed to load {}: {}", path.display(), error);
-                return;
-            }
-        };
+        let interactions: Interactions = serde_json::from_str(&crate::resources::text("mappings/interactions.json"))
+            .expect("the file is part of the binary");
         let ids = |states: Vec<String>| {
             states
                 .iter()
                 .filter_map(|state| {
                     let id = state_ids.get(state);
                     if id.is_none() {
-                        tracing::warn!("Unknown block state {state} in {}", path.display());
+                        tracing::warn!("Unknown block state {state} in interactions.json");
                     }
                     id.copied()
                 })
