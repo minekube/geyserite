@@ -388,6 +388,26 @@ async fn an_egg_breaks_into_pieces_of_an_egg() {
     assert_eq!(pieces, [egg << 16; 6]);
 }
 
+/// A hook that let go doesn't pull again after the client used the rod.
+#[tokio::test]
+async fn a_hook_that_comes_back_only_pulls_what_it_still_holds() {
+    const HOOKED: u8 = 8;
+    let session = session().await;
+    let pig = spawn(&session, 4, EntityType::Pig as i32);
+    let owner_id = session.player_entity().entity_id();
+    let hook = spawn_with(&session, 5, EntityType::FishingBobber as i32, ObjectData::Projectile { owner_id });
+    let pulled = |hooked: i32, y: f64| {
+        set_data(&session, 5, HOOKED, EntityMetadataValue::Int(hooked));
+        hook.class().find::<class::projectile::FishingHookEntity>().unwrap().mark_retrieved_by_client();
+        session.take_sent::<AddEntityPacket>();
+        move_to(&session, 5, (1.0, y, 1.0));
+        let metadata = session.take_sent::<AddEntityPacket>().pop().unwrap().metadata;
+        metadata.get(entity_data_id::TARGET_EID).cloned()
+    };
+    assert_eq!(pulled(5, 70.0), Some(EntityDataValue::Long(pig.geyser_id() as i64)));
+    assert_eq!(pulled(0, 71.0), None);
+}
+
 #[tokio::test]
 async fn camels_and_ghasts_tell_what_they_do() {
     const DASHING: u8 = 19;
