@@ -23,7 +23,7 @@ use super::framing::{segment_count, segments, MessageAssembler};
 use super::identity::TransportIdentityBinding;
 use super::mux::{Datagram, Route};
 use super::transport::{Link, Wire};
-use super::{MAX_QUEUED_BYTES, RELIABLE_CHANNEL_LABEL, UNRELIABLE_CHANNEL_LABEL};
+use super::{MAX_QUEUED_BYTES, MAX_SEGMENTS, MAX_SEGMENT_PAYLOAD, RELIABLE_CHANNEL_LABEL, UNRELIABLE_CHANNEL_LABEL};
 use crate::network::{Connection, ConnectionError, DisconnectReason};
 
 /// How long a closing connection waits until the client has everything, such as the reason it is
@@ -202,6 +202,11 @@ impl NetherNetChannel {
             bytes_sent: measured.bytes_sent,
             bytes_received: measured.bytes_received,
         }
+    }
+
+    /// The largest message that can be sent, in bytes.
+    pub fn max_message_size(&self) -> usize {
+        MAX_SEGMENTS * MAX_SEGMENT_PAYLOAD
     }
 
     pub fn is_closed(&self) -> bool {
