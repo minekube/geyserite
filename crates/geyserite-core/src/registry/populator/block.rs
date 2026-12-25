@@ -12,7 +12,7 @@ use std::sync::Arc;
 use valence_nbt as vnbt;
 
 use super::conversion::ConversionHelper;
-use super::network_nbt::{read_gzip_nbt, to_network_nbt};
+use super::network_nbt::{read_gzip_nbt, read_gzip_nbt_list, to_network_nbt};
 use super::{read_resource, PALETTES};
 use crate::level::block::{BlockState, JavaBlock};
 use crate::level::physics::BoundingBox;
@@ -160,8 +160,8 @@ impl BlockRegistryPopulator {
 
     /// Ported from: `BlockRegistryPopulator.registerBedrockBlocks`
     fn register_bedrock_blocks() -> Result<(), String> {
-        let java_blocks = Self::newest_bedrock_states()?;
         let mut shared = SharedTexts::default();
+        let java_blocks = Self::newest_bedrock_states(&mut shared)?;
         for (palette, protocol_version) in PALETTES {
             let mappings =
                 Self::load_palette(palette, protocol_version, &java_blocks, &mut shared)?;
@@ -170,66 +170,64 @@ impl BlockRegistryPopulator {
         Ok(())
     }
 
-    /// What every Java block state is in the newest Bedrock version. Most of them share theirs with
-    /// others, and all of them are there while the palettes are read.
-    fn newest_bedrock_states() -> Result<Vec<Arc<BedrockBlockState>>, String> {
-        let mut file = read_gzip_nbt("resources/mappings/blocks.nbt")?;
-        let Some(vnbt::Value::List(vnbt::List::Compound(entries))) = file.remove("bedrock_mappings")
-        else {
-            return Err("blocks.nbt has no mappings".to_string());
-        };
-        if entries.len() != JavaBlock::vanilla_states() {
+    /// What every Java block state is in the newest Bedrock version
+    fn newest_bedrock_states(shared: &mut SharedTexts) -> Result<Vec<SharedState>, String> {
+        let expected = JavaBlock::vanilla_states();
+        let mut blocks =
+            JavaBlock::all().iter().flat_map(|block| block.states().map(move |_| block)).take(expected);
+        let states = read_gzip_nbt_list("resources/mappings/blocks.nbt", "bedrock_mappings", |entry| {
+            let block = blocks
+                .next()
+                .ok_or_else(|| format!("blocks.nbt has more than the {expected} states of block_states.json"))?;
+            let name = match entry.get("bedrock_identifier") {
+                Some(vnbt::Value::String(name)) => name,
+                _ => block.id(),
+            };
+            Ok(shared.state(bedrock_state(format!("minecraft:{name}"), entry.get("state"))?))
+        })?;
+        if states.len() != expected {
             return Err(format!(
-                "blocks.nbt has {} block states, but block_states.json has {}",
-                entries.len(),
-                JavaBlock::vanilla_states()
+                "blocks.nbt has {} block states, but block_states.json has {expected}",
+                states.len()
             ));
         }
-        let mut known = HashSet::new();
-        JavaBlock::all()
-            .iter()
-            .flat_map(|block| block.states().map(move |_| block))
-            .zip(entries)
-            .map(|(block, entry)| {
-                let name = match entry.get("bedrock_identifier") {
-                    Some(vnbt::Value::String(name)) => name,
-                    _ => block.id(),
-                };
-                let state = bedrock_state(format!("minecraft:{name}"), entry.get("state"))?;
-                Ok(shared(&mut known, Arc::new(state)))
-            })
-            .collect()
+        Ok(states)
     }
 
     fn load_palette(
         palette: &str,
         protocol_version: i32,
-        java_blocks: &[Arc<BedrockBlockState>],
+        java_blocks: &[SharedState],
         shared: &mut SharedTexts,
     ) -> Result<BlockMappings, String> {
         let path = format!("resources/bedrock/block_palette.{palette}.nbt");
-        let mut file = read_gzip_nbt(&path)?;
-        let Some(vnbt::Value::List(vnbt::List::Compound(mut entries))) = file.remove("blocks") else {
-            return Err(format!("{path} has no blocks"));
+        let mut read = |entry: vnbt::Compound| {
+            let Some(vnbt::Value::String(name)) = entry.get("name") else {
+                return Err(format!("{path} has a block without a name"));
+            };
+            Ok(shared.state(bedrock_state(name.clone(), entry.get("states"))?))
         };
+        let mut states = read_gzip_nbt_list(&path, "blocks", &mut read)?;
 
         let custom_blocks = CustomBlockRegistryPopulator::registered_blocks();
         for block in &custom_blocks {
-            entries.extend(CustomBlockRegistryPopulator::custom_block_states(block.as_ref()));
+            for entry in CustomBlockRegistryPopulator::custom_block_states(block.as_ref()) {
+                states.push(read(entry)?);
+            }
         }
         if !custom_blocks.is_empty() {
             // The client sorts its blocks by the hash of their name
-            entries.sort_by_cached_key(|entry| fnv1_64(block_name(entry).unwrap_or_default()));
+            states.sort_by_cached_key(|(identifier, _)| fnv1_64(identifier));
         }
 
-        let mut bedrock_blocks = Vec::with_capacity(entries.len());
-        let mut runtime_ids = HashMap::with_capacity(entries.len());
-        // Each entry is freed when it is read, as all of them are tens of megabytes
-        for (entry, runtime_id) in entries.into_iter().zip(0..) {
-            let name = block_name(&entry).ok_or_else(|| format!("{path} has a block without a name"))?;
-            let state = bedrock_state(name.to_string(), entry.get("states"))?;
-            bedrock_blocks.push(shared.block(runtime_id, &state));
-            if let Some(first) = runtime_ids.insert(state, runtime_id) {
+        let bedrock_blocks: Vec<_> = states
+            .into_iter()
+            .zip(0..)
+            .map(|((identifier, states), runtime_id)| BedrockBlock { runtime_id, identifier, states })
+            .collect();
+        let mut runtime_ids = HashMap::with_capacity(bedrock_blocks.len());
+        for BedrockBlock { runtime_id, identifier, states } in &bedrock_blocks {
+            if let Some(first) = runtime_ids.insert((&**identifier, &**states), *runtime_id) {
                 return Err(format!("{path} has the state of {first} again as {runtime_id}"));
             }
         }
@@ -247,11 +245,17 @@ impl BlockRegistryPopulator {
         let mut java_to_bedrock = Vec::with_capacity(java_blocks.len());
         let mut missing = HashSet::new();
         for (newest, java_id) in java_blocks.iter().zip(0..) {
-            let state = match helper {
-                Some(helper) => helper.remap_block(BedrockBlockState::clone(newest)),
-                None => BedrockBlockState::clone(newest),
+            let (identifier, states) = newest;
+            let mut state = BedrockBlockState {
+                identifier: identifier.to_string(),
+                states: states.iter().cloned().collect(),
             };
-            let runtime_id = runtime_ids.get(&state).copied().or_else(|| {
+            if let Some(helper) = helper {
+                state = helper.remap_block(state);
+            }
+            // In the order of the shared ones, by name
+            let state = (state.identifier, state.states.into_iter().collect::<Vec<_>>());
+            let runtime_id = runtime_ids.get(&(&*state.0, &*state.1)).copied().or_else(|| {
                 // -1 is a block that tells to update the game
                 let java_state = BlockState::from_java_id(java_id);
                 if allow_missing && missing.insert(java_state.block().map(JavaBlock::id)) {
@@ -374,7 +378,10 @@ fn fnv1_64(name: &str) -> u64 {
     })
 }
 
-/// The names and properties that the palettes have in common
+/// The name and the properties of a Bedrock block state
+type SharedState = (Arc<str>, Arc<BedrockBlockStates>);
+
+/// The names and properties that the palettes and the Java blocks have in common
 #[derive(Default)]
 struct SharedTexts {
     identifiers: HashSet<Arc<str>>,
@@ -382,13 +389,9 @@ struct SharedTexts {
 }
 
 impl SharedTexts {
-    fn block(&mut self, runtime_id: i32, state: &BedrockBlockState) -> BedrockBlock {
-        let states = state.states.iter().map(|(name, value)| (name.clone(), value.clone()));
-        BedrockBlock {
-            runtime_id,
-            identifier: shared(&mut self.identifiers, state.identifier.as_str().into()),
-            states: shared(&mut self.states, states.collect()),
-        }
+    fn state(&mut self, state: BedrockBlockState) -> SharedState {
+        let states = state.states.into_iter().collect();
+        (shared(&mut self.identifiers, state.identifier.into()), shared(&mut self.states, states))
     }
 }
 
@@ -398,13 +401,6 @@ fn shared<T: ?Sized + Eq + std::hash::Hash>(known: &mut HashSet<Arc<T>>, value: 
     }
     known.insert(value.clone());
     value
-}
-
-fn block_name(entry: &vnbt::Compound) -> Option<&str> {
-    match entry.get("name") {
-        Some(vnbt::Value::String(name)) => Some(name),
-        _ => None,
-    }
 }
 
 fn bedrock_state(
@@ -471,7 +467,8 @@ mod tests {
             .iter()
             .map(|entry| {
                 let state = bedrock_state(String::new(), entry.get("states")).unwrap();
-                SharedTexts::default().block(0, &state).properties()
+                let (identifier, states) = SharedTexts::default().state(state);
+                BedrockBlock { runtime_id: 0, identifier, states }.properties()
             })
             .collect();
         assert_eq!(states.len(), 21);
