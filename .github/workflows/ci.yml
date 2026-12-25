@@ -30,7 +30,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Also compares the tables in crates/geyserite-core/tables with the mappings (`table_fits`)
+          # Every test, so also the ones that compare crates/geyserite-core/tables with the mappings
+          # (`..._table_fits`). They read `resources/`, no test needs the submodules in `upstream/`.
           - name: core
             packages: -p geyserite-core
           - name: other crates
