@@ -166,7 +166,7 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
-    use bedrock_protocol_rs::packet::{PlayerSkinPacket, VersionedPacket};
+    use bedrock_protocol_rs::packet::{PlayerListAction, PlayerListEntry, PlayerListPacket};
     use geyserite_protocol_java::data::component::{ProfileProperty, ResolvableProfile};
     use uuid::Uuid;
 
@@ -174,10 +174,13 @@ mod tests {
     use crate::entity::PlayerEntity;
     use crate::skin::web::testing::answer_skin;
 
-    async fn next<P: VersionedPacket>(session: &GeyserSession) -> P {
+    async fn next_look(session: &GeyserSession) -> PlayerListEntry {
         for _ in 0..200 {
-            if let Some(packet) = session.take_sent::<P>().pop() {
-                return packet;
+            if let Some(packet) = session.take_sent::<PlayerListPacket>().pop() {
+                let PlayerListAction::Add(mut entries) = packet.action else {
+                    panic!("a listed player stays listed");
+                };
+                return entries.remove(0);
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -215,17 +218,17 @@ mod tests {
         };
 
         wear(head.clone());
-        let worn: PlayerSkinPacket = next(&session).await;
+        let worn = next_look(&session).await;
         assert_eq!(worn.uuid, Uuid::from_u128(70));
         assert_eq!(worn.skin.skin_data[..4], [9, 8, 7, 255]);
         assert_ne!(worn.skin.skin_data[64 * 16 * 4..][..4], [9, 8, 7, 255]);
 
         wear(head);
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        assert!(session.take_sent::<PlayerSkinPacket>().is_empty(), "it is already there");
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        assert!(session.take_sent::<PlayerListPacket>().is_empty(), "it is already there");
 
         wear(ItemStackJava::empty());
-        let own: PlayerSkinPacket = next(&session).await;
+        let own = next_look(&session).await;
         assert_ne!(own.skin.skin_id, worn.skin.skin_id);
         assert_ne!(own.skin.skin_data[..4], [9, 8, 7, 255]);
     }

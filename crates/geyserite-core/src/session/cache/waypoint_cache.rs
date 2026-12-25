@@ -636,7 +636,8 @@ impl WaypointCache {
                     kind,
                 );
 
-                if let Some(uuid) = uuid {
+                // Newer clients get the color with the waypoint
+                if let Some(uuid) = uuid.filter(|_| !uses_native_packet) {
                     self.waypoint_colors.insert(uuid, color);
                 }
                 if let Some(ref player) = legacy_player {
@@ -683,7 +684,7 @@ impl WaypointCache {
         session.send_packet(&remove_packet);
 
         // Not through the session, because this cache is locked right now
-        let color = self.get_color(&player.uuid()).unwrap_or_default();
+        let color = self.get_color(&player.uuid()).unwrap_or_default().to_argb();
         let entry = build_colored_entry(session, &Avatar::player(player), color);
         session.send_packet(&PlayerListPacket::add(vec![entry]));
     }
@@ -864,6 +865,27 @@ mod tests {
             payload: Some(WaypointPayload::Vec3i { x: 0, y: 0, z: 0 }),
         };
         assert_eq!(waypoint_group_uuid(&waypoint), uuid);
+    }
+
+    #[tokio::test]
+    async fn only_clients_before_26_10_need_the_player_list() {
+        let session = GeyserSession::for_test().await;
+        let uuid = Uuid::from_u128(5);
+        let waypoint = || WaypointData {
+            identity: WaypointIdentity::Uuid(uuid),
+            icon: Default::default(),
+            payload: Some(WaypointPayload::Vec3i { x: 1, y: 2, z: 3 }),
+        };
+        for (version, is_native) in [(924, false), (crate::network::DEFAULT_BEDROCK_PROTOCOL, true)] {
+            session.upstream().write().set_protocol_version(version);
+            session.handle_waypoint(WaypointOperation::Track, waypoint());
+            assert_eq!(session.take_sent::<LocatorBarPacket>().len(), usize::from(is_native));
+            assert_eq!(session.take_sent::<PlayerListPacket>().is_empty(), is_native);
+            assert_eq!(session.take_sent::<PlayerLocationPacket>().is_empty(), is_native);
+            assert_eq!(session.waypoint_color(&uuid).is_none(), is_native);
+            session.handle_waypoint(WaypointOperation::Untrack, waypoint());
+            session.sent_packets.lock().clear();
+        }
     }
 
     #[test]
