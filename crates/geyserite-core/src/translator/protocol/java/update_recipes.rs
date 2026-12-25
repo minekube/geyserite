@@ -22,6 +22,7 @@ use crate::inventory::recipe::{GeyserStonecutterData, SlotDisplay};
 use crate::inventory::recipe_util::{from_item, CARTOGRAPHY_RECIPES};
 use crate::inventory::GeyserItemStack;
 use crate::session::cache::tag_registry;
+use crate::inventory::trim_recipe::trim_data;
 use crate::session::GeyserSession;
 use crate::translator::item::ItemTranslator;
 use crate::translator::PacketTranslator;
@@ -101,7 +102,7 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
             add_smithing_transform_recipes(session, &mut crafting_data_packet, &mut net_id);
         } else {
             // BDS sends armor trim templates and materials before the CraftingDataPacket.
-            send_trim_data_packet(session);
+            session.send_packet(&trim_data(session));
 
             // Identical smithing_trim recipe sent by BDS that uses tag-descriptors, as the
             // client seems to ignore the approach of using many default-descriptors (which we
@@ -243,54 +244,6 @@ fn descriptor_from_identifier(session: &GeyserSession, identifier: &str) -> Item
             ItemDescriptorWithCount::empty()
         }
     }
-}
-
-/// Send TrimDataPacket with armor trim patterns and materials
-///
-/// Ported from: `TrimRecipe.readTrimMaterial`/`readTrimPattern`'s callers building
-/// `org.cloudburstmc.protocol.bedrock.data.TrimMaterial`/`TrimPattern`. As of this port, both
-/// registry entry readers are real (`crate::inventory::trim_recipe::read_trim_material`/
-/// `read_trim_pattern`, wired in `translator::protocol::java::registry_data`), so `color` is a
-/// real legacy color code derived from each material's registry entry (not a hardcoded table),
-/// and `item_name`/`template_item` are real `ItemMapping` bedrock identifiers (not the raw
-/// `ingredient` item id) - see those functions' doc comments for the one remaining known gap
-/// (`materialProviders()` always empty pending a separate, out-of-scope item-default-components
-/// port, falling back to `ItemMapping::air()`'s identifier exactly as Java's own code does when
-/// no provider is found).
-fn send_trim_data_packet(session: &GeyserSession) {
-    use bedrock_protocol_rs::packet::{TrimDataPacket, TrimMaterial, TrimPattern};
-
-    // Get trim patterns from registry cache
-    let registry = session.registry_cache().read();
-
-    let patterns: Vec<TrimPattern> = registry
-        .trim_patterns()
-        .values()
-        .map(|p| TrimPattern::new(p.template_item.clone(), p.id.clone()))
-        .collect();
-
-    let materials: Vec<TrimMaterial> = registry
-        .trim_materials()
-        .values()
-        .map(|m| TrimMaterial::new(m.id.clone(), m.color.clone(), m.trim_item.clone()))
-        .collect();
-
-    drop(registry); // Release lock before sending packet
-
-    let pattern_count = patterns.len();
-    let material_count = materials.len();
-
-    let trim_packet = TrimDataPacket {
-        patterns,
-        materials,
-    };
-
-    session.send_packet(&trim_packet);
-    tracing::debug!(
-        "Sent TrimDataPacket with {} patterns and {} materials",
-        pattern_count,
-        material_count
-    );
 }
 
 impl JavaUpdateRecipesTranslator {

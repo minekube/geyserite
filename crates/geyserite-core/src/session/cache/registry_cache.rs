@@ -13,7 +13,8 @@ use geyserite_protocol_java::data::EntityType;
 
 use crate::inventory::instrument::GeyserInstrument;
 use crate::item::enchantment::Enchantment;
-use crate::level::JavaDimension;
+use crate::level::jukebox_song::JukeboxSong;
+use crate::level::{JavaDimension, PaintingType};
 use crate::registry::populator::item_id_order::JAVA_ITEM_ID_ORDER;
 use crate::registry::populator::BlockRegistryPopulator;
 use crate::registry::BiomeIdentifiers;
@@ -169,64 +170,25 @@ pub struct ChatType {
     pub narration: ChatDecoration,
 }
 
-/// A trim pattern definition.
-///
-/// Ported from: the return value of `TrimRecipe.readTrimPattern(RegistryEntryContext)` -
-/// `org.cloudburstmc.protocol.bedrock.data.TrimPattern(String patternId, String key)`. Note the
-/// wire-format `minecraft:trim_pattern` registry entry itself no longer carries `asset_id`/
-/// `template_item`/`decal` NBT fields as of the currently-pinned `upstream/GeyserMC/MCProtocolLib`
-/// source - `readTrimPattern` reads *nothing* from `context.data()` at all, deriving everything
-/// from `context.id()` plus an `ItemMapping` lookup (see `crate::inventory::trim_recipe`).
-#[derive(Debug, Clone)]
+/// An armor trim pattern of the server
+#[derive(Debug, Clone, Default)]
 pub struct TrimPattern {
-    /// The registry key (e.g. "coast", not "minecraft:coast" - `Key.asMinimalString()`).
+    /// The registry key (e.g. "minecraft:coast")
     pub id: String,
     /// Registry (network) ID
     pub registry_id: i32,
-    /// Bedrock identifier of the `<key>_armor_trim_smithing_template` item (the Bedrock
-    /// `TrimPattern.patternId`/`item_name` wire field - the name `template_item` is kept from
-    /// before this doc comment for call-site stability).
-    pub template_item: String,
 }
 
-/// A trim material definition.
-///
-/// Ported from: the return value of `TrimRecipe.readTrimMaterial(RegistryEntryContext)` -
-/// `org.cloudburstmc.protocol.bedrock.data.TrimMaterial(String materialId, String color, String
-/// itemName)`. Note the wire-format `minecraft:trim_material` registry entry itself no longer
-/// carries `asset_name`/`ingredient`/`item_model_index` NBT fields as of the currently-pinned
-/// `upstream/GeyserMC/MCProtocolLib` source - `readTrimMaterial` only reads `description` from
-/// `context.data()` (for `color`); see `crate::inventory::trim_recipe`.
-#[derive(Debug, Clone)]
+/// An armor trim material of the server
+#[derive(Debug, Clone, Default)]
 pub struct TrimMaterial {
-    /// The registry key (e.g. "amethyst", not "minecraft:amethyst" - `Key.asMinimalString()`).
+    /// The registry key (e.g. "minecraft:amethyst")
     pub id: String,
     /// Registry (network) ID
     pub registry_id: i32,
-    /// Legacy Bedrock color code (e.g. `"§7"`), derived from the registry entry's `description`
-    /// text component's root style color - see `crate::inventory::trim_recipe::read_trim_material`.
+    /// The legacy code of its color (e.g. `"§7"`)
     pub color: String,
-    /// Bedrock identifier of the item that "provides" this trim material (e.g.
-    /// `"minecraft:iron_ingot"` for the `iron` material) - resolved via
-    /// `TrimRecipe.materialProviders()`, currently always `ItemMapping::air()`'s identifier
-    /// pending a separate, out-of-scope port (see `crate::inventory::trim_recipe`'s doc
-    /// comment). The name `trim_item` matches Java's local variable `trimItem`.
-    pub trim_item: String,
-}
-
-/// A jukebox song definition
-///
-/// Ported from: org/geysermc/geyser/level/JukeboxSong.java
-#[derive(Debug, Clone)]
-pub struct JukeboxSong {
-    /// Song identifier (e.g., "minecraft:13")
-    pub id: String,
-    /// Registry ID
-    pub registry_id: i32,
-    /// Sound event identifier (e.g., "minecraft:music_disc.13")
-    pub sound_event: String,
-    /// Description text (e.g., "C418 - 13")
-    pub description: String,
+    pub asset_name: String,
 }
 
 /// Registry cache storing server-sent registry data
@@ -464,11 +426,6 @@ impl RegistryCache {
         tracing::debug!("Loaded {} trim patterns", self.trim_patterns.len());
     }
 
-    /// Get all trim patterns
-    pub fn trim_patterns(&self) -> &HashMap<String, TrimPattern> {
-        &self.trim_patterns
-    }
-
     /// Get a trim pattern by registry (network) ID.
     ///
     /// Matches Java's `session.getRegistryCache().registry(JavaRegistries.TRIM_PATTERN).byId(id)`
@@ -492,11 +449,6 @@ impl RegistryCache {
             self.trim_materials.insert(id, material);
         }
         tracing::debug!("Loaded {} trim materials", self.trim_materials.len());
-    }
-
-    /// Get all trim materials
-    pub fn trim_materials(&self) -> &HashMap<String, TrimMaterial> {
-        &self.trim_materials
     }
 
     /// Get a trim material by registry (network) ID.
@@ -608,9 +560,7 @@ impl RegistryCache {
     pub fn load_jukebox_songs(&mut self, entries: Vec<(String, i32, JukeboxSong)>) {
         self.jukebox_songs.clear();
         self.jukebox_songs_by_id.clear();
-        for (id, registry_id, mut song) in entries {
-            song.id = id.clone();
-            song.registry_id = registry_id;
+        for (id, registry_id, song) in entries {
             self.jukebox_songs_by_id.insert(registry_id, id.clone());
             self.jukebox_songs.insert(id, song);
         }
@@ -632,6 +582,15 @@ impl RegistryCache {
     /// Get all jukebox songs
     pub fn jukebox_songs(&self) -> &HashMap<String, JukeboxSong> {
         &self.jukebox_songs
+    }
+
+    // ==================== Paintings ====================
+
+    /// The painting that the server means with a network ID
+    ///
+    /// Ported from: `register(JavaRegistries.PAINTING_VARIANT, context -> PaintingType.getByName(context.id()))`
+    pub fn painting_type(&self, id: i32) -> Option<PaintingType> {
+        self.key(JavaRegistries::PAINTING_VARIANT, id).map(PaintingType::by_key)
     }
 
     // ==================== Keys of all registries ====================

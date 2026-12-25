@@ -623,21 +623,12 @@ mod tests {
             registries.load_trim_materials(vec![(
                 material_identifier.to_string(),
                 material_id,
-                crate::session::cache::TrimMaterial {
-                    id: String::new(),
-                    registry_id: 0,
-                    color: String::new(),
-                    trim_item: String::new(),
-                },
+                crate::session::cache::TrimMaterial::default(),
             )]);
             registries.load_trim_patterns(vec![(
                 pattern_identifier.to_string(),
                 pattern_id,
-                crate::session::cache::TrimPattern {
-                    id: String::new(),
-                    registry_id: 0,
-                    template_item: String::new(),
-                },
+                crate::session::cache::TrimPattern::default(),
             )]);
             registries
         }
