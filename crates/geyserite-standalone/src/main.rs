@@ -15,6 +15,7 @@ use geyserite_core::{Geyser, GeyserBootstrap};
 use geyserite_core::command::CommandRegistry;
 use geyserite_core::config::GeyserConfig;
 
+mod allocator;
 mod bootstrap;
 mod geyser_standalone_logger;
 mod profiling;
@@ -140,6 +141,8 @@ async fn main() -> Result<()> {
     if profiling_port != 0 {
         profiling::serve(profiling_port, profiles).await?;
     }
+
+    allocator::release_freed_memory();
 
     // Wait for shutdown signal
     tokio::signal::ctrl_c().await?;

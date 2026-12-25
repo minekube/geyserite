@@ -1840,6 +1840,7 @@ dependencies = [
  "serde_yaml",
  "tempfile",
  "tikv-jemalloc-ctl",
+ "tikv-jemalloc-sys",
  "tikv-jemallocator",
  "tokio",
  "tracing",

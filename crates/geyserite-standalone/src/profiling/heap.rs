@@ -1,24 +1,10 @@
-//! What is allocated right now, by the functions that allocated it.
-//!
-//! jemalloc remembers the stack of one allocation for about every 512 KiB. That is cheap enough to
-//! leave on, and only so does a profile know what was allocated before someone asked for it.
+//! What is allocated right now, by the functions that allocated it, from the samples of jemalloc
 
 use std::collections::HashMap;
 use std::ffi::{c_void, CString};
 use std::path::Path;
 
 use pprof::{Frames, Report, Symbol};
-
-#[global_allocator]
-static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
-
-/// jemalloc reads its options from this symbol when the process starts.
-///
-/// Reading the mappings needs a lot of memory for a moment. By default jemalloc keeps most of it
-/// when nothing happens afterwards, so it has to give freed memory back after one second.
-#[export_name = "_rjem_malloc_conf"]
-pub static OPTIONS: &[u8] =
-    b"prof:true,prof_active:true,lg_prof_sample:19,dirty_decay_ms:1000,muzzy_decay_ms:0\0";
 
 pub fn allocated_bytes() -> Option<usize> {
     // The numbers are the ones of the last epoch
@@ -128,10 +114,8 @@ mod tests {
 
     #[test]
     fn shows_what_allocated_the_memory() {
-        let before = allocated_bytes().unwrap();
         let kept = allocate_for_the_heap_profile();
-        // Other tests free memory in the meantime
-        assert!(allocated_bytes().unwrap() >= before + 15 * 1024 * 1024);
+        assert!(allocated_bytes().unwrap() >= 16 * 1024 * 1024);
 
         let folder = tempfile::tempdir().unwrap();
         let svg = String::from_utf8(flamegraph(folder.path()).unwrap()).unwrap();

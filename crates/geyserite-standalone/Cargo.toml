@@ -39,4 +39,5 @@ backtrace = "0.3"
 pprof = { version = "0.15", features = ["flamegraph", "prost-codec"] }
 tempfile = "3"
 tikv-jemalloc-ctl = { version = "0.8", features = ["profiling", "stats"] }
+tikv-jemalloc-sys = "0.8"
 tikv-jemallocator = { version = "0.8", features = ["profiling", "stats"] }
