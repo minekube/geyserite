@@ -4,12 +4,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use geyserite_core::command::GeyserCommand;
 use geyserite_core::config::{ConfigLoader, GeyserConfig};
 use geyserite_core::GeyserBootstrap;
 use tokio::sync::Notify;
 
 use crate::arguments::Arguments;
 use crate::geyser_standalone_logger::GeyserStandaloneLogger;
+use crate::profiling;
 
 pub struct GeyserStandaloneBootstrap {
     loader: ConfigLoader,
@@ -41,6 +43,10 @@ impl GeyserBootstrap for GeyserStandaloneBootstrap {
 
     fn log_file(&self) -> Option<PathBuf> {
         self.logger.log_file()
+    }
+
+    fn commands(&self) -> Vec<GeyserCommand> {
+        vec![profiling::command(self.config_folder().join("profiles"))]
     }
 
     fn stop(&self) {

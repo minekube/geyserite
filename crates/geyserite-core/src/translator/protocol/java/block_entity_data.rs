@@ -47,7 +47,6 @@ impl PacketTranslator<ClientboundBlockEntityDataPacket> for JavaBlockEntityDataT
 
         let Some(nbt) = nbt else { return };
         match block_entity_type {
-            BlockEntityType::DecoratedPot => handle_decorated_pot(session, (x, y, z), nbt),
             BlockEntityType::CommandBlock => handle_command_block(session, (x, y, z), nbt),
             BlockEntityType::StructureBlock => handle_structure_block(session, (x, y, z), nbt),
             BlockEntityType::Skull => {
@@ -58,15 +57,6 @@ impl PacketTranslator<ClientboundBlockEntityDataPacket> for JavaBlockEntityDataT
             _ => {}
         }
     }
-}
-
-/// Keeps the sherds for when the pot wobbles
-fn handle_decorated_pot(session: &GeyserSession, position: (i32, i32, i32), nbt: &Compound) {
-    let sherds = nbt.list("sherds").iter().filter_map(|sherd| match sherd {
-        Value::String(sherd) => Some(sherd.clone()),
-        _ => None,
-    });
-    session.block_entity_cache().write().set_decorated_pot_sherds(&position, sherds.collect());
 }
 
 /// Opens the command block, because the server only sends it to players who can use it

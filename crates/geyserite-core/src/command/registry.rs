@@ -49,8 +49,13 @@ enum Refusal<'a> {
 }
 
 impl CommandRegistry {
-    /// Registers all commands, also those of the extensions.
-    pub fn new(extensions: &[Arc<dyn Extension>], events: &GeyserEventBus, config_folder: &Path) -> Self {
+    /// Registers all commands, also those of the program and the extensions.
+    pub fn new(
+        own: Vec<GeyserCommand>,
+        extensions: &[Arc<dyn Extension>],
+        events: &GeyserEventBus,
+        config_folder: &Path,
+    ) -> Self {
         let mut checkers = GeyserRegisterPermissionCheckersEvent::default();
         events.fire(&mut checkers);
         let permissions = PermissionManager::load(config_folder, checkers.into_checkers());
@@ -61,7 +66,7 @@ impl CommandRegistry {
             extension: None,
             commands: Vec::new(),
         };
-        for command in defaults::all(extensions) {
+        for command in defaults::all(extensions).into_iter().chain(own) {
             geyser.register(command);
         }
         let mut define = GeyserDefineCommandsEvent::new(geyser.commands.clone());

@@ -9,16 +9,17 @@ use bedrock_protocol_rs::packet::{sound_events, LevelSoundEventPacket};
 use bedrock_protocol_rs::types::Vector3f;
 
 use crate::translator::sound::block_sound_interaction_translator::{
-    can_interact, item_java_identifier, InteractionBlockState,
+    can_interact, item_java_identifier,
 };
+use crate::level::block::types::BlockState;
 use crate::session::GeyserSession;
 use crate::translator::sound::SoundInteractionTranslator;
 
 /// Plays the bucket fill/empty sound when a player right-clicks a block with a bucket.
 pub struct BucketSoundInteractionTranslator;
 
-impl SoundInteractionTranslator<InteractionBlockState> for BucketSoundInteractionTranslator {
-    fn translate(&self, session: &GeyserSession, position: (f32, f32, f32), state: InteractionBlockState) {
+impl SoundInteractionTranslator<BlockState> for BucketSoundInteractionTranslator {
+    fn translate(&self, session: &GeyserSession, position: (f32, f32, f32), state: BlockState) {
         if !session.placed_bucket() {
             // No bucket was really interacted with
             return;
@@ -30,19 +31,14 @@ impl SoundInteractionTranslator<InteractionBlockState> for BucketSoundInteractio
             return;
         }
 
-        // Matches Java's `identifier.contains("water[")`/`"lava["`/`"powder_snow"` checks against
-        // `state.toString()`. Those Java checks are really just testing the block's base type
-        // (the "[" only ever appears once, right after the block name, in Java's `toString()`) -
-        // this port's `InteractionBlockState::identifier` doesn't carry state-property brackets
-        // (see that type's doc comment), so this compares the base identifier directly instead,
-        // which is behaviorally equivalent for this purpose.
+        let block = state.identifier().unwrap_or_default();
         let sound_event = match hand_identifier.as_str() {
             "minecraft:bucket" => {
-                if state.identifier == "minecraft:water" {
+                if block == "minecraft:water" {
                     Some(sound_events::BUCKET_FILL_WATER)
-                } else if state.identifier == "minecraft:lava" {
+                } else if block == "minecraft:lava" {
                     Some(sound_events::BUCKET_FILL_LAVA)
-                } else if state.identifier.contains("powder_snow") {
+                } else if block.contains("powder_snow") {
                     Some(sound_events::BUCKET_FILL_POWDER_SNOW)
                 } else {
                     None

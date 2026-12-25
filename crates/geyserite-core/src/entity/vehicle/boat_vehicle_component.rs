@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/vehicle/BoatVehicleComponent.java
 
 use crate::entity::Vec3f;
+use crate::level::block::types::BlockState;
 use crate::level::block::{get_slipperiness, get_water_height};
 use crate::level::physics::BoundingBox;
 use crate::util::block_utils::BlockUtils;
@@ -11,10 +12,20 @@ use crate::util::block_utils::BlockUtils;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BoatStatus { InWater, UnderWater, UnderFlowingWater, OnLand, InAir }
 
+/// What the player does to the boat in a tick
+#[derive(Debug, Clone, Copy)]
+pub struct BoatControl {
+    pub yaw: f32,
+    pub motion: Vec3f,
+    pub steers_left: bool,
+    pub steers_right: bool,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct BoatVehicleComponent {
-    pub status: BoatStatus,
-    pub old_status: BoatStatus,
+    /// Unknown until the first tick
+    pub status: Option<BoatStatus>,
+    pub old_status: Option<BoatStatus>,
     pub water_level: f64,
     pub land_friction: f32,
     pub last_yd: f64,
@@ -23,13 +34,13 @@ pub struct BoatVehicleComponent {
 
 impl Default for BoatVehicleComponent {
     fn default() -> Self {
-        Self { status: BoatStatus::InAir, old_status: BoatStatus::InAir, water_level: f64::MIN, land_friction: 0.0, last_yd: 0.0, delta_rotation: 0.0 }
+        Self { status: None, old_status: None, water_level: f64::MIN, land_friction: 0.0, last_yd: 0.0, delta_rotation: 0.0 }
     }
 }
 
 impl BoatVehicleComponent {
-    /// Java `controlBoat`: returns added horizontal motion and updates yaw.
-    pub fn control(&mut self, yaw: f32, input: (f32, f32)) -> (f32, f32, f32, bool, bool) {
+    /// Ported from: `BoatVehicleComponent.controlBoat`
+    pub fn control(&mut self, yaw: f32, input: (f32, f32)) -> BoatControl {
         let up = input.1 > 0.35;
         let down = input.1 < -0.35;
         let left = input.0 > 0.35;
@@ -39,9 +50,14 @@ impl BoatVehicleComponent {
         let mut acceleration = if right != left && !up && !down { 0.005 } else { 0.0 };
         if up { acceleration += 0.04; }
         if down { acceleration -= 0.005; }
-        let new_yaw = yaw + self.delta_rotation;
-        let radians = -(new_yaw - 90.0).to_radians();
-        (new_yaw, radians.sin() * acceleration, radians.cos() * acceleration, right && !left || up, left && !right || up)
+        let yaw = yaw + self.delta_rotation;
+        let radians = -(yaw - 90.0).to_radians();
+        BoatControl {
+            yaw,
+            motion: Vec3f::new(radians.sin() * acceleration, 0.0, radians.cos() * acceleration),
+            steers_left: right && !left || up,
+            steers_right: left && !right || up,
+        }
     }
 
     /// Updates Java's boat water/land status from the complete bounding box,
@@ -51,36 +67,47 @@ impl BoatVehicleComponent {
         F: FnMut(i32, i32, i32) -> i32,
     {
         self.old_status = self.status;
-        self.status = self.get_status(bounding_box, &mut block_at);
+        self.status = Some(self.get_status(bounding_box, &mut block_at));
     }
 
-    /// Java `floatBoat`. The caller has already established status using the
-    /// current bounding box and writes the returned velocity back to the live
-    /// entity before collision correction.
-    pub fn float_boat(&mut self, bounding_box: &BoundingBox, motion: Vec3f) -> Vec3f {
-        let (gravity, buoyancy, friction) = match self.status {
-            BoatStatus::InWater => {
-                (-0.04, ((self.water_level - bounding_box.min_y()) / bounding_box.size_y()) as f32, 0.9)
+    /// Slows the boat down and lets it float or fall
+    ///
+    /// Ported from: `BoatVehicleComponent.floatBoat`
+    pub fn float_boat(
+        &mut self,
+        bounding_box: &BoundingBox,
+        motion: Vec3f,
+        mut gravity: f64,
+        gravity_attribute: f64,
+    ) -> Vec3f {
+        let mut buoyancy = 0.0;
+        let friction = match self.status {
+            Some(BoatStatus::InWater) => {
+                buoyancy = (self.water_level - bounding_box.min_y()) / bounding_box.size_y();
+                0.9
             }
-            BoatStatus::UnderFlowingWater => {
-                (-0.0007, 0.0, 0.9)
+            Some(BoatStatus::UnderFlowingWater) => {
+                gravity = 7.0e-4;
+                0.9
             }
-            BoatStatus::UnderWater => {
-                (-0.04, 0.01, 0.45)
+            Some(BoatStatus::UnderWater) => {
+                buoyancy = 0.01;
+                0.45
             }
-            BoatStatus::InAir => (-0.04, 0.0, 0.9),
-            BoatStatus::OnLand => {
+            Some(BoatStatus::InAir) => 0.9,
+            Some(BoatStatus::OnLand) => {
                 let friction = self.land_friction;
-                self.land_friction *= 0.5;
-                (-0.04, 0.0, friction)
+                self.land_friction /= 2.0;
+                friction
             }
+            None => 0.05,
         };
         self.delta_rotation *= friction;
-        let mut result = Vec3f::new(motion.x * friction, motion.y + gravity, motion.z * friction);
+        let mut y = motion.y - gravity as f32;
         if buoyancy > 0.0 {
-            result.y = (result.y + buoyancy * (0.04 / 0.65)) * 0.75;
+            y = (y as f64 + buoyancy * (gravity_attribute / 0.65)) as f32 * 0.75;
         }
-        result
+        Vec3f::new(motion.x * friction, y, motion.z * friction)
     }
 
     /// Java `floatBoat`'s special transition from free fall into water. Java
@@ -102,8 +129,8 @@ impl BoatVehicleComponent {
         F: FnMut(i32, i32, i32) -> i32,
         C: FnMut(&BoundingBox) -> bool,
     {
-        if self.old_status != BoatStatus::InAir
-            || matches!(self.status, BoatStatus::InAir | BoatStatus::OnLand)
+        if self.old_status != Some(BoatStatus::InAir)
+            || matches!(self.status, Some(BoatStatus::InAir | BoatStatus::OnLand))
         {
             return false;
         }
@@ -122,7 +149,7 @@ impl BoatVehicleComponent {
         }
         // Java always switches to IN_WATER after this transition, even if the
         // target box was obstructed.
-        self.status = BoatStatus::InWater;
+        self.status = Some(BoatStatus::InWater);
         true
     }
 
@@ -232,6 +259,10 @@ impl BoatVehicleComponent {
             for y in y0..y1 {
                 if edges > 0 && (y == y0 || y == y1 - 1) { continue; }
                 let state = block_at(x, y, z);
+                let block = BlockState::from_java_id(state).block();
+                if block.is_some_and(|block| block.id() == "lily_pad") {
+                    continue;
+                }
                 if BlockUtils::get_collision(state).is_some_and(|collision| collision.check_intersection_i(x, y, z, &shape)) {
                     friction += get_slipperiness(state);
                     count += 1;
@@ -259,10 +290,10 @@ mod tests {
     #[test]
     fn forward_boat_input_sets_both_paddles_and_uses_java_acceleration() {
         let mut boat = BoatVehicleComponent::default();
-        let (_, x, z, left, right) = boat.control(90.0, (0.0, 1.0));
-        assert!(x.abs() < 1e-6);
-        assert!((z - 0.04).abs() < 1e-6);
-        assert!(left && right);
+        let control = boat.control(90.0, (0.0, 1.0));
+        assert!(control.motion.x.abs() < 1e-6);
+        assert!((control.motion.z - 0.04).abs() < 1e-6);
+        assert!(control.steers_left && control.steers_right);
     }
 
     #[test]
@@ -274,14 +305,14 @@ mod tests {
         // boat's top face at y=1.5 and therefore selects its flowing-water
         // status rather than testing only the box centre.
         boat.update_status(&box_, |_, y, _| if y == 1 { falling } else { 0 });
-        assert_eq!(boat.status, BoatStatus::UnderFlowingWater);
+        assert_eq!(boat.status, Some(BoatStatus::UnderFlowingWater));
     }
 
     #[test]
     fn underwater_float_uses_java_drag_and_buoyancy() {
-        let mut boat = BoatVehicleComponent { status: BoatStatus::UnderWater, ..Default::default() };
+        let mut boat = BoatVehicleComponent { status: Some(BoatStatus::UnderWater), ..Default::default() };
         let box_ = BoundingBox::new(0.0, 0.5, 0.0, 1.0, 1.0, 1.0);
-        let motion = boat.float_boat(&box_, Vec3f::new(1.0, 0.0, 1.0));
+        let motion = boat.float_boat(&box_, Vec3f::new(1.0, 0.0, 1.0), 0.04, 0.04);
         assert!((motion.x - 0.45).abs() < 1.0e-6);
         assert!((motion.z - 0.45).abs() < 1.0e-6);
         assert!(motion.y < 0.0 && motion.y > -0.04);
@@ -291,8 +322,8 @@ mod tests {
     fn air_to_water_snaps_only_when_target_hull_is_empty() {
         let source = state("minecraft:water[level=0]");
         let mut boat = BoatVehicleComponent {
-            old_status: BoatStatus::InAir,
-            status: BoatStatus::InWater,
+            old_status: Some(BoatStatus::InAir),
+            status: Some(BoatStatus::InWater),
             ..Default::default()
         };
         let mut box_ = BoundingBox::new(0.5, 2.0, 0.5, 1.0, 1.0, 1.0);
@@ -302,11 +333,11 @@ mod tests {
         // hard-coded 0.101 surface offset.
         assert!((box_.min_y() - (2.0 + 8.0 / 9.0 - 1.0 + 0.101)).abs() < 1.0e-6);
         assert_eq!(motion.y, 0.0);
-        assert_eq!(boat.status, BoatStatus::InWater);
+        assert_eq!(boat.status, Some(BoatStatus::InWater));
 
         let mut blocked = BoatVehicleComponent {
-            old_status: BoatStatus::InAir,
-            status: BoatStatus::UnderWater,
+            old_status: Some(BoatStatus::InAir),
+            status: Some(BoatStatus::UnderWater),
             ..Default::default()
         };
         let mut blocked_box = BoundingBox::new(0.5, 2.0, 0.5, 1.0, 1.0, 1.0);
@@ -314,6 +345,6 @@ mod tests {
         blocked.enter_water_from_air(&mut blocked_box, &mut blocked_motion, |_, y, _| if y == 2 { source } else { 0 }, |_| true);
         assert_eq!(blocked_box, BoundingBox::new(0.5, 2.0, 0.5, 1.0, 1.0, 1.0));
         assert_eq!(blocked_motion.y, -0.3);
-        assert_eq!(blocked.status, BoatStatus::InWater);
+        assert_eq!(blocked.status, Some(BoatStatus::InWater));
     }
 }

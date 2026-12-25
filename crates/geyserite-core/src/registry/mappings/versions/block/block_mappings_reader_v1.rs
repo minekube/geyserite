@@ -3,13 +3,15 @@
 //! Ported from: org/geysermc/geyser/registry/mappings/versions/block/BlockMappingsReader_v1.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/mappings/versions/block/BlockMappingsReader_v1.java
 
+use crate::level::block::java_block::JavaBlock;
+use crate::level::block::types::BlockState;
 use crate::item::exception::InvalidCustomMappingsFileException;
 use crate::level::block::{GeyserCustomBlockComponents, GeyserCustomBlockData, GeyserMaterialInstance};
 use crate::level::block::geyser_custom_block_data::CreativeCategory;
-use crate::registry::block::BlockRegistries;
 use crate::registry::mappings::{CustomBlockMapping, CustomBlockStateMapping, MappingsReader};
+use crate::level::physics::BoundingBox;
+use crate::registry::BlockRegistries;
 use crate::util::block_utils::BlockUtils;
-use crate::util::math::MathUtils;
 use crate::util::MinecraftKey;
 use crate::GeyserImpl;
 use geyserite_api::block::custom::component::{
@@ -22,6 +24,9 @@ use indexmap::{IndexMap, IndexSet};
 use serde_json::{Map as JsonMap, Value as JsonValue};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+
+/// An error refuses the whole block, like the exceptions of Java
+type Result<T, E = InvalidCustomMappingsFileException> = std::result::Result<T, E>;
 
 /// Reads `blocks` mappings with `format_version: 1`.
 pub struct BlockMappingsReaderV1;
@@ -54,47 +59,38 @@ impl BlockMappingsReaderV1 {
         &self,
         identifier: &str,
         element: &JsonValue,
-    ) -> Result<CustomBlockMapping, InvalidCustomMappingsFileException> {
+    ) -> Result<CustomBlockMapping> {
         let object = element
             .as_object()
             .ok_or_else(|| InvalidCustomMappingsFileException::new(format!("Invalid block mappings entry: {element}")))?;
-        let name = object
-            .get("name")
-            .and_then(JsonValue::as_str)
-            .filter(|name| !name.is_empty())
-            .ok_or_else(|| InvalidCustomMappingsFileException::new("A block entry has no name"))?;
-        let included_in_creative_inventory = object
-            .get("included_in_creative_inventory")
-            .and_then(JsonValue::as_bool)
-            .unwrap_or(false);
-        let creative_category = match object.get("creative_category").and_then(JsonValue::as_str) {
-            Some(category) if category.eq_ignore_ascii_case("construction") => Some(CreativeCategory::Construction),
-            Some(category) if category.eq_ignore_ascii_case("nature") => Some(CreativeCategory::Nature),
-            Some(category) if category.eq_ignore_ascii_case("equipment") => Some(CreativeCategory::Equipment),
-            Some(category) if category.eq_ignore_ascii_case("items") => Some(CreativeCategory::Items),
-            Some(category) if category.eq_ignore_ascii_case("none") => None,
+        let name = object.get("name").map(as_string).transpose()?.filter(|name| !name.is_empty());
+        let name = &*name.ok_or_else(|| InvalidCustomMappingsFileException::new("A block entry has no name"))?;
+        let flag = |key| object.get(key).map_or(Ok(false), as_bool);
+        let included_in_creative_inventory = flag("included_in_creative_inventory")?;
+        let creative_category = match object.get("creative_category").map(as_string).transpose()? {
             None => None,
-            Some(category) => {
-                return Err(InvalidCustomMappingsFileException::new(format!(
-                    "Invalid creative category \"{category}\" for block \"{name}\""
-                )));
-            }
+            Some(category) => match category.to_lowercase().as_str() {
+                "construction" => Some(CreativeCategory::Construction),
+                "nature" => Some(CreativeCategory::Nature),
+                "equipment" => Some(CreativeCategory::Equipment),
+                "items" => Some(CreativeCategory::Items),
+                "none" => None,
+                _ => {
+                    return Err(InvalidCustomMappingsFileException::new(format!(
+                        "Invalid creative category \"{category}\" for block \"{name}\""
+                    )));
+                }
+            },
         };
-        let creative_group = object.get("creative_group").and_then(JsonValue::as_str).map(str::to_owned);
-        let only_override_states = object
-            .get("only_override_states")
-            .and_then(JsonValue::as_bool)
-            .unwrap_or(false);
+        let creative_group = object.get("creative_group").map(as_string).transpose()?;
+        let only_override_states = flag("only_override_states")?;
         let block_data_builder = GeyserCustomBlockData::builder()
             .name(name.to_owned())
             .included_in_creative_inventory(included_in_creative_inventory)
             .creative_category(creative_category)
             .creative_group(creative_group);
-        let registry = BlockRegistries::java_block_state_identifier_to_id()
-            .get()
-            .ok_or_else(|| InvalidCustomMappingsFileException::new("Java block state registry has not been populated"))?;
 
-        if registry.contains_key(identifier) {
+        if BlockState::by_identifier(identifier).is_some() {
             let components = self.create_custom_block_components_mapping(element, identifier, name)?;
             let data = block_data_builder
                 .components(components)
@@ -112,7 +108,7 @@ impl BlockMappingsReaderV1 {
         if let Some(JsonValue::Object(overrides)) = object.get("state_overrides") {
             for (state_suffix, override_value) in overrides {
                 let state = format!("{identifier}[{state_suffix}]");
-                if !registry.contains_key(&state) {
+                if BlockState::by_identifier(&state).is_none() {
                     return Err(InvalidCustomMappingsFileException::new(format!(
                         "Unknown Java block state: {state} for state_overrides."
                     )));
@@ -129,12 +125,14 @@ impl BlockMappingsReaderV1 {
             )));
         }
         if !only_override_states {
-            for state in registry.keys().filter(|state| state.starts_with(&format!("{identifier}["))) {
-                if !components_by_state.contains_key(state) {
-                    components_by_state.insert(
-                        state.clone(),
-                        self.create_custom_block_components_mapping(element, state, name)?,
-                    );
+            let block = JavaBlock::by_identifier(identifier)
+                .filter(|block| block.identifier() == identifier);
+            for state in block.into_iter().flat_map(JavaBlock::states) {
+                let state = state.to_string();
+                if !components_by_state.contains_key(&state) {
+                    let components =
+                        self.create_custom_block_components_mapping(element, &state, name)?;
+                    components_by_state.insert(state, components);
                 }
             }
         }
@@ -152,7 +150,7 @@ impl BlockMappingsReaderV1 {
         components_by_state: IndexMap<String, GeyserCustomBlockComponents>,
         identifier: &str,
         override_item: bool,
-    ) -> Result<CustomBlockMapping, InvalidCustomMappingsFileException> {
+    ) -> Result<CustomBlockMapping> {
         let mut values_by_property: IndexMap<String, IndexSet<String>> = IndexMap::new();
         let mut state_properties = IndexMap::new();
         let mut permutations = Vec::new();
@@ -198,79 +196,58 @@ impl BlockMappingsReaderV1 {
         element: &JsonValue,
         state_key: &str,
         name: &str,
-    ) -> Result<GeyserCustomBlockComponents, InvalidCustomMappingsFileException> {
-        let id = BlockRegistries::java_block_state_identifier_to_id()
-            .get()
-            .and_then(|registry| registry.get(state_key))
-            .copied()
-            .unwrap_or(-1);
-        let baseline = self.create_box_component_from_id(id);
+    ) -> Result<GeyserCustomBlockComponents> {
+        let invalid = |error: String| InvalidCustomMappingsFileException::new(error);
+        let id = BlockState::by_identifier(state_key).map_or(-1, |state| state.java_id());
+        let mut collision_boxes = Self::create_collision_boxes(id);
         let mut builder = GeyserCustomBlockComponents::builder()
-            .collision_boxes_unchecked(vec![baseline.clone()])
-            .selection_box_unchecked(baseline);
+            .selection_box(Self::create_selection_box(id))
+            .map_err(invalid)?;
         let Some(node) = element.as_object() else {
-            return Ok(builder.build());
+            return Ok(builder.collision_boxes(collision_boxes).map_err(invalid)?.build());
         };
-        if let Some(selection_box) = node.get("selection_box") {
-            if let Some(selection_box) = Self::read_box_component(selection_box) {
-                builder = builder.selection_box_unchecked(selection_box);
-            }
+        if let Some(selection_box) = Self::read_box_component(node.get("selection_box"))? {
+            builder = builder.selection_box(selection_box).map_err(invalid)?;
         }
-        let mut collision_boxes = node
-            .get("collision_box")
-            .and_then(Self::read_box_components)
-            .unwrap_or_else(|| vec![self.create_box_component_from_id(id)]);
-        if let Some(extended_collision_box) = node
-            .get("extended_collision_box")
-            .and_then(Self::read_box_component)
-        {
-            // Java retains this deprecated mapping syntax by translating it to a
-            // second collision box above the block, clamped to Bedrock's 24-unit
-            // collision height. Keep the same compatibility behavior.
-            let mut origin_y = extended_collision_box.origin_y + 16.0;
-            let mut size_y = extended_collision_box.size_y;
+        if let Some(custom) = Self::read_box_components(node.get("collision_box"))? {
+            collision_boxes = custom;
+        }
+        if let Some(extended) = Self::read_box_component(node.get("extended_collision_box"))? {
+            GeyserImpl::instance().logger().warning("Extended collision boxes are deprecated and will be removed in a future version. Please increase the height using collision boxes instead.");
+            // It was the box above the block. Now it is one more box, which can't be higher than
+            // half a block above it.
+            let mut origin_y = extended.origin_y + 16.0;
+            let mut size_y = extended.size_y;
             if origin_y >= 24.0 {
                 origin_y = 16.0;
                 size_y = 8.0;
             } else if origin_y + size_y > 24.0 {
                 size_y = 24.0 - origin_y;
             }
-            collision_boxes.push(BoxComponent::new(
-                extended_collision_box.origin_x,
-                origin_y,
-                extended_collision_box.origin_z,
-                extended_collision_box.size_x,
-                size_y,
-                extended_collision_box.size_z,
-            ));
+            add_box(&mut collision_boxes, BoxComponent { origin_y, size_y, ..extended });
         }
-        if collision_boxes.len() > 16 {
-            return Err(InvalidCustomMappingsFileException::new(
-                "Cannot have more than 16 collision boxes",
-            ));
-        }
-        builder = builder.collision_boxes_unchecked(collision_boxes);
-        let destructible = node
-            .get("destructible_by_mining")
-            .and_then(JsonValue::as_f64)
-            .unwrap_or(f64::MAX) as f32;
-        builder = builder.destructible_by_mining_unchecked(destructible);
+        builder = builder.collision_boxes(collision_boxes).map_err(invalid)?;
+        // The highest number by default, so that we can tell how long it takes ourselves
+        let destructible = node.get("destructible_by_mining").map_or(Ok(f32::MAX), as_f32)?;
+        builder = builder.destructible_by_mining(destructible).map_err(invalid)?;
         if let Some(geometry) = node.get("geometry") {
-            builder = builder.geometry(Self::create_geometry_component(geometry));
+            builder = builder.geometry(Self::create_geometry_component(geometry)?);
         }
-        builder = builder.display_name(node.get("display_name").and_then(JsonValue::as_str).unwrap_or(name).to_owned());
-        if let Some(value) = node.get("friction").and_then(JsonValue::as_f64) {
-            builder = builder.friction_unchecked(value as f32);
+        let display_name = node.get("display_name").map_or_else(|| Ok(name.to_owned()), as_string)?;
+        builder = builder.display_name(display_name);
+        if let Some(value) = node.get("friction") {
+            builder = builder.friction(as_f32(value)?).map_err(invalid)?;
         }
-        if let Some(value) = node.get("light_emission").and_then(JsonValue::as_i64) {
-            builder = builder.light_emission_unchecked(value as i32);
+        if let Some(value) = node.get("light_emission") {
+            builder = builder.light_emission(as_i32(value)?).map_err(invalid)?;
         }
-        if let Some(value) = node.get("light_dampening").and_then(JsonValue::as_i64) {
-            builder = builder.light_dampening_unchecked(value as i32);
+        if let Some(value) = node.get("light_dampening") {
+            builder = builder.light_dampening(as_i32(value)?).map_err(invalid)?;
         }
-        builder = builder.place_air(node.get("place_air").and_then(JsonValue::as_bool).unwrap_or(true));
-        if let Some(transformation) = node.get("transformation").and_then(JsonValue::as_object) {
-            builder = builder.transformation_unchecked(Self::create_transformation_component(transformation));
+        builder = builder.place_air(node.get("place_air").map_or(Ok(true), as_bool)?);
+        if let Some(value) = node.get("transformation") {
+            let transformation = Self::create_transformation_component(value)?;
+            builder = builder.transformation(transformation).map_err(invalid)?;
         }
         if node.contains_key("unit_cube") {
             builder = builder.geometry(GeometryComponent::builder().identifier("minecraft:geometry.full_block".to_owned()).build());
@@ -278,7 +255,7 @@ impl BlockMappingsReaderV1 {
         if let Some(materials) = node.get("material_instances").and_then(JsonValue::as_object) {
             for (key, material) in materials {
                 if let Some(material) = material.as_object() {
-                    builder = builder.material_instance(key.clone(), Self::create_material_instance_component(material));
+                    builder = builder.material_instance(key.clone(), Self::create_material_instance_component(material)?);
                 }
             }
         }
@@ -288,152 +265,130 @@ impl BlockMappingsReaderV1 {
             .and_then(|filter| filter.get("conditions"))
             .and_then(JsonValue::as_array)
         {
-            builder = builder.placement_filter(Self::create_placement_filter_component(conditions));
+            builder = builder.placement_filter(Self::create_placement_filter_component(conditions)?);
         }
         if let Some(tags) = node.get("tags").and_then(JsonValue::as_array) {
-            builder = builder.tags(tags.iter().filter_map(JsonValue::as_str).map(str::to_owned).collect());
+            builder = builder.tags(tags.iter().map(as_string).collect::<Result<_>>()?);
         }
         Ok(builder.build())
     }
 
-    fn create_box_component_from_id(&self, java_id: i32) -> BoxComponent {
-        let Some(collision) = BlockUtils::get_collision(java_id) else {
-            return BoxComponent::empty_box();
-        };
-        let boxes = collision.bounding_boxes();
-        if boxes.is_empty() {
-            return BoxComponent::empty_box();
-        }
-        let (mut min_x, mut min_y, mut min_z) = (5.0f32, 5.0f32, 5.0f32);
-        let (mut max_x, mut max_y, mut max_z) = (-5.0f32, -5.0f32, -5.0f32);
-        for bounding_box in boxes {
-            let (offset_x, offset_y, offset_z) = (
-                bounding_box.size_x() as f32 * 0.5,
-                bounding_box.size_y() as f32 * 0.5,
-                bounding_box.size_z() as f32 * 0.5,
-            );
-            min_x = min_x.min(bounding_box.middle_x() as f32 - offset_x);
-            min_y = min_y.min(bounding_box.middle_y() as f32 - offset_y);
-            min_z = min_z.min(bounding_box.middle_z() as f32 - offset_z);
-            max_x = max_x.max(bounding_box.middle_x() as f32 + offset_x);
-            max_y = max_y.max(bounding_box.middle_y() as f32 + offset_y);
-            max_z = max_z.max(bounding_box.middle_z() as f32 + offset_z);
-        }
-        min_x = MathUtils::clamp_f32(min_x, 0.0, 1.0);
-        min_y = MathUtils::clamp_f32(min_y, 0.0, 1.0);
-        min_z = MathUtils::clamp_f32(min_z, 0.0, 1.0);
-        max_x = MathUtils::clamp_f32(max_x, 0.0, 1.0);
-        max_y = MathUtils::clamp_f32(max_y, 0.0, 1.0);
-        max_z = MathUtils::clamp_f32(max_z, 0.0, 1.0);
-        BoxComponent::new(
-            16.0 * (1.0 - max_x) - 8.0,
-            16.0 * min_y,
-            16.0 * min_z - 8.0,
-            16.0 * (max_x - min_x),
-            16.0 * (max_y - min_y),
-            16.0 * (max_z - min_z),
-        )
+    /// One box around the outline of the block. Blocks such as plants have one but no collision.
+    fn create_selection_box(java_id: i32) -> BoxComponent {
+        let shapes = BlockRegistries::shapes().get();
+        let boxes = shapes.and_then(|shapes| shapes.get(usize::try_from(java_id).ok()?));
+        let corners = boxes.into_iter().flat_map(|boxes| boxes.iter()).map(corners);
+        corners
+            .reduce(|(min, max), (other_min, other_max)| {
+                let each = |f: fn(f32, f32) -> f32, a: [f32; 3], b: [f32; 3]| [0, 1, 2].map(|i| f(a[i], b[i]));
+                (each(f32::min, min, other_min), each(f32::max, max, other_max))
+            })
+            .map_or(BoxComponent::EMPTY_BOX, |corners| bedrock_box(corners, 1.0))
     }
 
-    fn read_box_component(element: &JsonValue) -> Option<BoxComponent> {
-        let object = element.as_object()?;
-        let origin = object.get("origin")?.as_array()?;
-        let size = object.get("size")?.as_array()?;
-        Some(BoxComponent::new(
-            origin.get(0)?.as_f64()? as f32,
-            origin.get(1)?.as_f64()? as f32,
-            origin.get(2)?.as_f64()? as f32,
-            size.get(0)?.as_f64()? as f32,
-            size.get(1)?.as_f64()? as f32,
-            size.get(2)?.as_f64()? as f32,
-        ))
-    }
-
-    /// Reads Java's accepted single-object or array collision-box syntax.
-    fn read_box_components(element: &JsonValue) -> Option<Vec<BoxComponent>> {
-        match element {
-            JsonValue::Object(_) => Self::read_box_component(element).map(|box_component| vec![box_component]),
-            JsonValue::Array(values) => {
-                let boxes: Vec<_> = values.iter().filter_map(Self::read_box_component).collect();
-                (!boxes.is_empty()).then_some(boxes)
+    /// Every box of the collision by itself, so that players can walk up custom stairs
+    fn create_collision_boxes(java_id: i32) -> Vec<BoxComponent> {
+        let mut boxes = Vec::new();
+        if let Some(collision) = BlockUtils::get_collision(java_id) {
+            for bounding_box in collision.bounding_boxes() {
+                add_box(&mut boxes, bedrock_box(corners(bounding_box), 1.5));
             }
-            _ => None,
         }
+        if boxes.is_empty() {
+            boxes.push(BoxComponent::EMPTY_BOX);
+        }
+        boxes
     }
 
-    fn create_geometry_component(element: &JsonValue) -> GeometryComponent {
-        if let Some(identifier) = element.as_str() {
-            return GeometryComponent::builder().identifier(identifier.to_owned()).build();
+    fn read_box_component(element: Option<&JsonValue>) -> Result<Option<BoxComponent>> {
+        let Some(object) = element.and_then(JsonValue::as_object) else { return Ok(None) };
+        let (Some(origin), Some(size)) = (object.get("origin"), object.get("size")) else {
+            return Ok(None);
+        };
+        let [origin_x, origin_y, origin_z] = as_three(origin, as_f32)?;
+        let [size_x, size_y, size_z] = as_three(size, as_f32)?;
+        Ok(Some(BoxComponent { origin_x, origin_y, origin_z, size_x, size_y, size_z }))
+    }
+
+    /// One box or a list of boxes, `None` if there isn't any
+    fn read_box_components(element: Option<&JsonValue>) -> Result<Option<Vec<BoxComponent>>> {
+        let elements = match element {
+            Some(JsonValue::Array(elements)) => elements.as_slice(),
+            Some(element) => std::slice::from_ref(element),
+            None => &[],
+        };
+        let mut boxes = Vec::new();
+        for element in elements {
+            if let Some(read) = Self::read_box_component(Some(element))? {
+                add_box(&mut boxes, read);
+            }
         }
-        let object = element.as_object().unwrap();
+        Ok(Some(boxes).filter(|boxes| !boxes.is_empty()))
+    }
+
+    fn create_geometry_component(element: &JsonValue) -> Result<GeometryComponent> {
+        let Some(object) = element.as_object() else {
+            return Ok(GeometryComponent::builder().identifier(as_string(element)?).build());
+        };
         let mut builder = GeometryComponent::builder();
-        if let Some(identifier) = object.get("identifier").and_then(JsonValue::as_str) {
-            builder = builder.identifier(identifier.to_owned());
+        if let Some(identifier) = object.get("identifier") {
+            builder = builder.identifier(as_string(identifier)?);
         }
         if let Some(visibility) = object.get("bone_visibility").and_then(JsonValue::as_object) {
-            let values = visibility
-                .iter()
-                .filter_map(|(key, value)| match value {
-                    JsonValue::Bool(value) => Some((key.clone(), if *value { "1" } else { "0" }.to_owned())),
-                    JsonValue::String(value) => Some((key.clone(), value.clone())),
-                    _ => None,
-                })
-                .collect();
-            builder = builder.bone_visibility(Some(values));
+            let values = visibility.iter().map(|(bone, value)| {
+                let value = match value {
+                    JsonValue::Bool(value) => if *value { "1" } else { "0" }.to_owned(),
+                    molang => as_string(molang)?,
+                };
+                Ok((bone.clone(), value))
+            });
+            builder = builder.bone_visibility(Some(values.collect::<Result<_>>()?));
         }
-        builder.build()
+        Ok(builder.build())
     }
 
-    fn create_transformation_component(object: &JsonMap<String, JsonValue>) -> TransformationComponent {
-        let read_i32 = |key: &str| -> [i32; 3] {
-            object.get(key).and_then(JsonValue::as_array).map(|values| [
-                values.get(0).and_then(JsonValue::as_i64).unwrap_or(0) as i32,
-                values.get(1).and_then(JsonValue::as_i64).unwrap_or(0) as i32,
-                values.get(2).and_then(JsonValue::as_i64).unwrap_or(0) as i32,
-            ]).unwrap_or([0; 3])
+    fn create_transformation_component(element: &JsonValue) -> Result<TransformationComponent> {
+        let object = element.as_object().ok_or_else(|| not_a(element, "an object"))?;
+        let numbers = |key, default| {
+            object.get(key).map_or(Ok([default; 3]), |values| as_three(values, as_f32))
         };
-        let read_f32 = |key: &str, default: f32| -> [f32; 3] {
-            object.get(key).and_then(JsonValue::as_array).map(|values| [
-                values.get(0).and_then(JsonValue::as_f64).unwrap_or(default as f64) as f32,
-                values.get(1).and_then(JsonValue::as_f64).unwrap_or(default as f64) as f32,
-                values.get(2).and_then(JsonValue::as_f64).unwrap_or(default as f64) as f32,
-            ]).unwrap_or([default; 3])
-        };
-        let rotation = read_i32("rotation");
-        let scale = read_f32("scale", 1.0);
-        let translation = read_f32("translation", 0.0);
-        TransformationComponent::new(
-            rotation[0], rotation[1], rotation[2], scale[0], scale[1], scale[2],
-            translation[0], translation[1], translation[2],
-        )
+        let [rx, ry, rz] =
+            object.get("rotation").map_or(Ok([0; 3]), |values| as_three(values, as_i32))?;
+        let [sx, sy, sz] = numbers("scale", 1.0)?;
+        let [tx, ty, tz] = numbers("translation", 0.0)?;
+        Ok(TransformationComponent::new(rx, ry, rz, sx, sy, sz, tx, ty, tz))
     }
 
-    fn create_material_instance_component(object: &JsonMap<String, JsonValue>) -> MaterialInstance {
-        GeyserMaterialInstance::builder()
-            .texture(object.get("texture").and_then(JsonValue::as_str).map(str::to_owned))
-            .render_method(Some(object.get("render_method").and_then(JsonValue::as_str).unwrap_or("opaque").to_owned()))
-            .face_dimming(object.get("face_dimming").and_then(JsonValue::as_bool).unwrap_or(true))
-            .ambient_occlusion(object.get("ambient_occlusion").and_then(JsonValue::as_bool).unwrap_or(true))
-            .build()
+    fn create_material_instance_component(object: &JsonMap<String, JsonValue>) -> Result<MaterialInstance> {
+        let render_method = object.get("render_method").map_or_else(|| Ok("opaque".to_owned()), as_string)?;
+        Ok(GeyserMaterialInstance::builder()
+            .texture(object.get("texture").map(as_string).transpose()?)
+            .render_method(Some(render_method))
+            .face_dimming(object.get("face_dimming").map_or(Ok(true), as_bool)?)
+            .ambient_occlusion(object.get("ambient_occlusion").map_or(Ok(true), as_bool)?)
+            .build())
     }
 
-    fn create_placement_filter_component(values: &[JsonValue]) -> Vec<PlacementConditions> {
-        values.iter().filter_map(JsonValue::as_object).map(|condition| {
-            let faces = condition.get("allowed_faces").and_then(JsonValue::as_array).into_iter().flatten()
-                .filter_map(JsonValue::as_str).filter_map(|face| face.to_uppercase().parse::<Face>().ok()).collect::<HashSet<_>>();
+    fn create_placement_filter_component(values: &[JsonValue]) -> Result<Vec<PlacementConditions>> {
+        let conditions = values.iter().filter_map(JsonValue::as_object).map(|condition| {
+            let list = |key| condition.get(key).and_then(JsonValue::as_array).into_iter().flatten();
+            let faces = list("allowed_faces")
+                .map(|face| as_string(face)?.parse::<Face>().map_err(InvalidCustomMappingsFileException::new))
+                .collect::<Result<HashSet<_>>>()?;
             let mut filters = IndexMap::new();
-            for filter in condition.get("block_filter").and_then(JsonValue::as_array).into_iter().flatten() {
-                if let Some(tag) = filter.as_object().and_then(|object| object.get("tags")).and_then(JsonValue::as_str) {
-                    filters.insert(tag.to_owned(), BlockFilterType::Tag);
+            for filter in list("block_filter") {
+                if let Some(tags) = filter.get("tags") {
+                    filters.insert(as_string(tags)?, BlockFilterType::Tag);
                 } else if let Some(block) = filter.as_str() {
                     filters.insert(block.to_owned(), BlockFilterType::Block);
                 }
             }
-            PlacementConditions::new(faces, filters)
-        }).collect()
+            Ok(PlacementConditions::new(faces, filters))
+        });
+        conditions.collect()
     }
 
-    fn split_state_string(state: &str) -> Result<Vec<&str>, InvalidCustomMappingsFileException> {
+    fn split_state_string(state: &str) -> Result<Vec<&str>> {
         let open = state.find('[').ok_or_else(|| InvalidCustomMappingsFileException::new(format!("Invalid Java block state: {state}")))?;
         let states = state.get(open + 1..state.len().saturating_sub(1))
             .ok_or_else(|| InvalidCustomMappingsFileException::new(format!("Invalid Java block state: {state}")))?;
@@ -441,9 +396,89 @@ impl BlockMappingsReaderV1 {
     }
 }
 
+/// Java collects the boxes in a set
+fn add_box(boxes: &mut Vec<BoxComponent>, new: BoxComponent) {
+    if !boxes.contains(&new) {
+        boxes.push(new);
+    }
+}
+
+type Corners = ([f32; 3], [f32; 3]);
+
+fn corners(java: &BoundingBox) -> Corners {
+    let middle = [java.middle_x(), java.middle_y(), java.middle_z()];
+    let offset = [java.size_x(), java.size_y(), java.size_z()].map(|size| size * 0.5);
+    ([0, 1, 2].map(|i| (middle[i] - offset[i]) as f32), [0, 1, 2].map(|i| (middle[i] + offset[i]) as f32))
+}
+
+/// Bedrock doesn't allow boxes outside of the block, only collisions can be a bit higher
+fn bedrock_box((min, max): Corners, highest: f32) -> BoxComponent {
+    let [min_x, min_y, min_z] = min.map(|it| it.clamp(0.0, 1.0));
+    let (max_x, max_y, max_z) =
+        (max[0].clamp(0.0, 1.0), max[1].clamp(0.0, highest), max[2].clamp(0.0, 1.0));
+    BoxComponent {
+        // For some odd reason X is mirrored on Bedrock
+        origin_x: 16.0 * (1.0 - max_x) - 8.0,
+        origin_y: 16.0 * min_y,
+        origin_z: 16.0 * min_z - 8.0,
+        size_x: 16.0 * (max_x - min_x),
+        size_y: 16.0 * (max_y - min_y),
+        size_z: 16.0 * (max_z - min_z),
+    }
+}
+
+// The getters of Java's JSON library. They also read numbers and booleans in quotes, and numbers
+// with decimals as an integer.
+
+fn not_a(value: &JsonValue, expected: &str) -> InvalidCustomMappingsFileException {
+    InvalidCustomMappingsFileException::new(format!("Expected {expected}, but got {value}"))
+}
+
+fn as_string(value: &JsonValue) -> Result<String> {
+    match value {
+        JsonValue::String(value) => Ok(value.clone()),
+        JsonValue::Number(_) | JsonValue::Bool(_) => Ok(value.to_string()),
+        _ => Err(not_a(value, "a text")),
+    }
+}
+
+fn as_bool(value: &JsonValue) -> Result<bool> {
+    match value {
+        JsonValue::Bool(value) => Ok(*value),
+        _ => Ok(as_string(value)?.eq_ignore_ascii_case("true")),
+    }
+}
+
+fn as_f32(value: &JsonValue) -> Result<f32> {
+    let number = match value {
+        JsonValue::Number(value) => value.as_f64().map(|it| it as f32),
+        JsonValue::String(value) => value.trim().parse().ok(),
+        _ => None,
+    };
+    number.ok_or_else(|| not_a(value, "a number"))
+}
+
+fn as_i32(value: &JsonValue) -> Result<i32> {
+    let number = match value {
+        JsonValue::Number(value) => value.as_f64().map(|it| it as i32),
+        JsonValue::String(value) => value.parse().ok(),
+        _ => None,
+    };
+    number.ok_or_else(|| not_a(value, "a number"))
+}
+
+fn as_three<T>(value: &JsonValue, read: fn(&JsonValue) -> Result<T>) -> Result<[T; 3]> {
+    match value.as_array().map(Vec::as_slice) {
+        Some([x, y, z, ..]) => Ok([read(x)?, read(y)?, read(z)?]),
+        _ => Err(not_a(value, "three numbers")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::BlockMappingsReaderV1;
+    use super::{BlockMappingsReaderV1, CustomBlockMapping};
+    use crate::level::block::java_block::JavaBlock;
+    use geyserite_api::block::custom::component::{BoxComponent, CustomBlockComponents};
     use crate::level::block::geyser_custom_block_data::CreativeCategory;
     use crate::registry::mappings::mappings_config_reader::MappingsConfigReader;
     use crate::registry::mappings::{MappingsReader, MappingsType};
@@ -491,9 +526,97 @@ mod tests {
                 "stone",
             )
             .unwrap();
-        use geyserite_api::block::custom::component::CustomBlockComponents;
         assert_eq!(components.collision_boxes().len(), 3);
         assert_eq!(components.collision_boxes()[2].origin_y, 16.0);
+    }
+
+    fn read(mappings: serde_json::Value) -> Vec<CustomBlockMapping> {
+        crate::registry::Registries::load();
+        let mut received = Vec::new();
+        let mappings = mappings.as_object().unwrap();
+        BlockMappingsReaderV1
+            .read(Path::new("test.json"), mappings, &mut |_, mapping| received.push(mapping));
+        received
+    }
+
+    /// The boxes of a Java state that a mapping doesn't say anything about
+    fn default_boxes(state: &str) -> (BoxComponent, Vec<BoxComponent>) {
+        crate::registry::Registries::load();
+        let components = BlockMappingsReaderV1
+            .create_custom_block_components_mapping(&json!({}), state, "test")
+            .unwrap();
+        (*components.selection_box().unwrap(), components.collision_boxes().to_vec())
+    }
+
+    #[test]
+    fn custom_blocks_have_the_shape_of_the_java_block() {
+        let (outline, collision) = default_boxes(
+            "minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]",
+        );
+        assert_eq!(outline, BoxComponent::FULL_BOX);
+        assert_eq!(collision.len(), 2, "you can walk up: {collision:?}");
+        assert!(collision.contains(&BoxComponent::new(-8.0, 0.0, -8.0, 16.0, 8.0, 16.0)));
+
+        let (outline, collision) = default_boxes(
+            "minecraft:oak_fence[east=false,north=false,south=false,waterlogged=false,west=false]",
+        );
+        assert_eq!(collision, [BoxComponent::new(-2.0, 0.0, -2.0, 4.0, 24.0, 4.0)]);
+        assert_eq!(outline, BoxComponent::new(-2.0, 0.0, -2.0, 4.0, 16.0, 4.0));
+
+        // Players walk through flowers, but still have to be able to click them
+        let (outline, collision) = default_boxes("minecraft:poppy");
+        assert_eq!(collision, [BoxComponent::EMPTY_BOX]);
+        assert!(outline.size_y > 8.0, "{outline:?}");
+    }
+
+    #[test]
+    fn bedrock_accepts_the_shape_of_every_java_block() {
+        crate::registry::Registries::load();
+        for state in JavaBlock::all().iter().flat_map(JavaBlock::states).map(|it| it.to_string()) {
+            BlockMappingsReaderV1
+                .create_custom_block_components_mapping(&json!({}), &state, "test")
+                .unwrap_or_else(|error| panic!("{state}: {error}"));
+        }
+    }
+
+    #[test]
+    fn numbers_can_have_decimals_or_quotes() {
+        let mapping = read(json!({"stone": {
+            "name": "stone",
+            "light_emission": 7.0,
+            "light_dampening": "3",
+            "friction": "0.5",
+            "transformation": {"rotation": [90.0, 0, -90], "scale": [1, 2, 0.5]}
+        }}))
+        .remove(0);
+        let components = mapping.data.components().unwrap();
+        assert_eq!((components.light_emission(), components.light_dampening()), (Some(7), Some(3)));
+        assert_eq!(components.friction(), Some(0.5));
+        let transformation = components.transformation().unwrap();
+        assert_eq!((transformation.rx, transformation.ry, transformation.rz), (90, 0, -90));
+        assert_eq!((transformation.sx, transformation.sy, transformation.sz), (1.0, 2.0, 0.5));
+    }
+
+    #[test]
+    fn a_block_with_a_mistake_is_refused_but_not_the_others() {
+        let mistakes = [
+            json!({"collision_box": {"origin": [-8, 0, -8], "size": [17, 16, 16]}}),
+            json!({"selection_box": {"origin": [-8, 0, -8], "size": [16, 24, 16]}}),
+            json!({"selection_box": {"origin": [-8, 0], "size": [16, 16, 16]}}),
+            json!({"transformation": {"rotation": [45, 0, 0]}}),
+            json!({"light_emission": 16}),
+            json!({"friction": 1.5}),
+            json!({"friction": "slippery"}),
+            json!({"placement_filter": {"conditions": [{"allowed_faces": ["side"]}]}}),
+            json!({"geometry": null}),
+        ];
+        for mistake in mistakes {
+            let mut stone = mistake.clone();
+            stone["name"] = json!("stone");
+            let read = read(json!({"stone": stone, "dirt": {"name": "dirt"}}));
+            let names: Vec<_> = read.iter().map(|it| it.data.identifier().to_string()).collect();
+            assert_eq!(names, ["geyser_custom:dirt"], "{mistake}");
+        }
     }
 
     #[test]
@@ -521,7 +644,6 @@ mod tests {
         assert_eq!(mappings.len(), 1);
         assert_eq!(mappings[0].0, "minecraft:stone");
         assert_eq!(mappings[0].1.data.identifier(), "geyser_custom:from_temp_mapping");
-        use geyserite_api::block::custom::component::CustomBlockComponents;
         assert_eq!(mappings[0].1.data.components().unwrap().collision_boxes().len(), 2);
     }
 }

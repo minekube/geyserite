@@ -112,7 +112,7 @@ pub(crate) fn block_state_nbt(block: &BedrockBlock) -> Compound {
         (name.clone(), value)
     });
     Compound::from([
-        ("name".into(), Value::String(block.identifier.clone())),
+        ("name".into(), Value::String(block.identifier.to_string())),
         ("states".into(), Value::Compound(states.collect())),
     ])
 }
@@ -124,14 +124,16 @@ mod tests {
     use crate::level::block::java_block::state;
 
     fn tag(state: BlockState) -> Option<Compound> {
-        let mut bedrock = vec![BedrockBlock::default(); 40_000];
+        let mut java_to_bedrock = vec![0; 40_000];
         let propagule = JavaBlock::by_identifier("mangrove_propagule").unwrap().states().last();
-        bedrock[propagule.unwrap().java_id() as usize] = BedrockBlock {
+        java_to_bedrock[propagule.unwrap().java_id() as usize] = 1;
+        let propagule = BedrockBlock {
+            runtime_id: 1,
             identifier: "minecraft:mangrove_propagule".into(),
-            states: std::sync::Arc::new([("hanging".to_string(), BedrockBlockStateValue::Byte(0))].into()),
-            ..Default::default()
+            states: [("hanging".to_string(), BedrockBlockStateValue::Byte(0))].into(),
         };
-        let mappings = BlockMappings { java_to_bedrock: bedrock, ..Default::default() };
+        let bedrock_blocks = vec![BedrockBlock::default(), propagule];
+        let mappings = BlockMappings { java_to_bedrock, bedrock_blocks, ..Default::default() };
         let tag = bedrock_only_tag(&mappings, state, (1, 2, 3));
         assert_eq!(tag.is_some(), has_bedrock_only_tag(state));
         tag.map(|mut tag| {

@@ -107,4 +107,5 @@ geyserite-test-harness = { path = "crates/geyserite-test-harness" }
 [profile.release]
 lto = true
 codegen-units = 1
-strip = true
+# The names of the functions stay, profiles are useless without them
+strip = "debuginfo"

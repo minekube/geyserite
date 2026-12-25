@@ -2,11 +2,13 @@
 //!
 //! Ported from: `GeyserStandaloneBootstrap.main` and `onGeyserEnable`, without the GUI.
 
+mod allocator;
 mod arguments;
 mod bootstrap;
 mod console;
 mod geyser_standalone_logger;
 mod log_file;
+mod profiling;
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -65,6 +67,7 @@ async fn run(arguments: &Arguments, logger: GeyserStandaloneLogger) -> anyhow::R
     let bootstrap = GeyserStandaloneBootstrap::new(arguments, logger.clone(), stop.clone());
     let config = bootstrap.load_config()?;
     bootstrap.set_debug(config.debug_mode, config.advanced.bedrock.nethernet_debug);
+    let profiles = bootstrap.config_folder().join("profiles");
     let geyser = Geyser::load(Box::new(bootstrap), config);
 
     let signals = stop.clone();
@@ -90,6 +93,8 @@ async fn run(arguments: &Arguments, logger: GeyserStandaloneLogger) -> anyhow::R
     if started.is_ok() {
         let stopped = stop.clone();
         console::start(geyser, logger, move || stopped.notify_one());
+        profiling::serve_if_wanted(profiles).await;
+        allocator::release_freed_memory();
         stop.notified().await;
     }
     geyser.shutdown().await;

@@ -138,8 +138,7 @@ fn check_place_sound(session: &GeyserSession, pos: &BlockPos, java_block_state: 
 /// }
 /// ```
 fn check_interact_sound(session: &GeyserSession, pos: &BlockPos, java_block_state: i32) {
-    use crate::registry::BlockRegistries;
-    use crate::translator::sound::{handle_block_interaction, InteractionBlockState};
+    use crate::translator::sound::handle_block_interaction;
 
     // Check if player is interacting
     if !session.is_interacting() {
@@ -157,20 +156,8 @@ fn check_interact_sound(session: &GeyserSession, pos: &BlockPos, java_block_stat
     // Clear interaction state
     session.set_interacting(false);
 
-    // Matches Java's `BlockState.of(packet.getEntry().getBlock())` - see
-    // `InteractionBlockState`'s doc comment for why this port uses the block's base Java
-    // identifier rather than a fully property-annotated `state.toString()`.
-    let identifier = BlockRegistries::java_blocks()
-        .get(&java_block_state)
-        .map(|mapping| mapping.identifier.clone())
-        .unwrap_or_default();
-
-    let state = InteractionBlockState {
-        java_block_state,
-        identifier,
-    };
-
-    handle_block_interaction(session, (pos.x as f32, pos.y as f32, pos.z as f32), &state);
+    let state = BlockState::from_java_id(java_block_state);
+    handle_block_interaction(session, (pos.x as f32, pos.y as f32, pos.z as f32), state);
 }
 
 impl JavaBlockUpdateTranslator {

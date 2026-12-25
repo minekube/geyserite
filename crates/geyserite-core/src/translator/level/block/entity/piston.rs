@@ -594,13 +594,16 @@ mod tests {
         use crate::registry::{BedrockBlock, BedrockBlockStateValue};
 
         let log = state("oak_log", &[("axis", "x")]);
-        let mut blocks = vec![BedrockBlock::default(); log.java_id() as usize + 1];
-        blocks[log.java_id() as usize] = BedrockBlock {
+        let bedrock_log = BedrockBlock {
+            runtime_id: 0,
             identifier: "minecraft:oak_log".into(),
-            states: std::sync::Arc::new([("pillar_axis".into(), BedrockBlockStateValue::String("x".into()))].into()),
+            states: [("pillar_axis".into(), BedrockBlockStateValue::String("x".into()))].into(),
+        };
+        let mappings = BlockMappings {
+            java_to_bedrock: vec![0; log.java_id() as usize + 1],
+            bedrock_blocks: vec![bedrock_log],
             ..Default::default()
         };
-        let mappings = BlockMappings { java_to_bedrock: blocks, ..Default::default() };
         let mut piston = PistonState::new((4, 65, -2), Direction::East, false, false);
         piston.action = PistonAction::Pushing;
 

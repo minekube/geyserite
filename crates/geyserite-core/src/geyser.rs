@@ -216,7 +216,12 @@ impl Geyser {
         }
         let started_at = Instant::now();
         self.initialize().await;
-        let commands = CommandRegistry::new(&self.extension_manager.extensions(), &self.event_bus, &self.config_folder);
+        let commands = CommandRegistry::new(
+            self.bootstrap.commands(),
+            &self.extension_manager.extensions(),
+            &self.event_bus,
+            &self.config_folder,
+        );
         let commands = self.command_registry.get_or_init(|| commands);
         self.start_instance(false).await?;
         commands.register_permissions(&self.event_bus);

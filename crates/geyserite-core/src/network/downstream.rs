@@ -9,7 +9,7 @@
 
 use std::io;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -122,9 +122,14 @@ enum Outgoing {
 }
 
 /// Writes the packets until the connection is closed, which happens after the last one was written
-async fn write_packets(mut outgoing: mpsc::UnboundedReceiver<Outgoing>, mut writer: OwnedWriteHalf) {
+async fn write_packets(
+    mut outgoing: mpsc::UnboundedReceiver<Outgoing>,
+    mut writer: OwnedWriteHalf,
+    queued: Arc<AtomicUsize>,
+) {
     let mut codec = PacketCodec::new();
     while let Some(next) = outgoing.recv().await {
+        queued.fetch_sub(1, Ordering::Relaxed);
         let packet = match next {
             Outgoing::Packet(packet) => packet,
             Outgoing::Compression(threshold) => {
@@ -236,6 +241,8 @@ impl DownstreamReader {
 #[derive(Clone)]
 pub struct DownstreamSession {
     outgoing: mpsc::UnboundedSender<Outgoing>,
+    /// How many of them wait, the channel can't tell
+    queued: Arc<AtomicUsize>,
     connected: Arc<watch::Sender<bool>>,
     state: Arc<AtomicU8>,
     /// The session whose packets are captured
@@ -259,9 +266,8 @@ impl DownstreamSession {
             .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
         let (reader, writer) = stream.into_split();
         let (outgoing, packets) = mpsc::unbounded_channel();
-        tokio::spawn(write_packets(packets, writer));
-
         let (session, connected) = Self::new(outgoing);
+        tokio::spawn(write_packets(packets, writer, session.queued.clone()));
         let reader = DownstreamReader {
             reader,
             codec: PacketCodec::new(),
@@ -275,6 +281,7 @@ impl DownstreamSession {
         let (connected, receiver) = watch::channel(true);
         let session = Self {
             outgoing,
+            queued: Arc::default(),
             connected: Arc::new(connected),
             state: Arc::new(AtomicU8::new(state_to_u8(ProtocolState::Handshake))),
             #[cfg(feature = "packet-capture")]
@@ -309,7 +316,13 @@ impl DownstreamSession {
         if self.is_closed() {
             return Err(JavaProtocolError::ConnectionClosed);
         }
+        self.queued.fetch_add(1, Ordering::Relaxed);
         self.outgoing.send(outgoing).map_err(|_| JavaProtocolError::ConnectionClosed)
+    }
+
+    /// How many packets wait to be sent
+    pub fn queued(&self) -> usize {
+        self.queued.load(Ordering::Relaxed)
     }
 
     /// Compresses the packets that are sent from now on
@@ -326,6 +339,7 @@ impl DownstreamSession {
     pub fn close(&self) -> bool {
         let was_open = self.connected.send_replace(false);
         if was_open {
+            self.queued.fetch_add(1, Ordering::Relaxed);
             let _ = self.outgoing.send(Outgoing::Close);
         }
         was_open

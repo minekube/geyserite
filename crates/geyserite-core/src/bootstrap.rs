@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use crate::command::GeyserCommand;
 use crate::config::GeyserConfig;
 
 /// What runs Geyser: the standalone program, or a test.
@@ -23,6 +24,11 @@ pub trait GeyserBootstrap: Send + Sync {
     /// The file with the messages since the start, for a dump.
     fn log_file(&self) -> Option<PathBuf> {
         None
+    }
+
+    /// Commands that only make sense for this program.
+    fn commands(&self) -> Vec<GeyserCommand> {
+        Vec::new()
     }
 
     /// Ends the program, for the stop command.

@@ -3,17 +3,21 @@
 //! Ported from: org/geysermc/geyser/level/block/type/Block.java
 //! Ported from: org/geysermc/geyser/level/block/type/BlockState.java
 //! Ported from: org/geysermc/geyser/level/block/type/BannerBlock.java
+//! Ported from: org/geysermc/geyser/level/block/type/ChestBlock.java
 //! Ported from: org/geysermc/geyser/level/block/type/WallSkullBlock.java
 //!
 //! `block_states.json` is extracted from Blocks.java by `tools/extract_block_states.ts`.
 
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use geyserite_protocol_java::data::BlockEntityType;
 use serde::Deserialize;
 
 use super::types::BlockState;
-use crate::level::physics::Direction;
+use crate::level::physics::{Direction, PistonBehavior};
+
+const NAMESPACE: &str = "minecraft:";
 
 /// The subclass of `Block` in Java
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -39,13 +43,16 @@ pub enum BlockClass {
 
 #[derive(Debug, Deserialize)]
 pub struct JavaBlock {
-    /// The identifier without the `minecraft:` namespace
-    id: String,
+    /// With its namespace. The file doesn't have the namespace.
+    #[serde(rename = "id")]
+    identifier: String,
     /// The properties with their values, the last of which changes fastest
     #[serde(default)]
     states: Vec<(String, Vec<String>)>,
     #[serde(default, rename = "entity", deserialize_with = "block_entity_type")]
     block_entity_type: Option<BlockEntityType>,
+    #[serde(default, rename = "push")]
+    push_reaction: PistonBehavior,
     #[serde(default)]
     class: BlockClass,
     /// What the constructor of the subclass gets on top of the identifier
@@ -57,6 +64,26 @@ pub struct JavaBlock {
     first_state: i32,
     #[serde(skip)]
     registry_id: i32,
+}
+
+/// The value of a property, which compares to others like in Java
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+pub enum PropertyValue<'a> {
+    /// Numbers, and enums by their order
+    Number(i32),
+    Text(&'a str),
+}
+
+fn direction(name: &str) -> Option<Direction> {
+    Some(match name {
+        "down" => Direction::Down,
+        "up" => Direction::Up,
+        "north" => Direction::North,
+        "south" => Direction::South,
+        "west" => Direction::West,
+        "east" => Direction::East,
+        _ => return None,
+    })
 }
 
 fn block_entity_type<'de, D: serde::Deserializer<'de>>(
@@ -80,6 +107,7 @@ impl JavaBlock {
                 serde_json::from_str(&json).expect("block_states.json is made by our tool");
             let mut next_state = 0;
             for (id, block) in (0..).zip(&mut blocks) {
+                block.identifier.insert_str(0, NAMESPACE);
                 block.registry_id = id;
                 block.first_state = next_state;
                 next_state += block.state_count();
@@ -94,16 +122,19 @@ impl JavaBlock {
     }
 
     pub fn by_identifier(identifier: &str) -> Option<&'static JavaBlock> {
-        let id = identifier.strip_prefix("minecraft:").unwrap_or(identifier);
-        Self::all().iter().find(|block| block.id == id)
+        static BLOCKS: OnceLock<HashMap<&str, &JavaBlock>> = OnceLock::new();
+        let blocks =
+            BLOCKS.get_or_init(|| Self::all().iter().map(|block| (block.id(), block)).collect());
+        blocks.get(identifier.strip_prefix(NAMESPACE).unwrap_or(identifier)).copied()
     }
 
-    pub fn identifier(&self) -> String {
-        format!("minecraft:{}", self.id)
+    pub fn identifier(&self) -> &str {
+        &self.identifier
     }
 
+    /// The identifier without its namespace
     pub fn id(&self) -> &str {
-        &self.id
+        &self.identifier[NAMESPACE.len()..]
     }
 
     /// Tags use it
@@ -115,13 +146,17 @@ impl JavaBlock {
         self.class
     }
 
+    pub fn push_reaction(&self) -> PistonBehavior {
+        self.push_reaction
+    }
+
     pub fn block_entity_type(&self) -> Option<BlockEntityType> {
         self.block_entity_type
     }
 
     /// The item that places the block, without its namespace
     fn item(&self) -> Option<&str> {
-        let item = self.item.as_deref().unwrap_or(&self.id);
+        let item = self.item.as_deref().unwrap_or(self.id());
         (item != "air").then_some(item)
     }
 
@@ -172,6 +207,30 @@ impl JavaBlock {
         (first..first + self.state_count()).map(BlockState::from_java_id)
     }
 
+    pub fn has_property(&self, property: &str) -> bool {
+        self.states.iter().any(|(name, _)| name == property)
+    }
+
+    /// Reads a value of a property of the block, `None` if the property can't have it
+    ///
+    /// Ported from: `Property.valueOf`
+    pub fn parse_value<'a>(&self, property: &str, value: &'a str) -> Option<PropertyValue<'a>> {
+        let (_, values) = self.states.iter().find(|(name, _)| name == property)?;
+        if values[0].parse::<i32>().is_ok() {
+            let number: i32 = value.parse().ok()?;
+            let is_known = values.iter().any(|it| it.parse() == Ok(number));
+            return is_known.then_some(PropertyValue::Number(number));
+        }
+        let index = values.iter().position(|it| it == value)?;
+        Some(match property {
+            "facing" | "vertical_direction" => PropertyValue::Number(direction(value)? as i32),
+            // The other enums of Java that aren't in the order of the alphabet
+            "orientation" => PropertyValue::Number(index as i32),
+            "type" if self.class == BlockClass::ChestBlock => PropertyValue::Number(index as i32),
+            _ => PropertyValue::Text(value),
+        })
+    }
+
     fn state_count(&self) -> i32 {
         self.states.iter().map(|(_, values)| values.len() as i32).product()
     }
@@ -185,6 +244,31 @@ impl BlockState {
         let next = blocks.partition_point(|block| block.first_state <= self.java_id());
         let block = blocks.get(next.checked_sub(1)?)?;
         (self.java_id() < block.first_state + block.state_count()).then_some(block)
+    }
+
+    /// The identifier of the block, without the properties of the state
+    pub fn identifier(&self) -> Option<&'static str> {
+        self.block().map(JavaBlock::identifier)
+    }
+
+    /// Finds the state that `Display` writes this way
+    ///
+    /// Ported from: `BlockRegistries.JAVA_BLOCK_STATE_IDENTIFIER_TO_ID`
+    pub fn by_identifier(state: &str) -> Option<BlockState> {
+        let (identifier, properties) = match state.strip_suffix(']') {
+            Some(state) => state.split_once('[')?,
+            None => (state, ""),
+        };
+        let block =
+            JavaBlock::by_identifier(identifier).filter(|block| block.identifier == identifier)?;
+        let mut properties = properties.split_terminator(',');
+        let mut index = 0;
+        for (name, values) in &block.states {
+            let value = properties.next()?.strip_prefix(name)?.strip_prefix('=')?;
+            index = index * values.len() + values.iter().position(|it| it == value)?;
+        }
+        let state = BlockState::from_java_id(block.first_state + index as i32);
+        properties.next().is_none().then_some(state)
     }
 
     /// The value of a property, or `None` if the block doesn't have it
@@ -215,15 +299,7 @@ impl BlockState {
 
     /// The direction the property `facing` points to
     pub fn facing(&self) -> Option<Direction> {
-        Some(match self.value("facing")? {
-            "down" => Direction::Down,
-            "up" => Direction::Up,
-            "north" => Direction::North,
-            "south" => Direction::South,
-            "west" => Direction::West,
-            "east" => Direction::East,
-            _ => return None,
-        })
+        direction(self.value("facing")?)
     }
 
     /// The state of the same block with another value for one property
@@ -251,7 +327,7 @@ impl BlockState {
 impl std::fmt::Display for BlockState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let Some(block) = self.block() else { return write!(f, "minecraft:air") };
-        write!(f, "minecraft:{}", block.id)?;
+        write!(f, "{}", block.identifier)?;
         for (index, (name, _)) in block.states.iter().enumerate() {
             let separator = if index == 0 { '[' } else { ',' };
             write!(f, "{separator}{name}={}", self.value(name).unwrap_or_default())?;
@@ -313,6 +389,26 @@ mod tests {
         assert!(sorted_by_id);
         assert!(BlockState::from_java_id(states.len() as i32).block().is_none());
         assert!(BlockState::from_java_id(-1).block().is_none());
+    }
+
+    #[test]
+    fn states_are_found_by_how_they_are_written() {
+        for state in JavaBlock::all().iter().flat_map(JavaBlock::states) {
+            let found = BlockState::by_identifier(&state.to_string());
+            assert_eq!(found.map(|it| it.java_id()), Some(state.java_id()));
+            assert_eq!(state.identifier(), state.to_string().split('[').next());
+        }
+        for unknown in [
+            "stone",
+            "minecraft:sand_castle",
+            "minecraft:grass_block",
+            "minecraft:grass_block[snowy=maybe]",
+            "minecraft:grass_block[snowy=true,facing=up]",
+            "minecraft:grass_block[facing=up]",
+            "minecraft:stone[snowy=true]",
+        ] {
+            assert!(BlockState::by_identifier(unknown).is_none(), "{unknown}");
+        }
     }
 
     #[test]

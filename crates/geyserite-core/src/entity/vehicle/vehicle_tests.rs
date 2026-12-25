@@ -1,0 +1,350 @@
+//! Vehicles that move through a real world
+
+use std::sync::Arc;
+
+use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
+use geyserite_protocol_java::data::EntityType;
+use geyserite_protocol_java::packets::serverbound::ServerboundMoveVehiclePacket;
+
+use super::*;
+use crate::entity::vehicle::VehicleAttribute;
+use crate::level::java_dimension::JavaDimension;
+use crate::translator::protocol::bedrock::player_auth_input::tests::{spawn, standing_player};
+
+/// The player steers a vehicle at this place. The ground is at 64.
+async fn riding(kind: EntityType, position: (f64, f64, f64)) -> (GeyserSession, Arc<dyn Entity>) {
+    let session = standing_player().await;
+    let id = |name| session.item_mappings().get_by_identifier(name).unwrap().java_id;
+    let stick = match kind {
+        EntityType::Strider => "minecraft:warped_fungus_on_a_stick",
+        _ => "minecraft:carrot_on_a_stick",
+    };
+    session.player_inventory().write().set_item(36, GeyserItemStack::new(id(stick), 1));
+
+    let vehicle = spawn(&session, 7, kind, position);
+    vehicle.base().set_flag(EntityFlag::Saddled, true);
+    vehicle.base().set_on_ground(true);
+    vehicle.base().set_passengers(vec![session.player_entity().geyser_id()]);
+    session.player_entity().base().set_vehicle(Some(vehicle.geyser_id()));
+    let kind = VehicleKind::from_java_type(kind).unwrap();
+    session.mount_client_vehicle(kind, vehicle.as_ref());
+    // The camel stood up long ago
+    session.world_cache().set_game_ticks(1000);
+    session.take_sent::<MoveEntityDeltaPacket>();
+    session.sent_java_packets.lock().clear();
+    (session, vehicle)
+}
+
+fn fill(
+    session: &GeyserSession,
+    (xs, y, zs): (std::ops::RangeInclusive<i32>, i32, std::ops::RangeInclusive<i32>),
+    state: &str,
+) {
+    let state = BlockState::by_identifier(state).unwrap().java_id();
+    for x in xs {
+        for z in zs.clone() {
+            session.chunk_cache().write().update_block(x, y, z, state);
+        }
+    }
+}
+
+fn assert_near(actual: f32, expected: f32) {
+    assert!((actual - expected).abs() < 1e-4, "expected {expected}, got {actual}");
+}
+
+#[tokio::test]
+async fn lava_flows_faster_in_the_nether() {
+    let mut pushes = Vec::new();
+    for ultrawarm in [false, true] {
+        let (session, horse) = riding(EntityType::Horse, (8.5, 64.0, 8.5)).await;
+        session.set_dimension_type(Arc::new(JavaDimension {
+            min_y: 0,
+            height: 256,
+            piglin_safe: false,
+            ultrawarm,
+            bedrock_id: 0,
+            is_nether_like: false,
+            default_clock: None,
+        }));
+        for (x, level) in [(7, 1), (8, 2), (9, 3)] {
+            fill(&session, (x..=x, 64, 5..=11), &format!("minecraft:lava[level={level}]"));
+        }
+        // Otherwise it also flows to the side
+        fill(&session, (6..=6, 64, 5..=11), "minecraft:stone");
+        fill(&session, (10..=10, 64, 5..=11), "minecraft:stone");
+        session.tick();
+        pushes.push(horse.base().motion().x);
+    }
+    // Lava takes half of the speed. It is so slow in the overworld that the minimum counts.
+    assert_near(pushes[0], 0.0045 / 2.0);
+    assert_near(pushes[1], 0.007 / 2.0);
+}
+
+#[tokio::test]
+async fn falling_water_only_drags_down_next_to_solid_blocks() {
+    let mut speeds = Vec::new();
+    for wall in ["minecraft:air", "minecraft:oak_slab[type=bottom,waterlogged=false]", "minecraft:ice", "minecraft:stone"] {
+        let (session, horse) = riding(EntityType::Horse, (8.5, 70.0, 8.5)).await;
+        for y in 66..=75 {
+            fill(&session, (6..=10, y, 6..=10), wall);
+            fill(&session, (7..=9, y, 7..=9), "minecraft:water[level=8]");
+        }
+        session.tick();
+        speeds.push(horse.base().motion().y);
+    }
+    assert_eq!(speeds[0], speeds[1]);
+    assert_eq!(speeds[0], speeds[2]);
+    // Water leaves four fifths of the push
+    assert_near(speeds[3] - speeds[0], -0.014 * 0.8);
+}
+
+#[tokio::test]
+async fn water_that_flows_past_lava_is_not_steeper() {
+    let mut motions = Vec::new();
+    for neighbor in ["minecraft:stone", "minecraft:lava[level=0]"] {
+        let (session, pig) = riding(EntityType::Pig, (8.5, 70.0, 8.5)).await;
+        fill(&session, (8..=8, 70, 8..=8), "minecraft:water[level=4]");
+        fill(&session, (9..=9, 70, 8..=8), neighbor);
+        fill(&session, (7..=7, 70, 8..=8), "minecraft:water[level=4]");
+        session.with_mounted_vehicle(|vehicle| {
+            vehicle.push_by_fluid(Cx::new(&session, pig.as_ref()), Fluid::Water, 0.014)
+        });
+        motions.push(pig.base().motion().x);
+    }
+    assert_eq!(motions[0], motions[1]);
+}
+
+#[tokio::test]
+async fn boats_get_stuck_in_cobwebs() {
+    let distance = |block| async move {
+        let (session, boat) = riding(EntityType::OakBoat, (8.5, 64.0, 8.5)).await;
+        fill(&session, (7..=9, 64, 7..=9), block);
+        session.set_vehicle_input((0.0, 1.0));
+        session.tick();
+        (boat.position().z - 8.5, boat.base().motion())
+    };
+    let (free, motion) = distance("minecraft:air").await;
+    assert_near(free, 0.04);
+    assert_near(motion.z, 0.04);
+    let (stuck, motion) = distance("minecraft:cobweb").await;
+    assert_near(stuck, 0.04 * 0.25);
+    assert_eq!(motion, Vec3f::zero());
+}
+
+#[tokio::test]
+async fn boats_slide_down_honey_blocks() {
+    let mut speeds = Vec::new();
+    for wall in ["minecraft:air", "minecraft:honey_block"] {
+        // Honey is smaller than a block, so the boat can be in the block next to it
+        let (session, boat) = riding(EntityType::OakBoat, (8.25, 70.0, 8.5)).await;
+        for y in 65..=75 {
+            fill(&session, (9..=9, y, 8..=8), wall);
+        }
+        boat.base().set_on_ground(false);
+        boat.base().set_motion(Vec3f::new(0.0, -0.5, 0.0));
+        session.tick();
+        speeds.push(boat.base().motion().y);
+    }
+    assert_near(speeds[0], -0.54);
+    assert_near(speeds[1], -0.05);
+}
+
+#[tokio::test]
+async fn soul_sand_slows_animals_but_not_boats() {
+    for (kind, slowdown) in [(EntityType::Horse, 0.4), (EntityType::OakBoat, 1.0)] {
+        let mut speeds = Vec::new();
+        for ground in ["minecraft:stone", "minecraft:soul_sand"] {
+            let (session, vehicle) = riding(kind, (8.5, 64.0, 8.5)).await;
+            fill(&session, (5..=11, 63, 5..=11), ground);
+            session.set_vehicle_input((0.0, 1.0));
+            // On soul sand it first sinks in a little
+            vehicle.base().set_motion(Vec3f::new(0.0, -0.2, 0.0));
+            session.tick();
+            speeds.push(vehicle.base().motion().z);
+        }
+        assert_near(speeds[1] / speeds[0], slowdown);
+    }
+}
+
+#[tokio::test]
+async fn horses_jump_half_as_high_from_honey() {
+    let mut speeds = Vec::new();
+    for ground in ["minecraft:stone", "minecraft:honey_block"] {
+        let height = if ground == "minecraft:stone" { 64.0 } else { 63.9375 };
+        let (session, horse) = riding(EntityType::Horse, (8.5, height, 8.5)).await;
+        fill(&session, (5..=11, 63, 5..=11), ground);
+        session.jump_with_vehicle(100);
+        session.tick();
+        speeds.push(horse.base().motion().y);
+        assert!(horse.position().y > 64.0);
+    }
+    assert_near(speeds[0], (0.7 - 0.08) * 0.98);
+    assert_near(speeds[1], (0.7 * 0.5 - 0.08) * 0.98);
+}
+
+#[tokio::test]
+async fn camels_dash_less_far_from_soul_sand() {
+    let mut distances = Vec::new();
+    for ground in ["minecraft:stone", "minecraft:soul_sand"] {
+        let height = if ground == "minecraft:stone" { 64.0 } else { 63.875 };
+        let (session, camel) = riding(EntityType::Camel, (8.5, height, 8.5)).await;
+        fill(&session, (0..=15, 63, 0..=15), ground);
+        let speed = VehicleTrait::Attribute(VehicleAttribute::MovementSpeed, 0.09);
+        session.change_vehicle_trait(camel.as_ref(), speed);
+        session.jump_with_vehicle(100);
+        session.tick();
+        distances.push(camel.position().z - 8.5);
+        assert_near(camel.position().y - height as f32, 1.4285 * 0.42);
+    }
+    assert_near(distances[0], 22.2222 * 0.09);
+    assert_near(distances[1], 22.2222 * 0.09 * 0.4);
+}
+
+#[tokio::test]
+async fn a_camel_that_sits_does_not_listen() {
+    let (session, camel) = riding(EntityType::Camel, (8.5, 64.0, 8.5)).await;
+    session.change_vehicle_trait(camel.as_ref(), VehicleTrait::LastPoseTick(-1));
+    session.player_entity().base().set_yaw(50.0);
+    session.set_vehicle_input((0.0, 1.0));
+    session.jump_with_vehicle(100);
+    for _ in 0..5 {
+        session.tick();
+    }
+    assert_eq!(camel.position(), Vec3f::new(8.5, 64.0, 8.5));
+    assert_eq!(camel.base().yaw(), 0.0);
+    assert!(!camel.base().get_flag(EntityFlag::CanDash));
+}
+
+#[tokio::test]
+async fn pigs_walk_up_a_block() {
+    let (session, pig) = riding(EntityType::Pig, (8.5, 64.0, 8.5)).await;
+    let speed = VehicleTrait::Attribute(VehicleAttribute::MovementSpeed, 0.25);
+    session.change_vehicle_trait(pig.as_ref(), speed);
+    fill(&session, (0..=15, 64, 10..=15), "minecraft:stone");
+    for _ in 0..40 {
+        session.tick();
+    }
+    assert_near(pig.position().y, 65.0);
+}
+
+#[tokio::test]
+async fn boosts_make_pigs_faster_until_they_end() {
+    let mut speeds = Vec::new();
+    for boost in [0, 4] {
+        let (session, pig) = riding(EntityType::Pig, (8.5, 64.0, 2.5)).await;
+        let speed = VehicleTrait::Attribute(VehicleAttribute::MovementSpeed, 0.25);
+        session.change_vehicle_trait(pig.as_ref(), speed);
+        session.boost_vehicle(pig.geyser_id(), boost);
+        let mut last = pig.position().z;
+        let steps: Vec<f32> = (0..30)
+            .map(|_| {
+                session.tick();
+                let step = pig.position().z - last;
+                last = pig.position().z;
+                step
+            })
+            .collect();
+        speeds.push(steps);
+    }
+    // A quarter of the boost is over in the first tick
+    let first = 1.0 + 1.15 * std::f32::consts::FRAC_PI_4.sin();
+    assert_near(speeds[1][0] / speeds[0][0], first);
+    assert_near(speeds[1][29], speeds[0][29]);
+}
+
+#[tokio::test]
+async fn striders_walk_on_lava() {
+    let (session, strider) = riding(EntityType::Strider, (8.5, 64.5, 4.5)).await;
+    let speed = VehicleTrait::Attribute(VehicleAttribute::MovementSpeed, 0.175);
+    session.change_vehicle_trait(strider.as_ref(), speed);
+    fill(&session, (0..=15, 64, 0..=15), "minecraft:lava[level=0]");
+    for _ in 0..20 {
+        session.tick();
+    }
+    let position = strider.position();
+    assert_near(position.y, 64.5);
+    assert!(position.z > 5.0, "{position:?}");
+}
+
+#[tokio::test]
+async fn open_trapdoors_continue_the_ladder_below() {
+    let mut speeds = Vec::new();
+    for facing in ["north", "south"] {
+        // The trapdoor is at the south side of its block
+        let (session, pig) = riding(EntityType::Pig, (8.5, 70.5, 8.36)).await;
+        let trapdoor = "minecraft:oak_trapdoor[facing=north,half=bottom,open=true,powered=false,waterlogged=false]";
+        let ladder = format!("minecraft:ladder[facing={facing},waterlogged=false]");
+        fill(&session, (8..=8, 70, 8..=8), trapdoor);
+        fill(&session, (8..=8, 69, 8..=8), &ladder);
+        session.player_entity().base().set_yaw(180.0);
+        pig.base().set_on_ground(false);
+        pig.base().set_motion(Vec3f::new(0.0, -0.4, 0.0));
+        session.tick();
+        speeds.push(pig.base().motion().y);
+    }
+    assert_near(speeds[0], (-0.15 - 0.08) * 0.98);
+    assert_near(speeds[1], (-0.4 - 0.08) * 0.98);
+}
+
+#[tokio::test]
+async fn the_client_only_hears_what_changed() {
+    let (session, boat) = riding(EntityType::OakBoat, (8.5, 64.0, 8.5)).await;
+    session.tick();
+    let packets = session.take_sent::<MoveEntityDeltaPacket>();
+    let [packet] = &packets[..] else { panic!("{packets:?}") };
+    assert!(packet.has_flag(MoveEntityDeltaFlag::OnGround));
+    for flag in [
+        MoveEntityDeltaFlag::HasX,
+        MoveEntityDeltaFlag::HasY,
+        MoveEntityDeltaFlag::HasZ,
+        MoveEntityDeltaFlag::HasYaw,
+        MoveEntityDeltaFlag::HasHeadYaw,
+        MoveEntityDeltaFlag::HasPitch,
+    ] {
+        assert!(!packet.has_flag(flag), "{flag:?}");
+    }
+
+    boat.base().set_motion(Vec3f::new(0.0, 0.5, 0.0));
+    session.sent_java_packets.lock().clear();
+    session.tick();
+    let packets = session.take_sent::<MoveEntityDeltaPacket>();
+    let [packet] = &packets[..] else { panic!("{packets:?}") };
+    assert!(packet.has_flag(MoveEntityDeltaFlag::HasY));
+    assert!(!packet.has_flag(MoveEntityDeltaFlag::OnGround));
+    // Boats are higher on Bedrock
+    assert_near(packet.y, 64.46 + boat.bedrock_offset());
+
+    // Java gets the exact position, and the boat is not turned there
+    let mut expected = bytes::BytesMut::new();
+    let y = session.with_mounted_vehicle(|it| it.component().bounding_box.min_y()).unwrap();
+    ServerboundMoveVehiclePacket::new(8.5, y, 8.5, 0.0, 0.0, false).encode(&mut expected);
+    let sent = session.sent_java_packets.lock();
+    let expected = (ServerboundMoveVehiclePacket::PACKET_ID, expected.freeze());
+    assert!(sent.contains(&expected), "{sent:?}");
+}
+
+#[tokio::test]
+async fn a_vehicle_that_grows_keeps_its_feet_on_the_ground() {
+    let (session, horse) = riding(EntityType::Horse, (8.5, 64.0, 8.5)).await;
+    Cx::new(&session, horse.as_ref()).set_dimensions(2.0, 3.0);
+    let bounding_box = session.with_mounted_vehicle(|it| it.component().bounding_box).unwrap();
+    assert_eq!((bounding_box.size_x(), bounding_box.size_y()), (2.0, 3.0));
+    assert!((bounding_box.min_y() - 64.0).abs() < 1e-6);
+}
+
+#[tokio::test]
+async fn dashes_of_a_nautilus_have_a_cooldown() {
+    let (session, nautilus) = riding(EntityType::Nautilus, (8.5, 70.0, 8.5)).await;
+    let cooldown = || nautilus.base().get_flag(EntityFlag::HasDashCooldown);
+    session.jump_with_vehicle(100);
+    session.tick();
+    // Out of the water, and it goes where the player looks
+    assert_near(nautilus.position().z - 8.5, 0.5);
+    assert!(cooldown());
+    for _ in 0..39 {
+        session.tick();
+        assert!(cooldown());
+    }
+    session.tick();
+    assert!(!cooldown());
+}
