@@ -129,6 +129,7 @@ impl PacketHandler {
                 return PacketResult::Handled;
             }
             sessions.add_pending_session(session.clone());
+            session.forget_player_who_left();
 
             // Fired here, as we now know the client data
             let mut event = SessionInitializeEvent::new(Box::new(SessionConnection::new(session.clone())));
