@@ -326,6 +326,9 @@ pub struct GeyserSession {
     /// Objectives and teams. The entity cache can be locked while this is, but not the other way.
     scoreboard: Mutex<Scoreboard>,
 
+    /// What `has_permission` allows without the commands, which tests don't load
+    #[cfg(test)]
+    pub(crate) permissions_for_test: Mutex<std::collections::HashSet<&'static str>>,
     /// Everything that was sent to the Bedrock client
     #[cfg(test)]
     pub(crate) sent_packets: Mutex<Vec<bytes::Bytes>>,
@@ -729,6 +732,8 @@ impl GeyserSession {
             packet_recorder: RwLock::new(None),
             #[cfg(test)]
             sent_java_packets: Default::default(),
+            #[cfg(test)]
+            permissions_for_test: Default::default(),
         }
     }
 
@@ -1295,6 +1300,10 @@ impl GeyserSession {
 
     /// Whether the config, `permissions.yml` or an extension allows this player something of Geyser.
     pub fn has_permission(&self, permission: &str) -> bool {
+        #[cfg(test)]
+        if self.permissions_for_test.lock().contains(permission) {
+            return true;
+        }
         Geyser::try_instance()
             .and_then(Geyser::command_registry)
             .is_some_and(|registry| registry.has_permission(self, permission))
