@@ -51,7 +51,11 @@ struct SessionHandlers(Arc<GeyserSession>);
 
 impl HandlerRegistry for SessionHandlers {
     fn register(&self, definition: HandlerDefinition) -> Result<String, NetworkApiError> {
-        self.0.network().register(definition)
+        let name = self.0.network().register(definition);
+        if self.0.is_closed() {
+            self.0.forget_handlers();
+        }
+        name
     }
 }
 

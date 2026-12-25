@@ -566,6 +566,9 @@ pub struct GeyserSession {
     /// What was sent to the Java server, as tests have no connection to one
     #[cfg(test)]
     pub(crate) sent_java_packets: parking_lot::Mutex<Vec<(i32, bytes::Bytes)>>,
+    /// Makes something panic while the session ends
+    #[cfg(test)]
+    pub(crate) panics_at_the_end: AtomicBool,
 }
 
 impl GeyserSession {
@@ -740,6 +743,8 @@ impl GeyserSession {
             packet_recorder: RwLock::new(None),
             #[cfg(test)]
             sent_java_packets: Default::default(),
+            #[cfg(test)]
+            panics_at_the_end: AtomicBool::new(false),
         }
     }
 
@@ -3954,6 +3959,9 @@ impl GeyserSession {
             Box::new(callback)
         };
         self.latency_ping_cache.write().push_back(ping);
+        if self.is_closed() {
+            return self.forget_handlers();
+        }
 
         // Send the latency packet to Bedrock client
         let latency_packet = NetworkStackLatencyPacket {
@@ -3969,6 +3977,12 @@ impl GeyserSession {
     /// Returns None if the cache is empty.
     pub fn poll_latency_ping(&self) -> Option<LatencyPing> {
         self.latency_ping_cache.write().pop_front()
+    }
+
+    pub(super) fn clear_latency_pings(&self) {
+        // They may do something when they are dropped, so not while this is locked
+        let pings = std::mem::take(&mut *self.latency_ping_cache.write());
+        drop(pings);
     }
 
     /// Check if the latency ping cache is empty

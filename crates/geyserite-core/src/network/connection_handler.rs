@@ -221,8 +221,8 @@ mod tests {
         Handler::Upstream(Box::new(PacketHandler::new(session.clone())))
     }
 
-    #[tokio::test]
-    async fn an_extension_cannot_speak_for_a_client_before_its_login() {
+    /// A player, a packet that an extension sends in their place, and whether the extension also got it
+    async fn with_packet_of_extension() -> (Arc<GeyserSession>, (u32, bytes::Bytes), Arc<AtomicBool>) {
         let session = GeyserSession::shared_for_test().await;
         let handled = Arc::new(AtomicBool::new(false));
         let event = define_event(&session, DefineNetworkChannelsState::Created);
@@ -238,13 +238,22 @@ mod tests {
         let network = event.connection().network();
         network.send_packet(&channel, &SetTimePacket { time: 1 }, MessageDirection::Serverbound, &[]).unwrap();
 
+        let packet = session.network().next_from_client().await;
+        (session, packet, handled)
+    }
+
+    #[tokio::test]
+    async fn an_extension_cannot_speak_for_a_client_before_its_login() {
         let policy = Arc::new(PrivacyPolicy::new(false));
-        let (id, data) = session.network().next_from_client().await;
+        let (session, (id, data), handled) = with_packet_of_extension().await;
         let mut login = Handler::Login(LoginPacketHandler::new(session.clone()));
-        handle_packet(&session, &mut login, id, data.clone(), &policy).await;
+        handle_packet(&session, &mut login, id, data, &policy).await;
         assert!(session.is_closed());
         assert!(!handled.load(Ordering::Acquire));
+
+        let (session, (id, data), handled) = with_packet_of_extension().await;
         handle_packet(&session, &mut upstream(&session), id, data, &policy).await;
+        assert!(!session.is_closed());
         assert!(handled.load(Ordering::Acquire));
     }
 
