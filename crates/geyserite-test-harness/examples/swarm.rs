@@ -70,9 +70,9 @@ async fn main() -> Result<()> {
             let (x, z) = place(index);
             let mut turns = 0;
             while walks && Instant::now() < end {
-                // 30 blocks to one side and back
+                // 20 blocks to one side and back
                 turns += 1;
-                let away = if turns % 2 == 0 { 0 } else { 30 };
+                let away = if turns % 2 == 0 { 0 } else { 20 };
                 client.walk_to((x + away) as f32, z as f32).await?;
             }
             sleep(end.saturating_duration_since(Instant::now())).await;
