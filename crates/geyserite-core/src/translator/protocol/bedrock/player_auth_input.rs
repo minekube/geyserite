@@ -664,6 +664,13 @@ pub(crate) mod tests {
                 "{chest} {chest_glides} {damage} {helmet_glides}"
             );
         }
+
+        let mut unbreakable = item(elytra, true, 431);
+        unbreakable.components_mut().put(DataComponentType::Unbreakable, DataComponentValue::Unit);
+        assert!(glides(item(helmet, false, 0), unbreakable));
+
+        // Commands can put a helmet there
+        assert!(!glides(item(helmet, false, 0), item(helmet, true, 0)));
     }
 
     #[tokio::test]
