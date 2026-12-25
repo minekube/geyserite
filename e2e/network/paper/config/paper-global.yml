@@ -1,0 +1,6 @@
+proxies:
+  velocity:
+    enabled: true
+    online-mode: false
+    # Only the containers of the tests know each other
+    secret: geyserite-network

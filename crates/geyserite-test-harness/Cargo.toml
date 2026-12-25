@@ -54,6 +54,12 @@ geyserite-core = { workspace = true }
 
 # Needs Docker, so only who asks for it gets it
 [[test]]
+name = "network"
+path = "tests/network/main.rs"
+harness = false
+test = false
+
+[[test]]
 name = "live"
 path = "tests/live/main.rs"
 harness = false

@@ -16,7 +16,7 @@ use tracing::info;
 use crate::error::{HarnessError, HarnessResult};
 
 /// The root of the repository
-fn repository() -> &'static Path {
+pub fn repository() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
@@ -101,6 +101,7 @@ const PROXY_PATIENCE: Duration = Duration::from_secs(60);
 /// The Paper server of `e2e/docker-compose.yml` with its console
 pub struct Paper {
     pub port: u16,
+    console_address: SocketAddr,
     console: tokio::sync::Mutex<TcpStream>,
 }
 
@@ -114,11 +115,27 @@ impl Paper {
         }
         let compose = repository().join("e2e/docker-compose.yml");
         docker(&["compose", "-f", &compose.to_string_lossy(), "up", "-d", "paper-live"]).await?;
+        Self::wait_for(port, console).await
+    }
+
+    /// Waits until a server runs that somebody else started.
+    pub async fn wait_for(port: u16, console_address: SocketAddr) -> Result<Self> {
+        let console = tokio::sync::Mutex::new(Self::open_console(console_address).await?);
+        Ok(Self { port, console_address, console })
+    }
+
+    /// Waits until the server runs again after a restart.
+    pub async fn is_back(&self) -> Result<()> {
+        *self.console.lock().await = Self::open_console(self.console_address).await?;
+        Ok(())
+    }
+
+    async fn open_console(address: SocketAddr) -> Result<TcpStream> {
         let deadline = Instant::now() + PAPER_PATIENCE;
         loop {
             // The console opens after the world is loaded
-            match Self::log_in(console).await {
-                Ok(console) => return Ok(Self { port, console: tokio::sync::Mutex::new(console) }),
+            match Self::log_in(address).await {
+                Ok(console) => return Ok(console),
                 Err(error) if Instant::now() > deadline => {
                     return Err(error.context(format!("Paper is not ready after {PAPER_PATIENCE:?}")));
                 }
@@ -179,7 +196,7 @@ async fn docker(arguments: &[&str]) -> Result<()> {
     Ok(())
 }
 
-fn port_from(variable: &str, default: u16) -> Result<u16> {
+pub fn port_from(variable: &str, default: u16) -> Result<u16> {
     match std::env::var(variable) {
         Ok(port) => port.parse().with_context(|| format!("{variable} is not a port")),
         Err(_) => Ok(default),
@@ -196,17 +213,8 @@ pub struct Geyserite {
 impl Geyserite {
     /// The directory keeps what the proxy downloads for the next time.
     pub async fn start(binary: &Path, directory: &Path, java_port: u16) -> Result<Self> {
-        let (port, webrtc_port) = (free_port()?, free_port()?);
-        std::fs::create_dir_all(directory)?;
-        let config = directory.join("config.yml");
-        std::fs::write(
-            &config,
-            format!(
-                "bedrock:
-  address: 0.0.0.0:{port}
-  transport: both
-  webrtc-port: {webrtc_port}
-remote:
+        Self::start_with(binary, directory, &format!(
+            "remote:
   address: 127.0.0.1
   port: {java_port}
   auth-type: offline
@@ -214,11 +222,20 @@ advanced:
   bedrock:
     validate-bedrock-login: false
 "
-            ),
-        )?;
+        ))
+        .await
+    }
+
+    /// Starts it with a config that says everything but its own ports.
+    pub async fn start_with(binary: &Path, directory: &Path, config: &str) -> Result<Self> {
+        let (port, webrtc_port) = (free_port()?, free_port()?);
+        std::fs::create_dir_all(directory)?;
+        let bedrock = format!("bedrock:\n  address: 0.0.0.0:{port}\n  transport: both\n  webrtc-port: {webrtc_port}\n");
+        let file = directory.join("config.yml");
+        std::fs::write(&file, bedrock + config)?;
         let mut process = std::process::Command::new(binary)
             .arg("--config")
-            .arg(&config)
+            .arg(&file)
             .current_dir(directory)
             .env("RUST_LOG", std::env::var("RUST_LOG").unwrap_or_else(|_| "info".to_owned()))
             .env("NO_COLOR", "1")
@@ -307,7 +324,7 @@ async fn keep_lines(output: impl tokio::io::AsyncRead + Unpin, log: Arc<Mutex<Ve
 }
 
 /// A port nobody uses, for UDP and for TCP
-fn free_port() -> Result<u16> {
+pub fn free_port() -> Result<u16> {
     for _ in 0..100 {
         let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
         let port = socket.local_addr()?.port();

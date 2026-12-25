@@ -4,6 +4,7 @@
 mod actions;
 mod chunk;
 mod login;
+mod screen;
 mod state;
 
 use std::any::Any;
@@ -25,6 +26,7 @@ use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 pub use actions::EntityClick;
 pub use chunk::read_nbt;
 pub use login::{Player, SKIN_SIZE};
+pub use screen::Screen;
 pub use state::{ClientState, SeenEntity, ARMOR, EYES, INVENTORY};
 
 /// A version of the game

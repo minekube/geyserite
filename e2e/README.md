@@ -65,6 +65,36 @@ the server.
 
 The clients are in `crates/geyserite-test-harness/src/client`, the scenarios in `tests/live` next to it.
 
+### A network of servers
+
+The same clients play on a network, with the proxy in front of Velocity or Gate, and two Paper
+servers behind that which have as little in common as possible: game mode, view distance, resource
+pack, data pack, dimensions, biomes, the ground.
+
+```bash
+cargo test -p geyserite-test-harness --test network                                # behind Velocity
+GEYSERITE_NETWORK_FRONT=gate cargo test -p geyserite-test-harness --test network   # behind Gate
+cargo test -p geyserite-test-harness --test network -- switch::                    # only some
+```
+
+| Scenarios | What they prove |
+|-----------|-----------------|
+| `switch::` | Players change the server while they ride, are dead, have a chest or a form open, load chunks, or are in any dimension, quickly and thirty times in a row. Nothing of the old server stays |
+| `players::` | Floodgate brings the account and the address of the player to both servers, and refuses a wrong key. Eight players switch at the same time and see each other |
+| `failures::` | A kick, or a server or the proxy going down, leads to the other server or to a reason that the player can read. Afterwards everybody can join again |
+
+The containers are called `geyserite-proxy-*` (`e2e/network/docker-compose.yml`). All of Floodgate's
+keys are made for the run and deleted afterwards. The players come through a load balancer that says
+who they are with the PROXY protocol v2, and the proxy says the same to Velocity and Gate. Nothing is
+sent to Mojang or to the servers of GeyserMC, so the upload of skins, which needs a checked Xbox
+login, is not part of this.
+
+| Variable | Description |
+|----------|-------------|
+| `GEYSERITE_NETWORK_FRONT` | `velocity` or `gate` |
+| `GEYSERITE_NETWORK_JAVA_GEYSER` | The jar of the Java Geyser, which then plays instead of ours. A scenario that fails there, too, asks for more than the original does |
+| `GEYSERITE_BIN`, `GEYSERITE_LIVE_KEEP_PAPER` | As above. The second one keeps the whole network |
+
 ## Test Scenarios
 
 | Test | Description | Backend |

@@ -12,6 +12,7 @@ use bytes::{Bytes, BytesMut};
 use uuid::Uuid;
 
 use super::chunk::{read_nbt, Chunk, Height, Palette};
+use super::screen::Screen;
 use super::Version;
 
 /// The eyes of a player, which is the position Bedrock uses for them
@@ -56,6 +57,7 @@ pub struct ClientState {
     /// Not answered yet
     pub teleported: bool,
     pub game_type: i32,
+    pub screen: Screen,
     pub attributes: HashMap<String, f32>,
     pub abilities: Option<UpdateAbilitiesPacket>,
     pub item_names: HashMap<i32, String>,
@@ -149,6 +151,7 @@ impl ClientState {
     }
 
     fn apply(&mut self, name: &'static str, packet: &dyn BedrockPacket) {
+        self.screen.apply(packet, self.runtime_id, self.unique_id);
         let any = packet.as_any();
         macro_rules! on {
             ($($type:ty => |$packet:ident| $body:expr;)*) => {

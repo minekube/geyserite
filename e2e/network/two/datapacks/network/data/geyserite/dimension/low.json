@@ -1,0 +1,10 @@
+{
+  "type": "geyserite:low",
+  "generator": {
+    "type": "minecraft:flat",
+    "settings": {
+      "layers": [{"block": "minecraft:bedrock", "height": 1}, {"block": "minecraft:prismarine", "height": 3}],
+      "biome": "geyserite:orange"
+    }
+  }
+}
