@@ -11,7 +11,7 @@ use std::sync::Arc;
 use bytes::Bytes;
 use parking_lot::RwLock;
 
-use crate::network::unhandled_packets::brief;
+use crate::network::unhandled_packets::log_failure;
 use crate::session::GeyserSession;
 
 mod cancellation;
@@ -60,20 +60,26 @@ impl Erosion {
     }
 }
 
-/// Handles a plugin message of Erosion
+/// Handles a packet of Erosion. Answers and the handshake are handled at once, as a task can wait for them. The
+/// others wait for their turn as the bytes they are: once it is read, NBT takes about 56 times as much memory.
 pub fn receive(session: &GeyserSession, data: Bytes) {
+    if GeyserboundPacket::is_answer(&data) {
+        read(session, data);
+    } else {
+        session.execute_packet_in_event_loop(data.len(), move |session| read(session, data));
+    }
+}
+
+fn read(session: &GeyserSession, data: Bytes) {
     let packet = match GeyserboundPacket::decode(data) {
         Ok(packet) => packet,
-        Err(error) => {
-            tracing::error!("Could not read an Erosion packet: {error}");
-            return;
-        }
+        Err(error) => return log_failure(session, "of Erosion", error),
     };
     match (session.erosion().active(), packet) {
         (Some(handler), packet) => handler.handle(session, packet),
         (None, GeyserboundPacket::Handshake { transport, .. }) => handshake(session, transport),
         (None, packet) => {
-            tracing::warn!("Illegal packet sent from backend server! {}", brief(format_args!("{packet:?}")));
+            log_failure(session, "of Erosion", format_args!("Illegal packet sent from backend server! {packet:?}"));
         }
     }
 }

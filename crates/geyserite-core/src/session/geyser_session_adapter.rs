@@ -10,7 +10,7 @@ use std::sync::{Arc, LazyLock};
 
 use geyserite_api::{AuthType, RemoteServer};
 use geyserite_protocol_java::minecraft_codec::{MINECRAFT_CODEC, PROTOCOL_VERSION};
-use geyserite_protocol_java::packet::RawPacket;
+use geyserite_protocol_java::packet::{read_string, RawPacket};
 use geyserite_protocol_java::packets::clientbound::{
     ClientboundChunkBatchFinishedPacket, ClientboundChunkBatchStartPacket, ClientboundCustomPayloadPacket,
     ClientboundDisconnectPacket, ClientboundKeepAlivePacket, ClientboundLowDiskSpaceWarningPacket,
@@ -21,7 +21,8 @@ use geyserite_protocol_java::packets::login::ServerboundLoginHelloPacket;
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState};
 use serde_json::{json, Value};
 
-use super::{event_loop, GeyserSession};
+use super::event_loop::{self, AnswersFrom};
+use super::GeyserSession;
 use crate::downstream_lifecycle_diagnostic::{
     record_downstream_lifecycle as record, DownstreamLifecycleEvent as Lifecycle,
 };
@@ -31,7 +32,7 @@ use crate::network::downstream::{proxy_protocol_header, DownstreamReader, Downst
 use crate::network::java_config_handler::JavaConfigHandler;
 use crate::network::java_handler::JavaPacketHandler;
 use crate::network::java_login_handler::JavaLoginHandler;
-use crate::network::unhandled_packets::java_packet_name;
+use crate::network::unhandled_packets::{brief, java_packet_name};
 use crate::privacy::runtime_detail;
 use crate::text::GeyserLocale;
 use crate::translator::text::convert_message;
@@ -226,7 +227,7 @@ pub fn disconnected(session: &GeyserSession, reason: &Value, cause: Option<Disco
     let args = [
         runtime_detail(&session.bedrock_username()).to_string(),
         runtime_detail(&server.address).to_string(),
-        runtime_detail(&message).to_string(),
+        runtime_detail(&brief(&message)).to_string(),
     ];
     tracing::info!(
         "{}",
@@ -306,10 +307,16 @@ async fn receive(
         match downstream.state_sync() {
             ProtocolState::Login => login.handle_packet(packet, &mut reader).await,
             state @ ProtocolState::Configuration => {
-                let configuration = configuration.clone();
-                translate(session, state, packet, move |packet| configuration.handle_packet(packet.id, packet.data));
-                // The last one changes how the next packet has to be read
-                session.wait_for_event_loop().await;
+                if runs_on_network_thread(state, &packet) {
+                    let name = packet_name(state, packet.id);
+                    event_loop::translate(session, name, || configuration.handle_packet(packet.id, packet.data));
+                } else {
+                    let configuration = configuration.clone();
+                    translate(session, state, packet, move |packet| configuration.handle_packet(packet.id, packet.data));
+                }
+                // The last one changes how the next packet has to be read. As in Java, Erosion can be there already,
+                // and then a task can wait for its answer.
+                session.wait_until_done(AnswersFrom::Server).await;
             }
             _ => handle_game_packet(session, &game, packet).await,
         }
@@ -319,9 +326,10 @@ async fn receive(
 /// Handles a packet of the game after what came before it. Only what the connection needs is
 /// handled at once: it has to go on while the session waits for an answer of Erosion.
 pub(crate) async fn handle_game_packet(session: &GeyserSession, game: &Arc<JavaPacketHandler>, packet: RawPacket) {
-    if runs_on_network_thread(&packet) {
+    if runs_on_network_thread(ProtocolState::Game, &packet) {
         event_loop::translate(session, packet_name(ProtocolState::Game, packet.id), || game.handle_packet(&packet));
-        return;
+        // Some packets of Erosion wait for their turn
+        return session.wait_for_room().await;
     }
     let is_last = LAST_OF_GAME.contains(&Some(packet.id));
     if is_last {
@@ -360,20 +368,22 @@ static OF_THE_CONNECTION: LazyLock<[Option<i32>; 4]> = LazyLock::new(|| {
     ]
 });
 
-static CUSTOM_PAYLOAD: LazyLock<Option<i32>> = LazyLock::new(game_id::<ClientboundCustomPayloadPacket>);
+static CUSTOM_PAYLOAD: LazyLock<[Option<i32>; 2]> = LazyLock::new(|| {
+    [ProtocolState::Configuration, ProtocolState::Game]
+        .map(|state| MINECRAFT_CODEC.get_registry(state)?.get_clientbound_id::<ClientboundCustomPayloadPacket>())
+});
 
 /// Java also handles at once that the player is sent away or to another server. Here that waits, or
 /// they would lose what the server sent before, like the cookies for the other server.
 ///
 /// Ported from: `MinecraftPacket.shouldRunOnGameThread` of MCProtocolLib
-fn runs_on_network_thread(packet: &RawPacket) -> bool {
-    if *CUSTOM_PAYLOAD == Some(packet.id) {
+fn runs_on_network_thread(state: ProtocolState, packet: &RawPacket) -> bool {
+    let is_game = state == ProtocolState::Game;
+    if CUSTOM_PAYLOAD[usize::from(is_game)] == Some(packet.id) {
         // Java puts the other channels into the event loop later
-        let mut data = packet.data.clone();
-        return ClientboundCustomPayloadPacket::deserialize(&mut data)
-            .is_ok_and(|payload| payload.channel == PLUGIN_MESSAGE);
+        return read_string(&mut packet.data.clone()).is_ok_and(|channel| channel == PLUGIN_MESSAGE);
     }
-    OF_THE_CONNECTION.contains(&Some(packet.id))
+    is_game && OF_THE_CONNECTION.contains(&Some(packet.id))
 }
 
 fn translate(
@@ -393,6 +403,22 @@ fn packet_name(state: ProtocolState, id: i32) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn erosion_is_handled_at_once_in_both_states() {
+        for state in [ProtocolState::Configuration, ProtocolState::Game] {
+            let id = MINECRAFT_CODEC.get_registry(state).unwrap().get_clientbound_id::<ClientboundCustomPayloadPacket>();
+            for (channel, expected) in [(PLUGIN_MESSAGE, true), ("minecraft:brand", false)] {
+                let mut data = bytes::BytesMut::new();
+                ClientboundCustomPayloadPacket { channel: channel.to_owned(), data: vec![1] }.serialize(&mut data);
+                assert_eq!(runs_on_network_thread(state, &RawPacket::new(id.unwrap(), data.freeze())), expected);
+            }
+        }
+        // The same number means something else in the other state
+        let keep_alive = RawPacket::new(game_id::<ClientboundKeepAlivePacket>().unwrap(), Default::default());
+        assert!(runs_on_network_thread(ProtocolState::Game, &keep_alive));
+        assert!(!runs_on_network_thread(ProtocolState::Configuration, &keep_alive));
+    }
+
     use std::time::Duration;
 
     use bedrock_protocol_rs::packet::DisconnectPacket;

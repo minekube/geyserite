@@ -56,8 +56,17 @@ pub struct EventLoop {
     waiting_bytes: Arc<AtomicUsize>,
     /// Missing for [`ALL`]
     all: OnceLock<&'static AllWaiting>,
-    /// Whether a task waits for a packet of the server
-    looks_up: watch::Sender<bool>,
+    /// Whether a task waits for an answer, and who reads that
+    looks_up: watch::Sender<Option<AnswersFrom>>,
+}
+
+/// The connection over which the answer to a lookup of Erosion comes
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AnswersFrom {
+    /// Between the other packets of the server
+    Server,
+    /// The Unix socket of Erosion
+    Socket,
 }
 
 struct Task {
@@ -130,15 +139,15 @@ impl EventLoop {
         self.waiting.load(Ordering::Relaxed) <= MAX_WAITING && self.waiting_bytes() <= self.all().share()
     }
 
-    /// Lets the connections go on while a task waits for what the server sends next
-    pub(crate) fn while_looking_up<T>(&self, wait: impl FnOnce() -> T) -> T {
-        struct Done<'a>(&'a watch::Sender<bool>);
+    /// Lets the connection with the answer go on while a task waits for that
+    pub(crate) fn while_looking_up<T>(&self, from: AnswersFrom, wait: impl FnOnce() -> T) -> T {
+        struct Done<'a>(&'a watch::Sender<Option<AnswersFrom>>);
         impl Drop for Done<'_> {
             fn drop(&mut self) {
-                self.0.send_replace(false);
+                self.0.send_replace(None);
             }
         }
-        self.looks_up.send_replace(true);
+        self.looks_up.send_replace(Some(from));
         let _done = Done(&self.looks_up);
         wait()
     }
@@ -210,17 +219,31 @@ impl GeyserSession {
 
     /// Makes a connection wait that sends more than we can handle, or the queue would only grow.
     pub(crate) async fn wait_for_room(&self) {
-        if self.event_loop.has_room() {
-            return;
+        self.wait_for_room_from(AnswersFrom::Server).await;
+    }
+
+    /// Like [`Self::wait_for_room`], for one of the connections that can have answers for a lookup
+    pub(crate) async fn wait_for_room_from(&self, connection: AnswersFrom) {
+        if !self.event_loop.has_room() {
+            self.wait_until_done(connection).await;
         }
+    }
+
+    /// Waits until everything is done that waits now, or until a task needs what this connection reads next
+    pub(crate) async fn wait_until_done(&self, connection: AnswersFrom) {
+        // The server never waits for the socket, or it would not hear that the player should leave
+        let goes_on = |looks_up: &Option<AnswersFrom>| match connection {
+            AnswersFrom::Server => looks_up.is_some(),
+            AnswersFrom::Socket => *looks_up == Some(AnswersFrom::Socket),
+        };
         let mut looks_up = self.event_loop.looks_up.subscribe();
-        if !*looks_up.borrow_and_update() {
+        if !goes_on(&looks_up.borrow_and_update()) {
             tokio::select! {
                 () = self.wait_for_event_loop() => return,
-                _ = looks_up.wait_for(|looks_up| *looks_up) => {}
+                _ = looks_up.wait_for(goes_on) => {}
             }
         }
-        // A task waits for a packet that wasn't read yet, so waiting for the task would never end
+        // The answer wasn't read yet, so waiting for the task would never end
         let waiting = self.event_loop.waiting_bytes();
         if waiting > MAX_WAITING_BYTES_IN_LOOKUP {
             tracing::warn!(
@@ -296,7 +319,7 @@ pub(crate) fn panic_message(panic: &(dyn Any + Send)) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc::channel;
+    use std::sync::mpsc::{channel, TryRecvError};
 
     use parking_lot::Mutex;
 
@@ -403,8 +426,11 @@ mod tests {
         let ticks = session.ticks();
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert_eq!(session.ticks(), ticks);
-        // Neither ran nor waits anymore
-        assert!(ran.recv().is_err());
+        // Neither ran nor waits anymore. Its timer needs this thread, so nothing may block here.
+        while ran.try_recv() == Err(TryRecvError::Empty) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(ran.try_recv(), Err(TryRecvError::Disconnected));
 
         let weak = Arc::downgrade(&session);
         drop(session);

@@ -548,6 +548,43 @@ async fn the_answer_can_come_after_more_than_may_wait() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn packets_of_erosion_wait_as_the_bytes_they_are() {
+    let session = session_with_erosion().await;
+    let (go_on, blocked) = channel::<()>();
+    session.execute_in_event_loop(move |_| _ = blocked.recv());
+    // Many empty compounds, which take far more memory once they are read
+    let list = nbtx::Value::List(vec![nbtx::Value::Compound(Default::default()); 300_000]);
+    let packet = GeyserboundPacket::BlockEntity(Value::Compound([("a".to_owned(), list)].into())).encode();
+    for count in 1..=4 {
+        receive(&session, packet.clone());
+        let waiting = session.event_loop().waiting_bytes();
+        assert!((packet.len() * count..packet.len() * count + 2000).contains(&waiting), "{waiting}");
+    }
+    let waiting = tokio::time::timeout(Duration::from_millis(20), session.wait_for_room()).await;
+    assert!(waiting.is_err(), "the server can go on");
+    // The answers don't wait for them
+    reply(&session, HANDSHAKE);
+    assert!(matches!(requests(&session)[..], [BackendboundPacket::Initialize { .. }]));
+    go_on.send(()).unwrap();
+    session.wait_for_room().await;
+    settle(&session).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_configuration_goes_on_while_somebody_waits_for_an_answer() {
+    use crate::session::event_loop::AnswersFrom;
+
+    let session = session_with_erosion().await;
+    let lookup = spawn(&session, |session| session.get_block_at(1, 2, 3));
+    next_requests(&session).await;
+    // The connection waits like this after every packet of the configuration, and the answer is the next one
+    let waiting = session.wait_until_done(AnswersFrom::Server);
+    tokio::time::timeout(Duration::from_secs(5), waiting).await.expect("the answer is never read");
+    reply(&session, GeyserboundPacket::BlockId { transaction_id: 0, block_id: 8 });
+    assert_eq!(lookup.await.unwrap(), Some(8));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_server_that_never_answers_cannot_fill_the_memory() {
     let session = session_with_erosion().await;
     let game = Arc::new(JavaPacketHandler::new(session.clone()));
