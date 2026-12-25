@@ -770,7 +770,7 @@ impl RequestInfo for GeyserSession {
     }
 
     fn crafting_recipe(&self, net_id: i32) -> Option<RecipeData> {
-        self.recipe_cache().get_crafting_recipe(net_id).map(Arc::unwrap_or_clone)
+        self.recipe_cache().crafting_recipe(net_id).map(Arc::unwrap_or_clone)
     }
 
     fn display_item(&self, display: &SlotDisplay) -> GeyserItemStack {

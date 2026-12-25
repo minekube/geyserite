@@ -127,14 +127,16 @@ impl JavaLoginHandler {
         session.set_uuid(packet.profile_id);
         session.player_entity().base().set_uuid(packet.profile_id);
 
+        // The others see it from the skin cache, nobody needs it here afterwards
+        let skin = session.take_login_skin();
         if let Some(geyser) = Geyser::try_instance() {
             geyser.session_manager().add_session(packet.profile_id, session.clone());
             define_network_channels(session, DefineNetworkChannelsState::LoggedIn);
             // Players with a linked account have the skin of that account
             let is_linked = packet.profile_id.as_u64_pair().0 != 0;
             if session.remote_server().auth_type == AuthType::Offline || !is_linked {
-                if let Some(client_data) = session.client_data() {
-                    crate::skin::manager::handle_bedrock_skin(packet.profile_id, &client_data);
+                if let Some(skin) = &skin {
+                    crate::skin::manager::handle_bedrock_skin(packet.profile_id, skin);
                 }
             }
             session.forget_player_who_left();
@@ -244,6 +246,26 @@ mod tests {
         let (mut handler, mut reader, mut sent) = login(None).await;
         handler.handle_packet(RawPacket::new(1, Bytes::from_static(&[1])), &mut reader).await;
         assert!(handler.session.is_closed() && sent().is_empty());
+    }
+
+    /// It is only for others, who get it from the skin cache
+    #[tokio::test]
+    async fn the_session_does_not_keep_the_skin_of_the_login() {
+        let (mut handler, mut reader, _) = login(None).await;
+        let session = handler.session.clone();
+        let mut data = crate::auth::ClientData { game_version: "26.50".into(), ..Default::default() };
+        data.skin.skin_id = "own skin of the login".into();
+        data.skin.skin_data = vec![7; 64 * 64 * 4];
+        session.set_client_data(data);
+        assert!(session.client_data().unwrap().skin.skin_data.is_empty(), "everybody who asks for a version would copy it");
+
+        let id = Uuid::from_u128(0x5C1);
+        let finished = ClientboundLoginFinishedPacket::new(id, "Skin".into(), Vec::new(), Uuid::new_v4(), Default::default());
+        receive(&mut handler, &mut reader, finished).await;
+        assert!(session.take_login_skin().is_none());
+        assert_eq!(session.client_data().unwrap().game_version, "26.50");
+        let shown = crate::skin::provider::fallback_skin_data(id, true);
+        assert_eq!((&*shown.skin.texture_url, shown.skin.skin_data()), ("own skin of the login", &[7; 64 * 64 * 4][..]));
     }
 
     #[tokio::test]

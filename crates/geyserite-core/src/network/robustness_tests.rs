@@ -252,7 +252,7 @@ async fn nonsense_logins() {
         let login = broken_login(&mut random);
         let _ = crate::auth::parse_auth_payload(&login.auth_payload, login.client_data_jwt.clone());
         if let Ok(client_data) = crate::auth::parse_client_data(&login.client_data_jwt) {
-            crate::skin::manager::handle_bedrock_skin(uuid::Uuid::from_u128(random.gen()), &client_data);
+            crate::skin::manager::handle_bedrock_skin(uuid::Uuid::from_u128(random.gen()), &client_data.skin);
             crate::network::JoinAddress::parse(&client_data.server_address, 19132);
         }
         let session = GeyserSession::shared_for_test().await;

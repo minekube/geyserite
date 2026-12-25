@@ -5,6 +5,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSession.java
 
 use std::collections::HashMap;
+use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
@@ -218,64 +219,15 @@ impl GeyserSession {
     /// Ported from: `GeyserSession.disconnect(Component)`
     pub fn disconnect_with(&self, reason: &Value) {
         // Leaving the Java server ends up here again
+        let mut told = Ok(());
         if !self.disconnecting.swap(true, Ordering::AcqRel) {
-            self.set_logged_in(false);
-            let locale = self.locale();
-            let geyser = Geyser::try_instance();
-
-            let mut message = convert_component_to_plain_text(&reason.to_string(), &locale);
-            let authenticated = self.auth_chain_data().is_some() && self.client_data().is_some();
-            // Extensions only hear about players who told who they are
-            if authenticated {
-                // Geyser's own listener comes first in Java, too
-                if let Some(better) = session_disconnect_listener::on_session_disconnect(reason, &locale) {
-                    message = better;
-                }
-                if let (Some(geyser), Some(session)) = (geyser, self.get_arc()) {
-                    let mut event = SessionDisconnectEvent::new(Box::new(SessionConnection::new(session)), message);
-                    geyser.event_bus().fire(&mut event);
-                    message = event.disconnect_reason().to_owned();
-                }
-            }
-
-            // Nothing can be sent after the connections are closed. This may be another thread than
-            // the one of the event loop, but now the order of the last packets matters less.
-            self.hand_over_packets();
-            let downstream = self.downstream().read().clone();
-            match downstream {
-                Some(downstream) => {
-                    if downstream.close() {
-                        geyser_session_adapter::disconnected(self, reason, None);
-                    }
-                }
-                // Leaving a server is logged, but there is none yet
-                None => {
-                    let from = crate::privacy::runtime_address(self.address()).to_string();
-                    let reason = runtime_detail(&convert_message(&reason.to_string(), &locale)).to_string();
-                    tracing::info!(
-                        "{}",
-                        GeyserLocale::get_locale_string_log_args("geyser.network.disconnect", &[&from, &reason])
-                    );
-                }
-            }
-
-            if !self.upstream().read().is_closed() {
-                self.upstream().read().sent_away();
-                self.send_packet(&DisconnectPacket { kick_message: message, ..Default::default() });
-                self.hand_over_packets();
+            // Also runs listeners of extensions. If something panics, the player is still gone: nobody
+            // else would remove them, and they could never join again.
+            told = catch_unwind(AssertUnwindSafe(|| self.tell_everybody(reason)));
+            if told.is_err() {
                 self.upstream().read().close();
             }
             self.forget_player();
-            if let Some(geyser) = geyser {
-                geyser.players_changed();
-            }
-
-            #[cfg(feature = "packet-capture")]
-            if let Some(recorder) = self.packet_recorder() {
-                if recorder.flush().is_err() {
-                    tracing::warn!("Packet trace is incomplete and must not be published");
-                }
-            }
         }
 
         // Whatever went wrong above, the player doesn't stay on the Java server
@@ -285,9 +237,99 @@ impl GeyserSession {
         self.stop_ticking();
         self.clear_queued_immediately_packets();
         // The session has to be closed before its lookups are cancelled
-        self.closed.store(true, Ordering::Release);
+        let was_closed = self.closed.swap(true, Ordering::AcqRel);
         self.erosion().close();
         self.camera_view().on_disconnect();
+        if !was_closed {
+            if let Some(geyser) = Geyser::try_instance() {
+                geyser.players_changed();
+            }
+            // After everything that waits already
+            self.execute_in_event_loop(Self::forget_world);
+        }
+        if let Err(panic) = told {
+            resume_unwind(panic);
+        }
+    }
+
+    /// Tells the extensions, the Java server and the client why the session ends
+    fn tell_everybody(&self, reason: &Value) {
+        #[cfg(test)]
+        assert!(!self.panics_at_the_end.load(Ordering::Acquire), "a bug");
+        self.set_logged_in(false);
+        let locale = self.locale();
+        let geyser = Geyser::try_instance();
+
+        let mut message = convert_component_to_plain_text(&reason.to_string(), &locale);
+        let authenticated = self.auth_chain_data().is_some() && self.client_data().is_some();
+        // Extensions only hear about players who told who they are
+        if authenticated {
+            // Geyser's own listener comes first in Java, too
+            if let Some(better) = session_disconnect_listener::on_session_disconnect(reason, &locale) {
+                message = better;
+            }
+            if let (Some(geyser), Some(session)) = (geyser, self.get_arc()) {
+                let mut event = SessionDisconnectEvent::new(Box::new(SessionConnection::new(session)), message);
+                geyser.event_bus().fire(&mut event);
+                message = event.disconnect_reason().to_owned();
+            }
+        }
+
+        // Nothing can be sent after the connections are closed. This may be another thread than the one
+        // of the event loop, but now the order of the last packets matters less.
+        self.hand_over_packets();
+        let downstream = self.downstream().read().clone();
+        match downstream {
+            Some(downstream) => {
+                if downstream.close() {
+                    geyser_session_adapter::disconnected(self, reason, None);
+                }
+            }
+            // Leaving a server is logged, but there is none yet
+            None => {
+                let from = crate::privacy::runtime_address(self.address()).to_string();
+                let reason = runtime_detail(&convert_message(&reason.to_string(), &locale)).to_string();
+                tracing::info!(
+                    "{}",
+                    GeyserLocale::get_locale_string_log_args("geyser.network.disconnect", &[&from, &reason])
+                );
+            }
+        }
+
+        if !self.upstream().read().is_closed() {
+            self.upstream().read().sent_away();
+            self.send_packet(&DisconnectPacket { kick_message: message, ..Default::default() });
+            self.hand_over_packets();
+            self.upstream().read().close();
+        }
+
+        #[cfg(feature = "packet-capture")]
+        if let Some(recorder) = self.packet_recorder() {
+            if recorder.flush().is_err() {
+                tracing::warn!("Packet trace is incomplete and must not be published");
+            }
+        }
+    }
+
+    /// Lets go of everything large, and of what extensions gave us. Their handlers can have the
+    /// connection of the player, which then would keep the session, and the session the handlers.
+    /// Extensions may still have the connection afterwards, but only find a player who has nothing.
+    ///
+    /// No Java counterpart: there the garbage collector finds both.
+    fn forget_world(&self) {
+        self.chunk_cache().write().clear();
+        self.entity_cache().read().clear();
+        self.recipe_cache().clear_registered_recipes();
+        self.java_registry_cache().clear();
+        self.java_registry_cache().load_tags(HashMap::new());
+        self.forget_handlers();
+    }
+
+    /// Also for handlers that come after the session was closed
+    pub(crate) fn forget_handlers(&self) {
+        self.form_cache().clear();
+        self.clear_latency_pings();
+        self.network().clear();
     }
 
     /// Removes what the proxy knows about the player, unless the same player is already back.

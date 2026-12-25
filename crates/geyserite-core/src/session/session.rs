@@ -163,8 +163,10 @@ pub struct GeyserSession {
     username: RwLock<String>,
     /// Authentication chain data from login (identity, Xbox auth status)
     auth_chain_data: RwLock<Option<crate::auth::AuthChainData>>,
-    /// Client data from login (device info, skin data)
+    /// Client data from login (device info), without the skin
     client_data: RwLock<Option<crate::auth::ClientData>>,
+    /// The skin from the login, until the player is logged in on the Java server
+    login_skin: Mutex<Option<Box<crate::auth::SkinData>>>,
     /// Waits for the player to spawn, see [`Self::send_floodgate_skin`]
     pending_floodgate_skin: parking_lot::Mutex<Option<crate::skin::ConvertedSkin>>,
 
@@ -567,6 +569,9 @@ pub struct GeyserSession {
     /// What was sent to the Java server, as tests have no connection to one
     #[cfg(test)]
     pub(crate) sent_java_packets: parking_lot::Mutex<Vec<(i32, bytes::Bytes)>>,
+    /// Makes something panic while the session ends
+    #[cfg(test)]
+    pub(crate) panics_at_the_end: AtomicBool,
     /// The last field, so that the items of the player are gone when this is dropped
     _forget_items: ForgetItems,
 }
@@ -604,6 +609,7 @@ impl GeyserSession {
             username: RwLock::new(String::new()),
             auth_chain_data: RwLock::new(None),
             client_data: RwLock::new(None),
+            login_skin: Mutex::default(),
             pending_floodgate_skin: parking_lot::Mutex::new(None),
             upstream: RwLock::new(UpstreamSession::new(connection, protocol_version)),
             downstream: RwLock::new(None),
@@ -756,6 +762,8 @@ impl GeyserSession {
             #[cfg(test)]
             sent_java_packets: Default::default(),
             _forget_items: ForgetItems,
+            #[cfg(test)]
+            panics_at_the_end: AtomicBool::new(false),
             #[cfg(test)]
             permissions_for_test: Default::default(),
         }
@@ -911,7 +919,9 @@ impl GeyserSession {
     }
 
     /// Set client data from login
-    pub fn set_client_data(&self, data: crate::auth::ClientData) {
+    pub fn set_client_data(&self, mut data: crate::auth::ClientData) {
+        // Hundreds of kilobytes, and the rest of the data is read often
+        *self.login_skin.lock() = Some(Box::new(std::mem::take(&mut data.skin)));
         self.input_cache().set_input_mode(InputMode::from_id(data.current_input_mode as i64).unwrap_or_default());
         *self.client_data.write() = Some(data);
 
@@ -926,7 +936,12 @@ impl GeyserSession {
         }
     }
 
-    /// Get client data
+    /// The skin that the client brought. It is only there for the first who asks.
+    pub fn take_login_skin(&self) -> Option<Box<crate::auth::SkinData>> {
+        self.login_skin.lock().take()
+    }
+
+    /// Get client data, which has no skin
     pub fn client_data(&self) -> Option<crate::auth::ClientData> {
         self.client_data.read().clone()
     }
@@ -3948,6 +3963,9 @@ impl GeyserSession {
             Box::new(callback)
         };
         self.latency_ping_cache.write().push_back(ping);
+        if self.is_closed() {
+            return self.forget_handlers();
+        }
 
         // Send the latency packet to Bedrock client
         let latency_packet = NetworkStackLatencyPacket {
@@ -3963,6 +3981,12 @@ impl GeyserSession {
     /// Returns None if the cache is empty.
     pub fn poll_latency_ping(&self) -> Option<LatencyPing> {
         self.latency_ping_cache.write().pop_front()
+    }
+
+    pub(super) fn clear_latency_pings(&self) {
+        // They may do something when they are dropped, so not while this is locked
+        let pings = std::mem::take(&mut *self.latency_ping_cache.write());
+        drop(pings);
     }
 
     /// Check if the latency ping cache is empty
