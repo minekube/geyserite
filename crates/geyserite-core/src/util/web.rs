@@ -182,9 +182,11 @@ impl RemotePackMetadata {
         }
     }
 
-    /// Check if this metadata matches response headers
+    /// Whether the pack of a server with these headers is still this one. Without an ETag nobody knows,
+    /// so then it is downloaded again.
     pub fn matches(&self, size: usize, etag: Option<&str>, last_modified: u64) -> bool {
         self.size == size
+            && etag.is_some()
             && self.etag.as_deref() == etag
             && self.last_modified == last_modified
     }
@@ -199,6 +201,17 @@ mod tests {
         assert_eq!(url_encode("hello"), "hello");
         assert_eq!(url_encode("hello world"), "hello%20world");
         assert_eq!(url_encode("test@example.com"), "test%40example.com");
+    }
+
+    #[test]
+    fn only_a_pack_with_the_same_etag_is_used_again() {
+        let cached = |etag: Option<&str>| RemotePackMetadata::new(5, etag.map(str::to_owned), 7, "pack.zip".into());
+        assert!(cached(Some("a")).matches(5, Some("a"), 7));
+        for (size, etag, last_modified) in [(6, Some("a"), 7), (5, Some("b"), 7), (5, None, 7), (5, Some("a"), 8)] {
+            assert!(!cached(Some("a")).matches(size, etag, last_modified));
+        }
+        // The size alone says nothing
+        assert!(!cached(None).matches(5, None, 7));
     }
 
     #[test]

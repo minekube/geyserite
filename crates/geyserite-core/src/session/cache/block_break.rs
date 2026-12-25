@@ -1175,4 +1175,19 @@ mod tests {
         let converted = bu_pos((1, -2, 3));
         assert_eq!(converted, block_utils::BlockPos::new(1, -2, 3));
     }
+
+    /// Panics are caught and the game goes on
+    #[test]
+    fn blocks_can_be_broken_after_a_panic() {
+        let handler = BlockBreakHandler::new();
+        std::thread::scope(|scope| {
+            let panicked = scope.spawn(|| {
+                let _held = handler.current.lock();
+                panic!("on purpose");
+            });
+            panicked.join().unwrap_err();
+        });
+        handler.add_progress(0.5);
+        assert_eq!(handler.current_progress(), 0.5);
+    }
 }
