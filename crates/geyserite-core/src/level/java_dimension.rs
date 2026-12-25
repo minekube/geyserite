@@ -3,6 +3,8 @@
 //! Ported from: org/geysermc/geyser/level/JavaDimension.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/JavaDimension.java
 
+use std::ops::RangeInclusive;
+
 use geyserite_api::util::Identifier;
 
 use crate::level::bedrock_dimension::NETHER_IDENTIFIER;
@@ -27,8 +29,15 @@ pub struct JavaDimension {
     pub default_clock: Option<String>,
 }
 
+/// The limits of vanilla (`DimensionType.MIN_Y`, `MAX_Y` and `Y_SIZE`). Java Geyser takes any height,
+/// and loses only the packet when its heap is full. Here the memory for the sections of a chunk
+/// would end the process, and a negative height would be a huge number of sections.
+const MIN_Y: RangeInclusive<i32> = -2032..=2031;
+/// Vanilla wants 16 blocks at least. Without a height, a dimension is empty here and in Java.
+const HEIGHT: RangeInclusive<i32> = 0..=4064;
+
 impl JavaDimension {
-    /// Fails if the heights don't consist of whole sections
+    /// Fails if the heights don't consist of whole sections, or are none that vanilla allows
     pub fn read(entry: &RegistryEntryContext) -> Result<Self, String> {
         let empty = Default::default();
         let dimension = as_compound(entry.data()).unwrap_or(&empty);
@@ -40,6 +49,9 @@ impl JavaDimension {
         }
         if height % 16 != 0 {
             return Err(format!("Height must be a multiple of 16: {height}"));
+        }
+        if !MIN_Y.contains(&min_y) || !HEIGHT.contains(&height) {
+            return Err(format!("A dimension can't start at {min_y} and be {height} blocks high"));
         }
 
         // How a custom dimension is supposed to look like
@@ -155,5 +167,22 @@ mod tests {
     fn heights_consist_of_whole_sections() {
         assert!(read("minecraft:overworld", &[("min_y", Value::Int(-63))]).is_err());
         assert!(read("minecraft:overworld", &[("height", Value::Int(100))]).is_err());
+    }
+
+    #[test]
+    fn only_heights_of_vanilla_are_taken() {
+        for (min_y, height, taken) in [
+            (-2032, 4064, true),
+            (2016, 16, true),
+            (0, i32::MAX & !15, false),
+            (0, 4080, false),
+            (0, -16, false),
+            (i32::MIN, 256, false),
+            (-2048, 256, false),
+            (2032, 16, false),
+        ] {
+            let heights = [("min_y", Value::Int(min_y)), ("height", Value::Int(height))];
+            assert_eq!(read("custom:dimension", &heights).is_ok(), taken, "{min_y} {height}");
+        }
     }
 }
