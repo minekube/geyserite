@@ -27,6 +27,10 @@ const SWING_ANIMATIONS: &[&str] = &["none", "whack", "stab"];
 const RARITIES: &[&str] = &["common", "uncommon", "rare", "epic"];
 
 /// `None` for an empty stack
+///
+/// A component without a hash is left out on purpose. Java throws then: the server never hears of
+/// the click, and the client gets no answer. This way the click counts, and as the hashes differ,
+/// the server sends the slot again.
 pub fn hash_stack(registries: &JavaRegistryProvider, item: &GeyserItemStack) -> Option<HashedStack> {
     if item.is_empty() {
         return None;
@@ -39,7 +43,6 @@ pub fn hash_stack(registries: &JavaRegistryProvider, item: &GeyserItemStack) -> 
     for (component, value) in patch.iter().filter(|(component, _)| !NOT_HASHED.contains(component)) {
         match hasher.component(component, value) {
             Some(hash) => hashed.added_components.push((component as i32, hash.0)),
-            // The server sends the slot again because the component is missing
             None => tracing::error!(
                 "Failed to hash item data component {} with value {value:?}",
                 component.key()
