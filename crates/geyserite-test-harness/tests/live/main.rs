@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{bail, ensure, Context, Result};
 use futures::future::LocalBoxFuture;
-use geyserite_test_harness::{proxy_binary, Geyserite, Paper};
+use geyserite_test_harness::{proxy_binary, Geyserite, Paper, PaperServer};
 
 use live::Live;
 
@@ -90,7 +90,7 @@ async fn main() -> Result<ExitCode> {
     let keeps_paper = std::env::var_os("GEYSERITE_LIVE_KEEP_PAPER").is_some();
     let started = Instant::now();
     let result = async {
-        let paper = Paper::start(keeps_paper).await?;
+        let paper = Paper::start(PaperServer::LIVE, keeps_paper).await?;
         let proxy = Geyserite::start(&binary, &directory.join("proxy"), paper.port).await?;
         println!("Paper and the proxy run after {:.1} s", started.elapsed().as_secs_f32());
         let mut live = Live::new(paper, proxy).await?;
@@ -119,7 +119,7 @@ async fn main() -> Result<ExitCode> {
         _ = tokio::signal::ctrl_c() => Err(anyhow::anyhow!("interrupted")),
     };
     if !keeps_paper {
-        Paper::remove().await?;
+        Paper::remove(PaperServer::LIVE).await?;
     }
     let failed = result?;
     println!("{} failed, {:.0} s", failed.len(), started.elapsed().as_secs_f32());

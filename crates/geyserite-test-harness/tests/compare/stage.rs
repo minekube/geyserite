@@ -1,0 +1,188 @@
+use std::net::SocketAddr;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use bedrock_protocol_rs::packet::{NetworkStackLatencyPacket, TextPacket};
+use bedrock_protocol_rs::BedrockPacket;
+use geyserite_test_harness::client::{Client, Keeps, Options, Player, Transport, Version, Watch, VERSIONS};
+use geyserite_test_harness::compare::Recording;
+use geyserite_test_harness::Paper;
+use tokio::time::sleep;
+
+/// The height of the feet of somebody who stands on the grass of the flat world
+pub const GROUND: i32 = -60;
+/// What the server says when it has sent everything
+const MARK: &str = "end of the step";
+/// How long the server takes to send what a command changed, which it does at the end of a tick
+const TICKS: Duration = Duration::from_millis(250);
+/// A server that has not sent a chunk for so long has no more of them
+const CHUNKS: Duration = Duration::from_millis(700);
+/// How long a proxy takes for what it does on its own later
+const LATE: Duration = Duration::from_millis(150);
+
+/// The newest version both proxies know
+pub fn version() -> Version {
+    *VERSIONS.iter().find(|version| version.protocol == 2169).expect("the version is known")
+}
+
+/// Everything one of the proxies has to play a scenario
+pub struct Stage<'a> {
+    pub paper: &'a Paper,
+    /// The one that is recorded
+    pub proxy: SocketAddr,
+    /// Players who join here are players of a Java server for the proxy that is recorded
+    pub elsewhere: SocketAddr,
+    recording: Mutex<Recording>,
+    joined: Mutex<Vec<Watch>>,
+}
+
+impl<'a> Stage<'a> {
+    pub fn new(paper: &'a Paper, proxy: SocketAddr, elsewhere: SocketAddr) -> Self {
+        let recording = Mutex::default();
+        Self { paper, proxy, elsewhere, recording, joined: Mutex::default() }
+    }
+
+    pub fn finish(self) -> (Recording, Vec<Watch>) {
+        let joined = self.joined.into_inner().unwrap_or_else(PoisonError::into_inner);
+        (self.recording.into_inner().unwrap_or_else(PoisonError::into_inner), joined)
+    }
+
+    fn recording(&self) -> MutexGuard<'_, Recording> {
+        self.recording.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Joins and records it.
+    pub async fn join(&self, name: &str) -> Result<Client> {
+        let client = self.join_over(self.proxy, name).await?;
+        self.joined.lock().unwrap_or_else(PoisonError::into_inner).push(client.watch());
+        self.settle(&client).await?;
+        sleep(CHUNKS).await;
+        self.end_step(&client, "join").await?;
+        Ok(client)
+    }
+
+    /// Somebody the recorded players see, but who is not recorded
+    pub async fn join_over(&self, proxy: SocketAddr, name: &str) -> Result<Client> {
+        let options = Options {
+            server: proxy,
+            transport: Transport::RakNet,
+            version: version(),
+            keeps: Keeps::Everything,
+            downloads_packs: false,
+        };
+        Client::join(Player::new(name), &options).await
+    }
+
+    /// Joins, goes to a place and forgets what happened so far.
+    pub async fn arrive(&self, name: &str, x: i32, z: i32) -> Result<Client> {
+        let client = self.join(name).await?;
+        self.go(&client, "minecraft:overworld", x, GROUND, z).await?;
+        self.settle(&client).await?;
+        self.recording().steps.clear();
+        Ok(client)
+    }
+
+    /// Teleports somebody and records what they see there.
+    pub async fn visit(&self, client: &Client, step: &str, dimension: &str, (x, y, z): (i32, i32, i32)) -> Result<()> {
+        self.go(client, dimension, x, y, z).await?;
+        self.end_step(client, step).await
+    }
+
+    async fn go(&self, client: &Client, dimension: &str, x: i32, y: i32, z: i32) -> Result<()> {
+        let (to_x, to_z) = (x as f32 + 0.5, z as f32 + 0.5);
+        let run = format!("execute in {dimension} run tp {} {to_x} {y} {to_z} 0 0", client.name());
+        self.command(&run).await?;
+        client
+            .until_within(Duration::from_secs(40), &format!("they see everything around {x} {y} {z}"), |state| {
+                let at = state.feet();
+                let is_there = (at.x - to_x).abs() < 0.1 && (at.z - to_z).abs() < 0.1 && !state.changes_dimension;
+                is_there && (-4..=4).all(|dx| (-4..=4).all(|dz| state.chunks.contains_key(&((x >> 4) + dx, (z >> 4) + dz))))
+            })
+            .await?;
+        // Empty chunks can come first
+        let count = || client.state().received.get("LevelChunk").copied();
+        let mut last = None;
+        while last != count() {
+            last = count();
+            sleep(CHUNKS).await;
+        }
+        Ok(())
+    }
+
+    /// Runs commands and records what the client got because of them.
+    pub async fn step(&self, client: &Client, name: &str, commands: &[impl AsRef<str>]) -> Result<()> {
+        for command in commands {
+            self.command(command.as_ref()).await?;
+        }
+        self.end_step(client, name).await
+    }
+
+    /// Records everything since the last step.
+    pub async fn end_step(&self, client: &Client, name: &str) -> Result<()> {
+        self.settle(client).await?;
+        self.recording().end_step(client, name, is_part);
+        Ok(())
+    }
+
+    /// Waits until the client has everything the server sent so far.
+    pub async fn settle(&self, client: &Client) -> Result<()> {
+        sleep(TICKS).await;
+        let since = client.now();
+        self.command(&format!("tellraw {} \"{MARK}\"", client.name())).await?;
+        client.packet::<TextPacket>(since, "the server says that the step is over", |it| is_mark(it)).await?;
+        sleep(LATE).await;
+        Ok(())
+    }
+
+    /// Runs a command that may fail, which is the same for both proxies.
+    pub async fn command(&self, command: &str) -> Result<String> {
+        self.paper.run(command).await.with_context(|| command.to_owned())
+    }
+
+    /// Lets somebody leave as they came, so that they join in the same way the next time.
+    pub async fn leave(&self, client: Client) -> Result<()> {
+        let name = client.name().to_owned();
+        self.reset(&name).await?;
+        client.leave().await;
+        self.recording().forget(&name);
+        for _ in 0..100 {
+            if !self.command("list").await?.contains(&name) {
+                break;
+            }
+            sleep(Duration::from_millis(100)).await;
+        }
+        Ok(())
+    }
+
+    pub async fn reset(&self, name: &str) -> Result<()> {
+        for command in [
+            format!("ride {name} dismount"),
+            format!("gamemode survival {name}"),
+            format!("effect clear {name}"),
+            format!("clear {name}"),
+            format!("recipe take {name} *"),
+            format!("advancement revoke {name} everything"),
+            format!("experience set {name} 0 levels"),
+            format!("experience set {name} 0 points"),
+            format!("deop {name}"),
+            format!("execute in minecraft:overworld run tp {name} 0.5 {GROUND} 0.5 0 0"),
+            format!("effect give {name} minecraft:saturation 1 20 true"),
+            format!("effect give {name} minecraft:instant_health 1 20 true"),
+        ] {
+            self.command(&command).await?;
+        }
+        sleep(Duration::from_millis(1200)).await;
+        Ok(())
+    }
+}
+
+fn is_mark(packet: &TextPacket) -> bool {
+    packet.message.contains(MARK) || packet.parameters.iter().any(|it| it.contains(MARK))
+}
+
+/// Without the end of the steps and what the proxies send all the time
+fn is_part(packet: &dyn BedrockPacket) -> bool {
+    let any = packet.as_any();
+    !any.downcast_ref::<TextPacket>().is_some_and(is_mark) && !any.is::<NetworkStackLatencyPacket>()
+}

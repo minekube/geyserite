@@ -1,0 +1,345 @@
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::{Arc, LazyLock};
+
+use bedrock_protocol_rs::packet::*;
+use bedrock_protocol_rs::types::{EntityFlag, Vector3f};
+use bedrock_protocol_rs::BedrockPacket;
+
+use super::entities::Entities;
+use super::{diff, Difference, Tree};
+use crate::client::{Client, ClientState, Palette};
+
+type Cells = Arc<[u32]>;
+
+/// What a client got while something happened
+pub struct Step {
+    pub player: String,
+    pub name: String,
+    packets: Vec<(&'static str, Tree)>,
+    /// What is known about all entities at the end
+    entities: Tree,
+    chunks: BTreeMap<(i32, i32), Vec<Chunk>>,
+}
+
+struct Chunk {
+    /// The names of the blocks in it
+    palette: Option<Arc<Palette>>,
+    /// Without the blocks and biomes
+    fields: Tree,
+    sections: BTreeMap<i32, Vec<Cells>>,
+    biomes: Vec<Cells>,
+}
+
+/// Everything the clients of a proxy got. What another proxy would name differently, such as the ids
+/// of entities, is replaced by what it stands for.
+#[derive(Default)]
+pub struct Recording {
+    pub steps: Vec<Step>,
+    players: HashMap<String, Player>,
+    /// Most sections are the same, and all of them together are too much
+    cells: HashMap<Cells, Cells>,
+}
+
+/// What is known about the things a player sees
+#[derive(Default)]
+struct Player {
+    until: usize,
+    /// The names of entities by their ids
+    entities: HashMap<String, String>,
+    states: Entities,
+    blocks: Option<Arc<Palette>>,
+    items: HashMap<String, String>,
+}
+
+/// A packet type of a step that is not the same
+pub struct Finding {
+    pub player: String,
+    pub step: String,
+    pub packet: &'static str,
+    pub difference: Difference,
+}
+
+impl Recording {
+    /// Ends a step with everything the client got since the last one, without what `is_part` declines.
+    pub fn end_step(&mut self, client: &Client, name: &str, is_part: impl Fn(&dyn BedrockPacket) -> bool) {
+        let state = client.state();
+        let player = self.players.entry(client.name().to_owned()).or_default();
+        let mut step = Step {
+            player: client.name().to_owned(),
+            name: name.to_owned(),
+            packets: Vec::new(),
+            entities: Tree::default(),
+            chunks: BTreeMap::new(),
+        };
+        for (name, packet) in state.history.iter().skip(player.until).filter(|(_, packet)| is_part(&**packet)) {
+            if let Some(packet) = packet.as_any().downcast_ref::<LevelChunkPacket>() {
+                // Broken ones are among the problems of the client
+                if let Ok(chunk) = chunk(packet, &state, player.blocks.clone(), &mut self.cells) {
+                    step.chunks.entry((packet.chunk_x, packet.chunk_z)).or_default().push(chunk);
+                }
+                continue;
+            }
+            player.meet(&**packet, &state);
+            let mut tree = Tree::of(packet);
+            player.name_things(&mut tree, "");
+            if player.states.take(name, &mut tree) {
+                sort(name, &mut tree);
+                step.packets.push((*name, tree));
+            }
+        }
+        step.entities = player.states.tree();
+        player.until = state.history.len();
+        self.steps.push(step);
+    }
+
+    /// Forgets a player who leaves.
+    pub fn forget(&mut self, player: &str) {
+        self.players.remove(player);
+    }
+
+    /// Ignores everything until now.
+    pub fn skip(&mut self, client: &Client) {
+        self.end_step(client, "", |_| true);
+        self.steps.pop();
+    }
+}
+
+fn chunk(
+    packet: &LevelChunkPacket,
+    state: &ClientState,
+    palette: Option<Arc<Palette>>,
+    known: &mut HashMap<Cells, Cells>,
+) -> anyhow::Result<Chunk> {
+    let contents = state.contents(packet)?;
+    let mut keep = |cells: Box<[u32]>| {
+        let cells = Cells::from(cells);
+        known.entry(cells.clone()).or_insert(cells).clone()
+    };
+    let sections = contents.sections.into_iter().map(|(y, layers)| (y, layers.into_iter().map(&mut keep).collect()));
+    let sections = sections.collect();
+    let mut biomes: Vec<Cells> = Vec::new();
+    for cells in contents.biomes {
+        // An empty one is the same as the one below
+        let cells = if cells.is_empty() { biomes.last().cloned().unwrap_or_default() } else { keep(cells) };
+        biomes.push(cells);
+    }
+    let nbt = contents.block_entities.into_iter().map(|it| Tree::nbt(&nbtx::Value::Compound(it.into_map()))).collect();
+    let mut fields = Tree::of(&LevelChunkPacket { data: Vec::new(), ..packet.clone() });
+    if let Tree::Map(_, fields) = &mut fields {
+        fields.push(("block_entities".to_owned(), Tree::List(nbt)));
+    }
+    Ok(Chunk { palette, fields, sections, biomes })
+}
+
+impl Player {
+    /// Takes note of the things a packet introduces.
+    fn meet(&mut self, packet: &dyn BedrockPacket, state: &ClientState) {
+        let any = packet.as_any();
+        let mut entity = |unique: i64, runtime: u64, name: String| {
+            for id in [unique.to_string(), runtime.to_string()] {
+                self.entities.insert(id, format!("<{name}>"));
+            }
+        };
+        let at = |identifier: &str, at: Vector3f| format!("{identifier} at {:.1} {:.1} {:.1}", at.x, at.y, at.z);
+        let tuple = |(x, y, z): (f32, f32, f32)| Vector3f::new(x, y, z);
+        if let Some(packet) = any.downcast_ref::<StartGamePacket>() {
+            entity(packet.unique_entity_id, packet.runtime_entity_id, "the player".to_owned());
+            self.blocks = state.palette.clone().map(Arc::new);
+        } else if let Some(packet) = any.downcast_ref::<AddEntityPacket>() {
+            entity(packet.unique_entity_id, packet.runtime_entity_id, at(&packet.identifier, tuple(packet.position)));
+        } else if let Some(packet) = any.downcast_ref::<AddPlayerPacket>() {
+            entity(packet.abilities.unique_entity_id, packet.runtime_entity_id, packet.username.clone());
+        } else if let Some(packet) = any.downcast_ref::<AddItemEntityPacket>() {
+            let name = state.item_name(&packet.item_in_hand).to_owned();
+            entity(packet.unique_entity_id, packet.runtime_entity_id, at(&name, tuple(packet.position)));
+        } else if let Some(packet) = any.downcast_ref::<AddPaintingPacket>() {
+            entity(packet.unique_entity_id, packet.runtime_entity_id, at("painting", packet.position));
+        } else if let Some(packet) = any.downcast_ref::<ItemComponentPacket>() {
+            let names = packet.items.iter().map(|it| (it.runtime_id.to_string(), it.identifier.clone()));
+            self.items.extend(names);
+        }
+    }
+
+    /// Replaces numbers that only this session knows.
+    fn name_things(&self, tree: &mut Tree, field: &str) {
+        let is_entity = field.contains("entity") && field.contains("id");
+        match tree {
+            Tree::Leaf(value) => {
+                let name = if is_entity {
+                    // Those of nobody mean the same everywhere
+                    let known = |id: &str| self.entities.get(id).cloned();
+                    known(value).or_else(|| (value.len() > 2).then(|| "<unknown>".to_owned()))
+                } else if field.ends_with("block_runtime_id") || field == "definition_runtime_id" {
+                    value.parse().ok().and_then(|id| Some(self.blocks.as_ref()?.describe(id)))
+                } else {
+                    None
+                };
+                if let Some(name) = name {
+                    *value = name;
+                }
+            }
+            Tree::List(values) => values.iter_mut().for_each(|value| self.name_things(value, field)),
+            Tree::Map(name, fields) => {
+                match &**name {
+                    "ItemData" => {
+                        for (_, id) in fields.iter_mut().filter(|(field, _)| field == "runtime_id") {
+                            if let Some(item) = id.as_leaf().and_then(|id| self.items.get(id)) {
+                                *id = Tree::leaf(item);
+                            }
+                        }
+                    }
+                    "EntityLink" => {
+                        for (_, id) in fields.iter_mut().filter(|(field, _)| matches!(&**field, "from" | "to")) {
+                            self.name_things(id, "entity_id");
+                        }
+                    }
+                    "EntityDataMap" => return self.name_metadata(fields),
+                    _ => {}
+                }
+                fields.iter_mut().for_each(|(field, value)| self.name_things(value, field));
+            }
+        }
+    }
+
+    fn name_metadata(&self, fields: &mut [(String, Tree)]) {
+        for (field, value) in fields {
+            if let (Some(flags), "flags") = (value.as_leaf().and_then(|it| it.parse::<u128>().ok()), &**field) {
+                let set = (0..EntityFlag::COUNT.min(128)).filter(|bit| flags >> bit & 1 == 1);
+                *value = Tree::Map(
+                    String::new(),
+                    set.filter_map(EntityFlag::from_bit_index).map(|flag| (format!("{flag:?}"), Tree::leaf(true))).collect(),
+                );
+            } else if let Tree::Map(_, entries) = value {
+                for (id, value) in entries {
+                    if let Some(name) = id.parse().ok().and_then(|id: u32| METADATA.get(&id)) {
+                        *id = (*name).to_owned();
+                    }
+                    // Only ids of entities are that long
+                    if let Tree::Map(kind, value) = value {
+                        if kind == "Long" {
+                            value.iter_mut().for_each(|(_, value)| self.name_things(value, "entity_id"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The names of the metadata, which only the source code has
+static METADATA: LazyLock<HashMap<u32, &'static str>> = LazyLock::new(|| {
+    let source = include_str!("../../../bedrock-protocol-rs/src/types/entity_data.rs");
+    let ids = source.lines().filter_map(|line| line.trim().strip_prefix("pub const ")?.split_once(": u32 = "));
+    ids.filter_map(|(name, id)| Some((id.trim_end_matches(';').parse().ok()?, name))).collect()
+});
+
+/// Brings what the Java Geyser takes out of hash maps into the same order. The game sorts it itself.
+fn sort(packet: &str, tree: &mut Tree) {
+    let Some(Tree::List(commands)) = tree.get_mut("commands").filter(|_| packet == "AvailableCommands") else {
+        return;
+    };
+    for command in commands.iter_mut() {
+        // Any of the aliases can be the name
+        let names = match command.get("aliases").and_then(|it| it.get("values")) {
+            Some(Tree::Map(_, names)) => names.iter().map(|(name, _)| name.clone()).collect::<Vec<_>>().join(" "),
+            _ => String::new(),
+        };
+        command.get_mut("name").map(|name| *name = Tree::Leaf(names));
+        command.get_mut("aliases").and_then(|it| it.get_mut("name")).map(std::mem::take);
+    }
+    commands.sort_by_cached_key(|command| command.get("name").map(Tree::to_string));
+}
+
+/// Compares the steps of two recordings of the same scenario. The order of packets of different types
+/// does not count.
+pub fn compare_steps(java: &Recording, rust: &Recording) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    // An entity that differs still does so in the next step
+    let mut differed: HashMap<&str, HashSet<Difference>> = HashMap::new();
+    for (java, rust) in java.steps.iter().zip(&rust.steps) {
+        debug_assert_eq!((&java.player, &java.name), (&rust.player, &rust.name));
+        let mut add = |packet: &'static str, differences: Vec<Difference>| {
+            findings.extend(differences.into_iter().map(|difference| Finding {
+                player: java.player.clone(),
+                step: java.name.clone(),
+                packet,
+                difference,
+            }));
+        };
+        let types: BTreeSet<&str> = java.packets.iter().chain(&rust.packets).map(|(name, _)| *name).collect();
+        for packet in types {
+            let of = |step: &Step| {
+                Tree::List(step.packets.iter().filter(|(name, _)| *name == packet).map(|(_, tree)| tree.clone()).collect())
+            };
+            add(packet, diff("", &of(java), &of(rust)));
+        }
+        let entities = diff("", &java.entities, &rust.entities);
+        let before = differed.insert(&java.player, entities.iter().cloned().collect()).unwrap_or_default();
+        add("Entity", entities.into_iter().filter(|it| !before.contains(it)).collect());
+        add("LevelChunk", compare_chunks(&java.chunks, &rust.chunks));
+    }
+    findings
+}
+
+type Chunks = BTreeMap<(i32, i32), Vec<Chunk>>;
+
+fn compare_chunks(java: &Chunks, rust: &Chunks) -> Vec<Difference> {
+    let mut differences = Vec::new();
+    let mut different = |path: String, java: String, rust: String| {
+        differences.push(Difference { path, java: Some(java), rust: Some(rust) });
+    };
+    let mut fields = Vec::new();
+    for place in java.keys().chain(rust.keys()).collect::<BTreeSet<_>>() {
+        let (x, z) = place;
+        let (java, rust) = (java.get(place), rust.get(place));
+        // A chunk can be sent more than once, depending on how fast it is loaded
+        let (Some(java), Some(rust)) = (java.and_then(|it| it.last()), rust.and_then(|it| it.last())) else {
+            let is_there = |chunk: Option<&Vec<Chunk>>| chunk.is_some().to_string();
+            different(format!("[{x} {z}].sent"), is_there(java), is_there(rust));
+            continue;
+        };
+        fields.extend(diff(&format!("[{x} {z}]"), &java.fields, &rust.fields));
+        let (java_palette, rust_palette) = (&java.palette, &rust.palette);
+        let nothing = Vec::new();
+        for y in java.sections.keys().chain(rust.sections.keys()).collect::<BTreeSet<_>>() {
+            let layers = |chunk: &'_ Chunk| chunk.sections.get(y).unwrap_or(&nothing).clone();
+            let (java, rust) = (layers(java), layers(rust));
+            for layer in 0..java.len().max(rust.len()) {
+                compare_cells(java.get(layer), rust.get(layer), |cell, java, rust| {
+                    let [at_x, at_y, at_z] = [(cell >> 8) as i32, (cell & 15) as i32, (cell >> 4 & 15) as i32];
+                    let at = [(x << 4) + at_x, (y << 4) + at_y, (z << 4) + at_z];
+                    // A layer that was not sent is empty
+                    let name = |id: Option<u32>, palette: &Option<Arc<Palette>>| {
+                        id.and_then(|id| Some(palette.as_ref()?.describe(id))).unwrap_or("minecraft:air[]".to_owned())
+                    };
+                    let (java, rust) = (name(java, java_palette), name(rust, rust_palette));
+                    if java != rust {
+                        different(format!(".blocks.{layer}[{} {} {}]", at[0], at[1], at[2]), java, rust);
+                    }
+                });
+            }
+        }
+        for (index, (java, rust)) in java.biomes.iter().zip(&rust.biomes).enumerate() {
+            compare_cells(Some(java), Some(rust), |cell, java, rust| {
+                let name = |id: Option<u32>| id.map_or("nothing".to_owned(), |id| id.to_string());
+                different(format!(".biomes[{x} {z} section {index} cell {cell}]"), name(java), name(rust));
+            });
+        }
+    }
+    differences.extend(fields);
+    differences
+}
+
+fn compare_cells(java: Option<&Cells>, rust: Option<&Cells>, mut different: impl FnMut(usize, Option<u32>, Option<u32>)) {
+    if java == rust {
+        return;
+    }
+    let count = java.or(rust).map_or(0, |cells| cells.len());
+    for cell in 0..count {
+        let of = |cells: Option<&Cells>| cells.and_then(|it| it.get(cell)).copied();
+        let (java, rust) = (of(java), of(rust));
+        if java != rust {
+            different(cell, java, rust);
+        }
+    }
+}

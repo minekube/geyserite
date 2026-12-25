@@ -64,3 +64,9 @@ test = false
 name = "hostile"
 path = "tests/hostile/main.rs"
 test = false
+
+[[test]]
+name = "compare"
+path = "tests/compare/main.rs"
+harness = false
+test = false
