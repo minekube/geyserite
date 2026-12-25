@@ -331,7 +331,7 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
         };
 
         session.send_packet(&bedrock_packet);
-        tracing::info!(
+        tracing::debug!(
             "[ENTITY] Spawned entity java_id={} type={} (geyser_id={})",
             packet.entity_id,
             definition.identifier,

@@ -212,7 +212,7 @@ async fn run_send_task(
 /// Packet bytes can contain arbitrary player identity and are never diagnostic output.
 /// This is deliberately independent of the address-logging setting.
 pub(crate) fn log_java_send_diagnostic(packet_id: i32, data_len: usize, encoded_len: usize) {
-    tracing::info!(
+    tracing::debug!(
         "[JAVA SEND] PacketID={} (0x{:02X}) DataLen={} EncodedLen={} Payload=redacted",
         packet_id,
         packet_id,

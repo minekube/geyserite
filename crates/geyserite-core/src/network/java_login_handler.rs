@@ -129,7 +129,7 @@ impl JavaLoginHandler {
     ///
     /// Returns true to indicate login is complete.
     async fn handle_login_finished(&self, data: &mut Bytes) -> bool {
-        eprintln!("[LOGIN] handle_login_finished called with {} bytes", data.len());
+        tracing::debug!("[LOGIN] handle_login_finished called with {} bytes", data.len());
         match ClientboundLoginFinishedPacket::deserialize(data) {
             Ok(pkt) => {
                 crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
@@ -231,9 +231,9 @@ impl JavaLoginHandler {
                 crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
                     crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::LoginCompressionSeen,
                 );
-                eprintln!("[LOGIN] Decoded LoginCompression: threshold={}", pkt.threshold);
+                tracing::debug!("[LOGIN] Decoded LoginCompression: threshold={}", pkt.threshold);
                 if pkt.threshold >= 0 {
-                    eprintln!("[LOGIN] Enabling compression with threshold: {}", pkt.threshold);
+                    tracing::debug!("[LOGIN] Enabling compression with threshold: {}", pkt.threshold);
 
                     // Get client Arc outside lock to avoid holding lock across await
                     let client_arc = {
@@ -242,16 +242,16 @@ impl JavaLoginHandler {
                     };
 
                     if let Some(client) = client_arc {
-                        eprintln!("[LOGIN] Got client arc, acquiring lock...");
+                        tracing::debug!("[LOGIN] Got client arc, acquiring lock...");
                         let mut client_lock = client.lock().await;
-                        eprintln!("[LOGIN] Got client lock, calling enable_compression");
+                        tracing::debug!("[LOGIN] Got client lock, calling enable_compression");
                         client_lock.enable_compression(pkt.threshold);
-                        eprintln!("[LOGIN] Compression enabled!");
+                        tracing::debug!("[LOGIN] Compression enabled!");
                     } else {
-                        eprintln!("[LOGIN] ERROR: No client arc available!");
+                        tracing::error!("[LOGIN] No client arc available!");
                     }
                 } else {
-                    eprintln!("[LOGIN] Threshold < 0, compression disabled");
+                    tracing::debug!("[LOGIN] Threshold < 0, compression disabled");
                 }
             }
             Err(e) => warn!("Failed to decode LoginCompression packet: {}", e),

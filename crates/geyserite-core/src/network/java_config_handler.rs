@@ -62,7 +62,7 @@ impl JavaConfigHandler {
 
         // Log the expected ID for FinishConfiguration
         let finish_config_id = registry.get_clientbound_id::<ClientboundFinishConfigurationPacket>();
-        tracing::info!("[CONFIG HANDLER] FinishConfiguration expected at id={:?}, received id={}", finish_config_id, id);
+        tracing::debug!("[CONFIG HANDLER] FinishConfiguration expected at id={:?}, received id={}", finish_config_id, id);
 
         // Dispatch based on packet ID
         if Some(id) == registry.get_clientbound_id::<ClientboundFinishConfigurationPacket>() {
@@ -102,7 +102,7 @@ impl JavaConfigHandler {
         } else if Some(id) == registry.get_clientbound_id::<ClientboundPingPacket>() {
             self.handle_ping(&mut data);
         } else {
-            tracing::info!("[CONFIG] Unhandled Configuration packet ID: 0x{:02X}", id);
+            tracing::debug!("[CONFIG] Unhandled Configuration packet ID: 0x{:02X}", id);
         }
     }
 

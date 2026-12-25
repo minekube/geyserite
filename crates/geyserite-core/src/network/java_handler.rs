@@ -231,7 +231,7 @@ impl JavaPacketHandler {
         } else if Some(id) == registry.get_clientbound_id::<ClientboundForgetLevelChunkPacket>() {
             self.handle_forget_level_chunk(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundLevelChunkWithLightPacket>() {
-            tracing::info!("[PACKET DEBUG] LevelChunkWithLight packet ID={} (0x{:02X}), data_len={}", id, id, data.len());
+            tracing::debug!("[PACKET DEBUG] LevelChunkWithLight packet ID={} (0x{:02X}), data_len={}", id, id, data.len());
             self.handle_level_chunk_with_light(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundGameEventPacket>() {
             self.handle_game_event(&mut data);
@@ -434,10 +434,9 @@ impl JavaPacketHandler {
     // === Packet handlers ===
 
     fn handle_add_entity(&self, data: &mut Bytes) {
-        tracing::info!("[JAVA HANDLER] handle_add_entity called with {} bytes", data.len());
         match ClientboundAddEntityPacket::deserialize(data) {
             Ok(pkt) => {
-                tracing::info!("[JAVA HANDLER] AddEntity deserialized: entity_id={}, type={}", pkt.entity_id, pkt.entity_type);
+                tracing::debug!("[JAVA HANDLER] AddEntity deserialized: entity_id={}, type={}", pkt.entity_id, pkt.entity_type);
                 JavaAddEntityTranslator.translate(&self.session, pkt);
             }
             Err(e) => warn!("Failed to decode AddEntity packet: {}", e),
@@ -547,7 +546,7 @@ impl JavaPacketHandler {
             Ok(pkt) => {
                 let entity = self.session.player_entity();
                 let cur = entity.position();
-                tracing::info!(
+                tracing::debug!(
                     "[JAVA-POSITION] id={} raw=({:.2}, {:.2}, {:.2}) flags=0x{:X} player=({:.2}, {:.2}, {:.2}) delta=({:.6}, {:.6}, {:.6})",
                     pkt.id, pkt.position.x, pkt.position.y, pkt.position.z,
                     pkt.relatives.flags,
@@ -691,7 +690,7 @@ impl JavaPacketHandler {
     fn handle_chunk_batch_finished(&self, data: &mut Bytes) {
         match ClientboundChunkBatchFinishedPacket::deserialize(data) {
             Ok(pkt) => {
-                tracing::info!("[CHUNK BATCH] Batch finished, size={}", pkt.batch_size);
+                tracing::debug!("[CHUNK BATCH] Batch finished, size={}", pkt.batch_size);
                 JavaChunkBatchFinishedTranslator.translate(&self.session, pkt);
             }
             Err(e) => warn!("Failed to decode ChunkBatchFinished packet: {}", e),
@@ -701,7 +700,7 @@ impl JavaPacketHandler {
     fn handle_chunk_batch_start(&self, data: &mut Bytes) {
         match ClientboundChunkBatchStartPacket::deserialize(data) {
             Ok(_pkt) => {
-                tracing::info!("[CHUNK BATCH] Batch started");
+                tracing::debug!("[CHUNK BATCH] Batch started");
             }
             Err(e) => warn!("Failed to decode ChunkBatchStart packet: {}", e),
         }

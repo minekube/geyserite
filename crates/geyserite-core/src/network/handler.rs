@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
-use tracing::{debug, info, warn};
+use tracing::{debug, error, info, warn};
 
 use bedrock_protocol_rs::packet::{
     AnimatePacket,
@@ -461,7 +461,7 @@ impl PacketHandler {
     pub async fn handle_packet_raw(&mut self, packet_id: u32, mut data: Bytes) -> PacketResult {
         // Log all incoming Bedrock packets for debugging
         let packet_name = packet_ids::packet_name(packet_id);
-        info!(
+        debug!(
             "[BEDROCK <- CLIENT] Packet ID={} (0x{:02X}) Name={} State={:?} DataLen={}",
             packet_id,
             packet_id,
@@ -1791,13 +1791,13 @@ impl PacketHandler {
                     Some(components) => components,
                     None => {
                         crate::downstream_lifecycle_diagnostic::record_downstream_receive_failure_terminal();
-                        eprintln!("[JAVA HANDLER] Failed to take recv components");
+                        error!("[JAVA HANDLER] Failed to take recv components");
                         return Err(anyhow::anyhow!("Failed to take recv components"));
                     }
                 }
             } else {
                 crate::downstream_lifecycle_diagnostic::record_downstream_receive_failure_terminal();
-                eprintln!("[JAVA HANDLER] No downstream session");
+                error!("[JAVA HANDLER] No downstream session");
                 return Err(anyhow::anyhow!("No downstream session"));
             }
         };
@@ -1811,7 +1811,7 @@ impl PacketHandler {
                 .unwrap_or(ProtocolState::Handshake)
         };
 
-        eprintln!(
+        debug!(
             "[JAVA HANDLER] Started Java packet handler loop (lock-free recv), initial state: {:?}",
             prev_state
         );
@@ -1821,7 +1821,7 @@ impl PacketHandler {
         loop {
             // Check if connected (lock-free)
             if !connected.load(std::sync::atomic::Ordering::Acquire) {
-                eprintln!(
+                debug!(
                     "[JAVA RECV LOOP] Connection closed after {} packets",
                     packet_count
                 );
@@ -1859,7 +1859,7 @@ impl PacketHandler {
                     // Log Java packet reception
                     let java_name = java_packet_ids::packet_name(state, packet.id);
                     if packet_count <= 100 || packet_count % 100 == 0 {
-                        info!(
+                        debug!(
                             "[JAVA <- SERVER #{:04}] Packet ID={} (0x{:02X}) Name={} State={:?} DataLen={}",
                             packet_count, packet.id, packet.id, java_name, state, packet.data.len()
                         );
@@ -1890,12 +1890,6 @@ impl PacketHandler {
                         }
                         ProtocolState::Game => {
                             // Handle game packets
-                            if packet_count <= 100 || packet_count % 100 == 0 {
-                                eprintln!(
-                                    "[HANDLER] Dispatching to game_handler: packet_id={}",
-                                    packet.id
-                                );
-                            }
                             game_handler.handle_packet(&packet);
                         }
                         _ => {
@@ -1914,7 +1908,7 @@ impl PacketHandler {
                     crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
                         crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::DownstreamReceiveFailed,
                     );
-                    eprintln!(
+                    warn!(
                         "[JAVA RECV LOOP] Error after {} packets: {:?}",
                         packet_count, e
                     );
