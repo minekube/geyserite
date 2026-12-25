@@ -57,7 +57,7 @@ struct Asset {
 }
 
 async fn get(url: &str) -> anyhow::Result<bytes::Bytes> {
-    Ok(reqwest::get(url).await?.error_for_status()?.bytes().await?)
+    Ok(WebUtils::download_bytes(url).await?.into())
 }
 
 /// Learns which languages there are and makes sure that English, which every other language falls
@@ -94,7 +94,6 @@ pub async fn prepare_locales(config_folder: &Path) -> anyhow::Result<()> {
         let path = MinecraftLocale::get_locale_path(config_folder, name);
         (format!("assets/minecraft/lang/{name}.json"), path)
     });
-    let deprecated = locales[1].1.clone();
     let files: Vec<_> =
         locales.into_iter().chain(crate::skin::provided::files(config_folder)).collect();
     let current = std::fs::read_to_string(&hash_file).is_ok_and(|hash| hash.trim() == client.sha1);
@@ -117,7 +116,6 @@ pub async fn prepare_locales(config_folder: &Path) -> anyhow::Result<()> {
         std::fs::remove_file(jar_file)?;
     }
     crate::skin::provided::load(config_folder);
-    MinecraftLocale::load_deprecations_from_path(&deprecated)?;
     MinecraftLocale::ensure_en_us(config_folder)?;
     Ok(())
 }
@@ -181,5 +179,13 @@ mod tests {
         // Unknown languages stay in English
         download_and_load_locale(directory.path(), "xx_XX").await.unwrap();
         assert!(!MinecraftLocale::is_locale_loaded("xx_XX"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_server_that_says_nothing_is_not_waited_for_forever() {
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", silent.local_addr().unwrap());
+        let answer = tokio::time::timeout(std::time::Duration::from_secs(600), get(&url)).await;
+        assert!(answer.expect("it still waits").is_err());
     }
 }
