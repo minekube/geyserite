@@ -65,6 +65,26 @@ the server.
 
 The clients are in `crates/geyserite-test-harness/src/client`, the scenarios in `tests/live` next to it.
 
+## Clients and servers that misbehave
+
+These need no Docker, only the proxy and a small Java server of their own:
+
+```bash
+cargo test -p geyserite-test-harness --test hostile -- --test-threads=1   # about ten minutes
+cargo test -p geyserite-test-harness --test decoding                      # random bytes for every packet
+cargo test -p geyserite-core --lib robustness                             # nonsense for every translator
+```
+
+Clients vanish in every phase of the login, send packets in the wrong phase, flood the proxy and
+open thousands of connections. Servers hang, close, kick and send garbage in every state. Somebody
+else plays all the time and must not notice, and memory and open files must not grow.
+
+| Variable | Description |
+|----------|-------------|
+| `GEYSERITE_HOSTILE_SECONDS` | How long players come and go, 60 |
+| `GEYSERITE_FUZZ_ROUNDS` | How many inputs each packet gets |
+| `GEYSERITE_FUZZ_SEED` | Which inputs those are |
+
 ## Test Scenarios
 
 | Test | Description | Backend |
