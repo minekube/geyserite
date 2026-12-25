@@ -1,4 +1,6 @@
 //! `geyser profile`, only for the console
+//!
+//! No Java counterpart: the JVM has tools of its own for this, like Flight Recorder.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

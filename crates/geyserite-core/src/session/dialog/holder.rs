@@ -219,12 +219,11 @@ impl DialogHolder {
             // The player has to confirm commands that are unknown or that need the permissions of an
             // operator. The arguments could need them too, but that isn't checked.
             let root = command.split(' ').next().unwrap_or_default();
-            let contains = |commands: Vec<String>| commands.iter().any(|command| command == root);
-            if contains(session.restricted_commands()) {
+            if session.is_restricted_command(root) {
                 self.show_command_confirmation(session, command, "multiplayer.confirm_command.permissions_required");
                 return false;
             }
-            if !contains(session.known_commands()) {
+            if !session.is_known_command(root) {
                 self.show_command_confirmation(session, command, "multiplayer.confirm_command.parse_errors");
                 return false;
             }

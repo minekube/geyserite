@@ -24,6 +24,9 @@ pub use loader::{ConfigError, ConfigLoader};
 #[cfg(feature = "packet-capture")]
 pub use geyserite_debug::config::CaptureConfig as PacketCaptureConfig;
 
+/// The options that no log and no dump shows. In Java these have the annotation `@Secret`.
+pub(crate) const SECRETS: [&str; 2] = ["bedrock.signaling.builtin.https.password", "bedrock.signaling.nxs.token"];
+
 /// Current config version for migrations
 pub const CONFIG_VERSION: i32 = 12;
 
@@ -44,13 +47,13 @@ pub struct MotdConfig {
     pub passthrough_motd: bool,
     /// Maximum players shown in server list (visual only, only applied if passthrough-motd is false)
     #[serde(rename = "max-players")]
-    pub max_players: u32,
+    pub max_players: i32,
     /// Whether to relay player count and max players from Java server
     #[serde(rename = "passthrough-player-counts")]
     pub passthrough_player_counts: bool,
     /// How often to ping the Java server to refresh MOTD and player count (in seconds)
     #[serde(rename = "ping-passthrough-interval")]
-    pub ping_passthrough_interval: u32,
+    pub ping_passthrough_interval: i32,
 }
 
 impl Default for MotdConfig {
@@ -94,7 +97,7 @@ pub struct GeyserConfig {
     pub saved_user_logins: Vec<String>,
     /// Timeout in seconds for pending Microsoft authentication tasks
     #[serde(rename = "pending-authentication-timeout", default = "default_pending_auth_timeout")]
-    pub pending_authentication_timeout: u32,
+    pub pending_authentication_timeout: i32,
     /// Whether to alert console/operators about new Geyser versions supporting newer Bedrock versions
     #[serde(rename = "notify-on-new-bedrock-update", default = "default_true")]
     pub notify_on_new_bedrock_update: bool,
@@ -285,7 +288,7 @@ pub struct AdvancedBedrockConfig {
     /// Whether Geyser is behind WaterdogPE, which tells the XUID and address of a player
     pub use_waterdogpe_forwarding: bool,
     /// Maximum transmission unit (MTU) for Bedrock packets
-    pub mtu: u16,
+    pub mtu: i32,
     /// Whether to validate Bedrock authentication (disable only for proxies like WaterdogPE)
     pub validate_bedrock_login: bool,
     /// Whether to log NetherNet's debug messages
@@ -357,10 +360,10 @@ pub struct AdvancedJavaConfig {
 pub struct AdvancedConfig {
     /// How many days to cache player skin images (0 = disabled)
     #[serde(rename = "cache-images", default)]
-    pub cache_images: u32,
+    pub cache_images: i32,
     /// Scoreboard packet threshold before limiting updates to 4/second
     #[serde(rename = "scoreboard-packet-threshold")]
-    pub scoreboard_packet_threshold: u32,
+    pub scoreboard_packet_threshold: i32,
     /// Whether to send team names in command suggestions
     #[serde(rename = "add-team-suggestions")]
     pub add_team_suggestions: bool,
@@ -399,7 +402,7 @@ impl Default for AdvancedConfig {
     }
 }
 
-fn default_pending_auth_timeout() -> u32 {
+fn default_pending_auth_timeout() -> i32 {
     120 // Default to 2 minutes, matching Java Geyser
 }
 

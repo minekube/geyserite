@@ -83,9 +83,35 @@ impl Default for BedrockSetPlayerGameTypeTranslator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use geyserite_protocol_java::packets::serverbound::{GameMode, ServerboundChangeGameModePacket};
 
-    #[test]
-    fn test_set_player_game_type_translator_exists() {
-        let _translator = BedrockSetPlayerGameTypeTranslator::new();
+    /// What the server is asked for, and what the client is told
+    fn ask(session: &GeyserSession, game_type: i32) -> (Vec<(i32, bytes::Bytes)>, Vec<i32>) {
+        BedrockSetPlayerGameTypeTranslator.translate(session, SetPlayerGameTypePacket::new(game_type));
+        let told = session.take_sent::<SetPlayerGameTypePacket>();
+        (std::mem::take(&mut *session.sent_java_packets.lock()), told.iter().map(|packet| packet.game_type).collect())
+    }
+
+    #[tokio::test]
+    async fn only_operators_can_ask_for_another_game_mode() {
+        let session = GeyserSession::for_test().await;
+        session.set_game_mode(GameMode::Adventure.id() as u32);
+        session.set_op_permission_level(1);
+        assert_eq!(ask(&session, 1), (vec![], vec![2]));
+
+        session.set_op_permission_level(2);
+        assert_eq!(ask(&session, 2), (vec![], vec![2]), "it has that already");
+        for (game_type, mode) in [
+            (0, GameMode::Survival),
+            (1, GameMode::Creative),
+            (5, GameMode::Survival),
+            (6, GameMode::Spectator),
+        ] {
+            let mut request = bytes::BytesMut::new();
+            ServerboundChangeGameModePacket::new(mode).encode(&mut request);
+            let request = (ServerboundChangeGameModePacket::PACKET_ID, request.freeze());
+            // The client goes back until the server agrees
+            assert_eq!(ask(&session, game_type), (vec![request], vec![2]));
+        }
     }
 }

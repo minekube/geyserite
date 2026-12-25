@@ -104,11 +104,11 @@ The running binary can tell where its processor time and its memory go, without 
 
 The files are written to the folder `profiles` next to the config. Players can not run the command.
 
-With the environment variable `GEYSER_PROFILING_PORT=6060`, the same is available over HTTP at `127.0.0.1`, never at another address: `/stats`, `/heap`, `/cpu?seconds=30` and `/cpu.pb?seconds=30` for `pprof`. In a container, reach it with `kubectl port-forward` or from a shell inside of it.
+With the environment variable `GEYSER_PROFILING_PORT=6060`, the same is available over HTTP at `127.0.0.1`, never at another address: `/stats`, `/heap`, `/cpu?seconds=30`, `/cpu.txt?seconds=30` with the busiest functions as text, and `/cpu.pb?seconds=30` for `pprof`. In a container, reach it with `kubectl port-forward` or from a shell inside of it.
 
 The results name functions and count things. They contain no names, addresses or tokens of players.
 
-To measure a change without a client, `cargo bench -p geyserite-core --bench session_load` runs real sessions with chunks, 120 moving mobs, block updates, a sidebar and player input. `-- --sessions 10 --mobs 120 --seconds 10` are its options.
+To measure a change without a client, `cargo bench -p geyserite-core --bench session_load` runs real sessions with chunks, 120 moving mobs, block updates, a sidebar and player input. Its options are `-- --sessions 10 --mobs 120 --seconds 10`, and `--groups` puts 1 to 10 players at a time in the same world instead of all of them. `--profile` also shows which functions took the processor time.
 
 ### Test-only downstream lifecycle diagnostic
 
