@@ -141,19 +141,25 @@ async fn a_world_of_the_same_bedrock_dimension_needs_another_one_in_between() {
 async fn the_compass_points_to_the_last_death() {
     let session = session().await;
     let death = GlobalPos {
-        dimension: "minecraft:the_end".to_string(),
+        dimension: "custom:second_world".to_string(),
         position: BlockPos { x: 100, y: -5, z: -30_000 },
     };
-    let info = PlayerSpawnInfo { last_death_pos: Some(death), ..spawn_info(OVERWORLD, "") };
-    let packets = respawn(&session, info);
+    let info = PlayerSpawnInfo { last_death_pos: Some(death), ..spawn_info(OVERWORLD, "minecraft:overworld") };
+    let packets = respawn(&session, info.clone());
 
     let metadata = all::<SetEntityDataPacket>(&packets, SetEntityDataPacket::PACKET_ID);
     let value = |id| metadata.iter().find_map(|packet| packet.metadata.get(id)).cloned();
     let position = EntityDataValue::Vector3i(100, -5, -30_000);
     assert_eq!(value(entity_data_id::PLAYER_LAST_DEATH_POS), Some(position));
-    let dimension = EntityDataValue::Int(END_ID);
+    // Not the world the player is in, although it is an overworld, too
+    let dimension = EntityDataValue::Int(OVERWORLD_ID + 1);
     assert_eq!(value(entity_data_id::PLAYER_LAST_DEATH_DIMENSION), Some(dimension));
     assert_eq!(value(entity_data_id::PLAYER_HAS_DIED), Some(EntityDataValue::Byte(1)));
+
+    let info = PlayerSpawnInfo { world_name: "custom:second_world".into(), ..info };
+    respawn(&session, info);
+    let dimension = session.player_entity().base().get_entity_data(entity_data_id::PLAYER_LAST_DEATH_DIMENSION);
+    assert_eq!(dimension, Some(EntityDataValue::Int(OVERWORLD_ID)));
 }
 
 /// A plugin message of an extension

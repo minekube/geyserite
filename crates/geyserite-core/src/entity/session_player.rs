@@ -26,7 +26,6 @@ use crate::level::block::BlockState;
 use crate::level::physics::CollisionManager;
 use crate::session::cache::tags::BlockTag;
 use crate::session::GeyserSession;
-use crate::util::dimension::java_to_bedrock;
 
 const WIDTH: f32 = 0.6;
 
@@ -37,6 +36,8 @@ pub(super) struct Body {
     /// Where a touch player tapped on the screen, as pitch and yaw
     interact_rotation: Mutex<(f32, f32)>,
     bed_position: Mutex<Option<(i32, i32, i32)>>,
+    /// The world the player last died in
+    death_world: Mutex<Option<String>>,
     inside_scaffolding: AtomicBool,
     riding_in_front: AtomicBool,
 }
@@ -177,18 +178,30 @@ impl SessionPlayerEntity {
     }
 
     /// Where the recovery compass points to
-    pub fn set_last_death_position(&self, position: Option<&GlobalPos>) {
+    pub fn set_last_death_position(&self, session: &GeyserSession, position: Option<&GlobalPos>) {
         let data = |id, value| self.base().set_entity_data(id, value);
         if let Some(GlobalPos { dimension, position }) = position {
             let BlockPos { x, y, z } = *position;
             data(entity_data_id::PLAYER_LAST_DEATH_POS, EntityDataValue::Vector3i(x, y, z));
-            data(
-                entity_data_id::PLAYER_LAST_DEATH_DIMENSION,
-                EntityDataValue::Int(java_to_bedrock(dimension)),
-            );
+            *self.body.death_world.lock() = Some(dimension.clone());
+            self.sync_death_world(session);
         }
         let has_died = EntityDataValue::Byte(position.is_some().into());
         data(entity_data_id::PLAYER_HAS_DIED, has_died);
+    }
+
+    /// Tells the client whether the player died in the world they are in. The client only knows
+    /// dimensions, and a server can have many worlds of the same one.
+    pub fn sync_death_world(&self, session: &GeyserSession) {
+        let world = session.world_name();
+        let death_world = self.body.death_world.lock();
+        let Some(death_world) = death_world.as_ref().filter(|_| !world.is_empty()) else { return };
+        let mut dimension = session.bedrock_dimension();
+        if *death_world != world {
+            // Another one, no matter which
+            dimension = (dimension + 1) % 3;
+        }
+        self.base().set_entity_data(entity_data_id::PLAYER_LAST_DEATH_DIMENSION, EntityDataValue::Int(dimension));
     }
 
     /// Reset all attributes to defaults
