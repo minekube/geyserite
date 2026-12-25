@@ -1,12 +1,15 @@
 //! Bedrock interact translator
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/bedrock/BedrockInteractTranslator.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockInteractTranslator.java
 //!
 //! Handles entity interaction packets from Bedrock clients.
 
+use geyserite_protocol_java::packets::serverbound::{Hand, PlayerState};
+
+use crate::entity::JavaEntityType;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::util::inventory_utils;
 
 /// Interact action type
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,140 +50,78 @@ pub struct BedrockInteractTranslator;
 
 impl PacketTranslator<ServerboundInteractPacket> for BedrockInteractTranslator {
     fn translate(&self, session: &GeyserSession, packet: ServerboundInteractPacket) {
-        use geyserite_protocol_java::packets::serverbound::{Hand, PlayerState};
-
-        // Get the target entity
-        let entity_cache = session.entity_cache().read();
-
-        // Check if it's the player entity
         let player = session.player_entity();
-        let target_entity = if packet.target_runtime_entity_id == player.geyser_id() {
-            // Interacting with self (rare)
+        // The player is not in the entity cache
+        let entity_id = if packet.target_runtime_entity_id == player.geyser_id() {
             Some(player.base().entity_id())
         } else {
-            // Look up entity in cache
-            entity_cache.get_java_id(packet.target_runtime_entity_id)
+            session.entity_cache().read().get_java_id(packet.target_runtime_entity_id)
         };
 
         match packet.action {
-            InteractAction::Interact => {
-                // Right-click interaction with entity
-                if let Some(entity_id) = target_entity {
-                    // Don't interact if holding shield (Bedrock behavior)
-                    // Shield Java item ID is typically 1156 in 1.21+
-                    const SHIELD_ITEM_ID: i32 = 1156;
-                    let item_in_hand = session.player_inventory().read().item_in_hand().clone();
-                    if item_in_hand.is(SHIELD_ITEM_ID) {
-                        tracing::debug!("Ignoring interact - holding shield");
-                        return;
-                    }
-
-                    session.send_entity_interact(entity_id, Hand::MainHand);
-                    tracing::debug!("Interact with entity {} (Java ID {})", packet.target_runtime_entity_id, entity_id);
-                } else {
-                    tracing::debug!("Interact with unknown entity {}", packet.target_runtime_entity_id);
+            // Without an entity the player stopped looking at one
+            InteractAction::Mouseover if packet.target_runtime_entity_id == 0 => {
+                if session.mouseover_entity().is_some() {
+                    session.set_mouseover_entity(None);
+                    player.set_interact_text("");
+                    session.update_player_metadata();
                 }
             }
-            InteractAction::Damage => {
-                // Attack entity
-                if let Some(entity_id) = target_entity {
-                    session.send_entity_attack(entity_id);
-                    tracing::debug!("Attack entity {} (Java ID {})", packet.target_runtime_entity_id, entity_id);
-                } else {
-                    tracing::debug!("Attack unknown entity {}", packet.target_runtime_entity_id);
+            action => {
+                if let Some(entity_id) = entity_id {
+                    interact(session, action, entity_id, packet.target_runtime_entity_id);
                 }
-            }
-            InteractAction::LeaveVehicle => {
-                // Dismount from vehicle
-                // Reset steering to avoid triggering isHandsBusy
-                session.set_steering_left(false);
-                session.set_steering_right(false);
-
-                // Check if player is currently in a vehicle
-                if let Some(vehicle_geyser_id) = player.vehicle_geyser_id() {
-                    session.set_should_send_sneak(true);
-
-                    // Schedule a check after 1 second to see if server acknowledged dismount.
-                    // The Bedrock client dismounts on its end. If the server doesn't agree
-                    // (doesn't send a SetPassengers packet removing us), we re-mount.
-                    session.schedule_dismount_check(vehicle_geyser_id);
-
-                    tracing::debug!("Leave vehicle {} (scheduled remount check)", vehicle_geyser_id);
-                } else {
-                    tracing::debug!("Leave vehicle but not currently in one");
-                }
-            }
-            InteractAction::Mouseover => {
-                // Client is looking at entity - update interactive tag
-                // Handle the buttons for mobile - "Mount", etc; and suggestions for console - "ZL: Mount", etc
-                if packet.target_runtime_entity_id != 0 {
-                    // Look up the entity being looked at
-                    let interact_entity = entity_cache.get_entity_by_geyser_id(packet.target_runtime_entity_id);
-                    drop(entity_cache); // Release read lock
-
-                    session.set_mouseover_entity(interact_entity.as_ref().map(|_| packet.target_runtime_entity_id));
-
-                    if let Some(entity) = interact_entity {
-                        // Update the interactive tag text
-                        entity.update_interactive_tag(session);
-                    }
-                } else {
-                    // No longer looking at any entity
-                    drop(entity_cache); // Release read lock
-
-                    let prev_mouseover = session.mouseover_entity();
-                    if prev_mouseover.is_some() {
-                        // Clear interactive tag text
-                        session.set_mouseover_entity(None);
-                        session.player_entity().set_interact_text("");
-                        session.update_player_metadata();
-                    }
-                }
-            }
-            InteractAction::OpenInventory => {
-                // Open mount inventory (horse, llama, etc.) or chest boat
-                // Check if we're riding something with an inventory
-                if let Some(vehicle_geyser_id) = player.vehicle_geyser_id() {
-                    // Check entity type to determine what inventory to open
-                    // This is for horses, llamas, chest boats, etc.
-                    // First check if the entity cache has the vehicle (need it for type checking)
-                    let entity_cache = session.entity_cache().read();
-                    if let Some(vehicle) = entity_cache.get_entity_by_geyser_id(vehicle_geyser_id) {
-                        let entity_type = vehicle.bedrock_entity_type();
-                        drop(entity_cache);
-
-                        // Horses, donkeys, mules, llamas, chest boats have openable inventories
-                        let has_inventory = entity_type.contains("horse")
-                            || entity_type.contains("donkey")
-                            || entity_type.contains("mule")
-                            || entity_type.contains("llama")
-                            || entity_type.contains("chest_boat");
-
-                        if has_inventory {
-                            session.send_player_command(PlayerState::OpenVehicleInventory);
-                            tracing::debug!("Open vehicle inventory (vehicle {} type {})", vehicle_geyser_id, entity_type);
-                        } else {
-                            tracing::trace!("Vehicle {} has no inventory (type {})", vehicle_geyser_id, entity_type);
-                        }
-                    } else {
-                        drop(entity_cache);
-                        // Vehicle not in cache but player thinks they're in one
-                        session.send_player_command(PlayerState::OpenVehicleInventory);
-                        tracing::debug!("Open vehicle inventory (vehicle {} not in cache)", vehicle_geyser_id);
-                    }
-                } else {
-                    crate::util::inventory_utils::open_player_inventory(session);
-                }
-            }
-            InteractAction::NpcOpen => {
-                // NPC interaction (Bedrock Education Edition feature)
-                // Not typically used in Java Edition
-                tracing::trace!("NPC open action (education feature)");
-            }
-            InteractAction::None => {
-                // No action
             }
         }
+    }
+}
+
+fn interact(session: &GeyserSession, action: InteractAction, entity_id: i32, geyser_id: u64) {
+    let player = session.player_entity();
+    match action {
+        InteractAction::Interact => {
+            let item = session.player_inventory().read().item_in_hand().clone();
+            if !session.is_shield(&item) {
+                session.send_entity_interact(entity_id, Hand::MainHand);
+            }
+        }
+        InteractAction::Damage => session.send_entity_attack(entity_id),
+        InteractAction::LeaveVehicle => {
+            // Otherwise it could still look like the hands are busy
+            session.set_steering_left(false);
+            session.set_steering_right(false);
+
+            if let Some(vehicle) = player.vehicle_geyser_id() {
+                session.set_should_send_sneak(true);
+                // The client leaves at once, but the server may not agree
+                session.schedule_dismount_check(vehicle);
+            }
+        }
+        // The buttons for mobile and the hints for console
+        InteractAction::Mouseover => {
+            let entity = session.entity_cache().read().get_entity_by_geyser_id(geyser_id);
+            session.set_mouseover_entity(entity.as_ref().map(|_| geyser_id));
+            if let Some(entity) = entity {
+                entity.update_interactive_tag(session);
+            }
+        }
+        InteractAction::OpenInventory => open_inventory(session),
+        InteractAction::NpcOpen | InteractAction::None => {}
+    }
+}
+
+fn open_inventory(session: &GeyserSession) {
+    if session.current_inventory().is_some() {
+        return;
+    }
+    let vehicle = session.player_entity().vehicle_entity(session);
+    let has_inventory = vehicle.and_then(|vehicle| vehicle.java_entity_type()).is_some_and(|kind| {
+        kind.is_horse_like() || kind.is_nautilus() || kind == JavaEntityType::ChestBoat
+    });
+    if has_inventory {
+        session.send_player_command(PlayerState::OpenVehicleInventory);
+    } else {
+        inventory_utils::open_player_inventory(session);
     }
 }
 

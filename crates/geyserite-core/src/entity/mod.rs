@@ -53,6 +53,7 @@
 pub mod base;
 pub mod api_view;
 pub mod bedrock_definition;
+pub mod boat;
 pub mod data_manager;
 pub mod definitions;
 pub mod interaction;
@@ -61,7 +62,10 @@ pub mod living;
 pub mod metadata;
 pub mod painting;
 pub mod player;
+pub mod pose;
 pub mod properties;
+pub mod riding;
+mod session_player;
 pub mod skull;
 pub mod spectate;
 pub mod variant;
@@ -83,4 +87,5 @@ pub use living::{BedrockAttribute, EquipmentSlot, GeyserAttributeType, LivingEnt
 pub use metadata::{EntityMetadataRegistry, ENTITY_METADATA_REGISTRY};
 pub use painting::{painting_types, HangingDirection, PaintingEntity, PaintingType};
 pub use player::{AttributeData, AttributeType, PlayerEntity, SessionPlayerEntity, PLAYER_OFFSET};
+pub use pose::Pose;
 pub use skull::{SkullPlacement, SkullPlayerEntity, WallDirection};

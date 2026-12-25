@@ -132,6 +132,9 @@ pub struct SessionPlayerEntity {
     /// Total experience points
     total_experience: AtomicI32,
 
+    /// The body of the player, see `session_player.rs`
+    pub(super) body: super::session_player::Body,
+
     /// The vehicle this player is riding (if any)
     vehicle_geyser_id: RwLock<Option<u64>>,
 
@@ -234,6 +237,7 @@ impl SessionPlayerEntity {
             experience_level: AtomicI32::new(0),
             experience_progress: RwLock::new(0.0),
             total_experience: AtomicI32::new(0),
+            body: Default::default(),
             vehicle_geyser_id: RwLock::new(None),
             removed_player_vehicle_id: RwLock::new(None),
             colliding_vertically: AtomicBool::new(false),
@@ -469,23 +473,6 @@ impl SessionPlayerEntity {
         *self.last_tick_end_velocity.write() = velocity;
     }
 
-    // Position convenience methods
-
-    /// Get the player's X position
-    pub fn position_x(&self) -> f64 {
-        self.base.position().x as f64
-    }
-
-    /// Get the player's Y position
-    pub fn position_y(&self) -> f64 {
-        self.base.position().y as f64
-    }
-
-    /// Get the player's Z position
-    pub fn position_z(&self) -> f64 {
-        self.base.position().z as f64
-    }
-
     // Attribute management
 
     /// Get all attributes
@@ -555,35 +542,12 @@ impl SessionPlayerEntity {
         );
     }
 
-    /// Update own rotation
-    ///
-    /// Updates the internal rotation state. Does NOT send packets -
-    /// callers are responsible for sending MovePlayerPacket as needed.
-    pub fn update_own_rotation(&self, yaw: f32, pitch: f32, head_yaw: f32) {
-        self.base.set_rotation(yaw, pitch, head_yaw);
-    }
-
-    /// Update Bedrock metadata
-    ///
-    /// Sends entity metadata update to Bedrock client
+    /// Sends everything that changed about the player to the client
     pub fn update_bedrock_metadata(&self, session: &crate::session::GeyserSession) {
-        if !self.base.is_valid() {
-            return;
+        if self.base.is_valid() && (self.base.is_metadata_dirty() || self.base.flags_dirty()) {
+            self.base.clear_metadata_dirty();
+            crate::entity::send_dirty_entity_data(session, self);
         }
-
-        // Check if we have any dirty metadata to send
-        if !self.base.flags_dirty() {
-            return;
-        }
-
-        use bedrock_protocol_rs::packet::SetEntityDataPacket;
-
-        // Build dirty metadata
-        let metadata = self.base.build_dirty_entity_data();
-
-        let packet = SetEntityDataPacket::new(self.geyser_id()).with_metadata(metadata);
-
-        session.send_packet(&packet);
     }
 
     /// Get the vehicle Geyser ID (alias for vehicle())
@@ -655,31 +619,20 @@ impl SessionPlayerEntity {
             .set_entity_data(37, EntityDataValue::String(text.to_string()));
     }
 
-    /// Update bounding box for Bedrock
-    ///
-    /// Sends bounding box update - required since Bedrock 1.19.40 after respawn
+    /// Tells the client its size again, which it needs after a respawn since 1.19.40
     pub fn update_bounding_box(&self, session: &crate::session::GeyserSession) {
-        // Player bounding box dimensions
-        const PLAYER_WIDTH: f32 = 0.6;
-        const PLAYER_HEIGHT: f32 = 1.8;
-
-        // WIDTH is entity data id 53, HEIGHT is id 54 (CloudburstMC/Protocol
-        // EntityDataTypes.WIDTH/HEIGHT) - EntityBase::set_bounding_box_width/height already
-        // write to those exact IDs.
-        self.base.set_bounding_box_width(PLAYER_WIDTH);
-        self.base.set_bounding_box_height(PLAYER_HEIGHT);
-        crate::entity::send_dirty_entity_data(session, self);
-        tracing::trace!(
-            "Updated player bounding box: {}x{}",
-            PLAYER_WIDTH,
-            PLAYER_HEIGHT
-        );
+        self.base.mark_metadata_dirty();
+        self.update_bedrock_metadata(session);
     }
 }
 
 impl Entity for SessionPlayerEntity {
     fn base(&self) -> &EntityBase {
         &self.base
+    }
+
+    fn bedrock_offset(&self) -> f32 {
+        self.offset()
     }
 
     fn bedrock_entity_type(&self) -> &str {

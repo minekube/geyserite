@@ -7,6 +7,8 @@ use bedrock_protocol_rs::packet::SetEntityMotionPacket;
 use bedrock_protocol_rs::types::Vector3f;
 use geyserite_protocol_java::packets::{ClientboundTeleportEntityPacket, PositionFlags};
 
+use geyserite_protocol_java::packets::serverbound::ServerboundMovePlayerPosRotPacket;
+
 use crate::entity::Vec3f;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -45,9 +47,10 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
 
         if interpolate {
             entity.move_relative(
-                (position.x - current.x) as f64,
-                (position.y - current.y) as f64,
-                (position.z - current.z) as f64,
+                // Java sends the movement in steps of 1/4096 blocks elsewhere
+                (position.x - current.x) as f64 * 4096.0,
+                (position.y - current.y) as f64 * 4096.0,
+                (position.z - current.z) as f64 * 4096.0,
                 new_yaw,
                 new_pitch,
                 new_yaw,
@@ -55,7 +58,7 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
                 session,
             );
         } else {
-            entity.teleport(session, position.to_vek(), new_yaw, new_pitch, packet.on_ground);
+            entity.teleport(session, position, new_yaw, new_pitch, packet.on_ground);
         }
 
         let mut motion = Vec3f::new(packet.delta_x as f32, packet.delta_y as f32, packet.delta_z as f32);
@@ -86,7 +89,11 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
             session.send_vehicle_move(position.x as f64, position.y as f64, position.z as f64, new_yaw, new_pitch, entity.is_on_ground());
         }
         if previously_removed_vehicle {
-            session.send_position_rotation(position.x as f64, position.y as f64, position.z as f64, new_yaw, new_pitch, false);
+            let position = (position.x as f64, position.y as f64, position.z as f64);
+            session.send_java(ServerboundMovePlayerPosRotPacket::PACKET_ID, |buf| {
+                let (x, y, z) = position;
+                ServerboundMovePlayerPosRotPacket::new(x, y, z, new_yaw, new_pitch, false, false).encode(buf);
+            });
         }
     }
 }

@@ -32,15 +32,7 @@ impl PacketTranslator<ClientboundRemoveEntitiesPacket> for JavaRemoveEntitiesTra
                     if vehicle.java_entity_type() == Some(crate::entity::JavaEntityType::FishingBobber) {
                         session.remove_local_fishing_hook(entity_id);
                     }
-                    if vehicle
-                        .base()
-                        .passengers()
-                        .contains(&session.player_entity().geyser_id())
-                    {
-                        session
-                            .player_entity()
-                            .set_removed_player_vehicle_id(Some(entity_id));
-                    }
+                    super::set_passengers::remove_passengers(session, vehicle.as_entity());
                 }
                 // If the entity being removed is the one currently being spectated, stop
                 // spectating immediately (restores the spectator's own visibility and hands the

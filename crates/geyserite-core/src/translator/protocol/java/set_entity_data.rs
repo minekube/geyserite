@@ -7,7 +7,7 @@
 //! them to Bedrock format. Entity metadata includes things like entity flags (on fire,
 //! invisible, etc.), health, custom names, and entity-specific data.
 
-use crate::entity::Entity;
+use crate::entity::{Entity, Pose};
 use crate::session::GeyserSession;
 use crate::translator::text::convert_message_raw;
 use crate::translator::PacketTranslator;
@@ -149,11 +149,10 @@ impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTrans
         if session.is_session_player(packet.entity_id) {
             // Handle session player metadata
             let player = session.player_entity();
-            let entity_type = crate::entity::JavaEntityType::Player;
 
             for entry in &packet.metadata {
                 let metadata = EntityMetadata::from_protocol(entry);
-                translate_metadata_for_player(session, player, entity_type, &metadata);
+                translate_metadata_for_player(session, player, &metadata);
             }
 
             // Send updated metadata to Bedrock client
@@ -192,6 +191,8 @@ impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTrans
         // Get the Java entity type for entity-specific metadata translation
         let entity_type = entity.java_entity_type();
 
+        let old_height = entity.base().bounding_box_height();
+
         // Track whether health metadata (ID 9) was received
         let mut has_health_metadata = false;
 
@@ -206,6 +207,11 @@ impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTrans
             } else {
                 translate_metadata_common(session, &entity, &metadata);
             }
+        }
+
+        // A different size moves the seats
+        if entity.base().bounding_box_height() != old_height {
+            crate::entity::riding::update_seats(session, entity.as_ref());
         }
 
         // If health metadata was received, always send UpdateAttributesPacket
@@ -564,24 +570,20 @@ fn item_stack_from_metadata(
 fn translate_metadata_for_player(
     session: &GeyserSession,
     player: &crate::entity::SessionPlayerEntity,
-    entity_type: crate::entity::JavaEntityType,
     metadata: &EntityMetadata,
 ) {
     use crate::entity::EntityFlag;
-
-    // Handle session-dependent metadata for player
-    handle_session_dependent_metadata_for_player(session, player, entity_type, metadata);
 
     // Common metadata (all entities) - same as translate_metadata_common
     match metadata.id {
         0 => {
             if let MetadataType::Byte(flags) = &metadata.metadata_type {
-                player.base().set_from_java_flags(*flags);
+                player.set_java_flags(session, *flags);
             }
         }
         1 => {
             if let MetadataType::Int(air) = metadata.metadata_type {
-                player.base().set_air_supply(air as i16);
+                player.update_air_supply(air as i16);
             }
         }
         // 2 (CustomName) / 3 (CustomNameVisible): no-op. Ported from Java's
@@ -603,19 +605,8 @@ fn translate_metadata_for_player(
         }
         6 => {
             if let MetadataType::Pose(pose) = metadata.metadata_type {
-                // Reset pose-related flags first
-                player.base().set_flag(EntityFlag::Sleeping, false);
-                player.base().set_flag(EntityFlag::Swimming, false);
-                player.base().set_flag(EntityFlag::Sneaking, false);
-                player.base().set_flag(EntityFlag::Gliding, false);
-
-                match pose {
-                    0 => {}
-                    1 => player.base().set_flag(EntityFlag::Gliding, true),
-                    2 => player.base().set_flag(EntityFlag::Sleeping, true),
-                    3 => player.base().set_flag(EntityFlag::Swimming, true),
-                    5 => player.base().set_flag(EntityFlag::Sneaking, true),
-                    _ => {}
+                if let Some(pose) = Pose::from_id(pose) {
+                    player.set_pose(session, pose);
                 }
             }
         }
@@ -643,6 +634,14 @@ fn translate_metadata_for_player(
                 if session.world_cache().has_cooldown(session, &active_item) {
                     player.base().set_flag(EntityFlag::Blocking, false);
                 }
+                // The client may already use an item we don't know of, then it has to hear that
+                // it doesn't
+                player.base().force_flag_update();
+            }
+        }
+        14 => {
+            if let MetadataType::OptionalPosition(bed) = metadata.metadata_type {
+                player.set_bed_position(session, bed);
             }
         }
         // Player metadata follows Entity(0-7), LivingEntity(8-14),
@@ -740,17 +739,6 @@ fn update_shoulder_parrot(
         player.geyser_id() as i64, geyser_id as i64, link_type,
     )));
     player.set_shoulder_parrot(right, Some(geyser_id));
-}
-
-/// Handle session-dependent metadata for session player
-fn handle_session_dependent_metadata_for_player(
-    _session: &GeyserSession,
-    _player: &crate::entity::SessionPlayerEntity,
-    _entity_type: crate::entity::JavaEntityType,
-    _metadata: &EntityMetadata,
-) {
-    // Player-specific session-dependent metadata could be handled here
-    // Currently the player entity type doesn't have special sound effects like Enderman
 }
 
 /// Ported from `LivingEntity.setLivingEntityFlags` and

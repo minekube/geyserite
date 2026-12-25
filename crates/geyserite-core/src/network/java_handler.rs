@@ -593,7 +593,7 @@ impl JavaPacketHandler {
                 let entity = self.session.player_entity();
                 let cur = entity.position();
                 tracing::info!(
-                    "[JAVA-POSITION] id={} raw=({:.2}, {:.2}, {:.2}) flags=0x{:X} entity_eye=({:.2}, {:.2}, {:.2}) delta=({:.6}, {:.6}, {:.6})",
+                    "[JAVA-POSITION] id={} raw=({:.2}, {:.2}, {:.2}) flags=0x{:X} player=({:.2}, {:.2}, {:.2}) delta=({:.6}, {:.6}, {:.6})",
                     pkt.id, pkt.position.x, pkt.position.y, pkt.position.z,
                     pkt.relatives.flags,
                     cur.x, cur.y, cur.z,

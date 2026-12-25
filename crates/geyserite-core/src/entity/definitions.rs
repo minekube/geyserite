@@ -360,6 +360,11 @@ impl JavaEntityType {
         )
     }
 
+    /// Whether it's an `AbstractNautilusEntity` in Java Geyser
+    pub fn is_nautilus(self) -> bool {
+        matches!(self, Self::Nautilus | Self::ZombieNautilus)
+    }
+
     /// Check if this is an Item entity
     pub fn is_item(&self) -> bool {
         matches!(self, JavaEntityType::Item)
@@ -685,16 +690,16 @@ impl EntityDefinitions {
         // Vehicles
         definitions.insert(
             JavaEntityType::Boat,
-            EntityDefinition::new(JavaEntityType::Boat, "minecraft:boat", 1.375, 0.5625, 0.0),
+            EntityDefinition::new(JavaEntityType::Boat, "minecraft:boat", 1.6, 0.6, 0.375),
         );
         definitions.insert(
             JavaEntityType::ChestBoat,
             EntityDefinition::new(
                 JavaEntityType::ChestBoat,
                 "minecraft:chest_boat",
-                1.375,
-                0.5625,
-                0.0,
+                1.6,
+                0.6,
+                0.375,
             ),
         );
         definitions.insert(
@@ -704,7 +709,7 @@ impl EntityDefinitions {
                 "minecraft:minecart",
                 0.98,
                 0.7,
-                0.0,
+                0.35,
             ),
         );
         definitions.insert(
@@ -714,7 +719,7 @@ impl EntityDefinitions {
                 "minecraft:chest_minecart",
                 0.98,
                 0.7,
-                0.0,
+                0.35,
             ),
         );
         definitions.insert(
@@ -724,7 +729,7 @@ impl EntityDefinitions {
                 "minecraft:hopper_minecart",
                 0.98,
                 0.7,
-                0.0,
+                0.35,
             ),
         );
         definitions.insert(
@@ -734,7 +739,7 @@ impl EntityDefinitions {
                 "minecraft:tnt_minecart",
                 0.98,
                 0.7,
-                0.0,
+                0.35,
             ),
         );
         definitions.insert(
@@ -744,7 +749,7 @@ impl EntityDefinitions {
                 "minecraft:minecart",
                 0.98,
                 0.7,
-                0.0,
+                0.35,
             ),
         );
         definitions.insert(
@@ -754,7 +759,7 @@ impl EntityDefinitions {
                 "minecraft:minecart",
                 0.98,
                 0.7,
-                0.0,
+                0.35,
             ),
         );
         definitions.insert(
@@ -764,14 +769,14 @@ impl EntityDefinitions {
                 "minecraft:command_block_minecart",
                 0.98,
                 0.7,
-                0.0,
+                0.35,
             ),
         );
 
         // Hostile mobs
         definitions.insert(
             JavaEntityType::Zombie,
-            EntityDefinition::new(JavaEntityType::Zombie, "minecraft:zombie", 0.6, 1.95, 0.0),
+            EntityDefinition::new(JavaEntityType::Zombie, "minecraft:zombie", 0.6, 1.8, 0.0),
         );
         definitions.insert(
             JavaEntityType::ZombieVillager,
@@ -779,13 +784,13 @@ impl EntityDefinitions {
                 JavaEntityType::ZombieVillager,
                 "minecraft:zombie_villager",
                 0.6,
-                1.95,
+                1.8,
                 0.0,
             ),
         );
         definitions.insert(
             JavaEntityType::Husk,
-            EntityDefinition::new(JavaEntityType::Husk, "minecraft:husk", 0.6, 1.95, 0.0),
+            EntityDefinition::new(JavaEntityType::Husk, "minecraft:husk", 0.6, 1.8, 0.0),
         );
         definitions.insert(
             JavaEntityType::Drowned,
@@ -797,7 +802,7 @@ impl EntityDefinitions {
                 JavaEntityType::Skeleton,
                 "minecraft:skeleton",
                 0.6,
-                1.99,
+                1.8,
                 0.0,
             ),
         );
@@ -813,7 +818,7 @@ impl EntityDefinitions {
         );
         definitions.insert(
             JavaEntityType::Stray,
-            EntityDefinition::new(JavaEntityType::Stray, "minecraft:stray", 0.6, 1.99, 0.0),
+            EntityDefinition::new(JavaEntityType::Stray, "minecraft:stray", 0.6, 1.8, 0.0),
         );
         definitions.insert(
             JavaEntityType::Bogged,
@@ -869,14 +874,15 @@ impl EntityDefinitions {
         );
         definitions.insert(
             JavaEntityType::Slime,
-            EntityDefinition::new_square(JavaEntityType::Slime, "minecraft:slime", 2.04, 0.0),
+            EntityDefinition::new(JavaEntityType::Slime, "minecraft:slime", 0.51, 0.51, 0.0),
         );
         definitions.insert(
             JavaEntityType::MagmaCube,
-            EntityDefinition::new_square(
+            EntityDefinition::new(
                 JavaEntityType::MagmaCube,
                 "minecraft:magma_cube",
-                2.04,
+                0.51,
+                0.51,
                 0.0,
             ),
         );
@@ -953,7 +959,7 @@ impl EntityDefinitions {
                 JavaEntityType::Vindicator,
                 "minecraft:vindicator",
                 0.6,
-                1.95,
+                1.8,
                 0.0,
             ),
         );
@@ -963,7 +969,7 @@ impl EntityDefinitions {
                 JavaEntityType::Pillager,
                 "minecraft:pillager",
                 0.6,
-                1.95,
+                1.8,
                 0.0,
             ),
         );
@@ -989,11 +995,11 @@ impl EntityDefinitions {
         );
         definitions.insert(
             JavaEntityType::Ravager,
-            EntityDefinition::new(JavaEntityType::Ravager, "minecraft:ravager", 1.95, 2.2, 0.0),
+            EntityDefinition::new(JavaEntityType::Ravager, "minecraft:ravager", 1.2, 1.9, 0.0),
         );
         definitions.insert(
             JavaEntityType::Witch,
-            EntityDefinition::new(JavaEntityType::Witch, "minecraft:witch", 0.6, 1.95, 0.0),
+            EntityDefinition::new(JavaEntityType::Witch, "minecraft:witch", 0.6, 1.8, 0.0),
         );
         definitions.insert(
             JavaEntityType::Vex,
@@ -1085,7 +1091,7 @@ impl EntityDefinitions {
         );
         definitions.insert(
             JavaEntityType::Donkey,
-            EntityDefinition::new(JavaEntityType::Donkey, "minecraft:donkey", 1.3965, 1.5, 0.0),
+            EntityDefinition::new(JavaEntityType::Donkey, "minecraft:donkey", 1.3965, 1.6, 0.0),
         );
         definitions.insert(
             JavaEntityType::Mule,
@@ -1135,7 +1141,7 @@ impl EntityDefinitions {
         );
         definitions.insert(
             JavaEntityType::Cat,
-            EntityDefinition::new(JavaEntityType::Cat, "minecraft:cat", 0.6, 0.7, 0.0),
+            EntityDefinition::new(JavaEntityType::Cat, "minecraft:cat", 0.3, 0.35, 0.0),
         );
         definitions.insert(
             JavaEntityType::Ocelot,
@@ -1151,14 +1157,14 @@ impl EntityDefinitions {
         );
         definitions.insert(
             JavaEntityType::Panda,
-            EntityDefinition::new(JavaEntityType::Panda, "minecraft:panda", 1.3, 1.25, 0.0),
+            EntityDefinition::new(JavaEntityType::Panda, "minecraft:panda", 1.125, 1.25, 0.0),
         );
         definitions.insert(
             JavaEntityType::PolarBear,
             EntityDefinition::new(
                 JavaEntityType::PolarBear,
                 "minecraft:polar_bear",
-                1.4,
+                1.3,
                 1.4,
                 0.0,
             ),
@@ -1169,7 +1175,7 @@ impl EntityDefinitions {
         );
         definitions.insert(
             JavaEntityType::Bee,
-            EntityDefinition::new(JavaEntityType::Bee, "minecraft:bee", 0.7, 0.6, 0.0),
+            EntityDefinition::new(JavaEntityType::Bee, "minecraft:bee", 0.6, 0.6, 0.0),
         );
         definitions.insert(
             JavaEntityType::Goat,
@@ -1222,11 +1228,11 @@ impl EntityDefinitions {
         );
         definitions.insert(
             JavaEntityType::Cod,
-            EntityDefinition::new(JavaEntityType::Cod, "minecraft:cod", 0.5, 0.3, 0.0),
+            EntityDefinition::new(JavaEntityType::Cod, "minecraft:cod", 0.5, 0.25, 0.0),
         );
         definitions.insert(
             JavaEntityType::Salmon,
-            EntityDefinition::new(JavaEntityType::Salmon, "minecraft:salmon", 0.7, 0.4, 0.0),
+            EntityDefinition::new(JavaEntityType::Salmon, "minecraft:salmon", 0.7, 0.5, 0.0),
         );
         definitions.insert(
             JavaEntityType::Pufferfish,
@@ -1243,8 +1249,8 @@ impl EntityDefinitions {
             EntityDefinition::new(
                 JavaEntityType::TropicalFish,
                 "minecraft:tropicalfish",
-                0.5,
-                0.4,
+                0.6,
+                0.6,
                 0.0,
             ),
         );
@@ -1253,7 +1259,7 @@ impl EntityDefinitions {
             EntityDefinition::new(
                 JavaEntityType::Axolotl,
                 "minecraft:axolotl",
-                0.75,
+                0.7,
                 0.42,
                 0.0,
             ),
@@ -1294,7 +1300,7 @@ impl EntityDefinitions {
                 JavaEntityType::Villager,
                 "minecraft:villager_v2",
                 0.6,
-                1.95,
+                1.8,
                 0.0,
             ),
         );
@@ -1304,7 +1310,7 @@ impl EntityDefinitions {
                 JavaEntityType::WanderingTrader,
                 "minecraft:wandering_trader",
                 0.6,
-                1.95,
+                1.8,
                 0.0,
             ),
         );

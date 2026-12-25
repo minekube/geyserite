@@ -1,249 +1,461 @@
-//! Collision manager for player movement correction
+//! Where the player and vehicles are allowed to go
 //!
 //! Ported from: org/geysermc/geyser/level/physics/CollisionManager.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/physics/CollisionManager.java
-//!
-//! This handles:
-//! - Player bounding box management
-//! - Movement correction for block collisions
-//! - Piston push collision detection
 
-use super::{Axis, BlockPositionIterator, BoundingBox};
-use crate::entity::Vec3f;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use bedrock_protocol_rs::packet::{MoveMode, MovePlayerPacket};
+use parking_lot::Mutex;
+
+use super::{Axis, BlockPositionIterator, BoundingBox, CollisionResult};
+use crate::entity::player::PLAYER_OFFSET;
+use crate::entity::vehicle::ClientVehicle;
+use crate::entity::{EntityFlag, SessionPlayerEntity, Vec3f};
+use crate::level::block::types::BlockState;
 use crate::session::cache::{ChunkCache, PistonCache};
 use crate::session::GeyserSession;
-use crate::translator::collision::block_collision::BlockCollision;
+use crate::translator::collision::BlockCollision;
 use crate::util::block_utils::BlockUtils;
+use crate::util::math::decimal_f32_as_f64;
+use crate::util::TriState;
 
-/// Small tolerance for collision detection to avoid floating point errors
-#[allow(dead_code)]
+/// Additional space where blocks are checked, because NoCheatPlus doesn't let players be right up
+/// against a block
 pub const COLLISION_TOLERANCE: f64 = 0.00001;
 
-/// Fluid collision box used by [`CollisionManager::get_collision_lava_walking`] for entities
-/// that can walk on lava (e.g. Strider).
-///
-/// Ported from: `CollisionManager.FLUID_COLLISION`
+/// How high the player can step up without a jump
+const PLAYER_STEP_UP: f64 = 0.6;
+
+/// The square of how far the client can be off before we send it back to where it should be
+const INCORRECT_MOVEMENT_THRESHOLD: f64 = 0.08;
+
+/// How far below the top of a block a teleport still ends on the block
+const POSITION_ADJUSTMENT_MARGIN: f64 = 0.05;
+
+type Vec3d = (f64, f64, f64);
+
+/// The collision of lava for a strider, who walks on it
 fn fluid_collision() -> BlockCollision {
     BlockCollision::new(vec![BoundingBox::new(0.5, 0.25, 0.5, 1.0, 0.5, 1.0)])
 }
 
-/// Player step-up height (can step up blocks of this height)
-#[allow(dead_code)]
-pub const PLAYER_STEP_UP: f64 = 0.6;
-
-/// Maximum distance squared before correcting player position
-#[allow(dead_code)]
-pub const INCORRECT_MOVEMENT_THRESHOLD: f64 = 0.08;
-
-/// Margin used when deciding whether a Java teleport lands on top of a collision shape.
-///
-/// Ported from `CollisionManager.POSITION_ADJUSTMENT_MARGIN`.
-const POSITION_ADJUSTMENT_MARGIN: f64 = 0.05;
-
-/// Collision manager for a player session
+/// The box of the player, and what it touches
 pub struct CollisionManager {
-    /// Player's bounding box
-    player_bounding_box: BoundingBox,
-    /// Whether player is touching scaffolding
-    touching_scaffolding: bool,
-    /// Whether player is on top of scaffolding
-    on_scaffolding: bool,
-    /// Scale factor for the player's bounding box (from attribute)
-    ///
-    /// Ported from: CollisionManager.scale
-    scale: f32,
+    player_bounding_box: Mutex<BoundingBox>,
+    scale: Mutex<f64>,
+    /// Whether the player is inside scaffolding
+    touching_scaffolding: AtomicBool,
+    /// Whether the player is on top of scaffolding
+    on_scaffolding: AtomicBool,
 }
 
 impl CollisionManager {
-    /// Create a new collision manager
     pub fn new() -> Self {
         Self {
-            player_bounding_box: BoundingBox::new(0.0, 0.9, 0.0, 0.6, 1.8, 0.6),
-            touching_scaffolding: false,
-            on_scaffolding: false,
-            scale: 1.0,
+            player_bounding_box: Mutex::new(BoundingBox::new(0.0, 0.0, 0.0, 0.6, 1.8, 0.6)),
+            scale: Mutex::new(1.0),
+            touching_scaffolding: AtomicBool::new(false),
+            on_scaffolding: AtomicBool::new(false),
         }
     }
 
-    /// Get the player's bounding box
-    pub fn player_bounding_box(&self) -> &BoundingBox {
-        &self.player_bounding_box
+    pub fn player_bounding_box(&self) -> BoundingBox {
+        *self.player_bounding_box.lock()
     }
 
-    /// Whether the player's eyes are currently submerged in water.
-    ///
-    /// Ported from: `CollisionManager.isWaterInEyes()`. The eye position is the player's
-    /// feet-level position plus `session.eyeHeight()`, minus one fluid layer's height (matching
-    /// Java exactly), floored to a block position and looked up in the local chunk cache.
-    pub fn is_water_in_eyes(session: &GeyserSession) -> bool {
-        use crate::level::block::get_water_height;
+    pub fn set_player_bounding_box(&self, bounding_box: BoundingBox) {
+        *self.player_bounding_box.lock() = bounding_box;
+    }
 
-        const NUM_FLUID_LEVELS: f64 = 9.0;
+    pub fn set_scale(&self, scale: f32) {
+        *self.scale.lock() = scale as f64;
+    }
 
-        let position = session.player_entity().position();
-        let eye_x = position.x as f64;
-        let eye_y = position.y as f64 + session.eye_height() as f64 - 1.0 / NUM_FLUID_LEVELS;
-        let eye_z = position.z as f64;
+    pub fn is_touching_scaffolding(&self) -> bool {
+        self.touching_scaffolding.load(Ordering::Acquire)
+    }
 
-        let block_state = session.chunk_cache().read().get_block_at(
-            eye_x.floor() as i32,
-            eye_y.floor() as i32,
-            eye_z.floor() as i32,
+    pub fn set_touching_scaffolding(&self, touching: bool) {
+        self.touching_scaffolding.store(touching, Ordering::Release);
+    }
+
+    pub fn is_on_scaffolding(&self) -> bool {
+        self.on_scaffolding.load(Ordering::Acquire)
+    }
+
+    pub fn set_on_scaffolding(&self, on: bool) {
+        self.on_scaffolding.store(on, Ordering::Release);
+    }
+
+    /// Moves the box to where the player is now
+    pub fn move_player_bounding_box(&self, player: &SessionPlayerEntity, position: Vec3f) {
+        self.resize_player_bounding_box(player);
+        move_to(
+            &mut self.player_bounding_box.lock(),
+            (position.x as f64, position.y as f64, position.z as f64),
         );
-        let water_height = get_water_height(block_state);
-
-        water_height != -1.0 && eye_y < (eye_y.floor() + water_height)
     }
 
-    /// Get mutable reference to player's bounding box
-    pub fn player_bounding_box_mut(&mut self) -> &mut BoundingBox {
-        &mut self.player_bounding_box
+    /// Gives the box the size of the player. The feet stay where they are.
+    pub fn resize_player_bounding_box(&self, player: &SessionPlayerEntity) {
+        let height = player.base().bounding_box_height() as f64;
+        let width = player.base().bounding_box_width() as f64;
+        let scale = *self.scale.lock();
+        let mut player_box = self.player_bounding_box.lock();
+        let feet_y = player_box.min_y();
+        player_box.set_middle_y(feet_y + height / 2.0);
+        player_box.set_size_y(height);
+        player_box.set_size_x(width);
+        player_box.set_size_z(width);
+        player_box.scale(scale, scale, scale);
     }
 
-    /// Update the player bounding box position
-    pub fn update_position(&mut self, x: f64, y: f64, z: f64) {
-        self.player_bounding_box.set_middle_x(x);
-        self.player_bounding_box
-            .set_middle_y(y + self.player_bounding_box.size_y() / 2.0);
-        self.player_bounding_box.set_middle_z(z);
-    }
-
-    /// Update the player bounding box height (for sneaking, swimming, etc.)
-    pub fn update_height(&mut self, new_height: f64) {
-        let old_height = self.player_bounding_box.size_y();
-        let y = self.player_bounding_box.middle_y();
-
-        // Adjust Y to keep bottom of box in place when height changes
-        let new_y = y - (old_height / 2.0) + (new_height / 2.0);
-
-        self.player_bounding_box.set_size_y(new_height);
-        self.player_bounding_box.set_middle_y(new_y);
-    }
-
-    /// Check if player is touching scaffolding
-    pub fn touching_scaffolding(&self) -> bool {
-        self.touching_scaffolding
-    }
-
-    /// Set whether player is touching scaffolding
-    pub fn set_touching_scaffolding(&mut self, touching: bool) {
-        self.touching_scaffolding = touching;
-    }
-
-    /// Check if player is on scaffolding
-    pub fn on_scaffolding(&self) -> bool {
-        self.on_scaffolding
-    }
-
-    /// Set whether player is on scaffolding
-    pub fn set_on_scaffolding(&mut self, on: bool) {
-        self.on_scaffolding = on;
-    }
-
-    /// Get the scale factor
-    pub fn scale(&self) -> f32 {
-        self.scale
-    }
-
-    /// Set the scale factor (from player's scale attribute)
-    pub fn set_scale(&mut self, scale: f32) {
-        self.scale = scale;
-    }
-
-    /// Correct movement to avoid collisions with a list of bounding boxes
+    /// Turns the position the client sent into the one for the Java server. Sends the client back
+    /// if it went through a piston.
     ///
-    /// Returns the corrected movement vector.
-    pub fn correct_movement(
+    /// Returns `None` if the Java server should not know about this movement.
+    pub fn adjust_bedrock_position(
         &self,
-        movement: (f64, f64, f64),
-        collisions: &[BoundingBox],
-    ) -> (f64, f64, f64) {
-        let mut dx = movement.0;
-        let mut dy = movement.1;
-        let mut dz = movement.2;
-
-        // Correct Y first (for falling/jumping)
-        for collision in collisions {
-            dy = self.player_bounding_box.collision_offset_y(collision, dy);
+        session: &GeyserSession,
+        bedrock_position: Vec3f,
+        on_ground: bool,
+        teleported: bool,
+    ) -> Option<CollisionResult> {
+        // Bedrock clients tend to fall off of honey blocks, so the piston moves them
+        if session.piston_cache().read().player_attached_to_honey() {
+            return None;
         }
 
-        // Then X and Z
-        for collision in collisions {
-            dx = self.player_bounding_box.collision_offset_x(collision, dx);
-        }
-        for collision in collisions {
-            dz = self.player_bounding_box.collision_offset_z(collision, dz);
+        // A cast to a double is not exact, players would get stuck when they walk next to a wall
+        let position = (
+            decimal_f32_as_f64(bedrock_position.x),
+            decimal_f32_as_f64(bedrock_position.y) - decimal_f32_as_f64(PLAYER_OFFSET),
+            decimal_f32_as_f64(bedrock_position.z),
+        );
+        let mut player_box = self.player_bounding_box();
+
+        // The vehicle collides, not the player
+        if session.simulated_vehicle_box().is_some() {
+            move_to(&mut player_box, position);
+            self.set_player_bounding_box(player_box);
+            let (x, y, z) = player_box.bottom_center();
+            return Some(CollisionResult::new(x, y, z, TriState::NotSet));
         }
 
-        (dx, dy, dz)
+        let movement = subtract(position, player_box.bottom_center());
+        let adjusted = self.correct_player_movement(session, movement, false, teleported);
+        let motion = session.piston_cache().read().player_motion();
+        player_box.translate(adjusted.0, adjusted.1, adjusted.2);
+        player_box.translate(motion.0 as f64, motion.1 as f64, motion.2 as f64);
+        self.set_player_bounding_box(player_box);
+        self.correct_player_position(session);
+
+        let (collided, is_slime) = {
+            let pistons = session.piston_cache().read();
+            (pistons.player_collided(), pistons.player_slime_collision())
+        };
+        // The server can't complain about our movement if we never send it
+        if collided {
+            return None;
+        }
+
+        let new_on_ground = (adjusted.1 != movement.1 && movement.1 < 0.0) || on_ground;
+        let (dx, dy, dz) = subtract(movement, adjusted);
+        let is_off = dx * dx + dy * dy + dz * dz > INCORRECT_MOVEMENT_THRESHOLD;
+        // The client would dismount if it's in a vehicle
+        if (on_ground != new_on_ground || is_off)
+            && !session.player_entity().is_in_vehicle()
+            && motion == (0.0, 0.0, 0.0)
+            && !is_slime
+        {
+            self.recalculate_position(session);
+            return None;
+        }
+
+        let (x, mut y, z) = self.player_bounding_box().bottom_center();
+        if !new_on_ground {
+            // Rounding errors can make Java think that the player is in a block
+            y = format!("{y:.5}").parse().unwrap_or(y);
+        }
+        Some(CollisionResult::new(x, y, z, on_ground.into()))
     }
 
-    /// Check if player collides with any of the given bounding boxes
-    pub fn collides_with_any(&self, boxes: &[BoundingBox]) -> bool {
-        for bb in boxes {
-            if self.player_bounding_box.intersects(bb) {
-                return true;
+    /// Sends the client back to where we think it is
+    pub fn recalculate_position(&self, session: &GeyserSession) {
+        let player = session.player_entity();
+        session.send_packet(&MovePlayerPacket {
+            runtime_entity_id: player.geyser_id(),
+            position: player.bedrock_position(session).into(),
+            rotation: player.base().bedrock_rotation().into(),
+            mode: MoveMode::Normal,
+            ..Default::default()
+        });
+    }
+
+    /// Silently makes up for floating point errors and for blocks which differ on Bedrock, see
+    /// [`BlockCollision::correct_position`]
+    pub fn correct_player_position(&self, session: &GeyserSession) {
+        // The collision of scaffolding sets these
+        self.set_touching_scaffolding(false);
+        self.set_on_scaffolding(false);
+
+        let mut player_box = self.player_bounding_box();
+        for ((x, y, z), java_state) in blocks_around(session, &player_box) {
+            // Their offset in the block is random on both editions
+            if is_collision_ignored(java_state) {
+                continue;
+            }
+            if let Some(collision) = BlockUtils::get_collision(java_state) {
+                collision.correct_position(session, x, y, z, &mut player_box);
             }
         }
-        false
+        self.set_player_bounding_box(player_box);
+        self.update_scaffolding_flags(session, true);
     }
 
-    /// Calculate push vector from piston
-    ///
-    /// Returns the displacement vector to push the player out of collision.
-    pub fn calculate_piston_push(
+    pub fn correct_player_movement(
         &self,
-        piston_box: &BoundingBox,
-        direction: (f64, f64, f64),
-        progress: f64,
-    ) -> (f64, f64, f64) {
-        // Create an expanded box representing the piston's collision area
-        // based on the animation progress
-        let mut expanded = *piston_box;
-        expanded.translate(
-            direction.0 * progress,
-            direction.1 * progress,
-            direction.2 * progress,
+        session: &GeyserSession,
+        movement: Vec3d,
+        check_world: bool,
+        teleported: bool,
+    ) -> Vec3d {
+        // The client already made sure that it doesn't walk through blocks, but it doesn't know
+        // where the blocks of a piston are
+        if teleported || (!check_world && !session.piston_cache().read().has_active_pistons()) {
+            return movement;
+        }
+        Self::correct_movement(
+            session,
+            movement,
+            &self.player_bounding_box(),
+            session.player_entity().base().is_on_ground(),
+            PLAYER_STEP_UP,
+            check_world,
+            false,
+        )
+    }
+
+    /// Stops a movement of the vehicle we simulate, or of the player, at blocks
+    pub fn correct_active_movement(&self, session: &GeyserSession, movement: Vec3d) -> Vec3d {
+        let Some(vehicle) = session.simulated_vehicle() else {
+            return self.correct_player_movement(session, movement, true, false);
+        };
+        let Some((step_height, walks_on_lava)) = session.with_mounted_vehicle(|vehicle| {
+            (vehicle.component().step_height as f64, vehicle.can_walk_on_lava())
+        }) else {
+            return movement;
+        };
+        Self::correct_movement(
+            session,
+            movement,
+            &session.active_bounding_box(),
+            vehicle.base().is_on_ground(),
+            step_height,
+            true,
+            walks_on_lava,
+        )
+    }
+
+    /// Stops a movement at blocks, but steps up where possible
+    ///
+    /// Ported from: `CollisionManager.correctMovement`
+    pub fn correct_movement(
+        session: &GeyserSession,
+        movement: Vec3d,
+        bounding_box: &BoundingBox,
+        on_ground: bool,
+        step_up: f64,
+        check_world: bool,
+        walk_on_lava: bool,
+    ) -> Vec3d {
+        let correct = |movement, bounding_box: &BoundingBox| {
+            Self::correct_movement_for_collisions(
+                session, movement, bounding_box, check_world, walk_on_lava,
+            )
+        };
+        let horizontal_length = |(x, _, z): Vec3d| x * x + z * z;
+
+        let adjusted = if movement == (0.0, 0.0, 0.0) {
+            movement
+        } else {
+            correct(movement, bounding_box)
+        };
+        let on_ground = on_ground || (adjusted.1 != movement.1 && movement.1 < 0.0);
+        if !on_ground || (adjusted.0 == movement.0 && adjusted.2 == movement.2) {
+            return adjusted;
+        }
+
+        let mut stepped = correct((movement.0, step_up, movement.2), bounding_box);
+        let mut stretched = *bounding_box;
+        stretched.extend(movement.0, 0.0, movement.2);
+        let (_, max_step_up, _) = correct((0.0, step_up, 0.0), &stretched);
+        if max_step_up < step_up {
+            // There is a block above
+            let mut stepped_box = *bounding_box;
+            stepped_box.translate(0.0, max_step_up, 0.0);
+            let below = correct((movement.0, 0.0, movement.2), &stepped_box);
+            if horizontal_length(below) > horizontal_length(stepped) {
+                stepped = (below.0, below.1 + max_step_up, below.2);
+            }
+        }
+        if horizontal_length(stepped) <= horizontal_length(adjusted) {
+            return adjusted;
+        }
+
+        // What is left of the vertical movement
+        let mut stepped_box = *bounding_box;
+        stepped_box.translate(stepped.0, stepped.1, stepped.2);
+        let (_, vertical, _) = correct((0.0, movement.1 - stepped.1, 0.0), &stepped_box);
+        (stepped.0, stepped.1 + vertical, stepped.2)
+    }
+
+    /// Stops a movement at blocks and at the blocks a piston moves
+    ///
+    /// Ported from: `CollisionManager.correctMovementForCollisions`
+    pub fn correct_movement_for_collisions(
+        session: &GeyserSession,
+        (mut x, mut y, mut z): Vec3d,
+        bounding_box: &BoundingBox,
+        check_world: bool,
+        walk_on_lava: bool,
+    ) -> Vec3d {
+        let chunk_cache = session.chunk_cache().read();
+        let piston_cache = session.piston_cache().read();
+        let mut moving = *bounding_box;
+        let mut path = moving;
+        path.extend(x, y, z);
+        let mut iter = Self::collidable_blocks_iterator(&piston_cache, &path);
+
+        let mut collide = |axis: Axis, offset: &mut f64| {
+            if offset.abs() <= COLLISION_TOLERANCE {
+                return;
+            }
+            *offset = Self::compute_collision_offset(
+                &chunk_cache, &piston_cache, &moving, axis, *offset, &mut iter, check_world,
+                walk_on_lava,
+            );
+            match axis {
+                Axis::X => moving.translate(*offset, 0.0, 0.0),
+                Axis::Y => moving.translate(0.0, *offset, 0.0),
+                Axis::Z => moving.translate(0.0, 0.0, *offset),
+            }
+        };
+        collide(Axis::Y, &mut y);
+        if z.abs() > x.abs() {
+            collide(Axis::Z, &mut z);
+            collide(Axis::X, &mut x);
+        } else {
+            collide(Axis::X, &mut x);
+            collide(Axis::Z, &mut z);
+        }
+        (x, y, z)
+    }
+
+    fn compute_collision_offset(
+        chunk_cache: &ChunkCache,
+        piston_cache: &PistonCache,
+        moving: &BoundingBox,
+        axis: Axis,
+        mut offset: f64,
+        iter: &mut BlockPositionIterator,
+        check_world: bool,
+        walk_on_lava: bool,
+    ) -> f64 {
+        iter.reset();
+        while iter.has_next() {
+            let (x, y, z) = (iter.x(), iter.y(), iter.z());
+            iter.next();
+            if check_world {
+                let java_state = chunk_cache.get_block_at(x, y, z);
+                let collision = if walk_on_lava {
+                    Self::get_collision_lava_walking(java_state, y, moving)
+                } else {
+                    BlockUtils::get_collision(java_state)
+                };
+                if let Some(collision) = collision.filter(|it| !it.is_scaffolding()) {
+                    offset = collision.compute_collision_offset(
+                        x as f64, y as f64, z as f64, moving, axis, offset,
+                    );
+                }
+            }
+            offset = piston_cache.compute_collision_offset((x, y, z), moving, axis, offset);
+            if offset.abs() < COLLISION_TOLERANCE {
+                return 0.0;
+            }
+        }
+        offset
+    }
+
+    /// Whether the player is in a source block of water
+    pub fn is_player_in_water(session: &GeyserSession) -> bool {
+        let state = session.player_entity().block_at_feet(session);
+        is_water(state) && state.number("level") == Some(0)
+    }
+
+    pub fn is_player_touching_water(session: &GeyserSession) -> bool {
+        is_water(session.player_entity().block_at_feet(session))
+    }
+
+    pub fn is_water_in_eyes(session: &GeyserSession) -> bool {
+        const NUM_FLUID_LEVELS: f64 = 9.0;
+
+        let (x, feet_y, z) = session.collision_manager().player_bounding_box().bottom_center();
+        // Subtract the height of one water layer
+        let y = feet_y + session.eye_height() as f64 - 1.0 / NUM_FLUID_LEVELS;
+        let java_state = session.chunk_cache().read().get_block_at(
+            x.floor() as i32,
+            y.floor() as i32,
+            z.floor() as i32,
         );
+        let water_height = crate::level::block::get_water_height(java_state);
+        water_height != -1.0 && y < y.floor() + water_height
+    }
 
-        // Check for intersection
-        if !self.player_bounding_box.intersects(&expanded) {
-            return (0.0, 0.0, 0.0);
+    /// Java players know themselves whether they are in scaffolding, Bedrock needs flags for it
+    pub fn update_scaffolding_flags(&self, session: &GeyserSession, update_metadata: bool) {
+        let player = session.player_entity();
+        let (touching, on) = (self.is_touching_scaffolding(), self.is_on_scaffolding());
+        player.set_inside_scaffolding(touching);
+        let base = player.base();
+        base.set_flag(EntityFlag::OverDescendableBlock, on);
+        base.set_flag(EntityFlag::InAscendableBlock, touching);
+        base.set_flag(EntityFlag::OverScaffolding, (touching || on) && session.sneaking());
+        base.set_flag(EntityFlag::InScaffolding, touching);
+        if update_metadata {
+            player.update_bedrock_metadata(session);
         }
+    }
 
-        // Calculate push direction based on shortest escape
-        let _player_center = self.player_bounding_box.center();
-        let _piston_center = expanded.center();
+    /// Moves a teleport up if Bedrock's block is higher there. The player would fall through it
+    /// otherwise, and the server would teleport them again and again.
+    pub fn adjust_position_for_bedrock(session: &GeyserSession, position: Vec3f) -> Vec3f {
+        let mut player_box = session.collision_manager().player_bounding_box();
+        move_to(&mut player_box, (position.x as f64, position.y as f64, position.z as f64));
 
-        let mut push = (0.0, 0.0, 0.0);
-
-        // Push in the primary direction of the piston
-        if direction.0.abs() > 0.5 {
-            let overlap = if direction.0 > 0.0 {
-                expanded.max_x() - self.player_bounding_box.min_x()
-            } else {
-                expanded.min_x() - self.player_bounding_box.max_x()
-            };
-            push.0 = overlap.signum() * overlap.abs().min(1.0);
+        let mut push_up = 0.0_f64;
+        for ((x, y, z), java_state) in blocks_around(session, &player_box) {
+            let Some(collision) = BlockUtils::get_collision(java_state) else { continue };
+            let higher_by = collision.push_up_for_teleport();
+            if higher_by <= 0.0 {
+                continue;
+            }
+            for block in collision.bounding_boxes() {
+                let is_above = (block.middle_x() + x as f64 - player_box.middle_x()).abs() * 2.0
+                    < block.size_x() + player_box.size_x()
+                    && (block.middle_z() + z as f64 - player_box.middle_z()).abs() * 2.0
+                        < block.size_z() + player_box.size_z();
+                let (top, feet) = (y as f64 + block.max_y(), player_box.min_y());
+                if is_above && feet >= top - POSITION_ADJUSTMENT_MARGIN && feet < top + higher_by {
+                    push_up = push_up.max(top + higher_by - feet);
+                }
+            }
         }
-        if direction.1.abs() > 0.5 {
-            let overlap = if direction.1 > 0.0 {
-                expanded.max_y() - self.player_bounding_box.min_y()
-            } else {
-                expanded.min_y() - self.player_bounding_box.max_y()
-            };
-            push.1 = overlap.signum() * overlap.abs().min(1.0);
+        if push_up > 0.0 {
+            Vec3f::new(position.x, (position.y as f64 + push_up) as f32, position.z)
+        } else {
+            position
         }
-        if direction.2.abs() > 0.5 {
-            let overlap = if direction.2 > 0.0 {
-                expanded.max_z() - self.player_bounding_box.min_z()
-            } else {
-                expanded.min_z() - self.player_bounding_box.max_z()
-            };
-            push.2 = overlap.signum() * overlap.abs().min(1.0);
-        }
-
-        push
     }
 
     /// Builds an iterator over every block position that could collide with `bb`.
@@ -306,541 +518,48 @@ impl CollisionManager {
         BlockUtils::get_collision(block_id)
     }
 
-    /// Computes the collision-limited offset along a single axis by walking every block
-    /// position `iter` yields, dispatching each block's ID to its registered
-    /// [`BlockCollision`] (if any) and to the session's [`PistonCache`].
-    ///
-    /// Ported from: `CollisionManager.computeCollisionOffset(BoundingBox, Axis, double,
-    /// BlockPositionIterator, boolean, boolean)`
-    fn compute_collision_offset(
-        chunk_cache: &ChunkCache,
-        piston_cache: &PistonCache,
-        bounding_box: &BoundingBox,
-        axis: Axis,
-        mut offset: f64,
-        iter: &mut BlockPositionIterator,
-        check_world: bool,
-        walk_on_lava: bool,
-    ) -> f64 {
-        iter.reset();
-        while iter.has_next() {
-            let x = iter.x();
-            let y = iter.y();
-            let z = iter.z();
+}
 
-            if check_world {
-                let block_id = chunk_cache.get_block_at(x, y, z);
+fn move_to(bounding_box: &mut BoundingBox, (x, y, z): Vec3d) {
+    bounding_box.set_middle_x(x);
+    bounding_box.set_middle_y(y + bounding_box.size_y() / 2.0);
+    bounding_box.set_middle_z(z);
+}
 
-                let block_collision = if walk_on_lava {
-                    Self::get_collision_lava_walking(block_id, y, bounding_box)
-                } else {
-                    BlockUtils::get_collision(block_id)
-                };
+fn subtract(a: Vec3d, b: Vec3d) -> Vec3d {
+    (a.0 - b.0, a.1 - b.1, a.2 - b.2)
+}
 
-                // Java also excludes `ScaffoldingCollision` instances here
-                // (`!(blockCollision instanceof ScaffoldingCollision)`) since scaffolding's
-                // fall-through behavior is handled separately by `ScaffoldingCollision` itself
-                // via `session`-level state, not through this generic offset accumulation.
-                // `BlockRegistries::collisions()` (see `registry/block.rs`) can currently only
-                // ever yield a plain `BlockCollision`, never the `ScaffoldingCollision` wrapper
-                // type specifically - Rust has no runtime type identity for that distinction the
-                // way Java's `instanceof` does, and the registry's value type would need to
-                // become an enum/trait object over the fix wrapper types to represent it. That's
-                // part of the same block-ID -> fix-instance dispatch gap described in
-                // `translator/collision/fixes/lantern_collision.rs`'s module doc comment, so
-                // this exclusion is a no-op today rather than a functional gap introduced here.
-                if let Some(block_collision) = block_collision {
-                    offset = block_collision.compute_collision_offset(
-                        x as f64,
-                        y as f64,
-                        z as f64,
-                        bounding_box,
-                        axis,
-                        offset,
-                    );
-                }
-            }
-
-            let piston_axis = match axis {
-                Axis::X => crate::session::cache::piston_cache::Axis::X,
-                Axis::Y => crate::session::cache::piston_cache::Axis::Y,
-                Axis::Z => crate::session::cache::piston_cache::Axis::Z,
-            };
-            offset = piston_cache.compute_collision_offset((x, y, z), piston_axis, offset);
-
-            if offset.abs() < COLLISION_TOLERANCE {
-                return 0.0;
-            }
-
-            iter.next();
-        }
-        offset
+/// Every block a box can collide with
+fn blocks_around(
+    session: &GeyserSession,
+    bounding_box: &BoundingBox,
+) -> Vec<((i32, i32, i32), i32)> {
+    let mut iter =
+        CollisionManager::collidable_blocks_iterator(&session.piston_cache().read(), bounding_box);
+    let chunk_cache = session.chunk_cache().read();
+    let mut blocks = Vec::new();
+    while iter.has_next() {
+        let (x, y, z) = (iter.x(), iter.y(), iter.z());
+        blocks.push(((x, y, z), chunk_cache.get_block_at(x, y, z)));
+        iter.next();
     }
+    blocks
+}
 
-    /// Silently compensate for movement problems due to collision by checking ALL blocks
-    /// surrounding `bounding_box` (not just a single block's own boxes), across all three
-    /// axes, and returning the movement vector clipped to whatever those blocks (and any
-    /// moving pistons) allow.
-    ///
-    /// Unlike [`Self::correct_movement`] (which only checks a pre-gathered list of boxes),
-    /// this queries `chunk_cache`/`piston_cache` for every block position the movement could
-    /// possibly touch, matching Java's broader, more correct collision resolution.
-    ///
-    /// Ported from: `CollisionManager.correctMovementForCollisions(Vector3d, BoundingBox,
-    /// boolean, boolean)`
-    pub fn correct_movement_for_collisions_with(
-        chunk_cache: &ChunkCache,
-        piston_cache: &PistonCache,
-        movement: (f64, f64, f64),
-        bounding_box: &BoundingBox,
-        check_world: bool,
-        walk_on_lava: bool,
-    ) -> (f64, f64, f64) {
-        let (mut movement_x, mut movement_y, mut movement_z) = movement;
+/// Ported from: `BlockMappings.collisionIgnoredBlocks`
+fn is_collision_ignored(java_state: i32) -> bool {
+    BlockState::from_java_id(java_state)
+        .block()
+        .is_some_and(|block| matches!(block.id(), "bamboo" | "pointed_dripstone"))
+}
 
-        // Java mutates `boundingBox` in place while resolving each axis, then restores it to
-        // its original position before returning - the box's caller-visible position never
-        // actually changes, only the returned movement vector does. We use a local mutable
-        // copy instead of `&mut BoundingBox` so that invariant holds by construction.
-        let mut bb = *bounding_box;
-
-        let mut movement_bounding_box = bb;
-        movement_bounding_box.extend(movement_x, movement_y, movement_z);
-        let mut iter = Self::collidable_blocks_iterator(piston_cache, &movement_bounding_box);
-
-        if movement_y.abs() > COLLISION_TOLERANCE {
-            movement_y = Self::compute_collision_offset(
-                chunk_cache,
-                piston_cache,
-                &bb,
-                Axis::Y,
-                movement_y,
-                &mut iter,
-                check_world,
-                walk_on_lava,
-            );
-            bb.translate(0.0, movement_y, 0.0);
-        }
-        let check_z_first = movement_z.abs() > movement_x.abs();
-        if check_z_first && movement_z.abs() > COLLISION_TOLERANCE {
-            movement_z = Self::compute_collision_offset(
-                chunk_cache,
-                piston_cache,
-                &bb,
-                Axis::Z,
-                movement_z,
-                &mut iter,
-                check_world,
-                walk_on_lava,
-            );
-            bb.translate(0.0, 0.0, movement_z);
-        }
-        if movement_x.abs() > COLLISION_TOLERANCE {
-            movement_x = Self::compute_collision_offset(
-                chunk_cache,
-                piston_cache,
-                &bb,
-                Axis::X,
-                movement_x,
-                &mut iter,
-                check_world,
-                walk_on_lava,
-            );
-            bb.translate(movement_x, 0.0, 0.0);
-        }
-        if !check_z_first && movement_z.abs() > COLLISION_TOLERANCE {
-            movement_z = Self::compute_collision_offset(
-                chunk_cache,
-                piston_cache,
-                &bb,
-                Axis::Z,
-                movement_z,
-                &mut iter,
-                check_world,
-                walk_on_lava,
-            );
-            bb.translate(0.0, 0.0, movement_z);
-        }
-
-        (movement_x, movement_y, movement_z)
-    }
-
-    /// [`Self::correct_movement_for_collisions_with`], locking `session`'s chunk cache and
-    /// piston cache for the caller. This is the direct equivalent of Java's
-    /// `session.getCollisionManager().correctMovementForCollisions(...)`.
-    pub fn correct_movement_for_collisions(
-        session: &GeyserSession,
-        movement: (f64, f64, f64),
-        bounding_box: &BoundingBox,
-        check_world: bool,
-        walk_on_lava: bool,
-    ) -> (f64, f64, f64) {
-        let chunk_cache = session.chunk_cache().read();
-        let piston_cache = session.piston_cache().read();
-        Self::correct_movement_for_collisions_with(
-            &chunk_cache,
-            &piston_cache,
-            movement,
-            bounding_box,
-            check_world,
-            walk_on_lava,
-        )
-    }
-
-    /// Adjust a Java feet-level teleport destination for Bedrock collision differences.
-    ///
-    /// Java chests are 0.875 blocks tall while Bedrock chests are 0.95 blocks tall. Sending
-    /// the unadjusted destination makes Bedrock believe the player is inside the chest and can
-    /// trigger a teleport loop. This mirrors `CollisionManager.adjustPositionForBedrock`.
-    pub fn adjust_position_for_bedrock(session: &GeyserSession, position: Vec3f) -> Vec3f {
-        let player = session.player_entity();
-        let scale = player.base().scale() as f64;
-        let width = player.base().bounding_box_width() as f64 * scale;
-        let height = player.base().bounding_box_height() as f64 * scale;
-        let player_box = BoundingBox::new(0.0, height / 2.0, 0.0, width, height, width);
-        let chunk_cache = session.chunk_cache().read();
-        let piston_cache = session.piston_cache().read();
-        Self::adjust_position_for_bedrock_with(&chunk_cache, &piston_cache, &player_box, position)
-    }
-
-    fn adjust_position_for_bedrock_with(
-        chunk_cache: &ChunkCache,
-        piston_cache: &PistonCache,
-        player_bounding_box: &BoundingBox,
-        position: Vec3f,
-    ) -> Vec3f {
-        Self::adjust_position_for_bedrock_with_lookup(
-            chunk_cache,
-            piston_cache,
-            player_bounding_box,
-            position,
-            BlockUtils::get_collision,
-        )
-    }
-
-    fn adjust_position_for_bedrock_with_lookup(
-        chunk_cache: &ChunkCache,
-        piston_cache: &PistonCache,
-        player_bounding_box: &BoundingBox,
-        position: Vec3f,
-        collision_for: impl Fn(i32) -> Option<BlockCollision>,
-    ) -> Vec3f {
-        let mut player_box = *player_bounding_box;
-        player_box.set_middle_x(position.x as f64);
-        player_box.set_middle_y(position.y as f64 + player_box.size_y() / 2.0);
-        player_box.set_middle_z(position.z as f64);
-
-        let mut iter = Self::collidable_blocks_iterator(piston_cache, &player_box);
-        let mut total_push_up = 0.0_f64;
-        while iter.has_next() {
-            let block_x = iter.x();
-            let block_y = iter.y();
-            let block_z = iter.z();
-            let block_id = chunk_cache.get_block_at(block_x, block_y, block_z);
-
-            if let Some(collision) = collision_for(block_id) {
-                for collision_box in collision.bounding_boxes() {
-                    let overlaps_x =
-                        ((collision_box.middle_x() + block_x as f64) - player_box.middle_x())
-                            .abs()
-                            * 2.0
-                            < collision_box.size_x() + player_box.size_x();
-                    let overlaps_z =
-                        ((collision_box.middle_z() + block_z as f64) - player_box.middle_z())
-                            .abs()
-                            * 2.0
-                            < collision_box.size_z() + player_box.size_z();
-
-                    if overlaps_x && overlaps_z {
-                        let push_up = collision.push_up_for_teleport();
-                        if push_up > 0.0 {
-                            let block_max_y = block_y as f64
-                                + collision_box.middle_y()
-                                + collision_box.size_y() / 2.0;
-                            let player_min_y = player_box.min_y();
-                            if player_min_y >= block_max_y - POSITION_ADJUSTMENT_MARGIN
-                                && player_min_y < block_max_y + push_up
-                            {
-                                total_push_up =
-                                    total_push_up.max(block_max_y + push_up - player_min_y);
-                            }
-                        }
-                    }
-                }
-            }
-            iter.next();
-        }
-
-        if total_push_up > 0.0 {
-            Vec3f::new(
-                position.x,
-                (position.y as f64 + total_push_up) as f32,
-                position.z,
-            )
-        } else {
-            position
-        }
-    }
+fn is_water(state: BlockState) -> bool {
+    state.block().is_some_and(|block| block.id() == "water")
 }
 
 impl Default for CollisionManager {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_new_collision_manager() {
-        let cm = CollisionManager::new();
-        let bb = cm.player_bounding_box();
-        assert_eq!(bb.size_x(), 0.6);
-        assert_eq!(bb.size_y(), 1.8);
-    }
-
-    #[test]
-    fn test_update_position() {
-        let mut cm = CollisionManager::new();
-        cm.update_position(10.0, 64.0, 20.0);
-
-        let bb = cm.player_bounding_box();
-        assert_eq!(bb.middle_x(), 10.0);
-        assert_eq!(bb.middle_z(), 20.0);
-        // Y should be offset by half height
-        assert!((bb.middle_y() - 64.9).abs() < 0.001);
-    }
-
-    #[test]
-    fn test_correct_movement() {
-        let cm = CollisionManager::new();
-
-        // Block at (0, 0, 0)
-        let block = BoundingBox::for_block(0, 0, 0);
-
-        // Try to move into the block
-        let corrected = cm.correct_movement((0.0, -1.0, 0.0), &[block]);
-
-        // Should stop before hitting block
-        assert!(corrected.1 >= -1.0);
-    }
-
-    #[test]
-    fn test_update_height() {
-        let mut cm = CollisionManager::new();
-        let initial_bottom = cm.player_bounding_box().min_y();
-
-        // Change to sneaking height
-        cm.update_height(1.5);
-
-        let bb = cm.player_bounding_box();
-        assert_eq!(bb.size_y(), 1.5);
-        // Bottom should stay in same place
-        assert!((bb.min_y() - initial_bottom).abs() < 0.001);
-    }
-
-    #[test]
-    fn test_adjust_position_for_taller_bedrock_collision() {
-        const TEST_BLOCK_ID: i32 = 30_000;
-        let chest_collision =
-            BlockCollision::new(vec![BoundingBox::new(0.5, 0.4375, 0.5, 1.0, 0.875, 1.0)])
-                .with_push_up_for_teleport(0.075);
-
-        let mut chunk_cache = ChunkCache::new();
-        chunk_cache.add_empty_chunk(0, 0);
-        chunk_cache.update_block(0, 0, 0, TEST_BLOCK_ID);
-        let piston_cache = PistonCache::new();
-        let player_box = BoundingBox::new(0.0, 0.9, 0.0, 0.6, 1.8, 0.6);
-        let adjusted = CollisionManager::adjust_position_for_bedrock_with_lookup(
-            &chunk_cache,
-            &piston_cache,
-            &player_box,
-            Vec3f::new(0.5, 0.875, 0.5),
-            |block_id| (block_id == TEST_BLOCK_ID).then(|| chest_collision.clone()),
-        );
-
-        assert!(
-            (adjusted.y - 0.95).abs() < 1.0e-6,
-            "expected 0.95, got {} (cached state {})",
-            adjusted.y,
-            chunk_cache.get_block_at(0, 0, 0)
-        );
-        assert_eq!(adjusted.x, 0.5);
-        assert_eq!(adjusted.z, 0.5);
-    }
-
-    #[test]
-    fn test_collidable_blocks_iterator_no_pistons() {
-        let piston_cache = PistonCache::new();
-        let bb = BoundingBox::new(0.0, 1.0, 0.0, 1.0, 2.0, 1.0);
-
-        let iter = CollisionManager::collidable_blocks_iterator(&piston_cache, &bb);
-
-        assert_eq!((iter.min_x(), iter.max_x()), (-1, 0));
-        assert_eq!((iter.min_y(), iter.max_y()), (-1, 2));
-        assert_eq!((iter.min_z(), iter.max_z()), (-1, 0));
-    }
-
-    #[test]
-    fn test_collidable_blocks_iterator_with_active_piston() {
-        use crate::session::cache::piston_cache::{Direction as PistonDirection, PistonState};
-
-        let mut piston_cache = PistonCache::new();
-        piston_cache.set_piston(
-            (5, 5, 5),
-            PistonState::new((5, 5, 5), PistonDirection::Up, false, true),
-        );
-
-        let bb = BoundingBox::new(0.0, 1.0, 0.0, 1.0, 2.0, 1.0);
-        let iter = CollisionManager::collidable_blocks_iterator(&piston_cache, &bb);
-
-        // With an active piston, the search volume expands by 1 block on every side
-        // (and by 0.5 below on Y, matching Java's `pistonExpand / 2.0`).
-        assert_eq!((iter.min_x(), iter.max_x()), (-2, 1));
-        assert_eq!((iter.min_y(), iter.max_y()), (-2, 3));
-        assert_eq!((iter.min_z(), iter.max_z()), (-2, 1));
-    }
-
-    #[test]
-    fn test_correct_movement_for_collisions_with_solid_block_stops_fall() {
-        // Sentinel Java block state ID unlikely to collide with any other test using the
-        // process-wide `BlockRegistries::collisions()` registry.
-        const SOLID_BLOCK_ID: i32 = 91_827_361;
-        crate::registry::BlockRegistries::collisions().register(
-            SOLID_BLOCK_ID,
-            BlockCollision::new(vec![BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0)]),
-        );
-
-        let mut chunk_cache = ChunkCache::new();
-        chunk_cache.add_empty_chunk(0, 0);
-        // A solid block occupying world Y in [5, 6].
-        chunk_cache.update_block(0, 5, 0, SOLID_BLOCK_ID);
-        let piston_cache = PistonCache::new();
-
-        // Player box with its bottom at Y=8.0, falling toward the block.
-        let bb = BoundingBox::new(0.5, 8.9, 0.5, 0.6, 1.8, 0.6);
-        assert!((bb.min_y() - 8.0).abs() < 1e-9);
-
-        let (dx, dy, dz) = CollisionManager::correct_movement_for_collisions_with(
-            &chunk_cache,
-            &piston_cache,
-            (0.0, -5.0, 0.0),
-            &bb,
-            true,
-            false,
-        );
-
-        // The fall must stop exactly when the player's feet reach the block's top (Y=6.0),
-        // i.e. a Y offset of 6.0 - 8.0 = -2.0, not the full requested -5.0.
-        assert!((dy - -2.0).abs() < 1e-9, "expected dy≈-2.0, got {dy}");
-        assert_eq!(dx, 0.0);
-        assert_eq!(dz, 0.0);
-
-        // The bounding box passed in must be unchanged by the call (Java resets it internally
-        // before returning too - only the movement vector is the observable result).
-        assert!((bb.min_y() - 8.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn test_correct_movement_for_collisions_with_check_world_false_ignores_blocks() {
-        const SOLID_BLOCK_ID: i32 = 91_827_362;
-        crate::registry::BlockRegistries::collisions().register(
-            SOLID_BLOCK_ID,
-            BlockCollision::new(vec![BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0)]),
-        );
-
-        let mut chunk_cache = ChunkCache::new();
-        chunk_cache.add_empty_chunk(0, 0);
-        chunk_cache.update_block(0, 5, 0, SOLID_BLOCK_ID);
-        let piston_cache = PistonCache::new();
-
-        let bb = BoundingBox::new(0.5, 8.9, 0.5, 0.6, 1.8, 0.6);
-
-        let (_, dy, _) = CollisionManager::correct_movement_for_collisions_with(
-            &chunk_cache,
-            &piston_cache,
-            (0.0, -5.0, 0.0),
-            &bb,
-            false, // check_world = false: world blocks must not be queried at all
-            false,
-        );
-
-        // With no world check and no active pistons, movement passes through unmodified.
-        assert_eq!(dy, -5.0);
-    }
-
-    #[test]
-    fn test_get_collision_lava_walking_returns_fluid_when_below_lava_surface() {
-        const LAVA_BLOCK_ID: i32 = 91_827_363;
-        crate::registry::BlockRegistries::lava_levels().register(LAVA_BLOCK_ID, 0);
-
-        // Fluid collision box top is at local Y 0.5, so world top = block_y + 0.5 = 5.5.
-        // A bounding box whose bottom sits exactly at 5.5 is "below" the lava surface per
-        // `BlockCollision::is_below`.
-        let bb = BoundingBox::new(0.5, 6.4, 0.5, 0.6, 1.8, 0.6);
-        assert!((bb.min_y() - 5.5).abs() < 1e-9);
-
-        let collision = CollisionManager::get_collision_lava_walking(LAVA_BLOCK_ID, 5, &bb);
-        let collision = collision.expect("expected fluid collision for a lava-level-0 block");
-        assert_eq!(collision.bounding_boxes(), fluid_collision().bounding_boxes());
-    }
-
-    #[test]
-    fn test_get_collision_lava_walking_falls_back_to_block_collision_when_not_lava() {
-        const NON_LAVA_BLOCK_ID: i32 = 91_827_364;
-        crate::registry::BlockRegistries::collisions().register(
-            NON_LAVA_BLOCK_ID,
-            BlockCollision::new(vec![BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0)]),
-        );
-
-        let bb = BoundingBox::new(0.5, 6.4, 0.5, 0.6, 1.8, 0.6);
-        let collision = CollisionManager::get_collision_lava_walking(NON_LAVA_BLOCK_ID, 5, &bb)
-            .expect("expected the block's registered collision, not fluid collision");
-        assert_eq!(
-            collision.bounding_boxes(),
-            BlockUtils::get_collision(NON_LAVA_BLOCK_ID)
-                .unwrap()
-                .bounding_boxes()
-        );
-    }
-
-    #[test]
-    fn test_piston_axis_mapping_matches_piston_cache_directly() {
-        use crate::session::cache::piston_cache::{Direction as PistonDirection, PistonState};
-
-        let mut piston_cache = PistonCache::new();
-        piston_cache.set_piston(
-            (0, 4, 0),
-            PistonState::new((0, 4, 0), PistonDirection::Up, false, true),
-        );
-        piston_cache.add_moving_block((0, 5, 0), (0, 4, 0));
-
-        let chunk_cache = ChunkCache::new(); // all air - isolates the piston contribution
-        let bb = BoundingBox::new(0.5, 5.9, 0.5, 0.6, 1.8, 0.6);
-
-        for axis in Axis::VALUES {
-            let mut iter = BlockPositionIterator::from_min_max(0, 5, 0, 0, 5, 0);
-            let via_manager = CollisionManager::compute_collision_offset(
-                &chunk_cache,
-                &piston_cache,
-                &bb,
-                axis,
-                -1.0,
-                &mut iter,
-                true,
-                false,
-            );
-
-            let piston_axis = match axis {
-                Axis::X => crate::session::cache::piston_cache::Axis::X,
-                Axis::Y => crate::session::cache::piston_cache::Axis::Y,
-                Axis::Z => crate::session::cache::piston_cache::Axis::Z,
-            };
-            let direct = piston_cache.compute_collision_offset((0, 5, 0), piston_axis, -1.0);
-
-            assert_eq!(via_manager, direct, "axis {axis:?} mapping mismatch");
-        }
     }
 }

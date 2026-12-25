@@ -9,6 +9,7 @@
 use bedrock_protocol_rs::packet::MobEffectPacket;
 use geyserite_protocol_java::packets::clientbound::ClientboundRemoveMobEffectPacket;
 
+use crate::entity::vehicle::VehicleTrait;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -56,7 +57,9 @@ impl PacketTranslator<ClientboundRemoveMobEffectPacket> for JavaRemoveMobEffectT
             let mut effect_cache = session.effect_cache().write();
             effect_cache.remove_effect(packet.effect);
         } else if let Some(effect) = crate::entity::vehicle::effect_from_java(packet.effect) {
-            session.remove_vehicle_effect(geyser_id, effect);
+            if let Some(vehicle) = session.get_entity_by_java_id(packet.entity_id) {
+                    session.change_vehicle_trait(vehicle.as_entity(), VehicleTrait::Effect(effect, None));
+                }
         }
 
         // Send the remove effect packet to Bedrock client

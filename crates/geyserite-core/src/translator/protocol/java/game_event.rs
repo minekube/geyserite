@@ -10,11 +10,11 @@
 //! - Immediate respawn setting
 
 use bedrock_protocol_rs::packet::{
-        EntityEventPacket, EntityEventType, GameRuleData, GameRulesChangedPacket, GameRuleValue,
-    LevelEventPacket, SetPlayerGameTypePacket, ShowCreditsPacket, CreditsStatus,
-    TextPacket, TextType, PlaySoundPacket, level_events,
+    level_events, CreditsStatus, EntityEventPacket, EntityEventType, GameRuleData, GameRuleValue,
+    GameRulesChangedPacket, LevelEventPacket, MoveMode, MovePlayerPacket, PlaySoundPacket,
+    SetPlayerGameTypePacket, ShowCreditsPacket, TeleportationCause, TextPacket, TextType,
 };
-    use bedrock_protocol_rs::types::Vector3f;
+use bedrock_protocol_rs::types::Vector3f;
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -170,6 +170,20 @@ impl PacketTranslator<GameEventPacket> for JavaGameEventTranslator {
                 session.set_game_mode(game_mode.id());
                 session.send_adventure_settings();
 
+                let player = session.player_entity();
+                if player.base().is_on_ground() && session.is_spectator() {
+                    // The client would move strangely, because it thinks it is still on the ground
+                    session.send_packet(&MovePlayerPacket {
+                        runtime_entity_id: player.geyser_id(),
+                        position: player.bedrock_position(session).into(),
+                        rotation: player.base().bedrock_rotation().into(),
+                        mode: MoveMode::Teleport,
+                        teleportation_cause: TeleportationCause::Unknown,
+                        on_ground: false,
+                        ..Default::default()
+                    });
+                }
+
                 // Creative players cannot use the crafting grid of their inventory
                 crate::translator::inventory::update_crafting_grid(session);
             }
@@ -233,15 +247,9 @@ impl PacketTranslator<GameEventPacket> for JavaGameEventTranslator {
             }
             GameEvent::ArrowHitSound => {
                 // Send PlaySoundPacket for arrow hitting player
-                // Get player position for sound location
-                let pos = session.player_entity().base().position();
                 let sound_packet = PlaySoundPacket {
                     sound: "random.orb".to_string(), // Arrow hit sound
-                    position: Vector3f {
-                        x: pos.x,
-                        y: pos.y,
-                        z: pos.z,
-                    },
+                    position: session.player_entity().bedrock_position(session).into(),
                     volume: 0.5,
                     pitch: 0.6, // Lower pitch for arrow hit
                     loop_count: 0,
