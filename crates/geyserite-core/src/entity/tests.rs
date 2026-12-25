@@ -360,15 +360,57 @@ async fn text_on_a_mob_floats_where_the_server_wants_it() {
     const TRANSLATION: u8 = 11;
     let session = session().await;
     let text = spawn(&session, 5, EntityType::TextDisplay as i32);
-    spawn(&session, 6, EntityType::TextDisplay as i32);
-    let packet = ClientboundSetPassengersPacket { entity_id: 6, passenger_ids: vec![5] };
-    JavaSetPassengersTranslator.translate(&session, packet);
-    session.take_sent::<SetEntityDataPacket>();
-
+    let cow = spawn(&session, 6, EntityType::Cow as i32);
     set_data(&session, 5, TRANSLATION, EntityMetadataValue::Vector3 { x: 0.5, y: 1.0, z: 0.25 });
-    let sent = session.take_sent::<SetEntityDataPacket>().pop().unwrap();
-    assert_eq!(sent.runtime_entity_id, text.geyser_id());
-    assert_eq!(sent.metadata.get(entity_data_id::SEAT_OFFSET), Some(&EntityDataValue::Vector3f(0.5, 1.2, 0.25)));
+    let shown = || {
+        let shape = session.take_sent::<DebugDrawerPacket>().pop().unwrap().shapes.remove(0);
+        assert_eq!(shape.id, text.geyser_id());
+        (shape.attached_to_entity_id.unwrap() as u64, shape.position.unwrap())
+    };
+    let (attached_to, on_the_ground) = shown();
+    assert_eq!(attached_to, text.geyser_id());
+
+    let set_passengers = |passenger_ids| {
+        JavaSetPassengersTranslator.translate(&session, ClientboundSetPassengersPacket { entity_id: 6, passenger_ids });
+    };
+    set_passengers(vec![5]);
+    let seat = text.base().build_entity_data().entries[&entity_data_id::SEAT_OFFSET].clone();
+    assert_eq!(seat, EntityDataValue::Vector3f(0.0, 0.2, 0.0));
+    let (attached_to, on_cow) = shown();
+    assert_eq!(attached_to, cow.geyser_id());
+    assert!((on_cow.y - on_the_ground.y - (cow.base().bounding_box_height() - 0.2)).abs() < 1e-4);
+
+    set_passengers(vec![]);
+    assert_eq!(shown(), (text.geyser_id(), on_the_ground));
+}
+
+#[tokio::test]
+async fn text_comes_and_goes_with_its_entity() {
+    use crate::entity::spectate::EntitySpectateHelper;
+
+    const TEXT: u8 = 23;
+    let session = session().await;
+    let text = spawn(&session, 5, EntityType::TextDisplay as i32);
+    let shown = || -> Vec<bool> {
+        session.take_sent::<DebugDrawerPacket>().iter().map(|packet| packet.shapes[0].kind.is_some()).collect()
+    };
+    assert_eq!(shown(), [true]);
+    // Everything of one packet is one update
+    let metadata = [(TEXT, EntityMetadataValue::Component("Shop".into())), (24, EntityMetadataValue::Int(100))];
+    let metadata = metadata.into_iter().map(|(id, value)| EntityMetadataEntry { id, value }).collect();
+    JavaSetEntityDataTranslator.translate(&session, ClientboundSetEntityDataPacket { entity_id: 5, metadata });
+    assert_eq!(shown(), [true]);
+
+    // The camera is inside of it
+    EntitySpectateHelper::start(&session, text.clone());
+    assert_eq!(shown(), [false]);
+    set_data(&session, 5, TEXT, EntityMetadataValue::Component("Closed".into()));
+    assert_eq!(shown(), Vec::<bool>::new());
+    EntitySpectateHelper::stop(&session);
+    assert_eq!(shown(), [true]);
+
+    session.remove_entity(&text);
+    assert_eq!(shown(), [false]);
 }
 
 #[tokio::test]

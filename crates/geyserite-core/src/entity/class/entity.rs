@@ -4,9 +4,9 @@
 
 use bedrock_protocol_rs::packet::{
     AddEntityPacket, EntityProperties, MoveEntityAbsolutePacket, MoveEntityDeltaFlag,
-    MoveEntityDeltaPacket, RemoveEntityPacket,
+    MoveEntityDeltaPacket, RemoveEntityPacket, SetEntityDataPacket,
 };
-use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue};
 use geyserite_protocol_java::packets::serverbound::Hand;
 
 use super::living::MobEntity;
@@ -151,6 +151,15 @@ pub fn move_absolute_raw(cx: Cx, position: Vec3f, rotation: Rotation, on_ground:
             force_completion: false,
         });
     }
+}
+
+pub fn send_spectate_invisible(cx: Cx, hidden: bool) {
+    if !cx.base().is_valid() {
+        return;
+    }
+    let mut metadata = EntityDataMap::new();
+    metadata.flags = if hidden { cx.entity.spectate_hidden_flags() } else { cx.base().combined_flags() };
+    cx.session.send_packet(&SetEntityDataPacket::new(cx.entity.geyser_id()).with_metadata(metadata));
 }
 
 pub fn set_flags(cx: Cx, flags: i8) {

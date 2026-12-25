@@ -120,6 +120,9 @@ entity_methods! {
 
     /// Sends the changed metadata.
     fn update_bedrock_metadata(cx) { super::send_dirty_entity_data(cx.session, cx.entity) }
+    /// Hides the entity from the player who looks through its eyes, or shows it again. Its flags
+    /// stay the same.
+    fn send_spectate_invisible(cx, hidden: bool) { entity::send_spectate_invisible(cx, hidden) }
     fn set_flags(cx, flags: i8) { entity::set_flags(cx, flags) }
     fn set_invisible(cx, invisible: bool) { cx.set_flag(EntityFlag::Invisible, invisible) }
     fn set_sneaking(cx, sneaking: bool) { cx.set_flag(EntityFlag::Sneaking, sneaking) }
@@ -157,11 +160,11 @@ entity_methods! {
     fn set_equipment(_cx, _slot: EquipmentSlot, _item: GeyserItemStack) {}
     fn update_saddled(_cx, _saddled: bool) {}
     fn update_armor(_cx) {}
+    /// How Bedrock should see an item in this slot
+    fn translate_equipment(cx, item: &GeyserItemStack, _slot: EquipmentSlot) -> ItemData { cx.item_data(item) }
     fn update_main_hand(_cx) {}
     fn update_off_hand(_cx) {}
     fn can_use_slot(_cx, _slot: EquipmentSlot) -> bool { true }
-    /// How Bedrock should see an item in this slot
-    fn translate_equipment(cx, item: &GeyserItemStack, _slot: EquipmentSlot) -> ItemData { cx.item_data(item) }
     fn use_arm_swing_attack(_cx) -> bool { false }
     fn set_health(_cx, _health: f32) {}
     fn health(_cx) -> f32 { 0.0 }
