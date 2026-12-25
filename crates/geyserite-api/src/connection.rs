@@ -6,6 +6,7 @@
 use uuid::Uuid;
 
 use crate::CameraData;
+use crate::network::Network;
 
 /// Represents a connection to Geyser (a Bedrock client connected through the proxy)
 pub trait GeyserConnection: Send + Sync {
@@ -32,6 +33,9 @@ pub trait GeyserConnection: Send + Sync {
 
     /// The camera, the fog and the HUD of the player
     fn camera(&self) -> &dyn CameraData;
+
+    /// The network of this connection, to send packets and plugin messages
+    fn network(&self) -> &dyn Network;
 }
 
 /// Lets events hold a connection that Geyser keeps as well.
@@ -66,5 +70,9 @@ impl<T: GeyserConnection + ?Sized> GeyserConnection for std::sync::Arc<T> {
 
     fn camera(&self) -> &dyn CameraData {
         (**self).camera()
+    }
+
+    fn network(&self) -> &dyn Network {
+        (**self).network()
     }
 }

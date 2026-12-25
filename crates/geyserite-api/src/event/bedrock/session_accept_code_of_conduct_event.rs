@@ -109,6 +109,10 @@ mod tests {
         fn camera(&self) -> &dyn crate::CameraData {
             unreachable!("no test needs the camera")
         }
+
+        fn network(&self) -> &dyn crate::network::Network {
+            unimplemented!("these events send nothing")
+        }
     }
 
     #[test]

@@ -6,12 +6,15 @@
 
 use std::any::Any;
 use std::panic::AssertUnwindSafe;
+use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::network::{Connection, DisconnectReason};
 use futures::FutureExt;
+use geyserite_api::DefineNetworkChannelsState;
 
+use super::api::define_network_channels;
 use super::handler::{PacketHandler, PacketResult};
 use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
 use crate::erosion;
@@ -33,6 +36,7 @@ pub(super) fn init_session(geyser: &Geyser, connection: Connection) {
     let session = Arc::new(GeyserSession::new(connection, DEFAULT_BEDROCK_PROTOCOL, inventory_translators));
     session.set_self_ref(&session);
     WaypointCache::define_styles(&session, geyser.event_bus());
+    define_network_channels(&session, DefineNetworkChannelsState::Created);
     #[cfg(feature = "packet-capture")]
     session.init_packet_capture(&geyser.config().advanced.packet_capture);
 
@@ -44,9 +48,15 @@ pub(super) fn init_session(geyser: &Geyser, connection: Connection) {
 async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<PrivacyPolicy>) {
     let connection = session.upstream().read().connection();
     let mut handler = PacketHandler::new(session.clone());
+    // Packets could get lost if this stopped to receive because an extension has one
+    let mut receiving = pin!(connection.recv());
     loop {
         let received = tokio::select! {
-            received = connection.recv() => received,
+            received = receiving.as_mut() => {
+                receiving.set(connection.recv());
+                received
+            }
+            packet = session.network().next_from_client() => Ok(vec![packet]),
             () = closed(&connection) => break,
         };
         match received {
@@ -86,6 +96,7 @@ async fn handle_packet(
     data: bytes::Bytes,
     privacy_policy: &Arc<PrivacyPolicy>,
 ) {
+    let Some((id, data)) = session.bedrock_packet_received(id, data) else { return };
     let playing = handler.is_playing();
     let handling = erosion::run_packet(session, PacketResult::Handled, handler.handle_packet_raw(id, data));
     match AssertUnwindSafe(handling).catch_unwind().await {
@@ -138,10 +149,14 @@ fn panic_message(panic: &(dyn Any + Send)) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use bedrock_protocol_rs::packet::DisconnectPacket;
+    use bedrock_protocol_rs::packet::{DisconnectPacket, SetTimePacket};
+    use geyserite_api::network::message::HandlerState;
+    use geyserite_api::{EventRegistrar, MessageDirection, SessionDefineNetworkChannelsEvent};
+    use tokio::sync::Notify;
 
     use super::super::handler::packet_ids;
     use super::*;
+    use crate::network::api::bedrock_channel;
     use crate::network::DownstreamSession;
 
     #[tokio::test]
@@ -163,6 +178,29 @@ mod tests {
         handling.await.unwrap();
         assert!(session.is_closed());
         assert!(downstream.is_closed());
+    }
+
+    #[tokio::test]
+    async fn an_extension_can_talk_from_the_start() {
+        let handled = Arc::new(Notify::new());
+        let notify = handled.clone();
+        Geyser::init(Default::default(), None);
+        Geyser::instance().event_bus().subscribe(move |event: &mut SessionDefineNetworkChannelsEvent| {
+            if event.state() != DefineNetworkChannelsState::Created {
+                return;
+            }
+            let notify = notify.clone();
+            let channel = bedrock_channel::<SetTimePacket>("test");
+            let builder = event.define_packet(&channel).serverbound(move |_| {
+                notify.notify_one();
+                Ok(HandlerState::Handled)
+            });
+            builder.register().unwrap();
+            let network = event.connection().network();
+            network.send_packet(&channel, &SetTimePacket { time: 1 }, MessageDirection::Serverbound, &[]).unwrap();
+        });
+        init_session(Geyser::instance(), Connection::for_test().await);
+        tokio::time::timeout(Duration::from_secs(5), handled.notified()).await.expect("nobody got the packet");
     }
 
     #[tokio::test]

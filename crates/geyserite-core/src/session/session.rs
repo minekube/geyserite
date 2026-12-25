@@ -49,6 +49,7 @@ use crate::erosion::{self, Erosion};
 use crate::geyser::Geyser;
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
 use crate::level::game_rule_handler::GameRuleHandler;
+use crate::network::api::GeyserNetwork;
 use crate::network::{DownstreamSession, UpstreamSession};
 use crate::scoreboard::Scoreboard;
 use crate::translator::inventory::InventoryTranslatorRegistry;
@@ -467,6 +468,8 @@ pub struct GeyserSession {
     /// Based on Java's `private final WaypointCache waypointCache = new WaypointCache(this);`
     waypoint_cache: RwLock<WaypointCache>,
 
+    network: GeyserNetwork,
+
     // ==================== Dimension/World State ====================
     /// See `world.rs`
     pub(super) world: RwLock<super::world::WorldState>,
@@ -678,6 +681,7 @@ impl GeyserSession {
             latency_ping_cache: RwLock::new(std::collections::VecDeque::new()),
             queued_immediately_packets: RwLock::new(Vec::new()),
             waypoint_cache: RwLock::new(WaypointCache::new()),
+            network: GeyserNetwork::default(),
             world: RwLock::default(),
             item_mappings: {
                 let mut mappings: HashMap<_, _> = crate::network::protocol::SUPPORTED_PROTOCOLS
@@ -1093,7 +1097,7 @@ impl GeyserSession {
     /// `geyserite-test-harness` does not compare this field, so it has no effect on
     /// equivalence-test pass/fail, only on how readable the captured JSONL is.
     #[cfg(feature = "packet-capture")]
-    fn debug_session_state_label(&self) -> &'static str {
+    pub(crate) fn debug_session_state_label(&self) -> &'static str {
         session_state_label(self.is_spawned(), self.is_logged_in(), self.is_logging_in())
     }
 
@@ -2294,6 +2298,11 @@ impl GeyserSession {
         self.send_java_packet(&packet);
     }
 
+    /// The handlers of extensions for plugin messages and packets
+    pub fn network(&self) -> &GeyserNetwork {
+        &self.network
+    }
+
     pub fn erosion(&self) -> &Erosion {
         &self.erosion
     }
@@ -3179,10 +3188,8 @@ impl GeyserSession {
     /// Sends a command to the Java server, even if Geyser has one with the same name.
     pub fn send_command_packet(&self, command: &str) {
         let packet = ServerboundChatCommandSignedPacket::new(command.to_owned());
-        let sent = match &*self.downstream.read() {
-            Some(downstream) => downstream.send_command(&packet).is_ok(),
-            None => false,
-        };
+        let command_packet = self.downstream.read().as_ref().and_then(|downstream| downstream.encode_command(&packet).ok());
+        let sent = command_packet.is_some_and(|packet| self.send_raw_java(packet));
         // Without a server, tests see it with the other packets
         #[cfg(test)]
         if !sent {
@@ -3576,7 +3583,7 @@ impl GeyserSession {
             data_len
         );
 
-        let data = buf.freeze();
+        let Some(data) = self.bedrock_packet_to_send(buf.freeze()) else { return false };
         #[cfg(test)]
         self.sent_packets.lock().push(data.clone());
 
@@ -3633,7 +3640,9 @@ impl GeyserSession {
         packet.write_unsigned_var_int(NetworkSettingsPacket::packet_id());
         settings.serialize(&mut packet, self.protocol_version())?;
         let connection = self.upstream.read().connection();
-        connection.send_raw(packet.freeze()).await?;
+        if let Some(packet) = self.before_bedrock_send(packet.freeze())? {
+            connection.send_raw(packet).await?;
+        }
         connection.enable_compression(settings.compression_threshold as usize, level).await;
         Ok(())
     }
@@ -3660,7 +3669,7 @@ impl GeyserSession {
         let mut buf = BytesMut::new();
         buf.write_unsigned_var_int(bedrock_protocol_rs::packet::ServerToClientHandshakePacket::packet_id());
         packet.serialize(&mut buf, self.upstream.read().protocol_version() as i32)?;
-        let data = buf.freeze();
+        let Some(data) = self.before_bedrock_send(buf.freeze())? else { return self.enable_upstream_encryption(key).await };
         #[cfg(feature = "packet-capture")]
         if let Some(recorder) = self.packet_recorder() {
             let (packet_id, packet_name) = atomic_handshake_capture_metadata();
@@ -3730,13 +3739,8 @@ impl GeyserSession {
                 return;
             }
 
-            self.upstream.write().queue_post_start_game_packet(buf.freeze());
+            self.queue_post_start_game_bytes(buf.freeze());
         }
-    }
-
-    /// Sends everything that waited for the StartGame packet
-    pub fn send_post_start_game_packets(&self) {
-        self.upstream.write().send_post_start_game_packets();
     }
 
     // ==================== Recipe System ====================
