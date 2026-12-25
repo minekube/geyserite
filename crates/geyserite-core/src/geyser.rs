@@ -16,6 +16,7 @@ use crate::item::GeyserCustomItemDefinitionProvider;
 use crate::network::{ConnectionHandler, GeyserServer};
 use crate::privacy::{install_panic_hook, PrivacyPolicy};
 use crate::registry::{populator::custom_item::CustomItemRegistry, ItemRegistries, Registries};
+use crate::scoreboard::ScoreboardUpdater;
 use crate::session::{PendingMicrosoftAuthentication, SessionManager};
 use crate::skin::SkinManager;
 use crate::translator::inventory::{init_registry, InventoryTranslatorRegistry};
@@ -67,6 +68,8 @@ pub struct Geyser {
     accept_task: RwLock<Option<JoinHandle<()>>>,
     /// Handle to the connection handler task (set after start)
     connection_handler_task: RwLock<Option<JoinHandle<()>>>,
+    /// Updates the scoreboards that change too often to do it right away (set after start)
+    scoreboard_updater: RwLock<Option<ScoreboardUpdater>>,
     /// Saved authentication chains for users in saved_user_logins config.
     /// Maps Bedrock username -> JSON-serialized auth chain.
     ///
@@ -100,7 +103,10 @@ impl Geyser {
 
             let extension_manager =
                 Arc::new(RwLock::new(GeyserExtensionManager::with_default_directory()));
-            extension_manager.write().init();
+            // Creates a folder where Geyser is started, which tests shouldn't do
+            if !cfg!(test) {
+                extension_manager.write().init();
+            }
             let entity_definitions = Arc::new(BedrockEntityDefinitionRegistry::new());
             for definition in ENTITY_DEFINITIONS.values() {
                 let identifier = Identifier::parse(definition.identifier)
@@ -130,6 +136,7 @@ impl Geyser {
                 started: RwLock::new(false),
                 accept_task: RwLock::new(None),
                 connection_handler_task: RwLock::new(None),
+                scoreboard_updater: RwLock::new(None),
                 saved_auth_chains: RwLock::new(HashMap::new()),
                 pending_microsoft_authentication: Arc::new(pending_auth),
             }
@@ -260,6 +267,7 @@ impl Geyser {
         // Store task handles for shutdown
         *self.accept_task.write() = Some(accept_task);
         *self.connection_handler_task.write() = Some(handler_task);
+        *self.scoreboard_updater.write() = Some(ScoreboardUpdater::start(self.session_manager.clone())?);
 
         // Mark as started
         *self.started.write() = true;
@@ -287,6 +295,10 @@ impl Geyser {
         self.session_manager
             .disconnect_all("Server shutting down")
             .await;
+
+        if let Some(updater) = self.scoreboard_updater.write().take() {
+            updater.shutdown();
+        }
 
         // Close the skin uploader
         self.skin_manager.read().close_uploader();

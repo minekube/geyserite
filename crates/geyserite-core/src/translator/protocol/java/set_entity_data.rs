@@ -238,42 +238,7 @@ impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTrans
             session.send_packet(&attr_pkt);
         }
 
-        if entity.is_awaiting_spawn() {
-            return;
-        }
-
-        // After all metadata is processed, send SetEntityDataPacket to the Bedrock client
-        use bedrock_protocol_rs::packet::{SetEntityDataPacket, EntityProperties};
-
-        let mut metadata = entity.base().build_dirty_entity_data();
-
-        // Re-assert the first-person hide: a server-triggered flags refresh (any metadata
-        // update always re-includes the current flags value here - see
-        // `EntityBase::build_entity_data`) would otherwise un-hide the entity currently being
-        // spectated in first person.
-        //
-        // Ported from: Java's `Entity.updateBedrockMetadata()` special-case, added by
-        // GeyserMC/Geyser@15559c6ad ("Add support for spectating entities on Bedrock"):
-        // `if (session.getSpectatedEntity() == this && session.getSpectateMode() ==
-        // FIRST_PERSON) { entityDataPacket.getMetadata().putFlags(spectateHiddenFlags()); }`.
-        if let Some(spectated) = session.spectated_entity() {
-            if std::sync::Arc::ptr_eq(&spectated, &entity)
-                && session.spectate_mode() == crate::entity::spectate::SpectateMode::FirstPerson
-            {
-                metadata.flags = entity.spectate_hidden_flags();
-            }
-        }
-
-        // Note: EntityDataMap.entries being empty and flags being 0 means no data to send
-        if !metadata.entries.is_empty() || metadata.flags != 0 {
-            let packet = SetEntityDataPacket {
-                runtime_entity_id: entity.geyser_id(),
-                metadata,
-                tick: 0,
-                properties: EntityProperties::default(),
-            };
-            session.send_packet(&packet);
-        }
+        crate::entity::send_dirty_entity_data(session, entity.as_ref());
 
         tracing::debug!(
             "Processed {} metadata entries for entity {}",
@@ -355,13 +320,13 @@ fn translate_metadata(
                 MetadataType::OptionalTextComponent(Some(ref name)) => {
                     let owned_ctx = crate::entity::OwnedNametagContext::for_session(session);
                     let name = convert_message_raw(name, &session.locale());
-                    entity.set_custom_name(Some(name), &owned_ctx.as_context(session.scoreboard()));
+                    entity.set_custom_name(Some(name), &owned_ctx.as_context(&session.scoreboard()));
                     suppress_spectated_living_nametag(session, entity.as_ref());
                     tracing::trace!("Entity {} custom name: {}", entity.entity_id(), entity.base().custom_name().unwrap_or_default());
                 }
                 MetadataType::OptionalTextComponent(None) => {
                     let owned_ctx = crate::entity::OwnedNametagContext::for_session(session);
-                    entity.set_custom_name(None, &owned_ctx.as_context(session.scoreboard()));
+                    entity.set_custom_name(None, &owned_ctx.as_context(&session.scoreboard()));
                     suppress_spectated_living_nametag(session, entity.as_ref());
                 }
                 _ => {}
@@ -372,7 +337,7 @@ fn translate_metadata(
             // Entity.setCustomNameVisible(BooleanEntityMetadata).
             if let MetadataType::Boolean(visible) = metadata.metadata_type {
                 let owned_ctx = crate::entity::OwnedNametagContext::for_session(session);
-                entity.set_custom_name_visible(visible, &owned_ctx.as_context(session.scoreboard()));
+                entity.set_custom_name_visible(visible, &owned_ctx.as_context(&session.scoreboard()));
                 tracing::trace!("Entity {} name visible: {}", entity.entity_id(), visible);
             }
         }
@@ -474,12 +439,12 @@ fn translate_metadata_common(
                 MetadataType::OptionalTextComponent(Some(ref name)) => {
                     let owned_ctx = crate::entity::OwnedNametagContext::for_session(session);
                     let name = convert_message_raw(name, &session.locale());
-                    entity.set_custom_name(Some(name), &owned_ctx.as_context(session.scoreboard()));
+                    entity.set_custom_name(Some(name), &owned_ctx.as_context(&session.scoreboard()));
                     suppress_spectated_living_nametag(session, entity.as_ref());
                 }
                 MetadataType::OptionalTextComponent(None) => {
                     let owned_ctx = crate::entity::OwnedNametagContext::for_session(session);
-                    entity.set_custom_name(None, &owned_ctx.as_context(session.scoreboard()));
+                    entity.set_custom_name(None, &owned_ctx.as_context(&session.scoreboard()));
                     suppress_spectated_living_nametag(session, entity.as_ref());
                 }
                 _ => {}
@@ -488,7 +453,7 @@ fn translate_metadata_common(
         3 => {
             if let MetadataType::Boolean(visible) = metadata.metadata_type {
                 let owned_ctx = crate::entity::OwnedNametagContext::for_session(session);
-                entity.set_custom_name_visible(visible, &owned_ctx.as_context(session.scoreboard()));
+                entity.set_custom_name_visible(visible, &owned_ctx.as_context(&session.scoreboard()));
             }
         }
         4 => {

@@ -1,0 +1,158 @@
+//! Ported from: the Java tests NameVisibilityScoreboardTest and
+//! NametagScoreboardTests
+
+use bedrock_protocol_rs::packet::SetEntityLinkPacket;
+
+use super::*;
+
+#[tokio::test]
+async fn player_visibility_never() {
+    let t = Test::new().await;
+    t.spawn_player_silently("player1", 2);
+    t.team("team1", &text("prefix"), &text("suffix"), Never, Some(DarkRed), &["player1"]);
+    t.expect(data(2, &[(NAME, string(""))]));
+}
+
+#[tokio::test]
+async fn player_visibility_hide_for_other_team() {
+    let t = Test::new().await;
+    t.spawn_player_silently("player1", 2);
+    t.team("team1", &text("prefix"), &text("suffix"), HideForOtherTeams, Some(DarkRed), &["player1"]);
+    // only hidden if session player (Tim203) is in a team as well
+    t.expect(data(2, &[(NAME, string("§4prefix§r§4player1§r§4suffix"))]));
+    t.expect_none();
+    // create another team and add Tim203 to it
+    t.team("team2", &text("prefix"), &text("suffix"), Never, Some(DarkRed), &["Tim203"]);
+    // Tim203 is now in another team, so it should be hidden
+    t.expect(data(2, &[(NAME, string(""))]));
+    t.expect_none();
+    // add Tim203 to same team as player1, score should be visible again
+    t.join("team1", &["Tim203"]);
+    t.expect(data(2, &[(NAME, string("§4prefix§r§4player1§r§4suffix"))]));
+}
+
+#[tokio::test]
+async fn player_visibility_hide_for_own_team() {
+    let t = Test::new().await;
+    t.spawn_player_silently("player1", 2);
+    t.team("team1", &text("prefix"), &text("suffix"), HideForOwnTeam, Some(DarkRed), &["player1"]);
+    // Tim203 is not in a team (let alone the same team), so should be visible
+    t.expect(data(2, &[(NAME, string("§4prefix§r§4player1§r§4suffix"))]));
+    t.expect_none();
+    // Tim203 is now in the same team as player1, so should be hidden
+    t.join("team1", &["Tim203"]);
+    t.expect(data(2, &[(NAME, string(""))]));
+    t.expect_none();
+    // create another team and add Tim203 to there, score should be visible again
+    t.team("team2", &text("prefix"), &text("suffix"), Never, Some(DarkRed), &["Tim203"]);
+    t.expect(data(2, &[(NAME, string("§4prefix§r§4player1§r§4suffix"))]));
+}
+
+#[tokio::test]
+async fn player_visibility_always() {
+    let t = Test::new().await;
+    t.spawn_player_silently("player1", 2);
+    t.team("team1", &text("prefix"), &text("suffix"), Always, Some(DarkRed), &["player1"]);
+    t.expect(data(2, &[(NAME, string("§4prefix§r§4player1§r§4suffix"))]));
+    // adding self to another team shouldn't make a difference
+    t.team("team2", &text("prefix"), &text("suffix"), Always, Some(DarkRed), &["Tim203"]);
+    t.expect_none();
+    // adding self to player1 team shouldn't matter
+    t.join("team1", &["Tim203"]);
+    t.expect_none();
+}
+
+#[tokio::test]
+async fn teams_dont_override_custom_name() {
+    let t = Test::new().await;
+    t.spawn_player_silently("Tim203", 2);
+    t.spawn_armor_stand(3);
+    t.metadata(3, 3, EntityMetadataValue::Boolean(true));
+    // We should be showing the generic type now, as no custom name is set
+    t.expect(data(3, &[(NAME, string("entity.minecraft.armor_stand")), (NAMETAG_ALWAYS_SHOW, Byte(1))]));
+    // Now: Send custom name, it should show up too
+    t.custom_name(3, "Custom Name");
+    t.expect(data(3, &[(NAME, string("Custom Name"))]));
+    // Adding the session player into a team refreshes all entities
+    t.team("team1", &text("prefix"), &text("suffix"), Always, Some(DarkRed), &["Tim203"]);
+    t.expect(data(2, &[(NAME, string("§4prefix§r§4Tim203§r§4suffix"))]));
+    // Ensure we don't update the armor stand name; it shouldn't be reset
+    t.expect_none();
+}
+
+#[tokio::test]
+async fn any_passengers_hide_player_name() {
+    let t = Test::new().await;
+    t.spawn_player_silently("eclipseisoffline", 2);
+    t.spawn_armor_stand(3);
+    t.passengers(2, &[3]);
+    t.expect_other::<SetEntityLinkPacket>();
+    t.expect_data(3);
+    t.expect(data(2, &[(NAME, string(""))]));
+}
+
+#[tokio::test]
+async fn any_passengers_hide_armor_stand_name() {
+    let t = Test::new().await;
+    t.spawn_armor_stand(2);
+    t.spawn_armor_stand(3);
+    t.custom_name(2, "apples are gud");
+    t.expect(data(2, &[(NAME, string("apples are gud"))]));
+    t.passengers(2, &[3]);
+    t.expect_other::<SetEntityLinkPacket>();
+    t.expect_data(3);
+    t.expect(data(2, &[(NAME, string(""))]));
+}
+
+#[tokio::test]
+async fn no_passengers_shows_armor_stand_name() {
+    let t = Test::new().await;
+    t.spawn_armor_stand(2);
+    t.spawn_armor_stand(3);
+    t.passengers(2, &[3]);
+    t.expect_other::<SetEntityLinkPacket>();
+    t.expect_data(3);
+    // Since the vehicle has no custom name, no new name should be sent
+    t.expect_none();
+    // Since it's a vehicle, the custom name should not be sent
+    t.custom_name(2, "apples are gud");
+    t.expect(data(2, &[(NAME, string(""))]));
+    // No longer a vehicle, now the name is sent
+    t.passengers(2, &[]);
+    t.expect_other::<SetEntityLinkPacket>();
+    t.expect_data(3);
+    t.expect(data(2, &[(NAME, string("apples are gud"))]));
+}
+
+#[tokio::test]
+async fn team_add_entity_test_overrides() {
+    let t = Test::new().await;
+    t.spawn_player_silently("player1", 2);
+    t.team("team1", &colored("", "green"), &colored("", "blue"), Always, Some(White), &["player1"]);
+    t.expect(data(2, &[(NAME, string("§f§r§fplayer1§r§f"))]));
+    t.expect_none();
+    // Ensure that the entity is tracking updates on team1
+    t.update_team("team1", &colored("hi", "green"), &colored("", "blue"), Always, Some(White));
+    t.expect(data(2, &[(NAME, string("§f§ahi§r§fplayer1§r§f"))]));
+    t.expect_none();
+    t.team("team2", &colored("", "green"), &colored("", "red"), Always, Some(Black), &["player1"]);
+    t.expect(data(2, &[(NAME, string("§0§r§0player1§r§0"))]));
+    t.expect_none();
+    // Ensure that the entity is no longer tracking updates from team1
+    t.update_team("team1", &colored("hello", "green"), &colored("", "blue"), Always, Some(White));
+    t.expect_none();
+    // Ensure that the entity is tracking updates from team2
+    t.update_team("team2", &colored("hi", "green"), &colored("", "red"), Always, Some(Black));
+    t.expect(data(2, &[(NAME, string("§0§ahi§r§0player1§r§0"))]));
+    t.expect_none();
+    t.join("team1", &["player1"]);
+    t.expect(data(2, &[(NAME, string("§f§ahello§r§fplayer1§r§f"))]));
+    t.expect_none();
+    // Ensure that the entity is no longer tracking updates from team2
+    t.update_team("team2", &colored("hello", "green"), &colored("", "red"), Always, Some(Black));
+    t.expect_none();
+    // Ensure that the entity is tracking updates from team1
+    t.update_team("team1", &colored("hi", "green"), &colored("hi", "blue"), Always, Some(White));
+    t.expect(data(2, &[(NAME, string("§f§ahi§r§fplayer1§r§f§9hi"))]));
+    t.expect_none();
+}

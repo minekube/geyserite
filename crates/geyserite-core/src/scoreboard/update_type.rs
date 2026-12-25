@@ -1,15 +1,11 @@
-//! Scoreboard update type
-//!
 //! Ported from: org/geysermc/geyser/scoreboard/UpdateType.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/scoreboard/UpdateType.java
 
+/// What has to be sent for a display slot. A removed slot is dropped, so it has no type here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpdateType {
-    Remove,
-    /// Nothing has changed, it's cool
-    Nothing,
+    /// Bedrock doesn't know the objective yet
     Add,
-    /// Hey, something has been updated!
-    /// Only used in Objective
+    /// The objective changed, so it's sent again with all of its scores
     Update,
+    Nothing,
 }

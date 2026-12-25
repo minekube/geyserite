@@ -16,37 +16,31 @@ pub struct JavaResetScoreTranslator;
 
 impl PacketTranslator<ClientboundResetScorePacket> for JavaResetScoreTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundResetScorePacket) {
-        let scoreboard = session.scoreboard();
+        let update = session.world_cache().scoreboard_session().count_packet();
+        let mut scoreboard = session.scoreboard();
 
-        if let Some(ref objective_name) = packet.objective {
-            // Reset score from specific objective
-            if scoreboard.get_objective(objective_name).is_none() {
+        match &packet.objective {
+            // No objective means all scores of that player (/scoreboard players reset <player>)
+            None => scoreboard.reset_player_scores(&packet.owner),
+            Some(objective) if scoreboard.objective(objective).is_none() => {
                 log_reset_without_objective(
                     crate::privacy::runtime_detail(&packet.owner),
                     crate::privacy::runtime_detail(&session.username()),
-                    objective_name.len(),
+                    objective.len(),
                 );
                 return;
             }
-
-            scoreboard.reset_score(&packet.owner, Some(objective_name.as_str()));
-
-            // Check if objective has a display slot and trigger update
-            if let Some(obj) = scoreboard.get_objective(objective_name) {
-                if obj.has_display_slot() {
-                    scoreboard.on_update(session);
-                }
-            }
-        } else {
-            // Reset score from all objectives (player reset command)
-            scoreboard.reset_score(&packet.owner, None);
-            scoreboard.on_update(session);
+            Some(objective) => scoreboard.remove_score(objective, &packet.owner),
         }
-
         log_score_reset(
             crate::privacy::runtime_detail(&packet.owner),
             packet.objective.as_deref().map_or(0, str::len),
         );
+
+        // Above the packet threshold the ScoreboardUpdater does it
+        if update {
+            scoreboard.on_update(session);
+        }
     }
 }
 
@@ -77,31 +71,5 @@ impl JavaResetScoreTranslator {
 impl Default for JavaResetScoreTranslator {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_packet_specific_objective() {
-        let packet = ClientboundResetScorePacket {
-            owner: "Player1".to_string(),
-            objective: Some("kills".to_string()),
-        };
-
-        assert_eq!(packet.owner, "Player1");
-        assert!(packet.objective.is_some());
-    }
-
-    #[test]
-    fn test_packet_all_objectives() {
-        let packet = ClientboundResetScorePacket {
-            owner: "Player1".to_string(),
-            objective: None,
-        };
-
-        assert!(packet.objective.is_none());
     }
 }

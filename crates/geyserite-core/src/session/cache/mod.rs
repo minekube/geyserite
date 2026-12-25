@@ -22,7 +22,6 @@ pub mod lodestone_cache;
 pub mod preferences;
 pub mod registry;
 pub mod registry_cache;
-pub mod scoreboard;
 pub mod skull_cache;
 pub mod structure_block;
 pub mod tag_cache;
@@ -47,10 +46,6 @@ pub use effect_cache::EntityEffectCache;
 pub use super::dialog::{Dialog, DialogManager};
 pub use entity_cache::EntityCache;
 pub use geyser_camera_data::GeyserCameraData;
-pub use scoreboard::{
-    CollisionRule, NameTagVisibility, Objective, ObjectiveRenderType, Score, Scoreboard,
-    ScoreboardPosition, Team, UpdateType,
-};
 pub use structure_block::StructureBlockCache;
 pub use tag_cache::{item_tags, registry as tag_registry, TagCache};
 pub use teleport_cache::{TeleportCache, TeleportType};

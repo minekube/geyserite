@@ -18,6 +18,8 @@ pub struct GeyserEntityDataManager {
     values: RwLock<HashMap<u32, EntityDataValue>>,
     overrides: RwLock<HashMap<u32, EntityDataValue>>,
     dirty: RwLock<HashMap<u32, EntityDataValue>>,
+    /// The values that changed since they were sent last
+    changed: RwLock<HashSet<u32>>,
     tracked: HashSet<u32>,
     properties: RwLock<HashMap<Identifier, EntityPropertyDescriptor>>,
     property_order: RwLock<Vec<Identifier>>,
@@ -31,6 +33,7 @@ impl GeyserEntityDataManager {
             values: RwLock::new(HashMap::new()),
             overrides: RwLock::new(HashMap::new()),
             dirty: RwLock::new(HashMap::new()),
+            changed: RwLock::new(HashSet::new()),
             tracked: tracked.into_iter().collect(),
             properties: RwLock::new(HashMap::new()),
             property_order: RwLock::new(Vec::new()),
@@ -49,6 +52,22 @@ impl GeyserEntityDataManager {
             value
         };
         self.dirty.write().insert(id, effective);
+        self.mark_changed(id);
+    }
+
+    /// Queues a value for the next packet. It can be one that the entity itself keeps.
+    pub fn mark_changed(&self, id: u32) {
+        self.changed.write().insert(id);
+    }
+
+    pub fn take_changed(&self) -> HashSet<u32> {
+        std::mem::take(&mut *self.changed.write())
+    }
+
+    /// Forgets everything the server sent. The overrides of extensions stay.
+    pub fn reset_values(&self) {
+        self.values.write().clear();
+        *self.dirty.write() = self.overrides.read().clone();
     }
 
     /// Updates an API override; `None` restores the most recently received
@@ -61,6 +80,7 @@ impl GeyserEntityDataManager {
         if !self.tracked.contains(&id) {
             return Err(EntityDataManagerError::Untracked(id));
         }
+        self.mark_changed(id);
         match value {
             Some(value) => {
                 self.overrides.write().insert(id, value.clone());

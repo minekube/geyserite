@@ -6,32 +6,21 @@
 //! This translator handles setting score values for players/entities.
 
 use crate::session::GeyserSession;
-use crate::translator::text::convert_message_raw;
 use crate::translator::PacketTranslator;
 use std::fmt::Display;
 
 // Re-export protocol packet for java_handler
 pub use geyserite_protocol_java::packets::ClientboundSetScorePacket;
-use geyserite_protocol_java::packets::clientbound::NumberFormat;
-
-/// The text that is shown instead of the score, if any
-pub(super) fn fixed_format(format: Option<&NumberFormat>, locale: &str) -> Option<String> {
-    match format {
-        Some(NumberFormat::Fixed(text)) => Some(convert_message_raw(text, locale)),
-        _ => None,
-    }
-}
 
 /// Translator for Java set score packets
 pub struct JavaSetScoreTranslator;
 
 impl PacketTranslator<ClientboundSetScorePacket> for JavaSetScoreTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetScorePacket) {
-        let scoreboard = session.scoreboard();
-        let locale = session.locale();
+        let update = session.world_cache().scoreboard_session().count_packet();
+        let mut scoreboard = session.scoreboard();
 
-        // Check if objective exists
-        if scoreboard.get_objective(&packet.objective).is_none() {
+        if scoreboard.objective(&packet.objective).is_none() {
             log_score_without_objective(
                 crate::privacy::runtime_detail(&packet.owner),
                 crate::privacy::runtime_detail(&session.username()),
@@ -40,28 +29,25 @@ impl PacketTranslator<ClientboundSetScorePacket> for JavaSetScoreTranslator {
             return;
         }
 
-        // Set the score
-        scoreboard.set_score(
-            &packet.objective,
-            &packet.owner,
-            packet.value,
-            packet.display.as_deref().map(|display| convert_message_raw(display, &locale)),
-            fixed_format(packet.number_format.as_ref(), &locale),
-        );
-
-        // Check if objective has a display slot and trigger update
-        if let Some(obj) = scoreboard.get_objective(&packet.objective) {
-            if obj.has_display_slot() {
-                scoreboard.on_update(session);
-            }
-        }
-
         log_score_set(
             crate::privacy::runtime_detail(&packet.owner),
             packet.value,
             packet.objective.len(),
             packet.display.as_deref().map_or(0, str::len),
         );
+        scoreboard.set_score(
+            session,
+            &packet.objective,
+            &packet.owner,
+            packet.value,
+            packet.display.as_deref(),
+            packet.number_format,
+        );
+
+        // Above the packet threshold the ScoreboardUpdater does it
+        if update {
+            scoreboard.on_update(session);
+        }
     }
 }
 
@@ -104,38 +90,5 @@ impl JavaSetScoreTranslator {
 impl Default for JavaSetScoreTranslator {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_packet_creation() {
-        let packet = ClientboundSetScorePacket {
-            owner: "Player1".to_string(),
-            objective: "kills".to_string(),
-            value: 10,
-            display: None,
-            number_format: None,
-        };
-
-        assert_eq!(packet.owner, "Player1");
-        assert_eq!(packet.objective, "kills");
-        assert_eq!(packet.value, 10);
-    }
-
-    #[test]
-    fn test_packet_with_display() {
-        let packet = ClientboundSetScorePacket {
-            owner: "Player1".to_string(),
-            objective: "health".to_string(),
-            value: 20,
-            display: Some("❤❤❤❤❤❤❤❤❤❤".to_string()),
-            number_format: None,
-        };
-
-        assert!(packet.display.is_some());
     }
 }
