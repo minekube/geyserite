@@ -11,7 +11,10 @@ pub use geyserite_protocol_java::packets::clientbound::ClientboundAddEntityPacke
 use crate::entity::class::living::{FrostbiteEntity, WardenEntity};
 use crate::entity::class::projectile::FishingHookEntity;
 use crate::entity::class::{Cx, FallingBlockEntity, HangingEntity, PlayerClass};
-use crate::entity::{vanilla_definition, Entity, JavaEntityType, NetworkEntity, PlayerEntity, Pose, SpawnContext, ENTITY_DEFINITIONS};
+use crate::entity::{
+    vanilla_definition, Entity, EntityApiView, JavaEntityType, NetworkEntity, PlayerEntity, Pose, SpawnContext,
+    ENTITY_DEFINITIONS,
+};
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
 use crate::skin::manager::request_and_handle_skin_and_cape;
@@ -87,9 +90,8 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
                 frostbite.mark_ranged_attack();
             }
         }
-        event.invoke_pre_spawn_consumers(entity.as_ref());
-
         let entity: Arc<dyn Entity> = entity;
+        event.invoke_pre_spawn_consumers(&EntityApiView::other(session, entity.clone()));
         session.spawn_entity(&entity);
     }
 }

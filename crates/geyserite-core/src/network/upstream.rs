@@ -23,19 +23,40 @@ const LEAVE_TIMEOUT: Duration = Duration::from_secs(10);
 
 enum Outgoing {
     Packet(Bytes),
+    /// A packet that must not share its batch
+    Alone(Bytes),
     Close,
 }
 
-/// Sends the packets. Everything that is there already goes out as one batch.
+/// Takes the next packets that go out as one batch, which is everything that is there already.
+/// Returns what comes after them, if it was read already.
+async fn next_batch(
+    first: Option<Outgoing>,
+    outgoing: &mut mpsc::UnboundedReceiver<Outgoing>,
+    batch: &mut Vec<Bytes>,
+) -> Option<Outgoing> {
+    let mut next = match first {
+        None => outgoing.recv().await,
+        first => first,
+    };
+    if let Some(Outgoing::Alone(packet)) = next {
+        batch.push(packet);
+        return None;
+    }
+    while let Some(Outgoing::Packet(packet)) = next {
+        batch.push(packet);
+        next = if batch.len() < MAX_BATCH_SIZE { outgoing.try_recv().ok() } else { None };
+    }
+    next
+}
+
+/// Sends the packets until the queue ends
 async fn send_packets(mut outgoing: mpsc::UnboundedReceiver<Outgoing>, connection: Arc<Connection>, closed: Arc<AtomicBool>) {
     let mut batch = Vec::with_capacity(MAX_BATCH_SIZE);
     let mut open = true;
+    let mut next = None;
     while open {
-        let mut next = outgoing.recv().await;
-        while let Some(Outgoing::Packet(packet)) = next {
-            batch.push(packet);
-            next = if batch.len() < MAX_BATCH_SIZE { outgoing.try_recv().ok() } else { None };
-        }
+        next = next_batch(next, &mut outgoing, &mut batch).await;
         // Without a packet the queue itself ended
         open = !matches!(next, Some(Outgoing::Close)) && !batch.is_empty();
         if !batch.is_empty() {
@@ -91,6 +112,11 @@ impl UpstreamSession {
     /// Queues a packet with its id. Returns whether the connection is still open.
     pub fn send(&self, packet: Bytes) -> bool {
         !self.is_closed() && self.outgoing.send(Outgoing::Packet(packet)).is_ok()
+    }
+
+    /// Queues a packet that the client gets in a batch of its own
+    pub fn send_alone(&self, packet: Bytes) -> bool {
+        !self.is_closed() && self.outgoing.send(Outgoing::Alone(packet)).is_ok()
     }
 
     /// Queues a packet for when the client knows the game. Gives it back if it does already.
@@ -168,6 +194,30 @@ impl UpstreamSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn some_packets_get_a_batch_of_their_own() {
+        let (sender, mut outgoing) = mpsc::unbounded_channel();
+        let packet = Bytes::from_static;
+        for outgoing in [
+            Outgoing::Packet(packet(b"1")),
+            Outgoing::Packet(packet(b"2")),
+            Outgoing::Alone(packet(b"3")),
+            Outgoing::Alone(packet(b"4")),
+            Outgoing::Packet(packet(b"5")),
+            Outgoing::Close,
+        ] {
+            sender.send(outgoing).ok().unwrap();
+        }
+        let mut batches = Vec::new();
+        let mut next = None;
+        while !matches!(next, Some(Outgoing::Close)) {
+            let mut batch = Vec::new();
+            next = next_batch(next, &mut outgoing, &mut batch).await;
+            batches.push(batch);
+        }
+        assert_eq!(batches, [vec![packet(b"1"), packet(b"2")], vec![packet(b"3")], vec![packet(b"4")], vec![packet(b"5")]]);
+    }
 
     #[tokio::test]
     async fn nothing_is_sent_after_it_was_closed() {

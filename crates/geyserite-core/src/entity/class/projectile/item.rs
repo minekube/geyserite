@@ -106,6 +106,7 @@ impl ItemEntity {
             Some(_) => {
                 cx.class().despawn(cx);
                 cx.class().spawn(cx);
+                cx.session.camera_view().on_entity_respawned(cx.entity);
             }
         }
     }

@@ -1,140 +1,99 @@
-//! Main Geyser API trait
+//! The way of an extension into Geyser
 //!
 //! Ported from: org/geysermc/geyser/api/GeyserApi.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/GeyserApi.java
+//! Ported from: org/geysermc/api/GeyserApiBase.java
+//! Ported from: org/geysermc/api/Geyser.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/c1372cfba/api/src/main/java/org/geysermc/geyser/api/GeyserApi.java
+
+use std::path::PathBuf;
+use std::sync::{Arc, OnceLock};
+
+use uuid::Uuid;
 
 use crate::command::CommandSource;
 use crate::connection::GeyserConnection;
+use crate::form::Form;
 use crate::network::{BedrockListener, RemoteServer};
 use crate::util::{MinecraftVersion, PlatformType};
-use std::path::PathBuf;
-use uuid::Uuid;
 
-/// Main API trait for Geyser
+/// Everything an extension can ask Geyser itself, see [`api`].
 ///
-/// Provides access to all core Geyser functionality including:
-/// - Connection management
-/// - Extension system
-/// - Event bus
-/// - Server configuration
-/// - Platform information
+/// The events and the other extensions are not here: listening to an event is generic in Rust, so
+/// both are functions of `Geyser` in `geyserite-core`. `provider` is not needed at all, because
+/// the builders can be made directly.
 pub trait GeyserApi: Send + Sync {
-    /// Gets a connection by the player's Java UUID
-    ///
-    /// # Arguments
-    /// * `uuid` - The Java Edition player UUID
-    ///
-    /// # Returns
-    /// The connection if found, None otherwise
-    fn connection_by_uuid(&self, uuid: Uuid) -> Option<Box<dyn GeyserConnection>>;
+    /// Finds a player by their UUID on the Java server.
+    fn connection_by_uuid(&self, uuid: Uuid) -> Option<Arc<dyn GeyserConnection>>;
 
-    /// Gets a connection by the player's Xbox User ID (XUID)
-    ///
-    /// # Arguments
-    /// * `xuid` - The Bedrock Edition Xbox User ID
-    ///
-    /// # Returns
-    /// The connection if found, None otherwise
-    fn connection_by_xuid(&self, xuid: &str) -> Option<Box<dyn GeyserConnection>>;
+    /// Finds a player by the id of their Xbox account.
+    fn connection_by_xuid(&self, xuid: &str) -> Option<Arc<dyn GeyserConnection>>;
 
-    /// Gets all currently online connections
-    ///
-    /// # Returns
-    /// A vector of all active Geyser connections
-    fn online_connections(&self) -> Vec<Box<dyn GeyserConnection>>;
+    /// All players that are on a Java server
+    fn online_connections(&self) -> Vec<Arc<dyn GeyserConnection>>;
 
-    // Note: extension_manager() is not included in this trait because the ExtensionManager
-    // API in Java returns a concrete type that would require additional trait abstractions.
-    // The extension manager is accessible through the concrete Geyser implementation:
-    // `Geyser::instance().extension_manager()` in geyserite-core.
-    // See: org/geysermc/geyser/api/GeyserApi.java#extensionManager()
+    fn online_connections_count(&self) -> usize {
+        self.online_connections().len()
+    }
 
-    /// Provides an implementation for the specified API type
-    ///
-    /// This is the provider pattern used throughout Geyser for dependency injection.
-    /// Extensions can use this to get instances of builder classes and other APIs.
-    ///
-    /// # Type Parameters
-    /// * `T` - The API trait type to get a provider for
-    ///
-    /// # Returns
-    /// The provider instance
-    ///
-    /// # Errors
-    /// Returns an error if there is no provider registered for the specified type
-    fn provider<T: ?Sized>(&self) -> Result<Box<dyn std::any::Any>, String>;
+    /// Whether a player of the Java server plays through Geyser
+    fn is_bedrock_player(&self, uuid: Uuid) -> bool {
+        self.connection_by_uuid(uuid).is_some()
+    }
 
-    // Note: event_bus() is not included in this trait because Rust's EventBus trait has generic
-    // methods (fire<E>, subscribe<E, F>) which makes it not dyn-compatible (object-safe).
-    // The Java API returns EventBus<EventRegistrar> which works due to Java's type erasure.
-    // The event bus is accessible through the concrete Geyser implementation:
-    // `Geyser::instance().event_bus()` in geyserite-core.
-    // See: org/geysermc/geyser/api/GeyserApi.java#eventBus()
+    /// Shows a window to a player. Returns whether there is one with this UUID.
+    fn send_form(&self, uuid: Uuid, form: Form) -> bool {
+        let connection = self.connection_by_uuid(uuid);
+        connection.map(|connection| connection.send_form(form)).is_some()
+    }
 
-    /// Gets the default remote server configured in the config file
-    ///
-    /// This is the Java Edition server that Geyser connects Bedrock clients to.
-    ///
-    /// # Returns
-    /// Reference to the default remote server configuration
-    fn default_remote_server(&self) -> &RemoteServer;
+    /// Sends a player to another Bedrock server. Returns whether there is one with this UUID.
+    fn transfer(&self, uuid: Uuid, address: &str, port: u16) -> Result<bool, String> {
+        let connection = self.connection_by_uuid(uuid);
+        connection.map(|connection| connection.transfer(address, port)).transpose().map(|sent| sent.is_some())
+    }
 
-    /// Gets the Bedrock listener for client connections
-    ///
-    /// The listener handles incoming Bedrock Edition client connections.
-    ///
-    /// # Returns
-    /// Reference to the Bedrock listener
-    fn bedrock_listener(&self) -> &BedrockListener;
+    /// What Java names of Bedrock players start with. Only Floodgate has that.
+    fn username_prefix(&self) -> Option<String> {
+        None
+    }
 
-    /// Gets the path to the Geyser config directory
-    ///
-    /// # Returns
-    /// Path to the config directory
+    /// The Java server of the config, which players join if no extension changes it
+    fn default_remote_server(&self) -> RemoteServer;
+
+    /// Where Bedrock players join
+    fn bedrock_listener(&self) -> BedrockListener;
+
+    /// The folder with the config
     fn config_directory(&self) -> PathBuf;
 
-    /// Gets the path to the Geyser packs directory
-    ///
-    /// Resource packs are loaded from this directory.
-    ///
-    /// # Returns
-    /// Path to the packs directory
+    /// The folder with the resource packs
     fn pack_directory(&self) -> PathBuf;
 
-    /// Gets the platform type Geyser is running on
-    ///
-    /// # Returns
-    /// The platform type (Standalone, Spigot, BungeeCord, etc.)
     fn platform_type(&self) -> PlatformType;
 
-    /// Gets the version of Java Edition that is supported
-    ///
-    /// # Returns
-    /// The supported Java Edition version
+    /// The version of Java that Geyser joins servers with
     fn supported_java_version(&self) -> MinecraftVersion;
 
-    /// Gets the list of Bedrock Edition versions that are supported
-    ///
-    /// # Returns
-    /// Vector of supported Bedrock Edition versions
+    /// The versions of Bedrock that can join
     fn supported_bedrock_versions(&self) -> Vec<MinecraftVersion>;
 
-    /// Gets the command source for the console
-    ///
-    /// Used for executing commands as the console.
-    ///
-    /// # Returns
-    /// Reference to the console command source
-    fn console_command_source(&self) -> &dyn CommandSource;
+    /// Runs commands as the console.
+    fn console_command_source(&self) -> Arc<dyn CommandSource>;
 
-    /// Gets the current Geyser API version
-    ///
-    /// See the [Geyser version outline](https://github.com/geysermc/api/blob/master/geyser-versioning.md)
-    /// for details on the versioning scheme.
-    ///
-    /// # Returns
-    /// The API version string
+    /// The version of the API of Java Geyser that this one is made after
     fn geyser_api_version(&self) -> &'static str {
-        env!("CARGO_PKG_VERSION")
+        "2.13.0"
     }
+}
+
+static API: OnceLock<&'static dyn GeyserApi> = OnceLock::new();
+
+/// Geyser, `None` before it started
+pub fn api() -> Option<&'static dyn GeyserApi> {
+    API.get().copied()
+}
+
+/// Lets [`api`] return Geyser from now on. Only the first call counts.
+pub fn set_api(api: &'static dyn GeyserApi) {
+    API.get_or_init(|| api);
 }

@@ -12,6 +12,7 @@ use std::time::Instant;
 use bedrock_protocol_rs::network::nethernet::ServerStatus;
 use geyserite_api::event::lifecycle::{GeyserDefineCustomBlocksEvent, GeyserDefineCustomItemsEvent};
 use geyserite_api::{
+    set_api,
     install_custom_item_definition_provider, install_entity_definition_provider, AuthType, EventBus, EventRegistrar,
     GeyserDefineEntitiesEvent, GeyserDefineEntityPropertiesEvent, GeyserPostInitializeEvent, GeyserShutdownEvent,
     Identifier,
@@ -133,13 +134,15 @@ fn vanilla_entity_definitions() -> BedrockEntityDefinitionRegistry {
 impl Geyser {
     /// Creates the instance without starting it. There is only one, later calls return the first.
     pub fn load(bootstrap: Box<dyn GeyserBootstrap>, config: GeyserConfig) -> &'static Self {
-        GEYSER.get_or_init(|| {
+        let geyser = GEYSER.get_or_init(|| {
             let geyser = Self::new(bootstrap, config);
             install_panic_hook(geyser.privacy_policy.clone());
             install_entity_definition_provider(geyser.entity_definitions.clone());
             install_custom_item_definition_provider(Arc::new(GeyserCustomItemDefinitionProvider));
             geyser
-        })
+        });
+        set_api(geyser);
+        geyser
     }
 
     fn new(bootstrap: Box<dyn GeyserBootstrap>, config: GeyserConfig) -> Self {

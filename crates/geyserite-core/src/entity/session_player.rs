@@ -85,7 +85,7 @@ impl SessionPlayerEntity {
         if self.bed_position().is_some() && self.base().get_flag(EntityFlag::Sleeping) {
             0.2
         } else {
-            PLAYER_OFFSET
+            self.base().offset_override().unwrap_or(PLAYER_OFFSET)
         }
     }
 

@@ -243,6 +243,8 @@ pub struct EntityBase {
 
     /// How much higher the position of the entity is on Bedrock
     offset: RwLock<f32>,
+    /// The offset an extension wants instead
+    offset_override: RwLock<Option<f32>>,
 
     /// Air supply (EntityDataTypes.AIR_SUPPLY = 7)
     air_supply: RwLock<i16>,
@@ -335,22 +337,12 @@ impl EntityBase {
             bounding_box_width: RwLock::new(DEFAULT_WIDTH),
             bounding_box_height: RwLock::new(DEFAULT_HEIGHT),
             offset: RwLock::default(),
+            offset_override: RwLock::default(),
             air_supply: RwLock::new(DEFAULT_AIR_SUPPLY),
             air_supply_max: RwLock::new(DEFAULT_AIR_SUPPLY),
             nametag_always_show: AtomicBool::new(false),
             freezing_effect_strength: RwLock::new(0.0),
-            // These are the metadata values exposed by the custom-entity API.
-            // Other entity-specific values still pass through unchanged.
-            extra_entity_data: crate::entity::GeyserEntityDataManager::new([
-                entity_data_id::VARIANT,
-                entity_data_id::COLOR,
-                entity_data_id::SCALE,
-                entity_data_id::WIDTH,
-                entity_data_id::HEIGHT,
-                entity_data_id::SEAT_LOCK_RIDER_ROTATION,
-                entity_data_id::SEAT_LOCK_RIDER_ROTATION_DEGREES,
-                entity_data_id::HITBOX,
-            ]),
+            extra_entity_data: crate::entity::GeyserEntityDataManager::new(super::data_behavior::TRACKED),
             vehicle: RwLock::new(None),
             vehicle_traits: RwLock::default(),
             leash_holder_bedrock_id: AtomicI64::new(-1),
@@ -596,15 +588,23 @@ impl EntityBase {
         self.set_entity_data(entity_data_id::HEIGHT, EntityDataValue::Float(height));
     }
 
-    /// Get current air supply
     pub fn offset(&self) -> f32 {
-        *self.offset.read()
+        self.offset_override().unwrap_or_else(|| *self.offset.read())
+    }
+
+    pub fn offset_override(&self) -> Option<f32> {
+        *self.offset_override.read()
+    }
+
+    pub fn set_offset_override(&self, offset: Option<f32>) {
+        *self.offset_override.write() = offset;
     }
 
     pub fn set_offset(&self, offset: f32) {
         *self.offset.write() = offset;
     }
 
+    /// Get current air supply
     pub fn air_supply(&self) -> i16 {
         *self.air_supply.read()
     }
@@ -684,8 +684,24 @@ impl EntityBase {
         id: u32,
         value: Option<EntityDataValue>,
     ) -> Result<(), crate::entity::EntityDataManagerError> {
-        self.extra_entity_data.update_override(id, value)?;
-        Ok(())
+        // Without a value of its own it would keep that of the override
+        if value.is_none() && self.extra_entity_data.own_value(id).is_none() {
+            if let Some(default) = self.default_entity_data(id) {
+                self.set_entity_data(id, default);
+            }
+        }
+        self.extra_entity_data.update_override(id, value)
+    }
+
+    /// What every entity has without being told
+    fn default_entity_data(&self, id: u32) -> Option<EntityDataValue> {
+        match id {
+            entity_data_id::SCALE => Some(EntityDataValue::Float(self.total_scale())),
+            entity_data_id::WIDTH => Some(EntityDataValue::Float(self.bounding_box_width())),
+            entity_data_id::HEIGHT => Some(EntityDataValue::Float(self.bounding_box_height())),
+            entity_data_id::COLOR => Some(EntityDataValue::Byte(0)),
+            _ => None,
+        }
     }
 
     pub fn entity_data_value(
@@ -695,7 +711,7 @@ impl EntityBase {
         Option<EntityDataValue>,
         crate::entity::EntityDataManagerError,
     > {
-        self.extra_entity_data.value(id)
+        Ok(self.extra_entity_data.value(id)?.or_else(|| self.default_entity_data(id)))
     }
 
     pub fn entity_data_override(
@@ -727,6 +743,14 @@ impl EntityBase {
     ) -> Result<(), crate::entity::EntityDataManagerError> {
         self.extra_entity_data.update_property(identifier, value)?;
         Ok(())
+    }
+
+    /// Updates several properties. If one of the updates is wrong, nothing changes.
+    pub fn update_entity_properties(
+        &self,
+        updates: Vec<geyserite_api::EntityPropertyUpdate>,
+    ) -> Result<(), crate::entity::EntityDataManagerError> {
+        self.extra_entity_data.update_properties(updates)
     }
 
     pub fn entity_property_value(

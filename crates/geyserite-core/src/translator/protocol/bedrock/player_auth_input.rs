@@ -29,6 +29,7 @@ impl PacketTranslator<PlayerAuthInputPacket> for BedrockPlayerAuthInputTranslato
     fn translate(&self, session: &GeyserSession, packet: PlayerAuthInputPacket) {
         let has = |input| packet.input_data.contains(&input);
         session.set_client_ticks(packet.tick);
+        session.camera_view().on_player_auth_input();
         session.set_in_client_predicted_vehicle(
             has(PlayerAuthInputData::InClientPredictedInVehicle)
                 && session.player_entity().is_in_vehicle()

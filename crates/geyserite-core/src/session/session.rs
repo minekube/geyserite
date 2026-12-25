@@ -268,7 +268,8 @@ pub struct GeyserSession {
     // Player entity
     /// The player entity for this session (Geyser ID 1)
     /// Based on Java's `private final SessionPlayerEntity playerEntity;`
-    player_entity: SessionPlayerEntity,
+    /// Shared with what extensions know of the player
+    player_entity: Arc<SessionPlayerEntity>,
 
     /// The entity currently being spectated via a server-sent `ClientboundSetCameraPacket`
     /// (`None` when not spectating). Based on Java's `GeyserSession.spectatedEntity`
@@ -349,6 +350,8 @@ pub struct GeyserSession {
     /// Form cache for managing forms and their response handlers
     form_cache: FormCache,
     pub(super) camera: Mutex<super::camera::GeyserCameraData>,
+    /// Who keeps the player from moving, see [`geyserite_api::EntityData::lock_movement`]
+    pub(super) movement_lock_owners: Mutex<HashSet<Uuid>>,
     /// Recipe cache for storing Java→Bedrock recipe mappings
     /// Based on Java's recipe management across GeyserSession
     recipe_cache: RecipeCache,
@@ -617,7 +620,7 @@ impl GeyserSession {
             local_fishing_hook_ids: RwLock::new(HashSet::new()),
             block_break_sequence: AtomicI32::new(0),
             held_item_slot: AtomicI32::new(0),
-            player_entity: SessionPlayerEntity::new_default(),
+            player_entity: Arc::new(SessionPlayerEntity::new_default()),
             spectated_entity: RwLock::new(None),
             spectate_mode: RwLock::new(SpectateMode::FirstPerson),
             last_chunk_position: RwLock::new(None),
@@ -648,6 +651,7 @@ impl GeyserSession {
             block_entity_cache: RwLock::new(BlockEntityCache::new()),
             form_cache: FormCache::default(),
             camera: Mutex::default(),
+            movement_lock_owners: Mutex::default(),
             recipe_cache: RecipeCache::new(),
             known_commands: RwLock::new(Vec::new()),
             levels: RwLock::new(Vec::new()),
@@ -802,6 +806,10 @@ impl GeyserSession {
             .and_then(|weak| weak.upgrade())
     }
 
+    pub(crate) fn weak(&self) -> Weak<GeyserSession> {
+        self.self_ref.read().clone().unwrap_or_default()
+    }
+
     /// Get the protocol version
     pub fn protocol_version(&self) -> i32 {
         self.upstream.read().protocol_version()
@@ -815,6 +823,12 @@ impl GeyserSession {
     /// Set the Xbox UID
     pub fn set_xuid(&self, xuid: String) {
         *self.xuid.write() = Some(xuid);
+    }
+
+    /// The name on the Java server, `None` before the player is logged in there
+    pub fn java_username(&self) -> Option<String> {
+        // Until then the session has the name of the Bedrock account
+        (!self.player_entity().base().uuid().is_nil()).then(|| self.username())
     }
 
     /// Set the username
@@ -2198,7 +2212,7 @@ impl GeyserSession {
         use crate::registry::BiomeDefinitions;
         use bedrock_protocol_rs::packet::{
             AvailableEntityIdentifiersPacket, BiomeDefinitionListPacket,
-            CameraPresetsPacket, CreativeContentPacket, ItemComponentPacket,
+            CreativeContentPacket, ItemComponentPacket,
             ItemDefinition, ItemVersion,
         };
 
@@ -2261,7 +2275,7 @@ impl GeyserSession {
         let entity_identifiers = AvailableEntityIdentifiersPacket::with_data(entity_identifier_data);
         self.send_packet(&entity_identifiers);
 
-        self.send_packet(&CameraPresetsPacket::with_presets(super::camera::camera_presets()));
+        self.define_camera_presets();
 
         // CreativeContentPacket - creative inventory items
         //
@@ -2358,7 +2372,7 @@ impl GeyserSession {
     /// Runs something with the entity that Bedrock knows by this id, which can be the player.
     pub fn with_entity(&self, geyser_id: u64, run: impl FnOnce(&dyn Entity)) {
         if geyser_id == self.player_entity.geyser_id() {
-            return run(&self.player_entity);
+            return run(self.player_entity());
         }
         let entity = self.entity_cache.read().get_entity_by_geyser_id(geyser_id);
         if let Some(entity) = entity {
@@ -2588,6 +2602,10 @@ impl GeyserSession {
         &self.player_entity
     }
 
+    pub(crate) fn shared_player_entity(&self) -> Arc<SessionPlayerEntity> {
+        self.player_entity.clone()
+    }
+
     /// Returns whether the session player's fishing bobber is currently cast.
     ///
     /// Ported from Java `GeyserSession.hasFishingRodCast()`; this is predicate state, not
@@ -2809,6 +2827,11 @@ impl GeyserSession {
 
         if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
             vehicle.tick(self);
+        }
+
+        let dirty_entities = self.entity_cache().read().take_dirty_entities();
+        for entity in dirty_entities {
+            Cx::new(self, entity.as_ref()).update_bedrock_metadata();
         }
 
         // Tick all tickable entities (draw_tick always, tick only if game_should_update)
@@ -3546,6 +3569,14 @@ impl GeyserSession {
     /// Packets are queued to a channel and sent asynchronously by a dedicated
     /// background task, ensuring reliable delivery and proper ordering.
     pub fn send_packet<P: bedrock_protocol_rs::packet::VersionedPacket>(&self, packet: &P) -> bool {
+        self.send_packet_with(packet, UpstreamSession::send)
+    }
+
+    fn send_packet_with<P: bedrock_protocol_rs::packet::VersionedPacket>(
+        &self,
+        packet: &P,
+        send: fn(&UpstreamSession, bytes::Bytes) -> bool,
+    ) -> bool {
         use bedrock_protocol_rs::types::VarIntWrite;
         use bytes::BytesMut;
 
@@ -3598,21 +3629,21 @@ impl GeyserSession {
             }
         }
 
-        let sent = self.upstream.read().send(data);
+        let sent = send(&self.upstream.read(), data);
         if !sent {
             tracing::debug!("Not sending packet {packet_id}: the connection is closed");
         }
         sent
     }
 
-    /// Send a packet immediately to the Bedrock client (alias for send_packet)
+    /// Sends a packet to the client in a batch of its own. It keeps its place among the others.
     ///
-    /// In the current implementation, all sends are immediate via async tasks.
+    /// Ported from: `GeyserSession.sendUpstreamPacketImmediately`
     pub fn send_packet_immediately<P: bedrock_protocol_rs::packet::VersionedPacket>(
         &self,
         packet: &P,
     ) {
-        self.send_packet(packet);
+        self.send_packet_with(packet, UpstreamSession::send_alone);
     }
 
     /// Tells the client how packets are compressed, and compresses everything after it

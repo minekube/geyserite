@@ -10,6 +10,7 @@ pub mod connection;
 pub mod entity;
 pub mod event;
 pub mod extension;
+pub mod form;
 pub mod geyser_api;
 pub mod item;
 pub mod network;
@@ -19,12 +20,15 @@ pub mod predicate;
 pub mod skin;
 pub mod util;
 pub mod waypoint;
+#[cfg(test)]
+mod test_support;
 
 pub use bedrock::*;
 pub use command::*;
 pub use connection::*;
 pub use event::*;
 pub use extension::*;
+pub use form::*;
 pub use geyser_api::*;
 pub use network::*;
 pub use pack::*;
@@ -52,13 +56,15 @@ pub use block::custom::{
 };
 
 pub use entity::{
+    geyser_entity_data_types, BatchPropertyUpdater, EntityData, EntityDataContent, EntityPropertyUpdate,
+    GeyserAvatarEntity, GeyserEntityDataValue, GeyserEntityExt,
     entity_definition_of, install_entity_definition_provider, CustomEntityDefinition, CustomEntityDefinitionError,
     EntityDefinitionProvider, EntityPropertyDescriptor, EntityPropertyValue,
     GeyserBooleanEntityProperty, GeyserEntityDataType, GeyserEntityDefinition,
     GeyserEntity, GeyserPlayerEntity,
     GeyserEntityProperty, GeyserEnumEntityProperty, GeyserFloatEntityProperty,
     GeyserIntEntityProperty, GeyserListEntityDataType, GeyserStringEnumProperty, Hitbox,
-    HitboxBuilder, JavaEntityType, Vector3f,
+    HitboxBuilder, JavaEntityType, Vector2f, Vector3f,
 };
 
 pub use item::custom::{
