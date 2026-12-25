@@ -4,6 +4,8 @@
 //! The host registers with the provider and keeps telling it how players reach the host. The
 //! provider answers a player's offer on its own and seals what the host has to know about the
 //! player into the ICE credentials, so the player's first packet is all that arrives here.
+//!
+//! No Java counterpart: the files of this module name theirs, here are only their common pieces.
 
 mod admission;
 mod announcer;

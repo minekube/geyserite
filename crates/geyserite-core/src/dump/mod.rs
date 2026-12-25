@@ -17,7 +17,7 @@ use geyserite_api::PlatformType;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::config::GeyserConfig;
+use crate::config::{GeyserConfig, SECRETS};
 use crate::constants::NAME;
 use crate::geyser::Geyser;
 use crate::network::protocol::{java_versions, DEFAULT_BEDROCK_PROTOCOL, SUPPORTED_PROTOCOLS};
@@ -179,8 +179,9 @@ fn shown(addresses: &[SocketAddr], full: bool) -> Vec<String> {
 /// Ported from: the `@Asterisk` and `@Secret` fields of `GeyserConfig`
 fn censored_config(config: &GeyserConfig, full: bool) -> Value {
     let mut config = serde_json::to_value(config).expect("the config has nothing but text and numbers");
-    for secret in ["/bedrock/signaling/builtin/https/password", "/bedrock/signaling/nxs/token"] {
-        let value = config.pointer_mut(secret).expect("a secret has moved in the config");
+    for secret in SECRETS {
+        let secret = format!("/{}", secret.replace('.', "/"));
+        let value = config.pointer_mut(&secret).expect("a secret has moved in the config");
         if value.as_str() != Some("") {
             *value = HIDDEN.into();
         }

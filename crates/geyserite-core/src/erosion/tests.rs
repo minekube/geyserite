@@ -6,14 +6,19 @@ use std::sync::mpsc::channel;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bedrock_protocol_rs::packet::{BlockEntityDataPacket, LevelSoundEventPacket, SetTimePacket, UpdateBlockPacket};
+use bedrock_protocol_rs::packet::{
+    BlockEntityDataPacket, LevelSoundEventPacket, PlayerActionType, PlayerAuthInputData, PlayerAuthInputPacket,
+    PlayerBlockActionData, SetTimePacket, UpdateBlockPacket,
+};
 use bytes::{Buf, BufMut, BytesMut};
 use futures::FutureExt;
 use geyserite_api::network::message::{HandlerState, PacketMessage};
 use geyserite_api::{DefineNetworkChannelsState, GeyserConnection};
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::*;
-use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
+use geyserite_protocol_java::packets::serverbound::{
+    Direction, PlayerActionStatus, ServerboundCustomPayloadPacket, ServerboundPlayerActionPacket,
+};
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
 use nbtx::Value;
 use parking_lot::Mutex;
@@ -308,6 +313,32 @@ async fn a_lookup_ends_if_an_extension_keeps_the_request() {
     let done = tokio::time::timeout(Duration::from_secs(20), lookup).await;
     session.erosion().close();
     assert_eq!(done.expect("the lookup still waits").unwrap(), None);
+}
+
+/// The client hits the block behind the fire
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn fire_is_put_out() {
+    let session = session_with_erosion().await;
+    serve(&session, [((8, 63, 8), stone()), ((8, 64, 8), state("fire", &[]).java_id())]);
+    let mut packet = PlayerAuthInputPacket::default();
+    packet.input_data.insert(PlayerAuthInputData::PerformBlockActions);
+    packet.player_actions.push(PlayerBlockActionData {
+        action: PlayerActionType::StartBreak,
+        block_position: (8, 63, 8),
+        face: 1, // Up
+    });
+    spawn(&session, move |session| session.block_break_handler().handle_player_auth_input_packet(session, &packet))
+        .await
+        .unwrap();
+
+    let action = |y, sequence| {
+        ServerboundPlayerActionPacket::new(PlayerActionStatus::StartedDigging, 8, y, 8, Direction::Up, sequence)
+    };
+    let sent = session.sent_java_packets.lock().clone();
+    let (_, first) = sent.iter().find(|(id, _)| *id == ServerboundPlayerActionPacket::PACKET_ID).unwrap();
+    let mut fire = BytesMut::new();
+    action(64, 1).encode(&mut fire);
+    assert_eq!(*first, fire.freeze());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]

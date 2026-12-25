@@ -34,7 +34,7 @@ impl EquipmentSlot {
 }
 
 /// Geyser attribute types
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum GeyserAttributeType {
     FollowRange,
     KnockbackResistance,

@@ -1,4 +1,6 @@
 //! What is allocated right now, by the functions that allocated it, from the samples of jemalloc
+//!
+//! No Java counterpart: the JVM has tools of its own for this, like Flight Recorder.
 
 use std::ffi::CString;
 use std::path::Path;

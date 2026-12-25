@@ -4,19 +4,16 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/ChunkUtils.java
 
 use std::collections::HashMap;
-use std::sync::Mutex;
 
 use bytes::BytesMut;
 use once_cell::sync::Lazy;
+use parking_lot::Mutex;
 
 use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
 
 use crate::level::chunk::bitarray::BitArrayVersion;
 use crate::level::chunk::{BlockStorage, GeyserChunkSection};
-
-/// Empty block storage array (no layers)
-pub static EMPTY_BLOCK_STORAGE: Lazy<Vec<BlockStorage>> = Lazy::new(Vec::new);
 
 /// Empty biome data (singleton palette with runtime ID 0)
 pub static EMPTY_BIOME_DATA: Lazy<Vec<u8>> = Lazy::new(|| {
@@ -148,7 +145,7 @@ pub fn send_empty_chunk(session: &GeyserSession, chunk_x: i32, chunk_z: i32, for
 
     // Use cached payload to avoid re-building on every call
     let data = {
-        let mut cache = EMPTY_CHUNK_PAYLOAD_CACHE.lock().unwrap();
+        let mut cache = EMPTY_CHUNK_PAYLOAD_CACHE.lock();
         cache
             .entry(bedrock_sub_chunk_count)
             .or_insert_with(|| {
@@ -279,5 +276,20 @@ mod tests {
     #[test]
     fn test_empty_biome_data() {
         assert!(!EMPTY_BIOME_DATA.is_empty());
+    }
+
+    /// Panics are caught, and others still need the empty chunks
+    #[tokio::test]
+    async fn empty_chunks_are_sent_after_a_panic() {
+        use bedrock_protocol_rs::packet::LevelChunkPacket;
+
+        let panicked = std::thread::spawn(|| {
+            let _held = EMPTY_CHUNK_PAYLOAD_CACHE.lock();
+            panic!("on purpose");
+        });
+        panicked.join().unwrap_err();
+        let session = GeyserSession::for_test().await;
+        send_empty_chunk(&session, 0, 0, false);
+        assert_eq!(session.take_sent::<LevelChunkPacket>().len(), 1);
     }
 }

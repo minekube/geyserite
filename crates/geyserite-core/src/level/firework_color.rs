@@ -38,35 +38,14 @@ pub enum FireworkColor {
 }
 
 impl FireworkColor {
-    /// RGB values for each color
-    const RGB_VALUES: [(u8, u8, u8); 16] = [
-        (0x1E, 0x1B, 0x1B), // Black: 1973019
-        (0xB3, 0x31, 0x2C), // Red: 11743532
-        (0x3B, 0x51, 0x1A), // Green: 3887386
-        (0x51, 0x35, 0x0A), // Brown: 5320730
-        (0x25, 0x33, 0x92), // Blue: 2437522
-        (0x7B, 0x2F, 0xBE), // Purple: 8073150
-        (0x28, 0x70, 0x97), // Cyan: 2651799
-        (0xAB, 0xAB, 0xAB), // LightGray: 11250603
-        (0x43, 0x47, 0x43), // Gray: 4408131
-        (0xD8, 0x84, 0x98), // Pink: 14188952
-        (0x41, 0xCD, 0x34), // Lime: 4312372
-        (0xDE, 0xCF, 0x2A), // Yellow: 14602026
-        (0x66, 0x87, 0xD3), // LightBlue: 6719955
-        (0xC3, 0x53, 0x4D), // Magenta: 12801229
-        (0xEB, 0x8A, 0x44), // Orange: 15435844
-        (0xF0, 0xF0, 0xF0), // White: 15790320
+    /// The colors of the dyes in Java, in the order of the enum
+    const RGB_VALUES: [i32; 16] = [
+        1973019, 11743532, 3887386, 5320730, 2437522, 8073150, 2651799, 11250603, 4408131, 14188952, 4312372,
+        14602026, 6719955, 12801229, 15435844, 15790320,
     ];
 
-    /// Get the RGB value for this color
-    pub fn rgb(&self) -> (u8, u8, u8) {
-        Self::RGB_VALUES[*self as usize]
-    }
-
-    /// Get the RGB value as a single i32
     pub fn rgb_value(&self) -> i32 {
-        let (r, g, b) = self.rgb();
-        ((r as i32) << 16) | ((g as i32) << 8) | (b as i32)
+        Self::RGB_VALUES[*self as usize]
     }
 
     /// Convert from Bedrock color ID to FireworkColor
@@ -101,11 +80,8 @@ impl FireworkColor {
         let mut best_match = 0u8;
         let mut best_distance = f32::MAX;
 
-        for i in 0..16 {
-            let color_rgb = ((Self::RGB_VALUES[i].0 as i32) << 16)
-                | ((Self::RGB_VALUES[i].1 as i32) << 8)
-                | (Self::RGB_VALUES[i].2 as i32);
-            let color_hsv = crate::util::color_utils::to_hsv(color_rgb);
+        for (i, color) in Self::RGB_VALUES.into_iter().enumerate() {
+            let color_hsv = crate::util::color_utils::to_hsv(color);
             let dist = crate::util::color_utils::distance(&target, &color_hsv);
 
             if dist < best_distance {
@@ -153,9 +129,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_rgb_values() {
-        assert_eq!(FireworkColor::Black.rgb_value(), 1973019);
-        assert_eq!(FireworkColor::White.rgb_value(), 15790320);
+    fn the_dyes_of_java_are_found_and_come_back() {
+        // `DyeColor.getFireworkColor()` in the order of Bedrock
+        let dyes = [
+            0x1E1B1B, 0xB3312C, 0x3B511A, 0x51301A, 0x253192, 0x7B2FBE, 0x287697, 0xABABAB, 0x434343, 0xD88198,
+            0x41CD34, 0xDECF2A, 0x6689D3, 0xC354CD, 0xEB8844, 0xF0F0F0,
+        ];
+        for (id, dye) in dyes.into_iter().enumerate() {
+            assert_eq!(FireworkColor::from_java_rgb(dye), id as u8, "{dye:06X}");
+            assert_eq!(FireworkColor::bedrock_id_to_rgb(id as i32), dye, "{id}");
+        }
     }
 
     #[test]

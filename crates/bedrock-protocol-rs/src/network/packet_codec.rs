@@ -4,6 +4,12 @@
 //! 1. Multiple packets are concatenated (each prefixed with varint length)
 //! 2. The batch is compressed (zlib/snappy/none based on settings)
 //! 3. A header byte is prepended indicating compression type
+//!
+//! Ported from: org/cloudburstmc/protocol/bedrock/netty/codec/batch/BedrockBatchDecoder.java
+//! Ported from: org/cloudburstmc/protocol/bedrock/netty/codec/batch/BedrockBatchEncoder.java
+//! Ported from: org/cloudburstmc/protocol/bedrock/netty/codec/compression/CompressionCodec.java
+//! Ported from: org/cloudburstmc/protocol/bedrock/netty/codec/compression/ZlibCompression.java
+//! Ported from: org/cloudburstmc/protocol/bedrock/netty/codec/compression/SnappyCompression.java
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use flate2::read::DeflateDecoder;
