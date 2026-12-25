@@ -93,12 +93,9 @@ fn effect_line(
 }
 
 fn format_duration(seconds: i32) -> String {
-    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
-    if hours > 0 {
-        format!("{hours:02}:{minutes:02}:{seconds:02}")
-    } else {
-        format!("{minutes:02}:{seconds:02}")
-    }
+    // Geyser leaves out the hours: it only adds them for 60 minutes or more, but after it has taken
+    // the hours out of the minutes. So one and a half hours are shown as 30:00.
+    format!("{:02}:{:02}", seconds / 60 % 60, seconds % 60)
 }
 
 #[cfg(test)]
@@ -187,7 +184,7 @@ mod tests {
         ]);
         let lines: Vec<_> = lines.split('\n').skip(1).map(without_resets).collect();
         assert_eq!(lines, ["§9Speed II (01:30)", "§cPoison (∞)", "§9Speed"]);
-        assert_eq!(format_duration(3 * 3600 + 5 * 60 + 9), "03:05:09");
+        assert_eq!(format_duration(3 * 3600 + 5 * 60 + 9), "05:09", "Java leaves out the hours");
     }
 
     fn without_resets(line: &str) -> String {
