@@ -146,13 +146,15 @@ impl PacketTranslator<ClientboundRegistryDataPacket> for JavaRegistryDataTransla
                 cache.load_instruments(instruments);
             }
             "minecraft:jukebox_song" => {
+                // Songs don't refer to each other
+                let ids = HashMap::new();
                 let songs: Vec<_> = packet
                     .entries
                     .iter()
                     .enumerate()
                     .map(|(idx, entry)| {
-                        let song = parse_jukebox_song(&entry.data);
-                        (entry.id.clone(), idx as i32, song)
+                        let context = RegistryEntryContext::new(entry, &ids, Some(session));
+                        (entry.id.clone(), idx as i32, JukeboxSong::read(&context))
                     })
                     .collect();
 
@@ -650,45 +652,6 @@ fn read_instrument_registry(
             (entry.id.clone(), idx as i32, instrument)
         })
         .collect()
-}
-
-/// Parse jukebox song from registry data
-///
-/// Ported from: org/geysermc/geyser/level/JukeboxSong.java
-fn parse_jukebox_song(data: &Option<NbtValue>) -> JukeboxSong {
-    // Sound event can be a string or a compound with "sound_id" field
-    let sound_event = get_compound(data, "sound_event")
-        .and_then(|v| {
-            v.as_string().cloned().or_else(|| {
-                v.as_compound()
-                    .and_then(|c| c.get("sound_id"))
-                    .and_then(|v| v.as_string())
-                    .cloned()
-            })
-        })
-        .unwrap_or_default();
-
-    // Description is a chat component, extract the key or text
-    let description = get_compound(data, "description")
-        .and_then(|v| {
-            v.as_string().cloned().or_else(|| {
-                v.as_compound().and_then(|c| {
-                    // Try "translate" first, then "text"
-                    c.get("translate")
-                        .or_else(|| c.get("text"))
-                        .and_then(|v| v.as_string())
-                        .cloned()
-                })
-            })
-        })
-        .unwrap_or_default();
-
-    JukeboxSong {
-        id: String::new(),
-        registry_id: 0,
-        sound_event,
-        description,
-    }
 }
 
 impl JavaRegistryDataTranslator {

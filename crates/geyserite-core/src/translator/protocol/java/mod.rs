@@ -144,7 +144,7 @@ pub use hurt_animation::JavaHurtAnimationTranslator;
 pub use initialize_border::JavaInitializeBorderTranslator;
 pub use keep_alive::JavaKeepAliveTranslator;
 pub use level_chunk_with_light::JavaLevelChunkWithLightTranslator;
-pub use level_event::{ClientboundLevelEventPacket, JavaLevelEventTranslator, LevelEvent};
+pub use level_event::{ClientboundLevelEventPacket, JavaLevelEventTranslator};
 pub use level_particles::{
     ClientboundLevelParticlesPacket, JavaLevelParticlesTranslator, ParticleType,
 };

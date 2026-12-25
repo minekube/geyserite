@@ -284,20 +284,7 @@ pub struct TrimMaterial {
     pub trim_item: String,
 }
 
-/// A jukebox song definition
-///
-/// Ported from: org/geysermc/geyser/level/JukeboxSong.java
-#[derive(Debug, Clone)]
-pub struct JukeboxSong {
-    /// Song identifier (e.g., "minecraft:13")
-    pub id: String,
-    /// Registry ID
-    pub registry_id: i32,
-    /// Sound event identifier (e.g., "minecraft:music_disc.13")
-    pub sound_event: String,
-    /// Description text (e.g., "C418 - 13")
-    pub description: String,
-}
+pub use crate::level::JukeboxSong;
 
 /// Registry cache storing server-sent registry data
 #[derive(Debug, Default)]
@@ -711,9 +698,7 @@ impl RegistryCache {
     pub fn load_jukebox_songs(&mut self, entries: Vec<(String, i32, JukeboxSong)>) {
         self.jukebox_songs.clear();
         self.jukebox_songs_by_id.clear();
-        for (id, registry_id, mut song) in entries {
-            song.id = id.clone();
-            song.registry_id = registry_id;
+        for (id, registry_id, song) in entries {
             self.jukebox_songs_by_id.insert(registry_id, id.clone());
             self.jukebox_songs.insert(id, song);
         }
@@ -840,7 +825,10 @@ impl RegistryCache {
             "minecraft:chat_type" => self.chat_types.get(reference_key).map(|c| c.registry_id),
             "minecraft:dimension_type" => self.dimensions.get(reference_key).map(|d| d.registry_id),
             "minecraft:worldgen/biome" => self.biomes.get(reference_key).map(|b| b.registry_id),
-            "minecraft:jukebox_song" => self.jukebox_songs.get(reference_key).map(|s| s.registry_id),
+            "minecraft:jukebox_song" => self
+                .jukebox_songs_by_id
+                .iter()
+                .find_map(|(id, name)| (name == reference_key).then_some(*id)),
             // Enchantments/instruments don't store their own registry ID on the value struct
             // (see their struct doc comments), so reverse-scan the by-id map - same convention
             // `variant_registry_id` above already uses for "unit" registries.

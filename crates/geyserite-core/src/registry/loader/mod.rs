@@ -18,8 +18,8 @@
 //!   `Registries::load_all()`/`registries.rs`.
 //! - `SoundEventsRegistryLoader` parsed `resources/mappings/effects.json` into a
 //!   `HashMap<String, LevelEventTranslator>` that nothing ever consumed.
-//!   `EffectRegistries::load()` (`crate::registry::effect`) parses the same JSON into the real
-//!   `EffectRegistries::sound_level_events()` registry and is likewise called from
+//!   `sound_level_event()` (`crate::registry::effect`) parses the same JSON into the real
+//!   `sound_level_event()` registry and is likewise called from
 //!   `registries.rs`.
 //! - `BlockEntityRegistryLoader` built a `HashMap<BlockEntityType, &'static dyn
 //!   BlockEntityTranslator>` from a hardcoded type list, by calling

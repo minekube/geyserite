@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Once, RwLock};
 
 use geyserite_api::{CustomWaypointStyle, Identifier};
 use once_cell::sync::Lazy;
@@ -16,15 +16,14 @@ use uuid::Uuid;
 
 use super::populator::{DataComponentRegistryPopulator, TagRegistryPopulator};
 use super::{
-    BiomeDefinitions, BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, EffectRegistries,
+    BiomeDefinitions, BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator,
     EntityRegistries, ItemRegistries, ParticleRegistries, SoundRegistries, VersionedRegistry,
 };
 use crate::pack::ResourcePackHolder;
 use crate::registry::loader::{RegistryLoader, WaypointStyleLoader};
 use crate::registry::mappings::MappingsType;
 
-/// Global flag to track if registries have been loaded
-static LOADED: AtomicBool = AtomicBool::new(false);
+static LOAD: Once = Once::new();
 
 /// Simple resource pack registry (stub)
 pub struct ResourcePackRegistry {
@@ -100,7 +99,7 @@ pub struct Registries;
 impl Registries {
     /// Check if registries have been loaded
     pub fn is_loaded() -> bool {
-        LOADED.load(Ordering::Acquire)
+        LOAD.is_completed()
     }
 
     /// Load all registries
@@ -114,12 +113,11 @@ impl Registries {
     /// assert!(Registries::is_loaded());
     /// ```
     pub fn load() {
-        // Only load once
-        if LOADED.swap(true, Ordering::AcqRel) {
-            tracing::debug!("Registries already loaded, skipping");
-            return;
-        }
+        // Others that call this meanwhile wait until everything is there
+        LOAD.call_once(Self::load_all);
+    }
 
+    fn load_all() {
         tracing::info!("Loading registries...");
 
         // Load block registries using the populator (loads actual NBT data)
@@ -138,7 +136,6 @@ impl Registries {
         EntityRegistries::load();
         SoundRegistries::load();
         ParticleRegistries::load();
-        EffectRegistries::load();
 
         // Load static and resolvable default item data components (`mappings/item_data_components.json`
         // and `mappings/resolvable_item_data_components.json`
@@ -218,12 +215,6 @@ impl Registries {
     /// Get the particle registries
     pub fn particles() -> &'static ParticleRegistries {
         static INSTANCE: ParticleRegistries = ParticleRegistries;
-        &INSTANCE
-    }
-
-    /// Get the effect registries
-    pub fn effects() -> &'static EffectRegistries {
-        static INSTANCE: EffectRegistries = EffectRegistries;
         &INSTANCE
     }
 

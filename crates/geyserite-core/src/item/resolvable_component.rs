@@ -225,22 +225,12 @@ mod tests {
             (
                 "minecraft:cat".to_string(),
                 0,
-                JukeboxSong {
-                    id: String::new(),
-                    registry_id: 0,
-                    sound_event: String::new(),
-                    description: String::new(),
-                },
+                JukeboxSong::new(String::new(), String::new()),
             ),
             (
                 "minecraft:13".to_string(),
                 1,
-                JukeboxSong {
-                    id: String::new(),
-                    registry_id: 0,
-                    sound_event: String::new(),
-                    description: String::new(),
-                },
+                JukeboxSong::new(String::new(), String::new()),
             ),
         ]);
 

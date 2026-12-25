@@ -204,6 +204,14 @@ impl<'a> EntityRef<'a> {
         }
     }
 
+    /// The position that Bedrock has for the entity
+    pub fn bedrock_position(&self) -> crate::entity::Vec3f {
+        match self {
+            EntityRef::SessionPlayer(p) => p.bedrock_position(),
+            EntityRef::Cached(e) => e.bedrock_position(),
+        }
+    }
+
     /// Get the entity's yaw rotation
     pub fn yaw(&self) -> f32 {
         match self {
