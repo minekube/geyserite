@@ -26,14 +26,7 @@ impl PacketTranslator<ClientboundForgetLevelChunkPacket> for JavaForgetLevelChun
             chunk_cache.remove_chunk(chunk_x, chunk_z);
         }
 
-        // Remove skulls in the unloaded chunk
-        {
-            let skull_positions = session.skull_cache().read().positions_in_chunk(chunk_x, chunk_z);
-            let mut skull_cache = session.skull_cache().write();
-            for position in skull_positions {
-                skull_cache.remove_skull(&position);
-            }
-        }
+        session.skull_cache().write().remove_chunk(session, chunk_x, chunk_z);
 
         // Send empty chunk to Bedrock client to clear it
         crate::util::chunk::send_empty_chunk(session, chunk_x, chunk_z, false);

@@ -12,6 +12,7 @@ use once_cell::sync::Lazy;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
+use super::custom_types::CustomSkull;
 use super::types::{BedrockBlock, BlockMapping, BlockMappings};
 use super::{MappedRegistry, VersionedRegistry};
 use crate::level::block::property::ChestType;
@@ -66,6 +67,20 @@ impl BlockRegistries {
         static REGISTRY: Lazy<VersionedRegistry<MappedRegistry<i32, i32>>> =
             Lazy::new(VersionedRegistry::new);
         &REGISTRY
+    }
+
+    /// The player heads that the server owner has defined as blocks, by the hash of their skin
+    pub fn custom_skulls() -> &'static MappedRegistry<String, Arc<CustomSkull>> {
+        static REGISTRY: Lazy<MappedRegistry<String, Arc<CustomSkull>>> =
+            Lazy::new(MappedRegistry::new);
+        &REGISTRY
+    }
+
+    /// The same, always in the same order
+    pub fn sorted_custom_skulls() -> Vec<Arc<CustomSkull>> {
+        let mut hashes = Self::custom_skulls().iter_keys();
+        hashes.sort_unstable();
+        hashes.iter().filter_map(|hash| Self::custom_skulls().get(hash)).collect()
     }
 
     /// Waterlogged block states (Java block state IDs that are waterlogged)
@@ -273,6 +288,7 @@ impl BlockRegistries {
             bedrock_to_java: Default::default(),
             block_palette_nbt: Vec::new(),
             custom_block_properties: Vec::new(),
+            custom_states: HashMap::new(),
         };
 
         Self::blocks().register(DEFAULT_BEDROCK_PROTOCOL, Arc::new(default_mappings));

@@ -900,23 +900,6 @@ impl PacketHandler {
             }
         }
 
-        // Process player skin via SkinManager
-        // This converts the Bedrock skin and optionally uploads it via WebSocket
-        if let Some(geyser) = Geyser::try_instance() {
-            let skin_manager = geyser.skin_manager().read();
-            // Join the chain JWTs into a single string
-            let chain_str = auth_chain.chain.join(".");
-            let success = skin_manager.handle_player_join(
-                auth_chain.identity.uuid,
-                &auth_chain.identity.display_name,
-                &client_data,
-                Some(chain_str),
-                Some(auth_chain.client_data_jwt.clone()),
-                None, // Original client data JSON not available here
-            );
-            tracing::debug!(success, "Processed Bedrock player skin");
-        }
-
         // Send PlayStatus LOGIN_SUCCESS (await to ensure delivery before next packet)
         let play_status = PlayStatusPacket {
             status: PlayStatus::LoginSuccess,
@@ -1542,6 +1525,7 @@ impl PacketHandler {
                             item_use_data,
                             item_use_on_entity_data,
                             item_release_data,
+                            legacy_slots: pkt.legacy_slots,
                         };
                         BedrockInventoryTransactionTranslator.translate(&self.session, serverbound);
                     }
@@ -1798,7 +1782,8 @@ impl PacketHandler {
             let cipher = Geyser::instance().floodgate_cipher()
                 .ok_or_else(|| anyhow::anyhow!("Floodgate cipher is unavailable"))?;
             let auth = auth_chain.as_ref().ok_or_else(|| anyhow::anyhow!("Floodgate identity is unavailable"))?;
-            hostname = cipher.hostname_suffix(
+            let subscriber = Geyser::instance().skin_uploader().and_then(|uploader| uploader.subscriber());
+            let suffix = |subscriber| cipher.hostname_suffix(
                 &hostname,
                 &client_data.game_version,
                 &auth.identity.display_name,
@@ -1808,7 +1793,13 @@ impl PacketHandler {
                 client_data.ui_profile as i32,
                 client_data.current_input_mode as i32,
                 self.session.address().ip(),
-            ).map_err(|_| anyhow::anyhow!("Floodgate hostname encryption failed"))?;
+                subscriber,
+            );
+            // Without the subscriber we send the skins to the server ourselves, so a name that would
+            // get too long can do without it
+            hostname = suffix(subscriber.as_ref().map(|(id, code)| (*id, code.as_str())))
+                .or_else(|_| suffix(None))
+                .map_err(|_| anyhow::anyhow!("Floodgate hostname encryption failed"))?;
         }
         let validate_hostname = if config.remote.auth_type == geyserite_api::AuthType::Floodgate {
             crate::util::floodgate::validate_floodgate_java_handshake_hostname(&hostname)

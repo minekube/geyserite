@@ -3,8 +3,7 @@
 //! Ported from: org/geysermc/geyser/translator/protocol/java/entity/player/JavaPlayerPositionTranslator.java
 
 use bedrock_protocol_rs::packet::{
-    ChunkRadiusUpdatedPacket, MoveMode, MovePlayerPacket, NetworkChunkPublisherUpdatePacket,
-    RespawnPacket, RespawnState,
+    ChunkRadiusUpdatedPacket, MoveMode, MovePlayerPacket, RespawnPacket, RespawnState,
 };
 use bedrock_protocol_rs::types::Vector3f;
 use geyserite_protocol_java::packets::clientbound::{
@@ -15,6 +14,7 @@ use crate::entity::{Entity, Vec3f};
 use crate::session::cache::teleport_cache::{TeleportCache, TeleportType};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::util::chunk::update_chunk_position;
 use crate::util::math::x_y_rot;
 
 pub struct JavaPlayerPositionTranslator;
@@ -134,17 +134,12 @@ fn spawn(session: &GeyserSession, packet: &ClientboundPlayerPositionPacket, posi
     )));
 
     let render_distance = session.server_render_distance();
-    if render_distance > 32 {
+    if render_distance > 32 && !session.tag_cache().emulate_post_1_13_logic() {
+        // See `util::dimension` for an explanation
         session.send_packet(&ChunkRadiusUpdatedPacket::new(render_distance));
+        session.set_last_chunk_position(None);
     }
 
-    // The client shows chunks only around this position
-    let (x, y, z) =
-        (position.x.floor() as i32, position.y.floor() as i32, position.z.floor() as i32);
-    let radius = ((render_distance + 1) as f32 * std::f32::consts::SQRT_2).ceil() as u32;
-    session.send_packet(&NetworkChunkPublisherUpdatePacket::at(x, y, z, radius << 4));
-    // The client needs the chunk it's in to finish loading
-    session.send_empty_chunk(x >> 4, z >> 4, false);
-    // Java Geyser waits until the client is ready, but the client waits for chunks
-    session.send_player_loaded();
+    let floor = |value: f32| value.floor() as i32;
+    update_chunk_position(session, floor(position.x), floor(position.y), floor(position.z));
 }

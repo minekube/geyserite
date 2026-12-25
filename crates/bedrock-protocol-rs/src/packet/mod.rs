@@ -347,10 +347,7 @@ pub use player_list::{
     PlayerListPacket, SerializedSkin as PlayerListSkin,
 };
 pub use player_location::{PlayerLocationPacket, PlayerLocationType};
-pub use player_skin::{
-    AnimatedTextureType, AnimationData, AnimationExpressionType, ImageData, PersonaPieceData,
-    PersonaPieceTintData, PlayerSkinPacket, SerializedSkin,
-};
+pub use player_skin::PlayerSkinPacket;
 pub use player_start_item_cooldown::PlayerStartItemCooldownPacket;
 pub use player_update_entity_overrides::{PlayerUpdateEntityOverrideType, PlayerUpdateEntityOverridesPacket};
 pub use position_tracking_db_client_request::{

@@ -206,7 +206,7 @@ mod tests {
 
     use super::*;
     use crate::entity::player::PLAYER_OFFSET;
-    use crate::entity::vehicle::{ClientVehicle, VehicleAttribute, VehicleTrait};
+    use crate::entity::vehicle::{VehicleAttribute, VehicleTrait};
     use crate::entity::EntityFlag;
     use crate::translator::protocol::bedrock::player_auth_input::tests::{
         encoded, place, spawn, standing, standing_player, tick,

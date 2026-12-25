@@ -65,7 +65,7 @@ async fn get(url: &str) -> anyhow::Result<bytes::Bytes> {
 }
 
 /// Learns which languages there are and makes sure that English, which every other language falls
-/// back to, is there and up to date.
+/// back to, and the skins of players without one are there and up to date.
 ///
 /// Ported from: `AssetUtils.generateAssetCache`, `MinecraftLocale.ensureEN_US`,
 /// `MinecraftLocale.downloadDeprecations` and `AssetUtils.downloadAndRunClientJarTasks`
@@ -97,22 +97,30 @@ pub async fn prepare_locales(config_folder: &Path) -> anyhow::Result<()> {
         .get("client")
         .ok_or_else(|| anyhow::anyhow!("Minecraft {MINECRAFT_VERSION} has no client download"))?;
     let hash_file = config_folder.join("cache").join(CLIENT_JAR_HASH_FILE);
-    let files = ["en_us", "deprecated"]
-        .map(|name| (name, MinecraftLocale::get_locale_path(config_folder, name)));
+    let locales = ["en_us", "deprecated"].map(|name| {
+        let path = MinecraftLocale::get_locale_path(config_folder, name);
+        (format!("assets/minecraft/lang/{name}.json"), path)
+    });
+    let deprecated = locales[1].1.clone();
+    let files: Vec<_> =
+        locales.into_iter().chain(crate::skin::provided::files(config_folder)).collect();
     let current = std::fs::read_to_string(&hash_file).is_ok_and(|hash| hash.trim() == client.sha1);
     if !current || files.iter().any(|(_, path)| !path.exists()) {
-        tracing::info!("Downloading the English translations of Minecraft {MINECRAFT_VERSION}");
+        tracing::info!("Downloading the English translations and default skins of Minecraft {MINECRAFT_VERSION}");
         let mut jar = zip::ZipArchive::new(std::io::Cursor::new(get(&client.url).await?))?;
         for (name, path) in &files {
-            let mut text = Vec::new();
-            jar.by_name(&format!("assets/minecraft/lang/{name}.json"))?
-                .read_to_end(&mut text)?;
-            std::fs::write(path, text)?;
+            let mut content = Vec::new();
+            jar.by_name(name)?.read_to_end(&mut content)?;
+            if let Some(folder) = path.parent() {
+                std::fs::create_dir_all(folder)?;
+            }
+            std::fs::write(path, content)?;
         }
         std::fs::create_dir_all(config_folder.join("cache"))?;
         std::fs::write(hash_file, &client.sha1)?;
     }
-    MinecraftLocale::load_deprecations_from_path(&files[1].1)?;
+    crate::skin::provided::load(config_folder);
+    MinecraftLocale::load_deprecations_from_path(&deprecated)?;
     MinecraftLocale::ensure_en_us(config_folder)?;
     Ok(())
 }

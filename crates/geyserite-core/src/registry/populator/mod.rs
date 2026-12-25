@@ -36,18 +36,6 @@
 //!   `tag_registry_populator`'s doc comment for the full picture, including the one deliberately
 //!   *not* ported piece (Java's per-tag `ThreadLocal` memoization cache - a pure performance
 //!   optimization with no behavioral effect, skipped as not fitting this port's session model).
-//! - `custom_block_registry_populator`, `custom_skull`, `data_component_registry_populator` -
-//!   each declared/compiled/exported but never called, and each is a **real, currently-unfixed
-//!   functional gap** (not a dead duplicate): custom blocks, custom skulls, and default item data
-//!   components are all genuinely absent from the live registry population path. Each file's own
-//!   doc comment now has a corrected, evidence-based assessment of exactly what infrastructure
-//!   already exists vs. what's still missing (more of the *supporting* infra exists than an
-//!   earlier pass's doc comments claimed - but the actual populate-time orchestration logic
-//!   itself is still real, substantial, unported work in all three cases). Left declared and
-//!   uncalled rather than force-wired with no-op call sites, since - unlike
-//!   `packet_registry_populator`/`tag_registry_populator` - calling these into the real path
-//!   today would produce zero behavioral change while potentially reading as "audited and wired"
-//!   when the actual end-user-visible features are still entirely absent.
 
 pub mod block;
 pub mod custom_block_registry_populator;
@@ -61,7 +49,6 @@ pub mod tag_registry_populator;
 
 pub use block::{BlockRegistryPopulator, Stage};
 pub use custom_block_registry_populator::CustomBlockRegistryPopulator;
-pub use custom_skull::CustomSkullRegistryPopulator;
 pub use data_component_registry_populator::DataComponentRegistryPopulator;
 pub use item::{
     get_bedrock_item_definitions, populate_item_mappings, populate_item_mappings_by_protocol,

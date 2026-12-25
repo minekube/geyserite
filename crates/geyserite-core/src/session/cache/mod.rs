@@ -57,12 +57,12 @@ pub use registry::{
     RegistryCacheLookup, SimpleJavaRegistry, Tag,
 };
 pub use registry_cache::{
-    chat_style, BiomeData, ChatDecoration, ChatDecorationParameter, ChatType, DamageType, DimensionType,
+    chat_style, BiomeData, ChatDecoration, ChatDecorationParameter, ChatType, DamageType,
     JukeboxSong, RegistryCache, RegistryEntryData, RegistryUnit, TrimMaterial, TrimPattern,
 };
 pub use world_border::WorldBorder;
 pub use world_cache::{Difficulty, WorldCache};
-pub use skull_cache::{BlockPos, Skull, SkullCache};
+pub use skull_cache::SkullCache;
 pub use bundle_cache::{BundleCache, BundleData, BUNDLE_CONTAINER_ID};
 pub use piston_cache::{Direction as PistonDirection, PistonAction, PistonCache, PistonState};
 pub use lodestone_cache::{LodestoneCache, LodestonePos};

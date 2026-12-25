@@ -6,8 +6,9 @@
 use crate::event::r#type::GeyserDefineResourcePacksEventImpl;
 use crate::pack::path::GeyserPathPackCodec;
 use crate::pack::url::GeyserUrlPackCodec;
+use crate::pack::skull_resource_pack_manager::create_resource_pack;
 use crate::pack::{GeyserResourcePack, GeyserResourcePackManifest, ResourcePackHolder};
-use crate::registry::Registries;
+use crate::registry::{BlockRegistries, Registries};
 use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
 use crate::util::WebUtils;
@@ -78,13 +79,9 @@ impl ResourcePackLoader {
             }
         }
 
-        // Custom skull pack integration:
-        // SkullResourcePackManager.create_resource_pack() generates a .mcpack file containing
-        // custom skull textures for player head blocks. This requires:
-        // 1. Image processing support (for texture resizing to 48x16 format)
-        // 2. BlockRegistries.CUSTOM_SKULLS to be populated with skull definitions
-        // 3. Template files in resources/bedrock/skull_resource_pack_files.txt
-        // See SkullResourcePackManager module documentation for implementation details.
+        let config_folder = GeyserImpl::instance().bootstrap().config_folder();
+        let skulls = BlockRegistries::sorted_custom_skulls();
+        resource_packs.extend(create_resource_pack(&config_folder, &skulls));
 
         // Fire deprecated load event
         #[allow(deprecated)]

@@ -10,168 +10,57 @@
 //! - Immediate respawn setting
 
 use bedrock_protocol_rs::packet::{
-    level_events, CreditsStatus, EntityEventPacket, EntityEventType, GameRuleData, GameRuleValue,
-    GameRulesChangedPacket, LevelEventPacket, MoveMode, MovePlayerPacket, PlaySoundPacket,
-    SetPlayerGameTypePacket, ShowCreditsPacket, TeleportationCause, TextPacket, TextType,
+    CreditsStatus, EntityEventPacket, EntityEventType, GameRuleData, GameRulesChangedPacket,
+    MoveMode, MovePlayerPacket, PlaySoundPacket, ShowCreditsPacket, TeleportationCause,
 };
-use bedrock_protocol_rs::types::Vector3f;
+use geyserite_protocol_java::packets::clientbound::ClientboundGameEventPacket;
+use geyserite_protocol_java::packets::common::GameMode;
 
+use crate::entity::Entity;
 use crate::session::GeyserSession;
+use crate::text::MinecraftLocale;
 use crate::translator::PacketTranslator;
 
-/// Game event types from Java server
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum GameEvent {
-    /// Start rain (sets rain strength to 0)
-    StartRaining,
-    /// Stop rain (sets rain strength to 1)
-    StopRaining,
-    /// Change rain strength
-    RainLevelChange(f32),
-    /// Change thunder strength
-    ThunderLevelChange(f32),
-    /// Change game mode
-    ChangeGameMode(JavaGameMode),
-    /// Win game (show credits)
-    WinGame(WinGameValue),
-    /// Elder guardian curse effect
-    ElderGuardianEffect,
-    /// Set immediate respawn gamerule
-    ImmediateRespawn(bool),
-    /// No respawn block available message
-    NoRespawnBlockAvailable,
-    /// Arrow hit player sound
-    ArrowHitSound,
+/// The ordinals of `GameEvent` in MCProtocolLib
+mod game_event {
+    pub const NO_RESPAWN_BLOCK_AVAILABLE: u8 = 0;
+    pub const START_RAINING: u8 = 1;
+    pub const STOP_RAINING: u8 = 2;
+    pub const CHANGE_GAME_MODE: u8 = 3;
+    pub const WIN_GAME: u8 = 4;
+    pub const PLAY_ARROW_HIT_SOUND: u8 = 6;
+    pub const RAIN_LEVEL_CHANGE: u8 = 7;
+    pub const THUNDER_LEVEL_CHANGE: u8 = 8;
+    pub const GUARDIAN_ELDER_EFFECT: u8 = 10;
+    pub const IMMEDIATE_RESPAWN: u8 = 11;
 }
 
-/// Java game modes
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum JavaGameMode {
-    Survival,
-    Creative,
-    Adventure,
-    Spectator,
-}
-
-impl JavaGameMode {
-    /// Convert to Bedrock game type integer
-    /// 0=Survival, 1=Creative, 2=Adventure, 6=Spectator
-    pub fn to_bedrock(&self) -> i32 {
-        match self {
-            JavaGameMode::Survival => 0,
-            JavaGameMode::Creative => 1,
-            JavaGameMode::Adventure => 2,
-            JavaGameMode::Spectator => 6,
-        }
-    }
-
-    /// Get the numeric ID for session storage
-    pub fn id(&self) -> u32 {
-        match self {
-            JavaGameMode::Survival => 0,
-            JavaGameMode::Creative => 1,
-            JavaGameMode::Adventure => 2,
-            JavaGameMode::Spectator => 3,
-        }
-    }
-}
-
-/// Win game values
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WinGameValue {
-    /// Player has seen credits before
-    SeenBefore,
-    /// First time seeing credits
-    FirstTime,
-}
-
-/// Simple game event packet for translation
-pub struct GameEventPacket {
-    pub event: GameEvent,
-}
-
-/// Translates Java game event packets
+/// Translates events that affect the player or the whole world
 pub struct JavaGameEventTranslator;
 
-impl PacketTranslator<GameEventPacket> for JavaGameEventTranslator {
-    fn translate(&self, session: &GeyserSession, packet: GameEventPacket) {
+impl PacketTranslator<ClientboundGameEventPacket> for JavaGameEventTranslator {
+    fn translate(&self, session: &GeyserSession, packet: ClientboundGameEventPacket) {
+        let player = session.player_entity();
         match packet.event {
-            GameEvent::StartRaining => {
-                // START_RAIN actually sets rain to 0 (counterintuitive naming from Mojang)
-                // This means "no rain" - send StopRaining to Bedrock
-                tracing::debug!("Start raining event (setting rain strength to 0 = no rain)");
-                let level_event = LevelEventPacket {
-                    event_type: level_events::STOP_RAIN,
-                    position: Vector3f::default(),
-                    data: 10000, // Duration/intensity value
-                };
-                session.send_packet(&level_event);
-            }
-            GameEvent::StopRaining => {
-                // STOP_RAIN actually sets rain to 1 (counterintuitive naming from Mojang)
-                // This means "full rain" - send StartRaining to Bedrock
-                tracing::debug!("Stop raining event (setting rain strength to 1 = full rain)");
-                let level_event = LevelEventPacket {
-                    event_type: level_events::START_RAIN,
-                    position: Vector3f::default(),
-                    data: 65535, // Full intensity
-                };
-                session.send_packet(&level_event);
-            }
-            GameEvent::RainLevelChange(strength) => {
-                tracing::debug!("Rain level change: {}", strength);
-                // strength > 0 means raining, strength == 0 means not raining
-                if strength > 0.0 {
-                    let level_event = LevelEventPacket {
-                        event_type: level_events::START_RAIN,
-                        position: Vector3f::default(),
-                        data: (strength * 65535.0) as i32, // Scale to Bedrock intensity
-                    };
-                    session.send_packet(&level_event);
-                } else {
-                    let level_event = LevelEventPacket {
-                        event_type: level_events::STOP_RAIN,
-                        position: Vector3f::default(),
-                        data: 0,
-                    };
-                    session.send_packet(&level_event);
-                }
-            }
-            GameEvent::ThunderLevelChange(strength) => {
-                tracing::debug!("Thunder level change: {}", strength);
-                // strength > 0 means thundering, strength == 0 means not thundering
-                if strength > 0.0 {
-                    let level_event = LevelEventPacket {
-                        event_type: level_events::START_THUNDER,
-                        position: Vector3f::default(),
-                        data: (strength * 65535.0) as i32,
-                    };
-                    session.send_packet(&level_event);
-                } else {
-                    let level_event = LevelEventPacket {
-                        event_type: level_events::STOP_THUNDER,
-                        position: Vector3f::default(),
-                        data: 0,
-                    };
-                    session.send_packet(&level_event);
-                }
-            }
-            GameEvent::ChangeGameMode(game_mode) => {
-                let bedrock_mode = game_mode.to_bedrock();
-
-                let set_game_type = SetPlayerGameTypePacket {
-                    game_type: bedrock_mode,
-                };
-
-                tracing::debug!("Changing game mode to {:?}", game_mode);
-                session.send_packet(&set_game_type);
-
-                // Update session game mode and send adventure settings
-                session.set_game_mode(game_mode.id());
+            // Yes, START_RAINING and STOP_RAINING are swapped in terms of what they cause the
+            // client to do. This is how the Mojang mappings name them, so we go with it
+            // It seems Mojang's intent was that START_RAINING would set the rain strength to 0 so
+            // that it can then be incremented on a gradient by the server
+            // The inverse is true for STOP_RAINING
+            // This is indeed the behavior of the vanilla server
+            // However, it seems most server software (at least Spigot and Paper) did not go along
+            // with this. As a result many developers use these packets for the opposite of what
+            // their names implies
+            game_event::START_RAINING => session.update_rain(0.0),
+            game_event::STOP_RAINING => session.update_rain(1.0),
+            game_event::RAIN_LEVEL_CHANGE => session.update_rain(packet.value),
+            game_event::THUNDER_LEVEL_CHANGE => session.update_thunder(packet.value),
+            game_event::CHANGE_GAME_MODE => {
+                let game_mode = GameMode::from_id(packet.value as i8).unwrap_or(GameMode::Survival);
+                session.change_game_mode(game_mode);
                 session.send_adventure_settings();
 
-                let player = session.player_entity();
-                if player.base().is_on_ground() && session.is_spectator() {
+                if player.is_on_ground() && game_mode == GameMode::Spectator {
                     // The client would move strangely, because it thinks it is still on the ground
                     session.send_packet(&MovePlayerPacket {
                         runtime_entity_id: player.geyser_id(),
@@ -184,80 +73,51 @@ impl PacketTranslator<GameEventPacket> for JavaGameEventTranslator {
                     });
                 }
 
-                // Creative players cannot use the crafting grid of their inventory
+                // Update the crafting grid to add/remove barriers for creative inventory
                 crate::translator::inventory::update_crafting_grid(session);
             }
-            GameEvent::WinGame(value) => {
-                match value {
-                    WinGameValue::SeenBefore => {
-                        // Auto-respawn if player has seen credits before
-                        tracing::debug!("Win game - seen before, sending respawn");
-                        session.send_respawn_request();
-                    }
-                    WinGameValue::FirstTime => {
-                        // Show credits for first time
-                        let show_credits = ShowCreditsPacket {
-                            runtime_entity_id: session.geyser_id(),
-                            status: CreditsStatus::StartCredits,
-                        };
-
-                        tracing::debug!("Win game - first time, showing credits");
-                        session.send_packet(&show_credits);
-                    }
-                }
+            // The player has seen the credits before
+            game_event::WIN_GAME if packet.value as i32 == 0 => session.send_respawn_request(),
+            game_event::WIN_GAME => {
+                session.send_packet(&ShowCreditsPacket {
+                    runtime_entity_id: player.geyser_id(),
+                    status: CreditsStatus::StartCredits,
+                });
             }
-            GameEvent::ElderGuardianEffect => {
-                // Send EntityEventPacket with ElderGuardianCurse to show the elder guardian ghost
-                let packet = EntityEventPacket {
-                    runtime_entity_id: session.geyser_id(),
-                    event_type: EntityEventType::ElderGuardianCurse,
-                    data: 0,
-                    fire_at_position: None,
-                };
-                session.send_packet(&packet);
-                tracing::debug!("Sent elder guardian curse effect");
+            game_event::GUARDIAN_ELDER_EFFECT => {
+                // The value determines if a sound should be made or not,
+                // but that doesn't seem to be controllable on Bedrock Edition
+                session.send_packet(&EntityEventPacket::new(
+                    player.geyser_id(),
+                    EntityEventType::ElderGuardianCurse,
+                    0,
+                ));
             }
-            GameEvent::ImmediateRespawn(immediate) => {
-                // Send GameRulesChangedPacket to update the immediateRespawn gamerule
-                let packet = GameRulesChangedPacket {
-                    game_rules: vec![GameRuleData {
-                        name: "doimmediaterespawn".to_string(),
-                        editable: false,
-                        value: GameRuleValue::Bool(immediate),
-                    }],
-                };
-                session.send_packet(&packet);
-                tracing::debug!("Set immediate respawn gamerule to {}", immediate);
+            game_event::IMMEDIATE_RESPAWN => {
+                let is_immediate = packet.value as i32 == 1;
+                session.send_packet(&GameRulesChangedPacket {
+                    game_rules: vec![GameRuleData::bool_rule("doimmediaterespawn", is_immediate)],
+                });
             }
-            GameEvent::NoRespawnBlockAvailable => {
-                // Send message to player that their respawn point was obstructed
-                // Use translation key for localized message
-                let text_packet = TextPacket {
-                    text_type: TextType::Translation,
-                    needs_translation: true,
-                    source_name: String::new(),
-                    message: "block.minecraft.spawn.not_valid".to_string(),
-                    parameters: vec![],
-                    xuid: String::new(),
-                    platform_chat_id: String::new(),
-                    filtered_message: String::new(),
-                };
-                session.send_packet(&text_packet);
-                tracing::debug!("Sent no respawn block available message");
+            game_event::NO_RESPAWN_BLOCK_AVAILABLE => {
+                // Not sent as a proper message? Odd.
+                session.send_message(&MinecraftLocale::get_locale_string(
+                    "block.minecraft.spawn.not_valid",
+                    &session.locale(),
+                ));
             }
-            GameEvent::ArrowHitSound => {
-                // Send PlaySoundPacket for arrow hitting player
-                let sound_packet = PlaySoundPacket {
-                    sound: "random.orb".to_string(), // Arrow hit sound
-                    position: session.player_entity().bedrock_position(session).into(),
+            game_event::PLAY_ARROW_HIT_SOUND => {
+                session.send_packet(&PlaySoundPacket {
+                    sound: "random.orb".to_string(),
+                    position: player.bedrock_position(session).into(),
                     volume: 0.5,
-                    pitch: 0.6, // Lower pitch for arrow hit
+                    pitch: 0.5,
                     loop_count: 0,
                     server_sound_handle: None,
-                };
-                session.send_packet(&sound_packet);
-                tracing::debug!("Sent arrow hit sound");
+                });
             }
+            // 5: Java demo, 9: sting of a pufferfish, 12: limited crafting, 13: chunks follow
+            _ => {}
         }
     }
 }

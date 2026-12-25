@@ -10,19 +10,20 @@ use bedrock_protocol_rs::packet::{
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use geyserite_protocol_java::data::{
-    DataComponentType, DataComponentValue, EquipmentSlot, ResourceKey,
+    DataComponentType, DataComponentValue, Effect, EquipmentSlot, ResourceKey,
 };
+use geyserite_protocol_java::packets::clientbound::{BlockPos, GlobalPos};
 use parking_lot::Mutex;
 
-use super::player::{SessionPlayerEntity, PLAYER_OFFSET};
+use super::player::{AttributeData, AttributeType, SessionPlayerEntity, PLAYER_OFFSET};
 use super::{Entity, EntityFlag, JavaEntityType, Pose, Vec3f};
 use crate::input::InputLocksFlag;
 use crate::level::block::java_block::BlockClass;
 use crate::level::block::types::BlockState;
 use crate::level::physics::CollisionManager;
-use geyserite_protocol_java::data::Effect;
 use crate::session::cache::tags::block_tag::BlockTag;
 use crate::session::GeyserSession;
+use crate::util::dimension::java_to_bedrock;
 
 const WIDTH: f32 = 0.6;
 
@@ -172,6 +173,91 @@ impl SessionPlayerEntity {
         });
     }
 
+    /// Where the recovery compass points to
+    pub fn set_last_death_position(&self, position: Option<&GlobalPos>) {
+        let data = |id, value| self.base().set_entity_data(id, value);
+        if let Some(GlobalPos { dimension, position }) = position {
+            let BlockPos { x, y, z } = *position;
+            data(entity_data_id::PLAYER_LAST_DEATH_POS, EntityDataValue::Vector3i(x, y, z));
+            data(
+                entity_data_id::PLAYER_LAST_DEATH_DIMENSION,
+                EntityDataValue::Int(java_to_bedrock(dimension)),
+            );
+        }
+        let has_died = EntityDataValue::Byte(position.is_some().into());
+        data(entity_data_id::PLAYER_HAS_DIED, has_died);
+    }
+
+    /// Reset all attributes to defaults
+    pub fn reset_attributes(&self, session: &GeyserSession) {
+        let mut attrs = self.attributes.write();
+        attrs.clear();
+        attrs.insert(
+            AttributeType::Health,
+            AttributeData::default_for(AttributeType::Health),
+        );
+        attrs.insert(
+            AttributeType::Hunger,
+            AttributeData::default_for(AttributeType::Hunger),
+        );
+        attrs.insert(
+            AttributeType::Saturation,
+            AttributeData::default_for(AttributeType::Saturation),
+        );
+        attrs.insert(
+            AttributeType::MovementSpeed,
+            AttributeData::default_for(AttributeType::MovementSpeed),
+        );
+        drop(attrs);
+        let movement_speed = AttributeData::default_for(AttributeType::MovementSpeed);
+        self.send_attribute(session, AttributeType::MovementSpeed, movement_speed);
+    }
+
+    fn send_attribute(&self, session: &GeyserSession, it: AttributeType, data: AttributeData) {
+        let mut packet = UpdateAttributesPacket::new(self.geyser_id());
+        packet.attributes.push(it.to_bedrock(data));
+        session.send_packet(&packet);
+    }
+
+    /// Reset entity metadata
+    ///
+    /// Called on server switching / respawn to clear effects and visual state.
+    pub fn reset_metadata(&self, session: &GeyserSession) {
+        // Reset base entity fields. Note: this is the local session player - their own nametag
+        // is never rendered back to them by Bedrock, so (unlike `PlayerEntity::reset_metadata`
+        // below, for *other* players) there's no `username` to fall back to here.
+        self.base().set_nametag(String::new());
+        self.base().set_silent(false);
+        // Reset entity flags to defaults
+        self.base().reset_flags();
+        self.set_air_supply(self.base().air_supply_max().into());
+
+        // Absorption is metadata in java edition
+        self.attributes.write().remove(&AttributeType::Absorption);
+        let no_absorption = AttributeData { current: 0.0, ..AttributeData::default_for(AttributeType::Absorption) };
+        self.send_attribute(session, AttributeType::Absorption, no_absorption);
+
+        // Reset effect display data
+        self.base().set_entity_data(
+            entity_data_id::FREEZING_EFFECT_STRENGTH,
+            EntityDataValue::Float(0.0),
+        );
+        self.base()
+            .set_entity_data(entity_data_id::EFFECT_AMBIENT, EntityDataValue::Byte(0));
+        self.base().set_entity_data(
+            entity_data_id::VISIBLE_MOB_EFFECTS,
+            EntityDataValue::Long(0),
+        );
+    }
+
+    /// Sends everything that changed about the player to the client
+    pub fn update_bedrock_metadata(&self, session: &GeyserSession) {
+        if self.base().is_valid() && (self.base().is_metadata_dirty() || self.base().flags_dirty()) {
+            self.base().clear_metadata_dirty();
+            super::send_dirty_entity_data(session, self);
+        }
+    }
+
     /// The parrots on the shoulders are entities of their own on Bedrock
     pub fn move_shoulder_parrots(&self, session: &GeyserSession, teleported: bool) {
         for right in [false, true] {
@@ -205,12 +291,6 @@ impl SessionPlayerEntity {
         // Swimming comes with the pose
         self.base().set_flag(EntityFlag::Gliding, has(0x80));
         self.base().set_flag(EntityFlag::Invisible, has(0x20));
-    }
-
-    /// The bubbles only pop while the player breathes, otherwise they look empty since 1.21
-    pub fn update_air_supply(&self, amount: i16) {
-        self.base().set_flag(EntityFlag::Breathing, amount >= self.base().air_supply());
-        self.base().set_air_supply(amount);
     }
 
     pub fn bed_position(&self) -> Option<(i32, i32, i32)> {

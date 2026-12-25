@@ -148,6 +148,17 @@ impl JavaLoginHandler {
                 self.session.set_uuid(pkt.profile_id);
                 self.session.player_entity().base().set_uuid(pkt.profile_id);
 
+                let geyser = Geyser::instance();
+                geyser.session_manager().add_session(pkt.profile_id, self.session.clone());
+                // The server has no skin for this player, so the others here get to see the one
+                // they brought from Bedrock
+                let offline = geyser.config().remote.auth_type == geyserite_api::AuthType::Offline;
+                if offline || pkt.profile_id.as_u64_pair().0 == 0 {
+                    if let Some(client_data) = self.session.client_data() {
+                        crate::skin::manager::handle_bedrock_skin(pkt.profile_id, &client_data);
+                    }
+                }
+
                 // Send LoginAcknowledged to server
                 let ack = ServerboundLoginAcknowledgedPacket::new();
                 let mut buf = BytesMut::new();
@@ -194,6 +205,12 @@ impl JavaLoginHandler {
                     // JavaClient after all three packets have entered that same FIFO.
                     ds.set_state(ProtocolState::Configuration).await;
                     debug!("Transitioned to CONFIGURATION state");
+                }
+
+                // Not before the login is complete. Otherwise the answer could arrive before the
+                // Java server is ready for it.
+                if let Some(uploader) = geyser.skin_uploader() {
+                    uploader.upload_skin(&self.session);
                 }
 
                 true // Login complete

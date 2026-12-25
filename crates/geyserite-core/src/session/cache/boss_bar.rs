@@ -276,6 +276,13 @@ impl BossBarCache {
         self.boss_bars.read().contains_key(uuid)
     }
 
+    /// Removes all boss bars from the client and the cache
+    pub fn remove_all(&self, session: &GeyserSession) {
+        for (_, boss_bar) in self.boss_bars.write().drain() {
+            boss_bar.remove(session);
+        }
+    }
+
     /// Clear all boss bars
     pub fn clear(&self) {
         self.boss_bars.write().clear();

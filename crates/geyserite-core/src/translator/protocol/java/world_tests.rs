@@ -1,0 +1,226 @@
+//! What the client gets if the player changes the world, dies, or if the weather changes
+
+use bedrock_protocol_rs::packet::*;
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue, VarIntRead};
+use bytes::Bytes;
+use geyserite_protocol_java::packets::clientbound::{
+    BlockPos, ClientboundGameEventPacket, ClientboundLoginPacket, ClientboundRespawnPacket, GlobalPos,
+    PlayerSpawnInfo,
+};
+use geyserite_protocol_java::packets::common::GameMode;
+
+use super::{JavaGameEventTranslator, JavaLoginTranslator, JavaRespawnTranslator};
+use crate::entity::{EntityFlag, Vec3f};
+use crate::level::bedrock_dimension::{DEFAULT_NETHER_ID, END_ID, OVERWORLD_ID};
+use crate::level::JavaDimension;
+use crate::session::GeyserSession;
+use crate::translator::PacketTranslator;
+
+const OVERWORLD: i32 = 0;
+const NETHER: i32 = 1;
+const SECOND_OVERWORLD: i32 = 2;
+
+fn dimension(bedrock_id: i32, min_y: i32, height: i32) -> JavaDimension {
+    JavaDimension {
+        min_y,
+        height,
+        piglin_safe: false,
+        ultrawarm: false,
+        bedrock_id,
+        is_nether_like: bedrock_id == DEFAULT_NETHER_ID,
+        default_clock: None,
+    }
+}
+
+/// A session of a player in the overworld
+async fn session() -> GeyserSession {
+    let session = GeyserSession::for_test().await;
+    session.registry_cache().write().load_dimensions(vec![
+        ("minecraft:overworld".to_string(), dimension(OVERWORLD_ID, -64, 384)),
+        ("minecraft:the_nether".to_string(), dimension(DEFAULT_NETHER_ID, 0, 256)),
+        ("custom:overworld".to_string(), dimension(OVERWORLD_ID, 0, 128)),
+    ]);
+    let overworld = session.registry_cache().read().dimension_by_id(OVERWORLD).unwrap();
+    session.set_dimension_type(overworld);
+    session.set_world_name("minecraft:overworld".to_string());
+    session.set_spawned(true);
+    session.sent_packets.lock().clear();
+    session
+}
+
+fn spawn_info(dimension: i32, world_name: &str) -> PlayerSpawnInfo {
+    PlayerSpawnInfo {
+        dimension,
+        world_name: world_name.to_string(),
+        hashed_seed: 0,
+        game_mode: GameMode::Survival,
+        previous_gamemode: None,
+        is_debug: false,
+        is_flat: false,
+        last_death_pos: None,
+        portal_cooldown: 0,
+        sea_level: 63,
+    }
+}
+
+fn respawn(session: &GeyserSession, spawn_info: PlayerSpawnInfo) -> Vec<(u32, Bytes)> {
+    let packet = ClientboundRespawnPacket {
+        spawn_info,
+        keep_metadata: false,
+        keep_attribute_modifiers: false,
+    };
+    JavaRespawnTranslator.translate(session, packet);
+    sent(session)
+}
+
+fn sent(session: &GeyserSession) -> Vec<(u32, Bytes)> {
+    let packets = std::mem::take(&mut *session.sent_packets.lock());
+    packets.into_iter().map(|mut data| (data.read_unsigned_var_int().unwrap(), data)).collect()
+}
+
+/// All packets of a type
+fn all<P: VersionedPacket>(packets: &[(u32, Bytes)], id: u32) -> Vec<P> {
+    let version = crate::network::DEFAULT_BEDROCK_PROTOCOL;
+    let of_type = packets.iter().filter(|packet| packet.0 == id);
+    of_type.map(|(_, data)| P::deserialize(&mut data.clone(), version).unwrap()).collect()
+}
+
+fn changed_dimensions(packets: &[(u32, Bytes)]) -> Vec<i32> {
+    let packets = all::<ChangeDimensionPacket>(packets, ChangeDimensionPacket::PACKET_ID);
+    packets.iter().map(|packet| packet.dimension).collect()
+}
+
+/// The type and data of all weather events
+fn weather(session: &GeyserSession) -> Vec<(i32, i32)> {
+    let events = all::<LevelEventPacket>(&sent(session), 25);
+    events.iter().map(|event| (event.event_type, event.data)).collect()
+}
+
+#[tokio::test]
+async fn a_portal_brings_the_client_into_the_nether() {
+    let session = session().await;
+    session.update_rain(1.0);
+    sent(&session);
+    let packets = respawn(&session, spawn_info(NETHER, "minecraft:the_nether"));
+
+    assert_eq!(changed_dimensions(&packets), [DEFAULT_NETHER_ID]);
+    // The client waits for the acknowledgement before it takes the chunks
+    let position = |id| packets.iter().position(|packet| packet.0 == id).unwrap();
+    let change = position(ChangeDimensionPacket::PACKET_ID);
+    let success = position(36);
+    assert!(change < success && success < position(LevelChunkPacket::PACKET_ID));
+    let chunks = all::<LevelChunkPacket>(&packets, LevelChunkPacket::PACKET_ID);
+    assert_eq!(chunks.len(), 7 * 7);
+    assert!(chunks.iter().all(|chunk| chunk.dimension_id == DEFAULT_NETHER_ID));
+
+    assert!(!session.is_spawned());
+    assert!(!session.is_raining());
+    assert_eq!(session.bedrock_dimension(), DEFAULT_NETHER_ID);
+    assert_eq!(session.dimension().as_deref(), Some("minecraft:the_nether"));
+    assert_eq!(session.world_name(), "minecraft:the_nether");
+    assert_eq!(session.player_entity().position(), Vec3f::new(0.0, 32767.0, 0.0));
+    assert_eq!(session.chunk_cache().read().min_y(), 0);
+}
+
+#[tokio::test]
+async fn a_respawn_in_the_same_world_is_not_a_dimension_change() {
+    let session = session().await;
+    let packets = respawn(&session, spawn_info(OVERWORLD, "minecraft:overworld"));
+    assert!(changed_dimensions(&packets).is_empty());
+    assert!(!session.is_spawned());
+}
+
+#[tokio::test]
+async fn a_world_of_the_same_bedrock_dimension_needs_another_one_in_between() {
+    let session = session().await;
+    let packets = respawn(&session, spawn_info(SECOND_OVERWORLD, "minecraft:overworld"));
+    assert_eq!(changed_dimensions(&packets), [DEFAULT_NETHER_ID, OVERWORLD_ID]);
+    let packets = respawn(&session, spawn_info(SECOND_OVERWORLD, "custom:second_world"));
+    assert_eq!(changed_dimensions(&packets), [DEFAULT_NETHER_ID, OVERWORLD_ID]);
+}
+
+#[tokio::test]
+async fn the_compass_points_to_the_last_death() {
+    let session = session().await;
+    let death = GlobalPos {
+        dimension: "minecraft:the_end".to_string(),
+        position: BlockPos { x: 100, y: -5, z: -30_000 },
+    };
+    let info = PlayerSpawnInfo { last_death_pos: Some(death), ..spawn_info(OVERWORLD, "") };
+    let packets = respawn(&session, info);
+
+    let metadata = all::<SetEntityDataPacket>(&packets, SetEntityDataPacket::PACKET_ID);
+    let value = |id| metadata.iter().find_map(|packet| packet.metadata.get(id)).cloned();
+    let position = EntityDataValue::Vector3i(100, -5, -30_000);
+    assert_eq!(value(entity_data_id::PLAYER_LAST_DEATH_POS), Some(position));
+    let dimension = EntityDataValue::Int(END_ID);
+    assert_eq!(value(entity_data_id::PLAYER_LAST_DEATH_DIMENSION), Some(dimension));
+    assert_eq!(value(entity_data_id::PLAYER_HAS_DIED), Some(EntityDataValue::Byte(1)));
+}
+
+#[tokio::test]
+async fn another_server_clears_the_world_of_the_previous_one() {
+    let session = session().await;
+    session.set_sent_spawn_packet(true);
+    let packet = ClientboundLoginPacket {
+        entity_id: 42,
+        is_hardcore: false,
+        world_names: vec!["minecraft:overworld".to_string()],
+        max_players: 20,
+        view_distance: 7,
+        simulation_distance: 7,
+        reduced_debug_info: true,
+        enable_respawn_screen: false,
+        do_limited_crafting: false,
+        spawn_info: PlayerSpawnInfo {
+            game_mode: GameMode::Creative,
+            ..spawn_info(OVERWORLD, "minecraft:overworld")
+        },
+        enforces_secure_chat: false,
+        online_mode: true,
+    };
+    JavaLoginTranslator.translate(&session, packet);
+    let packets = sent(&session);
+
+    assert_eq!(changed_dimensions(&packets), [DEFAULT_NETHER_ID, OVERWORLD_ID]);
+    let game_types = all::<SetPlayerGameTypePacket>(&packets, SetPlayerGameTypePacket::PACKET_ID);
+    assert_eq!(game_types[0].game_type, 1);
+    let rules = all::<GameRulesChangedPacket>(&packets, GameRulesChangedPacket::PACKET_ID);
+    let immediate_respawn = GameRuleData::bool_rule("doimmediaterespawn", true);
+    assert!(rules.iter().any(|packet| packet.game_rules == [immediate_respawn.clone()]));
+    assert_eq!(session.player_entity().entity_id(), 42);
+    assert_eq!(session.server_render_distance(), 7);
+}
+
+#[tokio::test]
+async fn the_rain_events_do_the_opposite_of_their_names() {
+    let session = session().await;
+    let event = |event, value| {
+        JavaGameEventTranslator.translate(&session, ClientboundGameEventPacket { event, value });
+        weather(&session)
+    };
+    assert_eq!(event(2, 0.0), [(level_events::START_RAIN, 65535)]);
+    assert_eq!(event(7, 0.5), [(level_events::START_RAIN, 32767)]);
+    assert_eq!(event(8, 1.0), [(level_events::START_THUNDER, 65535)]);
+    // The thunder ends together with the rain
+    let stop = [(level_events::STOP_RAIN, 0), (level_events::STOP_THUNDER, 0)];
+    assert_eq!(event(1, 0.0), stop);
+    // Thunder without rain would make the client rain
+    assert_eq!(event(8, 0.5), []);
+}
+
+#[tokio::test]
+async fn the_air_bubbles_only_show_if_the_player_does_not_breathe() {
+    use crate::entity::Entity as _;
+    let session = session().await;
+    let player = session.player_entity();
+    let is_breathing = || player.base().get_flag(EntityFlag::Breathing);
+    assert!(is_breathing());
+    player.set_air_supply(299);
+    assert!(!is_breathing());
+    player.set_air_supply(-20);
+    assert!(!is_breathing());
+    assert_eq!(player.base().air_supply(), 0);
+    player.set_air_supply(4);
+    assert!(is_breathing());
+}

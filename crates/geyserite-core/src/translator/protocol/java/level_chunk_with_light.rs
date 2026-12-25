@@ -17,7 +17,7 @@ use crate::level::chunk::{BlockStorage, GeyserChunkSection, BLOCK_STORAGE_SIZE};
 use crate::registry::{BlockMappings, BlockRegistries};
 use crate::session::GeyserSession;
 use crate::translator::level::block::entity::{
-    bedrock_only_tag, block_entity_tag, has_bedrock_only_tag,
+    bedrock_only_tag, block_entity_tag, has_bedrock_only_tag, translate_skull, BlockEntityType,
 };
 use crate::translator::level::BiomeTranslator;
 use crate::translator::PacketTranslator;
@@ -112,7 +112,12 @@ fn translate_chunk(
     session.chunk_cache().write().add_to_cache(packet.x, packet.z, java_blocks);
 
     for block_entity in &packet.block_entities {
-        block_entities.add_java(session, block_entity);
+        let Some((y, custom_block)) = block_entities.add_java(session, block_entity) else { continue };
+        let section = usize::try_from((y >> 4) - bedrock_y_offset).ok();
+        if let Some(Some(section)) = section.and_then(|index| sections.get_mut(index)) {
+            let [x, y, z] = [i32::from(block_entity.x), y & 0xF, i32::from(block_entity.z)];
+            section.set_full_block(x as usize, y as usize, z as usize, 0, custom_block as i32);
+        }
     }
 
     let mut output = BytesMut::new();
@@ -132,8 +137,9 @@ fn translate_chunk(
     // As of 1.18.30, the amount of biomes read is dependent on how high Bedrock thinks the
     // dimension is
     let bedrock_dimension_id = bedrock_dimension.bedrock_id();
+    let dimension = session.dimension_type();
     let biome_id = |java_id| {
-        session.registry_cache().read().bedrock_biome_id(java_id, bedrock_dimension_id)
+        session.registry_cache().read().bedrock_biome_id(java_id, dimension.as_deref())
     };
     for section_y in (bedrock_y_offset..).take(bedrock_size) {
         match usize::try_from(section_y - y_offset) {
@@ -267,10 +273,16 @@ impl BlockEntities<'_> {
         }
     }
 
-    fn add_java(&mut self, session: &GeyserSession, block_entity: &BlockEntityInfo) {
+    /// Returns the height and the Bedrock block of a head that the server owner has made a block
+    /// of its own
+    fn add_java(
+        &mut self,
+        session: &GeyserSession,
+        block_entity: &BlockEntityInfo,
+    ) -> Option<(i32, u32)> {
         // As an example: ViaVersion will send -1 if it cannot find the block entity type
         // Vanilla Minecraft gracefully handles this
-        let Some(java_type) = block_entity.block_entity_type else { return };
+        let java_type = block_entity.block_entity_type?;
         let x = i32::from(block_entity.x) + self.chunk.0;
         let y = i32::from(block_entity.y);
         let z = i32::from(block_entity.z) + self.chunk.1;
@@ -279,9 +291,10 @@ impl BlockEntities<'_> {
         // Mojang's server may send block entities that don't belong to the block
         let nbt = block_entity.nbt.as_ref().and_then(as_compound);
         let state = BlockState::from_java_id(state);
-        if let Some(tag) = block_entity_tag(session, java_type, (x, y, z), nbt, state) {
-            self.add(tag);
-        }
+        self.add(block_entity_tag(session, java_type, (x, y, z), nbt, state)?);
+
+        let head = nbt.filter(|_| java_type == BlockEntityType::Skull)?;
+        Some((y, translate_skull(session, head, (x, y, z), state)?))
     }
 
     fn add(&mut self, tag: Compound) {
@@ -296,7 +309,8 @@ impl BlockEntities<'_> {
 mod tests {
     use super::*;
     use crate::level::block::java_block::state;
-    use crate::translator::level::block::entity::BlockEntityType;
+    use crate::session::cache::skull_cache::tests::session_with_defined_head;
+    use crate::skin::web::testing::textures_property;
     use geyserite_protocol_java::data::chunk::BitStorage;
     use geyserite_protocol_java::packet::write_varint;
 
@@ -398,6 +412,45 @@ mod tests {
         let ends = (0..bedrock.data.len()).rev().filter(|index| bedrock.data[*index] == 10);
         let tag = ends.map(|index| tags(&bedrock.data[index..])).next().unwrap();
         assert_eq!(tag.iter().map(summary).collect::<Vec<_>>(), [("Chest".into(), [33, 64, -48])]);
+    }
+
+    #[tokio::test]
+    async fn a_defined_head_is_put_into_its_section() {
+        let session = session_with_defined_head("d5d5cafe").await;
+        let head = state("player_head", &[("rotation", "6")]).java_id();
+        let profile = serde_json::json!({ "profile": { "properties": [
+            { "name": "textures", "value": textures_property("d5d5cafe") }
+        ] } });
+        let block_entity = BlockEntityInfo {
+            x: 3,
+            z: 5,
+            y: 69,
+            block_entity_type: Some(BlockEntityType::Skull),
+            nbt: Some(serde_json::from_value(profile).unwrap()),
+        };
+        // Only one of the two has a skin
+        let heads = section(&[0, head], &[((3, 5, 5), 1), ((4, 5, 5), 1)]);
+        let packet = chunk(heads, vec![block_entity]);
+
+        let bedrock = translate_chunk(&session, &BlockMappings::default(), packet).unwrap();
+
+        assert_eq!(session.skull_cache().read().defined_block((35, 69, -43)), Some(5006));
+        // Eight empty sections are below the one with the heads
+        assert_eq!(bedrock.sub_chunk_count, 9);
+        let mut empty = BytesMut::new();
+        GeyserChunkSection::with_storage(Vec::new(), 0).write_to_network(&mut empty);
+        let section = &bedrock.data[empty.len() * 8..];
+        // One layer with two bits per block, 16 of them in each word
+        assert_eq!(section[..4], [9, 1, 4, 2 << 1 | 1]);
+        let blocks = &section[4..][..BLOCK_STORAGE_SIZE / 4];
+        let block = |x: usize| {
+            let position = x << 8 | 5 << 4 | 5;
+            blocks[position / 4] >> (position % 4 * 2) & 0b11
+        };
+        assert_eq!([block(3), block(4), block(5)], [2, 1, 0]);
+        // The size, air, the block of all heads and the one with the skin, as signed varints
+        let palette = &section[4 + blocks.len()..];
+        assert_eq!(palette[..5], [3 << 1, 0, 0, (5006 << 1 & 0x7F | 0x80) as u8, (5006 >> 6) as u8]);
     }
 
     /// The tags of a section at y 80, in a chunk that starts at 160, 64

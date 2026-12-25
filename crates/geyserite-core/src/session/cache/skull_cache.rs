@@ -1,529 +1,537 @@
-//! Skull cache for managing player head block entities
+//! The player heads that are blocks. Only the closest ones are shown, because each of them is an
+//! entity for Bedrock.
 //!
 //! Ported from: org/geysermc/geyser/session/cache/SkullCache.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/SkullCache.java
-//!
-//! Manages custom player skulls by:
-//! - Tracking skull positions and texture properties
-//! - Distance-based culling to limit visible skull entities
-//! - Managing SkullPlayerEntity instances for rendering
 
 use std::collections::HashMap;
+use std::sync::Arc;
+
 use uuid::Uuid;
 
-/// Position in the world (block coordinates)
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct BlockPos {
-    pub x: i32,
-    pub y: i32,
-    pub z: i32,
+use crate::config::GameplayConfig;
+use crate::entity::base::Vec3f;
+use crate::entity::skull::SkullPlayerEntity;
+use crate::level::block::java_block::wall_skull_degrees;
+use crate::level::block::types::BlockState;
+use crate::registry::BlockRegistries;
+use crate::session::GeyserSession;
+use crate::skin::manager::profile_textures;
+use crate::translator::level::block::entity::Position;
+use geyserite_protocol_java::data::component::ResolvableProfile;
+
+/// Normal heads are not rendered beyond 64 blocks
+const MAX_RENDER_DISTANCE: i32 = 64;
+
+struct Skull {
+    owner: Option<Uuid>,
+    skin_url: String,
+    skin_hash: String,
+    state: BlockState,
+    /// The Bedrock block, if this head is one that the server owner has defined
+    block: Option<u32>,
+    entity: Option<Arc<SkullPlayerEntity>>,
+    distance_squared: i32,
 }
 
-impl BlockPos {
-    pub fn new(x: i32, y: i32, z: i32) -> Self {
-        Self { x, y, z }
-    }
-
-    /// Calculate squared distance to a position (avoids sqrt)
-    pub fn distance_squared(&self, x: f32, y: f32, z: f32) -> f32 {
-        let dx = self.x as f32 - x;
-        let dy = self.y as f32 - y;
-        let dz = self.z as f32 - z;
-        dx * dx + dy * dy + dz * dz
-    }
-}
-
-/// A skull block entity with its texture and rendering information
-#[derive(Debug, Clone)]
-pub struct Skull {
-    /// Position in the world
-    pub position: BlockPos,
-    /// UUID of the skull's owner (if known)
-    pub uuid: Option<Uuid>,
-    /// Base64-encoded texture property
-    pub textures_property: Option<String>,
-    /// Hash of the skin texture URL (for custom skull lookup)
-    pub skin_hash: Option<String>,
-    /// Java block state ID
-    pub block_state: i32,
-    /// Geyser entity ID for the skull entity (if spawned)
-    pub entity_id: Option<u64>,
-    /// Squared distance from player (for culling)
-    pub distance_squared: f32,
-}
-
-impl Skull {
-    /// Create a new skull at the given position
-    pub fn new(position: BlockPos, block_state: i32) -> Self {
-        Self {
-            position,
-            uuid: None,
-            textures_property: None,
-            skin_hash: None,
-            block_state,
-            entity_id: None,
-            distance_squared: f32::MAX,
-        }
-    }
-
-    /// Check if this skull has a spawned entity
-    pub fn has_entity(&self) -> bool {
-        self.entity_id.is_some()
-    }
-}
-
-/// Cache for managing player skull block entities
 pub struct SkullCache {
-    /// All known skulls by position
-    skulls: HashMap<BlockPos, Skull>,
-    /// Skulls within render distance (sorted by distance)
-    in_range_skulls: Vec<BlockPos>,
-    /// Maximum visible custom skulls (-1 = unlimited)
-    max_visible_skulls: i32,
-    /// Whether culling is enabled
+    max_visible: usize,
     culling_enabled: bool,
-    /// Render distance squared (64 blocks max, like vanilla)
-    render_distance_squared: f32,
-    /// Total number of skull entities currently spawned
-    total_skull_entities: u32,
-    /// Last known player position (for distance calculations)
-    last_player_position: Option<(f32, f32, f32)>,
-    /// Next entity ID generator (callback)
-    next_entity_id: u64,
+    render_distance_squared: i32,
+    skulls: HashMap<Position, Skull>,
+    /// The heads that can be seen from where the player is, the closest first
+    in_range: Vec<Position>,
+    entity_count: usize,
+    last_player_position: Option<Vec3f>,
 }
 
 impl SkullCache {
-    /// Create a new skull cache with config settings
-    pub fn new(max_visible_skulls: i32, render_distance: i32) -> Self {
-        let culling_enabled = max_visible_skulls != -1;
-        // Normal skulls are not rendered beyond 64 blocks
-        let distance = render_distance.min(64);
-        let render_distance_squared = (distance * distance) as f32;
-
+    pub fn new(config: &GameplayConfig) -> Self {
+        let distance = config.custom_skull_render_distance.min(MAX_RENDER_DISTANCE);
         Self {
+            max_visible: config.max_visible_custom_skulls.max(0) as usize,
+            culling_enabled: config.max_visible_custom_skulls != -1,
+            render_distance_squared: distance * distance,
             skulls: HashMap::new(),
-            in_range_skulls: Vec::new(),
-            max_visible_skulls,
-            culling_enabled,
-            render_distance_squared,
-            total_skull_entities: 0,
+            in_range: Vec::new(),
+            entity_count: 0,
             last_player_position: None,
-            next_entity_id: 1,
         }
     }
 
-    /// Create with default settings (128 max skulls, 32 block distance)
-    pub fn default() -> Self {
-        Self::new(128, 32)
-    }
-
-    /// Get the next entity ID for skull entities
-    pub fn get_next_entity_id(&mut self) -> u64 {
-        let id = self.next_entity_id;
-        self.next_entity_id += 1;
-        id
-    }
-
-    /// Set the next entity ID (for sync with main entity cache)
-    pub fn set_next_entity_id(&mut self, id: u64) {
-        self.next_entity_id = id;
-    }
-
-    /// Add or update a skull at the given position
+    /// Returns whether the profile has a skin that can be shown. If not, nothing is changed.
+    ///
+    /// Ported from: `SkullCache.putSkull`
     pub fn put_skull(
         &mut self,
-        position: BlockPos,
-        uuid: Option<Uuid>,
-        textures_property: Option<String>,
-        block_state: i32,
-    ) -> &mut Skull {
-        let skull = self.skulls.entry(position).or_insert_with(|| Skull::new(position, block_state));
-
-        skull.uuid = uuid;
-        skull.block_state = block_state;
-
-        // Update textures if changed
-        if skull.textures_property != textures_property {
-            skull.textures_property = textures_property.clone();
-            skull.skin_hash = textures_property.and_then(|tex| extract_skin_hash(&tex));
-        }
-
-        // Update distance if we have a player position
-        if let Some((px, py, pz)) = self.last_player_position {
-            skull.distance_squared = position.distance_squared(px, py, pz);
-        }
-
-        skull
+        session: &GeyserSession,
+        position: Position,
+        profile: &ResolvableProfile,
+        state: BlockState,
+    ) -> bool {
+        let Some(skin) = profile_textures(profile).and_then(|textures| textures.skin) else {
+            return false;
+        };
+        let skull = Skull {
+            owner: profile.uuid,
+            skin_hash: skin.hash().to_string(),
+            skin_url: skin.url,
+            state,
+            block: None,
+            entity: self.skulls.get_mut(&position).and_then(|skull| skull.entity.take()),
+            distance_squared: 0,
+        };
+        self.skulls.insert(position, skull);
+        self.show_skull(session, position);
+        true
     }
 
-    /// Remove a skull at the given position
-    ///
-    /// Returns the removed skull and whether we need to reassign entities
-    pub fn remove_skull(&mut self, position: &BlockPos) -> Option<(Skull, bool)> {
-        if let Some(skull) = self.skulls.remove(position) {
-            let had_entity = skull.has_entity();
-            if had_entity {
-                self.total_skull_entities = self.total_skull_entities.saturating_sub(1);
-            }
-
-            // Remove from in-range list
-            self.in_range_skulls.retain(|p| p != position);
-
-            // If had entity and culling enabled, may need to reassign
-            let needs_reassign = had_entity && self.culling_enabled
-                && self.in_range_skulls.len() >= self.max_visible_skulls as usize;
-
-            Some((skull, needs_reassign))
-        } else {
-            None
+    /// Shows a head that is new, or another block now
+    fn show_skull(&mut self, session: &GeyserSession, position: Position) {
+        let last_player_position = self.last_player_position;
+        let Some(skull) = self.skulls.get_mut(&position) else { return };
+        skull.block = defined_block(session, &skull.skin_hash, skull.state);
+        if skull.block.is_some() {
+            self.reassign_entity(session, position);
+            return;
         }
-    }
-
-    /// Get the skull at position that should receive a reassigned entity (after removal)
-    pub fn get_reassignment_target(&self) -> Option<&BlockPos> {
+        if skull.entity.is_some() {
+            skull.update_entity(session, position);
+            return;
+        }
         if !self.culling_enabled {
-            return None;
+            self.assign_entity(session, position);
+            return;
         }
-        // Get the skull at max_visible_skulls - 1 (now first without entity)
-        let idx = (self.max_visible_skulls - 1) as usize;
-        if idx < self.in_range_skulls.len() {
-            // Check if this skull doesn't have an entity
-            let pos = &self.in_range_skulls[idx];
-            if let Some(skull) = self.skulls.get(pos) {
-                if !skull.has_entity() {
-                    return Some(pos);
-                }
+        let Some(player_position) = last_player_position else { return };
+        skull.distance_squared = distance_squared(position, player_position);
+        let distance_squared = skull.distance_squared;
+
+        self.in_range.retain(|other| *other != position);
+        if distance_squared >= self.render_distance_squared {
+            return;
+        }
+        let index = self
+            .in_range
+            .partition_point(|other| self.skulls[other].distance_squared < distance_squared);
+        self.in_range.insert(index, position);
+        if index < self.max_visible {
+            // The farthest one gives its entity to this one
+            if let Some(farthest) = self.in_range.get(self.max_visible).copied() {
+                self.free_entity(session, farthest);
             }
+            self.assign_entity(session, position);
         }
-        None
     }
 
-    /// Get a skull at the given position
-    pub fn get_skull(&self, position: &BlockPos) -> Option<&Skull> {
-        self.skulls.get(position)
+    /// Ported from: `SkullCache.removeSkull`
+    pub fn remove_skull(&mut self, session: &GeyserSession, position: Position) {
+        if self.skulls.contains_key(&position) {
+            self.reassign_entity(session, position);
+            self.skulls.remove(&position);
+        }
     }
 
-    /// Get a mutable skull at the given position
-    pub fn get_skull_mut(&mut self, position: &BlockPos) -> Option<&mut Skull> {
-        self.skulls.get_mut(position)
+    /// Removes all heads of a chunk that is gone
+    pub fn remove_chunk(&mut self, session: &GeyserSession, chunk_x: i32, chunk_z: i32) {
+        let in_chunk = |&(x, _, z): &Position| (x >> 4, z >> 4) == (chunk_x, chunk_z);
+        let gone: Vec<_> = self.skulls.keys().copied().filter(in_chunk).collect();
+        for position in gone {
+            self.remove_skull(session, position);
+        }
     }
 
-    /// Get all skull positions in a specific chunk
+    /// A head turned, for example. Returns the block to show, if it's a defined one.
     ///
-    /// Returns positions of skulls whose block coordinates fall within the given chunk.
-    /// A chunk is 16x16 blocks in X/Z coordinates.
-    pub fn positions_in_chunk(&self, chunk_x: i32, chunk_z: i32) -> Vec<BlockPos> {
-        self.skulls
-            .keys()
-            .filter(|pos| {
-                // Convert block position to chunk position
-                let pos_chunk_x = pos.x >> 4; // Same as pos.x / 16 but handles negatives correctly
-                let pos_chunk_z = pos.z >> 4;
-                pos_chunk_x == chunk_x && pos_chunk_z == chunk_z
-            })
-            .copied()
-            .collect()
+    /// Ported from: `SkullCache.updateSkull`
+    pub fn update_skull(
+        &mut self,
+        session: &GeyserSession,
+        position: Position,
+        state: BlockState,
+    ) -> Option<u32> {
+        self.skulls.get_mut(&position)?.state = state;
+        self.show_skull(session, position);
+        self.defined_block(position)
     }
 
-    /// Update the player's position for distance culling
-    pub fn update_player_position(&mut self, x: f32, y: f32, z: f32) {
-        // Don't recalculate for small movements
-        if let Some((lx, ly, lz)) = self.last_player_position {
-            let dist_sq = (x - lx).powi(2) + (y - ly).powi(2) + (z - lz).powi(2);
-            if dist_sq < 4.0 {
-                return;
-            }
-        }
+    /// The Bedrock block of a head, if it's one that the server owner has defined
+    pub fn defined_block(&self, position: Position) -> Option<u32> {
+        self.skulls.get(&position)?.block
+    }
 
-        self.last_player_position = Some((x, y, z));
-
+    /// Finds out again which heads are the closest ones. Has to be called when the player moved.
+    ///
+    /// Ported from: `SkullCache.updateVisibleSkulls`
+    pub fn update_visible_skulls(&mut self, session: &GeyserSession) {
         if !self.culling_enabled {
             return;
         }
-
-        // Update distances for all skulls
-        for skull in self.skulls.values_mut() {
-            skull.distance_squared = skull.position.distance_squared(x, y, z);
+        let player_position = session.player_entity().base().position();
+        // Small movements make no difference
+        if self.last_player_position.is_some_and(|last| moved_squared(last, player_position) < 4.0) {
+            return;
         }
-    }
+        self.last_player_position = Some(player_position);
 
-    /// Get all skulls within render distance, sorted by distance
-    pub fn get_visible_skulls(&self) -> Vec<&Skull> {
-        let mut visible: Vec<_> = self.skulls
-            .values()
-            .filter(|s| s.distance_squared <= self.render_distance_squared)
-            .collect();
-
-        visible.sort_by(|a, b| {
-            a.distance_squared.partial_cmp(&b.distance_squared).unwrap_or(std::cmp::Ordering::Equal)
-        });
-
-        if self.culling_enabled && self.max_visible_skulls > 0 {
-            visible.truncate(self.max_visible_skulls as usize);
-        }
-
-        visible
-    }
-
-    /// Assign an entity ID to a skull
-    pub fn assign_entity(&mut self, position: &BlockPos, entity_id: u64) {
-        if let Some(skull) = self.skulls.get_mut(position) {
-            if skull.entity_id.is_none() {
-                self.total_skull_entities += 1;
+        self.in_range.clear();
+        let mut out_of_range = Vec::new();
+        for (position, skull) in &mut self.skulls {
+            if skull.block.is_some() {
+                continue;
             }
-            skull.entity_id = Some(entity_id);
-        }
-    }
-
-    /// Remove the entity from a skull
-    pub fn free_entity(&mut self, position: &BlockPos) -> Option<u64> {
-        if let Some(skull) = self.skulls.get_mut(position) {
-            if let Some(entity_id) = skull.entity_id.take() {
-                self.total_skull_entities = self.total_skull_entities.saturating_sub(1);
-                return Some(entity_id);
-            }
-        }
-        None
-    }
-
-    /// Get the total number of spawned skull entities
-    pub fn total_entities(&self) -> u32 {
-        self.total_skull_entities
-    }
-
-    /// Check if we can spawn more skull entities
-    pub fn can_spawn_entity(&self) -> bool {
-        !self.culling_enabled || (self.total_skull_entities as i32) < self.max_visible_skulls
-    }
-
-    /// Update visible skulls based on player position
-    ///
-    /// Returns lists of skulls to spawn and despawn entities for.
-    /// Call this after player moves to update entity visibility.
-    pub fn update_visible_skulls(&mut self) -> (Vec<BlockPos>, Vec<BlockPos>) {
-        let mut to_spawn = Vec::new();
-        let mut to_despawn = Vec::new();
-
-        if !self.culling_enabled {
-            return (to_spawn, to_despawn);
-        }
-
-        let Some((px, py, pz)) = self.last_player_position else {
-            return (to_spawn, to_despawn);
-        };
-
-        // Rebuild in-range list
-        self.in_range_skulls.clear();
-        for (pos, skull) in &mut self.skulls {
-            skull.distance_squared = pos.distance_squared(px, py, pz);
+            skull.distance_squared = distance_squared(*position, player_position);
             if skull.distance_squared <= self.render_distance_squared {
-                self.in_range_skulls.push(*pos);
-            } else if skull.has_entity() {
-                // Out of range, despawn
-                to_despawn.push(*pos);
+                self.in_range.push(*position);
+            } else {
+                out_of_range.push(*position);
             }
         }
+        self.in_range.sort_by_key(|position| self.skulls[position].distance_squared);
 
-        // Sort by distance
-        let skulls = &self.skulls;
-        self.in_range_skulls.sort_by(|a, b| {
-            let dist_a = skulls.get(a).map(|s| s.distance_squared).unwrap_or(f32::MAX);
-            let dist_b = skulls.get(b).map(|s| s.distance_squared).unwrap_or(f32::MAX);
-            dist_a.partial_cmp(&dist_b).unwrap_or(std::cmp::Ordering::Equal)
-        });
-
-        // Determine which skulls should have entities
-        for (i, pos) in self.in_range_skulls.iter().enumerate() {
-            if let Some(skull) = self.skulls.get(pos) {
-                if i < self.max_visible_skulls as usize {
-                    // Should have entity
-                    if !skull.has_entity() {
-                        to_spawn.push(*pos);
-                    }
-                } else {
-                    // Should not have entity
-                    if skull.has_entity() {
-                        to_despawn.push(*pos);
-                    }
-                }
-            }
+        // The ones that lose their entity go first, so there is room for the others
+        let visible = self.in_range.len().min(self.max_visible);
+        out_of_range.extend_from_slice(&self.in_range[visible..]);
+        for position in out_of_range {
+            self.free_entity(session, position);
         }
-
-        (to_spawn, to_despawn)
+        for position in self.in_range[..visible].to_vec() {
+            self.assign_entity(session, position);
+        }
     }
 
-    /// Clear all skulls
-    ///
-    /// Returns entity IDs that should be despawned.
-    pub fn clear(&mut self) -> Vec<u64> {
-        let entity_ids: Vec<u64> = self.skulls
-            .values()
-            .filter_map(|s| s.entity_id)
-            .collect();
+    fn assign_entity(&mut self, session: &GeyserSession, position: Position) {
+        let has_room = !self.culling_enabled || self.entity_count < self.max_visible;
+        let Some(skull) = self.skulls.get_mut(&position) else { return };
+        if has_room && skull.entity.is_none() {
+            skull.entity = Some(SkullPlayerEntity::spawn(session));
+            skull.update_entity(session, position);
+            self.entity_count += 1;
+        }
+    }
 
-        self.skulls.clear();
-        self.in_range_skulls.clear();
-        self.total_skull_entities = 0;
+    /// Returns whether there was an entity
+    fn free_entity(&mut self, session: &GeyserSession, position: Position) -> bool {
+        let entity = self.skulls.get_mut(&position).and_then(|skull| skull.entity.take());
+        if let Some(entity) = &entity {
+            entity.despawn(session);
+            self.entity_count -= 1;
+        }
+        entity.is_some()
+    }
+
+    fn reassign_entity(&mut self, session: &GeyserSession, position: Position) {
+        let had_entity = self.free_entity(session, position);
+        self.in_range.retain(|other| *other != position);
+        if had_entity && self.culling_enabled {
+            // The closest one without an entity gets it
+            let next = self.max_visible.checked_sub(1).and_then(|index| self.in_range.get(index));
+            if let Some(next) = next.copied() {
+                self.assign_entity(session, next);
+            }
+        }
+    }
+
+    /// Ported from: `SkullCache.clear`
+    pub fn clear(&mut self, session: &GeyserSession) {
+        for (_, skull) in self.skulls.drain() {
+            if let Some(entity) = skull.entity {
+                entity.despawn(session);
+            }
+        }
+        self.in_range.clear();
+        self.entity_count = 0;
         self.last_player_position = None;
-
-        entity_ids
-    }
-
-    /// Get the number of tracked skulls
-    pub fn len(&self) -> usize {
-        self.skulls.len()
-    }
-
-    /// Check if the cache is empty
-    pub fn is_empty(&self) -> bool {
-        self.skulls.is_empty()
     }
 }
 
-/// Extract the skin hash from a base64-encoded textures property
-fn extract_skin_hash(textures_property: &str) -> Option<String> {
-    // The textures property is base64-encoded JSON
-    // We need to decode it and extract the skin URL hash
-    let decoded = base64::engine::general_purpose::STANDARD
-        .decode(textures_property)
-        .ok()?;
-
-    let json: serde_json::Value = serde_json::from_slice(&decoded).ok()?;
-
-    // Navigate to textures.SKIN.url
-    let skin_url = json
-        .get("textures")?
-        .get("SKIN")?
-        .get("url")?
-        .as_str()?;
-
-    // The hash is the last part of the URL (after the last '/')
-    skin_url.rsplit('/').next().map(|s| s.to_string())
+impl Skull {
+    fn update_entity(&self, session: &GeyserSession, position: Position) {
+        if let Some(entity) = &self.entity {
+            entity.update(session, position, self.state, &self.skin_url, self.owner);
+        }
+    }
 }
 
-use base64::Engine;
+/// Ported from: `SkullCache.translateCustomSkull`
+fn defined_block(session: &GeyserSession, skin_hash: &str, state: BlockState) -> Option<u32> {
+    let skull = BlockRegistries::custom_skulls().get(&skin_hash.to_string())?;
+    let bedrock_state = match state.facing() {
+        Some(facing) => skull.wall_state(wall_skull_degrees(facing) as i32),
+        None => skull.floor_state(state.number("rotation").unwrap_or_default()),
+    };
+    session.block_mappings()?.custom_state_id(skull.identifier(), &bedrock_state)
+}
+
+fn distance_squared((x, y, z): Position, to: Vec3f) -> i32 {
+    let square = |a: i32, b: f32| (a - b.floor() as i32).pow(2);
+    square(x, to.x) + square(y, to.y) + square(z, to.z)
+}
+
+fn moved_squared(from: Vec3f, to: Vec3f) -> f32 {
+    (from.x - to.x).powi(2) + (from.y - to.y).powi(2) + (from.z - to.z).powi(2)
+}
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
+    use std::sync::atomic::{AtomicI32, Ordering};
+    use std::time::Duration;
+
+    use bedrock_protocol_rs::packet::{
+        AddPlayerPacket, MoveMode, MovePlayerPacket, PlayerListAction, PlayerListPacket,
+        RemoveEntityPacket, SetEntityDataPacket,
+    };
+    use bedrock_protocol_rs::types::EntityDataValue;
+    use geyserite_protocol_java::data::component::ProfileProperty;
+
     use super::*;
+    use crate::entity::player::PLAYER_OFFSET;
+    use crate::level::block::java_block::state;
+    use bedrock_protocol_rs::Connection;
+    use crate::registry::custom_types::CustomSkull;
+    use crate::registry::BlockMappings;
+    use crate::skin::web::testing::{answer_skin, requests, textures_property};
 
-    #[test]
-    fn test_skull_cache_basic() {
-        let mut cache = SkullCache::default();
+    /// Versions that don't exist, so every test has its own mappings
+    static NEXT_PROTOCOL: AtomicI32 = AtomicI32::new(9000);
 
-        let pos = BlockPos::new(10, 64, 20);
-        cache.put_skull(pos, Some(Uuid::nil()), None, 1234);
-
-        assert!(cache.get_skull(&pos).is_some());
-        assert_eq!(cache.len(), 1);
-
-        let result = cache.remove_skull(&pos);
-        assert!(result.is_some());
-        assert!(cache.get_skull(&pos).is_none());
-        assert_eq!(cache.len(), 0);
+    async fn session() -> Arc<GeyserSession> {
+        let session = Arc::new(GeyserSession::for_test().await);
+        session.set_self_ref(&session);
+        session
     }
 
-    #[test]
-    fn test_block_pos_distance() {
-        let pos = BlockPos::new(0, 64, 0);
-        let dist_sq = pos.distance_squared(3.0, 64.0, 4.0);
-        assert_eq!(dist_sq, 25.0); // 3^2 + 0^2 + 4^2 = 9 + 16 = 25
+    /// A session that has the head with this skin as a block of its own
+    pub(crate) async fn session_with_defined_head(skin_hash: &str) -> Arc<GeyserSession> {
+        let skull = CustomSkull::new(skin_hash).unwrap();
+        let mut states = HashMap::new();
+        for rotation in 0..16 {
+            let key = (skull.identifier().to_string(), skull.floor_state(rotation));
+            states.insert(key, 5000 + rotation);
+        }
+        BlockRegistries::custom_skulls().insert(skin_hash.to_string(), Arc::new(skull));
+        let mappings = BlockMappings { custom_states: states, ..Default::default() };
+        let protocol = NEXT_PROTOCOL.fetch_add(1, Ordering::Relaxed);
+        BlockRegistries::blocks().register(protocol, Arc::new(mappings));
+
+        let translators = crate::translator::inventory::InventoryTranslatorRegistry::new();
+        let connection = Connection::for_test().await;
+        let session = GeyserSession::new(connection, protocol, Arc::new(translators));
+        let session = Arc::new(session);
+        session.set_self_ref(&session);
+        session
     }
 
-    #[test]
-    fn test_entity_tracking() {
-        let mut cache = SkullCache::new(-1, 64); // Unlimited skulls
-        let pos = BlockPos::new(0, 64, 0);
-
-        cache.put_skull(pos, None, None, 1234);
-        assert!(cache.can_spawn_entity());
-        assert_eq!(cache.total_entities(), 0);
-
-        cache.assign_entity(&pos, 12345);
-        assert_eq!(cache.total_entities(), 1);
-
-        let entity_id = cache.free_entity(&pos);
-        assert_eq!(entity_id, Some(12345));
-        assert_eq!(cache.total_entities(), 0);
+    fn cache(max_visible_custom_skulls: i32, custom_skull_render_distance: i32) -> SkullCache {
+        SkullCache::new(&GameplayConfig {
+            max_visible_custom_skulls,
+            custom_skull_render_distance,
+            ..Default::default()
+        })
     }
 
-    #[test]
-    fn test_culling() {
-        let mut cache = SkullCache::new(2, 64); // Max 2 skulls
-
-        cache.update_player_position(0.0, 64.0, 0.0);
-
-        // Add 3 skulls at different distances
-        let pos1 = BlockPos::new(10, 64, 0);
-        let pos2 = BlockPos::new(20, 64, 0);
-        let pos3 = BlockPos::new(30, 64, 0);
-
-        cache.put_skull(pos1, None, None, 1);
-        cache.put_skull(pos2, None, None, 2);
-        cache.put_skull(pos3, None, None, 3);
-
-        let visible = cache.get_visible_skulls();
-        assert_eq!(visible.len(), 2); // Should only return 2 (max_visible_skulls)
-
-        // The closest skulls should be returned
-        assert_eq!(visible[0].position, pos1);
-        assert_eq!(visible[1].position, pos2);
+    fn profile(textures: String) -> ResolvableProfile {
+        ResolvableProfile {
+            name: Some("Alex".to_string()),
+            uuid: Some(Uuid::nil()),
+            properties: vec![ProfileProperty {
+                name: "textures".to_string(),
+                value: textures,
+                signature: None,
+            }],
+            dynamic: false,
+        }
     }
 
-    #[test]
-    fn test_update_visible_skulls() {
-        let mut cache = SkullCache::new(2, 64); // Max 2 skulls
-
-        // Add 3 skulls
-        let pos1 = BlockPos::new(10, 64, 0);
-        let pos2 = BlockPos::new(20, 64, 0);
-        let pos3 = BlockPos::new(30, 64, 0);
-
-        cache.put_skull(pos1, None, None, 1);
-        cache.put_skull(pos2, None, None, 2);
-        cache.put_skull(pos3, None, None, 3);
-
-        // Update player position and get spawn/despawn lists
-        cache.update_player_position(0.0, 64.0, 0.0);
-        let (to_spawn, to_despawn) = cache.update_visible_skulls();
-
-        // Should spawn entities for 2 closest skulls
-        assert_eq!(to_spawn.len(), 2);
-        assert!(to_spawn.contains(&pos1));
-        assert!(to_spawn.contains(&pos2));
-        assert!(to_despawn.is_empty());
+    fn head_on_floor(rotation: &str) -> BlockState {
+        state("player_head", &[("rotation", rotation)])
     }
 
-    #[test]
-    fn test_entity_id_generation() {
-        let mut cache = SkullCache::default();
-
-        let id1 = cache.get_next_entity_id();
-        let id2 = cache.get_next_entity_id();
-        let id3 = cache.get_next_entity_id();
-
-        assert_eq!(id1, 1);
-        assert_eq!(id2, 2);
-        assert_eq!(id3, 3);
+    fn put(cache: &mut SkullCache, session: &GeyserSession, x: i32) {
+        let profile = profile(textures_property("nobody"));
+        assert!(cache.put_skull(session, (x, 64, 0), &profile, head_on_floor("0")));
     }
 
-    #[test]
-    fn test_clear_returns_entities() {
-        let mut cache = SkullCache::default();
+    fn walk_to(cache: &mut SkullCache, session: &GeyserSession, x: f32) {
+        let position = Vec3f::new(x, 64.0, 0.5);
+        session.player_entity().base().set_position(position);
+        cache.update_visible_skulls(session);
+    }
 
-        let pos1 = BlockPos::new(10, 64, 0);
-        let pos2 = BlockPos::new(20, 64, 0);
+    /// The x coordinates of the heads that are there for Bedrock
+    fn shown(cache: &SkullCache) -> Vec<i32> {
+        let skulls = cache.skulls.iter().filter(|(_, skull)| skull.entity.is_some());
+        let mut shown: Vec<_> = skulls.map(|((x, _, _), _)| *x).collect();
+        shown.sort_unstable();
+        assert_eq!(shown.len(), cache.entity_count);
+        shown
+    }
 
-        cache.put_skull(pos1, None, None, 1);
-        cache.put_skull(pos2, None, None, 2);
+    #[tokio::test]
+    async fn only_the_closest_heads_are_shown() {
+        let session = session().await;
+        let mut cache = cache(2, 32);
+        for x in [0, 10, 20, 40] {
+            put(&mut cache, &session, x);
+        }
+        // Nobody knows yet where the player is
+        assert!(shown(&cache).is_empty());
 
-        cache.assign_entity(&pos1, 100);
-        cache.assign_entity(&pos2, 200);
+        walk_to(&mut cache, &session, 0.0);
+        assert_eq!(shown(&cache), [0, 10]);
+        assert_eq!(session.take_sent::<AddPlayerPacket>().len(), 2);
 
-        let entity_ids = cache.clear();
-        assert_eq!(entity_ids.len(), 2);
-        assert!(entity_ids.contains(&100));
-        assert!(entity_ids.contains(&200));
-        assert!(cache.is_empty());
+        // Too short to make a difference
+        walk_to(&mut cache, &session, 1.0);
+        walk_to(&mut cache, &session, 15.0);
+        assert_eq!(shown(&cache), [10, 20]);
+        assert_eq!(session.take_sent::<AddPlayerPacket>().len(), 1);
+        assert_eq!(session.take_sent::<RemoveEntityPacket>().len(), 1);
+
+        walk_to(&mut cache, &session, 100.0);
+        assert!(shown(&cache).is_empty());
+        assert_eq!(session.take_sent::<RemoveEntityPacket>().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_close_new_head_takes_the_place_of_the_farthest() {
+        let session = session().await;
+        let mut cache = cache(2, 32);
+        walk_to(&mut cache, &session, 0.0);
+        for x in [5, 10, 20] {
+            put(&mut cache, &session, x);
+        }
+        assert_eq!(shown(&cache), [5, 10]);
+        put(&mut cache, &session, 1);
+        assert_eq!(shown(&cache), [1, 5]);
+        // Not in range
+        put(&mut cache, &session, 32);
+        assert_eq!(shown(&cache), [1, 5]);
+
+        // The next one gets the free place
+        cache.remove_skull(&session, (5, 64, 0));
+        assert_eq!(shown(&cache), [1, 10]);
+        cache.remove_skull(&session, (20, 64, 0));
+        assert_eq!(shown(&cache), [1, 10]);
+    }
+
+    #[tokio::test]
+    async fn heads_are_gone_with_their_chunk_or_the_dimension() {
+        let session = session().await;
+        let mut cache = cache(-1, 32);
+        // Without a limit the position of the player doesn't matter
+        for x in [-1, 0, 15, 16] {
+            put(&mut cache, &session, x);
+        }
+        assert_eq!(shown(&cache), [-1, 0, 15, 16]);
+        cache.remove_chunk(&session, 0, 0);
+        assert_eq!(shown(&cache), [-1, 16]);
+        assert_eq!(session.take_sent::<RemoveEntityPacket>().len(), 2);
+        cache.clear(&session);
+        assert!(shown(&cache).is_empty());
+        assert_eq!(session.take_sent::<RemoveEntityPacket>().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_profile_without_a_skin_changes_nothing() {
+        let session = session().await;
+        let mut cache = cache(-1, 32);
+        put(&mut cache, &session, 0);
+        for textures in ["not base64!", "e30="] {
+            let profile = profile(textures.to_string());
+            assert!(!cache.put_skull(&session, (0, 64, 0), &profile, head_on_floor("0")));
+        }
+        assert_eq!(shown(&cache), [0]);
+    }
+
+    fn flags(session: &GeyserSession) -> Vec<u128> {
+        let packets = session.take_sent::<SetEntityDataPacket>();
+        packets.into_iter().map(|packet| packet.metadata.flags).collect()
+    }
+
+    #[tokio::test]
+    async fn a_head_can_be_seen_once_it_has_its_skin() {
+        let session = session().await;
+        let mut cache = cache(-1, 32);
+        let head = profile(answer_skin("red_head", [255, 0, 0, 255]));
+        assert!(cache.put_skull(&session, (1, 64, -2), &head, head_on_floor("4")));
+
+        let [player] = &session.take_sent::<AddPlayerPacket>()[..] else { panic!() };
+        assert_eq!(player.metadata.flags, 1 << 5);
+        assert_eq!(player.metadata.entries[&38], EntityDataValue::Float(1.08));
+        assert_eq!(player.username, "");
+        let [teleport, look] = &session.take_sent::<MovePlayerPacket>()[..] else { panic!() };
+        assert_eq!((teleport.mode, look.mode), (MoveMode::Teleport, MoveMode::Normal));
+        for packet in [teleport, look] {
+            let position = &packet.position;
+            assert_eq!((position.x, position.z), (1.5, -1.5));
+            assert!((position.y - (63.99 + PLAYER_OFFSET)).abs() < 1e-4);
+            assert_eq!((packet.rotation.y, packet.rotation.z), (270.0, 270.0));
+        }
+
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!(flags(&session), [0]);
+        let [add, remove] = &session.take_sent::<PlayerListPacket>()[..] else { panic!() };
+        let PlayerListAction::Add(entries) = &add.action else { panic!() };
+        assert_eq!(entries[0].uuid, player.uuid);
+        assert_eq!(entries[0].skin.skin_data[..4], [255, 0, 0, 255]);
+        assert!(entries[0].skin.skin_resource_patch.contains("geometry.humanoid.customskull"));
+        assert!(matches!(&remove.action, PlayerListAction::Remove(uuids) if uuids[..] == [player.uuid]));
+
+        // It turned, but it's still the same head
+        assert_eq!(cache.update_skull(&session, (1, 64, -2), head_on_floor("8")), None);
+        assert_eq!(session.take_sent::<MovePlayerPacket>()[0].rotation.y, 0.0);
+        assert!(flags(&session).is_empty());
+
+        // Another one is hidden until it's loaded
+        let other = profile(answer_skin("blue_head", [0, 0, 255, 255]));
+        assert!(cache.put_skull(&session, (1, 64, -2), &other, head_on_floor("8")));
+        assert_eq!(flags(&session), [1 << 5]);
+        cache.remove_skull(&session, (1, 64, -2));
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert!(flags(&session).is_empty());
+        let url = |texture| format!("https://textures.minecraft.net/texture/{texture}");
+        assert_eq!(requests(&url("red_head")), 1);
+    }
+
+    #[tokio::test]
+    async fn a_head_at_a_wall_touches_it() {
+        let session = session().await;
+        let mut cache = cache(-1, 32);
+        let head = profile(textures_property("nobody"));
+        for (facing, x, z, yaw) in [
+            ("north", 0.5, 0.74, 180.0),
+            ("south", 0.5, 0.26, 0.0),
+            ("west", 0.74, 0.5, 90.0),
+            ("east", 0.26, 0.5, 270.0),
+        ] {
+            let wall = state("player_wall_head", &[("facing", facing)]);
+            assert!(cache.put_skull(&session, (0, 0, 0), &head, wall));
+            let packet = &session.take_sent::<MovePlayerPacket>()[0];
+            let position = &packet.position;
+            assert!((position.x - x).abs() < 1e-4 && (position.z - z).abs() < 1e-4, "{facing}");
+            assert!((position.y - (0.24 + PLAYER_OFFSET)).abs() < 1e-4);
+            assert_eq!(packet.rotation.y, yaw);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_defined_head_is_a_block_instead_of_an_entity() {
+        let session = session_with_defined_head("d0d0cafe").await;
+        let mut cache = cache(1, 32);
+        walk_to(&mut cache, &session, 0.0);
+        put(&mut cache, &session, 0);
+        put(&mut cache, &session, 5);
+        assert_eq!(shown(&cache), [0]);
+
+        let defined = profile(textures_property("d0d0cafe"));
+        assert!(cache.put_skull(&session, (0, 64, 0), &defined, head_on_floor("3")));
+        assert_eq!(cache.defined_block((0, 64, 0)), Some(5003));
+        assert_eq!(shown(&cache), [5]);
+        let turned = cache.update_skull(&session, (0, 64, 0), head_on_floor("9"));
+        assert_eq!(turned, Some(5009));
+
+        walk_to(&mut cache, &session, 10.0);
+        walk_to(&mut cache, &session, 0.0);
+        assert_eq!(shown(&cache), [5]);
     }
 }

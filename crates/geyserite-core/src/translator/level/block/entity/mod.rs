@@ -33,6 +33,9 @@ pub use bedrock_only::{bedrock_only_tag, has_bedrock_only_tag, piston_tag};
 pub(crate) use bedrock_only::block_state_nbt;
 pub(crate) use double_chest::pair_position;
 pub use sign::SignBlockEntityTranslator;
+#[cfg(test)]
+pub(crate) use skull::log_invalid_skull;
+pub use skull::translate_skull;
 pub(crate) use structure_block::{bedrock_mirror, bedrock_rotation, calculate_offset};
 
 use crate::level::block::types::BlockState;
@@ -155,6 +158,14 @@ pub fn block_entity_tag(
     }
     let translator = translator(block_entity_type);
     Some(translator.block_entity_tag(session, block_entity_type, position, java, state))
+}
+
+/// Puts the block into the chunk cache, together with an empty chunk around it
+#[cfg(test)]
+pub(crate) fn update_test_chunk(session: &GeyserSession, state: BlockState, (x, y, z): Position) {
+    let mut cache = session.chunk_cache().write();
+    cache.add_empty_chunk(x >> 4, z >> 4);
+    cache.update_block(x, y, z, state.java_id());
 }
 
 #[cfg(test)]

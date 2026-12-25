@@ -28,7 +28,6 @@ use crate::session::cache::WaypointOperation;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::translator::protocol::java::{
-    GameEvent, GameEventPacket, JavaGameMode, WinGameValue,
     ClientboundTrackedWaypointPacket, WaypointData, WaypointIcon, WaypointIdentity, WaypointPayload,
     JavaAddEntityTranslator,
     JavaAnimateTranslator,
@@ -496,51 +495,7 @@ impl JavaPacketHandler {
 
     fn handle_game_event(&self, data: &mut Bytes) {
         match ClientboundGameEventPacket::deserialize(data) {
-            Ok(pkt) => {
-                // Convert protocol packet to translator's expected format
-                // Event types from Java: https://wiki.vg/Protocol#Game_Event
-                let event = match pkt.event {
-                    0 => GameEvent::NoRespawnBlockAvailable,
-                    1 => GameEvent::StopRaining,
-                    2 => GameEvent::StartRaining,
-                    3 => {
-                        // Change game mode
-                        let mode = match pkt.value as u8 {
-                            0 => JavaGameMode::Survival,
-                            1 => JavaGameMode::Creative,
-                            2 => JavaGameMode::Adventure,
-                            3 => JavaGameMode::Spectator,
-                            _ => {
-                                warn!("Unknown game mode: {}", pkt.value);
-                                return;
-                            }
-                        };
-                        GameEvent::ChangeGameMode(mode)
-                    }
-                    4 => {
-                        // Win game (credits)
-                        let value = if pkt.value == 0.0 {
-                            WinGameValue::SeenBefore
-                        } else {
-                            WinGameValue::FirstTime
-                        };
-                        GameEvent::WinGame(value)
-                    }
-                    7 => GameEvent::RainLevelChange(pkt.value),
-                    8 => GameEvent::ThunderLevelChange(pkt.value),
-                    10 => GameEvent::ElderGuardianEffect,
-                    11 => GameEvent::ImmediateRespawn(pkt.value != 0.0),
-                    // Event 5 = demo, 6 = arrow hit player, 9 = play pufferfish sting sound
-                    6 => GameEvent::ArrowHitSound,
-                    _ => {
-                        debug!("Unhandled game event type: {}", pkt.event);
-                        return;
-                    }
-                };
-
-                let game_event_packet = GameEventPacket { event };
-                JavaGameEventTranslator.translate(&self.session, game_event_packet);
-            }
+            Ok(pkt) => JavaGameEventTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode GameEvent packet: {}", e),
         }
     }

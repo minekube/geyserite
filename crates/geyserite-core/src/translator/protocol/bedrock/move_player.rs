@@ -121,6 +121,7 @@ pub(super) fn move_player(session: &GeyserSession, packet: &PlayerAuthInputPacke
                 });
             }
             session.input_cache().mark_position_packet_sent();
+            session.skull_cache().write().update_visible_skulls(session);
         } else {
             tracing::debug!(?new_position, "Sending the client back, it can't have moved there");
             session.collision_manager().recalculate_position(session);
@@ -134,6 +135,7 @@ pub(super) fn move_player(session: &GeyserSession, packet: &PlayerAuthInputPacke
         if has_vehicle {
             // Chunks load around the player
             player.set_position_from_bedrock(session, new_position);
+            session.skull_cache().write().update_visible_skulls(session);
         }
     } else if horizontal_collision != session.input_cache().last_horizontal_collision()
         || on_ground != base.is_on_ground()

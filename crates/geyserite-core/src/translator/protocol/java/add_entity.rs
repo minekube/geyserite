@@ -23,6 +23,8 @@ use crate::entity::{
     Entity, EntityBase, EntityFlag, JavaEntityType, PlayerEntity, Vec3f, ENTITY_DEFINITIONS,
 };
 use crate::session::GeyserSession;
+use crate::skin::manager::request_and_handle_skin_and_cape;
+use crate::skin::Avatar;
 use crate::translator::item::BedrockItemData;
 use crate::translator::PacketTranslator;
 use geyserite_api::{EventBus, GeyserEntityDefinition, ServerSpawnEntityEvent};
@@ -1768,12 +1770,13 @@ impl JavaAddEntityTranslator {
                 session.player_entity().uuid(),
                 position,
                 Some(session.username()),
-                None, // No textures property for fake player
+                session.player_entity().textures(),
             ));
             player.set_entity_id(packet.entity_id);
             player.set_motion(motion);
             player.set_rotation(packet.yaw, packet.pitch, packet.head_yaw);
             player.send_player(session);
+            request_and_handle_skin_and_cape(session, Avatar::player(&player));
             return;
         }
 
@@ -1792,6 +1795,7 @@ impl JavaAddEntityTranslator {
 
             // Spawn the player
             player.send_player(session);
+            request_and_handle_skin_and_cape(session, Avatar::player(&player));
         } else {
             tracing::error!(
                 "Received add entity packet for player {} but player not in player list",

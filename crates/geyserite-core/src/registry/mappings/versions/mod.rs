@@ -5,4 +5,5 @@
 
 pub mod block;
 pub mod item;
+pub mod skull;
 pub mod waypoint;

@@ -10,6 +10,7 @@ use bytes::BytesMut;
 use once_cell::sync::Lazy;
 
 use crate::session::GeyserSession;
+use crate::text::GeyserLocale;
 
 use crate::level::chunk::bitarray::BitArrayVersion;
 use crate::level::chunk::{BlockStorage, GeyserChunkSection};
@@ -141,16 +142,9 @@ pub fn update_chunk_position(session: &GeyserSession, x: i32, y: i32, z: i32) {
 pub fn send_empty_chunk(session: &GeyserSession, chunk_x: i32, chunk_z: i32, force_update: bool) {
     use bedrock_protocol_rs::packet::{LevelChunkPacket, UpdateBlockPacket};
 
-    // Get dimension info from session
-    let dimension_id = session.bedrock_dimension();
-    // Dimension heights: Overworld=384 (-64 to 320), Nether=256 (0-128), End=256 (0-256)
-    let dimension_height = match dimension_id {
-        0 => 384, // Overworld
-        1 => 256, // Nether
-        2 => 256, // The End
-        _ => 384, // Default to overworld
-    };
-    let bedrock_sub_chunk_count = dimension_height >> 4;
+    let dimension = session.bedrock_dimension_type();
+    let dimension_id = dimension.bedrock_id();
+    let bedrock_sub_chunk_count = dimension.height >> 4;
 
     // Use cached payload to avoid re-building on every call
     let data = {
@@ -191,13 +185,14 @@ pub fn send_empty_chunk(session: &GeyserSession, chunk_x: i32, chunk_z: i32, for
 
     // If force_update is true, send a block update to force client refresh
     if force_update {
-        // Send a stone block at chunk center to force update
-        let block_packet = UpdateBlockPacket::new(
-            chunk_x << 4,
-            80,
-            chunk_z << 4,
-            session.bedrock_block_id(1),
-        );
+        let block_packet = UpdateBlockPacket {
+            block_position_x: chunk_x << 4,
+            block_position_y: 80,
+            block_position_z: chunk_z << 4,
+            definition_runtime_id: session.bedrock_block_id(1),
+            flags: Default::default(),
+            data_layer: 0,
+        };
         session.send_packet(&block_packet);
     }
 
@@ -224,6 +219,32 @@ pub fn send_empty_chunks(
             send_empty_chunk(session, x, z, force_update);
         }
     }
+}
+
+/// Takes over the height of the dimension of the server, and warns if Bedrock doesn't support it.
+/// This must be done after the player has switched dimensions.
+pub fn load_dimension(session: &GeyserSession) {
+    let Some(dimension) = session.dimension_type() else { return };
+    let (min_y, max_y) = (dimension.min_y, dimension.min_y + dimension.height);
+
+    let bedrock = session.bedrock_dimension_type();
+    if min_y < bedrock.min_y || (bedrock.do_upper_height_warn && max_y > bedrock.max_y()) {
+        tracing::warn!(
+            "{}",
+            GeyserLocale::get_locale_string_log_args(
+                "geyser.network.translator.chunk.out_of_bounds",
+                &[
+                    &bedrock.min_y.to_string(),
+                    &bedrock.max_y().to_string(),
+                    &session.dimension().unwrap_or_default(),
+                ],
+            )
+        );
+    }
+
+    let mut chunks = session.chunk_cache().write();
+    chunks.set_min_y(min_y);
+    chunks.set_height_y(dimension.height);
 }
 
 #[cfg(test)]

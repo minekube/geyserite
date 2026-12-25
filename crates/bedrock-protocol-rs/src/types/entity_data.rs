@@ -530,6 +530,12 @@ pub mod entity_data_id {
     pub const HITBOX: u32 = 118;
     /// How frozen an entity looks, 0.0-1.0 (Float)
     pub const FREEZING_EFFECT_STRENGTH: u32 = 120;
+    /// Where the player died last (Vector3i)
+    pub const PLAYER_LAST_DEATH_POS: u32 = 128;
+    /// The dimension that the player died in last (Int)
+    pub const PLAYER_LAST_DEATH_DIMENSION: u32 = 129;
+    /// Whether the player died before (Byte)
+    pub const PLAYER_HAS_DIED: u32 = 130;
     /// Seat third person camera radius (Float) - added in v800
     pub const SEAT_THIRD_PERSON_CAMERA_RADIUS: u32 = 134;
     /// Seat camera relax distance smoothing (Float) - added in v800

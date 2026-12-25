@@ -733,9 +733,9 @@ impl EntityBase {
     }
 
     /// Set air supply
-    pub fn set_air_supply(&self, air: i16) {
+    pub fn set_air_supply(&self, air: i32) {
         let max = *self.air_supply_max.read();
-        *self.air_supply.write() = air.clamp(0, max);
+        *self.air_supply.write() = air.clamp(0, max.into()) as i16;
         self.extra_entity_data.mark_changed(entity_data_id::AIR_SUPPLY);
         self.metadata_dirty.store(true, Ordering::Release);
     }
@@ -1264,7 +1264,7 @@ impl EntityBase {
         self.set_bounding_box_width(DEFAULT_WIDTH);
         self.set_bounding_box_height(DEFAULT_HEIGHT);
         self.set_air_supply_max(DEFAULT_AIR_SUPPLY);
-        self.set_air_supply(DEFAULT_AIR_SUPPLY);
+        self.set_air_supply(DEFAULT_AIR_SUPPLY.into());
         self.set_freezing_effect_strength(0.0);
     }
 }
@@ -1860,6 +1860,11 @@ pub trait Entity: Send + Sync {
         false
     }
 
+    /// This entity as a player other than the one of the session, if it is one
+    fn as_player(self: std::sync::Arc<Self>) -> Option<std::sync::Arc<crate::entity::PlayerEntity>> {
+        None
+    }
+
     // Equipment methods for living entities
     // Default implementations do nothing for non-living entities
 
@@ -1921,6 +1926,11 @@ pub trait Entity: Send + Sync {
     /// Returns 0.0 for non-living entities.
     fn health(&self) -> f32 {
         0.0
+    }
+
+    /// Sets how much air is left, in ticks
+    fn set_air_supply(&self, amount: i32) {
+        self.base().set_air_supply(amount);
     }
 
     /// Get the max health of this entity

@@ -7,87 +7,12 @@
 //! This includes dimensions, biomes, damage types, chat types, enchantments, etc.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::inventory::instrument::GeyserInstrument;
 use crate::item::enchantment::Enchantment;
+use crate::level::JavaDimension;
 use crate::registry::BiomeIdentifiers;
-
-/// A dimension type definition from the server
-#[derive(Debug, Clone)]
-pub struct DimensionType {
-    /// Dimension identifier (e.g., "minecraft:overworld")
-    pub id: String,
-    /// Registry ID (index in list)
-    pub registry_id: i32,
-    /// Whether this is a piglin-safe dimension
-    pub piglin_safe: bool,
-    /// Whether natural spawning occurs
-    pub natural: bool,
-    /// Ambient light level (0.0 to 1.0)
-    pub ambient_light: f32,
-    /// Fixed time (None = normal day/night cycle)
-    pub fixed_time: Option<i64>,
-    /// Whether the dimension has infiniburn
-    pub infiniburn: String,
-    /// Whether this is an ultrawarm dimension (nether)
-    pub ultrawarm: bool,
-    /// Whether the dimension has a ceiling
-    pub has_ceiling: bool,
-    /// Whether the dimension has skylight
-    pub has_skylight: bool,
-    /// Minimum Y coordinate
-    pub min_y: i32,
-    /// Dimension height
-    pub height: i32,
-    /// Logical height (for teleportation)
-    pub logical_height: i32,
-    /// Coordinate scale (nether = 8)
-    pub coordinate_scale: f64,
-    /// Whether beds work
-    pub bed_works: bool,
-    /// Whether respawn anchors work
-    pub respawn_anchor_works: bool,
-    /// Monster spawn light level
-    pub monster_spawn_light_level: i32,
-    /// Monster spawn block light limit
-    pub monster_spawn_block_light_limit: i32,
-    /// The resource key (e.g. `"minecraft:overworld"`) of this dimension's default clock, or
-    /// `None` if the dimension doesn't declare one.
-    ///
-    /// Added in upstream commit ee8e3d5c0 (26.1) as part of Minecraft's client-side clock
-    /// rework (arbitrary server-defined per-dimension clocks, not just the day-night cycle).
-    /// Matches Java's `JavaDimension.defaultClock()` (`RegistryCache.register(
-    /// JavaRegistries.DIMENSION_TYPE, JavaDimension::read)`). `JavaSetTimeTranslator` uses this
-    /// to pick which entry of `ClientboundSetTimePacket.getClockUpdates()` applies to the
-    /// player's current dimension - see `crate::translator::protocol::java::set_time`.
-    pub default_clock: Option<String>,
-}
-
-impl Default for DimensionType {
-    fn default() -> Self {
-        Self {
-            id: "minecraft:overworld".to_string(),
-            registry_id: 0,
-            piglin_safe: false,
-            natural: true,
-            ambient_light: 0.0,
-            fixed_time: None,
-            infiniburn: "#minecraft:infiniburn_overworld".to_string(),
-            ultrawarm: false,
-            has_ceiling: false,
-            has_skylight: true,
-            min_y: -64,
-            height: 384,
-            logical_height: 384,
-            coordinate_scale: 1.0,
-            bed_works: true,
-            respawn_anchor_works: false,
-            monster_spawn_light_level: 0,
-            monster_spawn_block_light_limit: 0,
-            default_clock: None,
-        }
-    }
-}
 
 /// A biome definition from the server
 #[derive(Debug, Clone)]
@@ -302,10 +227,8 @@ pub struct JukeboxSong {
 /// Registry cache storing server-sent registry data
 #[derive(Debug, Default)]
 pub struct RegistryCache {
-    /// Dimension types by identifier
-    dimensions: HashMap<String, DimensionType>,
-    /// Dimension types by registry ID
-    dimensions_by_id: HashMap<i32, String>,
+    /// Dimension types in the order of their network IDs
+    dimensions: Vec<(String, Arc<JavaDimension>)>,
 
     /// Biomes by identifier
     biomes: HashMap<String, BiomeData>,
@@ -384,7 +307,6 @@ impl RegistryCache {
     /// Clear all cached data (for reconnection)
     pub fn clear(&mut self) {
         self.dimensions.clear();
-        self.dimensions_by_id.clear();
         self.biomes.clear();
         self.biomes_by_id.clear();
         self.damage_types.clear();
@@ -406,34 +328,27 @@ impl RegistryCache {
 
     // ==================== Dimension Types ====================
 
-    /// Load dimension types from registry entries
-    pub fn load_dimensions(&mut self, entries: Vec<(String, i32, DimensionType)>) {
-        self.dimensions.clear();
-        self.dimensions_by_id.clear();
-        for (id, registry_id, mut dim) in entries {
-            dim.id = id.clone();
-            dim.registry_id = registry_id;
-            self.dimensions_by_id.insert(registry_id, id.clone());
-            self.dimensions.insert(id, dim);
-        }
-        tracing::debug!("Loaded {} dimension types", self.dimensions.len());
+    /// Load dimension types from registry entries, which are in the order of their network IDs
+    pub fn load_dimensions(&mut self, dimensions: Vec<(String, JavaDimension)>) {
+        self.dimensions =
+            dimensions.into_iter().map(|(id, dimension)| (id, Arc::new(dimension))).collect();
     }
 
-    /// Get a dimension type by identifier
-    pub fn dimension(&self, id: &str) -> Option<&DimensionType> {
-        self.dimensions.get(id)
+    /// Get a dimension type by its network ID
+    pub fn dimension_by_id(&self, id: i32) -> Option<Arc<JavaDimension>> {
+        let (_, dimension) = self.dimensions.get(usize::try_from(id).ok()?)?;
+        Some(dimension.clone())
     }
 
-    /// Get a dimension type by registry ID
-    pub fn dimension_by_id(&self, id: i32) -> Option<&DimensionType> {
-        self.dimensions_by_id
-            .get(&id)
-            .and_then(|name| self.dimensions.get(name))
+    /// The identifier of a dimension type of this registry
+    pub fn dimension_key(&self, dimension: &Arc<JavaDimension>) -> Option<&str> {
+        let (key, _) = self.dimensions.iter().find(|(_, it)| Arc::ptr_eq(it, dimension))?;
+        Some(key)
     }
 
     /// Get all dimension types
-    pub fn dimensions(&self) -> &HashMap<String, DimensionType> {
-        &self.dimensions
+    pub fn dimensions(&self) -> impl Iterator<Item = &JavaDimension> {
+        self.dimensions.iter().map(|(_, dimension)| dimension.as_ref())
     }
 
     // ==================== Biomes ====================
@@ -475,26 +390,14 @@ impl RegistryCache {
         &self.biomes
     }
 
-    /// Get the Bedrock biome ID for a Java registry ID
+    /// The Bedrock biome for the network ID of a Java biome. If it's unknown, one that fits to the
+    /// dimension.
     ///
-    /// This is used by the chunk translator to convert biome data.
-    /// Returns 0 (ocean) as default if no mapping is found.
-    /// Resolves a Java biome network ID to a Bedrock biome ID, never returning an unmapped/
-    /// invalid one. `current_bedrock_dimension` is the session's current Bedrock dimension ID
-    /// (`GeyserSession::bedrock_dimension()`), used to pick a dimension-appropriate fallback
-    /// (nether_wastes/the_end/ocean) for biomes that couldn't be mapped, instead of always
-    /// defaulting to ocean regardless of dimension.
-    ///
-    /// Ported from: `BiomeTranslator.bedrockBiomeId(GeyserSession, JavaRegistry, int)` (upstream
-    /// commit 001b7ce3b).
-    pub fn bedrock_biome_id(&self, java_registry_id: i32, current_bedrock_dimension: i32) -> i32 {
-        let bedrock_id = (java_registry_id >= 0)
-            .then(|| self.biome_by_id(java_registry_id))
-            .flatten()
-            .map(|b| b.bedrock_id);
-        match bedrock_id {
+    /// Ported from: `BiomeTranslator.bedrockBiomeId`
+    pub fn bedrock_biome_id(&self, java_id: i32, dimension: Option<&JavaDimension>) -> i32 {
+        match self.biome_by_id(java_id).map(|biome| biome.bedrock_id) {
             Some(id) if id != BiomeIdentifiers::UNKNOWN_BIOME => id,
-            _ => BiomeIdentifiers::fallback_biome_id(current_bedrock_dimension),
+            _ => BiomeIdentifiers::fallback_biome_id(dimension),
         }
     }
 
@@ -838,7 +741,9 @@ impl RegistryCache {
                 .map(|p| p.registry_id),
             "minecraft:damage_type" => self.damage_types.get(reference_key).map(|d| d.registry_id),
             "minecraft:chat_type" => self.chat_types.get(reference_key).map(|c| c.registry_id),
-            "minecraft:dimension_type" => self.dimensions.get(reference_key).map(|d| d.registry_id),
+            "minecraft:dimension_type" => {
+                self.dimensions.iter().position(|(key, _)| key == reference_key).map(|id| id as i32)
+            }
             "minecraft:worldgen/biome" => self.biomes.get(reference_key).map(|b| b.registry_id),
             "minecraft:jukebox_song" => self.jukebox_songs.get(reference_key).map(|s| s.registry_id),
             // Enchantments/instruments don't store their own registry ID on the value struct
@@ -898,32 +803,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_dimension_loading() {
+    fn dimensions_are_found_by_their_network_id() {
+        let nether = JavaDimension {
+            min_y: 0,
+            height: 256,
+            piglin_safe: true,
+            ultrawarm: true,
+            bedrock_id: 1,
+            is_nether_like: true,
+            default_clock: None,
+        };
+        let overworld = JavaDimension { height: 384, bedrock_id: 0, ..nether.clone() };
         let mut cache = RegistryCache::new();
+        cache.load_dimensions(vec![
+            ("minecraft:overworld".to_string(), overworld),
+            ("minecraft:the_nether".to_string(), nether.clone()),
+        ]);
 
-        let dims = vec![
-            ("minecraft:overworld".to_string(), 0, DimensionType {
-                has_skylight: true,
-                min_y: -64,
-                height: 384,
-                ..Default::default()
-            }),
-            ("minecraft:the_nether".to_string(), 1, DimensionType {
-                has_skylight: false,
-                min_y: 0,
-                height: 256,
-                ultrawarm: true,
-                coordinate_scale: 8.0,
-                ..Default::default()
-            }),
-        ];
-
-        cache.load_dimensions(dims);
-
-        assert_eq!(cache.dimensions().len(), 2);
-        assert!(cache.dimension("minecraft:overworld").is_some());
-        assert!(cache.dimension_by_id(1).is_some());
-        assert!(cache.dimension_by_id(1).unwrap().ultrawarm);
+        let found = cache.dimension_by_id(1).unwrap();
+        assert_eq!(*found, nether);
+        assert_eq!(cache.dimension_key(&found), Some("minecraft:the_nether"));
+        // From another server
+        assert_eq!(cache.dimension_key(&Arc::new(nether)), None);
+        assert!(cache.dimension_by_id(2).is_none() && cache.dimension_by_id(-1).is_none());
     }
 
     #[test]
@@ -945,31 +847,6 @@ mod tests {
         assert_eq!(cache.biomes().len(), 2);
         assert!(cache.biome("minecraft:desert").is_some());
         assert_eq!(cache.biome("minecraft:desert").unwrap().temperature, 2.0);
-    }
-
-    #[test]
-    fn test_dimension_default_clock() {
-        let mut cache = RegistryCache::new();
-
-        let dims = vec![
-            (
-                "minecraft:overworld".to_string(),
-                0,
-                DimensionType {
-                    default_clock: Some("minecraft:overworld".to_string()),
-                    ..Default::default()
-                },
-            ),
-            ("minecraft:the_end".to_string(), 1, DimensionType::default()),
-        ];
-        cache.load_dimensions(dims);
-
-        assert_eq!(
-            cache.dimension("minecraft:overworld").unwrap().default_clock,
-            Some("minecraft:overworld".to_string())
-        );
-        // No default_clock declared for this dimension.
-        assert_eq!(cache.dimension("minecraft:the_end").unwrap().default_clock, None);
     }
 
     #[test]

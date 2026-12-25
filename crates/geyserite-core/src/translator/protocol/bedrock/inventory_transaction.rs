@@ -34,8 +34,12 @@
 //! single-main-hand behavior until their own Java override hierarchy is ported;
 //! treating an unknown override as `PASS` would incorrectly send duplicate actions.
 
+use bedrock_protocol_rs::packet::LegacySetItemSlotData;
+
 use crate::inventory::InventoryHolderRef;
 use crate::session::GeyserSession;
+use crate::skin::fake_head_provider::{is_player_head, restore_original_skin, HELMET_SLOT};
+use crate::skin::Avatar;
 use crate::translator::PacketTranslator;
 use bedrock_protocol_rs::packet::{InventorySourceFlag, InventorySourceType};
 
@@ -132,6 +136,8 @@ pub struct ServerboundInventoryTransactionPacket {
     pub item_use_on_entity_data: Option<ItemUseOnEntityData>,
     /// Item release data
     pub item_release_data: Option<ItemReleaseData>,
+    /// Slots the client has already changed itself
+    pub legacy_slots: Vec<LegacySetItemSlotData>,
 }
 
 /// Item use data
@@ -378,6 +384,7 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
                             let held = session.player_inventory().read().item_in_hand().clone();
                             session.remember_current_book(&held);
                             session.use_item(Hand::MainHand);
+                            restore_skin_below_swapped_head(session, &packet);
                             if held.bundle_data().is_some() {
                                 let ticks = session.ticks() as i64;
                                 session.bundle_cache().write().await_release(ticks);
@@ -473,6 +480,29 @@ fn is_book_edit(session: &GeyserSession, packet: &ServerboundInventoryTransactio
 /// Bedrock 26.30 / protocol 1001 changed NORMAL transaction action ordering.
 fn normal_actions_are_reversed(protocol_version: i32) -> bool {
     protocol_version >= 1001
+}
+
+/// The player swaps an armor piece with the one in the hand. The inventory follows only once the
+/// server has answered, but by then the skin has to be back.
+fn restore_skin_below_swapped_head(
+    session: &GeyserSession,
+    packet: &ServerboundInventoryTransactionPacket,
+) {
+    const ARMOR: i8 = 6;
+    let ([action], [slots, ..]) = (packet.actions.as_slice(), packet.legacy_slots.as_slice()) else {
+        return;
+    };
+    let swaps_helmet = slots.container_id == ARMOR
+        && action.old_item.as_ref().is_some_and(|item| item.count > 0)
+        && (0..=8).contains(&packet.hotbar_slot)
+        && slots.slots.first() == Some(&0);
+    if !swaps_helmet {
+        return;
+    }
+    let helmet = session.player_inventory().read().get_item(HELMET_SLOT as usize).clone();
+    if is_player_head(session, &helmet) {
+        restore_original_skin(session, Avatar::own(session));
+    }
 }
 
 fn current_time_millis() -> u64 {
@@ -710,6 +740,7 @@ mod tests {
             item_use_data: None,
             item_use_on_entity_data: None,
             item_release_data: None,
+            legacy_slots: Vec::new(),
         }
     }
 
@@ -794,6 +825,7 @@ mod tests {
             item_use_data: None,
             item_use_on_entity_data: None,
             item_release_data: None,
+            legacy_slots: vec![],
         };
         assert_eq!(packet.transaction_type, TransactionType::Mismatch);
         assert_eq!(packet.hotbar_slot, 6);

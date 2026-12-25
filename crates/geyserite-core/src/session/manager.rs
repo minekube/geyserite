@@ -24,8 +24,6 @@ pub struct SessionManager {
     pending_sessions: DashMap<u64, Arc<GeyserSession>>,
     /// Sessions that are fully connected (logged into Java server)
     sessions: DashMap<Uuid, Arc<GeyserSession>>,
-    /// Sessions indexed by XUID for quick lookup
-    sessions_by_xuid: DashMap<String, Arc<GeyserSession>>,
     /// Track connections per IP for rate limiting
     connections_per_ip: DashMap<IpAddr, AtomicU32>,
     /// Next session ID
@@ -37,7 +35,6 @@ impl SessionManager {
         Self {
             pending_sessions: DashMap::new(),
             sessions: DashMap::new(),
-            sessions_by_xuid: DashMap::new(),
             connections_per_ip: DashMap::new(),
             next_session_id: AtomicU32::new(1),
         }
@@ -106,7 +103,10 @@ impl SessionManager {
 
     /// Get a session by XUID
     pub fn session_by_xuid(&self, xuid: &str) -> Option<Arc<GeyserSession>> {
-        self.sessions_by_xuid.get(xuid).map(|r| r.clone())
+        self.sessions
+            .iter()
+            .find(|session| session.value().xuid().as_deref() == Some(xuid))
+            .map(|session| session.value().clone())
     }
 
     /// Add a pending session (still authenticating)
@@ -128,26 +128,20 @@ impl SessionManager {
     }
 
     /// Promote a pending session to a full session (after Java login)
-    pub fn add_session(&self, uuid: Uuid, xuid: Option<String>, session: Arc<GeyserSession>) {
+    pub fn add_session(&self, uuid: Uuid, session: Arc<GeyserSession>) {
         self.pending_sessions.remove(&session.geyser_id());
-        self.sessions.insert(uuid, session.clone());
-        if let Some(xuid) = xuid {
-            self.sessions_by_xuid.insert(xuid, session);
+        // Whoever was still here as that player is about to be kicked by the Java server. It no
+        // longer finds itself then, so its connection stops counting now.
+        if let Some(replaced) = self.sessions.insert(uuid, session) {
+            self.decrement_connection_count(replaced.address().ip());
         }
     }
 
-    /// Remove a full session
-    pub fn remove_session(&self, uuid: &Uuid) -> Option<Arc<GeyserSession>> {
-        if let Some((_, session)) = self.sessions.remove(uuid) {
-            let ip = session.address().ip();
-            self.decrement_connection_count(ip);
-            // Also remove from xuid map
-            if let Some(xuid) = session.xuid() {
-                self.sessions_by_xuid.remove(&xuid);
-            }
-            Some(session)
-        } else {
-            None
+    /// Remove a full session, unless another one has taken over its UUID
+    pub fn remove_session(&self, session: &GeyserSession) {
+        let same = |_: &Uuid, other: &Arc<GeyserSession>| other.geyser_id() == session.geyser_id();
+        if self.sessions.remove_if(&session.player_uuid(), same).is_some() {
+            self.decrement_connection_count(session.address().ip());
         }
     }
 
@@ -196,7 +190,6 @@ impl SessionManager {
             entry.value().disconnect(reason);
         }
         self.sessions.clear();
-        self.sessions_by_xuid.clear();
         self.connections_per_ip.clear();
     }
 
@@ -313,5 +306,26 @@ mod tests {
             let _ = done.send((one_left, none_left));
         });
         assert_eq!(finished.recv_timeout(std::time::Duration::from_secs(5)), Ok((true, true)));
+    }
+
+    #[tokio::test]
+    async fn a_reconnect_takes_over_the_uuid_of_the_old_connection() {
+        let manager = SessionManager::new();
+        let uuid = Uuid::from_u128(7);
+        let [old, new] = [GeyserSession::for_test().await, GeyserSession::for_test().await].map(Arc::new);
+        for session in [&old, &new] {
+            session.set_uuid(uuid);
+            manager.add_pending_session(session.clone());
+        }
+        manager.add_session(uuid, old.clone());
+        assert_eq!((manager.session_count(), manager.pending_count()), (1, 1));
+
+        manager.add_session(uuid, new.clone());
+        manager.remove_session(&old);
+        assert!(Arc::ptr_eq(&manager.get_session(&uuid).unwrap(), &new));
+
+        manager.remove_session(&new);
+        assert_eq!(manager.total_count(), 0);
+        assert!(manager.connections_per_ip.is_empty());
     }
 }
