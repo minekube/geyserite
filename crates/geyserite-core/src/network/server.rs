@@ -276,7 +276,8 @@ impl Accepting {
                     if listener.admits(self.geyser, &self.attempts, &connection) {
                         init_session(self.geyser, connection, &self.outcomes);
                     } else {
-                        connection.close().await;
+                        // This takes a moment over NetherNet, and others want to join
+                        tokio::spawn(async move { connection.close().await });
                     }
                 }
                 Err(ConnectionError::Closed) => {
