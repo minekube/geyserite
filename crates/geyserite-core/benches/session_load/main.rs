@@ -293,6 +293,11 @@ impl heap::Usage {
     }
 }
 
+/// A port that is free for both TCP and UDP, Geyser listens on both
 fn free_port() -> u16 {
-    std::net::UdpSocket::bind("127.0.0.1:0").and_then(|it| it.local_addr()).expect("a port").port()
+    let free = || {
+        let port = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+        std::net::UdpSocket::bind(("127.0.0.1", port)).map(|_| port)
+    };
+    (0..100).find_map(|_| free().ok()).expect("a port")
 }
