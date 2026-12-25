@@ -21,9 +21,11 @@ use crate::session::GeyserSession;
 use crate::skin::fake_head_provider::{update_head, HELMET_SLOT};
 use crate::skin::Avatar;
 use crate::text::GeyserLocale;
+use crate::util::glider_utils::to_bedrock_chest;
 
 const CREATIVE: u32 = 1;
 const SIZE: i32 = 46;
+const CHEST_SLOT: usize = 6;
 
 /// Java slots: 0 crafting output, 1-4 crafting input, 5-8 armor, 9-35 main inventory,
 /// 36-44 hotbar, 45 offhand. Bedrock keeps hotbar (0-8) and main inventory (9-35) in one
@@ -46,7 +48,12 @@ fn bedrock_slot(slot: usize) -> Option<(u32, u32)> {
 
 fn item_data(session: &GeyserSession, slot: usize) -> ItemData {
     let item = session.player_inventory().read().get_item(slot).clone();
-    session.item_data(&item)
+    let data = session.item_data(&item);
+    if slot == CHEST_SLOT {
+        to_bedrock_chest(session, &item, data)
+    } else {
+        data
+    }
 }
 
 /// The server doesn't tell players again what they have put on themselves.
