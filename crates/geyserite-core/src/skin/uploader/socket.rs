@@ -24,7 +24,7 @@ pub(super) enum Event {
 }
 
 pub(super) struct Socket {
-    stream: WebSocketStream<MaybeTlsStream<TcpStream>>,
+    stream: Box<WebSocketStream<MaybeTlsStream<TcpStream>>>,
     ping: Interval,
     last_pong: Instant,
 }
@@ -61,7 +61,7 @@ impl Socket {
         let mut ping = tokio::time::interval(ping_every);
         ping.set_missed_tick_behavior(MissedTickBehavior::Delay);
         ping.reset();
-        Ok(Self { stream, ping, last_pong: Instant::now() })
+        Ok(Self { stream: Box::new(stream), ping, last_pong: Instant::now() })
     }
 
     /// Returns whether the message was sent. If it wasn't, the connection is lost, which
@@ -103,7 +103,7 @@ impl Socket {
     pub fn close(mut self) {
         tokio::spawn(async move {
             let _ = tokio::time::timeout(Duration::from_secs(5), async {
-                let _ = self.stream.close(None).await;
+                let _ = (*self.stream).close(None).await;
                 while let Some(Ok(_)) = self.stream.next().await {}
             })
             .await;
