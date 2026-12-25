@@ -558,15 +558,19 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
-    use geyserite_core::network::protocol::SUPPORTED_PROTOCOLS;
+    use geyserite_core::network::protocol::{get_protocol, SUPPORTED_PROTOCOLS};
 
     use super::VERSIONS;
 
     #[test]
     fn clients_speak_every_version_of_the_proxy() {
         let supported: Vec<_> = SUPPORTED_PROTOCOLS.iter().map(|it| it.protocol).collect();
-        assert_eq!(VERSIONS.map(|it| it.protocol).as_slice(), supported);
-        for (version, supported) in VERSIONS.iter().zip(SUPPORTED_PROTOCOLS) {
+        // 26.40 has the number of 26.44, but some packets of 26.45
+        let mut protocols = VERSIONS.map(|it| it.protocol).to_vec();
+        protocols.dedup();
+        assert_eq!(protocols, supported);
+        for version in VERSIONS {
+            let supported = get_protocol(version.protocol).unwrap();
             assert!(supported.minecraft_versions.contains(&version.name));
         }
     }
