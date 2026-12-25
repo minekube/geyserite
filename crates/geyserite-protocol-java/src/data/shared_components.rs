@@ -113,14 +113,14 @@ mod tests {
         let mut shared = SharedComponents::default();
         let kept: Vec<_> = (0..400i32).map(|number| (number, read(number).entries.unwrap())).collect();
         for (number, components) in &kept {
-            assert!(shared.find_or_add(number as u64, components).is_none());
+            assert!(shared.find_or_add(*number as u64, components).is_none());
         }
         for number in 1000..11_000i32 {
             assert!(shared.find_or_add(number as u64, &read(number).entries.unwrap()).is_none());
         }
         assert!(shared.by_hash.len() <= 800, "{}", shared.by_hash.len());
         for (number, components) in &kept {
-            let known = shared.find_or_add(number as u64, components);
+            let known = shared.find_or_add(*number as u64, components);
             assert!(known.is_some_and(|known| Arc::ptr_eq(&known, components)));
         }
         shared.forget_unused();
