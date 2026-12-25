@@ -38,7 +38,7 @@ use crate::inventory::{
     InventoryHolderRef,
 };
 use crate::item::hashing::hash_stack;
-use crate::translator::item::item_details::{bedrock_identifier, track_lodestone};
+use crate::translator::item::item_details::track_lodestone;
 use crate::skin::fake_head_provider::HELMET_SLOT;
 use crate::translator::inventory::player::update_worn_head;
 use crate::translator::inventory::{
@@ -204,15 +204,8 @@ impl GeyserSession {
             self.remove_lodestone_item(old.net_id());
             return;
         }
-        let definition = |item: &GeyserItemStack| {
-            let mapping = self.item_mappings().get_mapping(item.java_id())?;
-            let other = item
-                .component_patch()
-                .and_then(|components| bedrock_identifier(&mapping.java_identifier, components))
-                .and_then(|identifier| self.item_mappings().get_bedrock_definition(&identifier));
-            Some(other.unwrap_or(mapping.bedrock_runtime_id))
-        };
-        if !old.is_empty() && definition(old) == definition(new) {
+        let definition = |item| ItemTranslator::bedrock_definition(self, item);
+        if definition(old) == definition(new) {
             new.set_net_id(old.net_id());
             match (old.bundle_data(), new.bundle_data_mut()) {
                 (Some(old), Some(new)) => self.track_bundle(old, new),
@@ -714,7 +707,11 @@ fn with_bundle_id(mut nbt: &[u8], id: i32) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    use geyserite_protocol_java::data::component::CustomModelData;
+    use geyserite_protocol_java::data::DataComponents;
+
     use super::*;
+    use crate::registry::populator::custom_content::mappings_with;
 
     #[test]
     fn a_bundle_id_is_added_to_the_other_tags() {
@@ -733,5 +730,35 @@ mod tests {
             assert_eq!(tag.len(), tags);
             assert_eq!(tag.get("bundle_id"), Some(&nbtx::Value::Int(7)));
         }
+    }
+
+    /// The client keeps showing the old item of a slot whose net id stays the same
+    #[tokio::test]
+    async fn another_custom_item_gets_another_net_id() {
+        let file = serde_json::json!({
+            "format_version": 1,
+            "items": {
+                "minecraft:stick": [
+                    { "name": "wand", "custom_model_data": 1 },
+                    { "name": "staff", "custom_model_data": 10 }
+                ]
+            }
+        });
+        let mut session = GeyserSession::for_test().await;
+        let protocol = crate::registry::DEFAULT_BEDROCK_PROTOCOL;
+        session.set_item_mappings(mappings_with(&[file], protocol));
+        let stick = session.item_mappings().get_by_identifier("minecraft:stick").unwrap().java_id;
+        let put = |amount, model: f32| {
+            let mut components = DataComponents::new();
+            let data = CustomModelData { floats: vec![model], ..Default::default() };
+            let data = DataComponentValue::CustomModelData(data);
+            components.put(DataComponentType::CustomModelData, data);
+            let item = GeyserItemStack::with_data_components(stick, amount, components);
+            session.set_player_inventory_item(36, item);
+            session.player_inventory().read().get_item(36).net_id()
+        };
+        let wand = put(1, 1.0);
+        assert_eq!(put(2, 5.0), wand);
+        assert_ne!(put(2, 10.0), wand);
     }
 }

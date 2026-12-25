@@ -134,6 +134,27 @@ impl ItemTranslator {
         result
     }
 
+    /// The runtime id of the item that the client sees
+    ///
+    /// Ported from: `ItemTranslator.getBedrockItemDefinition`
+    pub fn bedrock_definition(session: &GeyserSession, item: &GeyserItemStack) -> i32 {
+        let mappings = session.item_mappings();
+        let Some(mapping) = mappings.get_mapping(item.java_id()).filter(|_| !item.is_empty()) else {
+            return BedrockItemData::AIR.runtime_id;
+        };
+        let components =
+            item.gather_components(&mapping.java_identifier, &session.component_cache().read());
+        if let Some(custom) = CustomItemTranslator::get_custom_item(session, item, &components, mapping) {
+            return custom.runtime_id;
+        }
+        if let Some(block) = custom_block_item(mappings, mapping, &components) {
+            return i32::from(block.definition.runtime_id);
+        }
+        item_details::bedrock_identifier(&mapping.java_identifier, &components)
+            .and_then(|identifier| mappings.get_bedrock_definition(&identifier))
+            .unwrap_or(mapping.bedrock_runtime_id)
+    }
+
     /// Whether a custom item takes the place of this tool
     ///
     /// Ported from: `BlockBreakHandler.handleStartBreak`
