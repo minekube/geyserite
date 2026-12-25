@@ -7,6 +7,8 @@ mod dialog;
 mod holder;
 mod input;
 mod manager;
+#[cfg(test)]
+mod tests;
 
 pub use built_in::BuiltInDialog;
 pub use dialog::{dialogs_with_tag, Dialog};

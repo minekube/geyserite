@@ -26,12 +26,16 @@ use bedrock_protocol_rs::packet::{
     PlayerLocationPacket,
 };
 use bedrock_protocol_rs::types::Vector3f;
-use geyserite_api::{CustomWaypointStyle, Identifier};
+use geyserite_api::{
+    CustomWaypointStyle, EventBus, Identifier, SessionDefineCustomWaypointsEvent,
+    VanillaWaypointStyle,
+};
 use uuid::Uuid;
 
 use crate::entity::{Entity, PlayerEntity};
+use crate::event::GeyserEventBus;
 use crate::registry::Registries;
-use crate::session::cache::VanillaWaypointStyle;
+use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
 use crate::skin::manager::build_colored_entry;
 use crate::skin::Avatar;
@@ -544,7 +548,6 @@ pub struct WaypointCache {
     waypoints: HashMap<String, GeyserWaypoint>,
     /// Colors by player UUID (for player-linked waypoints)
     waypoint_colors: HashMap<Uuid, WaypointColor>,
-    /// Session-agnostic standalone mappings, copied from the global registry.
     waypoint_styles: HashMap<Identifier, Arc<dyn CustomWaypointStyle>>,
     vanilla_default: Arc<dyn CustomWaypointStyle>,
 }
@@ -555,9 +558,19 @@ impl WaypointCache {
         Self {
             waypoints: HashMap::new(),
             waypoint_colors: HashMap::new(),
-            waypoint_styles: Registries::waypoint_styles(),
+            waypoint_styles: HashMap::new(),
             vanilla_default: Arc::new(VanillaWaypointStyle::vanilla_default()),
         }
+    }
+
+    /// Sets the styles of the mappings and those that extensions define for this player
+    pub fn define_styles(session: &Arc<GeyserSession>, event_bus: &GeyserEventBus) {
+        let connection = Box::new(SessionConnection::new(session.clone()));
+        let mut event =
+            SessionDefineCustomWaypointsEvent::new(connection, Registries::waypoint_styles());
+        // Extensions can use the session, so its cache must not be locked yet
+        event_bus.fire(&mut event);
+        session.waypoint_cache().waypoint_styles = event.into_styles();
     }
 
     /// Handle a tracked waypoint packet
@@ -784,6 +797,8 @@ fn kind_for_payload(payload: WaypointPayload) -> Option<WaypointKind> {
 
 #[cfg(test)]
 mod tests {
+    use geyserite_api::EventRegistrar;
+
     use super::*;
     use crate::translator::protocol::java::tracked_waypoint::WaypointIdentity;
 
@@ -851,6 +866,54 @@ mod tests {
         cache.handle_packet(&session, WaypointOperation::Track, waypoint);
         assert!(cache.is_empty());
         assert!(session.take_sent::<LocatorBarPacket>().is_empty());
+    }
+
+    #[tokio::test]
+    async fn extensions_choose_the_style_of_waypoints() {
+        struct Flag;
+        impl CustomWaypointStyle for Flag {
+            fn texture_path(&self, style: &Identifier, _distance: f32) -> String {
+                format!("flags/{}", style.path())
+            }
+
+            fn texture_size(&self, _style: &Identifier, _distance: f32) -> (f32, f32) {
+                (0.5, 0.25)
+            }
+        }
+
+        let session = Arc::new(GeyserSession::for_test().await);
+        let event_bus = GeyserEventBus::new();
+        let connection = session.player_uuid();
+        event_bus.subscribe(move |event: &mut SessionDefineCustomWaypointsEvent| {
+            assert_eq!(event.connection().uuid(), connection);
+            let id = Identifier::minecraft("default").unwrap();
+            assert!(event.register(id.clone(), Arc::new(Flag)).is_ok());
+            assert!(event.custom_waypoint_styles().contains_key(&id));
+            let error = event.register(id, Arc::new(Flag)).unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                "Not registering waypoint style with identifier minecraft:default as it was already registered"
+            );
+        });
+        WaypointCache::define_styles(&session, &event_bus);
+
+        let mut textures = Vec::new();
+        for (id, style) in [(1, "minecraft:default"), (2, "minecraft:bowtie")] {
+            let mut waypoint = WaypointData {
+                identity: WaypointIdentity::Uuid(Uuid::from_u128(id)),
+                icon: Default::default(),
+                payload: Some(WaypointPayload::Vec3i { x: 0, y: 0, z: 0 }),
+            };
+            waypoint.icon.style = style.to_string();
+            session.handle_waypoint(WaypointOperation::Track, waypoint);
+            for packet in session.take_sent::<LocatorBarPacket>() {
+                let waypoint = &packet.waypoints[0].waypoint;
+                textures.push((waypoint.texture_path.clone().unwrap(), waypoint.icon_size.unwrap()));
+            }
+        }
+        // The other style wasn't defined, so it looks like in vanilla
+        let vanilla = ("textures/ui/locator_bar_dot_0".to_string(), (1.0, 1.0));
+        assert_eq!(textures, [("textures/flags/default".to_string(), (0.5, 0.25)), vanilla]);
     }
 
     #[test]

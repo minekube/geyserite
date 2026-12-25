@@ -47,11 +47,13 @@ impl DialogInput {
         let text = |tag| MessageTranslator::convert_from_nullable_nbt_tag(session, tag);
         let number = |key, default| map.number(key).map_or(default, |value| value as f32);
         let mut label = text(map.get("label")).unwrap_or_default();
-        if !map.bool_or("label_visible", true) {
+        let kind = MinecraftKey::parse(map.string("type")).to_string();
+        // Only these have the option to hide it
+        if matches!(kind.as_str(), "minecraft:text" | "minecraft:single_option") && !map.bool_or("label_visible", true) {
             label.clear();
         }
 
-        let (kind, default) = match MinecraftKey::parse(map.string("type")).to_string().as_str() {
+        let (kind, default) = match kind.as_str() {
             "minecraft:boolean" => (
                 Kind::Boolean {
                     on_true: map.string_or_none("on_true").unwrap_or("true").to_string(),
