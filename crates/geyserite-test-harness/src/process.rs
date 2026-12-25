@@ -93,7 +93,12 @@ impl Drop for JavaGeyserProcess {
     }
 }
 
-const PAPER_CONTAINER: &str = "geyserite-e2e-paper";
+/// The container of the Paper server. With another name and other ports, several checkouts can test
+/// at the same time.
+fn paper_container() -> String {
+    std::env::var("GEYSERITE_LIVE_PAPER_NAME").unwrap_or_else(|_| "geyserite-e2e-paper".to_owned())
+}
+
 /// The first start downloads the server
 const PAPER_PATIENCE: Duration = Duration::from_secs(300);
 const PROXY_PATIENCE: Duration = Duration::from_secs(60);
@@ -113,7 +118,7 @@ impl Paper {
             Self::remove().await?;
         }
         let compose = repository().join("e2e/docker-compose.yml");
-        docker(&["compose", "-f", &compose.to_string_lossy(), "up", "-d", "paper-live"]).await?;
+        docker(&["compose", "-p", &paper_container(), "-f", &compose.to_string_lossy(), "up", "-d", "paper-live"]).await?;
         let deadline = Instant::now() + PAPER_PATIENCE;
         loop {
             // The console opens after the world is loaded
@@ -128,7 +133,7 @@ impl Paper {
     }
 
     pub async fn remove() -> Result<()> {
-        docker(&["rm", "-f", PAPER_CONTAINER]).await
+        docker(&["rm", "-f", &paper_container()]).await
     }
 
     /// Runs a command in the console and returns what it says.
