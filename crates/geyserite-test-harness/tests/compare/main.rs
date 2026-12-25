@@ -40,8 +40,9 @@ macro_rules! scenarios {
     };
 }
 
-const USAGE: &str = "Usage: cargo test -p geyserite-test-harness --test compare -- [name...] [--list] [--all]
-Runs the scenarios with one of the names in theirs, or all of them. --all does not shorten the report.";
+const USAGE: &str = "Usage: cargo test -p geyserite-test-harness --test compare -- [name...] [--list] [--all] [--show=<packet>]
+Runs the scenarios with one of the names in theirs, or all of them. --all does not shorten the report,
+and --show prints every packet of a type from both proxies, such as --show=PlayerList.";
 const LONGEST: Duration = Duration::from_secs(600);
 /// The differences of a kind that are printed
 const EXAMPLES: usize = 3;
@@ -57,7 +58,7 @@ async fn main() -> Result<ExitCode> {
         items::every_item,
     ];
     let (options, names): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|it| it.starts_with('-'));
-    ensure!(options.iter().all(|it| matches!(&**it, "--list" | "--all")), "{USAGE}");
+    ensure!(options.iter().all(|it| matches!(&**it, "--list" | "--all") || it.starts_with("--show=")), "{USAGE}");
     let chosen: Vec<_> =
         scenarios.iter().filter(|it| names.is_empty() || names.iter().any(|name| it.name.contains(&**name))).collect();
     ensure!(!chosen.is_empty(), "no scenario is called {}\n{USAGE}", names.join(" or "));
@@ -65,6 +66,7 @@ async fn main() -> Result<ExitCode> {
         chosen.iter().for_each(|it| println!("{}", it.name));
         return Ok(ExitCode::SUCCESS);
     }
+    let shown: Vec<&str> = options.iter().filter_map(|it| it.strip_prefix("--show=")).collect();
     let shortens = !options.iter().any(|it| it == "--all");
     if let Ok(filter) = std::env::var("GEYSERITE_LIVE_CLIENT_LOG") {
         tracing_subscriber::fmt().with_env_filter(filter).init();
@@ -103,6 +105,13 @@ async fn main() -> Result<ExitCode> {
             let of_rust = play(scenario, Stage::new(&paper, rust.address, java.address), "Rust", &mut problems).await;
             let log = rust.log_since(log_start);
             problems.extend(log.iter().filter(|line| line.contains(" ERROR] ")).map(|line| format!("proxy: {line}")));
+            for packet in &shown {
+                for (proxy, recording) in [("java", &of_java), ("rust", &of_rust)] {
+                    for (step, tree) in recording.packets_of(packet) {
+                        println!("{proxy} {}, {}: {}", step.player, step.name, short(&tree.to_string()));
+                    }
+                }
+            }
             let findings = compare_steps(&of_java, &of_rust);
             let findings: Vec<_> = findings.into_iter().filter(|it| !known.is_known(it)).collect();
             println!(

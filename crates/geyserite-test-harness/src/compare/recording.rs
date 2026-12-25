@@ -83,7 +83,7 @@ impl Recording {
             let mut tree = Tree::of(packet);
             player.name_things(&mut tree, "");
             if player.states.take(name, &mut tree) {
-                sort(name, &mut tree);
+                tidy(name, &mut tree);
                 step.packets.push((*name, tree));
             }
         }
@@ -97,10 +97,11 @@ impl Recording {
         self.players.remove(player);
     }
 
-    /// Ignores everything until now.
-    pub fn skip(&mut self, client: &Client) {
-        self.end_step(client, "", |_| true);
-        self.steps.pop();
+    /// All packets of a type, with the step they belong to
+    pub fn packets_of<'a>(&'a self, packet: &'a str) -> impl Iterator<Item = (&'a Step, &'a Tree)> {
+        self.steps.iter().flat_map(move |step| {
+            step.packets.iter().filter(move |(name, _)| *name == packet).map(move |(_, tree)| (step, tree))
+        })
     }
 }
 
@@ -233,11 +234,43 @@ static METADATA: LazyLock<HashMap<u32, &'static str>> = LazyLock::new(|| {
     ids.filter_map(|(name, id)| Some((id.trim_end_matches(';').parse().ok()?, name))).collect()
 });
 
-/// Brings what the Java Geyser takes out of hash maps into the same order. The game sorts it itself.
-fn sort(packet: &str, tree: &mut Tree) {
-    let Some(Tree::List(commands)) = tree.get_mut("commands").filter(|_| packet == "AvailableCommands") else {
-        return;
+/// Brings what the Java Geyser takes out of hash maps into the same order, and what is only a number
+/// for something else into a form that does not change with everything before it.
+fn tidy(packet: &str, tree: &mut Tree) {
+    let list = |tree: &mut Tree, field: &str| match tree.get_mut(field) {
+        Some(Tree::List(values)) => std::mem::take(values),
+        _ => Vec::new(),
     };
+    let (field, sorted) = match packet {
+        "AvailableCommands" => ("commands", sorted_commands(list(tree, "commands"))),
+        "ItemComponent" => ("items", sorted_by_name(list(tree, "items"))),
+        "CraftingData" => {
+            let sorted = sorted_by_name(list(tree, "potion_mix_data"));
+            ("potion_mix_data", sorted)
+        }
+        "CreativeContent" => {
+            let mut contents = list(tree, "contents");
+            for (index, item) in (1..).zip(contents.iter_mut()) {
+                // They count up, so one more or less changes all that follow
+                if item.get("net_id").and_then(Tree::as_leaf) == Some(&*format!("{index}")) {
+                    item.get_mut("net_id").map(std::mem::take);
+                }
+            }
+            ("contents", contents)
+        }
+        _ => return,
+    };
+    if let Some(field) = tree.get_mut(field) {
+        *field = Tree::List(sorted);
+    }
+}
+
+fn sorted_by_name(mut values: Vec<Tree>) -> Vec<Tree> {
+    values.sort_by_cached_key(Tree::to_string);
+    values
+}
+
+fn sorted_commands(mut commands: Vec<Tree>) -> Vec<Tree> {
     for command in commands.iter_mut() {
         // Any of the aliases can be the name
         let names = match command.get("aliases").and_then(|it| it.get("values")) {
@@ -247,7 +280,7 @@ fn sort(packet: &str, tree: &mut Tree) {
         command.get_mut("name").map(|name| *name = Tree::Leaf(names));
         command.get_mut("aliases").and_then(|it| it.get_mut("name")).map(std::mem::take);
     }
-    commands.sort_by_cached_key(|command| command.get("name").map(Tree::to_string));
+    sorted_by_name(commands)
 }
 
 /// Compares the steps of two recordings of the same scenario. The order of packets of different types
