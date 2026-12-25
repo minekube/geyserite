@@ -82,7 +82,7 @@ impl EntityClass for BoatEntity {
         cx.class().move_relative_raw(cx, Vec3f::zero(), rotation, on_ground);
     }
 
-    fn set_leash_holder(&self, cx: Cx, holder: i64) {
+    fn set_leash_holder_id(&self, cx: Cx, holder: i64) {
         cx.base().set_leash_holder_bedrock_id(holder);
         cx.put_long(entity_data_id::LEASH_HOLDER, holder);
     }

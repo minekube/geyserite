@@ -147,7 +147,8 @@ entity_methods! {
 
     // Leashable
     fn can_be_leashed(_cx) -> bool { true }
-    fn set_leash_holder(_cx, _holder: i64) {}
+    /// Only stores and shows it, use `Cx::set_leash_holder`
+    fn set_leash_holder_id(_cx, _holder: i64) {}
 
     // LivingEntity
     fn equipment(_cx, _slot: EquipmentSlot) -> GeyserItemStack { GeyserItemStack::EMPTY }
