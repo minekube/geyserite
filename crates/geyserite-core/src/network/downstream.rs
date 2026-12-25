@@ -518,12 +518,12 @@ mod tests {
         let mut codec = PacketCodec::new();
         for size in [300_000, 10, 20, 30, 1_000_000, 40, 50] {
             let sent = RawPacket::new(1, vec![7; size].into());
-            for _ in 0..2 {
-                server.write_all(&codec.encode(&sent).unwrap()).await.unwrap();
-            }
-            for _ in 0..2 {
-                assert_eq!(reader.read().await.unwrap().data, sent.data);
-            }
+            let encoded = codec.encode(&sent).unwrap().repeat(2);
+            // At the same time, as the system doesn't always have room for all of it
+            let read = async { [reader.read().await.unwrap().data, reader.read().await.unwrap().data] };
+            let (written, received) = tokio::join!(server.write_all(&encoded), read);
+            written.unwrap();
+            assert_eq!(received, [sent.data.clone(), sent.data]);
         }
         // Reading on is what finds the buffer empty
         assert!(tokio::time::timeout(Duration::from_millis(50), reader.read()).await.is_err());
