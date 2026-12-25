@@ -9,6 +9,7 @@ use std::sync::Arc;
 use geyserite_api::{CustomWaypointStyle, Identifier, VanillaWaypointStyle};
 use serde_json::{Map as JsonMap, Value as JsonValue};
 
+use crate::registry::mappings::util::node_reader::{self, Node};
 use crate::registry::mappings::MappingsReader;
 use crate::GeyserImpl;
 
@@ -36,56 +37,26 @@ impl MappingsReader<Identifier, Arc<dyn CustomWaypointStyle>> for WaypointStyleM
 }
 
 impl WaypointStyleMappingsReaderV1 {
-    fn read_entry(
-        key: &str,
-        value: &JsonValue,
-    ) -> Result<(Identifier, VanillaWaypointStyle), String> {
+    fn read_entry(key: &str, value: &JsonValue) -> Result<(Identifier, VanillaWaypointStyle), String> {
         let identifier = Identifier::parse(key).map_err(|error| error.to_string())?;
-        let object = value
-            .as_object()
-            .ok_or_else(|| format!("waypoint style {key} was not an object"))?;
-        let near_distance = Self::non_negative_int(object, "near_distance", 128)?;
-        let far_distance = Self::non_negative_int(object, "far_distance", 332)?;
-        let sprites = object
-            .get("sprites")
-            .and_then(JsonValue::as_array)
-            .ok_or_else(|| "sprites must be an array".to_string())?;
-        if sprites.is_empty() {
-            return Err("sprites must contain at least one identifier".to_string());
-        }
+        let node = Node::new(value, format!("waypoint style {identifier}"));
+        let read = || {
+            let near_distance = node.optional("near_distance", node_reader::non_negative_int)?.unwrap_or(128);
+            let far_distance = node.optional("far_distance", node_reader::non_negative_int)?.unwrap_or(332);
+            let sprites = node
+                .optional_array("sprites", node_reader::identifier)?
+                .ok_or_else(|| node.error("reading key \"sprites\"", "key is required but was not present"))?;
+            if sprites.is_empty() {
+                return Err(node.error("reading custom waypoint style", "must have at least 1 sprite"));
+            }
+            Ok((near_distance, far_distance, sprites))
+        };
+        let (near_distance, far_distance, sprites) = read().map_err(|error| error.to_string())?;
         let textures = sprites
             .iter()
-            .map(|sprite| {
-                let sprite = sprite
-                    .as_str()
-                    .ok_or_else(|| "every sprite must be an identifier string".to_string())?;
-                let sprite = Identifier::parse(sprite).map_err(|error| error.to_string())?;
-                Ok(format!(
-                    "ui/{}/locator_bar_dot/{}",
-                    sprite.namespace(),
-                    sprite.path()
-                ))
-            })
-            .collect::<Result<Vec<_>, String>>()?;
-        let style = VanillaWaypointStyle::new(near_distance, far_distance, textures)?;
-        Ok((identifier, style))
-    }
-
-    fn non_negative_int(
-        object: &JsonMap<String, JsonValue>,
-        name: &str,
-        default: i32,
-    ) -> Result<i32, String> {
-        let Some(value) = object.get(name) else {
-            return Ok(default);
-        };
-        let value = value
-            .as_i64()
-            .ok_or_else(|| format!("{name} must be an integer"))?;
-        if !(0..=i32::MAX as i64).contains(&value) {
-            return Err(format!("{name} must be a non-negative 32-bit integer"));
-        }
-        Ok(value as i32)
+            .map(|sprite| format!("ui/{}/locator_bar_dot/{}", sprite.namespace(), sprite.path()))
+            .collect();
+        Ok((identifier, VanillaWaypointStyle::new(near_distance, far_distance, textures)?))
     }
 }
 
@@ -111,6 +82,22 @@ mod tests {
             style.texture_path(&identifier, 30.0),
             "ui/example/locator_bar_dot/far"
         );
+    }
+
+    #[test]
+    fn numbers_are_read_as_in_the_other_mappings() {
+        let near = |distance: serde_json::Value| {
+            let value = serde_json::json!({ "near_distance": distance, "sprites": ["a", "b", "c"] });
+            let (id, style) = WaypointStyleMappingsReaderV1::read_entry("example:style", &value)?;
+            // 332 is far, everything in between has the second sprite
+            Ok::<_, String>([127.0, 129.0].map(|distance| style.texture_path(&id, distance).to_string()))
+        };
+        let expected = Ok(["a", "b"].map(|sprite| format!("ui/minecraft/locator_bar_dot/{sprite}")));
+        assert_eq!(near(serde_json::json!(128)), expected);
+        assert_eq!(near(serde_json::json!("128")), expected);
+        assert_eq!(near(serde_json::json!(128.0)), expected);
+        let error = near(serde_json::json!(-1)).unwrap_err();
+        assert!(error.contains("near_distance") && error.contains("example:style"), "{error}");
     }
 
     #[test]
