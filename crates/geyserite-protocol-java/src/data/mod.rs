@@ -13,8 +13,8 @@ mod entity_type;
 pub mod level;
 pub mod nbt_component;
 pub mod particle;
+pub(crate) mod recipe;
 mod resource_key;
-pub mod scoreboard;
 mod sound;
 
 pub use attribute::AttributeType;
@@ -70,6 +70,7 @@ pub use component::{
     JukeboxSongHolder,
     PotionContents,
     ProfileProperty,
+    ProfileSkin,
     ResolvableProfile,
     TooltipDisplay,
     SwingAnimation,
@@ -89,5 +90,4 @@ pub use level::{
 pub use nbt_component::NbtComponentSerializer;
 pub use particle::{BlockParticleInfo, Particle, ParticleData, ParticleType, PositionSource, WeightedList};
 pub use resource_key::ResourceKey;
-pub use scoreboard::{NumberFormat, ScoreboardPosition};
 pub use sound::{Sound, SoundCategory};

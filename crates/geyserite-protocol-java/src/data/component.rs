@@ -561,6 +561,16 @@ pub struct ResolvableProfile {
     pub properties: Vec<ProfileProperty>,
     /// Whether the client has to find out the rest on its own
     pub dynamic: bool,
+    pub skin: ProfileSkin,
+}
+
+/// Textures from the resource pack that replace those of a profile
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ProfileSkin {
+    pub body: Option<String>,
+    pub cape: Option<String>,
+    pub elytra: Option<String>,
+    pub slim: Option<bool>,
 }
 
 /// Equipment slot for equippable items
@@ -646,6 +656,40 @@ pub struct Equippable {
 pub enum HolderSet {
     Tag(String),
     Direct(Vec<i32>),
+}
+
+impl HolderSet {
+    /// Ported from: `MinecraftTypes.readHolderSet`
+    pub(crate) fn read(buf: &mut Bytes) -> crate::error::Result<Self> {
+        use crate::packet::{read_string, read_varint};
+
+        let size = read_varint(buf)?;
+        if size == 0 {
+            return Ok(Self::Tag(read_string(buf)?));
+        }
+        // Every id has at least one byte
+        let count = usize::try_from(size - 1).ok().filter(|count| *count <= buf.len());
+        let count = count.ok_or_else(|| {
+            crate::error::JavaProtocolError::Decoding(format!("Holder set of the size {size}"))
+        })?;
+        Ok(Self::Direct((0..count).map(|_| read_varint(buf)).collect::<crate::error::Result<_>>()?))
+    }
+
+    /// Ported from: `MinecraftTypes.writeHolderSet`
+    pub(crate) fn write(&self, buf: &mut BytesMut) {
+        match self {
+            Self::Tag(tag) => {
+                write_varint(buf, 0);
+                write_string(buf, tag);
+            }
+            Self::Direct(ids) => {
+                write_varint(buf, ids.len() as i32 + 1);
+                for id in ids {
+                    write_varint(buf, *id);
+                }
+            }
+        }
+    }
 }
 
 /// A property in a player profile (like textures)
@@ -1104,9 +1148,21 @@ impl std::fmt::Display for ComponentReadError {
 
 impl std::error::Error for ComponentReadError {}
 
+impl From<bytes::TryGetError> for ComponentReadError {
+    fn from(_: bytes::TryGetError) -> Self {
+        Self::BufferTooShort
+    }
+}
+
 impl From<ComponentReadError> for crate::error::JavaProtocolError {
     fn from(error: ComponentReadError) -> Self {
         Self::Decoding(error.to_string())
+    }
+}
+
+impl From<crate::error::JavaProtocolError> for ComponentReadError {
+    fn from(error: crate::error::JavaProtocolError) -> Self {
+        Self::InvalidData(error.to_string())
     }
 }
 
@@ -1119,7 +1175,7 @@ fn read_varint(buf: &mut Bytes) -> Result<i32, ComponentReadError> {
         if !buf.has_remaining() {
             return Err(ComponentReadError::BufferTooShort);
         }
-        let byte = buf.get_u8();
+        let byte = buf.try_get_u8()?;
         value |= ((byte & 0x7F) as i32) << position;
 
         if byte & 0x80 == 0 {
@@ -1137,12 +1193,38 @@ fn read_varint(buf: &mut Bytes) -> Result<i32, ComponentReadError> {
     Ok(value)
 }
 
-/// Read a string from the buffer
-fn read_string(buf: &mut Bytes) -> Result<String, ComponentReadError> {
-    let length = read_varint(buf)? as usize;
-    if buf.remaining() < length {
+/// Read the length of a list, whose elements have at least one byte each
+fn read_count(buf: &mut Bytes) -> Result<usize, ComponentReadError> {
+    let count = usize::try_from(read_varint(buf)?)
+        .map_err(|_| ComponentReadError::InvalidData("Negative length".to_string()))?;
+    if buf.remaining() < count {
         return Err(ComponentReadError::BufferTooShort);
     }
+    Ok(count)
+}
+
+/// Read the length of a list that Java limits
+fn read_count_max(buf: &mut Bytes, max: usize) -> Result<usize, ComponentReadError> {
+    let count = read_count(buf)?;
+    if count > max {
+        return Err(ComponentReadError::InvalidData(format!("List of {count}, but the limit is {max}")));
+    }
+    Ok(count)
+}
+
+/// Read the length of an array or list in NBT
+fn read_nbt_length(buf: &mut Bytes, element_size: usize) -> Result<usize, ComponentReadError> {
+    let length = usize::try_from(buf.try_get_i32()?)
+        .map_err(|_| ComponentReadError::InvalidData("Negative NBT length".to_string()))?;
+    if buf.remaining() / element_size < length {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    Ok(length)
+}
+
+/// Read a string from the buffer
+fn read_string(buf: &mut Bytes) -> Result<String, ComponentReadError> {
+    let length = read_count(buf)?;
     let bytes = buf.copy_to_bytes(length);
     String::from_utf8(bytes.to_vec())
         .map_err(|e| ComponentReadError::InvalidData(format!("Invalid UTF-8: {e}")))
@@ -1150,153 +1232,84 @@ fn read_string(buf: &mut Bytes) -> Result<String, ComponentReadError> {
 
 /// Skip NBT data in the buffer (reads tag type byte and skips payload)
 pub fn skip_nbt(buf: &mut Bytes) -> Result<(), ComponentReadError> {
-    if !buf.has_remaining() {
-        return Err(ComponentReadError::BufferTooShort);
-    }
-    let tag_type = buf.get_u8();
+    let tag_type = buf.try_get_u8()?;
     skip_nbt_payload(buf, tag_type)
+}
+
+/// Java refuses deeper NBT too
+const MAX_NBT_DEPTH: usize = 512;
+
+fn check_nbt_depth(depth: usize) -> Result<(), ComponentReadError> {
+    if depth > MAX_NBT_DEPTH {
+        return Err(ComponentReadError::InvalidData("NBT is nested too deeply".to_string()));
+    }
+    Ok(())
 }
 
 /// Skip NBT payload based on tag type (does not read the tag type byte itself)
 pub fn skip_nbt_payload(buf: &mut Bytes, tag_type: u8) -> Result<(), ComponentReadError> {
+    skip_nbt_payload_at(buf, tag_type, 0)
+}
+
+fn skip_nbt_payload_at(buf: &mut Bytes, tag_type: u8, depth: usize) -> Result<(), ComponentReadError> {
+    check_nbt_depth(depth)?;
     match tag_type {
-        0 => Ok(()), // TAG_End
-        1 => {
-            // TAG_Byte
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(1);
-            Ok(())
-        }
-        2 => {
-            // TAG_Short
-            if buf.remaining() < 2 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(2);
-            Ok(())
-        }
-        3 => {
-            // TAG_Int
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(4);
-            Ok(())
-        }
-        4 => {
-            // TAG_Long
-            if buf.remaining() < 8 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(8);
-            Ok(())
-        }
-        5 => {
-            // TAG_Float
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(4);
-            Ok(())
-        }
-        6 => {
-            // TAG_Double
-            if buf.remaining() < 8 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(8);
-            Ok(())
-        }
-        7 => {
-            // TAG_Byte_Array
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let length = buf.get_i32() as usize;
-            if buf.remaining() < length {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(length);
-            Ok(())
-        }
-        8 => {
-            // TAG_String
-            if buf.remaining() < 2 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let length = buf.get_u16() as usize;
-            if buf.remaining() < length {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(length);
-            Ok(())
-        }
         9 => {
             // TAG_List
-            if buf.remaining() < 5 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let element_type = buf.get_u8();
-            let length = buf.get_i32() as usize;
+            let (element_type, length) = read_nbt_list_header(buf)?;
             for _ in 0..length {
-                skip_nbt_payload(buf, element_type)?;
+                skip_nbt_payload_at(buf, element_type, depth + 1)?;
             }
             Ok(())
         }
         10 => {
             // TAG_Compound
             loop {
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let child_type = buf.get_u8();
+                let child_type = buf.try_get_u8()?;
                 if child_type == 0 {
-                    break; // TAG_End
+                    return Ok(());
                 }
-                // Skip name
-                if buf.remaining() < 2 {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let name_length = buf.get_u16() as usize;
-                if buf.remaining() < name_length {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                buf.advance(name_length);
-                // Skip value
-                skip_nbt_payload(buf, child_type)?;
+                skip_nbt_value(buf, 8)?; // name
+                skip_nbt_payload_at(buf, child_type, depth + 1)?;
             }
-            Ok(())
         }
-        11 => {
-            // TAG_Int_Array
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let length = buf.get_i32() as usize;
-            if buf.remaining() < length * 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(length * 4);
-            Ok(())
-        }
-        12 => {
-            // TAG_Long_Array
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let length = buf.get_i32() as usize;
-            if buf.remaining() < length * 8 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(length * 8);
-            Ok(())
-        }
-        _ => Err(ComponentReadError::InvalidData(format!(
-            "Unknown NBT tag type: {tag_type}"
-        ))),
+        _ => skip_nbt_value(buf, tag_type),
     }
+}
+
+/// Skips a tag that has no other tags in it
+fn skip_nbt_value(buf: &mut Bytes, tag_type: u8) -> Result<(), ComponentReadError> {
+    let size = match tag_type {
+        0 => 0,
+        1 => 1,
+        2 => 2,
+        3 | 5 => 4,
+        4 | 6 => 8,
+        7 => read_nbt_length(buf, 1)?,
+        8 => buf.try_get_u16()?.into(),
+        11 => read_nbt_length(buf, 4)? * 4,
+        12 => read_nbt_length(buf, 8)? * 8,
+        _ => return Err(unknown_nbt_type(tag_type)),
+    };
+    if buf.remaining() < size {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    buf.advance(size);
+    Ok(())
+}
+
+/// Reads the type of the elements of a list, and how many there are
+fn read_nbt_list_header(buf: &mut Bytes) -> Result<(u8, usize), ComponentReadError> {
+    let element_type = buf.try_get_u8()?;
+    let length = read_nbt_length(buf, 1)?;
+    if element_type == 0 && length > 0 {
+        return Err(ComponentReadError::InvalidData("NBT list without a type".to_string()));
+    }
+    Ok((element_type, length))
+}
+
+fn unknown_nbt_type(tag_type: u8) -> ComponentReadError {
+    ComponentReadError::InvalidData(format!("Unknown NBT tag type: {tag_type}"))
 }
 
 /// Read NBT data from the buffer, parsed into an [`nbtx::Value`] tree.
@@ -1307,11 +1320,8 @@ pub fn skip_nbt_payload(buf: &mut Bytes, tag_type: u8) -> Result<(), ComponentRe
 /// content is actually needed (e.g. advancement titles/descriptions), as
 /// opposed to `skip_nbt` which is for NBT the caller doesn't need to read.
 pub fn read_nbt(buf: &mut Bytes) -> Result<nbtx::Value, ComponentReadError> {
-    if !buf.has_remaining() {
-        return Err(ComponentReadError::BufferTooShort);
-    }
-    let tag_type = buf.get_u8();
-    read_nbt_payload(buf, tag_type)
+    let tag_type = buf.try_get_u8()?;
+    read_nbt_payload(buf, tag_type, 0)
 }
 
 /// Write what [`read_nbt`] reads.
@@ -1385,7 +1395,7 @@ fn write_nbt_payload(buf: &mut BytesMut, value: &nbtx::Value) {
 ///
 /// Ported from: `DataInput.readUTF`
 fn read_nbt_string(buf: &mut Bytes) -> Result<String, ComponentReadError> {
-    let length = buf.get_u16() as usize;
+    let length = buf.try_get_u16()? as usize;
     if buf.remaining() < length {
         return Err(ComponentReadError::BufferTooShort);
     }
@@ -1427,137 +1437,66 @@ fn to_modified_utf8(string: &str) -> Vec<u8> {
 }
 
 /// Read an NBT payload based on tag type (does not read the tag type byte itself)
-fn read_nbt_payload(buf: &mut Bytes, tag_type: u8) -> Result<nbtx::Value, ComponentReadError> {
+fn read_nbt_payload(
+    buf: &mut Bytes,
+    tag_type: u8,
+    depth: usize,
+) -> Result<nbtx::Value, ComponentReadError> {
+    check_nbt_depth(depth)?;
     match tag_type {
-        0 => Ok(nbtx::Value::Compound(HashMap::new())), // TAG_End - shouldn't normally be read directly
-        1 => {
-            // TAG_Byte
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::Byte(buf.get_i8()))
+        9 => read_nbt_list(buf, depth),
+        10 => read_nbt_compound(buf, depth),
+        _ => read_nbt_value(buf, tag_type),
+    }
+}
+
+fn read_nbt_list(buf: &mut Bytes, depth: usize) -> Result<nbtx::Value, ComponentReadError> {
+    let (element_type, length) = read_nbt_list_header(buf)?;
+    let mut items = Vec::with_capacity(length.min(1024));
+    for _ in 0..length {
+        items.push(read_nbt_payload(buf, element_type, depth + 1)?);
+    }
+    Ok(nbtx::Value::List(items))
+}
+
+fn read_nbt_compound(buf: &mut Bytes, depth: usize) -> Result<nbtx::Value, ComponentReadError> {
+    let mut map = HashMap::new();
+    loop {
+        let child_type = buf.try_get_u8()?;
+        if child_type == 0 {
+            return Ok(nbtx::Value::Compound(map));
         }
-        2 => {
-            // TAG_Short
-            if buf.remaining() < 2 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::Short(buf.get_i16()))
-        }
-        3 => {
-            // TAG_Int
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::Int(buf.get_i32()))
-        }
-        4 => {
-            // TAG_Long
-            if buf.remaining() < 8 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::Long(buf.get_i64()))
-        }
-        5 => {
-            // TAG_Float
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::Float(buf.get_f32()))
-        }
-        6 => {
-            // TAG_Double
-            if buf.remaining() < 8 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::Double(buf.get_f64()))
-        }
+        let name = read_nbt_string(buf)?;
+        map.insert(name, read_nbt_payload(buf, child_type, depth + 1)?);
+    }
+}
+
+/// Reads a tag that has no other tags in it
+fn read_nbt_value(buf: &mut Bytes, tag_type: u8) -> Result<nbtx::Value, ComponentReadError> {
+    Ok(match tag_type {
+        // No tag at all, which Java reads as null
+        0 => nbtx::Value::Compound(HashMap::new()),
+        1 => nbtx::Value::Byte(buf.try_get_i8()?),
+        2 => nbtx::Value::Short(buf.try_get_i16()?),
+        3 => nbtx::Value::Int(buf.try_get_i32()?),
+        4 => nbtx::Value::Long(buf.try_get_i64()?),
+        5 => nbtx::Value::Float(buf.try_get_f32()?),
+        6 => nbtx::Value::Double(buf.try_get_f64()?),
         7 => {
-            // TAG_Byte_Array
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let length = buf.get_i32() as usize;
-            if buf.remaining() < length {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let bytes = buf.copy_to_bytes(length);
-            Ok(nbtx::Value::ByteArray(bytes.to_vec()))
+            let length = read_nbt_length(buf, 1)?;
+            nbtx::Value::ByteArray(buf.copy_to_bytes(length).to_vec())
         }
-        8 => {
-            // TAG_String
-            if buf.remaining() < 2 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            Ok(nbtx::Value::String(read_nbt_string(buf)?))
-        }
-        9 => {
-            // TAG_List
-            if buf.remaining() < 5 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let element_type = buf.get_u8();
-            let length = buf.get_i32() as usize;
-            let mut items = Vec::with_capacity(length.min(1024));
-            for _ in 0..length {
-                items.push(read_nbt_payload(buf, element_type)?);
-            }
-            Ok(nbtx::Value::List(items))
-        }
-        10 => {
-            // TAG_Compound
-            let mut map = HashMap::new();
-            loop {
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let child_type = buf.get_u8();
-                if child_type == 0 {
-                    break; // TAG_End
-                }
-                if buf.remaining() < 2 {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let name = read_nbt_string(buf)?;
-                let value = read_nbt_payload(buf, child_type)?;
-                map.insert(name, value);
-            }
-            Ok(nbtx::Value::Compound(map))
-        }
+        8 => nbtx::Value::String(read_nbt_string(buf)?),
         11 => {
-            // TAG_Int_Array
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let length = buf.get_i32() as usize;
-            if buf.remaining() < length * 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let mut values = Vec::with_capacity(length);
-            for _ in 0..length {
-                values.push(buf.get_i32());
-            }
-            Ok(nbtx::Value::IntArray(values))
+            let length = read_nbt_length(buf, 4)?;
+            nbtx::Value::IntArray((0..length).map(|_| buf.get_i32()).collect())
         }
         12 => {
-            // TAG_Long_Array
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let length = buf.get_i32() as usize;
-            if buf.remaining() < length * 8 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let mut values = Vec::with_capacity(length);
-            for _ in 0..length {
-                values.push(buf.get_i64());
-            }
-            Ok(nbtx::Value::LongArray(values))
+            let length = read_nbt_length(buf, 8)?;
+            nbtx::Value::LongArray((0..length).map(|_| buf.get_i64()).collect())
         }
-        _ => Err(ComponentReadError::InvalidData(format!(
-            "Unknown NBT tag type: {tag_type}"
-        ))),
-    }
+        _ => return Err(unknown_nbt_type(tag_type)),
+    })
 }
 
 /// Skip a resource location (namespace:path string)
@@ -1566,10 +1505,26 @@ fn skip_resource_location(buf: &mut Bytes) -> Result<(), ComponentReadError> {
     Ok(())
 }
 
-/// Skip a text component (JSON string)
-fn skip_text_component(buf: &mut Bytes) -> Result<(), ComponentReadError> {
-    // Text components are NBT-encoded in newer protocol versions
+/// Skip a text component
+pub(crate) fn skip_text_component(buf: &mut Bytes) -> Result<(), ComponentReadError> {
+    check_text_component(buf)?;
     skip_nbt(buf)
+}
+
+/// Java refuses a text component that is no tag at all
+fn check_text_component(buf: &Bytes) -> Result<(), ComponentReadError> {
+    if buf.first() == Some(&0) {
+        return Err(ComponentReadError::InvalidData("Expected a text component".to_string()));
+    }
+    Ok(())
+}
+
+/// Reads a text component as its JSON text
+///
+/// Ported from: `MinecraftTypes.readComponent`
+pub fn read_text_component(buf: &mut Bytes) -> Result<String, ComponentReadError> {
+    check_text_component(buf)?;
+    Ok(NbtComponentSerializer::tag_component_to_json(&read_nbt(buf)?))
 }
 
 /// Skip a holder set (either tag or list of IDs)
@@ -1589,18 +1544,7 @@ fn skip_holder_set(buf: &mut Bytes) -> Result<(), ComponentReadError> {
 
 /// Read a holder set, preserving either its tag key or its explicit registry IDs.
 fn read_holder_set(buf: &mut Bytes) -> Result<HolderSet, ComponentReadError> {
-    let size = read_varint(buf)?;
-    if size == 0 {
-        Ok(HolderSet::Tag(read_string(buf)?))
-    } else {
-        let count = usize::try_from(size - 1)
-            .map_err(|_| ComponentReadError::InvalidData("negative holder-set size".to_string()))?;
-        let mut holders = Vec::with_capacity(count);
-        for _ in 0..count {
-            holders.push(read_varint(buf)?);
-        }
-        Ok(HolderSet::Direct(holders))
-    }
+    Ok(HolderSet::read(buf)?)
 }
 
 /// Read one `AdventureModePredicate.BlockPredicate` entry.
@@ -1612,7 +1556,7 @@ fn read_block_predicate(buf: &mut Bytes) -> Result<BlockPredicate, ComponentRead
     if !buf.has_remaining() {
         return Err(ComponentReadError::BufferTooShort);
     }
-    let blocks = if buf.get_u8() != 0 {
+    let blocks = if buf.try_get_u8()? != 0 {
         Some(read_holder_set(buf)?)
     } else {
         None
@@ -1621,15 +1565,15 @@ fn read_block_predicate(buf: &mut Bytes) -> Result<BlockPredicate, ComponentRead
     if !buf.has_remaining() {
         return Err(ComponentReadError::BufferTooShort);
     }
-    let properties = if buf.get_u8() != 0 {
-        let count = read_varint(buf)? as usize;
+    let properties = if buf.try_get_u8()? != 0 {
+        let count = read_count(buf)?;
         let mut matchers = Vec::with_capacity(count);
         for _ in 0..count {
             let name = read_string(buf)?;
             if !buf.has_remaining() {
                 return Err(ComponentReadError::BufferTooShort);
             }
-            let matcher = if buf.get_u8() != 0 {
+            let matcher = if buf.try_get_u8()? != 0 {
                 PropertyMatcher { name, value: Some(read_string(buf)?), min_value: None, max_value: None }
             } else {
                 let min_value = Some(read_string(buf)?);
@@ -1646,7 +1590,7 @@ fn read_block_predicate(buf: &mut Bytes) -> Result<BlockPredicate, ComponentRead
     if !buf.has_remaining() {
         return Err(ComponentReadError::BufferTooShort);
     }
-    if buf.get_u8() != 0 {
+    if buf.try_get_u8()? != 0 {
         skip_nbt(buf)?;
     }
     skip_data_component_matchers(buf)?;
@@ -1664,7 +1608,7 @@ fn read_equippable(buf: &mut Bytes) -> Result<Equippable, ComponentReadError> {
         if !buf.has_remaining() {
             return Err(ComponentReadError::BufferTooShort);
         }
-        if buf.get_u8() != 0 {
+        if buf.try_get_u8()? != 0 {
             skip_resource_location(buf)?;
         }
     }
@@ -1672,7 +1616,7 @@ fn read_equippable(buf: &mut Bytes) -> Result<Equippable, ComponentReadError> {
     if !buf.has_remaining() {
         return Err(ComponentReadError::BufferTooShort);
     }
-    let allowed_entities = if buf.get_u8() != 0 {
+    let allowed_entities = if buf.try_get_u8()? != 0 {
         Some(read_holder_set(buf)?)
     } else {
         None
@@ -1681,11 +1625,11 @@ fn read_equippable(buf: &mut Bytes) -> Result<Equippable, ComponentReadError> {
     if buf.remaining() < 5 {
         return Err(ComponentReadError::BufferTooShort);
     }
-    let dispensable = buf.get_u8() != 0;
-    let swappable = buf.get_u8() != 0;
-    let damage_on_hurt = buf.get_u8() != 0;
-    let equip_on_interact = buf.get_u8() != 0;
-    let can_be_sheared = buf.get_u8() != 0;
+    let dispensable = buf.try_get_u8()? != 0;
+    let swappable = buf.try_get_u8()? != 0;
+    let damage_on_hurt = buf.try_get_u8()? != 0;
+    let equip_on_interact = buf.try_get_u8()? != 0;
+    let can_be_sheared = buf.try_get_u8()? != 0;
     skip_sound(buf)?;
 
     Ok(Equippable {
@@ -1701,33 +1645,13 @@ fn read_equippable(buf: &mut Bytes) -> Result<Equippable, ComponentReadError> {
 
 /// Skip a sound reference
 fn skip_sound(buf: &mut Bytes) -> Result<(), ComponentReadError> {
-    let is_direct = read_varint(buf)? == 0;
-    if is_direct {
-        // Custom sound with full data
-        skip_resource_location(buf)?; // sound ID
-        if buf.remaining() < 4 {
-            return Err(ComponentReadError::BufferTooShort);
-        }
-        let has_range = buf.get_u8() != 0;
-        if has_range {
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(4); // range float
-        }
-    }
-    // Otherwise it's just a registry ID which was already read as varint
+    crate::data::Sound::read(buf)?;
     Ok(())
 }
 
 /// Walks MCProtocolLib's boolean-prefixed nullable `Sound` encoding.
 fn skip_optional_sound(buf: &mut Bytes) -> Result<(), ComponentReadError> {
-    if !buf.has_remaining() {
-        return Err(ComponentReadError::BufferTooShort);
-    }
-    if buf.get_u8() != 0 {
-        skip_sound(buf)?;
-    }
+    read_nullable(buf, skip_sound)?;
     Ok(())
 }
 
@@ -1738,7 +1662,7 @@ fn read_optional_kinetic_condition(
     if !buf.has_remaining() {
         return Err(ComponentReadError::BufferTooShort);
     }
-    if buf.get_u8() == 0 {
+    if buf.try_get_u8()? == 0 {
         return Ok(None);
     }
     let max_duration_ticks = read_varint(buf)?;
@@ -1747,8 +1671,8 @@ fn read_optional_kinetic_condition(
     }
     Ok(Some(KineticWeaponCondition {
         max_duration_ticks,
-        min_speed: buf.get_f32(),
-        min_relative_speed: buf.get_f32(),
+        min_speed: buf.try_get_f32()?,
+        min_relative_speed: buf.try_get_f32()?,
     }))
 }
 
@@ -1804,7 +1728,7 @@ pub(crate) fn write_item_stack_template(buf: &mut BytesMut, stack: &ItemStackTem
 ///
 /// Ported from: `DataComponentTypes.CONTAINER`
 pub fn read_container(mut value: Bytes) -> Result<Vec<Option<ItemStackTemplate>>, ComponentReadError> {
-    let count = read_varint(&mut value)?;
+    let count = read_count_max(&mut value, 256)?;
     (0..count)
         .map(|_| {
             read_bool(&mut value)?.then(|| read_item_stack_template(&mut value)).transpose()
@@ -1813,7 +1737,7 @@ pub fn read_container(mut value: Bytes) -> Result<Vec<Option<ItemStackTemplate>>
 }
 
 /// Ported from: `MinecraftTypes.readResolvableProfile`
-fn read_resolvable_profile(buf: &mut Bytes) -> Result<ResolvableProfile, ComponentReadError> {
+pub(crate) fn read_resolvable_profile(buf: &mut Bytes) -> Result<ResolvableProfile, ComponentReadError> {
     let dynamic = !read_bool(buf)?;
     let read_uuid = |buf: &mut Bytes| {
         let id = buf.try_get_u128().map_err(|_| ComponentReadError::BufferTooShort)?;
@@ -1833,12 +1757,37 @@ fn read_resolvable_profile(buf: &mut Bytes) -> Result<ResolvableProfile, Compone
                 signature: read_nullable(buf, read_string)?,
             })
         })
-        .collect::<Result<_, _>>()?;
-    for _texture in ["body", "cape", "elytra"] {
-        read_nullable(buf, read_string)?;
+        .collect::<Result<_, ComponentReadError>>()?;
+    let skin = ProfileSkin {
+        body: read_nullable(buf, read_string)?,
+        cape: read_nullable(buf, read_string)?,
+        elytra: read_nullable(buf, read_string)?,
+        slim: read_nullable(buf, read_bool)?,
+    };
+    Ok(ResolvableProfile { name, uuid, properties, dynamic, skin })
+}
+
+/// Ported from: `MinecraftTypes.writeResolvableProfile`
+pub(crate) fn write_resolvable_profile(buf: &mut BytesMut, profile: &ResolvableProfile) {
+    use crate::packet::{write_bool, write_list, write_nullable, write_uuid};
+
+    write_bool(buf, !profile.dynamic);
+    if profile.dynamic {
+        write_nullable(buf, profile.name.as_deref(), write_string);
+        write_nullable(buf, profile.uuid, write_uuid);
+    } else {
+        write_uuid(buf, profile.uuid.unwrap_or_default());
+        write_string(buf, profile.name.as_deref().unwrap_or_default());
     }
-    read_nullable(buf, read_bool)?; // whether the model is slim
-    Ok(ResolvableProfile { name, uuid, properties, dynamic })
+    write_list(buf, &profile.properties, |buf, property| {
+        write_string(buf, &property.name);
+        write_string(buf, &property.value);
+        write_nullable(buf, property.signature.as_deref(), write_string);
+    });
+    for texture in [&profile.skin.body, &profile.skin.cape, &profile.skin.elytra] {
+        write_nullable(buf, texture.as_deref(), write_string);
+    }
+    write_nullable(buf, profile.skin.slim, write_bool);
 }
 
 fn read_nullable<T>(
@@ -1854,8 +1803,8 @@ fn read_bool(buf: &mut Bytes) -> Result<bool, ComponentReadError> {
 
 /// Skip a data component patch (list of components)
 pub fn skip_data_component_patch(buf: &mut Bytes) -> Result<(), ComponentReadError> {
-    let non_null_count = read_varint(buf)? as usize;
-    let null_count = read_varint(buf)? as usize;
+    let non_null_count = read_count(buf)?;
+    let null_count = read_count(buf)?;
 
     // Skip non-null components
     for _ in 0..non_null_count {
@@ -1865,7 +1814,9 @@ pub fn skip_data_component_patch(buf: &mut Bytes) -> Result<(), ComponentReadErr
 
     // Null components are just type IDs to remove
     for _ in 0..null_count {
-        let _ = read_varint(buf)?;
+        let component_id = read_varint(buf)?;
+        data_component_type_from_wire_id(component_id)
+            .ok_or(ComponentReadError::UnknownComponentType(component_id))?;
     }
 
     Ok(())
@@ -1943,12 +1894,38 @@ fn read_component_patch(
     buf: &mut Bytes,
     untrusted: bool,
 ) -> Result<DataComponents, ComponentReadError> {
-    let non_null_count = read_varint(buf)? as usize;
-    let null_count = read_varint(buf)? as usize;
+    let non_null_count = read_count(buf)?;
+    let null_count = read_count(buf)?;
 
     let mut components = DataComponents::new();
+    read_components(buf, non_null_count, untrusted, &mut components)?;
+    for _ in 0..null_count {
+        let component_id = read_varint(buf)?;
+        let component_type = data_component_type_from_wire_id(component_id)
+            .ok_or(ComponentReadError::UnknownComponentType(component_id))?;
+        components.mark_removed(component_type);
+    }
 
-    for _ in 0..non_null_count {
+    Ok(components)
+}
+
+/// The components an item must have to be accepted as a payment
+///
+/// Ported from: `MinecraftTypes.readExactComponentMatcher`
+pub(crate) fn read_exact_component_matcher(buf: &mut Bytes) -> Result<DataComponents, ComponentReadError> {
+    let count = read_count(buf)?;
+    let mut components = DataComponents::new();
+    read_components(buf, count, false, &mut components)?;
+    Ok(components)
+}
+
+fn read_components(
+    buf: &mut Bytes,
+    count: usize,
+    untrusted: bool,
+    components: &mut DataComponents,
+) -> Result<(), ComponentReadError> {
+    for _ in 0..count {
         let component_id = read_varint(buf)?;
         if untrusted {
             read_varint(buf)?; // length
@@ -1959,9 +1936,9 @@ fn read_component_patch(
             5 => {
                 if buf.remaining() < 6 { return Err(ComponentReadError::BufferTooShort); }
                 components.put(DataComponentType::UseEffects, DataComponentValue::UseEffects(UseEffects {
-                    can_sprint: buf.get_u8() != 0,
-                    interact_vibrations: buf.get_u8() != 0,
-                    speed_multiplier: buf.get_f32(),
+                    can_sprint: buf.try_get_u8()? != 0,
+                    interact_vibrations: buf.try_get_u8()? != 0,
+                    speed_multiplier: buf.try_get_f32()?,
                 }));
             }
             // MaxStackSize
@@ -1991,8 +1968,8 @@ fn read_component_patch(
                 if buf.remaining() < 5 {
                     return Err(ComponentReadError::BufferTooShort);
                 }
-                let seconds = buf.get_f32();
-                let cooldown_group = if buf.get_u8() != 0 {
+                let seconds = buf.try_get_f32()?;
+                let cooldown_group = if buf.try_get_u8()? != 0 {
                     Some(read_string(buf)?)
                 } else {
                     None
@@ -2008,7 +1985,7 @@ fn read_component_patch(
             // Boolean component used by the component-NBT converter.
             21 => {
                 if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
-                components.put(DataComponentType::EnchantmentGlintOverride, DataComponentValue::Bool(buf.get_u8() != 0));
+                components.put(DataComponentType::EnchantmentGlintOverride, DataComponentValue::Bool(buf.try_get_u8()? != 0));
             }
             // Food properties are fully consumed by the Bedrock food component.
             23 => {
@@ -2016,48 +1993,48 @@ fn read_component_patch(
                 if buf.remaining() < 5 { return Err(ComponentReadError::BufferTooShort); }
                 components.put(DataComponentType::Food, DataComponentValue::Food(FoodProperties {
                     nutrition,
-                    saturation: buf.get_f32(),
-                    can_always_eat: buf.get_u8() != 0,
+                    saturation: buf.try_get_f32()?,
+                    can_always_eat: buf.try_get_u8()? != 0,
                 }));
             }
             // Consumable: retain the duration/animation and walk the sound/effect tail exactly.
             24 => {
                 if buf.remaining() < 4 { return Err(ComponentReadError::BufferTooShort); }
-                let consume_seconds = buf.get_f32();
+                let consume_seconds = buf.try_get_f32()?;
                 let animation = read_varint(buf)?;
                 skip_sound(buf)?;
                 if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
-                let _ = buf.get_u8();
-                let effect_count = read_varint(buf)? as usize;
+                let _ = buf.try_get_u8()?;
+                let effect_count = read_count(buf)?;
                 for _ in 0..effect_count { skip_consume_effect(buf)?; }
                 components.put(DataComponentType::Consumable, DataComponentValue::Consumable(Consumable { consume_seconds, animation }));
             }
             28 => {
-                let rule_count = read_varint(buf)? as usize;
+                let rule_count = read_count(buf)?;
                 let mut rules = Vec::with_capacity(rule_count);
                 for _ in 0..rule_count {
                     let blocks = read_holder_set(buf)?;
                     if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
-                    let speed = if buf.get_u8() != 0 {
+                    let speed = if buf.try_get_u8()? != 0 {
                         if buf.remaining() < 4 { return Err(ComponentReadError::BufferTooShort); }
-                        Some(buf.get_f32())
+                        Some(buf.try_get_f32()?)
                     } else {
                         None
                     };
                     if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
-                    let correct_for_drops = if buf.get_u8() != 0 {
+                    let correct_for_drops = if buf.try_get_u8()? != 0 {
                         if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
-                        Some(buf.get_u8() != 0)
+                        Some(buf.try_get_u8()? != 0)
                     } else {
                         None
                     };
                     rules.push(ToolRule { blocks, speed, correct_for_drops });
                 }
                 if buf.remaining() < 4 { return Err(ComponentReadError::BufferTooShort); }
-                let default_mining_speed = buf.get_f32();
+                let default_mining_speed = buf.try_get_f32()?;
                 let damage_per_block = read_varint(buf)?;
                 if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
-                let can_destroy_blocks_in_creative = buf.get_u8() != 0;
+                let can_destroy_blocks_in_creative = buf.try_get_u8()? != 0;
                 components.put(DataComponentType::Tool, DataComponentValue::Tool(ToolData {
                     rules,
                     default_mining_speed,
@@ -2068,8 +2045,8 @@ fn read_component_patch(
             // AttackRange is six Java floats; only the first five are used by Geyser's Bedrock NBT.
             30 => {
                 if buf.remaining() < 24 { return Err(ComponentReadError::BufferTooShort); }
-                let range = AttackRange { min_reach: buf.get_f32(), max_reach: buf.get_f32(), min_creative_reach: buf.get_f32(), max_creative_reach: buf.get_f32(), hitbox_margin: buf.get_f32() };
-                let _mob_factor = buf.get_f32();
+                let range = AttackRange { min_reach: buf.try_get_f32()?, max_reach: buf.try_get_f32()?, min_creative_reach: buf.try_get_f32()?, max_creative_reach: buf.try_get_f32()?, hitbox_margin: buf.try_get_f32()? };
+                let _mob_factor = buf.try_get_f32()?;
                 components.put(DataComponentType::AttackRange, DataComponentValue::AttackRange(range));
             }
             31 => components.put(DataComponentType::Enchantable, DataComponentValue::Int(read_varint(buf)?)),
@@ -2109,16 +2086,14 @@ fn read_component_patch(
             // titles/descriptions are (see packets/clientbound.rs).
             // ItemName - same encoding
             9 => {
-                let tag = read_nbt(buf)?;
                 components.put(
                     DataComponentType::ItemName,
-                    DataComponentValue::TextComponent(NbtComponentSerializer::tag_component_to_json(&tag)),
+                    DataComponentValue::TextComponent(read_text_component(buf)?),
                 );
             }
             12 => components.put(DataComponentType::Rarity, DataComponentValue::Int(read_varint(buf)?)),
             6 => {
-                let tag = read_nbt(buf)?;
-                let json = NbtComponentSerializer::tag_component_to_json(&tag);
+                let json = read_text_component(buf)?;
                 components.put(
                     DataComponentType::CustomName,
                     DataComponentValue::TextComponent(json),
@@ -2134,11 +2109,10 @@ fn read_component_patch(
             }
             // Lore - VarInt-counted list of NBT text components, same conversion as CustomName.
             11 => {
-                let count = read_varint(buf)? as usize;
+                let count = read_count_max(buf, 256)?;
                 let mut lore = Vec::with_capacity(count);
                 for _ in 0..count {
-                    let tag = read_nbt(buf)?;
-                    lore.push(NbtComponentSerializer::tag_component_to_json(&tag));
+                    lore.push(read_text_component(buf)?);
                 }
                 components.put(
                     DataComponentType::Lore,
@@ -2151,8 +2125,8 @@ fn read_component_patch(
                 if !buf.has_remaining() {
                     return Err(ComponentReadError::BufferTooShort);
                 }
-                let hide_tooltip = buf.get_u8() != 0;
-                let hidden_count = read_varint(buf)? as usize;
+                let hide_tooltip = buf.try_get_u8()? != 0;
+                let hidden_count = read_count(buf)?;
                 let mut hidden_components = Vec::with_capacity(hidden_count);
                 for _ in 0..hidden_count {
                     let component_id = read_varint(buf)?;
@@ -2181,12 +2155,12 @@ fn read_component_patch(
                 } else {
                     DataComponentType::MapColor
                 };
-                components.put(component_type, DataComponentValue::Int(buf.get_i32()));
+                components.put(component_type, DataComponentValue::Int(buf.try_get_i32()?));
             }
             // Enchantments - VarInt-counted list of (enchantment id, level) VarInt pairs.
             // Matches skip_component_value's handling of the same ID (see there).
             13 | 42 => {
-                let count = read_varint(buf)? as usize;
+                let count = read_count(buf)?;
                 let mut enchantments = Vec::with_capacity(count);
                 for _ in 0..count {
                     let id = read_varint(buf)?;
@@ -2209,7 +2183,7 @@ fn read_component_patch(
             // still walked for byte alignment (see `read_block_predicate`) but not retained,
             // matching Java's own `BlockUtils.blockMatchesPredicate`, which never checks them.
             14 | 15 => {
-                let predicate_count = read_varint(buf)? as usize;
+                let predicate_count = read_count(buf)?;
                 let mut predicates = Vec::with_capacity(predicate_count);
                 for _ in 0..predicate_count {
                     predicates.push(read_block_predicate(buf)?);
@@ -2226,44 +2200,44 @@ fn read_component_patch(
             }
             // `ItemTypes.readItemAttributeModifiers`, including the per-entry display value.
             16 => {
-                let count = read_varint(buf)? as usize;
+                let count = read_count(buf)?;
                 let mut modifiers = Vec::with_capacity(count);
                 for _ in 0..count {
                     let attribute = read_varint(buf)?;
                     let id = read_string(buf)?;
                     if buf.remaining() < 8 { return Err(ComponentReadError::BufferTooShort); }
-                    let amount = buf.get_f64();
+                    let amount = buf.try_get_f64()?;
                     let operation = match read_varint(buf)? { 0 => AttributeModifierOperation::Add, 1 => AttributeModifierOperation::AddMultipliedBase, 2 => AttributeModifierOperation::AddMultipliedTotal, other => return Err(ComponentReadError::InvalidData(format!("invalid attribute modifier operation {other}"))) };
                     let slot = match read_varint(buf)? { 0 => EquipmentSlotGroup::Any, 1 => EquipmentSlotGroup::MainHand, 2 => EquipmentSlotGroup::OffHand, 3 => EquipmentSlotGroup::Hand, 4 => EquipmentSlotGroup::Feet, 5 => EquipmentSlotGroup::Legs, 6 => EquipmentSlotGroup::Chest, 7 => EquipmentSlotGroup::Head, 8 => EquipmentSlotGroup::Armor, 9 => EquipmentSlotGroup::Body, 10 => EquipmentSlotGroup::Saddle, other => return Err(ComponentReadError::InvalidData(format!("invalid equipment slot group {other}"))) };
-                    let display = match read_varint(buf)? { 0 => AttributeModifierDisplay::Default, 1 => AttributeModifierDisplay::Hidden, 2 => AttributeModifierDisplay::Override(NbtComponentSerializer::tag_component_to_json(&read_nbt(buf)?)), other => return Err(ComponentReadError::InvalidData(format!("invalid attribute modifier display {other}"))) };
+                    let display = match read_varint(buf)? { 0 => AttributeModifierDisplay::Default, 1 => AttributeModifierDisplay::Hidden, 2 => AttributeModifierDisplay::Override(read_text_component(buf)?), _ => AttributeModifierDisplay::Default };
                     modifiers.push(ItemAttributeModifierEntry { attribute, id, amount, operation, slot, display });
                 }
                 components.put(DataComponentType::AttributeModifiers, DataComponentValue::AttributeModifiers(ItemAttributeModifiers { modifiers }));
             }
             // CustomModelData - four wire lists in MCProtocolLib's exact order.
             17 => {
-                let float_count = read_varint(buf)? as usize;
+                let float_count = read_count(buf)?;
                 if buf.remaining() < float_count.saturating_mul(4) {
                     return Err(ComponentReadError::BufferTooShort);
                 }
                 let mut floats = Vec::with_capacity(float_count);
-                for _ in 0..float_count { floats.push(buf.get_f32()); }
+                for _ in 0..float_count { floats.push(buf.try_get_f32()?); }
 
-                let bool_count = read_varint(buf)? as usize;
+                let bool_count = read_count(buf)?;
                 if buf.remaining() < bool_count { return Err(ComponentReadError::BufferTooShort); }
                 let mut bools = Vec::with_capacity(bool_count);
-                for _ in 0..bool_count { bools.push(buf.get_u8() != 0); }
+                for _ in 0..bool_count { bools.push(buf.try_get_u8()? != 0); }
 
-                let string_count = read_varint(buf)? as usize;
+                let string_count = read_count(buf)?;
                 let mut strings = Vec::with_capacity(string_count);
                 for _ in 0..string_count { strings.push(read_string(buf)?); }
 
-                let color_count = read_varint(buf)? as usize;
+                let color_count = read_count(buf)?;
                 if buf.remaining() < color_count.saturating_mul(4) {
                     return Err(ComponentReadError::BufferTooShort);
                 }
                 let mut colors = Vec::with_capacity(color_count);
-                for _ in 0..color_count { colors.push(buf.get_i32()); }
+                for _ in 0..color_count { colors.push(buf.try_get_i32()?); }
 
                 components.put(
                     DataComponentType::CustomModelData,
@@ -2314,25 +2288,25 @@ fn read_component_patch(
                 if !buf.has_remaining() {
                     return Err(ComponentReadError::BufferTooShort);
                 }
-                let has_potion = buf.get_u8() != 0;
+                let has_potion = buf.try_get_u8()? != 0;
                 let potion_id = if has_potion { read_varint(buf)? } else { -1 };
 
                 if !buf.has_remaining() {
                     return Err(ComponentReadError::BufferTooShort);
                 }
-                let has_color = buf.get_u8() != 0;
+                let has_color = buf.try_get_u8()? != 0;
                 let custom_color = if has_color {
                     if buf.remaining() < 4 {
                         return Err(ComponentReadError::BufferTooShort);
                     }
-                    buf.get_i32()
+                    buf.try_get_i32()?
                 } else {
                     -1
                 };
 
                 // Custom effects list - not modeled (nothing downstream reads it yet), but must
                 // still be consumed so later components in the patch parse correctly.
-                let effect_count = read_varint(buf)? as usize;
+                let effect_count = read_count(buf)?;
                 for _ in 0..effect_count {
                     skip_mob_effect_instance(buf)?;
                 }
@@ -2341,7 +2315,7 @@ fn read_component_patch(
                 if !buf.has_remaining() {
                     return Err(ComponentReadError::BufferTooShort);
                 }
-                let has_name = buf.get_u8() != 0;
+                let has_name = buf.try_get_u8()? != 0;
                 if has_name {
                     let _ = read_string(buf)?;
                 }
@@ -2358,7 +2332,7 @@ fn read_component_patch(
             // the exact templates; predicates distinguish rockets from arrows and inspect
             // their counts, while living hand state only needs the list's non-empty state.
             49 => {
-                let count = read_varint(buf)? as usize;
+                let count = read_count_max(buf, 1024)?;
                 let stacks = (0..count).map(|_| read_item_stack_template(buf)).collect::<Result<Vec<_>, _>>()?;
                 components.put(
                     DataComponentType::ChargedProjectiles,
@@ -2368,7 +2342,7 @@ fn read_component_patch(
             // BUNDLE_CONTENTS immediately follows CHARGED_PROJECTILES in the fac896ef3
             // wire registry. Its value has the identical template-list encoding.
             50 => {
-                let count = read_varint(buf)? as usize;
+                let count = read_count(buf)?;
                 let stacks = (0..count).map(|_| read_item_stack_template(buf)).collect::<Result<Vec<_>, _>>()?;
                 components.put(
                     DataComponentType::BundleContents,
@@ -2380,7 +2354,7 @@ fn read_component_patch(
                 components.set_profile(profile);
             }
             // The other components that are a single number
-            19 | 43 | 46 | 63 | 73 | 82..=94 | 96 | 98 | 101 | 102 | 104..=106 | 108..=110 => {
+            8 | 19 | 41 | 43 | 46 | 48 | 63 | 73 | 82..=102 | 104..=110 => {
                 let value = DataComponentValue::Int(read_varint(buf)?);
                 if let Some(component_type) = DataComponentType::from_id(component_id) {
                     components.put(component_type, value);
@@ -2404,14 +2378,7 @@ fn read_component_patch(
     }
 
     // Null components remove a component from the underlying item's base component set.
-    for _ in 0..null_count {
-        let component_id = read_varint(buf)?;
-        if let Some(component_type) = data_component_type_from_wire_id(component_id) {
-            components.mark_removed(component_type);
-        }
-    }
-
-    Ok(components)
+    Ok(())
 }
 
 /// Writes a component patch.
@@ -2420,21 +2387,7 @@ fn read_component_patch(
 ///
 /// Ported from: `MinecraftTypes.writeDataComponentPatch`
 pub fn write_data_component_patch(buf: &mut BytesMut, patch: &DataComponents, untrusted: bool) {
-    let mut values = Vec::with_capacity(patch.components.len());
-    for (component_type, value) in &patch.components {
-        let mut data = BytesMut::new();
-        match patch.wire.get(component_type) {
-            Some(wire) => data.put_slice(wire),
-            None => {
-                if let Err(error) = write_component_value(&mut data, *component_type, value) {
-                    tracing::warn!("Item loses a component: {error}");
-                    continue;
-                }
-            }
-        }
-        values.push((*component_type as i32, data));
-    }
-    values.sort_unstable_by_key(|(id, _)| *id);
+    let values = encoded_components(patch);
     let mut removed: Vec<i32> = patch.removed.iter().map(|removed| *removed as i32).collect();
     removed.sort_unstable();
 
@@ -2450,6 +2403,36 @@ pub fn write_data_component_patch(buf: &mut BytesMut, patch: &DataComponents, un
     for id in removed {
         write_varint(buf, id);
     }
+}
+
+/// Ported from: `MinecraftTypes.writeExactComponentMatcher`
+pub(crate) fn write_exact_component_matcher(buf: &mut BytesMut, components: &DataComponents) {
+    let values = encoded_components(components);
+    write_varint(buf, values.len() as i32);
+    for (id, data) in values {
+        write_varint(buf, id);
+        buf.put_slice(&data);
+    }
+}
+
+/// The bytes of the components, ordered by their id
+fn encoded_components(patch: &DataComponents) -> Vec<(i32, BytesMut)> {
+    let mut values = Vec::with_capacity(patch.components.len());
+    for (component_type, value) in &patch.components {
+        let mut data = BytesMut::new();
+        match patch.wire.get(component_type) {
+            Some(wire) => data.put_slice(wire),
+            None => {
+                if let Err(error) = write_component_value(&mut data, *component_type, value) {
+                    tracing::warn!("Item loses a component: {error}");
+                    continue;
+                }
+            }
+        }
+        values.push((*component_type as i32, data));
+    }
+    values.sort_unstable_by_key(|(id, _)| *id);
+    values
 }
 
 /// Writes the value of a component that didn't come from the server. Only those that items of
@@ -2508,9 +2491,7 @@ fn write_component_value(
         DataComponentValue::ItemStackList(stacks) => {
             write_varint(buf, stacks.len() as i32);
             for stack in stacks {
-                write_varint(buf, stack.item_id);
-                write_varint(buf, stack.count);
-                write_data_component_patch(buf, &stack.data_components, false);
+                write_item_stack_template(buf, stack);
             }
         }
         _ => {
@@ -2545,10 +2526,8 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         22 => skip_nbt(buf),
 
         // VarInt types
-        // Sound/holder-bearing variants are excluded below for their custom-holder payloads.
-        // IDs 82-110 are animal variant types (wolf, parrot, fish, mooshroom,
-        // rabbit, pig, cow, frog, horse, llama, axolotl, cat variants, sheep/shulker colors)
-        1 | 2 | 3 | 12 | 19 | 31 | 41 | 43 | 46 | 63 | 73 | 82..=94 | 96 | 98 | 101 | 102 | 104..=106 | 108..=110 => {
+        // IDs 82-110 are the variants of entities, except that a painting (103) may be custom
+        1 | 2 | 3 | 8 | 12 | 19 | 31 | 41 | 43 | 46 | 48 | 63 | 73 | 82..=102 | 104..=110 => {
             let _ = read_varint(buf)?;
             Ok(())
         }
@@ -2590,8 +2569,8 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // ResourceLocation types
-        10 | 27 | 35 | 65 | 71 => {
-            // ItemModel, DamageResistant, TooltipStyle, ProvidesBannerPatterns, NoteBlockSound
+        10 | 35 | 71 => {
+            // ItemModel, TooltipStyle, NoteBlockSound
             skip_resource_location(buf)
         }
 
@@ -2603,7 +2582,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
 
         // Lore - list of text components
         11 => {
-            let count = read_varint(buf)? as usize;
+            let count = read_count_max(buf, 256)?;
             for _ in 0..count {
                 skip_text_component(buf)?;
             }
@@ -2619,23 +2598,9 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
             Ok(())
         }
 
-        // DamageType - Holder<Key>
-        8 => {
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let is_id = buf.get_u8() != 0;
-            if is_id {
-                let _ = read_varint(buf)?;
-            } else {
-                skip_resource_location(buf)?;
-            }
-            Ok(())
-        }
-
         // Enchantments, StoredEnchantments
         13 | 42 => {
-            let count = read_varint(buf)? as usize;
+            let count = read_count(buf)?;
             for _ in 0..count {
                 let _ = read_varint(buf)?; // enchantment ID
                 let _ = read_varint(buf)?; // level
@@ -2645,14 +2610,14 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
 
         // AdventureModePredicate (CanPlaceOn, CanBreak)
         14 | 15 => {
-            let predicate_count = read_varint(buf)? as usize;
+            let predicate_count = read_count(buf)?;
             for _ in 0..predicate_count {
                 // BlockPredicate
                 // Optional HolderSet
                 if !buf.has_remaining() {
                     return Err(ComponentReadError::BufferTooShort);
                 }
-                let has_blocks = buf.get_u8() != 0;
+                let has_blocks = buf.try_get_u8()? != 0;
                 if has_blocks {
                     skip_holder_set(buf)?;
                 }
@@ -2660,15 +2625,15 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
                 if !buf.has_remaining() {
                     return Err(ComponentReadError::BufferTooShort);
                 }
-                let has_properties = buf.get_u8() != 0;
+                let has_properties = buf.try_get_u8()? != 0;
                 if has_properties {
-                    let prop_count = read_varint(buf)? as usize;
+                    let prop_count = read_count(buf)?;
                     for _ in 0..prop_count {
                         let _ = read_string(buf)?; // name
                         if !buf.has_remaining() {
                             return Err(ComponentReadError::BufferTooShort);
                         }
-                        let is_exact = buf.get_u8() != 0;
+                        let is_exact = buf.try_get_u8()? != 0;
                         if is_exact {
                             let _ = read_string(buf)?; // value
                         } else {
@@ -2681,7 +2646,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
                 if !buf.has_remaining() {
                     return Err(ComponentReadError::BufferTooShort);
                 }
-                let has_nbt = buf.get_u8() != 0;
+                let has_nbt = buf.try_get_u8()? != 0;
                 if has_nbt {
                     skip_nbt(buf)?;
                 }
@@ -2693,7 +2658,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
 
         // AttributeModifiers
         16 => {
-            let modifier_count = read_varint(buf)? as usize;
+            let modifier_count = read_count(buf)?;
             for _ in 0..modifier_count {
                 let _ = read_varint(buf)?; // attribute ID
                                            // AttributeModifier
@@ -2704,6 +2669,9 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
                 buf.advance(8); // amount (double)
                 let _ = read_varint(buf)?; // operation
                 let _ = read_varint(buf)?; // slot
+                if read_varint(buf)? == 2 {
+                    skip_text_component(buf)?; // shown instead of the modifier
+                }
             }
             Ok(())
         }
@@ -2711,24 +2679,24 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         // CustomModelData
         17 => {
             // List of floats
-            let float_count = read_varint(buf)? as usize;
+            let float_count = read_count(buf)?;
             if buf.remaining() < float_count * 4 {
                 return Err(ComponentReadError::BufferTooShort);
             }
             buf.advance(float_count * 4);
             // List of booleans
-            let bool_count = read_varint(buf)? as usize;
+            let bool_count = read_count(buf)?;
             if buf.remaining() < bool_count {
                 return Err(ComponentReadError::BufferTooShort);
             }
             buf.advance(bool_count);
             // List of strings
-            let string_count = read_varint(buf)? as usize;
+            let string_count = read_count(buf)?;
             for _ in 0..string_count {
                 let _ = read_string(buf)?;
             }
             // List of colors (int)
-            let color_count = read_varint(buf)? as usize;
+            let color_count = read_count(buf)?;
             if buf.remaining() < color_count * 4 {
                 return Err(ComponentReadError::BufferTooShort);
             }
@@ -2742,7 +2710,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
                 return Err(ComponentReadError::BufferTooShort);
             }
             buf.advance(1); // hideTooltip
-            let hidden_count = read_varint(buf)? as usize;
+            let hidden_count = read_count(buf)?;
             for _ in 0..hidden_count {
                 let _ = read_varint(buf)?; // component type ID
             }
@@ -2776,7 +2744,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
             }
             buf.advance(1); // hasConsumeParticles
                             // List of consume effects
-            let effect_count = read_varint(buf)? as usize;
+            let effect_count = read_count(buf)?;
             for _ in 0..effect_count {
                 skip_consume_effect(buf)?;
             }
@@ -2796,7 +2764,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
             if !buf.has_remaining() {
                 return Err(ComponentReadError::BufferTooShort);
             }
-            let has_group = buf.get_u8() != 0;
+            let has_group = buf.try_get_u8()? != 0;
             if has_group {
                 skip_resource_location(buf)?;
             }
@@ -2805,14 +2773,14 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
 
         // Tool
         28 => {
-            let rule_count = read_varint(buf)? as usize;
+            let rule_count = read_count(buf)?;
             for _ in 0..rule_count {
                 skip_holder_set(buf)?; // blocks
                                        // Optional speed
                 if !buf.has_remaining() {
                     return Err(ComponentReadError::BufferTooShort);
                 }
-                let has_speed = buf.get_u8() != 0;
+                let has_speed = buf.try_get_u8()? != 0;
                 if has_speed {
                     if buf.remaining() < 4 {
                         return Err(ComponentReadError::BufferTooShort);
@@ -2823,9 +2791,9 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
                 if !buf.has_remaining() {
                     return Err(ComponentReadError::BufferTooShort);
                 }
-                let has_correct = buf.get_u8() != 0;
+                let has_correct = buf.try_get_u8()? != 0;
                 if has_correct {
-                    buf.advance(1);
+                    read_bool(buf)?;
                 }
             }
             if buf.remaining() < 5 {
@@ -2843,10 +2811,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         // Weapon
         29 => {
             let _ = read_varint(buf)?; // damagePerAttack
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(1); // disableBlockingForSeconds
+            let _ = buf.try_get_f32()?; // disableBlockingForSeconds
             Ok(())
         }
 
@@ -2867,7 +2832,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
             if !buf.has_remaining() {
                 return Err(ComponentReadError::BufferTooShort);
             }
-            let has_model = buf.get_u8() != 0;
+            let has_model = buf.try_get_u8()? != 0;
             if has_model {
                 skip_resource_location(buf)?;
             }
@@ -2875,7 +2840,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
             if !buf.has_remaining() {
                 return Err(ComponentReadError::BufferTooShort);
             }
-            let has_overlay = buf.get_u8() != 0;
+            let has_overlay = buf.try_get_u8()? != 0;
             if has_overlay {
                 skip_resource_location(buf)?;
             }
@@ -2883,7 +2848,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
             if !buf.has_remaining() {
                 return Err(ComponentReadError::BufferTooShort);
             }
-            let has_allowed = buf.get_u8() != 0;
+            let has_allowed = buf.try_get_u8()? != 0;
             if has_allowed {
                 skip_holder_set(buf)?;
             }
@@ -2895,12 +2860,12 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
             Ok(())
         }
 
-        // Repairable
-        33 => skip_holder_set(buf),
+        // DamageResistant, Repairable, ProvidesBannerPatterns
+        27 | 33 | 65 => skip_holder_set(buf),
 
         // DeathProtection - list of consume effects
         36 => {
-            let count = read_varint(buf)? as usize;
+            let count = read_count(buf)?;
             for _ in 0..count {
                 skip_consume_effect(buf)?;
             }
@@ -2909,79 +2874,20 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
 
         // BlocksAttacks
         37 => {
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
+            let _ = buf.try_get_f32()?; // blockDelaySeconds
+            let _ = buf.try_get_f32()?; // disableCooldownScale
+            for _ in 0..read_count(buf)? {
+                let _ = buf.try_get_f32()?; // horizontalBlockingAngle
+                read_nullable(buf, skip_holder_set)?; // damage types
+                let _ = buf.try_get_f32()?; // base
+                let _ = buf.try_get_f32()?; // factor
             }
-            buf.advance(4); // blockDelaySeconds (float)
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
+            for _item_damage in ["threshold", "base", "factor"] {
+                let _ = buf.try_get_f32()?;
             }
-            buf.advance(4); // disableCooldownScale (float)
-                            // DamageReduction list
-            let reduction_count = read_varint(buf)? as usize;
-            for _ in 0..reduction_count {
-                if buf.remaining() < 8 {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                buf.advance(8); // horizontalBlockingAngle + base
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let has_factor = buf.get_u8() != 0;
-                if has_factor {
-                    if buf.remaining() < 4 {
-                        return Err(ComponentReadError::BufferTooShort);
-                    }
-                    buf.advance(4);
-                }
-                // Optional HolderSet
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let has_type = buf.get_u8() != 0;
-                if has_type {
-                    skip_holder_set(buf)?;
-                }
-            }
-            // ItemDamageFunction
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(4); // thresholdBase
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let has_threshold_factor = buf.get_u8() != 0;
-            if has_threshold_factor {
-                if buf.remaining() < 4 {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                buf.advance(4);
-            }
-            // Optional blockedSound
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let has_sound = buf.get_u8() != 0;
-            if has_sound {
-                skip_sound(buf)?;
-            }
-            // Optional disabledSound
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let has_disabled_sound = buf.get_u8() != 0;
-            if has_disabled_sound {
-                skip_sound(buf)?;
-            }
-            // bypassedBy Optional HolderSet
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let has_bypassed = buf.get_u8() != 0;
-            if has_bypassed {
-                skip_holder_set(buf)?;
-            }
+            read_nullable(buf, skip_holder_set)?; // bypassedBy
+            skip_optional_sound(buf)?; // blockSound
+            skip_optional_sound(buf)?; // disableSound
             Ok(())
         }
 
@@ -3017,7 +2923,8 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
 
         // ChargedProjectiles, BundleContents
         49 | 50 => {
-            let count = read_varint(buf)? as usize;
+            let max = if component_id == 49 { 1024 } else { usize::MAX };
+            let count = read_count_max(buf, max)?;
             for _ in 0..count {
                 skip_item_stack_template(buf)?;
             }
@@ -3026,7 +2933,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
 
         // Container - its slots may be empty
         75 => {
-            let count = read_varint(buf)? as usize;
+            let count = read_count_max(buf, 256)?;
             for _ in 0..count {
                 if read_bool(buf)? {
                     skip_item_stack_template(buf)?;
@@ -3041,7 +2948,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
             if !buf.has_remaining() {
                 return Err(ComponentReadError::BufferTooShort);
             }
-            let has_potion = buf.get_u8() != 0;
+            let has_potion = buf.try_get_u8()? != 0;
             if has_potion {
                 let _ = read_varint(buf)?;
             }
@@ -3049,7 +2956,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
             if !buf.has_remaining() {
                 return Err(ComponentReadError::BufferTooShort);
             }
-            let has_color = buf.get_u8() != 0;
+            let has_color = buf.try_get_u8()? != 0;
             if has_color {
                 if buf.remaining() < 4 {
                     return Err(ComponentReadError::BufferTooShort);
@@ -3057,7 +2964,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
                 buf.advance(4);
             }
             // Custom effects list
-            let effect_count = read_varint(buf)? as usize;
+            let effect_count = read_count(buf)?;
             for _ in 0..effect_count {
                 skip_mob_effect_instance(buf)?;
             }
@@ -3065,7 +2972,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
             if !buf.has_remaining() {
                 return Err(ComponentReadError::BufferTooShort);
             }
-            let has_name = buf.get_u8() != 0;
+            let has_name = buf.try_get_u8()? != 0;
             if has_name {
                 let _ = read_string(buf)?;
             }
@@ -3074,7 +2981,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
 
         // SuspiciousStewEffects
         53 => {
-            let count = read_varint(buf)? as usize;
+            let count = read_count(buf)?;
             for _ in 0..count {
                 let _ = read_varint(buf)?; // effect ID
                 let _ = read_varint(buf)?; // duration
@@ -3084,14 +2991,14 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
 
         // WritableBookContent
         54 => {
-            let page_count = read_varint(buf)? as usize;
+            let page_count = read_count(buf)?;
             for _ in 0..page_count {
                 let _ = read_string(buf)?; // raw
                                            // Optional filtered
                 if !buf.has_remaining() {
                     return Err(ComponentReadError::BufferTooShort);
                 }
-                let has_filtered = buf.get_u8() != 0;
+                let has_filtered = buf.try_get_u8()? != 0;
                 if has_filtered {
                     let _ = read_string(buf)?;
                 }
@@ -3106,7 +3013,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
             if !buf.has_remaining() {
                 return Err(ComponentReadError::BufferTooShort);
             }
-            let has_filtered_title = buf.get_u8() != 0;
+            let has_filtered_title = buf.try_get_u8()? != 0;
             if has_filtered_title {
                 let _ = read_string(buf)?;
             }
@@ -3115,13 +3022,13 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
             // Generation
             let _ = read_varint(buf)?;
             // Pages (filterable text components)
-            let page_count = read_varint(buf)? as usize;
+            let page_count = read_count(buf)?;
             for _ in 0..page_count {
                 skip_text_component(buf)?; // raw
                 if !buf.has_remaining() {
                     return Err(ComponentReadError::BufferTooShort);
                 }
-                let has_filtered = buf.get_u8() != 0;
+                let has_filtered = buf.try_get_u8()? != 0;
                 if has_filtered {
                     skip_text_component(buf)?;
                 }
@@ -3191,20 +3098,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         62 => read_trim_material_holder(buf).map(|_| ()),
 
         // JukeboxPlayable
-        64 => {
-            // Holder<JukeboxSong>
-            let holder_id = read_varint(buf)?;
-            if holder_id == 0 {
-                // Custom song
-                skip_sound(buf)?; // soundEvent
-                skip_text_component(buf)?; // description
-                if buf.remaining() < 8 {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                buf.advance(8); // lengthInSeconds (float) + comparatorOutput (int)
-            }
-            Ok(())
-        }
+        64 => read_jukebox_song_holder(buf).map(|_| ()),
 
         // Recipes (NbtList)
         66 => skip_nbt(buf),
@@ -3215,7 +3109,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
             if !buf.has_remaining() {
                 return Err(ComponentReadError::BufferTooShort);
             }
-            let has_target = buf.get_u8() != 0;
+            let has_target = buf.try_get_u8()? != 0;
             if has_target {
                 skip_resource_location(buf)?; // dimension
                 if buf.remaining() < 8 {
@@ -3235,13 +3129,13 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         68 => {
             let _ = read_varint(buf)?; // shape
                                        // Colors (int array)
-            let color_count = read_varint(buf)? as usize;
+            let color_count = read_count(buf)?;
             if buf.remaining() < color_count * 4 {
                 return Err(ComponentReadError::BufferTooShort);
             }
             buf.advance(color_count * 4);
             // Fade colors
-            let fade_count = read_varint(buf)? as usize;
+            let fade_count = read_count(buf)?;
             if buf.remaining() < fade_count * 4 {
                 return Err(ComponentReadError::BufferTooShort);
             }
@@ -3257,7 +3151,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         // Fireworks
         69 => {
             let _ = read_varint(buf)?; // flightDuration
-            let explosion_count = read_varint(buf)? as usize;
+            let explosion_count = read_count(buf)?;
             for _ in 0..explosion_count {
                 skip_component_value(buf, 68)?; // FireworkExplosion
             }
@@ -3269,7 +3163,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
 
         // BannerPatterns
         72 => {
-            let count = read_varint(buf)? as usize;
+            let count = read_count(buf)?;
             for _ in 0..count {
                 // Holder<BannerPattern>
                 let holder_id = read_varint(buf)?;
@@ -3285,7 +3179,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
 
         // PotDecorations
         74 => {
-            let count = read_varint(buf)? as usize;
+            let count = read_count_max(buf, 4)?;
             for _ in 0..count {
                 let _ = read_varint(buf)?;
             }
@@ -3294,7 +3188,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
 
         // BlockState
         76 => {
-            let prop_count = read_varint(buf)? as usize;
+            let prop_count = read_count(buf)?;
             for _ in 0..prop_count {
                 let _ = read_string(buf)?; // name
                 let _ = read_string(buf)?; // value
@@ -3304,8 +3198,9 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
 
         // Bees
         77 => {
-            let count = read_varint(buf)? as usize;
+            let count = read_count(buf)?;
             for _ in 0..count {
+                let _ = read_varint(buf)?; // entity type
                 skip_nbt(buf)?; // entityData
                 let _ = read_varint(buf)?; // ticksInHive
                 let _ = read_varint(buf)?; // minTicksInHive
@@ -3315,15 +3210,6 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
 
         // BreakSound
         81 => skip_sound(buf),
-
-        // Sound variants, ZombieNautilusVariant - Holder<Key>
-        95 | 97 | 99 | 100 | 107 => {
-            let holder_id = read_varint(buf)?;
-            if holder_id == 0 {
-                skip_resource_location(buf)?;
-            }
-            Ok(())
-        }
 
         // PaintingVariant - Holder<PaintingVariant>
         103 => {
@@ -3337,7 +3223,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
                 if !buf.has_remaining() {
                     return Err(ComponentReadError::BufferTooShort);
                 }
-                let has_title = buf.get_u8() != 0;
+                let has_title = buf.try_get_u8()? != 0;
                 if has_title {
                     skip_text_component(buf)?;
                 }
@@ -3345,7 +3231,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
                 if !buf.has_remaining() {
                     return Err(ComponentReadError::BufferTooShort);
                 }
-                let has_author = buf.get_u8() != 0;
+                let has_author = buf.try_get_u8()? != 0;
                 if has_author {
                     skip_text_component(buf)?;
                 }
@@ -3366,9 +3252,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
 /// `Holder<TrimPattern> pattern = MinecraftTypes.readHolder(buf, ItemTypes::readTrimPattern);`
 pub fn read_armor_trim(buf: &mut Bytes) -> Result<ArmorTrim, ComponentReadError> {
     let material = read_trim_material_holder(buf)?;
-    let pattern = crate::packets::clientbound::read_trim_pattern_holder(buf).map_err(|e| {
-        ComponentReadError::InvalidData(format!("failed to read trim pattern holder: {e}"))
-    })?;
+    let pattern = super::recipe::TrimPatternHolder::read(buf)?;
     Ok(ArmorTrim { material, pattern })
 }
 
@@ -3387,7 +3271,7 @@ fn read_trim_material_holder(buf: &mut Bytes) -> Result<TrimMaterialHolder, Comp
     if registry_id == 0 {
         let asset_base = read_string(buf)?;
 
-        let override_count = read_varint(buf)? as usize;
+        let override_count = read_count(buf)?;
         let mut asset_overrides = Vec::with_capacity(override_count);
         for _ in 0..override_count {
             let key = read_string(buf)?; // resource location - a plain string on the wire
@@ -3400,7 +3284,7 @@ fn read_trim_material_holder(buf: &mut Bytes) -> Result<TrimMaterialHolder, Comp
         // mirrors `read_trim_pattern_holder`'s identical treatment of its own `description`.
         let before_description = buf.clone();
         let start_len = buf.len();
-        skip_nbt(buf)?;
+        skip_text_component(buf)?;
         let consumed = start_len - buf.len();
         let description = before_description.slice(0..consumed).to_vec();
 
@@ -3434,10 +3318,9 @@ pub fn read_instrument_holder(buf: &mut Bytes) -> Result<InstrumentHolder, Compo
         if buf.remaining() < 8 {
             return Err(ComponentReadError::BufferTooShort);
         }
-        let use_duration = buf.get_f32();
-        let range = buf.get_f32();
-        let description_tag = read_nbt(buf)?;
-        let description = NbtComponentSerializer::tag_component_to_json(&description_tag);
+        let use_duration = buf.try_get_f32()?;
+        let range = buf.try_get_f32()?;
+        let description = read_text_component(buf)?;
         Ok(InstrumentHolder::Custom(Instrument {
             sound_event,
             use_duration,
@@ -3466,12 +3349,11 @@ pub fn read_jukebox_song_holder(buf: &mut Bytes) -> Result<JukeboxSongHolder, Co
         let sound_event = crate::data::Sound::read(buf).map_err(|e| {
             ComponentReadError::InvalidData(format!("failed to read jukebox song sound: {e}"))
         })?;
-        let description_tag = read_nbt(buf)?;
-        let description = NbtComponentSerializer::tag_component_to_json(&description_tag);
+        let description = read_text_component(buf)?;
         if buf.remaining() < 4 {
             return Err(ComponentReadError::BufferTooShort);
         }
-        let length_in_seconds = buf.get_f32();
+        let length_in_seconds = buf.try_get_f32()?;
         let comparator_output = read_varint(buf)?;
         Ok(JukeboxSongHolder::Custom(JukeboxSong {
             sound_event,
@@ -3490,7 +3372,7 @@ fn skip_consume_effect(buf: &mut Bytes) -> Result<(), ComponentReadError> {
     match effect_type {
         0 => {
             // ApplyStatusEffects
-            let count = read_varint(buf)? as usize;
+            let count = read_count(buf)?;
             for _ in 0..count {
                 skip_mob_effect_instance(buf)?;
             }
@@ -3548,7 +3430,7 @@ fn skip_mob_effect_details(buf: &mut Bytes) -> Result<(), ComponentReadError> {
     if !buf.has_remaining() {
         return Err(ComponentReadError::BufferTooShort);
     }
-    let has_hidden = buf.get_u8() != 0;
+    let has_hidden = buf.try_get_u8()? != 0;
     if has_hidden {
         skip_mob_effect_details(buf)?;
     }
@@ -3558,13 +3440,13 @@ fn skip_mob_effect_details(buf: &mut Bytes) -> Result<(), ComponentReadError> {
 /// Skip data component matchers
 fn skip_data_component_matchers(buf: &mut Bytes) -> Result<(), ComponentReadError> {
     // Exact matchers (component patch)
-    let exact_count = read_varint(buf)? as usize;
+    let exact_count = read_count(buf)?;
     for _ in 0..exact_count {
         let component_id = read_varint(buf)?;
         skip_component_value(buf, component_id)?;
     }
     // Partial matchers (NBT predicates)
-    let partial_count = read_varint(buf)? as usize;
+    let partial_count = read_count_max(buf, 64)?;
     for _ in 0..partial_count {
         if !buf.has_remaining() {
             return Err(ComponentReadError::BufferTooShort);
@@ -3591,6 +3473,84 @@ mod tests {
         assert_eq!(to_modified_utf8("😀"), [0xED, 0xA0, 0xBD, 0xED, 0xB8, 0x80]);
         assert_eq!(from_modified_utf8(&[0xC3]), None);
         assert_eq!(from_modified_utf8(&[0xF0, 0x9F, 0x98, 0x80]), None);
+    }
+
+    /// The value of a component must be read exactly to its end, both when it is skipped and kept
+    fn assert_whole_component(id: u8, value: &[u8]) {
+        let mut buf = Bytes::copy_from_slice(value);
+        skip_component_value(&mut buf, id.into()).unwrap_or_else(|e| panic!("{id}: {e}"));
+        assert!(buf.is_empty(), "skipping component {id} left {buf:?}");
+        let patch = [&[1, 0, id], value].concat();
+        let mut buf = Bytes::from(patch.clone());
+        let components = read_data_component_patch(&mut buf).unwrap_or_else(|e| panic!("{id}: {e}"));
+        assert!(buf.is_empty(), "reading component {id} left {buf:?}");
+        assert!(components.contains(DataComponentType::from_id(id.into()).unwrap()));
+        let mut written = BytesMut::new();
+        write_data_component_patch(&mut written, &components, false);
+        assert_eq!(written, patch);
+        for end in 0..value.len() {
+            let mut buf = Bytes::copy_from_slice(&value[..end]);
+            assert!(skip_component_value(&mut buf, id.into()).is_err(), "{id} was cut at {end}");
+        }
+    }
+
+    #[test]
+    fn components_have_the_format_of_java() {
+        const TEXT: &[u8] = &[8, 0, 2, b'h', b'i'];
+        const FLOAT: &[u8] = &[0x3F, 0x80, 0, 0];
+        for number in [8, 41, 48, 95, 97, 99, 100, 107] {
+            assert_whole_component(number, &[0x80, 1]);
+        }
+        // Holder sets: a tag, or one more than the number of ids
+        for holders in [27, 33, 65] {
+            assert_whole_component(holders, &[0, 3, b'a', b':', b'b']);
+            assert_whole_component(holders, &[3, 7, 8]);
+        }
+        assert_whole_component(29, &[&[2], FLOAT].concat());
+        // Attribute 1, id "a:b", amount, operation 1, slot 2 and how it is displayed
+        let modifier = [&[1, 1, 3], b"a:b".as_slice(), &[0; 8], &[1, 2]].concat();
+        assert_whole_component(16, &[&modifier, [0].as_slice()].concat());
+        assert_whole_component(16, &[&modifier, [2].as_slice(), TEXT].concat());
+        // Two floats, one reduction for damage type 4, three floats, a tag that bypasses it, a
+        // custom sound without a range and no sound
+        assert_whole_component(
+            37,
+            &[
+                &FLOAT.repeat(2),
+                [1].as_slice(),
+                FLOAT,
+                &[1, 2, 4],
+                &FLOAT.repeat(2),
+                &FLOAT.repeat(3),
+                b"\x01\0\x01t",
+                b"\x01\0\x01s\0",
+                &[0],
+            ]
+            .concat(),
+        );
+        assert_whole_component(64, &[&[0, 5], TEXT, FLOAT, &[0x80, 1]].concat());
+        assert_whole_component(77, &[1, 9, 10, 0, 20, 30]);
+        assert_whole_component(81, b"\0\x01s\0");
+    }
+
+    #[test]
+    fn malformed_components_are_refused() {
+        let read = |bytes: &[u8]| read_data_component_patch(&mut Bytes::copy_from_slice(bytes));
+        assert!(read(&[1, 0, 111, 0]).is_err(), "unknown component");
+        assert!(read(&[0, 1, 111]).is_err(), "unknown removed component");
+        assert!(read(&[1, 0, 11, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F]).is_err(), "negative list");
+        assert!(read(&[1, 0, 74, 5, 1, 1, 1, 1, 1]).is_err(), "more than four pot decorations");
+        assert!(read(&[1, 0, 6, 0]).is_err(), "a name must be a tag");
+        // Lists in lists without an end
+        let nested = [9u8, 0, 0, 0, 1].repeat(100_000);
+        assert!(skip_nbt(&mut Bytes::from([&[9], nested.as_slice()].concat())).is_err());
+        assert!(read_nbt(&mut Bytes::from([&[9], nested.as_slice()].concat())).is_err());
+        for array in [7, 9, 11, 12] {
+            let negative = [array, 1, 0xFF, 0xFF, 0xFF, 0xFF];
+            let negative = if array == 9 { &negative[..] } else { &[array, 0xFF, 0xFF, 0xFF, 0xFF] };
+            assert!(read_nbt(&mut Bytes::copy_from_slice(negative)).is_err());
+            assert!(skip_nbt(&mut Bytes::copy_from_slice(negative)).is_err());
+        }
     }
 
     #[test]
@@ -3796,7 +3756,7 @@ mod tests {
         bytes.push(1); // one override entry
         bytes.extend(wire_string("minecraft:iron_chestplate")); // override key (resource location)
         bytes.extend(wire_string("iron_darker")); // override asset name
-        bytes.push(0); // description: NBT TAG_End (empty)
+        bytes.extend_from_slice(&[8, 0, 0]); // description: an empty string
         bytes.push(1); // pattern: registry id (0)
 
         let mut buf = Bytes::from(bytes);
@@ -3833,10 +3793,10 @@ mod tests {
         let mut bytes = vec![0u8]; // material: custom
         bytes.extend(wire_string("netherite"));
         bytes.push(0); // no overrides
-        bytes.push(0); // description: TAG_End
+        bytes.extend_from_slice(&[8, 0, 0]); // description: an empty string
         bytes.push(0); // pattern: custom
         bytes.extend(wire_string("minecraft:coast")); // assetId
-        bytes.push(0); // description: TAG_End
+        bytes.extend_from_slice(&[8, 0, 0]); // description: an empty string
         bytes.push(1); // decal: true
         bytes.extend_from_slice(&[9, 9, 9]); // trailing bytes from a hypothetical next field
 
@@ -4052,7 +4012,7 @@ mod tests {
         bytes.push(3); // soundEvent: builtin id 2 (wire value id+1)
         bytes.extend_from_slice(&4.0f32.to_be_bytes()); // useDuration
         bytes.extend_from_slice(&16.0f32.to_be_bytes()); // range
-        bytes.push(0); // description: NBT TAG_End (empty)
+        bytes.extend_from_slice(&[8, 0, 0]); // description: an empty string
 
         let mut buf = Bytes::from(bytes);
         let holder = read_instrument_holder(&mut buf).expect("parse instrument holder");
@@ -4085,7 +4045,7 @@ mod tests {
     fn test_read_jukebox_song_holder_custom() {
         let mut bytes = vec![0u8]; // holder: custom
         bytes.push(1); // soundEvent: builtin id 0 (wire value id+1)
-        bytes.push(0); // description: NBT TAG_End (empty)
+        bytes.extend_from_slice(&[8, 0, 0]); // description: an empty string
         bytes.extend_from_slice(&123.5f32.to_be_bytes()); // lengthInSeconds
         bytes.push(15); // comparatorOutput (VarInt)
 
@@ -4184,7 +4144,7 @@ mod tests {
         bytes.push(5); // soundEvent: builtin id 4 (wire value id+1)
         bytes.extend_from_slice(&8.0f32.to_be_bytes()); // useDuration
         bytes.extend_from_slice(&32.0f32.to_be_bytes()); // range
-        bytes.push(0); // description: NBT TAG_End
+        bytes.extend_from_slice(&[8, 0, 0]); // description: an empty string
 
         let mut buf = Bytes::from(bytes);
         let components = read_data_component_patch(&mut buf).expect("parse patch");
@@ -4241,7 +4201,7 @@ mod tests {
         bytes.push(0); // Holder<TrimMaterial>: custom
         bytes.extend(wire_string("modded_alloy")); // assetBase
         bytes.push(0); // no overrides
-        bytes.push(0); // description: NBT TAG_End
+        bytes.extend_from_slice(&[8, 0, 0]); // description: an empty string
 
         let mut buf = Bytes::from(bytes);
         let components = read_data_component_patch(&mut buf).expect("parse patch");
@@ -4267,7 +4227,7 @@ mod tests {
         bytes.push(5); // soundEvent: builtin id 4
         bytes.extend_from_slice(&8.0f32.to_be_bytes());
         bytes.extend_from_slice(&32.0f32.to_be_bytes());
-        bytes.push(0); // description: TAG_End
+        bytes.extend_from_slice(&[8, 0, 0]); // description: an empty string
         bytes.extend_from_slice(&[9, 9, 9]); // trailing marker
 
         let mut for_parse = Bytes::from(bytes.clone());
@@ -4290,7 +4250,7 @@ mod tests {
         bytes.push(1); // one override entry
         bytes.extend(wire_string("minecraft:iron_chestplate"));
         bytes.extend(wire_string("darker"));
-        bytes.push(0); // description: TAG_End
+        bytes.extend_from_slice(&[8, 0, 0]); // description: an empty string
         bytes.extend_from_slice(&[9, 9, 9]); // trailing marker
 
         let mut for_parse = Bytes::from(bytes.clone());

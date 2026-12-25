@@ -23,7 +23,8 @@ use crate::pack::ResourcePackHolder;
 use crate::registry::loader::{RegistryLoader, WaypointStyleLoader};
 use crate::registry::mappings::MappingsType;
 
-static LOAD: Once = Once::new();
+/// Global flag to track if registries have been loaded
+static LOADED: Once = Once::new();
 
 /// Simple resource pack registry (stub)
 pub struct ResourcePackRegistry {
@@ -99,7 +100,7 @@ pub struct Registries;
 impl Registries {
     /// Check if registries have been loaded
     pub fn is_loaded() -> bool {
-        LOAD.is_completed()
+        LOADED.is_completed()
     }
 
     /// Load all registries
@@ -113,8 +114,8 @@ impl Registries {
     /// assert!(Registries::is_loaded());
     /// ```
     pub fn load() {
-        // Others that call this meanwhile wait until everything is there
-        LOAD.call_once(Self::load_all);
+        // Whoever comes second waits until everything is loaded
+        LOADED.call_once(Self::load_all);
     }
 
     fn load_all() {
