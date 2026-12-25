@@ -3,13 +3,18 @@
 //! In every scenario each packet of the proxy has to survive our codec without a changed byte, the
 //! log has to stay free of errors, and nobody may stay on the server afterwards.
 
+mod blocks;
+mod catalog;
 mod entities;
 mod items;
 mod join;
 mod live;
 mod load;
+mod mappings;
+mod nbt;
 mod players;
 mod talk;
+mod texts;
 mod versions;
 mod workstations;
 mod world;
@@ -56,6 +61,17 @@ async fn main() -> Result<ExitCode> {
         world::death,
         world::dimensions,
         world::long_teleports,
+        blocks::every_block,
+        blocks::every_block_alone,
+        blocks::block_entities,
+        catalog::every_item,
+        catalog::components,
+        catalog::creative_menu,
+        catalog::creative_actions,
+        catalog::pick_block,
+        texts::book,
+        texts::long_pages,
+        texts::sign,
         entities::mob,
         entities::dropped_item,
         entities::item_frame,

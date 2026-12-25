@@ -22,8 +22,9 @@ pub struct Height {
     pub count: usize,
 }
 
+/// The blocks, and the water that is in them
 pub struct Section {
-    blocks: Box<[u32]>,
+    layers: [Box<[u32]>; 2],
 }
 
 /// Everything a chunk says, as it was sent
@@ -86,20 +87,24 @@ impl Contents {
 impl Chunk {
     pub fn read(packet: &LevelChunkPacket, height: Height, palette: &Palette) -> Result<Self> {
         let contents = Contents::read(packet, height, palette)?;
-        let blocks = |layers: Vec<Box<[u32]>>| layers.into_iter().next().unwrap_or_else(|| palette.nothing());
-        let sections = contents.sections.into_iter().map(|(y, layers)| (y, Section { blocks: blocks(layers) })).collect();
+        let section = |layers: Vec<Box<[u32]>>| {
+            let mut layers = layers.into_iter();
+            Section { layers: [(); 2].map(|()| layers.next().unwrap_or_else(|| palette.nothing())) }
+        };
+        let sections = contents.sections.into_iter().map(|(y, layers)| (y, section(layers))).collect();
         Ok(Self { sections, block_entities: contents.block_entities })
     }
 
-    /// The runtime id of a block, or nothing where the server sent no section
-    pub fn block(&self, x: i32, y: i32, z: i32) -> Option<u32> {
-        Some(self.sections.get(&(y >> 4))?.blocks[index(x, y, z)])
+    /// The runtime ids of a block and of the water in it, or nothing where the server sent no section
+    pub fn block(&self, x: i32, y: i32, z: i32) -> Option<[u32; 2]> {
+        let section = self.sections.get(&(y >> 4))?;
+        Some(section.layers.each_ref().map(|layer| layer[index(x, y, z)]))
     }
 
-    pub fn set_block(&mut self, (x, y, z): (i32, i32, i32), block: u32, palette: &Palette) {
+    pub fn set_block(&mut self, (x, y, z): (i32, i32, i32), layer: usize, block: u32, palette: &Palette) {
         let section = self.sections.entry(y >> 4);
-        let section = section.or_insert_with(|| Section { blocks: palette.nothing() });
-        section.blocks[index(x, y, z)] = block;
+        let section = section.or_insert_with(|| Section { layers: [palette.nothing(), palette.nothing()] });
+        section.layers[layer][index(x, y, z)] = block;
     }
 }
 
@@ -205,6 +210,11 @@ impl Palette {
         format!("{}[{state}]", self.name(runtime_id))
     }
 
+    /// The runtime id of every block by its name with its properties
+    pub fn ids(&self) -> HashMap<String, u32> {
+        (0..self.names.len() as u32).map(|id| (self.describe(id), id)).collect()
+    }
+
     fn nothing(&self) -> Box<[u32]> {
         vec![self.air; BLOCKS].into()
     }
@@ -256,17 +266,26 @@ fn read_palette(version: &str) -> Result<Palette> {
 }
 
 fn states(block: &valence_nbt::Compound) -> String {
+    match block.get("states") {
+        Some(valence_nbt::Value::Compound(states)) => describe_states(states),
+        _ => String::new(),
+    }
+}
+
+/// The properties of a block in the order of the alphabet
+pub fn describe_states(states: &valence_nbt::Compound) -> String {
     use valence_nbt::Value;
-    let Some(Value::Compound(states)) = block.get("states") else {
-        return String::new();
-    };
-    let states = states.iter().map(|(name, value)| match value {
-        Value::String(value) => format!("{name}={value}"),
-        Value::Byte(value) => format!("{name}={value}"),
-        Value::Int(value) => format!("{name}={value}"),
-        other => format!("{name}={other:?}"),
-    });
-    states.collect::<Vec<_>>().join(",")
+    let mut states: Vec<_> = states
+        .iter()
+        .map(|(name, value)| match value {
+            Value::String(value) => format!("{name}={value}"),
+            Value::Byte(value) => format!("{name}={value}"),
+            Value::Int(value) => format!("{name}={value}"),
+            other => format!("{name}={other:?}"),
+        })
+        .collect();
+    states.sort_unstable();
+    states.join(",")
 }
 
 fn block_name(block: &valence_nbt::Compound) -> Result<&str> {
@@ -277,13 +296,18 @@ fn block_name(block: &valence_nbt::Compound) -> Result<&str> {
 }
 
 fn read_blocks(version: &str) -> Result<Vec<valence_nbt::Compound>> {
-    let file = format!("{}/../../resources/bedrock/block_palette.{version}.nbt", env!("CARGO_MANIFEST_DIR"));
+    read_list(&format!("bedrock/block_palette.{version}.nbt"), "blocks")
+}
+
+/// A list of compounds in one of the files the proxy is built with
+pub fn read_list(resource: &str, name: &str) -> Result<Vec<valence_nbt::Compound>> {
+    let file = format!("{}/../../resources/{resource}", env!("CARGO_MANIFEST_DIR"));
     let mut data = Vec::new();
     GzDecoder::new(std::fs::File::open(&file)?).read_to_end(&mut data)?;
-    let (mut palette, _): (valence_nbt::Compound, String) = valence_nbt::from_binary(&mut data.as_slice())?;
-    match palette.remove("blocks") {
-        Some(valence_nbt::Value::List(valence_nbt::List::Compound(blocks))) => Ok(blocks),
-        _ => bail!("there are no blocks in {file}"),
+    let (mut root, _): (valence_nbt::Compound, String) = valence_nbt::from_binary(&mut data.as_slice())?;
+    match root.remove(name) {
+        Some(valence_nbt::Value::List(valence_nbt::List::Compound(list))) => Ok(list),
+        _ => bail!("there are no {name} in {file}"),
     }
 }
 

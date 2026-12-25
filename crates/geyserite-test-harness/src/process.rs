@@ -3,14 +3,13 @@
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
-use std::sync::{Arc, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use anyhow::{bail, ensure, Context, Result};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::process::Command;
-use tokio::sync::Mutex;
 use tokio::time::{sleep, timeout, Instant};
 use tracing::info;
 
@@ -134,7 +133,7 @@ const PROXY_PATIENCE: Duration = Duration::from_secs(60);
 pub struct Paper {
     pub port: u16,
     container: String,
-    console: Mutex<TcpStream>,
+    console: tokio::sync::Mutex<TcpStream>,
 }
 
 impl Paper {
@@ -151,7 +150,7 @@ impl Paper {
         loop {
             // The console opens after the world is loaded
             match Self::log_in(console).await {
-                Ok(console) => return Ok(Self { port, container: server.container(), console: Mutex::new(console) }),
+                Ok(console) => return Ok(Self { port, container: server.container(), console: tokio::sync::Mutex::new(console) }),
                 Err(error) if Instant::now() > deadline => {
                     return Err(error.context(format!("Paper is not ready after {PAPER_PATIENCE:?}")));
                 }
@@ -298,7 +297,7 @@ pub fn proxy_binary() -> Result<PathBuf> {
 pub struct Geyserite {
     pub address: SocketAddr,
     process: Child,
-    log: Arc<std::sync::Mutex<Vec<String>>>,
+    log: Arc<Mutex<Vec<String>>>,
 }
 
 impl Geyserite {
@@ -338,7 +337,7 @@ advanced:
             .stderr(Stdio::piped())
             .spawn()
             .with_context(|| format!("{} can not be started", binary.display()))?;
-        let log = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = Arc::new(Mutex::new(Vec::new()));
         let output = tokio::process::ChildStdout::from_std(process.stdout.take().context("no output")?)?;
         let errors = tokio::process::ChildStderr::from_std(process.stderr.take().context("no errors")?)?;
         tokio::spawn(keep_lines(output, log.clone()));
@@ -528,7 +527,7 @@ config-version: {config_version}
     }
 }
 
-async fn keep_lines(output: impl tokio::io::AsyncRead + Unpin, log: Arc<std::sync::Mutex<Vec<String>>>) {
+async fn keep_lines(output: impl tokio::io::AsyncRead + Unpin, log: Arc<Mutex<Vec<String>>>) {
     let mut lines = BufReader::new(output).lines();
     while let Ok(Some(line)) = lines.next_line().await {
         log.lock().unwrap_or_else(PoisonError::into_inner).push(line);

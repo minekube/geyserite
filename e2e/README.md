@@ -24,6 +24,9 @@ removes at the end. The logins are not checked, so nobody needs a Microsoft acco
 | `versions::` | A client of every supported version of the game does everything once: chunks, a chest, breaking and placing, walking, chat, the scoreboard, being kicked. Blocks, items and mobs its version lacks are something else for it. Clients that are too old or too new read which versions work |
 | `players::` | Several players see each other with skin, name, equipment and movement. Abilities, operator level, inventory, health and position belong to the right one |
 | `world::` | Chunks, block changes, breaking and placing, a chest, death and respawn, the Nether and the End, long teleports |
+| `blocks::` | Every block state of the Java version is the block of the mappings, in chunks and as a single change, with water in the second layer. Block entities have the data upstream sends |
+| `catalog::` | Every item is the item of the mappings and is unchanged on the server after it was moved, also with components. Creative menu, pick block, dropping and deleting |
+| `texts::` | Writing and signing a book, long pages, signs on both sides |
 | `entities::` | Mobs, dropped items, item frames, armor stands, riding a horse, trading with a villager |
 | `workstations::` | Anvil, smithing table, brewing stand, beacon, stonecutter, cartography table, loom, enchanting table, grindstone, trades: what the client may take, what the server has afterwards |
 | `items::` | Moving, splitting and dropping stacks, armor and offhand, crafting while the recipes are loaded again, crossbows, buckets and boats that go where the player clicks |

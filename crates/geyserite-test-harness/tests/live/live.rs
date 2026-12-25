@@ -44,6 +44,8 @@ impl Live {
             Ok(Err(error)) => problems.push(format!("{error:#}")),
             Err(_) => problems.push(format!("not done after {longest:?}")),
         }
+        // Scenarios may stop the time
+        let _ = self.paper.run("tick unfreeze").await;
         // A scenario that fails leaves its clients behind
         let failed = !problems.is_empty();
         let joined = std::mem::take(self.joined.get_mut().unwrap());

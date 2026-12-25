@@ -206,18 +206,22 @@ impl ClientState {
                 self.entities.clear();
             };
             LevelChunkPacket => |p| self.on_chunk(p);
-            UpdateBlockPacket => |p| if p.data_layer == 0 {
-                self.set_block((p.block_position_x, p.block_position_y, p.block_position_z), p.definition_runtime_id);
+            UpdateBlockPacket => |p| {
+                let at = (p.block_position_x, p.block_position_y, p.block_position_z);
+                self.set_block(at, p.data_layer as usize, p.definition_runtime_id);
             };
-            UpdateSubChunkBlocksPacket => |p| for block in &p.standard_blocks {
-                self.set_block((block.position_x, block.position_y, block.position_z), block.runtime_id);
+            UpdateSubChunkBlocksPacket => |p| for (layer, blocks) in [&p.standard_blocks, &p.extra_blocks].into_iter().enumerate() {
+                for block in blocks {
+                    self.set_block((block.position_x, block.position_y, block.position_z), layer, block.runtime_id);
+                }
             };
             BlockEntityDataPacket => |p| {
                 let at = p.block_position;
                 match read_nbt(&p.data) {
                     Ok(nbt) => {
                         let said = (nbt.get_int("x"), nbt.get_int("y"), nbt.get_int("z"));
-                        if said != (Some(at.x), Some(at.y), Some(at.z)) {
+                        // Vaults do not say what they are
+                        if nbt.get("id").is_some() && said != (Some(at.x), Some(at.y), Some(at.z)) {
                             self.problem(format!("BlockEntityData for {} {} {} says it is at {said:?}", at.x, at.y, at.z));
                         }
                         self.block_entities.insert((at.x, at.y, at.z), nbt);
@@ -379,15 +383,25 @@ impl ClientState {
         };
         match Chunk::read(packet, Height::of(packet.dimension_id), palette) {
             Ok(chunk) => {
-                self.chunks.insert((packet.chunk_x, packet.chunk_z), chunk);
+                let at = (packet.chunk_x, packet.chunk_z);
+                // It has the block entities as they are now
+                self.block_entities.retain(|(x, _, z), _| (x >> 4, z >> 4) != at);
+                self.chunks.insert(at, chunk);
             }
             Err(error) => self.problem(format!("{place} is broken: {error:#}")),
         }
     }
 
-    fn set_block(&mut self, (x, y, z): (i32, i32, i32), block: u32) {
-        if let (Some(chunk), Some(palette)) = (self.chunks.get_mut(&(x >> 4, z >> 4)), &self.palette) {
-            chunk.set_block((x, y, z), block, palette);
+    fn set_block(&mut self, (x, y, z): (i32, i32, i32), layer: usize, block: u32) {
+        if layer > 1 {
+            self.problem(format!("the block at {x} {y} {z} is in the layer {layer}"));
+        } else if let (Some(chunk), Some(palette)) = (self.chunks.get_mut(&(x >> 4, z >> 4)), &self.palette) {
+            let name = |id| palette.name(id);
+            if layer == 0 && chunk.block(x, y, z).is_none_or(|[old, _]| name(old) != name(block)) {
+                // The client forgets what belonged to the old block
+                self.block_entities.remove(&(x, y, z));
+            }
+            chunk.set_block((x, y, z), layer, block, palette);
         }
     }
 
@@ -443,6 +457,11 @@ impl ClientState {
     }
 
     pub fn block_id(&self, x: i32, y: i32, z: i32) -> Option<u32> {
+        self.layers(x, y, z).map(|[block, _]| block)
+    }
+
+    /// The runtime ids of a block and of the water in it
+    pub fn layers(&self, x: i32, y: i32, z: i32) -> Option<[u32; 2]> {
         self.chunks.get(&(x >> 4, z >> 4))?.block(x, y, z)
     }
 
