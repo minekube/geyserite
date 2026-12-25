@@ -150,19 +150,17 @@ jobs:
               with:
                   claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
                   prompt: |
-                      You are the Geyserite porting agent. Follow the CLAUDE.md startup sequence:
+                      You are the Geyserite porting agent. Follow CLAUDE.md, with these skills of the repository:
 
-                      1. Check upstream/GeyserMC/Geyser for new commits to port
-                      2. Run port-analyzer to understand current state
-                      3. Pick high-priority work from dependencies.json
-                      4. Port Java code to Rust - always reference upstream source, never guess
-                      5. Test with cargo test
-                      6. Commit changes with proper message format
+                      1. geyser-upstream-audit: which new commits of upstream/GeyserMC/Geyser matter, and in which order
+                      2. geyser-port-batch: port the first of them completely, from the Java source and never from a guess
+                      3. geyser-equivalence-testing: focused tests, then cargo test --workspace and clippy
+                      4. Commit as "port: <area> - <what>"
 
                       Goal: Make progress toward `bun run extract --check` passing.
                       Do NOT create placeholder code. Port completely or don't start.
                   # Allow all tools - agent is sandboxed by GitHub permissions (no contents:write)
-                  claude_args: '--model claude-opus-4-5-20251101 --allowed-tools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,WebFetch,TodoRead,TodoWrite,Task,NotebookRead,NotebookEdit"'
+                  claude_args: '--model claude-opus-5-6 --allowed-tools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,WebFetch,TodoRead,TodoWrite,Task,NotebookRead,NotebookEdit"'
 
             - name: Check if agent created commits
               id: check-commits
