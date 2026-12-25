@@ -397,6 +397,21 @@ mod tests {
         assert!(watch.is_due());
     }
 
+    /// `cargo test -p geyserite-core --release --lib what_a_look_costs -- --ignored --nocapture`
+    #[test]
+    #[ignore = "measures"]
+    fn what_a_look_costs() {
+        let watch = Watch::find(None, Path::new("/")).unwrap_or_else(|| Watch::new(u64::MAX, None));
+        let time = |count: u32, look: &dyn Fn()| {
+            let start = Instant::now();
+            (0..count).for_each(|_| look());
+            start.elapsed() / count
+        };
+        println!("reading what is in use: {:?}", time(2000, &|| _ = std::hint::black_box(watch.used())));
+        watch.is_due();
+        println!("if it isn't due: {:?}", time(1_000_000, &|| _ = std::hint::black_box(watch.is_due())));
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn who_has_the_most_waiting_has_to_leave_and_the_others_stay() {
         let watch = Watch::new(100, None);
