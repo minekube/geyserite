@@ -257,6 +257,29 @@ async fn run(player_count: usize) {
     let measurement = Measurement::start();
     changes[..15].iter().for_each(one);
     measurement.print("a sidebar of 15 lines").await;
+    // As many servers show the health in the player list
+    one(&names);
+    one(&packet(ClientboundSetObjectivePacket {
+        name: "health".into(),
+        action: ObjectiveAction::Add,
+        display_name: Some(r#"{"text":"Health"}"#.into()),
+        score_type: Some(ScoreType::Hearts),
+        number_format: None,
+    }));
+    one(&packet(ClientboundSetDisplayObjectivePacket { position: ScoreboardPosition::PlayerList, name: "health".into() }));
+    players[0].session.wait_for_event_loop().await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let measurement = Measurement::start();
+    for index in 0..100 {
+        one(&packet(ClientboundSetScorePacket {
+            owner: format!("Player{index:06}"),
+            objective: "health".into(),
+            value: 20,
+            display: None,
+            number_format: None,
+        }));
+    }
+    measurement.print("health of 100 players in the list").await;
     let java = players[0].java.clone();
     players[0].session.execute_in_event_loop(move |_| {
         for round in 0..2 {
