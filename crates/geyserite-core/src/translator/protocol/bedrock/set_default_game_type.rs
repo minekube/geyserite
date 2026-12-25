@@ -6,6 +6,7 @@
 use bedrock_protocol_rs::packet::{SetDefaultGameTypePacket, SetPlayerGameTypePacket};
 use geyserite_protocol_java::packets::common::GameMode;
 
+use super::set_difficulty::may_change_settings;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -13,7 +14,7 @@ pub struct BedrockSetDefaultGameTypeTranslator;
 
 impl PacketTranslator<SetDefaultGameTypePacket> for BedrockSetDefaultGameTypeTranslator {
     fn translate(&self, session: &GeyserSession, packet: SetDefaultGameTypePacket) {
-        if session.op_permission_level() >= 2 {
+        if may_change_settings(session) {
             let name = format!("{:?}", GameMode::by_id(packet.game_type)).to_lowercase();
             session.send_command(&format!("defaultgamemode {name}"));
         }
@@ -25,10 +26,11 @@ impl PacketTranslator<SetDefaultGameTypePacket> for BedrockSetDefaultGameTypeTra
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::permissions::Permissions;
     use crate::translator::protocol::bedrock::set_difficulty::tests::sent_commands;
 
     #[tokio::test]
-    async fn only_operators_change_the_default_game_mode() {
+    async fn only_operators_with_the_permission_change_the_default_game_mode() {
         let session = GeyserSession::for_test().await;
         session.set_game_mode(1);
         let change = |game_type| {
@@ -39,6 +41,9 @@ mod tests {
         assert!(change(2).is_empty());
 
         session.set_op_permission_level(2);
+        assert!(change(2).is_empty());
+
+        session.test_permissions.lock().push(Permissions::SERVER_SETTINGS);
         assert_eq!(change(2), ["defaultgamemode adventure"]);
         assert_eq!(change(3), ["defaultgamemode spectator"]);
         assert_eq!(change(7), ["defaultgamemode survival"]);
