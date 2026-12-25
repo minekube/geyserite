@@ -297,7 +297,7 @@ mod tests {
         assert_eq!((packet.id, packet.data.len()), (7, 0));
     }
 
-    /// What `openssl enc -aes-128-cfb8` makes of it, with the secret as key and as IV
+    /// What `openssl enc -aes-128-cfb8` makes of it, with the secret as every key and IV
     #[test]
     fn encrypts_like_openssl() {
         const ENCRYPTED: [u8; 41] = [
@@ -307,7 +307,9 @@ mod tests {
         ];
         let packet = RawPacket::new(0, Bytes::from_iter(1..40));
         let mut codec = PacketCodec::new();
-        codec.enable_encryption(b"0123456789abcdef");
+        let secret = *b"0123456789abcdef";
+        let encryption = Encryption { in_key: secret, out_key: secret, in_iv: secret, out_iv: secret };
+        codec.apply(&ConnectionSettings { encryption: Some(encryption), compression: None });
         let (first, second) = ENCRYPTED.split_at(17);
         assert_eq!(codec.encode(&packet).unwrap(), &ENCRYPTED[..]);
 
