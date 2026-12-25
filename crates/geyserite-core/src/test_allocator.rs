@@ -45,13 +45,6 @@ pub fn allocations(code: impl FnOnce()) -> usize {
     ALLOCATIONS.get() - before
 }
 
-/// How many bytes are left of the code, with what it returns
-pub fn kept<T>(code: impl FnOnce() -> T) -> (T, isize) {
-    let before = BYTES.get();
-    let result = code();
-    (result, BYTES.get() - before)
-}
-
 /// How many bytes the code has at once at most
 pub fn peak(code: impl FnOnce()) -> isize {
     let before = BYTES.get();
@@ -62,7 +55,24 @@ pub fn peak(code: impl FnOnce()) -> isize {
 
 /// How many bytes are still in use after the code
 pub fn kept(code: impl FnOnce()) -> usize {
+    usize::try_from(difference(code)).expect("nothing from before is freed")
+}
+
+/// The same for code that adds something to a table that all tests share. That can grow or shrink
+/// meanwhile, because of what the others have in it. So this measures five times, and gives the one in
+/// the middle. After `undo` everything has to be as before.
+pub fn usually_kept(code: impl Fn(), undo: impl Fn()) -> usize {
+    let mut times: [isize; 5] = std::array::from_fn(|_| {
+        let bytes = difference(&code);
+        undo();
+        bytes
+    });
+    times.sort_unstable();
+    usize::try_from(times[2]).expect("nothing from before is freed")
+}
+
+fn difference(code: impl FnOnce()) -> isize {
     let before = BYTES.get();
     code();
-    usize::try_from(BYTES.get() - before).expect("nothing from before is freed")
+    BYTES.get() - before
 }

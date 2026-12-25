@@ -33,7 +33,7 @@ struct State {
 enum Names {
     /// This way a team with one player, of which there can be one for everybody, needs next to nothing
     Few(Vec<Arc<str>>),
-    Many(HashSet<Arc<str>>),
+    Many(Box<HashSet<Arc<str>>>),
 }
 
 /// With more names than this it is a set, as a server can have any number of them
@@ -67,7 +67,7 @@ impl Names {
                 names.push(name.clone());
             }
             Self::Few(names) => {
-                *self = Self::Many(std::mem::take(names).into_iter().chain([name.clone()]).collect());
+                *self = Self::Many(Box::new(std::mem::take(names).into_iter().chain([name.clone()]).collect()));
             }
             Self::Many(names) => _ = names.insert(name.clone()),
         }

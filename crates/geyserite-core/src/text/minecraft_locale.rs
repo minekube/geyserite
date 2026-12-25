@@ -594,9 +594,7 @@ mod tests {
         let mut kept = 0;
         let peak = peak(|| {
             let load = || MinecraftLocale::load_locale_from_folder(directory.path(), "xx_large").unwrap();
-            let (is_loaded, bytes) = crate::test_allocator::kept(load);
-            assert!(is_loaded);
-            kept = bytes;
+            kept = crate::test_allocator::kept(|| assert!(load()));
         });
         assert!(kept < 2_000 && peak < 500_000, "{kept} bytes stay of {peak}");
         // The file of the user can go, only what was read from it counts

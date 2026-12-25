@@ -165,11 +165,11 @@ pub struct GeyserSession {
     auth_chain_data: RwLock<Option<crate::auth::AuthChainData>>,
     /// Client data from login (device info), without the skin
     client_data: RwLock<Option<crate::auth::ClientData>>,
+    /// The skin from the login, until the player is logged in on the Java server
+    login_skin: Mutex<Option<Box<crate::auth::SkinData>>>,
     /// Keeps the texts of Minecraft in the language of the player
     language: RwLock<Option<Arc<LanguageOfPlayer>>>,
     pub(super) language_loading: parking_lot::Mutex<Option<tokio::task::JoinHandle<()>>>,
-    /// The skin from the login, until the player is logged in on the Java server
-    login_skin: Mutex<Option<Box<crate::auth::SkinData>>>,
     /// Waits for the player to spawn, see [`Self::send_floodgate_skin`]
     pending_floodgate_skin: parking_lot::Mutex<Option<crate::skin::ConvertedSkin>>,
 
@@ -400,7 +400,7 @@ pub struct GeyserSession {
     /// The written book the player used last. If the server opens it, Bedrock already did.
     ///
     /// Ported from: `GeyserSession.currentBook`
-    current_book: Mutex<Option<bedrock_protocol_rs::packet::ItemData>>,
+    current_book: Mutex<Option<Box<bedrock_protocol_rs::packet::ItemData>>>,
     /// Whether we're in the process of closing an inventory (waiting for client ack)
     /// Based on Java's `private boolean closingInventory;`
     closing_inventory: AtomicBool,
@@ -612,9 +612,9 @@ impl GeyserSession {
             username: RwLock::new(String::new()),
             auth_chain_data: RwLock::new(None),
             client_data: RwLock::new(None),
+            login_skin: Mutex::default(),
             language: RwLock::new(None),
             language_loading: Default::default(),
-            login_skin: Mutex::default(),
             pending_floodgate_skin: parking_lot::Mutex::new(None),
             upstream: RwLock::new(UpstreamSession::new(connection, protocol_version)),
             downstream: RwLock::new(None),
@@ -1861,7 +1861,7 @@ impl GeyserSession {
             .is_some_and(|mapping| mapping.java_identifier == "minecraft:written_book");
         if written {
             let book = self.item_data(held);
-            *self.current_book.lock() = Some(book);
+            *self.current_book.lock() = Some(Box::new(book));
         }
     }
 
@@ -1869,7 +1869,7 @@ impl GeyserSession {
     pub fn take_current_book(&self, book: &crate::inventory::GeyserItemStack) -> bool {
         let book = self.item_data(book);
         let mut current = self.current_book.lock();
-        let opened = current.as_ref() == Some(&book);
+        let opened = current.as_deref() == Some(&book);
         if opened {
             *current = None;
         }
