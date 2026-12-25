@@ -1,464 +1,261 @@
-//! Java level particles translator
+//! Particles that the server shows
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/level/JavaLevelParticlesTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaLevelParticlesTranslator.java
-//!
-//! This translator handles spawning particles in the world.
 
+use bedrock_protocol_rs::packet::{
+    LevelEventGenericPacket, LevelEventPacket, SpawnParticleEffectPacket,
+};
+use bedrock_protocol_rs::types::{LevelEvent, ParticleType as BedrockParticle, Vector3f};
+use nbtx::Value;
+
+use crate::inventory::GeyserItemStack;
+use crate::registry::{ParticleEventType, ParticleRegistries};
 use crate::session::GeyserSession;
+use crate::translator::item::ItemTranslator;
 use crate::translator::PacketTranslator;
-use rand::Rng;
+use crate::util::nbt_map::Compound;
 
-// Re-export protocol packet and types for java_handler
+pub use geyserite_protocol_java::data::{Particle, ParticleData, ParticleType, PositionSource};
 pub use geyserite_protocol_java::packets::ClientboundLevelParticlesPacket;
-pub use geyserite_protocol_java::data::{Particle, ParticleData, ParticleType};
 
-/// Maximum particles to spawn per packet (to prevent lag)
 const MAX_PARTICLES: i32 = 100;
 
-/// Bedrock particle type constants
-mod bedrock_particles {
-    pub const CRACK_BLOCK: i32 = 2014;
-    pub const EXPLOSION: i32 = 0x01;
-    pub const LARGE_EXPLOSION: i32 = 0x02;
-    pub const SMOKE: i32 = 0x04;
-    pub const FLAME: i32 = 0x07;
-    pub const HEART: i32 = 0x11;
-    pub const CRIT: i32 = 0x0a;
-    pub const PORTAL: i32 = 0x0e;
-    pub const SPLASH: i32 = 0x19;
-    pub const BUBBLE: i32 = 0x16;
-    pub const NOTE: i32 = 0x24;
-    pub const FALLING_DUST: i32 = 2014; // Same as crack block
-}
-
-/// Translator for Java level particles packets
 pub struct JavaLevelParticlesTranslator;
 
 impl PacketTranslator<ClientboundLevelParticlesPacket> for JavaLevelParticlesTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundLevelParticlesPacket) {
-        use bedrock_protocol_rs::packet::{LevelEventPacket, SpawnParticleEffectPacket};
-        use bedrock_protocol_rs::types::Vector3f;
-
-        if let ParticleType::Trail = packet.particle.particle_type {
-            let ParticleData::Trail {
-                target_x,
-                target_y,
-                target_z,
-                color,
-                duration,
-            } = packet.particle.data
-            else {
-                tracing::warn!("Trail particle did not contain trail data");
-                return;
-            };
-
-            let dimension_id = session.bedrock_dimension() as u8;
-            let amount = packet.amount.min(MAX_PARTICLES);
-            if amount == 0 {
-                let position = Vector3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
-                session.send_packet(&trail_particle_packet(
-                    dimension_id,
-                    position,
-                    target_x,
-                    target_y,
-                    target_z,
-                    color,
-                    duration,
-                ));
-            } else {
-                let mut rng = rand::thread_rng();
-                for _ in 0..amount {
-                    let x = packet.x + (rng.gen::<f64>() * 2.0 - 1.0) * packet.offset_x as f64;
-                    let y = packet.y + (rng.gen::<f64>() * 2.0 - 1.0) * packet.offset_y as f64;
-                    let z = packet.z + (rng.gen::<f64>() * 2.0 - 1.0) * packet.offset_z as f64;
-                    session.send_packet(&trail_particle_packet(
-                        dimension_id,
-                        Vector3f::new(x as f32, y as f32, z as f32),
-                        target_x,
-                        target_y,
-                        target_z,
-                        color,
-                        duration,
-                    ));
-                }
-            }
+        let Some(show) = particle_sender(session, &packet.particle) else {
+            tracing::debug!("Unhandled particle: {:?}", packet.particle);
             return;
-        }
-
-        // Ported from: JavaLevelParticlesTranslator's TINTED_LEAVES/GLOW/WAX_ON/WAX_OFF/SCRAPE
-        // cases (upstream commit 655be6610, "Tint glow, wax and scrape particles with their Java
-        // colors"). These all spawn a colored SpawnParticleEffectPacket rather than a plain
-        // LevelEventPacket, so (like Trail above) they're handled before the generic match.
-        let tinted_particle = match packet.particle.particle_type {
-            ParticleType::TintedLeaves => {
-                let color = match packet.particle.data {
-                    ParticleData::Color(color) => color,
-                    _ => 0,
-                };
-                let red = ((color >> 16) & 0xFF) as f32 / 255.0;
-                let green = ((color >> 8) & 0xFF) as f32 / 255.0;
-                let blue = (color & 0xFF) as f32 / 255.0;
-                Some(("minecraft:biome_tinted_leaves_particle", color_molang_json(red, green, blue)))
-            }
-            ParticleType::Glow => {
-                // The Java client randomly picks a light or dark cyan for each particle.
-                let json = if rand::thread_rng().gen_bool(0.5) {
-                    color_molang_json(0.6, 1.0, 0.8)
-                } else {
-                    color_molang_json(0.08, 0.4, 0.4)
-                };
-                Some(("minecraft:glow_particle", json))
-            }
-            ParticleType::WaxOn => Some(("minecraft:wax_particle", color_molang_json(0.91, 0.55, 0.08))),
-            ParticleType::WaxOff => Some(("minecraft:wax_particle", color_molang_json(1.0, 0.9, 1.0))),
-            ParticleType::Scrape => {
-                // The Java client randomly picks a dark or light teal for each particle.
-                let json = if rand::thread_rng().gen_bool(0.5) {
-                    color_molang_json(0.29, 0.58, 0.51)
-                } else {
-                    color_molang_json(0.43, 0.77, 0.62)
-                };
-                Some(("minecraft:wax_particle", json))
-            }
-            _ => None,
         };
-
-        if let Some((identifier, molang_json)) = tinted_particle {
-            let dimension_id = session.bedrock_dimension() as u8;
-            let amount = packet.amount.min(MAX_PARTICLES);
-            let build = |position: Vector3f| {
-                let mut particle_packet = SpawnParticleEffectPacket::new(dimension_id, position, identifier);
-                particle_packet.molang_variables_json = Some(molang_json.clone());
-                particle_packet
-            };
-
-            if amount == 0 {
-                let position = Vector3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
-                session.send_packet(&build(position));
-            } else {
-                let mut rng = rand::thread_rng();
-                for _ in 0..amount {
-                    let x = packet.x + (rng.gen::<f64>() * 2.0 - 1.0) * packet.offset_x as f64;
-                    let y = packet.y + (rng.gen::<f64>() * 2.0 - 1.0) * packet.offset_y as f64;
-                    let z = packet.z + (rng.gen::<f64>() * 2.0 - 1.0) * packet.offset_z as f64;
-                    session.send_packet(&build(Vector3f::new(x as f32, y as f32, z as f32)));
-                }
-            }
-            return;
+        if packet.amount == 0 {
+            // Then the offset does not count
+            show(Vector3f::new(packet.x as f32, packet.y as f32, packet.z as f32));
         }
+        for _ in 0..packet.amount.min(MAX_PARTICLES) {
+            let near = |center: f64, offset: f32| (center + gaussian() * f64::from(offset)) as f32;
+            show(Vector3f::new(
+                near(packet.x, packet.offset_x),
+                near(packet.y, packet.offset_y),
+                near(packet.z, packet.offset_z),
+            ));
+        }
+    }
+}
 
-        // Get block state from particle data if applicable
-        let block_state = match &packet.particle.data {
-            ParticleData::Block(state) => Some(*state),
-            _ => None,
-        };
+/// A random number of the standard normal distribution, by the Box-Muller transform
+fn gaussian() -> f64 {
+    let radius = (-2.0 * (1.0 - rand::random::<f64>()).ln()).sqrt();
+    radius * (std::f64::consts::TAU * rand::random::<f64>()).cos()
+}
 
-        let (event_id, event_data) = match packet.particle.particle_type {
-            ParticleType::Block | ParticleType::BlockMarker => {
-                // Map Java block state to Bedrock block runtime ID
-                let state = block_state.unwrap_or(0);
-                let bedrock_id = session.bedrock_block_id(state) as i32;
-                (bedrock_particles::CRACK_BLOCK, bedrock_id)
-            }
-            ParticleType::FallingDust | ParticleType::DustPillar | ParticleType::BlockCrumble => {
-                // Map Java block state to Bedrock block runtime ID
-                let state = block_state.unwrap_or(0);
-                let bedrock_id = session.bedrock_block_id(state) as i32;
-                (bedrock_particles::FALLING_DUST, bedrock_id)
-            }
-            ParticleType::Item => {
-                // Note: Java Geyser uses ItemTranslator.translateToBedrock() to get the
-                // item's Bedrock runtime ID for the particle data. Currently uses default.
-                // See: JavaLevelParticlesTranslator.createParticle() for item handling.
-                (0x08, 0) // ICON_CRACK with default item
-            }
-            ParticleType::Dust => {
-                let ParticleData::Dust { color, .. } = packet.particle.data else { return };
-                (0x14, color)
-            }
-            ParticleType::DustColorTransition => {
-                // Bedrock doesn't support color transitions, so we just use the starting color
-                let ParticleData::DustColorTransition { color, .. } = packet.particle.data else { return };
-                (0x14, color)
-            }
-            ParticleType::EntityEffect => {
-                let color = if let ParticleData::Color(c) = packet.particle.data {
-                    c
-                } else {
-                    0xFFFFFF
-                };
-                (0x14, color)
-            }
-            ParticleType::Explosion => (bedrock_particles::EXPLOSION, 0),
-            ParticleType::ExplosionEmitter => (bedrock_particles::LARGE_EXPLOSION, 0),
-            ParticleType::Smoke => (bedrock_particles::SMOKE, 0),
-            ParticleType::LargeSmoke => (bedrock_particles::SMOKE, 0),
-            ParticleType::Flame => (bedrock_particles::FLAME, 0),
-            ParticleType::SoulFireFlame => (bedrock_particles::FLAME, 1),
-            ParticleType::Heart => (bedrock_particles::HEART, 0),
-            ParticleType::Crit => (bedrock_particles::CRIT, 0),
-            ParticleType::EnchantedHit => (bedrock_particles::CRIT, 0),
-            ParticleType::DamageIndicator => (bedrock_particles::CRIT, 0),
-            ParticleType::Portal => (bedrock_particles::PORTAL, 0),
-            ParticleType::Splash => (bedrock_particles::SPLASH, 0),
-            ParticleType::Bubble => (bedrock_particles::BUBBLE, 0),
-            ParticleType::Cloud => (0x0d, 0), // CLOUD
-            ParticleType::Note => (bedrock_particles::NOTE, 0),
-            ParticleType::Enchant => (0x21, 0),
-            ParticleType::EndRod => (0x2f, 0),
-            ParticleType::HappyVillager => (0x15, 0),
-            ParticleType::AngryVillager => (0x14, 0),
-            ParticleType::Witch => (0x12, 0),
-            ParticleType::DrippingWater => (0x1b, 0),
-            ParticleType::DrippingLava => (0x1c, 0),
-            ParticleType::TotemOfUndying => (0x26, 0),
-            ParticleType::Firework => {
-                // Fireworks use SpawnParticleEffectPacket instead of LevelEvent
-                let position = Vector3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
-                let particle_packet = SpawnParticleEffectPacket::attached_to_entity(
-                    session.bedrock_dimension() as u8,
-                    -1, // No associated entity
-                    position,
-                    "minecraft:fireworks_spark",
+/// Shows a particle at the position it is called with
+pub type ParticleSender<'a> = Box<dyn Fn(Vector3f) + 'a>;
+
+/// `createParticle` of Java. There is none for particles that Bedrock can not show.
+pub fn particle_sender<'a>(
+    session: &'a GeyserSession,
+    particle: &Particle,
+) -> Option<ParticleSender<'a>> {
+    let level_event = |event: ParticleEventType, data| -> Option<ParticleSender<'a>> {
+        let id = event.id_for_protocol(session.protocol_version())?;
+        Some(Box::new(move |position| {
+            session.send_packet(&LevelEventPacket::new(id, position, data));
+        }))
+    };
+    let bedrock_block = |java_block: i32| session.bedrock_block_id(java_block) as i32;
+
+    match (particle.particle_type, &particle.data) {
+        (ParticleType::Block, ParticleData::Block(block)) => level_event(
+            ParticleEventType::LevelEvent(LevelEvent::ParticleCrackBlock),
+            bedrock_block(*block),
+        ),
+        (ParticleType::FallingDust, ParticleData::Block(block)) => {
+            level_event(ParticleEventType::Particle(BedrockParticle::FallingDust), bedrock_block(*block))
+        }
+        (ParticleType::Item, ParticleData::Item(item)) => {
+            let item = GeyserItemStack::with_data_components(
+                item.item_id,
+                item.count,
+                item.data_components.clone(),
+            );
+            let item = ItemTranslator::translate_to_bedrock(session, &item);
+            level_event(
+                ParticleEventType::Particle(BedrockParticle::IconCrack),
+                item.runtime_id << 16 | i32::from(item.damage),
+            )
+        }
+        (
+            ParticleType::Dust | ParticleType::DustColorTransition,
+            ParticleData::Dust { color, .. } | ParticleData::DustColorTransition { color, .. },
+        ) => level_event(ParticleEventType::Particle(BedrockParticle::FallingDust), *color),
+        (ParticleType::Vibration, ParticleData::Vibration { source, arrival_ticks }) => {
+            let target = vibration_target(session, source)?;
+            let time_to_live = *arrival_ticks as f32 / 20.0;
+            Some(Box::new(move |position| {
+                let tag = Compound::from([
+                    ("origin".to_string(), position_tag(position)),
+                    ("target".to_string(), position_tag(target)),
+                    ("speed".to_string(), Value::Float(20.0)),
+                    ("timeToLive".to_string(), Value::Float(time_to_live)),
+                ]);
+                session.send_packet(
+                    &LevelEventGenericPacket::new(LevelEvent::ParticleVibrationSignal.id())
+                        .with_tag(tag),
                 );
-                session.send_packet(&particle_packet);
-                return;
-            }
-            ParticleType::Snowflake => (0x33, 0),
-            // Additional particle types - map to reasonable Bedrock equivalents
-            ParticleType::Gust | ParticleType::SmallGust => (bedrock_particles::SMOKE, 0),
-            ParticleType::SonicBoom => (bedrock_particles::LARGE_EXPLOSION, 0),
-            ParticleType::Flash => (0x02, 0),
-            ParticleType::Soul => (bedrock_particles::FLAME, 1),
-            // TintedLeaves is handled above (colored SpawnParticleEffectPacket) and never reaches
-            // this match. CherryLeaves/PaleOakLeaves have no dedicated Java translator case
-            // either (they fall through to the generic particle-registry mapping there too) -
-            // this hardcoded fallback predates this fix and is out of its scope.
-            ParticleType::CherryLeaves | ParticleType::PaleOakLeaves => (0x15, 0),
-            ParticleType::SculkSoul | ParticleType::SculkCharge | ParticleType::SculkChargePop => (bedrock_particles::FLAME, 1),
-            ParticleType::DragonBreath => (bedrock_particles::SMOKE, 0),
-            // Default for unhandled particles
-            _ => {
-                let java_particle = java_particle_key(packet.particle.particle_type);
-                let mapping = crate::registry::ParticleRegistries::particles().get(&java_particle);
-                let Some(mapping) = mapping else {
-                    tracing::debug!(particle = java_particle, "Unhandled particle type");
-                    return;
-                };
-
-                if let Some(event_type) = mapping.event_type
-                    .and_then(|event_type| event_type.id_for_protocol(session.protocol_version()))
-                {
-                    (event_type, 0)
-                } else if let Some(identifier) = mapping.bedrock_identifier.as_deref() {
-                    send_mapped_particle_effect(session, &packet, identifier);
-                    return;
-                } else {
-                    tracing::debug!(particle = java_particle, "Particle mapping has no Bedrock target");
-                    return;
-                }
-            }
-        };
-
-        let amount = packet.amount.min(MAX_PARTICLES);
-
-        if amount == 0 {
-            // Single particle at exact position
-            let position = Vector3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
-            let level_event = LevelEventPacket::new(event_id, position, event_data);
-            session.send_packet(&level_event);
-        } else {
-            // Multiple particles with random offset (using Gaussian distribution like Geyser)
-            let mut rng = rand::thread_rng();
-            for _ in 0..amount {
-                // Use gaussian distribution for more natural particle spread
-                let offset_x: f64 = rng.gen::<f64>() * 2.0 - 1.0;
-                let offset_y: f64 = rng.gen::<f64>() * 2.0 - 1.0;
-                let offset_z: f64 = rng.gen::<f64>() * 2.0 - 1.0;
-
-                let x = packet.x + offset_x * packet.offset_x as f64;
-                let y = packet.y + offset_y * packet.offset_y as f64;
-                let z = packet.z + offset_z * packet.offset_z as f64;
-
-                let position = Vector3f::new(x as f32, y as f32, z as f32);
-                let level_event = LevelEventPacket::new(event_id, position, event_data);
-                session.send_packet(&level_event);
+            }))
+        }
+        (ParticleType::Firework, _) => Some(effect(session, "minecraft:sparkler_emitter", || {
+            let white = [(".r", 1.0), (".g", 1.0), (".b", 1.0), (".a", 1.0)];
+            Some(format!("[{}]", members("variable.color", &white)))
+        })),
+        (ParticleType::TintedLeaves, ParticleData::Color(color)) => {
+            let color = rgb(*color);
+            Some(effect(session, "minecraft:biome_tinted_leaves_particle", move || {
+                Some(color_molang(color))
+            }))
+        }
+        // The Java client chooses a light or a dark color for each of these
+        (ParticleType::Glow, _) => Some(effect(session, "minecraft:glow_particle", || {
+            Some(color_molang(if rand::random() { [0.6, 1.0, 0.8] } else { [0.08, 0.4, 0.4] }))
+        })),
+        (ParticleType::Scrape, _) => Some(effect(session, "minecraft:wax_particle", || {
+            Some(color_molang(if rand::random() { [0.29, 0.58, 0.51] } else { [0.43, 0.77, 0.62] }))
+        })),
+        (ParticleType::WaxOn, _) => Some(effect(session, "minecraft:wax_particle", || {
+            Some(color_molang([0.91, 0.55, 0.08]))
+        })),
+        (ParticleType::WaxOff, _) => Some(effect(session, "minecraft:wax_particle", || {
+            Some(color_molang([1.0, 0.9, 1.0]))
+        })),
+        (
+            ParticleType::Trail,
+            ParticleData::Trail { target_x, target_y, target_z, color, duration },
+        ) => {
+            let target = Vector3f::new(*target_x as f32, *target_y as f32, *target_z as f32);
+            let (color, lifetime) = (rgb(*color), (*duration).max(1) as f32 / 20.0);
+            let dimension = session.bedrock_dimension() as u8;
+            Some(Box::new(move |position| {
+                session.send_packet(&SpawnParticleEffectPacket {
+                    molang_variables_json: Some(trail_molang(position, target, color, lifetime)),
+                    ..SpawnParticleEffectPacket::new(
+                        dimension,
+                        position,
+                        "minecraft:creaking_heart_trail",
+                    )
+                });
+            }))
+        }
+        (particle_type, _) => {
+            let mapping = ParticleRegistries::particles().get(&java_name(particle_type))?;
+            match mapping.event_type {
+                Some(event) => level_event(event, 0),
+                None => mapping.bedrock_identifier.map(|name| effect(session, name, || None)),
             }
         }
     }
 }
 
-/// Converts the protocol enum debug name into the upper-snake Java registry
-/// key used by `particles.json` (for example `ElderGuardian` ->
-/// `ELDER_GUARDIAN`).
-fn java_particle_key(particle_type: ParticleType) -> String {
-    let name = format!("{particle_type:?}");
-    let mut key = String::with_capacity(name.len() + 4);
-    for (index, character) in name.char_indices() {
-        if character.is_ascii_uppercase() && index != 0 {
-            key.push('_');
+/// A particle effect of Bedrock, with the variables that `molang` gives for each of them
+fn effect<'a>(
+    session: &'a GeyserSession,
+    identifier: impl Into<String>,
+    molang: impl Fn() -> Option<String> + 'a,
+) -> ParticleSender<'a> {
+    let dimension = session.bedrock_dimension() as u8;
+    let identifier = identifier.into();
+    Box::new(move |position| {
+        session.send_packet(&SpawnParticleEffectPacket {
+            molang_variables_json: molang(),
+            ..SpawnParticleEffectPacket::new(dimension, position, identifier.as_str())
+        });
+    })
+}
+
+fn vibration_target(session: &GeyserSession, source: &PositionSource) -> Option<Vector3f> {
+    match source {
+        PositionSource::Block(block) => Some(Vector3f::new(
+            block.x as f32 + 0.5,
+            block.y as f32 + 0.5,
+            block.z as f32 + 0.5,
+        )),
+        // Bedrock could follow an entity, but not with a height
+        PositionSource::Entity { entity_id, y_offset } => {
+            let position = session.get_entity_by_java_id(*entity_id)?.bedrock_position(session);
+            Some(Vector3f::new(position.x, position.y + y_offset, position.z))
         }
-        key.push(character.to_ascii_uppercase());
-    }
-    key
-}
-
-/// Emits a custom Bedrock particle identifier for a mapping without an event
-/// type. This is the `SpawnParticleEffectPacket` branch in Java's default
-/// particle mapping path.
-fn send_mapped_particle_effect(
-    session: &GeyserSession,
-    packet: &ClientboundLevelParticlesPacket,
-    identifier: &str,
-) {
-    use bedrock_protocol_rs::packet::SpawnParticleEffectPacket;
-    use bedrock_protocol_rs::types::Vector3f;
-
-    let amount = packet.amount.min(MAX_PARTICLES);
-    if amount == 0 {
-        session.send_packet(&SpawnParticleEffectPacket::attached_to_entity(
-            session.bedrock_dimension() as u8,
-            -1,
-            Vector3f::new(packet.x as f32, packet.y as f32, packet.z as f32),
-            identifier,
-        ));
-        return;
-    }
-
-    let mut rng = rand::thread_rng();
-    for _ in 0..amount {
-        let x = packet.x + (rng.gen::<f64>() * 2.0 - 1.0) * packet.offset_x as f64;
-        let y = packet.y + (rng.gen::<f64>() * 2.0 - 1.0) * packet.offset_y as f64;
-        let z = packet.z + (rng.gen::<f64>() * 2.0 - 1.0) * packet.offset_z as f64;
-        session.send_packet(&SpawnParticleEffectPacket::attached_to_entity(
-            session.bedrock_dimension() as u8,
-            -1,
-            Vector3f::new(x as f32, y as f32, z as f32),
-            identifier,
-        ));
     }
 }
 
-impl JavaLevelParticlesTranslator {
-    pub fn new() -> Self {
-        Self
-    }
+fn position_tag(position: Vector3f) -> Value {
+    Value::Compound(Compound::from([
+        ("type".to_string(), Value::String("vec3".to_string())),
+        ("x".to_string(), Value::Float(position.x)),
+        ("y".to_string(), Value::Float(position.y)),
+        ("z".to_string(), Value::Float(position.z)),
+    ]))
 }
 
-impl Default for JavaLevelParticlesTranslator {
-    fn default() -> Self {
-        Self::new()
+/// The name that the Java enum has, `ElderGuardian` is `ELDER_GUARDIAN`
+fn java_name(particle_type: ParticleType) -> String {
+    let mut name = String::new();
+    for character in format!("{particle_type:?}").chars() {
+        if character.is_ascii_uppercase() && !name.is_empty() {
+            name.push('_');
+        }
+        name.push(character.to_ascii_uppercase());
     }
+    name
 }
 
-/// Builds the `variable.color` MoLang variables JSON shared by the tinted-leaves/glow/wax/scrape
-/// particles.
-///
-/// Ported from: `JavaLevelParticlesTranslator.colorMolang(float, float, float)` (upstream commit
-/// 655be6610). Uses [`java_float_literal`] to match Java's `Float.toString()` concatenation
-/// (e.g. `0.6`, not Rust's default `0.6` vs `0.60000002384185791`-style formatting divergence).
-fn color_molang_json(red: f32, green: f32, blue: f32) -> String {
+fn rgb(color: i32) -> [f32; 3] {
+    [16, 8, 0].map(|shift| (color >> shift & 0xFF) as f32 / 255.0)
+}
+
+fn color_molang(color: [f32; 3]) -> String {
+    format!("[{}]", color_variable(color))
+}
+
+fn color_variable([red, green, blue]: [f32; 3]) -> String {
+    members("variable.color", &[(".r", red), (".g", green), (".b", blue)])
+}
+
+/// The particle flies in a direction, so that it reaches the target at the end of its life
+fn trail_molang(position: Vector3f, target: Vector3f, color: [f32; 3], lifetime: f32) -> String {
+    let [x, y, z] = [target.x - position.x, target.y - position.y, target.z - position.z];
+    let distance = (x * x + y * y + z * z).sqrt();
+    let [x, y, z] = [x, y, z].map(|part| if distance > 0.0 { part / distance } else { 0.0 });
     format!(
-        "[{{ \"name\": \"variable.color\", \"value\": {{ \"type\": \"member_array\", \"value\": \
-         [{{\"name\": \".r\", \"value\": {{ \"type\": \"float\", \"value\": {}}}}},\
-         {{\"name\": \".g\", \"value\": {{\"type\": \"float\", \"value\": {}}}}},\
-         {{\"name\": \".b\", \"value\": {{\"type\": \"float\", \"value\": {}}}}}]}}}}]",
-        java_float_literal(red),
-        java_float_literal(green),
-        java_float_literal(blue)
+        "[{},{},{},{}]",
+        members("variable.direction", &[(".x", x), (".y", y), (".z", z)]),
+        color_variable(color),
+        variable("variable.max_lifetime", &float(lifetime)),
+        variable("variable.particle_initial_speed", &float(distance / lifetime)),
     )
 }
 
-/// Creates the Bedrock creaking-heart trail effect used for Java's `TRAIL` particle.
-///
-/// Matches `JavaLevelParticlesTranslator` in Geyser commit `49f773ef`: the target is
-/// encoded as a normalized direction, and the duration (in Java ticks) determines both
-/// the maximum lifetime and the initial speed.
-fn trail_particle_packet(
-    dimension_id: u8,
-    position: bedrock_protocol_rs::types::Vector3f,
-    target_x: f64,
-    target_y: f64,
-    target_z: f64,
-    color: i32,
-    duration: i32,
-) -> bedrock_protocol_rs::packet::SpawnParticleEffectPacket {
-    use bedrock_protocol_rs::packet::SpawnParticleEffectPacket;
-    use bedrock_protocol_rs::types::Vector3f;
-
-    let target = Vector3f::new(target_x as f32, target_y as f32, target_z as f32);
-    let direction = Vector3f::new(
-        target.x - position.x,
-        target.y - position.y,
-        target.z - position.z,
-    );
-    let distance = (direction.x * direction.x
-        + direction.y * direction.y
-        + direction.z * direction.z)
-        .sqrt();
-    let normalized = if distance > 0.0 {
-        Vector3f::new(
-            direction.x / distance,
-            direction.y / distance,
-            direction.z / distance,
-        )
-    } else {
-        Vector3f::new(0.0, 0.0, 0.0)
-    };
-    let red = ((color >> 16) & 0xff) as f32 / 255.0;
-    let green = ((color >> 8) & 0xff) as f32 / 255.0;
-    let blue = (color & 0xff) as f32 / 255.0;
-    let lifetime = duration.max(1) as f32 / 20.0;
-    let direction_x = java_float_literal(normalized.x);
-    let direction_y = java_float_literal(normalized.y);
-    let direction_z = java_float_literal(normalized.z);
-    let color_red = java_float_literal(red);
-    let color_green = java_float_literal(green);
-    let color_blue = java_float_literal(blue);
-    let max_lifetime = java_float_literal(lifetime);
-    let initial_speed = java_float_literal(distance / lifetime);
-
-    SpawnParticleEffectPacket {
-        dimension_id,
-        unique_entity_id: -1,
-        position,
-        identifier: "minecraft:creaking_heart_trail".to_string(),
-        molang_variables_json: Some(format!(
-            r#"[{{ "name": "variable.direction", "value": {{ "type": "member_array", "value": [{{"name": ".x", "value": {{ "type": "float", "value": {}}}}},{{"name": ".y", "value": {{ "type": "float", "value": {}}}}},{{"name": ".z", "value": {{ "type": "float", "value": {}}}}}]}}}},{{ "name": "variable.color", "value": {{ "type": "member_array", "value": [{{"name": ".r", "value": {{ "type": "float", "value": {}}}}},{{"name": ".g", "value": {{"type": "float", "value": {}}}}},{{"name": ".b", "value": {{"type": "float", "value": {}}}}}]}}}},{{ "name": "variable.max_lifetime", "value": {{ "type": "float", "value": {}}}}},{{ "name": "variable.particle_initial_speed", "value": {{ "type": "float", "value": {}}}}}]"#,
-            direction_x,
-            direction_y,
-            direction_z,
-            color_red,
-            color_green,
-            color_blue,
-            max_lifetime,
-            initial_speed,
-        )),
-    }
+fn members(name: &str, members: &[(&str, f32)]) -> String {
+    let members: Vec<String> =
+        members.iter().map(|(name, value)| variable(name, &float(*value))).collect();
+    variable(name, &format!(r#"{{"type":"member_array","value":[{}]}}"#, members.join(",")))
 }
 
-/// Formats the dynamic values in the same shape as Java's float string conversion.
-///
-/// `Debug` retains the `.0` Java includes for whole floating-point values, unlike Rust's
-/// display formatting. Non-finite values have Java's names because they are inserted directly
-/// into Geyser's MoLang JSON string as well.
-fn java_float_literal(value: f32) -> String {
-    if value.is_nan() {
-        "NaN".to_string()
-    } else if value == f32::INFINITY {
-        "Infinity".to_string()
-    } else if value == f32::NEG_INFINITY {
-        "-Infinity".to_string()
-    } else {
-        format!("{value:?}")
-    }
+fn variable(name: &str, value: &str) -> String {
+    format!(r#"{{"name":"{name}","value":{value}}}"#)
+}
+
+fn float(value: f32) -> String {
+    format!(r#"{{"type":"float","value":{value:?}}}"#)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use bedrock_protocol_rs::packet::VersionedPacket;
     use geyserite_protocol_java::packets::clientbound::ParticleRandomization;
+    use geyserite_protocol_java::packets::BlockPos;
+
+    use super::*;
 
     #[test]
     fn particle_ids_are_the_ones_of_java_26_4() {
@@ -467,148 +264,162 @@ mod tests {
         assert_eq!(ParticleType::Explosion as i32, 30);
     }
 
-    #[test]
-    fn test_particle_with_data() {
-        let particle = Particle::with_data(
-            ParticleType::Block,
-            ParticleData::Block(42),
-        );
-        assert_eq!(particle.particle_type, ParticleType::Block);
-        if let ParticleData::Block(state) = particle.data {
-            assert_eq!(state, 42);
-        } else {
-            panic!("Expected Block data");
-        }
+    async fn session() -> GeyserSession {
+        static PARTICLES: std::sync::Once = std::sync::Once::new();
+        PARTICLES.call_once(ParticleRegistries::load);
+        GeyserSession::for_test().await
     }
 
-    #[test]
-    fn test_packet_creation() {
+    fn show<P: VersionedPacket>(
+        session: &GeyserSession,
+        amount: i32,
+        particle_type: ParticleType,
+        data: ParticleData,
+    ) -> Vec<P> {
         let packet = ClientboundLevelParticlesPacket {
             long_distance: false,
             always_show: false,
-            x: 100.0,
-            y: 64.0,
-            z: 200.0,
+            x: 1.0,
+            y: 2.0,
+            z: 3.0,
             offset_x: 0.5,
-            offset_y: 0.5,
-            offset_z: 0.5,
+            offset_y: 0.0,
+            offset_z: 0.0,
             max_speed_x: 0.0,
             max_speed_y: 0.0,
             max_speed_z: 0.0,
             randomization: ParticleRandomization::Default,
-            amount: 10,
-            particle: Particle::new(ParticleType::Flame),
+            amount,
+            particle: Particle::with_data(particle_type, data),
         };
-
-        assert_eq!(packet.amount, 10);
-        assert_eq!(packet.particle.particle_type, ParticleType::Flame);
+        JavaLevelParticlesTranslator.translate(session, packet);
+        session.take_sent()
     }
 
-    #[test]
-    fn java_particle_key_matches_particles_json_keys() {
-        assert_eq!(java_particle_key(ParticleType::ElderGuardian), "ELDER_GUARDIAN");
-        assert_eq!(java_particle_key(ParticleType::CampfireSignalSmoke), "CAMPFIRE_SIGNAL_SMOKE");
-    }
-
-    #[test]
-    fn test_trail_particle_encodes_direction_color_and_lifetime() {
-        use bedrock_protocol_rs::types::Vector3f;
-
-        let packet = trail_particle_packet(
-            2,
-            Vector3f::new(1.0, 2.0, 3.0),
-            4.0,
-            6.0,
-            3.0,
-            0x8040ff,
-            0,
+    #[tokio::test]
+    async fn the_amount_decides_whether_particles_spread() {
+        let session = session().await;
+        let flame = |amount| {
+            show::<LevelEventPacket>(&session, amount, ParticleType::Flame, ParticleData::None)
+        };
+        let exact = flame(0);
+        assert_eq!(exact.len(), 1);
+        assert_eq!(exact[0].position, Vector3f::new(1.0, 2.0, 3.0));
+        assert_eq!(
+            exact[0].particle_type_for_version(session.protocol_version()),
+            Some(BedrockParticle::Flame)
         );
 
-        assert_eq!(packet.dimension_id, 2);
-        assert_eq!(packet.identifier, "minecraft:creaking_heart_trail");
-        let variables: serde_json::Value =
-            serde_json::from_str(packet.molang_variables_json.as_deref().unwrap()).unwrap();
-        let variables = variables.as_array().unwrap();
-
-        assert_eq!(variables[0]["name"], "variable.direction");
-        assert_eq!(variables[0]["value"]["value"][0]["value"]["value"], 0.6);
-        assert_eq!(variables[0]["value"]["value"][1]["value"]["value"], 0.8);
-        assert_eq!(variables[0]["value"]["value"][2]["value"]["value"], 0.0);
-        for (component, expected) in [
-            (variables[1]["value"]["value"][0]["value"]["value"].as_f64().unwrap(), 128.0 / 255.0),
-            (variables[1]["value"]["value"][1]["value"]["value"].as_f64().unwrap(), 64.0 / 255.0),
-            (variables[1]["value"]["value"][2]["value"]["value"].as_f64().unwrap(), 1.0),
-        ] {
-            assert!((component - expected).abs() < 0.000_001);
-        }
-        // Java clamps a zero duration to one tick, which is 0.05 seconds.
-        assert_eq!(variables[2]["value"]["value"], 0.05);
-        assert_eq!(variables[3]["value"]["value"], 100.0);
+        let spread = flame(1000);
+        assert_eq!(spread.len(), 100);
+        assert!(spread.iter().all(|event| event.position.y == 2.0 && event.position.z == 3.0));
+        // Normally distributed around the center: some are farther away than the offset
+        let far = spread.iter().filter(|event| (event.position.x - 1.0).abs() > 0.5).count();
+        assert!((5..75).contains(&far), "{far}");
+        assert!(flame(-1).is_empty());
     }
 
-    #[test]
-    fn test_trail_particle_zero_distance_has_zero_direction() {
-        use bedrock_protocol_rs::types::Vector3f;
+    #[tokio::test]
+    async fn dust_has_its_color_and_items_their_id() {
+        let session = session().await;
+        let version = session.protocol_version();
+        let dust = ParticleData::Dust { color: 0x12_34_56, scale: 1.0 };
+        let dust: Vec<LevelEventPacket> = show(&session, 0, ParticleType::Dust, dust);
+        assert_eq!(dust[0].particle_type_for_version(version), Some(BedrockParticle::FallingDust));
+        assert_eq!(dust[0].data, 0x12_34_56);
 
-        let packet = trail_particle_packet(
-            0,
-            Vector3f::new(4.0, 5.0, 6.0),
-            4.0,
-            5.0,
-            6.0,
-            0,
-            20,
+        let mapping = session.item_mappings().get_mapping(5).unwrap();
+        let mut item = bytes::Bytes::from(vec![ParticleType::Item as u8, 5, 1, 0, 0]);
+        let particle = Particle::read(&mut item).unwrap();
+        let item: Vec<LevelEventPacket> = show(&session, 0, ParticleType::Item, particle.data);
+        assert_eq!(item[0].particle_type_for_version(version), Some(BedrockParticle::IconCrack));
+        assert_eq!(item[0].data >> 16, mapping.bedrock_runtime_id);
+    }
+
+    #[tokio::test]
+    async fn a_vibration_flies_to_its_target() {
+        let session = session().await;
+        let vibration = |source| ParticleData::Vibration { source, arrival_ticks: 10 };
+        let block = vibration(PositionSource::Block(BlockPos::new(4, 5, 6)));
+        let sent: Vec<LevelEventGenericPacket> = show(&session, 0, ParticleType::Vibration, block);
+        assert_eq!(sent[0].event_type, LevelEvent::ParticleVibrationSignal.id());
+        assert_eq!(sent[0].tag["origin"], position_tag(Vector3f::new(1.0, 2.0, 3.0)));
+        assert_eq!(sent[0].tag["target"], position_tag(Vector3f::new(4.5, 5.5, 6.5)));
+        assert_eq!(sent[0].tag["timeToLive"], Value::Float(0.5));
+
+        let unknown = vibration(PositionSource::Entity { entity_id: 12345, y_offset: 1.0 });
+        let sent: Vec<LevelEventGenericPacket> = show(&session, 0, ParticleType::Vibration, unknown);
+        assert!(sent.is_empty());
+    }
+
+    #[tokio::test]
+    async fn effects_have_the_variables_of_java() {
+        let session = session().await;
+        let effect = |particle_type, data| {
+            let mut sent: Vec<SpawnParticleEffectPacket> = show(&session, 0, particle_type, data);
+            let sent = sent.remove(0);
+            let molang = sent.molang_variables_json.map(|json| {
+                serde_json::from_str::<serde_json::Value>(&json).unwrap()
+            });
+            (sent.identifier, molang)
+        };
+        let float = |value: f64| serde_json::json!({"type": "float", "value": value});
+        let color = |r, g, b| {
+            serde_json::json!({"name": "variable.color", "value": {"type": "member_array", "value": [
+                {"name": ".r", "value": float(r)},
+                {"name": ".g", "value": float(g)},
+                {"name": ".b", "value": float(b)},
+            ]}})
+        };
+        assert_eq!(
+            effect(ParticleType::WaxOn, ParticleData::None),
+            ("minecraft:wax_particle".to_string(), Some(serde_json::json!([color(0.91, 0.55, 0.08)])))
         );
-        let variables: serde_json::Value =
-            serde_json::from_str(packet.molang_variables_json.as_deref().unwrap()).unwrap();
-        let direction = &variables[0]["value"]["value"];
-        assert_eq!(direction[0]["value"]["value"], 0.0);
-        assert_eq!(direction[1]["value"]["value"], 0.0);
-        assert_eq!(direction[2]["value"]["value"], 0.0);
-        assert_eq!(variables[3]["value"]["value"], 0.0);
+        assert_eq!(
+            effect(ParticleType::TintedLeaves, ParticleData::Color(0xFF00_00FF_u32 as i32)),
+            (
+                "minecraft:biome_tinted_leaves_particle".to_string(),
+                Some(serde_json::json!([color(0.0, 0.0, 1.0)]))
+            )
+        );
+        assert_eq!(effect(ParticleType::Ash, ParticleData::None), ("geyseropt:ash".to_string(), None));
+        let (firework, molang) = effect(ParticleType::Firework, ParticleData::None);
+        assert_eq!(firework, "minecraft:sparkler_emitter");
+        assert_eq!(molang.unwrap()[0]["value"]["value"][3]["name"], ".a");
+
+        // 5 blocks in one tick, which is the shortest time
+        let trail = ParticleData::Trail {
+            target_x: 4.0,
+            target_y: 6.0,
+            target_z: 3.0,
+            color: 0xFF,
+            duration: 0,
+        };
+        assert_eq!(
+            effect(ParticleType::Trail, trail),
+            (
+                "minecraft:creaking_heart_trail".to_string(),
+                Some(serde_json::json!([
+                    {"name": "variable.direction", "value": {"type": "member_array", "value": [
+                        {"name": ".x", "value": float(0.6)},
+                        {"name": ".y", "value": float(0.8)},
+                        {"name": ".z", "value": float(0.0)},
+                    ]}},
+                    color(0.0, 0.0, 1.0),
+                    {"name": "variable.max_lifetime", "value": float(0.05)},
+                    {"name": "variable.particle_initial_speed", "value": float(100.0)},
+                ]))
+            )
+        );
     }
 
-    /// Regression test for upstream commit 655be6610 ("Tint glow, wax and scrape particles with
-    /// their Java colors"): `color_molang_json` must produce the exact `variable.color`
-    /// member-array shape `JavaLevelParticlesTranslator.colorMolang` builds.
-    #[test]
-    fn test_color_molang_json_shape_and_values() {
-        let json = color_molang_json(0.91, 0.55, 0.08);
-        let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
-        let entries = parsed.as_array().unwrap();
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0]["name"], "variable.color");
-        let members = &entries[0]["value"]["value"];
-        assert_eq!(entries[0]["value"]["type"], "member_array");
-        assert_eq!(members[0]["name"], ".r");
-        assert_eq!(members[0]["value"]["type"], "float");
-        assert_eq!(members[0]["value"]["value"], 0.91);
-        assert_eq!(members[1]["name"], ".g");
-        assert_eq!(members[1]["value"]["value"], 0.55);
-        assert_eq!(members[2]["name"], ".b");
-        assert_eq!(members[2]["value"]["value"], 0.08);
-    }
-
-    /// Regression test for the wire-level half of the same fix: `TintedLeaves` (and `Flash`)
-    /// share `ENTITY_EFFECT`'s packed-RGB `ColorParticleData` wire shape in MCProtocolLib, so the
-    /// decoder must read the 4-byte color int for them too instead of silently dropping it.
-    #[test]
-    fn test_tinted_leaves_and_flash_decode_as_color() {
-        use bytes::{Buf, BufMut, BytesMut};
-        use geyserite_protocol_java::data::Particle;
-
-        for particle_type in [ParticleType::TintedLeaves, ParticleType::Flash, ParticleType::EntityEffect] {
-            let mut buf = BytesMut::new();
-            geyserite_protocol_java::packet::write_varint(&mut buf, particle_type.id());
-            buf.put_i32(0x00_80_40_20); // packed RGB: r=0x80 g=0x40 b=0x20
-            let mut read_buf = buf.freeze();
-            let particle = Particle::read(&mut read_buf).unwrap();
-            assert!(
-                matches!(particle.data, ParticleData::Color(0x00_80_40_20)),
-                "{particle_type:?} should decode packed color, got {:?}",
-                particle.data
-            );
-            assert!(!read_buf.has_remaining(), "{particle_type:?} should consume exactly the color int");
-        }
+    #[tokio::test]
+    async fn every_mapped_particle_is_one_of_java() {
+        let _session = session().await;
+        let known = (0..)
+            .map_while(ParticleType::from_id)
+            .filter(|particle| ParticleRegistries::particles().contains(&java_name(*particle)))
+            .count();
+        assert_eq!(known, ParticleRegistries::particles().len());
     }
 }

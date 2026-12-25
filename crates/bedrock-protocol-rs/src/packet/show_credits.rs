@@ -10,9 +10,8 @@
 //! Packet ID: 75
 
 use bytes::{Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Credits display status
@@ -71,20 +70,6 @@ impl ShowCreditsPacket {
             runtime_entity_id,
             status: CreditsStatus::EndCredits,
         }
-    }
-}
-
-impl BedrockPacket for ShowCreditsPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ShowCredits
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

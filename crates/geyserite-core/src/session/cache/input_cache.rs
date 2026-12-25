@@ -2,7 +2,7 @@
 //!
 //! Ported from: org/geysermc/geyser/session/cache/InputCache.java
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 use bedrock_protocol_rs::packet::{
     InputInteractionModel, InputMode, PlayerAuthInputData, PlayerAuthInputPacket,
@@ -203,7 +203,7 @@ pub fn has_classic_touch_controls(packet: &PlayerAuthInputPacket) -> bool {
 
 /// The `Sneaking` input can't be used, it stays on if a player opens a chest while they sneak
 fn is_sneaking(
-    input: &HashSet<PlayerAuthInputData>,
+    input: &BTreeSet<PlayerAuthInputData>,
     input_mode: InputMode,
     was_sneaking: bool,
     flying: bool,

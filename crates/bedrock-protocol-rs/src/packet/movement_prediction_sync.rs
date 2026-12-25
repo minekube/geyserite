@@ -1,20 +1,20 @@
-//! Client movement prediction state synchronization.
+//! What the client thinks of its own movement
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/MovementPredictionSyncPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/MovementPredictionSyncPacket.java
 
-use std::any::Any;
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
+use bytes::{Bytes, BytesMut};
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
-use crate::types::{EntityFlag, ProtocolError, VarIntRead, VarIntWrite, Vector3f};
+use crate::types::{EntityFlag, ProtocolResult};
+use crate::wire::{prelude::*, read_big_flags, write_big_flags, Codec};
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, BedrockPacket)]
+#[packet(id = 322, internal = true)]
 pub struct MovementPredictionSyncPacket {
-    pub runtime_entity_id: u64,
-    pub flags: HashSet<EntityFlag>,
+    #[wire(super::movement_prediction_sync::Flags)]
+    pub flags: BTreeSet<EntityFlag>,
     pub bounding_box: Vector3f,
     pub speed: f32,
     pub underwater_speed: f32,
@@ -22,172 +22,37 @@ pub struct MovementPredictionSyncPacket {
     pub jump_strength: f32,
     pub health: f32,
     pub hunger: f32,
-    /// Deprecated values added in v975.
+    #[since(975)]
     pub unknown1: f32,
+    #[since(975)]
     pub unknown2: f32,
+    #[since(975)]
     pub unknown3: f32,
-    /// Added in v786.
+    #[wire(VarLong)]
+    pub unique_entity_id: i64,
     pub flying: bool,
 }
 
-impl BedrockPacket for MovementPredictionSyncPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::MovementPredictionSync
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
-impl VersionedPacket for MovementPredictionSyncPacket {
-    fn packet_id() -> u32 {
-        322
-    }
-
-    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
-        write_entity_flags(buf, &self.flags);
-        write_vector3f(buf, self.bounding_box);
-        for value in [
-            self.speed,
-            self.underwater_speed,
-            self.lava_speed,
-            self.jump_strength,
-            self.health,
-            self.hunger,
-        ] {
-            buf.put_f32_le(value);
-        }
-        if version >= 975 {
-            buf.put_f32_le(self.unknown1);
-            buf.put_f32_le(self.unknown2);
-            buf.put_f32_le(self.unknown3);
-        }
-        buf.write_unsigned_var_long(self.runtime_entity_id);
-        if version >= 786 {
-            buf.write_bool(self.flying);
-        }
+pub(super) struct Flags;
+impl Codec<BTreeSet<EntityFlag>> for Flags {
+    fn write(flags: &BTreeSet<EntityFlag>, buf: &mut BytesMut, _: i32) -> ProtocolResult<()> {
+        write_big_flags(buf, flags.iter().map(EntityFlag::bit_index));
         Ok(())
     }
-
-    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
-        let flags = read_entity_flags(buf)?;
-        let bounding_box = read_vector3f(buf)?;
-        let speed = read_f32(buf)?;
-        let underwater_speed = read_f32(buf)?;
-        let lava_speed = read_f32(buf)?;
-        let jump_strength = read_f32(buf)?;
-        let health = read_f32(buf)?;
-        let hunger = read_f32(buf)?;
-        let (unknown1, unknown2, unknown3) = if version >= 975 {
-            (read_f32(buf)?, read_f32(buf)?, read_f32(buf)?)
-        } else {
-            (0.0, 0.0, 0.0)
-        };
-        let runtime_entity_id = buf.read_unsigned_var_long()?;
-        let flying = version >= 786 && buf.read_bool()?;
-        Ok(Self {
-            runtime_entity_id,
-            flags,
-            bounding_box,
-            speed,
-            underwater_speed,
-            lava_speed,
-            jump_strength,
-            health,
-            hunger,
-            unknown1,
-            unknown2,
-            unknown3,
-            flying,
-        })
+    fn read(buf: &mut Bytes, _: i32) -> ProtocolResult<BTreeSet<EntityFlag>> {
+        Ok(read_big_flags(buf, EntityFlag::COUNT)?.into_iter().filter_map(EntityFlag::from_bit_index).collect())
     }
-}
-
-fn write_entity_flags(buf: &mut BytesMut, flags: &HashSet<EntityFlag>) {
-    let highest = flags
-        .iter()
-        .map(EntityFlag::bit_index)
-        .max()
-        .unwrap_or(0);
-    let byte_count = highest as usize / 7 + 1;
-    for byte_index in 0..byte_count {
-        let base = byte_index as u32 * 7;
-        let mut byte = 0u8;
-        for bit in 0..7 {
-            if flags.iter().any(|flag| flag.bit_index() == base + bit) {
-                byte |= 1 << bit;
-            }
-        }
-        if byte_index + 1 < byte_count {
-            byte |= 0x80;
-        }
-        buf.put_u8(byte);
-    }
-}
-
-fn read_entity_flags(buf: &mut Bytes) -> Result<HashSet<EntityFlag>, ProtocolError> {
-    let mut flags = HashSet::new();
-    let mut shift = 0u32;
-    loop {
-        if shift >= EntityFlag::COUNT {
-            return Err(ProtocolError::VarIntTooLarge);
-        }
-        if !buf.has_remaining() {
-            return Err(ProtocolError::BufferUnderflow);
-        }
-        let byte = buf.get_u8();
-        for bit in 0..7 {
-            if byte & (1 << bit) != 0 {
-                let index = shift + bit;
-                let flag = EntityFlag::from_bit_index(index).ok_or_else(|| {
-                    ProtocolError::DeserializeError(format!(
-                        "entity flag bit {index} has no enum value"
-                    ))
-                })?;
-                flags.insert(flag);
-            }
-        }
-        if byte & 0x80 == 0 {
-            return Ok(flags);
-        }
-        shift += 7;
-    }
-}
-
-fn write_vector3f(buf: &mut BytesMut, vector: Vector3f) {
-    buf.put_f32_le(vector.x);
-    buf.put_f32_le(vector.y);
-    buf.put_f32_le(vector.z);
-}
-
-fn read_vector3f(buf: &mut Bytes) -> Result<Vector3f, ProtocolError> {
-    Ok(Vector3f::new(
-        read_f32(buf)?,
-        read_f32(buf)?,
-        read_f32(buf)?,
-    ))
-}
-
-fn read_f32(buf: &mut Bytes) -> Result<f32, ProtocolError> {
-    if buf.remaining() < 4 {
-        return Err(ProtocolError::BufferUnderflow);
-    }
-    Ok(buf.get_f32_le())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::packet::VersionedPacket;
 
     fn packet() -> MovementPredictionSyncPacket {
         MovementPredictionSyncPacket {
-            runtime_entity_id: 123,
-            flags: HashSet::from([
+            unique_entity_id: 123,
+            flags: BTreeSet::from([
                 EntityFlag::OnFire,
                 EntityFlag::NameplateDepthTested,
             ]),
@@ -206,27 +71,23 @@ mod tests {
     }
 
     #[test]
-    fn v776_omits_flying_and_unknown_values() {
-        let packet = packet();
+    fn has_the_bytes_of_cloudburst() {
         let mut bytes = BytesMut::new();
-        packet.serialize(&mut bytes, 776).unwrap();
-        let decoded = MovementPredictionSyncPacket::deserialize(&mut bytes.freeze(), 776).unwrap();
-        assert_eq!(decoded.flying, false);
-        assert_eq!(
-            (decoded.unknown1, decoded.unknown2, decoded.unknown3),
-            (0.0, 0.0, 0.0)
-        );
-        assert!(decoded.flags.contains(&EntityFlag::NameplateDepthTested));
+        packet().serialize(&mut bytes, 2169).unwrap();
+        // Flag 0 and flag 129
+        assert_eq!(bytes[..19], [&[0x81][..], &[0x80; 17], &[8]].concat());
+        // The id is signed, and `flying` comes last
+        assert_eq!(bytes[19 + 12 * 4..], [0xf6, 1, 1]);
+
+        let mut bytes = BytesMut::new();
+        packet().serialize(&mut bytes, 924).unwrap();
+        assert_eq!(bytes[19 + 9 * 4..], [0xf6, 1, 1]);
     }
 
     #[test]
-    fn v786_appends_flying() {
-        let packet = packet();
-        let mut bytes = BytesMut::new();
-        packet.serialize(&mut bytes, 786).unwrap();
-        let decoded = MovementPredictionSyncPacket::deserialize(&mut bytes.freeze(), 786).unwrap();
-        assert!(decoded.flying);
-        assert_eq!(decoded.unknown1, 0.0);
+    fn too_many_flag_bytes_are_an_error() {
+        let bytes = Bytes::from(vec![0xff; 200]);
+        assert!(MovementPredictionSyncPacket::deserialize(&mut bytes.clone(), 2169).is_err());
     }
 
     #[test]

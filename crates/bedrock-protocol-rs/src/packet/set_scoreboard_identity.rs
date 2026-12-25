@@ -9,10 +9,9 @@
 //! Packet ID: 112
 
 use bytes::{Bytes, BytesMut};
-use std::any::Any;
 use uuid::Uuid;
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Whether an entry is being associated with a real player/entity, or that association is
@@ -60,20 +59,6 @@ pub struct SetScoreboardIdentityPacket {
 
 impl SetScoreboardIdentityPacket {
     pub const PACKET_ID: u32 = 112;
-}
-
-impl BedrockPacket for SetScoreboardIdentityPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for SetScoreboardIdentityPacket {

@@ -104,7 +104,7 @@ impl AttributeType {
             AttributeType::Health => 20.0,
             AttributeType::MaxHealth => 20.0,
             AttributeType::Hunger => 20.0,
-            AttributeType::Saturation => 5.0,
+            AttributeType::Saturation => 20.0,
             AttributeType::MovementSpeed => 0.1,
             AttributeType::AttackDamage => 1.0,
             AttributeType::Absorption => 0.0,
@@ -139,9 +139,9 @@ impl AttributeData {
             AttributeType::Health | AttributeType::MaxHealth => Self::new(default, 0.0, 20.0),
             AttributeType::Hunger => Self::new(default, 0.0, 20.0),
             AttributeType::Saturation => Self::new(default, 0.0, 20.0),
-            AttributeType::MovementSpeed => Self::new(default, 0.0, 1.0),
+            AttributeType::MovementSpeed => Self::new(default, 0.0, 1024.0),
             AttributeType::AttackDamage => Self::new(default, 0.0, 2048.0),
-            AttributeType::Absorption => Self::new(default, 0.0, 16.0),
+            AttributeType::Absorption => Self::new(default, 0.0, 1024.0),
             _ => Self::new(default, 0.0, default * 2.0),
         }
     }
@@ -551,16 +551,7 @@ impl SessionPlayerEntity {
         }
 
         // Add experience attributes
-        result.push(ProtoAttr {
-            name: "minecraft:player.level".to_string(),
-            minimum: 0.0,
-            maximum: 24791.0,
-            value: self.experience_level.load(Ordering::Acquire) as f32,
-            default_minimum: 0.0,
-            default_maximum: 24791.0,
-            default_value: 0.0,
-            modifiers: vec![],
-        });
+        result.push(self.experience_level_attribute());
 
         result.push(ProtoAttr {
             name: "minecraft:player.experience".to_string(),
@@ -574,6 +565,19 @@ impl SessionPlayerEntity {
         });
 
         result
+    }
+
+    pub fn experience_level_attribute(&self) -> bedrock_protocol_rs::packet::AttributeData {
+        bedrock_protocol_rs::packet::AttributeData {
+            name: "minecraft:player.level".to_string(),
+            minimum: 0.0,
+            maximum: 24791.0,
+            value: self.experience_level.load(Ordering::Acquire) as f32,
+            default_minimum: 0.0,
+            default_maximum: 24791.0,
+            default_value: 0.0,
+            modifiers: vec![],
+        }
     }
 
     /// Set the interactive tag text displayed when another entity is targeted
@@ -793,8 +797,8 @@ impl PlayerEntity {
     /// The player must have been added to the cache first via player list update.
     pub fn send_player(self: &Arc<Self>, session: &GeyserSession) {
         use bedrock_protocol_rs::packet::{
-            Ability, AbilityCommandPermission, AbilityLayer, AbilityLayerType,
-            AbilityPlayerPermission, AddPlayerPacket, BUILD_PLATFORM_UNKNOWN,
+            Ability, AbilityLayer, AbilityLayerType, AddPlayerPacket, UpdateAbilitiesPacket,
+            BUILD_PLATFORM_UNKNOWN,
         };
 
         // A second body of the session's own player isn't in the cache of the other players
@@ -822,7 +826,6 @@ impl PlayerEntity {
         session.send_packet(&AddPlayerPacket {
             uuid: self.uuid,
             username: self.username().unwrap_or_else(|| "Player".to_string()),
-            unique_entity_id: self.geyser_id() as i64,
             runtime_entity_id: self.geyser_id(),
             platform_chat_id: String::new(),
             position: (position.x, position.y, position.z),
@@ -832,10 +835,9 @@ impl PlayerEntity {
             game_type: Default::default(),
             metadata: self.base.build_dirty_entity_data(),
             properties: Default::default(),
-            player_permission: AbilityPlayerPermission::Member,
-            command_permission: AbilityCommandPermission::Any,
-            ability_layers: vec![abilities],
+            abilities: UpdateAbilitiesPacket::new(self.geyser_id() as i64).add_layer(abilities),
             entity_links: Vec::new(),
+            passenger_of_block_arguments: None,
             device_id: String::new(),
             build_platform: BUILD_PLATFORM_UNKNOWN,
         });

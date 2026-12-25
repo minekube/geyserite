@@ -3,8 +3,14 @@
 //! Ported from: org/geysermc/geyser/Constants.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/Constants.java
 
-/// Global API WebSocket URI
-pub const GLOBAL_API_WS_URI: &str = "wss://api.geysermc.org/ws";
+/// The websocket that converted skins before there was an api for it
+pub const SKIN_CONVERT_LEGACY_WS_URI: &str = "wss://api.geysermc.org/ws?skin_convert=v1";
+
+/// Where skins are submitted to be converted
+pub const SKIN_CONVERT_URI: &str = "https://api.geysermc.org/skins/bedrock/v1/convert";
+
+/// The websocket that tells when submitted skins have been converted
+pub const SKIN_CONVERT_WATCH_URI: &str = "wss://api.geysermc.org/skins/bedrock/v1/convert/watch";
 
 /// News API overview URL
 pub const NEWS_OVERVIEW_URL: &str = "https://api.geysermc.org/v2/news/";
@@ -39,7 +45,6 @@ mod tests {
 
     #[test]
     fn test_constants() {
-        assert!(GLOBAL_API_WS_URI.starts_with("wss://"));
         assert_eq!(CONFIG_VERSION, 7);
         assert_eq!(GEYSER_CUSTOM_NAMESPACE, "geyser_custom");
     }

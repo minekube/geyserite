@@ -244,26 +244,28 @@ impl BedrockEntityDefinitionRegistry {
     pub fn entity_property_data(&self) -> Result<Vec<Vec<u8>>, String> {
         self.definitions()
             .into_iter()
-            .filter_map(|definition| {
-                let properties = definition.properties();
-                (!properties.is_empty()).then(|| {
-                    let entries = properties
-                        .iter()
-                        .map(property_nbt)
-                        .map(|property| nbtx::Value::Compound(property.into_map()))
-                        .collect();
-                    nbtx::NbtMap::builder()
-                        .put_list("properties", entries)
-                        .put_string("type", definition.identifier().to_string())
-                        .build()
-                })
-            })
-            .map(|data| {
-                nbtx::to_net_bytes(&nbtx::Value::Compound(data.into_map()))
-                    .map_err(|error| error.to_string())
-            })
+            .filter_map(|definition| properties_nbt(definition.as_ref()))
             .collect()
     }
+
+    /// The properties that were added to the entity of the player
+    pub fn player_property_data(&self) -> Option<Result<Vec<u8>, String>> {
+        properties_nbt(self.get(&Identifier::minecraft("player").ok()?)?.as_ref())
+    }
+}
+
+fn properties_nbt(definition: &dyn GeyserEntityDefinition) -> Option<Result<Vec<u8>, String>> {
+    let properties = definition.properties();
+    if properties.is_empty() {
+        return None;
+    }
+    let entries =
+        properties.iter().map(|property| nbtx::Value::Compound(property_nbt(property).into_map())).collect();
+    let data = nbtx::NbtMap::builder()
+        .put_list("properties", entries)
+        .put_string("type", definition.identifier().to_string())
+        .build();
+    Some(nbtx::to_net_bytes(&nbtx::Value::Compound(data.into_map())).map_err(|error| error.to_string()))
 }
 
 fn property_nbt(property: &EntityPropertyDescriptor) -> nbtx::NbtMap {

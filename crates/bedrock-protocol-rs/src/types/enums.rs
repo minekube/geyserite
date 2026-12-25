@@ -139,7 +139,20 @@ pub enum ParticleType {
 
 impl LevelEventType for ParticleType {}
 
+/// Whether `variant` is the Java enum constant `name` (`PARTICLE_SCRAPE` is `ParticleScrape`).
+fn is_java_constant(variant: impl std::fmt::Debug, name: &str) -> bool {
+    format!("{variant:?}").to_uppercase() == name.replace('_', "")
+}
+
 impl ParticleType {
+    /// Resolves the name of a Cloudburst `ParticleType` constant, like Java's `valueOf`.
+    pub fn value_of(name: &str) -> Option<Self> {
+        particle_type_map(i32::MAX)
+            .iter()
+            .copied()
+            .find(|particle| is_java_constant(particle, name))
+    }
+
     /// Resolves this semantic value to its protocol-local particle type ID.
     ///
     /// This mirrors `TypeMap.getId` in the Java serializers. `None` means the
@@ -1355,6 +1368,11 @@ pub enum LevelEvent {
 impl LevelEventType for LevelEvent {}
 
 impl LevelEvent {
+    /// Resolves the name of a Cloudburst `LevelEvent` constant, like Java's `valueOf`.
+    pub fn value_of(name: &str) -> Option<Self> {
+        (0..10_000).filter_map(Self::from_id).find(|event| is_java_constant(event, name))
+    }
+
     /// Convert the level event to its protocol ID
     pub fn id(&self) -> i32 {
         match self {
@@ -1486,7 +1504,7 @@ impl LevelEvent {
             Self::BlockStopBreak => 3601,
             Self::BlockUpdateBreak => 3602,
             Self::SetData => 4000,
-            Self::AllPlayersSleeping => 9800,
+            Self::AllPlayersSleeping => 3617,
             Self::SleepingPlayers => 9801,
             Self::JumpPrevented => 9810,
             Self::AnimationVaultActivate => 9811,
@@ -1624,7 +1642,7 @@ impl LevelEvent {
             3601 => Self::BlockStopBreak,
             3602 => Self::BlockUpdateBreak,
             4000 => Self::SetData,
-            9800 => Self::AllPlayersSleeping,
+            3617 => Self::AllPlayersSleeping,
             9801 => Self::SleepingPlayers,
             9810 => Self::JumpPrevented,
             9811 => Self::AnimationVaultActivate,

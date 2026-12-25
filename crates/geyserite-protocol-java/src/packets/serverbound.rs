@@ -2665,93 +2665,45 @@ impl ServerboundPlayerInputPacket {
     }
 }
 
-/// Custom click action packet - sends a custom click action from dialog to server
+/// Runs a custom action on the server, from a dialog or a clicked text
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/common/serverbound/ServerboundCustomClickActionPacket.java
-///
-/// Added in 1.21.6 for dialog system support. Sends a custom action identifier
-/// along with optional NBT payload data.
-///
-/// Reference: https://wiki.vg/Protocol#Custom_Click_Action
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ServerboundCustomClickActionPacket {
-    /// The action identifier (resource location like "minecraft:submit")
     pub id: String,
-    /// Optional NBT payload data
-    pub payload: Option<Vec<u8>>,
+    pub payload: Option<nbtx::Value>,
 }
 
 impl ServerboundCustomClickActionPacket {
-    // Packet ID 0x41 in 1.21.6 (position 65 in serverbound GAME state)
     pub const PACKET_ID: i32 = 0x44;
 
-    /// Maximum payload size
     const MAX_PAYLOAD_SIZE: usize = 65536;
-
-    pub fn new(id: impl Into<String>, payload: Option<Vec<u8>>) -> Self {
-        Self {
-            id: id.into(),
-            payload,
-        }
-    }
-
-    /// Create a packet with just an action ID (no payload)
-    pub fn with_id(id: impl Into<String>) -> Self {
-        Self::new(id, None)
-    }
 
     pub fn encode(&self, buf: &mut BytesMut) {
         write_string(buf, &self.id);
-
-        // Write payload as length-prefixed NBT
-        // Format: varint length, then boolean (has NBT), then NBT if present
+        let mut payload = BytesMut::new();
         match &self.payload {
-            None => {
-                // Empty payload: length prefix + boolean false
-                write_varint(buf, 1); // length = 1 (just the boolean)
-                buf.put_u8(0); // no NBT present
-            }
-            Some(nbt_data) => {
-                // Has payload: length prefix + boolean true + NBT data
-                let total_len = 1 + nbt_data.len();
-                write_varint(buf, total_len as i32);
-                buf.put_u8(1); // has NBT
-                buf.put_slice(nbt_data);
-            }
+            Some(tag) => crate::data::write_nbt(&mut payload, tag),
+            // The type of a missing tag
+            None => payload.put_u8(0),
         }
+        write_varint(buf, payload.len() as i32);
+        buf.put_slice(&payload);
     }
 
     pub fn decode(buf: &mut Bytes) -> Result<Self> {
         let id = read_string(buf)?;
-
-        // Read length-prefixed payload
-        let payload_len = read_count(buf)?;
-
-        if payload_len > Self::MAX_PAYLOAD_SIZE {
-            return Err(crate::error::JavaProtocolError::Decoding(
-                format!("CustomClickAction payload too large: {payload_len}"),
-            ));
+        let length = read_count(buf)?;
+        if length > Self::MAX_PAYLOAD_SIZE || length > buf.remaining() {
+            return Err(crate::error::JavaProtocolError::Decoding(format!(
+                "Invalid length of a custom click action payload: {length}"
+            )));
         }
-
-        if payload_len == 0 {
-            return Ok(Self { id, payload: None });
-        }
-
-        if buf.remaining() < payload_len {
-            return Err(crate::error::JavaProtocolError::Decoding(
-                "CustomClickAction payload incomplete".to_string(),
-            ));
-        }
-
-        let payload_bytes = buf.copy_to_bytes(payload_len);
-        let has_nbt = payload_bytes.first().copied().unwrap_or(0) != 0;
-
-        let payload = if has_nbt && payload_len > 1 {
-            Some(payload_bytes[1..].to_vec())
-        } else {
-            None
+        let mut payload = buf.split_to(length);
+        let payload = match payload.first() {
+            None | Some(0) => None,
+            Some(_) => Some(crate::data::read_nbt(&mut payload)?),
         };
-
         Ok(Self { id, payload })
     }
 }

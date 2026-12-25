@@ -7,6 +7,8 @@
 
 use geyserite_protocol_java::packets::ClientboundSoundPacket;
 
+use bedrock_protocol_rs::types::Vector3f;
+
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::sound::play_sound;
@@ -18,7 +20,7 @@ pub struct JavaSoundTranslator;
 
 impl PacketTranslator<ClientboundSoundPacket> for JavaSoundTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSoundPacket) {
-        let position = vek::Vec3::new(
+        let position = Vector3f::new(
             packet.x as f32,
             packet.y as f32,
             packet.z as f32,
@@ -48,21 +50,20 @@ impl PacketTranslator<ClientboundSoundPacket> for JavaSoundTranslator {
 fn send_brush_dust_for_observers(
     session: &GeyserSession,
     sound: &geyserite_protocol_java::data::Sound,
-    position: vek::Vec3<f32>,
+    position: Vector3f,
 ) {
     use bedrock_protocol_rs::packet::LevelEventPacket;
-    use bedrock_protocol_rs::types::{ParticleType, Vector3f};
+    use bedrock_protocol_rs::types::ParticleType;
 
     if !is_brush_sound(&sound.name()) {
         return;
     }
 
-    let bedrock_position = Vector3f::new(position.x, position.y, position.z);
     match LevelEventPacket::particle_type(
         ParticleType::BrushDust,
-        bedrock_position.x,
-        bedrock_position.y,
-        bedrock_position.z,
+        position.x,
+        position.y,
+        position.z,
         0,
         session.protocol_version(),
     ) {

@@ -6,15 +6,19 @@
 //! Caches world-related state including title timing, difficulty, scoreboard, and the
 //! client-side block prediction rollback map.
 
-use parking_lot::RwLock;
+use bedrock_protocol_rs::packet::SetTitlePacket;
+use parking_lot::{Mutex, RwLock};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
-use crate::level::{GameRule, GameRuleType, GeyserWorldManager};
+use crate::level::GeyserWorldManager;
 use crate::scoreboard::ScoreboardSession;
 use crate::session::cache::block_break::BlockPos;
 use crate::session::GeyserSession;
-use crate::level::block::update::update_block;
+use crate::level::block::update::{update_block, update_block_client_side};
+
+/// The title times of Java Edition 1.18.2
+const DEFAULT_TITLE_TIMES: [i32; 3] = [10, 70, 20];
 
 /// World cache for a session
 ///
@@ -23,14 +27,8 @@ pub struct WorldCache {
     /// Whether title times need to be reset due to cooldown changes
     title_times_need_reset: AtomicBool,
 
-    /// True title fade in time (in ticks)
-    true_title_fade_in_time: AtomicI32,
-
-    /// True title stay time (in ticks)
-    true_title_stay_time: AtomicI32,
-
-    /// True title fade out time (in ticks)
-    true_title_fade_out_time: AtomicI32,
+    /// How many ticks a title fades in, stays and fades out in Java
+    true_title_times: Mutex<[i32; 3]>,
 
     /// Current difficulty
     difficulty: RwLock<Difficulty>,
@@ -89,12 +87,6 @@ pub struct WorldCache {
     /// upstream commit ee8e3d5c0 / 26.1 - same boolean semantics, clarified name).
     should_client_tick_clock: AtomicBool,
 
-    /// Game rule values (boolean rules)
-    game_rules_bool: RwLock<HashMap<GameRule, bool>>,
-
-    /// Game rule values (integer rules)
-    game_rules_int: RwLock<HashMap<GameRule, i32>>,
-
     /// Counts the scoreboard packets, to update Bedrock less often if there are a lot of them
     scoreboard_session: ScoreboardSession,
 }
@@ -128,27 +120,9 @@ impl Difficulty {
 impl WorldCache {
     /// Create a new world cache with default values
     pub fn new() -> Self {
-        // Initialize game rules with defaults
-        let mut game_rules_bool = HashMap::new();
-        let mut game_rules_int = HashMap::new();
-
-        for rule in GameRule::VALUES {
-            match rule.rule_type() {
-                GameRuleType::Boolean => {
-                    game_rules_bool.insert(*rule, rule.default_bool());
-                }
-                GameRuleType::Integer => {
-                    game_rules_int.insert(*rule, rule.default_int());
-                }
-            }
-        }
-
         Self {
             title_times_need_reset: AtomicBool::new(false),
-            // Default title times from Java Edition 1.18.2
-            true_title_fade_in_time: AtomicI32::new(10),
-            true_title_stay_time: AtomicI32::new(70),
-            true_title_fade_out_time: AtomicI32::new(20),
+            true_title_times: Mutex::new(DEFAULT_TITLE_TIMES),
             difficulty: RwLock::new(Difficulty::Easy),
             editing_sign_on_front: AtomicBool::new(false),
             active_records: RwLock::new(HashMap::new()),
@@ -160,8 +134,6 @@ impl WorldCache {
             partial_time_tick: RwLock::new(0.0),
             clock_rate: RwLock::new(0.0),
             should_client_tick_clock: AtomicBool::new(true),
-            game_rules_bool: RwLock::new(game_rules_bool),
-            game_rules_int: RwLock::new(game_rules_int),
             scoreboard_session: ScoreboardSession::default(),
         }
     }
@@ -209,63 +181,39 @@ impl WorldCache {
         self.active_cooldowns.read().contains_key(&cooldown_group)
     }
 
-    /// Remove cooldowns that have expired at `current_tick`.
-    pub fn tick_cooldowns(&self, current_tick: u64) {
-        self.active_cooldowns
-            .write()
-            .retain(|_, expiration_tick| *expiration_tick > current_tick);
-    }
-
-    /// Mark that title times are incorrect and need to be reset
+    /// Notes that the cooldown changed the title times of the client
     pub fn mark_title_times_as_incorrect(&self) {
         self.title_times_need_reset.store(true, Ordering::Release);
     }
 
-    /// Check if title times need reset
-    pub fn title_times_need_reset(&self) -> bool {
+    pub fn is_title_times_incorrect(&self) -> bool {
         self.title_times_need_reset.load(Ordering::Acquire)
     }
 
-    /// Clear the title times need reset flag
-    pub fn clear_title_times_need_reset(&self) {
+    pub fn set_title_times(&self, session: &GeyserSession, fade_in: i32, stay: i32, fade_out: i32) {
+        *self.true_title_times.lock() = [fade_in, stay, fade_out];
+        self.force_sync_correct_title_times(session);
+    }
+
+    /// If needed, ensure that the Bedrock client will use the correct timings for titles.
+    pub fn synchronize_correct_title_times(&self, session: &GeyserSession) {
+        if self.is_title_times_incorrect() {
+            self.force_sync_correct_title_times(session);
+        }
+    }
+
+    fn force_sync_correct_title_times(&self, session: &GeyserSession) {
+        // We need a tick rate multiplier as otherwise the timings are incorrect on different tick
+        // rates because Bedrock can only run at 20 TPS (50ms = 1 tick)
+        let multiplier = session.milliseconds_per_tick().round() as i32 / 50;
+        let [fade_in, stay, fade_out] = self.true_title_times.lock().map(|time| time.wrapping_mul(multiplier));
+        session.send_packet(&SetTitlePacket::times(fade_in, stay, fade_out));
         self.title_times_need_reset.store(false, Ordering::Release);
     }
 
-    /// Store the true active title times
-    pub fn set_title_times(&self, fade_in_time: i32, stay_time: i32, fade_out_time: i32) {
-        self.true_title_fade_in_time.store(fade_in_time, Ordering::Release);
-        self.true_title_stay_time.store(stay_time, Ordering::Release);
-        self.true_title_fade_out_time.store(fade_out_time, Ordering::Release);
-        // The translator will sync this for us
-        self.title_times_need_reset.store(false, Ordering::Release);
-    }
-
-    /// Get the true title fade in time
-    pub fn true_title_fade_in_time(&self) -> i32 {
-        self.true_title_fade_in_time.load(Ordering::Acquire)
-    }
-
-    /// Get the true title stay time
-    pub fn true_title_stay_time(&self) -> i32 {
-        self.true_title_stay_time.load(Ordering::Acquire)
-    }
-
-    /// Get the true title fade out time
-    pub fn true_title_fade_out_time(&self) -> i32 {
-        self.true_title_fade_out_time.load(Ordering::Acquire)
-    }
-
-    /// Reset the true active title times to the (Java Edition 1.18.2) defaults
-    ///
-    /// Returns the default times if client sync is needed
-    pub fn reset_title_times(&self) -> (i32, i32, i32) {
-        let fade_in = 10;
-        let stay = 70;
-        let fade_out = 20;
-        self.true_title_fade_in_time.store(fade_in, Ordering::Release);
-        self.true_title_stay_time.store(stay, Ordering::Release);
-        self.true_title_fade_out_time.store(fade_out, Ordering::Release);
-        (fade_in, stay, fade_out)
+    pub fn reset_title_times(&self, session: &GeyserSession) {
+        *self.true_title_times.lock() = DEFAULT_TITLE_TIMES;
+        self.force_sync_correct_title_times(session);
     }
 
     /// Get the current difficulty
@@ -302,13 +250,6 @@ impl WorldCache {
         self.active_records.write().remove(&(x, y, z))
     }
 
-    /// Clear all active records
-    ///
-    /// Called when changing dimensions or disconnecting
-    pub fn clear_active_records(&self) {
-        self.active_records.write().clear();
-    }
-
     /// Get the next prediction sequence number
     ///
     /// Used for block placement and interaction packets. This does not need to be called for
@@ -321,13 +262,6 @@ impl WorldCache {
     /// always equalling the last sequence number handed out here).
     pub fn next_prediction_sequence(&self) -> i32 {
         (self.prediction_sequence.fetch_add(1, Ordering::Relaxed) + 1) as i32
-    }
-
-    /// Reset the prediction sequence counter
-    ///
-    /// Called when rejoining or changing dimensions
-    pub fn reset_prediction_sequence(&self) {
-        self.prediction_sequence.store(0, Ordering::Release);
     }
 
     /// Stores a note that this position may need to be rolled back at a future point in time.
@@ -451,7 +385,7 @@ impl WorldCache {
         let world_manager = GeyserWorldManager::new();
         for (x, y, z) in to_roll_back {
             let java_block_state = world_manager.get_block_at(session, x, y, z);
-            update_block(session, java_block_state, (x, y, z));
+            update_block_client_side(session, java_block_state, (x, y, z));
         }
     }
 
@@ -622,60 +556,6 @@ impl WorldCache {
         self.set_clock_rate(session, 0.0);
     }
 
-    // ==================== Game Rules ====================
-
-    /// Get a boolean game rule value
-    pub fn get_game_rule_bool(&self, rule: GameRule) -> bool {
-        self.game_rules_bool
-            .read()
-            .get(&rule)
-            .copied()
-            .unwrap_or_else(|| rule.default_bool())
-    }
-
-    /// Set a boolean game rule value
-    pub fn set_game_rule_bool(&self, rule: GameRule, value: bool) {
-        self.game_rules_bool.write().insert(rule, value);
-    }
-
-    /// Get an integer game rule value
-    pub fn get_game_rule_int(&self, rule: GameRule) -> i32 {
-        self.game_rules_int
-            .read()
-            .get(&rule)
-            .copied()
-            .unwrap_or_else(|| rule.default_int())
-    }
-
-    /// Set an integer game rule value
-    pub fn set_game_rule_int(&self, rule: GameRule, value: i32) {
-        self.game_rules_int.write().insert(rule, value);
-    }
-
-    /// Set a game rule by Java ID and boolean value
-    pub fn set_game_rule_by_id(&self, java_id: &str, value: bool) {
-        for rule in GameRule::VALUES {
-            if rule.java_id() == java_id {
-                if rule.rule_type() == GameRuleType::Boolean {
-                    self.set_game_rule_bool(*rule, value);
-                }
-                return;
-            }
-        }
-    }
-
-    /// Set a game rule by Java ID and integer value
-    pub fn set_game_rule_int_by_id(&self, java_id: &str, value: i32) {
-        for rule in GameRule::VALUES {
-            if rule.java_id() == java_id {
-                if rule.rule_type() == GameRuleType::Integer {
-                    self.set_game_rule_int(*rule, value);
-                }
-                return;
-            }
-        }
-    }
-
     // ==================== Scoreboard ====================
 
     pub fn scoreboard_session(&self) -> &ScoreboardSession {
@@ -772,30 +652,6 @@ mod tests {
         assert_eq!(cache.next_prediction_sequence(), 1);
         assert_eq!(cache.next_prediction_sequence(), 2);
         assert_eq!(cache.next_prediction_sequence(), 3);
-    }
-
-    #[test]
-    fn test_reset_prediction_sequence() {
-        let cache = WorldCache::new();
-        cache.next_prediction_sequence();
-        cache.next_prediction_sequence();
-        cache.reset_prediction_sequence();
-        assert_eq!(cache.next_prediction_sequence(), 1);
-    }
-
-    #[test]
-    fn test_cooldown_expires_on_its_target_session_tick() {
-        let cache = WorldCache::new();
-        cache.set_cooldown("minecraft:shield".to_string(), 5, 10);
-
-        assert_eq!(
-            cache.active_cooldowns.read().get("minecraft:shield"),
-            Some(&15)
-        );
-        cache.tick_cooldowns(14);
-        assert!(cache.active_cooldowns.read().contains_key("minecraft:shield"));
-        cache.tick_cooldowns(15);
-        assert!(!cache.active_cooldowns.read().contains_key("minecraft:shield"));
     }
 
     #[test]

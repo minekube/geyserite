@@ -19,7 +19,7 @@
 //! model re-reads session state fresh every tick from the single existing tick loop, which
 //! doesn't have that failure mode.
 
-use bedrock_protocol_rs::packet::{SetTitlePacket, TitleType};
+use bedrock_protocol_rs::packet::SetTitlePacket;
 use geyserite_protocol_java::packets::serverbound::GameMode;
 
 use crate::session::cache::CooldownType;
@@ -36,7 +36,7 @@ mod chat_color {
 /// Ported from: `CooldownUtils.setCooldownHitTime`. Called whenever the player attacks
 /// something (from the various translators that detect an attack).
 pub fn set_cooldown_hit_time(session: &GeyserSession) {
-    if session.preferences_cache().read().cooldown_preference() == CooldownType::Disabled {
+    if session.preferences_cache().read().cooldown_preference == CooldownType::Disabled {
         return;
     }
     let attack_speed = session.attack_speed();
@@ -62,7 +62,7 @@ pub fn tick_cooldown(session: &GeyserSession) {
         return; // No attack indicator in spectator
     }
 
-    let preference = session.preferences_cache().read().cooldown_preference();
+    let preference = session.preferences_cache().read().cooldown_preference;
     if preference == CooldownType::Disabled {
         return;
     }
@@ -111,50 +111,22 @@ fn send_cooldown(session: &GeyserSession, preference: CooldownType, cooldown: f6
         session.send_json_ui_data("cooldown", &format!("{value}:{}", (cooldown * 16.0).round() as i64));
     } else {
         // They must be incorrect here for cooldown's sake.
-        if !session.world_cache().title_times_need_reset() {
+        if !session.world_cache().is_title_times_incorrect() {
             // Set the times to stay a bit with no fade in nor out.
-            session.send_packet(&SetTitlePacket {
-                title_type: TitleType::Times,
-                text: String::new(),
-                fade_in_time: 0,
-                stay_time: 1000,
-                fade_out_time: 0,
-                xuid: String::new(),
-                platform_online_id: String::new(),
-                filtered_title_text: String::new(),
-            });
+            session.send_packet(&SetTitlePacket::times(0, 1000, 0));
             session.world_cache().mark_title_times_as_incorrect();
         }
 
         // Actionbars don't need an empty title.
         if preference == CooldownType::Crosshair {
             // Needs to be sent or no subtitle packet is recognized by the client.
-            session.send_packet(&SetTitlePacket {
-                title_type: TitleType::Title,
-                text: " ".to_string(),
-                fade_in_time: 0,
-                stay_time: 0,
-                fade_out_time: 0,
-                xuid: String::new(),
-                platform_online_id: String::new(),
-                filtered_title_text: String::new(),
-            });
+            session.send_packet(&SetTitlePacket::title(" "));
         }
 
-        let title_type = if preference == CooldownType::Hotbar {
-            TitleType::Actionbar
-        } else {
-            TitleType::Subtitle
-        };
-        session.send_packet(&SetTitlePacket {
-            title_type,
-            text: get_title_text(cooldown),
-            fade_in_time: 0,
-            stay_time: 0,
-            fade_out_time: 0,
-            xuid: String::new(),
-            platform_online_id: String::new(),
-            filtered_title_text: String::new(),
+        let text = get_title_text(cooldown);
+        session.send_packet(&match preference {
+            CooldownType::Hotbar => SetTitlePacket::actionbar(text),
+            _ => SetTitlePacket::subtitle(text),
         });
     }
 
@@ -168,16 +140,7 @@ pub fn clear_cooldown(session: &GeyserSession) {
     if session.integrated_pack_active() {
         session.send_json_ui_data("cooldown", "non");
     } else {
-        session.send_packet(&SetTitlePacket {
-            title_type: TitleType::Clear,
-            text: " ".to_string(),
-            fade_in_time: 0,
-            stay_time: 0,
-            fade_out_time: 0,
-            xuid: String::new(),
-            platform_online_id: String::new(),
-            filtered_title_text: String::new(),
-        });
+        session.send_packet(&SetTitlePacket { text: " ".to_string(), ..SetTitlePacket::clear() });
     }
 
     session.set_need_attack_cooldown_clear(false);

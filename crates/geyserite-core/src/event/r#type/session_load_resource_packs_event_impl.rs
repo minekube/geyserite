@@ -16,26 +16,29 @@ use uuid::Uuid;
 
 use crate::pack::{GeyserResourcePack, OptionHolder, ResourcePackHolder};
 use crate::registry::Registries;
+use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
+use crate::util::geyser_integrated_pack_util::{is_replaced_by, INTEGRATED_PACK_UUID};
 
 /// A mutable session-specific view of the globally registered resource packs.
 ///
 /// Default pack options remain on `ResourcePackHolder`; options registered by event listeners
 /// are held separately and take precedence only for this connection, as in Java Geyser.
 pub struct SessionLoadResourcePacksEventImpl {
+    /// The connection as extensions see it, `None` in tests
+    connection: Option<SessionConnection>,
     session: Option<Arc<GeyserSession>>,
     packs: HashMap<Uuid, ResourcePackHolder>,
     session_pack_option_overrides: HashMap<Uuid, OptionHolder>,
-    raw_session_options: HashMap<Uuid, Vec<Box<dyn ResourcePackOption>>>,
 }
 
 impl SessionLoadResourcePacksEventImpl {
     pub fn new(session: Arc<GeyserSession>) -> Self {
         Self {
+            connection: Some(SessionConnection::new(session.clone())),
             session: Some(session),
             packs: Registries::resource_packs().get().clone(),
             session_pack_option_overrides: HashMap::new(),
-            raw_session_options: HashMap::new(),
         }
     }
 
@@ -46,10 +49,10 @@ impl SessionLoadResourcePacksEventImpl {
     #[cfg(test)]
     fn from_packs_for_test(packs: HashMap<Uuid, ResourcePackHolder>) -> Self {
         Self {
+            connection: None,
             session: None,
             packs,
             session_pack_option_overrides: HashMap::new(),
-            raw_session_options: HashMap::new(),
         }
     }
 
@@ -71,6 +74,10 @@ impl SessionLoadResourcePacksEventImpl {
     pub fn info_packet_entries(&self) -> Vec<ResourcePackEntry> {
         let mut holders: Vec<_> = self.packs.values().collect();
         holders.sort_by_key(|holder| holder.uuid());
+        let from_url = holders.iter().filter(|holder| holder.codec().is_url_codec()).count();
+        if from_url > 0 && from_url < holders.len() {
+            tracing::warn!("Mixing pack codecs will result in all UrlPackCodec delivered packs to fall back to non-cdn delivery!");
+        }
         holders.into_iter().map(|holder| ResourcePackEntry {
             pack_id: holder.uuid(),
             pack_version: holder.version().to_string(),
@@ -102,7 +109,7 @@ impl SessionLoadResourcePacksEventImpl {
     }
 
     pub fn integrated_pack_registered(&self) -> bool {
-        self.packs.contains_key(&crate::util::INTEGRATED_PACK_UUID)
+        self.packs.contains_key(&INTEGRATED_PACK_UUID)
     }
 
     fn register_geyser_pack(
@@ -110,6 +117,9 @@ impl SessionLoadResourcePacksEventImpl {
         pack: GeyserResourcePack,
         options: Vec<Box<dyn ResourcePackOption>>,
     ) -> Result<(), ResourcePackException> {
+        if is_replaced_by(&pack)? {
+            self.unregister(INTEGRATED_PACK_UUID);
+        }
         let uuid = pack.uuid();
         if self.packs.contains_key(&uuid) {
             return Err(ResourcePackException::from_cause(ResourcePackExceptionCause::Duplicate));
@@ -124,26 +134,20 @@ impl SessionLoadResourcePacksEventImpl {
         pack: &GeyserResourcePack,
         options: Vec<Box<dyn ResourcePackOption>>,
     ) -> Result<(), ResourcePackException> {
-        if options.is_empty() {
-            return Ok(());
-        }
-        let uuid = pack.uuid();
-        let option_refs: Vec<&dyn ResourcePackOption> = options.iter().map(|option| option.as_ref()).collect();
-        self.session_pack_option_overrides
-            .entry(uuid)
-            .or_default()
-            .validate_and_add(pack, &option_refs)?;
-        self.raw_session_options.insert(uuid, options);
-        Ok(())
+        self.session_pack_option_overrides.entry(pack.uuid()).or_default().validate_and_add(pack, options)
     }
+}
+
+fn not_found() -> ResourcePackException {
+    ResourcePackException::from_cause(ResourcePackExceptionCause::PackNotFound)
 }
 
 impl Event for SessionLoadResourcePacksEventImpl {}
 
 impl SessionLoadResourcePacksEvent for SessionLoadResourcePacksEventImpl {
     fn connection(&self) -> &dyn GeyserConnection {
-        self.session
-            .as_deref()
+        self.connection
+            .as_ref()
             .expect("connection is required outside unit tests")
     }
 
@@ -156,10 +160,10 @@ impl SessionLoadResourcePacksEvent for SessionLoadResourcePacksEventImpl {
         let Some(pack) = pack.as_any().downcast_ref::<GeyserResourcePack>().cloned() else {
             return false;
         };
-        self.register_geyser_pack(
-            pack,
-            vec![Box::new(PriorityOption::new(PriorityOption::NORMAL).expect("normal priority is valid"))],
-        ).is_ok()
+        let normal = PriorityOption::new(PriorityOption::NORMAL).expect("normal priority is valid");
+        self.register_geyser_pack(pack, vec![Box::new(normal)])
+            .inspect_err(|error| tracing::error!("An exception occurred while registering resource pack: {error}"))
+            .is_ok()
     }
 
     fn register_with_options(
@@ -178,19 +182,16 @@ impl SessionLoadResourcePacksEvent for SessionLoadResourcePacksEventImpl {
         uuid: Uuid,
         options: Vec<Box<dyn ResourcePackOption>>,
     ) -> Result<(), ResourcePackException> {
-        let pack = self.packs.get(&uuid).map(ResourcePackHolder::pack).cloned().ok_or_else(|| {
-            ResourcePackException::from_cause(ResourcePackExceptionCause::PackNotFound)
-        })?;
+        let pack = self.packs.get(&uuid).map(ResourcePackHolder::pack).cloned().ok_or_else(not_found)?;
         self.register_options_for_pack(&pack, options)
     }
 
     fn options(&self, uuid: Uuid) -> Result<Vec<&dyn ResourcePackOption>, ResourcePackException> {
-        if !self.packs.contains_key(&uuid) {
-            return Err(ResourcePackException::from_cause(ResourcePackExceptionCause::PackNotFound));
-        }
-        Ok(self.raw_session_options.get(&uuid).map_or_else(Vec::new, |options| {
-            options.iter().map(|option| option.as_ref() as &dyn ResourcePackOption).collect()
-        }))
+        let defaults = self.packs.get(&uuid).ok_or_else(not_found)?.option_holder();
+        Ok(match self.session_pack_option_overrides.get(&uuid) {
+            Some(options) => options.values_with_defaults(defaults),
+            None => defaults.values(),
+        })
     }
 
     fn option(
@@ -198,13 +199,12 @@ impl SessionLoadResourcePacksEvent for SessionLoadResourcePacksEventImpl {
         uuid: Uuid,
         option_type: ResourcePackOptionType,
     ) -> Result<Option<&dyn ResourcePackOption>, ResourcePackException> {
-        let options = self.options(uuid)?;
-        Ok(options.into_iter().find(|option| option.option_type() == option_type))
+        let defaults = self.packs.get(&uuid).ok_or_else(not_found)?.option_holder();
+        Ok(OptionHolder::option_by_type(option_type, self.session_pack_option_overrides.get(&uuid), defaults))
     }
 
     fn unregister(&mut self, uuid: Uuid) -> bool {
         self.session_pack_option_overrides.remove(&uuid);
-        self.raw_session_options.remove(&uuid);
         self.packs.remove(&uuid).is_some()
     }
 
@@ -257,6 +257,12 @@ mod tests {
             Box::new(second.clone()),
             vec![Box::new(PriorityOption::new(PriorityOption::HIGH).unwrap()), Box::new(SubpackOption::empty())],
         ).unwrap();
+
+        // The options of the session come before those of the pack
+        let priority = event.option(second.uuid(), ResourcePackOptionType::Priority).unwrap().unwrap();
+        assert_eq!(priority.value_any().downcast_ref(), Some(&PriorityOption::HIGH));
+        assert_eq!(event.options(second.uuid()).unwrap().len(), 2);
+        assert_eq!(event.options(first_uuid).unwrap().len(), 1);
 
         let bus = crate::event::GeyserEventBus::new();
         bus.subscribe(move |event: &mut SessionLoadResourcePacksEventImpl| {

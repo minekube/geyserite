@@ -4,14 +4,18 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/WebUtils.java
 
 use crate::util::web::{
-    get_user_agent, RemotePackMetadata, WebError, WebResult, DEFAULT_CONNECT_TIMEOUT,
-    DEFAULT_READ_TIMEOUT,
+    get_user_agent, ConnectError, PostError, PostResponse, RemotePackMetadata, WebError, WebResult,
+    DEFAULT_CONNECT_TIMEOUT, DEFAULT_READ_TIMEOUT,
 };
 use crate::GeyserImpl;
+use reqwest::dns::{Addrs, Name, Resolve, Resolving};
+use reqwest::header::{ACCEPT, CONTENT_TYPE, RETRY_AFTER};
 use reqwest::{Client, Response};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 use tracing::debug;
 
@@ -23,6 +27,48 @@ fn get_client() -> Client {
         .read_timeout(Duration::from_secs(DEFAULT_READ_TIMEOUT))
         .build()
         .expect("Failed to build HTTP client")
+}
+
+/// Looks up a host, and tells if that is what didn't work.
+pub(crate) async fn resolve_host(host: &str, port: u16) -> Result<Vec<SocketAddr>, ConnectError> {
+    match tokio::net::lookup_host((host, port)).await {
+        Ok(found) => Ok(found.collect()),
+        Err(error) => Err(ConnectError::UnknownHost(format!("{host}: {error}"))),
+    }
+}
+
+struct HostResolver;
+
+impl Resolve for HostResolver {
+    fn resolve(&self, name: Name) -> Resolving {
+        Box::pin(async move {
+            let found = resolve_host(name.as_str(), 0).await?;
+            Ok(Box::new(found.into_iter()) as Addrs)
+        })
+    }
+}
+
+/// The error and everything that led to it, from the outside in
+fn causes<'a>(
+    error: &'a (dyn std::error::Error + 'static),
+) -> impl Iterator<Item = &'a (dyn std::error::Error + 'static)> {
+    std::iter::successors(Some(error), |error| error.source())
+}
+
+fn with_causes(error: &reqwest::Error) -> String {
+    causes(error).map(ToString::to_string).collect::<Vec<_>>().join(": ")
+}
+
+fn connect_error(error: &reqwest::Error) -> ConnectError {
+    let message = with_causes(error);
+    let unknown = causes(error).any(|cause| {
+        matches!(cause.downcast_ref(), Some(ConnectError::UnknownHost(_)))
+    });
+    if unknown {
+        ConnectError::UnknownHost(message)
+    } else {
+        ConnectError::Unreachable(message)
+    }
 }
 
 /// Web utility functions
@@ -73,28 +119,37 @@ impl WebUtils {
             .map_err(|e| WebError::Connection(format!("Failed to read bytes from {}: {}", url, e)))
     }
 
-    /// Post JSON to a URL and get JSON response
+    /// Post JSON to a URL. Unlike the others this also gives back answers that say no.
     ///
-    /// Based on Java's HTTP POST functionality
-    pub async fn post_json<T, R>(url: &str, body: &T) -> WebResult<R>
-    where
-        T: serde::Serialize,
-        R: serde::de::DeserializeOwned,
-    {
-        let client = get_client();
-        let response = client
+    /// Ported from: `WebUtils.postJson`
+    pub async fn post_json(url: &str, json: String) -> Result<PostResponse, PostError> {
+        static CLIENT: LazyLock<Client> = LazyLock::new(|| {
+            Client::builder()
+                .user_agent(get_user_agent())
+                .connect_timeout(Duration::from_secs(10))
+                .read_timeout(Duration::from_secs(15))
+                .dns_resolver(Arc::new(HostResolver))
+                .build()
+                .expect("Failed to build HTTP client")
+        });
+        let request = CLIENT
             .post(url)
-            .json(body)
-            .send()
-            .await
-            .map_err(|e| Self::map_reqwest_error(e, url))?;
-
-        Self::check_response(&response, url)?;
-
-        response
-            .json::<R>()
-            .await
-            .map_err(|e| WebError::Parse(format!("Failed to parse JSON response from {}: {}", url, e)))
+            .header(CONTENT_TYPE, "application/json")
+            .header(ACCEPT, "application/json")
+            .body(json);
+        let response = request.send().await.map_err(|error| {
+            if error.is_connect() {
+                PostError::Connect(connect_error(&error))
+            } else {
+                PostError::AfterConnect(with_causes(&error))
+            }
+        })?;
+        let retry_after = response.headers().get(RETRY_AFTER);
+        Ok(PostResponse {
+            status: response.status().as_u16(),
+            retry_after: retry_after.and_then(|value| value.to_str().ok()).map(str::to_string),
+            body: response.text().await.map_err(|error| PostError::AfterConnect(with_causes(&error)))?,
+        })
     }
 
     /// Get body as string from a URL (blocking)
@@ -350,9 +405,7 @@ impl WebUtils {
         let final_path = match check_and_extract_nested_zip(&download_path, &cache_dir, url_hash, timestamp) {
             Ok(extracted_path) => extracted_path,
             Err(e) => {
-                // Not a nested zip or error - just use the downloaded file
-                debug!("Pack check: {}", e);
-                download_path.clone()
+                return Err(format!("Encountered exception while reading downloaded resource pack at url: {url}: {e}"));
             }
         };
 
@@ -486,7 +539,6 @@ fn check_and_extract_nested_zip(
     url_hash: i32,
     timestamp: u128,
 ) -> Result<PathBuf, String> {
-    
     use zip::ZipArchive;
 
     let file = File::open(zip_path).map_err(|e| format!("Failed to open zip: {}", e))?;
@@ -501,7 +553,7 @@ fn check_and_extract_nested_zip(
     });
 
     if !all_zips || archive.len() == 0 {
-        return Err("Not a nested zip or empty".to_string());
+        return Ok(zip_path.to_path_buf());
     }
 
     // Extract the first zip
@@ -520,6 +572,24 @@ fn check_and_extract_nested_zip(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn tells_why_a_server_could_not_be_reached() {
+        // Too long for any host, so this never leaves the machine
+        let unknown = format!("http://{}/", "a".repeat(64));
+        let error = WebUtils::post_json(&unknown, String::new()).await.unwrap_err();
+        assert!(matches!(error, PostError::Connect(ConnectError::UnknownHost(_))), "{error:?}");
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let (error, _) = tokio::join!(WebUtils::post_json(&url, String::new()), async {
+            drop(listener.accept().await);
+        });
+        assert!(matches!(error, Err(PostError::AfterConnect(_))), "{error:?}");
+        drop(listener);
+        let error = WebUtils::post_json(&url, String::new()).await.unwrap_err();
+        assert!(matches!(error, PostError::Connect(ConnectError::Unreachable(_))), "{error:?}");
+    }
 
     #[test]
     fn test_simple_hash() {

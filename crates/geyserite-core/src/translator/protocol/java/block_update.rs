@@ -6,6 +6,7 @@
 //! This translator handles single block updates from the Java server and converts
 //! them to Bedrock UpdateBlockPacket.
 
+use crate::level::block::BlockState;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -26,6 +27,9 @@ impl PacketTranslator<ClientboundBlockUpdatePacket> for JavaBlockUpdateTranslato
             pos.x, pos.y, pos.z, java_block_state
         );
 
+        // A block that stays the same was not placed
+        let placed = session.chunk_cache().read().get_block_at(pos.x, pos.y, pos.z) != java_block_state;
+
         // Matches Java's `session.getWorldCache().updateServerCorrectBlockState(pos, packet.getEntry().getBlock());`
         // - clears any unverified prediction for this position, applies the "currently broken
         // position" hack, then updates the block.
@@ -38,7 +42,9 @@ impl PacketTranslator<ClientboundBlockUpdatePacket> for JavaBlockUpdateTranslato
         // Check for block place sound
         // This is needed because Bedrock expects the client to play sounds
         // but Java servers don't send them for player-placed blocks
-        check_place_sound(session, &pos, java_block_state);
+        if placed {
+            check_place_sound(session, &pos, java_block_state);
+        }
 
         // Check for block interaction sounds
         check_interact_sound(session, &pos, java_block_state);
@@ -69,49 +75,12 @@ fn check_place_sound(session: &GeyserSession, pos: &BlockPos, java_block_state: 
         return;
     }
 
-    // We need to check if the item being held matches the block being placed
-    // This prevents playing a sound for a different block type
-    let last_item_id = session.last_block_placed_item_id();
-
-    // Get the item ID from the placed block state
-    // Check if the held item matches the placed block's item form
-    let placed_item_matches = if let Some(held_item_id) = last_item_id {
-        // Look up the block state to get its item form
-        // Based on Java: BlockState.of(block).block().asItem()
-        use crate::registry::BlockRegistries;
-        if let Some(mappings) = BlockRegistries::get_default_mappings() {
-            // Get the block's item ID from its block state
-            // The block's item form typically has the same base identifier
-            let bedrock_block = mappings.get_bedrock_block(java_block_state);
-            let block_id = &bedrock_block.identifier;
-
-            // Extract the base block name without properties
-            let base_name = if let Some(bracket_pos) = block_id.find('[') {
-                &block_id[..bracket_pos]
-            } else {
-                block_id.as_str()
-            };
-
-            // Get the item mapping for this block
-            // Most blocks have an item with the same identifier
-            if let Some(item_mappings) = crate::registry::ItemRegistries::get_default_mappings() {
-                if let Some(item) = item_mappings.get_by_identifier(base_name) {
-                    item.java_id == held_item_id
-                } else {
-                    // No item mapping found, assume match for common blocks
-                    true
-                }
-            } else {
-                true
-            }
-        } else {
-            true
-        }
-    } else {
-        false
-    };
-
-    if !placed_item_matches {
+    // Something else may have changed the block in the meantime
+    let item = BlockState::from_java_id(java_block_state)
+        .block()
+        .and_then(|block| block.item_identifier())
+        .and_then(|item| Some(session.item_mappings().get_by_identifier(&item)?.java_id));
+    if item.is_none() || item != session.last_block_placed_item_id() {
         session.set_last_block_place_position(None);
         session.set_last_block_placed_item_id(None);
         return;
@@ -211,5 +180,40 @@ impl JavaBlockUpdateTranslator {
 impl Default for JavaBlockUpdateTranslator {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bedrock_protocol_rs::packet::LevelSoundEventPacket;
+    use geyserite_protocol_java::packets::clientbound::BlockChangeEntry;
+
+    use super::*;
+    use crate::level::block::java_block::JavaBlock;
+    use crate::translator::protocol::bedrock::player_auth_input::tests::standing_player;
+
+    fn stone() -> i32 {
+        JavaBlock::by_identifier("minecraft:stone").unwrap().states().next().unwrap().java_id()
+    }
+
+    fn update(session: &GeyserSession, block: i32) {
+        let entry = BlockChangeEntry { position: BlockPos { x: 1, y: 70, z: 2 }, block };
+        JavaBlockUpdateTranslator.translate(session, ClientboundBlockUpdatePacket { entry });
+    }
+
+    #[tokio::test]
+    async fn only_a_block_that_changes_sounds_like_it_was_placed() {
+        let session = standing_player().await;
+        session.set_last_block_place_position(Some((1, 70, 2)));
+        let item = session.item_mappings().get_by_identifier("minecraft:stone").unwrap().java_id;
+        session.set_last_block_placed_item_id(Some(item));
+
+        update(&session, 0);
+        assert!(session.take_sent::<LevelSoundEventPacket>().is_empty());
+        assert_eq!(session.last_block_place_position(), Some((1, 70, 2)));
+
+        update(&session, stone());
+        assert_eq!(session.take_sent::<LevelSoundEventPacket>().len(), 1);
+        assert_eq!(session.last_block_place_position(), None);
     }
 }

@@ -14,18 +14,20 @@
 use std::collections::HashMap;
 
 use bedrock_protocol_rs::packet::ItemData;
-use bytes::{BufMut, BytesMut};
+use geyserite_protocol_java::data::component::{
+    BannerPatternLayer, FireworkExplosion, Fireworks, Holder,
+};
 use geyserite_protocol_java::data::{
     DataComponentType, DataComponentValue, DataComponents, Enchantment, InstrumentHolder,
     ItemEnchantments, TooltipDisplay,
 };
-use geyserite_protocol_java::packet::write_varint;
 use nbtx::Value;
 
+use super::item_translator::is_potion;
 use crate::inventory::banner::OMINOUS_BANNER_PATTERN;
 use crate::inventory::{GeyserInstrument, GeyserItemStack, Potion};
-use crate::item::types::PotionItem;
 use crate::level::FireworkColor;
+use crate::session::cache::registry::JavaRegistries;
 use crate::session::cache::RegistryCache;
 use crate::translator::item::ItemMappings;
 
@@ -66,7 +68,7 @@ pub fn item_data_to_java(
                 GeyserInstrument::bedrock_id_to_java_in(registries, damage),
             )),
         ),
-        identifier if PotionItem::is_potion_item(identifier) => {
+        identifier if is_potion(identifier) => {
             if let Some(potion) = Potion::from_bedrock_id(damage as i16) {
                 components.set_potion_contents(potion.to_component());
             }
@@ -108,10 +110,7 @@ fn translate_nbt(
             if !enchantments.is_empty() {
                 components.put(
                     DataComponentType::StoredEnchantments,
-                    DataComponentValue::Enchantments(ItemEnchantments {
-                        enchantments,
-                        show_in_tooltip: true,
-                    }),
+                    DataComponentValue::Enchantments(ItemEnchantments { enchantments }),
                 );
             }
         }
@@ -120,39 +119,39 @@ fn translate_nbt(
             if fireworks.is_empty() {
                 return;
             }
-            let explosions: Vec<_> =
-                compounds(fireworks.get("Explosions")).filter_map(explosion).collect();
-            let mut value = BytesMut::new();
-            write_varint(&mut value, number(fireworks.get("Flight")).unwrap_or(1));
-            write_varint(&mut value, explosions.len() as i32);
-            for explosion in explosions {
-                value.put_slice(&explosion);
-            }
-            components
-                .put(DataComponentType::Fireworks, DataComponentValue::Raw(value.to_vec()));
+            components.put(
+                DataComponentType::Fireworks,
+                DataComponentValue::Fireworks(Fireworks {
+                    flight_duration: number(fireworks.get("Flight")).unwrap_or(1),
+                    explosions: compounds(fireworks.get("Explosions"))
+                        .filter_map(explosion)
+                        .collect(),
+                }),
+            );
         }
         "minecraft:firework_star" => {
             let Some(Value::Compound(item)) = tag.get("FireworksItem") else { return };
             if let Some(explosion) = explosion(item) {
                 components.put(
                     DataComponentType::FireworkExplosion,
-                    DataComponentValue::Raw(explosion.to_vec()),
+                    DataComponentValue::FireworkExplosion(explosion),
                 );
             }
         }
         // Bedrock's creative inventory does not support other patterns as of 1.20.5
         banner if banner.ends_with("_banner") && number(tag.get("Type")) == Some(1) => {
-            let mut layers = BytesMut::new();
-            write_varint(&mut layers, OMINOUS_BANNER_PATTERN.len() as i32);
-            for (pattern, color) in OMINOUS_BANNER_PATTERN {
-                let id = registries
-                    .variant_registry_id("minecraft:banner_pattern", pattern.java_identifier())
-                    .unwrap_or(-1);
-                write_varint(&mut layers, id + 1);
-                write_varint(&mut layers, *color as i32);
-            }
-            components
-                .put(DataComponentType::BannerPatterns, DataComponentValue::Raw(layers.to_vec()));
+            let layers = OMINOUS_BANNER_PATTERN.iter().map(|(pattern, color)| BannerPatternLayer {
+                pattern: Holder::RegistryId(
+                    registries
+                        .network_id(JavaRegistries::BANNER_PATTERN, pattern.java_identifier())
+                        .unwrap_or(-1),
+                ),
+                color_id: i32::from(color.ordinal()),
+            });
+            components.put(
+                DataComponentType::BannerPatterns,
+                DataComponentValue::BannerPatterns(layers.collect()),
+            );
             // The ominous banner item in the Java creative menu just has banner patterns hidden
             // as of 1.21.5
             components.put(
@@ -175,21 +174,20 @@ fn translate_nbt(
     }
 }
 
-/// The value of a firework explosion as Java reads it
-///
-/// Ported from: `FireworkRocketItem.translateExplosionToJava`, `ItemTypes.writeFireworkExplosion`
-fn explosion(tag: &Compound) -> Option<BytesMut> {
-    let Some(Value::ByteArray(bedrock_colors)) = tag.get("FireworkColor") else { return None };
-    let mut value = BytesMut::new();
-    write_varint(&mut value, 0); // shape
-    write_varint(&mut value, bedrock_colors.len() as i32);
-    for color in bedrock_colors {
-        value.put_i32(FireworkColor::from_bedrock_id(i32::from(*color)).rgb_value());
-    }
-    write_varint(&mut value, 0); // fade colors
-    value.put_u8(0); // trail
-    value.put_u8(0); // twinkle
-    Some(value)
+/// Ported from: `FireworkRocketItem.translateExplosionToJava`
+fn explosion(tag: &Compound) -> Option<FireworkExplosion> {
+    let Some(Value::ByteArray(colors)) = tag.get("FireworkColor") else { return None };
+    let colors = colors
+        .iter()
+        .map(|color| FireworkColor::from_bedrock_id(i32::from(*color)).rgb_value())
+        .collect();
+    Some(FireworkExplosion {
+        shape_id: 0,
+        colors,
+        fade_colors: Vec::new(),
+        has_trail: false,
+        has_twinkle: false,
+    })
 }
 
 fn compounds(list: Option<&Value>) -> impl Iterator<Item = &Compound> {
@@ -298,13 +296,19 @@ mod tests {
             0,
             Some(number_tag("Fireworks", Value::Compound(fireworks))),
         );
-        let white = FireworkColor::White.rgb_value().to_be_bytes();
-        let mut expected = vec![3, 1, 0, 1];
-        expected.extend(white);
-        expected.extend([0, 0, 0]);
+        let expected = Fireworks {
+            flight_duration: 3,
+            explosions: vec![FireworkExplosion {
+                shape_id: 0,
+                colors: vec![FireworkColor::White.rgb_value()],
+                fade_colors: vec![],
+                has_trail: false,
+                has_twinkle: false,
+            }],
+        };
         assert_eq!(
             component(&rocket, DataComponentType::Fireworks),
-            Some(DataComponentValue::Raw(expected))
+            Some(DataComponentValue::Fireworks(expected))
         );
     }
 

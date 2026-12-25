@@ -12,9 +12,8 @@
 //! @deprecated since v786 - Use LevelSoundEventPacket instead
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::Vector3f;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
@@ -61,20 +60,6 @@ impl LevelSoundEvent1Packet {
     /// Create a sound event at a position
     pub fn at(sound: u8, x: f32, y: f32, z: f32) -> Self {
         Self::new(sound, Vector3f::new(x, y, z))
-    }
-}
-
-impl BedrockPacket for LevelSoundEvent1Packet {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

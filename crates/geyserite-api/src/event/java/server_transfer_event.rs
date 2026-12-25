@@ -46,50 +46,6 @@ impl ServerTransferEvent {
         }
     }
 
-    /// Create a new server transfer event with simple parameters
-    ///
-    /// This constructor uses a dummy connection internally. It exists for cases where
-    /// only the transfer destination is needed, such as when creating events in contexts
-    /// where the full connection object is not available.
-    ///
-    /// # Parameters
-    /// - `host`: The Java server host to transfer to
-    /// - `port`: The Java server port to transfer to
-    pub fn new_simple(host: String, port: i32) -> Self {
-        use uuid::Uuid;
-
-        // Create a minimal connection implementation
-        struct DummyConnection;
-        impl GeyserConnection for DummyConnection {
-            fn uuid(&self) -> Uuid {
-                Uuid::nil()
-            }
-            fn xuid(&self) -> Option<&str> {
-                None
-            }
-            fn name(&self) -> &str {
-                ""
-            }
-            fn protocol_version(&self) -> i32 {
-                0
-            }
-            fn is_connected(&self) -> bool {
-                false
-            }
-            fn disconnect(&self, _reason: &str) {}
-            fn send_message(&self, _message: &str) {}
-        }
-
-        Self {
-            connection: Box::new(DummyConnection),
-            host,
-            port,
-            bedrock_host: None,
-            bedrock_port: -1,
-            cookies: HashMap::new(),
-        }
-    }
-
     /// The host that the Java server requests a transfer to
     ///
     /// # Returns

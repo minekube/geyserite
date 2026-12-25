@@ -23,51 +23,22 @@ pub struct JavaFinishConfigurationTranslator;
 impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfigurationTranslator {
     fn translate(&self, session: &GeyserSession, _packet: ClientboundFinishConfigurationPacket) {
         use bedrock_protocol_rs::packet::{CraftingDataPacket, PlayerListPacket};
-        use geyserite_protocol_java::packet::RawPacket;
         use geyserite_protocol_java::packets::serverbound::ServerboundFinishConfigurationPacket;
-        use bytes::BytesMut;
 
-        tracing::info!("[CONFIG] Received FinishConfiguration from Java server");
-
-        // Send the acknowledgement packet to the Java server
-        // This is required to transition from Configuration to Game state
-        {
-            let downstream = session.downstream().read();
-            if let Some(ref ds) = *downstream {
-                let ack = ServerboundFinishConfigurationPacket::new();
-                let mut buf = BytesMut::new();
-                ack.encode(&mut buf);
-                let raw = RawPacket::new(ServerboundFinishConfigurationPacket::PACKET_ID, buf.freeze());
-
-                tracing::debug!(
-                    "[JAVA -> SERVER] Packet ID={} (0x{:02X}) Name=FinishConfiguration State=Configuration DataLen=0",
-                    ServerboundFinishConfigurationPacket::PACKET_ID, ServerboundFinishConfigurationPacket::PACKET_ID
-                );
-
-                if let Err(e) = ds.send_packet(&raw) {
-                    crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
-                        crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::DownstreamSendFailed,
-                    );
-                    tracing::error!("Failed to queue FinishConfiguration ack: {}", e);
-                    return;
-                }
-                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
-                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::FinishConfigAckQueued,
-                );
-
-                // The acknowledgement is already ordered on the sender channel, so later
-                // ClientInformation calls use the Game registry without allowing a delayed
-                // Configuration packet to overtake this transition.
-                ds.set_state_sync(geyserite_protocol_java::ProtocolState::Game);
-                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
-                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::GameEntered,
-                );
-                tracing::info!("[JAVA] State transition: Configuration -> Game");
+        // From here on the ids of the game are used, so the answer has to be sent before
+        if let Some(downstream) = session.downstream().read().as_ref() {
+            use crate::downstream_lifecycle_diagnostic::{
+                record_downstream_lifecycle as record, DownstreamLifecycleEvent as Lifecycle,
+            };
+            if downstream.send(&ServerboundFinishConfigurationPacket::new()).is_err() {
+                // The connection is gone
+                record(Lifecycle::DownstreamSendFailed);
+                return;
             }
+            record(Lifecycle::FinishConfigAckQueued);
+            downstream.set_state_sync(geyserite_protocol_java::ProtocolState::Game);
+            record(Lifecycle::GameEntered);
         }
-
-        // Mark the session as logged in (this triggers StartGame packet in the handler loop)
-        session.set_logged_in(true);
 
         // Clear the player list, as on Java the player list is cleared
         // after transitioning from config to play phase
@@ -141,22 +112,11 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         // been received (which happens earlier during the configuration phase, before this
         // packet), matching Java's `session.getComponentCache().resolveComponents()` call here.
         //
-        // Java follows this with `session.getTrimRecipes().initializeBedrockTrimRecipes(session)`
-        // ("This MUST be called after components are resolved"), which eagerly builds and caches
-        // the Bedrock `TrimMaterial`/`TrimPattern` lists here so `JavaUpdateRecipesTranslator` can
-        // later just read `getBedrockTrimMaterials()`/`getBedrockTrimPatterns()`. This port
-        // doesn't cache them here - `translator::protocol::java::update_recipes::
-        // send_trim_data_packet` derives the same lists fresh from
-        // `RegistryCache::trim_materials()`/`trim_patterns()` at the point `TrimDataPacket` is
-        // actually sent (from `JavaUpdateRecipesTranslator`'s handling, matching Java's real send
-        // site) instead of from a separately-populated cache. Functionally equivalent since that
-        // registry data is already resolved by the time update-recipes fires; not a gap.
+        // Java also translates the armor trims here. We do that when they are sent, with the recipes.
         session
             .component_cache()
             .write()
             .resolve_components(&session.registry_cache().read());
-
-        tracing::debug!("[CONFIG] Finished configuration phase, session marked as logged in");
     }
 }
 

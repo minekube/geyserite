@@ -7,7 +7,6 @@
 //! These indicate protocol issues that developers need to know about.
 
 use bedrock_protocol_rs::packet::PacketViolationWarningPacket;
-use geyserite_api::GeyserConnection;
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -38,10 +37,11 @@ impl PacketTranslator<PacketViolationWarningPacket> for BedrockPacketViolationWa
             return;
         }
 
-        let mut message = sanitize(&packet.context);
+        let mut message = packet.context;
         if message.chars().count() > 100 {
             message = message.chars().take(97).collect::<String>() + "...";
         }
+        let message = sanitize(&message);
 
         logger.warning(&format!(
             "Received packet violation warning (type: {:?}, severity: {:?}, packetCauseId: {}) from client ({}): {}! Enable debug mode for the full message.",

@@ -57,7 +57,7 @@ impl Default for StructureSettings {
 }
 
 pub fn read_structure_settings(buf: &mut Bytes, version: i32) -> ProtocolResult<StructureSettings> {
-    let palette_name = buf.read_string()?;
+    let palette_name = buf.read_string_max(256)?;
     let ignoring_entities = buf.read_bool()?;
     let ignoring_blocks = buf.read_bool()?;
     let non_ticking_players_and_ticking_areas_enabled = if version >= 503 { buf.read_bool()? } else { true };

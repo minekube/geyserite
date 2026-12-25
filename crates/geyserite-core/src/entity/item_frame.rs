@@ -275,7 +275,7 @@ impl ItemFrameEntity {
     /// Update the block (send block update + block entity data)
     pub fn update_block(&self, session: &GeyserSession, force: bool) {
         use bedrock_protocol_rs::packet::{
-            BlockEntityDataPacket, BlockPosition, UpdateBlockFlag, UpdateBlockPacket,
+            BlockEntityDataPacket, UpdateBlockFlag, UpdateBlockPacket,
         };
         use std::collections::HashSet;
 
@@ -313,9 +313,9 @@ impl ItemFrameEntity {
         let nbt_bytes = Self::serialize_nbt(&tag);
 
         let entity_packet = BlockEntityDataPacket {
-            block_position: BlockPosition::new(
+            block_position: bedrock_protocol_rs::types::Vector3i::new(
                 self.bedrock_position.x,
-                self.bedrock_position.y as u32,
+                self.bedrock_position.y,
                 self.bedrock_position.z,
             ),
             data: nbt_bytes,
@@ -414,38 +414,12 @@ impl ItemFrameEntity {
         }
     }
 
-    /// Get the block runtime ID for the frame
-    ///
-    /// Java Geyser builds an NbtMap with block state and calls:
-    /// `session.getBlockMappings().getItemFrame(blockStateNbt)`
-    ///
-    /// The block state has: name="minecraft:frame"/"minecraft:glow_frame",
-    /// states: {facing_direction=N, item_frame_map_bit=0, item_frame_photo_bit=0}
+    /// Ported from: `ItemFrameEntity.buildBlockDefinition`
     fn get_frame_block_runtime_id(&self, session: &GeyserSession, direction: Direction) -> u32 {
-        // Facing direction ordinal: 0=down, 1=up, 2=north, 3=south, 4=west, 5=east
-        let facing = match direction {
-            Direction::Down => 0,
-            Direction::Up => 1,
-            Direction::North => 2,
-            Direction::South => 3,
-            Direction::West => 4,
-            Direction::East => 5,
-        };
-
-        // Try to look up from block mappings
-        if let Some(ref mappings) = session.block_mappings() {
-            if let Some(runtime_id) = mappings.get_item_frame_runtime_id(self.is_glow, facing) {
-                return runtime_id;
-            }
-        }
-
-        // Fallback values when block mappings not loaded - these IDs are
-        // arbitrary but consistent, allowing the frame to render in some form
-        if self.is_glow {
-            1000 + facing // Glow frame fallback ID
-        } else {
-            900 + facing // Regular frame fallback ID
-        }
+        session
+            .block_mappings()
+            .and_then(|mappings| mappings.item_frame(self.is_glow, direction))
+            .unwrap_or_else(|| session.bedrock_block_id(0))
     }
 
     /// Convert Java Direction to HangingDirection

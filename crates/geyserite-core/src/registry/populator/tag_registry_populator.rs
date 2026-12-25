@@ -21,9 +21,7 @@
 //! ## What this enables
 //!
 //! `Registries::tags()` (`Registries.TAGS` in Java) has exactly one consumer in upstream Geyser:
-//! `RecipeUtil.lookupBedrockTag()`, ported to `inventory::recipe_util::lookup_bedrock_tag`. See
-//! that file's module doc comment for how the `SlotDisplay::Composite`/`SlotDisplay::Tag`
-//! branches use it.
+//! `RecipeUtil.lookupBedrockTag()`, ported to `inventory::recipe_util::lookup_bedrock_tag`.
 
 use std::collections::HashMap;
 use std::sync::Arc;

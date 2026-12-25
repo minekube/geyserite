@@ -358,11 +358,12 @@ impl BlockRegistryPopulator {
                 (id as i32, identifier.to_string())
             })
             .collect();
-        let state_identifier_to_id = java_states
+        let state_identifier_to_id: HashMap<String, i32> = java_states
             .iter()
             .enumerate()
             .map(|(id, state)| (state.clone(), id as i32))
             .collect();
+        Self::register_interactions(&state_identifier_to_id);
         let _ = JAVA_STATES.set(java_states);
         let _ = BlockRegistries::java_block_state_identifier_to_id().set(state_identifier_to_id);
         let _ = JAVA_ID_TO_IDENTIFIER.set(RwLock::new(java_id_map));
@@ -373,6 +374,44 @@ impl BlockRegistryPopulator {
         );
 
         Self::register_block_hardness();
+    }
+
+    /// Loads which blocks do something when they are clicked
+    ///
+    /// Ported from: the end of `BlockRegistryPopulator.registerJavaBlocks`
+    fn register_interactions(state_ids: &HashMap<String, i32>) {
+        #[derive(serde::Deserialize)]
+        struct Interactions {
+            always_consumes: Vec<String>,
+            requires_may_build: Vec<String>,
+        }
+
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../resources/mappings/interactions.json");
+        let interactions: Interactions = match std::fs::read(&path)
+            .map_err(|error| error.to_string())
+            .and_then(|json| serde_json::from_slice(&json).map_err(|error| error.to_string()))
+        {
+            Ok(interactions) => interactions,
+            Err(error) => {
+                tracing::error!("Failed to load {}: {}", path.display(), error);
+                return;
+            }
+        };
+        let ids = |states: Vec<String>| {
+            states
+                .iter()
+                .filter_map(|state| {
+                    let id = state_ids.get(state);
+                    if id.is_none() {
+                        tracing::warn!("Unknown block state {state} in {}", path.display());
+                    }
+                    id.copied()
+                })
+                .collect()
+        };
+        let _ = BlockRegistries::interactive().set(ids(interactions.always_consumes));
+        let _ = BlockRegistries::interactive_may_build().set(ids(interactions.requires_may_build));
     }
 
     /// Load per-block destroy time / correct-tool-for-drops / block-registry-ID data into
@@ -1074,6 +1113,7 @@ impl BlockRegistryPopulator {
 
             // Create BlockMappings
             let block_mappings = BlockMappings {
+                item_frames: item_frames(&bedrock_blocks),
                 custom_states,
                 java_to_bedrock,
                 bedrock_air: air_block,
@@ -1178,7 +1218,7 @@ impl BlockRegistryPopulator {
         properties
     }
 
-    fn custom_state_properties_string(state: &dyn geyserite_api::block::custom::CustomBlockState) -> String {
+    pub(super) fn custom_state_properties_string(state: &dyn geyserite_api::block::custom::CustomBlockState) -> String {
         use geyserite_api::block::custom::property::PropertyValue;
 
         Self::custom_state_typed_properties(state)
@@ -1724,6 +1764,28 @@ fn write_zigzag64_varint_vec(buf: &mut Vec<u8>, value: i64) {
     }
 }
 
+/// The frames that hold neither a map nor a photo
+fn item_frames(blocks: &[BedrockBlock]) -> HashMap<(bool, i32), u32> {
+    let off = |block: &BedrockBlock, state: &str| {
+        matches!(block.states.get(state), Some(BedrockBlockStateValue::Byte(0)))
+    };
+    let mut frames = HashMap::new();
+    for block in blocks {
+        let glow = match block.identifier.as_str() {
+            "minecraft:frame" => false,
+            "minecraft:glow_frame" => true,
+            _ => continue,
+        };
+        if !off(block, "item_frame_map_bit") || !off(block, "item_frame_photo_bit") {
+            continue;
+        }
+        if let Some(BedrockBlockStateValue::Int(facing)) = block.states.get("facing_direction") {
+            frames.insert((glow, *facing), block.runtime_id as u32);
+        }
+    }
+    frames
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1863,6 +1925,24 @@ mod tests {
             }
         } else {
             println!("Note: block_palette.nbt not found, skipping test");
+        }
+    }
+
+    #[test]
+    fn every_direction_has_its_item_frame() {
+        use crate::registry::DEFAULT_BEDROCK_PROTOCOL;
+        use geyserite_protocol_java::packets::clientbound::Direction;
+
+        crate::registry::Registries::load();
+        let blocks = BlockRegistries::blocks().get(DEFAULT_BEDROCK_PROTOCOL).unwrap();
+        let mut found = std::collections::HashSet::new();
+        for glow in [false, true] {
+            for facing in (0..6).map(Direction::from_id) {
+                let id = blocks.item_frame(glow, facing).unwrap();
+                let block = &blocks.bedrock_blocks[id as usize];
+                assert_eq!(block.identifier == "minecraft:glow_frame", glow);
+                assert!(found.insert(id));
+            }
         }
     }
 

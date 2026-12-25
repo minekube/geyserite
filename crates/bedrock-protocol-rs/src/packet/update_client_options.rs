@@ -3,11 +3,10 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/UpdateClientOptionsPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/UpdateClientOptionsPacket.java
 
-use std::any::Any;
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Client graphics mode ordinal.
@@ -39,20 +38,6 @@ pub struct UpdateClientOptionsPacket {
     pub graphics_mode: Option<GraphicsMode>,
     /// Added in v975.
     pub filter_profanity_change: Option<bool>,
-}
-
-impl BedrockPacket for UpdateClientOptionsPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::UpdateClientOptions
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for UpdateClientOptionsPacket {

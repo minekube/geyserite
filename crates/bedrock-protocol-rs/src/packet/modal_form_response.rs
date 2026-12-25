@@ -8,9 +8,8 @@
 //! Packet ID: 101
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Reason for form cancellation (v544+)
@@ -59,20 +58,6 @@ pub struct ModalFormResponsePacket {
 
     /// Cancellation reason (v544+, None if form was submitted)
     pub cancel_reason: Option<ModalFormCancelReason>,
-}
-
-impl BedrockPacket for ModalFormResponsePacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ModalFormResponse
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for ModalFormResponsePacket {

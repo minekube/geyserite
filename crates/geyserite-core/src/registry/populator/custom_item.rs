@@ -10,6 +10,7 @@ use geyserite_api::{
     PredicateStrategy,
 };
 use geyserite_api::item::custom::v2::component::{geyser, java};
+use bedrock_protocol_rs::packet::{ItemDefinition, ItemVersion};
 use parking_lot::RwLock;
 use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 
@@ -35,6 +36,43 @@ struct VanillaItemMapping {
     bedrock_identifier: String,
     first_block_runtime_id: i32,
     is_entity_placer: bool,
+}
+
+impl RegisteredCustomItem {
+    /// Java creates a CustomItemContext before registering each palette-local definition. That
+    /// context converts the patch, applies it to vanilla defaults, and rejects invalid
+    /// combinations. This has to happen after Registries has loaded the default component table,
+    /// rather than validating only the explicit API patch at file-read time.
+    pub fn new(
+        java_identifier: Identifier,
+        runtime_id: i32,
+        definition: Arc<dyn CustomItemDefinition>,
+        vanilla: Option<&crate::registry::ItemMapping>,
+    ) -> Result<Self, String> {
+        validate_vanilla_component_patch(&java_identifier, &definition)?;
+        Ok(Self {
+            java_identifier,
+            bedrock_identifier: definition.bedrock_identifier().clone(),
+            runtime_id,
+            definition,
+            vanilla_mapping: vanilla.map(|mapping| VanillaItemMapping {
+                bedrock_identifier: mapping.bedrock_identifier.clone(),
+                first_block_runtime_id: mapping.default_block_state_id,
+                is_entity_placer: mapping.is_entity_placer,
+            }),
+        })
+    }
+
+    /// What the client has to know about it
+    pub fn bedrock_definition(&self, protocol_version: i32) -> ItemDefinition {
+        ItemDefinition {
+            identifier: self.bedrock_identifier.to_string(),
+            runtime_id: self.runtime_id as i16,
+            component_based: true,
+            version: ItemVersion::DataDriven,
+            component_data: CustomItemRegistry::bedrock_component_data(self, protocol_version),
+        }
+    }
 }
 
 /// Standalone registry populated from `custom_mappings` and lifecycle listeners.
@@ -94,32 +132,28 @@ impl CustomItemRegistry {
         let mut entries = Vec::new();
         let mut next = first_runtime_id;
         let mappings = crate::registry::ItemRegistries::get_mappings(protocol_version);
-        for (java_identifier, definitions) in self.definitions.read().iter() {
+        // Always in the same order, as this is also the one of the creative inventory
+        let definitions = self.definitions.read();
+        let mut definitions: Vec<_> = definitions.iter().collect();
+        definitions.sort_by_cached_key(|(java_identifier, _)| java_identifier.to_string());
+        for (java_identifier, definitions) in definitions {
+            let vanilla = mappings
+                .as_ref()
+                .and_then(|mappings| mappings.get_by_identifier(&java_identifier.to_string()));
             for definition in definitions {
-                // Java creates a CustomItemContext before registering each palette-local
-                // definition. That context converts the patch, applies it to vanilla defaults,
-                // and rejects invalid combinations. Do this here, after Registries has loaded
-                // the identifier-keyed default component table, rather than validating only the
-                // explicit API patch at file-read time.
-                if let Err(error) = validate_vanilla_component_patch(java_identifier, definition) {
-                    tracing::error!(
+                let item = RegisteredCustomItem::new(java_identifier.clone(), next, definition.clone(), vanilla);
+                match item {
+                    Ok(item) => {
+                        if seen_bedrock.insert(item.bedrock_identifier.clone()) {
+                            entries.push(item);
+                            next += 1;
+                        }
+                    }
+                    Err(error) => tracing::error!(
                         custom_item = %definition.bedrock_identifier(),
                         %error,
                         "Not registering custom item definition"
-                    );
-                    continue;
-                }
-                if seen_bedrock.insert(definition.bedrock_identifier().clone()) {
-                    let vanilla_mapping = mappings
-                        .as_ref()
-                        .and_then(|mappings| mappings.get_by_identifier(&java_identifier.to_string()))
-                        .map(|mapping| VanillaItemMapping {
-                            bedrock_identifier: mapping.bedrock_identifier.clone(),
-                            first_block_runtime_id: mapping.default_block_state_id,
-                            is_entity_placer: mapping.is_entity_placer,
-                        });
-                    entries.push(RegisteredCustomItem { java_identifier: java_identifier.clone(), bedrock_identifier: definition.bedrock_identifier().clone(), runtime_id: next, definition: definition.clone(), vanilla_mapping });
-                    next += 1;
+                    ),
                 }
             }
         }

@@ -21,7 +21,7 @@ use bedrock_protocol_macros::BedrockPacket;
 #[packet(id = 193, internal = true)]
 pub struct RequestNetworkSettingsPacket {
     /// The protocol version the client wants to use (big-endian i32)
-    #[wire(i32be)]
+    #[wire(I32Be)]
     pub protocol_version: i32,
 }
 

@@ -277,6 +277,9 @@ pub struct AdvancedBedrockConfig {
     /// Whether to believe the player address the signaling proxies send. Not supported yet
     #[serde(rename = "prefer-signaling-proxy-address")]
     pub prefer_signaling_proxy_address: bool,
+    /// Whether Geyser is behind WaterdogPE, which tells the XUID and address of a player
+    #[serde(rename = "use-waterdogpe-forwarding")]
+    pub use_waterdogpe_forwarding: bool,
     /// Maximum transmission unit (MTU) for Bedrock packets
     pub mtu: u16,
     /// Whether to validate Bedrock authentication (disable only for proxies like WaterdogPE)
@@ -294,6 +297,7 @@ impl Default for AdvancedBedrockConfig {
             signaling_trusted_proxies: Vec::new(),
             webrtc_proxy_protocol_relays: Vec::new(),
             prefer_signaling_proxy_address: false,
+            use_waterdogpe_forwarding: false,
             mtu: 1400,
             validate_bedrock_login: true,
         }

@@ -52,7 +52,7 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
                 fast_switch_dimension(session, fake_dimension);
             }
 
-            session.boss_bar_cache().read().remove_all(session);
+            session.boss_bar_cache().remove_all(session);
             // Remove extra hearts, hunger, etc.
             player.reset_attributes(session);
             player.reset_metadata(session);
