@@ -67,7 +67,6 @@ mod inventory_slot;
 mod inventory_transaction;
 mod item_component;
 mod item_descriptor;
-mod item_registry;
 mod item_stack_request;
 mod item_stack_response;
 mod lectern_update;
@@ -290,7 +289,6 @@ pub use inventory_transaction::{
     TriggerType,
 };
 pub use item_component::{ItemComponentPacket, ItemDefinition, ItemVersion};
-pub use item_registry::ItemRegistryPacket;
 pub use item_descriptor::{
     ItemDescriptor, ItemDescriptorWithCount,
 };

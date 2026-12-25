@@ -2574,7 +2574,7 @@ impl GeyserSession {
         use bedrock_protocol_rs::packet::{
             AvailableEntityIdentifiersPacket, BiomeDefinitionListPacket, CameraAudioListener,
             CameraPreset, CameraPresetsPacket, CreativeContentPacket, ItemComponentPacket,
-            ItemDefinition, ItemRegistryPacket, ItemVersion,
+            ItemDefinition, ItemVersion,
         };
 
         // Embedded registry data files from resources/bedrock/
@@ -2595,7 +2595,7 @@ impl GeyserSession {
                 identifier: state.name.clone(),
                 runtime_id: state.id as i16,
                 component_based: state.component_based,
-                version: ItemVersion::from_ordinal(state.version),
+                version: ItemVersion::from_id(state.version as i64).unwrap_or_default(),
                 component_data: state.components.clone(),
             })
             .collect();
@@ -2614,13 +2614,7 @@ impl GeyserSession {
                     }),
             );
         }
-        // v2168's current client calls the ID-162 item-definition payload
-        // ItemRegistry and holds login state until it consumes it after StartGame.
-        if self.protocol_version() >= 2168 {
-            self.send_packet(&ItemRegistryPacket::with_items(item_definitions));
-        } else {
-            self.send_packet(&ItemComponentPacket::with_items(item_definitions));
-        }
+        self.send_packet(&ItemComponentPacket { items: item_definitions });
         tracing::info!(
             "Sent current item registry with {} item definitions",
             bedrock_items.len()
@@ -4496,7 +4490,7 @@ impl GeyserSession {
             return false;
         }
         let data_len = buf.len();
-        let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
+        let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
         tracing::debug!(
             "[P→C] ID={} (0x{:02X}) Name={} Size={}",
             packet_id,
@@ -4519,7 +4513,7 @@ impl GeyserSession {
                 );
             }
             if let Some(recorder) = self.packet_recorder() {
-                let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
+                let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
                 recorder.record_bedrock_egress(
                     packet_id,
                     packet_name,
@@ -4589,7 +4583,7 @@ impl GeyserSession {
         // Capture packet if recording enabled
         #[cfg(feature = "packet-capture")]
         if let Some(recorder) = self.packet_recorder() {
-            let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
+            let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
             recorder.record_bedrock_egress(
                 packet_id,
                 packet_name,

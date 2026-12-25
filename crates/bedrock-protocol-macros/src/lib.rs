@@ -101,9 +101,9 @@ impl FieldInput {
         let since = attribute::<syn::LitInt>(&self.attrs, "since")?;
         let until = attribute::<syn::LitInt>(&self.attrs, "until")?;
         Ok(match (since, until) {
-            (Some(since), Some(until)) => Some(quote!(version >= #since && version < #until)),
-            (Some(since), None) => Some(quote!(version >= #since)),
-            (None, Some(until)) => Some(quote!(version < #until)),
+            (Some(since), Some(until)) => Some(quote!(wire_version >= #since && wire_version < #until)),
+            (Some(since), None) => Some(quote!(wire_version >= #since)),
+            (None, Some(until)) => Some(quote!(wire_version < #until)),
             (None, None) => None,
         })
     }
@@ -126,8 +126,8 @@ fn fields(fields: &[FieldInput], own: bool, krate: &TokenStream2) -> syn::Result
         let name = field.ident.clone().unwrap_or_else(|| format_ident!("field_{index}"));
         let codec = field.codec(krate)?;
         let value = if own { quote!(&self.#name) } else { quote!(#name) };
-        let write = quote!(#codec::write(#value, buf, version)?;);
-        let read = quote!(#codec::read(buf, version)?);
+        let write = quote!(#codec::write(#value, buf, wire_version)?;);
+        let read = quote!(#codec::read(buf, wire_version)?);
         match field.versions()? {
             Some(versions) => {
                 writes.push(quote!(if #versions { #write }));
@@ -162,12 +162,12 @@ fn enum_body(name: &Ident, variants: &[VariantInput], attrs: &[Attribute]) -> sy
             ast::Style::Tuple => quote!(Self::#ident(#(#names),*)),
             ast::Style::Struct => quote!(Self::#ident { #(#names),* }),
         };
-        writes.push(quote!(#pattern => { <#tag as Codec<u32>>::write(&#id, buf, version)?; #write }));
+        writes.push(quote!(#pattern => { <#tag as Codec<u32>>::write(&#id, buf, wire_version)?; #write }));
         reads.push(quote!(#id => { #read #pattern }));
     }
     Ok((
         quote!(match self { #(#writes)* } Ok(())),
-        quote!(Ok(match <#tag as Codec<u32>>::read(buf, version)? {
+        quote!(Ok(match <#tag as Codec<u32>>::read(buf, wire_version)? {
             #(#reads)*
             id => return Err(crate::types::ProtocolError::InvalidEnumValue(id as i32)),
         })),
@@ -183,13 +183,13 @@ impl WireInput {
         };
         Ok(quote! {
             impl crate::wire::Wire for #name {
-                fn write(&self, buf: &mut ::bytes::BytesMut, version: i32) -> crate::types::ProtocolResult<()> {
+                fn write(&self, buf: &mut ::bytes::BytesMut, wire_version: i32) -> crate::types::ProtocolResult<()> {
                     #[allow(unused_imports)]
                     use crate::wire::*;
                     #write
                 }
 
-                fn read(buf: &mut ::bytes::Bytes, version: i32) -> crate::types::ProtocolResult<Self> {
+                fn read(buf: &mut ::bytes::Bytes, wire_version: i32) -> crate::types::ProtocolResult<Self> {
                     #[allow(unused_imports)]
                     use crate::wire::*;
                     #read
@@ -230,8 +230,8 @@ impl PacketInput {
         let (write, read) = struct_body(fields, &krate)?;
         let (mut write_overrides, mut read_overrides) = (Vec::new(), Vec::new());
         for (since, module) in self.overrides()? {
-            write_overrides.push(quote!(if version >= #since { return super::#module::serialize(buf, self, version); }));
-            read_overrides.push(quote!(if version >= #since { return super::#module::deserialize(buf, version); }));
+            write_overrides.push(quote!(if wire_version >= #since { return super::#module::serialize(buf, self, wire_version); }));
+            read_overrides.push(quote!(if wire_version >= #since { return super::#module::deserialize(buf, wire_version); }));
         }
 
         Ok(quote! {
@@ -243,14 +243,14 @@ impl PacketInput {
             impl #krate::packet::VersionedPacket for #name {
                 fn packet_id() -> u32 { #id }
 
-                fn serialize(&self, buf: &mut ::bytes::BytesMut, version: i32) -> #krate::types::ProtocolResult<()> {
+                fn serialize(&self, buf: &mut ::bytes::BytesMut, wire_version: i32) -> #krate::types::ProtocolResult<()> {
                     #[allow(unused_imports)]
                     use #krate::wire::*;
                     #(#write_overrides)*
                     #write
                 }
 
-                fn deserialize(buf: &mut ::bytes::Bytes, version: i32) -> #krate::types::ProtocolResult<Self> {
+                fn deserialize(buf: &mut ::bytes::Bytes, wire_version: i32) -> #krate::types::ProtocolResult<Self> {
                     #[allow(unused_imports)]
                     use #krate::wire::*;
                     #(#read_overrides)*
