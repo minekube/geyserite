@@ -41,6 +41,7 @@ impl PacketTranslator<ClientboundContainerSetContentPacket> for JavaContainerSet
         session.set_state_id(&holder, packet.state_id);
 
         session.set_cursor(session.item_from_java(&packet.carried_item));
+        session.forget_lost_lodestones();
         inventory_utils::update_cursor(session);
 
         if holder.is_smithing() {
