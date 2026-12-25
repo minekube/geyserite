@@ -104,19 +104,30 @@ impl GeyserItemStack {
         }
     }
 
+    /// Changes to air are dropped, so that it stays the same as [`Self::EMPTY`]
+    fn drops_change(&self) -> bool {
+        let air = self.java_id == Self::AIR_ID;
+        if air {
+            tracing::debug!("Ignoring a change to an empty item stack");
+        }
+        air
+    }
+
     /// Set the stack amount
     pub fn set_amount(&mut self, amount: i32) {
-        self.amount = amount;
+        if !self.drops_change() {
+            self.amount = amount;
+        }
     }
 
     /// Add to the stack amount
     pub fn add(&mut self, count: i32) {
-        self.amount += count;
+        self.set_amount(self.amount + count);
     }
 
     /// Subtract from the stack amount
     pub fn sub(&mut self, count: i32) {
-        self.amount -= count;
+        self.set_amount(self.amount - count);
     }
 
     /// Get the network ID
@@ -130,7 +141,9 @@ impl GeyserItemStack {
 
     /// Set the network ID
     pub fn set_net_id(&mut self, net_id: i32) {
-        self.net_id = net_id;
+        if !self.drops_change() {
+            self.net_id = net_id;
+        }
     }
 
     /// Check if this is the same item type (ignoring amount)
@@ -157,6 +170,10 @@ impl GeyserItemStack {
 
     /// Ported from: `GeyserItemStack.getOrCreateComponents`
     pub fn components_mut(&mut self) -> &mut DataComponents {
+        if self.drops_change() {
+            // What is put in here is neither shown nor compared
+            self.components = None;
+        }
         self.components.get_or_insert_with(DataComponents::new)
     }
 
@@ -400,6 +417,14 @@ impl GeyserItemStack {
         }
     }
 
+    /// Whether this is a loaded crossbow
+    pub fn has_charged_projectiles(&self) -> bool {
+        matches!(
+            self.component(DataComponentType::ChargedProjectiles),
+            Some(DataComponentValue::ItemStackList(projectiles)) if !projectiles.is_empty()
+        )
+    }
+
     /// Get the maximum stack size for this item
     pub fn max_stack_size(&self) -> i32 {
         self.int_component(DataComponentType::MaxStackSize).unwrap_or(1)
@@ -470,7 +495,9 @@ impl GeyserItemStack {
 
     /// Set bundle data for this item
     pub fn set_bundle_data(&mut self, data: Option<BundleData>) {
-        self.bundle_data = data;
+        if !self.drops_change() {
+            self.bundle_data = data;
+        }
     }
 
     /// Changes what a bundle contains. Its contents component follows, as that is what Java and
@@ -556,9 +583,10 @@ impl Default for GeyserItemStack {
 impl PartialEq for GeyserItemStack {
     fn eq(&self, other: &Self) -> bool {
         self.java_id == other.java_id
-            && self.amount == other.amount
-            && self.net_id == other.net_id
-            && self.components == other.components
+            && (self.java_id == Self::AIR_ID
+                || self.amount == other.amount
+                    && self.net_id == other.net_id
+                    && self.components == other.components)
     }
 }
 
@@ -629,6 +657,26 @@ mod tests {
             &cache,
             DataComponentType::ProvidesTrimMaterial,
         ));
+    }
+
+    #[test]
+    fn changes_to_air_are_dropped() {
+        let mut item = GeyserItemStack::EMPTY;
+        item.set_amount(5);
+        item.add(3);
+        item.sub(1);
+        item.set_net_id(7);
+        item.set_potion_contents(PotionContents::new(25));
+        assert!(item.is_empty());
+        assert_eq!((item.amount, item.net_id), (0, 0));
+        assert!(item.component_patch().is_none());
+        assert!(item == GeyserItemStack::EMPTY);
+
+        let mut stone = GeyserItemStack::new(1, 1);
+        stone.add(3);
+        stone.sub(1);
+        assert_eq!(stone.amount(), 3);
+        assert!(stone != GeyserItemStack::EMPTY);
     }
 
     #[test]

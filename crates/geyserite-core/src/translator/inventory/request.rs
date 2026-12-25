@@ -13,7 +13,7 @@ use bedrock_protocol_rs::packet::{ItemStackRequestAction, ItemStackRequestSlotDa
 
 use super::base::{Placement, SlotTranslator};
 use super::bundle::{handle_bundle, is_bundle_slot};
-use crate::inventory::click::{Click, ClickInventory, ClickPlan};
+use crate::inventory::click::{Click, ClickInventory, ClickLimitReached, ClickPlan};
 use crate::inventory::recipe::{RecipeData, SlotDisplay};
 use crate::inventory::{can_stack, ContainerSlotType, GeyserItemStack, SlotType};
 
@@ -26,6 +26,8 @@ pub trait RequestInfo {
     fn display_item(&self, display: &SlotDisplay) -> GeyserItemStack;
     /// An item of the creative inventory, by its place in the list the client was sent
     fn creative_item(&self, index: usize) -> Option<GeyserItemStack>;
+    /// Ported from: `GeyserSession.takeInventoryClick`
+    fn take_inventory_click(&self) -> bool;
 }
 
 /// The open window as it was when the request arrived.
@@ -149,6 +151,9 @@ impl ClickInventory for WindowView<'_> {
     fn max_stack_size(&self, item: &GeyserItemStack) -> i32 {
         self.info.max_stack_size(item)
     }
+    fn take_click(&self) -> bool {
+        self.info.take_inventory_click()
+    }
 }
 
 /// Why a request isn't carried out. Either way the client is told, and gets all items again.
@@ -158,6 +163,12 @@ pub enum Rejected {
     Invalid,
     /// Java doesn't allow what Bedrock does here
     Expected,
+}
+
+impl From<ClickLimitReached> for Rejected {
+    fn from(_: ClickLimitReached) -> Self {
+        Self::Invalid
+    }
 }
 
 pub struct RequestPlan<'a> {
@@ -196,10 +207,13 @@ pub(super) fn ensure(valid: bool) -> Result<(), Rejected> {
     valid.then_some(()).ok_or(Rejected::Invalid)
 }
 
-fn repeat(plan: &mut ClickPlan, click: Click, slot: i32, times: i32) {
-    for _ in 0..times {
-        plan.add(click, slot);
-    }
+fn repeat(
+    plan: &mut ClickPlan,
+    click: Click,
+    slot: i32,
+    times: i32,
+) -> Result<(), ClickLimitReached> {
+    (0..times).try_for_each(|_| plan.add(click, slot))
 }
 
 /// Moves, swaps, drops, and whatever else has no meaning of its own
@@ -238,7 +252,7 @@ pub fn plan_request<'a>(
             }
             ItemStackRequestAction::Drop { count, source, .. } => {
                 ensure(window.check_net_id(source))?;
-                drop_items(&mut request.plan, window, i32::from(*count), source);
+                drop_items(&mut request.plan, window, i32::from(*count), source)?;
             }
             ItemStackRequestAction::Consume { count, source }
                 if window.translator.consumes_inputs() =>
@@ -290,11 +304,11 @@ impl PendingOutput {
             if !plan.cursor().is_empty() {
                 let cursor = plan.cursor().clone();
                 let temp_slot = find_temp_slot(plan, &cursor, true, &[]).ok_or(Rejected::Invalid)?;
-                plan.add(Click::Left, temp_slot);
+                plan.add(Click::Left, temp_slot)?;
                 self.temp_slot = Some(temp_slot);
             }
             self.amount = plan.item(source_slot).amount();
-            plan.add(Click::Left, source_slot);
+            plan.add(Click::Left, source_slot)?;
         }
         if self.amount == 0 {
             return Ok(false);
@@ -310,16 +324,16 @@ impl PendingOutput {
         ensure(plan.is_empty(slot) || plan.can_stack(slot, plan.cursor()))?;
 
         if count == self.amount {
-            plan.add(Click::Left, slot);
+            plan.add(Click::Left, slot)?;
         } else {
-            repeat(plan, Click::Right, slot, count);
+            repeat(plan, Click::Right, slot, count)?;
         }
         self.amount -= count;
         ensure(self.amount == plan.cursor().amount())?;
 
         if self.amount == 0 {
             if let Some(temp_slot) = self.temp_slot.take() {
-                plan.add(Click::Left, temp_slot);
+                plan.add(Click::Left, temp_slot)?;
             }
         }
         Ok(true)
@@ -341,22 +355,22 @@ fn transfer(
         (true, true) => return Err(Rejected::Invalid),
         (true, false) => {
             if count == cursor.amount() {
-                plan.add(Click::Left, dest_slot);
+                plan.add(Click::Left, dest_slot)?;
             } else {
-                repeat(plan, Click::Right, dest_slot, count);
+                repeat(plan, Click::Right, dest_slot, count)?;
             }
         }
         (false, true) if cursor.is_empty() => {
             let amount = plan.item(source_slot).amount();
             if count == amount {
-                plan.add(Click::Left, source_slot);
+                plan.add(Click::Left, source_slot)?;
             } else if count == amount - amount / 2 {
                 // The larger half, which is a simple right click
-                plan.add(Click::Right, source_slot);
+                plan.add(Click::Right, source_slot)?;
             } else {
-                plan.add(Click::Left, source_slot);
+                plan.add(Click::Left, source_slot)?;
                 // Release the extra items back into the slot
-                repeat(plan, Click::Right, source_slot, amount - count);
+                repeat(plan, Click::Right, source_slot, amount - count)?;
             }
         }
         (false, true) => {
@@ -365,17 +379,17 @@ fn transfer(
             if count == item.amount() {
                 if window.slot_type(source_slot) == SlotType::Normal {
                     // Release the cursor onto the slot, to pick up both at once
-                    plan.add(Click::Left, source_slot);
+                    plan.add(Click::Left, source_slot)?;
                 }
-                plan.add(Click::Left, source_slot);
+                plan.add(Click::Left, source_slot)?;
             } else {
                 let temp_slot = find_temp_slot(plan, &cursor, false, &[source_slot])
                     .ok_or(Rejected::Invalid)?;
-                plan.add(Click::Left, temp_slot);
-                plan.add(Click::Left, source_slot);
-                repeat(plan, Click::Right, temp_slot, count);
-                plan.add(Click::Left, source_slot);
-                plan.add(Click::Left, temp_slot);
+                plan.add(Click::Left, temp_slot)?;
+                plan.add(Click::Left, source_slot)?;
+                repeat(plan, Click::Right, temp_slot, count)?;
+                plan.add(Click::Left, source_slot)?;
+                plan.add(Click::Left, temp_slot)?;
             }
         }
         (false, false) => {
@@ -384,12 +398,12 @@ fn transfer(
                 let empty_only = window.slot_type(source_slot) != SlotType::Normal;
                 let slot = find_temp_slot(plan, &cursor, empty_only, &[source_slot, dest_slot])
                     .ok_or(Rejected::Invalid)?;
-                plan.add(Click::Left, slot);
+                plan.add(Click::Left, slot)?;
                 temp_slot = Some(slot);
             }
-            transfer_slot(plan, source_slot, dest_slot, count);
+            transfer_slot(plan, source_slot, dest_slot, count)?;
             if let Some(slot) = temp_slot {
-                plan.add(Click::Left, slot);
+                plan.add(Click::Left, slot)?;
             }
         }
     }
@@ -397,30 +411,34 @@ fn transfer(
 }
 
 /// Moves items from one slot to another, with as few clicks as possible
-fn transfer_slot(plan: &mut ClickPlan, source_slot: i32, dest_slot: i32, count: i32) {
+fn transfer_slot(
+    plan: &mut ClickPlan,
+    source_slot: i32,
+    dest_slot: i32,
+    count: i32,
+) -> Result<(), ClickLimitReached> {
     let amount = plan.item(source_slot).amount();
     if count == amount {
-        plan.add(Click::Left, source_slot);
-        plan.add(Click::Left, dest_slot);
-        return;
+        plan.add(Click::Left, source_slot)?;
+        return plan.add(Click::Left, dest_slot);
     }
 
     let empty_cursor = plan.cursor().is_empty();
     let half = amount - amount / 2;
     let holding = if empty_cursor && count <= half {
-        plan.add(Click::Right, source_slot);
+        plan.add(Click::Right, source_slot)?;
         half
     } else {
-        plan.add(Click::Left, source_slot);
+        plan.add(Click::Left, source_slot)?;
         amount
     };
     // Is it faster to release the extra items, or those that are moved?
     if empty_cursor && count > holding / 2 {
-        repeat(plan, Click::Right, source_slot, holding - count);
-        plan.add(Click::Left, dest_slot);
+        repeat(plan, Click::Right, source_slot, holding - count)?;
+        plan.add(Click::Left, dest_slot)
     } else {
-        repeat(plan, Click::Right, dest_slot, count);
-        plan.add(Click::Left, source_slot);
+        repeat(plan, Click::Right, dest_slot, count)?;
+        plan.add(Click::Left, source_slot)
     }
 }
 
@@ -435,12 +453,12 @@ fn swap(
     let dest_slot = window.java_slot(destination);
 
     let dest_container = container_of(destination);
-    if !is_cursor(source) && dest_container == ContainerSlotType::Hotbar
-        || dest_container == ContainerSlotType::HotbarAndInventory
+    if !is_cursor(source)
+        && matches!(dest_container, ContainerSlotType::Hotbar | ContainerSlotType::HotbarAndInventory)
     {
         // Tell the server we're pressing one of the hotbar keys to save clicks
         if let Some(click) = Click::for_hotbar_swap(i32::from(destination.slot)) {
-            plan.add(click, source_slot);
+            plan.add(click, source_slot)?;
             return Ok(());
         }
     }
@@ -457,16 +475,16 @@ fn swap(
             let item = plan.item(slot);
             // Clicking would merge the stacks
             ensure(!can_stack(&cursor, &item))?;
-            plan.add(swap_click(&item, &cursor), slot);
+            plan.add(swap_click(&item, &cursor), slot)?;
             Ok(())
         }
         (false, false) => {
             ensure(cursor.is_empty() && source_slot != dest_slot)?;
             ensure(!can_stack(&plan.item(source_slot), &plan.item(dest_slot)))?;
-            plan.add(Click::Left, source_slot);
+            plan.add(Click::Left, source_slot)?;
             let click = swap_click(plan.cursor(), &plan.item(dest_slot));
-            plan.add(click, dest_slot);
-            plan.add(Click::Left, source_slot);
+            plan.add(click, dest_slot)?;
+            plan.add(Click::Left, source_slot)?;
             Ok(())
         }
     }
@@ -477,22 +495,26 @@ fn drop_items(
     window: &WindowView,
     count: i32,
     source: &ItemStackRequestSlotData,
-) {
+) -> Result<(), Rejected> {
     if is_cursor(source) {
-        if count == plan.cursor().amount() {
-            plan.add(Click::LeftOutside, Click::OUTSIDE_SLOT);
+        let amount = plan.cursor().amount();
+        ensure((1..=amount).contains(&count))?;
+        if count == amount {
+            plan.add(Click::LeftOutside, Click::OUTSIDE_SLOT)?;
         } else {
-            repeat(plan, Click::RightOutside, Click::OUTSIDE_SLOT, count);
+            repeat(plan, Click::RightOutside, Click::OUTSIDE_SLOT, count)?;
         }
-        return;
+        return Ok(());
     }
     let slot = window.java_slot(source);
     let amount = plan.item(slot).amount();
+    ensure((1..=amount).contains(&count))?;
     if count == amount && amount > 1 {
-        plan.add(Click::DropAll, slot);
+        plan.add(Click::DropAll, slot)?;
     } else {
-        repeat(plan, Click::DropOne, slot, count);
+        repeat(plan, Click::DropOne, slot, count)?;
     }
+    Ok(())
 }
 
 fn consume_input(
@@ -577,7 +599,7 @@ pub fn plan_crafting<'a>(
                 let source_slot = window.java_slot(source);
                 let plan = &mut request.plan;
                 if is_cursor(destination) {
-                    plan.add(Click::Left, source_slot);
+                    plan.add(Click::Left, source_slot)?;
                     done = true;
                     continue;
                 }
@@ -586,9 +608,9 @@ pub fn plan_crafting<'a>(
                 if leftover != 0 {
                     ensure(count <= leftover)?;
                     if count == leftover {
-                        plan.add(Click::Left, dest_slot);
+                        plan.add(Click::Left, dest_slot)?;
                     } else {
-                        repeat(plan, Click::Right, dest_slot, count);
+                        repeat(plan, Click::Right, dest_slot, count)?;
                     }
                     leftover -= count;
                     continue;
@@ -599,20 +621,20 @@ pub fn plan_crafting<'a>(
                     let slot =
                         find_temp_slot(plan, &window.cursor(), true, &[source_slot, dest_slot])
                             .ok_or(Rejected::Invalid)?;
-                    plan.add(Click::Left, slot);
+                    plan.add(Click::Left, slot)?;
                     temp_slot = Some(slot);
                 }
                 for _ in 0..count / result_size {
-                    plan.add(Click::Left, source_slot);
-                    plan.add(Click::Left, dest_slot);
+                    plan.add(Click::Left, source_slot)?;
+                    plan.add(Click::Left, dest_slot)?;
                 }
                 if let Some(slot) = temp_slot {
-                    plan.add(Click::Left, slot);
+                    plan.add(Click::Left, slot)?;
                 }
                 let remainder = count % result_size;
                 if remainder > 0 {
-                    plan.add(Click::Left, 0);
-                    repeat(plan, Click::Right, dest_slot, remainder);
+                    plan.add(Click::Left, 0)?;
+                    repeat(plan, Click::Right, dest_slot, remainder)?;
                     leftover = result_size - remainder;
                 }
             }
@@ -739,12 +761,12 @@ pub fn plan_auto_crafting<'a>(
                 .or_else(|| sources.keys().next().copied())
                 .expect("the ingredient has sources");
             let count = sources.remove(&slot).expect("the source was just looked up");
-            transfer_slot(plan, slot, *grid_slot, count);
+            transfer_slot(plan, slot, *grid_slot, count)?;
         }
         if done {
             break;
         }
-        plan.add(Click::LeftShift, 0);
+        plan.add(Click::LeftShift, 0)?;
     }
 
     window.set_item(0, window.info.display_item(&output));

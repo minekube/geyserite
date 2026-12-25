@@ -9,11 +9,11 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/inventory/InventoryTranslator.java
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    ContainerRegistryCleanupPacket, FullContainerName, InventoryContentPacket, InventorySlotPacket,
+    ContainerRegistryCleanupPacket, EntityEventType, FullContainerName, InventoryContentPacket, InventorySlotPacket,
     ItemData, ItemStackRequest, ItemStackRequestAction, ItemStackResponse,
     ItemStackResponseContainer, ItemStackResponsePacket, ItemStackResponseSlot,
 };
@@ -22,7 +22,7 @@ use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::serverbound::{
-    ServerboundContainerClickPacket, ServerboundSelectBundleItemPacket,
+    Hand, ServerboundContainerClickPacket, ServerboundSelectBundleItemPacket,
     ServerboundSetCreativeModeSlotPacket,
 };
 use geyserite_protocol_java::packets::ItemStackJava;
@@ -31,7 +31,9 @@ use geyserite_protocol_java::ProtocolState;
 
 use super::cache::bundle_cache::{BundleCache, BundleData, BUNDLE_CONTAINER_ID};
 use super::GeyserSession;
-use crate::inventory::click::{BundleEffect, Click, PlannedClick};
+use crate::entity::class::Cx;
+use crate::entity::EntityFlag;
+use crate::inventory::click::{BundleEffect, Click, PlannedClick, MAX_CLICKS_PER_TICK};
 use crate::inventory::recipe::{RecipeData, SlotDisplay};
 use crate::inventory::{
     can_stack, ContainerSlotType, ContainerType, GeyserItemStack, Inventory, InventoryHolder,
@@ -76,8 +78,40 @@ fn send_bundle_slot(
     session.send_packet(&packet);
 }
 
+/// What a session keeps about its inventories besides their contents
+pub struct InventoryState {
+    clicks_left: AtomicI32,
+    /// Whether the open crafting grid was emptied on the client while its recipes are sent again
+    pub crafting_grid_hidden: AtomicBool,
+}
+
+impl Default for InventoryState {
+    fn default() -> Self {
+        Self {
+            clicks_left: AtomicI32::new(MAX_CLICKS_PER_TICK),
+            crafting_grid_hidden: AtomicBool::new(false),
+        }
+    }
+}
+
+impl InventoryState {
+    /// Every tick has clicks of its own
+    pub(super) fn refill_clicks(&self) {
+        self.clicks_left.store(MAX_CLICKS_PER_TICK, Ordering::Release);
+    }
+
+    fn take_click(&self) -> bool {
+        let take = |left: i32| (left > 0).then(|| left - 1);
+        self.clicks_left.fetch_update(Ordering::AcqRel, Ordering::Acquire, take).is_ok()
+    }
+}
+
 impl GeyserSession {
     // The inventories
+
+    pub fn inventory_state(&self) -> &InventoryState {
+        &self.inventory_state
+    }
 
     /// Lets nobody else work with the inventories until the guard is dropped.
     ///
@@ -321,6 +355,27 @@ impl GeyserSession {
         }
     }
 
+    /// Ends the use of the held crossbow once the server says that it is loaded.
+    ///
+    /// Bedrock would load it again as long as the button is held, and never says when it isn't
+    /// anymore. The event makes the client wait for a new press.
+    ///
+    /// Ported from: `PlayerInventory.setItem`
+    pub(super) fn stop_charging_crossbow(&self, held: &GeyserItemStack) {
+        let player = self.player_entity();
+        if player.used_item_hand() != Hand::MainHand
+            || !player.base().get_flag(EntityFlag::UsingItem)
+            || self.identifier(held).as_deref() != Some("minecraft:crossbow")
+            || !held.has_charged_projectiles()
+        {
+            return;
+        }
+        Cx::new(self, player).play_entity_event(EntityEventType::FinishedChargingItem, 0);
+        player.base().set_flag(EntityFlag::UsingItem, false);
+        player.update_bedrock_metadata(self);
+        self.release_item();
+    }
+
     pub fn set_cursor(&self, mut item: GeyserItemStack) {
         let old = self.player_inventory().read().cursor().clone();
         self.track_item(&old, &mut item);
@@ -482,7 +537,8 @@ impl GeyserSession {
         let click = if all { Click::DropAll } else { Click::DropOne };
         let _ = self.carry_out(&InventoryHolderRef::Player, |window| {
             let mut request = RequestPlan::new(window);
-            request.plan.add(click, slot);
+            // Java drops the item without a plan, so this one doesn't count
+            request.plan.add_uncounted(click, slot);
             Ok(request)
         });
     }
@@ -707,6 +763,10 @@ impl RequestInfo for GeyserSession {
         self.initialize_bundle(&mut item);
         Some(item)
     }
+
+    fn take_inventory_click(&self) -> bool {
+        self.inventory_state().take_click()
+    }
 }
 
 /// The NBT of an item with the number of its bundle.
@@ -725,6 +785,117 @@ fn with_bundle_id(mut nbt: &[u8], id: i32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bedrock_protocol_rs::packet::ItemStackRequestSlotData;
+
+    const STONE: i32 = 1;
+
+    async fn session_with(slots: &[(usize, i32)]) -> GeyserSession {
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        for (slot, amount) in slots {
+            session.player_inventory_mut().set_item(*slot, GeyserItemStack::new(STONE, *amount));
+        }
+        session
+    }
+
+    fn slot(container: ContainerSlotType, slot: u8) -> ItemStackRequestSlotData {
+        // The client doesn't know the net id
+        ItemStackRequestSlotData::new(container, slot, 1)
+    }
+
+    /// Carries out the action and returns how many clicks it took
+    fn clicks(session: &GeyserSession, action: ItemStackRequestAction) -> Result<usize, Rejected> {
+        let result = session.carry_out_request(&InventoryHolderRef::Player, &[action]);
+        let clicks = std::mem::take(&mut *session.sent_java_packets.lock()).len();
+        result.map(|_| clicks).inspect_err(|_| assert_eq!(clicks, 0))
+    }
+
+    #[tokio::test]
+    async fn no_more_items_are_dropped_than_there_are() {
+        let session = session_with(&[(9, 5)]).await;
+        let drop = |count| ItemStackRequestAction::Drop {
+            count,
+            source: slot(ContainerSlotType::Inventory, 9),
+            randomly: false,
+        };
+        assert_eq!(clicks(&session, drop(6)), Err(Rejected::Invalid));
+        assert_eq!(clicks(&session, drop(0)), Err(Rejected::Invalid));
+        assert_eq!(clicks(&session, drop(2)), Ok(2));
+        assert_eq!(clicks(&session, drop(3)), Ok(1), "the whole stack at once");
+        assert!(session.player_inventory().read().get_item(9).is_empty());
+        assert_eq!(clicks(&session, drop(1)), Err(Rejected::Invalid));
+    }
+
+    #[tokio::test]
+    async fn hotbar_keys_are_only_pressed_for_slots() {
+        let session = session_with(&[(9, 5)]).await;
+        let to_hotbar = |source| ItemStackRequestAction::Swap {
+            source,
+            destination: slot(ContainerSlotType::Hotbar, 2),
+        };
+        assert_eq!(clicks(&session, to_hotbar(slot(ContainerSlotType::Inventory, 9))), Ok(1));
+        assert_eq!(session.player_inventory().read().get_item(38).amount(), 5);
+
+        // There is no key for the cursor
+        session.set_cursor(GeyserItemStack::new(2, 1));
+        assert_eq!(clicks(&session, to_hotbar(slot(ContainerSlotType::Cursor, 0))), Ok(1));
+        assert_eq!(session.player_inventory().read().get_item(38).java_id(), 2);
+        assert_eq!(session.player_inventory().read().cursor().amount(), 5);
+    }
+
+    #[tokio::test]
+    async fn a_tick_has_a_limited_number_of_clicks() {
+        let session = session_with(&[(9, 64)]).await;
+        let drop = |count| ItemStackRequestAction::Drop {
+            count,
+            source: slot(ContainerSlotType::Inventory, 9),
+            randomly: false,
+        };
+        session.inventory_state().clicks_left.store(4, Ordering::Release);
+        assert_eq!(clicks(&session, drop(3)), Ok(3));
+        assert_eq!(clicks(&session, drop(3)), Err(Rejected::Invalid));
+        assert_eq!(session.player_inventory().read().get_item(9).amount(), 61);
+        session.inventory_state().refill_clicks();
+        assert_eq!(clicks(&session, drop(3)), Ok(3));
+    }
+
+    #[tokio::test]
+    async fn a_loaded_crossbow_ends_its_use() {
+        use geyserite_protocol_java::packets::serverbound::ServerboundPlayerActionPacket;
+        let session = session_with(&[]).await;
+        let id = |name| session.item_mappings().get_by_identifier(name).unwrap().java_id;
+        let crossbow = |loaded| {
+            let mut item = GeyserItemStack::new(id("minecraft:crossbow"), 1);
+            if loaded {
+                let arrow = geyserite_protocol_java::data::ItemStackTemplate {
+                    item_id: id("minecraft:arrow"),
+                    count: 1,
+                    data_components: Default::default(),
+                };
+                item.components_mut().put(
+                    DataComponentType::ChargedProjectiles,
+                    DataComponentValue::ItemStackList(vec![arrow]),
+                );
+            }
+            item
+        };
+        let is_used = || session.player_entity().base().get_flag(EntityFlag::UsingItem);
+        let released = || {
+            let packets = std::mem::take(&mut *session.sent_java_packets.lock());
+            packets.iter().filter(|(id, _)| *id == ServerboundPlayerActionPacket::PACKET_ID).count()
+        };
+
+        session.player_entity().base().set_flag(EntityFlag::UsingItem, true);
+        session.set_player_inventory_item(36, crossbow(false));
+        assert!(is_used());
+        // Another slot than the held one
+        session.set_player_inventory_item(37, crossbow(true));
+        assert!(is_used());
+        assert_eq!(released(), 0);
+        session.set_player_inventory_item(36, crossbow(true));
+        assert!(!is_used());
+        assert_eq!(released(), 1);
+    }
 
     #[test]
     fn a_bundle_id_is_added_to_the_other_tags() {

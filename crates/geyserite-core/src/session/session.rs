@@ -30,9 +30,10 @@ use uuid::Uuid;
 
 use geyserite_api::RemoteServer;
 use geyserite_protocol_java::packets::clientbound::ServerLinkEntry;
-use geyserite_protocol_java::packets::serverbound::{ServerboundChatCommandSignedPacket, ServerboundClientInformationPacket};
+use geyserite_protocol_java::packets::serverbound::{Hand, ServerboundChatCommandSignedPacket, ServerboundClientInformationPacket};
 
 use super::dialog::{BuiltInDialog, Dialog, DialogManager};
+use super::inventory::InventoryState;
 use super::movement::MovementState;
 use super::cache::tags::{DialogTag, Tag};
 use super::cache::{
@@ -246,10 +247,6 @@ pub struct GeyserSession {
     /// packets. Set once during resource pack negotiation.
     /// Based on Java's `@Setter @Accessors(fluent = true) private boolean integratedPackActive`.
     integrated_pack_active: AtomicBool,
-    /// Last time a projectile finished charging in the held crossbow.
-    ///
-    /// Ported from Geyser's `lastChargedProjectilesTime` at `fac896ef3`.
-    last_charged_projectiles_time: AtomicI64,
     /// Whether the player's own fishing bobber is currently in the world.
     /// Ported from Java `GeyserSession.hasFishingRodCast`; custom item predicates query it.
     has_fishing_rod_cast: AtomicBool,
@@ -375,6 +372,7 @@ pub struct GeyserSession {
     ///
     /// Ported from: `GeyserSession.inventoryHolder`
     pub(super) current_inventory: RwLock<Option<InventoryHolderRef>>,
+    pub(super) inventory_state: InventoryState,
     /// Held by whoever works with the inventories, see [`Self::inventory_turn`]
     pub(super) inventory_turn: parking_lot::ReentrantMutex<()>,
     /// Whether clicks of the client are answered by the server with a state id.
@@ -620,7 +618,6 @@ impl GeyserSession {
             last_hit_time: AtomicI64::new(0),
             need_attack_cooldown_clear: AtomicBool::new(false),
             integrated_pack_active: AtomicBool::new(false),
-            last_charged_projectiles_time: AtomicI64::new(0),
             has_fishing_rod_cast: AtomicBool::new(false),
             local_fishing_hook_ids: RwLock::new(HashSet::new()),
             block_break_sequence: AtomicI32::new(0),
@@ -663,6 +660,7 @@ impl GeyserSession {
             restricted_commands: RwLock::new(Vec::new()),
             player_inventory: RwLock::new(PlayerInventory::new()),
             current_inventory: RwLock::new(None),
+            inventory_state: InventoryState::default(),
             inventory_turn: parking_lot::ReentrantMutex::new(()),
             emulate_post_1_13_logic: AtomicBool::new(true),
             emulate_post_1_16_logic: AtomicBool::new(true),
@@ -1760,7 +1758,9 @@ impl GeyserSession {
             (inventory.get_item(slot).clone(), inventory.held_item_slot())
         };
         self.track_item(&old, &mut item);
-        self.handle_player_inventory_item_update(slot, held_item_slot, &item);
+        if slot == PlayerInventory::HOTBAR_START + held_item_slot {
+            self.stop_charging_crossbow(&item);
+        }
         self.player_inventory.write().set_item(slot, item);
     }
 
@@ -1803,54 +1803,6 @@ impl GeyserSession {
         opened
     }
 
-    /// Apply the charged-crossbow transition performed by Java's `PlayerInventory.setItem`.
-    fn handle_player_inventory_item_update(
-        &self,
-        slot: usize,
-        held_item_slot: usize,
-        new_item: &crate::inventory::GeyserItemStack,
-    ) {
-        use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
-
-        if slot != PlayerInventory::HOTBAR_START + held_item_slot
-            || !self.player_entity.base().get_flag(EntityFlag::UsingItem)
-        {
-            return;
-        }
-
-        let Some(identifier) = self
-            .item_mappings()
-            .get_mapping(new_item.java_id())
-            .map(|mapping| mapping.java_identifier.as_str())
-        else {
-            return;
-        };
-        if identifier != "minecraft:crossbow" {
-            return;
-        }
-
-        let charged = new_item
-            .get_component(
-                identifier,
-                &self.component_cache.read(),
-                DataComponentType::ChargedProjectiles,
-            )
-            .is_some_and(|component| {
-                matches!(component, DataComponentValue::ItemStackList(stacks) if !stacks.is_empty())
-            });
-        if !charged {
-            return;
-        }
-
-        self.player_entity
-            .base()
-            .set_flag(EntityFlag::UsingItem, false);
-        self.player_entity.update_bedrock_metadata(self);
-        self.release_item();
-        self.last_charged_projectiles_time
-            .store(Self::current_time_millis(), Ordering::Release);
-    }
-
     /// Switch the player's selected hotbar slot and synchronize Java-side state.
     ///
     /// Ported from `GeyserSession.switchHeldSlot` at Geyser `fac896ef3`.
@@ -1866,6 +1818,13 @@ impl GeyserSession {
         }
 
         self.check_book_edit_for_send();
+
+        // Java stops the use of the main hand with this, but the client can already use the new
+        // item before we hear about it from the server
+        let base = self.player_entity.base();
+        if self.player_entity.used_item_hand() == Hand::MainHand && base.get_flag(EntityFlag::UsingItem) {
+            base.set_flag(EntityFlag::UsingItem, false);
+        }
 
         let (old_item, new_item) = {
             let mut inventory = self.player_inventory.write();
@@ -2847,6 +2806,7 @@ impl GeyserSession {
     }
 
     fn tick_game(&self) {
+        self.inventory_state.refill_clicks();
         crate::translator::level::block::entity::piston::tick_pistons(self);
         self.world_border.tick();
         self.world_border.show(self);
@@ -3422,17 +3382,6 @@ impl GeyserSession {
         });
     }
 
-    /// Whether the player loaded a crossbow a moment ago. Only the first call returns `true`.
-    pub(super) fn take_just_charged_projectiles(&self) -> bool {
-        const GRACE_PERIOD_MILLIS: i64 = 450;
-        let charged = self.last_charged_projectiles_time.load(Ordering::Acquire);
-        let just_charged = Self::current_time_millis().saturating_sub(charged) < GRACE_PERIOD_MILLIS;
-        if just_charged {
-            self.last_charged_projectiles_time.store(0, Ordering::Release);
-        }
-        just_charged
-    }
-
     /// Release the currently using item (e.g., release bow, stop eating)
     ///
     /// Based on Java's GeyserSession.releaseItem() method.
@@ -3440,12 +3389,6 @@ impl GeyserSession {
     pub fn release_item(&self) {
         use geyserite_protocol_java::packets::serverbound::{Direction, PlayerActionStatus};
         self.send_player_action(PlayerActionStatus::ReleaseUseItem, 0, 0, 0, Direction::Down, 0);
-    }
-
-    fn current_time_millis() -> i64 {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |duration| duration.as_millis() as i64)
     }
 
     /// Use an item on a block (place block, interact with block)

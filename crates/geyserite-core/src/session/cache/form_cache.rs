@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{ClientboundCloseFormPacket, ModalFormRequestPacket, ModalFormResponsePacket};
 use parking_lot::Mutex;
+use tokio::time::Instant;
 
 use crate::session::form::Form;
 use crate::session::GeyserSession;
@@ -17,10 +18,14 @@ use crate::session::GeyserSession;
 /// It must be negative, so that the answer isn't taken for the one to a keep alive packet
 const MAGIC_FORM_IMAGE_HACK_TIMESTAMP: i64 = -1234567890;
 
+/// The shortest time between two container closes that show the forms again
+const CONTAINER_CLOSE_RESEND_COOLDOWN: Duration = Duration::from_millis(500);
+
 #[derive(Default)]
 struct Forms {
     next_id: u32,
     open: BTreeMap<u32, Form>,
+    last_container_close_resend: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -56,6 +61,19 @@ impl FormCache {
                 });
             });
         }
+    }
+
+    /// Shows the forms again after the client closed a container, which would have hidden them
+    pub fn resend_after_container_close(&self, session: &GeyserSession) {
+        {
+            let mut forms = self.forms.lock();
+            let resent = |last: Instant| last.elapsed() < CONTAINER_CLOSE_RESEND_COOLDOWN;
+            if forms.open.is_empty() || forms.last_container_close_resend.is_some_and(resent) {
+                return;
+            }
+            forms.last_container_close_resend = Some(Instant::now());
+        }
+        self.resend_all_forms(session);
     }
 
     pub fn resend_all_forms(&self, session: &GeyserSession) {
@@ -149,6 +167,21 @@ mod tests {
 
         cache.close_forms(&session);
         assert!(session.take_sent::<ClientboundCloseFormPacket>().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn closed_containers_show_the_forms_at_most_twice_a_second() {
+        let session = GeyserSession::shared_for_test().await;
+        let cache = session.form_cache();
+        let resend = || {
+            cache.resend_after_container_close(&session);
+            session.take_sent::<ModalFormRequestPacket>().len()
+        };
+        assert_eq!(resend(), 0);
+        cache.add_form(Form::custom("shown again"));
+        assert_eq!((resend(), resend()), (1, 0));
+        tokio::time::advance(CONTAINER_CLOSE_RESEND_COOLDOWN).await;
+        assert_eq!(resend(), 1);
     }
 
     #[tokio::test(start_paused = true)]
