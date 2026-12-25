@@ -39,6 +39,7 @@ use crate::privacy::{install_panic_hook, PrivacyPolicy};
 use crate::registry::loader::ResourcePackLoader;
 use crate::registry::mappings::built_in_mappings::BuiltInMappings;
 use crate::registry::populator::custom_item::CustomItemRegistry;
+use crate::registry::java::BuiltInJavaRegistries;
 use crate::registry::populator::{custom_content, custom_skull};
 use crate::registry::Registries;
 use crate::scoreboard::ScoreboardUpdater;
@@ -291,6 +292,7 @@ impl Geyser {
                 custom_content::populate(&self.custom_item_registry, protocol, index == 0);
             }
         }
+        BuiltInJavaRegistries::freeze();
     }
 
     /// The part of the start that a reload repeats.
