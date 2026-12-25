@@ -186,14 +186,13 @@ mod tests {
 
     #[tokio::test]
     async fn a_worn_head_is_painted_on_the_skin_until_it_is_taken_off() {
-        crate::registry::ItemRegistries::load();
         let session = Arc::new(GeyserSession::for_test().await);
         session.set_self_ref(&session);
         let player = Arc::new(PlayerEntity::new(70, Uuid::from_u128(70), Some("Alex".into()), None));
         player.set_listed(true);
         player.set_entity_id(7);
         session.entity_cache().write().add_player_entity(player.clone());
-        session.entity_cache().write().spawn_entity(player);
+        player.send_player(&session);
 
         let mut data_components = geyserite_protocol_java::data::DataComponents::new();
         data_components.set_profile(ResolvableProfile {

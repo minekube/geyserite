@@ -72,6 +72,15 @@ impl BedrockDimension {
         }
     }
 
+    /// Ported from: `DimensionUtils.setBedrockDimension`
+    pub fn by_id(bedrock_id: i32) -> Self {
+        match bedrock_id {
+            END_ID => Self::THE_END,
+            DEFAULT_NETHER_ID => Self::THE_NETHER,
+            _ => Self::OVERWORLD,
+        }
+    }
+
     /// Get the maximum Y coordinate
     pub fn max_y(&self) -> i32 {
         self.min_y + self.height

@@ -147,24 +147,7 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
             // Clear active jukebox records for the old dimension
             session.world_cache().clear_active_records();
 
-            // Drop the world border's collision placeholder entity references before removing
-            // entities - matches Java's `EntityCache.removeAllEntities()` (called from
-            // `DimensionUtils.switchDimension()`), which calls
-            // `session.getWorldBorder().clearCollision()` first. See `WorldBorder::clear_collision`
-            // for why no explicit despawn packet is needed here.
-            session.world_border().clear_collision();
-
-            // Remove all entities except the player
-            let removed_entities = session.entity_cache().write().remove_all_entities();
-            for entity in removed_entities {
-                session.waypoint_remove_entity(entity.as_ref());
-                // Ported from: `FireworkEntity.despawnEntity()` override, same as
-                // JavaRemoveEntitiesTranslator's call site - dimension changes despawn every
-                // non-player entity too.
-                if entity.java_entity_type() == Some(crate::entity::JavaEntityType::FireworkRocket) {
-                    session.despawn_firework_rocket(entity.geyser_id());
-                }
-            }
+            session.remove_all_entities();
 
             // Get target Bedrock dimension
             let new_bedrock_dim = dimension_to_bedrock_id(&packet.dimension_name);

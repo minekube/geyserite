@@ -1,172 +1,105 @@
-//! Scoreboard objective implementation
-//!
 //! Ported from: org/geysermc/geyser/scoreboard/Objective.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/scoreboard/Objective.java
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
-use super::ScoreReference;
-use geyserite_protocol_java::packets::clientbound::NumberFormat;
+use geyserite_protocol_java::packets::clientbound::{NumberFormat, ScoreType};
 
-/// Score type enum
-///
-/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/scoreboard/ScoreType.java
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ScoreType {
-    Integer,
-    Hearts,
-}
+use super::display::slot::SlotHandle;
+use super::{Ids, ScoreReference};
+use crate::translator::text::convert_message_raw;
 
-/// Scoreboard objective
-///
-/// Ported from: org/geysermc/geyser/scoreboard/Objective.java
-/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/scoreboard/Objective.java
-#[derive(Debug, Clone)]
+#[derive(Default)]
 pub struct Objective {
-    /// The objective name (internal ID)
-    objective_name: String,
-    /// Scores registered to this objective
-    scores: HashMap<String, ScoreReference>,
-    /// Display name (shown to players)
     display_name: String,
-    /// Number format for scores
-    number_format: Option<NumberFormat>,
-    /// Score type
     score_type: Option<ScoreType>,
-    /// Active display slot indices
-    active_slots: Vec<usize>,
+    number_format: Option<NumberFormat>,
+    scores: BTreeMap<String, Arc<ScoreReference>>,
+    active_slots: Vec<SlotHandle>,
 }
 
 impl Objective {
-    /// Create a new objective
-    pub fn new(objective_name: impl Into<String>) -> Self {
-        Self {
-            objective_name: objective_name.into(),
-            scores: HashMap::new(),
-            display_name: String::new(),
-            number_format: None,
-            score_type: None,
-            active_slots: Vec::new(),
+    /// Returns whether the objective itself has to be sent again.
+    pub fn update_properties(
+        &mut self,
+        display_name: &str,
+        score_type: ScoreType,
+        number_format: Option<NumberFormat>,
+        locale: &str,
+        ids: &mut Ids,
+    ) -> bool {
+        // Bedrock formats the name of an objective
+        let display_name = convert_message_raw(display_name, locale).replace('%', "%%");
+        let changed = self.display_name != display_name || self.score_type != Some(score_type);
+        self.display_name = display_name;
+        self.score_type = Some(score_type);
+
+        if self.number_format != number_format {
+            self.number_format = number_format;
+            for score in self.scores.values() {
+                if score.number_format().is_none() {
+                    score.mark_changed(ids);
+                }
+            }
+        }
+        changed
+    }
+
+    /// Returns the score if it's a new one.
+    pub fn set_score(
+        &mut self,
+        name: &str,
+        score: i32,
+        display_name: Option<&str>,
+        number_format: Option<NumberFormat>,
+        locale: &str,
+        ids: &mut Ids,
+    ) -> Option<Arc<ScoreReference>> {
+        if let Some(stored) = self.scores.get(name) {
+            stored.update_properties(score, display_name, number_format, locale, ids);
+            return None;
+        }
+        let reference = Arc::new(ScoreReference::new(name, score, display_name, number_format, locale));
+        self.scores.insert(name.to_string(), reference.clone());
+        Some(reference)
+    }
+
+    pub fn remove_score(&mut self, name: &str) {
+        if let Some(score) = self.scores.remove(name) {
+            score.mark_deleted();
         }
     }
 
-    /// Get the objective name
-    pub fn objective_name(&self) -> &str {
-        &self.objective_name
-    }
-
-    /// Get the display name
     pub fn display_name(&self) -> &str {
         &self.display_name
     }
 
-    /// Get the number format
     pub fn number_format(&self) -> Option<&NumberFormat> {
         self.number_format.as_ref()
     }
 
-    /// Get the score type
-    pub fn score_type(&self) -> Option<ScoreType> {
-        self.score_type
+    pub fn score(&self, name: &str) -> Option<&Arc<ScoreReference>> {
+        self.scores.get(name)
     }
 
-    /// Get all scores
-    pub fn scores(&self) -> &HashMap<String, ScoreReference> {
-        &self.scores
+    pub fn scores(&self) -> impl Iterator<Item = &Arc<ScoreReference>> {
+        self.scores.values()
     }
 
-    /// Register a new score
-    pub fn register_score(
-        &mut self,
-        id: impl Into<String>,
-        score: i32,
-    ) {
-        let id = id.into();
-        if self.scores.contains_key(&id) {
-            return;
-        }
-        let reference = ScoreReference::new(id.clone(), score, None, None);
-        self.scores.insert(id, reference);
-    }
-
-    /// Set a score value
-    pub fn set_score(
-        &mut self,
-        id: &str,
-        score: i32,
-    ) {
-        if let Some(stored) = self.scores.get_mut(id) {
-            stored.update_properties(score, None, None);
-        } else {
-            self.register_score(id, score);
-        }
-    }
-
-    /// Remove a score
-    pub fn remove_score(&mut self, id: &str) {
-        self.scores.remove(id);
-    }
-
-    /// Update objective properties
-    pub fn update_properties(
-        &mut self,
-        display_name: impl Into<String>,
-        score_type: ScoreType,
-        format: Option<NumberFormat>,
-    ) {
-        let new_display_name = display_name.into();
-        let _changed = self.display_name != new_display_name || self.score_type != Some(score_type);
-
-        self.display_name = new_display_name;
-        self.score_type = Some(score_type);
-        self.number_format = format;
-    }
-
-    /// Check if objective has any display slot
+    /// Whether the objective was displayed, and wasn't cleared from its slot since then.
     pub fn has_display_slot(&self) -> bool {
         !self.active_slots.is_empty()
     }
 
-    /// Add a display slot
-    pub fn add_display_slot(&mut self, slot_index: usize) {
-        if !self.active_slots.contains(&slot_index) {
-            self.active_slots.push(slot_index);
-        }
+    pub fn active_slots(&self) -> &[SlotHandle] {
+        &self.active_slots
     }
 
-    /// Remove a display slot
-    pub fn remove_display_slot(&mut self, slot_index: usize) {
-        self.active_slots.retain(|&s| s != slot_index);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_objective() {
-        let mut obj = Objective::new("kills");
-        obj.update_properties("Kills", ScoreType::Integer, None);
-
-        assert_eq!(obj.objective_name(), "kills");
-        assert_eq!(obj.display_name(), "Kills");
-        assert_eq!(obj.score_type(), Some(ScoreType::Integer));
+    pub fn add_display_slot(&mut self, slot: SlotHandle) {
+        self.active_slots.push(slot);
     }
 
-    #[test]
-    fn test_scores() {
-        let mut obj = Objective::new("test");
-        obj.register_score("player1", 10);
-        obj.register_score("player2", 20);
-
-        assert_eq!(obj.scores().len(), 2);
-        assert!(obj.scores().contains_key("player1"));
-
-        obj.set_score("player1", 15);
-        assert_eq!(obj.scores().get("player1").unwrap().score(), 15);
-
-        obj.remove_score("player1");
-        assert!(!obj.scores().contains_key("player1"));
+    pub fn remove_display_slot(&mut self, slot: &SlotHandle) {
+        self.active_slots.retain(|active| active != slot);
     }
 }

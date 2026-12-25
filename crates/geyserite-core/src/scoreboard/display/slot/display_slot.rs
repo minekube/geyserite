@@ -1,206 +1,165 @@
-//! Abstract base for display slots
-//!
 //! Ported from: org/geysermc/geyser/scoreboard/display/slot/DisplaySlot.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/DisplaySlot.java
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use bedrock_protocol_rs::packet::{RemoveObjectivePacket, SetDisplayObjectivePacket};
-use parking_lot::RwLock;
+use bedrock_protocol_rs::packet::{RemoveObjectivePacket, ScoreInfo, SetDisplayObjectivePacket};
+use geyserite_protocol_java::packets::clientbound::ScoreboardPosition;
 
-use crate::scoreboard::{Objective, TeamColor, UpdateType};
+use super::belowname_display_slot::{self, BelownameDisplaySlot};
+use super::playerlist_display_slot::PlayerlistDisplaySlot;
+use super::sidebar_display_slot::SidebarDisplaySlot;
+use crate::entity::PlayerEntity;
+use crate::scoreboard::{Ids, Objective, ScoreReference, Team, UpdateType};
 use crate::session::GeyserSession;
 
-/// Scoreboard slot positions from Java Edition protocol
-///
-/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/scoreboard/ScoreboardPosition.java
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ScoreboardPosition {
-    PlayerList,
-    Sidebar,
-    BelowName,
-    SidebarTeamBlack,
-    SidebarTeamDarkBlue,
-    SidebarTeamDarkGreen,
-    SidebarTeamDarkAqua,
-    SidebarTeamDarkRed,
-    SidebarTeamDarkPurple,
-    SidebarTeamGold,
-    SidebarTeamGray,
-    SidebarTeamDarkGray,
-    SidebarTeamBlue,
-    SidebarTeamGreen,
-    SidebarTeamAqua,
-    SidebarTeamRed,
-    SidebarTeamLightPurple,
-    SidebarTeamYellow,
-    SidebarTeamWhite,
+/// What a slot needs to know of the scoreboard
+pub struct SlotContext<'a> {
+    pub session: &'a GeyserSession,
+    /// The objective that the slot displays
+    pub objective: &'a Objective,
+    pub ids: &'a mut Ids,
+    pub player_to_team: &'a HashMap<String, Arc<Team>>,
 }
 
-impl ScoreboardPosition {
-    /// Get the category for this slot position.
-    /// Team-colored sidebars map to Sidebar.
-    pub fn slot_category(&self) -> ScoreboardPosition {
-        match self {
-            ScoreboardPosition::BelowName => ScoreboardPosition::BelowName,
-            ScoreboardPosition::PlayerList => ScoreboardPosition::PlayerList,
-            _ => ScoreboardPosition::Sidebar,
-        }
-    }
-
-    /// Get the Bedrock position name for this slot
-    pub fn position_name(&self) -> &'static str {
-        match self {
-            ScoreboardPosition::BelowName => "belowname",
-            ScoreboardPosition::PlayerList => "list",
-            _ => "sidebar",
-        }
-    }
-
-    /// Get the team color associated with this slot, if any
-    pub fn team_color(&self) -> Option<TeamColor> {
-        match self {
-            ScoreboardPosition::SidebarTeamBlack => Some(TeamColor::Black),
-            ScoreboardPosition::SidebarTeamDarkBlue => Some(TeamColor::DarkBlue),
-            ScoreboardPosition::SidebarTeamDarkGreen => Some(TeamColor::DarkGreen),
-            ScoreboardPosition::SidebarTeamDarkAqua => Some(TeamColor::DarkAqua),
-            ScoreboardPosition::SidebarTeamDarkRed => Some(TeamColor::DarkRed),
-            ScoreboardPosition::SidebarTeamDarkPurple => Some(TeamColor::DarkPurple),
-            ScoreboardPosition::SidebarTeamGold => Some(TeamColor::Gold),
-            ScoreboardPosition::SidebarTeamGray => Some(TeamColor::Gray),
-            ScoreboardPosition::SidebarTeamDarkGray => Some(TeamColor::DarkGray),
-            ScoreboardPosition::SidebarTeamBlue => Some(TeamColor::Blue),
-            ScoreboardPosition::SidebarTeamGreen => Some(TeamColor::Green),
-            ScoreboardPosition::SidebarTeamAqua => Some(TeamColor::Aqua),
-            ScoreboardPosition::SidebarTeamRed => Some(TeamColor::Red),
-            ScoreboardPosition::SidebarTeamLightPurple => Some(TeamColor::LightPurple),
-            ScoreboardPosition::SidebarTeamYellow => Some(TeamColor::Yellow),
-            ScoreboardPosition::SidebarTeamWhite => Some(TeamColor::White),
-            _ => None,
-        }
-    }
-}
-
-/// Base struct for scoreboard display slots.
-///
-/// Each display slot manages the display of an objective in a specific
-/// position (sidebar, player list, or below name). One objective can be
-/// shared across multiple slots, but each slot has its own ID and may
-/// filter which scores to display.
-pub struct DisplaySlot {
-    /// The session this slot belongs to
-    session: Arc<GeyserSession>,
-    /// The objective being displayed
-    objective: Arc<RwLock<Objective>>,
-    /// Unique ID for this display slot (different from objective name since
-    /// one objective can be in multiple slots)
+/// Identifies a slot. An objective can be displayed more than once, and the slots don't contain
+/// the same scores. So each one is an objective of its own on Bedrock.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SlotHandle {
     objective_id: String,
-    /// The slot position
-    slot: ScoreboardPosition,
-    /// Team color for team-colored sidebars
-    team_color: Option<TeamColor>,
-    /// Bedrock position name ("sidebar", "list", "belowname")
-    position_name: &'static str,
-    /// Current update type
-    update_type: UpdateType,
+    position: ScoreboardPosition,
 }
 
-impl DisplaySlot {
-    /// Create a new display slot.
-    ///
-    /// # Arguments
-    /// * `session` - The session this slot belongs to
-    /// * `objective` - The objective to display
-    /// * `slot` - The slot position
-    /// * `next_id` - A unique ID for this slot
-    pub fn new(
-        session: Arc<GeyserSession>,
-        objective: Arc<RwLock<Objective>>,
-        slot: ScoreboardPosition,
-        next_id: u64,
-    ) -> Self {
-        Self {
-            session,
-            objective,
-            objective_id: next_id.to_string(),
-            team_color: slot.team_color(),
-            position_name: slot.position_name(),
-            slot,
-            update_type: UpdateType::Add,
-        }
+impl SlotHandle {
+    pub fn new(id: i64, position: ScoreboardPosition) -> Self {
+        Self { objective_id: id.to_string(), position }
     }
 
-    /// Get the session
-    pub fn session(&self) -> &Arc<GeyserSession> {
-        &self.session
-    }
-
-    /// Get the objective
-    pub fn objective(&self) -> &Arc<RwLock<Objective>> {
-        &self.objective
-    }
-
-    /// Get the unique objective ID for this slot
     pub fn objective_id(&self) -> &str {
         &self.objective_id
     }
 
-    /// Get the slot position
     pub fn position(&self) -> ScoreboardPosition {
-        self.slot
+        self.position
     }
 
-    /// Get the team color, if any
-    pub fn team_color(&self) -> Option<TeamColor> {
-        self.team_color
+    /// Clears what Bedrock displays for the slot.
+    pub fn remove(&self, session: &GeyserSession) {
+        if self.position == ScoreboardPosition::BelowName {
+            belowname_display_slot::clear(session);
+        } else {
+            session.send_packet(&RemoveObjectivePacket::new(&self.objective_id));
+        }
+    }
+}
+
+enum Scores {
+    PlayerList(PlayerlistDisplaySlot),
+    Sidebar(SidebarDisplaySlot),
+    BelowName(BelownameDisplaySlot),
+}
+
+/// An objective that is displayed at a position
+pub struct DisplaySlot {
+    handle: SlotHandle,
+    objective: String,
+    update_type: UpdateType,
+    scores: Scores,
+}
+
+impl DisplaySlot {
+    pub fn new(handle: SlotHandle, objective: &str, context: &mut SlotContext) -> Self {
+        let scores = match handle.position {
+            ScoreboardPosition::PlayerList => Scores::PlayerList(PlayerlistDisplaySlot::new(context)),
+            ScoreboardPosition::BelowName => Scores::BelowName(BelownameDisplaySlot::default()),
+            _ => Scores::Sidebar(SidebarDisplaySlot::default()),
+        };
+        Self { handle, objective: objective.to_string(), update_type: UpdateType::Add, scores }
     }
 
-    /// Get the Bedrock position name
-    pub fn position_name(&self) -> &'static str {
-        self.position_name
+    pub fn handle(&self) -> &SlotHandle {
+        &self.handle
     }
 
-    /// Get the current update type
-    pub fn update_type(&self) -> UpdateType {
-        self.update_type
+    /// The Java name of the objective
+    pub fn objective(&self) -> &str {
+        &self.objective
     }
 
-    /// Set the update type
-    pub fn set_update_type(&mut self, update_type: UpdateType) {
-        self.update_type = update_type;
-    }
-
-    /// Mark this slot as needing an update.
-    /// Only changes if current state is Nothing.
     pub fn mark_needs_update(&mut self) {
         if self.update_type == UpdateType::Nothing {
             self.update_type = UpdateType::Update;
         }
     }
 
-    /// Remove this display slot.
-    /// Sets update type to Remove and sends RemoveObjectivePacket.
-    pub fn remove(&mut self) {
-        self.update_type = UpdateType::Remove;
-        self.send_remove_objective();
+    /// Something else is displayed on Bedrock now, so the objective has to be sent like a new one.
+    pub fn mark_needs_add(&mut self) {
+        self.update_type = UpdateType::Add;
     }
 
-    /// Send SetDisplayObjectivePacket to the client.
-    pub fn send_display_objective(&self) {
-        let objective = self.objective.read();
-        let packet = SetDisplayObjectivePacket::new(
-            self.position_name,
-            &self.objective_id,
-            objective.display_name(),
-            "dummy",
-            1, // 0 = ascending, 1 = descending
-        );
-        self.session.send_packet(&packet);
+    /// Collects the changed scores, and sends the objective if that has changed.
+    pub fn render(
+        &mut self,
+        context: &mut SlotContext,
+        added: &mut Vec<ScoreInfo>,
+        removed: &mut Vec<ScoreInfo>,
+    ) {
+        let update_type = std::mem::replace(&mut self.update_type, UpdateType::Nothing);
+        let objective_id = &self.handle.objective_id;
+        let position = match &mut self.scores {
+            // This isn't an objective on Bedrock
+            Scores::BelowName(slot) => return slot.render(update_type, context),
+            Scores::PlayerList(slot) => {
+                slot.render(update_type, objective_id, added, removed);
+                "list"
+            }
+            Scores::Sidebar(slot) => {
+                slot.render(update_type, objective_id, context, added, removed);
+                "sidebar"
+            }
+        };
+
+        if update_type == UpdateType::Update {
+            context.session.send_packet(&RemoveObjectivePacket::new(objective_id));
+        }
+        if update_type != UpdateType::Nothing {
+            let name = context.objective.display_name();
+            const DESCENDING: i32 = 1;
+            let packet = SetDisplayObjectivePacket::new(position, objective_id, name, "dummy", DESCENDING);
+            context.session.send_packet(&packet);
+        }
     }
 
-    /// Send RemoveObjectivePacket to the client.
-    pub fn send_remove_objective(&self) {
-        let packet = RemoveObjectivePacket::new(&self.objective_id);
-        self.session.send_packet(&packet);
+    pub fn add_score(&mut self, session: &GeyserSession, reference: &Arc<ScoreReference>, ids: &mut Ids) {
+        match &mut self.scores {
+            Scores::PlayerList(slot) => slot.add_score(session, reference, ids),
+            Scores::BelowName(slot) => slot.add_score(session, reference),
+            // It selects its scores when it's rendered
+            Scores::Sidebar(_) => {}
+        }
+    }
+
+    pub fn player_registered(&mut self, context: &mut SlotContext, player: &Arc<PlayerEntity>) {
+        match &mut self.scores {
+            Scores::PlayerList(slot) => {
+                slot.player_registered(context, &player.username().unwrap_or_default(), player.geyser_id());
+            }
+            Scores::BelowName(slot) => slot.player_registered(context, player),
+            Scores::Sidebar(_) => {}
+        }
+    }
+
+    pub fn player_removed(&mut self, player: &PlayerEntity) {
+        match &mut self.scores {
+            Scores::PlayerList(slot) => slot.player_removed(player),
+            Scores::BelowName(slot) => slot.player_removed(player),
+            Scores::Sidebar(_) => {}
+        }
+    }
+
+    pub fn set_team_for(&mut self, team: &Arc<Team>, names: &HashSet<String>) {
+        if let Scores::Sidebar(slot) = &mut self.scores {
+            slot.set_team_for(team, names);
+        }
     }
 }

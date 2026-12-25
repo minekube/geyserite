@@ -93,6 +93,9 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
                 session.fast_switch_dimension(fake_dim);
             }
 
+            // Nothing of the old server is here anymore
+            session.remove_all_entities();
+
             // Remove all boss bars and re-add after dimension change
             // Boss bars need to be re-created after respawn/dimension change
             {

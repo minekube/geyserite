@@ -162,11 +162,9 @@ pub fn block_entity_tag(
 /// Puts the block into the chunk cache, together with an empty chunk around it
 #[cfg(test)]
 pub(crate) fn update_test_chunk(session: &GeyserSession, state: BlockState, (x, y, z): Position) {
-    use crate::session::cache::chunk_cache::{CachedChunk, ChunkPosition};
     let mut cache = session.chunk_cache().write();
-    let chunk = CachedChunk::new(ChunkPosition::new(x >> 4, z >> 4), cache.section_count());
-    cache.add_chunk(chunk);
-    cache.set_block_at(x, y, z, state.java_id());
+    cache.add_empty_chunk(x >> 4, z >> 4);
+    cache.update_block(x, y, z, state.java_id());
 }
 
 #[cfg(test)]

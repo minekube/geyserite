@@ -53,7 +53,7 @@ use crate::translator::protocol::java::{
     JavaDisguisedChatTranslator,
     JavaEntityEventTranslator,
     JavaExplodeTranslator,
-    JavaForgetLevelChunkTranslator,
+    JavaForgetLevelChunkTranslator, JavaLevelChunkWithLightTranslator,
     JavaGameEventTranslator,
     JavaHurtAnimationTranslator,
     JavaInitializeBorderTranslator,
@@ -767,97 +767,8 @@ impl JavaPacketHandler {
     }
 
     fn handle_level_chunk_with_light(&self, data: &mut Bytes) {
-        tracing::debug!("[CHUNK HANDLER] handle_level_chunk_with_light called");
         match ClientboundLevelChunkWithLightPacket::deserialize(data) {
-            Ok(pkt) => {
-                tracing::debug!("[CHUNK HANDLER] Received chunk packet for ({}, {}) with {} bytes of chunk data",
-                    pkt.x, pkt.z, pkt.chunk_data.len());
-                use crate::level::bedrock_dimension::BedrockDimension;
-                use crate::registry::BlockRegistries;
-                use crate::session::cache::ChunkPosition;
-                use crate::translator::protocol::java::level_chunk_with_light::JavaLevelChunkWithLightTranslator;
-                use std::collections::HashSet;
-
-                // Get dimension info
-                let bedrock_dim = self.session.bedrock_dimension();
-                let dimension = match bedrock_dim {
-                    0 => BedrockDimension::OVERWORLD,
-                    1 => BedrockDimension::THE_NETHER,
-                    2 => BedrockDimension::THE_END,
-                    _ => BedrockDimension::OVERWORLD,
-                };
-
-                let chunk_height = (dimension.height >> 4) as usize;
-                let chunk_min_y = dimension.min_y;
-
-                // Try to get block mappings
-                let block_mappings = match self.session.block_mappings() {
-                    Some(m) => m,
-                    None => {
-                        // Block mappings not loaded yet - just cache position
-                        let position = ChunkPosition::new(pkt.x, pkt.z);
-                        let cached_chunk = crate::session::cache::CachedChunk::new(position, chunk_height);
-                        self.session.chunk_cache().write().add_chunk(cached_chunk);
-                        debug!("Received chunk ({}, {}) - block registry not loaded", pkt.x, pkt.z);
-                        return;
-                    }
-                };
-
-                // Get waterlogged blocks set
-                let waterlogged_blocks: HashSet<i32> = BlockRegistries::waterlogged_states()
-                    .iter_keys()
-                    .into_iter()
-                    .collect();
-
-                // Biome lookup: Java biome registry ID -> Bedrock biome ID
-                // Uses the RegistryCache which was populated during the configuration phase
-                // from the server's registry data. This maps biome identifiers like
-                // "minecraft:plains" to their corresponding Bedrock biome IDs.
-                // The lock isn't kept, because block entities need the registries, too.
-                let current_bedrock_dimension = self.session.bedrock_dimension();
-                let biome_lookup = |java_id: i32| -> i32 {
-                    let registry_cache = self.session.registry_cache().read();
-                    registry_cache.bedrock_biome_id(java_id, current_bedrock_dimension)
-                };
-
-                // Translate the chunk
-                if let Some((section_count, chunk_data)) = JavaLevelChunkWithLightTranslator::translate_chunk(
-                    pkt.x,
-                    pkt.z,
-                    &pkt.chunk_data,
-                    chunk_height,
-                    chunk_min_y,
-                    &block_mappings,
-                    &dimension,
-                    &waterlogged_blocks,
-                    biome_lookup,
-                    &pkt.block_entities,
-                    &self.session,
-                ) {
-                    // Send chunk to Bedrock client
-                    let level_chunk = bedrock_protocol_rs::packet::LevelChunkPacket::new(
-                        pkt.x,
-                        pkt.z,
-                        bedrock_dim,
-                        section_count,
-                        chunk_data,
-                    );
-
-                    self.session.send_packet(&level_chunk);
-
-                    // Update chunk cache
-                    let position = ChunkPosition::new(pkt.x, pkt.z);
-                    let cached_chunk = crate::session::cache::CachedChunk::new(position, chunk_height);
-                    self.session.chunk_cache().write().add_chunk(cached_chunk);
-
-                    tracing::info!("[CHUNK] Translated and sent chunk ({}, {}) with {} sections", pkt.x, pkt.z, section_count);
-
-                    // NOTE: Do NOT send ChunkBatchReceived here - wait for ChunkBatchFinished from server
-                    // Sending it prematurely may confuse the server's chunk batch state machine.
-                } else {
-                    tracing::warn!("[CHUNK] Failed to translate chunk ({}, {})", pkt.x, pkt.z);
-                }
-            }
+            Ok(pkt) => JavaLevelChunkWithLightTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode LevelChunkWithLight packet: {}", e),
         }
     }

@@ -28,7 +28,7 @@ const AIR: i32 = 0;
 pub fn update_block(session: &GeyserSession, java_state: i32, position: Position) {
     update_block_client_side(session, java_state, position);
     let (x, y, z) = position;
-    session.chunk_cache().write().set_block_at(x, y, z, java_state);
+    session.chunk_cache().write().update_block(x, y, z, java_state);
 }
 
 /// Updates a block, but only for the client
@@ -180,7 +180,6 @@ fn send_door(session: &GeyserSession, state: BlockState, position: Position) {
 mod tests {
     use super::*;
     use crate::level::block::java_block::state;
-    use crate::session::cache::chunk_cache::{CachedChunk, ChunkPosition};
     use crate::session::cache::skull_cache::tests::session_with_defined_head;
     use crate::skin::web::testing::textures_property;
     use crate::translator::level::block::entity::translate_skull;
@@ -210,11 +209,7 @@ mod tests {
     #[tokio::test]
     async fn opening_the_upper_door_opens_the_lower_one() {
         let session = GeyserSession::for_test().await;
-        {
-            let mut cache = session.chunk_cache().write();
-            let chunk = CachedChunk::new(ChunkPosition::new(0, 0), cache.section_count());
-            cache.add_chunk(chunk);
-        }
+        session.chunk_cache().write().add_empty_chunk(0, 0);
         let door = |half, open| {
             state("oak_door", &[("facing", "east"), ("half", half), ("open", open)]).java_id()
         };

@@ -127,7 +127,7 @@ pub enum CommandPermission {
 }
 
 impl CommandPermission {
-    fn from_id(id: u32) -> Self {
+    pub(crate) fn from_id(id: u32) -> Self {
         match id {
             0 => Self::Any,
             1 => Self::GameDirectors,
@@ -154,7 +154,7 @@ pub enum PlayerPermission {
 }
 
 impl PlayerPermission {
-    fn from_id(id: u32) -> Self {
+    pub(crate) fn from_id(id: u32) -> Self {
         match id {
             0 => Self::Visitor,
             1 => Self::Member,

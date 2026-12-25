@@ -3,7 +3,7 @@
 //! Run with: cargo bench -p bedrock-protocol-rs
 
 use bedrock_protocol_rs::packet::{
-    set_time::SetTimePacket, set_title::SetTitlePacket, text::TextPacket, VersionedPacket,
+    SetTimePacket, SetTitlePacket, TextPacket, VersionedPacket,
 };
 use bedrock_protocol_rs::types::{VarIntRead, VarIntWrite};
 use bytes::{Bytes, BytesMut};
@@ -96,7 +96,7 @@ fn packet_serialize_benchmark(c: &mut Criterion) {
 
     // SetTitlePacket - moderate complexity with strings and version gating
     let set_title = SetTitlePacket {
-        title_type: bedrock_protocol_rs::packet::set_title::TitleType::Title,
+        title_type: bedrock_protocol_rs::packet::TitleType::Title,
         text: "Hello World".to_string(),
         fade_in_time: 10,
         stay_time: 70,
@@ -115,7 +115,7 @@ fn packet_serialize_benchmark(c: &mut Criterion) {
 
     // TextPacket - complex packet with conditional fields
     let text = TextPacket {
-        text_type: bedrock_protocol_rs::packet::text::TextType::Chat,
+        text_type: bedrock_protocol_rs::packet::TextType::Chat,
         needs_translation: false,
         source_name: "Player".to_string(),
         message: "Hello everyone!".to_string(),
@@ -145,7 +145,7 @@ fn packet_deserialize_benchmark(c: &mut Criterion) {
     let set_time_bytes = set_time_buf.freeze();
 
     let set_title = SetTitlePacket {
-        title_type: bedrock_protocol_rs::packet::set_title::TitleType::Title,
+        title_type: bedrock_protocol_rs::packet::TitleType::Title,
         text: "Hello World".to_string(),
         fade_in_time: 10,
         stay_time: 70,
@@ -159,7 +159,7 @@ fn packet_deserialize_benchmark(c: &mut Criterion) {
     let set_title_bytes = set_title_buf.freeze();
 
     let text = TextPacket {
-        text_type: bedrock_protocol_rs::packet::text::TextType::Chat,
+        text_type: bedrock_protocol_rs::packet::TextType::Chat,
         needs_translation: false,
         source_name: "Player".to_string(),
         message: "Hello everyone!".to_string(),

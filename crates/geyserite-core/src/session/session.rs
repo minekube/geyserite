@@ -12,8 +12,9 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use std::sync::Arc;
 use std::time::Duration;
 
+use bedrock_protocol_rs::packet::{CommandEnumData, UpdateSoftEnumPacket};
 use bedrock_protocol_rs::Connection;
-use parking_lot::{Mutex, RwLock};
+use parking_lot::{Mutex, MutexGuard, RwLock};
 use std::sync::Weak;
 use tokio::task::AbortHandle;
 use uuid::Uuid;
@@ -24,13 +25,14 @@ use super::cache::{
     AdvancementsCache, BlockBreakHandler, BlockEntityCache, BookEditCache, BossBarCache,
     BundleCache, ChunkCache, ComponentCache, DialogManager, EntityCache, EntityEffectCache,
     FormCache, ItemFrameCache, LodestoneCache, PistonCache, PreferencesCache, RegistryCache,
-    Scoreboard, SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
+    SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
 };
 use crate::entity::spectate::SpectateMode;
 use crate::entity::{Entity, EntityFlag, SessionPlayerEntity};
 use crate::entity::vehicle::{ClientVehicle, VehicleAttribute, VehicleController, VehicleEffect, VehicleKind};
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
 use crate::network::{DownstreamSession, UpstreamSession};
+use crate::scoreboard::Scoreboard;
 use crate::translator::inventory::InventoryTranslatorRegistry;
 use crate::translator::protocol::java::ServerLink;
 use crate::util::statistics::StatisticCategory;
@@ -884,8 +886,12 @@ pub struct GeyserSession {
     tag_cache: TagCache,
     /// Boss bar cache
     boss_bar_cache: RwLock<BossBarCache>,
-    /// Scoreboard cache
-    scoreboard: Scoreboard,
+    /// Objectives and teams. The entity cache can be locked while this is, but not the other way.
+    scoreboard: Mutex<Scoreboard>,
+
+    /// Everything that was sent to the Bedrock client
+    #[cfg(test)]
+    pub(crate) sent_packets: Mutex<Vec<bytes::Bytes>>,
     /// Advancements cache
     advancements_cache: AdvancementsCache,
     /// Gamerule settings-menu request/response state. Ported from: `GameRuleHandler.state`.
@@ -1131,9 +1137,6 @@ pub struct GeyserSession {
     /// rejects all subsequent movement packets with silent teleport-backs.
     tick_sender_running: AtomicBool,
 
-    #[cfg(test)]
-    sent_packets: Mutex<Vec<(u32, bytes::Bytes)>>,
-
     /// Counter for position reminder rate-limiting (matches Java Geyser's shouldSendPositionReminder).
     /// Incremented each tick; when it reaches 20, a position echo is sent and the counter resets.
     position_reminder_counter: AtomicU32,
@@ -1142,6 +1145,9 @@ pub struct GeyserSession {
     /// Packet recorder for debugging (optional, feature-gated)
     #[cfg(feature = "packet-capture")]
     packet_recorder: RwLock<Option<Arc<geyserite_debug::PacketRecorder>>>,
+    /// What was sent to the Java server, as tests have no connection to one
+    #[cfg(test)]
+    pub(crate) sent_java_packets: parking_lot::Mutex<Vec<(i32, bytes::Bytes)>>,
 }
 
 impl GeyserSession {
@@ -1213,7 +1219,9 @@ impl GeyserSession {
             world_border: WorldBorder::new(),
             tag_cache: TagCache::new(),
             boss_bar_cache: RwLock::new(BossBarCache::new()),
-            scoreboard: Scoreboard::new(),
+            scoreboard: Mutex::new(Scoreboard::default()),
+            #[cfg(test)]
+            sent_packets: Mutex::default(),
             advancements_cache: AdvancementsCache::new(),
             game_rule_state: RwLock::new(crate::level::game_rule::GameRuleRequestState::default()),
             structure_block_cache: RwLock::new(StructureBlockCache::new()),
@@ -1308,16 +1316,18 @@ impl GeyserSession {
             last_lower_door_position: RwLock::new(None),
             unconfirmed_teleport: RwLock::new(None),
             tick_sender_running: AtomicBool::new(false),
-            #[cfg(test)]
-            sent_packets: Mutex::default(),
             position_reminder_counter: AtomicU32::new(0),
             #[cfg(feature = "packet-capture")]
             packet_recorder: RwLock::new(None),
+            #[cfg(test)]
+            sent_java_packets: Default::default(),
         }
     }
 
     #[cfg(test)]
     pub(crate) async fn for_test() -> Self {
+        static ITEMS: std::sync::Once = std::sync::Once::new();
+        ITEMS.call_once(crate::registry::ItemRegistries::load);
         Self::new(
             Connection::for_test().await,
             crate::network::DEFAULT_BEDROCK_PROTOCOL,
@@ -1328,16 +1338,18 @@ impl GeyserSession {
     /// The packets of one type that were sent to the client since the last call
     #[cfg(test)]
     pub(crate) fn take_sent<P: bedrock_protocol_rs::packet::VersionedPacket>(&self) -> Vec<P> {
+        use bedrock_protocol_rs::types::VarIntWrite;
+
+        let mut id = bytes::BytesMut::new();
+        id.write_unsigned_var_int(P::packet_id());
         let mut sent = self.sent_packets.lock();
-        let (taken, others) = std::mem::take(&mut *sent)
-            .into_iter()
-            .partition(|(id, _)| *id == P::packet_id());
+        let (taken, others): (Vec<_>, Vec<_>) =
+            std::mem::take(&mut *sent).into_iter().partition(|packet| packet.starts_with(&id));
         *sent = others;
         let version = self.protocol_version();
-        let packets = taken as Vec<(u32, bytes::Bytes)>;
-        packets
-            .into_iter()
-            .map(|(_, mut data)| P::deserialize(&mut data, version).expect("it was just sent"))
+        taken
+            .iter()
+            .map(|packet| P::deserialize(&mut packet.slice(id.len()..), version).expect("it was just sent"))
             .collect()
     }
 
@@ -1534,33 +1546,10 @@ impl GeyserSession {
     /// Sets the accepted flag and sends the acknowledgement packet to the Java server.
     /// This is used during configuration phase when the server requires code of conduct acceptance.
     pub fn accept_code_of_conduct(&self) {
-        if self.accepted_code_of_conduct.load(Ordering::Acquire) {
-            return; // Already accepted
-        }
-        self.accepted_code_of_conduct.store(true, Ordering::Release);
+        use geyserite_protocol_java::packets::serverbound::ServerboundAcceptCodeOfConductPacket as Accept;
 
-        // Send acknowledgement packet to Java server
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundAcceptCodeOfConductPacket;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let mut buf = BytesMut::new();
-                    ServerboundAcceptCodeOfConductPacket::INSTANCE.encode(&mut buf);
-                    let raw = RawPacket::new(
-                        ServerboundAcceptCodeOfConductPacket::PACKET_ID,
-                        buf.freeze(),
-                    );
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send code of conduct acceptance: {}", e);
-                    }
-                }
-            });
+        if !self.accepted_code_of_conduct.swap(true, Ordering::AcqRel) {
+            self.send_java_in_any_state(Accept::PACKET_ID, |buf| Accept::INSTANCE.encode(buf));
         }
     }
 
@@ -2292,26 +2281,10 @@ impl GeyserSession {
     /// The right paddle turns when steering left or moving forward.
     /// The left paddle turns when steering right or moving forward.
     pub fn send_paddle_boat(&self, right_paddle: bool, left_paddle: bool) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundPaddleBoatPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundPaddleBoatPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundPaddleBoatPacket::new(right_paddle, left_paddle);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundPaddleBoatPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send paddle boat: {}", e);
-                    }
-                }
-            });
-        }
+        let packet = ServerboundPaddleBoatPacket::new(right_paddle, left_paddle);
+        self.send_java(ServerboundPaddleBoatPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send player input packet to Java server
@@ -2330,28 +2303,12 @@ impl GeyserSession {
         shift: bool,
         sprint: bool,
     ) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundPlayerInputPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundPlayerInputPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundPlayerInputPacket::new(
-                        forward, backward, left, right, jump, shift, sprint,
-                    );
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundPlayerInputPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send player input: {}", e);
-                    }
-                }
-            });
-        }
+        let packet = ServerboundPlayerInputPacket::new(
+            forward, backward, left, right, jump, shift, sprint,
+        );
+        self.send_java(ServerboundPlayerInputPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Check if should send sneak packet to dismount
@@ -3433,42 +3390,10 @@ impl GeyserSession {
     /// This is used for Floodgate form responses and other plugin communications.
     /// Based on Java's ServerboundCustomPayloadPacket.
     pub fn send_downstream_plugin_message(&self, channel: &str, data: &[u8]) {
-        let downstream = self.downstream.read();
-        let channel = channel.to_string();
-        let data = data.to_vec();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundCustomPayloadPacket::new(channel.clone(), data.clone());
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    // Use play phase packet ID since this is during gameplay
-                    let raw =
-                        RawPacket::new(ServerboundCustomPayloadPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!(
-                            "Failed to send plugin message to channel '{}': {}",
-                            channel,
-                            e
-                        );
-                    } else {
-                        tracing::debug!(
-                            "Sent plugin message to channel '{}' ({} bytes)",
-                            channel,
-                            data.len()
-                        );
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send plugin message - not connected to Java server");
-        }
+        let packet = ServerboundCustomPayloadPacket::new(channel.to_string(), data.to_vec());
+        self.send_java_in_any_state(ServerboundCustomPayloadPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Get access to the chunk cache
@@ -3573,11 +3498,27 @@ impl GeyserSession {
         self.boss_bar_cache.read().update_all(self);
     }
 
-    /// Get access to the scoreboard cache
+    /// The objectives and teams of the Java server. Updates of a session wait for each other here.
+    pub fn scoreboard(&self) -> MutexGuard<'_, Scoreboard> {
+        self.scoreboard.lock()
+    }
+
+    /// Adds a value to an enum of the commands.
     ///
-    /// Based on Java's `getWorldCache().getScoreboard()` method.
-    pub fn scoreboard(&self) -> &Scoreboard {
-        &self.scoreboard
+    /// Ported from: `GeyserSession.addCommandEnum(String, String)`
+    pub fn add_command_enum(&self, name: &str, value: &str) {
+        if self.command_suggestions_enabled() {
+            let values = CommandEnumData::soft_enum(name, vec![value.to_string()]);
+            self.send_packet(&UpdateSoftEnumPacket::add(values));
+        }
+    }
+
+    /// Ported from: `GeyserSession.removeCommandEnum(String, String)`
+    pub fn remove_command_enum(&self, name: &str, value: &str) {
+        if self.command_suggestions_enabled() {
+            let values = CommandEnumData::soft_enum(name, vec![value.to_string()]);
+            self.send_packet(&UpdateSoftEnumPacket::remove(values));
+        }
     }
 
     /// Get access to the advancements cache
@@ -3979,9 +3920,15 @@ impl GeyserSession {
         self.world_border.tick();
 
         // Tick all tickable entities (draw_tick always, tick only if game_should_update)
-        self.entity_cache()
-            .read()
-            .tick_entities(self, game_should_update);
+        // The entities may lock the cache themselves, for example to remove themselves
+        let tickable_entities = self.entity_cache().read().tickable_entities();
+        for entity in tickable_entities {
+            // draw_tick() is called every tick regardless of frozen state
+            entity.draw_tick(self);
+            if game_should_update {
+                entity.tick(self);
+            }
+        }
 
         // Java's concrete client-vehicle entity ticks run once every session
         // game tick. The generic Rust spawn path stores the same component here.
@@ -4249,36 +4196,14 @@ impl GeyserSession {
     /// Sends ServerboundPlayerCommandPacket with LEAVE_BED action.
     /// Called when player wakes up from a bed.
     pub fn send_leave_bed(&self) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            let entity_id = self.player_entity().base().entity_id();
+        use geyserite_protocol_java::packets::serverbound::{
+            PlayerState, ServerboundPlayerCommandPacket,
+        };
 
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::{
-                    PlayerState, ServerboundPlayerCommandPacket,
-                };
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet =
-                        ServerboundPlayerCommandPacket::new(entity_id, PlayerState::LeaveBed);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundPlayerCommandPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send leave bed: {}", e);
-                    } else {
-                        tracing::debug!("Sent leave bed packet");
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send leave bed - not connected to Java server");
-        }
+        let entity_id = self.player_entity().base().entity_id();
+        let packet =
+            ServerboundPlayerCommandPacket::new(entity_id, PlayerState::LeaveBed);
+        self.send_java(ServerboundPlayerCommandPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     // ==================== Form System ====================
@@ -4784,38 +4709,13 @@ impl GeyserSession {
     /// Based on Java's ServerboundRecipeBookChangeSettingsPacket.
     /// Sent when the player opens/closes the recipe book or toggles filtering.
     pub fn send_recipe_book_change_settings(&self, book_open: bool, filter_active: bool) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundRecipeBookChangeSettingsPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundRecipeBookChangeSettingsPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundRecipeBookChangeSettingsPacket::crafting(
-                        book_open,
-                        filter_active,
-                    );
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(
-                        ServerboundRecipeBookChangeSettingsPacket::PACKET_ID,
-                        buf.freeze(),
-                    );
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send recipe book settings: {}", e);
-                    } else {
-                        tracing::debug!(
-                            "Sent recipe book settings: book_open={}, filter_active={}",
-                            book_open,
-                            filter_active
-                        );
-                    }
-                }
-            });
-        }
+        let packet = ServerboundRecipeBookChangeSettingsPacket::crafting(
+            book_open,
+            filter_active,
+        );
+        self.send_java(ServerboundRecipeBookChangeSettingsPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send a message to the Bedrock client (player)
@@ -4890,32 +4790,10 @@ impl GeyserSession {
     /// Added in 1.21.6 for dialog system support. Sends a custom action identifier
     /// along with optional NBT payload data to the server.
     pub fn send_custom_click_action(&self, id: &str, payload: Option<Vec<u8>>) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            let id = id.to_string();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundCustomClickActionPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundCustomClickActionPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundCustomClickActionPacket::new(id.clone(), payload);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundCustomClickActionPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::warn!("Failed to send custom click action: {}", e);
-                    } else {
-                        tracing::debug!("Sent custom click action: {}", id);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send custom click action - not connected to Java server");
-        }
+        let packet = ServerboundCustomClickActionPacket::new(id.to_string(), payload);
+        self.send_java(ServerboundCustomClickActionPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send a respawn request to the Java server
@@ -4923,119 +4801,42 @@ impl GeyserSession {
     /// Called when the Bedrock client clicks respawn or finishes watching credits.
     /// Based on Java's ServerboundClientCommandPacket with ClientCommand.RESPAWN.
     pub fn send_respawn_request(&self) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::{
-                    ClientCommand, ServerboundClientCommandPacket,
-                };
+        use geyserite_protocol_java::packets::serverbound::{
+            ClientCommand, ServerboundClientCommandPacket,
+        };
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundClientCommandPacket::new(ClientCommand::PerformRespawn);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundClientCommandPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send respawn request: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send respawn - not connected to Java server");
-        }
+        let packet = ServerboundClientCommandPacket::new(ClientCommand::PerformRespawn);
+        self.send_java(ServerboundClientCommandPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send an arm swing animation to the Java server
     ///
     /// Based on Java's ServerboundSwingPacket with Hand.MAIN_HAND.
     pub fn send_arm_swing(&self) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::{Hand, ServerboundSwingPacket};
+        use geyserite_protocol_java::packets::serverbound::{Hand, ServerboundSwingPacket};
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundSwingPacket::new(Hand::MainHand);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundSwingPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send arm swing: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send arm swing - not connected to Java server");
-        }
+        let packet = ServerboundSwingPacket::new(Hand::MainHand);
+        self.send_java(ServerboundSwingPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send a cookie response to the Java server
     ///
     /// Based on Java's ServerboundCookieResponsePacket.
     pub fn send_cookie_response(&self, key: String, payload: Option<Vec<u8>>) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundCookieResponsePacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundCookieResponsePacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundCookieResponsePacket::new(key.clone(), payload);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundCookieResponsePacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send cookie response for '{}': {}", key, e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send cookie response - not connected to Java server");
-        }
+        let packet = ServerboundCookieResponsePacket::new(key, payload);
+        self.send_java_in_any_state(ServerboundCookieResponsePacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send teleport confirmation to the Java server
     ///
     /// Based on Java's ServerboundAcceptTeleportationPacket.
     pub fn send_teleport_confirmation(&self, teleport_id: i32) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundAcceptTeleportationPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundAcceptTeleportationPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundAcceptTeleportationPacket::new(teleport_id);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(
-                        ServerboundAcceptTeleportationPacket::PACKET_ID,
-                        buf.freeze(),
-                    );
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send teleport confirmation: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send teleport confirmation - not connected to Java server");
-        }
+        let packet = ServerboundAcceptTeleportationPacket::new(teleport_id);
+        self.send_java(ServerboundAcceptTeleportationPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send teleport acceptance to the Java server (AcceptTeleportation only).
@@ -5330,49 +5131,20 @@ impl GeyserSession {
         self.send_player_command(PlayerState::StopSprinting);
     }
 
-    /// Send start sneaking command
-    pub fn send_player_command_start_sneaking(&self) {
-        use geyserite_protocol_java::packets::serverbound::PlayerState;
-        self.send_player_command(PlayerState::StartSneaking);
-    }
 
-    /// Send stop sneaking command
-    pub fn send_player_command_stop_sneaking(&self) {
-        use geyserite_protocol_java::packets::serverbound::PlayerState;
-        self.send_player_command(PlayerState::StopSneaking);
-    }
 
     /// Send start elytra flying command
     pub fn send_player_command_start_elytra(&self) {
         use geyserite_protocol_java::packets::serverbound::PlayerState;
-        self.send_player_command(PlayerState::StartFlyingWithElytra);
+        self.send_player_command(PlayerState::StartElytraFlying);
     }
 
     /// Send player abilities packet with flying state
     pub fn send_player_abilities_flying(&self, flying: bool) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundPlayerAbilitiesPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundPlayerAbilitiesPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundPlayerAbilitiesPacket::new(flying);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundPlayerAbilitiesPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send player abilities: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send player abilities - not connected to Java server");
-        }
+        let packet = ServerboundPlayerAbilitiesPacket::new(flying);
+        self.send_java(ServerboundPlayerAbilitiesPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send a swing arm packet (attack animation)
@@ -5386,28 +5158,10 @@ impl GeyserSession {
     /// interaction loop explicitly emits an off-hand swing after an off-hand
     /// `InteractionResult::Success`.
     pub fn send_swing_hand(&self, hand: geyserite_protocol_java::packets::serverbound::Hand) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundSwingPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundSwingPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundSwingPacket::new(hand);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundSwingPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send swing: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send swing - not connected to Java server");
-        }
+        let packet = ServerboundSwingPacket::new(hand);
+        self.send_java(ServerboundSwingPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send a player action packet for block digging
@@ -5423,30 +5177,11 @@ impl GeyserSession {
         face: geyserite_protocol_java::packets::serverbound::Direction,
         sequence: i32,
     ) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundPlayerActionPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundPlayerActionPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet =
-                        ServerboundPlayerActionPacket::new(status, x, y, z, face, sequence);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundPlayerActionPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send player action: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send player action - not connected to Java server");
-        }
+        let packet =
+            ServerboundPlayerActionPacket::new(status, x, y, z, face, sequence);
+        self.send_java(ServerboundPlayerActionPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send an entity interact packet to the Java server
@@ -5475,31 +5210,13 @@ impl GeyserSession {
         hand: geyserite_protocol_java::packets::serverbound::Hand,
         location: (f64, f64, f64),
     ) {
-        let downstream = self.downstream.read();
-        let sneaking = self.sneaking.load(std::sync::atomic::Ordering::Acquire);
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundInteractPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundInteractPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundInteractPacket::interact_at(
-                        entity_id, location.0, location.1, location.2, hand, sneaking,
-                    );
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundInteractPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send entity interact: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send entity interact - not connected to Java server");
-        }
+        let sneaking = self.sneaking.load(std::sync::atomic::Ordering::Acquire);
+        let packet = ServerboundInteractPacket::interact_at(
+            entity_id, location.0, location.1, location.2, hand, sneaking,
+        );
+        self.send_java(ServerboundInteractPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send the ordered packet sequence produced by one Bedrock entity interaction.
@@ -5514,48 +5231,11 @@ impl GeyserSession {
         hands: Vec<geyserite_protocol_java::packets::serverbound::Hand>,
         swing: Option<geyserite_protocol_java::packets::serverbound::Hand>,
     ) {
-        let downstream = self.downstream.read();
-        let sneaking = self.sneaking.load(std::sync::atomic::Ordering::Acquire);
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::{
-                    ServerboundInteractPacket, ServerboundSwingPacket,
-                };
-
-                let mut client_guard = client.lock().await;
-                if !client_guard.is_connected() {
-                    return;
-                }
-
-                for hand in hands {
-                    let packet = ServerboundInteractPacket::interact_at(
-                        entity_id, location.0, location.1, location.2, hand, sneaking,
-                    );
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundInteractPacket::PACKET_ID, buf.freeze());
-                    if let Err(error) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send entity interact: {}", error);
-                    }
-                }
-
-                if let Some(hand) = swing {
-                    let packet = ServerboundSwingPacket::new(hand);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundSwingPacket::PACKET_ID, buf.freeze());
-                    if let Err(error) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send interaction swing: {}", error);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!(
-                "Cannot send entity interaction sequence - not connected to Java server"
-            );
+        for hand in hands {
+            self.send_entity_interact_at(entity_id, hand, location);
+        }
+        if let Some(hand) = swing {
+            self.send_swing_hand(hand);
         }
     }
 
@@ -5564,29 +5244,10 @@ impl GeyserSession {
     /// Ported from the spectator branch of
     /// `BedrockInventoryTransactionTranslator`'s item-use-on-entity handling.
     pub fn send_spectator_entity_action(&self, entity_id: i32) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundSpectatorActionPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundSpectatorActionPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundSpectatorActionPacket::new(Some(entity_id));
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundSpectatorActionPacket::PACKET_ID, buf.freeze());
-                    if let Err(error) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send spectator entity action: {}", error);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send spectator entity action - not connected to Java server");
-        }
+        let packet = ServerboundSpectatorActionPacket::new(Some(entity_id));
+        self.send_java(ServerboundSpectatorActionPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send an entity attack packet to the Java server
@@ -5594,28 +5255,10 @@ impl GeyserSession {
     /// Based on Java's `ServerboundAttackPacket`, new in protocol 775 (26.1) - split out of the
     /// old `ServerboundInteractPacket`'s `ATTACK` action (see [`Self::send_entity_interact`]).
     pub fn send_entity_attack(&self, entity_id: i32) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundAttackPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundAttackPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundAttackPacket::new(entity_id);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundAttackPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send entity attack: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send entity attack - not connected to Java server");
-        }
+        let packet = ServerboundAttackPacket::new(entity_id);
+        self.send_java(ServerboundAttackPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Use an item in the player's hand
@@ -5623,7 +5266,7 @@ impl GeyserSession {
     /// Based on Java's GeyserSession.useItem() method.
     /// Sends ServerboundUseItemPacket for using items in air (eat food, throw ender pearl, etc.)
     pub fn use_item(&self, hand: geyserite_protocol_java::packets::serverbound::Hand) {
-        use geyserite_protocol_java::packets::serverbound::Hand;
+        use geyserite_protocol_java::packets::serverbound::{Hand, ServerboundUseItemPacket};
 
         if self.player_entity.base().get_flag(EntityFlag::UsingItem) {
             return;
@@ -5651,28 +5294,8 @@ impl GeyserSession {
         // Get next prediction sequence
         let sequence = self.world_cache().next_prediction_sequence();
 
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundUseItemPacket;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundUseItemPacket::new(hand, sequence, yaw, pitch);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundUseItemPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send use item: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send use item - not connected to Java server");
-        }
+        let packet = ServerboundUseItemPacket::new(hand, sequence, yaw, pitch);
+        self.send_java(ServerboundUseItemPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Release the currently using item (e.g., release bow, stop eating)
@@ -5680,38 +5303,19 @@ impl GeyserSession {
     /// Based on Java's GeyserSession.releaseItem() method.
     /// Sends ServerboundPlayerActionPacket with RELEASE_USE_ITEM action.
     pub fn release_item(&self) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::{
-                    Direction, PlayerActionStatus, ServerboundPlayerActionPacket,
-                };
+        use geyserite_protocol_java::packets::serverbound::{
+            Direction, PlayerActionStatus, ServerboundPlayerActionPacket,
+        };
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundPlayerActionPacket::new(
-                        PlayerActionStatus::ReleaseUseItem,
-                        0,
-                        0,
-                        0,
-                        Direction::Down,
-                        0,
-                    );
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundPlayerActionPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send release item: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send release item - not connected to Java server");
-        }
+        let packet = ServerboundPlayerActionPacket::new(
+            PlayerActionStatus::ReleaseUseItem,
+            0,
+            0,
+            0,
+            Direction::Down,
+            0,
+        );
+        self.send_java(ServerboundPlayerActionPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Stop shield blocking and notify the Java server.
@@ -5792,6 +5396,8 @@ impl GeyserSession {
         cursor_y: f32,
         cursor_z: f32,
     ) {
+        use geyserite_protocol_java::packets::serverbound::ServerboundUseItemOnPacket;
+
         tracing::info!(
             "[USE_ITEM_ON] at ({}, {}, {}) face={:?} hand={:?}",
             x,
@@ -5802,122 +5408,43 @@ impl GeyserSession {
         );
         let sequence = self.world_cache().next_prediction_sequence();
 
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundUseItemOnPacket;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundUseItemOnPacket::new(
-                        hand, x, y, z, face, cursor_x, cursor_y, cursor_z,
-                        false, // inside_block
-                        false, // world_border_hit
-                        sequence,
-                    );
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundUseItemOnPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send use item on: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send use item on - not connected to Java server");
-        }
+        let packet = ServerboundUseItemOnPacket::new(
+            hand, x, y, z, face, cursor_x, cursor_y, cursor_z,
+            false, // inside_block
+            false, // world_border_hit
+            sequence,
+        );
+        self.send_java(ServerboundUseItemOnPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Pick item from block (creative mode middle-click)
     ///
     /// Sends ServerboundPickItemFromBlockPacket to Java server.
     pub fn send_pick_item_from_block(&self, x: i32, y: i32, z: i32, include_data: bool) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundPickItemFromBlockPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundPickItemFromBlockPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundPickItemFromBlockPacket::new(x, y, z, include_data);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundPickItemFromBlockPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send pick item from block: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send pick item from block - not connected to Java server");
-        }
+        let packet = ServerboundPickItemFromBlockPacket::new(x, y, z, include_data);
+        self.send_java(ServerboundPickItemFromBlockPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Pick item from entity (creative mode middle-click on entity)
     ///
     /// Sends ServerboundPickItemFromEntityPacket to Java server.
     pub fn send_pick_item_from_entity(&self, entity_id: i32, include_data: bool) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundPickItemFromEntityPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundPickItemFromEntityPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundPickItemFromEntityPacket::new(entity_id, include_data);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(
-                        ServerboundPickItemFromEntityPacket::PACKET_ID,
-                        buf.freeze(),
-                    );
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send pick item from entity: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send pick item from entity - not connected to Java server");
-        }
+        let packet = ServerboundPickItemFromEntityPacket::new(entity_id, include_data);
+        self.send_java(ServerboundPickItemFromEntityPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send hotbar slot selection to the Java server
     ///
     /// Sends ServerboundSetCarriedItemPacket to Java server.
     pub fn send_set_carried_item(&self, slot: i16) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundSetCarriedItemPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundSetCarriedItemPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundSetCarriedItemPacket::new(slot);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundSetCarriedItemPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send set carried item: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send set carried item - not connected to Java server");
-        }
+        let packet = ServerboundSetCarriedItemPacket::new(slot);
+        self.send_java(ServerboundSetCarriedItemPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send container close to the Java server
@@ -5981,28 +5508,10 @@ impl GeyserSession {
     /// Sends ServerboundEditBookPacket to Java server.
     /// If `title` is Some, this signs the book. If None, just saves edits.
     pub fn send_edit_book(&self, slot: i32, pages: Vec<String>, title: Option<String>) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundEditBookPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundEditBookPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundEditBookPacket::new(slot, pages, title);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundEditBookPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send edit book: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send edit book - not connected to Java server");
-        }
+        let packet = ServerboundEditBookPacket::new(slot, pages, title);
+        self.send_java(ServerboundEditBookPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send rename item packet to the Java server
@@ -6034,29 +5543,10 @@ impl GeyserSession {
         &self,
         mode: geyserite_protocol_java::packets::serverbound::GameMode,
     ) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundChangeGameModePacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundChangeGameModePacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundChangeGameModePacket::new(mode);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundChangeGameModePacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send change game mode: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send change game mode - not connected to Java server");
-        }
+        let packet = ServerboundChangeGameModePacket::new(mode);
+        self.send_java(ServerboundChangeGameModePacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send a player position+rotation update to the Java server
@@ -6162,29 +5652,10 @@ impl GeyserSession {
     ///
     /// Based on Java's ServerboundMovePlayerRotPacket.
     pub fn send_rotation(&self, yaw: f32, pitch: f32, on_ground: bool) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundMovePlayerRotPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundMovePlayerRotPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundMovePlayerRotPacket::new(yaw, pitch, on_ground, false);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundMovePlayerRotPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send rotation: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send rotation - not connected to Java server");
-        }
+        let packet = ServerboundMovePlayerRotPacket::new(yaw, pitch, on_ground, false);
+        self.send_java(ServerboundMovePlayerRotPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send a vehicle movement update to the Java server
@@ -6192,28 +5663,10 @@ impl GeyserSession {
     /// Sent when the player is riding a vehicle (boat, minecart, horse, etc.)
     /// to update the vehicle's position.
     pub fn send_vehicle_move(&self, x: f64, y: f64, z: f64, yaw: f32, pitch: f32, on_ground: bool) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundMoveVehiclePacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundMoveVehiclePacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundMoveVehiclePacket::new(x, y, z, yaw, pitch, on_ground);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundMoveVehiclePacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send vehicle move: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send vehicle move - not connected to Java server");
-        }
+        let packet = ServerboundMoveVehiclePacket::new(x, y, z, yaw, pitch, on_ground);
+        self.send_java(ServerboundMoveVehiclePacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     // ==================== Upstream (Bedrock Client) Packet Sending ====================
@@ -6235,15 +5688,10 @@ impl GeyserSession {
         // Serialize: VarInt packet ID + packet data
         let mut buf = BytesMut::new();
         buf.write_unsigned_var_int(packet_id);
-        #[cfg(test)]
-        let id_len = buf.len();
         if let Err(e) = packet.serialize(&mut buf, protocol_version) {
             tracing::error!("Failed to serialize packet {}: {}", packet_id, e);
             return false;
         }
-        #[cfg(test)]
-        let body_len = buf.len() - id_len;
-
         let data_len = buf.len();
         let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
         tracing::debug!(
@@ -6255,6 +5703,8 @@ impl GeyserSession {
         );
 
         let data = buf.freeze();
+        #[cfg(test)]
+        self.sent_packets.lock().push(data.clone());
 
         // Capture packet if recording enabled
         #[cfg(feature = "packet-capture")]
@@ -6278,9 +5728,6 @@ impl GeyserSession {
                 }
             }
         }
-
-        #[cfg(test)]
-        self.sent_packets.lock().push((packet_id, data.slice(data.len() - body_len..)));
 
         // Queue to channel instead of spawning - background task handles async send
         let upstream = self.upstream.read();
@@ -7156,6 +6603,11 @@ impl GeyserSession {
         self.bedrock_dimension.load(Ordering::Acquire)
     }
 
+    /// The dimension the Bedrock client is in, with its height
+    pub fn bedrock_dimension_type(&self) -> crate::level::bedrock_dimension::BedrockDimension {
+        crate::level::bedrock_dimension::BedrockDimension::by_id(self.bedrock_dimension())
+    }
+
     /// Set the Bedrock dimension ID
     pub fn set_bedrock_dimension(&self, dimension: i32) {
         self.bedrock_dimension.store(dimension, Ordering::Release);
@@ -7219,63 +6671,36 @@ impl GeyserSession {
         pack_id: uuid::Uuid,
         status: crate::translator::protocol::java::resource_pack_push::ResourcePackStatus,
     ) {
+        use geyserite_protocol_java::packets::serverbound::{
+            ResourcePackResponseStatus, ServerboundResourcePackResponsePacket,
+        };
+
         use crate::translator::protocol::java::resource_pack_push::ResourcePackStatus;
 
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::{
-                    ResourcePackResponseStatus, ServerboundResourcePackResponsePacket,
-                };
+        // Convert our status enum to protocol status
+        let proto_status = match status {
+            ResourcePackStatus::SuccessfullyDownloaded => {
+                ResourcePackResponseStatus::SuccessfullyDownloaded
+            }
+            ResourcePackStatus::Declined => ResourcePackResponseStatus::Declined,
+            ResourcePackStatus::FailedDownload => {
+                ResourcePackResponseStatus::FailedDownload
+            }
+            ResourcePackStatus::Accepted => ResourcePackResponseStatus::Accepted,
+            ResourcePackStatus::Downloaded => ResourcePackResponseStatus::Downloaded,
+            ResourcePackStatus::InvalidUrl => ResourcePackResponseStatus::InvalidUrl,
+            ResourcePackStatus::FailedReload => {
+                ResourcePackResponseStatus::FailedReload
+            }
+            ResourcePackStatus::Discarded => ResourcePackResponseStatus::Discarded,
+            ResourcePackStatus::SuccessfullyLoaded => {
+                // Java doesn't have SuccessfullyLoaded, use SuccessfullyDownloaded
+                ResourcePackResponseStatus::SuccessfullyDownloaded
+            }
+        };
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    // Convert our status enum to protocol status
-                    let proto_status = match status {
-                        ResourcePackStatus::SuccessfullyDownloaded => {
-                            ResourcePackResponseStatus::SuccessfullyDownloaded
-                        }
-                        ResourcePackStatus::Declined => ResourcePackResponseStatus::Declined,
-                        ResourcePackStatus::FailedDownload => {
-                            ResourcePackResponseStatus::FailedDownload
-                        }
-                        ResourcePackStatus::Accepted => ResourcePackResponseStatus::Accepted,
-                        ResourcePackStatus::Downloaded => ResourcePackResponseStatus::Downloaded,
-                        ResourcePackStatus::InvalidUrl => ResourcePackResponseStatus::InvalidUrl,
-                        ResourcePackStatus::FailedReload => {
-                            ResourcePackResponseStatus::FailedReload
-                        }
-                        ResourcePackStatus::Discarded => ResourcePackResponseStatus::Discarded,
-                        ResourcePackStatus::SuccessfullyLoaded => {
-                            // Java doesn't have SuccessfullyLoaded, use SuccessfullyDownloaded
-                            ResourcePackResponseStatus::SuccessfullyDownloaded
-                        }
-                    };
-
-                    let packet = ServerboundResourcePackResponsePacket::new(pack_id, proto_status);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(
-                        ServerboundResourcePackResponsePacket::PACKET_ID,
-                        buf.freeze(),
-                    );
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send resource pack response: {}", e);
-                    } else {
-                        tracing::debug!(
-                            "Sent resource pack response for {}: {:?}",
-                            pack_id,
-                            status
-                        );
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send resource pack response - not connected to Java server");
-        }
+        let packet = ServerboundResourcePackResponsePacket::new(pack_id, proto_status);
+        self.send_java_in_any_state(ServerboundResourcePackResponsePacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send a command block update to the Java server
@@ -7292,70 +6717,30 @@ impl GeyserSession {
         conditional: bool,
         automatic: bool,
     ) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundSetCommandBlockPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundSetCommandBlockPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundSetCommandBlockPacket::new(
-                        x,
-                        y,
-                        z,
-                        command,
-                        mode,
-                        track_output,
-                        conditional,
-                        automatic,
-                    );
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundSetCommandBlockPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send set command block: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send set command block - not connected to Java server");
-        }
+        let packet = ServerboundSetCommandBlockPacket::new(
+            x,
+            y,
+            z,
+            command,
+            mode,
+            track_output,
+            conditional,
+            automatic,
+        );
+        self.send_java(ServerboundSetCommandBlockPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send a command block minecart update to the Java server
     ///
     /// Based on Java's ServerboundSetCommandMinecartPacket.
     pub fn send_set_command_minecart(&self, entity_id: i32, command: String, track_output: bool) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundSetCommandMinecartPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundSetCommandMinecartPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet =
-                        ServerboundSetCommandMinecartPacket::new(entity_id, command, track_output);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(
-                        ServerboundSetCommandMinecartPacket::PACKET_ID,
-                        buf.freeze(),
-                    );
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send set command minecart: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send set command minecart - not connected to Java server");
-        }
+        let packet =
+            ServerboundSetCommandMinecartPacket::new(entity_id, command, track_output);
+        self.send_java(ServerboundSetCommandMinecartPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send a crafter slot state change to the Java server
@@ -7385,28 +6770,10 @@ impl GeyserSession {
         is_front_text: bool,
         lines: [String; 4],
     ) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundSignUpdatePacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundSignUpdatePacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundSignUpdatePacket::new(x, y, z, is_front_text, lines);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundSignUpdatePacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send sign update: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send sign update - not connected to Java server");
-        }
+        let packet = ServerboundSignUpdatePacket::new(x, y, z, is_front_text, lines);
+        self.send_java(ServerboundSignUpdatePacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send a jigsaw block update to the Java server
@@ -7424,41 +6791,22 @@ impl GeyserSession {
         final_state: String,
         joint_type: String,
     ) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundSetJigsawBlockPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundSetJigsawBlockPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    // Bedrock doesn't have priority values yet, so we use 0 for both
-                    let packet = ServerboundSetJigsawBlockPacket::new(
-                        x,
-                        y,
-                        z,
-                        name,
-                        target,
-                        pool,
-                        final_state,
-                        joint_type,
-                        0,
-                        0,
-                    );
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundSetJigsawBlockPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send set jigsaw block: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send set jigsaw block - not connected to Java server");
-        }
+        // Bedrock doesn't have priority values yet, so we use 0 for both
+        let packet = ServerboundSetJigsawBlockPacket::new(
+            x,
+            y,
+            z,
+            name,
+            target,
+            pool,
+            final_state,
+            joint_type,
+            0,
+            0,
+        );
+        self.send_java(ServerboundSetJigsawBlockPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send a structure block update to the Java server
@@ -7486,48 +6834,29 @@ impl GeyserSession {
         ignore_entities: bool,
         show_bounding_box: bool,
     ) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundSetStructureBlockPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundSetStructureBlockPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundSetStructureBlockPacket::new(
-                        x,
-                        y,
-                        z,
-                        action,
-                        mode,
-                        name,
-                        offset_x,
-                        offset_y,
-                        offset_z,
-                        size_x,
-                        size_y,
-                        size_z,
-                        mirror,
-                        rotation,
-                        integrity,
-                        seed,
-                        ignore_entities,
-                        show_bounding_box,
-                    );
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundSetStructureBlockPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send set structure block: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send set structure block - not connected to Java server");
-        }
+        let packet = ServerboundSetStructureBlockPacket::new(
+            x,
+            y,
+            z,
+            action,
+            mode,
+            name,
+            offset_x,
+            offset_y,
+            offset_z,
+            size_x,
+            size_y,
+            size_z,
+            mirror,
+            rotation,
+            integrity,
+            seed,
+            ignore_entities,
+            show_bounding_box,
+        );
+        self.send_java(ServerboundSetStructureBlockPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send a keep alive response to the Java server
@@ -7539,41 +6868,16 @@ impl GeyserSession {
     /// - Configuration state: serverbound ID 4
     /// - Game state: serverbound ID 0x1B (27)
     pub fn send_keep_alive_response(&self, id: i64) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            // Get current state BEFORE spawning - determines packet ID
-            let current_state = ds.state_sync();
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundKeepAlivePacket;
-                use geyserite_protocol_java::ProtocolState;
+        use geyserite_protocol_java::packets::serverbound::ServerboundKeepAlivePacket;
+        use geyserite_protocol_java::ProtocolState;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundKeepAlivePacket::new(id);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-
-                    // Use correct packet ID based on protocol state
-                    // Configuration state has different packet IDs than Game state
-                    let packet_id = match current_state {
-                        ProtocolState::Configuration => 4, // Configuration serverbound KeepAlive
-                        _ => ServerboundKeepAlivePacket::PACKET_ID, // Game state: 0x1B (27)
-                    };
-
-                    let raw = RawPacket::new(packet_id, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send keep alive response: {}", e);
-                    } else {
-                        tracing::trace!("Sent keep alive response to Java server: id={}, state={:?}, packet_id={}", id, current_state, packet_id);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send keep alive response - not connected to Java server");
-        }
+        // The configuration state has its own packet ids
+        let packet_id = match self.java_state() {
+            Some(ProtocolState::Configuration) => 4,
+            _ => ServerboundKeepAlivePacket::PACKET_ID,
+        };
+        let packet = ServerboundKeepAlivePacket::new(id);
+        self.send_java_in_any_state(packet_id, |buf| packet.encode(buf));
     }
 
     /// Send a pong response to the Java server
@@ -7586,46 +6890,16 @@ impl GeyserSession {
     /// - Configuration state: serverbound ID 5
     /// - Game state: serverbound ID 0x2C (44)
     pub fn send_pong(&self, id: i32) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            // Get current state BEFORE spawning - determines packet ID
-            let current_state = ds.state_sync();
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundPongPacket;
-                use geyserite_protocol_java::ProtocolState;
+        use geyserite_protocol_java::packets::serverbound::ServerboundPongPacket;
+        use geyserite_protocol_java::ProtocolState;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundPongPacket::new(id);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-
-                    // Use correct packet ID based on protocol state
-                    // Configuration state has different packet IDs than Game state
-                    let packet_id = match current_state {
-                        ProtocolState::Configuration => 5, // Configuration serverbound Pong
-                        _ => ServerboundPongPacket::PACKET_ID, // Game state: 0x2C (44)
-                    };
-
-                    let raw = RawPacket::new(packet_id, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send pong response: {}", e);
-                    } else {
-                        tracing::trace!(
-                            "Sent pong response to Java server: id={}, state={:?}, packet_id={}",
-                            id,
-                            current_state,
-                            packet_id
-                        );
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send pong response - not connected to Java server");
-        }
+        // The configuration state has its own packet ids
+        let packet_id = match self.java_state() {
+            Some(ProtocolState::Configuration) => 5,
+            _ => ServerboundPongPacket::PACKET_ID,
+        };
+        let packet = ServerboundPongPacket::new(id);
+        self.send_java_in_any_state(packet_id, |buf| packet.encode(buf));
     }
 
     /// Send a custom query answer to the Java server during login phase
@@ -7636,34 +6910,10 @@ impl GeyserSession {
     ///
     /// Based on Java's ServerboundCustomQueryAnswerPacket.
     pub fn send_custom_query_answer(&self, message_id: i32, data: Option<Vec<u8>>) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundCustomQueryAnswerPacket;
+        use geyserite_protocol_java::packets::serverbound::ServerboundCustomQueryAnswerPacket;
 
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundCustomQueryAnswerPacket::new(message_id, data);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundCustomQueryAnswerPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send custom query answer: {}", e);
-                    } else {
-                        tracing::debug!(
-                            "Sent custom query answer to Java server: message_id={}",
-                            message_id
-                        );
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send custom query answer - not connected to Java server");
-        }
+        let packet = ServerboundCustomQueryAnswerPacket::new(message_id, data);
+        self.send_java_in_any_state(ServerboundCustomQueryAnswerPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send known packs selection to the Java server during configuration phase
@@ -8052,8 +7302,8 @@ impl GeyserSession {
     ///
     /// Based on Java's GeyserConfig.getGameplay().getCommandSuggestions().
     pub fn command_suggestions_enabled(&self) -> bool {
-        crate::geyser::Geyser::instance()
-            .config()
+        crate::geyser::Geyser::try_instance()
+            .map_or_else(crate::config::GeyserConfig::default, crate::geyser::Geyser::config)
             .gameplay
             .command_suggestions
     }
@@ -8164,31 +7414,12 @@ impl GeyserSession {
     ///
     /// Sends a ServerboundClientCommandPacket with RequestStats action.
     pub fn request_statistics(&self) {
-        use bytes::BytesMut;
-        use geyserite_protocol_java::packet::RawPacket;
         use geyserite_protocol_java::packets::serverbound::{
             ClientCommand, ServerboundClientCommandPacket,
         };
 
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundClientCommandPacket::new(ClientCommand::RequestStats);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundClientCommandPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send statistics request: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot request statistics - not connected to Java server");
-        }
+        let packet = ServerboundClientCommandPacket::new(ClientCommand::RequestStats);
+        self.send_java(ServerboundClientCommandPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Get the advanced tooltips setting
@@ -8226,8 +7457,6 @@ impl GeyserSession {
     /// (matches Java's comment: "otherwise, the waiting form shows up *after* the edit form if
     /// the server responds too quickly").
     pub fn request_gamerules(&self) {
-        use bytes::BytesMut;
-        use geyserite_protocol_java::packet::RawPacket;
         use geyserite_protocol_java::packets::serverbound::{
             ClientCommand, ServerboundClientCommandPacket,
         };
@@ -8240,26 +7469,9 @@ impl GeyserSession {
             }
         });
 
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                let client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet =
-                        ServerboundClientCommandPacket::new(ClientCommand::RequestGameRuleValues);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundClientCommandPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to request gamerule values: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot request gamerule values - not connected to Java server");
-        }
+        let packet =
+            ServerboundClientCommandPacket::new(ClientCommand::RequestGameRuleValues);
+        self.send_java(ServerboundClientCommandPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Shows the "downloading gamerules" waiting form.
@@ -8383,34 +7595,15 @@ impl GeyserSession {
     /// Ported from: `GameRuleHandler.onGamerulesReceived`'s
     /// `session.sendDownstreamGamePacket(new ServerboundSetGameRulePacket(responses))` call.
     fn send_set_gamerules(&self, entries: std::collections::HashMap<String, String>) {
-        use bytes::BytesMut;
         use geyserite_protocol_java::data::ResourceKey;
-        use geyserite_protocol_java::packet::RawPacket;
         use geyserite_protocol_java::packets::serverbound::ServerboundSetGameRulePacket;
 
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                let client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let entries = entries
-                        .into_iter()
-                        .map(|(k, v)| (ResourceKey::parse(&k), v))
-                        .collect();
-                    let packet = ServerboundSetGameRulePacket::new(entries);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundSetGameRulePacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send updated gamerules: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send updated gamerules - not connected to Java server");
-        }
+        let entries = entries
+            .into_iter()
+            .map(|(k, v)| (ResourceKey::parse(&k), v))
+            .collect();
+        let packet = ServerboundSetGameRulePacket::new(entries);
+        self.send_java(ServerboundSetGameRulePacket::PACKET_ID, |buf| packet.encode(buf));
     }
 }
 

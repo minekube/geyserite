@@ -51,6 +51,7 @@ fn add_player(session: &GeyserSession, entry: &PlayerListEntry) {
     let player = session.player_entity();
     if uuid == player.base().uuid() {
         if let Some(name) = &entry.name {
+            session.set_username(name.clone());
             player.base().set_nametag(name.clone());
         }
         player.set_skin(session, textures(entry, |value, _| Textures::parse(value)));
@@ -58,8 +59,11 @@ fn add_player(session: &GeyserSession, entry: &PlayerListEntry) {
     }
     let textures = textures(entry, Textures::parse_signed).map(Arc::new);
     let geyser_id = session.entity_cache().read().next_entity_id();
-    let player = PlayerEntity::new(geyser_id, uuid, entry.name.clone(), textures);
-    session.entity_cache().write().add_player_entity(Arc::new(player));
+    let player = Arc::new(PlayerEntity::new(geyser_id, uuid, entry.name.clone(), textures));
+    let added = session.entity_cache().write().add_player_entity(player.clone());
+    if added {
+        session.scoreboard().player_registered(session, &player);
+    }
 }
 
 fn update_listed(session: &GeyserSession, entries: &[PlayerListEntry]) {

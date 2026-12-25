@@ -173,9 +173,13 @@ impl BedrockPacket for SetScorePacket {
 const SET_SCORE_V2168_TYPE_NAMES: [&str; 4] =
     ["remove", "changeplayer", "changeentity", "changefakeplayer"];
 
+impl SetScorePacket {
+    pub const PACKET_ID: u32 = 108;
+}
+
 impl VersionedPacket for SetScorePacket {
     fn packet_id() -> u32 {
-        108
+        Self::PACKET_ID
     }
 
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {

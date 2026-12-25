@@ -1760,9 +1760,9 @@ impl PacketHandler {
                             .actions
                             .iter()
                             .map(|a| TransactionAction {
-                                source_type: a.source.source_type.id(),
+                                source_type: a.source.source_type,
                                 window_id: a.source.container_id,
-                                source_flags: a.source.flag.id(),
+                                source_flag: a.source.flag,
                                 slot: a.slot,
                                 old_item: Some(TransactionItem {
                                     network_id: a.from_item.runtime_id,

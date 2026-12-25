@@ -99,39 +99,40 @@ pub enum DataComponentType {
     Container = 75,
     BlockState = 76,
     Bees = 77,
-    Lock = 78,
-    ContainerLoot = 79,
-    BreakSound = 80,
+    SulfurCubeContent = 78,
+    Lock = 79,
+    ContainerLoot = 80,
+    BreakSound = 81,
     // Entity variant components (for mob spawn eggs/buckets)
-    VillagerVariant = 81,
-    WolfVariant = 82,
-    WolfSoundVariant = 83,
-    WolfCollar = 84,
-    FoxVariant = 85,
-    SalmonSize = 86,
-    ParrotVariant = 87,
-    TropicalFishPattern = 88,
-    TropicalFishBaseColor = 89,
-    TropicalFishPatternColor = 90,
-    MooshroomVariant = 91,
-    RabbitVariant = 92,
-    PigVariant = 93,
-    PigSoundVariant = 94,
-    CowVariant = 95,
-    CowSoundVariant = 96,
-    ChickenVariant = 97,
-    ChickenSoundVariant = 98,
-    ZombieNautilusVariant = 99,
-    FrogVariant = 100,
-    HorseVariant = 101,
-    PaintingVariant = 102,
-    LlamaVariant = 103,
-    AxolotlVariant = 104,
-    CatVariant = 105,
-    CatSoundVariant = 106,
-    CatCollar = 107,
-    SheepColor = 108,
-    ShulkerColor = 109,
+    VillagerVariant = 82,
+    WolfVariant = 83,
+    WolfSoundVariant = 84,
+    WolfCollar = 85,
+    FoxVariant = 86,
+    SalmonSize = 87,
+    ParrotVariant = 88,
+    TropicalFishPattern = 89,
+    TropicalFishBaseColor = 90,
+    TropicalFishPatternColor = 91,
+    MooshroomVariant = 92,
+    RabbitVariant = 93,
+    PigVariant = 94,
+    PigSoundVariant = 95,
+    CowVariant = 96,
+    CowSoundVariant = 97,
+    ChickenVariant = 98,
+    ChickenSoundVariant = 99,
+    ZombieNautilusVariant = 100,
+    FrogVariant = 101,
+    HorseVariant = 102,
+    PaintingVariant = 103,
+    LlamaVariant = 104,
+    AxolotlVariant = 105,
+    CatVariant = 106,
+    CatSoundVariant = 107,
+    CatCollar = 108,
+    SheepColor = 109,
+    ShulkerColor = 110,
 }
 
 impl DataComponentType {
@@ -237,44 +238,45 @@ impl DataComponentType {
             75 => Some(Self::Container),
             76 => Some(Self::BlockState),
             77 => Some(Self::Bees),
-            78 => Some(Self::Lock),
-            79 => Some(Self::ContainerLoot),
-            80 => Some(Self::BreakSound),
-            81 => Some(Self::VillagerVariant),
-            82 => Some(Self::WolfVariant),
-            83 => Some(Self::WolfSoundVariant),
-            84 => Some(Self::WolfCollar),
-            85 => Some(Self::FoxVariant),
-            86 => Some(Self::SalmonSize),
-            87 => Some(Self::ParrotVariant),
-            88 => Some(Self::TropicalFishPattern),
-            89 => Some(Self::TropicalFishBaseColor),
-            90 => Some(Self::TropicalFishPatternColor),
-            91 => Some(Self::MooshroomVariant),
-            92 => Some(Self::RabbitVariant),
-            93 => Some(Self::PigVariant),
-            94 => Some(Self::PigSoundVariant),
-            95 => Some(Self::CowVariant),
-            96 => Some(Self::CowSoundVariant),
-            97 => Some(Self::ChickenVariant),
-            98 => Some(Self::ChickenSoundVariant),
-            99 => Some(Self::ZombieNautilusVariant),
-            100 => Some(Self::FrogVariant),
-            101 => Some(Self::HorseVariant),
-            102 => Some(Self::PaintingVariant),
-            103 => Some(Self::LlamaVariant),
-            104 => Some(Self::AxolotlVariant),
-            105 => Some(Self::CatVariant),
-            106 => Some(Self::CatSoundVariant),
-            107 => Some(Self::CatCollar),
-            108 => Some(Self::SheepColor),
-            109 => Some(Self::ShulkerColor),
+            78 => Some(Self::SulfurCubeContent),
+            79 => Some(Self::Lock),
+            80 => Some(Self::ContainerLoot),
+            81 => Some(Self::BreakSound),
+            82 => Some(Self::VillagerVariant),
+            83 => Some(Self::WolfVariant),
+            84 => Some(Self::WolfSoundVariant),
+            85 => Some(Self::WolfCollar),
+            86 => Some(Self::FoxVariant),
+            87 => Some(Self::SalmonSize),
+            88 => Some(Self::ParrotVariant),
+            89 => Some(Self::TropicalFishPattern),
+            90 => Some(Self::TropicalFishBaseColor),
+            91 => Some(Self::TropicalFishPatternColor),
+            92 => Some(Self::MooshroomVariant),
+            93 => Some(Self::RabbitVariant),
+            94 => Some(Self::PigVariant),
+            95 => Some(Self::PigSoundVariant),
+            96 => Some(Self::CowVariant),
+            97 => Some(Self::CowSoundVariant),
+            98 => Some(Self::ChickenVariant),
+            99 => Some(Self::ChickenSoundVariant),
+            100 => Some(Self::ZombieNautilusVariant),
+            101 => Some(Self::FrogVariant),
+            102 => Some(Self::HorseVariant),
+            103 => Some(Self::PaintingVariant),
+            104 => Some(Self::LlamaVariant),
+            105 => Some(Self::AxolotlVariant),
+            106 => Some(Self::CatVariant),
+            107 => Some(Self::CatSoundVariant),
+            108 => Some(Self::CatCollar),
+            109 => Some(Self::SheepColor),
+            110 => Some(Self::ShulkerColor),
             _ => None,
         }
     }
 
     /// Total number of known component types
-    pub const COUNT: usize = 110;
+    pub const COUNT: usize = 111;
 }
 
 /// A collection of data components attached to an item
@@ -2365,7 +2367,7 @@ fn read_component_patch(
                 components.set_profile(profile);
             }
             // The other components that are a single number
-            19 | 43 | 46 | 63 | 73 | 81..=93 | 95 | 97 | 100 | 101 | 103..=105 | 107..=109 => {
+            19 | 43 | 46 | 63 | 73 | 82..=94 | 96 | 98 | 101 | 102 | 104..=106 | 108..=110 => {
                 let value = DataComponentValue::Int(read_varint(buf)?);
                 if let Some(component_type) = DataComponentType::from_id(component_id) {
                     components.put(component_type, value);
@@ -2531,9 +2533,9 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
 
         // VarInt types
         // Sound/holder-bearing variants are excluded below for their custom-holder payloads.
-        // IDs 81-109 are animal variant types (wolf, parrot, fish, mooshroom,
+        // IDs 82-110 are animal variant types (wolf, parrot, fish, mooshroom,
         // rabbit, pig, cow, frog, horse, llama, axolotl, cat variants, sheep/shulker colors)
-        1 | 2 | 3 | 12 | 19 | 31 | 41 | 43 | 46 | 63 | 73 | 81..=93 | 95 | 97 | 100 | 101 | 103..=105 | 107..=109 => {
+        1 | 2 | 3 | 12 | 19 | 31 | 41 | 43 | 46 | 63 | 73 | 82..=94 | 96 | 98 | 101 | 102 | 104..=106 | 108..=110 => {
             let _ = read_varint(buf)?;
             Ok(())
         }
@@ -2569,7 +2571,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // NBT/CompoundTag types
-        0 | 47 | 57 | 59 | 78 | 79 => {
+        0 | 47 | 57 | 59 | 79 | 80 => {
             // CustomData, MapDecorations, DebugStickState, BucketEntityData, Lock, ContainerLoot
             skip_nbt(buf)
         }
@@ -2768,8 +2770,8 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
             Ok(())
         }
 
-        // UseRemainder
-        25 => skip_item_stack_template(buf),
+        // UseRemainder, SulfurCubeContent
+        25 | 78 => skip_item_stack_template(buf),
 
         // UseCooldown
         26 => {
@@ -3299,10 +3301,10 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // BreakSound
-        80 => skip_sound(buf),
+        81 => skip_sound(buf),
 
         // Sound variants, ZombieNautilusVariant - Holder<Key>
-        94 | 96 | 98 | 99 | 106 => {
+        95 | 97 | 99 | 100 | 107 => {
             let holder_id = read_varint(buf)?;
             if holder_id == 0 {
                 skip_resource_location(buf)?;
@@ -3311,7 +3313,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // PaintingVariant - Holder<PaintingVariant>
-        102 => {
+        103 => {
             let holder_id = read_varint(buf)?;
             if holder_id == 0 {
                 // Custom painting
@@ -3632,13 +3634,13 @@ mod tests {
             (40, SwingAnimation), (41, AdditionalTradeCost), (42, StoredEnchantments),
             (43, Dye), (44, DyedColor), (49, ChargedProjectiles), (50, BundleContents),
             (51, PotionContents), (56, Trim), (61, Instrument), (62, ProvidesTrimMaterial),
-            (63, OminousBottleAmplifier), (64, JukeboxPlayable), (80, BreakSound),
-            (81, VillagerVariant), (93, PigVariant), (94, PigSoundVariant),
-            (106, CatSoundVariant), (109, ShulkerColor),
+            (63, OminousBottleAmplifier), (64, JukeboxPlayable), (77, Bees), (78, SulfurCubeContent),
+            (79, Lock), (81, BreakSound), (82, VillagerVariant), (94, PigVariant),
+            (95, PigSoundVariant), (107, CatSoundVariant), (110, ShulkerColor),
         ] {
             assert_eq!(DataComponentType::from_id(id), Some(expected));
         }
-        assert_eq!(DataComponentType::COUNT, 110);
+        assert_eq!(DataComponentType::COUNT, 111);
     }
 
     #[test]

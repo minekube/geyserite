@@ -22,7 +22,6 @@ pub mod lodestone_cache;
 pub mod preferences;
 pub mod registry;
 pub mod registry_cache;
-pub mod scoreboard;
 pub mod skull_cache;
 pub mod structure_block;
 pub mod tag_cache;
@@ -39,7 +38,7 @@ pub use advancements::{
 pub use block_break::{BlockBreakHandler, BlockBreakStage, Direction as BlockBreakDirection};
 pub use book_edit::{BookEditAction, BookEditCache, PendingBookEdit};
 pub use boss_bar::{BossBar, BossBarCache};
-pub use chunk_cache::{CachedChunk, ChunkCache, ChunkPosition, ChunkSection, AIR_BLOCK_STATE};
+pub use chunk_cache::{ChunkCache, AIR_BLOCK_STATE};
 pub use component_cache::ComponentCache;
 pub use effect_cache::EntityEffectCache;
 
@@ -47,10 +46,6 @@ pub use effect_cache::EntityEffectCache;
 pub use super::dialog::{Dialog, DialogManager};
 pub use entity_cache::EntityCache;
 pub use geyser_camera_data::GeyserCameraData;
-pub use scoreboard::{
-    CollisionRule, NameTagVisibility, Objective, ObjectiveRenderType, Score, Scoreboard,
-    ScoreboardPosition, Team, UpdateType,
-};
 pub use structure_block::StructureBlockCache;
 pub use tag_cache::{item_tags, registry as tag_registry, TagCache};
 pub use teleport_cache::{TeleportCache, TeleportType};
