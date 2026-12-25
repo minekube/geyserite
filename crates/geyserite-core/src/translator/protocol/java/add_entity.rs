@@ -106,14 +106,17 @@ fn spawn_player(session: &GeyserSession, context: SpawnContext) {
         let geyser_id = session.entity_cache().read().next_entity_id();
         Arc::new(PlayerEntity::new(geyser_id, own.uuid(), Some(session.username()), own.textures()))
     } else {
-        let player = session.entity_cache().read().get_player_entity(&context.uuid);
-        let Some(player) = player else {
+        let player = session.entity_cache().read().spawnable_player(&context.uuid);
+        let Some((player, is_new)) = player else {
             tracing::error!(
                 "Can't spawn the player {}, as they are not in the player list",
                 crate::privacy::runtime_detail(&context.uuid)
             );
             return;
         };
+        if is_new {
+            session.scoreboard().player_entity_created(session, &player);
+        }
         player
     };
     player.set_entity_id(context.java_id);

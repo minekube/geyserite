@@ -16,7 +16,7 @@ use geyserite_protocol_java::packets::clientbound::{
 
 use super::display::slot::{DisplaySlot, SlotContext, SlotHandle};
 use super::{Objective, Team};
-use crate::entity::{Entity, PlayerEntity};
+use crate::entity::{Entity, PlayerEntity, PlayerListing};
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
 
@@ -291,7 +291,17 @@ impl Scoreboard {
     }
 
     /// A player was added to the player list. They don't have to be spawned.
-    pub fn player_registered(&mut self, session: &GeyserSession, player: &Arc<PlayerEntity>) {
+    pub fn player_registered(&mut self, session: &GeyserSession, player: &PlayerListing) {
+        self.for_slots(session, |slot, context| slot.player_registered(context, player));
+    }
+
+    /// A player of the player list is about to be spawned for the first time. Only now there is a
+    /// name for a text to be below of.
+    pub fn player_entity_created(&mut self, session: &GeyserSession, player: &Arc<PlayerEntity>) {
+        self.for_slots(session, |slot, context| slot.player_entity_created(context, player));
+    }
+
+    fn for_slots(&mut self, session: &GeyserSession, action: impl Fn(&mut DisplaySlot, &mut SlotContext)) {
         for slot in self.objective_slots.values_mut() {
             let Some(objective) = self.objectives.get(slot.objective()) else { continue };
             let mut context = SlotContext {
@@ -300,11 +310,11 @@ impl Scoreboard {
                 ids: &mut self.ids,
                 player_to_team: &self.player_to_team,
             };
-            slot.player_registered(&mut context, player);
+            action(slot, &mut context);
         }
     }
 
-    pub fn player_removed(&mut self, player: &PlayerEntity) {
+    pub fn player_removed(&mut self, player: &PlayerListing) {
         for slot in self.objective_slots.values_mut() {
             slot.player_removed(player);
         }

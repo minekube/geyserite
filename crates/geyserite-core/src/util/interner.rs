@@ -33,6 +33,7 @@ pub(crate) async fn clean_shared_memory() {
         interval.tick().await;
         crate::session::cache::advancements::clean_shared();
         crate::skin::provider::clean_caches();
+        crate::entity::clean_shared_profiles();
     }
 }
 

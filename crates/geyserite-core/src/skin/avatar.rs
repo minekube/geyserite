@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::provider::determine_fallback_skin_data;
 use super::textures::Textures;
-use crate::entity::PlayerEntity;
+use crate::entity::{PlayerEntity, PlayerListing};
 use crate::session::GeyserSession;
 
 /// Everything the skin code has to know about someone who looks like a player
@@ -25,7 +25,7 @@ pub struct Avatar {
 #[derive(Clone)]
 enum Kind {
     Own,
-    Player(Arc<PlayerEntity>),
+    Player(Arc<PlayerListing>),
     /// Never in the player list
     Other,
 }
@@ -43,10 +43,15 @@ impl Avatar {
         }
     }
 
-    pub fn player(player: &Arc<PlayerEntity>) -> Self {
+    pub fn player(player: &PlayerEntity) -> Self {
+        Self::listed(player.listing())
+    }
+
+    /// Someone in the player list, who may have no entity
+    pub fn listed(player: &Arc<PlayerListing>) -> Self {
         Self {
             uuid: player.uuid(),
-            username: player.username().unwrap_or_default(),
+            username: player.username().unwrap_or_default().to_string(),
             geyser_id: player.geyser_id(),
             textures: player.textures(),
             kind: Kind::Player(player.clone()),

@@ -9,7 +9,7 @@ use geyserite_protocol_java::packets::clientbound::{
     ClientboundPlayerInfoUpdatePacket, PlayerListEntry,
 };
 
-use crate::entity::PlayerEntity;
+use crate::entity::PlayerListing;
 use crate::session::GeyserSession;
 use crate::skin::manager::build_entry_from_cached_skin;
 use crate::skin::{Avatar, Textures};
@@ -58,14 +58,14 @@ fn add_player(session: &GeyserSession, entry: &PlayerListEntry) {
         player.set_skin(session, textures(entry, |value, _| Textures::parse(value)));
         return;
     }
-    if session.entity_cache().read().get_player_entity(&uuid).is_some() {
+    if session.entity_cache().read().get_player(&uuid).is_some() {
         // Who is there already stays as they are
         return;
     }
     let textures = textures(entry, Textures::parse_signed).map(Arc::new);
     let geyser_id = session.entity_cache().read().next_entity_id();
-    let player = Arc::new(PlayerEntity::new(geyser_id, uuid, entry.name.clone(), textures));
-    let added = session.entity_cache().write().add_player_entity(player.clone());
+    let player = Arc::new(PlayerListing::new(geyser_id, uuid, entry.name.clone(), textures));
+    let added = session.entity_cache().write().add_player(player.clone());
     if added {
         session.scoreboard().player_registered(session, &player);
     }
@@ -94,7 +94,7 @@ fn update_listed(session: &GeyserSession, entries: &[PlayerListEntry]) {
             continue;
         }
 
-        let player = session.entity_cache().read().get_player_entity(&uuid);
+        let player = session.entity_cache().read().get_player(&uuid);
         let Some(player) = player else {
             tracing::debug!(
                 "Ignoring player info update for unknown player: {}",
@@ -105,7 +105,7 @@ fn update_listed(session: &GeyserSession, entries: &[PlayerListEntry]) {
         if entry.listed && !limited {
             let is_first = added.insert(uuid);
             if is_first {
-                to_add.push(build_entry_from_cached_skin(session, &Avatar::player(&player)));
+                to_add.push(build_entry_from_cached_skin(session, &Avatar::listed(&player)));
             }
             if is_first || !player.is_listed() {
                 session.waypoint_list_player(&player);
@@ -157,7 +157,7 @@ mod tests {
         let [PlayerListAction::Add(added)] = sent.as_slice() else { panic!("{sent:?}") };
         assert_eq!((added[0].uuid, added[0].name.as_str()), (uuid, "Alex"));
         assert_eq!(added[0].skin.skin_data.len(), 64 * 64 * 4);
-        let player = session.entity_cache().read().get_player_entity(&uuid).unwrap();
+        let player = session.entity_cache().read().get_player(&uuid).unwrap();
         assert_eq!(added[0].entity_id, player.geyser_id() as i64);
 
         // Hidden from the list, for example by a vanish plugin
@@ -191,7 +191,7 @@ mod tests {
         for order in [[true, false], [false, true]] {
             list(vec![(other, true)]);
             assert_eq!(list(order.map(|listed| (other, listed)).repeat(1000)), [("add", 1), ("remove", 1)]);
-            let player = session.entity_cache().read().get_player_entity(&other).unwrap();
+            let player = session.entity_cache().read().get_player(&other).unwrap();
             assert_eq!(player.is_listed(), order[1]);
         }
     }
@@ -238,7 +238,7 @@ mod tests {
             update(&session, PlayerListEntryAction::ADD_PLAYER, entry);
         }
         assert!(session.player_entity().textures().unwrap().skin.is_some());
-        let other = session.entity_cache().read().get_player_entity(&Uuid::from_u128(2)).unwrap();
+        let other = session.entity_cache().read().get_player(&Uuid::from_u128(2)).unwrap();
         assert!(other.textures().is_none());
     }
 

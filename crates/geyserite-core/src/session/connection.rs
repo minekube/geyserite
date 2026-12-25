@@ -249,10 +249,10 @@ impl SessionConnection {
         }
         let (entity, listed) = {
             let cache = self.session.entity_cache().read();
-            (cache.get_entity_by_uuid(&uuid), cache.get_player_entity(&uuid))
+            (cache.get_entity_by_uuid(&uuid), cache.get_player(&uuid))
         };
         let entity = entity.filter(|entity| entity.class().is::<AvatarEntity>());
-        let Some(entity) = entity else { return listed.map(|player| Avatar::player(&player)) };
+        let Some(entity) = entity else { return listed.map(|player| Avatar::listed(&player)) };
         let geyser_id = entity.geyser_id();
         let player = entity.as_player_arc().map(|player| Avatar::player(&player));
         Some(player.unwrap_or_else(|| Avatar::other(uuid, String::new(), geyser_id, None)))

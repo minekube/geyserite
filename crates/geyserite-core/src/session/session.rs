@@ -4100,7 +4100,7 @@ impl GeyserSession {
     /// Bedrock from auto-showing them on the locator bar. When a player *does*
     /// have a waypoint, switches it from a fake player-list-backed entity over
     /// to this real one.
-    pub fn waypoint_list_player(&self, player: &crate::entity::PlayerEntity) {
+    pub fn waypoint_list_player(&self, player: &Arc<crate::entity::PlayerListing>) {
         self.waypoint_cache.write().list_player(self, player);
     }
 
@@ -4112,7 +4112,7 @@ impl GeyserSession {
     /// the waypoint switches from using the player's real entity to a fake
     /// player-list-backed one, so it remains visible even though the player
     /// entity is no longer listed.
-    pub fn waypoint_unlist_player(&self, player: &crate::entity::PlayerEntity) {
+    pub fn waypoint_unlist_player(&self, player: &crate::entity::PlayerListing) {
         self.waypoint_cache.write().unlist_player(self, player);
     }
 
@@ -4126,7 +4126,7 @@ impl GeyserSession {
     /// Detach a native waypoint before its target entity is discarded.
     pub fn waypoint_remove_entity(&self, entity: &dyn crate::entity::Entity) {
         if super::cache::waypoint_cache::uses_26_10_waypoint_packet(self) {
-            self.waypoint_cache.write().remove_entity(self, entity);
+            self.waypoint_cache.write().remove_entity(self, entity.uuid());
         }
     }
 

@@ -32,7 +32,7 @@ use geyserite_api::{
 };
 use uuid::Uuid;
 
-use crate::entity::{Entity, JavaEntityType, PlayerEntity};
+use crate::entity::{Entity, JavaEntityType, PlayerEntity, PlayerListing};
 use crate::event::GeyserEventBus;
 use crate::registry::Registries;
 use crate::session::lifecycle::SessionConnection;
@@ -613,7 +613,7 @@ impl WaypointCache {
         {
             None
         } else {
-            uuid.and_then(|id| session.entity_cache().read().get_player_entity(&id))
+            uuid.and_then(|id| session.entity_cache().read().get_player(&id))
         };
 
         // Java can't show these either
@@ -696,7 +696,7 @@ impl WaypointCache {
     }
 
     /// Ported from: `WaypointCache.updatePlayerEntry(PlayerEntity player)`.
-    fn update_player_entry(&self, session: &GeyserSession, player: &Arc<PlayerEntity>) {
+    fn update_player_entry(&self, session: &GeyserSession, player: &Arc<PlayerListing>) {
         if !player.is_listed() {
             return;
         }
@@ -708,7 +708,7 @@ impl WaypointCache {
 
         // Not through the session, because this cache is locked right now
         let color = self.get_color(&player.uuid()).unwrap_or_default().to_argb();
-        let entry = build_colored_entry(session, &Avatar::player(player), color);
+        let entry = build_colored_entry(session, &Avatar::listed(player), color);
         batch_send_player_list_add(session, vec![entry]);
     }
 
@@ -734,27 +734,30 @@ impl WaypointCache {
     }
 
     /// Ported from: `WaypointCache.removeEntity(Entity entity)`.
-    pub fn remove_entity(&mut self, session: &GeyserSession, entity: &dyn Entity) {
-        if entity.uuid().is_nil() {
+    pub fn remove_entity(&mut self, session: &GeyserSession, uuid: Uuid) {
+        if uuid.is_nil() {
             return;
         }
-        let key = entity.uuid().to_string();
+        let key = uuid.to_string();
         if let Some(tracked) = self.waypoints.get_mut(&key) {
             tracked.set_entity(session, None);
         }
     }
 
     /// Legacy player-list hook retained for 26.0 clients.
-    pub fn list_player(&mut self, session: &GeyserSession, player: &PlayerEntity) {
+    pub fn list_player(&mut self, session: &GeyserSession, player: &Arc<PlayerListing>) {
         if !uses_26_10_waypoint_packet(session) {
-            self.add_entity(session, player);
+            // It only reads what an entity has from the start, if the player has none yet
+            let entity = session.entity_cache().read().get_player_entity(&player.uuid());
+            let entity = entity.unwrap_or_else(|| Arc::new(PlayerEntity::from_listing(player.clone())));
+            self.add_entity(session, entity.as_ref());
         }
     }
 
     /// Legacy player-list removal hook retained for 26.0 clients.
-    pub fn unlist_player(&mut self, session: &GeyserSession, player: &PlayerEntity) {
+    pub fn unlist_player(&mut self, session: &GeyserSession, player: &PlayerListing) {
         if !uses_26_10_waypoint_packet(session) {
-            self.remove_entity(session, player);
+            self.remove_entity(session, player.uuid());
         }
     }
 

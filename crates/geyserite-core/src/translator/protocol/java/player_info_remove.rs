@@ -29,7 +29,7 @@ impl PacketTranslator<ClientboundPlayerInfoRemovePacket> for JavaPlayerInfoRemov
 
         for uuid in &packet.profile_ids {
             // As the player entity is no longer present, we can remove the entry
-            let player = session.entity_cache().write().remove_player_entity(uuid);
+            let player = session.entity_cache().write().remove_player(uuid);
             let Some(player) = player else {
                 continue;
             };
@@ -47,7 +47,7 @@ impl PacketTranslator<ClientboundPlayerInfoRemovePacket> for JavaPlayerInfoRemov
             // Don't despawn the entity - the Java server will also take care of that
             let tab_list_uuid = player.tab_list_uuid();
             tab_list_uuids.push(tab_list_uuid);
-            let username = player.username().unwrap_or_default();
+            let username = player.username().unwrap_or_default().to_string();
 
             tracing::debug!(
                 "Removed player {} from cache (UUID: {}, Tab UUID: {})",

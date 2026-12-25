@@ -164,7 +164,9 @@ mod tests {
         let player = Arc::new(PlayerEntity::new(90, here, Some("Alex".into()), None));
         session.entity_cache().write().add_player_entity(player.clone());
         player.send_player(&session);
-        [own, here, gone].map(|player| remember_head(&session, player, ResolvableProfile::default()));
+        for player in [own, here, gone] {
+            remember_head(&session, player, ResolvableProfile::default());
+        }
         let has_head = |player| session.entity_cache().read().custom_heads().read().contains_key(&player);
         assert_eq!([own, here, gone].map(has_head), [true, true, false]);
     }
