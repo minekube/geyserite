@@ -34,6 +34,7 @@ use parking_lot::Mutex;
 
 use crate::entity::class::item_frame_at;
 use crate::inventory::GeyserItemStack;
+use crate::level::block::types::BlockState;
 use crate::registry::populator::CustomBlockRegistryPopulator;
 use crate::session::GeyserSession;
 use crate::translator::item::ItemTranslator;
@@ -842,12 +843,8 @@ impl BlockBreakHandler {
             return false;
         }
 
-        // Client wants to take out books - `lectern_has_book` presence means this is a
-        // `minecraft:lectern` state; its value is `Properties.HAS_BOOK`.
-        if crate::registry::BlockRegistries::lectern_has_book()
-            .get(&state)
-            .unwrap_or(false)
-        {
+        // Client wants to take out books
+        if BlockState::from_java_id(state).is_true("has_book") {
             session.set_dropping_lectern_book(true);
 
             session.use_item_on(

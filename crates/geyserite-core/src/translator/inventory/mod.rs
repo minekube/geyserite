@@ -30,6 +30,7 @@ pub mod lectern;
 pub mod loom;
 pub mod merchant;
 pub mod mount;
+pub mod old_smithing;
 pub mod player;
 pub mod request;
 pub mod shulker;
@@ -88,7 +89,7 @@ pub fn init_registry() -> InventoryTranslatorRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::registry::populator::BlockRegistryPopulator;
+    use crate::level::block::types::BlockState;
 
     fn translators() -> impl Iterator<Item = (ContainerType, Arc<dyn InventoryTranslator>)> {
         let registry = init_registry();
@@ -126,13 +127,12 @@ mod tests {
 
     #[test]
     fn fake_blocks_exist() {
-        let states = BlockRegistryPopulator::load_java_block_states();
         for (container_type, translator) in translators() {
             if let Some(block) = translator.block_holder() {
                 let state = block.default_state().to_string();
-                assert!(states.contains(&state), "{container_type:?}: {state}");
+                assert!(BlockState::by_identifier(&state).is_some(), "{container_type:?}: {state}");
             }
         }
-        assert!(states.contains(&"minecraft:nether_portal[axis=x]".to_string()));
+        assert!(BlockState::by_identifier("minecraft:nether_portal[axis=x]").is_some());
     }
 }

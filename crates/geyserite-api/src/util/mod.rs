@@ -8,12 +8,14 @@
 //!
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/util
 
+pub mod client;
 pub mod creative_category;
 pub mod generic_builder;
 pub mod geyser_provided;
 pub mod holders;
 pub mod identifier;
 
+pub use client::{BedrockPlatform, InputMode, UiProfile};
 pub use creative_category::CreativeCategory;
 pub use generic_builder::GenericBuilder;
 pub use geyser_provided::GeyserProvided;
@@ -35,6 +37,23 @@ pub enum PlatformType {
     Fabric,
     /// NeoForge mod
     NeoForge,
+    /// ViaProxy plugin
+    ViaProxy,
+}
+
+impl PlatformType {
+    /// What the platform calls itself
+    pub fn platform_name(self) -> &'static str {
+        match self {
+            Self::Standalone => "Standalone",
+            Self::Spigot => "Spigot",
+            Self::BungeeCord => "BungeeCord",
+            Self::Velocity => "Velocity",
+            Self::Fabric => "Fabric",
+            Self::NeoForge => "NeoForge",
+            Self::ViaProxy => "ViaProxy",
+        }
+    }
 }
 
 /// Minecraft version information

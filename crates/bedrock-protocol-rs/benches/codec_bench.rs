@@ -2,11 +2,12 @@
 //!
 //! Run with: cargo bench -p bedrock-protocol-rs
 
+use bedrock_protocol_rs::network::PacketCodec;
 use bedrock_protocol_rs::packet::{
     SetTimePacket, SetTitlePacket, TextPacket, VersionedPacket,
 };
 use bedrock_protocol_rs::types::{VarIntRead, VarIntWrite};
-use bytes::BytesMut;
+use bytes::{BufMut, Bytes, BytesMut};
 use criterion::{black_box, criterion_group, criterion_main, Criterion, Throughput};
 
 fn varint_write_benchmark(c: &mut Criterion) {
@@ -198,11 +199,34 @@ fn packet_deserialize_benchmark(c: &mut Criterion) {
     group.finish();
 }
 
+/// What one player sends or gets at once, compressed
+fn batch_benchmark(c: &mut Criterion) {
+    let mut group = c.benchmark_group("batch");
+    for (name, packets) in [("small", 20), ("large", 1000)] {
+        let packets: Vec<Bytes> = (0..packets)
+            .map(|time| {
+                let mut buf = BytesMut::new();
+                SetTimePacket { time }.serialize(&mut buf, 924).unwrap();
+                buf.write_var_int(time.wrapping_mul(7919));
+                buf.put_bytes(time as u8, 12);
+                buf.freeze()
+            })
+            .collect();
+        let codec = PacketCodec::new();
+        let batch = codec.encode_batch(&packets).unwrap();
+        group.throughput(Throughput::Bytes(packets.iter().map(|packet| packet.len() as u64).sum()));
+        group.bench_function(format!("{name}_encode"), |b| b.iter(|| codec.encode_batch(black_box(&packets))));
+        group.bench_function(format!("{name}_decode"), |b| b.iter(|| codec.decode_batch(black_box(batch.clone()))));
+    }
+    group.finish();
+}
+
 criterion_group!(
     benches,
     varint_write_benchmark,
     varint_read_benchmark,
     packet_serialize_benchmark,
     packet_deserialize_benchmark,
+    batch_benchmark,
 );
 criterion_main!(benches);

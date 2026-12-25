@@ -15,6 +15,7 @@ use geyserite_protocol_java::packets::clientbound::*;
 use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
 use nbtx::Value;
+use parking_lot::Mutex;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixListener;
 use uuid::Uuid;
@@ -25,7 +26,9 @@ use crate::geyser::Geyser;
 use crate::level::block::java_block::{state, JavaBlock};
 use crate::level::physics::BlockPositionIterator;
 use crate::network::java_handler::JavaPacketHandler;
+use crate::network::DownstreamSession;
 use crate::session::cache::PistonAction;
+use crate::session::event_loop::translate;
 use crate::session::geyser_session_adapter::handle_game_packet;
 use crate::session::lifecycle::SessionConnection;
 use crate::translator::protocol::bedrock::player_auth_input::tests::{place, standing_player};
@@ -47,6 +50,7 @@ async fn session() -> Arc<GeyserSession> {
 
 async fn session_with_erosion() -> Arc<GeyserSession> {
     let session = session().await;
+    session.start_event_loop();
     reply(&session, HANDSHAKE);
     assert!(session.erosion().is_active());
     settle(&session).await;
@@ -61,9 +65,7 @@ fn reply(session: &GeyserSession, packet: GeyserboundPacket) {
 
 /// Waits for everything in the queue
 async fn settle(session: &GeyserSession) {
-    let (done, is_done) = tokio::sync::oneshot::channel();
-    execute(session, move |_| _ = done.send(()));
-    is_done.await.unwrap();
+    session.wait_for_event_loop().await;
 }
 
 /// What we asked the server since the last call
@@ -328,21 +330,49 @@ async fn closing_cancels_what_waits() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
 async fn a_cancelled_packet_of_the_client_does_not_end_the_session() {
     let session = session_with_erosion().await;
-    let packet = tokio::spawn({
-        let session = session.clone();
-        async move {
-            run_packet(&session, "cancelled", async {
-                tokio::task::yield_now().await;
-                session.get_block_at(0, 0, 0);
-                "handled"
-            })
-            .await
-        }
-    });
+    let names = Arc::new(Mutex::new(vec![]));
+    let packet = |name: &'static str, looks_up: bool| {
+        let names = names.clone();
+        session.execute_in_event_loop(move |session| {
+            translate(session, name, || {
+                if looks_up {
+                    session.get_block_at(0, 0, 0);
+                }
+                names.lock().push(name);
+            });
+        });
+    };
+    packet("cancelled", true);
+    packet("the next one", false);
     next_requests(&session).await;
     session.erosion().reset();
-    assert_eq!(packet.await.unwrap(), "cancelled");
-    assert_eq!(run_packet(&session, "cancelled", async { "handled" }).await, "handled");
+    settle(&session).await;
+    assert_eq!(*names.lock(), ["the next one"]);
+    assert!(!session.is_closed());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn the_last_words_of_the_server_are_heard() {
+    let session = session_with_erosion().await;
+    let game = Arc::new(JavaPacketHandler::new(session.clone()));
+    // Waits for an answer that never comes
+    handle_game_packet(&session, &game, piston_event(1)).await;
+    next_requests(&session).await;
+    let cookie = ClientboundStoreCookiePacket { key: "minecraft:a".into(), value: vec![1] };
+    handle_game_packet(&session, &game, raw(&cookie)).await;
+    assert!(session.cookies().is_empty());
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (downstream, _reader) = DownstreamSession::connect(listener.local_addr().unwrap(), None).await.unwrap();
+    session.set_downstream(downstream.clone());
+    session.set_logged_in(true);
+    let goodbye = ClientboundDisconnectPacket { reason: r#"{"text":"Sleep well"}"#.into() };
+    let leaving = handle_game_packet(&session, &game, raw(&goodbye));
+    tokio::time::timeout(Duration::from_secs(10), leaving).await.unwrap();
+    assert_eq!(session.cookies().len(), 1);
+    assert!(session.is_closed() && downstream.is_closed());
+    let kicks = session.take_sent::<bedrock_protocol_rs::packet::DisconnectPacket>();
+    assert_eq!(kicks[0].kick_message, "Sleep well");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
@@ -407,7 +437,7 @@ async fn packets_wait_for_each_other_but_the_network_goes_on() {
     // Without an answer the next packets wait too, except for those of the connection
     handle_game_packet(&session, &game, raw(&ClientboundChunkBatchFinishedPacket { batch_size: 1 })).await;
     assert_eq!(session.sent_java_packets.lock().len(), 1);
-    execute(&session, |session| session.set_world_name("the next packet".into()));
+    session.execute_in_event_loop(|session| session.set_world_name("the next packet".into()));
     tokio::time::sleep(Duration::from_millis(20)).await;
     assert_ne!(session.world_name(), "the next packet");
 

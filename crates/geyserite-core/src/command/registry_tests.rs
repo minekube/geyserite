@@ -58,7 +58,7 @@ fn player() -> Source {
 
 fn registry(extensions: &[Arc<dyn Extension>], events: &GeyserEventBus, folder: &Path) -> CommandRegistry {
     GeyserLocale::load("en_US").unwrap();
-    let registry = CommandRegistry::new(extensions, events, folder);
+    let registry = CommandRegistry::new(Vec::new(), extensions, events, folder);
     registry.register_permissions(events);
     registry
 }

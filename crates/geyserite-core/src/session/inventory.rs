@@ -78,14 +78,6 @@ fn send_bundle_slot(
 impl GeyserSession {
     // The inventories
 
-    /// Lets nobody else work with the inventories until the guard is dropped.
-    ///
-    /// Java handles the packets of both sides on the same thread. Here the server might change
-    /// a slot in the middle of a request of the client.
-    pub fn inventory_turn(&self) -> parking_lot::ReentrantMutexGuard<'_, ()> {
-        self.inventory_turn.lock()
-    }
-
     /// The inventory that is open, which may be the player's own
     pub fn current_inventory(&self) -> Option<InventoryHolderRef> {
         self.current_inventory.read().clone()
@@ -357,22 +349,9 @@ impl GeyserSession {
     }
 
     pub fn send_java_in_any_state(&self, packet_id: i32, encode: impl FnOnce(&mut BytesMut)) {
-        let downstream = self.downstream.read();
-        let Some(downstream) = downstream.as_ref() else {
-            #[cfg(test)]
-            {
-                let mut buf = BytesMut::new();
-                encode(&mut buf);
-                self.sent_java_packets.lock().push((packet_id, buf.freeze()));
-            }
-            tracing::debug!("Not sending packet {packet_id:#x}: there is no connection to a server");
-            return;
-        };
         let mut buf = BytesMut::new();
         encode(&mut buf);
-        if let Err(error) = downstream.send_packet(&RawPacket::new(packet_id, buf.freeze())) {
-            tracing::warn!("Failed to send packet {packet_id:#x} to the Java server: {error}");
-        }
+        self.send_raw_java(RawPacket::new(packet_id, buf.freeze()));
     }
 
     /// The state of the connection to the Java server, `None` without one
@@ -395,7 +374,6 @@ impl GeyserSession {
     where
         F: for<'a> FnOnce(&'a WindowView<'a>) -> PlanResult<'a>,
     {
-        let _turn = self.inventory_turn();
         let source = self.window_view(holder);
         let view = WindowView::new(self, source.holder.slots(), source.items, source.cursor);
         let mut request = plan(&view)?;
@@ -575,7 +553,6 @@ impl GeyserSession {
 
     /// Ported from: `InventoryTranslator.translateRequests`
     pub fn translate_requests(&self, holder: &InventoryHolderRef, requests: &[ItemStackRequest]) {
-        let _turn = self.inventory_turn();
         let mut refresh = false;
         let mut entries = Vec::with_capacity(requests.len());
         for request in requests {

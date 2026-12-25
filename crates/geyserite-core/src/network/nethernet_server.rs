@@ -27,6 +27,7 @@ use geyserite_api::SignalingMode;
 use tracing::{debug, error, info, warn};
 
 use super::external_signaling::ExternalSignaling;
+use super::server::own_port;
 use super::{bedrock_ping_handler, secret_value, trusted_proxies};
 use crate::auth::{prefetch_full_token_keys, validate_full_token};
 use crate::config::GeyserConfig;
@@ -85,21 +86,22 @@ pub(super) struct Plan {
     pub external: bool,
 }
 
-/// Decides what to start. Fails if that could never work.
-pub(super) fn plan(config: &GeyserConfig, address: SocketAddr) -> anyhow::Result<Plan> {
-    plan_with(config, address, |name| std::env::var(name).ok())
+/// Decides what to start. RakNet has `raknet_port`, if it is on. Fails if that could never work.
+pub(super) fn plan(config: &GeyserConfig, address: SocketAddr, raknet_port: u16) -> anyhow::Result<Plan> {
+    plan_with(config, address, raknet_port, |name| std::env::var(name).ok())
 }
 
 /// `property` looks up an environment variable.
 fn plan_with(
     config: &GeyserConfig,
     address: SocketAddr,
+    raknet_port: u16,
     property: impl Fn(&str) -> Option<String>,
 ) -> anyhow::Result<Plan> {
     let bedrock = &config.bedrock;
     let advanced = &config.advanced.bedrock;
     let webrtc_port = if bedrock.webrtc_port == 0 { address.port() } else { bedrock.webrtc_port };
-    if bedrock.transport.raknet() && webrtc_port == address.port() {
+    if bedrock.transport.raknet() && webrtc_port == raknet_port {
         bail!(
             "NetherNet will not start! With the \"both\" transport, RakNet and NetherNet each need their own UDP \
              port, but both are set to {webrtc_port}. Set \"webrtc-port\" in the \"bedrock\" section to a different \
@@ -207,7 +209,7 @@ async fn listen(
 
     let stun = !stun_servers.is_empty();
     let listener = NetherNetListener::bind(NetherNetConfig {
-        signaling_address: signaling_address(address, property),
+        signaling_address: own_port(address, SIGNALING_PORT, property),
         webrtc_port: plan.webrtc.port(),
         advertised_addresses: plan.advertised_addresses.clone(),
         stun_servers,
@@ -254,20 +256,6 @@ fn could_not_start(config: &GeyserConfig) -> &'static str {
          \"nxs\", so that players find this server through the external signaling service set there"
     } else {
         "Built-in signaling could not start"
-    }
-}
-
-/// Where signaling listens: on the Bedrock port, unless the environment names one.
-fn signaling_address(bedrock: SocketAddr, property: impl Fn(&str) -> Option<String>) -> SocketAddr {
-    let Some(value) = property(SIGNALING_PORT).filter(|value| !value.is_empty()) else {
-        return bedrock;
-    };
-    match value.parse() {
-        Ok(port @ 1..) => SocketAddr::new(bedrock.ip(), port),
-        _ => {
-            error!("Invalid port in {SIGNALING_PORT}: {value}. It must be between 1 and 65535. Using the Bedrock port.");
-            bedrock
-        }
     }
 }
 
@@ -442,14 +430,14 @@ mod tests {
         address: SocketAddr,
     ) -> anyhow::Result<(NetherNetListener, BuiltinInfo)> {
         let status = Box::new(|_| unreachable!("nobody asks"));
-        let plan = plan(config, address)?;
+        let plan = plan(config, address, address.port())?;
         listen(config, address, &plan, folder, Arc::new(PrivacyPolicy::new(false)), status).await
     }
 
     #[test]
     fn only_a_mode_that_names_the_external_service_starts_it() {
         let address: SocketAddr = "192.0.2.1:19132".parse().unwrap();
-        let starts = |yaml: &str| plan_with(&config(yaml), address, |_| None).map(|plan| (plan.builtin, plan.external));
+        let starts = |yaml: &str| plan_with(&config(yaml), address, address.port(), |_| None).map(|plan| (plan.builtin, plan.external));
         assert_eq!(starts("{}").unwrap(), (true, false));
         assert_eq!(starts("bedrock: { signaling: { mode: builtin, nxs: { token: secret } } }").unwrap(), (true, false));
         assert_eq!(starts("bedrock: { signaling: { mode: nxs } }").unwrap(), (false, true));
@@ -467,7 +455,7 @@ mod tests {
         let refusal = starts(&relayed("nxs")).unwrap_err().to_string();
         assert!(refusal.starts_with("NetherNet will not start! \"webrtc-proxy-protocol-relays\""), "{refusal}");
         let names_them = |name: &str| (name == ADVERTISE_ADDRESSES).then(|| "198.51.100.1".to_owned());
-        let plan = plan_with(&config(&relayed("nxs")), address, names_them).unwrap();
+        let plan = plan_with(&config(&relayed("nxs")), address, address.port(), names_them).unwrap();
         assert!(plan.external);
         assert_eq!(plan.advertised_addresses, ["198.51.100.1"]);
         assert_eq!(plan.webrtc, address);
@@ -482,15 +470,6 @@ mod tests {
         let refused = format!("{refused:#}");
         assert!(refused.contains("set \"mode\" under \"bedrock.signaling\" to \"nxs\""), "{refused}");
         assert!(!folder.path().join("nethernet/provider-state").exists());
-    }
-
-    #[test]
-    fn signaling_can_have_a_port_of_its_own() {
-        let bedrock: SocketAddr = "192.0.2.1:19132".parse().unwrap();
-        for (given, port) in [(None, 19132), (Some(""), 19132), (Some("8080"), 8080), (Some("0"), 19132), (Some("65536"), 19132)] {
-            let address = signaling_address(bedrock, |_| given.map(str::to_owned));
-            assert_eq!(address, SocketAddr::new(bedrock.ip(), port), "{given:?}");
-        }
     }
 
     #[test]
@@ -589,8 +568,11 @@ mod tests {
         config.bedrock.transport = geyserite_api::Transport::Both;
         for webrtc_port in [0, 19132] {
             config.bedrock.webrtc_port = webrtc_port;
-            let error = plan(&config, SocketAddr::from(([127, 0, 0, 1], 19132))).expect_err("both on one port");
+            let error = plan(&config, SocketAddr::from(([127, 0, 0, 1], 19132)), 19132).expect_err("both on one port");
             assert!(error.to_string().contains("both are set to 19132"), "{error}");
+            // Unless RakNet has a port of its own
+            let elsewhere = plan(&config, SocketAddr::from(([127, 0, 0, 1], 19132)), 19140).unwrap();
+            assert_eq!(elsewhere.webrtc.port(), 19132);
         }
     }
 }

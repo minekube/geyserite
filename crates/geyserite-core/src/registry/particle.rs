@@ -84,7 +84,7 @@ impl ParticleRegistries {
                     count += 1;
                 }
 
-                tracing::info!("Loaded {} particle mappings ({} skipped)", count, skipped);
+                tracing::debug!("Loaded {} particle mappings ({} skipped)", count, skipped);
             }
             Err(e) => {
                 tracing::error!("Failed to load particle mappings: {}", e);

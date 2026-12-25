@@ -5,7 +5,6 @@
 
 pub mod advancements;
 pub mod block_break;
-pub mod block_entity_cache;
 pub mod book_edit;
 pub mod boss_bar;
 pub mod bundle_cache;
@@ -58,7 +57,6 @@ pub use bundle_cache::{BundleCache, BundleData, BUNDLE_CONTAINER_ID};
 pub use piston_cache::{PistonAction, PistonCache, PistonState};
 pub use lodestone_cache::{LodestoneCache, LodestonePos};
 pub use form_cache::FormCache;
-pub use block_entity_cache::BlockEntityCache;
 pub use input_cache::InputCache;
 
 // Remaining caches to port from Java Geyser when needed:

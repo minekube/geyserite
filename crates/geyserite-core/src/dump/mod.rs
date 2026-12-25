@@ -13,6 +13,7 @@ use std::io;
 use std::net::{SocketAddr, UdpSocket};
 
 use chrono::{Local, SecondsFormat};
+use geyserite_api::PlatformType;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -21,6 +22,7 @@ use crate::constants::NAME;
 use crate::geyser::Geyser;
 use crate::network::protocol::{java_versions, DEFAULT_BEDROCK_PROTOCOL, SUPPORTED_PROTOCOLS};
 use crate::network::Published;
+use crate::registry::populator::CustomBlockRegistryPopulator;
 use crate::registry::BlockRegistries;
 use crate::registry::Registries;
 use crate::text::asterisk::{censor_endpoint, censor_ip};
@@ -93,7 +95,7 @@ pub async fn collect(geyser: &Geyser, full: bool, add_log: bool) -> Value {
         "systemLocale": GeyserLocale::get_default_locale(),
         "systemEncoding": "UTF-8",
         "systemTime": Local::now().to_rfc3339_opts(SecondsFormat::Secs, true),
-        "systemTimeZone": Local::now().offset().to_string(),
+        "systemTimeZone": iana_time_zone::get_timezone().unwrap_or_else(|_| Local::now().offset().to_string()),
         "gitInfo": {
             "buildNumber": build_data::BUILD_NUMBER,
             "git.commit.id.abbrev": commit.get(..7).unwrap_or(commit),
@@ -105,26 +107,27 @@ pub async fn collect(geyser: &Geyser, full: bool, add_log: bool) -> Value {
         "connectionAttempts": geyser.connection_attempts(),
         "hash": own_hash().unwrap_or_else(|_| "unknown".to_owned()),
         "ramInfo": { "resident": system::resident_memory().map(|bytes| bytes / (1024 * 1024)) },
-        "bootstrapInfo": { "platform": { "platformName": "Standalone" }, "isGui": false },
+        "bootstrapInfo": { "platform": { "platformName": PlatformType::Standalone.platform_name() }, "isGui": false },
         "flagsInfo": { "flags": [] },
         "extensionInfo": extensions,
         "packInfo": packs,
         "mappingInfo": {
+            "customBlocks": CustomBlockRegistryPopulator::registered_blocks().len(),
             "customSkulls": BlockRegistries::custom_skulls().len(),
-            "customItems": geyser.custom_item_registry().registered().len(),
+            "customItems": geyser.custom_item_registry().count(),
             "customEntities": geyser.entity_definitions().custom_definitions().len(),
         },
         "netherNetInfo": geyser.nethernet().map(|nethernet| {
             let mut info = Map::new();
             if let Some(builtin) = &nethernet.builtin {
-                let builtin = builtin_info(&builtin.advertised, builtin.stun, &builtin.discovered(), full);
+                let builtin = builtin_signaling(&builtin.advertised, builtin.stun, &builtin.discovered(), full);
                 info.insert("builtin".to_owned(), builtin);
             }
             if let Some(published) = nethernet.external.published() {
-                info.insert("nxs".to_owned(), nxs_info(&published, full));
+                info.insert("nxs".to_owned(), external_signaling(&published, full));
             }
             info
-        }),
+        }).unwrap_or_default(),
     });
     if let Some(link) = logs {
         dump["logsInfo"] = json!({ "link": link });
@@ -135,7 +138,7 @@ pub async fn collect(geyser: &Geyser, full: bool, add_log: bool) -> Value {
 /// What built-in signaling sends to joining players.
 ///
 /// Ported from: `DumpInfo.NetherNetInfo.Builtin`
-fn builtin_info(advertised: &[SocketAddr], stun: bool, discovered: &[SocketAddr], full: bool) -> Value {
+fn builtin_signaling(advertised: &[SocketAddr], stun: bool, discovered: &[SocketAddr], full: bool) -> Value {
     json!({
         "advertised": shown(advertised, full),
         "stunDiscovery": stun,
@@ -146,7 +149,7 @@ fn builtin_info(advertised: &[SocketAddr], stun: bool, discovered: &[SocketAddr]
 /// What the external signaling service sends to joining players. The id is not secret.
 ///
 /// Ported from: `DumpInfo.NetherNetInfo.Nxs`
-fn nxs_info(published: &Published, full: bool) -> Value {
+fn external_signaling(published: &Published, full: bool) -> Value {
     let (addresses, families) = match &published.endpoints {
         Some(confirmed) => (&*confirmed.endpoints, &*confirmed.assisted_families),
         None => (&[][..], &[][..]),
@@ -229,11 +232,14 @@ fn in_docker() -> bool {
     fs::read_to_string("/proc/1/cgroup").is_ok_and(|groups| groups.contains("docker"))
 }
 
+/// Ported from: org/geysermc/geyser/dump/DumpSecretsTest.java
 #[cfg(test)]
 mod tests {
     use bedrock_protocol_rs::network::external_signaling::{Family, PublishedEndpoints};
 
     use super::*;
+
+    const ADDRESSES: [&str; 5] = ["198.51.100.1", "192.168.1.5", "::", "198.51.100.2:19133", "test.geysermc.org"];
 
     /// What the service sends: a public IPv4, a public IPv6 and a LAN address.
     fn published() -> Published {
@@ -248,18 +254,10 @@ mod tests {
         }
     }
 
-    /// Ported from: org/geysermc/geyser/dump/DumpSecretsTest.java
     #[test]
-    fn hides_where_players_are_sent_unless_the_dump_is_full() {
-        let found = ["198.51.100.1:19132".parse().unwrap()];
+    fn hides_where_the_service_sends_players_unless_the_dump_is_full() {
         assert_eq!(
-            builtin_info(&[], true, &found, false),
-            json!({ "advertised": [], "stunDiscovery": true, "discovered": ["***:19132"] })
-        );
-        assert_eq!(builtin_info(&[], true, &found, true)["discovered"], json!(["198.51.100.1:19132"]));
-
-        assert_eq!(
-            nxs_info(&published(), false),
+            external_signaling(&published(), false),
             json!({
                 "confirmed": true,
                 "instanceId": "srv_01HZX",
@@ -269,17 +267,16 @@ mod tests {
             })
         );
         assert_eq!(
-            nxs_info(&published(), true)["addresses"],
+            external_signaling(&published(), true)["addresses"],
             json!(["198.51.100.1:19132", "[2001:db8::1]:19133", "192.168.1.5:19132"])
         );
     }
 
-    /// Ported from: org/geysermc/geyser/dump/DumpSecretsTest.java
     #[test]
     fn a_service_that_confirmed_nothing_is_still_in_the_dump() {
         let unknown = Published { endpoints: None, instance_id: None, clock_offset_millis: 0 };
         assert_eq!(
-            nxs_info(&unknown, false),
+            external_signaling(&unknown, false),
             json!({ "confirmed": false, "clockOffsetMillis": 0, "addresses": [], "assistedFamilies": [] })
         );
     }
@@ -287,31 +284,72 @@ mod tests {
     fn config() -> GeyserConfig {
         let mut config = GeyserConfig::default();
         config.remote.address = "198.51.100.7".to_owned();
-        config.bedrock.signaling.advertise_addresses = vec!["203.0.113.9".to_owned(), "play.example.com".to_owned()];
-        config.bedrock.signaling.builtin.https.password = "hunter2".to_owned();
-        config.bedrock.signaling.nxs.token = "token-1".to_owned();
+        let signaling = &mut config.bedrock.signaling;
+        signaling.advertise_addresses = ADDRESSES.map(str::to_owned).to_vec();
+        signaling.builtin.https.certificate = "cert.pem".to_owned();
+        signaling.builtin.https.private_key = "key.pem".to_owned();
+        signaling.builtin.https.password = "keystore-secret".to_owned();
+        signaling.nxs.token = "yaml-secret".to_owned();
         config.advanced.bedrock.haproxy_protocol_whitelisted_ips = vec!["192.0.2.1".to_owned()];
         config
     }
 
     #[test]
-    fn hides_addresses_and_secrets() {
-        let dump = censored_config(&config(), false);
-        assert_eq!(dump["java"]["address"], "***");
-        assert_eq!(dump["bedrock"]["address"], "0.0.0.0");
-        assert_eq!(dump["bedrock"]["signaling"]["advertise-addresses"], json!(["***", "***"]));
-        let text = dump.to_string();
-        for hidden in ["198.51.100.7", "203.0.113.9", "play.example.com", "192.0.2.1", "hunter2", "token-1"] {
-            assert!(!text.contains(hidden), "{hidden} is in the dump");
+    fn no_dump_has_secrets() {
+        for full in [false, true] {
+            let dump = censored_config(&config(), full);
+            let signaling = &dump["bedrock"]["signaling"];
+            assert_eq!(signaling["nxs"]["token"], "***");
+            assert_eq!(signaling["builtin"]["https"]["password"], "***");
+            let text = dump.to_string();
+            assert!(!text.contains("yaml-secret") && !text.contains("keystore-secret"));
+
+            // Paths are not secret and are worth having for support, as is that there is no secret
+            assert_eq!(signaling["builtin"]["https"]["certificate"], "cert.pem");
+            assert_eq!(signaling["builtin"]["https"]["private-key"], "key.pem");
+            let without = censored_config(&GeyserConfig::default(), full);
+            assert_eq!(without["bedrock"]["signaling"]["nxs"]["token"], "");
         }
     }
 
     #[test]
-    fn a_full_dump_still_has_no_secrets() {
+    fn only_a_full_dump_has_public_addresses() {
+        let dump = censored_config(&config(), false);
+        assert_eq!(dump["java"]["address"], "***");
+        assert_eq!(dump["bedrock"]["address"], "0.0.0.0");
+        // Local and wildcard entries stay readable
+        assert_eq!(dump["bedrock"]["signaling"]["advertise-addresses"], json!(["***", "192.168.1.5", "::", "***", "***"]));
+        assert_eq!(dump["advanced"]["bedrock"]["haproxy-protocol-whitelisted-ips"], json!(["***"]));
+
         let dump = censored_config(&config(), true);
         assert_eq!(dump["java"]["address"], "198.51.100.7");
-        let text = dump.to_string();
-        assert!(!text.contains("hunter2") && !text.contains("token-1"));
-        assert_eq!(censored_config(&GeyserConfig::default(), true)["bedrock"]["signaling"]["nxs"]["token"], "");
+        assert_eq!(dump["bedrock"]["signaling"]["advertise-addresses"], json!(ADDRESSES));
+    }
+
+    #[test]
+    fn addresses_of_signaling_keep_their_ports() {
+        let addresses = ["198.51.100.1:19132", "[2001:db8::1]:19133", "192.168.1.5:19132"].map(|address| address.parse().unwrap());
+        assert_eq!(
+            builtin_signaling(&addresses, false, &[], false),
+            json!({ "advertised": ["***:19132", "[***]:19133", "192.168.1.5:19132"], "stunDiscovery": false, "discovered": [] })
+        );
+        assert_eq!(
+            builtin_signaling(&[], true, &addresses[..1], true),
+            json!({ "advertised": [], "stunDiscovery": true, "discovered": ["198.51.100.1:19132"] })
+        );
+    }
+
+    /// The whole dump, as the command writes it
+    #[tokio::test]
+    async fn has_what_support_asks_for() {
+        let geyser = Geyser::init(GeyserConfig::default(), None);
+        let dump = collect(geyser, false, false).await;
+        assert_eq!(dump["bootstrapInfo"]["platform"]["platformName"], "Standalone");
+        assert_eq!(dump["versionInfo"]["network"]["internalIP"], "***");
+        assert!(dump["mappingInfo"]["customBlocks"].is_u64());
+        assert_eq!(dump["netherNetInfo"], json!({}), "nothing listens in tests");
+        assert!(chrono::DateTime::parse_from_rfc3339(dump["systemTime"].as_str().unwrap()).is_ok());
+        assert!(!dump["systemTimeZone"].as_str().unwrap().is_empty());
+        assert!(dump.get("logsInfo").is_none(), "nothing is uploaded without being asked to");
     }
 }

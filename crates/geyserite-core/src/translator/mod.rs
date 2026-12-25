@@ -25,14 +25,6 @@ use crate::session::GeyserSession;
 pub trait PacketTranslator<P>: Send + Sync {
     /// Translate a packet
     fn translate(&self, session: &GeyserSession, packet: P);
-
-    /// Whether this translator should execute in the session's event loop
-    ///
-    /// Default is true for thread safety. Set to false only for translators
-    /// that are performance-critical and known to be thread-safe.
-    fn should_execute_in_event_loop(&self) -> bool {
-        true
-    }
 }
 
 /// Type-erased translator for registry storage

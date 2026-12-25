@@ -8,6 +8,7 @@
  * - `id`: the identifier without its namespace
  * - `states`: `[[property, [values...]], ...]`
  * - `entity`: the `BlockEntityType` of `setBlockEntity`, in the spelling of the Rust enum
+ * - `push`: what a piston does with it, if that isn't `normal`
  * - `class`: the subclass of `Block`, as that decides how the block is sent to Bedrock
  * - `argument`: what the subclass is told on top of that: the dye color of banners and beds, the
  *   type of skulls and the identifier of the flower in a flower pot
@@ -95,6 +96,7 @@ interface Block {
   id: string;
   states?: [string, string[]][];
   entity?: string;
+  push?: string;
   class?: string;
   argument?: string;
   item?: string;
@@ -137,6 +139,8 @@ for (const found of source.matchAll(/ (\w+) = register\(/g)) {
   if (states.length) block.states = states;
   const entity = statement.match(/\.setBlockEntity\(BlockEntityType\.(\w+)\)/);
   if (entity) block.entity = entity[1].replace(/([A-Z])([A-Z]*)_?/g, (_, first, rest) => first + rest.toLowerCase());
+  const push = statement.match(/\.pushReaction\(PistonBehavior\.(\w+)\)/);
+  if (push && push[1] !== "NORMAL") block.push = push[1].toLowerCase();
   const type = statement.match(/^new (\w+)\(/);
   if (!type) throw new Error(`Unknown kind of block: ${statement.slice(0, 80)}`);
   if (type[1] !== "Block") {

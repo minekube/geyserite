@@ -109,18 +109,16 @@
 //!   (`util::sound::send_level_sound_event_packet`) didn't yet implement the
 //!   `BlockRegistries.JAVA_BLOCK_STATE_IDENTIFIER_TO_ID` lookup Java performs when
 //!   `extraData() == -1` - that has since been implemented (see
-//!   `util::sound::resolve_place_extra_data` and `BlockRegistries::java_block_state_identifier_to_id`,
+//!   `util::sound::resolve_place_extra_data` and `BlockState::by_identifier`,
 //!   both tested), so this is no longer an open gap.
 
 pub mod potion_mix_registry_loader;
-pub mod provider_registry_loader;
 pub mod registry_loader;
 pub mod registry_loaders;
 pub mod resource_pack_loader;
 pub mod waypoint_style_loader;
 
 pub use potion_mix_registry_loader::PotionMixRegistryLoader;
-pub use provider_registry_loader::ProviderRegistryLoader;
 pub use registry_loader::{load_registry, RegistryLoader};
 pub use registry_loaders::RegistryLoaders;
 pub use resource_pack_loader::ResourcePackLoader;

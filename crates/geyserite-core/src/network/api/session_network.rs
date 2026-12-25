@@ -1,0 +1,372 @@
+//! Where the packets of a session pass the handlers of extensions, and how extensions send
+//!
+//! Ported from: org/geysermc/geyser/network/GeyserNetwork.java (send, defineNetworkChannels)
+//! Ported from: org/geysermc/geyser/session/UpstreamSession.java (sendPacket, sendPostStartGamePackets)
+//! Ported from: org/geysermc/geyser/session/DownstreamSession.java (sendPacket)
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/GeyserNetwork.java
+//!
+//! In Java, an exception of a handler reaches whoever sent the packet, mostly a translator that logs
+//! it. Here it is logged where the packet is sent, unless an extension sent it, which gets the error.
+
+use std::sync::Arc;
+
+use bedrock_protocol_rs::types::{VarIntRead, VarIntWrite};
+use bytes::{Bytes, BytesMut};
+use geyserite_api::network::message::{ByteBufCodec, MessageBuffer, MessageCodec};
+use geyserite_api::{
+    ChannelKind, DefineNetworkChannelsState, EventBus, HandlerDefinition, HandlerRegistry, JavaState,
+    MessageDirection, Network, NetworkApiError, NetworkChannel, OutgoingMessage, PacketContext, PacketData, PacketFlag,
+    SessionDefineNetworkChannelsEvent,
+};
+use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
+use geyserite_protocol_java::packet::RawPacket;
+use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
+use geyserite_protocol_java::{MinecraftPacket, ProtocolState};
+
+use super::geyser_network::{encode_error, guard, Outcome};
+use super::packet_access::{api_state, core_state};
+use crate::geyser::Geyser;
+use crate::network::DownstreamSession;
+use crate::privacy::runtime_detail;
+use crate::session::geyser_session_adapter::{generic_reason, leave, DisconnectCause};
+use crate::session::lifecycle::SessionConnection;
+use crate::session::GeyserSession;
+
+/// Lets extensions register handlers for a session
+pub(crate) fn define_network_channels(session: &Arc<GeyserSession>, state: DefineNetworkChannelsState) {
+    if let Some(geyser) = Geyser::try_instance() {
+        geyser.event_bus().fire(&mut define_event(session, state));
+    }
+}
+
+pub(crate) fn define_event(
+    session: &Arc<GeyserSession>,
+    state: DefineNetworkChannelsState,
+) -> SessionDefineNetworkChannelsEvent {
+    let connection = Box::new(SessionConnection::new(session.clone()));
+    SessionDefineNetworkChannelsEvent::new(connection, state, Arc::new(SessionHandlers(session.clone())))
+}
+
+struct SessionHandlers(Arc<GeyserSession>);
+
+impl HandlerRegistry for SessionHandlers {
+    fn register(&self, definition: HandlerDefinition) -> Result<String, NetworkApiError> {
+        self.0.network().register(definition)
+    }
+}
+
+/// The text of a failure is of an extension, and may tell something about the player
+pub(crate) fn log_failure(error: &NetworkApiError) {
+    let source = error.responsible().unwrap_or("unknown");
+    tracing::error!("A network handler or message of '{source}' failed: {}", runtime_detail(error));
+}
+
+fn bedrock_packet_bytes(packet: &PacketData) -> Bytes {
+    let mut bytes = BytesMut::with_capacity(packet.data.len() + 2);
+    bytes.write_unsigned_var_int(packet.id as u32);
+    bytes.extend_from_slice(&packet.data);
+    bytes.freeze()
+}
+
+impl GeyserSession {
+    fn packet_context(&self, direction: MessageDirection, java_state: ProtocolState) -> PacketContext {
+        PacketContext { direction, java_state: api_state(java_state), bedrock_protocol: self.protocol_version() }
+    }
+
+    /// Hands a packet with its id to the extensions before it is sent to the client. Gives the
+    /// packet to send, or nothing if one of them handled it.
+    ///
+    /// Every packet comes here, so this does nothing without handlers.
+    #[inline]
+    pub(crate) fn before_bedrock_send(&self, packet: Bytes) -> Result<Option<Bytes>, NetworkApiError> {
+        if self.network().has_packet_handlers() { self.hand_to_bedrock_handlers(packet) } else { Ok(Some(packet)) }
+    }
+
+    fn hand_to_bedrock_handlers(&self, bytes: Bytes) -> Result<Option<Bytes>, NetworkApiError> {
+        let mut data = bytes.clone();
+        let Ok(id) = data.read_unsigned_var_int() else { return Ok(Some(bytes)) };
+        let mut packet = PacketData { id: id as i32, data };
+        // The state of the Java connection doesn't matter for Bedrock packets
+        let context = self.packet_context(MessageDirection::Clientbound, ProtocolState::Game);
+        Ok(match self.network().handle_packet(false, &mut packet, &context)? {
+            Outcome::Handled => None,
+            Outcome::Unchanged => Some(bytes),
+            Outcome::Changed => Some(bedrock_packet_bytes(&packet)),
+        })
+    }
+
+    /// Like [`before_bedrock_send`](Self::before_bedrock_send). A failure is logged, and nothing is
+    /// sent then.
+    #[inline]
+    pub(crate) fn bedrock_packet_to_send(&self, packet: Bytes) -> Option<Bytes> {
+        self.before_bedrock_send(packet).inspect_err(log_failure).ok().flatten()
+    }
+
+    /// Sends a packet to the client that is written already. Returns whether it was queued.
+    pub(crate) fn send_raw_packet(&self, packet_id: u32, data: &[u8]) -> bool {
+        let packet = PacketData { id: packet_id as i32, data: Bytes::copy_from_slice(data) };
+        self.send_packet_bytes(bedrock_packet_bytes(&packet)).inspect_err(log_failure).unwrap_or(false)
+    }
+
+    fn send_packet_bytes(&self, packet: Bytes) -> Result<bool, NetworkApiError> {
+        let Some(packet) = self.before_bedrock_send(packet)? else { return Ok(false) };
+        #[cfg(test)]
+        self.sent_packets.lock().push(packet.clone());
+        #[cfg(feature = "packet-capture")]
+        if let Some(recorder) = self.packet_recorder() {
+            let id = packet.clone().read_unsigned_var_int().unwrap_or_default();
+            let name = bedrock_protocol_rs::codec::packet_name(id).unwrap_or("Unknown");
+            recorder.record_bedrock_egress(id, name, self.debug_session_state_label(), &packet);
+        }
+        Ok(self.upstream().read().send(packet))
+    }
+
+    /// Queues a written packet for when the client knows the game, or sends it if it does
+    pub(crate) fn queue_post_start_game_bytes(&self, packet: Bytes) {
+        let not_queued = self.upstream().write().queue_post_start_game_packet(packet);
+        if let Some(packet) = not_queued {
+            self.send_packet_bytes(packet).inspect_err(log_failure).ok();
+        }
+    }
+
+    /// Sends everything that waited for the StartGame packet
+    pub fn send_post_start_game_packets(&self) {
+        // Handlers may send something themselves, so the connection isn't locked while they run
+        loop {
+            let next = self.upstream().write().next_post_start_game_packet();
+            let Some(packet) = next else { return };
+            self.send_packet_bytes(packet).inspect_err(log_failure).ok();
+        }
+    }
+
+    /// Hands a packet of the client to the extensions. Gives nothing if it ends there.
+    ///
+    /// Ported from: `LoggingPacketHandler.handlePacket`
+    #[inline]
+    pub(crate) fn bedrock_packet_received(&self, id: u32, data: Bytes) -> Option<(u32, Bytes)> {
+        if !self.network().has_packet_handlers() {
+            return Some((id, data));
+        }
+        let mut packet = PacketData { id: id as i32, data };
+        let context = self.packet_context(MessageDirection::Serverbound, ProtocolState::Game);
+        match self.network().handle_packet(false, &mut packet, &context) {
+            Ok(Outcome::Handled) => None,
+            Ok(_) => Some((packet.id as u32, packet.data)),
+            Err(error) => {
+                log_failure(&error);
+                self.disconnect("An internal error occurred!");
+                None
+            }
+        }
+    }
+
+    /// Hands a packet for the Java server to the extensions, and sends it to the server. Returns
+    /// whether that happened.
+    pub(crate) fn send_raw_java(&self, packet: RawPacket) -> bool {
+        self.try_send_raw_java(packet).inspect_err(log_failure).unwrap_or(false)
+    }
+
+    /// Hands a packet for the Java server to the extensions. Gives the packet to send, or nothing if
+    /// one of them handled it.
+    #[inline]
+    pub(super) fn before_java_send(&self, mut packet: RawPacket) -> Result<Option<RawPacket>, NetworkApiError> {
+        if !self.network().has_packet_handlers() {
+            return Ok(Some(packet));
+        }
+        let state = self.java_state().unwrap_or(ProtocolState::Handshake);
+        let goes_on = self.hand_to_java_handlers(&mut packet, MessageDirection::Serverbound, state)?;
+        Ok(goes_on.then_some(packet))
+    }
+
+    fn try_send_raw_java(&self, packet: RawPacket) -> Result<bool, NetworkApiError> {
+        let Some(packet) = self.before_java_send(packet)? else { return Ok(false) };
+        let downstream = self.downstream().read();
+        let Some(downstream) = downstream.as_ref() else {
+            tracing::debug!("Not sending packet {:#x}: there is no connection to a server", packet.id);
+            #[cfg(test)]
+            self.sent_java_packets.lock().push((packet.id, packet.data));
+            return Ok(false);
+        };
+        Ok(downstream
+            .send_packet(&packet)
+            .inspect_err(|error| tracing::warn!("Failed to send packet {:#x} to the Java server: {error}", packet.id))
+            .is_ok())
+    }
+
+    /// Hands a packet of the Java server to the extensions. Gives nothing if it ends there.
+    #[inline]
+    pub(crate) fn java_packet_received(&self, downstream: &DownstreamSession, mut packet: RawPacket) -> Option<RawPacket> {
+        if !self.network().has_packet_handlers() {
+            return Some(packet);
+        }
+        match self.hand_to_java_handlers(&mut packet, MessageDirection::Clientbound, downstream.state_sync()) {
+            Ok(goes_on) => goes_on.then_some(packet),
+            Err(error) => {
+                log_failure(&error);
+                leave(self, downstream, &generic_reason(&error), Some(DisconnectCause::Other(error.to_string())));
+                None
+            }
+        }
+    }
+
+    /// Returns whether the packet goes on
+    fn hand_to_java_handlers(
+        &self,
+        packet: &mut RawPacket,
+        direction: MessageDirection,
+        state: ProtocolState,
+    ) -> Result<bool, NetworkApiError> {
+        let mut data = PacketData { id: packet.id, data: packet.data.clone() };
+        let outcome = self.network().handle_packet(true, &mut data, &self.packet_context(direction, state))?;
+        (packet.id, packet.data) = (data.id, data.data);
+        Ok(outcome != Outcome::Handled)
+    }
+
+    /// Tells the Java server which plugin messages the extensions want to get
+    ///
+    /// Ported from: `JavaLoginTranslator.translate`
+    pub(crate) fn register_plugin_channels(&self) {
+        let channels = self.network().registered_channels();
+        let channels = channels.iter().filter(|channel| !channel.is_packet());
+        let channels: Vec<_> = channels.map(|channel| channel.identifier().to_string()).collect();
+        if !channels.is_empty() {
+            self.send_downstream_plugin_message("minecraft:register", channels.join("\0").as_bytes());
+        }
+    }
+
+    /// Sends a packet of an extension, or handles it as if it was received
+    fn send_from_extension(&self, java: bool, packet: PacketData, context: &PacketContext) -> Result<(), NetworkApiError> {
+        match (java, context.direction) {
+            (false, MessageDirection::Clientbound) => _ = self.send_packet_bytes(bedrock_packet_bytes(&packet))?,
+            (false, MessageDirection::Serverbound) => self.network().push_from_client(packet),
+            (true, MessageDirection::Clientbound) => {
+                let state = core_state(context.java_state);
+                self.network().push_from_server(state, RawPacket::new(packet.id, packet.data));
+            }
+            (true, MessageDirection::Serverbound) => _ = self.try_send_raw_java(RawPacket::new(packet.id, packet.data))?,
+        }
+        Ok(())
+    }
+
+    /// Whether the connection has a packet with the id of a raw channel at the moment
+    fn check_raw_packet(
+        &self,
+        channel: &NetworkChannel,
+        packet: &PacketData,
+        context: &PacketContext,
+    ) -> Result<(), String> {
+        let (id, name) = (packet.id, channel.identifier());
+        let ChannelKind::RawPacket { state, .. } = channel.kind() else { return Ok(()) };
+        if let Some(state) = state {
+            if *state != context.java_state {
+                return Err(format!(
+                    "Raw Java packet channel '{name}' is for the {state} protocol state, but the connection is in {} for \
+                     {} packets.",
+                    context.java_state, context.direction
+                ));
+            }
+            let packets = MINECRAFT_CODEC.get_registry(core_state(*state));
+            let is_known = packets.is_some_and(|packets| match context.direction {
+                MessageDirection::Clientbound => packets.get_clientbound_definition(id).is_some(),
+                MessageDirection::Serverbound => packets.get_serverbound_definition(id).is_some(),
+            });
+            return if is_known {
+                Ok(())
+            } else {
+                Err(format!(
+                    "No Java packet definition found for packet ID {id} (channel '{name}'). Check the packet ID supplied \
+                     to NetworkChannel::raw_java(...) against the current Java protocol."
+                ))
+            };
+        }
+        let codec = bedrock_protocol_rs::codec::codec(context.bedrock_protocol);
+        let Some(codec) = codec.filter(|codec| codec.definition(id as u32).is_some()) else {
+            return Err(format!(
+                "No Bedrock packet definition found for packet ID {id} (channel '{name}'). Check the packet ID supplied \
+                 to NetworkChannel::raw_bedrock(...) against the active Bedrock codec."
+            ));
+        };
+        // Clients read the packet themselves, but the ones of the client are for us
+        if context.direction == MessageDirection::Serverbound {
+            codec
+                .try_decode(&mut packet.data.clone(), id as u32)
+                .map_err(|error| format!("The Bedrock packet of channel '{name}' can't be read: {error}"))?;
+        }
+        Ok(())
+    }
+
+    fn send_plugin_message_of_extension(&self, channel: &str, data: Vec<u8>) -> Result<(), NetworkApiError> {
+        let state = self.java_state().unwrap_or(ProtocolState::Handshake);
+        let packets = MINECRAFT_CODEC.get_registry(state);
+        let Some(id) = packets.and_then(|packets| packets.get_serverbound_id::<ServerboundCustomPayloadPacket>()) else {
+            return Err(NetworkApiError::dispatch(
+                channel.split(':').next(),
+                format!("Channel '{channel}' can't be used in the {} protocol state", api_state(state)),
+            ));
+        };
+        let mut bytes = BytesMut::new();
+        ServerboundCustomPayloadPacket::new(channel.to_owned(), data).serialize(&mut bytes);
+        self.try_send_raw_java(RawPacket::new(id, bytes.freeze())).map(|_| ())
+    }
+}
+
+impl Network for SessionConnection {
+    fn java_state(&self) -> JavaState {
+        let state = api_state(self.session().java_state().unwrap_or(ProtocolState::Handshake));
+        JavaState { inbound: state, outbound: state }
+    }
+
+    fn registered_channels(&self) -> Vec<NetworkChannel> {
+        self.session().network().registered_channels()
+    }
+
+    /// Packets are sent as soon as possible with and without [`PacketFlag::Immediate`]
+    ///
+    /// Ported from: `GeyserNetwork.send`
+    fn send_outgoing(
+        &self,
+        channel: &NetworkChannel,
+        message: OutgoingMessage<'_>,
+        direction: MessageDirection,
+        _flags: &[PacketFlag],
+    ) -> Result<(), NetworkApiError> {
+        let session = self.session();
+        let state = session.java_state().unwrap_or(ProtocolState::Handshake);
+        let context = session.packet_context(direction, state);
+        let refuse = |message: String| NetworkApiError::dispatch(channel.source(), message);
+        let name = channel.identifier();
+
+        match (channel.kind(), message) {
+            (ChannelKind::Packet { access, java }, OutgoingMessage::Packet(packet)) => {
+                let packet = guard(|| access.write(packet, &context))
+                    .map_err(|cause| encode_error(channel, channel.source(), &channel.message_type().to_string(), cause))?;
+                session.send_from_extension(*java, packet, &context)
+            }
+            (ChannelKind::RawPacket { java, packet_id, .. }, OutgoingMessage::Message { message_type, encode, .. }) => {
+                let codec = if *java { ByteBufCodec::INSTANCE } else { ByteBufCodec::INSTANCE_LE };
+                let mut buffer = codec.create_buffer();
+                guard(|| encode(&mut buffer))
+                    .map_err(|cause| encode_error(channel, channel.source(), &message_type.to_string(), cause))?;
+                let packet = PacketData { id: *packet_id, data: buffer.serialize().into() };
+                session.check_raw_packet(channel, &packet, &context).map_err(refuse)?;
+                session.send_from_extension(*java, packet, &context)
+            }
+            (ChannelKind::Plugin, OutgoingMessage::Message { message_type, message, .. }) => {
+                if direction != MessageDirection::Serverbound {
+                    return Err(refuse(
+                        "Non-packet network channels only support SERVERBOUND sending (custom payload to the Java server)".into(),
+                    ));
+                }
+                let data = session.network().encode_message(channel, message, &message_type.to_string())?;
+                session.send_plugin_message_of_extension(&name.to_string(), data)
+            }
+            (_, OutgoingMessage::Message { .. }) => Err(refuse(format!(
+                "A message may only be sent over a raw packet channel, but channel '{name}' is for a type of packet. Use \
+                 send_packet(...) with the packet, or a raw packet channel instead."
+            ))),
+            (_, OutgoingMessage::Packet(_)) => {
+                Err(refuse(format!("Channel '{name}' is for no type of packet. Use send(...) with a message.")))
+            }
+        }
+    }
+}

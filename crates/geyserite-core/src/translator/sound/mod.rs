@@ -24,7 +24,7 @@ pub mod block_sound_interaction_translator;
 pub mod sound_interaction_translator;
 
 pub use block_sound_interaction_translator::{
-    handle_block_interaction, BlockSoundInteractionTranslator, InteractionBlockState,
+    handle_block_interaction, BlockSoundInteractionTranslator,
     SoundTranslatorConstraints,
 };
 pub use sound_interaction_translator::SoundInteractionTranslator;

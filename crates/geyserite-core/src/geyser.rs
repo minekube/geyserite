@@ -12,6 +12,7 @@ use std::time::Instant;
 use bedrock_protocol_rs::network::nethernet::ServerStatus;
 use geyserite_api::event::lifecycle::{GeyserDefineCustomBlocksEvent, GeyserDefineCustomItemsEvent};
 use geyserite_api::{
+    set_api,
     install_custom_item_definition_provider, install_entity_definition_provider, AuthType, EventBus, EventRegistrar,
     GeyserDefineEntitiesEvent, GeyserDefineEntityPropertiesEvent, GeyserPostInitializeEvent, GeyserShutdownEvent,
     Identifier,
@@ -133,13 +134,15 @@ fn vanilla_entity_definitions() -> BedrockEntityDefinitionRegistry {
 impl Geyser {
     /// Creates the instance without starting it. There is only one, later calls return the first.
     pub fn load(bootstrap: Box<dyn GeyserBootstrap>, config: GeyserConfig) -> &'static Self {
-        GEYSER.get_or_init(|| {
+        let geyser = GEYSER.get_or_init(|| {
             let geyser = Self::new(bootstrap, config);
             install_panic_hook(geyser.privacy_policy.clone());
             install_entity_definition_provider(geyser.entity_definitions.clone());
             install_custom_item_definition_provider(Arc::new(GeyserCustomItemDefinitionProvider));
             geyser
-        })
+        });
+        set_api(geyser);
+        geyser
     }
 
     pub(crate) fn new(bootstrap: Box<dyn GeyserBootstrap>, config: GeyserConfig) -> Self {
@@ -213,7 +216,12 @@ impl Geyser {
         }
         let started_at = Instant::now();
         self.initialize().await;
-        let commands = CommandRegistry::new(&self.extension_manager.extensions(), &self.event_bus, &self.config_folder);
+        let commands = CommandRegistry::new(
+            self.bootstrap.commands(),
+            &self.extension_manager.extensions(),
+            &self.event_bus,
+            &self.config_folder,
+        );
         let commands = self.command_registry.get_or_init(|| commands);
         self.start_instance(false).await?;
         commands.register_permissions(&self.event_bus);
@@ -254,14 +262,15 @@ impl Geyser {
 
         let custom_content = self.config().gameplay.enable_custom_content;
         if custom_content {
-            self.custom_item_registry.load(&self.event_bus);
+            let custom_mappings = self.config_folder().join("custom_mappings");
+            self.custom_item_registry.load(&custom_mappings, &self.event_bus);
         }
         // Before the blocks and the resource packs, which both depend on it
         custom_skull::populate(self).await;
         Registries::load();
         if custom_content {
-            for version in crate::network::SUPPORTED_PROTOCOLS {
-                custom_content::populate(&self.custom_item_registry, version.protocol);
+            for (index, version) in crate::network::SUPPORTED_PROTOCOLS.iter().enumerate() {
+                custom_content::populate(&self.custom_item_registry, version.protocol, index == 0);
             }
         }
 
@@ -547,24 +556,43 @@ impl Geyser {
 
 /// Warns about options that users might have turned on without needing them.
 fn warn_about(config: &GeyserConfig) {
-    let bedrock = &config.advanced.bedrock;
-    if bedrock.use_haproxy_protocol() {
-        warn!("Geyser is configured to expect HAProxy protocol for incoming Bedrock connections.");
-        warn!("If you do not know what this is, open the Geyser config, and empty \"haproxy-protocol-whitelisted-ips\" under the \"advanced/bedrock\" section.");
+    for line in proxy_warnings(config, |name| std::env::var(name).ok()) {
+        warn!("{line}");
     }
-    if !bedrock.webrtc_proxy_protocol_relays.is_empty() {
-        warn!("Geyser is configured to expect PROXY protocol on the WebRTC port, so players can only reach NetherNet through the relays in \"webrtc-proxy-protocol-relays\".");
-        warn!("If you do not know what this is, open the Geyser config, and empty \"webrtc-proxy-protocol-relays\" under the \"advanced/bedrock\" section.");
-    }
-    if config.advanced.java.use_haproxy_protocol {
-        warn!("Geyser is configured to use proxy protocol when connecting to the Java server.");
-        warn!("If you do not know what this is, open the Geyser config, and set \"use-haproxy-protocol\" under the \"advanced/java\" section to \"false\".");
-    }
-    if !bedrock.validate_bedrock_login {
+    if !config.advanced.bedrock.validate_bedrock_login {
         error!("XBOX AUTHENTICATION IS DISABLED ON THIS GEYSER INSTANCE!");
         error!("While this allows using Bedrock edition proxies, it also opens up the ability for hackers to connect with any username they choose.");
         error!("To change this, set \"validate-bedrock-login\" to \"true\" in Geyser's config file.");
     }
+}
+
+/// What to say about PROXY protocol being on, unless `property` says that this is known.
+fn proxy_warnings(config: &GeyserConfig, property: impl Fn(&str) -> Option<String>) -> Vec<&'static str> {
+    let mut warnings = Vec::new();
+    // The system property `Geyser.HideProxyProtocolWarnings` in Java
+    if property("GEYSER_HIDE_PROXY_PROTOCOL_WARNINGS").is_some_and(|value| value.eq_ignore_ascii_case("true")) {
+        return warnings;
+    }
+    let bedrock = &config.advanced.bedrock;
+    if bedrock.use_haproxy_protocol() {
+        warnings.extend([
+            "Geyser is configured to expect HAProxy protocol for incoming Bedrock connections.",
+            "If you do not know what this is, open the Geyser config, and empty \"haproxy-protocol-whitelisted-ips\" under the \"advanced/bedrock\" section.",
+        ]);
+    }
+    if !bedrock.webrtc_proxy_protocol_relays.is_empty() {
+        warnings.extend([
+            "Geyser is configured to expect PROXY protocol on the WebRTC port, so players can only reach NetherNet through the relays in \"webrtc-proxy-protocol-relays\".",
+            "If you do not know what this is, open the Geyser config, and empty \"webrtc-proxy-protocol-relays\" under the \"advanced/bedrock\" section.",
+        ]);
+    }
+    if config.advanced.java.use_haproxy_protocol {
+        warnings.extend([
+            "Geyser is configured to use proxy protocol when connecting to the Java server.",
+            "If you do not know what this is, open the Geyser config, and set \"use-haproxy-protocol\" under the \"advanced/java\" section to \"false\".",
+        ]);
+    }
+    warnings
 }
 
 /// Follows the SRV record of the Java server's host name, if it has one.
@@ -589,6 +617,25 @@ mod tests {
         fn config_folder(&self) -> PathBuf {
             self.0.clone()
         }
+    }
+
+    #[test]
+    fn warns_about_proxies_until_told_not_to() {
+        let warned = |config: &GeyserConfig, hidden: Option<&str>| {
+            let warnings = proxy_warnings(config, |name| {
+                assert_eq!(name, "GEYSER_HIDE_PROXY_PROTOCOL_WARNINGS");
+                hidden.map(str::to_owned)
+            });
+            warnings.len() / 2
+        };
+        let mut config = GeyserConfig::default();
+        assert_eq!(warned(&config, None), 0);
+        config.advanced.bedrock.haproxy_protocol_whitelisted_ips = vec!["10.0.0.1".to_owned()];
+        config.advanced.bedrock.webrtc_proxy_protocol_relays = vec!["10.0.0.2".to_owned()];
+        config.advanced.java.use_haproxy_protocol = true;
+        assert_eq!(warned(&config, None), 3);
+        assert_eq!(warned(&config, Some("no")), 3);
+        assert_eq!(warned(&config, Some("True")), 0);
     }
 
     #[test]

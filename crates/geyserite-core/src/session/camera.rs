@@ -1,24 +1,31 @@
 //! What a player sees: the camera, the fog and the parts of the HUD
 //!
 //! Ported from: org/geysermc/geyser/impl/camera/GeyserCameraData.java
-//! Ported from: org/geysermc/geyser/impl/camera/CameraDefinitions.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraData.java
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    CameraAudioListener, CameraEase, CameraEaseData, CameraFadeColor, CameraFadeInstruction, CameraFadeTimeData,
-    CameraInstructionPacket, CameraPreset, CameraSetInstruction, CameraShakeAction, CameraShakePacket,
+    CameraEase, CameraFadeColor, CameraFadeInstruction, CameraFadeTimeData, CameraShakeAction, CameraShakePacket,
     CameraShakeType, HudElement, HudVisibility, PlayerFogPacket, SetHudPacket,
 };
 use bedrock_protocol_rs::types::{Vector2f, Vector3f};
 use geyserite_api::{
-    CameraData, CameraEaseType, CameraError, CameraFade, CameraPerspective, CameraPosition, CameraShake, GuiElement,
+    AnimationFinished, CameraAnimation, CameraControlScheme, CameraData, CameraEaseType, CameraError, CameraFade,
+    CameraPerspective, CameraPosition, CameraPreset, CameraSet, CameraShake, GeyserEntity, GuiElement,
+    Identifier,
 };
 use uuid::Uuid;
 
 use crate::input::InputLocksFlag;
 use crate::session::GeyserSession;
+
+mod presets;
+mod view;
+
+pub(crate) use presets::SPECTATOR;
+use view::Bindings;
 
 /// Spectators don't have these on Java Edition
 const SPECTATOR_HIDDEN_ELEMENTS: [GuiElement; 8] = [
@@ -51,46 +58,11 @@ const HUD_ELEMENTS: [HudElement; 13] = [
 /// What the server or an extension changed for the player
 #[derive(Default)]
 pub(crate) struct GeyserCameraData {
-    perspective: Option<CameraPerspective>,
+    view: view::ViewState,
     /// In the order they were added
     fog: Vec<String>,
     lock_owners: HashSet<Uuid>,
     hidden_elements: HashSet<GuiElement>,
-}
-
-/// The cameras that the client knows. A camera is sent as its place in this list.
-pub fn camera_presets() -> Vec<CameraPreset> {
-    let vanilla = [
-        CameraPerspective::FirstPerson,
-        CameraPerspective::Free,
-        CameraPerspective::ThirdPerson,
-        CameraPerspective::ThirdPersonFront,
-    ];
-    let vanilla = vanilla
-        .map(|perspective| CameraPreset { identifier: perspective.id().to_string(), ..Default::default() });
-    let free = [
-        ("geyser:free_audio", CameraAudioListener::Player, false),
-        ("geyser:free_effects", CameraAudioListener::Camera, true),
-        ("geyser:free_audio_effects", CameraAudioListener::Player, true),
-    ];
-    let free = free.map(|(identifier, listener, play_effect)| CameraPreset {
-        identifier: identifier.to_string(),
-        parent_preset: CameraPerspective::Free.id().to_string(),
-        listener: Some(listener),
-        play_effect: Some(play_effect),
-        ..Default::default()
-    });
-    vanilla.into_iter().chain(free).collect()
-}
-
-/// The free camera with what the player should hear and see
-fn free_preset(audio: bool, effects: bool) -> i32 {
-    match (audio, effects) {
-        (false, false) => CameraPerspective::Free as i32,
-        (true, false) => 4,
-        (false, true) => 5,
-        (true, true) => 6,
-    }
 }
 
 fn fade_instruction(fade: &CameraFade) -> CameraFadeInstruction {
@@ -109,58 +81,47 @@ fn to_vector(position: geyserite_api::Vector3f) -> Vector3f {
     Vector3f::new(position.x, position.y, position.z)
 }
 
+fn to_vector2(vector: geyserite_api::Vector2f) -> Vector2f {
+    Vector2f::new(vector.x, vector.y)
+}
+
 fn hud_packet(elements: &[GuiElement], visibility: HudVisibility) -> SetHudPacket {
     SetHudPacket { elements: elements.iter().map(|element| HUD_ELEMENTS[element.id() as usize]).collect(), visibility }
 }
 
 impl CameraData for GeyserSession {
     fn send_camera_fade(&self, fade: &CameraFade) {
-        self.send_packet(&CameraInstructionPacket {
-            fade_instruction: Some(fade_instruction(fade)),
-            ..Default::default()
-        });
+        self.camera_view().send_fade(fade);
     }
 
-    fn send_camera_position(&self, position: &CameraPosition) {
+    fn send_camera_position(&self, position: &CameraPosition) -> Result<(), CameraError> {
+        let mut view = self.camera_view();
         // Movements only work with the free preset
-        self.camera.lock().perspective = Some(CameraPerspective::Free);
-        let preset = free_preset(position.player_position_for_audio(), position.render_player_effects());
-        self.send_packet(&CameraInstructionPacket {
-            set_instruction: Some(CameraSetInstruction {
-                preset_id: preset,
-                ease: position
-                    .ease_type()
-                    .map(|ease| CameraEaseData { ease_type: to_ease(ease), time: position.ease_seconds() }),
-                pos: Some(to_vector(position.position())),
-                rot: Some(Vector2f::new(position.rotation_x() as f32, position.rotation_y() as f32)),
-                facing: position.facing_position().map(to_vector),
-                ..Default::default()
-            }),
-            fade_instruction: position.camera_fade().as_ref().map(fade_instruction),
-            ..Default::default()
-        });
+        let set = view.free_set(position.player_position_for_audio(), position.render_player_effects());
+        let mut set = set.with_position(position.position())?;
+        if let Some(ease_type) = position.ease_type() {
+            set = set.with_ease(ease_type, position.ease_seconds())?;
+        }
+        set = match position.facing_position() {
+            Some(facing) => set.with_facing(facing)?,
+            None => set.with_rotation(position.rotation_x() as f32, position.rotation_y() as f32)?,
+        };
+        if let Some(fade) = position.camera_fade() {
+            set = set.with_fade(fade);
+        }
+        view.set_camera(set.into(), Bindings::default())
     }
 
     fn clear_camera_instructions(&self) {
-        self.camera.lock().perspective = None;
-        self.send_packet(&CameraInstructionPacket { clear: Some(true), ..Default::default() });
+        self.camera_view().clear();
     }
 
     fn force_camera_perspective(&self, perspective: CameraPerspective) -> Result<(), CameraError> {
-        if self.forced_camera_perspective() == Some(perspective) {
-            return Ok(());
-        }
-        if perspective == CameraPerspective::Free {
-            return Err(CameraError::StationaryCamera);
-        }
-        self.camera.lock().perspective = Some(perspective);
-        let set = CameraSetInstruction { preset_id: perspective as i32, ..Default::default() };
-        self.send_packet(&CameraInstructionPacket { set_instruction: Some(set), ..Default::default() });
-        Ok(())
+        self.camera_view().force_perspective(perspective)
     }
 
     fn forced_camera_perspective(&self) -> Option<CameraPerspective> {
-        self.camera.lock().perspective
+        self.camera_view().forced_perspective()
     }
 
     fn shake_camera(&self, intensity: f32, duration: f32, shake: CameraShake) {
@@ -246,6 +207,82 @@ impl CameraData for GeyserSession {
     fn hidden_elements(&self) -> HashSet<GuiElement> {
         self.camera.lock().hidden_elements.clone()
     }
+
+    fn set_camera(&self, camera: CameraSet) -> Result<(), CameraError> {
+        let bindings = Bindings::find(self, camera.look_at(), camera.attached_to())?;
+        self.camera_view().set_camera(camera, bindings)
+    }
+
+    fn look_at(&self, entity: Option<Arc<dyn GeyserEntity>>) -> Result<(), CameraError> {
+        let bindings = Bindings::find(self, entity.as_ref(), None)?;
+        self.camera_view().look_at(entity, None, bindings)
+    }
+
+    fn look_at_offset(
+        &self,
+        entity: Arc<dyn GeyserEntity>,
+        offset: geyserite_api::Vector3f,
+    ) -> Result<(), CameraError> {
+        let bindings = Bindings::find(self, Some(&entity), None)?;
+        self.camera_view().look_at(Some(entity), Some(offset), bindings)
+    }
+
+    fn attach_to(&self, entity: Option<Arc<dyn GeyserEntity>>) -> Result<(), CameraError> {
+        let bindings = Bindings::find(self, None, entity.as_ref())?;
+        self.camera_view().attach_to(entity, bindings)
+    }
+
+    fn set_fov(&self, fov: Option<f32>) -> Result<(), CameraError> {
+        self.camera_view().set_fov(fov, None)
+    }
+
+    fn ease_fov(&self, fov: f32, ease_type: CameraEaseType, seconds: f32) -> Result<(), CameraError> {
+        self.camera_view().set_fov(Some(fov), Some((ease_type, seconds)))
+    }
+
+    fn set_control_scheme(&self, scheme: Option<CameraControlScheme>) {
+        self.camera_view().set_control_scheme(scheme);
+    }
+
+    fn play_animation(&self, animation: &CameraAnimation) -> Result<AnimationFinished, CameraError> {
+        self.camera_view().play(animation)
+    }
+
+    fn play_registered_animation(&self, animation: &Identifier) -> Result<AnimationFinished, CameraError> {
+        self.camera_view().play_registered(animation)
+    }
+
+    fn is_animation_playing(&self) -> bool {
+        self.camera_view().is_animation_playing()
+    }
+
+    fn is_fading(&self) -> bool {
+        self.camera_view().is_fading()
+    }
+
+    fn current_preset(&self) -> Option<CameraPreset> {
+        self.camera_view().current_preset()
+    }
+
+    fn current_set(&self) -> Option<CameraSet> {
+        self.camera_view().current_set()
+    }
+
+    fn attached_entity(&self) -> Option<Arc<dyn GeyserEntity>> {
+        self.camera_view().attached_entity()
+    }
+
+    fn looking_at(&self) -> Option<Arc<dyn GeyserEntity>> {
+        self.camera_view().looking_at()
+    }
+
+    fn fov(&self) -> Option<f32> {
+        self.camera_view().fov()
+    }
+
+    fn control_scheme(&self) -> Option<CameraControlScheme> {
+        self.camera_view().control_scheme()
+    }
 }
 
 impl GeyserSession {
@@ -297,120 +334,4 @@ fn to_ease(ease: CameraEaseType) -> CameraEase {
 }
 
 #[cfg(test)]
-mod tests {
-    use bedrock_protocol_rs::packet::UpdateClientInputLocksPacket;
-    use geyserite_protocol_java::packets::common::GameMode;
-
-    use super::*;
-
-    async fn session() -> GeyserSession {
-        let session = GeyserSession::for_test().await;
-        session.set_sent_spawn_packet(true);
-        session
-    }
-
-    #[tokio::test]
-    async fn spectators_have_less_on_their_hud() {
-        let session = GeyserSession::for_test().await;
-        let set = |mode: GameMode| {
-            session.set_game_mode(mode.id() as u32);
-            session.take_sent::<SetHudPacket>()
-        };
-        // It waits for the start of the game
-        assert!(set(GameMode::Spectator).is_empty());
-        assert!(session.is_hud_element_hidden(GuiElement::HEALTH));
-        session.set_sent_spawn_packet(true);
-
-        let reset = set(GameMode::Survival);
-        assert_eq!(reset[0].visibility, HudVisibility::Reset);
-        assert_eq!(reset[0].elements.len(), 8);
-        assert!(session.hidden_elements().is_empty());
-        assert!(set(GameMode::Creative).is_empty());
-
-        let hidden = set(GameMode::Spectator);
-        assert_eq!(hidden[0].visibility, HudVisibility::Hide);
-        assert!(hidden[0].elements.contains(&HudElement::FoodBar));
-        assert!(!hidden[0].elements.contains(&HudElement::Hotbar));
-        assert!(set(GameMode::Spectator).is_empty());
-
-        session.reset_elements(&[]);
-        assert_eq!(session.take_sent::<SetHudPacket>()[0].elements.len(), HUD_ELEMENTS.len());
-        assert!(session.hidden_elements().is_empty());
-    }
-
-    #[tokio::test]
-    async fn the_camera_moves_and_fades() {
-        let session = session().await;
-        let fade = CameraFade::new([255, 0, 51], 1.0, 2.0, 3.0).unwrap();
-        let position = CameraPosition::new(geyserite_api::Vector3f::new(1.0, 2.0, 3.0))
-            .with_rotation(45, 180)
-            .and_then(|position| position.with_ease(Some(CameraEaseType::EaseOutBack), 2.0))
-            .unwrap()
-            .with_player_position_for_audio()
-            .with_camera_fade(fade);
-        session.send_camera_position(&position);
-        let sent = session.take_sent::<CameraInstructionPacket>().remove(0);
-        let set = sent.set_instruction.unwrap();
-        assert_eq!(camera_presets()[set.preset_id as usize].identifier, "geyser:free_audio");
-        assert_eq!(set.ease, Some(CameraEaseData { ease_type: CameraEase::EaseOutBack, time: 2.0 }));
-        assert_eq!((set.pos, set.facing), (Some(Vector3f::new(1.0, 2.0, 3.0)), None));
-        assert_eq!(set.rot, Some(Vector2f::new(45.0, 180.0)));
-        let fade = sent.fade_instruction.unwrap();
-        assert_eq!(fade.color, Some(CameraFadeColor { r: 1.0, g: 0.0, b: 0.2 }));
-        assert_eq!(fade.time_data.unwrap().wait_time, 2.0);
-        assert_eq!(session.forced_camera_perspective(), Some(CameraPerspective::Free));
-
-        session.clear_camera_instructions();
-        assert_eq!(session.take_sent::<CameraInstructionPacket>()[0].clear, Some(true));
-        assert_eq!(session.forced_camera_perspective(), None);
-    }
-
-    #[tokio::test]
-    async fn a_perspective_is_forced_once() {
-        let session = session().await;
-        assert_eq!(session.force_camera_perspective(CameraPerspective::Free), Err(CameraError::StationaryCamera));
-        for _ in 0..2 {
-            session.force_camera_perspective(CameraPerspective::ThirdPersonFront).unwrap();
-        }
-        let sent = session.take_sent::<CameraInstructionPacket>();
-        assert_eq!(sent.len(), 1);
-        assert_eq!(sent[0].set_instruction.as_ref().unwrap().preset_id, 3);
-    }
-
-    #[tokio::test]
-    async fn fog_adds_up() {
-        let session = session().await;
-        session.send_fog(&["a", "b"]);
-        session.send_fog(&["b", "c"]);
-        session.remove_fog(&["a"]);
-        session.remove_fog(&[]);
-        let sent: Vec<_> = session.take_sent::<PlayerFogPacket>().into_iter().map(|packet| packet.fog_stack).collect();
-        assert_eq!(sent, [vec!["a", "b"], vec!["a", "b", "c"], vec!["b", "c"], vec![]]);
-        assert!(session.fog_effects().is_empty());
-    }
-
-    #[tokio::test]
-    async fn the_camera_is_locked_until_nobody_locks_it() {
-        let session = session().await;
-        let [a, b] = [Uuid::from_u128(1), Uuid::from_u128(2)];
-        assert!(session.lock_camera(true, a));
-        assert!(session.lock_camera(true, b));
-        assert!(session.lock_camera(false, a));
-        assert!(!session.lock_camera(false, b));
-        assert!(!session.is_camera_locked());
-        let sent = session.take_sent::<UpdateClientInputLocksPacket>();
-        let locks: Vec<_> = sent.iter().map(|packet| packet.lock_component_data).collect();
-        assert_eq!(locks, [InputLocksFlag::Camera.offset(), 0]);
-    }
-
-    #[tokio::test]
-    async fn the_camera_shakes() {
-        let session = session().await;
-        session.shake_camera(2.0, 1.5, CameraShake::Rotational);
-        session.stop_camera_shake();
-        let sent = session.take_sent::<CameraShakePacket>();
-        assert_eq!((sent[0].intensity, sent[0].duration), (2.0, 1.5));
-        assert_eq!((sent[0].shake_type, sent[0].shake_action), (CameraShakeType::Rotational, CameraShakeAction::Add));
-        assert_eq!(sent[1].shake_action, CameraShakeAction::Stop);
-    }
-}
+mod tests;

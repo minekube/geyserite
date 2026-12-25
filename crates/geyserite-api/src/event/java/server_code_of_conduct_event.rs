@@ -82,34 +82,7 @@ impl Event for ServerCodeOfConductEvent {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::connection::GeyserConnection;
-    use uuid::Uuid;
-
-    /// Mock connection for testing
-    struct MockConnection;
-
-    impl GeyserConnection for MockConnection {
-        fn uuid(&self) -> Uuid {
-            Uuid::nil()
-        }
-        fn xuid(&self) -> Option<String> {
-            None
-        }
-        fn name(&self) -> String {
-            "test_player".to_owned()
-        }
-        fn protocol_version(&self) -> i32 {
-            0
-        }
-        fn is_connected(&self) -> bool {
-            true
-        }
-        fn disconnect(&self, _reason: &str) {}
-        fn send_message(&self, _message: &str) {}
-        fn camera(&self) -> &dyn crate::CameraData {
-            unreachable!("no test needs the camera")
-        }
-    }
+    use crate::test_support::MockConnection;
 
     #[test]
     fn test_default_has_accepted() {

@@ -22,6 +22,10 @@ use crate::config::GeyserConfig;
 use crate::geyser::Geyser;
 use crate::text::GeyserLocale;
 
+/// The UDP port of RakNet, for hosts that route it on its own instead of on the Bedrock port. Java reads
+/// it from the system property `geyserRaknetPort`.
+const RAKNET_PORT: &str = "GEYSER_RAKNET_PORT";
+
 /// How long kicked players have to read why.
 const LAST_PACKETS: Duration = Duration::from_millis(200);
 
@@ -53,22 +57,23 @@ impl RunningServer {
 
         // RakNet takes the UDP side of the Bedrock port; NetherNet signaling its TCP side, and WebRTC
         // the UDP side too if RakNet is not running
+        let raknet = own_port(address, RAKNET_PORT, |name| std::env::var(name).ok());
         if config.bedrock.transport.raknet() {
-            match raknet_server::bind(geyser, config, address, server.connection_attempts.clone()).await {
+            match raknet_server::bind(geyser, config, raknet, server.connection_attempts.clone()).await {
                 Ok(mut listener) => {
-                    server.ports.push(address);
+                    server.ports.push(raknet);
                     let accepting = server.accepting(geyser);
                     server.tasks.push(tokio::spawn(async move {
                         accepting.run(&mut listener).await;
                         listener.close().await;
                     }));
-                    log_started(&config.bedrock.address, address.port());
+                    log_started(&config.bedrock.address, raknet.port());
                 }
-                Err(error) => log_failed(&config.bedrock.address, address.port(), &error),
+                Err(error) => log_failed(&config.bedrock.address, raknet.port(), &error),
             }
         }
 
-        let mut failures = server.start_nethernet(geyser, config, address).await;
+        let mut failures = server.start_nethernet(geyser, config, address, raknet.port()).await;
         let nothing_runs = if server.tasks.is_empty() { failures.pop() } else { None };
         for failure in failures {
             error!("{failure:#}");
@@ -82,8 +87,9 @@ impl RunningServer {
         geyser: &'static Geyser,
         config: &GeyserConfig,
         address: SocketAddr,
+        raknet_port: u16,
     ) -> Vec<anyhow::Error> {
-        let plan = match nethernet_server::plan(config, address) {
+        let plan = match nethernet_server::plan(config, address, raknet_port) {
             Ok(plan) => plan,
             Err(error) => return vec![error],
         };
@@ -174,6 +180,20 @@ impl RunningServer {
             attempts: self.connection_attempts.clone(),
             outcomes: self.nethernet.external.outcomes().clone(),
             stopped: self.stop.subscribe(),
+        }
+    }
+}
+
+/// Where a service listens: on the Bedrock port, unless `property` has a port of its own for it.
+pub(super) fn own_port(bedrock: SocketAddr, name: &str, property: impl Fn(&str) -> Option<String>) -> SocketAddr {
+    let Some(value) = property(name).filter(|value| !value.is_empty()) else {
+        return bedrock;
+    };
+    match value.parse() {
+        Ok(port @ 1..) => SocketAddr::new(bedrock.ip(), port),
+        _ => {
+            error!("Invalid port in {name}: {value}. It must be between 1 and 65535. Using the Bedrock port.");
+            bedrock
         }
     }
 }
@@ -338,6 +358,12 @@ mod tests {
             assert_eq!(server.nethernet().builtin.is_some(), builtin, "{mode}");
             server.shutdown().await;
             assert_eq!(service.state().last_heartbeat()["acceptingPlayers"], false, "{mode}");
+
+            // It holds nothing anymore that a reload needs
+            let server = start(mode, 0, &service, &folder).await.unwrap();
+            assert!(is_registered(&server).await, "{mode}");
+            assert_eq!(service.state().registrations, 1, "it is still the same server");
+            server.shutdown().await;
         }
 
         let (service, folder) = (FakeProvider::start().await, tempfile::tempdir().unwrap());
@@ -363,5 +389,17 @@ mod tests {
         assert!(is_registered(&server).await);
         assert!(server.nethernet().builtin.is_none());
         server.shutdown().await;
+    }
+
+    #[test]
+    fn hosts_can_route_a_service_on_its_own() {
+        let bedrock: SocketAddr = "192.0.2.1:19132".parse().unwrap();
+        for (given, port) in [(None, 19132), (Some(""), 19132), (Some("8080"), 8080), (Some("0"), 19132), (Some("65536"), 19132)] {
+            let address = own_port(bedrock, RAKNET_PORT, |name| {
+                assert_eq!(name, "GEYSER_RAKNET_PORT");
+                given.map(str::to_owned)
+            });
+            assert_eq!(address, SocketAddr::new(bedrock.ip(), port), "{given:?}");
+        }
     }
 }
