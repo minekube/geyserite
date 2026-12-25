@@ -239,6 +239,31 @@ mod tests {
         assert!(order.contains(&"outside") && order.contains(&"other"));
     }
 
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn missed_ticks_follow_but_only_one_waits() {
+        let session = session().await;
+        let (go_on, blocked) = channel::<()>();
+        let (started, has_started) = oneshot::channel();
+        session.execute_in_event_loop(move |_| {
+            started.send(()).unwrap();
+            let _ = blocked.recv();
+        });
+        has_started.await.unwrap();
+        let ticks = session.ticks();
+        session.update_ticking_state(1000.0, false);
+        // Other timers of the session could wait as well
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let waiting = session.event_loop.waiting.load(Ordering::Relaxed);
+        assert!((1..10).contains(&waiting), "{waiting} tasks");
+
+        let start = Instant::now();
+        go_on.send(()).unwrap();
+        while session.ticks() < ticks + 290 {
+            assert!(start.elapsed() < Duration::from_secs(20), "{} ticks", session.ticks() - ticks);
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    }
+
     #[tokio::test]
     async fn it_ends_with_the_session() {
         let session = session().await;

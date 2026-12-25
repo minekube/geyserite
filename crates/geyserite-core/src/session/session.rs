@@ -2797,14 +2797,22 @@ impl GeyserSession {
             let mut interval = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
             loop {
                 interval.tick().await;
-                let Some(session) = session.upgrade() else { return };
-                session.execute_in_event_loop(|session| {
-                    if !session.is_closed() {
-                        let start = std::time::Instant::now();
-                        session.tick();
-                        crate::statistics::record_tick(start.elapsed());
-                    }
-                });
+                let (done, is_done) = tokio::sync::oneshot::channel();
+                {
+                    let Some(session) = session.upgrade() else { return };
+                    session.execute_in_event_loop(move |session| {
+                        if !session.is_closed() {
+                            let start = std::time::Instant::now();
+                            session.tick();
+                            crate::statistics::record_tick(start.elapsed());
+                        }
+                        let _ = done.send(());
+                    });
+                }
+                // Never more than one waits for its turn, or they would fill the queue when a
+                // session is slow. The ones it has missed follow right after each other, as with
+                // scheduleAtFixedRate. An error means that the tick was cancelled.
+                let _ = is_done.await;
             }
         });
         *task = Some(ticking.abort_handle());
