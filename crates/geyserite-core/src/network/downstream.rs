@@ -44,6 +44,9 @@ const LARGE_PACKET: usize = 1024 * 1024;
 /// Who has a large packet
 static LARGE_PACKETS: Semaphore = Semaphore::const_new(1);
 
+/// How long to wait for that. A server can keep it by giving its own player much to do, which must not stop others.
+const LARGE_PACKET_TIMEOUT: Duration = Duration::from_secs(10);
+
 /// How long a server has to read the rest after the player left
 const LAST_PACKETS: Duration = Duration::from_secs(5);
 
@@ -249,7 +252,9 @@ impl DownstreamReader {
             let size = self.codec.next_packet_size(&self.buffer);
             if self.large_packet.is_none() && size.is_some_and(|size| size > LARGE_PACKET) {
                 self.large_packet = tokio::select! {
-                    permit = LARGE_PACKETS.acquire() => permit.ok(),
+                    permit = tokio::time::timeout(LARGE_PACKET_TIMEOUT, LARGE_PACKETS.acquire()) => {
+                        permit.ok().and_then(Result::ok)
+                    }
                     _ = self.connected.wait_for(|connected| !connected) => return Err(ReadError::Closed),
                 };
             }
@@ -590,6 +595,15 @@ mod tests {
         assert!(matches!(c.read().await, Err(ReadError::Closed)));
         b.let_others_go_on();
         assert_eq!(LARGE_PACKETS.available_permits(), 1);
+
+        // Nobody can keep it for ever
+        let kept = LARGE_PACKETS.acquire().await.unwrap();
+        let (_session, mut reader, mut server) = connected().await;
+        server.write_all(&PacketCodec::new().encode(&RawPacket::new(1, vec![0; 2_000_000].into())).unwrap()).await.unwrap();
+        let started = tokio::time::Instant::now();
+        assert_eq!(reader.read().await.unwrap().data.len(), 2_000_000);
+        assert!(started.elapsed() >= LARGE_PACKET_TIMEOUT);
+        drop(kept);
     }
 
     #[tokio::test]
