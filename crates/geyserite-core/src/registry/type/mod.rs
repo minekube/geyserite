@@ -3,7 +3,6 @@
 //! Ported from: org/geysermc/geyser/registry/type/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/registry/type
 
-pub mod geyser_bedrock_block;
 pub mod geyser_mapping_item;
 pub mod item_mapping;
 pub mod non_vanilla_item_registration;
@@ -11,7 +10,6 @@ pub mod palette_item;
 pub mod sound_mapping;
 pub mod util_mappings;
 
-pub use geyser_bedrock_block::GeyserBedrockBlock;
 pub use geyser_mapping_item::GeyserMappingItem;
 pub use item_mapping::{
     BedrockBlockDefinition as ItemBlockDefinition, BedrockItemDefinition, BlockDefinition,

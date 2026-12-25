@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::level::block::java_block::JavaBlock;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::level::physics::{Axis, BoundingBox};
 use crate::translator::collision::BlockCollision;
 use crate::util::block_utils::BlockUtils;

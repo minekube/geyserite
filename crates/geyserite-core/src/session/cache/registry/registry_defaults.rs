@@ -10,7 +10,7 @@ use once_cell::sync::Lazy;
 
 use crate::util::nbt_map::NbtMapExt;
 
-/// Of MCProtocolLib for Java 26.2
+/// Of MCProtocolLib for Java 26.4.1
 static NETWORK_CODEC: &[u8] = include_bytes!("../../../../resources/networkCodec.nbt");
 
 /// The entries of each registry by their keys

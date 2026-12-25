@@ -11,7 +11,7 @@ use super::{Axis, BlockPositionIterator, BoundingBox, CollisionResult};
 use crate::entity::player::PLAYER_OFFSET;
 use crate::entity::vehicle::ClientVehicle;
 use crate::entity::{EntityFlag, SessionPlayerEntity, Vec3f};
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::session::cache::{ChunkCache, PistonCache};
 use crate::session::GeyserSession;
 use crate::translator::collision::BlockCollision;
@@ -510,7 +510,7 @@ impl CollisionManager {
         block_y: i32,
         bounding_box: &BoundingBox,
     ) -> Option<BlockCollision> {
-        if crate::level::block::block_state_values::get_lava_level(block_id) == 0
+        if crate::level::block::block_state_values::get_lava_level(block_id) == Some(0)
             && fluid_collision().is_below(block_y, bounding_box)
         {
             return Some(fluid_collision());

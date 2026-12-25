@@ -886,9 +886,9 @@ mod tests {
         assert_eq!(hash(Type::VillagerFood, Value::Int(4)), expected.0);
 
         let visibility =
-            MobVisibility { targeting_entity_types: HolderSet::Tag("undead".into()), visibility: 0.5 };
+            MobVisibility { targeting_entity_types: HolderSet::Tag("minecraft:undead".into()), visibility: 0.5 };
         let expected =
-            MapHasher::new().accept("targeting_entity_types", "#minecraft:undead").accept("visibility", 0.5).build();
+            MapHasher::new().accept("targeting_entity_types", "#minecraft:undead").accept("visibility", 0.5f32).build();
         assert_eq!(hash(Type::MobVisibility, Value::MobVisibility(visibility)), expected.0);
 
         let line = |text: &str| serde_json::json!(text).to_string();

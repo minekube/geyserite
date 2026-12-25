@@ -507,20 +507,20 @@ mod tests {
 
     #[test]
     fn test_bedrock_tag_lookup_against_real_registry_data() {
-        use crate::registry::populator::TagRegistryPopulator;
         use crate::registry::{ItemRegistries, Registries, DEFAULT_BEDROCK_PROTOCOL};
 
-        ItemRegistries::load();
-        TagRegistryPopulator::populate();
+        Registries::load();
 
         let mappings = ItemRegistries::get_populated_mappings().expect("item mappings loaded");
         let bedrock_tags = Registries::tags()
             .get(DEFAULT_BEDROCK_PROTOCOL)
             .expect("tag registry populated for default protocol version");
 
+        // Poplar is newer than the tags of Bedrock that we have
         let mut planks: Vec<i32> = mappings
             .iter()
             .filter(|m| m.java_identifier.ends_with("_planks"))
+            .filter(|m| m.java_identifier != "minecraft:poplar_planks")
             .map(|m| m.java_id)
             .collect();
         planks.sort_unstable();

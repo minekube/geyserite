@@ -232,7 +232,7 @@ impl Geyser {
         info!("Loading registries...");
         Registries::load();
         if self.config.read().gameplay.enable_custom_content {
-            for protocol in [924, 944, 975, 1001, 2168, 2169] {
+            for (_, protocol) in crate::registry::populator::PALETTES {
                 custom_content::populate(&self.custom_item_registry, protocol);
             }
         }

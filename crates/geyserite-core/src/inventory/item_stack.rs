@@ -13,9 +13,8 @@ use crate::inventory::banner::DyeColor;
 use crate::inventory::potion::Potion;
 use crate::inventory::recipe::SlotDisplay;
 use crate::registry::populator::data_component_registry_populator::{
-    default_components, default_components_for_item, resolvable_components_for_item,
+    default_components, default_components_for_item, resolvable_components,
 };
-use crate::registry::populator::item_id_order::JAVA_ITEM_ID_ORDER;
 use crate::session::cache::bundle_cache::BundleData;
 use crate::session::cache::tag_cache::TagCache;
 use crate::session::cache::ComponentCache;
@@ -564,14 +563,7 @@ impl PartialEq for GeyserItemStack {
 /// Whether the default components of the item have this one, with a value that depends on the
 /// registries of the server
 fn has_resolvable_component(java_id: i32, component: DataComponentType) -> bool {
-    usize::try_from(java_id)
-        .ok()
-        .and_then(|id| JAVA_ITEM_ID_ORDER.get(id))
-        .is_some_and(|identifier| {
-            resolvable_components_for_item(identifier)
-                .iter()
-                .any(|resolvable| resolvable.component_key() == component.key())
-        })
+    resolvable_components(java_id).iter().any(|resolvable| resolvable.component() == component)
 }
 
 /// Check if two item stacks can be stacked together
@@ -590,6 +582,7 @@ pub fn can_stack(item1: &GeyserItemStack, item2: &GeyserItemStack) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::registry::populator::item_id_order::JAVA_ITEM_ID_ORDER;
     use crate::registry::populator::DataComponentRegistryPopulator;
     use crate::session::cache::tag_registry;
     use geyserite_protocol_java::data::{HolderSet, ResourceKey};

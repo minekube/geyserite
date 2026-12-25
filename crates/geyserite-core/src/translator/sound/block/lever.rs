@@ -8,7 +8,7 @@
 use bedrock_protocol_rs::packet::{level_events, LevelEventPacket};
 use bedrock_protocol_rs::types::Vector3f;
 
-use crate::registry::BlockRegistries;
+use crate::level::block::BlockState;
 use crate::session::GeyserSession;
 use crate::translator::sound::block_sound_interaction_translator::InteractionBlockState;
 use crate::translator::sound::SoundInteractionTranslator;
@@ -18,13 +18,7 @@ pub struct LeverSoundInteractionTranslator;
 
 impl SoundInteractionTranslator<InteractionBlockState> for LeverSoundInteractionTranslator {
     fn translate(&self, session: &GeyserSession, position: (f32, f32, f32), state: InteractionBlockState) {
-        // Matches Java's `state.getValue(Properties.POWERED)` (no default - Java would throw if
-        // absent, but every lever state is populated by
-        // `BlockRegistryPopulator::register_bedrock_blocks`'s derivation, so this only falls back
-        // for a state this port failed to register, which should never happen for a real lever).
-        let powered = BlockRegistries::powered()
-            .get(&state.java_block_state)
-            .unwrap_or(false);
+        let powered = BlockState::from_java_id(state.java_block_state).is_true("powered");
         let data = if powered { 600 } else { 500 };
 
         let packet = LevelEventPacket {

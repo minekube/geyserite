@@ -106,12 +106,7 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         // Reset the scoreboard since configuration phase removes it
         session.scoreboard().reset(session);
 
-        // Resolve default item data components that reference other, session-dependent Java
-        // registries (Java 26.2's generalized `ResolvableComponent` system - see
-        // `crate::item::resolvable_component`'s doc comment). Must run after registry data has
-        // been received (which happens earlier during the configuration phase, before this
-        // packet), matching Java's `session.getComponentCache().resolveComponents()` call here.
-        //
+        // The server has sent its registries by now.
         // Java also translates the armor trims here. We do that when they are sent, with the recipes.
         session
             .component_cache()

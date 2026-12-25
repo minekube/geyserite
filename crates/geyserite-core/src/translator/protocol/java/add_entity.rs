@@ -113,10 +113,11 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             return;
         }
 
+        let default_identifier = definition.identifier_for(session.protocol_version());
         let default_definition = crate::geyser::Geyser::instance()
             .entity_definitions()
             .get(
-                &geyserite_api::Identifier::parse(definition.identifier)
+                &geyserite_api::Identifier::parse(default_identifier)
                     .expect("static entity identifier is valid"),
             )
             .expect("all vanilla spawn definitions are registered before sessions start");
@@ -146,7 +147,7 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             );
         }
         let selected_identifier = selected_definition.identifier().as_string();
-        let uses_default_definition = selected_identifier == definition.identifier;
+        let uses_default_definition = selected_identifier == default_identifier;
 
         // Handle Experience Orbs - use SpawnExperienceOrbPacket
         if uses_default_definition && entity_type == JavaEntityType::ExperienceOrb {
@@ -764,7 +765,7 @@ impl CachedEntityWithType {
             pos.y.floor() as i32,
             pos.z.floor() as i32,
         );
-        get_water_level(block_state) != -1
+        get_water_level(block_state).is_some()
     }
 
     /// Single physics step: advances position by the current motion, then decays

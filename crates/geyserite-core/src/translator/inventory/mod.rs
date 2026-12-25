@@ -88,7 +88,7 @@ pub fn init_registry() -> InventoryTranslatorRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::registry::populator::BlockRegistryPopulator;
+    use crate::level::block::JavaBlock;
 
     fn translators() -> impl Iterator<Item = (ContainerType, Arc<dyn InventoryTranslator>)> {
         let registry = init_registry();
@@ -126,7 +126,7 @@ mod tests {
 
     #[test]
     fn fake_blocks_exist() {
-        let states = BlockRegistryPopulator::load_java_block_states();
+        let states = JavaBlock::all().iter().flat_map(JavaBlock::states).map(|it| it.to_string()).collect::<Vec<_>>();
         for (container_type, translator) in translators() {
             if let Some(block) = translator.block_holder() {
                 let state = block.default_state().to_string();

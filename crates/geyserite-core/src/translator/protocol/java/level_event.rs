@@ -110,7 +110,8 @@ fn translate_effect(
             };
             effect(kind, add(pos, x, y, z), smoke)
         }
-        Java::PARTICLES_DESTROY_BLOCK => {
+        // Geyser drops the one with a sound, which a server sends when others break a block
+        Java::PARTICLES_DESTROY_BLOCK | Java::PARTICLES_AND_SOUND_DESTROY_BLOCK => {
             effect(LevelEvent::ParticleDestroyBlock, pos, session.bedrock_block_id(data) as i32)
         }
         Java::PARTICLES_SPELL_POTION_SPLASH | Java::PARTICLES_INSTANT_POTION_SPLASH => {
@@ -146,7 +147,7 @@ fn translate_effect(
         }
         Java::DRIPSTONE_DRIP => effect(LevelEvent::ParticleDripstoneDrip, pos, 0),
         Java::PARTICLES_ELECTRIC_SPARK => effect(LevelEvent::ParticleElectricSpark, pos, 0),
-        Java::PARTICLES_AND_SOUND_WAX_ON => effect(LevelEvent::ParticleWaxOn, pos, 0),
+        Java::PARTICLES_WAX_ON => effect(LevelEvent::ParticleWaxOn, pos, 0),
         Java::PARTICLES_WAX_OFF => effect(LevelEvent::ParticleWaxOff, pos, 0),
         Java::PARTICLES_SCRAPE => effect(LevelEvent::ParticleScrape, pos, 0),
         Java::PARTICLES_SCULK_CHARGE => {
@@ -325,7 +326,7 @@ mod tests {
             (Java::PARTICLES_EGG_CRACK, 0, particle(ParticleType::VillagerHappy), (1.5, 2.5, 3.5), 0),
             (Java::PARTICLES_DRAGON_BLOCK_BREAK, 0, particle(ParticleType::DragonDestroyBlock), (1.5, 2.5, 3.5), 0),
             (Java::PARTICLES_AND_SOUND_BRUSH_BLOCK_COMPLETE, 9, particle(ParticleType::BrushDust), (1.5, 2.5, 3.5), 0),
-            (Java::PARTICLES_AND_SOUND_WAX_ON, 0, 2030, (1.5, 2.5, 3.5), 0),
+            (Java::PARTICLES_WAX_ON, 0, 2030, (1.5, 2.5, 3.5), 0),
             (Java::ANIMATION_VAULT_ACTIVATE, 0, 9811, (1.5, 2.5, 3.5), 0),
             (Java::PARTICLES_TRIAL_SPAWNER_DETECT_PLAYER, 2, 3611, (1.0, 1.75, 3.0), 2),
             (Java::PARTICLES_TRIAL_SPAWNER_DETECT_PLAYER_OMINOUS, 2, 3615, (1.0, 1.75, 3.0), 0),

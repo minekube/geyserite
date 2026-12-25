@@ -7,8 +7,7 @@
 //! that don't change the wire protocol). Java's `SUPPORTED_BEDROCK_VERSIONS` is a flat
 //! list of `MinecraftVersion` entries (one per alias string), and `DEFAULT_BEDROCK_VERSION`
 //! is the *last* alias registered overall - not just the last codec's first alias.
-//! Updated through Geyser `b2dab3c73`, including v944, v975, v1001, v2168,
-//! and the metadata-only v2169 successor.
+//! The versions are those of Geyser `c1372cfba`, and the ones before 26.40 that it dropped.
 
 /// Protocol version info for a Bedrock version
 #[derive(Debug, Clone)]
@@ -21,7 +20,7 @@ pub struct BedrockProtocol {
 }
 
 /// All supported Bedrock protocol versions
-/// Strict ascending order, matching `GameProtocol` at Geyser `b2dab3c73`.
+/// Strict ascending order
 pub static SUPPORTED_PROTOCOLS: &[BedrockProtocol] = &[
     BedrockProtocol {
         protocol: 924,
@@ -47,15 +46,27 @@ pub static SUPPORTED_PROTOCOLS: &[BedrockProtocol] = &[
         protocol: 2169,
         minecraft_versions: &["26.45"],
     },
+    BedrockProtocol {
+        protocol: 2193,
+        minecraft_versions: &["26.50", "26.51", "26.52"],
+    },
+    BedrockProtocol {
+        protocol: 2225,
+        minecraft_versions: &["26.60", "26.61", "26.62", "26.63", "26.64", "26.65", "26.66"],
+    },
+    BedrockProtocol {
+        protocol: 2259,
+        minecraft_versions: &["26.70", "26.71"],
+    },
 ];
 
 /// Default (latest) protocol version
-pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 2169;
+pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 2259;
 
 /// Default (latest) Minecraft version string
 ///
 /// Matches Java's `DEFAULT_BEDROCK_VERSION`: the last alias of the last registered codec.
-pub const DEFAULT_BEDROCK_VERSION: &str = "26.45";
+pub const DEFAULT_BEDROCK_VERSION: &str = "26.71";
 
 /// Minimum supported protocol version
 pub const MIN_BEDROCK_PROTOCOL: i32 = 924;
@@ -150,8 +161,9 @@ mod tests {
         // The latest registered codec's final alias is the advertised default.
         assert_eq!(version_string(2168), Some("26.44"));
         assert_eq!(version_string(2169), Some("26.45"));
-        assert_eq!(DEFAULT_BEDROCK_VERSION, "26.45");
-        assert_eq!(DEFAULT_BEDROCK_PROTOCOL, 2169);
+        assert_eq!(DEFAULT_BEDROCK_VERSION, "26.71");
+        assert_eq!(DEFAULT_BEDROCK_PROTOCOL, 2259);
+        assert_eq!(version_string(DEFAULT_BEDROCK_PROTOCOL), Some(DEFAULT_BEDROCK_VERSION));
     }
 
     #[test]
@@ -168,7 +180,7 @@ mod tests {
     }
 
     #[test]
-    fn supported_protocol_table_matches_geyser_b2dab3c73() {
+    fn supported_protocols_are_those_of_geyser() {
         // Geyser's GameProtocol registers these rows in this exact order. Keep
         // this complete value assertion rather than spot-checking aliases: the
         // listener advertisement and the unsupported-client message both
@@ -187,6 +199,9 @@ mod tests {
                 (1001, &["26.30", "26.31", "26.32", "26.33", "26.34"]),
                 (2168, &["26.40", "26.41", "26.42", "26.43", "26.44"]),
                 (2169, &["26.45"]),
+                (2193, &["26.50", "26.51", "26.52"]),
+                (2225, &["26.60", "26.61", "26.62", "26.63", "26.64", "26.65", "26.66"]),
+                (2259, &["26.70", "26.71"]),
             ]
         );
     }

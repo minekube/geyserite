@@ -12,10 +12,8 @@
 //! equivalent doing the identical job with no functional gap:
 //!
 //! - `ParticleTypesRegistryLoader` parsed `resources/mappings/particles.json` into a
-//!   `HashMap<String, ParticleMapping>` that nothing ever consumed. `ParticleRegistries::load()`
-//!   (`crate::registry::particle`) parses the same JSON into the real, `Lazy`-static
-//!   `ParticleRegistries::particles()` registry and is called from
-//!   `Registries::load_all()`/`registries.rs`.
+//!   `HashMap<String, ParticleMapping>` that nothing ever consumed. `particle_mapping()`
+//!   (`crate::registry::particle`) reads the same JSON.
 //! - `SoundEventsRegistryLoader` parsed `resources/mappings/effects.json` into a
 //!   `HashMap<String, LevelEventTranslator>` that nothing ever consumed.
 //!   `sound_level_event()` (`crate::registry::effect`) reads the same JSON.

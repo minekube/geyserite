@@ -3,7 +3,7 @@
 use nbtx::Value;
 
 use super::BlockEntityTranslator;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::session::GeyserSession;
 use crate::util::nbt_map::{Compound, NbtMapExt};
 

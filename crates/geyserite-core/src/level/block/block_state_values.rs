@@ -1,357 +1,207 @@
-//! Block state value extraction utilities
+//! What the states of blocks mean for physics
 //!
 //! Ported from: org/geysermc/geyser/level/block/BlockStateValues.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/block/BlockStateValues.java
-//!
-//! Provides methods to extract specific values from block states like
-//! water level, piston properties, skull rotation, etc.
 
-/// Water level constants
-pub const WATER_LEVEL_NONE: i32 = -1;
-pub const WATER_LEVEL_FULL: i32 = 0;
-pub const WATER_LEVEL_MAX: i32 = 7;
+use std::sync::OnceLock;
 
-/// Lava level constants
-pub const LAVA_LEVEL_NONE: i32 = -1;
-pub const LAVA_LEVEL_FULL: i32 = 0;
-pub const LAVA_LEVEL_MAX: i32 = 7;
+use super::{BlockClass, BlockState, JavaBlock};
+use crate::level::physics::PistonBehavior;
 
-/// Get the water level from a block state
-///
-/// Returns:
-/// - -1 if not water
-/// - 0-7 for water levels (0 = source, 1-7 = flowing)
-/// - 8-15 for falling water (8 = falling source, 9-15 = falling flow)
-///
-/// Ported from: BlockStateValues.getWaterLevel() in Java Geyser.
-/// Uses the water_levels registry populated during block loading.
-pub fn get_water_level(block_state: i32) -> i32 {
-    use crate::registry::BlockRegistries;
-
-    // Look up the level from the registry (populated during block loading from blocks.nbt)
-    BlockRegistries::water_levels()
-        .get(&block_state)
-        .unwrap_or(WATER_LEVEL_NONE)
-}
-
-/// Number of fluid levels (8 for regular flow, plus 8 for falling = 16 total)
 const NUM_FLUID_LEVELS: f64 = 9.0;
 
-/// Get water height from a block state
+/// Whether the block sticks to other blocks, as slime and honey do
 ///
-/// This calculates the actual water height for physics/collision.
-/// Used in FishingHookEntity for splash sounds and CollisionManager for eye detection.
-///
-/// Ported from: BlockStateValues.getWaterHeight() in Java Geyser.
-///
-/// Returns -1.0 if not water.
-pub fn get_water_height(block_state: i32) -> f64 {
-    use crate::registry::BlockRegistries;
-
-    let mut water_level = get_water_level(block_state);
-
-    // Waterlogged blocks are treated as source water (level 0)
-    if BlockRegistries::waterlogged_states().get(&block_state).unwrap_or(false) {
-        water_level = 0;
-    }
-
-    if water_level >= 0 {
-        let water_height = 1.0 - (water_level as f64 + 1.0) / NUM_FLUID_LEVELS;
-        // Falling water (level >= 8) is a full block
-        if water_level >= 8 {
-            return 1.0;
-        }
-        return water_height;
-    }
-
-    -1.0
+/// Ported from: `BlockStateValues.isBlockSticky`
+pub fn is_block_sticky(state: i32) -> bool {
+    let state = BlockState::from_java_id(state);
+    state.is("slime_block") || state.is("honey_block")
 }
 
-/// Check if a block state is waterlogged
+/// Whether two blocks next to each other move together. Slime and honey don't stick to each other.
 ///
-/// Many blocks can be waterlogged (slabs, stairs, fences, etc.)
-/// Uses the waterlogged_states registry populated during block loading.
-///
-/// Ported from: BlockRegistries.WATERLOGGED in Java Geyser.
-pub fn is_waterlogged(block_state: i32) -> bool {
-    use crate::registry::BlockRegistries;
-
-    BlockRegistries::waterlogged_states()
-        .get(&block_state)
-        .unwrap_or(false)
-}
-
-/// Check if a block state contains water (water block or waterlogged)
-pub fn contains_water(block_state: i32) -> bool {
-    get_water_level(block_state) != WATER_LEVEL_NONE || is_waterlogged(block_state)
-}
-
-/// Get the lava level from a block state
-///
-/// Returns:
-/// - -1 if not lava
-/// - 0-7 for lava levels (0 = source, 1-7 = flowing)
-/// - 8-15 for falling lava (8 = falling source, 9-15 = falling flow)
-///
-/// Ported from: BlockStateValues.getLavaLevel() in Java Geyser.
-/// Uses the lava_levels registry populated during block loading.
-pub fn get_lava_level(block_state: i32) -> i32 {
-    use crate::registry::BlockRegistries;
-
-    BlockRegistries::lava_levels()
-        .get(&block_state)
-        .unwrap_or(LAVA_LEVEL_NONE)
-}
-
-/// Get lava height from a block state
-///
-/// This calculates the actual lava height for physics/collision.
-///
-/// Ported from: BlockStateValues.getLavaHeight() in Java Geyser.
-///
-/// Returns -1.0 if not lava.
-pub fn get_lava_height(block_state: i32) -> f64 {
-    let lava_level = get_lava_level(block_state);
-
-    if lava_level >= 0 {
-        let lava_height = 1.0 - (lava_level as f64 + 1.0) / NUM_FLUID_LEVELS;
-        // Falling lava (level >= 8) is a full block
-        if lava_level >= 8 {
-            return 1.0;
-        }
-        return lava_height;
-    }
-
-    -1.0
-}
-
-/// Check if a block state contains lava
-pub fn contains_lava(block_state: i32) -> bool {
-    get_lava_level(block_state) != LAVA_LEVEL_NONE
-}
-
-/// Check if a block state is a piston (regular or sticky)
-///
-/// Returns true for both normal and sticky pistons.
-pub fn is_piston(block_state: i32) -> bool {
-    use crate::registry::BlockRegistries;
-    matches!(
-        BlockRegistries::java_state_identifiers().get(&block_state).as_deref(),
-        Some("minecraft:piston" | "minecraft:sticky_piston")
-    )
-}
-
-/// Check if a block state is a sticky piston
-///
-/// Returns true only for sticky pistons (not normal pistons).
-/// Used to determine piston behavior when pushing/pulling blocks.
-pub fn is_sticky_piston(block_state: i32) -> bool {
-    use crate::registry::BlockRegistries;
-    BlockRegistries::java_state_identifiers().get(&block_state).as_deref()
-        == Some("minecraft:sticky_piston")
-}
-
-/// Whether the given Java block state is a slime or honey block.
-///
-/// Ported from `BlockStateValues.isBlockSticky(BlockState)`.
-pub fn is_block_sticky(block_state: i32) -> bool {
-    let Some(identifier) = java_block_identifier(block_state) else {
-        return false;
-    };
-    identifier == "minecraft:slime_block" || identifier == "minecraft:honey_block"
-}
-
-/// Whether two Java block states move together through a piston attachment.
-///
-/// Ported from `BlockStateValues.isBlockAttached(BlockState, BlockState)`:
-/// honey sticks to everything except slime, while slime sticks to everything
-/// except honey.
+/// Ported from: `BlockStateValues.isBlockAttached`
 pub fn is_block_attached(first: i32, second: i32) -> bool {
-    let first_sticky = is_block_sticky(first);
-    let second_sticky = is_block_sticky(second);
+    let (first_sticky, second_sticky) = (is_block_sticky(first), is_block_sticky(second));
     if first_sticky && second_sticky {
-        return java_block_identifier(first) == java_block_identifier(second);
+        let id = |state| BlockState::from_java_id(state).block().map(JavaBlock::registry_id);
+        return id(first) == id(second);
     }
     first_sticky || second_sticky
 }
 
-/// Whether a piston may destroy this state while extending.
-///
-/// The Java registry exposes this through `Block.pushReaction()`, decoded
-/// for every Java state into `BlockRegistries::piston_behavior` at load time.
-pub fn can_piston_destroy_block(block_state: i32) -> bool {
-    use crate::level::physics::PistonBehavior;
-    use crate::registry::BlockRegistries;
-    BlockRegistries::piston_behavior().get(&block_state) == Some(PistonBehavior::Destroy)
+/// Ported from: `BlockStateValues.canPistonDestroyBlock`
+pub fn can_piston_destroy_block(state: i32) -> bool {
+    BlockState::from_java_id(state)
+        .block()
+        .is_some_and(|block| block.push_reaction() == PistonBehavior::Popped)
 }
 
-/// Whether a piston may move this Java block state.
-///
-/// Ported from `BlockStateValues.canPistonMoveBlock`. The physical properties
-/// which Java gets from generated `Blocks` are read from the decoded per-state
-/// `PistonBehavior` registry.
-pub fn can_piston_move_block(block_state: i32, is_pushing: bool) -> bool {
-    use crate::level::physics::PistonBehavior;
-    use crate::registry::BlockRegistries;
-    if block_state == 0 {
-        return true;
+/// Ported from: `BlockStateValues.canPistonMoveBlock`
+pub fn can_piston_move_block(state: i32, is_pushing: bool) -> bool {
+    let state = BlockState::from_java_id(state);
+    // States this version of Java doesn't have are shown as air
+    let Some(block) = state.block() else { return true };
+    match block.id() {
+        "air" => return true,
+        // Hardcoded in Java as well
+        "obsidian" | "crying_obsidian" | "respawn_anchor" | "reinforced_deepslate" => return false,
+        _ => {}
     }
-    let Some(behavior) = BlockRegistries::piston_behavior().get(&block_state) else {
+    if block.class() == BlockClass::PistonBlock {
+        return !state.is_true("extended");
+    }
+    // Bedrock, end portal frames, etc. can't be moved
+    if block.destroy_time() == -1.0 {
         return false;
-    };
-    match behavior {
-        PistonBehavior::Block | PistonBehavior::Destroy => false,
-        PistonBehavior::PushOnly => is_pushing,
-        PistonBehavior::Normal => true,
+    }
+    match block.push_reaction() {
+        PistonBehavior::Immoveable | PistonBehavior::Popped => false,
+        PistonBehavior::Push => is_pushing,
+        // Pistons can't move block entities
+        PistonBehavior::PushPull | PistonBehavior::IgnoreEntity => block.block_entity_type().is_none(),
     }
 }
 
-fn java_block_identifier(block_state: i32) -> Option<String> {
-    use crate::registry::BlockRegistries;
-    BlockRegistries::java_state_identifiers().get(&block_state)
+/// Whether Bedrock needs water in the second layer of the block
+///
+/// Ported from: `BlockRegistries.WATERLOGGED`
+pub fn is_waterlogged(state: i32) -> bool {
+    static WATERLOGGED: OnceLock<Vec<bool>> = OnceLock::new();
+    let states = WATERLOGGED.get_or_init(|| {
+        let always = ["bubble_column", "kelp", "kelp_plant", "seagrass", "tall_seagrass"];
+        JavaBlock::all()
+            .iter()
+            .flat_map(|block| {
+                let always = always.contains(&block.id());
+                block.states().map(move |state| always || state.is_true("waterlogged"))
+            })
+            .collect()
+    });
+    usize::try_from(state).is_ok_and(|state| states.get(state) == Some(&true))
 }
 
-/// Default block slipperiness
-pub const DEFAULT_SLIPPERINESS: f32 = 0.6;
-
-/// Get the slipperiness of a block
+/// The level of water, or `None` if the block isn't water. Waterlogged blocks aren't.
 ///
-/// Slipperiness affects entity movement on blocks:
-/// - Slime block: 0.8 (very slippery)
-/// - Ice/packed ice: 0.98 (slippery)
-/// - Blue ice: 0.989 (most slippery)
-/// - Everything else: 0.6 (default)
+/// Ported from: `BlockStateValues.getWaterLevel`
+pub fn get_water_level(state: i32) -> Option<i32> {
+    level_of("water", state)
+}
+
+/// Ported from: `BlockStateValues.getLavaLevel`
+pub fn get_lava_level(state: i32) -> Option<i32> {
+    level_of("lava", state)
+}
+
+fn level_of(fluid: &str, state: i32) -> Option<i32> {
+    let state = BlockState::from_java_id(state);
+    state.is(fluid).then(|| state.number("level")).flatten()
+}
+
+/// How high the water in a block is, -1 if it has none
 ///
-/// Ported from: org/geysermc/geyser/level/block/BlockStateValues.getSlipperiness()
-pub fn get_slipperiness(block_state: i32) -> f32 {
-    use crate::registry::BlockRegistries;
+/// Ported from: `BlockStateValues.getWaterHeight`
+pub fn get_water_height(state: i32) -> f64 {
+    height(if is_waterlogged(state) { Some(0) } else { get_water_level(state) })
+}
 
-    // Get block mappings
-    let Some(mappings) = BlockRegistries::get_default_mappings() else {
-        return DEFAULT_SLIPPERINESS;
-    };
+/// Ported from: `BlockStateValues.getLavaHeight`
+pub fn get_lava_height(state: i32) -> f64 {
+    height(get_lava_level(state))
+}
 
-    // Get the bedrock block to check identifier
-    let bedrock_block = mappings.get_bedrock_block(block_state);
-    let identifier = &bedrock_block.identifier;
-
-    // Check for special slippery blocks
-    if identifier.ends_with(":slime_block") || identifier.ends_with(":slime") {
-        return 0.8;
+fn height(level: Option<i32>) -> f64 {
+    match level {
+        None => -1.0,
+        // A falling fluid is a full block
+        Some(8..) => 1.0,
+        Some(level) => 1.0 - f64::from(level + 1) / NUM_FLUID_LEVELS,
     }
+}
 
-    if identifier.ends_with(":ice") || identifier.ends_with(":packed_ice") {
-        return 0.98;
+/// How far things slide on the block
+///
+/// Ported from: `BlockStateValues.getSlipperiness`
+pub fn get_slipperiness(state: i32) -> f32 {
+    match BlockState::from_java_id(state).block().map(JavaBlock::id) {
+        Some("slime_block") => 0.8,
+        Some("ice" | "packed_ice") => 0.98,
+        Some("blue_ice") => 0.989,
+        _ => 0.6,
     }
-
-    if identifier.ends_with(":blue_ice") {
-        return 0.989;
-    }
-
-    DEFAULT_SLIPPERINESS
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::java_block::state;
     use super::*;
-    use crate::registry::BlockRegistries;
 
-    #[test]
-    fn test_water_level_without_registry() {
-        // Without block registry loaded, returns WATER_LEVEL_NONE
-        // This test verifies the function doesn't panic when registry is empty
-        let result = get_water_level(0);
-        assert_eq!(result, WATER_LEVEL_NONE);
+    fn id(block: &str, properties: &[(&str, &str)]) -> i32 {
+        state(block, properties).java_id()
     }
 
     #[test]
-    fn test_lava_level_without_registry() {
-        // Without block registry loaded, returns LAVA_LEVEL_NONE
-        // This test verifies the function doesn't panic when registry is empty
-        let result = get_lava_level(0);
-        assert_eq!(result, LAVA_LEVEL_NONE);
+    fn fluids_have_their_level_and_height() {
+        assert_eq!(get_water_level(id("water", &[("level", "3")])), Some(3));
+        assert_eq!(get_water_level(id("lava", &[("level", "3")])), None);
+        assert_eq!(get_lava_level(id("lava", &[("level", "5")])), Some(5));
+        assert_eq!(get_water_height(id("water", &[("level", "0")])), 1.0 - 1.0 / 9.0);
+        assert_eq!(get_water_height(id("water", &[("level", "3")])), 1.0 - 4.0 / 9.0);
+        assert_eq!(get_water_height(id("water", &[("level", "8")])), 1.0);
+        assert_eq!(get_lava_height(id("lava", &[("level", "5")])), 1.0 - 6.0 / 9.0);
+        assert_eq!(get_water_height(id("stone", &[])), -1.0);
+        assert_eq!(get_lava_height(id("stone", &[])), -1.0);
+        assert_eq!(get_water_height(1_000_000), -1.0);
     }
 
     #[test]
-    fn test_water_height_with_mock_registry() {
-        // Register mock water block states
-        BlockRegistries::water_levels().insert(90_100, 0); // Source water
-        BlockRegistries::water_levels().insert(90_101, 3); // Flowing water level 3
-        BlockRegistries::water_levels().insert(90_102, 8); // Falling water
-
-        // Source water (level 0): height = 1 - (0+1)/9 = 8/9 ≈ 0.889
-        let height = get_water_height(90_100);
-        assert!((height - (8.0 / 9.0)).abs() < 0.001);
-
-        // Flowing water level 3: height = 1 - (3+1)/9 = 5/9 ≈ 0.556
-        let height = get_water_height(90_101);
-        assert!((height - (5.0 / 9.0)).abs() < 0.001);
-
-        // Falling water: always full block
-        let height = get_water_height(90_102);
-        assert!((height - 1.0).abs() < 0.001);
-
-        // Unknown block: returns -1
-        let height = get_water_height(90_999);
-        assert!((height - (-1.0)).abs() < 0.001);
+    fn waterlogged_blocks_hold_a_source() {
+        let slab = |value| id("oak_slab", &[("waterlogged", value)]);
+        assert!(is_waterlogged(slab("true")));
+        assert!(!is_waterlogged(slab("false")));
+        assert!(is_waterlogged(id("kelp", &[])));
+        assert!(is_waterlogged(id("bubble_column", &[])));
+        assert!(!is_waterlogged(id("water", &[])));
+        assert_eq!(get_water_level(slab("true")), None);
+        assert_eq!(get_water_height(slab("true")), 1.0 - 1.0 / 9.0);
     }
 
     #[test]
-    fn test_lava_height_with_mock_registry() {
-        // Register mock lava block states
-        BlockRegistries::lava_levels().insert(90_200, 0); // Source lava
-        BlockRegistries::lava_levels().insert(90_201, 5); // Flowing lava level 5
-        BlockRegistries::lava_levels().insert(90_202, 10); // Falling lava
-
-        // Source lava (level 0): height = 1 - (0+1)/9 = 8/9 ≈ 0.889
-        let height = get_lava_height(90_200);
-        assert!((height - (8.0 / 9.0)).abs() < 0.001);
-
-        // Flowing lava level 5: height = 1 - (5+1)/9 = 3/9 = 1/3 ≈ 0.333
-        let height = get_lava_height(90_201);
-        assert!((height - (3.0 / 9.0)).abs() < 0.001);
-
-        // Falling lava: always full block
-        let height = get_lava_height(90_202);
-        assert!((height - 1.0).abs() < 0.001);
-
-        // Unknown block: returns -1
-        let height = get_lava_height(90_999);
-        assert!((height - (-1.0)).abs() < 0.001);
+    fn pistons_move_what_java_lets_them_move() {
+        let moves = |block, properties: &[(&str, &str)]| {
+            let state = id(block, properties);
+            (can_piston_move_block(state, true), can_piston_move_block(state, false))
+        };
+        assert_eq!(moves("air", &[]), (true, true));
+        assert_eq!(moves("stone", &[]), (true, true));
+        assert_eq!(moves("red_glazed_terracotta", &[]), (true, false));
+        assert_eq!(moves("piston", &[("extended", "false")]), (true, true));
+        assert_eq!(moves("sticky_piston", &[("extended", "true")]), (false, false));
+        for immovable in
+            ["obsidian", "respawn_anchor", "bedrock", "moving_piston", "chest", "oak_sapling", "piston_head"]
+        {
+            assert_eq!(moves(immovable, &[]), (false, false), "{immovable}");
+        }
+        assert!(can_piston_destroy_block(id("oak_sapling", &[])));
+        assert!(!can_piston_destroy_block(id("obsidian", &[])));
     }
 
     #[test]
-    fn test_waterlogged_detection() {
-        // Register mock waterlogged state
-        BlockRegistries::waterlogged_states().insert(90_300, true);
-
-        assert!(is_waterlogged(90_300));
-        assert!(!is_waterlogged(90_301)); // Not registered = not waterlogged
+    fn slime_and_honey_stick_to_everything_but_each_other() {
+        let [slime, honey, stone] = ["slime_block", "honey_block", "stone"].map(|it| id(it, &[]));
+        assert!(is_block_attached(slime, stone));
+        assert!(is_block_attached(stone, honey));
+        assert!(is_block_attached(slime, slime));
+        assert!(!is_block_attached(slime, honey));
+        assert!(!is_block_attached(stone, stone));
     }
 
     #[test]
-    fn test_contains_water() {
-        // Register mock water and waterlogged states
-        BlockRegistries::water_levels().insert(90_400, 0);
-        BlockRegistries::waterlogged_states().insert(90_401, true);
-
-        assert!(contains_water(90_400)); // Is water
-        assert!(contains_water(90_401)); // Is waterlogged
-        assert!(!contains_water(90_402)); // Neither
-    }
-
-    #[test]
-    fn decoded_piston_behaviors_drive_java_block_state_values() {
-        use crate::level::physics::PistonBehavior;
-        use crate::registry::BlockRegistries;
-        BlockRegistries::piston_behavior().insert(91_000, PistonBehavior::Block);
-        BlockRegistries::piston_behavior().insert(91_001, PistonBehavior::Destroy);
-        BlockRegistries::piston_behavior().insert(91_002, PistonBehavior::PushOnly);
-        BlockRegistries::piston_behavior().insert(91_003, PistonBehavior::Normal);
-        assert!(!can_piston_move_block(91_000, true));
-        assert!(can_piston_destroy_block(91_001));
-        assert!(can_piston_move_block(91_002, true));
-        assert!(!can_piston_move_block(91_002, false));
-        assert!(can_piston_move_block(91_003, true));
+    fn ice_is_slippery() {
+        let slipperiness = |block| get_slipperiness(id(block, &[]));
+        assert_eq!(slipperiness("packed_ice"), 0.98);
+        assert_eq!(slipperiness("blue_ice"), 0.989);
+        assert_eq!(slipperiness("slime_block"), 0.8);
+        assert_eq!(slipperiness("frosted_ice"), 0.6);
     }
 }

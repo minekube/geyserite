@@ -5,15 +5,35 @@
 //! Ported from: org/geysermc/geyser/level/block/type/BannerBlock.java
 //! Ported from: org/geysermc/geyser/level/block/type/WallSkullBlock.java
 //!
-//! `block_states.json` is extracted from Blocks.java by `tools/extract_block_states.ts`.
+//! `block_states.json` and `block_hardness.json` are extracted from Blocks.java by
+//! `tools/extract_block_states.ts` and `tools/extract_block_hardness.ts`.
 
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use geyserite_protocol_java::data::BlockEntityType;
+use geyserite_protocol_java::data::component::HolderSet;
+use geyserite_protocol_java::data::{BlockEntityType, ResourceKey};
+use serde::de::DeserializeOwned;
 use serde::Deserialize;
 
-use super::types::BlockState;
-use crate::level::physics::Direction;
+use crate::level::physics::{Direction, PistonBehavior};
+use crate::session::GeyserSession;
+
+/// The state of a Java block. What it means follows from its id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct BlockState {
+    java_id: i32,
+}
+
+impl BlockState {
+    pub fn from_java_id(java_id: i32) -> Self {
+        Self { java_id }
+    }
+
+    pub fn java_id(&self) -> i32 {
+        self.java_id
+    }
+}
 
 /// The subclass of `Block` in Java
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -57,6 +77,26 @@ pub struct JavaBlock {
     first_state: i32,
     #[serde(skip)]
     registry_id: i32,
+    #[serde(skip)]
+    breaking: Breaking,
+}
+
+/// What Blocks.java says about breaking and moving a block
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Breaking {
+    destroy_time: f32,
+    requires_correct_tool: bool,
+    push_reaction: Option<String>,
+}
+
+fn load_mapping<T: DeserializeOwned>(name: &str) -> Option<T> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/mappings").join(name);
+    std::fs::read(&path)
+        .map_err(|error| error.to_string())
+        .and_then(|json| serde_json::from_slice(&json).map_err(|error| error.to_string()))
+        .inspect_err(|error| tracing::error!("Failed to load {}: {error}", path.display()))
+        .ok()
 }
 
 fn block_entity_type<'de, D: serde::Deserializer<'de>>(
@@ -75,26 +115,29 @@ impl JavaBlock {
     pub fn all() -> &'static [JavaBlock] {
         static BLOCKS: OnceLock<Vec<JavaBlock>> = OnceLock::new();
         BLOCKS.get_or_init(|| {
-            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../resources/mappings/block_states.json");
-            let mut blocks: Vec<JavaBlock> = match std::fs::read(&path)
-                .map_err(|error| error.to_string())
-                .and_then(|json| serde_json::from_slice(&json).map_err(|error| error.to_string()))
-            {
-                Ok(blocks) => blocks,
-                Err(error) => {
-                    tracing::error!("Failed to load {}: {}", path.display(), error);
-                    return Vec::new();
-                }
+            let blocks: Option<Vec<JavaBlock>> = load_mapping("block_states.json");
+            let breaking: Option<HashMap<String, Breaking>> = load_mapping("block_hardness.json");
+            let (Some(mut blocks), Some(mut breaking)) = (blocks, breaking) else {
+                return Vec::new();
             };
             let mut next_state = 0;
             for (id, block) in (0..).zip(&mut blocks) {
                 block.registry_id = id;
+                match breaking.remove(&block.id) {
+                    Some(it) => block.breaking = it,
+                    None => tracing::error!("block_hardness.json lacks {}", block.id),
+                }
                 block.first_state = next_state;
                 next_state += block.state_count();
             }
             blocks
         })
+    }
+
+    /// The identifiers of all blocks, in the order of their registry ids
+    pub fn identifiers() -> &'static [String] {
+        static IDENTIFIERS: OnceLock<Vec<String>> = OnceLock::new();
+        IDENTIFIERS.get_or_init(|| Self::all().iter().map(JavaBlock::identifier).collect())
     }
 
     /// How many states all blocks have together
@@ -126,6 +169,31 @@ impl JavaBlock {
 
     pub fn block_entity_type(&self) -> Option<BlockEntityType> {
         self.block_entity_type
+    }
+
+    /// How long it takes to break the block, -1 if it can't be broken
+    pub fn destroy_time(&self) -> f32 {
+        self.breaking.destroy_time
+    }
+
+    pub fn requires_correct_tool_for_drops(&self) -> bool {
+        self.breaking.requires_correct_tool
+    }
+
+    pub fn push_reaction(&self) -> PistonBehavior {
+        self.breaking.push_reaction.as_deref().map_or_else(Default::default, PistonBehavior::by_name)
+    }
+
+    /// Whether the block is in a list or a tag of the server
+    ///
+    /// Ported from: `Block.is(GeyserSession, HolderSet)`
+    pub fn is(&self, session: &GeyserSession, blocks: &HolderSet) -> bool {
+        match blocks {
+            HolderSet::Direct(ids) => ids.contains(&self.registry_id),
+            HolderSet::Tag(tag) => {
+                session.tag_cache().is_block_in_tag(&ResourceKey::parse(tag), self.registry_id)
+            }
+        }
     }
 
     /// The item that places the block, without its namespace
@@ -175,6 +243,11 @@ impl JavaBlock {
         (first..first + self.state_count()).map(BlockState::from_java_id)
     }
 
+    /// Every value a property can have, `None` if the block doesn't have the property
+    pub fn property_values(&self, property: &str) -> Option<&[String]> {
+        self.states.iter().find(|(name, _)| name == property).map(|(_, values)| values.as_slice())
+    }
+
     fn state_count(&self) -> i32 {
         self.states.iter().map(|(_, values)| values.len() as i32).product()
     }
@@ -188,6 +261,13 @@ impl BlockState {
         let next = blocks.partition_point(|block| block.first_state <= self.java_id());
         let block = blocks.get(next.checked_sub(1)?)?;
         (self.java_id() < block.first_state + block.state_count()).then_some(block)
+    }
+
+    /// Whether this is a state of the block with this id, which comes without a namespace
+    ///
+    /// Ported from: `BlockState.is`
+    pub fn is(&self, block_id: &str) -> bool {
+        self.block().is_some_and(|block| block.id == block_id)
     }
 
     /// The value of a property, or `None` if the block doesn't have it
@@ -316,6 +396,18 @@ mod tests {
         assert!(sorted_by_id);
         assert!(BlockState::from_java_id(states.len() as i32).block().is_none());
         assert!(BlockState::from_java_id(-1).block().is_none());
+    }
+
+    #[test]
+    fn blocks_know_how_they_break() {
+        let block = |id| JavaBlock::by_identifier(id).unwrap();
+        assert_eq!(block("stone").destroy_time(), 1.5);
+        assert!(block("stone").requires_correct_tool_for_drops());
+        assert_eq!(block("bedrock").destroy_time(), -1.0);
+        assert_eq!(block("oak_planks").push_reaction(), PistonBehavior::PushPull);
+        assert_eq!(block("oak_sapling").push_reaction(), PistonBehavior::Popped);
+        assert_eq!(block("red_glazed_terracotta").push_reaction(), PistonBehavior::Push);
+        assert_eq!(block("moving_piston").push_reaction(), PistonBehavior::Immoveable);
     }
 
     #[test]

@@ -5,7 +5,7 @@
 //! Ported from: org/geysermc/geyser/session/cache/PistonCache.java
 
 use crate::entity::Vec3f;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::level::physics::{BoundingBox, Direction, COLLISION_TOLERANCE};
 use crate::session::cache::piston_cache::{is_slime_block, PistonAction, PistonState};
 use crate::session::GeyserSession;

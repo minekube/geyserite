@@ -6,6 +6,10 @@
 //! Utilities for block mining calculations, position manipulation,
 //! and identifier parsing.
 
+use geyserite_protocol_java::data::component::PropertyMatcher;
+
+use crate::level::block::{is_waterlogged, BlockState, JavaBlock};
+
 /// Direction enumeration for block faces
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Direction {
@@ -184,7 +188,7 @@ pub fn get_block_mining_progress_per_tick(
 /// Ported from: `BlockUtils.hasCorrectTool`.
 pub fn has_correct_tool(
     session: &crate::session::GeyserSession,
-    block: &crate::level::block::Block,
+    block: &JavaBlock,
     stack: &crate::inventory::GeyserItemStack,
 ) -> bool {
     !block.requires_correct_tool_for_drops() || is_correct_item_for_drops(session, block, stack)
@@ -193,7 +197,7 @@ pub fn has_correct_tool(
 /// Ported from: `BlockUtils.isCorrectItemForDrops`.
 fn is_correct_item_for_drops(
     session: &crate::session::GeyserSession,
-    block: &crate::level::block::Block,
+    block: &JavaBlock,
     stack: &crate::inventory::GeyserItemStack,
 ) -> bool {
     use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
@@ -225,7 +229,7 @@ fn is_correct_item_for_drops(
 /// Ported from: `BlockUtils.getItemDestroySpeed`.
 fn get_item_destroy_speed(
     session: &crate::session::GeyserSession,
-    block: &crate::level::block::Block,
+    block: &JavaBlock,
     stack: &crate::inventory::GeyserItemStack,
 ) -> f32 {
     use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
@@ -257,7 +261,7 @@ fn get_item_destroy_speed(
 /// Ported from: `BlockUtils.getPlayerDestroySpeed`.
 fn get_player_destroy_speed(
     session: &crate::session::GeyserSession,
-    block: &crate::level::block::Block,
+    block: &JavaBlock,
     item_in_hand: &crate::inventory::GeyserItemStack,
 ) -> f32 {
     use crate::entity::player::AttributeType;
@@ -298,7 +302,7 @@ fn get_player_destroy_speed(
 /// Ported from: `BlockUtils.getBlockMiningProgressPerTick(GeyserSession, Block, GeyserItemStack)`.
 pub fn calculate_block_mining_progress_per_tick(
     session: &crate::session::GeyserSession,
-    block: &crate::level::block::Block,
+    block: &JavaBlock,
     item_in_hand: &crate::inventory::GeyserItemStack,
 ) -> f32 {
     let destroy_speed = get_player_destroy_speed(session, block, item_in_hand);
@@ -311,38 +315,44 @@ pub fn calculate_block_mining_progress_per_tick(
 /// default state is global palette ID `0`.
 pub const JAVA_AIR_STATE_ID: i32 = 0;
 
-/// Resolves a Java block state ID to its registered `Block` (hardness/tool-rule data), via the
-/// state's clean Java identifier. Ported from: `BlockState.block()`.
-pub fn resolve_block(java_state_id: i32) -> Option<crate::level::block::Block> {
-    let identifier = crate::registry::BlockRegistryPopulator::java_identifier_for_state(java_state_id)?;
-    crate::level::block::blocks::get_block(&identifier)
-}
-
-/// Whether the block state at `java_state_id` matches a single `CanBreak`/`CanPlaceOn`
-/// `BlockPredicate` (the `blocks` `HolderSet` refinement).
+/// Whether an item with this predicate can break or be placed on the block state
 ///
-/// Ported from: `BlockUtils.blockMatchesPredicate`. That method also refines by `properties`
-/// (`AdventureModePredicate.PropertyMatcher`, keyed against `state.block().propertyKeys()`) -
-/// this port does not model Java's per-block vanilla `Property<T>` schema (a separate, large
-/// subsystem: ~100 property definitions plus per-block-state value decoding), so a predicate's
-/// `properties` refinement is not evaluated here; only its `blocks` check is. A predicate that
-/// Java would reject purely on a property mismatch is therefore treated as matching by this
-/// port - the same, deliberately narrower scope already accepted for `nbt`/`data_components` (see
-/// `geyserite_protocol_java::data::component::BlockPredicate`'s doc comment).
+/// Ported from: `BlockUtils.blockMatchesPredicate`
 pub fn block_matches_predicate(
     session: &crate::session::GeyserSession,
     java_state_id: i32,
     predicate: &geyserite_protocol_java::data::component::BlockPredicate,
 ) -> bool {
+    let state = BlockState::from_java_id(java_state_id);
     if let Some(blocks) = &predicate.blocks {
-        let Some(block) = resolve_block(java_state_id) else {
-            return false;
-        };
-        if !block.is(session, blocks) {
+        if !state.block().is_some_and(|block| block.is(session, blocks)) {
             return false;
         }
     }
-    true
+    // Not checking NBT or data components - assume the predicate matches
+    predicate.properties.iter().flatten().all(|matcher| property_matches_predicate(state, matcher))
+}
+
+/// Ported from: `BlockUtils.propertyMatchesPredicate`
+fn property_matches_predicate(state: BlockState, matcher: &PropertyMatcher) -> bool {
+    let values = state.block().and_then(|block| block.property_values(&matcher.name));
+    let (Some(values), Some(current)) = (values, state.value(&matcher.name)) else {
+        // The property doesn't matter for blocks that don't have it
+        return true;
+    };
+    if let Some(value) = &matcher.value {
+        return value == current;
+    }
+    // Numbers, booleans and directions have an order of their own, everything else is text
+    let order = |value: &str| {
+        let direction = ["down", "up", "north", "south", "west", "east"].iter().position(|it| *it == value);
+        let rank = value.parse().ok().or(direction).unwrap_or(usize::from(value == "true"));
+        (rank, value.to_string())
+    };
+    let limit = |value: &str| values.iter().any(|it| it == value).then(|| order(value));
+    let current = order(current);
+    matcher.min_value.as_ref().is_none_or(|min| limit(min).is_some_and(|min| current >= min))
+        && matcher.max_value.as_ref().is_none_or(|max| limit(max).is_some_and(|max| current <= max))
 }
 
 /// Send the directional block-breaking particle burst. Ported from:
@@ -365,7 +375,7 @@ pub fn spawn_block_break_particles(
         Direction::West => level_events::PARTICLE_BREAK_BLOCK_WEST,
     };
     let (x, y, z) = position.to_float();
-    let runtime_id = session.get_bedrock_block(java_block_state).runtime_id;
+    let runtime_id = session.bedrock_block_id(java_block_state) as i32;
     let packet = LevelEventPacket::new(event_type, Vector3f::new(x, y, z), runtime_id);
     session.send_packet(&packet);
 }
@@ -386,7 +396,7 @@ pub fn send_bedrock_block_destroy(session: &crate::session::GeyserSession, posit
     use bedrock_protocol_rs::types::Vector3f;
 
     let (x, y, z) = position.to_float();
-    let runtime_id = session.get_bedrock_block(java_block_state).runtime_id;
+    let runtime_id = session.bedrock_block_id(java_block_state) as i32;
     let packet = LevelEventPacket::new(level_events::PARTICLE_DESTROY_BLOCK, Vector3f::new(x, y, z), runtime_id);
     session.send_packet(&packet);
 }
@@ -407,16 +417,13 @@ pub fn restore_correct_block_and_item(
     let defined_head =
         session.skull_cache().read().defined_block((position.x, position.y, position.z));
     let runtime_id = defined_head
-        .unwrap_or_else(|| session.get_bedrock_block(java_block_state).runtime_id as u32);
+        .unwrap_or_else(|| session.bedrock_block_id(java_block_state));
 
     let update_packet = UpdateBlockPacket::new(position.x, position.y, position.z, runtime_id);
     session.send_packet(&update_packet);
 
-    let is_waterlogged = crate::registry::BlockRegistries::waterlogged_states()
-        .get(&java_block_state)
-        .unwrap_or(false);
     let water_runtime_id = session.block_mappings().map_or(0, |mappings| {
-        if is_waterlogged {
+        if is_waterlogged(java_block_state) {
             mappings.bedrock_water_id
         } else {
             mappings.bedrock_air.runtime_id

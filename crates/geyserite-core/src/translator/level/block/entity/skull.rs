@@ -7,7 +7,7 @@ use nbtx::Value;
 
 use super::{BlockEntityTranslator, Position};
 use crate::item::parser::parse_resolvable_profile;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::session::GeyserSession;
 use crate::skin::manager::resolve_profile;
 use crate::util::nbt_map::{Compound, NbtMapExt};

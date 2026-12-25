@@ -6,7 +6,7 @@
 //! This translator handles single block updates from the Java server and converts
 //! them to Bedrock UpdateBlockPacket.
 
-use crate::level::block::BlockState;
+use crate::level::block::{BlockState, JavaBlock};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -136,7 +136,6 @@ fn check_place_sound(session: &GeyserSession, pos: &BlockPos, java_block_state: 
 /// }
 /// ```
 fn check_interact_sound(session: &GeyserSession, pos: &BlockPos, java_block_state: i32) {
-    use crate::registry::BlockRegistries;
     use crate::translator::sound::{handle_block_interaction, InteractionBlockState};
 
     // Check if player is interacting
@@ -158,9 +157,9 @@ fn check_interact_sound(session: &GeyserSession, pos: &BlockPos, java_block_stat
     // Matches Java's `BlockState.of(packet.getEntry().getBlock())` - see
     // `InteractionBlockState`'s doc comment for why this port uses the block's base Java
     // identifier rather than a fully property-annotated `state.toString()`.
-    let identifier = BlockRegistries::java_blocks()
-        .get(&java_block_state)
-        .map(|mapping| mapping.identifier.clone())
+    let identifier = BlockState::from_java_id(java_block_state)
+        .block()
+        .map(JavaBlock::identifier)
         .unwrap_or_default();
 
     let state = InteractionBlockState {

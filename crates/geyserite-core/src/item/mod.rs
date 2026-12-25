@@ -51,7 +51,7 @@ pub use items::{
     SPLASH_POTION, STONE, SUGAR, TOTEM_OF_UNDYING, TURTLE_HELMET, WHEAT, WRITABLE_BOOK, WRITTEN_BOOK,
 };
 pub use rarity::Rarity;
-pub use resolvable_component::{ResolvableComponent, ResolvedComponentValue};
+pub use resolvable_component::ResolvableComponent;
 pub use types::{
     ArmorItem, ArmorSlot, BlockItem, BlockToItemMap, BoatItem, Item,
     ItemBuilder, ItemType,

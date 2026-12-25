@@ -8,7 +8,7 @@
 use bedrock_protocol_rs::packet::{level_events, LevelEventPacket};
 use bedrock_protocol_rs::types::Vector3f;
 
-use crate::registry::BlockRegistries;
+use crate::level::block::BlockState;
 use crate::session::GeyserSession;
 use crate::translator::sound::block_sound_interaction_translator::InteractionBlockState;
 use crate::translator::sound::SoundInteractionTranslator;
@@ -18,10 +18,7 @@ pub struct ComparatorSoundInteractionTranslator;
 
 impl SoundInteractionTranslator<InteractionBlockState> for ComparatorSoundInteractionTranslator {
     fn translate(&self, session: &GeyserSession, position: (f32, f32, f32), state: InteractionBlockState) {
-        // Matches Java's `state.getValue(Properties.MODE_COMPARATOR).equals("compare")`.
-        let compare_mode = BlockRegistries::comparator_compare_mode()
-            .get(&state.java_block_state)
-            .unwrap_or(true);
+        let compare_mode = BlockState::from_java_id(state.java_block_state).value("mode") == Some("compare");
         // Java reuses the generic `SOUND_CLICK` level event here rather than a dedicated
         // comparator sound (the Java source itself has an inline comment musing whether a new,
         // comparator-specific ID should exist instead - it doesn't, so this matches Java as-is).

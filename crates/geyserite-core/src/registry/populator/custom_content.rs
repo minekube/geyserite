@@ -15,6 +15,7 @@ use geyserite_api::item::custom::v2::{
 use geyserite_api::{CreativeCategory, Identifier};
 
 use super::custom_item::{CustomItemRegistry, RegisteredCustomItem};
+use super::network_nbt::to_network_nbt;
 use super::{get_bedrock_item_definitions, BlockRegistryPopulator, CustomBlockRegistryPopulator};
 use crate::item::custom_v2::{GeyserCustomItemBedrockOptionsBuilder, GeyserCustomItemDefinitionBuilder};
 use crate::registry::{BlockRegistries, ItemRegistries};
@@ -113,7 +114,7 @@ fn add_blocks(
                 runtime_id: next_id as i16,
                 version: ItemVersion::DataDriven,
                 component_based: true,
-                component_data: BlockRegistryPopulator::serialize_network_compound(&Default::default()),
+                component_data: to_network_nbt(&Default::default()),
             };
             block_items.items.insert(identifier, CustomBlockItem { definition, block_runtime_id });
             next_id += 1;

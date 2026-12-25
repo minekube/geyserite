@@ -17,7 +17,7 @@ use uuid::Uuid;
 use super::populator::{DataComponentRegistryPopulator, TagRegistryPopulator};
 use super::{
     BiomeDefinitions, BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, ItemRegistries,
-    ParticleRegistries, SoundRegistries, VersionedRegistry,
+    SoundRegistries, VersionedRegistry,
 };
 use crate::pack::ResourcePackHolder;
 use crate::registry::loader::{RegistryLoader, WaypointStyleLoader};
@@ -135,18 +135,8 @@ impl Registries {
         // `populate()` coordinator.
         TagRegistryPopulator::populate();
         SoundRegistries::load();
-        ParticleRegistries::load();
+        super::particle::load_particles();
 
-        // Load static and resolvable default item data components (`mappings/item_data_components.json`
-        // and `mappings/resolvable_item_data_components.json`
-        // - Java 26.2's generalized `ResolvableComponent` system, see
-        // `crate::item::resolvable_component`'s doc comment). This is a plain static-file parse
-        // with no version-negotiation dependency, so - unlike `TagRegistryPopulator::populate()`
-        // and `packet_registry_populator::populate()` below in `populate()`, which really do need
-        // to run after item mappings are loaded/protocol negotiation completes - it belongs here
-        // in `load()` rather than `populate()`. This also matters concretely: `populate()` is
-        // never actually called from production startup (only `load()` is, from `Geyser::start()`/
-        // `reload_geyser()`) - putting it there would make it unreachable in a real server.
         DataComponentRegistryPopulator::populate();
         DataComponentRegistryPopulator::load_resolvable_components();
 
@@ -178,7 +168,7 @@ impl Registries {
         super::populator::packet_registry_populator::populate();
 
         // Note: Block registry is already populated in load() via BlockRegistryPopulator
-        // Item registry is populated from runtime_item_states.json in ItemRegistries::load()
+        // Item registry is populated from runtime_item_states.*.json in ItemRegistries::load()
         //
         // Item, tag, and data-component registries are populated during `load()` because that is
         // the production startup path in this port. Repeating this optional coordinator is safe.
@@ -203,12 +193,6 @@ impl Registries {
     /// Get the sound registries
     pub fn sounds() -> &'static SoundRegistries {
         static INSTANCE: SoundRegistries = SoundRegistries;
-        &INSTANCE
-    }
-
-    /// Get the particle registries
-    pub fn particles() -> &'static ParticleRegistries {
-        static INSTANCE: ParticleRegistries = ParticleRegistries;
         &INSTANCE
     }
 

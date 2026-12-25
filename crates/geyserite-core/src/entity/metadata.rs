@@ -128,6 +128,7 @@ fn register_living_entity_translators(registry: &EntityMetadataRegistry) {
     // Living entities share common metadata IDs
     let living_entities = [
         JavaEntityType::Zombie,
+        JavaEntityType::Frostbite,
         JavaEntityType::ZombieVillager,
         JavaEntityType::Husk,
         JavaEntityType::Drowned,

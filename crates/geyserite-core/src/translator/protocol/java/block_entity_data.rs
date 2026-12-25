@@ -10,7 +10,7 @@ use bedrock_protocol_rs::packet::UpdateBlockPacket;
 use bedrock_protocol_rs::types::Vector3i;
 use nbtx::Value;
 
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::session::GeyserSession;
 use crate::translator::level::block::entity::{
     bedrock_mirror, bedrock_rotation, block_entity_tag, translate_skull, BlockEntityType,

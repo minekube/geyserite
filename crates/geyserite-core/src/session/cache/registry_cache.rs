@@ -16,7 +16,7 @@ use crate::item::enchantment::Enchantment;
 use crate::level::jukebox_song::JukeboxSong;
 use crate::level::{JavaDimension, PaintingType};
 use crate::registry::populator::item_id_order::JAVA_ITEM_ID_ORDER;
-use crate::registry::populator::BlockRegistryPopulator;
+use crate::level::block::JavaBlock;
 use crate::registry::BiomeIdentifiers;
 use crate::session::cache::registry::JavaRegistries;
 
@@ -618,7 +618,7 @@ impl RegistryCache {
         let index = usize::try_from(id).ok()?;
         match registry {
             JavaRegistries::BLOCK => {
-                BlockRegistryPopulator::java_block_identifiers().get(index).map(String::as_str)
+                JavaBlock::identifiers().get(index).map(String::as_str)
             }
             JavaRegistries::ITEM => JAVA_ITEM_ID_ORDER.get(index).copied(),
             JavaRegistries::ENTITY_TYPE => {

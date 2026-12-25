@@ -213,15 +213,19 @@ fn number(value: Option<&Value>) -> Option<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::registry::populator::item::populate_item_mappings;
-    use crate::registry::Registries;
+    use crate::registry::{ItemRegistries, Registries};
+
+    fn item_mappings() -> ItemMappings {
+        Registries::load();
+        ItemRegistries::get_default_mappings().unwrap()
+    }
 
     fn number_tag(name: &str, value: Value) -> Compound {
         Compound::from([(name.to_string(), value)])
     }
 
     fn translate(java_identifier: &str, damage: i32, nbt: Option<Compound>) -> GeyserItemStack {
-        let mappings = populate_item_mappings().unwrap();
+        let mappings = item_mappings();
         let mapping = mappings.get_by_identifier(java_identifier).unwrap();
         let mut item = ItemData::new(mapping.bedrock_runtime_id, 3, damage);
         item.block_runtime_id = mapping.bedrock_block_runtime_id.unwrap_or(0);
@@ -239,8 +243,7 @@ mod tests {
 
     #[test]
     fn every_creative_item_is_one_of_java() {
-        Registries::load();
-        let mappings = populate_item_mappings().unwrap();
+        let mappings = item_mappings();
         assert!(!mappings.creative_items().is_empty());
         let missing: Vec<_> = mappings
             .creative_items()
@@ -258,7 +261,7 @@ mod tests {
 
     #[test]
     fn items_stay_what_they_are() {
-        let mappings = populate_item_mappings().unwrap();
+        let mappings = item_mappings();
         for identifier in ["minecraft:stone", "minecraft:oak_planks", "minecraft:diamond_sword"] {
             let id = mappings.get_by_identifier(identifier).unwrap().java_id;
             let stack = translate(identifier, 0, None);
@@ -269,7 +272,7 @@ mod tests {
 
     #[test]
     fn damage_selects_the_potion() {
-        let mappings = populate_item_mappings().unwrap();
+        let mappings = item_mappings();
         let potion = component(&translate("minecraft:potion", 5, None), DataComponentType::PotionContents);
         let expected = Potion::from_bedrock_id(5).unwrap().to_component();
         assert_eq!(potion, Some(DataComponentValue::PotionContents(expected.clone())));

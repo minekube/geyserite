@@ -18,9 +18,8 @@ use crate::inventory::holder::block::{
 use crate::inventory::holder::BlockInventoryHolder;
 use crate::inventory::updater::Updater;
 use crate::inventory::{BedrockContainerSlot, ContainerSlotType, InventoryHolder};
-use crate::level::block::property::ChestType;
+use crate::level::block::{BlockClass, BlockState};
 use crate::level::physics::{Axis, Direction};
-use crate::registry::BlockRegistries;
 use crate::session::GeyserSession;
 use crate::translator::level::block::entity::pair_position;
 use crate::util::block_entity_utils::update_block_entity;
@@ -92,10 +91,11 @@ impl InventoryTranslator for SingleChestTranslator {
 }
 
 fn is_single_chest(session: &GeyserSession, (x, y, z): BlockPos, identifier: &str, state: i32) -> bool {
-    if BlockRegistries::chest_type().get(&state) != Some(ChestType::Single) {
+    let state = BlockState::from_java_id(state);
+    if chest_type(state) != Some("single") {
         return false;
     }
-    let Some(facing) = BlockRegistries::chest_horizontal_facing().get(&state) else {
+    let Some(facing) = state.facing() else {
         return false;
     };
     // On 1.21.110 and above the client likes to merge single chests next to each other, even
@@ -106,8 +106,15 @@ fn is_single_chest(session: &GeyserSession, (x, y, z): BlockPos, identifier: &st
         let offset = direction.unit_vector();
         let neighbor = block_at(session, (x + offset.x, y + offset.y, z + offset.z));
         block_identifier(neighbor).as_deref() == Some(identifier)
-            && BlockRegistries::chest_horizontal_facing().get(&neighbor) == Some(facing)
+            && BlockState::from_java_id(neighbor).facing() == Some(facing)
     })
+}
+
+/// Whether the state is a `single` chest or the `left` or `right` one of two. Other blocks have no
+/// type.
+fn chest_type(state: BlockState) -> Option<&'static str> {
+    state.block().filter(|block| block.class() == BlockClass::ChestBlock)?;
+    state.value("type")
 }
 
 fn directions_beside(facing: Direction) -> [Direction; 2] {
@@ -206,19 +213,18 @@ fn use_real_block(session: &GeyserSession, holder: &InventoryHolder) -> bool {
     let Some((position, state)) = clicked_block(session) else {
         return false;
     };
-    let chest_type = BlockRegistries::chest_type().get(&state);
-    let facing = BlockRegistries::chest_horizontal_facing().get(&state);
-    let (Some(chest_type), Some(facing)) = (chest_type, facing) else {
+    let state = BlockState::from_java_id(state);
+    let (Some(chest_type), Some(facing)) = (chest_type(state), state.facing()) else {
         return false;
     };
-    if chest_type == ChestType::Single {
+    if chest_type == "single" {
         return false;
     }
 
     let mut inventory = holder.inventory_mut();
     inventory.set_holder_position(position);
     inventory.use_real_block("minecraft:chest");
-    let is_left = chest_type == ChestType::Left;
+    let is_left = chest_type == "left";
     let pair = pair_position(position.0, position.2, facing, is_left);
     let tag = chest_tag(position, inventory.title(), pair, (!is_left).then_some(true));
     update_block_entity(session, &tag, position);

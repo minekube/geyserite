@@ -1,7 +1,7 @@
 //! Ported from: org/geysermc/geyser/translator/collision/fixes/GlassPaneAndIronBarsCollision.java
 
 use super::super::block_collision::TouchedBox;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::level::physics::Direction;
 
 /// The end of a pane is 0.5625 blocks away on Java but 0.5 on Bedrock, if only one side or two

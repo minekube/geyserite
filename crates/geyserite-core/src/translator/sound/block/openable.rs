@@ -13,7 +13,7 @@
 use bedrock_protocol_rs::packet::{sound_events, LevelSoundEventPacket};
 use bedrock_protocol_rs::types::Vector3f;
 
-use crate::registry::BlockRegistries;
+use crate::level::block::BlockState;
 use crate::session::GeyserSession;
 use crate::translator::sound::block_sound_interaction_translator::InteractionBlockState;
 use crate::translator::sound::SoundInteractionTranslator;
@@ -29,10 +29,7 @@ impl SoundInteractionTranslator<InteractionBlockState> for OpenableSoundInteract
             return;
         }
 
-        // Matches Java's `state.getValue(Properties.OPEN, false)`.
-        let open = BlockRegistries::open()
-            .get(&state.java_block_state)
-            .unwrap_or(false);
+        let open = BlockState::from_java_id(state.java_block_state).is_true("open");
         let event = get_sound(open, &state.identifier);
 
         let extra_data = session

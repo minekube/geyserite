@@ -141,9 +141,7 @@ pub use initialize_border::JavaInitializeBorderTranslator;
 pub use keep_alive::JavaKeepAliveTranslator;
 pub use level_chunk_with_light::JavaLevelChunkWithLightTranslator;
 pub use level_event::{ClientboundLevelEventPacket, JavaLevelEventTranslator};
-pub use level_particles::{
-    ClientboundLevelParticlesPacket, JavaLevelParticlesTranslator, ParticleType,
-};
+pub use level_particles::{ClientboundLevelParticlesPacket, JavaLevelParticlesTranslator};
 pub use login::JavaLoginTranslator;
 pub use low_disk_space_warning::{
     ClientboundLowDiskSpaceWarningPacket, JavaLowDiskSpaceWarningTranslator,

@@ -19,7 +19,7 @@ use super::player::{AttributeData, AttributeType, SessionPlayerEntity, PLAYER_OF
 use super::{Entity, EntityFlag, JavaEntityType, Pose, Vec3f};
 use crate::input::InputLocksFlag;
 use crate::level::block::java_block::BlockClass;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::level::physics::CollisionManager;
 use crate::session::cache::tags::block_tag::BlockTag;
 use crate::session::GeyserSession;

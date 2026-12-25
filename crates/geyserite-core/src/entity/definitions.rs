@@ -15,6 +15,8 @@ use std::collections::HashMap;
 
 use once_cell::sync::Lazy;
 
+use crate::registry::populator::conversion::ConversionHelper;
+
 /// Java entity types
 ///
 /// Based on MCProtocolLib's EntityType enum.
@@ -169,178 +171,51 @@ pub enum JavaEntityType {
     /// `AgeableEntity` (unlike Slime/MagmaCube's pre-26.2 ancestry) - see the metadata index
     /// shift documented in `entity/metadata.rs`.
     SulfurCube = 136,
+    Cushion = 137,
+    Frostbite = 138,
+    IceBall = 139,
 }
 
 impl JavaEntityType {
-    /// Try to create from a Java protocol entity type ID (MCProtocolLib ordinal).
-    ///
-    /// The protocol IDs use alphabetical ordering with boat variants etc.,
-    /// which differs from our internal enum ordering. This maps protocol IDs
-    /// to our JavaEntityType variants.
+    /// The entity type of a Java protocol id. Boats of all kinds of wood are one type here.
     pub fn from_id(id: i32) -> Option<Self> {
-        // Map from MCProtocolLib EntityType ordinal → JavaEntityType
-        // See geyserite-protocol-java/src/data/entity_type.rs for the protocol enum
-        match id {
-            0 => Some(Self::Boat),      // AcaciaBoat
-            1 => Some(Self::ChestBoat), // AcaciaChestBoat
-            2 => Some(Self::Allay),
-            3 => Some(Self::AreaEffectCloud),
-            4 => Some(Self::Armadillo),
-            5 => Some(Self::ArmorStand),
-            6 => Some(Self::Arrow),
-            7 => Some(Self::Axolotl),
-            8 => Some(Self::ChestBoat), // BambooChestRaft
-            9 => Some(Self::Boat),      // BambooRaft
-            10 => Some(Self::Bat),
-            11 => Some(Self::Bee),
-            12 => Some(Self::Boat),      // BirchBoat
-            13 => Some(Self::ChestBoat), // BirchChestBoat
-            14 => Some(Self::Blaze),
-            15 => Some(Self::BlockDisplay),
-            16 => Some(Self::Bogged),
-            17 => Some(Self::Breeze),
-            18 => Some(Self::BreezeWindCharge),
-            19 => Some(Self::Camel),
-            20 => None, // CamelHusk (new, no mapping yet)
-            21 => Some(Self::Cat),
-            22 => Some(Self::CaveSpider),
-            23 => Some(Self::Boat),      // CherryBoat
-            24 => Some(Self::ChestBoat), // CherryChestBoat
-            25 => Some(Self::ChestMinecart),
-            26 => Some(Self::Chicken),
-            27 => Some(Self::Cod),
-            28 => None, // CopperGolem (not in Bedrock)
-            29 => Some(Self::CommandBlockMinecart),
-            30 => Some(Self::Cow),
-            31 => Some(Self::Creaking),
-            32 => Some(Self::Creeper),
-            33 => Some(Self::Boat),      // DarkOakBoat
-            34 => Some(Self::ChestBoat), // DarkOakChestBoat
-            35 => Some(Self::Dolphin),
-            36 => Some(Self::Donkey),
-            37 => Some(Self::DragonFireball),
-            38 => Some(Self::Drowned),
-            39 => Some(Self::Egg),
-            40 => Some(Self::ElderGuardian),
-            41 => Some(Self::Enderman),
-            42 => Some(Self::Endermite),
-            43 => Some(Self::EnderDragon),
-            44 => Some(Self::EnderPearl),
-            45 => Some(Self::EndCrystal),
-            46 => Some(Self::Evoker),
-            47 => Some(Self::EvokerFangs),
-            48 => Some(Self::ExperienceBottle),
-            49 => Some(Self::ExperienceOrb),
-            50 => Some(Self::EyeOfEnder),
-            51 => Some(Self::FallingBlock),
-            52 => Some(Self::Fireball),
-            53 => Some(Self::FireworkRocket),
-            54 => Some(Self::Fox),
-            55 => Some(Self::Frog),
-            56 => Some(Self::FurnaceMinecart),
-            57 => Some(Self::Ghast),
-            58 => Some(Self::HappyGhast),
-            59 => Some(Self::Giant),
-            60 => Some(Self::GlowItemFrame),
-            61 => Some(Self::GlowSquid),
-            62 => Some(Self::Goat),
-            63 => Some(Self::Guardian),
-            64 => Some(Self::Hoglin),
-            65 => Some(Self::HopperMinecart),
-            66 => Some(Self::Horse),
-            67 => Some(Self::Husk),
-            68 => Some(Self::Illusioner),
-            69 => Some(Self::Interaction),
-            70 => Some(Self::IronGolem),
-            71 => Some(Self::Item),
-            72 => Some(Self::ItemDisplay),
-            73 => Some(Self::ItemFrame),
-            74 => Some(Self::Boat),      // JungleBoat
-            75 => Some(Self::ChestBoat), // JungleChestBoat
-            76 => Some(Self::LeashKnot),
-            77 => Some(Self::LightningBolt),
-            78 => Some(Self::Llama),
-            79 => Some(Self::LlamaSpit),
-            80 => Some(Self::MagmaCube),
-            81 => Some(Self::Boat),      // MangroveBoat
-            82 => Some(Self::ChestBoat), // MangroveChestBoat
-            83 => None,                  // Mannequin (not in Bedrock yet)
-            84 => Some(Self::Marker),
-            85 => Some(Self::Minecart),
-            86 => Some(Self::Mooshroom),
-            87 => Some(Self::Mule),
-            88 => Some(Self::Nautilus),
-            89 => Some(Self::Boat),      // OakBoat
-            90 => Some(Self::ChestBoat), // OakChestBoat
-            91 => Some(Self::Ocelot),
-            92 => Some(Self::OminousItemSpawner),
-            93 => Some(Self::Painting),
-            94 => Some(Self::Boat),      // PaleOakBoat
-            95 => Some(Self::ChestBoat), // PaleOakChestBoat
-            96 => Some(Self::Panda),
-            97 => None, // Parched (not in Bedrock yet)
-            98 => Some(Self::Parrot),
-            99 => Some(Self::Phantom),
-            100 => Some(Self::Pig),
-            101 => Some(Self::Piglin),
-            102 => Some(Self::PiglinBrute),
-            103 => Some(Self::Pillager),
-            104 => Some(Self::PolarBear),
-            105 => Some(Self::Potion), // SplashPotion
-            106 => Some(Self::LingeringPotion),
-            107 => Some(Self::Pufferfish),
-            108 => Some(Self::Rabbit),
-            109 => Some(Self::Ravager),
-            110 => Some(Self::Salmon),
-            111 => Some(Self::Sheep),
-            112 => Some(Self::Shulker),
-            113 => Some(Self::ShulkerBullet),
-            114 => Some(Self::Silverfish),
-            115 => Some(Self::Skeleton),
-            116 => Some(Self::SkeletonHorse),
-            117 => Some(Self::Slime),
-            118 => Some(Self::SmallFireball),
-            119 => Some(Self::Sniffer),
-            120 => Some(Self::Snowball),
-            121 => Some(Self::SnowGolem),
-            122 => Some(Self::SpawnerMinecart),
-            123 => Some(Self::SpectralArrow),
-            124 => Some(Self::Spider),
-            125 => Some(Self::Boat),      // SpruceBoat
-            126 => Some(Self::ChestBoat), // SpruceChestBoat
-            127 => Some(Self::Squid),
-            128 => Some(Self::Stray),
-            129 => Some(Self::Strider),
-            130 => Some(Self::SulfurCube),
-            131 => Some(Self::Tadpole),
-            132 => Some(Self::TextDisplay),
-            133 => Some(Self::Tnt),
-            134 => Some(Self::TntMinecart),
-            135 => Some(Self::TraderLlama),
-            136 => Some(Self::Trident),
-            137 => Some(Self::TropicalFish),
-            138 => Some(Self::Turtle),
-            139 => Some(Self::Vex),
-            140 => Some(Self::Villager),
-            141 => Some(Self::Vindicator),
-            142 => Some(Self::WanderingTrader),
-            143 => Some(Self::Warden),
-            144 => Some(Self::WindCharge),
-            145 => Some(Self::Witch),
-            146 => Some(Self::Wither),
-            147 => Some(Self::WitherSkeleton),
-            148 => Some(Self::WitherSkull),
-            149 => Some(Self::Wolf),
-            150 => Some(Self::Zoglin),
-            151 => Some(Self::Zombie),
-            152 => Some(Self::ZombieHorse),
-            153 => Some(Self::ZombieNautilus),
-            154 => Some(Self::ZombieVillager),
-            155 => Some(Self::ZombifiedPiglin),
-            156 => Some(Self::Player),
-            157 => Some(Self::FishingBobber),
-            _ => None,
+        use geyserite_protocol_java::data::EntityType as T;
+        macro_rules! convert {
+            ($($same:ident)*) => {
+                match T::from_id(id.try_into().ok()?)? {
+                    T::AcaciaBoat | T::BambooRaft | T::BirchBoat | T::CherryBoat | T::DarkOakBoat
+                    | T::JungleBoat | T::MangroveBoat | T::OakBoat | T::PaleOakBoat
+                    | T::PoplarBoat | T::SpruceBoat => Self::Boat,
+                    T::AcaciaChestBoat | T::BambooChestRaft | T::BirchChestBoat
+                    | T::CherryChestBoat | T::DarkOakChestBoat | T::JungleChestBoat
+                    | T::MangroveChestBoat | T::OakChestBoat | T::PaleOakChestBoat
+                    | T::PoplarChestBoat | T::SpruceChestBoat => Self::ChestBoat,
+                    T::SplashPotion => Self::Potion,
+                    // Their entities are not ported yet
+                    T::CamelHusk | T::CopperGolem | T::Mannequin | T::Parched => return None,
+                    $(T::$same => Self::$same,)*
+                }
+            };
         }
+        Some(convert! {
+            Allay AreaEffectCloud Armadillo ArmorStand Arrow Axolotl Bat Bee Blaze BlockDisplay
+            Bogged Breeze BreezeWindCharge Camel Cat CaveSpider ChestMinecart Chicken Cod
+            CommandBlockMinecart Cow Creaking Creeper Cushion Dolphin Donkey DragonFireball
+            Drowned Egg ElderGuardian Enderman Endermite EnderDragon EnderPearl EndCrystal Evoker
+            EvokerFangs ExperienceBottle ExperienceOrb EyeOfEnder FallingBlock Fireball
+            FireworkRocket Fox Frog Frostbite FurnaceMinecart Ghast HappyGhast Giant GlowItemFrame
+            GlowSquid Goat Guardian Hoglin HopperMinecart Horse Husk IceBall Illusioner
+            Interaction IronGolem Item ItemDisplay ItemFrame LeashKnot LightningBolt Llama
+            LlamaSpit MagmaCube Marker Minecart Mooshroom Mule Nautilus Ocelot OminousItemSpawner
+            Painting Panda Parrot Phantom Pig Piglin PiglinBrute Pillager PolarBear
+            LingeringPotion Pufferfish Rabbit Ravager Salmon Sheep Shulker ShulkerBullet
+            Silverfish Skeleton SkeletonHorse Slime SmallFireball Sniffer Snowball SnowGolem
+            SpawnerMinecart SpectralArrow Spider Squid Stray Strider SulfurCube Tadpole
+            TextDisplay Tnt TntMinecart TraderLlama Trident TropicalFish Turtle Vex Villager
+            Vindicator WanderingTrader Warden WindCharge Witch Wither WitherSkeleton WitherSkull
+            Wolf Zoglin Zombie ZombieHorse ZombieNautilus ZombieVillager ZombifiedPiglin Player
+            FishingBobber
+        })
     }
 
     /// Check if this entity type is a horse-like entity (AbstractHorseEntity in Java)
@@ -422,6 +297,8 @@ impl JavaEntityType {
                 | JavaEntityType::BlockDisplay
                 | JavaEntityType::ItemDisplay
                 | JavaEntityType::Marker
+                | JavaEntityType::Cushion
+                | JavaEntityType::IceBall
         )
     }
 
@@ -453,6 +330,15 @@ pub struct EntityDefinition {
 }
 
 impl EntityDefinition {
+    /// The identifier for clients of this version, which may lack the entity
+    ///
+    /// Ported from: `EntityTypeDefinition.versionedBedrockDefinition`
+    pub fn identifier_for(&self, protocol_version: i32) -> &'static str {
+        ConversionHelper::for_protocol_version(protocol_version)
+            .and_then(|helper| ENTITY_DEFINITIONS.get(helper.remap_entity(self.entity_type)))
+            .map_or(self.identifier, |definition| definition.identifier)
+    }
+
     /// Create a new entity definition
     pub const fn new(
         entity_type: JavaEntityType,
@@ -570,6 +456,14 @@ impl EntityDefinitions {
         definitions.insert(
             JavaEntityType::Snowball,
             EntityDefinition::new_square(JavaEntityType::Snowball, "minecraft:snowball", 0.25, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::IceBall,
+            EntityDefinition::new_square(JavaEntityType::IceBall, "minecraft:ice_ball", 0.25, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Cushion,
+            EntityDefinition::new(JavaEntityType::Cushion, "minecraft:cushion", 1.0, 0.25, 0.0),
         );
         definitions.insert(
             JavaEntityType::EnderPearl,
@@ -797,6 +691,10 @@ impl EntityDefinitions {
         definitions.insert(
             JavaEntityType::Husk,
             EntityDefinition::new(JavaEntityType::Husk, "minecraft:husk", 0.6, 1.8, 0.0),
+        );
+        definitions.insert(
+            JavaEntityType::Frostbite,
+            EntityDefinition::new(JavaEntityType::Frostbite, "minecraft:frostbite", 0.6, 1.95, 0.0),
         );
         definitions.insert(
             JavaEntityType::Drowned,
@@ -1558,119 +1456,44 @@ impl Default for EntityDefinitions {
 pub static ENTITY_DEFINITIONS: Lazy<EntityDefinitions> = Lazy::new(EntityDefinitions::new);
 
 #[cfg(test)]
-mod nautilus_tests {
-    //! Covers the Nautilus/ZombieNautilus entity registration fix: previously both protocol
-    //! ids (88 for Nautilus, 153 for ZombieNautilus after the 26.2 Sulfur Cube insertion) mapped to `None` with a stale "not in
-    //! Bedrock yet" comment, so `JavaAddEntityTranslator`
-    //! (`translator/protocol/java/add_entity.rs`) silently dropped every Nautilus/Zombie
-    //! Nautilus spawn packet instead of sending an `AddEntityPacket`. Upstream Java
-    //! (`EntityDefinitions.java`) has always mapped both to real Bedrock identifiers
-    //! (`minecraft:nautilus` / `minecraft:zombie_nautilus`).
-
+mod tests {
     use super::*;
-
-    #[test]
-    fn nautilus_protocol_id_maps_to_bedrock_entity() {
-        assert_eq!(JavaEntityType::from_id(88), Some(JavaEntityType::Nautilus));
-    }
-
-    #[test]
-    fn zombie_nautilus_protocol_id_maps_to_bedrock_entity() {
-        assert_eq!(
-            JavaEntityType::from_id(153),
-            Some(JavaEntityType::ZombieNautilus)
-        );
-    }
-
-    #[test]
-    fn nautilus_has_entity_definition_with_correct_identifier() {
-        let def = ENTITY_DEFINITIONS
-            .get(JavaEntityType::Nautilus)
-            .expect("Nautilus must have an entity definition");
-        assert_eq!(def.identifier, "minecraft:nautilus");
-        assert_eq!(def.width, 0.95);
-        assert_eq!(def.height, 0.875);
-    }
-
-    #[test]
-    fn zombie_nautilus_has_entity_definition_with_correct_identifier() {
-        let def = ENTITY_DEFINITIONS
-            .get(JavaEntityType::ZombieNautilus)
-            .expect("ZombieNautilus must have an entity definition");
-        assert_eq!(def.identifier, "minecraft:zombie_nautilus");
-        assert_eq!(def.width, 0.95);
-        assert_eq!(def.height, 0.875);
-    }
+    use geyserite_protocol_java::data::EntityType;
 
     /// Nothing without a definition is spawned
     #[test]
     fn every_known_entity_type_has_a_definition() {
-        for id in 0..=157 {
+        for id in 0..=EntityType::FishingBobber as i32 {
             assert_eq!(JavaEntityType::from_id(id).is_some(), ENTITY_DEFINITIONS.get_by_id(id).is_some(), "{id}");
+        }
+        assert_eq!(JavaEntityType::from_id(EntityType::FishingBobber as i32 + 1), None);
+        assert_eq!(JavaEntityType::from_id(-1), None);
+    }
+
+    #[test]
+    fn ids_of_java_have_their_entity_of_bedrock() {
+        for (java, living, identifier, width, height) in [
+            (EntityType::Nautilus, true, "nautilus", 0.95, 0.875),
+            (EntityType::ZombieNautilus, true, "zombie_nautilus", 0.95, 0.875),
+            (EntityType::SulfurCube, true, "sulfur_cube", 0.98, 0.98),
+            (EntityType::Frostbite, true, "frostbite", 0.6, 1.95),
+            (EntityType::Cushion, false, "cushion", 1.0, 0.25),
+            (EntityType::IceBall, false, "ice_ball", 0.25, 0.25),
+        ] {
+            let definition = ENTITY_DEFINITIONS.get_by_id(java as i32).unwrap();
+            assert_eq!(definition.identifier, format!("minecraft:{identifier}"));
+            assert_eq!((definition.width, definition.height), (width, height), "{identifier}");
+            assert_eq!(definition.entity_type.is_living(), living, "{identifier}");
         }
     }
 
     #[test]
-    fn get_by_id_resolves_nautilus_and_zombie_nautilus() {
-        // This is the exact call path `JavaAddEntityTranslator::translate` uses to decide
-        // whether to spawn an entity at all - previously returned `None` for both ids.
-        assert!(ENTITY_DEFINITIONS.get_by_id(88).is_some());
-        assert!(ENTITY_DEFINITIONS.get_by_id(153).is_some());
-    }
-
-    #[test]
-    fn zombie_nautilus_is_a_living_entity() {
-        assert!(JavaEntityType::ZombieNautilus.is_living());
-        assert!(JavaEntityType::Nautilus.is_living());
-    }
-}
-
-#[cfg(test)]
-mod sulfur_cube_tests {
-    //! Covers the Sulfur Cube entity registration added by the 26.2 "Chaos Cubed" diamond
-    //! merge (`VanillaEntities.SULFUR_CUBE` in upstream Java). Sulfur Cube sits between
-    //! Strider and Tadpole in the real `EntityType` protocol-id ordering (protocol id 130,
-    //! verified against `upstream/GeyserMC/MCProtocolLib` `feature/26.2` @ `8dc21ac6`), which
-    //! shifts every entity type from Tadpole onward by one - see
-    //! `geyserite-protocol-java/src/data/entity_type.rs` for the matching fix.
-
-    use super::*;
-
-    #[test]
-    fn sulfur_cube_protocol_id_maps_to_bedrock_entity() {
-        assert_eq!(
-            JavaEntityType::from_id(130),
-            Some(JavaEntityType::SulfurCube)
-        );
-    }
-
-    #[test]
-    fn tadpole_and_later_ids_shifted_by_sulfur_cube() {
-        assert_eq!(JavaEntityType::from_id(131), Some(JavaEntityType::Tadpole));
-        assert_eq!(
-            JavaEntityType::from_id(157),
-            Some(JavaEntityType::FishingBobber)
-        );
-    }
-
-    #[test]
-    fn sulfur_cube_has_entity_definition_with_correct_identifier() {
-        let def = ENTITY_DEFINITIONS
-            .get(JavaEntityType::SulfurCube)
-            .expect("SulfurCube must have an entity definition");
-        assert_eq!(def.identifier, "minecraft:sulfur_cube");
-        assert_eq!(def.width, 0.98);
-        assert_eq!(def.height, 0.98);
-    }
-
-    #[test]
-    fn get_by_id_resolves_sulfur_cube() {
-        assert!(ENTITY_DEFINITIONS.get_by_id(130).is_some());
-    }
-
-    #[test]
-    fn sulfur_cube_is_a_living_entity() {
-        assert!(JavaEntityType::SulfurCube.is_living());
+    fn older_clients_get_an_entity_they_know() {
+        let shown = |entity, version| ENTITY_DEFINITIONS.get(entity).unwrap().identifier_for(version);
+        assert_eq!(shown(JavaEntityType::Frostbite, 2259), "minecraft:frostbite");
+        assert_eq!(shown(JavaEntityType::Frostbite, 2225), "minecraft:zombie");
+        assert_eq!(shown(JavaEntityType::IceBall, 2168), "minecraft:snowball");
+        assert_eq!(shown(JavaEntityType::Zombie, 924), "minecraft:zombie");
     }
 }
 

@@ -5,11 +5,15 @@
 
 use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
 
+use geyserite_protocol_java::data::ResourceKey;
+
 use crate::inventory::GeyserItemStack;
 use crate::entity::{send_dirty_entity_data, Entity, EntityFlag, EquipmentSlot, Vec3f};
-use crate::level::block::{get_lava_height, get_slipperiness, get_water_height};
+use crate::level::block::{
+    get_lava_height, get_slipperiness, get_water_height, BlockClass, BlockState, JavaBlock,
+};
 use crate::level::physics::{BoundingBox, CollisionManager};
-use crate::registry::{BedrockBlockStateValue, BlockRegistries};
+use crate::session::cache::tags::BlockTag;
 use crate::session::GeyserSession;
 use crate::util::block_utils::BlockUtils;
 
@@ -228,7 +232,7 @@ impl VehicleComponent {
     /// Java `isFlowBlocked`: ice and the same fluid deliberately do not block
     /// a falling current; all other collidable mapped states do.
     fn is_flow_blocked(water: bool, state: i32) -> bool {
-        let Some(identifier) = BlockRegistries::java_state_identifiers().get(&state) else {
+        let Some(identifier) = BlockState::from_java_id(state).block().map(JavaBlock::identifier) else {
             return false;
         };
         if identifier == "minecraft:ice" {
@@ -646,7 +650,7 @@ impl VehicleController {
     }
 
     fn identifier(state: i32) -> Option<String> {
-        BlockRegistries::java_state_identifiers().get(&state)
+        BlockState::from_java_id(state).block().map(JavaBlock::identifier)
     }
 
     fn center_is_lava(&self, session: &GeyserSession) -> bool {
@@ -682,21 +686,19 @@ impl VehicleController {
             return false;
         }
         let center = self.component.bounding_box.bottom_center();
-        let state = self.block_at(session, center);
-        match Self::identifier(state).as_deref() {
-            Some("minecraft:ladder" | "minecraft:vine" | "minecraft:scaffolding"
-                | "minecraft:weeping_vines" | "minecraft:weeping_vines_plant"
-                | "minecraft:twisting_vines" | "minecraft:twisting_vines_plant"
-                | "minecraft:cave_vines" | "minecraft:cave_vines_plant") => true,
-            Some(identifier) if identifier.ends_with("_trapdoor") => {
-                let open = BlockRegistries::get_default_mappings()
-                    .and_then(|mappings| mappings.get_bedrock_block(state).states.get("open_bit").cloned())
-                    .is_some_and(|value| matches!(value, BedrockBlockStateValue::Byte(1) | BedrockBlockStateValue::Int(1)));
-                let below = self.block_at(session, (center.0, center.1 - 1.0, center.2));
-                open && Self::identifier(below).as_deref() == Some("minecraft:ladder")
-            }
-            _ => false,
+        let state = BlockState::from_java_id(self.block_at(session, center));
+        let Some(block) = state.block() else { return false };
+        let climbable = ResourceKey::parse(&BlockTag::climbable().identifier());
+        if session.tag_cache().is_block_in_tag(&climbable, block.registry_id()) {
+            return true;
         }
+        // An open trapdoor with a ladder of the same direction under it
+        if block.class() != BlockClass::TrapDoorBlock || !state.is_true("open") {
+            return false;
+        }
+        let below = self.block_at(session, (center.0, center.1 - 1.0, center.2));
+        let below = BlockState::from_java_id(below);
+        below.is("ladder") && below.facing() == state.facing()
     }
 
     fn support_block(&self, session: &GeyserSession, on_ground: bool, distance: f64) -> i32 {
@@ -760,9 +762,7 @@ impl VehicleController {
                             *motion = Vec3f::new(motion.x * scale, -0.05, motion.z * scale);
                         }
                         Some("minecraft:bubble_column") => {
-                            let drag = BlockRegistries::get_default_mappings()
-                                .and_then(|mappings| mappings.get_bedrock_block(state).states.get("drag_down").cloned())
-                                .is_some_and(|value| matches!(value, BedrockBlockStateValue::Byte(1) | BedrockBlockStateValue::Int(1)));
+                            let drag = BlockState::from_java_id(state).is_true("drag");
                             motion.y = if drag { (motion.y - 0.03).max(-0.3) } else { (motion.y + 0.06).min(0.7) };
                         }
                         _ => {}
@@ -932,6 +932,7 @@ pub fn effect_from_java(effect: geyserite_protocol_java::data::Effect) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::level::block::java_block::state;
 
     #[test]
     fn java_normalize_has_its_exact_tiny_vector_boundary() {
@@ -967,13 +968,12 @@ mod tests {
 
     #[test]
     fn fluid_movement_uses_full_hull_and_java_horizontal_flow() {
-        crate::registry::BlockRegistries::water_levels().insert(9_100, 0);
-        crate::registry::BlockRegistries::water_levels().insert(9_101, 7);
+        let water = |level| state("water", &[("level", level)]).java_id();
         let component = VehicleComponent::new(Vec3f::new(0.5, 0.0, 0.5), 1.0, 1.0, 0.0);
         let mut motion = Vec3f::zero();
         let (water, lava) = component.update_fluid_movement(&mut motion, |x, y, z| {
-            if y == 0 && z == 0 && x == 0 { 9_100 }
-            else if y == 0 && z == 0 && x == 1 { 9_101 }
+            if y == 0 && z == 0 && x == 0 { water("0") }
+            else if y == 0 && z == 0 && x == 1 { water("7") }
             else { 0 }
         });
         assert!(water > 0.0 && lava == 0.0);
@@ -999,11 +999,11 @@ mod tests {
 
     #[test]
     fn happy_ghast_fluid_check_does_not_apply_current() {
-        crate::registry::BlockRegistries::water_levels().insert(9_102, 0);
+        let water = state("water", &[("level", "0")]).java_id();
         let component = VehicleComponent::new(Vec3f::new(0.5, 0.0, 0.5), 1.0, 1.0, 0.0);
         assert_eq!(
             component.check_for_fluid(|x, y, z| {
-                (x == 0 && y == 0 && z == 0).then_some(9_102).unwrap_or(0)
+                (x == 0 && y == 0 && z == 0).then_some(water).unwrap_or(0)
             }),
             (true, false)
         );

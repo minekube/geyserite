@@ -11,10 +11,10 @@ use geyserite_protocol_java::data::level::BlockEntityInfo;
 use geyserite_protocol_java::packets::ClientboundLevelChunkWithLightPacket;
 
 use crate::level::block::java_block::JavaBlock;
-use crate::level::block::types::BlockState;
+use crate::level::block::{is_waterlogged, BlockState};
 use crate::level::chunk::bitarray::BitArrayVersion;
 use crate::level::chunk::{BlockStorage, GeyserChunkSection, BLOCK_STORAGE_SIZE};
-use crate::registry::{BlockMappings, BlockRegistries};
+use crate::registry::BlockMappings;
 use crate::session::GeyserSession;
 use crate::translator::level::block::entity::{
     bedrock_only_tag, block_entity_tag, has_bedrock_only_tag, translate_skull, BlockEntityType,
@@ -243,10 +243,6 @@ fn translate_blocks(
         layers.push(BlockStorage::from_parts(data, vec![air, water]));
     }
     layers
-}
-
-fn is_waterlogged(java_id: i32) -> bool {
-    BlockRegistries::waterlogged_states().get(&java_id).unwrap_or(false)
 }
 
 fn state_at(blocks: &DataPalette, yzx: usize) -> i32 {

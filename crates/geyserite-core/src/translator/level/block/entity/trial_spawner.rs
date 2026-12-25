@@ -3,7 +3,7 @@
 use nbtx::Value;
 
 use super::BlockEntityTranslator;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::entity::definitions::ENTITY_DEFINITIONS;
 use crate::session::GeyserSession;
 use crate::util::nbt_map::{Compound, NbtMapExt};
@@ -13,7 +13,7 @@ pub struct TrialSpawnerBlockEntityTranslator;
 impl BlockEntityTranslator for TrialSpawnerBlockEntityTranslator {
     fn translate_tag(
         &self,
-        _: &GeyserSession,
+        session: &GeyserSession,
         bedrock: &mut Compound,
         java: Option<&Compound>,
         _: BlockState,
@@ -24,7 +24,8 @@ impl BlockEntityTranslator for TrialSpawnerBlockEntityTranslator {
         let Some(entity) = entity else { return };
         let mut data = Compound::new();
         if let Some(definition) = ENTITY_DEFINITIONS.by_java_identifier(entity.string("id")) {
-            data.insert("TypeId".into(), Value::String(definition.identifier.into()));
+            let identifier = definition.identifier_for(session.protocol_version());
+            data.insert("TypeId".into(), Value::String(identifier.into()));
         }
         // Presumably, since these are the only other two extra attributes
         let weight = entity.long_or_none("Size").map_or(1, |size| size as i32);

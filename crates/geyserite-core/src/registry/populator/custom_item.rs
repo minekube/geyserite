@@ -450,7 +450,7 @@ impl CustomItemRegistry {
         }
         root.insert("item_properties", valence_nbt::Value::Compound(properties));
         root.insert("components", valence_nbt::Value::Compound(bedrock_components));
-        crate::registry::populator::BlockRegistryPopulator::serialize_network_compound(&root)
+        crate::registry::populator::network_nbt::to_network_nbt(&root)
     }
 }
 
@@ -849,7 +849,7 @@ mod tests {
             bedrock_runtime_id: 12,
             java_identifier: "minecraft:test_placer".to_string(),
             bedrock_identifier: "minecraft:remapped_placer".to_string(),
-            stack_size: 64,
+            java_only: false,
             is_block: true,
             is_entity_placer: true,
             bedrock_block_runtime_id: None,

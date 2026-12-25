@@ -34,6 +34,7 @@ use parking_lot::Mutex;
 
 use crate::entity::item_frame::BlockPos as ItemFrameBlockPos;
 use crate::inventory::GeyserItemStack;
+use crate::level::block::BlockState;
 use crate::registry::populator::CustomBlockRegistryPopulator;
 use crate::session::GeyserSession;
 use crate::translator::item::ItemTranslator;
@@ -635,18 +636,17 @@ impl BlockBreakHandler {
             .chunk_cache()
             .read()
             .get_block_at(fire_pos.x, fire_pos.y, fire_pos.z);
-        if let Some(fire_block) = block_utils::resolve_block(fire_state) {
-            if fire_block.java_identifier == "minecraft:fire" || fire_block.java_identifier == "minecraft:soul_fire" {
-                let sequence = session.world_cache().next_prediction_sequence();
-                session.send_player_action(
-                    PlayerActionStatus::StartedDigging,
-                    fire_pos.x,
-                    fire_pos.y,
-                    fire_pos.z,
-                    to_java_direction(face),
-                    sequence,
-                );
-            }
+        let fire_state = BlockState::from_java_id(fire_state);
+        if fire_state.is("fire") || fire_state.is("soul_fire") {
+            let sequence = session.world_cache().next_prediction_sequence();
+            session.send_player_action(
+                PlayerActionStatus::StartedDigging,
+                fire_pos.x,
+                fire_pos.y,
+                fire_pos.z,
+                to_java_direction(face),
+                sequence,
+            );
         }
 
         // % block breaking progress in this tick.
@@ -850,12 +850,8 @@ impl BlockBreakHandler {
             return false;
         }
 
-        // Client wants to take out books - `lectern_has_book` presence means this is a
-        // `minecraft:lectern` state; its value is `Properties.HAS_BOOK`.
-        if crate::registry::BlockRegistries::lectern_has_book()
-            .get(&state)
-            .unwrap_or(false)
-        {
+        // Client wants to take out books
+        if BlockState::from_java_id(state).is_true("has_book") {
             session.set_dropping_lectern_book(true);
 
             session.use_item_on(
@@ -955,11 +951,12 @@ impl BlockBreakHandler {
             }
         }
 
-        if let Some(block) = block_utils::resolve_block(state) {
+        if let Some(block) = BlockState::from_java_id(state).block() {
+            let block = block.identifier();
             let is_game_master_block = crate::registry::r#type::UtilMappings::get()
                 .game_master_blocks()
                 .iter()
-                .any(|identifier| identifier.as_string() == block.java_identifier);
+                .any(|identifier| identifier.as_string() == block);
             if is_game_master_block && (!instabuild || session.op_permission_level() < 2) {
                 return false;
             }
@@ -990,8 +987,8 @@ impl BlockBreakHandler {
 
     /// Ported from: `BlockBreakHandler.calculateBreakProgress`.
     fn calculate_break_progress(&self, session: &GeyserSession, state: i32, stack: &GeyserItemStack) -> f32 {
-        match block_utils::resolve_block(state) {
-            Some(block) => block_utils::calculate_block_mining_progress_per_tick(session, &block, stack),
+        match BlockState::from_java_id(state).block() {
+            Some(block) => block_utils::calculate_block_mining_progress_per_tick(session, block, stack),
             None => 0.0,
         }
     }

@@ -159,11 +159,7 @@ impl Builder {
 
     /// Set has block entity (deprecated)
     #[deprecated]
-    pub fn has_block_entity(&mut self, has_block_entity: bool) -> &mut Self {
-        // keep the current behavior
-        if self.piston_behavior.is_none() && has_block_entity {
-            self.piston_behavior = Some("BLOCK".to_string());
-        }
+    pub fn has_block_entity(&mut self, _has_block_entity: bool) -> &mut Self {
         self
     }
 

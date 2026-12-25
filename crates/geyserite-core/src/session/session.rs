@@ -554,7 +554,6 @@ pub struct GeyserSession {
     advanced_tooltips: AtomicBool,
     /// Registry cache for server-sent registries (dimensions, biomes, etc.)
     registry_cache: RwLock<RegistryCache>,
-    /// Resolved default item data components cache (Java 26.2's `ResolvableComponent` system)
     component_cache: RwLock<ComponentCache>,
     /// Skull cache for custom player head entities
     skull_cache: RwLock<SkullCache>,
@@ -2484,7 +2483,7 @@ impl GeyserSession {
 
         // CreativeContentPacket - creative inventory items
         //
-        // Populated from `resources/bedrock/creative_items.1_26_0.json`, parsed at startup by
+        // Populated from `resources/bedrock/creative_items.*.json`, parsed at startup by
         // `registry::populator::item::ItemMappingsBuilder::load_creative_items` into
         // `session.item_mappings().creative_item_groups()` / `.creative_items()`.
         //

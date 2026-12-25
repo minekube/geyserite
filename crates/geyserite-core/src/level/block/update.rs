@@ -14,8 +14,8 @@ use bedrock_protocol_rs::packet::UpdateBlockPacket;
 use geyserite_protocol_java::data::BlockEntityType;
 
 use super::java_block::BlockClass;
-use super::types::BlockState;
-use crate::registry::{BlockMappings, BlockRegistries};
+use super::{is_waterlogged, BlockState};
+use crate::registry::BlockMappings;
 use crate::session::GeyserSession;
 use crate::translator::level::block::entity::{bedrock_only_tag, block_entity_tag, Position};
 use crate::util::block_entity_utils::update_block_entity;
@@ -126,8 +126,7 @@ fn send_block_packets(
     let id = defined_head.unwrap_or_else(|| mappings.get_bedrock_block_id(state.java_id()) as u32);
     session.send_packet(&UpdateBlockPacket::new(x, y, z, id));
 
-    let is_waterlogged = BlockRegistries::waterlogged_states().get(&state.java_id());
-    let liquid = if is_waterlogged.unwrap_or_default() {
+    let liquid = if is_waterlogged(state.java_id()) {
         mappings.bedrock_water_id
     } else {
         mappings.bedrock_air.runtime_id

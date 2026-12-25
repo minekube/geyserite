@@ -13,6 +13,7 @@ use bedrock_protocol_rs::packet::{
 };
 
 use crate::inventory::{Inventory, InventoryHolder};
+use crate::level::block::{BlockClass, BlockState, JavaBlock};
 use crate::registry::populator::CustomBlockRegistryPopulator;
 use crate::registry::BlockRegistries;
 use crate::session::GeyserSession;
@@ -36,8 +37,7 @@ pub struct BlockInventoryHolder {
 
 /// The Java identifier of a block state, without its properties
 pub fn block_identifier(state: i32) -> Option<String> {
-    let identifier = BlockRegistries::java_state_identifiers().get(&state)?;
-    Some(identifier.split('[').next().unwrap_or(&identifier).to_string())
+    BlockState::from_java_id(state).block().map(JavaBlock::identifier)
 }
 
 /// The state id of a full state identifier such as `minecraft:hopper[enabled=true,facing=down]`
@@ -147,8 +147,10 @@ fn custom_name_tag((x, y, z): BlockPos, title: &str, state: i32) -> nbtx::Value 
         ("z".to_string(), nbtx::Value::Int(z)),
         ("CustomName".to_string(), nbtx::Value::String(title.to_string())),
     ]);
-    if let Some(facing) = BlockRegistries::shulker_box_facing().get(&state) {
-        // Don't reset the direction of shulker boxes
+    // Don't reset the direction of shulker boxes
+    let state = BlockState::from_java_id(state);
+    let is_shulker_box = state.block().is_some_and(|block| block.class() == BlockClass::ShulkerBoxBlock);
+    if let Some(facing) = state.facing().filter(|_| is_shulker_box) {
         tag.insert("facing".to_string(), nbtx::Value::Byte(facing as i8));
     }
     nbtx::Value::Compound(tag)

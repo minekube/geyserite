@@ -12,7 +12,7 @@ use crate::config::GameplayConfig;
 use crate::entity::base::Vec3f;
 use crate::entity::skull::SkullPlayerEntity;
 use crate::level::block::java_block::wall_skull_degrees;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::registry::BlockRegistries;
 use crate::session::GeyserSession;
 use crate::skin::manager::profile_textures;

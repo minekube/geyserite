@@ -27,29 +27,12 @@ use super::block::{
 };
 use super::SoundInteractionTranslator;
 
-/// The value type [`BlockSoundInteractionTranslator`] implementors receive - the Java block state
-/// that was right-clicked.
-///
-/// Java's `BlockState` carries the block's Java identifier plus its full decoded set of state
-/// properties (`state.toString()` -> `"minecraft:oak_door[facing=north,...]"`,
-/// `state.getValue(Properties.OPEN)`, etc.). There's no generic per-property Java block state
-/// decoder in this port (see [`crate::registry::BlockRegistries::lectern_has_book`]'s doc comment
-/// for the same gap elsewhere), so per-property reads here go through the dedicated derived
-/// registries ([`crate::registry::BlockRegistries::open`],
-/// [`crate::registry::BlockRegistries::powered`],
-/// [`crate::registry::BlockRegistries::comparator_compare_mode`]) instead of a generic property
-/// map. `identifier` is the block's *base* Java identifier (no state properties, e.g.
-/// `"minecraft:oak_door"`) - Java's `state.toString().contains(...)` block-name checks (both the
-/// `@SoundTranslator(blocks = ...)` constraint below and ad hoc checks like
-/// `OpenableSoundInteractionTranslator`'s `identifier.contains("iron")`) only ever match against
-/// the block name portion anyway, never a property value, so the base identifier is sufficient
-/// for those.
+/// The Java block state that was right-clicked
 #[derive(Debug, Clone)]
 pub struct InteractionBlockState {
-    /// The Java block state ID that was right-clicked.
     pub java_block_state: i32,
-    /// The block's base Java identifier (e.g. `"minecraft:oak_door"`), from
-    /// [`crate::registry::BlockRegistries::java_blocks`].
+    /// The Java identifier of the block, which is all that the names of the translators are
+    /// compared with
     pub identifier: String,
 }
 

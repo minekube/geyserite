@@ -7,7 +7,7 @@ use bedrock_protocol_rs::packet::LevelEventGenericPacket;
 use bedrock_protocol_rs::types::{LevelEvent, Vector3f};
 use nbtx::Value;
 
-use super::level_particles::particle_sender;
+use crate::level::particle::{particle_sender, ParticleRandomization};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::nbt_map::Compound;
@@ -22,7 +22,7 @@ impl PacketTranslator<ClientboundExplodePacket> for JavaExplodeTranslator {
         let center =
             Vector3f::new(packet.center_x as f32, packet.center_y as f32, packet.center_z as f32);
         if let Some(show) = packet.explosion_particle.as_ref().and_then(|it| particle_sender(session, it)) {
-            show(center);
+            show(&ParticleRandomization::of_static(center));
         }
         // Bedrock may show nothing for this one, but its own server sends it too
         session.send_packet(
@@ -49,12 +49,11 @@ mod tests {
     use geyserite_protocol_java::data::{Particle, ParticleType, Sound, WeightedList};
 
     use super::*;
-    use crate::registry::{ParticleRegistries, SoundRegistries};
+    use crate::registry::Registries;
 
     #[tokio::test]
     async fn an_explosion_is_seen_and_heard() {
-        ParticleRegistries::load();
-        SoundRegistries::load();
+        Registries::load();
         let session = GeyserSession::for_test().await;
         let explode = || {
             let packet = ClientboundExplodePacket {

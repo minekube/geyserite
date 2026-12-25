@@ -9,7 +9,7 @@
 use nbtx::Value;
 
 use crate::level::block::java_block::BlockClass;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::level::block::update::update_block;
 use crate::registry::BlockMappings;
 use crate::session::cache::{PistonAction, PistonDirection, PistonState};
@@ -256,7 +256,7 @@ fn create_moving_blocks(session: &GeyserSession, piston: &PistonState) {
     let movement = piston.get_movement();
     let moving_runtime_id = session
         .block_mappings()
-        .map(|mappings| mappings.bedrock_moving_block().runtime_id as u32)
+        .map(|mappings| mappings.bedrock_moving_block.runtime_id as u32)
         .unwrap_or_default();
     let mut player_box = session.active_bounding_box();
     if piston.direction == PistonDirection::Up {
@@ -275,11 +275,7 @@ fn create_moving_blocks(session: &GeyserSession, piston: &PistonState) {
         {
             let mut cache = session.piston_cache().write();
             cache.set_player_collided(true);
-            if crate::registry::BlockRegistries::java_state_identifiers()
-                .get(&state)
-                .as_deref()
-                == Some("minecraft:slime_block")
-            {
+            if BlockState::from_java_id(state).is("slime_block") {
                 cache.set_player_slime_collision(true);
             }
             // MCPE-96035: Java deliberately does not create a Bedrock moving
@@ -613,16 +609,11 @@ mod tests {
     #[test]
     fn a_moving_block_knows_its_piston() {
         use crate::level::block::java_block::state;
-        use crate::registry::{BedrockBlock, BedrockBlockStateValue};
+        use crate::registry::{BlockRegistries, Registries, DEFAULT_BEDROCK_PROTOCOL};
 
+        Registries::load();
+        let mappings = BlockRegistries::get_mappings(DEFAULT_BEDROCK_PROTOCOL).unwrap();
         let log = state("oak_log", &[("axis", "x")]);
-        let mut blocks = vec![BedrockBlock::default(); log.java_id() as usize + 1];
-        blocks[log.java_id() as usize] = BedrockBlock {
-            identifier: "minecraft:oak_log".into(),
-            states: [("pillar_axis".into(), BedrockBlockStateValue::String("x".into()))].into(),
-            ..Default::default()
-        };
-        let mappings = BlockMappings { java_to_bedrock: blocks, ..Default::default() };
         let mut piston = PistonState::new((4, 65, -2), PistonDirection::East, false, false);
         piston.action = PistonAction::Pushing;
 

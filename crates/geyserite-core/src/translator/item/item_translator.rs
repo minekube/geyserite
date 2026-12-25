@@ -394,8 +394,8 @@ fn can_modify(
     ids.filter_map(|id| JavaBlock::all().get(usize::try_from(*id).ok()?))
         .map(|block| {
             let state = block.states().next();
-            let bedrock = state.map(|state| session.get_bedrock_block(state.java_id()).identifier);
-            match bedrock.as_deref().and_then(|it| it.strip_prefix("minecraft:")) {
+            let bedrock = state.map(|state| session.get_bedrock_block(state.java_id()));
+            match bedrock.as_ref().and_then(|it| it.identifier.strip_prefix("minecraft:")) {
                 Some(identifier) => identifier.to_string(),
                 None => block.id().to_string(),
             }
@@ -759,7 +759,7 @@ fn own_name(components: Option<&DataComponents>, locale: &str) -> Option<String>
 
 /// The name of an item that Bedrock doesn't have
 fn java_only_name(mapping: &ItemMapping, color: char, locale: &str) -> Option<String> {
-    JAVA_ONLY.contains(&mapping.java_identifier.as_str()).then(|| {
+    mapping.java_only.then(|| {
         let kind = if mapping.is_block { "block" } else { "item" };
         let key = format!("{kind}.{}", mapping.java_identifier.replace(':', "."));
         format!("§r§{color}{}", MinecraftLocale::get_locale_string(&key, locale))
@@ -942,19 +942,6 @@ const VARYING_DAMAGE: [&str; 8] = [
     "minecraft:suspicious_stew",
 ];
 
-/// No item of Bedrock is one of these
-///
-/// Ported from: `javaOnlyItems` in `ItemRegistryPopulator`
-const JAVA_ONLY: [&str; 7] = [
-    "minecraft:spectral_arrow",
-    "minecraft:tipped_arrow",
-    "minecraft:knowledge_book",
-    "minecraft:debug_stick",
-    "minecraft:furnace_minecart",
-    "minecraft:test_block",
-    "minecraft:test_instance_block",
-];
-
 /// Item mappings for a session
 ///
 /// Contains version-specific mappings between Java and Bedrock item IDs
@@ -967,12 +954,12 @@ pub struct ItemMappings {
     /// Creative inventory item groups (categories/tabs), in display order.
     ///
     /// Ported from: `ItemMappings.getCreativeItemGroups()` (Java), populated from
-    /// `resources/bedrock/creative_items.1_26_0.json`'s `groups` array.
+    /// `resources/bedrock/creative_items.*.json`'s `groups` array.
     creative_item_groups: Vec<bedrock_protocol_rs::packet::CreativeItemGroup>,
     /// Creative inventory item contents, in display order.
     ///
     /// Ported from: `ItemMappings.getCreativeItems()` (Java), populated from
-    /// `resources/bedrock/creative_items.1_26_0.json`'s `items` array.
+    /// `resources/bedrock/creative_items.*.json`'s `items` array.
     creative_items: Vec<bedrock_protocol_rs::packet::CreativeItemData>,
     /// Bedrock identifier -> runtime ID, of every item the version has
     bedrock_definitions: HashMap<String, i32>,
@@ -1028,7 +1015,7 @@ impl ItemMappings {
     }
 
     /// Set the creative inventory groups and items. Used by the populator once it has
-    /// parsed `resources/bedrock/creative_items.1_26_0.json`.
+    /// parsed `resources/bedrock/creative_items.*.json`.
     pub fn set_creative_content(
         &mut self,
         groups: Vec<bedrock_protocol_rs::packet::CreativeItemGroup>,
@@ -1081,7 +1068,7 @@ impl ItemMappings {
                         || VARYING_DAMAGE.contains(&mapping.java_identifier.as_str())
                 }
             })
-            .filter(|mapping| !JAVA_ONLY.contains(&mapping.java_identifier.as_str()))
+            .filter(|mapping| !mapping.java_only)
             .min_by_key(|mapping| mapping.java_id)
     }
 

@@ -12,7 +12,7 @@ use super::fixes::{
     GlassPaneAndIronBarsCollision, LanternCollision, ScaffoldingCollision, SeaPickleCollision,
     TrapdoorCollision,
 };
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::level::physics::{Axis, BoundingBox, Direction, COLLISION_TOLERANCE};
 use crate::session::GeyserSession;
 

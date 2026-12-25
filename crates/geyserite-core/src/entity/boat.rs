@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/entity/type/BoatEntity.java
 
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+use geyserite_protocol_java::data::EntityType as T;
 use parking_lot::Mutex;
 
 use super::{Entity, EntityFlag};
@@ -28,22 +29,24 @@ pub enum BoatVariant {
     Bamboo,
     Cherry,
     PaleOak,
+    Poplar,
 }
 
 impl BoatVariant {
     /// Java has an entity type for each of them, with and without a chest
     pub fn from_entity_type_id(id: i32) -> Option<Self> {
-        Some(match id {
-            0 | 1 => Self::Acacia,
-            8 | 9 => Self::Bamboo,
-            12 | 13 => Self::Birch,
-            23 | 24 => Self::Cherry,
-            33 | 34 => Self::DarkOak,
-            74 | 75 => Self::Jungle,
-            81 | 82 => Self::Mangrove,
-            89 | 90 => Self::Oak,
-            94 | 95 => Self::PaleOak,
-            125 | 126 => Self::Spruce,
+        Some(match T::from_id(id.try_into().ok()?)? {
+            T::AcaciaBoat | T::AcaciaChestBoat => Self::Acacia,
+            T::BambooRaft | T::BambooChestRaft => Self::Bamboo,
+            T::BirchBoat | T::BirchChestBoat => Self::Birch,
+            T::CherryBoat | T::CherryChestBoat => Self::Cherry,
+            T::DarkOakBoat | T::DarkOakChestBoat => Self::DarkOak,
+            T::JungleBoat | T::JungleChestBoat => Self::Jungle,
+            T::MangroveBoat | T::MangroveChestBoat => Self::Mangrove,
+            T::OakBoat | T::OakChestBoat => Self::Oak,
+            T::PaleOakBoat | T::PaleOakChestBoat => Self::PaleOak,
+            T::PoplarBoat | T::PoplarChestBoat => Self::Poplar,
+            T::SpruceBoat | T::SpruceChestBoat => Self::Spruce,
             _ => return None,
         })
     }

@@ -6,7 +6,7 @@
 use nbtx::Value;
 
 use super::BlockEntityTranslator;
-use crate::level::block::types::BlockState;
+use crate::level::block::BlockState;
 use crate::session::GeyserSession;
 use crate::translator::text::{convert_nbt_tag_raw, COLOR_ESCAPE};
 use crate::util::get_character_width;

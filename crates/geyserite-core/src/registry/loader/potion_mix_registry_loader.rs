@@ -188,7 +188,7 @@ mod tests {
                 bedrock_runtime_id: 1000 + i as i32,
                 bedrock_identifier: identifier.to_string(),
                 java_identifier: identifier.to_string(),
-                stack_size: 64,
+                java_only: false,
                 is_block: false,
                 is_entity_placer: false,
                 bedrock_block_runtime_id: None,

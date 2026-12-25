@@ -44,11 +44,10 @@
 //! `network::handler::handle_player_auth_input`), so `current_block_pos()` reflects a real
 //! in-progress break whenever one exists, matching Java.
 
-use crate::registry::BlockRegistries;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-use crate::level::block::types::BlockState;
+use crate::level::block::{is_waterlogged, BlockState};
 use crate::level::block::update::{is_special, refresh_item_frame, send_block};
 use crate::session::cache::block_break::BlockPos as BreakBlockPos;
 use crate::session::cache::world_cache::block_break_hack_matches;
@@ -92,7 +91,6 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
             None => return,
         };
 
-        let waterlogged_states = BlockRegistries::waterlogged_states();
         // Fetched once for the whole packet rather than per-entry.
         let mappings = session.block_mappings();
 
@@ -161,10 +159,10 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
                 FLAG_ALL,
             ));
 
-            let is_waterlogged = waterlogged_states.get(&entry.block).unwrap_or(false);
-            let was_waterlogged = waterlogged_states.get(&old_block).unwrap_or(false);
-            if was_waterlogged != is_waterlogged {
-                let layer_runtime_id = if is_waterlogged {
+            let waterlogged = is_waterlogged(entry.block);
+            let was_waterlogged = is_waterlogged(old_block);
+            if was_waterlogged != waterlogged {
+                let layer_runtime_id = if waterlogged {
                     mappings.as_ref().map(|m| m.bedrock_water_id as u32).unwrap_or(0)
                 } else {
                     mappings
