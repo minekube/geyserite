@@ -118,7 +118,7 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
         let first_stonecutter_net_id = net_id;
         let mut stonecutter_recipes = Vec::new();
         let mut budget = RecipeBudget::default();
-        for (java_input, outputs) in raw_stonecutter_data {
+        'recipes: for (java_input, outputs) in raw_stonecutter_data {
             let descriptor = from_item(session, java_input);
             if descriptor.is_empty() {
                 // Modded?
@@ -126,6 +126,10 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
             }
             let mut button_id = 0;
             for java_output in outputs {
+                if !budget.translate_item() {
+                    tracing::debug!("The server sent too many stonecutter recipes, only using the first {}", stonecutter_recipes.len());
+                    break 'recipes;
+                }
                 let output = ItemTranslator::translate_to_bedrock(
                     session,
                     &GeyserItemStack::from_template(java_output),
@@ -147,9 +151,7 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
                 shapeless.net_id = net_id as u32;
                 shapeless.requirement = RecipeUnlockingRequirement::invalid();
                 if !budget.take(std::slice::from_ref(&shapeless), 0) {
-                    // Java counts this button as well
-                    button_id += 1;
-                    continue;
+                    break 'recipes;
                 }
                 crafting_data_packet.crafting_data.push(shapeless);
 

@@ -60,8 +60,14 @@ impl GeyserShapedRecipe {
     /// more concrete recipes (see [`recipe_util::combinations`]).
     ///
     /// Ported from: `GeyserShapedRecipe.asRecipeData(GeyserSession)`.
-    pub fn as_recipe_data(&self, session: &GeyserSession, id: i32, net_id: i32) -> Vec<BedrockRecipeData> {
-        let Some((combos, output)) = recipe_util::combinations(session, &self.output, &self.ingredients) else {
+    pub fn as_recipe_data(
+        &self,
+        session: &GeyserSession,
+        id: i32,
+        net_id: i32,
+        budget: &mut RecipeBudget,
+    ) -> Vec<BedrockRecipeData> {
+        let Some((combos, output)) = recipe_util::combinations(session, &self.output, &self.ingredients, budget) else {
             return Vec::new();
         };
 
@@ -121,8 +127,14 @@ impl GeyserShapelessRecipe {
     /// more concrete recipes (see [`recipe_util::combinations`]).
     ///
     /// Ported from: `GeyserShapelessRecipe.asRecipeData(GeyserSession)`.
-    pub fn as_recipe_data(&self, session: &GeyserSession, id: i32, net_id: i32) -> Vec<BedrockRecipeData> {
-        let Some((combos, output)) = recipe_util::combinations(session, &self.output, &self.ingredients) else {
+    pub fn as_recipe_data(
+        &self,
+        session: &GeyserSession,
+        id: i32,
+        net_id: i32,
+        budget: &mut RecipeBudget,
+    ) -> Vec<BedrockRecipeData> {
+        let Some((combos, output)) = recipe_util::combinations(session, &self.output, &self.ingredients, budget) else {
             return Vec::new();
         };
 
@@ -216,18 +228,27 @@ impl GeyserSmithingRecipe {
     /// The recipes that Bedrock gets for this one: one for every combination of the items.
     ///
     /// Ported from: `GeyserSmithingRecipe.asRecipeData`
-    pub fn as_recipe_data(&self, session: &GeyserSession, id: i32, net_id: i32) -> Vec<BedrockRecipeData> {
+    pub fn as_recipe_data(
+        &self,
+        session: &GeyserSession,
+        id: i32,
+        net_id: i32,
+        budget: &mut RecipeBudget,
+    ) -> Vec<BedrockRecipeData> {
         let (recipe_type, outputs) = match &self.output {
             None => (CraftingDataType::SmithingTrim, Vec::new()),
             Some(output) => {
+                if !budget.translate_item() {
+                    return Vec::new();
+                }
                 let Some((_, output)) = recipe_util::translate_to_output(session, output) else {
                     return Vec::new();
                 };
                 (CraftingDataType::SmithingTransform, vec![output.to_item_data()])
             }
         };
-        let translate = |display| {
-            let mut items = recipe_util::translate_to_input(session, display)?;
+        let mut translate = |display| {
+            let mut items = recipe_util::translate_to_input(session, display, budget)?;
             recipe_util::remove_repeated(&mut items);
             Some(items)
         };
@@ -237,8 +258,9 @@ impl GeyserSmithingRecipe {
             return Vec::new();
         };
 
-        // Vanilla has up to 30 pieces of armor, but one template and material
-        let max = recipe_util::MAX_COMBINATIONS.min(RecipeBudget::combinations(3, &outputs));
+        // Java has no limit here. The rest would look as if the client knew it, so this one is high: vanilla
+        // has up to 30 pieces of armor, but one template and one material.
+        let max = RecipeBudget::combinations(3, &outputs);
         let combinations = templates.len().saturating_mul(bases.len()).saturating_mul(additions.len());
         if combinations > max {
             tracing::debug!("Leaving out {} of {combinations} combinations of a smithing recipe", combinations - max);
@@ -311,10 +333,16 @@ impl RecipeData {
     }
 
     /// The recipes that Bedrock gets for this one
-    pub fn as_recipe_data(&self, session: &GeyserSession, id: i32, net_id: i32) -> Vec<BedrockRecipeData> {
+    pub fn as_recipe_data(
+        &self,
+        session: &GeyserSession,
+        id: i32,
+        net_id: i32,
+        budget: &mut RecipeBudget,
+    ) -> Vec<BedrockRecipeData> {
         match self {
-            RecipeData::Shaped(recipe) => recipe.as_recipe_data(session, id, net_id),
-            RecipeData::Shapeless(recipe) => recipe.as_recipe_data(session, id, net_id),
+            RecipeData::Shaped(recipe) => recipe.as_recipe_data(session, id, net_id, budget),
+            RecipeData::Shapeless(recipe) => recipe.as_recipe_data(session, id, net_id, budget),
         }
     }
 }

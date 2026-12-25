@@ -7,13 +7,15 @@
 //! Ported from: org/geysermc/geyser/session/GeyserSession.java (`craftingRecipes`, `javaToBedrockRecipeIds`,
 //! `smithingRecipes` and `stonecutterRecipes`)
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashSet, VecDeque};
+use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock};
 
 use bytes::{Bytes, BytesMut};
 use geyserite_protocol_java::data::{read_item_stack_template, write_item_stack_template};
 use geyserite_protocol_java::packets::clientbound::RecipeDisplayData;
+use indexmap::IndexSet;
 use parking_lot::{Mutex, RwLock};
 
 use super::recipe::{bedrock_recipe_id, FurnaceRecipeType, GeyserSmithingRecipe, GeyserStonecutterData, RecipeData};
@@ -26,23 +28,41 @@ use crate::util::shared::Shared;
 pub const MAX_LEARNED: usize = 64;
 
 static RECIPES: LazyLock<Shared<u64, StoredRecipe>> = LazyLock::new(Shared::default);
-static PAGES: LazyLock<Shared<u64, [Entry]>> = LazyLock::new(Shared::default);
+static PAGES: LazyLock<Shared<u64, Entries>> = LazyLock::new(Shared::default);
 static STONECUTTER_RECIPES: LazyLock<Shared<u64, [StoredStonecutterRecipe]>> = LazyLock::new(Shared::default);
 
 /// A recipe of the recipe book, as the server sent it
-#[derive(Debug, PartialEq, Eq, Hash)]
+#[derive(Debug, PartialEq, Hash)]
 pub struct StoredRecipe {
     display: Box<[u8]>,
+    /// Java doesn't write everything that it reads. What would be lost stays as it is here, because the
+    /// items in the grid are compared with it.
+    exact: Option<Exact>,
     /// Only counts for a furnace
     furnace: FurnaceRecipeType,
     is_smithing: bool,
 }
 
+/// Only equal if everything is. A number that isn't equal to itself makes a recipe that nobody shares.
+impl Eq for StoredRecipe {}
+
+#[derive(Debug, PartialEq)]
+struct Exact(Box<RecipeDisplayData>);
+
+impl Hash for Exact {
+    fn hash<H: Hasher>(&self, _: &mut H) {
+        // The bytes next to it differ as well, except for what is lost
+    }
+}
+
 impl StoredRecipe {
     pub fn new(display: &RecipeDisplayData, category: i32) -> Self {
         let is_furnace = matches!(display, RecipeDisplayData::Furnace { .. });
+        let bytes = display.to_bytes();
+        let is_lost = RecipeDisplayData::from_bytes(&bytes).map_or(true, |read| read != *display);
         Self {
-            display: display.to_bytes().into(),
+            display: bytes.into(),
+            exact: is_lost.then(|| Exact(Box::new(display.clone()))),
             furnace: if is_furnace { FurnaceRecipeType::from_category(category) } else { FurnaceRecipeType::Furnace },
             is_smithing: matches!(display, RecipeDisplayData::Smithing { .. }),
         }
@@ -54,6 +74,9 @@ impl StoredRecipe {
     }
 
     fn display(&self) -> Option<RecipeDisplayData> {
+        if let Some(Exact(display)) = &self.exact {
+            return Some((**display).clone());
+        }
         // It was written here, so it can be read
         RecipeDisplayData::from_bytes(&self.display).inspect_err(|error| tracing::error!("A stored recipe is broken: {error}")).ok()
     }
@@ -80,33 +103,71 @@ struct Entry {
 }
 
 /// The recipes of one or more packets. They are the same for all players who got the same packets.
-struct Page {
-    first_net_id: i32,
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct Entries {
     /// In the order of the network ids
-    entries: Arc<[Entry]>,
+    entries: Box<[Entry]>,
+    /// Their places in the order of `java_id`. Empty if that is the same order, as usual.
+    by_java_id: Box<[u32]>,
 }
 
-impl Page {
-    fn find(&self, net_id: i32) -> Option<&Entry> {
-        let net_id = u32::try_from(net_id.checked_sub(self.first_net_id)?).ok()?;
-        let after = self.entries.partition_point(|entry| entry.first <= net_id);
-        self.entries.get(after.checked_sub(1)?).filter(|entry| net_id - entry.first < entry.count)
+impl Entries {
+    fn new(entries: Vec<Entry>) -> Self {
+        let mut by_java_id = Vec::new();
+        if !entries.is_sorted_by_key(|entry| entry.java_id) {
+            by_java_id.extend(0..entries.len() as u32);
+            by_java_id.sort_unstable_by_key(|place| entries[*place as usize].java_id);
+        }
+        Self { entries: entries.into(), by_java_id: by_java_id.into() }
+    }
+
+    fn by_java_id(&self, java_id: i32) -> Option<&Entry> {
+        let place = if self.by_java_id.is_empty() {
+            self.entries.binary_search_by_key(&java_id, |entry| entry.java_id).ok()?
+        } else {
+            let id = |place: &u32| self.entries[*place as usize].java_id;
+            self.by_java_id[self.by_java_id.binary_search_by_key(&java_id, id).ok()?] as usize
+        };
+        self.entries.get(place)
     }
 }
 
+struct Page {
+    first_net_id: i32,
+    recipes: Arc<Entries>,
+}
+
+impl Page {
+    fn entries(&self) -> &[Entry] {
+        &self.recipes.entries
+    }
+
+    fn find(&self, net_id: i32) -> Option<&Entry> {
+        let net_id = u32::try_from(net_id.checked_sub(self.first_net_id)?).ok()?;
+        let after = self.entries().partition_point(|entry| entry.first <= net_id);
+        self.entries().get(after.checked_sub(1)?).filter(|entry| net_id - entry.first < entry.count)
+    }
+}
+
+/// There are never more than a few pages, so this is fast for a book of any size
+fn by_java_id(book: &[Page], java_id: i32) -> Option<&Entry> {
+    book.iter().find_map(|page| page.recipes.by_java_id(java_id))
+}
+
 /// New recipes of the recipe book
-pub struct NewRecipes {
-    known: HashSet<i32>,
+pub struct NewRecipes<'a> {
+    book: &'a RwLock<Vec<Page>>,
+    added: HashSet<i32>,
     first_net_id: i32,
     next: u32,
     entries: Vec<Entry>,
 }
 
-impl NewRecipes {
+impl NewRecipes<'_> {
     /// Whether the player knows the recipe already. The server sends the whole book again after a
     /// reconfiguration.
     pub fn is_known(&self, java_id: i32) -> bool {
-        self.known.contains(&java_id)
+        self.added.contains(&java_id) || by_java_id(&self.book.read(), java_id).is_some()
     }
 
     /// The first network id for the recipes that the next one becomes
@@ -118,7 +179,7 @@ impl NewRecipes {
     pub fn add(&mut self, java_id: i32, recipe: StoredRecipe, count: usize) {
         let recipe = RECIPES.share(recipe);
         self.entries.push(Entry { java_id, first: self.next, count: count as u32, recipe });
-        self.known.insert(java_id);
+        self.added.insert(java_id);
         self.next += count as u32;
     }
 }
@@ -180,28 +241,26 @@ impl RecipeCache {
     }
 
     /// Collects recipes for the book. The network ids start with this one.
-    pub fn new_recipes(&self, first_net_id: i32) -> NewRecipes {
-        let book = self.book.read();
-        let known = book.iter().flat_map(|page| page.entries.iter().map(|entry| entry.java_id)).collect();
-        NewRecipes { known, first_net_id, next: 0, entries: Vec::new() }
+    pub fn new_recipes(&self, first_net_id: i32) -> NewRecipes<'_> {
+        NewRecipes { book: &self.book, added: HashSet::new(), first_net_id, next: 0, entries: Vec::new() }
     }
 
-    pub fn add_to_book(&self, recipes: NewRecipes) {
+    pub fn add_to_book(&self, recipes: NewRecipes<'_>) {
         let NewRecipes { first_net_id, entries, .. } = recipes;
         if entries.is_empty() {
             return;
         }
         let mut book = self.book.write();
-        book.push(Page { first_net_id, entries: PAGES.share(entries) });
+        book.push(Page { first_net_id, recipes: PAGES.share(Entries::new(entries)) });
         // Most later packets have a single recipe. This way there are never more than a few pages.
         while let [.., before, last] = book.as_slice() {
-            if last.entries.len() * 2 <= before.entries.len() {
+            if last.entries().len() * 2 <= before.entries().len() {
                 break;
             }
             let Ok(offset) = u32::try_from(last.first_net_id - before.first_net_id) else { break };
-            let moved = last.entries.iter().map(|entry| Entry { first: entry.first + offset, ..entry.clone() });
-            let entries: Vec<_> = before.entries.iter().cloned().chain(moved).collect();
-            let merged = Page { first_net_id: before.first_net_id, entries: PAGES.share(entries) };
+            let moved = last.entries().iter().map(|entry| Entry { first: entry.first + offset, ..entry.clone() });
+            let entries: Vec<_> = before.entries().iter().cloned().chain(moved).collect();
+            let merged = Page { first_net_id: before.first_net_id, recipes: PAGES.share(Entries::new(entries)) };
             book.pop();
             book.pop();
             book.push(merged);
@@ -212,21 +271,21 @@ impl RecipeCache {
     ///
     /// Ported from: `JavaRecipeBookAddTranslator`'s `javaToBedrockRecipeIds.containsKey(contents.id())`
     pub fn has_java_recipe(&self, java_id: i32) -> bool {
-        self.book.read().iter().any(|page| page.entries.iter().any(|entry| entry.java_id == java_id))
+        by_java_id(&self.book.read(), java_id).is_some()
     }
 
     /// What the client calls the recipes that these have become. The ones for smithing can't be locked,
     /// so they have none.
     pub fn bedrock_ids(&self, java_ids: &[i32]) -> Vec<String> {
-        let mut counts: HashMap<i32, u32> = java_ids.iter().map(|java_id| (*java_id, 0)).collect();
-        for entry in self.book.read().iter().flat_map(|page| page.entries.iter()) {
-            if let Some(count) = counts.get_mut(&entry.java_id).filter(|_| !entry.recipe.is_smithing) {
-                *count = entry.count;
-            }
-        }
-        let mut count = |java_id| counts.remove(&java_id).unwrap_or(0) as usize;
-        let ids = java_ids.iter().map(|java_id| (*java_id, count(*java_id)));
-        ids.flat_map(|(java_id, count)| (0..count).map(move |index| bedrock_recipe_id(java_id, index))).collect()
+        let book = self.book.read();
+        let count = |java_id| {
+            let entry = by_java_id(&book, java_id).filter(|entry| !entry.recipe.is_smithing);
+            entry.map_or(0, |entry| entry.count as usize)
+        };
+        // Named twice they would be locked twice, and a small packet would become a large one
+        let java_ids: IndexSet<i32> = java_ids.iter().copied().collect();
+        let ids = |java_id| (0..count(java_id)).map(move |index| bedrock_recipe_id(java_id, index));
+        java_ids.into_iter().flat_map(ids).collect()
     }
 
     /// What is left for recipes of the recipe book
@@ -254,10 +313,10 @@ impl RecipeCache {
     /// Ported from: `session.getCraftingRecipes().values()`
     pub fn crafting_recipes(&self) -> impl Iterator<Item = Arc<RecipeData>> {
         let learned: Vec<_> = self.learned.read().iter().rev().map(|(_, recipe)| recipe.clone()).collect();
-        let pages: Vec<_> = self.book.read().iter().map(|page| page.entries.clone()).collect();
+        let pages: Vec<_> = self.book.read().iter().map(|page| page.recipes.clone()).collect();
         let book = pages.into_iter().flat_map(|page| {
-            (0..page.len()).filter_map(move |index| {
-                let entry = &page[index];
+            (0..page.entries.len()).filter_map(move |index| {
+                let entry = &page.entries[index];
                 if entry.count == 0 { None } else { entry.recipe.crafting().map(Arc::new) }
             })
         });
@@ -294,7 +353,7 @@ impl RecipeCache {
     pub fn smithing_recipes(&self) -> impl Iterator<Item = Arc<GeyserSmithingRecipe>> {
         let learned: Vec<_> = self.learned_smithing.read().iter().rev().cloned().collect();
         let book = self.book.read();
-        let entries = book.iter().flat_map(|page| page.entries.iter()).filter(|entry| entry.recipe.is_smithing);
+        let entries = book.iter().flat_map(Page::entries).filter(|entry| entry.recipe.is_smithing);
         let entries: Vec<_> = entries.map(|entry| entry.recipe.clone()).collect();
         learned.into_iter().chain(entries.into_iter().filter_map(|recipe| recipe.smithing().map(Arc::new)))
     }
@@ -382,6 +441,7 @@ mod tests {
         assert_eq!(cache.crafting_recipes().count(), 2);
 
         assert!([3, 4, 5, 7].iter().all(|java_id| cache.has_java_recipe(*java_id)) && !cache.has_java_recipe(6));
+        // Not in the order of their numbers, and one is named twice
         assert_eq!(cache.bedrock_ids(&[5, 3, 7, 6, 7]), ["5_0", "7_0", "7_1"]);
         cache.clear_recipe_book();
         assert!(output(&cache, 10).is_none() && !cache.has_java_recipe(3));
@@ -418,7 +478,7 @@ mod tests {
         add(&one, 5, &recipes);
         // The network ids don't have to be the same
         add(&other, 9, &recipes);
-        assert!(Arc::ptr_eq(&one.book.read()[0].entries, &other.book.read()[0].entries));
+        assert!(Arc::ptr_eq(&one.book.read()[0].recipes, &other.book.read()[0].recipes));
 
         // One learns something, which is not for the other one
         add(&one, 200, &[(6000, 1)]);
@@ -426,7 +486,7 @@ mod tests {
         // Players who know other recipes still share the ones they both know
         let third = RecipeCache::new();
         add(&third, 5, &recipes[50..]);
-        let recipe = |cache: &RecipeCache, index: usize| cache.book.read()[0].entries[index].recipe.clone();
+        let recipe = |cache: &RecipeCache, index: usize| cache.book.read()[0].entries()[index].recipe.clone();
         assert!(Arc::ptr_eq(&recipe(&third, 0), &recipe(&one, 50)));
 
         let stonecutter = |count| {

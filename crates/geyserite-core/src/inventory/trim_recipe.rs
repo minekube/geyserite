@@ -171,7 +171,7 @@ mod tests {
         // Trims have no result, and are something else than a recipe with the same items
         let (trim_id, trim) = discover(&stack("minecraft:coast_armor_trim_smithing_template")).unwrap();
         assert!(trim.is_trim());
-        let data = trim.as_recipe_data(&session, 7, trim_id);
+        let data = trim.as_recipe_data(&session, 7, trim_id, &mut Default::default());
         assert_eq!(data[0].recipe_type, bedrock::CraftingDataType::SmithingTrim);
         assert!(data[0].outputs.is_empty());
         assert_eq!(data[0].inputs.len(), 3);
