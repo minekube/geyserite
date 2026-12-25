@@ -1277,6 +1277,9 @@ pub(super) fn read_string(buf: &mut Bytes) -> Result<String, ComponentReadError>
         .map_err(|e| ComponentReadError::InvalidData(format!("Invalid UTF-8: {e}")))
 }
 
+/// How deep NBT may be nested, as in `MinecraftTypes.readAnyTag`
+const MAX_NBT_DEPTH: usize = 512;
+
 /// Read network NBT, which has no name, from the buffer.
 ///
 /// Ported from: `MinecraftTypes.readAnyTag`
@@ -1285,7 +1288,7 @@ pub fn read_nbt(buf: &mut Bytes) -> Result<nbtx::Value, ComponentReadError> {
         return Err(ComponentReadError::BufferTooShort);
     }
     let tag_type = buf.get_u8();
-    read_nbt_payload(buf, tag_type)
+    read_nbt_payload(buf, tag_type, MAX_NBT_DEPTH)
 }
 
 /// Write what [`read_nbt`] reads.
@@ -1403,8 +1406,17 @@ fn to_modified_utf8(string: &str) -> Vec<u8> {
     bytes
 }
 
+/// The length of an array, which was already checked to exist
+fn nbt_length(buf: &mut Bytes) -> Result<usize, ComponentReadError> {
+    let length = buf.get_i32();
+    usize::try_from(length).map_err(|_| ComponentReadError::InvalidData(format!("Negative array length {length}")))
+}
+
 /// Read an NBT payload based on tag type (does not read the tag type byte itself)
-fn read_nbt_payload(buf: &mut Bytes, tag_type: u8) -> Result<nbtx::Value, ComponentReadError> {
+fn read_nbt_payload(buf: &mut Bytes, tag_type: u8, depth: usize) -> Result<nbtx::Value, ComponentReadError> {
+    let Some(deeper) = depth.checked_sub(1) else {
+        return Err(ComponentReadError::InvalidData("NBT is nested too deeply".to_string()));
+    };
     match tag_type {
         0 => Ok(nbtx::Value::Compound(HashMap::new())), // TAG_End - shouldn't normally be read directly
         1 => {
@@ -1454,7 +1466,7 @@ fn read_nbt_payload(buf: &mut Bytes, tag_type: u8) -> Result<nbtx::Value, Compon
             if buf.remaining() < 4 {
                 return Err(ComponentReadError::BufferTooShort);
             }
-            let length = buf.get_i32() as usize;
+            let length = nbt_length(buf)?;
             if buf.remaining() < length {
                 return Err(ComponentReadError::BufferTooShort);
             }
@@ -1474,10 +1486,12 @@ fn read_nbt_payload(buf: &mut Bytes, tag_type: u8) -> Result<nbtx::Value, Compon
                 return Err(ComponentReadError::BufferTooShort);
             }
             let element_type = buf.get_u8();
-            let length = buf.get_i32() as usize;
-            let mut items = Vec::with_capacity(length.min(1024));
+            let length = buf.get_i32().max(0);
+            // Without a type there is nothing in it, whatever the length says
+            let length = if element_type == 0 { 0 } else { length };
+            let mut items = Vec::with_capacity(length.min(64) as usize);
             for _ in 0..length {
-                items.push(read_nbt_payload(buf, element_type)?);
+                items.push(read_nbt_payload(buf, element_type, deeper)?);
             }
             Ok(nbtx::Value::List(items))
         }
@@ -1496,7 +1510,7 @@ fn read_nbt_payload(buf: &mut Bytes, tag_type: u8) -> Result<nbtx::Value, Compon
                     return Err(ComponentReadError::BufferTooShort);
                 }
                 let name = read_nbt_string(buf)?;
-                let value = read_nbt_payload(buf, child_type)?;
+                let value = read_nbt_payload(buf, child_type, deeper)?;
                 map.insert(name, value);
             }
             Ok(nbtx::Value::Compound(map))
@@ -1506,8 +1520,8 @@ fn read_nbt_payload(buf: &mut Bytes, tag_type: u8) -> Result<nbtx::Value, Compon
             if buf.remaining() < 4 {
                 return Err(ComponentReadError::BufferTooShort);
             }
-            let length = buf.get_i32() as usize;
-            if buf.remaining() < length * 4 {
+            let length = nbt_length(buf)?;
+            if buf.remaining() / 4 < length {
                 return Err(ComponentReadError::BufferTooShort);
             }
             let mut values = Vec::with_capacity(length);
@@ -1521,8 +1535,8 @@ fn read_nbt_payload(buf: &mut Bytes, tag_type: u8) -> Result<nbtx::Value, Compon
             if buf.remaining() < 4 {
                 return Err(ComponentReadError::BufferTooShort);
             }
-            let length = buf.get_i32() as usize;
-            if buf.remaining() < length * 8 {
+            let length = nbt_length(buf)?;
+            if buf.remaining() / 8 < length {
                 return Err(ComponentReadError::BufferTooShort);
             }
             let mut values = Vec::with_capacity(length);
@@ -1552,6 +1566,30 @@ mod tests {
         assert_eq!(to_modified_utf8("😀"), [0xED, 0xA0, 0xBD, 0xED, 0xB8, 0x80]);
         assert_eq!(from_modified_utf8(&[0xC3]), None);
         assert_eq!(from_modified_utf8(&[0xF0, 0x9F, 0x98, 0x80]), None);
+    }
+
+    #[test]
+    fn nbt_ends_before_the_stack_and_the_memory_do() {
+        let nested = |depth: usize| {
+            let mut lists = vec![9];
+            lists.extend([9, 0, 0, 0, 1].repeat(depth - 1));
+            lists.extend([0, 0, 0, 0, 0]);
+            read_nbt(&mut lists.into())
+        };
+        assert!(nested(512).is_ok());
+        assert!(nested(513).is_err());
+        assert!(nested(1_000_000).is_err());
+
+        let compounds = [10].into_iter().chain([10, 0, 0].repeat(1_000_000)).collect::<Vec<_>>();
+        assert!(read_nbt(&mut compounds.into()).is_err());
+
+        // Two billion entries of nothing
+        let mut nothing = Bytes::from_static(&[9, 0, 0x7F, 0xFF, 0xFF, 0xFF]);
+        assert_eq!(read_nbt(&mut nothing).unwrap(), nbtx::Value::List(Vec::new()));
+        assert!(nothing.is_empty());
+        for array in [7, 11, 12] {
+            assert!(read_nbt(&mut vec![array, 0xFF, 0xFF, 0xFF, 0xFF].into()).is_err());
+        }
     }
 
     #[test]
