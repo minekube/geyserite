@@ -1,0 +1,226 @@
+//! Bytes that many players need but nobody reads often, each of them once for the whole process
+//!
+//! Whoever stores bytes gets a number. That is all they need memory for, no matter how many others
+//! have stored the same.
+//!
+//! In a container with a memory limit, what nobody has read for a while moves to a file without a
+//! name, see [`start_file`].
+//!
+//! No Java counterpart: there every player has a copy.
+
+mod disk;
+mod file;
+mod limit;
+mod space;
+mod table;
+#[cfg(test)]
+mod tests;
+
+use std::path::Path;
+use std::sync::{Arc, LazyLock, OnceLock};
+
+use parking_lot::Mutex;
+use sha2::{Digest as _, Sha256};
+use tracing::{info, warn};
+
+use crate::erosion::off_workers;
+use disk::Disk;
+use file::ByteFile;
+use table::{Found, Table};
+
+/// Turns the file off if it is `false`
+const SWITCH: &str = "GEYSER_MEMORY_FILE";
+/// The part of the container's memory that stored bytes may use before they move to the file
+const MEMORY_SHARE: u64 = 16;
+/// How much larger than the container's memory the file may get
+const FILE_SHARE: u64 = 4;
+
+/// Uses a file as soon as the memory of the container gets short. Without a limit there is none, as
+/// the system can move memory to the disk by itself then.
+pub fn start_file(config_folder: &Path) {
+    if std::env::var(SWITCH).is_ok_and(|value| value.eq_ignore_ascii_case("false")) {
+        info!("{SWITCH} is false, so rarely used data stays in memory");
+        return;
+    }
+    let Some(limit) = limit::memory_limit() else { return };
+    let folders = [std::env::temp_dir(), config_folder.to_owned()];
+    let open = move || disk::open(&folders).map(|file| Box::new(file) as Box<dyn Disk>);
+    let budget = usize::try_from(limit / MEMORY_SHARE).unwrap_or(usize::MAX);
+    let maximum = u32::try_from(limit.saturating_mul(FILE_SHARE)).unwrap_or(u32::MAX);
+    let (file, woken) = ByteFile::new(budget, Box::new(open));
+    if STORE.use_file(file, maximum) {
+        let sweeping = std::thread::Builder::new()
+            .name("memory-file".to_owned())
+            .spawn(move || while woken.recv().is_ok() { STORE.sweep() });
+        match sweeping {
+            Ok(_) => info!(
+                "The container has {} MB. Rarely used data moves to a file when it needs more than {} MB",
+                limit >> 20,
+                budget >> 20
+            ),
+            Err(error) => warn!("Rarely used data stays in memory: {error}"),
+        }
+    }
+}
+
+/// How many bytes are in memory, and how long the file is
+pub fn statistics() -> (usize, u32) {
+    let table = STORE.table.lock();
+    (table.loaded_bytes(), table.file_length())
+}
+
+static STORE: LazyLock<ByteStore> = LazyLock::new(ByteStore::default);
+
+/// An owner of stored bytes. They are gone with the last one.
+#[derive(Debug, PartialEq, Eq, Hash)]
+pub struct StoredBytes(u32);
+
+impl StoredBytes {
+    /// The same number if somebody has the same bytes
+    pub fn new(bytes: &[u8]) -> Self {
+        Self(STORE.add(bytes))
+    }
+
+    /// The bytes that were made from this, see [`Self::set_source`]
+    pub fn from_source(source: SourceHash) -> Option<Self> {
+        STORE.table.lock().share_source(source).map(Self)
+    }
+
+    /// Allows to find the bytes by something else than their content, as long as somebody has them.
+    /// Only the last source is remembered.
+    pub fn set_source(&self, source: SourceHash) {
+        STORE.table.lock().set_source(self.0, source);
+    }
+
+    /// `None` if they were in the file, which had something else or nothing at their place. May wait
+    /// for the disk, but nobody else waits with it.
+    pub fn read(&self) -> Option<Arc<[u8]>> {
+        STORE.read(self.0)
+    }
+
+    /// No other bytes have this number as long as these have an owner
+    pub fn number(&self) -> u32 {
+        self.0
+    }
+}
+
+impl Clone for StoredBytes {
+    fn clone(&self) -> Self {
+        STORE.table.lock().add_owner(self.0);
+        Self(self.0)
+    }
+}
+
+impl Drop for StoredBytes {
+    fn drop(&mut self) {
+        STORE.remove_owner(self.0);
+    }
+}
+
+/// A part of the SHA-256 of bytes, so that a server can't choose bytes that are taken for others
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ContentHash([u64; 2]);
+
+impl ContentHash {
+    fn of(bytes: &[u8]) -> Self {
+        let [first, second, ..] = sha256(&[bytes]);
+        Self([first, second])
+    }
+}
+
+/// The hash of what bytes were made from
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SourceHash(u64);
+
+impl SourceHash {
+    /// Stands for no source
+    const NONE: Self = Self(0);
+
+    pub fn of(parts: &[&[u8]]) -> Self {
+        Self(sha256(parts)[0].max(1))
+    }
+}
+
+fn sha256(parts: &[&[u8]]) -> [u64; 4] {
+    let mut hash = Sha256::new();
+    parts.iter().for_each(|part| hash.update(part));
+    let hash = hash.finalize();
+    std::array::from_fn(|index| u64::from_le_bytes(std::array::from_fn(|byte| hash[index * 8 + byte])))
+}
+
+/// Nothing that takes long happens while the table is locked
+#[derive(Default)]
+struct ByteStore {
+    table: Mutex<Table>,
+    file: OnceLock<ByteFile>,
+}
+
+impl ByteStore {
+    fn add(&self, bytes: &[u8]) -> u32 {
+        let content = ContentHash::of(bytes);
+        if let Some(number) = self.table.lock().share(content) {
+            return number;
+        }
+        let bytes = bytes.into();
+        let mut table = self.table.lock();
+        let number = table.add(content, bytes);
+        self.wake_file(table.has_work());
+        number
+    }
+
+    fn read(&self, number: u32) -> Option<Arc<[u8]>> {
+        // Not in the match, or the table would be locked for as long as the disk needs
+        let found = self.table.lock().read(number);
+        let (place, content) = match found {
+            Found::Loaded(bytes) => return Some(bytes),
+            Found::Lost => return None,
+            Found::InFile(place, content) => (place, content),
+        };
+        // As long as the bytes have an owner, nothing else gets their place
+        let file = self.file.get()?;
+        match off_workers(|| file.read(place, content)) {
+            Ok(bytes) => {
+                let mut table = self.table.lock();
+                table.load(number, bytes.clone());
+                self.wake_file(table.has_work());
+                Some(bytes)
+            }
+            Err(error) => {
+                self.table.lock().lose(number);
+                file.fail(&format!("could not read: {error}"));
+                None
+            }
+        }
+    }
+
+    /// Returns whether there is no other file yet
+    fn use_file(&self, file: ByteFile, maximum_length: u32) -> bool {
+        let budget = file.budget();
+        let is_new = self.file.set(file).is_ok();
+        if is_new {
+            self.table.lock().use_file(budget, maximum_length);
+        }
+        is_new
+    }
+
+    fn sweep(&self) {
+        if let Some(file) = self.file.get() {
+            file.sweep(&self.table);
+        }
+    }
+
+    fn wake_file(&self, has_work: bool) {
+        if let Some(file) = self.file.get().filter(|file| has_work && !file.has_failed()) {
+            file.wake();
+        }
+    }
+
+    fn remove_owner(&self, number: u32) {
+        let mut table = self.table.lock();
+        let unused = table.remove_owner(number);
+        self.wake_file(table.has_work());
+        drop(table);
+        // Without the lock
+        drop(unused);
+    }
+}

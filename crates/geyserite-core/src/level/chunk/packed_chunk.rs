@@ -4,35 +4,32 @@
 //! one by one and nearly always in the same few sections, so here they are packed. Whoever gets the
 //! same chunk shares it, and a section is only unpacked while somebody reads it.
 
-use std::collections::BTreeMap;
-use std::hash::BuildHasher;
 use std::sync::{Arc, LazyLock, Weak};
 
 use geyserite_protocol_java::data::chunk::{BitStorage, DataPalette, Palette};
-use hashbrown::hash_map::Entry;
-use hashbrown::{DefaultHashBuilder, HashMap};
+use hashbrown::HashMap;
 use parking_lot::Mutex;
-use sha2::{Digest, Sha256};
 
 use super::packed_section::{pack, unpack};
 use super::BLOCK_STORAGE_SIZE;
+use crate::util::byte_store::{SourceHash, StoredBytes};
 
 /// What isn't in the palette
 const AIR: i32 = 0;
 
-/// The sections of a chunk, which never change
-#[derive(Debug)]
-pub struct PackedChunk {
-    /// The sections one after the other. Each of them starts with the number of its bytes after
-    /// that, or 0 if it consists of one block only, whose state follows. Otherwise the number of
-    /// different blocks follows, their states and what [`pack`] made of the blocks. All numbers are
-    /// of variable length.
-    ///
-    /// The same blocks always are the same bytes, no matter how the server has sent them.
-    data: Box<[u8]>,
-    /// The sections that somebody reads right now
-    unpacked: Mutex<Vec<(u8, Weak<UnpackedSection>)>>,
-}
+/// The sections of a chunk, which never change. A player only has a number of 4 bytes.
+///
+/// The sections are stored one after the other. Each of them starts with the number of its bytes
+/// after that, or 0 if it consists of one block only, whose state follows. Otherwise the number of
+/// different blocks follows, their states and what [`pack`] made of the blocks. All numbers are of
+/// variable length.
+///
+/// The same blocks always are the same bytes, no matter how the server has sent them. So chunks are
+/// equal if their blocks are.
+///
+/// If a broken disk has lost a chunk, it consists of air until somebody gets it again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackedChunk(StoredBytes);
 
 /// The place of a block in a chunk: its section, and then as in Java
 pub fn index_in_chunk(section: usize, x: usize, y: usize, z: usize) -> u32 {
@@ -40,87 +37,89 @@ pub fn index_in_chunk(section: usize, x: usize, y: usize, z: usize) -> u32 {
 }
 
 impl PackedChunk {
-    pub fn new(sections: &[DataPalette]) -> Arc<Self> {
+    pub fn new(sections: &[DataPalette]) -> Self {
         let mut data = Vec::new();
         for section in sections {
             write_section(&mut data, section);
         }
-        KNOWN.lock().share(data)
+        Self(StoredBytes::new(&data))
     }
 
     /// The same for sections that were read from these bytes. Often another player got them before.
-    pub fn from_network(bytes: &[u8], sections: &[DataPalette]) -> Arc<Self> {
-        let digest: [u8; 32] = Sha256::new().chain_update([sections.len() as u8]).chain_update(bytes).finalize().into();
-        let key = u128::from_le_bytes(digest[..16].try_into().expect("a digest is longer"));
-        if let Some(chunk) = KNOWN.lock().by_source.get(&key).and_then(Weak::upgrade) {
-            return chunk;
-        }
-        let chunk = Self::new(sections);
-        KNOWN.lock().by_source.insert(key, Arc::downgrade(&chunk));
-        chunk
+    pub fn from_network(bytes: &[u8], sections: &[DataPalette]) -> Self {
+        let source = SourceHash::of(&[&[sections.len() as u8], bytes]);
+        StoredBytes::from_source(source).map(Self).unwrap_or_else(|| {
+            let chunk = Self::new(sections);
+            chunk.0.set_source(source);
+            chunk
+        })
     }
 
-    /// The same chunk with other blocks at some places, see [`index_in_chunk`]
-    pub fn with_changes(&self, changes: &BTreeMap<u32, i32>) -> Arc<Self> {
-        let mut data = Vec::with_capacity(self.data.len());
-        for (index, section) in self.sections().enumerate() {
+    /// The same chunk with other blocks at some places, see [`index_in_chunk`]. They have to be in
+    /// the order of their places.
+    pub fn with_changes(&self, mut changes: &[(u32, i32)]) -> Self {
+        let original = self.0.read().unwrap_or_else(|| {
+            let sections = changes.last().map_or(0, |(index, _)| *index as usize / BLOCK_STORAGE_SIZE + 1);
+            let mut air = Vec::new();
+            (0..sections).for_each(|_| write_uniform(&mut air, AIR));
+            air.into()
+        });
+        let mut data = Vec::with_capacity(original.len());
+        for (index, section) in sections(&original).enumerate() {
             let first = index_in_chunk(index, 0, 0, 0);
-            let mut changes = changes.range(first..first + BLOCK_STORAGE_SIZE as u32).peekable();
-            if changes.peek().is_none() {
+            let end = changes.partition_point(|(index, _)| *index < first + BLOCK_STORAGE_SIZE as u32);
+            let (inside, others) = changes.split_at(end);
+            changes = others;
+            if inside.is_empty() {
                 section.copy_to(&mut data);
                 continue;
             }
             let mut states = section.states();
-            for (index, state) in changes {
+            for (index, state) in inside {
                 states[(index - first) as usize] = *state;
             }
             write_states(&mut data, &states);
         }
-        KNOWN.lock().share(data)
+        Self(StoredBytes::new(&data))
     }
 
-    /// For when somebody has left a world
-    pub fn forget_unused() {
-        KNOWN.lock().forget_unused();
-    }
-
-    pub fn has_section(&self, index: usize) -> bool {
-        self.sections().nth(index).is_some()
-    }
-
-    /// The section, if it doesn't consist of one block only
+    /// The section, or its block if it consists of one block only
     pub fn section(&self, index: usize) -> Result<Arc<UnpackedSection>, i32> {
-        let section = match self.sections().nth(index) {
-            None => return Err(AIR),
-            Some(Section::Uniform(state)) => return Err(state),
-            Some(Section::Mixed(section)) => section,
-        };
-        let mut unpacked = self.unpacked.lock();
-        let known = unpacked.iter().find(|(known, _)| usize::from(*known) == index);
-        if let Some(section) = known.and_then(|(_, section)| section.upgrade()) {
+        let place = (self.0.number(), index as u8);
+        if let Some(section) = UNPACKED.lock().get(&place).and_then(Weak::upgrade) {
             return Ok(section);
         }
-        unpacked.retain(|(_, section)| section.strong_count() > 0);
-        let section = Arc::new(UnpackedSection::new(section));
-        unpacked.push((index as u8, Arc::downgrade(&section)));
+        // This may wait for the disk
+        let data = self.0.read().ok_or(AIR)?;
+        let section = match sections(&data).nth(index) {
+            None => return Err(AIR),
+            Some(Section::Uniform(state)) => return Err(state),
+            Some(Section::Mixed(section)) => Arc::new(UnpackedSection::new(section, self.clone(), index as u8)),
+        };
+        let mut unpacked = UNPACKED.lock();
+        // Somebody else may have done the same meanwhile
+        if let Some(faster) = unpacked.get(&place).and_then(Weak::upgrade) {
+            drop(unpacked);
+            return Ok(faster);
+        }
+        unpacked.insert(place, Arc::downgrade(&section));
         Ok(section)
     }
+}
 
-    fn sections(&self) -> impl Iterator<Item = Section<'_>> {
-        let mut rest = &*self.data;
-        std::iter::from_fn(move || {
-            if rest.is_empty() {
-                return None;
-            }
-            let length = read_number(&mut rest) as usize;
-            if length == 0 {
-                return Some(Section::Uniform(read_number(&mut rest) as i32));
-            }
-            let (section, others) = rest.split_at(length);
-            rest = others;
-            Some(Section::Mixed(section))
-        })
-    }
+fn sections(mut rest: &[u8]) -> impl Iterator<Item = Section<'_>> {
+    std::iter::from_fn(move || {
+        if rest.is_empty() {
+            return None;
+        }
+        let length = read_number(&mut rest) as usize;
+        if length == 0 {
+            return Some(Section::Uniform(read_number(&mut rest) as i32));
+        }
+        let (section, others) = rest.split_at(length);
+        rest = others;
+        Some(Section::Mixed(section))
+    })
 }
 
 enum Section<'a> {
@@ -150,24 +149,43 @@ impl Section<'_> {
     }
 }
 
+/// The sections that somebody reads right now, by the number of the chunk and their index. Each of
+/// them keeps its chunk, so that no other chunk gets the number.
+static UNPACKED: LazyLock<Mutex<HashMap<(u32, u8), Weak<UnpackedSection>>>> = LazyLock::new(Mutex::default);
+
 /// A section that is fast to read
 #[derive(Debug)]
 pub struct UnpackedSection {
-    /// The memory of the section itself stays as long as somebody remembers that it was there
     palette: Box<[i32]>,
     ids: BitStorage,
+    chunk: PackedChunk,
+    index: u8,
 }
 
 impl UnpackedSection {
-    fn new(section: &[u8]) -> Self {
+    fn new(section: &[u8], chunk: PackedChunk, index: u8) -> Self {
         let (palette, ids) = read_mixed(section);
         let bits = usize::BITS - (palette.len() - 1).leading_zeros();
-        Self { ids: BitStorage::from_values(bits as u8, &ids), palette }
+        Self { ids: BitStorage::from_values(bits as u8, &ids), palette, chunk, index }
     }
 
     /// The block at this index in Java's order
     pub fn get(&self, index: usize) -> i32 {
         self.palette[self.ids.get(index) as usize]
+    }
+}
+
+impl Drop for UnpackedSection {
+    fn drop(&mut self) {
+        let mut unpacked = UNPACKED.lock();
+        let place = (self.chunk.0.number(), self.index);
+        // Somebody may have unpacked it again already
+        if unpacked.get(&place).is_some_and(|section| section.strong_count() == 0) {
+            unpacked.remove(&place);
+        }
+        if unpacked.capacity() > 1024 && unpacked.capacity() / 4 > unpacked.len() {
+            unpacked.shrink_to_fit();
+        }
     }
 }
 
@@ -257,65 +275,6 @@ fn read_number(data: &mut &[u8]) -> u32 {
     number
 }
 
-static KNOWN: LazyLock<Mutex<KnownChunks>> = LazyLock::new(Mutex::default);
-
-/// All chunks that a player has, so that others can share them. This doesn't keep their data, which
-/// is an allocation of its own for that reason.
-struct KnownChunks {
-    /// By the hash of what the server has sent
-    by_source: HashMap<u128, Weak<PackedChunk>>,
-    /// By the hash of the packed data
-    by_data: HashMap<u64, Weak<PackedChunk>>,
-    hasher: DefaultHashBuilder,
-    /// With this many it is time to forget the ones that nobody has anymore
-    clean_up_at: usize,
-}
-
-const FEW_CHUNKS: usize = 1024;
-
-impl Default for KnownChunks {
-    fn default() -> Self {
-        Self {
-            by_source: HashMap::new(),
-            by_data: HashMap::new(),
-            hasher: DefaultHashBuilder::default(),
-            clean_up_at: FEW_CHUNKS,
-        }
-    }
-}
-
-impl KnownChunks {
-    /// Only what is remembered about them, their blocks are gone with the last player
-    fn forget_unused(&mut self) {
-        self.by_source.retain(|_, chunk| chunk.strong_count() > 0);
-        self.by_data.retain(|_, chunk| chunk.strong_count() > 0);
-        // A server can send the same blocks as other bytes again and again
-        if self.by_source.len() > 2 * self.by_data.len() + FEW_CHUNKS {
-            self.by_source.clear();
-        }
-        self.by_source.shrink_to(FEW_CHUNKS);
-        self.by_data.shrink_to(FEW_CHUNKS);
-        self.clean_up_at = (self.by_source.len().max(self.by_data.len()) * 2).max(FEW_CHUNKS);
-    }
-
-    /// The chunk with this data that somebody has, or a new one
-    fn share(&mut self, data: Vec<u8>) -> Arc<PackedChunk> {
-        if self.by_source.len().max(self.by_data.len()) >= self.clean_up_at {
-            self.forget_unused();
-        }
-        let hash = self.hasher.hash_one(&data);
-        let entry = self.by_data.entry(hash);
-        if let Entry::Occupied(known) = &entry {
-            if let Some(chunk) = known.get().upgrade().filter(|chunk| *chunk.data == *data) {
-                return chunk;
-            }
-        }
-        let chunk = Arc::new(PackedChunk { data: data.into(), unpacked: Mutex::default() });
-        entry.insert(Arc::downgrade(&chunk));
-        chunk
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use rand::rngs::StdRng;
@@ -353,13 +312,11 @@ mod tests {
         let sections = sections(&mut StdRng::seed_from_u64(1));
         let chunk = PackedChunk::new(&sections);
         for (number, section) in sections.iter().enumerate() {
-            assert!(chunk.has_section(number));
             for index in 0..BLOCK_STORAGE_SIZE {
                 let (x, y, z) = position(index);
                 assert_eq!(block(&chunk, number, index), section.get(x, y, z), "{number} {index}");
             }
         }
-        assert!(!chunk.has_section(sections.len()));
         assert_eq!(block(&chunk, sections.len(), 0), AIR);
     }
 
@@ -369,7 +326,7 @@ mod tests {
         let mut sections = sections(&mut random);
         let original = PackedChunk::new(&sections);
         let copies = sections.clone();
-        let mut changes = BTreeMap::new();
+        let mut changes = std::collections::BTreeMap::new();
         for _ in 0..500 {
             let (section, index) = (random.gen_range(0..6), random.gen_range(0..BLOCK_STORAGE_SIZE));
             let (x, y, z) = position(index);
@@ -377,7 +334,7 @@ mod tests {
             changes.insert(index_in_chunk(section, x, y, z), state);
             sections[section].set(x, y, z, state);
         }
-        let changed = original.with_changes(&changes);
+        let changed = original.with_changes(&changes.into_iter().collect::<Vec<_>>());
         for (chunk, sections) in [(&original, &copies), (&changed, &sections)] {
             for (number, section) in sections.iter().enumerate() {
                 for index in 0..BLOCK_STORAGE_SIZE {
@@ -387,7 +344,7 @@ mod tests {
             }
         }
         // It doesn't matter how a chunk came to its blocks
-        assert!(Arc::ptr_eq(&changed, &PackedChunk::new(&sections)));
+        assert_eq!(changed, PackedChunk::new(&sections));
     }
 
     #[test]
@@ -401,7 +358,7 @@ mod tests {
         let one = PackedChunk::new(&[section(&[50, 60, 70], [1, 2, 0])]);
         // In another order, with one that isn't there and one twice
         let other = PackedChunk::new(&[section(&[50, 70, 80, 60, 60], [3, 1, 0])]);
-        assert!(Arc::ptr_eq(&one, &other));
+        assert_eq!(one, other);
         assert_eq!([0, 1, 2].map(|index| block(&one, 0, index)), [60, 70, 50]);
         // What isn't in the palette is air, and only one block is left
         let air = PackedChunk::new(&[section(&[0, 5], [9, 0, 12])]);
@@ -413,8 +370,8 @@ mod tests {
         let uniform = |state| [DataPalette::create_for_block_state(state, REGISTRY_SIZE)];
         let one = PackedChunk::from_network(b"chunk 1", &uniform(201));
         // The blocks aren't even looked at
-        assert!(Arc::ptr_eq(&one, &PackedChunk::from_network(b"chunk 1", &uniform(202))));
-        assert!(!Arc::ptr_eq(&one, &PackedChunk::from_network(b"chunk 2", &uniform(202))));
+        assert_eq!(one, PackedChunk::from_network(b"chunk 1", &uniform(202)));
+        assert_ne!(one, PackedChunk::from_network(b"chunk 2", &uniform(202)));
         drop(one);
         let new = PackedChunk::from_network(b"chunk 1", &uniform(202));
         assert_eq!(block(&new, 0, 0), 202);
@@ -423,29 +380,27 @@ mod tests {
     #[test]
     fn sections_are_unpacked_as_long_as_somebody_reads_them() {
         let chunk = PackedChunk::new(&sections(&mut StdRng::seed_from_u64(3)));
+        let is_known = |index| UNPACKED.lock().contains_key(&(chunk.0.number(), index));
         let section = chunk.section(1).unwrap();
-        assert!(Arc::ptr_eq(&section, &chunk.section(1).unwrap()));
-        assert_eq!(chunk.unpacked.lock().len(), 1);
-        let weak = Arc::downgrade(&section);
+        // Another player reads the same one
+        assert!(Arc::ptr_eq(&section, &chunk.clone().section(1).unwrap()));
+        assert!(is_known(1) && !is_known(2));
         drop(section);
-        assert!(weak.upgrade().is_none());
-        // The next one cleans up
-        let _section = chunk.section(2).unwrap();
-        assert_eq!(chunk.unpacked.lock().len(), 1);
+        assert!(!is_known(1));
+        assert_eq!(chunk.section(0).unwrap_err(), block(&chunk, 0, 0));
     }
 
     #[test]
-    fn chunks_are_forgotten_with_their_last_player() {
-        let mut known = KnownChunks::default();
-        let kept: Vec<_> = (0..10).map(|number| known.share(vec![0, number])).collect();
-        for number in 0..FEW_CHUNKS as u32 * 3 {
-            known.share([number.to_le_bytes(), [1; 4]].concat());
-        }
-        assert!(known.by_data.len() <= FEW_CHUNKS);
-        known.forget_unused();
-        assert_eq!(known.by_data.len(), kept.len());
-        for (number, chunk) in kept.iter().enumerate() {
-            assert!(Arc::ptr_eq(chunk, &known.share(vec![0, number as u8])));
-        }
+    fn a_section_belongs_to_its_chunk_no_matter_who_else_has_that() {
+        let one = PackedChunk::new(&sections(&mut StdRng::seed_from_u64(4)));
+        let number = one.0.number();
+        let section = one.section(1).unwrap();
+        let blocks: Vec<_> = (0..BLOCK_STORAGE_SIZE).map(|index| section.get(index)).collect();
+        drop(one);
+        // The number is only free after the section is gone as well
+        let others: Vec<_> =
+            (5..10).map(|seed| PackedChunk::new(&sections(&mut StdRng::seed_from_u64(seed)))).collect();
+        assert!(others.iter().all(|other| other.0.number() != number));
+        assert!((0..BLOCK_STORAGE_SIZE).all(|index| section.get(index) == blocks[index]));
     }
 }
