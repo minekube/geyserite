@@ -152,12 +152,7 @@ impl JavaConfigHandler {
 
     fn handle_update_enabled_features(&self, data: &mut Bytes) {
         match read::<ClientboundUpdateEnabledFeaturesPacket>(data) {
-            Ok(pkt) => {
-                let translator_pkt = crate::translator::protocol::java::update_enabled_features::ClientboundUpdateEnabledFeaturesPacket {
-                    features: pkt.features,
-                };
-                JavaUpdateEnabledFeaturesTranslator.translate(&self.session, translator_pkt);
-            }
+            Ok(pkt) => JavaUpdateEnabledFeaturesTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode UpdateEnabledFeatures packet: {}", e),
         }
     }

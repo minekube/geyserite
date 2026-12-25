@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/network/GeyserNetwork.java (send, defineNetworkChannels)
 //! Ported from: org/geysermc/geyser/session/UpstreamSession.java (sendPacket, sendPostStartGamePackets)
 //! Ported from: org/geysermc/geyser/session/DownstreamSession.java (sendPacket)
+//! Ported from: org/geysermc/geyser/network/GeyserJavaState.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/GeyserNetwork.java
 //!
 //! In Java, an exception of a handler reaches whoever sent the packet, mostly a translator that logs

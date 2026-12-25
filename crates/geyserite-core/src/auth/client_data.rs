@@ -2,6 +2,8 @@
 //!
 //! Ported from: org/geysermc/geyser/session/auth/BedrockClientData.java
 //! Ported from: org/geysermc/floodgate/util/DeviceOs.java
+//! Ported from: org/geysermc/floodgate/util/InputMode.java
+//! Ported from: org/geysermc/floodgate/util/UiProfile.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/auth/BedrockClientData.java
 //!
 //! The client data JWT contains device info, skin data, and player preferences.

@@ -53,6 +53,7 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
         );
         Geyser::instance().event_bus().fire(&mut event);
         let Some(bedrock_definition) = event.definition().filter(|_| !event.is_cancelled()) else {
+            tracing::debug!("An extension cancelled the spawn of the entity {}", definition.identifier_for(version));
             return;
         };
         context.bedrock_definition = bedrock_definition.clone();

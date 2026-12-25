@@ -7,6 +7,7 @@
 //! Ported from: org/geysermc/floodgate/news/data/AnnouncementData.java
 //! Ported from: org/geysermc/floodgate/news/data/BuildSpecificData.java
 //! Ported from: org/geysermc/floodgate/news/data/CheckAfterData.java
+//! Ported from: org/geysermc/floodgate/news/data/ItemData.java
 
 use serde::Deserialize;
 use serde_json::{Error, Value};

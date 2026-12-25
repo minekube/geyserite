@@ -1,62 +1,24 @@
-//! Java update enabled features translator
+//! Tells which experiments of Minecraft the server has on
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/JavaUpdateEnabledFeaturesPacket.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaUpdateEnabledFeaturesPacket.java
-//!
-//! Handles enabled feature flags from the server (experiments, data packs, etc.).
+
+use geyserite_protocol_java::packets::ClientboundUpdateEnabledFeaturesPacket;
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Known feature flags
-pub mod features {
-    /// Minecart improvements experiment
-    pub const MINECART_IMPROVEMENTS: &str = "minecart_improvements";
-    /// Trade rebalance experiment
-    pub const TRADE_REBALANCE: &str = "trade_rebalance";
-    /// Redstone experiments
-    pub const REDSTONE_EXPERIMENTS: &str = "redstone_experiments";
-}
+const MINECART_EXPERIMENT: &str = "minecart_improvements";
 
-/// Java update enabled features packet
-#[derive(Debug, Clone)]
-pub struct ClientboundUpdateEnabledFeaturesPacket {
-    /// Enabled feature flags
-    pub features: Vec<String>,
-}
-
-/// Translator for Java update enabled features packets
 pub struct JavaUpdateEnabledFeaturesTranslator;
 
-impl PacketTranslator<ClientboundUpdateEnabledFeaturesPacket>
-    for JavaUpdateEnabledFeaturesTranslator
-{
+impl PacketTranslator<ClientboundUpdateEnabledFeaturesPacket> for JavaUpdateEnabledFeaturesTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundUpdateEnabledFeaturesPacket) {
-        // Check for experimental minecart logic
-        let using_minecart_experiment = packet
+        // Servers send the names with `minecraft:` in front
+        let minecarts = packet
             .features
             .iter()
-            .any(|f| f == features::MINECART_IMPROVEMENTS);
-
-        session.set_using_experimental_minecart_logic(using_minecart_experiment);
-
-        tracing::debug!(
-            "Enabled features: {:?}, minecart experiment: {}",
-            packet.features,
-            using_minecart_experiment
-        );
-    }
-}
-
-impl JavaUpdateEnabledFeaturesTranslator {
-    pub fn new() -> Self {
-        Self
-    }
-}
-
-impl Default for JavaUpdateEnabledFeaturesTranslator {
-    fn default() -> Self {
-        Self::new()
+            .any(|feature| feature.strip_prefix("minecraft:").unwrap_or(feature) == MINECART_EXPERIMENT);
+        session.set_using_experimental_minecart_logic(minecarts);
     }
 }
 
@@ -64,17 +26,19 @@ impl Default for JavaUpdateEnabledFeaturesTranslator {
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_packet_creation() {
-        let packet = ClientboundUpdateEnabledFeaturesPacket {
-            features: vec![features::MINECART_IMPROVEMENTS.to_string()],
-        };
-        assert!(packet.features.contains(&features::MINECART_IMPROVEMENTS.to_string()));
-    }
-
-    #[test]
-    fn test_empty_features() {
-        let packet = ClientboundUpdateEnabledFeaturesPacket { features: vec![] };
-        assert!(packet.features.is_empty());
+    #[tokio::test]
+    async fn the_experiment_for_minecarts_is_noticed() {
+        let session = GeyserSession::for_test().await;
+        for (features, on) in [
+            (vec!["minecraft:vanilla", "minecraft:minecart_improvements"], true),
+            (vec!["minecraft:vanilla"], false),
+            (vec!["minecart_improvements"], true),
+            (vec!["other:minecart_improvements"], false),
+        ] {
+            let features = features.into_iter().map(str::to_string).collect();
+            let packet = ClientboundUpdateEnabledFeaturesPacket { features };
+            JavaUpdateEnabledFeaturesTranslator.translate(&session, packet);
+            assert_eq!(session.is_using_experimental_minecart_logic(), on);
+        }
     }
 }
