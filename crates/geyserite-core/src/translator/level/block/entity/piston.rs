@@ -27,9 +27,6 @@ use crate::util::block_utils::BlockUtils;
 type BlockPos = (i32, i32, i32);
 type Vec3d = (f64, f64, f64);
 
-/// Something is attached to a honey block if it is in this space above the block
-const ABOVE_HONEY_HEIGHT: f64 = 0.1;
-
 pub fn tick_pistons(session: &GeyserSession) {
     let pistons = {
         let mut cache = session.piston_cache().write();
@@ -204,14 +201,10 @@ fn touch(session: &GeyserSession, piston: &PistonState, is_slime: bool, block: V
 fn is_above_honey(session: &GeyserSession, honey: BlockState, (x, y, z): Vec3d) -> bool {
     let Some(collision) = BlockUtils::get_collision(honey.java_id()) else { return false };
     let Some(block) = collision.bounding_boxes().first() else { return false };
-    let above = BoundingBox::new(
-        0.5,
-        block.max_y() + ABOVE_HONEY_HEIGHT / 2.0,
-        0.5,
-        block.size_x(),
-        ABOVE_HONEY_HEIGHT,
-        block.size_z(),
-    );
+    // Also on something that lies on the honey, such as a carpet
+    let height = 1.5 - block.max_y();
+    let above =
+        BoundingBox::new(0.5, block.max_y() + height / 2.0, 0.5, block.size_x(), height, block.size_z());
     above.check_intersection(x, y, z, &session.active_bounding_box())
 }
 
@@ -551,6 +544,18 @@ mod tests {
         assert!((position.x - 8.52).abs() < 0.001, "{position:?}");
         assert!((position.y - 64.9375).abs() < 0.01, "{position:?}");
     }
+
+    #[tokio::test]
+    async fn honey_blocks_also_take_the_player_on_something_that_lies_on_them() {
+        for (height, moved) in [(1.4, 1.0), (1.6, 0.0)] {
+            let above_honey = |session: &GeyserSession| {
+                session.player_entity().set_position(session, Vec3f::new(7.5, 64.0 + height, 8.5));
+            };
+            let position = finish(&*push("minecraft:honey_block", above_honey).await);
+            assert!((position.x - 7.5 - moved).abs() < 0.02, "{height}: {position:?}");
+        }
+    }
+
     #[tokio::test]
     async fn a_retracting_piston_loses_its_head_and_pulls_the_block() {
         let session = push("minecraft:stone", |_| {}).await;

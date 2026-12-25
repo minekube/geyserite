@@ -25,13 +25,7 @@ impl PacketTranslator<EntityEventPacket> for BedrockEntityEventTranslator {
             EntityEventType::EatingItem => {
                 // EATING_ITEM (57) - Resend the packet so we get eating sounds
                 // The Bedrock client expects to hear itself eating
-                let resend = EntityEventPacket {
-                    runtime_entity_id: packet.runtime_entity_id,
-                    event_type: EntityEventType::EatingItem,
-                    data: packet.data,
-                    fire_at_position: None,
-                };
-                session.send_packet(&resend);
+                session.send_packet(&packet);
                 tracing::trace!("Resent eating item event for sound feedback");
             }
             EntityEventType::CompleteTrade => {
@@ -80,9 +74,28 @@ impl Default for BedrockEntityEventTranslator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use geyserite_protocol_java::packets::serverbound::ServerboundSelectTradePacket;
 
-    #[test]
-    fn test_entity_event_translator_exists() {
-        let _translator = BedrockEntityEventTranslator::new();
+    fn event(event_type: EntityEventType) -> EntityEventPacket {
+        EntityEventPacket { runtime_entity_id: 1, event_type, data: 2, fire_at_position: None }
+    }
+
+    #[tokio::test]
+    async fn players_hear_themselves_eat() {
+        let session = GeyserSession::for_test().await;
+        BedrockEntityEventTranslator.translate(&session, event(EntityEventType::EatingItem));
+        let [sent] = &session.take_sent::<EntityEventPacket>()[..] else { panic!("one packet") };
+        assert_eq!((sent.runtime_entity_id, sent.event_type, sent.data), (1, EntityEventType::EatingItem, 2));
+        assert!(session.sent_java_packets.lock().is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_server_hears_of_a_trade() {
+        let session = GeyserSession::shared_for_test().await;
+        BedrockEntityEventTranslator.translate(&session, event(EntityEventType::CompleteTrade));
+        let mut trade = bytes::BytesMut::new();
+        ServerboundSelectTradePacket::new(2).encode(&mut trade);
+        assert_eq!(*session.sent_java_packets.lock(), [(ServerboundSelectTradePacket::PACKET_ID, trade.freeze())]);
+        assert!(session.take_sent::<EntityEventPacket>().is_empty());
     }
 }

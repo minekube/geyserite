@@ -8,9 +8,9 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::RwLock;
 
 use once_cell::sync::Lazy;
+use parking_lot::RwLock;
 
 /// The config value to use the locale of the system
 pub const SYSTEM_LOCALE: &str = "system";
@@ -34,9 +34,9 @@ impl GeyserLocale {
     /// Loads the locale of the system, and English as the fallback. `languages` is a folder in which
     /// users can put translations of their own.
     pub fn init(languages: &Path) {
-        *LANGUAGES.write().unwrap() = Some(languages.to_owned());
-        *LOCALE_MAPPINGS.write().unwrap() = HashMap::from([(ENGLISH.to_string(), read_translations(ENGLISH))]);
-        *DEFAULT_LOCALE.write().unwrap() = Self::load(&system_locale()).unwrap_or_else(|| ENGLISH.to_string());
+        *LANGUAGES.write() = Some(languages.to_owned());
+        *LOCALE_MAPPINGS.write() = HashMap::from([(ENGLISH.to_string(), read_translations(ENGLISH))]);
+        *DEFAULT_LOCALE.write() = Self::load(&system_locale()).unwrap_or_else(|| ENGLISH.to_string());
     }
 
     /// Takes the locale of the config, now that it is known.
@@ -46,19 +46,19 @@ impl GeyserLocale {
             return;
         }
         match Self::load(config_locale) {
-            Some(locale) => *DEFAULT_LOCALE.write().unwrap() = locale,
+            Some(locale) => *DEFAULT_LOCALE.write() = locale,
             None => tracing::warn!("{config_locale} is not a valid Bedrock language."),
         }
     }
 
     pub fn get_default_locale() -> String {
-        DEFAULT_LOCALE.read().unwrap().clone()
+        DEFAULT_LOCALE.read().clone()
     }
 
     /// Loads a locale. Returns its formatted name, None if there are no translations for it.
     pub fn load(locale: &str) -> Option<String> {
         let locale = Self::format_locale(locale);
-        if LOCALE_MAPPINGS.read().unwrap().contains_key(&locale) {
+        if LOCALE_MAPPINGS.read().contains_key(&locale) {
             return Some(locale);
         }
         let translations = read_translations(&locale);
@@ -66,7 +66,7 @@ impl GeyserLocale {
             tracing::debug!("Missing locale: {locale}");
             return None;
         }
-        LOCALE_MAPPINGS.write().unwrap().insert(locale.clone(), translations);
+        LOCALE_MAPPINGS.write().insert(locale.clone(), translations);
         Some(locale)
     }
 
@@ -82,7 +82,7 @@ impl GeyserLocale {
 
     /// Get a formatted language string. A text that doesn't exist in any of the locales is its key.
     pub fn get_player_locale_string(key: &str, locale: &str, args: &[&str]) -> String {
-        let mappings = LOCALE_MAPPINGS.read().unwrap();
+        let mappings = LOCALE_MAPPINGS.read();
         let locales = [&Self::format_locale(locale), &Self::get_default_locale(), ENGLISH];
         let text = locales.iter().find_map(|locale| mappings.get(*locale)?.get(key));
         match text {
@@ -127,7 +127,7 @@ fn read_translations(locale: &str) -> Translations {
     let mut translations = crate::resources::read(&format!("languages/texts/{file}"))
         .map(|bundled| parse_properties(&String::from_utf8_lossy(&bundled)))
         .unwrap_or_default();
-    let own = LANGUAGES.read().unwrap().as_ref().map(|folder| folder.join(file));
+    let own = LANGUAGES.read().as_ref().map(|folder| folder.join(file));
     if let Some(own) = own.filter(|own| own.is_file()) {
         match std::fs::read_to_string(own) {
             Ok(content) => translations.extend(parse_properties(&content)),
@@ -283,9 +283,9 @@ mod tests {
     fn takes_translations_of_the_user_over_the_bundled_ones() {
         let folder = tempfile::tempdir().unwrap();
         std::fs::write(folder.path().join("fr_FR.properties"), "geyser.command.not_found=Rien").unwrap();
-        *LANGUAGES.write().unwrap() = Some(folder.path().to_owned());
+        *LANGUAGES.write() = Some(folder.path().to_owned());
         assert_eq!(GeyserLocale::load("fr_fr").as_deref(), Some("fr_FR"));
-        *LANGUAGES.write().unwrap() = None;
+        *LANGUAGES.write() = None;
         assert_eq!(GeyserLocale::get_player_locale_string("geyser.command.not_found", "fr_FR", &[]), "Rien");
         let ping = "geyser.commands.ping.desc";
         assert_ne!(GeyserLocale::get_player_locale_string(ping, "fr_FR", &[]), ping);
@@ -301,5 +301,17 @@ mod tests {
         GeyserLocale::load("de_DE");
         assert_ne!(GeyserLocale::get_player_locale_string(key, "de_de", &["300"]), english);
         assert_eq!(GeyserLocale::get_player_locale_string("unknown.key", "de_DE", &[]), "unknown.key");
+    }
+
+    /// Panics are caught and the game goes on
+    #[test]
+    fn texts_are_still_there_after_a_panic() {
+        std::thread::spawn(|| {
+            let _held = LOCALE_MAPPINGS.write();
+            panic!("on purpose");
+        })
+        .join()
+        .unwrap_err();
+        assert_eq!(GeyserLocale::load("en_us").as_deref(), Some(ENGLISH));
     }
 }

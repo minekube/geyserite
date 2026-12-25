@@ -1,4 +1,6 @@
 //! The allocator of the binary, which also records the heap profiles
+//!
+//! No Java counterpart: the JVM brings its own memory management.
 
 #[global_allocator]
 static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;

@@ -31,6 +31,7 @@ use geyserite_api::RemoteServer;
 use geyserite_protocol_java::packets::clientbound::ServerLinkEntry;
 use geyserite_protocol_java::packets::serverbound::{Hand, ServerboundChatCommandSignedPacket, ServerboundClientInformationPacket};
 
+use super::command_names::{CommandNames, SharedCommandNames};
 use super::dialog::{BuiltInDialog, Dialog, DialogManager};
 use super::inventory::InventoryState;
 use super::movement::MovementState;
@@ -329,6 +330,9 @@ pub struct GeyserSession {
     /// Objectives and teams. The entity cache can be locked while this is, but not the other way.
     scoreboard: Mutex<Scoreboard>,
 
+    /// What `has_permission` allows without the commands, which tests don't load
+    #[cfg(test)]
+    pub(crate) permissions_for_test: Mutex<std::collections::HashSet<&'static str>>,
     /// Everything that was sent to the Bedrock client
     #[cfg(test)]
     pub(crate) sent_packets: Mutex<Vec<bytes::Bytes>>,
@@ -364,16 +368,12 @@ pub struct GeyserSession {
     /// Recipe cache for storing Java→Bedrock recipe mappings
     /// Based on Java's recipe management across GeyserSession
     recipe_cache: RecipeCache,
-    /// Known command names from the server (lowercase)
-    /// Stored for command autocomplete, validation, etc.
-    known_commands: RwLock<Vec<String>>,
+    /// The commands of the server, and those that need permissions
+    command_names: RwLock<[SharedCommandNames; 2]>,
     /// Worlds of the Java server.
     ///
     /// Ported from: `GeyserSession.levels`.
     levels: RwLock<Vec<String>>,
-    /// Restricted command names from the server (require permission)
-    /// Based on Java's `private List<String> restrictedCommands;`
-    restricted_commands: RwLock<Vec<String>>,
 
     // ==================== Inventory System ====================
     /// Player inventory (always present)
@@ -662,9 +662,8 @@ impl GeyserSession {
             camera: Mutex::default(),
             movement_lock_owners: Mutex::default(),
             recipe_cache: RecipeCache::new(),
-            known_commands: RwLock::new(Vec::new()),
+            command_names: RwLock::default(),
             levels: RwLock::new(Vec::new()),
-            restricted_commands: RwLock::new(Vec::new()),
             player_inventory: RwLock::new(PlayerInventory::new()),
             current_inventory: RwLock::new(None),
             inventory_state: InventoryState::default(),
@@ -740,6 +739,8 @@ impl GeyserSession {
             packet_recorder: RwLock::new(None),
             #[cfg(test)]
             sent_java_packets: Default::default(),
+            #[cfg(test)]
+            permissions_for_test: Default::default(),
         }
     }
 
@@ -1309,6 +1310,10 @@ impl GeyserSession {
 
     /// Whether the config, `permissions.yml` or an extension allows this player something of Geyser.
     pub fn has_permission(&self, permission: &str) -> bool {
+        #[cfg(test)]
+        if self.permissions_for_test.lock().contains(permission) {
+            return true;
+        }
         Geyser::try_instance()
             .and_then(Geyser::command_registry)
             .is_some_and(|registry| registry.has_permission(self, permission))
@@ -2037,12 +2042,11 @@ impl GeyserSession {
                 .block_mappings()
                 .map(|mappings| {
                     mappings
-                        .custom_block_properties
-                        .iter()
+                        .block_properties()
                         .map(
                             |(name, nbt)| bedrock_protocol_rs::packet::BlockPropertyData {
-                                name: name.clone(),
-                                nbt: nbt.clone(),
+                                name: name.to_string(),
+                                nbt: nbt.to_vec(),
                             },
                         )
                         .collect()
@@ -2595,7 +2599,7 @@ impl GeyserSession {
     /// Convenience method for `block_mappings().get_bedrock_block(java_id)`.
     pub fn get_bedrock_block(&self, java_block_state: i32) -> crate::registry::BedrockBlock {
         self.block_mappings()
-            .map(|m| m.get_bedrock_block(java_block_state).clone())
+            .map(|m| m.get_bedrock_block(java_block_state))
             .unwrap_or_default()
     }
 
@@ -3808,19 +3812,18 @@ impl GeyserSession {
 
     // ==================== Commands System ====================
 
-    /// Get the known commands list
-    ///
-    /// Returns a clone of the known command names (lowercase).
-    /// Used for autocomplete and validation.
-    pub fn known_commands(&self) -> Vec<String> {
-        self.known_commands.read().clone()
+    pub fn set_command_names(&self, known: CommandNames, restricted: CommandNames) {
+        *self.command_names.write() = [known, restricted].map(CommandNames::share);
     }
 
-    /// Set the known commands list
-    ///
-    /// Stores the command names from the server's Brigadier tree.
-    pub fn set_known_commands(&self, commands: Vec<String>) {
-        *self.known_commands.write() = commands;
+    /// Whether the Java server has this command
+    pub fn is_known_command(&self, name: &str) -> bool {
+        self.command_names.read()[0].contains(name)
+    }
+
+    /// Whether this command needs permissions, so that the player has to confirm it
+    pub fn is_restricted_command(&self, name: &str) -> bool {
+        self.command_names.read()[1].contains(name)
     }
 
     /// The worlds of the Java server
@@ -3830,21 +3833,6 @@ impl GeyserSession {
 
     pub fn set_levels(&self, levels: Vec<String>) {
         *self.levels.write() = levels;
-    }
-
-    /// Get the restricted commands list
-    ///
-    /// Returns a clone of the restricted command names (lowercase).
-    /// These commands require elevated permissions.
-    pub fn restricted_commands(&self) -> Vec<String> {
-        self.restricted_commands.read().clone()
-    }
-
-    /// Set the restricted commands list
-    ///
-    /// Stores the restricted command names from the server.
-    pub fn set_restricted_commands(&self, commands: Vec<String>) {
-        *self.restricted_commands.write() = commands;
     }
 
     // ==================== Cookie System ====================
@@ -4322,12 +4310,13 @@ impl GeyserSession {
     /// This is a workaround for a Bedrock bug where form images don't load properly.
     /// Based on BedrockNetworkStackLatencyTranslator from Java Geyser.
     pub fn schedule_url_image_fix(&self) {
-        use bedrock_protocol_rs::packet::{AttributeData, UpdateAttributesPacket};
+        use crate::entity::{BedrockAttribute, GeyserAttributeType};
 
         self.schedule_in_event_loop(Duration::from_millis(500), |session| {
-            let level = session.player_entity().experience_level() as f32;
-            let attribute = AttributeData::new("minecraft:player.level", 0.0, 24791.0, level, 0.0);
-            session.send_packet(&UpdateAttributesPacket::new(session.player_entity().geyser_id()).add_attribute(attribute));
+            let player = session.player_entity();
+            let level = GeyserAttributeType::ExperienceLevel;
+            let attribute = BedrockAttribute::from_type(level, player.attribute_value(level));
+            player.send_attributes(&session, attribute.as_slice());
         });
     }
 

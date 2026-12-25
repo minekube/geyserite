@@ -69,7 +69,7 @@ pub enum Potion {
 /// Arrow particle colors (Java RGB values)
 ///
 /// These are the particle colors Java sends for tipped arrows.
-/// Updated in upstream commit f0815a95a from https://minecraft.wiki/w/Effect_colors#Potion_colors
+/// Ported from: org/geysermc/geyser/inventory/item/Potion.java (`ArrowParticleColors`)
 pub mod arrow_particle_colors {
     pub const NONE: i32 = 3694022;
     pub const NIGHT_VISION: i32 = 12779366;

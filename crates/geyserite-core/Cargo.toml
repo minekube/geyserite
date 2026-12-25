@@ -46,7 +46,6 @@ once_cell.workspace = true
 vek.workspace = true
 flate2.workspace = true
 rand.workspace = true
-bitflags = "2.4"
 base64 = "0.22"
 md-5.workspace = true
 sha2.workspace = true
@@ -75,8 +74,8 @@ geyserite-protocol-java.workspace = true
 # WebSocket for skin uploads
 tokio-tungstenite.workspace = true
 
-# Image processing for skins
-image = "0.25"
+# Image processing for skins, with the formats of Java's ImageIO
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff"] }
 # With certificates of its own as in Java, so that no OpenSSL is needed
 reqwest = { version = "0.12", default-features = false, features = ["charset", "http2", "json", "rustls-tls"] }
 chrono = "0.4.42"

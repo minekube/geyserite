@@ -103,7 +103,7 @@ mod tests {
     use super::super::update_test_chunk;
     use super::*;
     use crate::level::block::java_block::state;
-    use crate::session::cache::skull_cache::tests::session_with_defined_head;
+    use crate::session::cache::skull_cache::tests::{defined_head, session_with_defined_head};
     use crate::skin::web::testing::{answer, textures_property};
 
     fn head(profile: Value) -> Compound {
@@ -121,7 +121,7 @@ mod tests {
         let session = session_with_defined_head("d1d1cafe").await;
         let floor = state("player_head", &[("rotation", "2")]);
         let shown = translate_skull(&session, &head(textures("d1d1cafe")), (1, 2, 3), floor);
-        assert_eq!(shown, Some(5002));
+        assert_eq!(shown, Some(defined_head(&session, "d1d1cafe", 2)));
 
         // It becomes a normal one
         assert_eq!(translate_skull(&session, &head(compound([])), (1, 2, 3), floor), None);
@@ -160,7 +160,8 @@ mod tests {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
 
         let [update] = &session.take_sent::<UpdateBlockPacket>()[..] else { panic!() };
-        assert_eq!((update.block_position_z, update.definition_runtime_id), (3, 5001));
+        let defined = defined_head(&session, "d3d3cafe", 1);
+        assert_eq!((update.block_position_z, update.definition_runtime_id), (3, defined));
         assert!(session.take_sent::<AddPlayerPacket>().is_empty());
     }
 

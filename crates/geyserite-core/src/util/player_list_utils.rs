@@ -12,27 +12,21 @@ use crate::session::GeyserSession;
 /// More entries than this go into several packets
 const MAX_PLAYER_LIST_PACKET_ENTRIES: usize = 1000;
 
-pub fn batch_send_player_list_add(session: &GeyserSession, entries: Vec<PlayerListEntry>) {
-    batch_send(session, entries, PlayerListAction::Add);
-}
-
-pub fn batch_send_player_list_remove(session: &GeyserSession, uuids: Vec<Uuid>) {
-    batch_send(session, uuids, PlayerListAction::Remove);
-}
-
+/// Adds players to the list of the client, in several packets if there are many.
+///
 /// Ported from: `PlayerListUtils.batchSendPlayerList`
-fn batch_send<T>(
-    session: &GeyserSession,
-    mut entries: Vec<T>,
-    action: fn(Vec<T>) -> PlayerListAction,
-) {
-    loop {
-        let rest = entries.split_off(entries.len().min(MAX_PLAYER_LIST_PACKET_ENTRIES));
-        session.send_packet(&PlayerListPacket { action: action(entries) });
-        if rest.is_empty() {
-            return;
-        }
-        entries = rest;
+pub fn batch_send_player_list_add(session: &GeyserSession, entries: Vec<PlayerListEntry>) {
+    for part in entries.chunks(MAX_PLAYER_LIST_PACKET_ENTRIES) {
+        session.send_packet(&PlayerListPacket { action: PlayerListAction::Add(part.to_vec()) });
+    }
+}
+
+/// Removes players from the list of the client, in several packets if there are many.
+///
+/// Ported from: `PlayerListUtils.batchSendPlayerList`
+pub fn batch_send_player_list_remove(session: &GeyserSession, uuids: Vec<Uuid>) {
+    for part in uuids.chunks(MAX_PLAYER_LIST_PACKET_ENTRIES) {
+        session.send_packet(&PlayerListPacket { action: PlayerListAction::Remove(part.to_vec()) });
     }
 }
 
@@ -41,9 +35,7 @@ pub(crate) const LIGHT_GRAY_ARGB: u32 = 0xFFC0_C0C0;
 
 /// Build a player list entry for a skull player entity
 ///
-/// Added in upstream commit c8ccaf272 for NPC skin loading. Matches Java's
-/// `PlayerListUtils.forSkullPlayerEntity`, which always tints the entry
-/// `Color.LIGHT_GRAY` (not configurable).
+/// Ported from: `PlayerListUtils.forSkullPlayerEntity`
 pub fn for_skull_player_entity(
     uuid: Uuid,
     username: &str,
@@ -109,8 +101,6 @@ pub fn build_entry_manually(
 ///
 /// For entities that are not listed on the player list (like skulls and mannequins),
 /// we need to temporarily add them to the player list, send the skin, then remove them.
-///
-/// Added in upstream commit c8ccaf272 for NPC skin loading.
 ///
 /// # Arguments
 /// * `session` - The Geyser session
