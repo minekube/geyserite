@@ -390,7 +390,7 @@ pub use player_auth_input::{
 pub use player_enchant_options::{EnchantData, EnchantOptionData, PlayerEnchantOptionsPacket};
 pub use player_fog::PlayerFogPacket;
 pub use player_hotbar::PlayerHotbarPacket;
-pub use player_list::{PlayerListAction, PlayerListEntry, PlayerListPacket, BUILD_PLATFORM_UNKNOWN};
+pub use player_list::{write_added_entries, PlayerListAction, PlayerListEntry, PlayerListPacket, BUILD_PLATFORM_UNKNOWN};
 pub use crate::types::SerializedSkin as PlayerListSkin;
 pub use player_location::{PlayerLocationPacket, PlayerLocationType};
 pub use player_skin::PlayerSkinPacket;

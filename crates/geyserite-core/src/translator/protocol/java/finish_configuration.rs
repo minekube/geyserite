@@ -49,7 +49,7 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         // First collect tab list UUIDs, then send remove packet, then clear cache
         let tab_list_uuids: Vec<uuid::Uuid> = {
             let entity_cache = session.entity_cache().read();
-            entity_cache.all_player_entities()
+            entity_cache.all_players()
                 .iter()
                 .map(|p| p.tab_list_uuid())
                 .collect()
@@ -58,7 +58,7 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         batch_send_player_list_remove(session, tab_list_uuids);
 
         // Now clear the player entities from cache
-        session.entity_cache().read().clear_player_entities();
+        session.entity_cache().read().clear_players();
 
         // The server has sent its registries by now
         session.java_registry_cache().freeze();

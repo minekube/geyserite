@@ -6,7 +6,7 @@
 //! Ported from: org/geysermc/geyser/skin/uploader/SkinConversionUploader.java
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use parking_lot::Mutex;
@@ -105,7 +105,7 @@ impl SkinConversionUploader {
             tracing::debug!("The skin conversion api only takes skins of players with a token");
             return;
         };
-        let (uploader, session) = (self.clone(), session.clone());
+        let (uploader, session) = (self.clone(), Arc::downgrade(session));
         let mut closed = self.closed.subscribe();
         tokio::spawn(async move {
             tokio::select! {
@@ -115,22 +115,26 @@ impl SkinConversionUploader {
         });
     }
 
-    /// Submits the skin until the API answers.
-    async fn submit(&self, session: &Arc<GeyserSession>, json: String) {
+    /// Submits the skin until the API answers. A player who left doesn't stay in memory only
+    /// because the API asks us to wait, which can take minutes.
+    async fn submit(&self, player: &Weak<GeyserSession>, json: String) {
         let mut retries = 0;
         loop {
             let next = {
                 let _submission = self.submissions.acquire().await;
-                self.send(session, &json, backoff(retries)).await
+                let Some(session) = player.upgrade() else { return };
+                self.send(&session, &json, backoff(retries)).await
             };
             let delay = match next {
                 Next::Done => return,
                 Next::Wait(delay) => delay,
                 Next::Retry(_) if retries == MAX_RETRIES => {
-                    tracing::debug!(
-                        "Giving up on uploading the skin of {}",
-                        runtime_detail(&session.bedrock_username())
-                    );
+                    if let Some(session) = player.upgrade() {
+                        tracing::debug!(
+                            "Giving up on uploading the skin of {}",
+                            runtime_detail(&session.bedrock_username())
+                        );
+                    }
                     return;
                 }
                 Next::Retry(delay) => {
@@ -378,6 +382,20 @@ mod tests {
         }
         assert_eq!(next_skins(&first).await, ["java"]);
         assert_eq!(next_skins(&second).await, ["java"]);
+    }
+
+    #[tokio::test]
+    async fn who_leaves_during_a_pause_is_not_kept() {
+        let api = MockApi::start().await;
+        let (uploader, session) = upload(&api.url("http"), "ws://127.0.0.1:1").await;
+        api.answer("503 Service Unavailable\r\nRetry-After: 600", &Value::Null).await;
+        while Arc::strong_count(&session) > 1 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert!(uploader.state.lock().paused_until > Instant::now());
+        let left = Arc::downgrade(&session);
+        drop(session);
+        assert!(left.upgrade().is_none());
     }
 
     #[tokio::test]

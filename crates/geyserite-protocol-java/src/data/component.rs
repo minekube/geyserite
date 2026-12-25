@@ -728,7 +728,7 @@ impl Default for WrittenBookContent {
 
 /// Resolvable player profile (for player heads)
 ///
-/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/ResolvableProfile.java
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/entity/player/ResolvableProfile.java
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ResolvableProfile {
     pub name: Option<String>,
@@ -1486,6 +1486,15 @@ pub fn read_nbt(buf: &mut Bytes) -> Result<nbtx::Value, ComponentReadError> {
 pub fn write_nbt(buf: &mut BytesMut, value: &nbtx::Value) {
     buf.put_u8(nbt_type(value));
     write_nbt_payload(buf, value);
+}
+
+/// What a tag is called, for errors. The tag itself could be many megabytes long.
+pub(crate) fn nbt_type_name(value: &nbtx::Value) -> &'static str {
+    const NAMES: [&str; 13] = [
+        "nothing", "a byte", "a short", "an int", "a long", "a float", "a double", "a byte array", "a string", "a list",
+        "a compound", "an int array", "a long array",
+    ];
+    NAMES[usize::from(nbt_type(value))]
 }
 
 fn nbt_type(value: &nbtx::Value) -> u8 {

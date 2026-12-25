@@ -89,6 +89,13 @@ impl FormCache {
         }
     }
 
+    /// Forgets the forms without telling anybody
+    pub fn clear(&self) {
+        // The handlers may do something when they are dropped, so not while this is locked
+        let forms = std::mem::take(&mut self.forms.lock().open);
+        drop(forms);
+    }
+
     pub fn close_forms(&self, session: &GeyserSession) {
         // Taken out first, because a handler can already send the next form
         let forms = std::mem::take(&mut self.forms.lock().open);

@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/event/type/SessionLoadResourcePacksEventImpl.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/event/type/SessionLoadResourcePacksEventImpl.java
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -12,6 +13,7 @@ use geyserite_api::event::bedrock::SessionLoadResourcePacksEvent;
 use geyserite_api::event::Event;
 use geyserite_api::pack::option::{PriorityOption, ResourcePackOption};
 use geyserite_api::pack::{ResourcePack, ResourcePackException, ResourcePackExceptionCause, ResourcePackOptionType};
+use indexmap::IndexMap;
 use uuid::Uuid;
 
 use crate::pack::{GeyserResourcePack, OptionHolder, ResourcePackHolder};
@@ -28,7 +30,8 @@ pub struct SessionLoadResourcePacksEventImpl {
     /// The connection as extensions see it, `None` in tests
     connection: Option<SessionConnection>,
     session: Option<Arc<GeyserSession>>,
-    packs: HashMap<Uuid, ResourcePackHolder>,
+    /// In the order they were registered in
+    packs: IndexMap<Uuid, ResourcePackHolder>,
     session_pack_option_overrides: HashMap<Uuid, OptionHolder>,
 }
 
@@ -37,12 +40,12 @@ impl SessionLoadResourcePacksEventImpl {
         Self {
             connection: Some(SessionConnection::new(session.clone())),
             session: Some(session),
-            packs: Registries::resource_packs().get().clone(),
+            packs: sorted(Registries::resource_packs().get().clone()),
             session_pack_option_overrides: HashMap::new(),
         }
     }
 
-    pub fn packs(&self) -> &HashMap<Uuid, ResourcePackHolder> {
+    pub fn packs(&self) -> &IndexMap<Uuid, ResourcePackHolder> {
         &self.packs
     }
 
@@ -51,18 +54,16 @@ impl SessionLoadResourcePacksEventImpl {
         Self {
             connection: None,
             session: None,
-            packs,
+            packs: sorted(packs),
             session_pack_option_overrides: HashMap::new(),
         }
     }
 
     pub fn ordered_packs(&self) -> Vec<ResourcePackStackEntry> {
         let mut holders: Vec<_> = self.packs.values().collect();
-        holders.sort_by(|left, right| {
-            self.value(left.uuid(), ResourcePackOptionType::Priority, PriorityOption::NORMAL)
-                .cmp(&self.value(right.uuid(), ResourcePackOptionType::Priority, PriorityOption::NORMAL))
-                .reverse()
-                .then_with(|| left.uuid().cmp(&right.uuid()))
+        // Those of the same priority stay in the order they were registered in
+        holders.sort_by_key(|holder| {
+            Reverse(self.value(holder.uuid(), ResourcePackOptionType::Priority, PriorityOption::NORMAL))
         });
         holders.into_iter().map(|holder| ResourcePackStackEntry {
             pack_id: holder.uuid().to_string(),
@@ -72,13 +73,11 @@ impl SessionLoadResourcePacksEventImpl {
     }
 
     pub fn info_packet_entries(&self) -> Vec<ResourcePackEntry> {
-        let mut holders: Vec<_> = self.packs.values().collect();
-        holders.sort_by_key(|holder| holder.uuid());
-        let from_url = holders.iter().filter(|holder| holder.codec().is_url_codec()).count();
-        if from_url > 0 && from_url < holders.len() {
+        let from_url = self.packs.values().filter(|holder| holder.codec().is_url_codec()).count();
+        if from_url > 0 && from_url < self.packs.len() {
             tracing::warn!("Mixing pack codecs will result in all UrlPackCodec delivered packs to fall back to non-cdn delivery!");
         }
-        holders.into_iter().map(|holder| ResourcePackEntry {
+        self.packs.values().map(|holder| ResourcePackEntry {
             pack_id: holder.uuid(),
             pack_version: holder.version().to_string(),
             pack_size: holder.codec().size(),
@@ -138,6 +137,13 @@ impl SessionLoadResourcePacksEventImpl {
     }
 }
 
+/// The registry has no order. Every player gets its packs in the same one.
+fn sorted(packs: HashMap<Uuid, ResourcePackHolder>) -> IndexMap<Uuid, ResourcePackHolder> {
+    let mut packs: IndexMap<_, _> = packs.into_iter().collect();
+    packs.sort_unstable_keys();
+    packs
+}
+
 fn not_found() -> ResourcePackException {
     ResourcePackException::from_cause(ResourcePackExceptionCause::PackNotFound)
 }
@@ -194,7 +200,7 @@ impl SessionLoadResourcePacksEvent for SessionLoadResourcePacksEventImpl {
 
     fn unregister(&mut self, uuid: Uuid) -> bool {
         self.session_pack_option_overrides.remove(&uuid);
-        self.packs.remove(&uuid).is_some()
+        self.packs.shift_remove(&uuid).is_some()
     }
 
     fn allow_vibrant_visuals(&mut self, enabled: bool) {
@@ -265,5 +271,18 @@ mod tests {
         let stack = event.ordered_packs();
         assert_eq!(stack[0].pack_id, second.uuid().to_string());
         assert_eq!(event.info_packet_entries().len(), 1);
+    }
+
+    #[test]
+    fn packs_of_the_same_priority_stay_in_the_order_they_were_registered_in() {
+        let uuids = ["33333333", "22222222", "11111111"].map(|start| format!("{start}-1111-1111-1111-111111111111"));
+        let mut event = SessionLoadResourcePacksEventImpl::from_packs_for_test(HashMap::new());
+        for uuid in &uuids {
+            event.register(Box::new(pack(uuid, [1, 0, 0])), Vec::new()).unwrap();
+        }
+
+        assert_eq!(event.ordered_packs().into_iter().map(|entry| entry.pack_id).collect::<Vec<_>>(), uuids);
+        let info: Vec<_> = event.info_packet_entries().into_iter().map(|entry| entry.pack_id.to_string()).collect();
+        assert_eq!(info, uuids);
     }
 }

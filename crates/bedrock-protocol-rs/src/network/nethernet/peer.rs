@@ -25,7 +25,10 @@ use super::identity::IdentityPublicKey;
 use super::identity::TransportIdentityBinding;
 use super::mux::{Datagram, Route};
 use super::transport::{Link, Wire};
-use super::{MAX_QUEUED_BYTES, MAX_SEGMENTS, MAX_SEGMENT_PAYLOAD, RELIABLE_CHANNEL_LABEL, UNRELIABLE_CHANNEL_LABEL};
+use super::{
+    MAX_QUEUED_BYTES, MAX_SEGMENTS, MAX_SEGMENT_PAYLOAD, MAX_UNREAD_BYTES, RELIABLE_CHANNEL_LABEL, UNREAD_PATIENCE,
+    UNRELIABLE_CHANNEL_LABEL,
+};
 use crate::network::{Connection, ConnectionError, DisconnectReason};
 
 /// How long a closing connection waits until the client has everything, such as the reason it is
@@ -414,6 +417,8 @@ pub(in crate::network) struct Peer {
     /// Where the client's traffic came from when it connected, or since it moved off its TURN relay.
     media: Option<SourcedAddress>,
     progress: JoinProgress,
+    /// Since when nothing is taken, because too much is unread
+    refuses_since: Option<Instant>,
     done: watch::Sender<bool>,
 }
 
@@ -464,6 +469,7 @@ impl Peer {
             ticket: joining.ticket,
             media: None,
             progress: JoinProgress::None,
+            refuses_since: None,
             done,
         })
     }
@@ -529,7 +535,8 @@ impl Peer {
 
             tokio::select! {
                 datagram = self.wire.datagrams.recv() => match datagram {
-                    Some(datagram) => self.receive(datagram)?,
+                    Some(datagram) if self.has_room()? => self.receive(datagram)?,
+                    Some(_) => {}
                     None => return Ok(()),
                 },
                 command = self.commands.recv(), if closing.is_none() => match command {
@@ -570,6 +577,18 @@ impl Peer {
 
     fn input(&mut self, input: Input) -> Result<(), Ended> {
         self.wire.rtc.handle_input(input).map_err(|error| failed(&error))
+    }
+
+    /// Whether what the client sends now can be taken. It is encrypted, so acknowledgements are lost as well then.
+    fn has_room(&mut self) -> Result<bool, Ended> {
+        if self.shared.unread.load(Ordering::Acquire) <= MAX_UNREAD_BYTES {
+            self.refuses_since = None;
+            return Ok(true);
+        }
+        if self.refuses_since.get_or_insert_with(Instant::now).elapsed() >= UNREAD_PATIENCE {
+            return Err(Ended(Some(DisconnectReason::QueueTooLong)));
+        }
+        Ok(false)
     }
 
     fn receive(&mut self, datagram: Datagram) -> Result<(), Ended> {
