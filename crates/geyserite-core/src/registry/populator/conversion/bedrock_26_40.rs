@@ -1,4 +1,4 @@
-//! What clients of Bedrock 26.40 and older get instead of newer content
+//! What clients of Bedrock 26.40 and 26.45 get instead of newer content
 //!
 //! Ported from: org/geysermc/geyser/registry/populator/conversion/Bedrock26_40.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/populator/conversion/Bedrock26_40.java

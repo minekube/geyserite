@@ -573,9 +573,7 @@ pub fn populate_item_mappings_by_protocol() -> Result<Vec<(i32, ItemMappings)>, 
                     Arc::clone(&java_items),
                     BlockRegistries::get_mappings(*protocol_version),
                 );
-                // 26.20 has the creative inventory of 26.10
-                let creative = if *palette == "26_20" { "26_10" } else { palette };
-                let creative = format!("resources/bedrock/creative_items.{creative}.json");
+                let creative = format!("resources/bedrock/creative_items.{palette}.json");
                 builder.load_creative_items(&read_resource(&creative)?)?;
                 builder.build(ConversionHelper::for_protocol_version(*protocol_version))
             };
@@ -616,14 +614,7 @@ mod tests {
         };
         let native = |item: &str| (format!("minecraft:{item}"), false);
         let replaced = |item: &str| (format!("minecraft:{item}"), true);
-        for version in [924, 944, 975] {
-            assert_eq!(shown(version, "sulfur"), replaced("yellow_concrete"));
-            assert_eq!(shown(version, "cinnabar"), replaced("red_concrete"));
-        }
-        assert_eq!(shown(1001, "sulfur"), native("sulfur"));
-        assert_eq!(shown(924, "golden_dandelion"), replaced("dandelion"));
-        assert_eq!(shown(944, "golden_dandelion"), native("golden_dandelion"));
-        // One of each of the newest versions
+        assert_eq!(shown(2168, "sulfur"), native("sulfur"));
         assert_eq!(shown(2168, "red_wool_stairs"), replaced("crimson_stairs"));
         assert_eq!(shown(2193, "red_wool_stairs"), native("red_wool_stairs"));
         for item in ["spectral_arrow", "debug_stick"] {
@@ -659,8 +650,7 @@ mod tests {
         for (palette, version) in PALETTES {
             let mappings = mappings(version);
             let (items, groups) = (mappings.creative_items(), mappings.creative_item_groups());
-            let file = if palette == "26_20" { "26_10" } else { palette };
-            let json = read_resource(&format!("resources/bedrock/creative_items.{file}.json")).unwrap();
+            let json = read_resource(&format!("resources/bedrock/creative_items.{palette}.json")).unwrap();
             let json: CreativeItemsFile = serde_json::from_slice(&json).unwrap();
             assert_eq!(groups.len(), json.groups.len(), "{palette}");
             // All but the map that Java doesn't have
