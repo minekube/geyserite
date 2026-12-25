@@ -55,6 +55,9 @@ For every selected Java file:
 2. For external types, read the exact source revision Geyser declares. Never
    implement from wiki.vg, minecraft.wiki, or remembered wire specifications.
 3. Port the final behavior, data model, error handling, and runtime call sites.
+   After a change of the mappings in `resources/`, write the tables in
+   `crates/geyserite-core/tables/` that are made from them, and commit both together:
+   `GEYSERITE_WRITE_TABLES=1 cargo test -p geyserite-core --lib table_fits`.
 4. Port all newly required dependencies, even when they are large.
 5. Add the exact `Ported from:` header to the Rust file containing the behavior.
    Do not claim Java files from unrelated `mod.rs` files.

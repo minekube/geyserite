@@ -1,20 +1,105 @@
 {
-  "generated": "2026-12-25T19:13:27.238Z",
+  "generated": "2026-12-25T22:26:14.115Z",
   "stats": {
-    "missingHeaders": 0,
+    "missingHeaders": 3,
     "macroCallsTotal": 0,
     "unimplementedMacros": 0,
     "todoMacros": 0,
     "panicMacros": 0,
-    "javaTranslators": 153,
-    "portedTranslators": 153,
+    "javaTranslators": 155,
+    "portedTranslators": 155,
     "missingTranslators": 0,
-    "javaFilesTotal": 763,
-    "javaFilesPorted": 744,
+    "javaFilesTotal": 863,
+    "javaFilesPorted": 844,
     "javaFilesMissing": 19
   },
-  "missingHeaders": [],
+  "missingHeaders": [
+    {
+      "file": "crates/geyserite-core/src/registry/populator/mod.rs",
+      "reason": "Neither 'Ported from:' nor 'No Java counterpart:' in the file"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/command_names.rs",
+      "reason": "Neither 'Ported from:' nor 'No Java counterpart:' in the file"
+    },
+    {
+      "file": "crates/geyserite-core/src/session/dialog/mod.rs",
+      "reason": "Neither 'Ported from:' nor 'No Java counterpart:' in the file"
+    }
+  ],
   "rustOnlyFiles": [
+    {
+      "file": "crates/geyserite-protocol-java/src/error.rs",
+      "reason": "MCProtocolLib signals these conditions via generic `java.io.IOException`/`RuntimeException` thrown inline at call sites (see `org/geysermc/mcprotocollib/network/packet/Packet.java` and `org/geysermc/mcprotocollib/network/ClientSession.java`) rather than a dedicated exception hierarchy. This enum consolidates those failure modes into Rust's `Result`-based error handling convention."
+    },
+    {
+      "file": "crates/geyserite-protocol-java/src/nesting.rs",
+      "reason": "Java has no limit, so it still reads a bundle that is nested 1500 levels deep. Even deeper it throws a `StackOverflowError` and only loses the packet. Here that would end the process, with everybody who plays."
+    },
+    {
+      "file": "crates/geyserite-protocol-java/src/data/resource_key.rs",
+      "reason": "MCProtocolLib packets read/write namespaced identifiers as plain `String`s inline (VarInt length + UTF-8, \"namespace:path\" format, default namespace \"minecraft\") rather than through a dedicated wrapper type - see e.g. how `org/geysermc/mcprotocollib/protocol/data/game/RegistryEntry.java` handles registry keys. This type exists on the Rust side purely to give that string convention a typed, reusable home instead of repeating the parse/format logic at every call site."
+    },
+    {
+      "file": "crates/geyserite-standalone/src/allocator.rs",
+      "reason": "the JVM brings its own memory management."
+    },
+    {
+      "file": "crates/geyserite-standalone/src/profiling/cpu.rs",
+      "reason": "the JVM has tools of its own for this, like Flight Recorder."
+    },
+    {
+      "file": "crates/geyserite-standalone/src/profiling/heap.rs",
+      "reason": "the JVM has tools of its own for this, like Flight Recorder."
+    },
+    {
+      "file": "crates/geyserite-standalone/src/profiling/command.rs",
+      "reason": "the JVM has tools of its own for this, like Flight Recorder."
+    },
+    {
+      "file": "crates/geyserite-standalone/src/profiling/mod.rs",
+      "reason": "the JVM has tools of its own for this, like Flight Recorder."
+    },
+    {
+      "file": "crates/geyserite-standalone/src/profiling/http.rs",
+      "reason": "the JVM has tools of its own for this, like Flight Recorder."
+    },
+    {
+      "file": "crates/geyserite-standalone/src/profiling/stack.rs",
+      "reason": "the JVM has tools of its own for this, like Flight Recorder."
+    },
+    {
+      "file": "crates/geyserite-standalone/src/profiling/symbols.rs",
+      "reason": "the JVM has tools of its own for this, like Flight Recorder."
+    },
+    {
+      "file": "crates/geyserite-standalone/src/log_file.rs",
+      "reason": "in Java the library Log4j does this, with that file as its settings."
+    },
+    {
+      "file": "crates/geyserite-api/src/form.rs",
+      "reason": "Java Geyser and its extensions use the library Cumulus for these."
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/network/nethernet/transport.rs",
+      "reason": "Java uses libdatachannel, which keeps its own time and sockets."
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/network/nethernet/bind.rs",
+      "reason": "a socket of Java for a wildcard takes IPv4 and IPv6 already."
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/network/nethernet/names.rs",
+      "reason": "only our ICE library needs this, Java uses libdatachannel."
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/network/error.rs",
+      "reason": "Java throws general exceptions at these places."
+    },
+    {
+      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/mod.rs",
+      "reason": "the files of this module name theirs, here are only their common pieces."
+    },
     {
       "file": "crates/geyserite-core/src/skin/uploader/socket.rs",
       "reason": "Geyser gets this from the library Java-WebSocket."
@@ -44,6 +129,10 @@
       "reason": "Geyser gets `Packets` and `ProtocolUtils` from the library org.geysermc.erosion."
     },
     {
+      "file": "crates/geyserite-core/src/network/health.rs",
+      "reason": "Geyser has no such command."
+    },
+    {
       "file": "crates/geyserite-core/src/privacy.rs",
       "reason": "Geyser has just the setting `log-player-ip-addresses`."
     },
@@ -52,1489 +141,62 @@
       "reason": "Geyser can be measured with the tools of the JVM."
     },
     {
+      "file": "crates/geyserite-core/src/registry/populator/network_nbt.rs",
+      "reason": "Geyser gets this from the library org.cloudburstmc.nbt."
+    },
+    {
       "file": "crates/geyserite-core/src/level/physics/block_position_iterator.rs",
       "reason": "Geyser gets `BlockPositionIterator` from the library org.geysermc.erosion. Link: https://github.com/GeyserMC/Erosion (library, commit cef626d)"
     },
     {
-      "file": "crates/geyserite-core/src/resources.rs",
-      "reason": "Java finds these files in the jar."
+      "file": "crates/geyserite-core/src/tables.rs",
+      "reason": "Java reads the mappings when it starts."
+    },
+    {
+      "file": "crates/geyserite-core/src/session/cache/shared_section.rs",
+      "reason": "Java has a copy for every player. Most of the memory of a player are these blocks, and players of a server are often at the same place."
     }
   ],
   "unknownJavaRefs": [
     {
-      "file": "crates/rak-rs/tests/handshake.rs",
-      "javaPath": "org/cloudburstmc/netty/RakCookieTests.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/tests/connection.rs",
-      "javaPath": "org/cloudburstmc/netty/RakTests.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/session.rs",
-      "javaPath": "org/cloudburstmc/netty/handler/codec/raknet/common/RakSessionCodec.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/session.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/raknet/RakPriority.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/protocol.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/raknet/RakConstants.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/protocol.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/raknet/RakReliability.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/protocol.rs",
-      "javaPath": "org/cloudburstmc/netty/util/RakUtils.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/client.rs",
-      "javaPath": "org/cloudburstmc/netty/handler/codec/raknet/client/RakClientOfflineHandler.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/client.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/raknet/config/DefaultRakClientConfig.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/sliding_window.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/raknet/RakSlidingWindow.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/split_packet.rs",
-      "javaPath": "org/cloudburstmc/netty/util/SplitPacketHelper.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/server/limits.rs",
-      "javaPath": "org/cloudburstmc/netty/handler/codec/raknet/server/RakServerRateLimiter.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/server/limits.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/raknet/config/DefaultRakServerThrottle.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/server/mod.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/raknet/RakServerChannel.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/server/mod.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/raknet/config/DefaultRakServerConfig.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/server/mod.rs",
-      "javaPath": "org/cloudburstmc/netty/handler/codec/raknet/server/RakServerOfflineHandler.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/server/mod.rs",
-      "javaPath": "org/cloudburstmc/netty/handler/codec/raknet/server/RakServerRouteHandler.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/server/mod.rs",
-      "javaPath": "org/cloudburstmc/netty/handler/codec/raknet/server/RakProxyServerHandler.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/server/cookie.rs",
-      "javaPath": "org/cloudburstmc/netty/util/SipHash.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/server/cookie.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/raknet/config/RakServerCookieMode.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/proxy_protocol.rs",
-      "javaPath": "org/cloudburstmc/netty/util/ProxyProtocolDecoder.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/datagram.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/raknet/packet/RakDatagramPacket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/datagram.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/raknet/packet/EncapsulatedPacket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/datagram.rs",
-      "javaPath": "org/cloudburstmc/netty/handler/codec/raknet/common/RakDatagramCodec.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/datagram.rs",
-      "javaPath": "org/cloudburstmc/netty/util/RakUtils.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/connection.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/raknet/RakChildChannel.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/connection.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/TransportDisconnectReason.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/connection.rs",
-      "javaPath": "org/cloudburstmc/netty/handler/codec/raknet/server/RakServerOnlineInitialHandler.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/connection.rs",
-      "javaPath": "org/cloudburstmc/netty/handler/codec/raknet/client/RakClientOnlineInitialHandler.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/rak-rs/src/connection.rs",
-      "javaPath": "org/cloudburstmc/netty/handler/codec/raknet/common/RakUnhandledMessagesQueue.java",
-      "inHistory": true
-    },
-    {
       "file": "crates/geyserite-protocol-java/src/packets/debug.rs",
       "javaPath": "org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundDebugSamplePacket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-protocol-java/src/packets/serverbound.rs",
-      "javaPath": "org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundSpectatorActionPacket.java",
-      "inHistory": true
+      "inHistory": false
     },
     {
       "file": "crates/geyserite-protocol-java/src/data/component.rs",
       "javaPath": "org/geysermc/mcprotocollib/protocol/data/game/item/component/ResolvableProfile.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-standalone/src/geyser_standalone_logger.rs",
-      "javaPath": "org/cloudburstmc/netty/util/nethernet/NetherNetLogging.java",
-      "inHistory": true
+      "inHistory": false
     },
     {
       "file": "crates/geyserite-api/src/util/client.rs",
       "javaPath": "org/geysermc/api/util/BedrockPlatform.java",
-      "inHistory": true
+      "inHistory": false
     },
     {
       "file": "crates/geyserite-api/src/util/client.rs",
       "javaPath": "org/geysermc/api/util/InputMode.java",
-      "inHistory": true
+      "inHistory": false
     },
     {
       "file": "crates/geyserite-api/src/util/client.rs",
       "javaPath": "org/geysermc/api/util/UiProfile.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/util/identifier.rs",
-      "javaPath": "org/geysermc/geyser/impl/ExtensionIdentifierImpl.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/entity/type/player.rs",
-      "javaPath": "org/geysermc/geyser/api/entity/type/player/GeyserAvatarEntity.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/message.rs",
-      "javaPath": "org/geysermc/geyser/api/network/message/Message.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/message.rs",
-      "javaPath": "org/geysermc/geyser/api/network/message/MessageBuffer.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/message.rs",
-      "javaPath": "org/geysermc/geyser/api/network/message/MessageFactory.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/message.rs",
-      "javaPath": "org/geysermc/geyser/api/network/message/MessageHandler.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/message.rs",
-      "javaPath": "org/geysermc/geyser/api/network/message/MessagePriority.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/channel.rs",
-      "javaPath": "org/geysermc/geyser/api/network/NetworkChannel.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/channel.rs",
-      "javaPath": "org/geysermc/geyser/api/network/PacketChannel.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/channel.rs",
-      "javaPath": "org/geysermc/geyser/api/network/RawPacketChannel.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/channel.rs",
-      "javaPath": "org/geysermc/geyser/network/BaseNetworkChannel.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/channel.rs",
-      "javaPath": "org/geysermc/geyser/network/ExtensionNetworkChannel.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/channel.rs",
-      "javaPath": "org/geysermc/geyser/network/ExternalNetworkChannel.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/channel.rs",
-      "javaPath": "org/geysermc/geyser/network/PacketChannelImpl.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/channel.rs",
-      "javaPath": "org/geysermc/geyser/network/RawPacketChannelImpl.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/error.rs",
-      "javaPath": "org/geysermc/geyser/api/network/NetworkApiException.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/error.rs",
-      "javaPath": "org/geysermc/geyser/api/network/NetworkDispatchException.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/error.rs",
-      "javaPath": "org/geysermc/geyser/api/network/NetworkRegistrationException.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/message/data_type.rs",
-      "javaPath": "org/geysermc/geyser/api/network/message/DataType.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/message/byte_buf.rs",
-      "javaPath": "org/geysermc/geyser/network/message/ByteBufCodec.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/message/byte_buf.rs",
-      "javaPath": "org/geysermc/geyser/network/message/ByteBufCodecLE.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/message/byte_buf.rs",
-      "javaPath": "org/geysermc/geyser/network/message/ByteBufMessageBuffer.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/message/codec.rs",
-      "javaPath": "org/geysermc/geyser/api/network/message/MessageCodec.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/state.rs",
-      "javaPath": "org/geysermc/geyser/api/network/JavaState.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/state.rs",
-      "javaPath": "org/geysermc/geyser/api/network/ProtocolState.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/connection.rs",
-      "javaPath": "org/geysermc/geyser/api/network/Network.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/connection.rs",
-      "javaPath": "org/geysermc/geyser/api/network/MessageDirection.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/connection.rs",
-      "javaPath": "org/geysermc/geyser/api/network/MessageFlag.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/network/connection.rs",
-      "javaPath": "org/geysermc/geyser/api/network/PacketFlag.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/preset.rs",
-      "javaPath": "org/geysermc/geyser/api/bedrock/camera/CameraAudioListener.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/preset.rs",
-      "javaPath": "org/geysermc/geyser/api/bedrock/camera/CameraControlScheme.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/preset.rs",
-      "javaPath": "org/geysermc/geyser/api/bedrock/camera/preset/BoomPreset.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/preset.rs",
-      "javaPath": "org/geysermc/geyser/api/bedrock/camera/preset/CameraPreset.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/preset.rs",
-      "javaPath": "org/geysermc/geyser/api/bedrock/camera/preset/CameraPresets.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/preset.rs",
-      "javaPath": "org/geysermc/geyser/api/bedrock/camera/preset/FollowPreset.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/preset.rs",
-      "javaPath": "org/geysermc/geyser/api/bedrock/camera/preset/FreePreset.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/preset.rs",
-      "javaPath": "org/geysermc/geyser/api/bedrock/camera/preset/OrbitPreset.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/preset.rs",
-      "javaPath": "org/geysermc/geyser/api/bedrock/camera/preset/PerspectivePreset.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/preset.rs",
-      "javaPath": "org/geysermc/geyser/impl/camera/GeyserCameraPreset.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/preset.rs",
-      "javaPath": "org/geysermc/geyser/impl/camera/GeyserCameraPresetBuilder.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/set.rs",
-      "javaPath": "org/geysermc/geyser/api/bedrock/camera/CameraSet.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/set.rs",
-      "javaPath": "org/geysermc/geyser/api/bedrock/camera/FollowCameraSet.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/set.rs",
-      "javaPath": "org/geysermc/geyser/api/bedrock/camera/FreeCameraSet.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/set.rs",
-      "javaPath": "org/geysermc/geyser/api/bedrock/camera/PerspectiveCameraSet.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/set.rs",
-      "javaPath": "org/geysermc/geyser/impl/camera/GeyserCameraSet.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/animation.rs",
-      "javaPath": "org/geysermc/geyser/api/bedrock/camera/CameraAnimation.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/animation.rs",
-      "javaPath": "org/geysermc/geyser/api/bedrock/camera/CameraProgressKeyFrame.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/animation.rs",
-      "javaPath": "org/geysermc/geyser/api/bedrock/camera/CameraRotationKeyFrame.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/animation.rs",
-      "javaPath": "org/geysermc/geyser/api/bedrock/camera/CameraSplineType.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/animation.rs",
-      "javaPath": "org/geysermc/geyser/impl/camera/GeyserCameraAnimation.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/animation.rs",
-      "javaPath": "org/geysermc/geyser/impl/camera/GeyserCameraProgressKeyFrame.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera/animation.rs",
-      "javaPath": "org/geysermc/geyser/impl/camera/GeyserCameraRotationKeyFrame.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/bedrock/camera.rs",
-      "javaPath": "org/geysermc/geyser/impl/camera/CameraValidation.java",
-      "inHistory": true
+      "inHistory": false
     },
     {
       "file": "crates/geyserite-api/src/geyser_api.rs",
       "javaPath": "org/geysermc/api/GeyserApiBase.java",
-      "inHistory": true
+      "inHistory": false
     },
     {
       "file": "crates/geyserite-api/src/geyser_api.rs",
       "javaPath": "org/geysermc/api/Geyser.java",
-      "inHistory": true
+      "inHistory": false
     },
     {
       "file": "crates/geyserite-api/src/connection.rs",
       "javaPath": "org/geysermc/api/connection/Connection.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/event/bedrock/session_define_network_channels_event.rs",
-      "javaPath": "org/geysermc/geyser/api/event/bedrock/SessionDefineNetworkChannelsEvent.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/event/bedrock/session_define_network_channels_event.rs",
-      "javaPath": "org/geysermc/geyser/network/NetworkDefinitionBuilder.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/event/bedrock/session_define_camera_presets_event.rs",
-      "javaPath": "org/geysermc/geyser/api/event/bedrock/SessionDefineCameraPresetsEvent.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/event/bedrock/session_define_camera_presets_event.rs",
-      "javaPath": "org/geysermc/geyser/api/bedrock/camera/CameraAnimationRegisterException.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/event/bedrock/session_define_camera_presets_event.rs",
-      "javaPath": "org/geysermc/geyser/api/bedrock/camera/preset/CameraPresetRegisterException.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-api/src/event/bedrock/session_define_camera_presets_event.rs",
-      "javaPath": "org/geysermc/geyser/event/type/SessionDefineCameraPresetsEventImpl.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/tests/limits.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/test/ServerboundStringLimitsTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/tests/limits.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/test/CraftResultsLimitTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/tests/limits.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/test/EncodingSettingsTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/tests/cloudburst.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/test/EventSerializationTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/stun.rs",
-      "javaPath": "org/cloudburstmc/netty/util/nethernet/StunObserver.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/stun.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/signaling/DiscoveredEndpoints.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/stun.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/signaling/DiscoveredEndpointsTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/signaling.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/signaling/NetherNetHTTPServerSignaling.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/signaling.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/signaling/OptionalProxyProtocol.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/signaling.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/signaling/ConnectionLimiter.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/signaling.rs",
-      "javaPath": "org/cloudburstmc/netty/util/http/HttpLoggingHandler.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/signaling.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/signaling/HttpSignalingRequestTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/signaling.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/signaling/ForwardedForTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/signaling.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/signaling/ProxyProtocolTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/signaling.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/signaling/SharedPortSignalingTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/signaling.rs",
-      "javaPath": "org/cloudburstmc/netty/util/http/HttpLoggingHandlerTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/address.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/AddressSource.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/address.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/SourcedAddress.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/address.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/AddressClaimsTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/address.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/SelectedPairTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/mux.rs",
-      "javaPath": "org/cloudburstmc/netty/util/nethernet/IceProxyProtocol.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/mux.rs",
-      "javaPath": "org/cloudburstmc/netty/util/nethernet/IceProxyProtocolTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/identity.rs",
-      "javaPath": "org/cloudburstmc/netty/util/nethernet/OperatorIdentity.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/identity.rs",
-      "javaPath": "org/cloudburstmc/netty/util/nethernet/IdentityUtils.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/identity.rs",
-      "javaPath": "org/cloudburstmc/netty/util/nethernet/TransportIdentityBinding.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/mod.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/NetherNetConstants.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/listener.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/NetherNetServerChannel.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/status.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/signaling/PongData.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/sdp.rs",
-      "javaPath": "org/cloudburstmc/netty/util/nethernet/SdpUtil.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/tests.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/RelayedJoinTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/tests.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/RemoteAddressTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/tests.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/signaling/StunDiscoveryJoinTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/framing.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/NetherNetMessageAssembler.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/framing.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/NetherNetChannel.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/endpoint.rs",
-      "javaPath": "org/cloudburstmc/netty/util/nethernet/EndpointAddress.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/endpoint.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/signaling/AdvertisedAddresses.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/endpoint.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/signaling/HostPort.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/tls.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/signaling/NetherNetHTTPServerSignaling.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/tls.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/signaling/NetherNetHTTPServerSignalingBuilderTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/peer.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/NetherNetChannel.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/peer.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/NetherNetChildChannel.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/nethernet/peer.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/nethernet/JoinFailedMessageTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/ip_range_set.rs",
-      "javaPath": "org/cloudburstmc/netty/util/nethernet/IpRangeSet.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/ip_range_set.rs",
-      "javaPath": "org/cloudburstmc/netty/util/nethernet/IpRangeSetTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/connection.rs",
-      "javaPath": "org/geysermc/geyser/network/bedrock/nethernet/codec/NetherNetFrameCodec.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/connection.rs",
-      "javaPath": "org/geysermc/geyser/network/bedrock/nethernet/NetherNetPeer.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/connection.rs",
-      "javaPath": "org/cloudburstmc/netty/channel/TransportChannel.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/exchange.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderClient.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/operator.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderClient.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/diagnostics.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/diagnostic/NativeDiagnosticHostGate.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/diagnostics.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/diagnostic/DiagnosticHostPolicy.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/diagnostics.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/diagnostic/DiagnosticAdmissionCodec.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/diagnostics.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/diagnostic/DiagnosticExchange.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/diagnostics.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/diagnostic/DiagnosticChannels.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/diagnostics.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/diagnostic/DiagnosticSdp.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/diagnostics.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/admission/NativeDiagnosticHostTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/diagnostics.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/admission/NativeDiagnosticConfigurationTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/diagnostics.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/diagnostic/NativeAssistedDiagnosticTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/diagnostics.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/diagnostic/DiagnosticCodecTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/host.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/admission/NativeAdmissionServerChannel.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/host.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/admission/AdmissionGate.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/host.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/admission/NativeAdmissionIntegrationTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/host.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/admission/AdmissionGateTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/host.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/admission/IdentityBindingTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/control.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/control/AssistedJoin.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/control.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/control/ControlJson.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/profile.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderTransport.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/profile.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/admission/NativeCandidateSnapshot.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/profile.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/admission/NativeCandidateSnapshotTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/announcer.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/admission/NativeProviderTransport.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/announcer.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/provider/NativeProviderHostFactory.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/announcer.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/admission/NativeMaintainedCandidateTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/client.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderClient.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/fake_provider.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/IndependentProviderStub.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/host_identity.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/provider/ProviderHostIdentity.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/host_identity.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/admission/NativeHostIdentity.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/host_identity.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/provider/ProviderHostIdentityTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/log.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderLog.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/log.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderLogTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/registration.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderClient.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/connectivity.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ConnectivityLog.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/connectivity.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ConnectivityLogTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/state_store.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderStateStore.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/state_store.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderStateStoreTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/assisted.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/admission/NativeAdmissionServerChannel.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/assisted.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/admission/NativeAssistedAdmissionTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/assisted.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/admission/NativeAssistedMuxTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/assisted.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/admission/NativeAssistedTurnAddressTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/endpoints.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/provider/ProviderEndpoint.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/endpoints.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/provider/connectivity/EndpointSelection.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/endpoints.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/provider/ProviderEndpointTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/endpoints.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/provider/connectivity/EndpointSelectionTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/websocket.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderWebSocket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/websocket.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/control/JdkWebSocketTransport.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/websocket.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderWebSocketTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/publisher.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/provider/connectivity/MaintainedCandidatePublisher.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/publisher.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/provider/connectivity/EndpointConnectivityController.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/publisher.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/provider/connectivity/MaintainedCandidatePublisherTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/admission.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/admission/StatelessAdmissionCodec.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/admission.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/admission/StatelessAdmissionValidator.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/admission.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/admission/StatelessAdmissionValidatorTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/admission.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/admission/StatelessAdmissionRejectionTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/heartbeat.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderClient.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/contract.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderContract.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/contract.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProtocolExtensions.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/contract.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/CheckInSchedule.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/contract.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ServerStatus.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/contract.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProtocolExtensionsTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/contract.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/CheckInScheduleTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/origin.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderOrigin.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/origin.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderOriginTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/tests.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderClientTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/tests.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderJourneysTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/tests.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderWebSocketTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/tests.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderDiagnosticsTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/helper.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderClient.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/settings.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/provider/ProviderRuntimeConfiguration.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/settings.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderClient.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/settings.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/provider/ProviderRuntimeConfigurationTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/outcomes.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderClient.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/failure.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderClient.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/failure.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderClientTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/crypto.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderCrypto.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/network/external_signaling/crypto.rs",
-      "javaPath": "org/cloudburstmc/netty/signaling/ProviderCryptoTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/serverbound_cursor_item_drag.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/packet/ServerboundCursorItemDragPacket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_passenger_of_block.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/packet/SetPassengerOfBlockPacket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/stonecutter_set_recipe.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/packet/ServerboundStonecutterSetRecipePacket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/stonecutter_set_recipe.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/packet/ClientboundStonecutterSetRecipePacket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/set_player_furnace_options.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/packet/SetPlayerFurnaceOptionsPacket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/player_toggle_armor_visibility_request.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/packet/PlayerToggleArmorVisibilityRequestPacket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/matchmaking.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/packet/ClientboundMatchmakingStatePacket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/matchmaking.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/packet/ServerboundMatchmakingCancelPacket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/record_started.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/packet/RecordStartedPacket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/audio_content.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/packet/ClientboundPlayAudioContentPacket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/audio_content.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/packet/ServerboundRegisterAudioContentPacket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/audio_content.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/packet/ServerboundRequestOnlineMusicPlaybackPacket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/audio_content.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/packet/ClientboundOnlineMusicPlaybackResponsePacket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/audio_content.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/packet/ClientboundMusicPlaybackFailurePacket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/login.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/codec/LoginLimits.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/virtual_container.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/packet/VirtualContainerOpenPacket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/virtual_container.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/packet/VirtualContainerClosePacket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/bedrock-protocol-rs/src/packet/chat.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/packet/ChatPacket.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/skin/uploader/conversion.rs",
-      "javaPath": "org/geysermc/geyser/skin/uploader/SkinConversionUploader.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/skin/uploader/legacy.rs",
-      "javaPath": "org/geysermc/geyser/skin/uploader/LegacySkinUploader.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/skin/uploader/mod.rs",
-      "javaPath": "org/geysermc/geyser/skin/uploader/SkinUploader.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/skin/uploader/data.rs",
-      "javaPath": "org/geysermc/geyser/skin/uploader/SkinUploadData.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/skin/uploader/watcher.rs",
-      "javaPath": "org/geysermc/geyser/skin/uploader/SkinConversionWatcher.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/skin/converted_skin.rs",
-      "javaPath": "org/geysermc/geyser/skin/ConvertedSkin.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/dump/mod.rs",
-      "javaPath": "org/geysermc/geyser/dump/DumpSecretsTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/util/loopback_util.rs",
-      "javaPath": "org/geysermc/geyser/util/LoopbackUtil.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/config/tests.rs",
-      "javaPath": "org/geysermc/geyser/configuration/ConfigMigrationsTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/config/tests.rs",
-      "javaPath": "org/geysermc/geyser/configuration/EnvironmentOverridesTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/config/environment.rs",
-      "javaPath": "org/geysermc/geyser/configuration/EnvironmentOverrides.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/auth/full_token.rs",
-      "javaPath": "org/cloudburstmc/netty/util/nethernet/IdentityUtils.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/entity/api_view.rs",
-      "javaPath": "org/geysermc/geyser/api/entity/type/player/GeyserAvatarEntity.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/external_signaling_tests.rs",
-      "javaPath": "org/geysermc/geyser/network/bedrock/nethernet/signaling/provider/ProviderConfigurationTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/join_address.rs",
-      "javaPath": "org/cloudburstmc/protocol/bedrock/util/JoinAddress.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/connection_requests.rs",
-      "javaPath": "org/geysermc/geyser/network/ConnectionRequests.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/server.rs",
-      "javaPath": "org/geysermc/geyser/network/bedrock/nethernet/NetherNetChannelInitialiser.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/game_outcome_reporter.rs",
-      "javaPath": "org/geysermc/geyser/network/bedrock/nethernet/signaling/provider/GameOutcomeReporter.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/game_outcome_reporter.rs",
-      "javaPath": "org/geysermc/geyser/network/bedrock/nethernet/signaling/provider/GameOutcomeReporterTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/external_signaling.rs",
-      "javaPath": "org/geysermc/geyser/network/bedrock/nethernet/NetherNetServer.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/external_signaling.rs",
-      "javaPath": "org/geysermc/geyser/network/bedrock/nethernet/signaling/provider/GeyserStatusCollector.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/trusted_proxies.rs",
-      "javaPath": "org/cloudburstmc/netty/util/nethernet/TrustedProxies.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/trusted_proxies.rs",
-      "javaPath": "org/cloudburstmc/netty/util/nethernet/TrustedProxiesTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/api/session_network.rs",
-      "javaPath": "org/geysermc/geyser/network/GeyserNetwork.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/api/packet_access.rs",
-      "javaPath": "org/geysermc/geyser/network/message/BedrockPacketMessage.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/api/packet_access.rs",
-      "javaPath": "org/geysermc/geyser/network/message/JavaPacketMessage.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/api/tests/dispatch.rs",
-      "javaPath": "org/geysermc/geyser/network/MessageDispatchTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/api/tests/order.rs",
-      "javaPath": "org/geysermc/geyser/network/MessageRegistrationOrderTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/api/tests/interception.rs",
-      "javaPath": "org/geysermc/geyser/network/PacketInterceptionTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/api/tests/errors.rs",
-      "javaPath": "org/geysermc/geyser/network/NetworkExceptionTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/api/geyser_network.rs",
-      "javaPath": "org/geysermc/geyser/network/GeyserNetwork.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/api/pipeline.rs",
-      "javaPath": "org/geysermc/geyser/network/GeyserNetwork.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/secret_value.rs",
-      "javaPath": "org/cloudburstmc/netty/util/nethernet/SecretValue.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/secret_value.rs",
-      "javaPath": "org/cloudburstmc/netty/util/nethernet/SecretValueTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/bedrock_ping_handler.rs",
-      "javaPath": "org/geysermc/geyser/network/BedrockPingHandler.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/nethernet_connection_stats.rs",
-      "javaPath": "org/geysermc/geyser/network/bedrock/nethernet/NetherNetConnectionStats.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/nethernet_connection_stats.rs",
-      "javaPath": "org/geysermc/geyser/network/bedrock/nethernet/NetherNetConnectionStatsTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/nethernet_server.rs",
-      "javaPath": "org/geysermc/geyser/network/bedrock/nethernet/NetherNetServer.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/nethernet_server.rs",
-      "javaPath": "org/geysermc/geyser/network/bedrock/nethernet/AdditionalHeadersTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/raknet_server.rs",
-      "javaPath": "org/geysermc/geyser/network/RaknetServer.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/network/raknet_server.rs",
-      "javaPath": "org/geysermc/geyser/network/RaknetServerTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/populator/conversion.rs",
-      "javaPath": "org/geysermc/geyser/registry/populator/conversion/Bedrock26_60.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/populator/conversion.rs",
-      "javaPath": "org/geysermc/geyser/registry/populator/conversion/Bedrock26_50.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/populator/conversion.rs",
-      "javaPath": "org/geysermc/geyser/registry/populator/conversion/Bedrock26_40.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/custom_block_mapping.rs",
-      "javaPath": "org/geysermc/geyser/registry/mappings/util/CustomBlockStateMapping.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/util/custom_block_components_mapping.rs",
-      "javaPath": "org/geysermc/geyser/registry/mappings/util/CustomBlockComponentsMapping.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/custom_block_state.rs",
-      "javaPath": "org/geysermc/geyser/registry/mappings/util/CustomBlockStateMapping.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/registry/mappings/custom_block_state_builder.rs",
-      "javaPath": "org/geysermc/geyser/registry/mappings/util/CustomBlockStateBuilderMapping.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/command/defaults/nethernet.rs",
-      "javaPath": "org/geysermc/geyser/command/defaults/NetherNetCommand.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/command/defaults/nethernet.rs",
-      "javaPath": "org/geysermc/geyser/command/defaults/NetherNetCommandTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/session/camera/presets.rs",
-      "javaPath": "org/geysermc/geyser/impl/camera/CameraPresetData.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/session/camera/presets.rs",
-      "javaPath": "org/geysermc/geyser/impl/camera/CameraPresetRegistry.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/session/camera/tests.rs",
-      "javaPath": "org/geysermc/geyser/impl/camera/GeyserCameraDataTest.java",
-      "inHistory": true
-    },
-    {
-      "file": "crates/geyserite-core/src/session/camera/view.rs",
-      "javaPath": "org/geysermc/geyser/impl/camera/GeyserCameraAnimation.java",
-      "inHistory": true
+      "inHistory": false
     }
   ],
   "orphanFiles": [],
@@ -1783,6 +445,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockToggleCrafterSlotRequestTranslator.java",
       "rustName": "toggle_crafter_slot_request",
       "rustPath": "crates/geyserite-core/src/translator/protocol/bedrock/toggle_crafter_slot_request.rs",
+      "ported": true
+    },
+    {
+      "javaName": "JavaAddEntityMotionTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/JavaAddEntityMotionTranslator.java",
+      "rustName": "add_entity_motion",
+      "rustPath": "crates/geyserite-core/src/translator/protocol/java/add_entity_motion.rs",
       "ported": true
     },
     {
@@ -2528,6 +1197,13 @@
       "ported": true
     },
     {
+      "javaName": "JavaSwingAnimationTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/JavaSwingAnimationTranslator.java",
+      "rustName": "swing_animation",
+      "rustPath": "crates/geyserite-core/src/translator/protocol/java/swing_animation.rs",
+      "ported": true
+    },
+    {
       "javaName": "JavaSystemChatTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaSystemChatTranslator.java",
       "rustName": "system_chat",
@@ -2628,15 +1304,15 @@
       "ported": false
     },
     {
-      "javaFile": "BoatItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/BoatItem.java",
+      "javaFile": "Blocks",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
     },
     {
-      "javaFile": "DummyLegacyHoverEventSerializer",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/text/DummyLegacyHoverEventSerializer.java",
+      "javaFile": "Bootstraps",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/bedrock/raknet/Bootstraps.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -2650,7 +1326,7 @@
     },
     {
       "javaFile": "GeyserBedrockPeer",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/GeyserBedrockPeer.java",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/bedrock/GeyserBedrockPeer.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -2658,6 +1334,13 @@
     {
       "javaFile": "GeyserCoreProvided",
       "javaPath": "core/src/main/java/org/geysermc/geyser/impl/GeyserCoreProvided.java",
+      "rustFile": null,
+      "rustPath": null,
+      "ported": false
+    },
+    {
+      "javaFile": "GeyserExtensionClassLoader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/extension/GeyserExtensionClassLoader.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -2684,15 +1367,8 @@
       "ported": false
     },
     {
-      "javaFile": "ListRegistry",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/ListRegistry.java",
-      "rustFile": null,
-      "rustPath": null,
-      "ported": false
-    },
-    {
       "javaFile": "LocalSession",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/LocalSession.java",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/java/LocalSession.java",
       "rustFile": null,
       "rustPath": null,
       "ported": false
@@ -3076,6 +1752,34 @@
       "ported": true
     },
     {
+      "javaFile": "BedrockMapIcon",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/BedrockMapIcon.java",
+      "rustFile": "bedrock_map_icon",
+      "rustPath": "crates/geyserite-core/src/level/bedrock_map_icon.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "BedrockPacketMessage",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/message/BedrockPacketMessage.java",
+      "rustFile": "packet_access",
+      "rustPath": "crates/geyserite-core/src/network/api/packet_access.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "BedrockPingHandler",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/BedrockPingHandler.java",
+      "rustFile": "bedrock_ping_handler",
+      "rustPath": "crates/geyserite-core/src/network/bedrock_ping_handler.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "BedrockRequiresTagItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/BedrockRequiresTagItem.java",
+      "rustFile": "recipe_util",
+      "rustPath": "crates/geyserite-core/src/inventory/recipe_util.rs",
+      "ported": true
+    },
+    {
       "javaFile": "BeeEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/BeeEntity.java",
       "rustFile": "bee",
@@ -3101,6 +1805,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/BiomeIdentifierRegistryLoader.java",
       "rustFile": "biome",
       "rustPath": "crates/geyserite-core/src/registry/biome.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "BiomeMappingsReader_v1",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/mappings/versions/biome/BiomeMappingsReader_v1.java",
+      "rustFile": "biome_mappings_reader_v1",
+      "rustPath": "crates/geyserite-core/src/registry/mappings/versions/biome/biome_mappings_reader_v1.rs",
       "ported": true
     },
     {
@@ -3197,8 +1908,8 @@
     {
       "javaFile": "BlockMappings",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/BlockMappings.java",
-      "rustFile": "types",
-      "rustPath": "crates/geyserite-core/src/registry/types.rs",
+      "rustFile": "bedrock_blocks",
+      "rustPath": "crates/geyserite-core/src/registry/bedrock_blocks.rs",
       "ported": true
     },
     {
@@ -3223,10 +1934,10 @@
       "ported": true
     },
     {
-      "javaFile": "Blocks",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
-      "rustFile": "blocks",
-      "rustPath": "crates/geyserite-core/src/level/block/blocks.rs",
+      "javaFile": "BlockRemapper",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/conversion/BlockRemapper.java",
+      "rustFile": "mod",
+      "rustPath": "crates/geyserite-core/src/registry/populator/conversion/mod.rs",
       "ported": true
     },
     {
@@ -3279,6 +1990,13 @@
       "ported": true
     },
     {
+      "javaFile": "BoatItem",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/BoatItem.java",
+      "rustFile": "inventory_transaction",
+      "rustPath": "crates/geyserite-core/src/translator/protocol/bedrock/inventory_transaction.rs",
+      "ported": true
+    },
+    {
       "javaFile": "BoatVehicleComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoatVehicleComponent.java",
       "rustFile": "boat_vehicle_component",
@@ -3307,6 +2025,13 @@
       "ported": true
     },
     {
+      "javaFile": "BoomPreset",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/preset/BoomPreset.java",
+      "rustFile": "preset",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/preset.rs",
+      "ported": true
+    },
+    {
       "javaFile": "BoostableVehicleComponent",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/BoostableVehicleComponent.java",
       "rustFile": "boostable_vehicle_component",
@@ -3330,8 +2055,8 @@
     {
       "javaFile": "BoxComponent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/BoxComponent.java",
-      "rustFile": "component",
-      "rustPath": "crates/geyserite-core/src/block/custom/component.rs",
+      "rustFile": "box_component",
+      "rustPath": "crates/geyserite-api/src/block/custom/component/box_component.rs",
       "ported": true
     },
     {
@@ -3346,6 +2071,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/dialog/BuiltInDialog.java",
       "rustFile": "built_in",
       "rustPath": "crates/geyserite-core/src/session/dialog/built_in.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "BuiltInJavaRegistries",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/java/BuiltInJavaRegistries.java",
+      "rustFile": "built_in_java_registries",
+      "rustPath": "crates/geyserite-core/src/registry/java/built_in_java_registries.rs",
       "ported": true
     },
     {
@@ -3377,6 +2109,20 @@
       "ported": true
     },
     {
+      "javaFile": "ByteBufCodec",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/message/ByteBufCodec.java",
+      "rustFile": "byte_buf",
+      "rustPath": "crates/geyserite-api/src/network/message/byte_buf.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ByteBufMessageBuffer",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/message/ByteBufMessageBuffer.java",
+      "rustFile": "byte_buf",
+      "rustPath": "crates/geyserite-api/src/network/message/byte_buf.rs",
+      "ported": true
+    },
+    {
       "javaFile": "CamelEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/CamelEntity.java",
       "rustFile": "camel",
@@ -3395,6 +2141,34 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/vehicle/CamelVehicleComponent.java",
       "rustFile": "camel_vehicle_component",
       "rustPath": "crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CameraAnimation",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraAnimation.java",
+      "rustFile": "animation",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/animation.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CameraAnimationRegisterException",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraAnimationRegisterException.java",
+      "rustFile": "session_define_camera_presets_event",
+      "rustPath": "crates/geyserite-api/src/event/bedrock/session_define_camera_presets_event.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CameraAudioListener",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraAudioListener.java",
+      "rustFile": "preset",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/preset.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CameraControlScheme",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraControlScheme.java",
+      "rustFile": "preset",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/preset.rs",
       "ported": true
     },
     {
@@ -3440,10 +2214,66 @@
       "ported": true
     },
     {
+      "javaFile": "CameraPreset",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/preset/CameraPreset.java",
+      "rustFile": "preset",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/preset.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CameraPresetRegisterException",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/preset/CameraPresetRegisterException.java",
+      "rustFile": "session_define_camera_presets_event",
+      "rustPath": "crates/geyserite-api/src/event/bedrock/session_define_camera_presets_event.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CameraPresetRegistry",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/CameraPresetRegistry.java",
+      "rustFile": "presets",
+      "rustPath": "crates/geyserite-core/src/session/camera/presets.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CameraPresets",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/preset/CameraPresets.java",
+      "rustFile": "preset",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/preset.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CameraProgressKeyFrame",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraProgressKeyFrame.java",
+      "rustFile": "animation",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/animation.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CameraRotationKeyFrame",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraRotationKeyFrame.java",
+      "rustFile": "animation",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/animation.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CameraSet",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraSet.java",
+      "rustFile": "set",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/set.rs",
+      "ported": true
+    },
+    {
       "javaFile": "CameraShake",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraShake.java",
       "rustFile": "camera",
       "rustPath": "crates/geyserite-api/src/bedrock/camera.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CameraSplineType",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/CameraSplineType.java",
+      "rustFile": "animation",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/animation.rs",
       "ported": true
     },
     {
@@ -3475,13 +2305,6 @@
       "ported": true
     },
     {
-      "javaFile": "ChaosCubedConverter",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/conversion/ChaosCubedConverter.java",
-      "rustFile": "block",
-      "rustPath": "crates/geyserite-core/src/registry/populator/block.rs",
-      "ported": true
-    },
-    {
       "javaFile": "ChargedProjectile",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/predicate/context/item/ChargedProjectile.java",
       "rustFile": "item",
@@ -3505,8 +2328,8 @@
     {
       "javaFile": "ChatDecoration",
       "javaPath": "core/src/main/java/org/geysermc/geyser/text/ChatDecoration.java",
-      "rustFile": "registry_cache",
-      "rustPath": "crates/geyserite-core/src/session/cache/registry_cache.rs",
+      "rustFile": "chat_decoration",
+      "rustPath": "crates/geyserite-core/src/text/chat_decoration.rs",
       "ported": true
     },
     {
@@ -3559,13 +2382,6 @@
       "ported": true
     },
     {
-      "javaFile": "CIDRMatcher",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/CIDRMatcher.java",
-      "rustFile": "ip_range_set",
-      "rustPath": "crates/bedrock-protocol-rs/src/network/ip_range_set.rs",
-      "ported": true
-    },
-    {
       "javaFile": "Click",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/click/Click.java",
       "rustFile": "click",
@@ -3588,7 +2404,7 @@
     },
     {
       "javaFile": "CodecProcessor",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/CodecProcessor.java",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/bedrock/CodecProcessor.java",
       "rustFile": "codec_processor",
       "rustPath": "crates/geyserite-core/src/network/codec_processor.rs",
       "ported": true
@@ -3727,6 +2543,20 @@
       "ported": true
     },
     {
+      "javaFile": "ConversionHelpers",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/conversion/ConversionHelpers.java",
+      "rustFile": "mod",
+      "rustPath": "crates/geyserite-core/src/registry/populator/conversion/mod.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ConvertedSkin",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/skin/ConvertedSkin.java",
+      "rustFile": "converted_skin",
+      "rustPath": "crates/geyserite-core/src/skin/converted_skin.rs",
+      "ported": true
+    },
+    {
       "javaFile": "CooldownUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/CooldownUtils.java",
       "rustFile": "mod",
@@ -3772,7 +2602,7 @@
       "javaFile": "CreativeCategory",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/util/CreativeCategory.java",
       "rustFile": "creative_category",
-      "rustPath": "crates/geyserite-core/src/util/creative_category.rs",
+      "rustPath": "crates/geyserite-api/src/util/creative_category.rs",
       "ported": true
     },
     {
@@ -3797,6 +2627,13 @@
       "ported": true
     },
     {
+      "javaFile": "CushionEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/CushionEntity.java",
+      "rustFile": "cushion",
+      "rustPath": "crates/geyserite-core/src/entity/class/decoration/cushion.rs",
+      "ported": true
+    },
+    {
       "javaFile": "CustomBedrockEntityDefinition",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/CustomBedrockEntityDefinition.java",
       "rustFile": "bedrock_definition",
@@ -3804,17 +2641,66 @@
       "ported": true
     },
     {
+      "javaFile": "CustomBiomeAppearance",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/biome/custom/CustomBiomeAppearance.java",
+      "rustFile": "custom",
+      "rustPath": "crates/geyserite-api/src/biome/custom.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CustomBiomeCache",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/CustomBiomeCache.java",
+      "rustFile": "custom_biome_cache",
+      "rustPath": "crates/geyserite-core/src/session/cache/custom_biome_cache.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CustomBiomeDefinition",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/biome/custom/CustomBiomeDefinition.java",
+      "rustFile": "custom",
+      "rustPath": "crates/geyserite-api/src/biome/custom.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CustomBiomeDefinitionRegisterException",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/biome/custom/CustomBiomeDefinitionRegisterException.java",
+      "rustFile": "geyser_define_custom_biomes_event",
+      "rustPath": "crates/geyserite-api/src/event/lifecycle/geyser_define_custom_biomes_event.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CustomBiomePrecipitation",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/biome/custom/CustomBiomePrecipitation.java",
+      "rustFile": "custom",
+      "rustPath": "crates/geyserite-api/src/biome/custom.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CustomBiomeRegistryPopulator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/CustomBiomeRegistryPopulator.java",
+      "rustFile": "custom_biome",
+      "rustPath": "crates/geyserite-core/src/registry/populator/custom_biome.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CustomBiomeResourcePackManager",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/pack/CustomBiomeResourcePackManager.java",
+      "rustFile": "custom_biome_resource_pack_manager",
+      "rustPath": "crates/geyserite-core/src/pack/custom_biome_resource_pack_manager.rs",
+      "ported": true
+    },
+    {
       "javaFile": "CustomBlockComponents",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/CustomBlockComponents.java",
-      "rustFile": "data",
-      "rustPath": "crates/geyserite-core/src/block/custom/data.rs",
+      "rustFile": "custom_block_components",
+      "rustPath": "crates/geyserite-api/src/block/custom/component/custom_block_components.rs",
       "ported": true
     },
     {
       "javaFile": "CustomBlockData",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockData.java",
-      "rustFile": "data",
-      "rustPath": "crates/geyserite-core/src/block/custom/data.rs",
+      "rustFile": "custom_block_data",
+      "rustPath": "crates/geyserite-api/src/block/custom/custom_block_data.rs",
       "ported": true
     },
     {
@@ -3827,15 +2713,15 @@
     {
       "javaFile": "CustomBlockPermutation",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockPermutation.java",
-      "rustFile": "data",
-      "rustPath": "crates/geyserite-core/src/block/custom/data.rs",
+      "rustFile": "custom_block_permutation",
+      "rustPath": "crates/geyserite-api/src/block/custom/custom_block_permutation.rs",
       "ported": true
     },
     {
       "javaFile": "CustomBlockProperty",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/property/CustomBlockProperty.java",
-      "rustFile": "data",
-      "rustPath": "crates/geyserite-core/src/block/custom/data.rs",
+      "rustFile": "property",
+      "rustPath": "crates/geyserite-api/src/block/custom/property.rs",
       "ported": true
     },
     {
@@ -3848,8 +2734,8 @@
     {
       "javaFile": "CustomBlockState",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/CustomBlockState.java",
-      "rustFile": "data",
-      "rustPath": "crates/geyserite-core/src/block/custom/data.rs",
+      "rustFile": "custom_block_data",
+      "rustPath": "crates/geyserite-api/src/block/custom/custom_block_data.rs",
       "ported": true
     },
     {
@@ -3892,6 +2778,13 @@
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/CustomItemDefinitionRegisterException.java",
       "rustFile": "custom_item",
       "rustPath": "crates/geyserite-core/src/registry/populator/custom_item.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "CustomItemIcons",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/CustomItemIcons.java",
+      "rustFile": "mod",
+      "rustPath": "crates/geyserite-api/src/item/custom/v2/mod.rs",
       "ported": true
     },
     {
@@ -3979,6 +2872,20 @@
       "ported": true
     },
     {
+      "javaFile": "DataType",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/message/DataType.java",
+      "rustFile": "data_type",
+      "rustPath": "crates/geyserite-api/src/network/message/data_type.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "DecoratedPotBlockEntityTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/level/block/entity/DecoratedPotBlockEntityTranslator.java",
+      "rustFile": "decorated_pot",
+      "rustPath": "crates/geyserite-core/src/translator/level/block/entity/decorated_pot.rs",
+      "ported": true
+    },
+    {
       "javaFile": "DecoratedPotItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DecoratedPotItem.java",
       "rustFile": "item_details",
@@ -4023,8 +2930,8 @@
     {
       "javaFile": "DialogTag",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/tags/DialogTag.java",
-      "rustFile": "dialog",
-      "rustPath": "crates/geyserite-core/src/session/cache/tags/dialog.rs",
+      "rustFile": "dialog_tag",
+      "rustPath": "crates/geyserite-core/src/session/cache/tags/dialog_tag.rs",
       "ported": true
     },
     {
@@ -4105,13 +3012,6 @@
       "ported": true
     },
     {
-      "javaFile": "DyeableArmorItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/DyeableArmorItem.java",
-      "rustFile": "item_translator",
-      "rustPath": "crates/geyserite-core/src/translator/item/item_translator.rs",
-      "ported": true
-    },
-    {
       "javaFile": "DyeColor",
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/item/DyeColor.java",
       "rustFile": "banner",
@@ -4165,6 +3065,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/enchantment/EnchantmentComponent.java",
       "rustFile": "enchantment_component",
       "rustPath": "crates/geyserite-core/src/item/enchantment_component.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "EnchantmentTag",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/tags/EnchantmentTag.java",
+      "rustFile": "enchantment_tag",
+      "rustPath": "crates/geyserite-core/src/session/cache/tags/enchantment_tag.rs",
       "ported": true
     },
     {
@@ -4336,10 +3243,24 @@
       "ported": true
     },
     {
+      "javaFile": "ExtensionDescription",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/extension/ExtensionDescription.java",
+      "rustFile": "description",
+      "rustPath": "crates/geyserite-core/src/extension/description.rs",
+      "ported": true
+    },
+    {
       "javaFile": "ExtensionEventBus",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/ExtensionEventBus.java",
       "rustFile": "mod",
       "rustPath": "crates/geyserite-api/src/event/mod.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ExtensionIdentifierImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/ExtensionIdentifierImpl.java",
+      "rustFile": "identifier",
+      "rustPath": "crates/geyserite-api/src/util/identifier.rs",
       "ported": true
     },
     {
@@ -4357,10 +3278,24 @@
       "ported": true
     },
     {
+      "javaFile": "ExtensionNetworkChannel",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/ExtensionNetworkChannel.java",
+      "rustFile": "channel",
+      "rustPath": "crates/geyserite-api/src/network/channel.rs",
+      "ported": true
+    },
+    {
       "javaFile": "ExtensionsCommand",
       "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/ExtensionsCommand.java",
       "rustFile": "mod",
       "rustPath": "crates/geyserite-core/src/command/defaults/mod.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ExternalNetworkChannel",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/ExternalNetworkChannel.java",
+      "rustFile": "channel",
+      "rustPath": "crates/geyserite-api/src/network/channel.rs",
       "ported": true
     },
     {
@@ -4382,13 +3317,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/FileUtils.java",
       "rustFile": "file_utils",
       "rustPath": "crates/geyserite-core/src/util/file_utils.rs",
-      "ported": true
-    },
-    {
-      "javaFile": "FilledMapItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/FilledMapItem.java",
-      "rustFile": "item_details",
-      "rustPath": "crates/geyserite-core/src/translator/item/item_details.rs",
       "ported": true
     },
     {
@@ -4449,7 +3377,7 @@
     },
     {
       "javaFile": "FloodgateSkinUploader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/skin/FloodgateSkinUploader.java",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/skin/uploader/FloodgateSkinUploader.java",
       "rustFile": "mod",
       "rustPath": "crates/geyserite-core/src/skin/uploader/mod.rs",
       "ported": true
@@ -4476,6 +3404,20 @@
       "ported": true
     },
     {
+      "javaFile": "FollowCameraSet",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/FollowCameraSet.java",
+      "rustFile": "set",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/set.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "FollowPreset",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/preset/FollowPreset.java",
+      "rustFile": "preset",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/preset.rs",
+      "ported": true
+    },
+    {
       "javaFile": "FormCache",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/FormCache.java",
       "rustFile": "form_cache",
@@ -4497,6 +3439,20 @@
       "ported": true
     },
     {
+      "javaFile": "FreeCameraSet",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/FreeCameraSet.java",
+      "rustFile": "set",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/set.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "FreePreset",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/preset/FreePreset.java",
+      "rustFile": "preset",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/preset.rs",
+      "ported": true
+    },
+    {
       "javaFile": "FrogEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/FrogEntity.java",
       "rustFile": "frog",
@@ -4508,6 +3464,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/property/FrontAndTop.java",
       "rustFile": "java_block",
       "rustPath": "crates/geyserite-core/src/level/block/java_block.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "FrostbiteEntity",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/FrostbiteEntity.java",
+      "rustFile": "frostbite",
+      "rustPath": "crates/geyserite-core/src/entity/class/living/monster/frostbite.rs",
       "ported": true
     },
     {
@@ -4532,8 +3495,15 @@
       "ported": true
     },
     {
+      "javaFile": "GameOutcomeReporter",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/bedrock/nethernet/signaling/provider/GameOutcomeReporter.java",
+      "rustFile": "game_outcome_reporter",
+      "rustPath": "crates/geyserite-core/src/network/game_outcome_reporter.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GameProtocol",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/GameProtocol.java",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/bedrock/GameProtocol.java",
       "rustFile": "protocol",
       "rustPath": "crates/geyserite-core/src/network/protocol.rs",
       "ported": true
@@ -4584,7 +3554,7 @@
       "javaFile": "GeometryComponent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/component/GeometryComponent.java",
       "rustFile": "geometry_component",
-      "rustPath": "crates/geyserite-core/src/block/custom/geometry_component.rs",
+      "rustPath": "crates/geyserite-api/src/block/custom/component/geometry_component.rs",
       "ported": true
     },
     {
@@ -4609,10 +3579,17 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserAvatarEntity",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/entity/type/player/GeyserAvatarEntity.java",
+      "rustFile": "api_view",
+      "rustPath": "crates/geyserite-core/src/entity/api_view.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GeyserBedrockBlock",
       "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/GeyserBedrockBlock.java",
-      "rustFile": "geyser_bedrock_block",
-      "rustPath": "crates/geyserite-core/src/registry/type/geyser_bedrock_block.rs",
+      "rustFile": "bedrock_blocks",
+      "rustPath": "crates/geyserite-core/src/registry/bedrock_blocks.rs",
       "ported": true
     },
     {
@@ -4665,6 +3642,13 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserCameraAnimation",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraAnimation.java",
+      "rustFile": "view",
+      "rustPath": "crates/geyserite-core/src/session/camera/view.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GeyserCameraData",
       "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraData.java",
       "rustFile": "camera",
@@ -4683,6 +3667,41 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraPosition.java",
       "rustFile": "camera",
       "rustPath": "crates/geyserite-api/src/bedrock/camera.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserCameraPreset",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraPreset.java",
+      "rustFile": "preset",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/preset.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserCameraPresetBuilder",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraPresetBuilder.java",
+      "rustFile": "preset",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/preset.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserCameraProgressKeyFrame",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraProgressKeyFrame.java",
+      "rustFile": "animation",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/animation.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserCameraRotationKeyFrame",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraRotationKeyFrame.java",
+      "rustFile": "animation",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/animation.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserCameraSet",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/impl/camera/GeyserCameraSet.java",
+      "rustFile": "set",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/set.rs",
       "ported": true
     },
     {
@@ -4716,8 +3735,8 @@
     {
       "javaFile": "GeyserChunk",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/chunk/GeyserChunk.java",
-      "rustFile": "mod",
-      "rustPath": "crates/geyserite-core/src/level/chunk/mod.rs",
+      "rustFile": "chunk_cache",
+      "rustPath": "crates/geyserite-core/src/session/cache/chunk_cache.rs",
       "ported": true
     },
     {
@@ -4756,6 +3775,27 @@
       "ported": true
     },
     {
+      "javaFile": "GeyserCustomBiomeAppearance",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/biome/custom/GeyserCustomBiomeAppearance.java",
+      "rustFile": "custom",
+      "rustPath": "crates/geyserite-api/src/biome/custom.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserCustomBiomeDefinition",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/biome/custom/GeyserCustomBiomeDefinition.java",
+      "rustFile": "custom",
+      "rustPath": "crates/geyserite-api/src/biome/custom.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserCustomBiomePrecipitation",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/biome/custom/GeyserCustomBiomePrecipitation.java",
+      "rustFile": "custom",
+      "rustPath": "crates/geyserite-api/src/biome/custom.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GeyserCustomBlockComponents",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockComponents.java",
       "rustFile": "custom_block_components",
@@ -4772,8 +3812,8 @@
     {
       "javaFile": "GeyserCustomBlockState",
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockState.java",
-      "rustFile": "data",
-      "rustPath": "crates/geyserite-core/src/block/custom/data.rs",
+      "rustFile": "geyser_custom_block_state",
+      "rustPath": "crates/geyserite-core/src/level/block/geyser_custom_block_state.rs",
       "ported": true
     },
     {
@@ -4793,6 +3833,13 @@
     {
       "javaFile": "GeyserCustomItemDefinition",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/GeyserCustomItemDefinition.java",
+      "rustFile": "custom_v2",
+      "rustPath": "crates/geyserite-core/src/item/custom_v2.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserCustomItemIcons",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/GeyserCustomItemIcons.java",
       "rustFile": "custom_v2",
       "rustPath": "crates/geyserite-core/src/item/custom_v2.rs",
       "ported": true
@@ -4837,6 +3884,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/GeyserDefineCommandsEventImpl.java",
       "rustFile": "define_commands",
       "rustPath": "crates/geyserite-core/src/event/lifecycle/define_commands.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserDefineCustomBiomesEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserDefineCustomBiomesEvent.java",
+      "rustFile": "geyser_define_custom_biomes_event",
+      "rustPath": "crates/geyserite-api/src/event/lifecycle/geyser_define_custom_biomes_event.rs",
       "ported": true
     },
     {
@@ -5031,8 +4085,8 @@
     {
       "javaFile": "GeyserHolderSet",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/tags/GeyserHolderSet.java",
-      "rustFile": "dialog",
-      "rustPath": "crates/geyserite-core/src/session/dialog/dialog.rs",
+      "rustFile": "geyser_holder_set",
+      "rustPath": "crates/geyserite-core/src/session/cache/tags/geyser_holder_set.rs",
       "ported": true
     },
     {
@@ -5099,13 +4153,6 @@
       "ported": true
     },
     {
-      "javaFile": "GeyserLoadResourcePacksEvent",
-      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserLoadResourcePacksEvent.java",
-      "rustFile": "geyser_load_resource_packs_event",
-      "rustPath": "crates/geyserite-api/src/event/lifecycle/geyser_load_resource_packs_event.rs",
-      "ported": true
-    },
-    {
       "javaFile": "GeyserLocale",
       "javaPath": "core/src/main/java/org/geysermc/geyser/text/GeyserLocale.java",
       "rustFile": "geyser_locale",
@@ -5131,6 +4178,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/block/GeyserMaterialInstance.java",
       "rustFile": "geyser_material_instance",
       "rustPath": "crates/geyserite-core/src/level/block/geyser_material_instance.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserNetwork",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/GeyserNetwork.java",
+      "rustFile": "pipeline",
+      "rustPath": "crates/geyserite-core/src/network/api/pipeline.rs",
       "ported": true
     },
     {
@@ -5267,10 +4321,10 @@
       "ported": true
     },
     {
-      "javaFile": "GeyserServer",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java",
-      "rustFile": "server",
-      "rustPath": "crates/geyserite-core/src/network/server.rs",
+      "javaFile": "GeyserResources",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/GeyserResources.java",
+      "rustFile": "resources",
+      "rustPath": "crates/geyserite-core/src/resources.rs",
       "ported": true
     },
     {
@@ -5309,13 +4363,6 @@
       "ported": true
     },
     {
-      "javaFile": "GeyserSmithingRecipe",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/recipe/GeyserSmithingRecipe.java",
-      "rustFile": "recipe",
-      "rustPath": "crates/geyserite-core/src/inventory/recipe.rs",
-      "ported": true
-    },
-    {
       "javaFile": "GeyserStandaloneBootstrap",
       "javaPath": "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java",
       "rustFile": "bootstrap",
@@ -5334,6 +4381,13 @@
       "javaPath": "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java",
       "rustFile": "geyser_standalone_logger",
       "rustPath": "crates/geyserite-standalone/src/geyser_standalone_logger.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "GeyserStatusCollector",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/bedrock/nethernet/signaling/provider/GeyserStatusCollector.java",
+      "rustFile": "external_signaling",
+      "rustPath": "crates/geyserite-core/src/network/external_signaling.rs",
       "ported": true
     },
     {
@@ -5421,6 +4475,13 @@
       "ported": true
     },
     {
+      "javaFile": "GliderUtils",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/util/GliderUtils.java",
+      "rustFile": "glider_utils",
+      "rustPath": "crates/geyserite-core/src/util/glider_utils.rs",
+      "ported": true
+    },
+    {
       "javaFile": "GlowSquidEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/GlowSquidEntity.java",
       "rustFile": "squid",
@@ -5439,13 +4500,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/GoatHornItem.java",
       "rustFile": "java_item",
       "rustPath": "crates/geyserite-core/src/translator/item/java_item.rs",
-      "ported": true
-    },
-    {
-      "javaFile": "GoldenDandelionConverter",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/conversion/GoldenDandelionConverter.java",
-      "rustFile": "block",
-      "rustPath": "crates/geyserite-core/src/registry/populator/block.rs",
       "ported": true
     },
     {
@@ -5575,13 +4629,6 @@
       "ported": true
     },
     {
-      "javaFile": "IllegalPacketException",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/IllegalPacketException.java",
-      "rustFile": "codec_processor",
-      "rustPath": "crates/geyserite-core/src/network/codec_processor.rs",
-      "ported": true
-    },
-    {
       "javaFile": "InputCache",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/InputCache.java",
       "rustFile": "input_cache",
@@ -5638,6 +4685,13 @@
       "ported": true
     },
     {
+      "javaFile": "InvalidExtensionException",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/extension/exception/InvalidExtensionException.java",
+      "rustFile": "extension",
+      "rustPath": "crates/geyserite-api/src/extension.rs",
+      "ported": true
+    },
+    {
       "javaFile": "InvalidItemComponentsException",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/exception/InvalidItemComponentsException.java",
       "rustFile": "component_converters",
@@ -5646,7 +4700,7 @@
     },
     {
       "javaFile": "InvalidPacketHandler",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/InvalidPacketHandler.java",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/bedrock/InvalidPacketHandler.java",
       "rustFile": "connection_handler",
       "rustPath": "crates/geyserite-core/src/network/connection_handler.rs",
       "ported": true
@@ -5689,8 +4743,8 @@
     {
       "javaFile": "Item",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/Item.java",
-      "rustFile": "item_translator",
-      "rustPath": "crates/geyserite-core/src/translator/item/item_translator.rs",
+      "rustFile": "item_name",
+      "rustPath": "crates/geyserite-core/src/translator/item/item_name.rs",
       "ported": true
     },
     {
@@ -5820,6 +4874,13 @@
       "ported": true
     },
     {
+      "javaFile": "ItemRemapper",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/conversion/ItemRemapper.java",
+      "rustFile": "mod",
+      "rustPath": "crates/geyserite-core/src/registry/populator/conversion/mod.rs",
+      "ported": true
+    },
+    {
       "javaFile": "Items",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/Items.java",
       "rustFile": "item_id_order",
@@ -5862,6 +4923,13 @@
       "ported": true
     },
     {
+      "javaFile": "JavaBiome",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/JavaBiome.java",
+      "rustFile": "java_biome",
+      "rustPath": "crates/geyserite-core/src/level/java_biome.rs",
+      "ported": true
+    },
+    {
       "javaFile": "JavaBlockDestructionTranslator",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaBlockDestructionTranslator.java",
       "rustFile": "block_destruction",
@@ -5872,14 +4940,14 @@
       "javaFile": "JavaBlockState",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/nonvanilla/JavaBlockState.java",
       "rustFile": "java_block_state",
-      "rustPath": "crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs",
+      "rustPath": "crates/geyserite-api/src/block/custom/nonvanilla/java_block_state.rs",
       "ported": true
     },
     {
       "javaFile": "JavaBoundingBox",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/nonvanilla/JavaBoundingBox.java",
       "rustFile": "java_bounding_box",
-      "rustPath": "crates/geyserite-core/src/block/custom/nonvanilla/java_bounding_box.rs",
+      "rustPath": "crates/geyserite-api/src/block/custom/nonvanilla/java_bounding_box.rs",
       "ported": true
     },
     {
@@ -5953,6 +5021,13 @@
       "ported": true
     },
     {
+      "javaFile": "JavaItemRemapper",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/populator/conversion/JavaItemRemapper.java",
+      "rustFile": "mod",
+      "rustPath": "crates/geyserite-core/src/registry/populator/conversion/mod.rs",
+      "ported": true
+    },
+    {
       "javaFile": "JavaKineticWeapon",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/java/JavaKineticWeapon.java",
       "rustFile": "java",
@@ -5981,6 +5056,13 @@
       "ported": true
     },
     {
+      "javaFile": "JavaPacketMessage",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/message/JavaPacketMessage.java",
+      "rustFile": "packet_access",
+      "rustPath": "crates/geyserite-core/src/network/api/packet_access.rs",
+      "ported": true
+    },
+    {
       "javaFile": "JavaPiercingWeapon",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/java/JavaPiercingWeapon.java",
       "rustFile": "java",
@@ -5995,31 +5077,66 @@
       "ported": true
     },
     {
+      "javaFile": "JavaPlayerPositionTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/player/JavaPlayerPositionTranslator.java",
+      "rustFile": "player_position",
+      "rustPath": "crates/geyserite-core/src/translator/protocol/java/player_position.rs",
+      "ported": true
+    },
+    {
       "javaFile": "JavaRegistries",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistries.java",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/java/JavaRegistries.java",
       "rustFile": "java_registries",
-      "rustPath": "crates/geyserite-core/src/session/cache/registry/java_registries.rs",
+      "rustPath": "crates/geyserite-core/src/registry/java/java_registries.rs",
       "ported": true
     },
     {
       "javaFile": "JavaRegistry",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistry.java",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/java/JavaRegistry.java",
       "rustFile": "java_registry",
-      "rustPath": "crates/geyserite-core/src/session/cache/registry/java_registry.rs",
+      "rustPath": "crates/geyserite-core/src/registry/java/java_registry.rs",
       "ported": true
     },
     {
       "javaFile": "JavaRegistryKey",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistryKey.java",
-      "rustFile": "java_registry_key",
-      "rustPath": "crates/geyserite-core/src/session/cache/registry/java_registry_key.rs",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/java/JavaRegistryKey.java",
+      "rustFile": "java_registry_provider",
+      "rustPath": "crates/geyserite-core/src/registry/java/java_registry_provider.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "JavaRegistryLookup",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/java/JavaRegistryLookup.java",
+      "rustFile": "java_registry",
+      "rustPath": "crates/geyserite-core/src/registry/java/java_registry.rs",
       "ported": true
     },
     {
       "javaFile": "JavaRegistryProvider",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistryProvider.java",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/java/JavaRegistryProvider.java",
       "rustFile": "java_registry_provider",
-      "rustPath": "crates/geyserite-core/src/session/cache/registry/java_registry_provider.rs",
+      "rustPath": "crates/geyserite-core/src/registry/java/java_registry_provider.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "JavaRegistryReader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/java/reader/JavaRegistryReader.java",
+      "rustFile": "mod",
+      "rustPath": "crates/geyserite-core/src/registry/java/reader/mod.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "JavaRegistryReaders",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/java/reader/JavaRegistryReaders.java",
+      "rustFile": "java_registries",
+      "rustPath": "crates/geyserite-core/src/registry/java/java_registries.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "JavaRegistryTagCache",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/JavaRegistryTagCache.java",
+      "rustFile": "java_registry_tag_cache",
+      "rustPath": "crates/geyserite-core/src/session/cache/registry/java_registry_tag_cache.rs",
       "ported": true
     },
     {
@@ -6034,6 +5151,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/custom/impl/JavaRepairableImpl.java",
       "rustFile": "java",
       "rustPath": "crates/geyserite-api/src/item/custom/v2/component/java.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "JavaState",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/JavaState.java",
+      "rustFile": "state",
+      "rustPath": "crates/geyserite-api/src/network/state.rs",
       "ported": true
     },
     {
@@ -6104,6 +5228,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/level/JukeboxSong.java",
       "rustFile": "jukebox_song",
       "rustPath": "crates/geyserite-core/src/level/jukebox_song.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "KeyDependentJavaRegistryReader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/java/reader/KeyDependentJavaRegistryReader.java",
+      "rustFile": "java_registries",
+      "rustPath": "crates/geyserite-core/src/registry/java/java_registries.rs",
       "ported": true
     },
     {
@@ -6186,8 +5317,15 @@
     {
       "javaFile": "LoginEncryptionUtils",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/LoginEncryptionUtils.java",
-      "rustFile": "bedrock_login",
-      "rustPath": "crates/geyserite-core/src/network/bedrock_login.rs",
+      "rustFile": "login_identity",
+      "rustPath": "crates/geyserite-core/src/network/login_identity.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "LoginPacketHandler",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/bedrock/LoginPacketHandler.java",
+      "rustFile": "login_packet_handler",
+      "rustPath": "crates/geyserite-core/src/network/login_packet_handler.rs",
       "ported": true
     },
     {
@@ -6202,6 +5340,13 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/player/MannequinEntity.java",
       "rustFile": "player",
       "rustPath": "crates/geyserite-core/src/entity/class/player.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "MapDecorationsLoader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/MapDecorationsLoader.java",
+      "rustFile": "bedrock_map_icon",
+      "rustPath": "crates/geyserite-core/src/level/bedrock_map_icon.rs",
       "ported": true
     },
     {
@@ -6265,6 +5410,62 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/MerchantContainer.java",
       "rustFile": "inventory",
       "rustPath": "crates/geyserite-core/src/inventory/inventory.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "Message",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/message/Message.java",
+      "rustFile": "message",
+      "rustPath": "crates/geyserite-api/src/network/message.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "MessageBuffer",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/message/MessageBuffer.java",
+      "rustFile": "message",
+      "rustPath": "crates/geyserite-api/src/network/message.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "MessageCodec",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/message/MessageCodec.java",
+      "rustFile": "codec",
+      "rustPath": "crates/geyserite-api/src/network/message/codec.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "MessageDirection",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/MessageDirection.java",
+      "rustFile": "connection",
+      "rustPath": "crates/geyserite-api/src/network/connection.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "MessageFactory",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/message/MessageFactory.java",
+      "rustFile": "message",
+      "rustPath": "crates/geyserite-api/src/network/message.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "MessageFlag",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/MessageFlag.java",
+      "rustFile": "connection",
+      "rustPath": "crates/geyserite-api/src/network/connection.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "MessageHandler",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/message/MessageHandler.java",
+      "rustFile": "message",
+      "rustPath": "crates/geyserite-api/src/network/message.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "MessagePriority",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/message/MessagePriority.java",
+      "rustFile": "message",
+      "rustPath": "crates/geyserite-api/src/network/message.rs",
       "ported": true
     },
     {
@@ -6380,6 +5581,69 @@
       "ported": true
     },
     {
+      "javaFile": "NetherNetCommand",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/command/defaults/NetherNetCommand.java",
+      "rustFile": "nethernet",
+      "rustPath": "crates/geyserite-core/src/command/defaults/nethernet.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "NetherNetConnectionStats",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/bedrock/nethernet/NetherNetConnectionStats.java",
+      "rustFile": "nethernet_connection_stats",
+      "rustPath": "crates/geyserite-core/src/network/nethernet_connection_stats.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "NetherNetPeer",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/bedrock/nethernet/NetherNetPeer.java",
+      "rustFile": "connection",
+      "rustPath": "crates/bedrock-protocol-rs/src/network/connection.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "NetherNetServer",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/bedrock/nethernet/NetherNetServer.java",
+      "rustFile": "nethernet_server",
+      "rustPath": "crates/geyserite-core/src/network/nethernet_server.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "Network",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/Network.java",
+      "rustFile": "connection",
+      "rustPath": "crates/geyserite-api/src/network/connection.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "NetworkApiException",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/NetworkApiException.java",
+      "rustFile": "error",
+      "rustPath": "crates/geyserite-api/src/network/error.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "NetworkChannel",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/NetworkChannel.java",
+      "rustFile": "channel",
+      "rustPath": "crates/geyserite-api/src/network/channel.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "NetworkDispatchException",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/NetworkDispatchException.java",
+      "rustFile": "error",
+      "rustPath": "crates/geyserite-api/src/network/error.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "NetworkRegistrationException",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/NetworkRegistrationException.java",
+      "rustFile": "error",
+      "rustPath": "crates/geyserite-api/src/network/error.rs",
+      "ported": true
+    },
+    {
       "javaFile": "NewsHandler",
       "javaPath": "core/src/main/java/org/geysermc/geyser/util/NewsHandler.java",
       "rustFile": "news_handler",
@@ -6464,6 +5728,13 @@
       "ported": true
     },
     {
+      "javaFile": "OrbitPreset",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/preset/OrbitPreset.java",
+      "rustFile": "preset",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/preset.rs",
+      "ported": true
+    },
+    {
       "javaFile": "OtherCollision",
       "javaPath": "core/src/main/java/org/geysermc/geyser/translator/collision/OtherCollision.java",
       "rustFile": "block_collision",
@@ -6475,6 +5746,27 @@
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/pack/PackCodec.java",
       "rustFile": "pack_codec",
       "rustPath": "crates/geyserite-api/src/pack/pack_codec.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "PacketChannel",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/PacketChannel.java",
+      "rustFile": "channel",
+      "rustPath": "crates/geyserite-api/src/network/channel.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "PacketChannelImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/PacketChannelImpl.java",
+      "rustFile": "channel",
+      "rustPath": "crates/geyserite-api/src/network/channel.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "PacketFlag",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/PacketFlag.java",
+      "rustFile": "connection",
+      "rustPath": "crates/geyserite-api/src/network/connection.rs",
       "ported": true
     },
     {
@@ -6527,10 +5819,17 @@
       "ported": true
     },
     {
+      "javaFile": "ParticleColor",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/particle/ParticleColor.java",
+      "rustFile": "particle",
+      "rustPath": "crates/geyserite-core/src/level/particle.rs",
+      "ported": true
+    },
+    {
       "javaFile": "ParticleMapping",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/type/ParticleMapping.java",
-      "rustFile": "types",
-      "rustPath": "crates/geyserite-core/src/registry/types.rs",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/level/particle/ParticleMapping.java",
+      "rustFile": "particle",
+      "rustPath": "crates/geyserite-core/src/level/particle.rs",
       "ported": true
     },
     {
@@ -6559,6 +5858,20 @@
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/permission/PermissionChecker.java",
       "rustFile": "permission",
       "rustPath": "crates/geyserite-api/src/permission.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "PerspectiveCameraSet",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/PerspectiveCameraSet.java",
+      "rustFile": "set",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/set.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "PerspectivePreset",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/bedrock/camera/preset/PerspectivePreset.java",
+      "rustFile": "preset",
+      "rustPath": "crates/geyserite-api/src/bedrock/camera/preset.rs",
       "ported": true
     },
     {
@@ -6648,8 +5961,8 @@
     {
       "javaFile": "PlayerHeadItem",
       "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/PlayerHeadItem.java",
-      "rustFile": "item_details",
-      "rustPath": "crates/geyserite-core/src/translator/item/item_details.rs",
+      "rustFile": "item_name",
+      "rustPath": "crates/geyserite-core/src/translator/item/item_name.rs",
       "ported": true
     },
     {
@@ -6716,10 +6029,10 @@
       "ported": true
     },
     {
-      "javaFile": "PotionMixRegistryLoader",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/PotionMixRegistryLoader.java",
-      "rustFile": "potion_mix_registry_loader",
-      "rustPath": "crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs",
+      "javaFile": "PotPatternRegistryLoader",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/loader/PotPatternRegistryLoader.java",
+      "rustFile": "decorated_pot",
+      "rustPath": "crates/geyserite-core/src/translator/level/block/entity/decorated_pot.rs",
       "ported": true
     },
     {
@@ -6774,8 +6087,15 @@
     {
       "javaFile": "PropertyType",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/block/custom/property/PropertyType.java",
-      "rustFile": "data",
-      "rustPath": "crates/geyserite-core/src/block/custom/data.rs",
+      "rustFile": "property",
+      "rustPath": "crates/geyserite-api/src/block/custom/property.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "ProtocolState",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/ProtocolState.java",
+      "rustFile": "state",
+      "rustPath": "crates/geyserite-api/src/network/state.rs",
       "ported": true
     },
     {
@@ -6822,16 +6142,30 @@
     },
     {
       "javaFile": "RakConnectionRequestHandler",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakConnectionRequestHandler.java",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/bedrock/raknet/RakConnectionRequestHandler.java",
+      "rustFile": "raknet_server",
+      "rustPath": "crates/geyserite-core/src/network/raknet_server.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "RaknetServer",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/RaknetServer.java",
       "rustFile": "raknet_server",
       "rustPath": "crates/geyserite-core/src/network/raknet_server.rs",
       "ported": true
     },
     {
       "javaFile": "RakPingHandler",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/network/netty/handler/RakPingHandler.java",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/bedrock/raknet/RakPingHandler.java",
       "rustFile": "bedrock_ping_handler",
       "rustPath": "crates/geyserite-core/src/network/bedrock_ping_handler.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "RakServerInitializer",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/bedrock/raknet/RakServerInitializer.java",
+      "rustFile": "raknet_server",
+      "rustPath": "crates/geyserite-core/src/network/raknet_server.rs",
       "ported": true
     },
     {
@@ -6856,38 +6190,52 @@
       "ported": true
     },
     {
-      "javaFile": "Registries",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/Registries.java",
-      "rustFile": "particle",
-      "rustPath": "crates/geyserite-core/src/registry/particle.rs",
+      "javaFile": "RawPacketChannel",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/network/RawPacketChannel.java",
+      "rustFile": "channel",
+      "rustPath": "crates/geyserite-api/src/network/channel.rs",
       "ported": true
     },
     {
-      "javaFile": "RegistryCache",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/RegistryCache.java",
-      "rustFile": "registry_defaults",
-      "rustPath": "crates/geyserite-core/src/session/cache/registry/registry_defaults.rs",
+      "javaFile": "RawPacketChannelImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/network/RawPacketChannelImpl.java",
+      "rustFile": "channel",
+      "rustPath": "crates/geyserite-api/src/network/channel.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "RecipeUtil",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/inventory/recipe/RecipeUtil.java",
+      "rustFile": "recipe_util",
+      "rustPath": "crates/geyserite-core/src/inventory/recipe_util.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "Registries",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/Registries.java",
+      "rustFile": "registries",
+      "rustPath": "crates/geyserite-core/src/registry/registries.rs",
       "ported": true
     },
     {
       "javaFile": "RegistryEntryContext",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryEntryContext.java",
-      "rustFile": "registry_entry_context",
-      "rustPath": "crates/geyserite-core/src/session/cache/registry/registry_entry_context.rs",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/java/reader/RegistryEntryContext.java",
+      "rustFile": "mod",
+      "rustPath": "crates/geyserite-core/src/registry/java/reader/mod.rs",
       "ported": true
     },
     {
       "javaFile": "RegistryEntryData",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryEntryData.java",
-      "rustFile": "registry_cache",
-      "rustPath": "crates/geyserite-core/src/session/cache/registry_cache.rs",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/java/RegistryEntryData.java",
+      "rustFile": "java_registry",
+      "rustPath": "crates/geyserite-core/src/registry/java/java_registry.rs",
       "ported": true
     },
     {
       "javaFile": "RegistryUnit",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/RegistryUnit.java",
-      "rustFile": "registry_cache",
-      "rustPath": "crates/geyserite-core/src/session/cache/registry_cache.rs",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/registry/java/RegistryUnit.java",
+      "rustFile": "java_registry",
+      "rustPath": "crates/geyserite-core/src/registry/java/java_registry.rs",
       "ported": true
     },
     {
@@ -7052,10 +6400,31 @@
       "ported": true
     },
     {
+      "javaFile": "SessionDefineCameraPresetsEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionDefineCameraPresetsEvent.java",
+      "rustFile": "session_define_camera_presets_event",
+      "rustPath": "crates/geyserite-api/src/event/bedrock/session_define_camera_presets_event.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "SessionDefineCameraPresetsEventImpl",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/event/type/SessionDefineCameraPresetsEventImpl.java",
+      "rustFile": "session_define_camera_presets_event",
+      "rustPath": "crates/geyserite-api/src/event/bedrock/session_define_camera_presets_event.rs",
+      "ported": true
+    },
+    {
       "javaFile": "SessionDefineCustomWaypointsEvent",
       "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/connection/SessionDefineCustomWaypointsEvent.java",
       "rustFile": "session_define_custom_waypoints_event",
       "rustPath": "crates/geyserite-api/src/event/connection/session_define_custom_waypoints_event.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "SessionDefineNetworkChannelsEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionDefineNetworkChannelsEvent.java",
+      "rustFile": "session_define_network_channels_event",
+      "rustPath": "crates/geyserite-api/src/event/bedrock/session_define_network_channels_event.rs",
       "ported": true
     },
     {
@@ -7077,6 +6446,20 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/SessionDisconnectListener.java",
       "rustFile": "session_disconnect_listener",
       "rustPath": "crates/geyserite-core/src/session/session_disconnect_listener.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "SessionInitializeEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionInitializeEvent.java",
+      "rustFile": "session_initialize_event",
+      "rustPath": "crates/geyserite-api/src/event/bedrock/session_initialize_event.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "SessionJoinEvent",
+      "javaPath": "api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionJoinEvent.java",
+      "rustFile": "session_join_event",
+      "rustPath": "crates/geyserite-api/src/event/bedrock/session_join_event.rs",
       "ported": true
     },
     {
@@ -7185,10 +6568,10 @@
       "ported": true
     },
     {
-      "javaFile": "SimpleJavaRegistry",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/registry/SimpleJavaRegistry.java",
-      "rustFile": "simple_java_registry",
-      "rustPath": "crates/geyserite-core/src/session/cache/registry/simple_java_registry.rs",
+      "javaFile": "SignUtils",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/util/SignUtils.java",
+      "rustFile": "sign",
+      "rustPath": "crates/geyserite-core/src/util/sign.rs",
       "ported": true
     },
     {
@@ -7503,14 +6886,7 @@
       "javaFile": "Tag",
       "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/tags/Tag.java",
       "rustFile": "tag",
-      "rustPath": "crates/geyserite-core/src/session/cache/registry/tag.rs",
-      "ported": true
-    },
-    {
-      "javaFile": "TagCache",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/session/cache/TagCache.java",
-      "rustFile": "tag_cache",
-      "rustPath": "crates/geyserite-core/src/session/cache/tag_cache.rs",
+      "rustPath": "crates/geyserite-core/src/session/cache/tags/tag.rs",
       "ported": true
     },
     {
@@ -7551,8 +6927,15 @@
     {
       "javaFile": "TextDisplayEntity",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/TextDisplayEntity.java",
-      "rustFile": "display",
-      "rustPath": "crates/geyserite-core/src/entity/class/decoration/display.rs",
+      "rustFile": "text_display",
+      "rustPath": "crates/geyserite-core/src/entity/class/decoration/text_display.rs",
+      "ported": true
+    },
+    {
+      "javaFile": "TextTranslator",
+      "javaPath": "core/src/main/java/org/geysermc/geyser/translator/text/TextTranslator.java",
+      "rustFile": "text",
+      "rustPath": "crates/geyserite-core/src/translator/text.rs",
       "ported": true
     },
     {
@@ -7754,8 +7137,8 @@
     {
       "javaFile": "VariantHolder",
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/VariantHolder.java",
-      "rustFile": "temperature_variant",
-      "rustPath": "crates/geyserite-core/src/entity/class/living/animal/temperature_variant.rs",
+      "rustFile": "java_registries",
+      "rustPath": "crates/geyserite-core/src/registry/java/java_registries.rs",
       "ported": true
     },
     {
@@ -7861,13 +7244,6 @@
       "javaPath": "core/src/main/java/org/geysermc/geyser/entity/type/WitherSkullEntity.java",
       "rustFile": "wither_skull",
       "rustPath": "crates/geyserite-core/src/entity/class/projectile/wither_skull.rs",
-      "ported": true
-    },
-    {
-      "javaFile": "WolfArmorItem",
-      "javaPath": "core/src/main/java/org/geysermc/geyser/item/type/WolfArmorItem.java",
-      "rustFile": "item_translator",
-      "rustPath": "crates/geyserite-core/src/translator/item/item_translator.rs",
       "ported": true
     },
     {

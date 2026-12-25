@@ -15,6 +15,7 @@
 mod live;
 mod outcomes;
 
+use std::cell::Cell;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -161,17 +162,51 @@ fn holds(server: &Server, key: &str) -> bool {
     server.host.keys.holds(key, now, now)
 }
 
-async fn eventually(provider: &FakeProvider, condition: impl Fn(&State) -> bool) {
-    let met = async {
-        while !condition(&provider.state()) {
-            sleep(Duration::from_millis(20)).await;
-        }
-    };
-    timeout(PATIENCE, met).await.expect("it never happened");
+/// Waits outside of tokio's clock, so this ends as well while that one stands.
+async fn pause(time: Duration) {
+    tokio::task::spawn_blocking(move || std::thread::sleep(time)).await.unwrap();
 }
 
-/// As long as this exists no time passes, however busy the machine is: nothing times out, and
-/// nothing happens only because some time is over.
+async fn until(met: impl Fn() -> bool) {
+    let started = std::time::Instant::now();
+    while !met() {
+        assert!(started.elapsed() < PATIENCE, "it never happened");
+        pause(Duration::from_millis(20)).await;
+    }
+}
+
+async fn eventually(provider: &FakeProvider, condition: impl Fn(&State) -> bool) {
+    until(|| condition(&provider.state())).await;
+}
+
+thread_local! {
+    static UNDERWAY: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Exists while a request waits for its answer. A test and what it starts share a thread.
+pub(super) struct Underway;
+
+impl Underway {
+    pub fn new() -> Self {
+        UNDERWAY.set(UNDERWAY.get() + 1);
+        Self
+    }
+}
+
+impl Drop for Underway {
+    fn drop(&mut self) {
+        UNDERWAY.set(UNDERWAY.get() - 1);
+    }
+}
+
+/// Lets what is due now happen. An answer that is still on its way would time out if the clock moved.
+async fn settled() {
+    pause(Duration::from_millis(300)).await;
+    until(|| UNDERWAY.get() == 0).await;
+}
+
+/// As long as this exists no time passes but what `pass` says, however busy the machine is:
+/// nothing times out, and nothing happens only because some time is over.
 ///
 /// Needs a test with `start_paused`. Tokio rounds the end of a wait up to a whole millisecond, so
 /// if the clock stopped within one, not even a wait until now would end.
@@ -182,11 +217,18 @@ struct StoppedClock {
 
 impl StoppedClock {
     fn new() -> Self {
-        // Tokio skips the time in which everyone waits, but not while a blocking task runs. If the
-        // test waits for something that needs time, it goes on after all and fails.
+        // Tokio skips the time in which everyone waits, but not while a blocking task runs
         let (waiting, end) = std::sync::mpsc::channel();
         tokio::task::spawn_blocking(move || end.recv_timeout(PATIENCE));
         Self { since: std::time::Instant::now(), _waiting: waiting }
+    }
+
+    /// Moves the clock by hand.
+    async fn pass(&self, time: Duration) {
+        settled().await;
+        tokio::time::advance(time).await;
+        // What is due now gets a moment, for those who expect that nothing is
+        pause(Duration::from_millis(100)).await;
     }
 
     /// Catches up, as WebRTC goes by the clock of the system, which did not stop.
@@ -197,14 +239,16 @@ impl StoppedClock {
 
 impl Drop for StoppedClock {
     fn drop(&mut self) {
+        // The blocking task is over by then, and the time that was skipped since proves nothing
+        let stood = self.since.elapsed() < PATIENCE || std::thread::panicking();
+        assert!(stood, "the clock went on");
         tokio::time::resume();
     }
 }
 
 /// Lets time pass that nobody has to wait for.
 async fn skip(time: Duration) {
-    // An answer that is still on its way would time out
-    sleep(Duration::from_millis(300)).await;
+    settled().await;
     tokio::time::pause();
     tokio::time::advance(time).await;
     tokio::time::resume();
@@ -481,19 +525,19 @@ async fn publishes_again_when_the_provider_has_no_profile() {
     server.stop().await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_refusal_for_now_is_waited_out() {
+    let clock = StoppedClock::new();
     let provider = FakeProvider::start().await;
     let body = json!({"code": "capacity_reached", "message": "Full for now."});
     provider.state().refuse("register", 1, 403, body, Some("1"));
     let mut server = Home::new().open(&provider).await;
     let warning = "The signaling service cannot register this server yet: Full for now. (403 capacity_reached). Trying \
         again in 10 seconds.";
-    while server.logged.at(Level::WARN, warning).is_empty() {
-        sleep(Duration::from_millis(20)).await;
-    }
+    until(|| !server.logged.at(Level::WARN, warning).is_empty()).await;
+    clock.pass(Duration::from_secs(9)).await;
     assert_eq!(provider.state().count("register"), 1);
-    skip(Duration::from_secs(10)).await;
+    clock.pass(Duration::from_secs(1)).await;
     server.registered().await.unwrap();
     assert_eq!(provider.state().count("register"), 2);
     server.stop().await;
@@ -511,24 +555,24 @@ async fn stopping_ends_the_wait_with_the_refusal() {
     assert_eq!(provider.state().count("register"), 1);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_refused_heartbeat_waits_as_long_as_the_provider_wants() {
+    let clock = StoppedClock::new();
     let provider = FakeProvider::start().await;
     let server = Home::new().started(&provider).await;
     let before = provider.state().count("heartbeat");
     let body = json!({"code": "rate_limited", "message": "Slow down."});
     provider.state().refuse("heartbeat", 1, 429, body, Some("30"));
-    eventually(&provider, |state| state.count("heartbeat") == before + 1).await;
-    sleep(Duration::from_millis(100)).await;
+    clock.pass(Duration::from_secs(1)).await;
+    until(|| !server.logged.at(Level::WARN, "Slow down. (429 rate_limited)").is_empty()).await;
     // Without that it would try again after 10 seconds
-    skip(Duration::from_secs(20)).await;
-    sleep(Duration::from_millis(1100)).await;
+    clock.pass(Duration::from_secs(29)).await;
     assert_eq!(provider.state().count("heartbeat"), before + 1);
+    // Up to a tenth more, so that not everyone comes back at once
+    clock.pass(Duration::from_secs(4)).await;
+    until(|| !server.logged.at(Level::INFO, "Signaling service updates have resumed.").is_empty()).await;
+    assert_eq!(provider.state().count("heartbeat"), before + 2);
     assert_eq!(server.logged.at(Level::WARN, "Slow down. (429 rate_limited)").len(), 1);
-    skip(Duration::from_secs(15)).await;
-    eventually(&provider, |state| state.count("heartbeat") > before + 1).await;
-    sleep(Duration::from_millis(100)).await;
-    assert_eq!(server.logged.at(Level::INFO, "Signaling service updates have resumed.").len(), 1);
     server.stop().await;
 }
 
@@ -710,6 +754,17 @@ async fn has_the_operators_link_when_the_provider_offers_one() {
     assert!(server.client.operator_action().await.unwrap().is_some());
     assert_eq!(provider.state().operator_requests, 1);
     server.stop().await;
+}
+
+#[tokio::test]
+async fn the_operator_sees_what_became_of_the_players() {
+    let provider = FakeProvider::start().await;
+    let server = Home::new().started(&provider).await;
+    let diagnostics = server.client.diagnostics().unwrap();
+    assert_eq!(diagnostics["bind"], json!(format!("127.0.0.1:{}", server.port.mux.port())));
+    assert_eq!(diagnostics["native"]["admission"]["accepted"], 0);
+    server.host.drain();
+    assert_eq!(server.client.diagnostics(), None);
 }
 
 #[tokio::test]

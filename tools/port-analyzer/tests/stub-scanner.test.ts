@@ -36,6 +36,17 @@ fn panics(&self) { unimplemented!("not {}", "now") }`)).toEqual([
     expect(find("/// Not implemented by design\nfn tick(&self) {}")).toEqual([["tick", "empty", "high"]]);
   });
 
+  test("no comment excuses a function that is missing", () => {
+    expect(find('/// As in Java\nfn tick(&self) { todo!("later") }')).toEqual([["tick", 'todo!("later")', "high"]]);
+    expect(find("trait Class { fn tick(&self) { unimplemented!() } }")).toEqual([["tick", "unimplemented!()", "high"]]);
+    expect(find('/// As in Java\nfn tick(&self) { panic!("no parent") }')).toEqual([["tick", 'panic!("no parent")', "low"]]);
+  });
+
+  test("a comment has to say what Java does", () => {
+    expect(find("/// Sends it to the Java server\nfn tick(&self) {}")).toEqual([["tick", "empty", "high"]]);
+    expect(find("/// The Java inventory ID\nfn id(&self) -> i32 { 0 }")).toEqual([["id", "0", "medium"]]);
+  });
+
   test("leaves out functions that do something, signatures and tests", () => {
     expect(find("fn a(&self) { self.x = 1; }\nfn b(&self) -> bool { self.b() }")).toEqual([]);
     expect(find("trait A { fn a(&self); }")).toEqual([]);

@@ -64,8 +64,6 @@ impl Attribute {
 /// 2. Then, all ADD_MULTIPLIED_BASE modifiers add (base * amount) to the value
 /// 3. Finally, all ADD_MULTIPLIED_TOTAL modifiers multiply value by (1 + amount)
 ///
-/// See: <https://minecraft.wiki/w/Attribute#Modifiers>
-///
 /// # Arguments
 /// * `attribute` - The attribute to calculate
 ///

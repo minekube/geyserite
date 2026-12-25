@@ -257,9 +257,7 @@ pub use tracked_waypoint::{
     ClientboundTrackedWaypointPacket, JavaTrackedWaypointTranslator, WaypointData, WaypointIcon,
     WaypointIdentity, WaypointPayload,
 };
-pub use update_enabled_features::{
-    features, ClientboundUpdateEnabledFeaturesPacket, JavaUpdateEnabledFeaturesTranslator,
-};
+pub use update_enabled_features::JavaUpdateEnabledFeaturesTranslator;
 
 // Scoreboard translators
 pub use scoreboard::{

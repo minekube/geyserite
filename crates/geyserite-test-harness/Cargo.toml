@@ -22,7 +22,6 @@ tracing = { workspace = true }
 
 # Utilities
 bytes = { workspace = true }
-futures = { workspace = true }
 parking_lot = { workspace = true }
 
 uuid = { workspace = true }
@@ -47,7 +46,7 @@ bedrock-protocol-rs = { workspace = true, features = ["test-utils"] }
 geyserite-protocol-java = { workspace = true }
 
 [dev-dependencies]
-uuid = { workspace = true }
+futures = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 tracing-subscriber = { workspace = true }
 geyserite-core = { workspace = true }

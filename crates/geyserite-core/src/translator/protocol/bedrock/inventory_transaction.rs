@@ -4,8 +4,6 @@
 //! Ported from: org/geysermc/geyser/item/type/BoatItem.java
 //! Ported from: org/geysermc/geyser/item/type/SpawnEggItem.java
 
-use std::sync::Arc;
-
 use bedrock_protocol_rs::packet::{
     sound_events, ContainerOpenPacket, ContainerType, InventorySourceFlag, InventorySourceType,
     InventoryTransactionPacket, InventoryTransactionType, ItemData, LevelSoundEventPacket,
@@ -170,7 +168,7 @@ fn use_item_on_block(session: &GeyserSession, packet: &InventoryTransactionPacke
     }
 
     let bedrock_block = clicked_bedrock_block(session, packet.block_runtime_id);
-    if matches!(&*bedrock_block, "minecraft:frame" | "minecraft:glow_frame") {
+    if matches!(bedrock_block, "minecraft:frame" | "minecraft:glow_frame") {
         // Item frames are entities on Java
         if let Some(frame) = item_frame_at(session, (x, y, z)) {
             interact_with_entity(session, packet, frame.as_ref());
@@ -541,11 +539,11 @@ fn hotbar_and_storage() -> impl Iterator<Item = usize> {
         .chain(9..PlayerInventory::HOTBAR_START)
 }
 
-fn clicked_bedrock_block(session: &GeyserSession, runtime_id: u32) -> Arc<str> {
+fn clicked_bedrock_block(session: &GeyserSession, runtime_id: u32) -> &'static str {
     session
         .block_mappings()
-        .and_then(|mappings| Some(mappings.bedrock_blocks.get(runtime_id as usize)?.identifier.clone()))
-        .unwrap_or_else(|| "".into())
+        .and_then(|mappings| Some(mappings.block(runtime_id as i32)?.identifier))
+        .unwrap_or_default()
 }
 
 /// Ported from: `ItemMappings.getBuckets`
@@ -604,13 +602,13 @@ pub fn can_interact_with_block(
     player_position: crate::entity::Vec3f,
     block_position: (i32, i32, i32),
 ) -> bool {
-    use crate::entity::player::AttributeType;
+    use crate::entity::GeyserAttributeType;
 
     // ViaVersion sends this 1.20.5+ attribute also, so older servers will have correct range
     // checks.
     let block_interaction_range = session
         .player_entity()
-        .attribute_value(AttributeType::BlockInteractionRange) as f64;
+        .attribute_value(GeyserAttributeType::BlockInteractionRange) as f64;
 
     is_within_interaction_range(player_position, block_position, block_interaction_range)
 }

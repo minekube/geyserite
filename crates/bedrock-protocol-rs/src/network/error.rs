@@ -1,4 +1,6 @@
 //! Network error types
+//!
+//! No Java counterpart: Java throws general exceptions at these places.
 
 use thiserror::Error;
 

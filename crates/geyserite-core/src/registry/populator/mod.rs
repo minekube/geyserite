@@ -1,8 +1,12 @@
 //! What fills the registries for each version of Bedrock
+//!
+//! No Java counterpart: `BlockRegistryPopulator` and `ItemRegistryPopulator` each have their own list of palettes.
 
 use std::borrow::Cow;
 
 pub mod block;
+#[cfg(test)]
+mod block_table;
 pub mod conversion;
 pub mod custom_biome;
 pub mod custom_block_registry_populator;

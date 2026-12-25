@@ -3,7 +3,9 @@
 //! Ported from: org/geysermc/geyser/pack/GeyserResourcePackManifest.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/pack/GeyserResourcePackManifest.java
 
+use serde::de::Error;
 use serde::{Deserialize, Deserializer};
+use serde_json::Value;
 use std::fmt;
 use uuid::Uuid;
 use geyserite_api::pack::{ResourcePackManifest, ResourcePackHeader};
@@ -11,12 +13,13 @@ use geyserite_api::pack::{ResourcePackManifest, ResourcePackHeader};
 /// Geyser resource pack manifest
 ///
 /// This is the deserialization format for Bedrock resource pack manifest.json files. Any field can
-/// be missing, for example most modules have no description.
+/// be missing, for example most modules have no description. [`Self::parse`] reads what people
+/// write by hand.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct GeyserResourcePackManifest {
     /// Format version (1 = skin packs, 2 = resource/behavior packs)
-    #[serde(rename = "format_version")]
+    #[serde(rename = "format_version", deserialize_with = "whole_number")]
     pub format_version: i32,
 
     /// Manifest header
@@ -50,9 +53,11 @@ pub struct Header {
     pub version: Version,
 
     /// Pack name
+    #[serde(deserialize_with = "text")]
     pub name: String,
 
     /// Pack description
+    #[serde(deserialize_with = "text")]
     pub description: String,
 
     /// Minimum supported Minecraft version
@@ -75,10 +80,11 @@ pub struct Module {
     pub version: Version,
 
     /// Module type (e.g., "resources", "data")
-    #[serde(rename = "type")]
+    #[serde(rename = "type", deserialize_with = "text")]
     pub module_type: String,
 
     /// Module description
+    #[serde(deserialize_with = "text")]
     pub description: String,
 }
 
@@ -98,14 +104,15 @@ pub struct Dependency {
 #[serde(default)]
 pub struct Subpack {
     /// Folder name where subpack is located
-    #[serde(rename = "folder_name")]
+    #[serde(deserialize_with = "text")]
     pub folder_name: String,
 
     /// Subpack name
+    #[serde(deserialize_with = "text")]
     pub name: String,
 
     /// Memory tier (each tier = 0.25 GB RAM)
-    #[serde(rename = "memory_tier")]
+    #[serde(deserialize_with = "memory_tier")]
     pub memory_tier: Option<f32>,
 }
 
@@ -114,10 +121,11 @@ pub struct Subpack {
 #[serde(default)]
 pub struct Setting {
     /// Setting type (usually "label")
-    #[serde(rename = "type")]
+    #[serde(rename = "type", deserialize_with = "text")]
     pub setting_type: String,
 
     /// Setting text
+    #[serde(deserialize_with = "text")]
     pub text: String,
 }
 
@@ -149,56 +157,127 @@ impl fmt::Display for Version {
     }
 }
 
+impl GeyserResourcePackManifest {
+    /// Takes the mistakes that Gson takes in Java.
+    pub fn parse(json: &str) -> Result<Self, serde_json::Error> {
+        let mut manifest: Value = serde_json::from_str(&strict_json(json))?;
+        remove_nulls(&mut manifest);
+        Self::deserialize(manifest)
+    }
+}
+
+/// Removes comments, escapes line breaks in texts and writes `null` where a list misses an element, as
+/// after its last comma.
+fn strict_json(json: &str) -> String {
+    let mut result = String::with_capacity(json.len());
+    let mut rest = json.trim_start_matches('\u{feff}').chars().peekable();
+    let mut in_string = false;
+    while let Some(c) = rest.next() {
+        match (in_string, c, rest.peek()) {
+            (true, '\\', _) => {
+                result.push(c);
+                result.extend(rest.next());
+                continue;
+            }
+            (true, '\0'..='\x1f', _) => {
+                result.push_str(&format!("\\u{:04x}", u32::from(c)));
+                continue;
+            }
+            (_, '"', _) => in_string = !in_string,
+            (false, '#', _) | (false, '/', Some('/')) => {
+                while rest.next_if(|&c| c != '\n').is_some() {}
+                continue;
+            }
+            (false, '/', Some('*')) => {
+                rest.next();
+                while let Some(c) = rest.next() {
+                    if c == '*' && rest.next_if_eq(&'/').is_some() {
+                        break;
+                    }
+                }
+                continue;
+            }
+            (false, ',' | ']', _) => {
+                let before = result.trim_end();
+                if before.ends_with(',') || c == ',' && before.ends_with('[') {
+                    result.push_str("null");
+                }
+            }
+            _ => {}
+        }
+        result.push(c);
+    }
+    result
+}
+
+/// What is `null` is as if it was missing.
+fn remove_nulls(value: &mut Value) {
+    match value {
+        Value::Object(fields) => {
+            fields.retain(|_, value| !value.is_null());
+            fields.values_mut().for_each(remove_nulls);
+        }
+        Value::Array(elements) => elements.iter_mut().for_each(remove_nulls),
+        _ => {}
+    }
+}
+
+/// A number may be written as a text.
+fn as_number(value: &Value) -> Option<f64> {
+    value.as_f64().or_else(|| value.as_str()?.trim().parse().ok())
+}
+
+/// `2.0` is whole too.
+fn as_whole_number(value: &Value) -> Option<i32> {
+    as_number(value).filter(|&number| f64::from(number as i32) == number).map(|number| number as i32)
+}
+
+fn whole_number<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i32, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    as_whole_number(&value).ok_or_else(|| D::Error::custom(format!("{value} is not a whole number")))
+}
+
+fn memory_tier<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<f32>, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    let tier = as_number(&value).ok_or_else(|| D::Error::custom(format!("{value} is not a number")))?;
+    Ok(Some(tier as f32))
+}
+
+/// A text may be written as a number.
+fn text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    match Value::deserialize(deserializer)? {
+        Value::String(text) => Ok(text),
+        value @ (Value::Number(_) | Value::Bool(_)) => Ok(value.to_string()),
+        value => Err(D::Error::custom(format!("{value} is not a text"))),
+    }
+}
+
 impl<'de> Deserialize<'de> for Version {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
         D: Deserializer<'de>,
     {
-        use serde::de::{self, Visitor};
-
-        struct VersionVisitor;
-
-        impl<'de> Visitor<'de> for VersionVisitor {
-            type Value = Version;
-
-            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-                formatter.write_str("a version array [major, minor, patch] or string \"major.minor.patch\"")
-            }
-
-            fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
-            where
-                A: de::SeqAccess<'de>,
-            {
-                let major = seq.next_element::<i32>()?.unwrap_or(0);
-                let minor = seq.next_element::<i32>()?.unwrap_or(0);
-                let patch = seq.next_element::<i32>()?.unwrap_or(0);
-                Ok(Version::new(major, minor, patch))
-            }
-
-            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
-            where
-                E: de::Error,
-            {
-                // Parse string format like "1.0.0" (upstream 95de51812)
-                let parts: Vec<&str> = v.split('.').collect();
-                let major = parts.first().and_then(|s| s.parse().ok()).unwrap_or(0);
-                let minor = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
-                let patch = parts.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
-                Ok(Version::new(major, minor, patch))
-            }
-        }
-
-        deserializer.deserialize_any(VersionVisitor)
+        let value = Value::deserialize(deserializer)?;
+        // Only the first three numbers count
+        let numbers: Option<Vec<i32>> = match &value {
+            Value::Array(numbers) => numbers.iter().take(3).map(as_whole_number).collect(),
+            Value::String(version) => Some(version.split('.').map(|number| number.parse().unwrap_or(0)).collect()),
+            _ => None,
+        };
+        let numbers = numbers.ok_or_else(|| D::Error::custom(format!("{value} is not a version")))?;
+        let number = |index| numbers.get(index).copied().unwrap_or(0);
+        Ok(Version::new(number(0), number(1), number(2)))
     }
 }
 
-/// Helper to ensure collections are never null (use empty vec instead)
+/// Neither a list nor its elements have to be there.
 fn ensure_non_null<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
 where
     D: Deserializer<'de>,
     T: Deserialize<'de>,
 {
-    Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
+    let elements = Option::<Vec<Option<T>>>::deserialize(deserializer)?.unwrap_or_default();
+    Ok(elements.into_iter().flatten().collect())
 }
 
 // Implement ResourcePackHeader for Header
@@ -285,7 +364,7 @@ mod tests {
             ]
         }"#;
 
-        let manifest: GeyserResourcePackManifest = serde_json::from_str(json).unwrap();
+        let manifest: GeyserResourcePackManifest = GeyserResourcePackManifest::parse(json).unwrap();
         assert_eq!(manifest.format_version, 2);
         assert_eq!(manifest.header.name, "Test Pack");
         assert_eq!(manifest.modules.len(), 1);
@@ -307,7 +386,7 @@ mod tests {
             "dependencies": null
         }"#;
 
-        let manifest: GeyserResourcePackManifest = serde_json::from_str(json).unwrap();
+        let manifest: GeyserResourcePackManifest = GeyserResourcePackManifest::parse(json).unwrap();
         assert_eq!(manifest.modules.len(), 0);
         assert_eq!(manifest.dependencies.len(), 0);
     }

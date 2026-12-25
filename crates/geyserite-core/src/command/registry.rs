@@ -2,6 +2,7 @@
 //!
 //! Ported from: org/geysermc/geyser/command/CommandRegistry.java
 //! Ported from: org/geysermc/geyser/command/ExceptionHandlers.java
+//! Ported from: org/geysermc/geyser/command/GeyserPermission.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/command/CommandRegistry.java
 
 use std::collections::{BTreeMap, HashSet};
@@ -365,7 +366,7 @@ fn overloads(command: &GeyserCommand) -> Vec<CommandOverloadData> {
     let names = command.names().map(str::to_owned).collect();
     let literal = |name: &str, names: Vec<String>| CommandParamData {
         name: name.to_owned(),
-        enum_data: Some(CommandEnumData::hard_enum(name, names)),
+        enum_data: Some(Arc::new(CommandEnumData::hard_enum(name, names))),
         ..Default::default()
     };
     let argument = |argument: Argument| CommandParamData {

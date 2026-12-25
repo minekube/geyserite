@@ -6,6 +6,7 @@
 //! Ported from: org/cloudburstmc/netty/signaling/admission/NativeHostIdentity.java
 //! Link: https://github.com/CloudburstMC/Network/blob/develop/external-signaling/src/main/java/org/cloudburstmc/netty/signaling/admission/NativeHostIdentity.java
 
+use std::io;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
@@ -48,9 +49,7 @@ impl HostIdentity {
             (false, false) => {
                 let (certificate, key) = generate().map_err(|error| error.to_string())?;
                 let identity = Self::read(certificate.as_bytes(), key.as_bytes())?;
-                store
-                    .replace(KEY, key.as_bytes())
-                    .and_then(|()| store.replace(CERTIFICATE, certificate.as_bytes()))
+                save(store, &certificate, &key)
                     .map_err(|error| format!("could not save the DTLS identity: {error}"))?;
                 Ok(identity)
             }
@@ -76,6 +75,18 @@ impl HostIdentity {
     }
 }
 
+/// Saves the first pair.
+fn save(store: &StateStore, certificate: &str, key: &str) -> io::Result<()> {
+    let saved = store.replace(KEY, key.as_bytes()).and_then(|()| store.replace(CERTIFICATE, certificate.as_bytes()));
+    if saved.is_err() {
+        // Half a pair would be refused at every start
+        for name in [KEY, CERTIFICATE] {
+            let _ = std::fs::remove_file(store.directory().join(name));
+        }
+    }
+    saved
+}
+
 /// A certificate's digest as a session description writes it.
 pub(super) fn fingerprint(digest: &[u8]) -> String {
     let bytes: Vec<String> = digest.iter().map(|byte| format!("{byte:02X}")).collect();
@@ -83,7 +94,7 @@ pub(super) fn fingerprint(digest: &[u8]) -> String {
 }
 
 fn read(file: &Path) -> Result<Vec<u8>, String> {
-    let named = |error: std::io::Error| format!("{}: {error}", file.display());
+    let named = |error: io::Error| format!("{}: {error}", file.display());
     if std::fs::metadata(file).map_err(named)?.len() > MAX_BYTES {
         return Err("Oversized PEM identity".to_owned());
     }
@@ -141,6 +152,21 @@ mod tests {
         std::fs::write(&certificate, generate().unwrap().0).unwrap();
         assert_eq!(HostIdentity::load_or_create(&store).err().unwrap(), "Certificate/private key mismatch");
         assert_eq!(std::fs::read(&key).unwrap(), kept);
+    }
+
+    #[test]
+    fn a_pair_that_can_be_saved_only_half_is_not_kept() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = StateStore::open(directory.path()).unwrap();
+        // The certificate can't take the place of a folder
+        let blocked = directory.path().join(CERTIFICATE);
+        std::fs::create_dir(&blocked).unwrap();
+        let (certificate, key) = generate().unwrap();
+        assert!(save(&store, &certificate, &key).is_err());
+        assert!(!directory.path().join(KEY).exists());
+        // Once there is room it starts
+        std::fs::remove_dir(&blocked).unwrap();
+        assert!(HostIdentity::load_or_create(&store).is_ok());
     }
 
     #[cfg(unix)]
