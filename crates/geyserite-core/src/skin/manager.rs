@@ -178,6 +178,7 @@ fn complete_profile(profile: &ResolvableProfile) -> Option<ResolvableProfile> {
         name: Some(profile.name.clone().unwrap_or_default()),
         properties: profile.properties.clone(),
         dynamic: false,
+        ..Default::default()
     })
 }
 
@@ -200,6 +201,7 @@ async fn look_up_profile(profile: ResolvableProfile) -> ResolvableProfile {
             signature: None,
         }],
         dynamic: false,
+        ..Default::default()
     }
 }
 
@@ -259,6 +261,7 @@ mod tests {
             uuid,
             properties: Vec::new(),
             dynamic: true,
+            ..Default::default()
         }
     }
 

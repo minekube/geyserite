@@ -54,8 +54,6 @@ pub struct ClientboundMountScreenOpenPacket {
     pub container_id: i32,
     /// Entity ID of the mount
     pub entity_id: i32,
-    /// Slot count
-    pub slot_count: i32,
 }
 
 /// Which `InventoryTranslator` class Java selects for a given mount entity type.
@@ -314,7 +312,6 @@ mod tests {
         let packet = ClientboundMountScreenOpenPacket {
             container_id: 1,
             entity_id: 123,
-            slot_count: 2,
         };
         assert_eq!(packet.entity_id, 123);
     }

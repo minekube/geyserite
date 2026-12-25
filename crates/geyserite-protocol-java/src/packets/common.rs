@@ -50,13 +50,16 @@ impl GameMode {
         }
     }
 
+    /// Java takes unknown ids as survival too
+    ///
+    /// Ported from: `GameMode.byId`
+    pub fn by_id(id: i32) -> Self {
+        i8::try_from(id).ok().and_then(Self::from_id).unwrap_or(Self::Survival)
+    }
+
     /// Parse nullable game mode (used for previous game mode)
     pub fn from_nullable_id(id: i8) -> Option<Self> {
-        if id == -1 {
-            None
-        } else {
-            Self::from_id(id)
-        }
+        (id != -1).then(|| Self::by_id(id.into()))
     }
 
     pub fn id(&self) -> i8 {
