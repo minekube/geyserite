@@ -330,7 +330,7 @@ impl<'a> CommandBuilderContext<'a> {
             CommandParser::Operation => ParamKind::Type(param::OPERATOR),
             CommandParser::BlockState => ParamKind::Values(
                 self.cached(&self.block_names, |_| {
-                    JavaBlock::all().iter().map(|block| block.identifier().to_string()).collect()
+                    JavaBlock::identifiers().map(str::to_string).collect()
                 }),
             ),
             CommandParser::ItemStack => ParamKind::Values(

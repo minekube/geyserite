@@ -74,13 +74,9 @@ impl GeyserCustomItemData {
         Builder::new()
     }
 
-    /// The same item in the current API
-    pub fn to_definition(
-        &self,
-        java_item: Identifier,
-    ) -> Result<GeyserCustomItemDefinitionBuilder, String> {
-        let error = |error: IdentifierError| error.to_string();
-        let mut options = Box::new(GeyserCustomItemBedrockOptionsBuilder::default());
+    /// The part of the current API that is the same for all items
+    pub(super) fn bedrock_options(&self) -> Result<GeyserCustomItemBedrockOptionsBuilder, String> {
+        let mut options = GeyserCustomItemBedrockOptionsBuilder::default();
         options.icon(Some(self.icon.clone()));
         options.allow_offhand(self.allow_offhand);
         options.display_handheld(self.display_handheld);
@@ -90,7 +86,17 @@ impl GeyserCustomItemData {
         }
         options.creative_group(self.creative_group.clone());
         let tags = self.tags.iter().map(|tag| Identifier::parse(tag));
-        options.tags(Some(tags.collect::<Result<_, _>>().map_err(error)?));
+        options.tags(Some(tags.collect::<Result<_, _>>().map_err(|error: IdentifierError| error.to_string())?));
+        Ok(options)
+    }
+
+    /// The same item in the current API
+    pub fn to_definition(
+        &self,
+        java_item: Identifier,
+    ) -> Result<GeyserCustomItemDefinitionBuilder, String> {
+        let error = |error: IdentifierError| error.to_string();
+        let options = Box::new(self.bedrock_options()?);
 
         let identifier = Identifier::new(GEYSER_CUSTOM_NAMESPACE, self.name.to_lowercase());
         let mut definition =

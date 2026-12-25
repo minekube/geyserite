@@ -15,7 +15,7 @@ use crate::inventory::instrument::GeyserInstrument;
 use crate::item::enchantment::Enchantment;
 use crate::level::jukebox_song::JukeboxSong;
 use crate::level::{JavaDimension, PaintingType};
-use crate::registry::populator::item_id_order::JAVA_ITEM_ID_ORDER;
+use crate::registry::r#type::{java_item_id, java_item_identifier};
 use crate::level::block::java_block::JavaBlock;
 use crate::registry::BiomeIdentifiers;
 use crate::session::cache::registry::JavaRegistries;
@@ -618,10 +618,8 @@ impl RegistryCache {
     pub fn key(&self, registry: &str, id: i32) -> Option<&str> {
         let index = usize::try_from(id).ok()?;
         match registry {
-            JavaRegistries::BLOCK => {
-                JavaBlock::all().get(index).map(JavaBlock::identifier)
-            }
-            JavaRegistries::ITEM => JAVA_ITEM_ID_ORDER.get(index).copied(),
+            JavaRegistries::BLOCK => JavaBlock::by_registry_id(id).map(JavaBlock::identifier),
+            JavaRegistries::ITEM => java_item_identifier(id),
             JavaRegistries::ENTITY_TYPE => {
                 EntityType::from_id(id as u32).map(|entity_type| entity_type.name())
             }
@@ -629,11 +627,18 @@ impl RegistryCache {
         }
     }
 
-    /// The network ID of an entry of a data-driven registry
+    /// The network ID of an entry of any Java registry
     ///
     /// Ported from: `JavaRegistryKey.networkId(JavaRegistryProvider, Key)`
     pub fn network_id(&self, registry: &str, key: &str) -> Option<i32> {
-        self.keys.get(registry)?.iter().position(|entry| entry == key).map(|id| id as i32)
+        match registry {
+            JavaRegistries::BLOCK => JavaBlock::registry_id_of(key),
+            JavaRegistries::ITEM => java_item_id(key),
+            JavaRegistries::ENTITY_TYPE => {
+                (0..).map_while(EntityType::from_id).position(|it| it.name() == key).map(|id| id as i32)
+            }
+            _ => self.keys.get(registry)?.iter().position(|entry| entry == key).map(|id| id as i32),
+        }
     }
 
     /// A cache that only knows one entry
@@ -687,6 +692,20 @@ impl<T> RegistryEntryData<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_server_does_not_send_what_every_client_knows() {
+        let cache = RegistryCache::new();
+        for (registry, key, id) in [
+            (JavaRegistries::BLOCK, "minecraft:stone", 1),
+            (JavaRegistries::ITEM, "minecraft:stone", 1),
+            (JavaRegistries::ENTITY_TYPE, EntityType::Pig.name(), EntityType::Pig as i32),
+        ] {
+            assert_eq!(cache.network_id(registry, key), Some(id), "{registry}");
+            assert_eq!(cache.key(registry, id), Some(key), "{registry}");
+            assert_eq!(cache.network_id(registry, "minecraft:unknown"), None);
+        }
+    }
 
     #[test]
     fn dimensions_are_found_by_their_network_id() {

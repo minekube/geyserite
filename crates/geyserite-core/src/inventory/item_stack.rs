@@ -15,7 +15,7 @@ use crate::inventory::recipe::SlotDisplay;
 use crate::registry::populator::data_component_registry_populator::{
     default_components, default_components_for_item, resolvable_components_for_item,
 };
-use crate::registry::populator::item_id_order::JAVA_ITEM_ID_ORDER;
+use crate::registry::r#type::java_item_identifier;
 use crate::session::cache::bundle_cache::BundleData;
 use crate::session::cache::tag_cache::{registry as tag_registry, TagCache};
 use crate::session::cache::ComponentCache;
@@ -578,10 +578,7 @@ impl PartialEq for GeyserItemStack {
 /// Whether the default components of the item have this one, with a value that depends on the
 /// registries of the server
 fn has_resolvable_component(java_id: i32, component: DataComponentType) -> bool {
-    usize::try_from(java_id)
-        .ok()
-        .and_then(|id| JAVA_ITEM_ID_ORDER.get(id))
-        .is_some_and(|identifier| {
+    java_item_identifier(java_id).is_some_and(|identifier| {
             resolvable_components_for_item(identifier)
                 .iter()
                 .any(|resolvable| resolvable.component_key() == component.key())
@@ -804,7 +801,7 @@ mod tests {
     }
 
     fn id_of(identifier: &str) -> i32 {
-        JAVA_ITEM_ID_ORDER.iter().position(|it| *it == identifier).unwrap() as i32
+        crate::registry::r#type::java_item_id(identifier).unwrap()
     }
 
     #[test]

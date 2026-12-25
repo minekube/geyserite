@@ -58,6 +58,8 @@ pub struct ItemMapping {
     /// several legacy block-item variants a single Bedrock identifier represents. Almost
     /// always `0` for modern (post-flattening) items.
     pub bedrock_data: i32,
+    /// The key of the name, for items that Bedrock has no name for
+    pub translation_string: Option<String>,
 }
 
 /// Sound mapping between Java and Bedrock

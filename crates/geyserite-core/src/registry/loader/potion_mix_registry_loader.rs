@@ -175,6 +175,7 @@ mod tests {
                 is_entity_placer: false,
                 bedrock_block_runtime_id: None,
                 default_block_state_id: 0,
+                translation_string: None,
                 bedrock_data: 2000 + i as i32,
             });
         }

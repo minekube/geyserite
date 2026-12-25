@@ -14,6 +14,7 @@
 //! to the appropriate format for each platform.
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use crate::inventory::GeyserItemStack;
 use crate::item::tooltip_options::{self, TooltipOptions};
@@ -32,6 +33,7 @@ use crate::registry::populator::custom_item_context::CustomItemContext;
 use crate::util::item_utils::ItemUtils;
 use crate::util::nbt_map::Compound;
 use bedrock_protocol_rs::packet::{ItemDefinition, BLOCKING_ITEM_IDENTIFIER};
+use geyserite_api::item::custom::v2::NonVanillaCustomItemDefinition;
 use geyserite_protocol_java::data::{
     DataComponentType, DataComponentValue, DataComponents, HolderSet,
 };
@@ -370,14 +372,10 @@ fn can_modify(
         Some(HolderSet::Direct(ids)) => ids.as_slice(),
         _ => &[],
     });
-    ids.filter_map(|id| JavaBlock::all().get(usize::try_from(*id).ok()?))
-        .map(|block| {
-            let state = block.states().next();
-            let bedrock = state.map(|state| session.get_bedrock_block(state.java_id()).identifier);
-            match bedrock.as_deref().and_then(|it| it.strip_prefix("minecraft:")) {
-                Some(identifier) => identifier.to_string(),
-                None => block.id().to_string(),
-            }
+    ids.filter_map(|id| JavaBlock::by_registry_id(*id)?.states().next())
+        .map(|state| {
+            let identifier = session.get_bedrock_block(state.java_id()).identifier;
+            identifier.strip_prefix("minecraft:").unwrap_or(&identifier).to_string()
         })
         .collect()
 }
@@ -738,11 +736,8 @@ fn own_name(components: Option<&DataComponents>, locale: &str) -> Option<String>
 
 /// The name of an item that Bedrock doesn't have
 fn java_only_name(mapping: &ItemMapping, color: char, locale: &str) -> Option<String> {
-    JAVA_ONLY.contains(&mapping.java_identifier.as_str()).then(|| {
-        let kind = if mapping.is_block { "block" } else { "item" };
-        let key = format!("{kind}.{}", mapping.java_identifier.replace(':', "."));
-        format!("§r§{color}{}", MinecraftLocale::get_locale_string(&key, locale))
-    })
+    let key = mapping.translation_string.as_deref()?;
+    Some(format!("§r§{color}{}", MinecraftLocale::get_locale_string(key, locale)))
 }
 
 /// The user data of a Bedrock item
@@ -948,7 +943,7 @@ const VARYING_DAMAGE: [&str; 8] = [
 /// No item of Bedrock is one of these
 ///
 /// Ported from: `javaOnlyItems` in `ItemRegistryPopulator`
-const JAVA_ONLY: [&str; 7] = [
+pub(crate) const JAVA_ONLY: [&str; 7] = [
     "minecraft:spectral_arrow",
     "minecraft:tipped_arrow",
     "minecraft:knowledge_book",
@@ -982,6 +977,8 @@ pub struct ItemMappings {
     custom_block_items: CustomBlockItems,
     /// By the ids of the Java items they are shown for
     custom_items: HashMap<i32, CustomItems>,
+    /// The items that vanilla Java doesn't have, by the ids the Java server has for them
+    non_vanilla_items: HashMap<i32, Arc<dyn NonVanillaCustomItemDefinition>>,
 }
 
 impl ItemMappings {
@@ -1003,6 +1000,7 @@ impl ItemMappings {
             bedrock_definitions: HashMap::new(),
             custom_block_items: CustomBlockItems::default(),
             custom_items: HashMap::new(),
+            non_vanilla_items: HashMap::new(),
         }
     }
 
@@ -1031,6 +1029,22 @@ impl ItemMappings {
         self.custom_items = items;
     }
 
+    /// Whether the item comes from a mod of the Java server
+    ///
+    /// Ported from: `ItemMappings.getNonVanillaCustomItemIds`
+    pub fn is_non_vanilla(&self, java_id: i32) -> bool {
+        self.non_vanilla_items.contains_key(&java_id)
+    }
+
+    pub fn add_non_vanilla_item(
+        &mut self,
+        definition: Arc<dyn NonVanillaCustomItemDefinition>,
+        mapping: ItemMapping,
+    ) {
+        self.non_vanilla_items.insert(mapping.java_id, definition);
+        self.add(mapping);
+    }
+
     /// What the client has to know about the custom items. This isn't kept, as it is only sent
     /// while joining and needs a lot more memory than the items themselves.
     pub fn custom_item_definitions(
@@ -1041,11 +1055,15 @@ impl ItemMappings {
             let mapping = self.get_mapping(*java_id)?;
             Some(items.iter().map(move |item| (mapping, item)))
         });
-        items.flatten().filter_map(move |(mapping, item)| {
-            let definition = item.definition.clone();
-            let context = CustomItemContext::new(definition, mapping, item.runtime_id, protocol);
-            context.ok().map(|context| context.item_definition())
-        })
+        let contexts = items.flatten().map(move |(mapping, item)| {
+            CustomItemContext::new(item.definition.clone(), mapping, item.runtime_id, protocol)
+        });
+        let non_vanilla = self.non_vanilla_items.iter().filter_map(move |(java_id, definition)| {
+            let runtime_id = self.get_mapping(*java_id)?.bedrock_runtime_id;
+            Some(CustomItemContext::non_vanilla(definition.clone(), runtime_id, protocol))
+        });
+        let contexts = contexts.chain(non_vanilla);
+        contexts.filter_map(Result::ok).map(|context| context.item_definition())
     }
 
     /// Get the creative inventory item groups (categories/tabs), in display order.
