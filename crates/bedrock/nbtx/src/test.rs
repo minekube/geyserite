@@ -227,3 +227,61 @@ fn read_write_empty_list_field() {
     let back: Value = from_net_bytes(&mut slice).unwrap();
     assert_eq!(back, value);
 }
+
+/// {a: value} the way Java writes it
+fn tag_a(value: &[u8]) -> Vec<u8> {
+    [&[10, 0, value[0], 1, b'a'], &value[1..], &[0]].concat()
+}
+
+#[test]
+fn arrays_are_no_lists() {
+    let int = Value::Int;
+    for (value, bytes) in [
+        (Value::ByteArray(vec![1, 255]), &[7, 4, 1, 255][..]),
+        (Value::IntArray(vec![7, -1]), &[11, 4, 14, 1]),
+        (Value::LongArray(vec![7]), &[12, 2, 14]),
+        (Value::IntArray(vec![]), &[11, 0]),
+        (Value::List(vec![int(7), int(8)]), &[9, 3, 4, 14, 16]),
+        // The type of the arrays stands in front of the list
+        (Value::List(vec![Value::IntArray(vec![7]), Value::IntArray(vec![])]), &[9, 11, 4, 2, 14, 0]),
+    ] {
+        let tag = Value::Compound(HashMap::from([("a".to_owned(), value)]));
+        assert_eq!(to_net_bytes(&tag).unwrap(), tag_a(bytes));
+        assert_eq!(from_net_bytes::<Value, _>(&mut tag_a(bytes).as_slice()).unwrap(), tag);
+        for bytes in [to_le_bytes(&tag).unwrap(), to_be_bytes(&tag).unwrap()] {
+            let read = from_le_bytes::<Value, _>(&mut bytes.as_slice())
+                .or_else(|_| from_be_bytes(&mut bytes.as_slice()));
+            assert_eq!(read.unwrap(), tag);
+        }
+    }
+}
+
+#[test]
+fn arrays_are_sequences_for_other_types() {
+    #[derive(Deserialize, Debug, PartialEq)]
+    struct Data {
+        a: Vec<i32>,
+    }
+    #[derive(Deserialize)]
+    struct Nothing {}
+
+    for bytes in [&[11, 4, 14, 16][..], &[9, 3, 4, 14, 16]] {
+        let bytes = tag_a(bytes);
+        assert_eq!(from_net_bytes::<Data, _>(&mut bytes.as_slice()).unwrap(), Data { a: vec![7, 8] });
+        from_net_bytes::<Nothing, _>(&mut bytes.as_slice()).unwrap();
+    }
+}
+
+#[test]
+fn wrong_lengths_are_read_like_in_java() {
+    let read = |bytes: &[u8]| from_net_bytes::<Value, _>(&mut tag_a(bytes).as_slice());
+    let empty = Value::Compound(HashMap::from([("a".to_owned(), Value::List(vec![]))]));
+    // A list with a negative length and one of end tags
+    assert_eq!(read(&[9, 3, 1]).unwrap(), empty);
+    assert_eq!(read(&[9, 0, 6]).unwrap(), empty);
+    for array in [7, 11, 12] {
+        assert!(read(&[array, 1]).is_err());
+        // 2147483647 elements, but there is nothing
+        assert!(read(&[array, 0xFE, 0xFF, 0xFF, 0xFF, 0x0F]).is_err());
+    }
+}

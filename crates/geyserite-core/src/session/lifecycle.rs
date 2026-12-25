@@ -1,0 +1,333 @@
+//! How a session logs in, connects to the Java server and ends
+//!
+//! Ported from: org/geysermc/geyser/session/GeyserSession.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSession.java
+
+use std::collections::HashMap;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+
+use bedrock_protocol_rs::packet::{DisconnectPacket, SetTimePacket, TransferPacket};
+use geyserite_api::{EventBus, GeyserConnection, RemoteServer, SessionDisconnectEvent, SessionLoginEvent};
+use serde_json::Value;
+use uuid::Uuid;
+
+use super::pending_auth::AuthenticationTask;
+use super::{geyser_session_adapter, session_disconnect_listener, GeyserSession};
+use crate::auth::microsoft::{JavaAuthManager, MicrosoftAuthError};
+use crate::geyser::Geyser;
+use crate::privacy::runtime_detail;
+use crate::text::GeyserLocale;
+use crate::translator::text::{convert_component_to_plain_text, convert_message};
+use crate::util::login_encryption;
+
+/// Who the player is on the Java server. Has no `Debug`, because the token is a secret.
+pub struct JavaProfile {
+    pub id: Uuid,
+    pub name: String,
+    /// Proves to servers in online mode that the profile belongs to the player
+    pub access_token: Option<String>,
+}
+
+/// A session as extensions see it in an event
+pub struct SessionConnection {
+    session: Arc<GeyserSession>,
+}
+
+impl SessionConnection {
+    pub fn new(session: Arc<GeyserSession>) -> Self {
+        Self { session }
+    }
+}
+
+impl GeyserConnection for SessionConnection {
+    fn uuid(&self) -> Uuid {
+        self.session.player_uuid()
+    }
+
+    fn xuid(&self) -> Option<String> {
+        self.session.xuid()
+    }
+
+    fn name(&self) -> String {
+        self.session.bedrock_username()
+    }
+
+    fn protocol_version(&self) -> i32 {
+        self.session.protocol_version()
+    }
+
+    fn is_connected(&self) -> bool {
+        !self.session.is_closed()
+    }
+
+    fn disconnect(&self, reason: &str) {
+        self.session.disconnect(reason);
+    }
+
+    fn send_message(&self, message: &str) {
+        self.session.send_message(message);
+    }
+}
+
+impl GeyserSession {
+    /// The Java server the player joins, which an extension can change when they log in
+    pub fn remote_server(&self) -> RemoteServer {
+        self.remote_server.read().clone()
+    }
+
+    /// Who the player is on the Java server, `None` before they logged in
+    pub fn java_profile(&self) -> Option<Arc<JavaProfile>> {
+        self.java_profile.read().clone()
+    }
+
+    fn set_java_profile(&self, id: Uuid, name: String, access_token: Option<String>) {
+        *self.java_profile.write() = Some(Arc::new(JavaProfile { id, name, access_token }));
+    }
+
+    /// Whether the player is on a server already, which is logged
+    fn refuses_login(&self) -> bool {
+        let logged_in = self.is_logged_in();
+        if logged_in {
+            let name = runtime_detail(&self.bedrock_username()).to_string();
+            tracing::error!("{}", GeyserLocale::get_locale_string_log_args("geyser.auth.already_loggedin", &[&name]));
+        }
+        logged_in
+    }
+
+    /// Joins a server that doesn't ask Mojang who the player is
+    pub fn authenticate(&self, username: &str) {
+        if self.refuses_login() {
+            return;
+        }
+        self.set_logging_in(true);
+        // Java names have no spaces
+        self.set_java_profile(Uuid::new_v4(), username.replace(' ', "_"), None);
+        self.connect_downstream();
+    }
+
+    /// Joins with a Microsoft login of an earlier session
+    pub fn authenticate_with_auth_chain(&self, chain: String) {
+        let Some(session) = self.get_arc() else { return };
+        if self.refuses_login() {
+            return;
+        }
+        self.set_logging_in(true);
+        tokio::spawn(async move {
+            let login = refresh_login(&chain).await;
+            if session.is_closed() {
+                return;
+            }
+            match login {
+                Ok(login) => {
+                    session.use_login(&login);
+                    session.save_login(&login);
+                    session.connect_downstream();
+                }
+                Err(error) => {
+                    tracing::error!(
+                        "Error while attempting to use auth chain for {}! {}",
+                        runtime_detail(&session.bedrock_username()),
+                        runtime_detail(&error)
+                    );
+                    // The window needs a world to be shown in. It waits until the player is in it.
+                    session.connect();
+                    login_encryption::build_and_show_token_expired_window(&session);
+                }
+            }
+        });
+    }
+
+    /// Asks the player to log in with their browser
+    pub fn authenticate_with_microsoft_code(&self, offline_access: bool) {
+        let Some(session) = self.get_arc() else { return };
+        let Some(geyser) = Geyser::try_instance() else { return };
+        if self.refuses_login() {
+            return;
+        }
+        self.set_logging_in(true);
+
+        // This just looks cool
+        self.send_packet(&SetTimePacket { time: 16000 });
+
+        let xuid = self.xuid().unwrap_or_default();
+        let task = geyser.pending_microsoft_authentication().get_or_create_task(&xuid);
+        if task.result().is_some() {
+            self.on_microsoft_login_complete(&task);
+            return;
+        }
+        task.reset_running_flow();
+        let waiting = session.clone();
+        task.perform_login_attempt(
+            offline_access,
+            move |code| {
+                if !waiting.is_closed() {
+                    login_encryption::build_and_show_microsoft_code_window(&waiting, code);
+                }
+            },
+            move |task| {
+                session.on_microsoft_login_complete(task);
+            },
+        );
+    }
+
+    /// Joins the server if the player finished their login in the browser. Returns whether they did.
+    pub fn on_microsoft_login_complete(&self, task: &AuthenticationTask) -> bool {
+        if self.is_closed() {
+            return false;
+        }
+        // The player is here, nobody else needs it
+        task.cleanup();
+        let Some(login) = task.result() else { return false };
+        match login.as_ref() {
+            Ok(login) => {
+                self.use_login(login);
+                self.connect_downstream();
+                self.save_login(login);
+                true
+            }
+            Err(error) => {
+                tracing::error!("Failed to log in with Microsoft code! {}", runtime_detail(error));
+                match error {
+                    // An account without Java Edition
+                    MicrosoftAuthError::NoMinecraftProfile => {
+                        self.disconnect(&self.translate("geyser.network.remote.invalid_account"));
+                    }
+                    error => self.disconnect(&error.to_string()),
+                }
+                false
+            }
+        }
+    }
+
+    fn use_login(&self, login: &JavaAuthManager) {
+        if let (Some(profile), Some(token)) = (login.minecraft_profile(), login.minecraft_token()) {
+            self.set_java_profile(profile.id, profile.name.clone(), Some(token.token.clone()));
+        }
+    }
+
+    fn save_login(&self, login: &JavaAuthManager) {
+        let Some(geyser) = Geyser::try_instance() else { return };
+        match login.to_json() {
+            Ok(chain) => geyser.save_auth_chain(&self.bedrock_username(), chain),
+            Err(_) => tracing::error!("Unable to write saved refresh tokens!"),
+        }
+    }
+
+    /// Joins the Java server, once it is known who the player is
+    fn connect_downstream(&self) {
+        let Some(session) = self.get_arc() else { return };
+        let connection = Box::new(SessionConnection::new(session.clone()));
+        let mut event = SessionLoginEvent::new(connection, self.remote_server(), HashMap::new());
+        if let Some(geyser) = Geyser::try_instance() {
+            geyser.event_bus().fire(&mut event);
+        }
+        if event.is_cancelled() {
+            self.disconnect(event.disconnect_reason().unwrap_or("disconnect.disconnected"));
+            return;
+        }
+        *self.cookies.write() = event.cookies().clone();
+        *self.remote_server.write() = event.remote_server().clone();
+
+        self.start_ticking();
+        tokio::spawn(geyser_session_adapter::run(session, event.transferring()));
+    }
+
+    /// Ends the session with a text that is shown to the player
+    pub fn disconnect(&self, reason: &str) {
+        self.disconnect_with(&Value::from(reason));
+    }
+
+    /// Ends the session. The reason is a component, as Java servers send it.
+    ///
+    /// Ported from: `GeyserSession.disconnect(Component)`
+    pub fn disconnect_with(&self, reason: &Value) {
+        // Leaving the Java server ends up here again
+        if !self.disconnecting.swap(true, Ordering::AcqRel) {
+            self.set_logged_in(false);
+            let locale = self.locale();
+            let geyser = Geyser::try_instance();
+
+            let mut message = convert_component_to_plain_text(&reason.to_string(), &locale);
+            let authenticated = self.auth_chain_data().is_some() && self.client_data().is_some();
+            // Extensions only hear about players who told who they are
+            if authenticated {
+                // Geyser's own listener comes first in Java, too
+                if let Some(better) = session_disconnect_listener::on_session_disconnect(reason, &locale) {
+                    message = better;
+                }
+                if let (Some(geyser), Some(session)) = (geyser, self.get_arc()) {
+                    let mut event = SessionDisconnectEvent::new(Box::new(SessionConnection::new(session)), message);
+                    geyser.event_bus().fire(&mut event);
+                    message = event.disconnect_reason().to_owned();
+                }
+            }
+
+            let downstream = self.downstream().read().clone();
+            match downstream {
+                Some(downstream) => {
+                    if downstream.close() {
+                        geyser_session_adapter::disconnected(self, reason, None);
+                    }
+                }
+                // Leaving a server is logged, but there is none yet
+                None => {
+                    let from = crate::privacy::runtime_address(self.address()).to_string();
+                    let reason = runtime_detail(&convert_message(&reason.to_string(), &locale)).to_string();
+                    tracing::info!(
+                        "{}",
+                        GeyserLocale::get_locale_string_log_args("geyser.network.disconnect", &[&from, &reason])
+                    );
+                }
+            }
+
+            if !self.upstream().read().is_closed() {
+                self.send_packet(&DisconnectPacket { kick_message: message, ..Default::default() });
+                self.upstream().read().close();
+            }
+            if let Some(geyser) = geyser {
+                geyser.session_manager().remove_session(self);
+            }
+            // Unless the same player is already back
+            let uuid = self.player_entity().base().uuid();
+            if crate::skin::provider::connection_by_uuid(&uuid).is_none() {
+                crate::skin::provider::remove_bedrock_skin(&uuid);
+            }
+
+            #[cfg(feature = "packet-capture")]
+            if let Some(recorder) = self.packet_recorder() {
+                if recorder.flush().is_err() {
+                    tracing::warn!("Packet trace is incomplete and must not be published");
+                }
+            }
+        }
+
+        // Whatever went wrong above, the player doesn't stay on the Java server
+        if let Some(downstream) = self.downstream().read().as_ref() {
+            downstream.close();
+        }
+        self.stop_ticking();
+        self.clear_queued_immediately_packets();
+        // The session has to be closed before its lookups are cancelled
+        self.closed.store(true, Ordering::Release);
+        self.erosion().close();
+    }
+
+    /// Sends the player to another Bedrock server
+    pub fn transfer(&self, address: &str, port: u16) {
+        self.send_packet(&TransferPacket::new(address, port));
+    }
+
+    /// A text of Geyser in the language of the player
+    pub fn translate(&self, key: &str) -> String {
+        GeyserLocale::get_player_locale_string(key, &self.locale(), &[])
+    }
+}
+
+/// Makes a saved login usable again
+async fn refresh_login(chain: &str) -> anyhow::Result<JavaAuthManager> {
+    let mut login = JavaAuthManager::from_json(chain)?;
+    login.get_minecraft_profile().await?;
+    login.get_minecraft_token().await?;
+    Ok(login)
+}

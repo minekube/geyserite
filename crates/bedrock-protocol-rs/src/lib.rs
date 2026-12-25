@@ -20,7 +20,7 @@ pub mod wire;
 
 // Re-exports for convenience
 pub use codec::{BedrockCodec, PacketDefinition, PacketRecipient};
-pub use network::{Connection, ConnectionError, Gamemode, Listener, Motd, PacketCodec};
+pub use network::{Connection, ConnectionError, Listener, PacketCodec};
 pub use packet::{BedrockPacket, VersionedPacket};
 
 // Re-export the derive macro

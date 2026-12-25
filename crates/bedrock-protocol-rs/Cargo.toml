@@ -41,7 +41,7 @@ bedrock-protocol-macros = { path = "../bedrock-protocol-macros" }
 nbtx = { path = "../bedrock/nbtx" }
 
 # RakNet networking - our maintained fork
-rak-rs = { path = "../rak-rs", default-features = false, features = ["async_tokio", "mcpe"] }
+rak-rs = { path = "../rak-rs" }
 
 # Async runtime
 tokio = { version = "1.35", features = ["net", "sync", "time", "macros", "rt", "io-util"] }
@@ -76,8 +76,18 @@ http-body-util = "0.1"
 p384 = { version = "0.13", features = ["ecdsa", "pem"] }
 base64 = "0.22"
 
+# HTTPS signaling, with its key from PEM files or a PKCS12 keystore
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+pkcs8 = { version = "0.11", features = ["encryption", "pem", "std"] }
+p12-keystore = "0.4.3"
+
 [dev-dependencies]
 criterion = "0.5"
+pkcs8 = { version = "0.11", features = ["getrandom"] }
+rcgen = "0.14"
+tempfile = "3"
+tokio = { workspace = true, features = ["test-util"] }
 
 [[bench]]
 name = "codec_bench"

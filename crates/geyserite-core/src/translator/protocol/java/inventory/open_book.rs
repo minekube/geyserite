@@ -51,7 +51,7 @@ impl PacketTranslator<ClientboundOpenBookPacket> for JavaOpenBookTranslator {
             inventory_utils::send_java_container_close(session, &current);
             inventory_utils::close_inventory(session, Some(&current), true);
         }
-        if session.form_cache().has_form_open() {
+        if session.has_form_open() {
             session.close_form();
         }
 

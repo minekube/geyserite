@@ -26,7 +26,6 @@ use bedrock_protocol_rs::packet::{
     level_events, LevelEventPacket, PlayerActionType, PlayerAuthInputData, PlayerAuthInputPacket,
 };
 use bedrock_protocol_rs::types::Vector3f;
-use geyserite_api::GeyserConnection;
 use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 use geyserite_protocol_java::packets::serverbound::{
     Direction as JavaDirection, Hand, PlayerActionStatus,
@@ -560,7 +559,7 @@ impl BlockBreakHandler {
                     // block, to counteract Bedrock's own client-side prediction.
                     if !self.restored_blocks.lock().is_empty() {
                         let (x, y, z) = position;
-                        let fresh_state = session.chunk_cache().read().get_block_at(x, y, z);
+                        let fresh_state = session.get_block_at(x, y, z);
                         block_utils::restore_correct_block_and_item(
                             session,
                             bu_pos(position),
@@ -632,10 +631,7 @@ impl BlockBreakHandler {
 
         // Account for fire - the client likes to hit the block behind.
         let fire_pos = block_utils::get_block_position_on_face(bu_pos(position), to_bu_direction(face));
-        let fire_state = session
-            .chunk_cache()
-            .read()
-            .get_block_at(fire_pos.x, fire_pos.y, fire_pos.z);
+        let fire_state = session.get_block_at(fire_pos.x, fire_pos.y, fire_pos.z);
         if let Some(fire_block) = block_utils::resolve_block(fire_state) {
             if fire_block.java_identifier == "minecraft:fire" || fire_block.java_identifier == "minecraft:soul_fire" {
                 let sequence = session.world_cache().next_prediction_sequence();
@@ -1039,7 +1035,7 @@ impl BlockBreakHandler {
 
         *self.updated_server_block_state_id.write().unwrap() = None;
         let (x, y, z) = position;
-        session.chunk_cache().read().get_block_at(x, y, z)
+        session.get_block_at(x, y, z)
     }
 
     /// Ported from: `BlockBreakHandler.BlockPredicateCache.calculatePredicate`.

@@ -13,16 +13,19 @@ use bedrock_protocol_rs::packet::{
     CommandOverloadData, CommandParamData, CommandPermissionLevel,
 };
 
+use geyserite_api::event::java::{CommandInfo, ServerDefineCommandsEvent};
+use geyserite_api::EventBus;
 use geyserite_protocol_java::data::{
     AttributeType, CommandNode, CommandParser, CommandProperties,
 };
 use geyserite_protocol_java::packets::ClientboundCommandsPacket;
 
-use crate::command::CommandRegistry;
 use crate::entity::JavaEntityType;
 use crate::registry::populator::BlockRegistryPopulator;
+use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::Geyser;
 use crate::util::entity_utils::{pascal_to_snake_case, EntityUtils};
 
 /// `NamedTextColor.NAMES`
@@ -46,7 +49,7 @@ const VALID_COLORS: [&str; 16] = [
 ];
 
 /// Ids of `CommandParam` in the TypeMap of `Bedrock_v975`.
-mod param {
+pub(crate) mod param {
     pub const INT: i32 = 1;
     pub const FLOAT: i32 = 3;
     pub const OPERATOR: i32 = 6;
@@ -56,6 +59,7 @@ mod param {
     pub const BLOCK_POSITION: i32 = 64;
     pub const POSITION: i32 = 65;
     pub const MESSAGE: i32 = 67;
+    pub const TEXT: i32 = 70;
     pub const JSON: i32 = 74;
 }
 
@@ -82,7 +86,8 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
         };
 
         let context = CommandBuilderContext::new(session);
-        let registry = CommandRegistry::new();
+        // Players only get in after the commands are there
+        let registry = Geyser::try_instance().and_then(Geyser::command_registry);
         let mut known_aliases = HashSet::new();
         let mut known_commands = Vec::new();
         let mut restricted_commands = Vec::new();
@@ -103,7 +108,7 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
             add_command(
                 &mut commands,
                 BedrockCommandInfo {
-                    description: registry.description(&name, &session.locale()),
+                    description: registry.map_or_else(String::new, |registry| registry.description(&name, &session.locale())),
                     overloads: overloads(&context, node, nodes),
                     names: vec![name],
                 },
@@ -113,6 +118,18 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
         session.set_known_commands(known_commands);
         session.set_restricted_commands(restricted_commands);
 
+        if let Some(connection) = session.get_arc() {
+            let infos = commands.iter().map(BedrockCommandInfo::info).collect();
+            let mut event = ServerDefineCommandsEvent::new(Box::new(SessionConnection::new(connection)), infos);
+            if let Some(geyser) = Geyser::try_instance() {
+                geyser.event_bus().fire(&mut event);
+            }
+            if event.is_cancelled() {
+                return;
+            }
+            commands.retain(|command| event.commands().contains(&command.info()));
+        }
+
         let mut command_data: Vec<CommandData> =
             commands.into_iter().map(BedrockCommandInfo::build).collect();
         if !command_data.iter().any(|command| command.name == "help") {
@@ -120,7 +137,9 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
             command_data.push(fake_help_command());
         }
 
-        registry.export(session, &mut command_data, &mut known_aliases);
+        if let Some(registry) = registry {
+            registry.export(session, &mut command_data, &mut known_aliases);
+        }
 
         tracing::debug!("Sending command packet of {} commands", command_data.len());
         session.send_packet(&AvailableCommandsPacket::with_commands(command_data));
@@ -141,6 +160,10 @@ struct BedrockCommandInfo {
 }
 
 impl BedrockCommandInfo {
+    fn info(&self) -> CommandInfo {
+        CommandInfo { name: self.names[0].clone(), description: self.description.clone() }
+    }
+
     fn is_help(&self) -> bool {
         self.names.iter().any(|name| name == "help")
     }

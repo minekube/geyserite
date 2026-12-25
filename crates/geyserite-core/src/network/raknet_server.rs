@@ -1,0 +1,227 @@
+//! RakNet as configured: its limits, and which proxies may speak for a client.
+//!
+//! Ported from: org/geysermc/geyser/network/RaknetServer.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/RaknetServer.java
+//!
+//! What Java reads from system properties comes from environment variables here, such as
+//! `GEYSER_RAK_PACKET_LIMIT` for `Geyser.RakPacketLimit`.
+
+use std::net::{IpAddr, SocketAddr};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use bedrock_protocol_rs::network::{
+    ConnectionError, CookieMode, IpRangeSet, Listener, ListenerConfig, RakNetConfig, Throttle,
+};
+use tracing::{debug, warn};
+
+use super::{bedrock_ping_handler, connection_requests, trusted_proxies};
+use crate::config::GeyserConfig;
+use crate::geyser::Geyser;
+
+/// Connections one address may hold, unless configured.
+const MAX_CONNECTIONS_PER_ADDRESS: u32 = 10;
+/// How many of them it may open within [`CONNECT_WINDOW`].
+const MAX_CONNECTS: u32 = 3;
+const CONNECT_WINDOW: Duration = Duration::from_secs(4);
+
+/// Starts listening. Counts every client that asks to connect in `attempts`.
+pub(super) async fn bind(
+    geyser: &'static Geyser,
+    config: &GeyserConfig,
+    address: SocketAddr,
+    attempts: Arc<AtomicU32>,
+) -> Result<Listener, ConnectionError> {
+    let bedrock = &config.advanced.bedrock;
+    let senders = Senders::read(&bedrock.haproxy_protocol_whitelisted_ips).await;
+    let transport = ListenerConfig {
+        proxy_protocol: senders.proxied(),
+        ..limits(config, |name| std::env::var(name).ok())
+    };
+    debug!(
+        "Setting the RakNet MTU to {}, the packet limit to {}, the global packet limit to {}, cookies to {:?} and the \
+         connection limit to {:?}",
+        transport.max_mtu, transport.packet_limit, transport.global_packet_limit, transport.cookie_mode,
+        transport.throttle
+    );
+    Listener::bind(
+        address,
+        RakNetConfig {
+            transport,
+            broadcast_port: bedrock.broadcast_port,
+            status: Box::new(move |client| bedrock_ping_handler::on_query(geyser, client)),
+            accepts: Box::new(move |sender, client| {
+                attempts.fetch_add(1, Ordering::Relaxed);
+                senders.admit(sender.ip())
+                    && connection_requests::accept(geyser, client, senders.proxied().then_some(sender), None)
+            }),
+        },
+    )
+    .await
+}
+
+/// Who may send to RakNet.
+enum Senders {
+    Anyone,
+    /// Only proxies, which tell the address of each client with a PROXY protocol header.
+    Proxies(IpRangeSet),
+}
+
+impl Senders {
+    /// Listed proxies turn PROXY protocol on. A list of typos or unreachable URLs does too, and then
+    /// nobody gets in.
+    async fn read(listed: &[String]) -> Self {
+        if listed.iter().all(|entry| entry.trim().is_empty()) {
+            return Self::Anyone;
+        }
+        let trusted = trusted_proxies::parse(listed).await;
+        if trusted.is_empty() {
+            warn!(
+                "None of the proxies in \"haproxy-protocol-whitelisted-ips\" could be read, so every RakNet connection \
+                 is refused until the list is fixed."
+            );
+        }
+        Self::Proxies(trusted)
+    }
+
+    fn proxied(&self) -> bool {
+        matches!(self, Self::Proxies(_))
+    }
+
+    fn admit(&self, sender: IpAddr) -> bool {
+        match self {
+            Self::Anyone => true,
+            Self::Proxies(trusted) => trusted.contains(sender),
+        }
+    }
+}
+
+/// What RakNet takes from clients. `property` looks up an environment variable.
+fn limits(config: &GeyserConfig, property: impl Fn(&str) -> Option<String>) -> ListenerConfig {
+    let bedrock = &config.advanced.bedrock;
+    let defaults = ListenerConfig::default();
+    let positive = |name: &str, default: u32| positive_or_default(name, property(name), default);
+    // Java reads everything but "true" as false
+    let enabled = |name: &str, default: bool| {
+        property(name).map_or(default, |value| value.eq_ignore_ascii_case("true"))
+    };
+
+    let packet_limit = positive("GEYSER_RAK_PACKET_LIMIT", defaults.packet_limit);
+    let max_connections = positive("GEYSER_MAX_CONNECTIONS_PER_ADDRESS", MAX_CONNECTIONS_PER_ADDRESS);
+    // Behind WaterdogPE all players share its address
+    let unlimited = enabled("GEYSER_RAK_RATE_LIMITING_DISABLED", bedrock.use_waterdogpe_forwarding);
+    ListenerConfig {
+        max_mtu: bedrock.mtu,
+        packet_limit: if unlimited { 0 } else { packet_limit },
+        global_packet_limit: positive("GEYSER_RAK_GLOBAL_PACKET_LIMIT", defaults.global_packet_limit),
+        cookie_mode: if enabled("GEYSER_RAK_SEND_COOKIE", true) { CookieMode::Active } else { CookieMode::Invalid },
+        throttle: (!unlimited).then_some(Throttle {
+            max_connections,
+            max_connects: MAX_CONNECTS,
+            window: CONNECT_WINDOW,
+        }),
+        ..defaults
+    }
+}
+
+fn positive_or_default(name: &str, value: Option<String>, default: u32) -> u32 {
+    let Some(value) = value else { return default };
+    match value.parse::<i32>() {
+        Ok(parsed) if parsed > 0 => parsed as u32,
+        Ok(_) => {
+            warn!("Non-positive integer value for {name}: {value}. Using default value: {default}");
+            default
+        }
+        Err(_) => {
+            warn!("Invalid integer value for {name}: {value}. Using default value: {default}");
+            default
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PROXY: IpAddr = IpAddr::V4(std::net::Ipv4Addr::new(10, 0, 0, 1));
+    const PLAYER: IpAddr = IpAddr::V4(std::net::Ipv4Addr::new(203, 0, 113, 7));
+
+    async fn senders(listed: &[&str]) -> Senders {
+        let listed: Vec<String> = listed.iter().map(|entry| entry.to_string()).collect();
+        Senders::read(&listed).await
+    }
+
+    // Ported from: org/geysermc/geyser/network/RaknetServerTest.java
+
+    #[tokio::test]
+    async fn listed_proxies_alone_admit() {
+        let senders = senders(&["10.0.0.0/8"]).await;
+        assert!(senders.proxied());
+        assert!(senders.admit(PROXY));
+        assert!(!senders.admit(PLAYER));
+    }
+
+    #[tokio::test]
+    async fn no_list_admits_everyone() {
+        for listed in [&[][..], &[" ", ""][..]] {
+            let senders = senders(listed).await;
+            assert!(!senders.proxied());
+            assert!(senders.admit(PLAYER));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_list_that_parsed_to_nothing_refuses_everyone() {
+        // An invalid prefix is skipped without a DNS lookup
+        let senders = senders(&["10.0.0.0/99"]).await;
+        assert!(senders.proxied());
+        assert!(!senders.admit(PROXY));
+        assert!(!senders.admit(PLAYER));
+    }
+
+    #[test]
+    fn limits_clients_as_java_does() {
+        let mut config = GeyserConfig::default();
+        config.advanced.bedrock.mtu = 1200;
+        let default = limits(&config, |_| None);
+        assert_eq!((default.max_mtu, default.packet_limit, default.global_packet_limit), (1200, 120, 100_000));
+        assert_eq!(default.supported_protocols, [11]);
+        assert_eq!(default.cookie_mode, CookieMode::Active);
+        let throttle = default.throttle.unwrap();
+        assert_eq!((throttle.max_connections, throttle.max_connects), (10, 3));
+        assert_eq!(throttle.window, Duration::from_millis(4000));
+
+        config.advanced.bedrock.use_waterdogpe_forwarding = true;
+        let behind_waterdog = limits(&config, |_| None);
+        assert_eq!((behind_waterdog.packet_limit, behind_waterdog.global_packet_limit), (0, 100_000));
+        assert!(behind_waterdog.throttle.is_none());
+    }
+
+    #[test]
+    fn takes_limits_from_the_environment() {
+        let mut config = GeyserConfig::default();
+        config.advanced.bedrock.use_waterdogpe_forwarding = true;
+        let set = |values: &'static [(&str, &str)]| {
+            limits(&config, move |name| values.iter().find(|(key, _)| *key == name).map(|(_, value)| value.to_string()))
+        };
+        let changed = set(&[
+            ("GEYSER_RAK_PACKET_LIMIT", "300"),
+            ("GEYSER_RAK_GLOBAL_PACKET_LIMIT", "5000"),
+            ("GEYSER_RAK_SEND_COOKIE", "false"),
+            ("GEYSER_MAX_CONNECTIONS_PER_ADDRESS", "50"),
+            ("GEYSER_RAK_RATE_LIMITING_DISABLED", "false"),
+        ]);
+        assert_eq!((changed.packet_limit, changed.global_packet_limit), (300, 5000));
+        assert_eq!(changed.cookie_mode, CookieMode::Invalid);
+        assert_eq!(changed.throttle.unwrap().max_connections, 50);
+
+        // What makes no sense changes nothing
+        let ignored = set(&[
+            ("GEYSER_RAK_PACKET_LIMIT", "0"),
+            ("GEYSER_RAK_GLOBAL_PACKET_LIMIT", "many"),
+            ("GEYSER_RAK_RATE_LIMITING_DISABLED", "FALSE"),
+        ]);
+        assert_eq!((ignored.packet_limit, ignored.global_packet_limit), (120, 100_000));
+    }
+}

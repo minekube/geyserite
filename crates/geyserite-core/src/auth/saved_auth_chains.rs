@@ -1,0 +1,96 @@
+//! The Microsoft logins that are kept between restarts
+//!
+//! Ported from: org/geysermc/geyser/GeyserImpl.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/GeyserImpl.java
+//!
+//! Only for the players named in `saved-user-logins`. The file has the name of Java's, but MinecraftAuth
+//! writes the logins in it in a form of its own, so players of a Java Geyser log in once more.
+
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use parking_lot::Mutex;
+
+use crate::constants::SAVED_AUTH_CHAINS_FILE;
+use crate::util::file_utils::write_private;
+
+pub struct SavedAuthChains {
+    file: PathBuf,
+    chains: Mutex<HashMap<String, String>>,
+}
+
+impl SavedAuthChains {
+    /// Reads the logins, and forgets those of players who aren't in the config anymore
+    pub fn load(folder: &Path, players: &[String]) -> Self {
+        let file = folder.join(SAVED_AUTH_CHAINS_FILE);
+        let mut chains: HashMap<String, String> = match fs::read_to_string(&file) {
+            Ok(json) => serde_json::from_str(&json).unwrap_or_else(|error| {
+                tracing::error!("Cannot load saved user tokens! {error}");
+                HashMap::new()
+            }),
+            Err(error) => {
+                if error.kind() != std::io::ErrorKind::NotFound {
+                    tracing::error!("Cannot load saved user tokens! {error}");
+                }
+                HashMap::new()
+            }
+        };
+        let saved = chains.len();
+        chains.retain(|player, _| players.contains(player));
+        let removed = chains.len() < saved;
+        let this = Self { file, chains: Mutex::new(chains) };
+        if removed {
+            this.write(&this.chains.lock());
+        }
+        this
+    }
+
+    pub fn get(&self, player: &str) -> Option<String> {
+        self.chains.lock().get(player).cloned()
+    }
+
+    pub fn insert(&self, player: &str, chain: String) {
+        let mut chains = self.chains.lock();
+        if chains.get(player) != Some(&chain) {
+            chains.insert(player.to_owned(), chain);
+            self.write(&chains);
+        }
+    }
+
+    fn write(&self, chains: &HashMap<String, String>) {
+        let json = serde_json::to_vec(chains).expect("texts can be written as JSON");
+        // They are as good as a password
+        if let Err(error) = write_private(&self.file, &json) {
+            tracing::error!("Unable to write saved refresh tokens! {error}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_the_logins_of_the_players_in_the_config() {
+        let folder = tempfile::tempdir().unwrap();
+        let players = ["Alex".to_owned(), "Steve".to_owned()];
+        let chains = SavedAuthChains::load(folder.path(), &players);
+        assert_eq!(chains.get("Alex"), None);
+        chains.insert("Alex", "a".into());
+        chains.insert("Steve", "s".into());
+
+        let chains = SavedAuthChains::load(folder.path(), &players[..1]);
+        assert_eq!(chains.get("Alex").as_deref(), Some("a"));
+        assert_eq!(chains.get("Steve"), None);
+        // Steve is gone from the file as well
+        assert_eq!(SavedAuthChains::load(folder.path(), &players).get("Steve"), None);
+    }
+
+    #[test]
+    fn a_broken_file_is_no_login() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join(SAVED_AUTH_CHAINS_FILE), "{").unwrap();
+        assert_eq!(SavedAuthChains::load(folder.path(), &["Alex".to_owned()]).get("Alex"), None);
+    }
+}

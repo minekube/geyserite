@@ -28,7 +28,7 @@ impl PacketTranslator<ClientboundOpenScreenPacket> for JavaOpenScreenTranslator 
         let translator =
             container_type.and_then(|kind| session.inventory_translator_registry().get(kind));
         let current = session.current_inventory();
-        if session.form_cache().has_form_open() {
+        if session.has_form_open() {
             session.close_form();
         }
 

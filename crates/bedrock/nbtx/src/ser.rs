@@ -9,6 +9,11 @@ use varint_rs::VarintWriter;
 
 use crate::{EndiannessImpl, FieldType, NbtError, NetworkLittleEndian, Variant};
 
+/// `serde` only knows sequences, which are lists in NBT. A newtype struct with one of these names
+/// tells the serializer that the sequence in it is an array.
+pub(crate) const INT_ARRAY: &str = "nbtx::IntArray";
+pub(crate) const LONG_ARRAY: &str = "nbtx::LongArray";
+
 /// Returns a `not supported` error.
 macro_rules! forward_unsupported {
     ($($ty: ident),+) => {
@@ -288,6 +293,8 @@ where
     is_initial: bool,
     /// Stores the length of the list that is currently being serialised.
     len: usize,
+    /// Whether the next sequence is an int or long array, which has no element type
+    is_array: bool,
     _marker: PhantomData<E>,
 }
 
@@ -303,6 +310,7 @@ where
             writer: w,
             is_initial: true,
             len: 0,
+            is_array: false,
             _marker: PhantomData,
         }
     }
@@ -323,10 +331,14 @@ where
     #[inline]
     fn write_empty_seq_header(&mut self) -> Result<(), NbtError> {
         self.writer.write_u8(FieldType::End as u8)?;
+        self.write_len(0)
+    }
+
+    fn write_len(&mut self, len: usize) -> Result<(), NbtError> {
         match E::AS_ENUM {
-            Variant::BigEndian => self.writer.write_i32::<BigEndian>(0),
-            Variant::LittleEndian => self.writer.write_i32::<LittleEndian>(0),
-            Variant::NetworkEndian => self.writer.write_i32_varint(0),
+            Variant::BigEndian => self.writer.write_i32::<BigEndian>(len as i32),
+            Variant::LittleEndian => self.writer.write_i32::<LittleEndian>(len as i32),
+            Variant::NetworkEndian => self.writer.write_i32_varint(len as i32),
         }?;
         Ok(())
     }
@@ -477,11 +489,16 @@ where
         ))
     }
 
+    /// Only [`INT_ARRAY`] and [`LONG_ARRAY`] are supported.
     fn serialize_newtype_struct<T: Serialize + ?Sized>(
         self,
-        _: &'static str,
-        _: &T,
+        name: &'static str,
+        value: &T,
     ) -> Result<(), NbtError> {
+        if matches!(name, INT_ARRAY | LONG_ARRAY) {
+            self.is_array = true;
+            return value.serialize(self);
+        }
         Err(NbtError::Unsupported(
             "Serializing newtype structs is not supported",
         ))
@@ -502,6 +519,10 @@ where
     #[inline]
     fn serialize_seq(self, len: Option<usize>) -> Result<Self::SerializeSeq, Self::Error> {
         if let Some(len) = len {
+            if std::mem::take(&mut self.is_array) {
+                self.write_len(len)?;
+                return Ok(self);
+            }
             self.len = len;
             if len == 0 {
                 // `SerializeSeq::serialize_element` (below) writes the list's element-type
@@ -870,12 +891,20 @@ where
 
     fn serialize_newtype_struct<T: Serialize + ?Sized>(
         self,
-        _: &'static str,
+        name: &'static str,
         _: &T,
     ) -> Result<Self::Ok, Self::Error> {
-        Err(NbtError::Unsupported(
-            "Serializing newtype structs is not supported",
-        ))
+        let ty = match name {
+            INT_ARRAY => FieldType::IntArray,
+            LONG_ARRAY => FieldType::LongArray,
+            _ => {
+                return Err(NbtError::Unsupported(
+                    "Serializing newtype structs is not supported",
+                ))
+            }
+        };
+        self.ser.writer.write_u8(ty as u8)?;
+        Ok(false)
     }
 
     fn serialize_newtype_variant<T: Serialize + ?Sized>(

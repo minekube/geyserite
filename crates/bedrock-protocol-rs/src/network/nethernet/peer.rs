@@ -6,9 +6,10 @@
 //! Ported from: org/cloudburstmc/netty/channel/nethernet/NetherNetChildChannel.java
 //! Link: https://github.com/CloudburstMC/Network/blob/develop/transport-nethernet/src/main/java/org/cloudburstmc/netty/channel/nethernet/NetherNetChildChannel.java
 
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
@@ -18,11 +19,12 @@ use str0m::{Event, IceConnectionState, Input, Output, Rtc};
 use tokio::sync::{mpsc, watch, Mutex};
 use tracing::debug;
 
+use super::address::{AddressSource, SourcedAddress};
 use super::framing::{segment_count, segments, MessageAssembler};
 use super::identity::{PlayerIdentity, TransportIdentityBinding};
 use super::mux::{Datagram, Route};
 use super::{MAX_QUEUED_BYTES, RELIABLE_CHANNEL_LABEL, UNRELIABLE_CHANNEL_LABEL};
-use crate::network::{Connection, ConnectionError};
+use crate::network::{Connection, ConnectionError, DisconnectReason};
 
 /// How long a client has from its offer until both data channels are open.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -33,22 +35,6 @@ const DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
 const GOODBYE_TIMEOUT: Duration = Duration::from_secs(1);
 /// How long closing holds its caller up. The connection keeps draining on its own.
 const CLOSE_WAIT: Duration = Duration::from_millis(500);
-
-/// Why a connection ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DisconnectReason {
-    ClosedByRemotePeer,
-    /// The client can no longer be reached.
-    ConnectionLost,
-    /// The encrypted transport broke.
-    TransportFailed,
-    /// The client broke the framing.
-    BadPacket,
-    /// More waits to be sent, or to be read, than the connection may hold.
-    QueueTooLong,
-    /// The client sent a message over the size limit.
-    SplitQueueTooLong,
-}
 
 /// How far a join got before it failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,11 +52,26 @@ enum JoinProgress {
 pub struct JoinFailure {
     /// The name in the client's token. It may be made up.
     pub player: Option<String>,
+    /// Where the client signaled from.
+    pub client: SocketAddr,
+    reason: &'static str,
     progress: JoinProgress,
     port: u16,
+    /// Whether clients only reach the port through PROXY protocol relays.
+    relayed: bool,
 }
 
 impl JoinFailure {
+    /// How far the client got and what ended it, for whoever debugs it.
+    pub fn detail(&self) -> String {
+        let after = match self.progress {
+            JoinProgress::None => "",
+            JoinProgress::IceConnected => ", after ICE connected",
+            JoinProgress::PeerConnected => ", after the peer connected",
+        };
+        format!("{}{after}", self.reason)
+    }
+
     /// What an operator can do about it, for a player to be called `who`.
     pub fn message(&self, who: &str) -> String {
         match self.progress {
@@ -80,7 +81,16 @@ impl JoinFailure {
             JoinProgress::IceConnected => format!(
                 "{who} could not connect over NetherNet: their device answered this server, but the connection \
                  stalled after that. A firewall or a hosting provider's DDoS filter may be dropping other packets \
-                 their device sends to UDP port {}.",
+                 their device sends {}.",
+                if self.relayed {
+                    "through the PROXY protocol relays".to_owned()
+                } else {
+                    format!("to UDP port {}", self.port)
+                }
+            ),
+            JoinProgress::None if self.relayed => format!(
+                "{who} could not connect over NetherNet: nothing arrived through the PROXY protocol relays this server \
+                 advertises. Each relay has to forward to UDP port {} and be listed.",
                 self.port
             ),
             JoinProgress::None => format!(
@@ -90,6 +100,30 @@ impl JoinFailure {
             ),
         }
     }
+}
+
+/// How a connection is doing, as of about a second ago.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NetherNetStats {
+    /// How this side and the client were found, such as `host -> srflx`.
+    pub path: String,
+    /// Unknown until the first check of the selected path came back.
+    pub round_trip: Option<Duration>,
+    /// What waits for the client to acknowledge it, or to be sent at all.
+    pub queued_to_send: usize,
+    /// What arrived and was not read yet.
+    pub unread: usize,
+    pub bytes_sent: u64,
+    pub bytes_received: u64,
+}
+
+/// What the transport reports now and then.
+#[derive(Default)]
+struct Measured {
+    path: String,
+    round_trip: Option<Duration>,
+    bytes_sent: u64,
+    bytes_received: u64,
 }
 
 enum Command {
@@ -108,6 +142,9 @@ struct Shared {
     in_transport: AtomicUsize,
     /// Bytes received that nobody has read yet.
     unread: AtomicUsize,
+    /// Set once, when ICE found a direct path after one through the client's TURN relay.
+    moved: OnceLock<SourcedAddress>,
+    measured: std::sync::Mutex<Measured>,
 }
 
 impl Shared {
@@ -119,7 +156,8 @@ impl Shared {
 
 /// The message channel of a connected client.
 pub(in crate::network) struct NetherNetChannel {
-    remote: SocketAddr,
+    signaled: SourcedAddress,
+    reported: SourcedAddress,
     commands: mpsc::UnboundedSender<Command>,
     messages: Mutex<mpsc::UnboundedReceiver<Bytes>>,
     shared: Arc<Shared>,
@@ -129,9 +167,27 @@ pub(in crate::network) struct NetherNetChannel {
 }
 
 impl NetherNetChannel {
-    /// Where the client's traffic comes from.
-    pub fn remote(&self) -> SocketAddr {
-        self.remote
+    /// Where signaling met the client.
+    pub fn signaled(&self) -> SourcedAddress {
+        self.signaled
+    }
+
+    /// Where the client counts as being.
+    pub fn reported(&self) -> &SourcedAddress {
+        self.shared.moved.get().unwrap_or(&self.reported)
+    }
+
+    pub fn stats(&self) -> NetherNetStats {
+        let shared = &self.shared;
+        let measured = shared.measured.lock().unwrap_or_else(PoisonError::into_inner);
+        NetherNetStats {
+            path: measured.path.clone(),
+            round_trip: measured.round_trip,
+            queued_to_send: shared.handed_over.load(Ordering::Acquire) + shared.in_transport.load(Ordering::Acquire),
+            unread: shared.unread.load(Ordering::Acquire),
+            bytes_sent: measured.bytes_sent,
+            bytes_received: measured.bytes_received,
+        }
     }
 
     pub fn is_closed(&self) -> bool {
@@ -203,6 +259,18 @@ struct DataChannel {
 /// Why the task stops, without a reason when this side wanted it to.
 struct Ended(Option<DisconnectReason>);
 
+/// Who joins, and what signaling knows about them.
+pub(super) struct Joining {
+    pub player: PlayerIdentity,
+    pub signaled: SourcedAddress,
+    /// Report the address a signaling proxy declared rather than where the traffic comes from.
+    pub prefer_proxied: bool,
+    /// The kinds of the candidates this side checks, by where they point.
+    pub candidates: HashMap<SocketAddr, String>,
+    /// What the client says are its TURN relays.
+    pub turn_relays: Vec<SocketAddr>,
+}
+
 /// The task that runs one client's connection.
 pub(super) struct Peer {
     rtc: Rtc,
@@ -220,6 +288,9 @@ pub(super) struct Peer {
     unreliable: Option<DataChannel>,
     /// Where the transport last sent to, which is the pair ICE selected.
     selected: Option<SocketAddr>,
+    joining: Joining,
+    /// Where the client's traffic came from when it connected, or since it moved off its TURN relay.
+    media: Option<SourcedAddress>,
     progress: JoinProgress,
     done: watch::Sender<bool>,
 }
@@ -230,7 +301,7 @@ impl Peer {
         route: Route,
         datagrams: mpsc::Receiver<Datagram>,
         local: Vec<SocketAddr>,
-        player: &PlayerIdentity,
+        joining: Joining,
         accepted: mpsc::Sender<Connection>,
     ) -> Self {
         let (command_sender, commands) = mpsc::unbounded_channel();
@@ -238,12 +309,13 @@ impl Peer {
         let (done, done_receiver) = watch::channel(false);
         let shared = Arc::<Shared>::default();
         let channel = NetherNetChannel {
-            remote: local[0], // replaced by the selected pair before anyone sees it
+            signaled: joining.signaled,
+            reported: joining.signaled, // replaced with the selected pair before anyone sees it
             commands: command_sender,
             messages: Mutex::new(message_receiver),
             shared: shared.clone(),
             done: done_receiver,
-            binding: TransportIdentityBinding::new(player.public_key),
+            binding: TransportIdentityBinding::new(joining.player.public_key),
         };
         Self {
             rtc,
@@ -258,14 +330,17 @@ impl Peer {
             reliable: None,
             unreliable: None,
             selected: None,
+            joining,
+            media: None,
             progress: JoinProgress::None,
             done,
         }
     }
 
     /// Runs the connection to its end. Returns how far it got if the client never got connected.
-    pub async fn run(mut self, port: u16, player: Option<String>) -> Option<JoinFailure> {
-        let Ended(reason) = match self.drive().await {
+    pub async fn run(mut self, port: u16) -> Option<JoinFailure> {
+        let mut failed = "the peer connection failed";
+        let Ended(reason) = match self.drive(&mut failed).await {
             Ok(()) => Ended(None),
             Err(ended) => ended,
         };
@@ -276,14 +351,18 @@ impl Peer {
         self.shared.closed.store(true, Ordering::Release);
         self.goodbye().await;
         self.done.send_replace(true);
-        self.channel.is_some().then_some(JoinFailure {
-            player,
+        let stopped = self.accepted.is_closed();
+        (self.channel.is_some() && !stopped).then_some(JoinFailure {
+            player: self.joining.player.name,
+            client: self.joining.signaled.address,
+            reason: failed,
             progress: self.progress,
             port,
+            relayed: self.route.is_relayed(),
         })
     }
 
-    async fn drive(&mut self) -> Result<(), Ended> {
+    async fn drive(&mut self, failed: &mut &'static str) -> Result<(), Ended> {
         let started = Instant::now();
         let mut closing: Option<Instant> = None;
         loop {
@@ -298,7 +377,7 @@ impl Peer {
             } else if self.channel.is_some() {
                 let deadline = started + HANDSHAKE_TIMEOUT;
                 if Instant::now() >= deadline {
-                    debug!("A NetherNet join timed out");
+                    *failed = "timed out";
                     return Ok(());
                 }
                 wake = wake.min(deadline);
@@ -315,6 +394,8 @@ impl Peer {
                     Some(Command::Close) | None if self.shared.reason.get().is_some() => return Ok(()),
                     Some(Command::Close) | None => closing = Some(Instant::now() + DRAIN_TIMEOUT),
                 },
+                // The listener stopped, so nobody is left to take the client
+                () = self.accepted.closed(), if self.channel.is_some() => return Ok(()),
                 () = tokio::time::sleep_until(wake.into()) => self.input(Input::Timeout(Instant::now()))?,
             }
         }
@@ -327,8 +408,10 @@ impl Peer {
                 Ok(Output::Timeout(wake)) => return Ok(wake),
                 Ok(Output::Transmit(datagram)) => {
                     // STUN goes everywhere, DTLS only along the selected pair
-                    if datagram.contents.first().is_some_and(|first| *first >= 20) {
-                        self.selected = Some(datagram.destination);
+                    if datagram.contents.first().is_some_and(|first| *first >= 20)
+                        && self.selected.replace(datagram.destination) != Some(datagram.destination)
+                    {
+                        self.on_path(datagram.destination);
                     }
                     self.route.send(&datagram.contents, datagram.destination).await;
                 }
@@ -343,7 +426,7 @@ impl Peer {
     }
 
     fn receive(&mut self, datagram: Datagram) -> Result<(), Ended> {
-        let Datagram { source, contents } = datagram;
+        let Datagram { source, relay, contents } = datagram;
         let Some(&destination) = self.local.iter().find(|local| local.is_ipv4() == source.is_ipv4()) else {
             return Ok(());
         };
@@ -355,7 +438,7 @@ impl Peer {
             return Ok(());
         }
         if contents[0] < 4 {
-            self.route.authenticated(source);
+            self.route.authenticated(source, relay);
         }
         self.input(input)
     }
@@ -371,7 +454,9 @@ impl Peer {
             Event::IceConnectionStateChange(IceConnectionState::Disconnected)
                 if self.progress != JoinProgress::None =>
             {
-                return Err(Ended(Some(DisconnectReason::ConnectionLost)));
+                // Java's transport gives up on unacknowledged data a little before it gives up on the path
+                let waiting = self.held() > 0;
+                return Err(Ended(Some(if waiting { DisconnectReason::TimedOut } else { DisconnectReason::ConnectionLost })));
             }
             Event::Connected => self.progress = JoinProgress::PeerConnected,
             Event::ChannelOpen(id, label) => self.on_open(id, &label)?,
@@ -383,6 +468,13 @@ impl Peer {
                 self.unreliable.take_if(|channel| channel.id == id);
             }
             Event::Closed => return Err(Ended(Some(DisconnectReason::ClosedByRemotePeer))),
+            Event::PeerStats(stats) => {
+                let mut measured = self.shared.measured.lock().unwrap_or_else(PoisonError::into_inner);
+                measured.bytes_sent = stats.peer_bytes_tx;
+                measured.bytes_received = stats.peer_bytes_rx;
+                let pair = stats.selected_candidate_pair;
+                measured.round_trip = pair.and_then(|pair| pair.current_round_trip_time).or(measured.round_trip);
+            }
             _ => {}
         }
         Ok(())
@@ -412,13 +504,48 @@ impl Peer {
             return Ok(());
         };
         if let Some(channel) = self.channel.take() {
-            let connection = Connection::from_nethernet(NetherNetChannel { remote, ..channel });
+            let media = self.media_at(remote);
+            self.media = Some(media);
+            let connection = Connection::from_nethernet(NetherNetChannel {
+                reported: SourcedAddress::reported(self.joining.signaled, media, self.joining.prefer_proxied),
+                ..channel
+            });
             if self.accepted.try_send(connection).is_err() {
                 debug!("Closing a client nobody accepts");
                 return Err(Ended(None));
             }
         }
         Ok(())
+    }
+
+    /// What the other end of a path is. A TURN relay counts as one only by the client's word.
+    fn media_at(&self, remote: SocketAddr) -> SourcedAddress {
+        let via = self.route.relay_of(remote);
+        let source = if self.joining.turn_relays.contains(&remote) {
+            AddressSource::Turn
+        } else if via.is_some() {
+            AddressSource::IceProxyProtocol
+        } else {
+            AddressSource::Ice
+        };
+        SourcedAddress { address: remote, source, via }
+    }
+
+    /// Takes note of the path ICE selected. Once connected, the client's own address is reported as
+    /// soon as a path to it takes the place of its TURN relay.
+    fn on_path(&mut self, remote: SocketAddr) {
+        let kind = self.joining.candidates.get(&remote).map_or("prflx", String::as_str);
+        self.shared.measured.lock().unwrap_or_else(PoisonError::into_inner).path = format!("host -> {kind}");
+        let Some(taken) = self.media else {
+            return; // Not connected yet
+        };
+        let media = self.media_at(remote);
+        if taken.gives_way_to(media, self.route.is_relayed()) {
+            debug!("A NetherNet connection moved off its TURN relay");
+            self.media = Some(media);
+            let reported = SourcedAddress::reported(self.joining.signaled, media, self.joining.prefer_proxied);
+            let _ = self.shared.moved.set(reported);
+        }
     }
 
     fn on_data(&mut self, id: ChannelId, segment: &[u8]) -> Result<(), Ended> {
@@ -499,4 +626,63 @@ impl Peer {
 fn failed(error: &str0m::RtcError) -> Ended {
     debug!("The transport of a NetherNet connection failed: {error}");
     Ended(Some(DisconnectReason::TransportFailed))
+}
+
+/// Ported from: org/cloudburstmc/netty/channel/nethernet/JoinFailedMessageTest.java
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn says_what_kept_a_client_out() {
+        let failure = |progress, relayed| JoinFailure {
+            player: None,
+            client: ([127, 0, 0, 1], 1).into(),
+            reason: "timed out",
+            progress,
+            port: 19132,
+            relayed,
+        };
+        for (progress, relayed, message, detail) in [
+            (
+                JoinProgress::None,
+                false,
+                "Steve could not connect over NetherNet: no network path to this server was found. Their device needs \
+                 to reach UDP port 19132 on one of the addresses this server advertises.",
+                "timed out",
+            ),
+            (
+                JoinProgress::None,
+                true,
+                "Steve could not connect over NetherNet: nothing arrived through the PROXY protocol relays this server \
+                 advertises. Each relay has to forward to UDP port 19132 and be listed.",
+                "timed out",
+            ),
+            (
+                JoinProgress::IceConnected,
+                false,
+                "Steve could not connect over NetherNet: their device answered this server, but the connection stalled \
+                 after that. A firewall or a hosting provider's DDoS filter may be dropping other packets their device \
+                 sends to UDP port 19132.",
+                "timed out, after ICE connected",
+            ),
+            (
+                JoinProgress::IceConnected,
+                true,
+                "Steve could not connect over NetherNet: their device answered this server, but the connection stalled \
+                 after that. A firewall or a hosting provider's DDoS filter may be dropping other packets their device \
+                 sends through the PROXY protocol relays.",
+                "timed out, after ICE connected",
+            ),
+            (
+                JoinProgress::PeerConnected,
+                false,
+                "Steve reached this server over NetherNet, but the connection did not finish setting up.",
+                "timed out, after the peer connected",
+            ),
+        ] {
+            let failure = failure(progress, relayed);
+            assert_eq!((failure.message("Steve").as_str(), failure.detail().as_str()), (message, detail));
+        }
+    }
 }

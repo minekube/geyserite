@@ -759,7 +759,7 @@ impl CachedEntityWithType {
         use crate::level::block::get_water_level;
 
         let pos = self.base.position();
-        let block_state = session.chunk_cache().read().get_block_at(
+        let block_state = session.get_block_at(
             pos.x.floor() as i32,
             pos.y.floor() as i32,
             pos.z.floor() as i32,

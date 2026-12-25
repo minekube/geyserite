@@ -223,6 +223,7 @@ fn main() {
     buf.clear();
     animate.serialize(&mut buf, 859);
     println!("v859: {} bytes (has data, no rowing_time)", buf.len());
+    println!("v859 read back: {:?}", AnimatePacket::deserialize(&mut buf.split().freeze(), 859));
 
     buf.clear();
     animate.serialize(&mut buf, 900);

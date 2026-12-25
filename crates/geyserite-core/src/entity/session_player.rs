@@ -213,7 +213,7 @@ impl SessionPlayerEntity {
         self.send_attribute(session, AttributeType::MovementSpeed, movement_speed);
     }
 
-    fn send_attribute(&self, session: &GeyserSession, it: AttributeType, data: AttributeData) {
+    pub(crate) fn send_attribute(&self, session: &GeyserSession, it: AttributeType, data: AttributeData) {
         let mut packet = UpdateAttributesPacket::new(self.geyser_id());
         packet.attributes.push(it.to_bedrock(data));
         session.send_packet(&packet);
@@ -367,12 +367,12 @@ impl SessionPlayerEntity {
     }
 
     pub fn block_at_feet(&self, session: &GeyserSession) -> BlockState {
-        block_at(session, self.position().block())
+        session.block_at(self.position().block())
     }
 
     /// How fast the player goes up with a jump
     pub fn jump_velocity(&self, session: &GeyserSession) -> f32 {
-        let below = block_at(session, self.position().down(0.1).block());
+        let below = session.block_at(self.position().down(0.1).block());
         let is_honey = below.block().is_some_and(|block| block.id() == "honey_block");
         let velocity = if is_honey { 0.42 * 0.6 } else { 0.42 };
         velocity + 0.1 * session.effect_cache().read().jump_power() as f32
@@ -383,7 +383,7 @@ impl SessionPlayerEntity {
             return false;
         }
         let (x, y, z) = self.position().block();
-        let state = block_at(session, (x, y, z));
+        let state = session.block_at((x, y, z));
         let Some(block) = state.block() else { return false };
         let climbable = ResourceKey::parse(&BlockTag::climbable().identifier());
         if session.tag_cache().is_block_in_tag(&climbable, block.registry_id()) {
@@ -391,7 +391,7 @@ impl SessionPlayerEntity {
         }
         // An open trapdoor continues the ladder below it
         block.class() == BlockClass::TrapDoorBlock && state.is_true("open") && {
-            let below = block_at(session, (x, y - 1, z));
+            let below = session.block_at((x, y - 1, z));
             below.block().is_some_and(|block| block.id() == "ladder")
                 && below.value("facing") == state.value("facing")
         }
@@ -500,6 +500,3 @@ fn resize(session: &GeyserSession, entity: &dyn Entity, width: f32, height: f32)
     super::send_dirty_entity_data(session, entity);
 }
 
-fn block_at(session: &GeyserSession, (x, y, z): (i32, i32, i32)) -> BlockState {
-    BlockState::from_java_id(session.chunk_cache().read().get_block_at(x, y, z))
-}

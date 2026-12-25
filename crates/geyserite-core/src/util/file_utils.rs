@@ -51,6 +51,19 @@ pub fn read_to_bytes(path: impl AsRef<Path>) -> Result<Vec<u8>, FileError> {
     fs::read(path).map_err(FileError::Io)
 }
 
+/// Writes a file that only the user who runs Geyser may read, for logins and keys.
+pub fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(path)?;
+    // The mode above is only for new files
+    #[cfg(unix)]
+    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    file.write_all(contents)
+}
+
 /// Write string to a file
 pub fn write_string(path: impl AsRef<Path>, contents: &str) -> Result<(), FileError> {
     fs::write(path, contents).map_err(FileError::Io)

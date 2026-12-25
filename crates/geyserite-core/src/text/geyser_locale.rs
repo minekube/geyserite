@@ -7,11 +7,10 @@
 //! config overrides some or all of its texts.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
 use once_cell::sync::Lazy;
-
-use crate::geyser::Geyser;
 
 /// The config value to use the locale of the system
 pub const SYSTEM_LOCALE: &str = "system";
@@ -20,22 +19,8 @@ const ENGLISH: &str = "en_US";
 
 type Translations = HashMap<String, String>;
 
-macro_rules! bundled {
-    ($($locale:ident),*) => {
-        &[$((
-            stringify!($locale),
-            include_str!(concat!("../../../../resources/languages/texts/", stringify!($locale), ".properties")),
-        )),*]
-    };
-}
-
-#[rustfmt::skip]
-const BUNDLED: &[(&str, &str)] = bundled![
-    af_ZA, ar_SA, be_BY, bg_BG, cs_CZ, da_DK, de_DE, el_GR, en_GB, en_US,
-    es_ES, es_MX, fa_IR, fi_FI, fr_CA, fr_FR, he_IL, hi_IN, hu_HU, id_ID,
-    it_IT, ja_JP, ko_KR, nb_NO, nl_NL, pl_PL, pt_BR, pt_PT, ro_RO, ru_RU,
-    sk_SK, sv_SE, tr_TR, uk_UA, vi_VN, zh_CN, zh_TW
-];
+/// The folder with translations of the user's own.
+static LANGUAGES: RwLock<Option<PathBuf>> = RwLock::new(None);
 
 /// The translations of every loaded locale. English is always there, the others fall back to it.
 static LOCALE_MAPPINGS: Lazy<RwLock<HashMap<String, Translations>>> =
@@ -46,15 +31,23 @@ static DEFAULT_LOCALE: Lazy<RwLock<String>> = Lazy::new(|| RwLock::new(ENGLISH.t
 pub struct GeyserLocale;
 
 impl GeyserLocale {
-    /// Sets the default locale to the one in the config, or the one of the system
-    pub fn init(config_locale: &str) {
-        let system = Self::load(&system_locale());
-        let configured = if config_locale == SYSTEM_LOCALE { None } else { Self::load(config_locale) };
-        if config_locale != SYSTEM_LOCALE && configured.is_none() && system.is_none() {
-            tracing::warn!("{} is not a valid Bedrock language.", system_locale());
+    /// Loads the locale of the system, and English as the fallback. `languages` is a folder in which
+    /// users can put translations of their own.
+    pub fn init(languages: &Path) {
+        *LANGUAGES.write().unwrap() = Some(languages.to_owned());
+        *LOCALE_MAPPINGS.write().unwrap() = HashMap::from([(ENGLISH.to_string(), read_translations(ENGLISH))]);
+        *DEFAULT_LOCALE.write().unwrap() = Self::load(&system_locale()).unwrap_or_else(|| ENGLISH.to_string());
+    }
+
+    /// Takes the locale of the config, now that it is known.
+    pub fn finalize_default_locale(config_locale: &str) {
+        // The one of the system already is the default
+        if config_locale == SYSTEM_LOCALE {
+            return;
         }
-        if let Some(locale) = configured.or(system) {
-            *DEFAULT_LOCALE.write().unwrap() = locale;
+        match Self::load(config_locale) {
+            Some(locale) => *DEFAULT_LOCALE.write().unwrap() = locale,
+            None => tracing::warn!("{config_locale} is not a valid Bedrock language."),
         }
     }
 
@@ -126,19 +119,19 @@ fn system_locale() -> String {
 
 /// The translations that come with Geyserite, with the ones of the user on top
 fn read_translations(locale: &str) -> Translations {
-    let mut translations = BUNDLED
-        .iter()
-        .find(|(name, _)| *name == locale)
-        .map(|(_, content)| parse_properties(content))
-        .unwrap_or_default();
     // The locale comes from the client, only names of a locale may become a path
-    if let (Some(geyser), true) = (Geyser::try_instance(), locale.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')) {
-        let path = geyser.config_folder().join("languages").join(format!("{locale}.properties"));
-        if path.exists() {
-            match std::fs::read_to_string(path) {
-                Ok(content) => translations.extend(parse_properties(&content)),
-                Err(error) => tracing::error!(%error, "Unable to load custom language override!"),
-            }
+    if !locale.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Translations::new();
+    }
+    let file = format!("{locale}.properties");
+    let mut translations = crate::resources::read(&format!("languages/texts/{file}"))
+        .map(|bundled| parse_properties(&String::from_utf8_lossy(&bundled)))
+        .unwrap_or_default();
+    let own = LANGUAGES.read().unwrap().as_ref().map(|folder| folder.join(file));
+    if let Some(own) = own.filter(|own| own.is_file()) {
+        match std::fs::read_to_string(own) {
+            Ok(content) => translations.extend(parse_properties(&content)),
+            Err(error) => tracing::error!(%error, "Unable to load custom language override!"),
         }
     }
     translations
@@ -278,12 +271,24 @@ mod tests {
     }
 
     #[test]
-    fn every_bundled_locale_can_be_loaded() {
-        for (locale, _) in BUNDLED {
-            assert_eq!(GeyserLocale::load(&locale.to_lowercase()).as_deref(), Some(*locale));
+    fn bundled_locales_can_be_loaded() {
+        for locale in ["af_ZA", "de_DE", "en_US", "nb_NO", "zh_TW"] {
+            assert_eq!(GeyserLocale::load(&locale.to_lowercase()).as_deref(), Some(locale));
         }
         assert_eq!(GeyserLocale::load("../../etc"), None);
         assert_eq!(GeyserLocale::load("xx_XX"), None);
+    }
+
+    #[test]
+    fn takes_translations_of_the_user_over_the_bundled_ones() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("fr_FR.properties"), "geyser.command.not_found=Rien").unwrap();
+        *LANGUAGES.write().unwrap() = Some(folder.path().to_owned());
+        assert_eq!(GeyserLocale::load("fr_fr").as_deref(), Some("fr_FR"));
+        *LANGUAGES.write().unwrap() = None;
+        assert_eq!(GeyserLocale::get_player_locale_string("geyser.command.not_found", "fr_FR", &[]), "Rien");
+        let ping = "geyser.commands.ping.desc";
+        assert_ne!(GeyserLocale::get_player_locale_string(ping, "fr_FR", &[]), ping);
     }
 
     #[test]

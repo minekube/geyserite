@@ -74,13 +74,9 @@ impl EntityEffectCache {
         self.entity_effects.remove(&effect);
     }
 
-    /// Clear all effects (used on dimension switch)
+    /// Forgets which effects the client has, as the server sends them again after a dimension switch
     pub fn clear(&mut self) {
         self.entity_effects.clear();
-        self.conduit_power = 0;
-        self.haste = 0;
-        self.mining_fatigue = 0;
-        self.jump_power = 0;
     }
 
     /// Get conduit power level (0 = no effect, 1+ = amplifier + 1)
@@ -101,38 +97,6 @@ impl EntityEffectCache {
     /// Get jump power level (0 = no effect, 1+ = amplifier + 1)
     pub fn jump_power(&self) -> i32 {
         self.jump_power
-    }
-
-    /// Calculate mining speed modifier based on active effects
-    ///
-    /// Returns the combined effect on mining speed from haste, mining fatigue,
-    /// and conduit power.
-    pub fn mining_speed_modifier(&self) -> f32 {
-        let mut modifier = 1.0f32;
-
-        // Haste increases mining speed by 20% per level
-        if self.haste > 0 {
-            modifier *= 1.0 + 0.2 * self.haste as f32;
-        }
-
-        // Conduit power also increases mining speed (like haste)
-        if self.conduit_power > 0 {
-            modifier *= 1.0 + 0.2 * self.conduit_power as f32;
-        }
-
-        // Mining fatigue decreases mining speed significantly
-        if self.mining_fatigue > 0 {
-            // Level 1: 70% slower, Level 2+: 91% slower per level
-            let fatigue_factor = match self.mining_fatigue {
-                1 => 0.3,
-                2 => 0.09,
-                3 => 0.0027,
-                _ => 0.00081, // Level 4+
-            };
-            modifier *= fatigue_factor;
-        }
-
-        modifier
     }
 }
 
@@ -186,7 +150,6 @@ mod tests {
         cache.clear();
 
         assert_eq!(cache.entity_effects().len(), 0);
-        assert_eq!(cache.haste(), 0);
-        assert_eq!(cache.jump_power(), 0);
+        assert!(!cache.has_effect(Effect::Haste));
     }
 }

@@ -2,4 +2,4 @@
 
 pub mod geyser_url_pack_codec;
 
-pub use geyser_url_pack_codec::GeyserUrlPackCodec;
+pub use geyser_url_pack_codec::{test_for_changes, GeyserUrlPackCodec};

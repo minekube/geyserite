@@ -1,349 +1,296 @@
-//! Dialog holder - manages an open dialog
+//! A dialog that is open and what the player does in it
 //!
 //! Ported from: org/geysermc/geyser/session/dialog/DialogHolder.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/dialog/DialogHolder.java
-//!
-//! Manages an open dialog, handling input, button presses, and after actions.
 
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::Duration;
 
-use parking_lot::RwLock;
+use parking_lot::Mutex;
+use serde_json::json;
+use tokio::time::Instant;
 
-use super::action::{CommandAction, DialogAction};
+use crate::session::form::{Form, FormValues};
+use crate::session::GeyserSession;
+use crate::text::{GeyserLocale, MinecraftLocale};
+use crate::translator::text::convert_message;
+
+use super::action::{send_custom_action, DialogAction};
 use super::button::DialogButton;
-use super::dialog::{AfterAction, Dialog, DialogType};
+use super::dialog::{AfterAction, Dialog};
 use super::input::ParsedInputs;
-use crate::session::{FormButton, GeyserSession};
 
-/// Manages an open dialog
-///
-/// This struct tracks the state of an open dialog and handles:
-/// - Executing button actions with proper after-action behavior
-/// - Remembering form inputs for restoration
-/// - Command confirmation dialogs
-/// - "Wait for response" screens
+/// How long the player has to wait for the server until they can go back
+const BACK_BUTTON_AFTER: Duration = Duration::from_secs(5);
+
 pub struct DialogHolder {
-    /// Reference to the session
-    session: Arc<GeyserSession>,
-    /// The dialog being managed
-    dialog: Dialog,
-    /// Time when "wait for response" screen was sent
-    response_wait_time: Option<Instant>,
-    /// Whether to show the "back" button on wait screen
+    dialog: Arc<Dialog>,
+    state: Mutex<State>,
+}
+
+#[derive(Default)]
+struct State {
+    /// Since when the player waits for an answer of the server
+    waiting_since: Option<Instant>,
     send_back_button: bool,
-    /// Whether the dialog should close after next action
     should_close: bool,
-    /// Last inputs entered by the user
-    last_inputs: RwLock<Option<ParsedInputs>>,
-    /// Whether this holder is still valid (the dialog is still open)
-    is_valid: bool,
+    last_inputs: Option<ParsedInputs>,
 }
 
 impl DialogHolder {
-    /// Create a new dialog holder
-    pub fn new(session: Arc<GeyserSession>, dialog: Dialog) -> Self {
-        Self {
-            session,
-            dialog,
-            response_wait_time: None,
-            send_back_button: false,
-            should_close: false,
-            last_inputs: RwLock::new(None),
-            is_valid: true,
-        }
+    pub fn new(dialog: Arc<Dialog>) -> Self {
+        Self { dialog, state: Mutex::default() }
     }
 
-    /// Get the session
-    pub fn session(&self) -> &GeyserSession {
-        &self.session
+    fn still_valid(self: &Arc<Self>, session: &GeyserSession) -> bool {
+        session.dialog_manager().is_open(self)
     }
 
-    /// Get the dialog
-    pub fn dialog(&self) -> &Dialog {
-        &self.dialog
+    /// Shows the dialog with what the player filled in before
+    pub fn send_form(self: &Arc<Self>, session: &GeyserSession) {
+        let inputs = self.state.lock().last_inputs.clone();
+        self.send_form_with(session, inputs.unwrap_or_else(|| self.dialog.default_inputs()));
     }
 
-    /// Check if this holder is still valid
-    pub fn is_valid(&self) -> bool {
-        self.is_valid
-    }
+    fn send_form_with(self: &Arc<Self>, session: &GeyserSession, inputs: ParsedInputs) {
+        let dialog = &self.dialog;
+        let locale = session.locale();
+        let buttons = dialog.buttons(session);
+        let holder = self.clone();
 
-    /// Invalidate this holder
-    pub fn invalidate(&mut self) {
-        self.is_valid = false;
-    }
-
-    /// Run a button action with the given inputs
-    ///
-    /// This method handles:
-    /// - Command confirmation for restricted/unknown commands
-    /// - URL display forms
-    /// - Dialog opening
-    /// - After action behavior (close, none, wait_for_response)
-    pub fn run_button(&mut self, button: Option<&DialogButton>, inputs: ParsedInputs) {
-        *self.last_inputs.write() = Some(inputs.clone());
-
-        if !self.is_valid {
-            return;
-        }
-
-        if self.run_action(button, &inputs) {
-            self.run_after_action();
-        }
-    }
-
-    /// Close the dialog (called when ESC is pressed or X is clicked)
-    pub fn close_dialog(&mut self, on_cancel: Option<&DialogButton>) {
-        if !self.is_valid {
-            return;
-        }
-
-        if self.dialog.can_close_with_escape {
-            self.should_close = true;
-            let inputs = self.last_inputs.read().clone()
-                .unwrap_or_else(|| self.dialog.default_inputs.clone());
-
-            if self.run_action(on_cancel, &inputs) {
-                self.session.close_dialog();
+        if dialog.inputs.is_empty() {
+            let mut form = Form::simple(&dialog.title)
+                .translated(MinecraftLocale::get_locale_string, &locale)
+                .content(&dialog.labels.join("\n\n"));
+            for button in &buttons {
+                form = form.button(&button.label);
             }
+            session.send_dialog_form(form.on_button(move |session, clicked| match clicked {
+                Some(clicked) => holder.run_button(session, &buttons[clicked], ParsedInputs::default()),
+                None => holder.close_dialog(session),
+            }));
+            return;
+        }
+
+        let mut form = Form::custom(&dialog.title).translated(MinecraftLocale::get_locale_string, &locale);
+        for label in &dialog.labels {
+            form = form.label(label);
+        }
+        form = inputs.add_to(form, &locale);
+        if dialog.notice_button().is_none() {
+            let labels: Vec<_> = buttons.iter().map(|button| &button.label).collect();
+            let title = GeyserLocale::get_player_locale_string("geyser.dialogs.select_action", &locale, &[]);
+            form = form.dropdown(&title, &labels, 0);
+        }
+        session.send_dialog_form(form.on_values(move |session, values| match values {
+            Some(values) => holder.read_inputs(session, &buttons, values),
+            None => holder.close_dialog(session),
+        }));
+    }
+
+    fn read_inputs(self: &Arc<Self>, session: &GeyserSession, buttons: &[DialogButton], mut values: FormValues) {
+        let inputs = ParsedInputs::read(&self.dialog.inputs, &mut values);
+        if inputs.has_errors() {
+            self.send_form_with(session, inputs);
+            return;
+        }
+        // A notice has no choice, its only button is the first one
+        let clicked = if self.dialog.notice_button().is_some() { 0 } else { values.next_index() };
+        if let Some(button) = buttons.get(clicked) {
+            self.run_button(session, button, inputs);
+        }
+    }
+
+    fn run_button(self: &Arc<Self>, session: &GeyserSession, button: &DialogButton, inputs: ParsedInputs) {
+        self.state.lock().last_inputs = Some(inputs.clone());
+        if self.still_valid(session) && self.run_action(session, Some(button), &inputs) {
+            self.run_after_action(session);
+        }
+    }
+
+    pub fn tick(self: &Arc<Self>, session: &GeyserSession) {
+        {
+            let mut state = self.state.lock();
+            let waited = state.waiting_since.is_some_and(|since| since.elapsed() > BACK_BUTTON_AFTER);
+            if !waited || state.send_back_button {
+                return;
+            }
+            state.send_back_button = true;
+        }
+        // It opens again with a button to go back
+        session.close_form();
+    }
+
+    /// The player clicked on the X in the corner, which counts as pressing escape. The client also
+    /// does this if it can't show the form or if it opens another one.
+    fn close_dialog(self: &Arc<Self>, session: &GeyserSession) {
+        if !self.still_valid(session) {
+            return;
+        }
+        if !self.dialog.can_close_with_escape {
+            self.reopen_dialog(session);
+            return;
+        }
+        let inputs = {
+            let mut state = self.state.lock();
+            state.should_close = true;
+            state.last_inputs.clone()
+        };
+        let inputs = inputs.unwrap_or_else(|| self.dialog.default_inputs());
+        if self.run_action(session, self.dialog.on_cancel(), &inputs) {
+            session.dialog_manager().close(session);
+        }
+    }
+
+    fn reopen_dialog(self: &Arc<Self>, session: &GeyserSession) {
+        if !self.still_valid(session) {
+            return;
+        }
+        let should_close = {
+            let mut state = self.state.lock();
+            state.waiting_since = None;
+            state.should_close
+        };
+        if should_close {
+            session.dialog_manager().close(session);
         } else {
-            // Dialog cannot be closed with ESC, reopen it
-            self.reopen_dialog();
+            self.send_form(session);
         }
     }
 
-    /// Tick the dialog holder
-    ///
-    /// Checks if "wait for response" timeout has been reached
-    pub fn tick(&mut self) {
-        if let Some(wait_time) = self.response_wait_time {
-            if !self.send_back_button && wait_time.elapsed().as_secs() > 5 {
-                self.send_back_button = true;
-                self.session.close_form();
-                // Form will be reopened with back button
-            }
-        }
-    }
-
-    /// Run the dialog's after action
-    fn run_after_action(&mut self) {
-        let inputs = self.last_inputs.read().clone()
-            .unwrap_or_else(|| self.dialog.default_inputs.clone());
-
+    /// What happens if the action of a button didn't open another dialog
+    fn run_after_action(self: &Arc<Self>, session: &GeyserSession) {
         match self.dialog.after_action {
-            AfterAction::None => {
-                // Keep dialog open with current inputs
-                self.restore_form(&inputs);
-            }
-            AfterAction::Close => {
-                // Close the dialog
-                self.session.close_dialog();
-            }
+            AfterAction::None => self.send_form(session),
+            AfterAction::Close => session.dialog_manager().close(session),
             AfterAction::WaitForResponse => {
-                // Show "waiting for response" screen
-                self.response_wait_time = Some(Instant::now());
-                self.send_back_button = false;
-                self.wait_for_response();
+                {
+                    let mut state = self.state.lock();
+                    state.waiting_since = Some(Instant::now());
+                    state.send_back_button = false;
+                }
+                self.wait_for_response(session);
             }
         }
     }
 
-    /// Run a button action
-    ///
-    /// Returns true if the after action should be run, false if not
-    /// (e.g., when a confirmation form was shown)
-    fn run_action(&mut self, button: Option<&DialogButton>, inputs: &ParsedInputs) -> bool {
-        let action = button.and_then(|b| b.action.as_ref());
+    /// Closes the dialog or does what comes after the action
+    fn finish(self: &Arc<Self>, session: &GeyserSession) {
+        let should_close = self.state.lock().should_close;
+        if should_close {
+            session.dialog_manager().close(session);
+        } else {
+            self.run_after_action(session);
+        }
+    }
 
-        if let Some(action) = action {
-            match action {
-                DialogAction::RunCommand(cmd) => {
-                    let command = cmd.trimmed_command(&self.session, inputs);
-                    self.handle_command(&command, inputs);
-                    false
-                }
-                DialogAction::DynamicRunCommand(cmd) => {
-                    let command = cmd.trimmed_command(&self.session, inputs);
-                    self.handle_command(&command, inputs);
-                    false
-                }
-                DialogAction::OpenUrl(url) => {
-                    self.show_url(&url.url);
-                    false
-                }
-                DialogAction::ShowDialog(_) => {
-                    action.run(&self.session, inputs);
-                    false
-                }
-                _ => {
-                    action.run(&self.session, inputs);
-                    true
-                }
+    fn wait_for_response(self: &Arc<Self>, session: &GeyserSession) {
+        let back_button = self.state.lock().send_back_button;
+        let content =
+            if back_button { "geyser.dialogs.waiting_for_a_while" } else { "geyser.dialogs.waiting_for_response" };
+        let locale = session.locale();
+        let mut form = Form::simple("gui.waitingForResponse.title")
+            .translated(MinecraftLocale::get_locale_string, &locale)
+            .content(&GeyserLocale::get_player_locale_string(content, &locale, &[]));
+        if back_button {
+            form = form.button("gui.back");
+        }
+        let holder = self.clone();
+        session.send_dialog_form(form.on_button(move |session, clicked| {
+            if clicked.is_some() {
+                session.dialog_manager().close(session);
+            } else if holder.still_valid(session) {
+                holder.wait_for_response(session);
             }
-        } else {
-            true
-        }
+        }));
     }
 
-    /// Handle a command action
-    fn handle_command(&mut self, command: &str, _: &ParsedInputs) {
-        let root = command.split_whitespace().next().unwrap_or("").to_string();
-
-        // Check if command requires confirmation
-        let restricted = self.session.restricted_commands().contains(&root);
-        let known = self.session.known_commands().contains(&root);
-
-        if restricted {
-            self.show_command_confirmation(command, false);
-        } else if !known {
-            self.show_command_confirmation(command, true);
-        } else {
-            self.session.send_command(command);
-        }
-    }
-
-    /// Show command confirmation form
-    fn show_command_confirmation(&mut self, command: &str, unknown: bool) {
-        let title = "Confirm Command";
-        let content = if unknown {
-            format!("This command may have errors:\n§e{}§r\n\nAre you sure you want to run it?", command)
-        } else {
-            format!("This command requires operator permissions:\n§e{}§r\n\nAre you sure you want to run it?", command)
+    /// Whether the dialog is done, which it isn't if the action opened something else
+    fn run_action(
+        self: &Arc<Self>,
+        session: &GeyserSession,
+        button: Option<&DialogButton>,
+        inputs: &ParsedInputs,
+    ) -> bool {
+        let Some(action) = button.and_then(|button| button.action.as_ref()) else {
+            return true;
         };
-
-        // Use a modal form for yes/no confirmation
-        self.session.send_dialog_modal_form(
-            &title,
-            &content,
-            "gui.yes",
-            "gui.no",
-        );
-
-        // Note: The actual response handling happens in modal_form_response.rs
-        // The command execution is handled there, not stored here
-        log_command_confirmation(command.len(), unknown);
-    }
-
-    /// Show URL form
-    fn show_url(&mut self, url: &str) {
-        // Show a simple form with the URL
-        // Bedrock can't open URLs directly, so we show them to the user
-        let title = "Open URL";
-        let content = format!("The server wants to open this URL:\n\n§b{}§r\n\nCopy the URL and open it in your browser.", url);
-
-        let buttons = vec![
-            FormButton::new("Close"),
-        ];
-
-        self.session
-            .send_dialog_simple_form(&title, &content, &buttons);
-        log_url_form(url.len());
-    }
-
-    /// Show "waiting for response" form
-    fn wait_for_response(&self) {
-        let title = "Waiting for Response";
-        let content = if self.send_back_button {
-            "The server is taking a while to respond.\nYou can go back to the previous dialog."
-        } else {
-            "Waiting for server response..."
-        };
-
-        let buttons = if self.send_back_button {
-            vec![FormButton::new("Back")]
-        } else {
-            vec![]
-        };
-
-        self.session
-            .send_dialog_simple_form(&title, content, &buttons);
-        tracing::debug!("Showing wait for response form (back button: {})", self.send_back_button);
-    }
-
-    /// Reopen the dialog with last inputs
-    fn reopen_dialog(&self) {
-        if !self.is_valid {
-            return;
-        }
-
-        let inputs = self.last_inputs.read().clone();
-        if let Some(inputs) = inputs {
-            self.restore_form(&inputs);
-        } else {
-            self.send_form();
-        }
-    }
-
-    /// Send the dialog form to the client
-    fn send_form(&self) {
-        self.build_and_send_form(None);
-    }
-
-    /// Restore the dialog form with the given inputs
-    fn restore_form(&self, inputs: &ParsedInputs) {
-        self.build_and_send_form(Some(inputs));
-    }
-
-    /// Build and send the Bedrock form based on dialog type
-    fn build_and_send_form(&self, _: Option<&ParsedInputs>) {
-        let title = self.dialog.form_title();
-        let content = self.dialog.body_text();
-
-        // Build buttons from dialog
-        let buttons: Vec<FormButton> = self.dialog.buttons.iter()
-            .map(|b| FormButton::new(&b.label))
-            .collect();
-
-        match self.dialog.dialog_type {
-            DialogType::Notice => {
-                // Simple form with just content and optional buttons
-                self.session
-                    .send_dialog_simple_form(title, &content, &buttons);
+        if let Some(command) = action.command(inputs) {
+            // The player has to confirm commands that are unknown or that need the permissions of an
+            // operator. The arguments could need them too, but that isn't checked.
+            let root = command.split(' ').next().unwrap_or_default();
+            let contains = |commands: Vec<String>| commands.iter().any(|command| command == root);
+            if contains(session.restricted_commands()) {
+                self.show_command_confirmation(session, command, "multiplayer.confirm_command.permissions_required");
+                return false;
             }
-            DialogType::Confirmation => {
-                // Modal form with two buttons (yes/no style)
-                let button1 = buttons.get(0).map(|b| b.text.as_str()).unwrap_or("Yes");
-                let button2 = buttons.get(1).map(|b| b.text.as_str()).unwrap_or("No");
-                self.session
-                    .send_dialog_modal_form(title, &content, button1, button2);
+            if !contains(session.known_commands()) {
+                self.show_command_confirmation(session, command, "multiplayer.confirm_command.parse_errors");
+                return false;
             }
-            DialogType::MultiAction | DialogType::ServerLinks | DialogType::DialogList => {
-                // Simple form with multiple buttons
-                self.session
-                    .send_dialog_simple_form(title, &content, &buttons);
-            }
+            session.send_command(&command);
+            return true;
         }
-
-        log_dialog_form(title.len(), self.dialog.dialog_type, buttons.len());
+        match action {
+            DialogAction::OpenUrl(url) => {
+                self.show_url(session, url);
+                return false;
+            }
+            DialogAction::ShowDialog(dialog) => {
+                session.dialog_manager().open_dialog(session, dialog.clone());
+                return false;
+            }
+            DialogAction::ShowUnreadDialog(dialog) => {
+                session.dialog_manager().open_read(session, Dialog::from_nbt(session, dialog));
+                return false;
+            }
+            DialogAction::Custom { id, payload } => send_custom_action(session, id, payload.clone()),
+            DialogAction::DynamicCustom { id, additions } => {
+                let mut payload = inputs.as_nbt_map();
+                payload.extend(additions.clone());
+                send_custom_action(session, id, payload);
+            }
+            DialogAction::RunCommand(_) | DialogAction::DynamicRunCommand(_) => {}
+        }
+        true
     }
-}
 
-/// A substituted command may contain form input or credentials; log its shape only.
-pub(crate) fn log_command_confirmation(command_len: usize, unknown: bool) {
-    tracing::debug!(
-        "Showing command confirmation (command_len={command_len}, unknown={unknown}, content=redacted)"
-    );
-}
+    fn show_command_confirmation(self: &Arc<Self>, session: &GeyserSession, command: String, reason: &str) {
+        let locale = session.locale();
+        let content = json!({ "translate": reason, "with": [{ "text": command, "color": "yellow" }] });
+        let form = Form::modal("multiplayer.confirm_command.title", "", "", "")
+            .translated(MinecraftLocale::get_locale_string, &locale)
+            .content(&convert_message(&content.to_string(), &locale))
+            .buttons("gui.yes", "gui.no");
+        let holder = self.clone();
+        session.send_dialog_form(form.on_choice(move |session, choice| {
+            if choice == Some(true) {
+                session.send_command(&command);
+                holder.finish(session);
+            } else {
+                // The player goes back to the dialog, even if it was about to close
+                holder.state.lock().should_close = false;
+                holder.reopen_dialog(session);
+            }
+        }));
+    }
 
-pub(crate) fn log_url_form(url_len: usize) {
-    tracing::debug!("Showing URL form (url_len={url_len}, content=redacted)");
-}
-
-pub(crate) fn log_dialog_form(dialog_title_len: usize, dialog_type: DialogType, button_count: usize) {
-    tracing::debug!(
-        "Sent dialog form (title_len={dialog_title_len}, type={dialog_type:?}, button_count={button_count})"
-    );
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_dialog_holder_creation() {
-        // Can't easily test without a session, but we can test the struct exists
-        let dialog = Dialog::default();
-        assert!(dialog.can_close_with_escape);
+    fn show_url(self: &Arc<Self>, session: &GeyserSession, url: &str) {
+        let locale = session.locale();
+        let explanation = GeyserLocale::get_player_locale_string("geyser.dialogs.open_url", &locale, &[]);
+        let content = json!({
+            "text": explanation,
+            "extra": ["\n\n", url, "\n\n", { "translate": "chat.link.warning", "color": "red" }],
+        });
+        let form = Form::simple("chat.link.open")
+            .translated(MinecraftLocale::get_locale_string, &locale)
+            .content(&convert_message(&content.to_string(), &locale))
+            .button("gui.ok");
+        let holder = self.clone();
+        session.send_dialog_form(form.on_button(move |session, _| {
+            if holder.still_valid(session) {
+                holder.finish(session);
+            }
+        }));
     }
 }

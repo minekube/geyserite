@@ -150,7 +150,7 @@ impl GeyserSession {
         // The client doesn't move at all anymore after a speed of 0
         base.walk_speed = if self.walk_speed() == 0.0 { 0.01 } else { self.walk_speed() };
 
-        let mut packet = UpdateAbilitiesPacket::new(self.geyser_id() as i64)
+        let mut packet = UpdateAbilitiesPacket::new(self.player_entity().geyser_id() as i64)
             .with_player_permission(if is_operator {
                 AbilityPlayerPermission::Operator
             } else {

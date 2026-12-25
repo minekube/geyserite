@@ -214,14 +214,6 @@ struct JsonBiomeDefinition {
     temperature: f32,
     downfall: f32,
     #[serde(default)]
-    red_spore_density: f32,
-    #[serde(default)]
-    blue_spore_density: f32,
-    #[serde(default)]
-    ash_density: f32,
-    #[serde(default)]
-    white_ash_density: f32,
-    #[serde(default)]
     foliage_snow: f32,
     depth: f32,
     scale: f32,
@@ -230,7 +222,6 @@ struct JsonBiomeDefinition {
     #[serde(default)]
     tags: Option<Vec<String>>,
     id: Option<String>,
-    chunk_gen_data: Option<serde_json::Value>, // Complex, usually null in stripped version
 }
 
 /// Biome definitions registry for BiomeDefinitionListPacket
@@ -350,7 +341,7 @@ impl BiomeDefinitions {
             buf.put_u8(0); // not present
         }
 
-        // Chunk gen data (optional, always null in stripped version)
+        // Chunk gen data, which BiomeLoader never sets
         buf.put_u8(0); // not present
     }
 }

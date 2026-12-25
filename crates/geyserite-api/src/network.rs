@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/api/network/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/network
 
-use std::net::SocketAddr;
+use std::net::{SocketAddr, ToSocketAddrs};
 use serde::{Deserialize, Serialize};
 
 /// Authentication type for connecting to Java servers
@@ -64,7 +64,7 @@ pub enum SignalingMode {
 /// Signaling is how Bedrock players find this server to set up a NetherNet connection to it.
 ///
 /// Ported from: org/geysermc/geyser/configuration/GeyserConfig.java (SignalingConfig)
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct SignalingConfig {
     pub mode: SignalingMode,
@@ -73,10 +73,22 @@ pub struct SignalingConfig {
     /// UDP port is used. When empty, this machine's own addresses are sent, plus the address the
     /// player typed in.
     pub advertise_addresses: Vec<String>,
-    /// Asks public STUN servers for this machine's address. Not supported yet, therefore off by
-    /// default, unlike in Java
+    /// Asks STUN servers for this machine's address when `advertise_addresses` is empty
     pub stun_discovery: bool,
     pub builtin: BuiltinSignalingConfig,
+    pub nxs: NxsConfig,
+}
+
+impl Default for SignalingConfig {
+    fn default() -> Self {
+        Self {
+            mode: SignalingMode::default(),
+            advertise_addresses: Vec::new(),
+            stun_discovery: true,
+            builtin: BuiltinSignalingConfig::default(),
+            nxs: NxsConfig::default(),
+        }
+    }
 }
 
 /// Settings for built-in signaling.
@@ -86,72 +98,84 @@ pub struct BuiltinSignalingConfig {
     pub https: SignalingHttpsConfig,
 }
 
-/// Settings for serving built-in signaling over HTTPS. Not supported yet.
+/// Settings for serving built-in signaling over HTTPS, which refuses plain HTTP then.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "kebab-case")]
 pub struct SignalingHttpsConfig {
+    /// A PEM certificate chain, or a PKCS12 file if `private_key` is empty
     pub certificate: String,
+    pub private_key: String,
+    /// Of the PKCS12 file or an encrypted private key, or `file:/path/to/password`
+    pub password: String,
+}
+
+/// Settings for the external signaling service. Not supported yet.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NxsConfig {
+    pub token: String,
+    pub endpoint: String,
+}
+
+impl Default for NxsConfig {
+    fn default() -> Self {
+        Self { token: String::new(), endpoint: "https://agent.warden.cloud".to_string() }
+    }
 }
 
 /// Configuration for the Bedrock listener
+///
+/// Ported from: org/geysermc/geyser/configuration/GeyserConfig.java (BedrockConfig)
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "kebab-case")]
 pub struct BedrockListener {
-    /// Address to bind to. Built-in signaling uses its port over TCP, and over UDP it belongs to
-    /// RakNet if that is on, else to NetherNet
-    pub address: SocketAddr,
-    /// The UDP port of NetherNet connections, 0 for the port in `address`
-    #[serde(rename = "webrtc-port")]
+    /// The address to bind on
+    pub address: String,
+    /// Built-in signaling uses it over TCP, and over UDP it belongs to RakNet if that is on, else
+    /// to NetherNet
+    pub port: u16,
+    /// The UDP port of NetherNet connections, 0 for `port`
     pub webrtc_port: u16,
     pub transport: Transport,
     pub signaling: SignalingConfig,
-    /// MOTD to display
-    pub motd1: String,
-    pub motd2: String,
-    /// Server name shown in server list
-    pub server_name: String,
-    /// Enable proxy protocol (HAProxy)
-    #[serde(default)]
-    pub enable_proxy_protocol: bool,
-    /// Whitelisted IPs for proxy protocol (CIDR notation supported)
-    ///
-    /// When enable_proxy_protocol is true and this list is non-empty,
-    /// only connections from these IPs/subnets will be accepted.
-    /// Example: ["127.0.0.1", "10.0.0.0/8", "192.168.1.0/24"]
-    #[serde(default)]
-    pub proxy_protocol_whitelist: Vec<String>,
+}
+
+impl BedrockListener {
+    /// Where to listen. A host name is looked up.
+    pub fn socket_address(&self) -> std::io::Result<SocketAddr> {
+        (self.address.as_str(), self.port)
+            .to_socket_addrs()?
+            .next()
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "the Bedrock address has no IP address"))
+    }
 }
 
 impl Default for BedrockListener {
     fn default() -> Self {
         Self {
-            address: "0.0.0.0:19132".parse().unwrap(),
+            address: "0.0.0.0".to_string(),
+            port: 19132,
             webrtc_port: 0,
             transport: Transport::default(),
             signaling: SignalingConfig::default(),
-            motd1: "Geyserite".to_string(),
-            motd2: "".to_string(),
-            server_name: "Geyserite".to_string(),
-            enable_proxy_protocol: false,
-            proxy_protocol_whitelist: Vec::new(),
         }
     }
 }
 
 /// Configuration for the remote Java server
+///
+/// Ported from: org/geysermc/geyser/configuration/GeyserRemoteConfig.java (RemoteConfig)
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "kebab-case")]
 pub struct RemoteServer {
     /// Address of the Java server
     pub address: String,
     /// Port of the Java server
     pub port: u16,
     /// Authentication type (online, offline, or floodgate)
-    #[serde(rename = "auth-type")]
     pub auth_type: AuthType,
     /// Whether to forward the hostname that the Bedrock client used to connect to the Java server.
     /// Designed for forced hosts on proxies.
-    #[serde(default, rename = "forward-hostname")]
     pub forward_hostname: bool,
 }
 

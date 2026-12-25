@@ -1,20 +1,36 @@
+# Geyserite configuration for comparing it with Java Geyser, without Xbox accounts
+
 bedrock:
-  address: 0.0.0.0:19132
+  address: 0.0.0.0
+  port: 19132
   # The clients here speak RakNet, which needs a UDP port besides NetherNet's
   transport: both
   webrtc-port: 19232
-  motd1: "Geyserite Test"
-  motd2: "Rust Edition"
-  server_name: "Geyserite"
 
-remote:
+java:
   address: 127.0.0.1
   port: 25565
   auth-type: offline
 
+motd:
+  primary-motd: "Geyserite Test"
+  secondary-motd: "Rust Edition"
+  passthrough-motd: false
+  passthrough-player-counts: false
+  max-players: 20
+
+gameplay:
+  server-name: "Geyserite"
+
 advanced:
   bedrock:
     validate-bedrock-login: false
+  # Only with `--features packet-capture`
   packet-capture:
     enabled: true
     output-dir: "captures/rust-geyserite"
+
+# Scripts wait for an English message
+default-locale: en_us
+
+config-version: 12

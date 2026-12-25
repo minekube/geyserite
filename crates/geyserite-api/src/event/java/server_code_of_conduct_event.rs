@@ -5,6 +5,7 @@
 
 use crate::connection::GeyserConnection;
 use crate::event::connection::ConnectionEvent;
+use crate::Event;
 
 /// Fired when the Java server sends a code of conduct during the configuration phase
 ///
@@ -76,6 +77,8 @@ impl ServerCodeOfConductEvent {
     }
 }
 
+impl Event for ServerCodeOfConductEvent {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -89,11 +92,11 @@ mod tests {
         fn uuid(&self) -> Uuid {
             Uuid::nil()
         }
-        fn xuid(&self) -> Option<&str> {
+        fn xuid(&self) -> Option<String> {
             None
         }
-        fn name(&self) -> &str {
-            "test_player"
+        fn name(&self) -> String {
+            "test_player".to_owned()
         }
         fn protocol_version(&self) -> i32 {
             0

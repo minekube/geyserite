@@ -426,11 +426,19 @@ fn audience_contains(audience: &serde_json::Value) -> bool {
 
 static DEFAULT_VALIDATOR: OnceCell<Arc<FullTokenValidator<HttpJsonFetcher>>> = OnceCell::new();
 
+fn default_validator() -> Result<&'static Arc<FullTokenValidator<HttpJsonFetcher>>, TokenValidationError> {
+    DEFAULT_VALIDATOR.get_or_try_init(|| Ok(Arc::new(FullTokenValidator::new(HttpJsonFetcher::new()?))))
+}
+
 pub async fn validate_full_token(token: &str) -> Result<(), TokenValidationError> {
-    let validator = DEFAULT_VALIDATOR.get_or_try_init(|| {
-        Ok::<_, TokenValidationError>(Arc::new(FullTokenValidator::new(HttpJsonFetcher::new()?)))
-    })?;
-    validator.validate(token).await
+    default_validator()?.validate(token).await
+}
+
+/// Fetches the signing keys now, so that the first token does not wait for them.
+///
+/// Ported from: org/cloudburstmc/netty/util/nethernet/IdentityUtils.java
+pub(crate) async fn prefetch_full_token_keys() -> Result<(), TokenValidationError> {
+    default_validator()?.metadata().await.map(drop)
 }
 
 #[cfg(test)]
