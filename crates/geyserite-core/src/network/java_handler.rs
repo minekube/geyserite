@@ -11,7 +11,7 @@
 //! Note: This is a Rust-specific design. Java Geyser dispatches packets via
 //! MCProtocolLib's Session.callPacketReceived() which triggers registered handlers.
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use bytes::Bytes;
 use geyserite_protocol_java::packet::RawPacket;
@@ -148,6 +148,147 @@ use crate::translator::protocol::java::inventory::{
     JavaSetPlayerInventoryTranslator,
 };
 
+type Handler = fn(&JavaPacketHandler, &mut Bytes);
+
+/// Has no content. It says which packets belong together, which is not important for us.
+const BUNDLE_DELIMITER: i32 = 0;
+
+/// What to do with a packet, by its id.
+///
+/// Ported from: `Registries.JAVA_PACKET_TRANSLATORS`
+static HANDLERS: LazyLock<Vec<Option<Handler>>> = LazyLock::new(|| {
+    let mut handlers = Vec::new();
+    add::<ClientboundAddEntityPacket>(&mut handlers, JavaPacketHandler::handle_add_entity);
+    add::<ClientboundAnimatePacket>(&mut handlers, JavaPacketHandler::handle_animate);
+    add::<ClientboundAwardStatsPacket>(&mut handlers, JavaPacketHandler::handle_award_stats);
+    add::<ClientboundBlockChangedAckPacket>(&mut handlers, JavaPacketHandler::handle_block_changed_ack);
+    add::<ClientboundBlockDestructionPacket>(&mut handlers, JavaPacketHandler::handle_block_destruction);
+    add::<ClientboundKeepAlivePacket>(&mut handlers, JavaPacketHandler::handle_keep_alive);
+    add::<ClientboundLoginPacket>(&mut handlers, JavaPacketHandler::handle_login);
+    add::<ClientboundMapItemDataPacket>(&mut handlers, JavaPacketHandler::handle_map_item_data);
+    add::<ClientboundPingPacket>(&mut handlers, JavaPacketHandler::handle_ping);
+    add::<ClientboundChangeDifficultyPacket>(&mut handlers, JavaPacketHandler::handle_change_difficulty);
+    add::<ClientboundChunkBatchFinishedPacket>(&mut handlers, JavaPacketHandler::handle_chunk_batch_finished);
+    add::<ClientboundChunkBatchStartPacket>(&mut handlers, JavaPacketHandler::handle_chunk_batch_start);
+    add::<ClientboundSystemChatPacket>(&mut handlers, JavaPacketHandler::handle_system_chat);
+    add::<ClientboundDisconnectPacket>(&mut handlers, JavaPacketHandler::handle_disconnect);
+    add::<ClientboundExplodePacket>(&mut handlers, JavaPacketHandler::handle_explode);
+    add::<ClientboundForgetLevelChunkPacket>(&mut handlers, JavaPacketHandler::handle_forget_level_chunk);
+    add::<ClientboundLevelChunkWithLightPacket>(&mut handlers, JavaPacketHandler::handle_level_chunk_with_light);
+    add::<ClientboundGameEventPacket>(&mut handlers, JavaPacketHandler::handle_game_event);
+    add::<ClientboundTickingStatePacket>(&mut handlers, JavaPacketHandler::handle_ticking_state);
+    add::<ClientboundTickingStepPacket>(&mut handlers, JavaPacketHandler::handle_ticking_step);
+    add::<ClientboundSetTimePacket>(&mut handlers, JavaPacketHandler::handle_set_time);
+    add::<ClientboundRespawnPacket>(&mut handlers, JavaPacketHandler::handle_respawn);
+    add::<ClientboundPlayerAbilitiesPacket>(&mut handlers, JavaPacketHandler::handle_player_abilities);
+    add::<ClientboundPlayerChatPacket>(&mut handlers, JavaPacketHandler::handle_player_chat);
+    add::<ClientboundPlayerPositionPacket>(&mut handlers, JavaPacketHandler::handle_player_position);
+    add::<ClientboundPlayerRotationPacket>(&mut handlers, JavaPacketHandler::handle_player_rotation);
+    add::<ClientboundRecipeBookAddPacket>(&mut handlers, JavaPacketHandler::handle_recipe_book_add);
+    add::<ClientboundRecipeBookRemovePacket>(&mut handlers, JavaPacketHandler::handle_recipe_book_remove);
+    add::<ClientboundMoveEntityPosPacket>(&mut handlers, JavaPacketHandler::handle_move_entity_pos);
+    add::<ClientboundMoveEntityPosRotPacket>(&mut handlers, JavaPacketHandler::handle_move_entity_pos_rot);
+    add::<ClientboundMoveMinecartPacket>(&mut handlers, JavaPacketHandler::handle_move_minecart);
+    add::<ClientboundMoveEntityRotPacket>(&mut handlers, JavaPacketHandler::handle_move_entity_rot);
+    add::<ClientboundMoveVehiclePacket>(&mut handlers, JavaPacketHandler::handle_move_vehicle);
+    add::<ClientboundSetEntityMotionPacket>(&mut handlers, JavaPacketHandler::handle_set_entity_motion);
+    add::<ClientboundSetExperiencePacket>(&mut handlers, JavaPacketHandler::handle_set_experience);
+    add::<ClientboundSetHealthPacket>(&mut handlers, JavaPacketHandler::handle_set_health);
+    add::<ClientboundSetHeldSlotPacket>(&mut handlers, JavaPacketHandler::handle_set_held_slot);
+    add::<ClientboundRemoveEntitiesPacket>(&mut handlers, JavaPacketHandler::handle_remove_entities);
+    add::<ClientboundRemoveMobEffectPacket>(&mut handlers, JavaPacketHandler::handle_remove_mob_effect);
+    add::<ClientboundUpdateMobEffectPacket>(&mut handlers, JavaPacketHandler::handle_update_mob_effect);
+    add::<ClientboundUpdateRecipesPacket>(&mut handlers, JavaPacketHandler::handle_update_recipes);
+    add::<ClientboundSetTitleTextPacket>(&mut handlers, JavaPacketHandler::handle_set_title_text);
+    add::<ClientboundSetSubtitleTextPacket>(&mut handlers, JavaPacketHandler::handle_set_subtitle_text);
+    add::<ClientboundSetActionBarTextPacket>(&mut handlers, JavaPacketHandler::handle_set_action_bar_text);
+    add::<ClientboundSetCameraPacket>(&mut handlers, JavaPacketHandler::handle_set_camera);
+    add::<ClientboundSetChunkCacheCenterPacket>(&mut handlers, JavaPacketHandler::handle_set_chunk_cache_center);
+    add::<ClientboundSetChunkCacheRadiusPacket>(&mut handlers, JavaPacketHandler::handle_set_chunk_cache_radius);
+    add::<ClientboundSetDefaultSpawnPositionPacket>(&mut handlers, JavaPacketHandler::handle_set_default_spawn_position);
+    add::<ClientboundSetTitlesAnimationPacket>(&mut handlers, JavaPacketHandler::handle_set_titles_animation);
+    add::<ClientboundClearTitlesPacket>(&mut handlers, JavaPacketHandler::handle_clear_titles);
+    add::<ClientboundPlayerInfoUpdatePacket>(&mut handlers, JavaPacketHandler::handle_player_info_update);
+    add::<ClientboundPlayerInfoRemovePacket>(&mut handlers, JavaPacketHandler::handle_player_info_remove);
+    add::<ClientboundRotateHeadPacket>(&mut handlers, JavaPacketHandler::handle_rotate_head);
+    add::<ClientboundDisguisedChatPacket>(&mut handlers, JavaPacketHandler::handle_disguised_chat);
+    add::<ClientboundEntityEventPacket>(&mut handlers, JavaPacketHandler::handle_entity_event);
+    add::<ClientboundDamageEventPacket>(&mut handlers, JavaPacketHandler::handle_damage_event);
+    add::<ClientboundPlayerCombatKillPacket>(&mut handlers, JavaPacketHandler::handle_player_combat_kill);
+    add::<ClientboundInitializeBorderPacket>(&mut handlers, JavaPacketHandler::handle_initialize_border);
+    add::<ClientboundSetBorderCenterPacket>(&mut handlers, JavaPacketHandler::handle_set_border_center);
+    add::<ClientboundSetBorderLerpSizePacket>(&mut handlers, JavaPacketHandler::handle_set_border_lerp_size);
+    add::<ClientboundSetBorderSizePacket>(&mut handlers, JavaPacketHandler::handle_set_border_size);
+    add::<ClientboundSetBorderWarningDelayPacket>(&mut handlers, JavaPacketHandler::handle_set_border_warning_delay);
+    add::<ClientboundSetBorderWarningDistancePacket>(&mut handlers, JavaPacketHandler::handle_set_border_warning_distance);
+    add::<ClientboundUpdateTagsPacket>(&mut handlers, JavaPacketHandler::handle_update_tags);
+    add::<ClientboundSoundEntityPacket>(&mut handlers, JavaPacketHandler::handle_sound_entity);
+    add::<ClientboundSoundPacket>(&mut handlers, JavaPacketHandler::handle_sound);
+    add::<ClientboundStopSoundPacket>(&mut handlers, JavaPacketHandler::handle_stop_sound);
+    add::<ClientboundPlayerLookAtPacket>(&mut handlers, JavaPacketHandler::handle_player_look_at);
+    add::<ClientboundSetEntityLinkPacket>(&mut handlers, JavaPacketHandler::handle_set_entity_link);
+    add::<ClientboundTeleportEntityPacket>(&mut handlers, JavaPacketHandler::handle_teleport_entity);
+    add::<ClientboundTransferPacket>(&mut handlers, JavaPacketHandler::handle_transfer);
+    add::<ClientboundUpdateAdvancementsPacket>(&mut handlers, JavaPacketHandler::handle_update_advancements);
+    add::<ClientboundBlockUpdatePacket>(&mut handlers, JavaPacketHandler::handle_block_update);
+    add::<ClientboundBlockEntityDataPacket>(&mut handlers, JavaPacketHandler::handle_block_entity_data);
+    add::<ClientboundBlockEventPacket>(&mut handlers, JavaPacketHandler::handle_block_event);
+    add::<ClientboundBossEventPacket>(&mut handlers, JavaPacketHandler::handle_boss_event);
+    add::<ClientboundLevelEventPacket>(&mut handlers, JavaPacketHandler::handle_level_event);
+    add::<ClientboundLevelParticlesPacket>(&mut handlers, JavaPacketHandler::handle_level_particles);
+    add::<ClientboundEntityPositionSyncPacket>(&mut handlers, JavaPacketHandler::handle_entity_position_sync);
+    add::<ClientboundSectionBlocksUpdatePacket>(&mut handlers, JavaPacketHandler::handle_section_blocks_update);
+    add::<ClientboundSetEntityDataPacket>(&mut handlers, JavaPacketHandler::handle_set_entity_data);
+    add::<ClientboundSetEquipmentPacket>(&mut handlers, JavaPacketHandler::handle_set_equipment);
+    add::<ClientboundSetPassengersPacket>(&mut handlers, JavaPacketHandler::handle_set_passengers);
+    add::<ClientboundTakeItemEntityPacket>(&mut handlers, JavaPacketHandler::handle_take_item_entity);
+    add::<ClientboundContainerClosePacket>(&mut handlers, JavaPacketHandler::handle_container_close);
+    add::<ClientboundContainerSetContentPacket>(&mut handlers, JavaPacketHandler::handle_container_set_content);
+    add::<ClientboundContainerSetSlotPacket>(&mut handlers, JavaPacketHandler::handle_container_set_slot);
+    add::<ClientboundCooldownPacket>(&mut handlers, JavaPacketHandler::handle_cooldown);
+    add::<ClientboundCustomPayloadPacket>(&mut handlers, JavaPacketHandler::handle_custom_payload);
+    add::<ClientboundOpenScreenPacket>(&mut handlers, JavaPacketHandler::handle_open_screen);
+    add::<ClientboundOpenSignEditorPacket>(&mut handlers, JavaPacketHandler::handle_open_sign_editor);
+    add::<ClientboundUpdateAttributesPacket>(&mut handlers, JavaPacketHandler::handle_update_attributes);
+    add::<ClientboundResetScorePacket>(&mut handlers, JavaPacketHandler::handle_reset_score);
+    add::<ClientboundSetDisplayObjectivePacket>(&mut handlers, JavaPacketHandler::handle_set_display_objective);
+    add::<ClientboundSetObjectivePacket>(&mut handlers, JavaPacketHandler::handle_set_objective);
+    add::<ClientboundSetScorePacket>(&mut handlers, JavaPacketHandler::handle_set_score);
+    add::<ClientboundSetPlayerTeamPacket>(&mut handlers, JavaPacketHandler::handle_set_player_team);
+    add::<ClientboundResourcePackPushPacket>(&mut handlers, JavaPacketHandler::handle_resource_pack_push);
+    add::<ClientboundSelectAdvancementsTabPacket>(&mut handlers, JavaPacketHandler::handle_select_advancements_tab);
+    add::<ClientboundCommandsPacket>(&mut handlers, JavaPacketHandler::handle_commands);
+    add::<ClientboundContainerSetDataPacket>(&mut handlers, JavaPacketHandler::handle_container_set_data);
+    add::<ClientboundOpenBookPacket>(&mut handlers, JavaPacketHandler::handle_open_book);
+    add::<ClientboundSetCursorItemPacket>(&mut handlers, JavaPacketHandler::handle_set_cursor_item);
+    add::<ClientboundSetPlayerInventoryPacket>(&mut handlers, JavaPacketHandler::handle_set_player_inventory);
+    add::<ClientboundStartConfigurationPacket>(&mut handlers, JavaPacketHandler::handle_start_configuration);
+    add::<ClientboundMountScreenOpenPacket>(&mut handlers, JavaPacketHandler::handle_mount_screen_open);
+    add::<ClientboundMerchantOffersPacket>(&mut handlers, JavaPacketHandler::handle_merchant_offers);
+    add::<ClientboundClearDialogPacket>(&mut handlers, JavaPacketHandler::handle_clear_dialog);
+    add::<ClientboundShowDialogGamePacket>(&mut handlers, JavaPacketHandler::handle_show_dialog_game);
+    add::<ClientboundServerLinksPacket>(&mut handlers, JavaPacketHandler::handle_server_links);
+    add::<ClientboundCookieRequestPacket>(&mut handlers, JavaPacketHandler::handle_cookie_request);
+    add::<ClientboundStoreCookiePacket>(&mut handlers, JavaPacketHandler::handle_store_cookie);
+    add::<JavaWireTrackedWaypointPacket>(&mut handlers, JavaPacketHandler::handle_tracked_waypoint);
+    add::<ClientboundLowDiskSpaceWarningPacket>(&mut handlers, JavaPacketHandler::handle_low_disk_space_warning);
+    add::<ClientboundGameRuleValuesPacket>(&mut handlers, JavaPacketHandler::handle_game_rule_values);
+    handlers
+});
+
+/// # Panics
+/// If the codec doesn't know the packet, or if it has a handler already
+fn add<P: 'static>(handlers: &mut Vec<Option<Handler>>, handler: Handler) {
+    let name = std::any::type_name::<P>();
+    let registry = MINECRAFT_CODEC.get_registry(ProtocolState::Game);
+    let id = registry.and_then(|registry| registry.get_clientbound_id::<P>());
+    let id = id.unwrap_or_else(|| panic!("{name} has no id")) as usize;
+    if handlers.len() <= id {
+        handlers.resize(id + 1, None);
+    }
+    assert!(handlers[id].replace(handler).is_none(), "{name} has two handlers");
+}
+
 /// Handles packets from the Java server
 ///
 /// Based on Java's various Java packet handlers.
@@ -165,8 +306,6 @@ impl JavaPacketHandler {
 
     /// Handle a received raw packet from the Java server
     ///
-    /// Decodes the packet and dispatches to the appropriate translator.
-    /// Packet IDs are looked up from the MINECRAFT_CODEC registry.
     pub fn handle_packet(&self, packet: &RawPacket) {
         let id = packet.id;
         let mut data = packet.data.clone();
@@ -185,256 +324,10 @@ impl JavaPacketHandler {
             );
         }
 
-        // Get the registry for the GAME state
-        let registry = match MINECRAFT_CODEC.get_registry(ProtocolState::Game) {
-            Some(r) => r,
-            None => {
-                warn!("No registry for GAME state");
-                return;
-            }
-        };
-
-        // Dispatch based on packet ID
-        // We compare against registered packet IDs from the codec
-        //
-        // ID 0 = Delimiter (Bundle marker) - empty packet, just ignore it
-        if id == 0 {
-            // Bundle delimiter - no payload, no action needed
-            return;
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundAddEntityPacket>() {
-            self.handle_add_entity(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundAnimatePacket>() {
-            self.handle_animate(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundAwardStatsPacket>() {
-            self.handle_award_stats(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundBlockChangedAckPacket>() {
-            self.handle_block_changed_ack(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundBlockDestructionPacket>() {
-            self.handle_block_destruction(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundKeepAlivePacket>() {
-            self.handle_keep_alive(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundLoginPacket>() {
-            self.handle_login(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundMapItemDataPacket>() {
-            self.handle_map_item_data(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundPingPacket>() {
-            self.handle_ping(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundChangeDifficultyPacket>() {
-            self.handle_change_difficulty(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundChunkBatchFinishedPacket>() {
-            self.handle_chunk_batch_finished(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundChunkBatchStartPacket>() {
-            self.handle_chunk_batch_start(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSystemChatPacket>() {
-            self.handle_system_chat(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundDisconnectPacket>() {
-            self.handle_disconnect(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundExplodePacket>() {
-            self.handle_explode(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundForgetLevelChunkPacket>() {
-            self.handle_forget_level_chunk(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundLevelChunkWithLightPacket>() {
-            tracing::debug!("[PACKET DEBUG] LevelChunkWithLight packet ID={} (0x{:02X}), data_len={}", id, id, data.len());
-            self.handle_level_chunk_with_light(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundGameEventPacket>() {
-            self.handle_game_event(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundTickingStatePacket>() {
-            self.handle_ticking_state(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundTickingStepPacket>() {
-            self.handle_ticking_step(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetTimePacket>() {
-            self.handle_set_time(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundRespawnPacket>() {
-            self.handle_respawn(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundPlayerAbilitiesPacket>() {
-            self.handle_player_abilities(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundPlayerChatPacket>() {
-            self.handle_player_chat(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundPlayerPositionPacket>() {
-            self.handle_player_position(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundPlayerRotationPacket>() {
-            self.handle_player_rotation(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundRecipeBookAddPacket>() {
-            self.handle_recipe_book_add(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundRecipeBookRemovePacket>() {
-            self.handle_recipe_book_remove(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundMoveEntityPosPacket>() {
-            self.handle_move_entity_pos(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundMoveEntityPosRotPacket>() {
-            self.handle_move_entity_pos_rot(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundMoveMinecartPacket>() {
-            self.handle_move_minecart(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundMoveEntityRotPacket>() {
-            self.handle_move_entity_rot(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundMoveVehiclePacket>() {
-            self.handle_move_vehicle(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetEntityMotionPacket>() {
-            self.handle_set_entity_motion(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetExperiencePacket>() {
-            self.handle_set_experience(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetHealthPacket>() {
-            self.handle_set_health(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetHeldSlotPacket>() {
-            self.handle_set_held_slot(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundRemoveEntitiesPacket>() {
-            self.handle_remove_entities(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundRemoveMobEffectPacket>() {
-            self.handle_remove_mob_effect(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundUpdateMobEffectPacket>() {
-            self.handle_update_mob_effect(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundUpdateRecipesPacket>() {
-            self.handle_update_recipes(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetTitleTextPacket>() {
-            self.handle_set_title_text(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetSubtitleTextPacket>() {
-            self.handle_set_subtitle_text(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetActionBarTextPacket>() {
-            self.handle_set_action_bar_text(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetCameraPacket>() {
-            self.handle_set_camera(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetChunkCacheCenterPacket>() {
-            self.handle_set_chunk_cache_center(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetChunkCacheRadiusPacket>() {
-            self.handle_set_chunk_cache_radius(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetDefaultSpawnPositionPacket>() {
-            self.handle_set_default_spawn_position(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetTitlesAnimationPacket>() {
-            self.handle_set_titles_animation(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundClearTitlesPacket>() {
-            self.handle_clear_titles(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundPlayerInfoUpdatePacket>() {
-            self.handle_player_info_update(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundPlayerInfoRemovePacket>() {
-            self.handle_player_info_remove(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundRotateHeadPacket>() {
-            self.handle_rotate_head(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundDisguisedChatPacket>() {
-            self.handle_disguised_chat(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundEntityEventPacket>() {
-            self.handle_entity_event(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundDamageEventPacket>() {
-            self.handle_damage_event(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundPlayerCombatKillPacket>() {
-            self.handle_player_combat_kill(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundInitializeBorderPacket>() {
-            self.handle_initialize_border(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetBorderCenterPacket>() {
-            self.handle_set_border_center(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetBorderLerpSizePacket>() {
-            self.handle_set_border_lerp_size(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetBorderSizePacket>() {
-            self.handle_set_border_size(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetBorderWarningDelayPacket>() {
-            self.handle_set_border_warning_delay(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetBorderWarningDistancePacket>() {
-            self.handle_set_border_warning_distance(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundUpdateTagsPacket>() {
-            self.handle_update_tags(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSoundEntityPacket>() {
-            self.handle_sound_entity(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSoundPacket>() {
-            self.handle_sound(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundStopSoundPacket>() {
-            self.handle_stop_sound(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundPlayerLookAtPacket>() {
-            self.handle_player_look_at(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetEntityLinkPacket>() {
-            self.handle_set_entity_link(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundTeleportEntityPacket>() {
-            self.handle_teleport_entity(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundTransferPacket>() {
-            self.handle_transfer(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundUpdateAdvancementsPacket>() {
-            self.handle_update_advancements(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundBlockUpdatePacket>() {
-            self.handle_block_update(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundBlockEntityDataPacket>() {
-            self.handle_block_entity_data(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundBlockEventPacket>() {
-            self.handle_block_event(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundBossEventPacket>() {
-            self.handle_boss_event(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundLevelEventPacket>() {
-            self.handle_level_event(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundLevelParticlesPacket>() {
-            self.handle_level_particles(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundEntityPositionSyncPacket>() {
-            self.handle_entity_position_sync(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSectionBlocksUpdatePacket>() {
-            self.handle_section_blocks_update(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetEntityDataPacket>() {
-            self.handle_set_entity_data(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetEquipmentPacket>() {
-            self.handle_set_equipment(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetPassengersPacket>() {
-            self.handle_set_passengers(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundTakeItemEntityPacket>() {
-            self.handle_take_item_entity(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundContainerClosePacket>() {
-            self.handle_container_close(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundContainerSetContentPacket>() {
-            self.handle_container_set_content(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundContainerSetSlotPacket>() {
-            self.handle_container_set_slot(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundCooldownPacket>() {
-            self.handle_cooldown(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundCustomPayloadPacket>() {
-            self.handle_custom_payload(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundOpenScreenPacket>() {
-            self.handle_open_screen(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundOpenSignEditorPacket>() {
-            self.handle_open_sign_editor(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundUpdateAttributesPacket>() {
-            self.handle_update_attributes(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundResetScorePacket>() {
-            self.handle_reset_score(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetDisplayObjectivePacket>() {
-            self.handle_set_display_objective(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetObjectivePacket>() {
-            self.handle_set_objective(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetScorePacket>() {
-            self.handle_set_score(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetPlayerTeamPacket>() {
-            self.handle_set_player_team(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundResourcePackPushPacket>() {
-            self.handle_resource_pack_push(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSelectAdvancementsTabPacket>() {
-            self.handle_select_advancements_tab(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundCommandsPacket>() {
-            self.handle_commands(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundContainerSetDataPacket>() {
-            self.handle_container_set_data(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundOpenBookPacket>() {
-            self.handle_open_book(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetCursorItemPacket>() {
-            self.handle_set_cursor_item(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundSetPlayerInventoryPacket>() {
-            self.handle_set_player_inventory(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundStartConfigurationPacket>() {
-            self.handle_start_configuration(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundMountScreenOpenPacket>() {
-            self.handle_mount_screen_open(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundMerchantOffersPacket>() {
-            self.handle_merchant_offers(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundClearDialogPacket>() {
-            self.handle_clear_dialog(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundShowDialogGamePacket>() {
-            self.handle_show_dialog_game(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundServerLinksPacket>() {
-            self.handle_server_links(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundCookieRequestPacket>() {
-            self.handle_cookie_request(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundStoreCookiePacket>() {
-            self.handle_store_cookie(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<JavaWireTrackedWaypointPacket>() {
-            self.handle_tracked_waypoint(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundLowDiskSpaceWarningPacket>() {
-            self.handle_low_disk_space_warning(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundGameRuleValuesPacket>() {
-            self.handle_game_rule_values(&mut data);
-        } else {
-            // Unknown or unhandled packet
-            tracing::debug!("[JAVA HANDLER] Unhandled Java packet ID: 0x{:02X} ({})", id, id);
+        match usize::try_from(id).ok().and_then(|id| HANDLERS.get(id).copied().flatten()) {
+            Some(handle) => handle(self, &mut data),
+            None if id == BUNDLE_DELIMITER => {}
+            None => tracing::debug!("[JAVA HANDLER] Unhandled Java packet ID: 0x{id:02X} ({id})"),
         }
     }
 
@@ -1339,63 +1232,19 @@ impl JavaPacketHandler {
 
 #[cfg(test)]
 mod dispatch_tests {
-    use geyserite_protocol_java::packets::clientbound::{
-        ClientboundLowDiskSpaceWarningPacket, ClientboundSetCameraPacket,
-    };
-    use geyserite_protocol_java::state::ProtocolState;
-    use geyserite_protocol_java::MINECRAFT_CODEC;
+    use super::*;
 
-    /// Regression test for the "ported but never wired" bug class documented in this
-    /// project's CLAUDE.md: a translator can be fully implemented (see
-    /// `translator/protocol/java/low_disk_space_warning.rs`) yet never actually reach
-    /// its packet, because `JavaPacketHandler::handle_packet`'s `if`/`else if` chain is
-    /// hand-written per packet type and dispatches by comparing the wire packet ID
-    /// against `registry.get_clientbound_id::<P>()` for that exact type. If that
-    /// `else if` branch is missing, the packet silently falls through to the trailing
-    /// `else` ("Unhandled Java packet") and is dropped.
-    ///
-    /// `handle_packet` compares with this id.
-    #[test]
-    fn low_disk_space_warning_is_registered_at_the_id_dispatch_depends_on() {
-        let registry = MINECRAFT_CODEC
-            .get_registry(ProtocolState::Game)
-            .expect("GAME registry must exist");
+    /// A packet without a handler is only logged, so nobody would see that one is missing.
+    #[tokio::test]
+    async fn packets_come_to_their_translator() {
+        let session = Arc::new(GeyserSession::for_test().await);
+        let registry = MINECRAFT_CODEC.get_registry(ProtocolState::Game).unwrap();
+        let id = registry.get_clientbound_id::<ClientboundSetChunkCacheCenterPacket>().unwrap();
+        assert_ne!(session.last_chunk_position(), Some((3, 5)));
+        JavaPacketHandler::new(session.clone()).handle_packet(&RawPacket::new(id, Bytes::from_static(&[3, 5])));
+        assert_eq!(session.last_chunk_position(), Some((3, 5)));
 
-        let id = registry.get_clientbound_id::<ClientboundLowDiskSpaceWarningPacket>();
-
-        assert_eq!(
-            id,
-            Some(50),
-            "ClientboundLowDiskSpaceWarningPacket must resolve to clientbound ID 50 - the \
-             exact value `handle_packet`'s `else if Some(id) == \
-             registry.get_clientbound_id::<ClientboundLowDiskSpaceWarningPacket>()` branch \
-             compares against. If this changes or returns None, the dispatch branch added \
-             for JavaLowDiskSpaceWarningTranslator can never be reached."
-        );
-    }
-
-    /// Same regression coverage as
-    /// `low_disk_space_warning_is_registered_at_the_id_dispatch_depends_on`, for the entity
-    /// spectating feature's `JavaSetCameraTranslator` (`handle_set_camera`'s `else if Some(id)
-    /// == registry.get_clientbound_id::<ClientboundSetCameraPacket>()` branch in
-    /// `handle_packet`, added alongside `JavaSetCameraTranslator`). Pins the exact clientbound
-    /// ID (93) that dispatch depends on resolving.
-    #[test]
-    fn set_camera_is_registered_at_the_id_dispatch_depends_on() {
-        let registry = MINECRAFT_CODEC
-            .get_registry(ProtocolState::Game)
-            .expect("GAME registry must exist");
-
-        let id = registry.get_clientbound_id::<ClientboundSetCameraPacket>();
-
-        assert_eq!(
-            id,
-            Some(93),
-            "ClientboundSetCameraPacket must resolve to clientbound ID 93 - the exact value \
-             `handle_packet`'s `else if Some(id) == \
-             registry.get_clientbound_id::<ClientboundSetCameraPacket>()` branch compares \
-             against. If this changes or returns None, the dispatch branch added for \
-             JavaSetCameraTranslator can never be reached."
-        );
+        assert_eq!(HANDLERS.iter().flatten().count(), 115);
+        assert!(HANDLERS[BUNDLE_DELIMITER as usize].is_none());
     }
 }
