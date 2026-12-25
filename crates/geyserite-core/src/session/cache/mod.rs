@@ -54,7 +54,7 @@ pub use registry::{
 };
 pub use registry_cache::{
     chat_style, BiomeData, ChatDecoration, ChatDecorationParameter, ChatType, DamageType,
-    JukeboxSong, RegistryCache, RegistryEntryData, RegistryUnit, TrimMaterial, TrimPattern,
+    RegistryCache, RegistryEntryData, RegistryUnit, TrimMaterial, TrimPattern,
 };
 pub use world_border::WorldBorder;
 pub use world_cache::{Difficulty, WorldCache};

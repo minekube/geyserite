@@ -13,6 +13,7 @@
 //! block, matching the block/item/sneaking constraints from each implementor's Java
 //! `@SoundTranslator` annotation.
 
+use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 use once_cell::sync::Lazy;
 
 use crate::inventory::GeyserItemStack;
@@ -248,15 +249,11 @@ pub fn can_interact(session: &GeyserSession, item_in_hand: &GeyserItemStack) -> 
         return true;
     }
 
-    let can_place_on = item_in_hand
-        .components()
-        .and_then(|components| components.can_place_on.as_ref());
-    match can_place_on {
-        None => true,
-        Some(predicates) if predicates.is_empty() => true,
+    match item_in_hand.component(DataComponentType::CanPlaceOn) {
         // Component exists with predicates - Java's loop body is a no-op (unimplemented), so this
         // always returns false here, matching that.
-        Some(_) => false,
+        Some(DataComponentValue::AdventureModePredicate(it)) => it.predicates.is_empty(),
+        _ => true,
     }
 }
 
