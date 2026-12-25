@@ -203,47 +203,13 @@ fn read_manifest(path: &Path, location: &str) -> Result<GeyserResourcePackManife
             let mut bytes = Vec::new();
             let mut file = pack.by_name(&name).map_err(|error| error.to_string())?;
             file.read_to_end(&mut bytes).map_err(|error| error.to_string())?;
-            let found: GeyserResourcePackManifest =
-                serde_json::from_str(&without_comments(&String::from_utf8_lossy(&bytes))).map_err(|error| error.to_string())?;
+            let found = GeyserResourcePackManifest::parse(&String::from_utf8_lossy(&bytes)).map_err(|error| error.to_string())?;
             if !found.header.uuid.is_nil() {
                 manifest = Some(found);
             }
         }
     }
     manifest.ok_or_else(|| format!("{location} does not contain a valid pack_manifest.json or manifest.json"))
-}
-
-/// Many manifests have comments, which the game and Java read over
-fn without_comments(json: &str) -> String {
-    let mut result = String::with_capacity(json.len());
-    let mut rest = json.trim_start_matches('\u{feff}').chars().peekable();
-    let mut in_string = false;
-    while let Some(c) = rest.next() {
-        match (in_string, c, rest.peek()) {
-            (true, '\\', _) => {
-                result.push(c);
-                result.extend(rest.next());
-                continue;
-            }
-            (_, '"', _) => in_string = !in_string,
-            (false, '#', _) | (false, '/', Some('/')) => {
-                while rest.next_if(|&c| c != '\n').is_some() {}
-                continue;
-            }
-            (false, '/', Some('*')) => {
-                rest.next();
-                while let Some(c) = rest.next() {
-                    if c == '*' && rest.next_if_eq(&'/').is_some() {
-                        break;
-                    }
-                }
-                continue;
-            }
-            _ => {}
-        }
-        result.push(c);
-    }
-    result
 }
 
 /// Deletes the downloads that weren't used at this start
@@ -269,6 +235,7 @@ mod tests {
     use zip::write::SimpleFileOptions;
 
     use super::*;
+    use crate::pack::geyser_resource_pack_manifest::Version;
 
     /// Ported from: `ResourcePackLoaderTest.testPathMatcher`
     #[test]
@@ -342,5 +309,60 @@ mod tests {
         event.register(&ResourcePackLoader::read_pack(&path).unwrap(), Vec::new()).unwrap();
         assert!(!event.packs().contains_key(&ours));
         assert_eq!(event.packs().len(), 1);
+    }
+
+    /// What the class of Java does with these on Gson 2.10.1
+    #[test]
+    fn manifests_are_read_as_leniently_as_in_java() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("pack.zip");
+        let read = |header: &str, rest: &str| {
+            let uuid = "eebb4ea8-a701-11eb-95ba-047d7bb283ba";
+            let manifest = format!("{{\"header\": {{\"uuid\": \"{uuid}\"{header}}}{rest}}}");
+            write_pack(&path, &[("manifest.json", &manifest)]);
+            read_manifest(&path, "pack.zip").map_err(|error| format!("{manifest}: {error}"))
+        };
+
+        for nothing in ["", r#", "name": null, "description": null, "version": null, "min_engine_version": null"#] {
+            let header = read(nothing, r#", "modules": null"#).unwrap().header;
+            assert_eq!((header.name.as_str(), header.description.as_str()), ("", ""));
+            assert_eq!(header.version, Version::default());
+        }
+        for version in ["[1, 20, 0, 0]", "[1, 20, 0, \"x\"]", "[1, 20, 0,]", "[1, 20, 0, , ]", "[\"1\", \"20\", \"0\"]", "[1.0, 20.0, 0]", "\"1.20.0.4\""] {
+            let read = read(&format!(", \"version\": {version}, \"min_engine_version\": {version}"), "").unwrap();
+            assert_eq!(read.header.version, Version::new(1, 20, 0), "{version}");
+            assert_eq!(read.header.minimum_supported_minecraft_version, Version::new(1, 20, 0), "{version}");
+        }
+        for version in ["\"2\"", "2.0", "\"2.0\"", "\" 2 \""] {
+            assert_eq!(read("", &format!(", \"format_version\": {version}")).unwrap().format_version, 2, "{version}");
+        }
+        for modules in [r#"{"type": "resources", "uuid": null},"#, r#"{"type": "resources"}, /* last */ , "#, r#"null, {"type": "resources"}"#, r#", , {"type": "resources"}"#] {
+            let read = read("", &format!(", \"modules\": [{modules}]")).unwrap();
+            assert_eq!(read.modules.iter().map(|module| module.module_type.as_str()).collect::<Vec<_>>(), ["resources"]);
+        }
+        let subpacks = read("", r#", "subpacks": [{"folder_name": null, "name": 5, "memory_tier": "1"}, {"memory_tier": null}]"#);
+        let subpacks = subpacks.unwrap().subpacks;
+        assert_eq!((subpacks[0].name.as_str(), subpacks[0].memory_tier, subpacks[1].memory_tier), ("5", Some(1.0), None));
+        // The last one counts, and a text may have line breaks and look like the end of a list
+        let name = read(", \"name\": \"a\", \"name\": \"b\n,]\"", "").unwrap().header.name;
+        assert_eq!(name, "b\n,]");
+
+        // Java refuses these too
+        for (header, rest) in [
+            (", \"name\": \"a\",", ""),
+            (", \"name\": []", ""),
+            (", \"version\": {}", ""),
+            (", \"version\": [1, null, 3]", ""),
+            (", \"version\": [1, , 3]", ""),
+            (", \"version\": [1, 20, ]", ""),
+            (", \"name\": \"a\", , \"description\": \"b\"", ""),
+            ("", ", \"modules\": {}"),
+            ("", ", \"modules\": [{\"uuid\": \"no\"}]"),
+            ("", ", \"format_version\": \"two\""),
+            ("", ", \"format_version\": true"),
+            ("", ", \"format_version\": 2.5"),
+        ] {
+            assert!(read(header, rest).is_err(), "{header}{rest}");
+        }
     }
 }
