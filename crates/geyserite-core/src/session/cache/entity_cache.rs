@@ -29,6 +29,18 @@ struct Entities {
     geyser_ids: HashMap<i32, u64>,
 }
 
+impl Entities {
+    /// Gives back the space after most entities are gone, like those of a lobby or a farm.
+    fn shrink(&mut self) {
+        const MIN_CAPACITY: usize = 256;
+        let capacity = self.by_geyser_id.capacity();
+        if capacity > MIN_CAPACITY && self.by_geyser_id.len() < capacity / 8 {
+            self.by_geyser_id.shrink_to(capacity / 4);
+            self.geyser_ids.shrink_to(capacity / 4);
+        }
+    }
+}
+
 /// Cache of entities known to a session
 ///
 /// The cache maps between Java entity IDs and Geyser runtime IDs,
@@ -127,6 +139,7 @@ impl EntityCache {
             let mut entities = self.entities.write();
             let entity = entities.by_geyser_id.remove(&geyser_id)?;
             entities.geyser_ids.remove(&entity.entity_id());
+            entities.shrink();
             entity
         };
         if !entity.uuid().is_nil() {
@@ -386,6 +399,26 @@ mod tests {
         assert_eq!(cache.get_entity_by_uuid(&uuid).unwrap().geyser_id(), entity.geyser_id());
         cache.remove_entity_by_java_id(7).unwrap();
         assert!(cache.get_entity_by_uuid(&uuid).is_none());
+    }
+
+    #[tokio::test]
+    async fn the_space_of_many_entities_is_given_back() {
+        let session = GeyserSession::for_test().await;
+        let cache = session.entity_cache().read();
+        let ids = 1..=3000;
+        for java_id in ids.clone() {
+            assert!(cache.cache_entity(create(&session, JavaEntityType::Pig, java_id, Uuid::nil())));
+        }
+        let capacity = || {
+            let entities = cache.entities.read();
+            (entities.by_geyser_id.capacity(), entities.geyser_ids.capacity())
+        };
+        assert!(capacity().0 >= 3000);
+        for java_id in ids.skip(1) {
+            cache.remove_entity_by_java_id(java_id).unwrap();
+        }
+        assert!(capacity().0 <= 300 && capacity().1 <= 300, "{:?}", capacity());
+        assert_eq!(cache.get_entity_by_java_id(1).unwrap().entity_id(), 1);
     }
 
     #[tokio::test]
