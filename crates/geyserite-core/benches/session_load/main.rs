@@ -14,9 +14,11 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use bedrock_protocol_rs::packet::{PlayerAuthInputPacket, VersionedPacket};
+use bytes::Bytes;
 use geyserite_core::config::GeyserConfig;
 use geyserite_core::network::java_handler::JavaPacketHandler;
-use geyserite_core::network::{DownstreamSession, DEFAULT_BEDROCK_PROTOCOL};
+use geyserite_core::network::{DownstreamSession, PacketHandler, DEFAULT_BEDROCK_PROTOCOL};
 use geyserite_core::session::GeyserSession;
 use geyserite_core::Geyser;
 use geyserite_protocol_java::packet::RawPacket;
@@ -90,6 +92,7 @@ async fn run(options: Options) {
     println!("per session, before the world   {:>10.0} KiB heap", joined.per_session(&idle, &options));
 
     costs(&players[0], &options);
+    input_cost(&players[0]).await;
     // The first player already has the world from the measurements
     for player in &players {
         for packet in traffic::join(VIEW_DISTANCE, options.mobs) {
@@ -154,13 +157,7 @@ fn costs(player: &Player, options: &Options) {
         for packet in &packets {
             player.java.handle_packet(packet);
         }
-        let time = start.elapsed();
-        let count = packets.len() as f64;
-        println!(
-            "{name:<32}{:>10.2} us {:>8.1} allocations",
-            time.as_secs_f64() * 1e6 / count,
-            (heap::usage().allocations - before.allocations) as f64 / count,
-        );
+        print_cost(name, start.elapsed(), heap::usage().allocations - before.allocations, packets.len());
     };
     let chunks = |kind| (0..200).map(|index| traffic::chunk(index % 17, index / 17, kind)).collect();
     // Creates everything that is only created once
@@ -174,6 +171,27 @@ fn costs(player: &Player, options: &Options) {
     measure("block update", ticks.clone().flat_map(traffic::block_updates).collect());
     measure("section update, 64 blocks", ticks.clone().map(traffic::section_update).collect());
     measure("sidebar score", ticks.flat_map(traffic::scores).collect());
+}
+
+/// How long the packet takes that every client sends 20 times a second, with all the collisions
+async fn input_cost(player: &Player) {
+    const INPUTS: u64 = 5000;
+    let inputs: Vec<Bytes> = (0..INPUTS).map(peer::player_input_body).collect();
+    let mut handler = PacketHandler::new(player.session.clone());
+    let before = heap::usage();
+    let start = Instant::now();
+    for input in inputs {
+        handler.handle_packet_raw(PlayerAuthInputPacket::packet_id(), input).await;
+    }
+    print_cost("player input", start.elapsed(), heap::usage().allocations - before.allocations, INPUTS as usize);
+}
+
+fn print_cost(name: &str, time: Duration, allocations: u64, count: usize) {
+    println!(
+        "{name:<32}{:>10.2} us {:>8.1} allocations",
+        time.as_secs_f64() * 1e6 / count as f64,
+        allocations as f64 / count as f64,
+    );
 }
 
 /// Lets everyone play for a while and measures the whole process

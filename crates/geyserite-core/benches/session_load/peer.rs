@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{PlayerAuthInputPacket, VersionedPacket};
 use bedrock_protocol_rs::types::VarIntWrite;
-use bytes::{BufMut, BytesMut};
+use bytes::{BufMut, Bytes, BytesMut};
 use geyserite_core::network::DEFAULT_BEDROCK_PROTOCOL;
 use rak_rs::client::Client;
 use rak_rs::protocol::reliability::Reliability;
@@ -114,6 +114,18 @@ async fn client(port: u16, playing: Arc<AtomicBool>) {
 }
 
 fn player_input(tick: u64) -> Vec<u8> {
+    let mut body = BytesMut::new();
+    body.write_unsigned_var_int(PlayerAuthInputPacket::packet_id());
+    body.extend_from_slice(&player_input_body(tick));
+    let mut batch = BytesMut::new();
+    batch.put_u8(0xFE);
+    batch.write_unsigned_var_int(body.len() as u32);
+    batch.extend_from_slice(&body);
+    batch.to_vec()
+}
+
+/// The player runs in circles on the surface
+pub fn player_input_body(tick: u64) -> Bytes {
     let angle = tick as f32 / 20.0;
     let packet = PlayerAuthInputPacket {
         position: (8.0 + angle.cos() * 4.0, 66.62, 8.0 + angle.sin() * 4.0),
@@ -122,11 +134,6 @@ fn player_input(tick: u64) -> Vec<u8> {
         ..PlayerAuthInputPacket::new()
     };
     let mut body = BytesMut::new();
-    body.write_unsigned_var_int(PlayerAuthInputPacket::packet_id());
     packet.serialize(&mut body, DEFAULT_BEDROCK_PROTOCOL).expect("a valid packet");
-    let mut batch = BytesMut::new();
-    batch.put_u8(0xFE);
-    batch.write_unsigned_var_int(body.len() as u32);
-    batch.extend_from_slice(&body);
-    batch.to_vec()
+    body.freeze()
 }
