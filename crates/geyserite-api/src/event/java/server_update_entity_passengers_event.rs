@@ -5,22 +5,30 @@
 
 use std::sync::Arc;
 
-use crate::{Event, GeyserEntity};
+use crate::{Event, GeyserConnection, GeyserEntity};
 
 /// Common vehicle view for a passenger-list update.
 pub trait ServerUpdateEntityPassengersEvent: Event {
+    /// The player who sees both entities
+    fn connection(&self) -> &dyn GeyserConnection;
+
     fn vehicle(&self) -> &Arc<dyn GeyserEntity>;
 }
 
 /// Fired after a passenger is mounted to a vehicle.
 pub struct ServerMountEntityEvent {
+    connection: Box<dyn GeyserConnection>,
     vehicle: Arc<dyn GeyserEntity>,
     added_passenger: Arc<dyn GeyserEntity>,
 }
 
 impl ServerMountEntityEvent {
-    pub fn new(vehicle: Arc<dyn GeyserEntity>, added_passenger: Arc<dyn GeyserEntity>) -> Self {
-        Self { vehicle, added_passenger }
+    pub fn new(
+        connection: Box<dyn GeyserConnection>,
+        vehicle: Arc<dyn GeyserEntity>,
+        added_passenger: Arc<dyn GeyserEntity>,
+    ) -> Self {
+        Self { connection, vehicle, added_passenger }
     }
 
     pub fn added_passenger(&self) -> &Arc<dyn GeyserEntity> {
@@ -30,6 +38,10 @@ impl ServerMountEntityEvent {
 
 impl Event for ServerMountEntityEvent {}
 impl ServerUpdateEntityPassengersEvent for ServerMountEntityEvent {
+    fn connection(&self) -> &dyn GeyserConnection {
+        &*self.connection
+    }
+
     fn vehicle(&self) -> &Arc<dyn GeyserEntity> {
         &self.vehicle
     }
@@ -37,13 +49,18 @@ impl ServerUpdateEntityPassengersEvent for ServerMountEntityEvent {
 
 /// Fired after a passenger is dismounted from a vehicle.
 pub struct ServerDismountEntityEvent {
+    connection: Box<dyn GeyserConnection>,
     vehicle: Arc<dyn GeyserEntity>,
     removed_passenger: Arc<dyn GeyserEntity>,
 }
 
 impl ServerDismountEntityEvent {
-    pub fn new(vehicle: Arc<dyn GeyserEntity>, removed_passenger: Arc<dyn GeyserEntity>) -> Self {
-        Self { vehicle, removed_passenger }
+    pub fn new(
+        connection: Box<dyn GeyserConnection>,
+        vehicle: Arc<dyn GeyserEntity>,
+        removed_passenger: Arc<dyn GeyserEntity>,
+    ) -> Self {
+        Self { connection, vehicle, removed_passenger }
     }
 
     pub fn removed_passenger(&self) -> &Arc<dyn GeyserEntity> {
@@ -53,6 +70,10 @@ impl ServerDismountEntityEvent {
 
 impl Event for ServerDismountEntityEvent {}
 impl ServerUpdateEntityPassengersEvent for ServerDismountEntityEvent {
+    fn connection(&self) -> &dyn GeyserConnection {
+        &*self.connection
+    }
+
     fn vehicle(&self) -> &Arc<dyn GeyserEntity> {
         &self.vehicle
     }

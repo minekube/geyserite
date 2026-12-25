@@ -12,6 +12,7 @@ use geyserite_protocol_java::data::{read_data_component_patch, DataComponents};
 use super::read_resource;
 use crate::item::ResolvableComponent;
 use crate::registry::populator::item_id_order::JAVA_ITEM_ID_ORDER;
+use crate::registry::r#type::NonVanillaItem;
 
 /// `Registries.DEFAULT_DATA_COMPONENTS`, by Java identifier
 static DEFAULT_COMPONENTS: OnceLock<HashMap<String, DataComponents>> = OnceLock::new();
@@ -89,17 +90,21 @@ pub fn resolvable_components(java_id: i32) -> &'static [ResolvableComponent] {
     let components = RESOLVABLE_COMPONENTS.get();
     components
         .and_then(|components| components.get(usize::try_from(java_id).ok()?))
+        .or_else(|| Some(&NonVanillaItem::by_id(java_id)?.resolvable_components))
         .map_or(&[], Vec::as_slice)
 }
 
 pub fn default_components_for_item(java_identifier: &str) -> Option<&'static DataComponents> {
-    DEFAULT_COMPONENTS.get()?.get(java_identifier)
+    let vanilla = DEFAULT_COMPONENTS.get().and_then(|components| components.get(java_identifier));
+    vanilla.or_else(|| Some(&NonVanillaItem::by_identifier(java_identifier)?.components))
 }
 
 /// See [`default_components_for_item`]
 pub fn default_components(java_id: i32) -> Option<&'static DataComponents> {
-    let identifier = JAVA_ITEM_ID_ORDER.get(usize::try_from(java_id).ok()?)?;
-    default_components_for_item(identifier)
+    match JAVA_ITEM_ID_ORDER.get(usize::try_from(java_id).ok()?) {
+        Some(identifier) => default_components_for_item(identifier),
+        None => Some(&NonVanillaItem::by_id(java_id)?.components),
+    }
 }
 
 #[cfg(test)]

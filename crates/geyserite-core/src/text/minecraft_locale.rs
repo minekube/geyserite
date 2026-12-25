@@ -48,15 +48,6 @@ impl MinecraftLocale {
         LOCALE_MAPPINGS.read().unwrap().contains_key(&locale)
     }
 
-    /// Load a locale from a JSON file
-    ///
-    /// The file should be a JSON object mapping translation keys to values.
-    pub fn load_locale_file<P: AsRef<Path>>(locale: &str, path: P) -> std::io::Result<()> {
-        let locale = Self::normalize_locale(locale);
-        let content = fs::read_to_string(path)?;
-        Self::load_locale_from_string(&locale, &content)
-    }
-
     /// Load a locale from a JSON string
     pub fn load_locale_from_string(locale: &str, json: &str) -> std::io::Result<()> {
         let locale = Self::normalize_locale(locale);
@@ -69,19 +60,6 @@ impl MinecraftLocale {
                 .insert(locale.clone(), translations);
             tracing::debug!("Loaded Minecraft locale: {}", locale);
         }
-
-        Ok(())
-    }
-
-    /// Load a locale from an override file (merges with existing locale)
-    pub fn load_locale_override<P: AsRef<Path>>(locale: &str, path: P) -> std::io::Result<()> {
-        let locale = Self::normalize_locale(locale);
-        let content = fs::read_to_string(path)?;
-        let parsed = Self::parse_lang_json(&content)?;
-
-        let mut mappings = LOCALE_MAPPINGS.write().unwrap();
-        let translations = mappings.entry(locale).or_insert_with(HashMap::new);
-        translations.extend(parsed);
 
         Ok(())
     }
@@ -232,27 +210,24 @@ impl MinecraftLocale {
             .join(format!("{}.json", locale.to_lowercase()))
     }
 
-    /// Load locale from config folder (both main file and override)
+    /// Load locale from config folder (both main file and override). Returns whether there is one.
+    ///
+    /// Ported from: `MinecraftLocale.loadLocale`
     pub fn load_locale_from_folder(config_folder: &Path, locale: &str) -> std::io::Result<bool> {
-        let locale = Self::normalize_locale(locale);
-        let locale_path = Self::get_locale_path(config_folder, &locale);
-        let override_path = Self::get_locale_override_path(config_folder, &locale);
-
-        let mut loaded = false;
-
-        // Load main locale file if it exists
-        if locale_path.exists() {
-            Self::load_locale_file(&locale, &locale_path)?;
-            loaded = true;
+        // The files have the name of the Java locale, which is not always the one of Bedrock
+        let main = Self::get_locale_path(config_folder, locale);
+        let overrides = Self::get_locale_override_path(config_folder, locale);
+        let mut translations = HashMap::new();
+        for path in [main, overrides] {
+            if path.exists() {
+                translations.extend(Self::parse_lang_json(&fs::read_to_string(path)?)?);
+            }
         }
-
-        // Load override file if it exists (merges with main)
-        if override_path.exists() {
-            Self::load_locale_override(&locale, &override_path)?;
-            loaded = true;
+        if translations.is_empty() {
+            return Ok(false);
         }
-
-        Ok(loaded)
+        LOCALE_MAPPINGS.write().unwrap().insert(Self::normalize_locale(locale), translations);
+        Ok(true)
     }
 
     /// Ensure the American English locale cache is available and load it when present.
@@ -495,5 +470,25 @@ mod tests {
         let _ = fs::remove_file(&missing);
 
         assert_eq!(MinecraftLocale::load_deprecations_from_path(&missing).unwrap(), false);
+    }
+
+    #[test]
+    #[serial]
+    fn norwegian_has_the_name_of_java_on_the_disk_and_that_of_bedrock_in_game() {
+        MinecraftLocale::clear();
+        let directory = tempfile::tempdir().unwrap();
+        let overrides = MinecraftLocale::get_locale_folder(directory.path()).join("overrides");
+        fs::create_dir_all(&overrides).unwrap();
+        assert!(!MinecraftLocale::load_locale_from_folder(directory.path(), "no_no").unwrap());
+
+        let main = MinecraftLocale::get_locale_path(directory.path(), "no_no");
+        fs::write(main, r#"{"a": "Stein", "b": "Jord"}"#).unwrap();
+        fs::write(overrides.join("no_no.json"), r#"{"b": "Mold"}"#).unwrap();
+        assert!(MinecraftLocale::load_locale_from_folder(directory.path(), "no_no").unwrap());
+
+        assert!(MinecraftLocale::is_locale_loaded("nb_NO"));
+        assert_eq!(MinecraftLocale::get_locale_string("a", "nb_NO"), "Stein");
+        assert_eq!(MinecraftLocale::get_locale_string("b", "nb_NO"), "Mold");
+        MinecraftLocale::clear();
     }
 }

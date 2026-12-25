@@ -121,11 +121,12 @@ pub struct GeyserNonVanillaCustomItemDefinition { base: GeyserCustomItemDefiniti
 impl CustomItemDefinition for GeyserNonVanillaCustomItemDefinition {
     fn bedrock_identifier(&self) -> &Identifier { self.base.bedrock_identifier() } fn display_name(&self) -> &str { self.base.display_name() }
     fn model(&self) -> &Identifier { self.base.model() } fn icon(&self) -> String { self.base.icon() }
-    fn predicates(&self) -> &[ItemPredicateRef] { panic!("predicates are not supported for non-vanilla custom item definitions") }
-    fn predicate_strategy(&self) -> PredicateStrategy { panic!("predicates are not supported for non-vanilla custom item definitions") }
-    fn priority(&self) -> i32 { panic!("predicates are not supported for non-vanilla custom item definitions") }
+    fn predicates(&self) -> &[ItemPredicateRef] { self.base.predicates() }
+    fn predicate_strategy(&self) -> PredicateStrategy { self.base.predicate_strategy() }
+    fn priority(&self) -> i32 { self.base.priority() }
     fn bedrock_options(&self) -> &dyn CustomItemBedrockOptions { self.base.bedrock_options() }
-    fn components(&self) -> &ItemDataComponentMap { self.base.components() } fn removed_components(&self) -> &[Identifier] { panic!("removed components are not supported for non-vanilla custom item definitions") }
+    fn components(&self) -> &ItemDataComponentMap { self.base.components() } 
+    fn removed_components(&self) -> &[Identifier] { self.base.removed_components() }
 }
 impl NonVanillaCustomItemDefinition for GeyserNonVanillaCustomItemDefinition { fn identifier(&self) -> &Identifier { &self.identifier } fn java_id(&self) -> i32 { self.java_id } fn translation_string(&self) -> Option<&str> { self.translation_string.as_deref() } }
 

@@ -1,6 +1,6 @@
 //! What extensions see of the entities, and what the client sees of their changes
 
-use bedrock_protocol_rs::packet::{MoveEntityAbsolutePacket, MovePlayerPacket};
+use bedrock_protocol_rs::packet::{AddEntityPacket, MoveEntityAbsolutePacket, MovePlayerPacket};
 use bedrock_protocol_rs::types::entity_data_id::{COLOR as COLOR_ID, HITBOX, SEAT_HAS_ROTATION, WIDTH as WIDTH_ID};
 use bedrock_protocol_rs::types::EntityDataValue;
 use geyserite_api::geyser_entity_data_types::{
@@ -8,14 +8,20 @@ use geyserite_api::geyser_entity_data_types::{
     VERTICAL_OFFSET, WIDTH,
 };
 use geyserite_api::{
-    EntityData, EntityPropertyDescriptor, EntityPropertyValue, GeyserEntityDataType, GeyserEntityExt, Hitbox,
+    EntityData, EntityPropertyDescriptor, EntityPropertyValue, EventRegistrar, GeyserEntityDataType, GeyserEntityExt,
+    Hitbox, ServerAttachParrotsEvent, ServerMountEntityEvent, ServerSpawnEntityEvent, ServerUpdateEntityPassengersEvent,
 };
 use geyserite_protocol_java::data::EntityType;
-use geyserite_protocol_java::packets::clientbound::ClientboundSetPassengersPacket;
+use geyserite_protocol_java::packets::clientbound::{
+    ClientboundAddEntityPacket, ClientboundSetPassengersPacket, ObjectData,
+};
+use parking_lot::Mutex;
 
 use super::*;
+use crate::geyser::Geyser;
 use crate::entity::{PlayerEntity, Vec3f, PLAYER_OFFSET};
 use crate::translator::protocol::bedrock::player_auth_input::tests::spawn;
+use crate::translator::protocol::java::add_entity::JavaAddEntityTranslator;
 use crate::translator::protocol::java::set_passengers::JavaSetPassengersTranslator;
 use crate::translator::PacketTranslator;
 
@@ -261,4 +267,75 @@ async fn emotes_are_announced_unless_nobody_has_a_name() {
     assert_eq!(flags(70, false), []);
     assert_eq!(flags(9, false), [EmoteFlag::MuteEmoteChat], "the mannequin has no name");
     assert!(session.by_java_id(9).unwrap().as_player().is_none());
+}
+
+#[tokio::test]
+async fn events_tell_which_player_sees_the_entity() {
+    let session = GeyserSession::shared_for_test().await;
+    let uuid = Uuid::new_v4();
+    session.player_entity().base().set_uuid(uuid);
+    session.player_entity().base().set_entity_id(PLAYER);
+    let log = Arc::new(Mutex::new(Vec::new()));
+    // Other tests use the same event bus
+    let bus = Geyser::instance().event_bus();
+    let lines = log.clone();
+    bus.subscribe(move |event: &mut ServerSpawnEntityEvent| {
+        if event.connection().uuid() == uuid {
+            let java_type = event.entity_type();
+            let bedrock = java_type.default_bedrock_definition().unwrap();
+            lines.lock().push(format!("{} is {} wide", java_type.identifier(), java_type.width()));
+            assert_eq!(bedrock.identifier(), event.definition().unwrap().identifier());
+            let is_second = event.entity_id() == 8;
+            event.set_cancelled(is_second);
+            event.pre_spawn_consumer(|entity| entity.set_override(&WIDTH, Some(5.0)).unwrap());
+        }
+    });
+    let lines = log.clone();
+    bus.subscribe(move |event: &mut ServerMountEntityEvent| {
+        if event.connection().uuid() == uuid {
+            lines.lock().push(format!("{} mounts {}", event.added_passenger().java_id(), event.vehicle().java_id()));
+        }
+    });
+    let lines = log.clone();
+    bus.subscribe(move |event: &mut ServerAttachParrotsEvent| {
+        if event.connection().uuid() == uuid {
+            lines.lock().push(format!("a parrot {} sits on {}", event.variant(), event.player().java_id()));
+            let is_left = !event.right();
+            event.set_cancelled(is_left);
+        }
+    });
+
+    let spawn_only = |id| {
+        let packet = ClientboundAddEntityPacket {
+            entity_id: id,
+            uuid: Uuid::from_u128(id as u128),
+            entity_type: EntityType::Cow as i32,
+            x: 0.0,
+            y: 64.0,
+            z: 0.0,
+            velocity_x: 0.0,
+            velocity_y: 0.0,
+            velocity_z: 0.0,
+            pitch: 0.0,
+            yaw: 0.0,
+            head_yaw: 0.0,
+            data: ObjectData::None,
+        };
+        JavaAddEntityTranslator.translate(&session, packet);
+        session.by_java_id(id)
+    };
+    assert_eq!(spawn_only(7).unwrap().override_of(&WIDTH), Ok(Some(5.0)));
+    assert!(spawn_only(8).is_none());
+    set_passengers(&session, 7, &[PLAYER]);
+
+    let player = session.player_entity();
+    let cx = Cx::new(&session, player);
+    session.take_sent::<AddEntityPacket>();
+    cx.class().find::<PlayerClass>().unwrap().set_left_parrot(cx, Some(1));
+    assert!(session.take_sent::<AddEntityPacket>().is_empty());
+    cx.class().find::<PlayerClass>().unwrap().set_right_parrot(cx, Some(2));
+    assert_eq!(session.take_sent::<AddEntityPacket>().len(), 1);
+
+    let cow = "minecraft:cow is 0.9 wide";
+    assert_eq!(*log.lock(), [cow, cow, "1 mounts 7", "a parrot 1 sits on 1", "a parrot 2 sits on 1"]);
 }

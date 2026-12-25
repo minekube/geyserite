@@ -129,7 +129,7 @@ impl InventoryTranslator for BlockTranslator {
     }
 
     fn is_smithing(&self) -> bool {
-        self.slots.iter().any(|slot| slot.container == ContainerSlotType::SmithingTableInput)
+        self.slots.iter().any(|slot| slot.container == ContainerSlotType::SmithingTableTemplate)
     }
 
     fn open_inventory(&self, session: &GeyserSession, holder: &InventoryHolder) {

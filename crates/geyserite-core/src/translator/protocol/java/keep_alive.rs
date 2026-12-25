@@ -29,15 +29,10 @@ impl PacketTranslator<ClientboundKeepAlivePacket> for JavaKeepAliveTranslator {
                 java_id
             );
 
-            // Clone session for the callback
-            let session_for_callback = session.get_arc();
-
             // ClientboundKeepAlivePackets are async, hence we won't add additional delay
             // ensuring it's sent in the event loop would add
-            session.send_network_latency_stack_packet(java_id, false, move || {
-                if let Some(sess) = session_for_callback {
-                    sess.send_keep_alive_response(java_id);
-                }
+            session.send_network_latency_stack_packet(java_id, false, move |session| {
+                session.send_keep_alive_response(java_id);
             });
         } else {
             // When ping forwarding is disabled, respond immediately to the Java server

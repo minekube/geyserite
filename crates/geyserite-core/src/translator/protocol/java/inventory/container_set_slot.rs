@@ -22,7 +22,6 @@ pub struct JavaContainerSetSlotTranslator;
 
 impl PacketTranslator<ClientboundContainerSetSlotPacket> for JavaContainerSetSlotTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundContainerSetSlotPacket) {
-        let _turn = session.inventory_turn();
         let Some(holder) = session.get_inventory(packet.container_id) else {
             return;
         };
@@ -77,8 +76,6 @@ fn update_crafting_grid(
 
     let holder = holder.clone();
     session.schedule_container_output_check(move |session: Arc<GeyserSession>| {
-        let _turn = session.inventory_turn();
-
         let grid_dimensions: i32 = if grid_size == 4 { 2 } else { 3 };
         let offset: i32 = if grid_size == 4 { 28 } else { 32 };
 
@@ -209,8 +206,6 @@ pub(super) fn update_smithing_table_output(
 
     let holder = holder.clone();
     session.schedule_container_output_check(move |session: Arc<GeyserSession>| {
-        let _turn = session.inventory_turn();
-
         let template = holder.item(&session, smithing::TEMPLATE);
         // Technically we should probably also do this for custom items, but last I checked
         // Bedrock doesn't even support that.

@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use geyserite_api::{EventBus, ServerSpawnEntityEvent};
+use geyserite_api::{EventBus, GeyserEntity, ServerSpawnEntityEvent};
 use geyserite_protocol_java::packets::clientbound::ObjectData;
 
 pub use geyserite_protocol_java::packets::clientbound::ClientboundAddEntityPacket;
@@ -16,7 +16,7 @@ use crate::entity::{
     ENTITY_DEFINITIONS,
 };
 use crate::geyser::Geyser;
-use crate::session::GeyserSession;
+use crate::session::{GeyserSession, SessionConnection};
 use crate::skin::manager::request_and_handle_skin_and_cape;
 use crate::skin::Avatar;
 use crate::translator::PacketTranslator;
@@ -43,17 +43,18 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
 
         let version = session.protocol_version();
         context.bedrock_definition = vanilla_definition(definition.identifier_for(version));
+        let Some(shared) = session.get_arc() else { return };
         let mut event = ServerSpawnEntityEvent::new(
+            Box::new(SessionConnection::new(shared)),
             packet.entity_id,
             packet.uuid,
-            packet.entity_type,
+            definition,
             context.bedrock_definition.clone(),
         );
         Geyser::instance().event_bus().fire(&mut event);
         let Some(bedrock_definition) = event.definition().filter(|_| !event.is_cancelled()) else {
             return;
         };
-        assert!(bedrock_definition.registered(), "{} is not registered!", bedrock_definition.identifier());
         context.bedrock_definition = bedrock_definition.clone();
 
         // Java clients only show the hook of a player, as the line needs one
@@ -91,7 +92,8 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             }
         }
         let entity: Arc<dyn Entity> = entity;
-        event.invoke_pre_spawn_consumers(&EntityApiView::other(session, entity.clone()));
+        let view: Arc<dyn GeyserEntity> = Arc::new(EntityApiView::other(session, entity.clone()));
+        event.invoke_pre_spawn_consumers(&view);
         session.spawn_entity(&entity);
     }
 }

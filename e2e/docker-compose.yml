@@ -70,6 +70,48 @@ services:
       timeout: 5s
       retries: 20
 
+  # The server of the scenarios in crates/geyserite-test-harness/tests/live. The runner there starts
+  # and removes it. Its world is new every time and its console is open to the runner over RCON.
+  paper-live:
+    image: itzg/minecraft-server:java25
+    container_name: geyserite-e2e-paper
+    profiles: [live]
+    environment:
+      EULA: "TRUE"
+      TYPE: PAPER
+      # Follows geyserite_protocol_java::MINECRAFT_VERSION
+      VERSION: "26.2"
+      PAPER_BUILD: "121"
+      MEMORY: 1200M
+      ONLINE_MODE: "FALSE"
+      ENFORCE_SECURE_PROFILE: "FALSE"
+      ENABLE_RCON: "TRUE"
+      RCON_PASSWORD: geyserite-e2e
+      BROADCAST_RCON_TO_OPS: "FALSE"
+      LEVEL_TYPE: minecraft:flat
+      SEED: "1"
+      MODE: survival
+      DIFFICULTY: easy
+      MAX_PLAYERS: 100
+      SPAWN_PROTECTION: 0
+      GENERATE_STRUCTURES: "FALSE"
+      ALLOW_FLIGHT: "TRUE"
+      VIEW_DISTANCE: 4
+      SIMULATION_DISTANCE: 4
+      ACCEPTS_TRANSFERS: "TRUE"
+      COPY_CONFIG_DEST: /data
+    ports:
+      - "127.0.0.1:${GEYSERITE_LIVE_PAPER_PORT:-25580}:25565"
+      - "127.0.0.1:${GEYSERITE_LIVE_RCON_PORT:-25581}:25575"
+    volumes:
+      - paper-live-data:/data
+      - ./fixtures/live:/config:ro
+    tmpfs:
+      - /data/world:uid=1000,gid=1000
+    mem_limit: 2g
+    cpus: 4
+
 volumes:
   paper-data:
   paper-floodgate-data:
+  paper-live-data:

@@ -13,12 +13,20 @@ use chrono::{DateTime, Local};
 use geyserite_core::text::{strip_color, to_ansi};
 use parking_lot::Mutex;
 use tracing::field::{Field, Visit};
+use tracing::level_filters::LevelFilter;
 use tracing::{Event, Level, Subscriber};
 use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{reload, EnvFilter, Registry};
 
 use crate::log_file::LogFile;
+
+/// How much of NetherNet to log, whatever the config says. Java reads it from the system property
+/// `geyserNetherNetLogLevel`.
+const NETHERNET_LOG_LEVEL: &str = "GEYSER_NETHERNET_LOG_LEVEL";
+/// What the level is for: NetherNet's own logs and the library that does WebRTC.
+const NETHERNET_MODULES: [&str; 3] =
+    ["bedrock_protocol_rs::network::nethernet", "bedrock_protocol_rs::network::external_signaling", "str0m"];
 
 /// Prints a line, for example above the command that is being typed.
 pub type Printer = Box<dyn FnMut(String) + Send>;
@@ -53,7 +61,7 @@ impl GeyserStandaloneLogger {
             colored: std::io::stdout().is_terminal(),
             file,
         }));
-        let (filter, handle) = reload::Layer::new(filter(false, false));
+        let (filter, handle) = reload::Layer::new(filter(false, false, None));
         tracing_subscriber::registry().with(filter).with(LogLayer(output.clone())).init();
         if let Some(error) = failed {
             tracing::warn!("There will be no log file: {error}");
@@ -62,8 +70,17 @@ impl GeyserStandaloneLogger {
     }
 
     pub fn set_debug(&self, debug: bool, nethernet: bool) {
+        let given = std::env::var(NETHERNET_LOG_LEVEL).ok();
+        let level = given.as_deref().and_then(nethernet_level);
         // It only fails after the end of the subscriber, which is never dropped
-        let _ = self.filter.reload(filter(debug, nethernet));
+        let _ = self.filter.reload(filter(debug, nethernet, level));
+        match (given, level) {
+            (Some(_), Some(level)) => tracing::info!("NetherNet log level set from {NETHERNET_LOG_LEVEL}: {level}"),
+            (Some(given), None) => tracing::warn!(
+                "Invalid {NETHERNET_LOG_LEVEL} \"{given}\", expected OFF, ERROR, WARN, INFO, DEBUG or TRACE"
+            ),
+            (None, _) => {}
+        }
     }
 
     pub fn log_file(&self) -> Option<PathBuf> {
@@ -76,19 +93,37 @@ impl GeyserStandaloneLogger {
 }
 
 /// `RUST_LOG` goes before the config. Libraries log too much for the debug mode.
-fn filter(debug: bool, nethernet: bool) -> EnvFilter {
-    EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(directives(debug, nethernet)))
+fn filter(debug: bool, nethernet: bool, level: Option<LevelFilter>) -> EnvFilter {
+    EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(directives(debug, nethernet, level)))
 }
 
-fn directives(debug: bool, nethernet: bool) -> String {
+/// Ported from: org/cloudburstmc/netty/util/nethernet/NetherNetLogging.java
+fn nethernet_level(name: &str) -> Option<LevelFilter> {
+    Some(match name.trim().to_ascii_uppercase().as_str() {
+        "OFF" => LevelFilter::OFF,
+        "ERROR" => LevelFilter::ERROR,
+        "WARN" => LevelFilter::WARN,
+        "INFO" => LevelFilter::INFO,
+        "DEBUG" => LevelFilter::DEBUG,
+        "TRACE" | "ALL" => LevelFilter::TRACE,
+        _ => return None,
+    })
+}
+
+/// `level` goes before the config for everything about NetherNet.
+fn directives(debug: bool, nethernet: bool, level: Option<LevelFilter>) -> String {
     let mut directives = "info".to_string();
     if debug {
         directives += ",geyserite=debug,geyserite_api=debug,geyserite_core=debug,geyserite_protocol_java=debug,\
              bedrock_protocol_rs=debug";
     }
     if nethernet {
-        // With the library that does WebRTC
-        directives += ",bedrock_protocol_rs::network::nethernet=debug,geyserite_core::network=debug,str0m=debug";
+        directives += ",geyserite_core::network=debug";
+    }
+    match level.or(nethernet.then_some(LevelFilter::DEBUG)) {
+        Some(level) => directives.extend(NETHERNET_MODULES.map(|module| format!(",{module}={level}"))),
+        // The library stays out of the way
+        None => directives += ",str0m=warn",
     }
     directives
 }
@@ -186,11 +221,25 @@ mod tests {
     #[test]
     fn nethernet_can_be_debugged_on_its_own() {
         for (debug, nethernet) in [(false, false), (false, true), (true, false), (true, true)] {
-            EnvFilter::try_new(directives(debug, nethernet)).unwrap();
+            for level in [None, Some(LevelFilter::OFF), Some(LevelFilter::TRACE)] {
+                EnvFilter::try_new(directives(debug, nethernet, level)).unwrap();
+            }
         }
-        assert_eq!(directives(false, false), "info");
-        let nethernet = directives(false, true);
+        assert_eq!(directives(false, false, None), "info,str0m=warn");
+        let nethernet = directives(false, true, None);
         assert!(nethernet.contains("str0m=debug") && !nethernet.contains("geyserite_api"));
+    }
+
+    #[test]
+    fn the_environment_decides_what_nethernet_logs() {
+        for (name, level) in [(" debug ", Some(LevelFilter::DEBUG)), ("ALL", Some(LevelFilter::TRACE)), ("loud", None), ("", None)] {
+            assert_eq!(nethernet_level(name), level, "{name}");
+        }
+        // Even if the config wants more of it
+        let quiet = directives(true, true, Some(LevelFilter::ERROR));
+        for module in NETHERNET_MODULES {
+            assert!(quiet.contains(&format!(",{module}=error")) && !quiet.contains(&format!(",{module}=debug")), "{quiet}");
+        }
     }
 
     #[test]

@@ -137,7 +137,6 @@ fn handle_trade(
     // 1.13 servers put the ingredients into their slots only after this packet
     let actions = request.actions.clone();
     session.schedule_in_event_loop(std::time::Duration::from_millis(100), move |session| {
-        let _turn = session.inventory_turn();
         let merchant = session
             .open_inventory()
             .filter(|open| open.inventory().container_type() == Some(ContainerType::Merchant));

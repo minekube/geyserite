@@ -5,7 +5,6 @@
 //!
 //! This module contains:
 //! - Java to Bedrock item ID mappings
-//! - Item identifier lookups
 //! - Version-specific item data
 
 use once_cell::sync::Lazy;

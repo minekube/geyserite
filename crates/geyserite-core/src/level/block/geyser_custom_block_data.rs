@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/block/GeyserCustomBlockData.java
 
 use crate::level::block::{GeyserCustomBlockState, GeyserCustomBlockStateBuilder, GeyserCustomBlockComponents};
+use geyserite_api::block::custom::nonvanilla::NonVanillaCustomBlockData;
 use geyserite_api::block::custom::CustomBlockPermutation;
 use geyserite_api::block::custom::property::{CustomBlockProperty, PropertyType, PropertyValue};
 use std::collections::HashMap;
@@ -29,6 +30,7 @@ const GEYSER_CUSTOM_NAMESPACE: &str = "geyser_custom";
 pub struct GeyserCustomBlockData {
     name: String,
     identifier: String,
+    is_non_vanilla: bool,
     included_in_creative_inventory: bool,
     creative_category: Option<CreativeCategory>,
     creative_group: Option<String>,
@@ -101,6 +103,8 @@ impl GeyserCustomBlockData {
 /// Builder for GeyserCustomBlockData
 pub struct GeyserCustomBlockDataBuilder {
     name: Option<String>,
+    /// Only blocks that vanilla Java doesn't have can choose it
+    pub(super) namespace: Option<String>,
     included_in_creative_inventory: bool,
     creative_category: Option<CreativeCategory>,
     creative_group: Option<String>,
@@ -127,6 +131,7 @@ impl GeyserCustomBlockDataBuilder {
     pub fn new() -> Self {
         Self {
             name: None,
+            namespace: None,
             included_in_creative_inventory: false,
             creative_category: None,
             creative_group: None,
@@ -230,10 +235,12 @@ impl GeyserCustomBlockDataBuilder {
             default_properties.insert(prop_name.clone(), values[0].clone());
         }
 
-        let identifier = format!("{}:{}", GEYSER_CUSTOM_NAMESPACE, name);
+        let namespace = self.namespace.as_deref().unwrap_or(GEYSER_CUSTOM_NAMESPACE);
+        let identifier = format!("{namespace}:{name}");
         let block = Arc::new(GeyserCustomBlockData {
             name,
             identifier,
+            is_non_vanilla: self.namespace.is_some(),
             included_in_creative_inventory: self.included_in_creative_inventory,
             creative_category: self.creative_category,
             creative_group: self.creative_group,
@@ -302,6 +309,10 @@ impl geyserite_api::block::custom::CustomBlockData for GeyserCustomBlockData {
             .and_then(Weak::upgrade)
             .expect("self_arc is populated in GeyserCustomBlockDataBuilder::build");
         Box::new(GeyserCustomBlockStateBuilder::new(self_arc))
+    }
+
+    fn as_non_vanilla(&self) -> Option<&dyn NonVanillaCustomBlockData> {
+        self.is_non_vanilla.then_some(self)
     }
 }
 

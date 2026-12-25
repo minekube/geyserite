@@ -14,7 +14,6 @@ pub struct JavaSetCursorItemTranslator;
 
 impl PacketTranslator<ClientboundSetCursorItemPacket> for JavaSetCursorItemTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetCursorItemPacket) {
-        let _turn = session.inventory_turn();
         session.set_cursor(session.item_from_java(&packet.item));
         inventory_utils::update_cursor(session);
     }

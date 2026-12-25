@@ -488,7 +488,7 @@ mod tests {
     const EAST: u8 = 5;
 
     /// A piston at x = 6 pushes a block at x = 7 to the east. The player stands at x = 8.5.
-    async fn push(block: &str, prepare: impl FnOnce(&GeyserSession)) -> GeyserSession {
+    async fn push(block: &str, prepare: impl FnOnce(&GeyserSession)) -> std::sync::Arc<GeyserSession> {
         let session = standing_player().await;
         place(&session, (6, 64, 8), "minecraft:piston");
         place(&session, (7, 64, 8), block);
@@ -530,7 +530,7 @@ mod tests {
     #[tokio::test]
     async fn pistons_do_not_push_the_player_into_a_wall() {
         let wall = |session: &GeyserSession| place(session, (9, 64, 8), "minecraft:stone");
-        let position = finish(&push("minecraft:stone", wall).await);
+        let position = finish(&*push("minecraft:stone", wall).await);
         assert!((position.x - 8.7).abs() < 0.01, "{position:?}");
     }
 
@@ -546,7 +546,7 @@ mod tests {
         let on_honey = |session: &GeyserSession| {
             session.player_entity().set_position(session, Vec3f::new(7.5, 64.9375, 8.5));
         };
-        let position = finish(&push("minecraft:honey_block", on_honey).await);
+        let position = finish(&*push("minecraft:honey_block", on_honey).await);
         // The head of the piston is higher than honey and pushes too, up to 0.51 blocks per tick
         assert!((position.x - 8.52).abs() < 0.001, "{position:?}");
         assert!((position.y - 64.9375).abs() < 0.01, "{position:?}");

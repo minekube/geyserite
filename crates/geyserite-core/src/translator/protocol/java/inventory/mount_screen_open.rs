@@ -39,7 +39,6 @@ pub struct JavaMountScreenOpenTranslator;
 
 impl PacketTranslator<ClientboundMountScreenOpenPacket> for JavaMountScreenOpenTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundMountScreenOpenPacket) {
-        let _turn = session.inventory_turn();
         let Some(entity) = session.entity_cache().read().get_entity_by_java_id(packet.entity_id) else { return };
 
         let (size, translator, slots) = layout(entity.as_ref());

@@ -47,9 +47,9 @@ const ZOMBIE_VILLAGER: i32 = EntityType::ZombieVillager as i32;
 const TOOLSMITH: i32 = 13;
 const NITWIT: i32 = 11;
 
-async fn session() -> GeyserSession {
+async fn session() -> Arc<GeyserSession> {
     crate::registry::Registries::load();
-    let session = GeyserSession::for_test().await;
+    let session = GeyserSession::shared_for_test().await;
     session.player_entity().base().set_valid(true);
     session
 }

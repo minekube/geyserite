@@ -28,3 +28,6 @@ pub trait Extension: Send + Sync {
     /// Called when Geyser stops for good.
     fn disable(&self) {}
 }
+
+#[cfg(test)]
+mod tests;

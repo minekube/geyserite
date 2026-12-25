@@ -125,7 +125,6 @@ impl Registries {
         // What Java has built in, everything else builds on it
         DataComponentRegistryPopulator::populate();
         DataComponentRegistryPopulator::load_resolvable_components();
-        BuiltInJavaRegistries::bootstrap();
 
         // Load block registries using the populator (loads actual NBT data)
         BlockRegistryPopulator::load_all();
@@ -136,6 +135,7 @@ impl Registries {
 
         // Load other sub-registries
         ItemRegistries::load();
+        BuiltInJavaRegistries::freeze();
         // Tags resolve Bedrock item identifiers through the item mappings, so this must remain
         // immediately after `ItemRegistries::load()` rather than the unreachable optional
         // `populate()` coordinator.

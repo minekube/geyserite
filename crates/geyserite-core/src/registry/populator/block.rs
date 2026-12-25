@@ -177,11 +177,11 @@ impl BlockRegistryPopulator {
         else {
             return Err("blocks.nbt has no mappings".to_string());
         };
-        if entries.len() != JavaBlock::total_states() {
+        if entries.len() != JavaBlock::vanilla_states() {
             return Err(format!(
                 "blocks.nbt has {} block states, but block_states.json has {}",
                 entries.len(),
-                JavaBlock::total_states()
+                JavaBlock::vanilla_states()
             ));
         }
         JavaBlock::all()
@@ -267,7 +267,21 @@ impl BlockRegistryPopulator {
                 .copied()
                 .ok_or_else(|| format!("There is no custom block state {key:?}"));
         }
-        let java_to_bedrock: Vec<i32> = java_to_bedrock.into_iter().collect::<Result<_, _>>()?;
+        let mut java_to_bedrock: Vec<i32> = java_to_bedrock.into_iter().collect::<Result<_, _>>()?;
+        let non_vanilla = CustomBlockRegistryPopulator::non_vanilla_state_overrides();
+        if let Some(last) = non_vanilla.iter().map(|(state, _)| state.java_id()).max() {
+            // The states between them are air
+            let air = java_to_bedrock[0];
+            java_to_bedrock.resize(last as usize + 1, air);
+        }
+        for (java_state, state) in non_vanilla {
+            let identifier = state.block().identifier();
+            let key = (identifier.to_string(), Self::custom_state_properties_string(state.as_ref()));
+            match custom_states.get(&key) {
+                Some(runtime_id) => java_to_bedrock[java_state.java_id() as usize] = *runtime_id,
+                None => tracing::warn!("Unable to find custom block for {identifier}"),
+            }
+        }
 
         let block_of = |java_state: &str| {
             BlockState::by_identifier(java_state)
@@ -478,7 +492,7 @@ mod tests {
     fn every_block_state_has_its_boxes() {
         for file in ["collisions.nbt", "block_shapes.nbt"] {
             let boxes = BlockRegistryPopulator::load_boxes(file).unwrap();
-            assert_eq!(boxes.len(), JavaBlock::total_states(), "{file}");
+            assert_eq!(boxes.len(), JavaBlock::vanilla_states(), "{file}");
         }
         Registries::load();
         let shape = |block| {
@@ -512,7 +526,7 @@ mod tests {
     fn every_version_has_a_block_for_every_java_state() {
         for (palette, protocol_version) in PALETTES {
             let blocks = blocks(protocol_version);
-            assert_eq!(blocks.java_to_bedrock.len(), JavaBlock::total_states(), "{palette}");
+            assert_eq!(blocks.java_to_bedrock.len(), JavaBlock::vanilla_states(), "{palette}");
             for (id, block) in blocks.bedrock_blocks.iter().enumerate() {
                 assert_eq!(block.runtime_id, id as i32);
             }

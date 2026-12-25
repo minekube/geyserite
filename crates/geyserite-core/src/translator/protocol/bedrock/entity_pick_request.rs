@@ -15,8 +15,6 @@ pub struct ServerboundEntityPickRequestPacket {
     pub runtime_entity_id: u64,
     /// Hotbar slot to place spawn egg
     pub hotbar_slot: u8,
-    /// Include entity data (NBT)
-    pub with_data: bool,
 }
 
 /// Translator for Bedrock entity pick request packets
@@ -40,14 +38,12 @@ impl PacketTranslator<ServerboundEntityPickRequestPacket> for BedrockEntityPickR
             drop(entity_cache);
 
             // Send pick item from entity packet to Java server
-            // The with_data flag is sent but Java Edition doesn't actually use it anymore
-            session.send_pick_item_from_entity(java_id, packet.with_data);
+            session.send_pick_item_from_entity(java_id, false);
 
             tracing::debug!(
-                "Entity pick: runtime_id={} -> java_id={}, with_data={}",
+                "Entity pick: runtime_id={} -> java_id={}",
                 packet.runtime_entity_id,
-                java_id,
-                packet.with_data
+                java_id
             );
         } else {
             tracing::warn!(
@@ -72,15 +68,29 @@ impl Default for BedrockEntityPickRequestTranslator {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use geyserite_protocol_java::data::EntityType;
+    use geyserite_protocol_java::packets::serverbound::ServerboundPickItemFromEntityPacket;
 
-    #[test]
-    fn test_entity_pick() {
-        let packet = ServerboundEntityPickRequestPacket {
-            runtime_entity_id: 123,
-            hotbar_slot: 0,
-            with_data: true,
+    use super::*;
+    use crate::translator::protocol::bedrock::player_auth_input::tests::spawn;
+
+    #[tokio::test]
+    async fn only_creative_players_pick_an_entity_and_never_with_its_data() {
+        let session = GeyserSession::shared_for_test().await;
+        let cow = spawn(&session, 8, EntityType::Cow, (0.0, 0.0, 0.0));
+        let pick = |runtime_entity_id| {
+            let packet = ServerboundEntityPickRequestPacket { runtime_entity_id, hotbar_slot: 0 };
+            BedrockEntityPickRequestTranslator.translate(&session, packet);
+            std::mem::take(&mut *session.sent_java_packets.lock())
         };
-        assert!(packet.with_data);
+        assert!(pick(cow.geyser_id()).is_empty());
+
+        session.set_instabuild(true);
+        assert!(pick(cow.geyser_id() + 1000).is_empty());
+        let [(id, data)] = &pick(cow.geyser_id())[..] else { panic!("one packet") };
+        assert_eq!(*id, ServerboundPickItemFromEntityPacket::PACKET_ID);
+        let mut expected = bytes::BytesMut::new();
+        ServerboundPickItemFromEntityPacket::new(8, false).encode(&mut expected);
+        assert_eq!(*data, expected);
     }
 }

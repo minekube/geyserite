@@ -5,6 +5,7 @@ use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use bytes::{Buf, Bytes, BytesMut};
 use rak_rs::{Connection as RakConnection, DisconnectReason, Reliability};
@@ -253,6 +254,23 @@ impl Connection {
         Self::from_rak(RakConnection::established(socket, peer, 576))
     }
 
+    /// Connects to a server over RakNet, as a client does.
+    #[cfg(feature = "test-utils")]
+    pub async fn connect_raknet(server: SocketAddr) -> Result<Self, ConnectionError> {
+        let connection = rak_rs::Client::default().connect(server).await;
+        connection.map(Self::from_rak).map_err(|error| ConnectionError::RakNet(error.to_string()))
+    }
+
+    /// Connects to a server over NetherNet, as the player that `claims` name and `key` belongs to.
+    #[cfg(feature = "test-utils")]
+    pub async fn connect_nethernet(
+        server: SocketAddr,
+        key: &p384::ecdsa::SigningKey,
+        claims: &super::nethernet::Claims,
+    ) -> Result<Self, ConnectionError> {
+        super::nethernet::client::connect(server, key, claims).await
+    }
+
     /// Create a Connection from a RakNet connection
     pub(crate) fn from_rak(rak_conn: RakConnection) -> Self {
         let address = rak_conn.remote();
@@ -370,11 +388,30 @@ impl Connection {
         }
     }
 
+    /// What an external signaling provider calls this join, if one sent the player.
+    pub fn nethernet_ticket(&self) -> Option<&Arc<str>> {
+        match &*self.transport {
+            Transport::RakNet(_) => None,
+            Transport::NetherNet(channel) => channel.ticket(),
+        }
+    }
+
     /// How a NetherNet connection is doing.
     pub fn nethernet_stats(&self) -> Option<NetherNetStats> {
         match &*self.transport {
             Transport::RakNet(_) => None,
             Transport::NetherNet(channel) => Some(channel.stats()),
+        }
+    }
+
+    /// How long the way to the client and back takes, or zero while that is unknown.
+    ///
+    /// Ported from: org/cloudburstmc/netty/channel/TransportChannel.java
+    /// Link: https://github.com/CloudburstMC/Network/blob/develop/transport-common/src/main/java/org/cloudburstmc/netty/channel/TransportChannel.java
+    pub fn ping(&self) -> Duration {
+        match &*self.transport {
+            Transport::RakNet(connection) => connection.ping(),
+            Transport::NetherNet(channel) => channel.stats().round_trip.unwrap_or_default(),
         }
     }
 
