@@ -527,7 +527,7 @@ fn read_resolvable<T>(
     if bool::read(buf)? {
         read(buf).map(Resolvable::Constant)
     } else {
-        read_string(buf).map(Resolvable::Key)
+        read_key(buf).map(Resolvable::Key)
     }
 }
 
@@ -620,7 +620,7 @@ impl Wire for AttributeModifierDisplay {
 impl Wire for HolderSet {
     fn read(buf: &mut Bytes) -> Result<Self> {
         match read_varint(buf)? {
-            0 => read_string(buf).map(Self::Tag),
+            0 => read_key(buf).map(Self::Tag),
             size if size < 0 => Err(invalid("negative holder set size")),
             size if size as usize - 1 > buf.len() => Err(ComponentReadError::BufferTooShort),
             size => (1..size).map(|_| read_varint(buf)).collect::<Result<_>>().map(Self::Direct),
@@ -818,7 +818,7 @@ impl Wire for ResolvableProfile {
 
 impl Wire for GlobalPos {
     fn read(buf: &mut Bytes) -> Result<Self> {
-        let dimension = read_string(buf)?;
+        let dimension = read_key(buf)?;
         let position = buf.try_get_i64().map_err(|_| ComponentReadError::BufferTooShort)?;
         Ok(Self {
             dimension,
@@ -901,7 +901,7 @@ fn read_flat_value(buf: &mut Bytes, component: DataComponentType) -> Result<Data
         }
         MinimumAttackCharge | PotionDurationScale => Value::Float(Wire::read(buf)?),
         EnchantmentGlintOverride => Value::Bool(Wire::read(buf)?),
-        ItemModel | TooltipStyle | NoteBlockSound => Value::String(Wire::read(buf)?),
+        ItemModel | TooltipStyle | NoteBlockSound => Value::String(read_key(buf)?),
         CustomName | ItemName => Value::TextComponent(text::read(buf)?),
         Lore => Value::StringList(read_list(buf, 256, text::read)?),
         UseEffects => Value::UseEffects(Wire::read(buf)?),

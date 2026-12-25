@@ -102,8 +102,24 @@ impl RawPacket {
 
 #[cfg(test)]
 mod tests {
-    use super::{OutboundDiagnosticKind, RawPacket};
-    use bytes::Bytes;
+    use super::{read_key, write_string, OutboundDiagnosticKind, RawPacket};
+    use crate::data::ResourceKey;
+    use bytes::{Bytes, BytesMut};
+
+    #[test]
+    fn names_belong_to_minecraft_if_they_do_not_say_whose_they_are() {
+        for (name, whole) in [
+            ("foo", "minecraft:foo"),
+            (":foo", "minecraft:foo"),
+            ("minecraft:foo", "minecraft:foo"),
+            ("own:a/b", "own:a/b"),
+        ] {
+            let mut buf = BytesMut::new();
+            write_string(&mut buf, name);
+            assert_eq!(read_key(&mut buf.freeze()).unwrap(), whole);
+            assert_eq!(ResourceKey::parse(name).to_string(), whole);
+        }
+    }
 
     #[test]
     fn diagnostic_tag_is_explicit_and_defaults_to_none() {
@@ -183,6 +199,19 @@ fn decoding(message: impl Into<String>) -> JavaProtocolError {
 /// Read a string from a buffer (VarInt length prefix + UTF-8 bytes)
 pub fn read_string(buf: &mut impl Buf) -> Result<String> {
     read_string_max(buf, MAX_STRING_LENGTH)
+}
+
+/// Reads a name like `minecraft:stone`. It is one of Minecraft's if it doesn't say whose it is.
+/// Java also refuses names with other characters than its own ones, which are taken here.
+///
+/// Ported from: `MinecraftTypes.readResourceLocation`
+pub fn read_key(buf: &mut impl Buf) -> Result<String> {
+    let key = read_string(buf)?;
+    Ok(match key.find(':') {
+        Some(0) => format!("minecraft{key}"),
+        Some(_) => key,
+        None => format!("minecraft:{key}"),
+    })
 }
 
 /// Read a string with at most `max` UTF-16 units, which is how Java counts

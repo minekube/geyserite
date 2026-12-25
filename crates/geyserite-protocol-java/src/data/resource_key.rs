@@ -40,10 +40,10 @@ impl ResourceKey {
 
     /// Parse a resource key from a string like "namespace:path" or just "path" (uses minecraft namespace)
     pub fn parse(s: &str) -> Self {
-        if let Some((namespace, path)) = s.split_once(':') {
-            Self::new(namespace, path)
-        } else {
-            Self::minecraft(s)
+        match s.split_once(':') {
+            Some(("", path)) => Self::minecraft(path),
+            Some((namespace, path)) => Self::new(namespace, path),
+            None => Self::minecraft(s),
         }
     }
 
