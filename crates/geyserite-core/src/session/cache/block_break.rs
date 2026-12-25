@@ -660,14 +660,10 @@ impl BlockBreakHandler {
             // If the block is custom or the breaking item is custom, we must keep track of
             // break time ourselves.
             let custom_item_matches = ItemTranslator::has_custom_tool(session, &item);
-            let is_non_vanilla_block =
-                CustomBlockRegistryPopulator::is_non_vanilla_block_id(state);
+            let is_non_vanilla_block = BlockState::from_java_id(state).is_non_vanilla();
             let block_state_override =
                 CustomBlockRegistryPopulator::has_vanilla_state_override(state);
-            // Non-vanilla custom items require a Java-side extension registering them; Standalone
-            // has none (see `is_non_vanilla_block_id`'s doc comment for the parallel block-side
-            // limitation) - never matches.
-            let non_vanilla_custom_item = false;
+            let non_vanilla_custom_item = session.item_mappings().is_non_vanilla(item.java_id());
             let skull_block_override =
                 session.skull_cache().read().defined_block(position).is_some();
 
@@ -1092,6 +1088,33 @@ impl Default for BlockBreakHandler {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The client doesn't know how long blocks and items of mods take, so it is told and Geyserite
+    /// decides when the block is broken
+    #[tokio::test]
+    async fn the_server_decides_when_blocks_of_mods_break() {
+        crate::registry::Registries::load();
+        let first = crate::level::block::java_block::register_mod_blocks();
+        let session = GeyserSession::for_test().await;
+        session.set_upstream_initialized(true);
+        session.player_entity().base().set_on_ground(true);
+        // Its data is the progress in one tick and 65535
+        let start = |state: i32| {
+            let handler = BlockBreakHandler::new();
+            handler.handle_start_break(&session, (0, 64, 0), state, Direction::Up, 0);
+            let started = session.take_sent::<LevelEventPacket>();
+            let started = started.iter().find(|it| it.event_type == level_events::BLOCK_START_BREAK);
+            (handler.is_server_side_block_breaking(), started.unwrap().data)
+        };
+        // By hand: 100 ticks for every point of hardness if it needs a tool, or else 30. Java also
+        // rounds the first one up.
+        assert_eq!(start(first), (true, 65535 / 201));
+        assert_eq!(start(first + 1), (true, 65535 / 120));
+        // Can't be broken
+        assert_eq!(start(first + 4), (true, 0));
+        let stone = BlockState::by_identifier("minecraft:stone").unwrap();
+        assert_eq!(start(stone.java_id()), (false, 65535 / 150));
+    }
 
     #[test]
     fn test_block_break_stage() {

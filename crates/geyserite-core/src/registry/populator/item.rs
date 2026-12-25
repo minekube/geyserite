@@ -407,14 +407,19 @@ impl ItemMappingsBuilder {
             if let (Some(block), Some(index)) = (block, creative) {
                 creative_items[index].item.block_runtime_id = block;
             }
+            // The client gets another item, with the name of this one
+            let is_java_only = ALWAYS_JAVA_ONLY.contains(&java_identifier.as_str())
+                || helper.is_some_and(|helper| helper.is_java_only(java_identifier));
             mappings.add(ItemMapping {
                 java_id,
                 bedrock_block_runtime_id: block,
                 bedrock_runtime_id,
                 bedrock_identifier: bedrock_identifier.clone(),
                 java_identifier: java_identifier.clone(),
-                java_only: ALWAYS_JAVA_ONLY.contains(&java_identifier.as_str())
-                    || helper.is_some_and(|helper| helper.is_java_only(java_identifier)),
+                translation_string: is_java_only.then(|| {
+                    let kind = if entry.is_block { "block" } else { "item" };
+                    format!("{kind}.{}", java_identifier.replace(':', "."))
+                }),
                 is_block: entry.is_block,
                 is_entity_placer: entry.is_entity_placer,
                 default_block_state_id: entry.first_block_runtime_id,
@@ -607,7 +612,7 @@ mod tests {
         let shown = |version, item: &str| {
             let mapping = mappings(version).get_by_identifier(&format!("minecraft:{item}")).cloned();
             let mapping = mapping.unwrap();
-            (mapping.bedrock_identifier, mapping.java_only)
+            (mapping.bedrock_identifier, mapping.translation_string.is_some())
         };
         let native = |item: &str| (format!("minecraft:{item}"), false);
         let replaced = |item: &str| (format!("minecraft:{item}"), true);

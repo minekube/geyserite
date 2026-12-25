@@ -23,7 +23,7 @@ pub mod particle;
 pub mod physics;
 
 pub use bedrock_dimension::BedrockDimension;
-pub use bedrock_map_icon::bedrock_map_icon;
+pub use bedrock_map_icon::BedrockMapIcon;
 pub use effect_type::EffectType;
 pub use block::{get_slipperiness, get_water_height, get_water_level, is_waterlogged};
 pub use chunk::{BlockStorage, GeyserChunkSection};

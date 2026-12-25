@@ -77,6 +77,9 @@ impl ServerHandler for Handler {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use super::super::testing::slow_path;
     use super::*;
     use bytes::Bytes;
     use rak_rs::{Client, DisconnectReason, Reliability};
@@ -141,6 +144,19 @@ mod tests {
         assert_eq!(server.recv_raw().await.unwrap(), [Bytes::from_static(b"\x09")]);
         assert!(matches!(server.recv_raw().await, Err(ConnectionError::Closed)));
         assert_eq!(server.disconnect_reason(), Some(DisconnectReason::ClosedByRemotePeer));
+    }
+
+    #[tokio::test]
+    async fn measures_how_long_the_way_to_the_client_takes() {
+        let mut listener = Listener::bind("127.0.0.1:0".parse().unwrap(), config(0)).await.unwrap();
+        let path = slow_path(listener.address(), Duration::from_millis(30)).await;
+        let client = Client::default();
+        let (client, server) = tokio::join!(client.connect(path), listener.accept());
+        let (_client, server) = (client.unwrap(), server.unwrap());
+        while server.ping().is_zero() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!((60..1000).contains(&server.ping().as_millis()), "{:?}", server.ping());
     }
 
     #[tokio::test]

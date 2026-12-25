@@ -3,6 +3,10 @@
 //! Ported from: org/geysermc/geyser/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser
 
+// The test extension is an example, which knows this crate by its name
+#[cfg(test)]
+extern crate self as geyserite_core;
+
 mod api;
 pub mod auth;
 pub mod block;

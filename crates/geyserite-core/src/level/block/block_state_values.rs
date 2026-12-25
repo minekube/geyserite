@@ -6,6 +6,7 @@
 use std::sync::OnceLock;
 
 use super::{BlockClass, BlockState, Fluid, JavaBlock};
+use super::java_block::NonVanillaBlocks;
 use crate::level::physics::PistonBehavior;
 
 const NUM_FLUID_LEVELS: f64 = 9.0;
@@ -78,7 +79,8 @@ pub fn is_waterlogged(state: i32) -> bool {
             })
             .collect()
     });
-    usize::try_from(state).is_ok_and(|state| states.get(state) == Some(&true))
+    let vanilla = usize::try_from(state).ok().and_then(|state| states.get(state));
+    vanilla.copied().unwrap_or_else(|| NonVanillaBlocks::is_waterlogged(state))
 }
 
 /// The level of water, or `None` if the block isn't water. Waterlogged blocks aren't.

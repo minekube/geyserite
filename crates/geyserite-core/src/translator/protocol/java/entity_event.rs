@@ -172,7 +172,7 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
 
 /// Bedrock only shows them if it throws the item by itself.
 fn show_break_particles(cx: Cx) {
-    let position = cx.entity.bedrock_position();
+    let position = cx.bedrock_position();
     if let Some(egg) = cx.class().find::<ThrowableEggEntity>() {
         let item = egg.item().map_or(0, |item| cx.bedrock_item_id(&item));
         for _ in 0..6 {
@@ -201,7 +201,7 @@ fn pull_player(cx: Cx) {
 fn play_sound(cx: Cx, sound: u32) {
     cx.session.send_packet(&LevelSoundEventPacket {
         sound,
-        position: cx.entity.bedrock_position().into(),
+        position: cx.bedrock_position().into(),
         extra_data: -1,
         ..Default::default()
     });
@@ -232,7 +232,7 @@ fn use_totem(cx: Cx) {
     }
     session.send_packet(&PlaySoundPacket::new(
         "random.totem",
-        cx.entity.bedrock_position().into(),
+        cx.bedrock_position().into(),
         1.0,
         1.0 + rand::random::<f32>() * 0.1 - 0.05,
     ));
