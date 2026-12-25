@@ -409,10 +409,12 @@ impl Geyser {
         info!("{}", GeyserLocale::get_locale_string_log("geyser.core.shutdown.done"));
     }
 
-    /// Reads the config again and starts over with it. A config that cannot be read changes nothing.
+    /// Reads the config again and starts over with it. One that cannot be read, or without the key of Floodgate it
+    /// needs, changes nothing.
     pub async fn reload(&'static self) -> anyhow::Result<()> {
         let _lifecycle = self.lifecycle.lock().await;
         let config = self.bootstrap.load_config()?;
+        self.read_floodgate_key(&config)?;
         self.event_bus.fire(&mut GeyserPreReloadEvent);
         self.disable().await;
         self.bootstrap.set_debug(config.debug_mode, config.advanced.bedrock.nethernet_debug);
@@ -646,6 +648,31 @@ mod tests {
         assert_eq!(warned(&config, None), 3);
         assert_eq!(warned(&config, Some("no")), 3);
         assert_eq!(warned(&config, Some("True")), 0);
+    }
+
+    #[tokio::test]
+    async fn a_reload_without_a_floodgate_key_changes_nothing() {
+        struct WithFloodgate(PathBuf);
+        impl GeyserBootstrap for WithFloodgate {
+            fn config_folder(&self) -> PathBuf {
+                self.0.clone()
+            }
+
+            fn load_config(&self) -> anyhow::Result<GeyserConfig> {
+                let mut config = GeyserConfig::default();
+                config.remote.auth_type = AuthType::Floodgate;
+                Ok(config)
+            }
+        }
+
+        let folder = tempfile::tempdir().unwrap();
+        let bootstrap = Box::new(WithFloodgate(folder.path().to_owned()));
+        let geyser: &'static Geyser = Box::leak(Box::new(Geyser::new(bootstrap, GeyserConfig::default())));
+        geyser.started.store(true, Ordering::Release);
+        let error = geyser.reload().await.unwrap_err();
+        assert_eq!(error.to_string(), "Floodgate key could not be loaded");
+        assert!(geyser.is_started());
+        assert_ne!(geyser.config().remote.auth_type, AuthType::Floodgate);
     }
 
     #[test]
