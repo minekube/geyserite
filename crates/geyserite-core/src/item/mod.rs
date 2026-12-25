@@ -9,7 +9,6 @@
 //! Contains item type definitions and translation utilities.
 
 pub mod component_converters;
-pub mod components;
 pub mod custom_mapping_data;
 pub mod custom_v2;
 pub mod custom_v2_predicates;
