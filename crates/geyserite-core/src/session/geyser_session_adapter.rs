@@ -7,7 +7,6 @@
 use std::future::Future;
 use std::io;
 use std::sync::{Arc, LazyLock};
-use std::time::Instant;
 
 use geyserite_api::{AuthType, RemoteServer};
 use geyserite_protocol_java::minecraft_codec::{MINECRAFT_CODEC, PROTOCOL_VERSION};
@@ -268,7 +267,6 @@ async fn receive(
     let mut login = JavaLoginHandler::new(session.clone(), downstream.clone(), name);
     let configuration = Arc::new(JavaConfigHandler::new(session.clone()));
     let game = Arc::new(JavaPacketHandler::new(session.clone()));
-    let mut last_keep_alive = Instant::now();
     loop {
         let (received, by_extension) = tokio::select! {
             received = reader.read() => (received, false),
@@ -314,11 +312,8 @@ async fn receive(
                 session.wait_for_event_loop().await;
             }
             _ => {
-                if game_id::<ClientboundKeepAlivePacket>() == Some(packet.id) {
-                    last_keep_alive = Instant::now();
-                }
                 handle_game_packet(session, &game, packet).await;
-                session.wait_for_client(last_keep_alive).await;
+                session.wait_for_client(reader.caught_up()).await;
             }
         }
     }

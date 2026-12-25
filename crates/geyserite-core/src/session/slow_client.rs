@@ -14,9 +14,8 @@ const MAX_UNSENT: usize = 256 * 1024;
 /// How much may wait for the client before nothing is read from the server, until half of it is gone
 const MAX_UNSENT_TO_READ: usize = 4 * 1024 * 1024;
 
-/// How long after a keep alive packet nothing may be read. The next one may be waiting behind the chunks, and
-/// servers send away who doesn't answer in time: the one of Mojang sends one every 15 seconds and wants the
-/// answer before the next.
+/// How far behind the server we may be because of that. What waits there can be a keep alive packet, and servers
+/// send away who doesn't answer it in time, which are 15 seconds for the one of Mojang.
 const LONGEST_PAUSE: Duration = Duration::from_secs(10);
 
 const ROOM_CHECK_INTERVAL: Duration = Duration::from_millis(10);
@@ -57,6 +56,12 @@ impl ChunkBatches {
     }
 }
 
+/// Whether nothing may be read from the server, which is so many seconds ahead
+fn reading_waits(waits_already: bool, unsent: usize, behind: Duration) -> bool {
+    let most = if waits_already { MAX_UNSENT_TO_READ / 2 } else { MAX_UNSENT_TO_READ };
+    unsent > most && behind < LONGEST_PAUSE
+}
+
 impl GeyserSession {
     /// All chunks of a batch were translated
     pub fn chunk_batch_finished(&self) {
@@ -72,16 +77,16 @@ impl GeyserSession {
         }
     }
 
-    /// Waits while too much waits for the client, but not forever
-    pub(super) async fn wait_for_client(&self, last_keep_alive: Instant) {
+    /// Waits while too much waits for the client, but not forever. `caught_up` is when everything the server
+    /// had sent was read.
+    pub(super) async fn wait_for_client(&self, caught_up: Instant) {
         // With Erosion a task may wait for the next packet of the server
-        if self.upstream().read().unsent_bytes() <= MAX_UNSENT_TO_READ || self.erosion().is_active() {
+        if self.erosion().is_active() {
             return;
         }
-        while !self.is_closed()
-            && last_keep_alive.elapsed() < LONGEST_PAUSE
-            && self.upstream().read().unsent_bytes() > MAX_UNSENT_TO_READ / 2
-        {
+        let mut waits = false;
+        while !self.is_closed() && reading_waits(waits, self.upstream().read().unsent_bytes(), caught_up.elapsed()) {
+            waits = true;
             tokio::time::sleep(ROOM_CHECK_INTERVAL).await;
         }
     }
@@ -188,6 +193,60 @@ mod tests {
         assert!(most_unsent < 200 * CHUNK + MAX_UNSENT, "{most_unsent}");
     }
 
+    /// A server that sends chunks for some seconds, and a keep alive packet every second. Returns how long the
+    /// last answer took. `behind` tells for how long the server is ahead, from the time since everything was
+    /// read and since a keep alive packet was.
+    fn latest_answer(chunks: usize, client: usize, behind: fn(Duration, Duration) -> Duration) -> Duration {
+        const STEP: Duration = Duration::from_millis(10);
+        const SERVER: usize = 1024 * 1024 / 100;
+        // When each piece was sent, and whether it is a keep alive packet instead
+        let mut on_the_way = std::collections::VecDeque::new();
+        let (mut now, mut unsent, mut left) = (Duration::ZERO, 0, chunks);
+        let (mut caught_up, mut last_keep_alive, mut latest) = (now, now, now);
+        let mut waits = false;
+        for step in 0..12_000 {
+            now += STEP;
+            if step % 100 == 0 {
+                on_the_way.push_back((now, true));
+            }
+            if left > 0 {
+                on_the_way.push_back((now, false));
+                left = left.saturating_sub(SERVER);
+            }
+            loop {
+                waits = reading_waits(waits, unsent, behind(now - caught_up, now - last_keep_alive));
+                if waits {
+                    break;
+                }
+                match on_the_way.pop_front() {
+                    None => {
+                        caught_up = now;
+                        break;
+                    }
+                    Some((sent, true)) => {
+                        last_keep_alive = now;
+                        latest = latest.max(now - sent);
+                    }
+                    Some((_, false)) => unsent += SERVER,
+                }
+            }
+            unsent = unsent.saturating_sub(client / 100);
+        }
+        latest
+    }
+
+    #[test]
+    fn keep_alive_packets_are_answered_in_time() {
+        const KIB: usize = 1024;
+        for (chunks, client) in [(10 * KIB * KIB, 100 * KIB), (6 * KIB * KIB, 50 * KIB), (30 * KIB * KIB, 500 * KIB)] {
+            let latest = latest_answer(chunks, client, |caught_up, _| caught_up);
+            assert!(latest > Duration::from_secs(5) && latest <= LONGEST_PAUSE + ROOM_CHECK_INTERVAL, "{latest:?}");
+        }
+        // Counting from the last of these packets, each answer would be later than the one before
+        let latest = latest_answer(10 * KIB * KIB, 100 * KIB, |_, keep_alive| keep_alive);
+        assert!(latest > Duration::from_secs(30), "{latest:?}");
+    }
+
     fn send_too_much(session: &GeyserSession) {
         for _ in 0..=MAX_UNSENT_TO_READ / 100_000 {
             assert!(session.upstream().read().send(Bytes::from(vec![5; 100_000])));
@@ -195,8 +254,8 @@ mod tests {
     }
 
     /// Whether the server has to wait
-    async fn waits(session: &GeyserSession, last_keep_alive: Instant) -> bool {
-        tokio::time::timeout(Duration::from_millis(100), session.wait_for_client(last_keep_alive)).await.is_err()
+    async fn waits(session: &GeyserSession, caught_up: Instant) -> bool {
+        tokio::time::timeout(Duration::from_millis(100), session.wait_for_client(caught_up)).await.is_err()
     }
 
     #[tokio::test]
@@ -213,7 +272,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_server_does_not_wait_for_somebody_who_left_or_with_a_keep_alive() {
+    async fn the_server_does_not_wait_for_somebody_who_left_or_for_too_long() {
         // Nobody answers this connection
         let session = GeyserSession::for_test().await;
         send_too_much(&session);
