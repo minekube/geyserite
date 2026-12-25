@@ -566,9 +566,6 @@ pub struct GeyserSession {
     /// What was sent to the Java server, as tests have no connection to one
     #[cfg(test)]
     pub(crate) sent_java_packets: parking_lot::Mutex<Vec<(i32, bytes::Bytes)>>,
-    /// What this player may do in a test, where no commands and permissions are loaded
-    #[cfg(test)]
-    pub(crate) test_permissions: parking_lot::Mutex<Vec<&'static str>>,
 }
 
 impl GeyserSession {
@@ -743,8 +740,6 @@ impl GeyserSession {
             packet_recorder: RwLock::new(None),
             #[cfg(test)]
             sent_java_packets: Default::default(),
-            #[cfg(test)]
-            test_permissions: Default::default(),
         }
     }
 
@@ -1314,10 +1309,6 @@ impl GeyserSession {
 
     /// Whether the config, `permissions.yml` or an extension allows this player something of Geyser.
     pub fn has_permission(&self, permission: &str) -> bool {
-        #[cfg(test)]
-        if self.test_permissions.lock().contains(&permission) {
-            return true;
-        }
         Geyser::try_instance()
             .and_then(Geyser::command_registry)
             .is_some_and(|registry| registry.has_permission(self, permission))
