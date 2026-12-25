@@ -11,7 +11,9 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use super::click::StateIds;
 use super::item_stack::GeyserItemStack;
 use bedrock_protocol_rs::packet::EnchantOptionData;
-use geyserite_protocol_java::packets::{ClientboundMerchantOffersPacket, VillagerTradeOffer};
+use geyserite_protocol_java::packets::{
+    ClientboundMerchantOffersPacket, ContainerType, VillagerTradeOffer,
+};
 
 /// Mutable Anvil-specific state, matching Java's `AnvilContainer` fields.
 ///
@@ -57,45 +59,6 @@ pub struct MerchantState {
     pub pending_offers: Option<ClientboundMerchantOffersPacket>,
 }
 
-/// Java container types
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ContainerType {
-    // Chest variants
-    Generic9x1,
-    Generic9x2,
-    Generic9x3,
-    Generic9x4,
-    Generic9x5,
-    Generic9x6,
-    Generic3x3,
-
-    // Furnaces
-    Furnace,
-    BlastFurnace,
-    Smoker,
-
-    // Workstations
-    Anvil,
-    Beacon,
-    BrewingStand,
-    Cartography,
-    Crafter3x3,
-    Crafting,
-    Enchantment,
-    Grindstone,
-    Loom,
-    Smithing,
-    Stonecutter,
-
-    // Storage
-    Hopper,
-    ShulkerBox,
-
-    // Entity-based
-    Merchant,
-    Lectern,
-}
-
 /// One mutable `GeyserEnchantOption` state entry.
 ///
 /// Ported from: `org.geysermc.geyser.inventory.GeyserEnchantOption`.
@@ -126,72 +89,6 @@ pub enum EnchantOptionField {
     XpCost,
     BedrockEnchantIndex,
     Level,
-}
-
-impl ContainerType {
-    /// Get the default size for this container type
-    pub fn default_size(&self) -> usize {
-        match self {
-            Self::Generic9x1 => 9,
-            Self::Generic9x2 => 18,
-            Self::Generic9x3 => 27,
-            Self::Generic9x4 => 36,
-            Self::Generic9x5 => 45,
-            Self::Generic9x6 => 54,
-            Self::Generic3x3 => 9,
-            Self::Furnace | Self::BlastFurnace | Self::Smoker => 3,
-            Self::Anvil => 3,
-            Self::Beacon => 1,
-            Self::BrewingStand => 5,
-            Self::Cartography => 3,
-            Self::Crafter3x3 => 9,
-            Self::Crafting => 10, // 9 crafting grid + 1 output
-            Self::Enchantment => 2,
-            Self::Grindstone => 3,
-            Self::Hopper => 5,
-            Self::Loom => 4,
-            Self::Merchant => 3,
-            Self::ShulkerBox => 27,
-            Self::Smithing => 4,
-            Self::Stonecutter => 2,
-            Self::Lectern => 1,
-        }
-    }
-
-    /// Get ContainerType from Java container type registry ID
-    ///
-    /// In the order of MCProtocolLib's `ContainerType`. The jukebox (8) is missing as it has no
-    /// translator on Java either, so its window is closed right away.
-    pub fn from_id(id: i32) -> Option<Self> {
-        match id {
-            0 => Some(Self::Generic9x1),
-            1 => Some(Self::Generic9x2),
-            2 => Some(Self::Generic9x3),
-            3 => Some(Self::Generic9x4),
-            4 => Some(Self::Generic9x5),
-            5 => Some(Self::Generic9x6),
-            6 => Some(Self::Generic3x3),
-            7 => Some(Self::Crafter3x3),
-            9 => Some(Self::Anvil),
-            10 => Some(Self::Beacon),
-            11 => Some(Self::BlastFurnace),
-            12 => Some(Self::BrewingStand),
-            13 => Some(Self::Crafting),
-            14 => Some(Self::Enchantment),
-            15 => Some(Self::Furnace),
-            16 => Some(Self::Grindstone),
-            17 => Some(Self::Hopper),
-            18 => Some(Self::Lectern),
-            19 => Some(Self::Loom),
-            20 => Some(Self::Merchant),
-            21 => Some(Self::ShulkerBox),
-            22 => Some(Self::Smithing),
-            23 => Some(Self::Smoker),
-            24 => Some(Self::Cartography),
-            25 => Some(Self::Stonecutter),
-            _ => None,
-        }
-    }
 }
 
 /// Base inventory that stores items
