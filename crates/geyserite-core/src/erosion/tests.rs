@@ -40,8 +40,7 @@ const HANDSHAKE: GeyserboundPacket =
     GeyserboundPacket::Handshake { version: 0, transport: TransportType::Tcp, capabilities: vec![] };
 
 async fn session() -> Arc<GeyserSession> {
-    let session = Arc::new(standing_player().await);
-    session.set_self_ref(&session);
+    let session = standing_player().await;
     session.player_entity().base().set_uuid(PLAYER);
     session.sent_java_packets.lock().clear();
     session.sent_packets.lock().clear();

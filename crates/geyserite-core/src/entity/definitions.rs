@@ -7,13 +7,14 @@
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
-use geyserite_api::{EntityPropertyDescriptor, Identifier};
+use geyserite_api::{EntityPropertyDescriptor, GeyserEntityDefinition, Identifier};
 use geyserite_protocol_java::packets::clientbound::EntityMetadataValue;
 
 pub use geyserite_protocol_java::data::EntityType as JavaEntityType;
 
 use super::class::{Cx, EntityClass, Root};
 use super::metadata::MetadataType;
+use super::network_entity::vanilla_definition;
 
 /// Applies one metadata value. Returns the type it expects if it gets another one.
 type Translator = Arc<dyn Fn(Cx, &EntityMetadataValue) -> Result<(), &'static str> + Send + Sync>;
@@ -22,6 +23,7 @@ type Translator = Arc<dyn Fn(Cx, &EntityMetadataValue) -> Result<(), &'static st
 #[derive(Clone)]
 pub struct EntityDefinition {
     pub entity_type: JavaEntityType,
+    java_identifier: Identifier,
     /// The entity it is on Bedrock
     pub identifier: &'static str,
     pub width: f32,
@@ -51,6 +53,29 @@ impl EntityDefinition {
     }
 }
 
+/// The type as extensions see it
+impl geyserite_api::JavaEntityType for EntityDefinition {
+    fn identifier(&self) -> &Identifier {
+        &self.java_identifier
+    }
+
+    fn vanilla(&self) -> bool {
+        true
+    }
+
+    fn width(&self) -> f32 {
+        self.width
+    }
+
+    fn height(&self) -> f32 {
+        self.height
+    }
+
+    fn default_bedrock_definition(&self) -> Option<Arc<dyn GeyserEntityDefinition>> {
+        Some(vanilla_definition(self.identifier))
+    }
+}
+
 /// Describes a class of entities, or a type if it is added to the table. A new one inherits all
 /// metadata of its parent class, and only adds its own.
 pub(super) struct Definition(EntityDefinition);
@@ -58,8 +83,9 @@ pub(super) struct Definition(EntityDefinition);
 impl Definition {
     pub fn base() -> Self {
         Self(EntityDefinition {
-            // Every type in the table replaces these two
+            // Every type in the table replaces these three
             entity_type: JavaEntityType::Player,
+            java_identifier: vanilla_identifier("player"),
             identifier: "",
             width: 0.0,
             height: 0.0,
@@ -104,6 +130,7 @@ impl Definition {
     pub fn build(&self, entity_type: JavaEntityType) -> EntityDefinition {
         let mut definition = self.0.clone();
         definition.entity_type = entity_type;
+        definition.java_identifier = vanilla_identifier(entity_type.name());
         if definition.identifier.is_empty() {
             definition.identifier = bedrock_identifier(entity_type);
         }
@@ -176,20 +203,20 @@ fn bedrock_identifier(entity_type: JavaEntityType) -> &'static str {
 
 pub static ENTITY_DEFINITIONS: LazyLock<EntityDefinitions> = LazyLock::new(super::vanilla_entities::definitions);
 
-pub fn property_identifier(name: &str) -> Identifier {
-    Identifier::parse(&format!("minecraft:{name}")).expect("the names of properties are valid")
+pub fn vanilla_identifier(name: &str) -> Identifier {
+    Identifier::parse(&format!("minecraft:{name}")).expect("the names of vanilla are valid")
 }
 
 pub fn boolean_property(name: &str, default: bool) -> EntityPropertyDescriptor {
-    EntityPropertyDescriptor::Boolean { identifier: property_identifier(name), default }
+    EntityPropertyDescriptor::Boolean { identifier: vanilla_identifier(name), default }
 }
 
 pub fn int_property(name: &str, min: i32, max: i32, default: i32) -> EntityPropertyDescriptor {
-    EntityPropertyDescriptor::Int { identifier: property_identifier(name), default, min, max }
+    EntityPropertyDescriptor::Int { identifier: vanilla_identifier(name), default, min, max }
 }
 
 /// The first value is the default
 pub fn enum_property(name: &str, values: &[&str]) -> EntityPropertyDescriptor {
     let values: Vec<_> = values.iter().map(|value| value.to_string()).collect();
-    EntityPropertyDescriptor::Enum { identifier: property_identifier(name), default: values[0].clone(), values }
+    EntityPropertyDescriptor::Enum { identifier: vanilla_identifier(name), default: values[0].clone(), values }
 }

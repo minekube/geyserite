@@ -70,7 +70,7 @@ mod tests {
 
     #[tokio::test]
     async fn only_players_are_shown_with_an_emote() {
-        let session = GeyserSession::for_test().await;
+        let session = GeyserSession::shared_for_test().await;
         let player = PlayerEntity::new(70, uuid::Uuid::from_u128(7), Some("Alex".to_string()), None);
         player.base().set_entity_id(7);
         assert!(session.entity_cache().read().cache_entity(Arc::new(player)));
