@@ -3,7 +3,7 @@
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -67,6 +67,13 @@ impl Transport {
         }
     }
 
+    fn max_message_size(&self) -> usize {
+        match self {
+            Self::RakNet(connection) => connection.max_message_size(),
+            Self::NetherNet(channel) => channel.max_message_size(),
+        }
+    }
+
     /// Whether nothing more can be received. What a client sent right before it left still can be.
     fn is_exhausted(&self) -> bool {
         match self {
@@ -89,33 +96,6 @@ struct OutboundWriterState {
     encryption: Arc<Mutex<Option<BedrockEncryption>>>,
     sink: Arc<dyn OutboundFrameSink>,
     closed: Arc<AtomicBool>,
-    unsent: Arc<AtomicUsize>,
-}
-
-/// A frame that counts for as long as RakNet keeps any part of it, which is until the client
-/// acknowledged them all.
-struct CountedFrame {
-    frame: BytesMut,
-    unsent: Arc<AtomicUsize>,
-}
-
-impl CountedFrame {
-    fn new(frame: BytesMut, unsent: &Arc<AtomicUsize>) -> Self {
-        unsent.fetch_add(frame.len(), Ordering::Relaxed);
-        Self { frame, unsent: unsent.clone() }
-    }
-}
-
-impl AsRef<[u8]> for CountedFrame {
-    fn as_ref(&self) -> &[u8] {
-        &self.frame
-    }
-}
-
-impl Drop for CountedFrame {
-    fn drop(&mut self) {
-        self.unsent.fetch_sub(self.frame.len(), Ordering::Relaxed);
-    }
 }
 
 enum OutboundRequest {
@@ -194,7 +174,7 @@ async fn run_outbound_writer(
                                 let mut frame = BytesMut::with_capacity(1 + encoded.len());
                                 frame.extend_from_slice(&[id]);
                                 frame.extend_from_slice(&encoded);
-                                Bytes::from_owner(CountedFrame::new(frame, &state.unsent))
+                                frame.freeze()
                             }
                             None => encoded,
                         };
@@ -257,8 +237,6 @@ pub struct Connection {
     outbound_sender: mpsc::Sender<OutboundRequest>,
     /// Whether the connection is closed
     closed: Arc<AtomicBool>,
-    /// The bytes of the frames that RakNet still keeps
-    unsent: Arc<AtomicUsize>,
     /// Whether something arrived that was encrypted
     received_encrypted: AtomicBool,
     /// Protocol version (set after negotiation)
@@ -311,7 +289,8 @@ impl Connection {
     #[cfg(feature = "test-utils")]
     pub async fn connect_raknet(server: SocketAddr) -> Result<Self, ConnectionError> {
         let connection = rak_rs::Client::default().connect(server).await;
-        connection.map(Self::from_rak).map_err(|error| ConnectionError::RakNet(error.to_string()))
+        let connection = connection.map_err(|error| ConnectionError::RakNet(error.to_string()))?;
+        Ok(Self::from_rak(connection).to_server().await)
     }
 
     /// Connects to a server over NetherNet, as the player that `claims` name and `key` belongs to.
@@ -321,7 +300,13 @@ impl Connection {
         key: &p384::ecdsa::SigningKey,
         claims: &super::nethernet::Claims,
     ) -> Result<Self, ConnectionError> {
-        super::nethernet::client::connect(server, key, claims).await
+        Ok(super::nethernet::client::connect(server, key, claims).await?.to_server().await)
+    }
+
+    #[cfg(feature = "test-utils")]
+    async fn to_server(self) -> Self {
+        self.codec.lock().await.expect_server_batches();
+        self
     }
 
     /// Create a Connection from a RakNet connection
@@ -345,7 +330,6 @@ impl Connection {
         let codec = Arc::new(Mutex::new(PacketCodec::uncompressed()));
         let encryption = Arc::new(Mutex::new(None));
         let closed = Arc::new(AtomicBool::new(false));
-        let unsent = Arc::new(AtomicUsize::new(0));
         let (outbound_sender, outbound_receiver) = mpsc::channel(OUTBOUND_QUEUE_CAPACITY);
         tokio::spawn(run_outbound_writer(
             outbound_receiver,
@@ -355,7 +339,6 @@ impl Connection {
                 encryption: encryption.clone(),
                 sink: outbound_sink,
                 closed: closed.clone(),
-                unsent: unsent.clone(),
             },
         ));
 
@@ -366,7 +349,6 @@ impl Connection {
             encryption,
             outbound_sender,
             closed,
-            unsent,
             received_encrypted: AtomicBool::new(false),
             protocol_version: std::sync::atomic::AtomicI32::new(0),
         }
@@ -472,15 +454,6 @@ impl Connection {
         match &*self.transport {
             Transport::RakNet(_) => None,
             Transport::NetherNet(channel) => Some(channel.stats()),
-        }
-    }
-
-    /// How many bytes the transport keeps, because the client didn't acknowledge them yet or
-    /// because they are still to be sent.
-    pub fn unsent(&self) -> usize {
-        match &*self.transport {
-            Transport::RakNet(_) => self.unsent.load(Ordering::Relaxed),
-            Transport::NetherNet(channel) => channel.queued_to_send(),
         }
     }
 
@@ -634,6 +607,24 @@ impl Connection {
         receiver.await.unwrap_or(Err(ConnectionError::Closed))
     }
 
+    /// How many bytes the transport still has to send
+    pub fn unsent_bytes(&self) -> usize {
+        match &*self.transport {
+            Transport::RakNet(connection) => connection.unsent_bytes(),
+            Transport::NetherNet(channel) => channel.unsent_bytes(),
+        }
+    }
+
+    /// How many bytes the packets of one batch may have with their lengths, before compression. A batch is one message
+    /// of the transport, and compression and encryption can make it a little larger. A single packet may still be
+    /// larger, as it has to go somewhere.
+    ///
+    /// Ported from: `BedrockBatchEncoder.maxBatchSize`
+    pub fn max_batch_size(&self) -> usize {
+        let max = self.transport.max_message_size();
+        max - max / 64
+    }
+
     /// Receive raw packet bytes
     ///
     /// Returns a vector of raw packet bytes (packet ID + data).
@@ -707,6 +698,9 @@ impl Connection {
     ///
     /// Returns packet ID and raw bytes for each packet in the batch.
     /// The caller is responsible for deserializing based on packet ID.
+    ///
+    /// The header also says which player of a split screen sent it, and to which one. Only the first one is known here,
+    /// so packets to the others are dropped.
     pub async fn recv(&self) -> Result<Vec<(u32, Bytes)>, ConnectionError> {
         let raw_packets = self.recv_raw().await?;
 
@@ -716,12 +710,14 @@ impl Connection {
                 continue;
             }
 
-            // Read packet ID
-            let packet_id = packet
+            // Ported from: org/cloudburstmc/protocol/bedrock/netty/codec/packet/BedrockPacketCodec_v3.java
+            let header = packet
                 .read_unsigned_var_int()
                 .map_err(|e| ConnectionError::DecodeError(e.to_string()))?;
-
-            result.push((packet_id, packet));
+            let target = header >> 12 & 3;
+            if target == 0 {
+                result.push((header & 0x3ff, packet));
+            }
         }
 
         Ok(result)

@@ -25,7 +25,7 @@ use super::identity::IdentityPublicKey;
 use super::identity::TransportIdentityBinding;
 use super::mux::{Datagram, Route};
 use super::transport::{Link, Wire};
-use super::{MAX_QUEUED_BYTES, RELIABLE_CHANNEL_LABEL, UNRELIABLE_CHANNEL_LABEL};
+use super::{MAX_QUEUED_BYTES, MAX_SEGMENTS, MAX_SEGMENT_PAYLOAD, RELIABLE_CHANNEL_LABEL, UNRELIABLE_CHANNEL_LABEL};
 use crate::network::{Connection, ConnectionError, DisconnectReason};
 
 /// How long a closing connection waits until the client has everything, such as the reason it is
@@ -221,16 +221,21 @@ impl NetherNetChannel {
         NetherNetStats {
             path: measured.path.clone(),
             round_trip: measured.round_trip,
-            queued_to_send: self.queued_to_send(),
+            queued_to_send: shared.handed_over.load(Ordering::Acquire) + shared.in_transport.load(Ordering::Acquire),
             unread: shared.unread.load(Ordering::Acquire),
             bytes_sent: measured.bytes_sent,
             bytes_received: measured.bytes_received,
         }
     }
 
-    /// See [`NetherNetStats::queued_to_send`]
-    pub fn queued_to_send(&self) -> usize {
+    /// How many bytes wait to be sent.
+    pub fn unsent_bytes(&self) -> usize {
         self.shared.handed_over.load(Ordering::Acquire) + self.shared.in_transport.load(Ordering::Acquire)
+    }
+
+    /// The largest message that can be sent, in bytes.
+    pub fn max_message_size(&self) -> usize {
+        MAX_SEGMENTS * MAX_SEGMENT_PAYLOAD
     }
 
     pub fn is_closed(&self) -> bool {
@@ -270,7 +275,8 @@ impl NetherNetChannel {
             )));
         }
         let shared = &self.shared;
-        if self.queued_to_send() + message.len() > MAX_QUEUED_BYTES {
+        let queued = shared.handed_over.load(Ordering::Acquire) + shared.in_transport.load(Ordering::Acquire);
+        if queued + message.len() > MAX_QUEUED_BYTES {
             shared.end(DisconnectReason::QueueTooLong);
             let _ = self.commands.send(Command::Close);
             return Err(ConnectionError::Closed);
