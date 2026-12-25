@@ -39,113 +39,141 @@ impl Data {
     }
 }
 
-/// Sorted by the id. An entity has a dozen values, and there are a lot of entities.
+/// Every id is in one of the lists, which are sorted by the id. An entity has a dozen values, and there are
+/// a lot of entities.
 #[derive(Default)]
-struct Entries(Vec<Entry>);
+struct Entries {
+    small: Vec<Entry>,
+    /// Vectors, texts and NBT, which most entities don't have
+    large: Option<Box<Vec<LargeEntry>>>,
+}
 
+/// A value in eight bytes
 struct Entry {
-    id: u32,
+    /// The bits of the number
+    value: u32,
+    id: u16,
+    kind: Kind,
     /// Bedrock was not told yet
     dirty: bool,
-    value: StoredValue,
 }
 
-/// An [`EntityDataValue`] in half of the space
-enum StoredValue {
-    Byte(i8),
-    Short(i16),
-    Int(i32),
-    Float(f32),
-    Long(i64),
-    Vector3i(i32, i32, i32),
-    Vector3f(f32, f32, f32),
-    /// Most entities have no name
-    NoText,
-    /// Text or NBT
-    Large(Box<EntityDataValue>),
+struct LargeEntry {
+    id: u16,
+    dirty: bool,
+    value: EntityDataValue,
 }
 
-impl From<EntityDataValue> for StoredValue {
-    fn from(value: EntityDataValue) -> Self {
-        match value {
-            EntityDataValue::Byte(value) => Self::Byte(value),
-            EntityDataValue::Short(value) => Self::Short(value),
-            EntityDataValue::Int(value) => Self::Int(value),
-            EntityDataValue::Float(value) => Self::Float(value),
-            EntityDataValue::Long(value) => Self::Long(value),
-            EntityDataValue::Vector3i(x, y, z) => Self::Vector3i(x, y, z),
-            EntityDataValue::Vector3f(x, y, z) => Self::Vector3f(x, y, z),
-            EntityDataValue::String(text) if text.is_empty() => Self::NoText,
-            value @ (EntityDataValue::String(_) | EntityDataValue::Nbt(_)) => Self::Large(Box::new(value)),
+#[derive(Clone, Copy)]
+enum Kind {
+    Byte,
+    Short,
+    Int,
+    Float,
+    /// As long as it isn't larger than an int, like the id of an entity
+    Long,
+    EmptyText,
+}
+
+/// `None` for a value that is large
+fn to_bits(value: &EntityDataValue) -> Option<(Kind, u32)> {
+    Some(match value {
+        EntityDataValue::Byte(value) => (Kind::Byte, i32::from(*value) as u32),
+        EntityDataValue::Short(value) => (Kind::Short, i32::from(*value) as u32),
+        EntityDataValue::Int(value) => (Kind::Int, *value as u32),
+        EntityDataValue::Float(value) => (Kind::Float, value.to_bits()),
+        EntityDataValue::Long(value) => (Kind::Long, i32::try_from(*value).ok()? as u32),
+        EntityDataValue::String(text) if text.is_empty() => (Kind::EmptyText, 0),
+        _ => return None,
+    })
+}
+
+impl Entry {
+    fn value(&self) -> EntityDataValue {
+        match self.kind {
+            Kind::Byte => EntityDataValue::Byte(self.value as i8),
+            Kind::Short => EntityDataValue::Short(self.value as i16),
+            Kind::Int => EntityDataValue::Int(self.value as i32),
+            Kind::Float => EntityDataValue::Float(f32::from_bits(self.value)),
+            Kind::Long => EntityDataValue::Long(i64::from(self.value as i32)),
+            Kind::EmptyText => EntityDataValue::String(String::new()),
         }
     }
 }
 
-impl StoredValue {
-    fn get(&self) -> EntityDataValue {
-        match self {
-            Self::Byte(value) => EntityDataValue::Byte(*value),
-            Self::Short(value) => EntityDataValue::Short(*value),
-            Self::Int(value) => EntityDataValue::Int(*value),
-            Self::Float(value) => EntityDataValue::Float(*value),
-            Self::Long(value) => EntityDataValue::Long(*value),
-            Self::Vector3i(x, y, z) => EntityDataValue::Vector3i(*x, *y, *z),
-            Self::Vector3f(x, y, z) => EntityDataValue::Vector3f(*x, *y, *z),
-            Self::NoText => EntityDataValue::String(String::new()),
-            Self::Large(value) => EntityDataValue::clone(value),
+/// Replaces the entry with this id or adds it. The list only grows a bit at a time, as doubling it would
+/// waste the space in every entity.
+fn put_sorted<T>(list: &mut Vec<T>, id: u16, id_of: impl Fn(&T) -> u16, entry: T, growth: usize) {
+    match list.binary_search_by_key(&id, id_of) {
+        Ok(index) => list[index] = entry,
+        Err(index) => {
+            if list.len() == list.capacity() {
+                list.reserve_exact(growth);
+            }
+            list.insert(index, entry);
         }
     }
 }
 
 impl Entries {
-    fn position(&self, id: u32) -> Result<usize, usize> {
-        self.0.binary_search_by_key(&id, |entry| entry.id)
+    fn large(&self) -> impl Iterator<Item = &LargeEntry> {
+        self.large.iter().flat_map(|list| list.iter())
     }
 
     fn get(&self, id: u32) -> Option<EntityDataValue> {
-        Some(self.0[self.position(id).ok()?].value.get())
+        let small = self.small.iter().find(|entry| u32::from(entry.id) == id).map(Entry::value);
+        small.or_else(|| self.large().find(|entry| u32::from(entry.id) == id).map(|entry| entry.value.clone()))
     }
 
     /// Stores a value that Bedrock has to be told.
     fn put(&mut self, id: u32, value: EntityDataValue) {
-        let entry = Entry { id, dirty: true, value: value.into() };
-        match self.position(id) {
-            Ok(index) => self.0[index] = entry,
-            Err(index) => {
-                // Only a few follow after the first ones, so doubling the space would waste it
-                if self.0.len() == self.0.capacity() {
-                    self.0.reserve_exact(4);
-                }
-                self.0.insert(index, entry);
+        let short_id = u16::try_from(id).expect("Bedrock has far less kinds of entity data");
+        if let Some((kind, value)) = to_bits(&value) {
+            if let Some(large) = &mut self.large {
+                large.retain(|entry| entry.id != short_id);
             }
+            let entry = Entry { value, id: short_id, kind, dirty: true };
+            put_sorted(&mut self.small, short_id, |entry| entry.id, entry, 4);
+        } else {
+            self.small.retain(|entry| entry.id != short_id);
+            let entry = LargeEntry { id: short_id, dirty: true, value };
+            put_sorted(self.large.get_or_insert_with(Box::default), short_id, |entry| entry.id, entry, 1);
         }
     }
 
     fn remove(&mut self, id: u32) {
-        if let Ok(index) = self.position(id) {
-            self.0.remove(index);
+        self.small.retain(|entry| u32::from(entry.id) != id);
+        if let Some(large) = &mut self.large {
+            large.retain(|entry| u32::from(entry.id) != id);
         }
+    }
+
+    /// Whether Bedrock was not told yet, by the id
+    fn dirty(&mut self) -> impl Iterator<Item = (u32, &mut bool)> {
+        let small = self.small.iter_mut().map(|entry| (entry.id.into(), &mut entry.dirty));
+        let large = self.large.iter_mut().flat_map(|list| list.iter_mut());
+        small.chain(large.map(|entry| (entry.id.into(), &mut entry.dirty)))
     }
 
     /// Has the value sent again, if there is one.
     fn mark_dirty(&mut self, id: u32) {
-        if let Ok(index) = self.position(id) {
-            self.0[index].dirty = true;
-        }
+        self.dirty().filter(|(other, _)| *other == id).for_each(|(_, dirty)| *dirty = true);
     }
 
-    fn set_all_dirty(&mut self, dirty: bool) {
-        self.0.iter_mut().for_each(|entry| entry.dirty = dirty);
+    fn set_all_dirty(&mut self, is_dirty: bool) {
+        self.dirty().for_each(|(_, dirty)| *dirty = is_dirty);
     }
 
     fn is_dirty(&self) -> bool {
-        self.0.iter().any(|entry| entry.dirty)
+        self.small.iter().any(|entry| entry.dirty) || self.large().any(|entry| entry.dirty)
     }
 
     /// Adds the values, or only those that Bedrock was not told yet.
     fn copy_to(&self, map: &mut EntityDataMap, only_dirty: bool) {
-        let entries = self.0.iter().filter(|entry| entry.dirty || !only_dirty);
-        map.entries.extend(entries.map(|entry| (entry.id, entry.value.get())));
+        let small = self.small.iter().filter(|entry| entry.dirty || !only_dirty);
+        map.entries.extend(small.map(|entry| (entry.id.into(), entry.value())));
+        let large = self.large().filter(|entry| entry.dirty || !only_dirty);
+        map.entries.extend(large.map(|entry| (entry.id.into(), entry.value.clone())));
     }
 }
 
@@ -228,7 +256,8 @@ impl GeyserEntityDataManager {
         values.copy_to(map, true);
         if let Some(overrides) = overrides {
             // An override is sent again if the server changes the value under it
-            values.0.iter().filter(|entry| entry.dirty).for_each(|entry| overrides.mark_dirty(entry.id));
+            let changed = values.dirty().filter(|(_, dirty)| **dirty);
+            changed.for_each(|(id, _)| overrides.mark_dirty(id));
             overrides.copy_to(map, true);
             overrides.set_all_dirty(false);
         }
@@ -482,6 +511,13 @@ mod tests {
         assert!(!manager.has_entries());
         assert_eq!(changes(), []);
 
+        // A value can become a large one and a small one again
+        for value in [Long(i64::MAX), Long(i32::MIN.into()), Text("new".into()), Float(-0.5), Short(-7), Byte(-7), Int(-7)] {
+            manager.put(5, value.clone());
+            assert_eq!(changes(), [(5, value.clone())]);
+            assert_eq!(manager.get(5), Some(value));
+        }
+
         manager.update_override(3, Some(Byte(7))).unwrap();
         assert_eq!(changes(), [(3, Byte(7))]);
         manager.put(3, Byte(2));
@@ -497,7 +533,7 @@ mod tests {
         assert_eq!((changes(), manager.get(3)), (vec![], None));
         assert_eq!(manager.update_override(9, None), Err(EntityDataManagerError::Untracked(9)));
         // The size matters, as every entity has a dozen of them
-        assert_eq!(size_of::<Entry>(), 24);
+        assert_eq!(size_of::<Entry>(), 8);
     }
 
     #[test]
