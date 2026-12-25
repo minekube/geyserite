@@ -161,7 +161,9 @@ impl ItemTranslator {
         };
         let components =
             item.gather_components(&mapping.java_identifier, &session.component_cache().read());
-        components.contains(DataComponentType::Tool)
+        // Java still has the components that the server removed in its map, without a value
+        let removed = item.component_patch().is_some_and(|patch| patch.is_removed(DataComponentType::Tool));
+        (removed || components.contains(DataComponentType::Tool))
             && CustomItemTranslator::get_custom_item(session, item, &components, mapping).is_some()
     }
 
@@ -467,7 +469,7 @@ fn build_bedrock_nbt(
     }
     lore.extend(unbreakable_lore(data_components, tooltip, &locale));
     if session.advanced_tooltips() && !tooltip_options::hide_tooltip(data_components) {
-        lore.extend(advanced_tooltip(java_identifier, data_components, &locale));
+        lore.extend(advanced_tooltip(java_identifier, data_components, patch, &locale));
     }
 
     let mut display: HashMap<String, nbtx::Value> = HashMap::new();
@@ -673,6 +675,7 @@ fn insert_item_state(
 fn advanced_tooltip(
     java_identifier: &str,
     components: &DataComponents,
+    patch: Option<&DataComponents>,
     locale: &str,
 ) -> Vec<String> {
     let mut lore = Vec::new();
@@ -690,10 +693,11 @@ fn advanced_tooltip(
         ));
     }
     lore.push(format!("§r§8{java_identifier}"));
+    // Java also counts those that the server removed
+    let count = components.component_types().count() + patch.map_or(0, |it| it.removed_types().count());
     lore.push(convert_message(
         &format!(
-            r#"{{"translate":"item.components","color":"dark_gray","with":["{}"]}}"#,
-            components.component_types().count()
+            r#"{{"translate":"item.components","color":"dark_gray","with":["{count}"]}}"#
         ),
         locale,
     ));
