@@ -84,11 +84,11 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
             Err(_) if connection.is_closed_async().await => break,
             Err(error) => {
                 tracing::error!(
-                    "Illegal packet from {}: {}",
+                    "Exception caught in session of {}: {}",
                     privacy_policy.detail(&session.bedrock_username()),
                     privacy_policy.detail(&error)
                 );
-                session.disconnect("Invalid packet received!");
+                session.disconnect("An internal error occurred!");
             }
         }
     }

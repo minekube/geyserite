@@ -20,6 +20,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 use tokio::sync::Mutex;
 
+use super::validity::Validity;
+
 const DISCOVERY_URL: &str =
     "https://client.discovery.minecraft-services.net/api/v1.0/discovery/MinecraftPE/builds/1.0.0.0";
 const REQUIRED_AUDIENCE: &str = "api://auth-minecraft-services/multiplayer";
@@ -373,9 +375,8 @@ struct OpenId {
 #[derive(Clone, Deserialize)]
 struct Claims {
     sub: String,
-    exp: u64,
-    #[serde(default)]
-    nbf: Option<u64>,
+    #[serde(flatten)]
+    validity: Validity,
     aud: serde_json::Value,
     iss: String,
 }
@@ -409,8 +410,8 @@ fn claims_are_valid(claims: &Claims, issuer: &str, now: u64) -> bool {
     !claims.sub.is_empty()
         && claims.iss == issuer
         && audience_contains(&claims.aud)
-        && claims.exp > now
-        && claims.nbf.is_none_or(|not_before| not_before <= now)
+        // Unlike for the chain, Cloudburst allows for no clock that is off
+        && claims.validity.holds(now, 0)
 }
 
 fn audience_contains(audience: &serde_json::Value) -> bool {
@@ -443,6 +444,7 @@ pub(crate) async fn prefetch_full_token_keys() -> Result<(), TokenValidationErro
 
 #[cfg(test)]
 mod tests {
+    use super::super::validity::Date;
     use super::*;
     use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
     use std::collections::{HashMap, VecDeque};
@@ -794,8 +796,7 @@ mod tests {
             sub: "subject".into(),
             iss: ISSUER.into(),
             aud: serde_json::json!(REQUIRED_AUDIENCE),
-            exp: 200,
-            nbf: Some(100),
+            validity: Validity { exp: Date(200), nbf: Some(Date(100)), iat: None },
         };
         assert!(claims_are_valid(&valid, ISSUER, 150));
         for invalid in [
@@ -812,11 +813,11 @@ mod tests {
                 ..valid.clone()
             },
             Claims {
-                exp: 150,
+                validity: Validity { exp: Date(150), ..valid.validity },
                 ..valid.clone()
             },
             Claims {
-                nbf: Some(151),
+                validity: Validity { nbf: Some(Date(151)), ..valid.validity },
                 ..valid
             },
         ] {
