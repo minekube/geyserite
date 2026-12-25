@@ -584,14 +584,6 @@ impl RecipeCache {
             .unwrap_or_default()
     }
 
-    /// Remove mappings for a Java recipe ID
-    pub fn remove_java_recipe(&self, java_id: i32) -> Vec<String> {
-        self.java_to_bedrock_ids
-            .write()
-            .remove(&java_id)
-            .unwrap_or_default()
-    }
-
     /// Add a crafting recipe
     pub fn add_crafting_recipe(&self, net_id: i32, recipe: RecipeData) {
         self.crafting_recipes.write().insert(net_id, recipe);

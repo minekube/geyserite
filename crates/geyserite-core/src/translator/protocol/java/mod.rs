@@ -241,7 +241,7 @@ pub use login_finished::{
 pub use recipe_book_add::{
     ClientboundRecipeBookAddPacket, JavaRecipeBookAddTranslator, RecipeDisplay, RecipeEntry,
 };
-pub use recipe_book_remove::{ClientboundRecipeBookRemovePacket, JavaRecipeBookRemoveTranslator};
+pub use recipe_book_remove::JavaRecipeBookRemoveTranslator;
 pub use select_known_packs::{
     ClientboundSelectKnownPacksPacket, JavaSelectKnownPacksTranslator, KnownPack,
 };

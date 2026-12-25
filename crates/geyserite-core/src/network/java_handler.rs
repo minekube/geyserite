@@ -1339,12 +1339,7 @@ impl JavaPacketHandler {
 
     fn handle_recipe_book_remove(&self, data: &mut Bytes) {
         match ClientboundRecipeBookRemovePacket::deserialize(data) {
-            Ok(pkt) => {
-                let translator_pkt = crate::translator::protocol::java::recipe_book_remove::ClientboundRecipeBookRemovePacket {
-                    recipes: pkt.recipes,
-                };
-                JavaRecipeBookRemoveTranslator.translate(&self.session, translator_pkt);
-            }
+            Ok(pkt) => JavaRecipeBookRemoveTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode RecipeBookRemove packet: {}", e),
         }
     }

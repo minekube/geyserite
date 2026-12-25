@@ -376,7 +376,7 @@ pub fn calc_level_cost(
 ///
 /// Ported from: `AnvilInventoryUpdater.updateInventoryState(GeyserSession, AnvilContainer)`.
 pub fn update_inventory_state(session: &crate::session::GeyserSession, inventory: &crate::inventory::Inventory) {
-    use crate::translator::text::MessageTranslator;
+    use crate::translator::text::convert_component_to_plain_text;
 
     let input = inventory.get_item(0);
     if *input != inventory.anvil_last_input() {
@@ -387,7 +387,7 @@ pub fn update_inventory_state(session: &crate::session::GeyserSession, inventory
         // result in a FilterTextPacket.
         let original_name = input
             .custom_name()
-            .map(MessageTranslator::convert_to_plain_text)
+            .map(|name| convert_component_to_plain_text(name, &session.locale()))
             .unwrap_or_default();
         session.send_rename_item(&original_name);
 
