@@ -31,23 +31,26 @@ pub use state::{ClientState, SeenEntity, ARMOR, EYES, INVENTORY};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Version {
     pub protocol: i32,
+    /// The version whose codec it uses, as some share a number but not every packet
+    codec: i32,
     pub name: &'static str,
     /// Of the file with its blocks
     palette: &'static str,
 }
 
 /// Every version the proxy supports, the oldest first
-pub const VERSIONS: [Version; 9] = [
-    Version { protocol: 924, name: "26.0", palette: "26_0" },
-    Version { protocol: 944, name: "26.10", palette: "26_10" },
-    Version { protocol: 975, name: "26.20", palette: "26_20" },
-    Version { protocol: 1001, name: "26.30", palette: "26_30" },
-    Version { protocol: 2168, name: "26.40", palette: "26_40" },
-    Version { protocol: 2169, name: "26.45", palette: "26_40" },
-    Version { protocol: 2193, name: "26.50", palette: "26_50" },
-    Version { protocol: 2225, name: "26.60", palette: "26_60" },
-    Version { protocol: 2259, name: "26.70", palette: "26_70" },
+pub const VERSIONS: [Version; 5] = [
+    Version { protocol: 2168, codec: 2168, name: "26.44", palette: "26_40" },
+    Version { protocol: 2169, codec: 2169, name: "26.45", palette: "26_40" },
+    Version { protocol: 2193, codec: 2193, name: "26.52", palette: "26_50" },
+    Version { protocol: 2225, codec: 2225, name: "26.66", palette: "26_60" },
+    Version { protocol: 2259, codec: 2259, name: "26.71", palette: "26_70" },
 ];
+
+/// One that the proxy does not support any more
+pub const OUTDATED: Version = Version { protocol: 1001, codec: 1001, name: "26.30", palette: "26_40" };
+/// One that the proxy does not know yet. It can read why it has to leave, as this packet stays the same.
+pub const FUTURE: Version = Version { protocol: 9999, codec: 2259, name: "99.0", palette: "26_70" };
 
 pub const NEWEST: Version = VERSIONS[VERSIONS.len() - 1];
 

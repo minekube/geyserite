@@ -104,7 +104,7 @@ impl ClientState {
     /// Reads a packet and takes note of what it says. The packet has to be exactly what our own
     /// codec writes, byte for byte.
     pub(super) fn receive(&mut self, id: u32, payload: Bytes) -> Option<Arc<dyn BedrockPacket>> {
-        let codec = codec(self.version.protocol).expect("every version has a codec");
+        let codec = codec(self.version.codec).expect("every version has a codec");
         // The other bits say which player of a splitscreen it is for
         let Some(definition) = codec.definition(id & 0x3FF) else {
             self.problem(format!("got a packet with the id {id}, which {} does not have", self.version.name));
