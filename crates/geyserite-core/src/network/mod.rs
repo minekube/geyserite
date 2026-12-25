@@ -42,6 +42,8 @@ pub mod java_config_handler;
 pub mod java_handler;
 #[cfg(test)]
 mod java_handler_tests;
+#[cfg(test)]
+mod robustness_tests;
 pub mod java_login_handler;
 mod java_packet;
 mod join_address;

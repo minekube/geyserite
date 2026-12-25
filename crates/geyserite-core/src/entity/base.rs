@@ -612,7 +612,7 @@ impl EntityBase {
     /// Set air supply
     pub fn set_air_supply(&self, air: i32) {
         let max = *self.air_supply_max.read();
-        let air = air.clamp(0, max.into()) as i16;
+        let air = crate::util::math::clamp(air, 0, max.into()) as i16;
         *self.air_supply.write() = air;
         self.set_entity_data(entity_data_id::AIR_SUPPLY, EntityDataValue::Short(air));
     }

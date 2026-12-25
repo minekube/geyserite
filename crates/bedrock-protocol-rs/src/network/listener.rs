@@ -147,6 +147,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_message_without_the_frame_id_is_broken() {
+        let mut listener = Listener::bind("127.0.0.1:0".parse().unwrap(), config(0)).await.unwrap();
+        let client = Client::default();
+        let (client, server) = tokio::join!(client.connect(listener.address()), listener.accept());
+        let (client, server) = (client.unwrap(), server.unwrap());
+        client.send(Bytes::from_static(b"\xfd\x01\x09"), Reliability::ReliableOrdered).unwrap();
+        assert!(matches!(server.recv_raw().await, Err(ConnectionError::InvalidPacket(_))));
+
+        // And whatever comes later can be thrown away
+        client.send(Bytes::from_static(b"\xfd\x01\x09"), Reliability::ReliableOrdered).unwrap();
+        client.close().await;
+        server.discard().await;
+        assert!(server.is_closed());
+    }
+
+    #[tokio::test]
     async fn measures_how_long_the_way_to_the_client_takes() {
         let mut listener = Listener::bind("127.0.0.1:0".parse().unwrap(), config(0)).await.unwrap();
         let path = slow_path(listener.address(), Duration::from_millis(30)).await;
