@@ -54,7 +54,6 @@ ring = "0.17"
 aes-gcm.workspace = true
 aes.workspace = true
 p384.workspace = true
-ecdsa.workspace = true
 jsonwebtoken.workspace = true
 regex = "1.10"
 
@@ -66,7 +65,7 @@ nbtx.workspace = true
 
 # Archive support
 # What Java can read as well. The others need C libraries that a small container does not have
-zip = { version = "2.2", default-features = false, features = ["deflate"] }
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2"] }
 
 # Java protocol
 geyserite-protocol-java.workspace = true

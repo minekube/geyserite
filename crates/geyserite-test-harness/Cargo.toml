@@ -29,7 +29,7 @@ nbtx = { workspace = true }
 valence_nbt = { workspace = true }
 
 # Login of the clients
-p384 = { workspace = true, features = ["ecdsa"] }
+p384.workspace = true
 rand = { workspace = true }
 sha2 = { workspace = true }
 

@@ -67,12 +67,12 @@ flate2 = "1.0"
 
 # Cryptography
 md-5 = "0.10"
-sha2 = "0.10"
-sha1 = "0.10"
+sha2 = "0.11"
+sha1 = "0.11"
+hmac = "0.13"
 aes-gcm = "0.11"
 aes = "0.9"
-p384 = { version = "0.13", features = ["ecdh", "pkcs8"] }
-ecdsa = { version = "0.16", features = ["verifying"] }
+p384 = { version = "0.14", features = ["ecdh", "getrandom", "pkcs8"] }
 jsonwebtoken = "9.3"
 
 # HTTP date parsing

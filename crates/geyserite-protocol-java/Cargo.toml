@@ -17,8 +17,8 @@ flate2 = "1.0"
 # Encryption (X25519, HKDF and AES/CFB8 for the Java protocol)
 aes.workspace = true
 cfb8 = "0.9"
-hkdf = "0.12"
-hmac = "0.12"
+hkdf = "0.13"
+hmac.workspace = true
 rand.workspace = true
 sha2.workspace = true
 x25519-dalek = "3"
