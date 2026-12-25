@@ -395,7 +395,7 @@ pub struct GeyserSession {
     /// The written book the player used last. If the server opens it, Bedrock already did.
     ///
     /// Ported from: `GeyserSession.currentBook`
-    current_book: Mutex<Option<bedrock_protocol_rs::packet::ItemData>>,
+    current_book: Mutex<Option<Box<bedrock_protocol_rs::packet::ItemData>>>,
     /// Whether we're in the process of closing an inventory (waiting for client ack)
     /// Based on Java's `private boolean closingInventory;`
     closing_inventory: AtomicBool,
@@ -1812,7 +1812,7 @@ impl GeyserSession {
             .is_some_and(|mapping| mapping.java_identifier == "minecraft:written_book");
         if written {
             let book = self.item_data(held);
-            *self.current_book.lock() = Some(book);
+            *self.current_book.lock() = Some(Box::new(book));
         }
     }
 
@@ -1820,7 +1820,7 @@ impl GeyserSession {
     pub fn take_current_book(&self, book: &crate::inventory::GeyserItemStack) -> bool {
         let book = self.item_data(book);
         let mut current = self.current_book.lock();
-        let opened = current.as_ref() == Some(&book);
+        let opened = current.as_deref() == Some(&book);
         if opened {
             *current = None;
         }
