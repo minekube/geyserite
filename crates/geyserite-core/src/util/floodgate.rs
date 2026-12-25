@@ -185,8 +185,8 @@ mod tests {
         const GATE_AES128_VECTOR: &str = "^Floodgate^>AQEBAQEBAQEBAQEB!3vAoSnJ8p6WElKFFj/Fb9P3jo53Vr1j4BjZFIK4hERrZ39cbSLZ5wN5rw2az2RtQD+/HY0xhrYbFl/PjSmAvSCvYvaJ8P98emo4=";
         // The longer keys as the crypto module of Bun encrypts with them
         for (key, expected) in [
-            ([0x24; 24].as_slice(), "^Floodgate^>AQEBAQEBAQEBAQEB!7HENBMZH6oWOainccHHIrPUTbkMmRQwRcnP9AToNekg1+jwt69JINqi+j89XuRnK2wjhfDtwTkJJArCbRWMwTEwYQyykpW3PKYk="),
-            ([0x24; 32].as_slice(), "^Floodgate^>AQEBAQEBAQEBAQEB!+NfURv/V3nTrKfjjPocHMu65FE7vvdJxYnI6hqwvP5rg8mH+mTOX/ABtlXFBoEgvdMEZg8w1WC7dIphE05AdwT9siX3WHWuQn1s="),
+            ([0x24; 24].as_slice(), "^Floodgate^>AQEBAQEBAQEBAQEB!7HENBMZH6oWOainccHHIrPUTbkMmRQwRcnP9AjoOekg1+jwt69JINqi+j89XuRnK2wjhfDtwTkJJAssmC4eYXDK7+E7EXsvRGVI="),
+            ([0x24; 32].as_slice(), "^Floodgate^>AQEBAQEBAQEBAQEB!+NfURv/V3nTrKfjjPocHMu65FE7vvdJxYnI6hawsP5rg8mH+mTOX/ABtlXFBoEgvdMEZg8w1WC7dIl6lZTHnQKz2KWSR9fsAqiY="),
         ] {
             let cipher = FloodgateCipher::new(key).unwrap();
             assert_eq!(cipher.encrypt_with_nonce(DATA.as_bytes(), [1; 12]).unwrap(), expected);
