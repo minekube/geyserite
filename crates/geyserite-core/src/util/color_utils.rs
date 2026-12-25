@@ -13,7 +13,12 @@
 //! GeyserMC/Geyser@7ccf9d3a0 and @ee8e3d5c0). This port follows the same consolidation:
 //! `firework_color.rs` now calls into this module rather than keeping its own copy.
 
+use std::collections::HashSet;
+
+use serde_json::Value;
+
 use crate::inventory::DyeColor;
+use crate::translator::text::{color_to_rgb, parse_component};
 
 /// Hue/saturation/value color representation, each component in `[0, 1]`.
 ///
@@ -185,9 +190,40 @@ pub fn mix_dyes(current: Option<i32>, dyes: &[DyeColor]) -> i32 {
     argb_color(0, red, green, blue)
 }
 
+/// The RGB values of all colors that a text component has.
+///
+/// Ported from: `ColorUtils.extractAllColors(Component)`
+pub fn extract_all_colors(component: &str) -> HashSet<i32> {
+    let mut colors = HashSet::new();
+    collect_colors(&parse_component(component), &mut colors);
+    colors
+}
+
+/// Ported from: `ColorUtils.collectColors(Component, Set<Color>)`
+fn collect_colors(component: &Value, colors: &mut HashSet<i32>) {
+    match component {
+        Value::Array(components) => components.iter().for_each(|component| collect_colors(component, colors)),
+        Value::Object(component) => {
+            colors.extend(component.get("color").and_then(Value::as_str).and_then(color_to_rgb));
+            for children in [component.get("extra"), component.get("with")].into_iter().flatten() {
+                collect_colors(children, colors);
+            }
+        }
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn colors_of_children_and_arguments_are_found() {
+        let component = r##"{"translate":"%s","color":"red","with":[{"text":"a","color":"#123456"}],
+            "extra":["b",{"text":"","extra":[{"text":"c","color":"#ff5555"},{"text":"d","color":"blue"}]}]}"##;
+        assert_eq!(extract_all_colors(component), HashSet::from([0xFF5555, 0x123456, 0x5555FF]));
+        assert_eq!(extract_all_colors("plain"), HashSet::new());
+    }
 
     #[test]
     fn test_to_hsv_matches_adventure_formula() {

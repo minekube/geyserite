@@ -8,7 +8,7 @@ use nbtx::Value;
 use super::BlockEntityTranslator;
 use crate::level::block::BlockState;
 use crate::session::GeyserSession;
-use crate::translator::text::{convert_nbt_tag_raw, COLOR_ESCAPE};
+use crate::translator::text::{sign_text_from_nbt_tag, COLOR_ESCAPE};
 use crate::util::get_character_width;
 use crate::util::nbt_map::{Compound, NbtMapExt};
 
@@ -40,11 +40,8 @@ impl BlockEntityTranslator for SignBlockEntityTranslator {
 
 impl SignBlockEntityTranslator {
     fn translate_side(&self, side: &Compound, locale: &str) -> Compound {
-        let lines: Vec<String> = side
-            .list("messages")
-            .iter()
-            .map(|line| fitting_text(&convert_nbt_tag_raw(line, locale), self.width_max))
-            .collect();
+        let lines = side.get("messages").map_or_else(Vec::new, |lines| sign_text_from_nbt_tag(lines, locale));
+        let lines: Vec<String> = lines.iter().map(|line| fitting_text(line, self.width_max)).collect();
         // Extra newlines make editing difficult: the cursor starts at the bottom, which can easily
         // go over the screen
         let text = lines.join("\n").trim_end_matches('\n').to_string();

@@ -11,18 +11,20 @@
 
 use std::sync::Arc;
 
-use geyserite_protocol_java::data::ResourceKey;
-use geyserite_protocol_java::packets::clientbound::{ServerLinkEntry, ServerLinkType};
+use geyserite_protocol_java::data::{NbtComponentSerializer, ResourceKey};
+use geyserite_protocol_java::packets::clientbound::{DialogHolder, ServerLinkEntry, ServerLinkType};
 use nbtx::Value;
+use serde_json::json;
 
 use crate::session::cache::registry::JavaRegistries;
+use crate::session::cache::RegistryCache;
 use crate::session::GeyserSession;
-use crate::translator::text::{convert_message, MessageTranslator};
-use crate::util::nbt_map::{as_compound, Compound, NbtMapExt};
+use crate::util::nbt_map::{as_compound, NbtMapExt};
 use crate::util::MinecraftKey;
 
 use super::action::DialogAction;
 use super::button::DialogButton;
+use super::component;
 use super::input::{DialogInput, ParsedInputs};
 
 /// The names of the links that Java knows, in their order
@@ -47,6 +49,7 @@ pub enum AfterAction {
     WaitForResponse,
 }
 
+/// Its texts are components in JSON
 pub struct Dialog {
     pub title: String,
     external_title: Option<String>,
@@ -64,41 +67,40 @@ enum Kind {
     Confirmation { yes: DialogButton, no: DialogButton },
     MultiAction(Vec<DialogButton>),
     ServerLinks,
-    /// The keys of other dialogs or the dialogs themselves
     List(DialogSet),
 }
 
 /// Ported from: org/geysermc/geyser/session/cache/tags/GeyserHolderSet.java
 enum DialogSet {
     Tag(String),
-    Keys(Vec<String>),
-    Inline(Vec<Arc<Dialog>>),
+    Holders(Vec<Holder>),
+}
+
+enum Holder {
+    /// The ID of a dialog in the registry
+    Id(i32),
+    Inline(Arc<Dialog>),
 }
 
 impl Dialog {
-    /// Reads a dialog that is either in NBT or the key of one in the registry
-    pub fn from_nbt(session: &GeyserSession, dialog: &Value) -> Result<Self, &'static str> {
+    pub fn from_holder(registries: &RegistryCache, dialog: &DialogHolder) -> Result<Self, &'static str> {
         match dialog {
-            Value::Compound(map) => Self::read(session, map),
-            Value::String(key) => Self::from_key(session, key),
-            _ => Err("it is neither a dialog nor a key"),
+            DialogHolder::RegistryId(id) => Self::from_id(registries, *id),
+            DialogHolder::Custom(dialog) => Self::from_nbt(registries, dialog),
         }
     }
 
-    pub fn from_key(session: &GeyserSession, key: &str) -> Result<Self, &'static str> {
-        let key = MinecraftKey::parse(key).to_string();
-        let id = session.registry_cache().read().network_id(JavaRegistries::DIALOG, &key);
-        Self::from_id(session, id.unwrap_or(-1))
+    pub fn from_key(registries: &RegistryCache, key: &str) -> Result<Self, &'static str> {
+        Self::from_id(registries, id_of(registries, key)?)
     }
 
-    pub fn from_id(session: &GeyserSession, id: i32) -> Result<Self, &'static str> {
-        let dialog = session.registry_cache().read().dialog(id).cloned();
-        Self::read(session, dialog.as_ref().and_then(as_compound).ok_or("it isn't in the registry")?)
+    fn from_id(registries: &RegistryCache, id: i32) -> Result<Self, &'static str> {
+        Self::from_nbt(registries, registries.dialog(id).ok_or("it isn't in the registry")?)
     }
 
-    fn read(session: &GeyserSession, map: &Compound) -> Result<Self, &'static str> {
-        let text = |key| MessageTranslator::convert_from_nullable_nbt_tag(session, map.get(key));
-        let button = |key| map.compound(key).map(|map| DialogButton::read(session, map)).transpose();
+    fn from_nbt(registries: &RegistryCache, dialog: &Value) -> Result<Self, &'static str> {
+        let map = as_compound(dialog).ok_or("it isn't a compound")?;
+        let button = |key| map.compound(key).map(|map| DialogButton::read(registries, map)).transpose();
 
         let mut labels = Vec::new();
         let bodies = match map.get("body") {
@@ -110,19 +112,15 @@ impl Dialog {
             let body = as_compound(body).ok_or("a body isn't a compound")?;
             // The other type is an item, a form can't show that
             if MinecraftKey::parse(body.string("type")).to_string() == "minecraft:plain_message" {
-                labels.extend(MessageTranslator::convert_from_nullable_nbt_tag(session, body.get("contents")));
+                labels.push(component(body.get("contents"))?);
             }
         }
 
         let mut exit_action = None;
         let kind = match MinecraftKey::parse(map.string("type")).to_string().as_str() {
             "minecraft:notice" => {
-                let ok = DialogButton { label: "gui.ok".to_string(), action: None };
-                let mut button = button("action")?.unwrap_or(ok);
-                if button.label.is_empty() {
-                    button.label = "gui.ok".to_string();
-                }
-                Kind::Notice(button)
+                let ok = || DialogButton { label: translatable("gui.ok"), action: None };
+                Kind::Notice(button("action")?.unwrap_or_else(ok))
             }
             "minecraft:confirmation" => Kind::Confirmation {
                 yes: button("yes")?.ok_or("there is no button for yes")?,
@@ -132,18 +130,18 @@ impl Dialog {
                 exit_action = button("exit_action")?;
                 match kind {
                     "minecraft:multi_action" => {
-                        Kind::MultiAction(DialogButton::read_list(session, map.compounds("actions"))?)
+                        Kind::MultiAction(DialogButton::read_list(registries, map.compounds("actions"))?)
                     }
                     "minecraft:server_links" => Kind::ServerLinks,
-                    "minecraft:dialog_list" => Kind::List(DialogSet::read(session, map.get("dialogs"))?),
+                    "minecraft:dialog_list" => Kind::List(DialogSet::read(registries, map.get("dialogs"))?),
                     _ => return Err("it has an unknown type"),
                 }
             }
         };
 
         Ok(Self {
-            title: text("title").unwrap_or_default(),
-            external_title: text("external_title"),
+            title: component(map.get("title"))?,
+            external_title: map.get("external_title").map(|title| component(Some(title))).transpose()?,
             can_close_with_escape: map.bool_or("can_close_with_escape", true),
             after_action: match map.string("after_action") {
                 "none" => AfterAction::None,
@@ -153,7 +151,7 @@ impl Dialog {
             labels,
             inputs: map
                 .compounds("inputs")
-                .map(|input| DialogInput::read(session, input).map(Arc::new))
+                .map(|input| DialogInput::read(input).map(Arc::new))
                 .collect::<Result<_, _>>()?,
             kind,
             exit_action,
@@ -174,7 +172,7 @@ impl Dialog {
             Kind::Confirmation { yes, no } => vec![yes.clone(), no.clone()],
             Kind::MultiAction(buttons) => buttons.clone(),
             Kind::ServerLinks => {
-                session.server_links().into_iter().map(|link| server_link_button(session, link)).collect()
+                session.server_links().into_iter().map(server_link_button).collect()
             }
             Kind::List(dialogs) => {
                 let show = |dialog: Arc<Dialog>| DialogButton {
@@ -203,38 +201,42 @@ impl Dialog {
 }
 
 impl DialogSet {
-    fn read(session: &GeyserSession, tag: Option<&Value>) -> Result<Self, &'static str> {
-        let inline = |dialog| Dialog::from_nbt(session, dialog).map(Arc::new);
+    /// Ported from: `GeyserHolderSet.readHolderSet`
+    fn read(registries: &RegistryCache, tag: Option<&Value>) -> Result<Self, &'static str> {
+        let holder = |tag: &Value| match tag {
+            Value::String(key) => id_of(registries, key).map(Holder::Id),
+            dialog => Dialog::from_nbt(registries, dialog).map(|dialog| Holder::Inline(Arc::new(dialog))),
+        };
         Ok(match tag {
-            None => Self::Keys(Vec::new()),
-            Some(Value::String(key)) => match key.strip_prefix('#') {
-                Some(tag) => Self::Tag(tag.to_string()),
-                None if key.is_empty() => Self::Keys(Vec::new()),
-                None => Self::Keys(vec![key.clone()]),
-            },
-            Some(dialog @ Value::Compound(_)) => Self::Inline(vec![inline(dialog)?]),
-            Some(Value::List(dialogs)) if matches!(dialogs.first(), Some(Value::Compound(_))) => {
-                Self::Inline(dialogs.iter().map(inline).collect::<Result<_, _>>()?)
+            None => Self::Holders(Vec::new()),
+            Some(Value::String(key)) if key.is_empty() => Self::Holders(Vec::new()),
+            Some(Value::String(key)) if key.starts_with('#') => Self::Tag(key[1..].to_string()),
+            // The list can have both keys and dialogs
+            Some(Value::List(dialogs)) => {
+                let dialogs = dialogs.iter().map(NbtComponentSerializer::unwrap_list_element);
+                Self::Holders(dialogs.map(holder).collect::<Result<_, _>>()?)
             }
-            Some(Value::List(keys)) => {
-                let key = |key: &Value| match key {
-                    Value::String(key) => Ok(key.clone()),
-                    _ => Err("a dialog in a list is neither a dialog nor a key"),
-                };
-                Self::Keys(keys.iter().map(key).collect::<Result<_, _>>()?)
-            }
-            Some(_) => return Err("the list of dialogs is invalid"),
+            Some(dialog) => Self::Holders(vec![holder(dialog)?]),
         })
     }
 
     fn resolve(&self, session: &GeyserSession) -> Vec<Arc<Dialog>> {
-        let read: Vec<_> = match self {
-            Self::Inline(dialogs) => return dialogs.clone(),
+        let holders = match self {
             Self::Tag(tag) => return dialogs_with_tag(session, tag),
-            Self::Keys(keys) => keys.iter().map(|key| Dialog::from_key(session, key)).collect(),
+            Self::Holders(holders) => holders,
         };
-        without_errors(read)
+        let registries = session.registry_cache().read();
+        let dialog = |holder: &Holder| match holder {
+            Holder::Id(id) => read_registered(&registries, *id),
+            Holder::Inline(dialog) => Some(dialog.clone()),
+        };
+        holders.iter().filter_map(dialog).collect()
     }
+}
+
+fn id_of(registries: &RegistryCache, key: &str) -> Result<i32, &'static str> {
+    let key = MinecraftKey::parse(key).to_string();
+    registries.network_id(JavaRegistries::DIALOG, &key).ok_or("it isn't in the registry")
 }
 
 /// The dialogs of the registry that have a tag
@@ -244,21 +246,27 @@ pub fn dialogs_with_tag(session: &GeyserSession, tag: &str) -> Vec<Arc<Dialog>> 
         ResourceKey::new(key.namespace(), key.path())
     };
     let ids = session.tag_cache().get_raw(&key(JavaRegistries::DIALOG), &key(tag));
-    without_errors(ids.into_iter().map(|id| Dialog::from_id(session, id)).collect())
+    let registries = session.registry_cache().read();
+    ids.into_iter().filter_map(|id| read_registered(&registries, id)).collect()
 }
 
-fn without_errors(dialogs: Vec<Result<Dialog, &'static str>>) -> Vec<Arc<Dialog>> {
+fn read_registered(registries: &RegistryCache, id: i32) -> Option<Arc<Dialog>> {
     let log = |error: &&'static str| tracing::error!("Unable to read a dialog of the server: {error}");
-    dialogs.into_iter().filter_map(|dialog| dialog.inspect_err(log).ok()).map(Arc::new).collect()
+    Dialog::from_id(registries, id).inspect_err(log).ok().map(Arc::new)
 }
 
-fn server_link_button(session: &GeyserSession, link: ServerLinkEntry) -> DialogButton {
+/// The JSON of a component that has a translation
+fn translatable(key: &str) -> String {
+    json!({ "translate": key }).to_string()
+}
+
+fn server_link_button(link: ServerLinkEntry) -> DialogButton {
     let label = match link.link_type {
         ServerLinkType::BuiltIn(id) => {
             let name = usize::try_from(id).ok().and_then(|id| KNOWN_LINKS.get(id));
-            format!("known_server_link.{}", name.copied().unwrap_or_default())
+            translatable(&format!("known_server_link.{}", name.copied().unwrap_or_default()))
         }
-        ServerLinkType::Custom(label) => convert_message(&label, &session.locale()),
+        ServerLinkType::Custom(label) => label,
     };
     DialogButton { label, action: Some(DialogAction::OpenUrl(link.url)) }
 }

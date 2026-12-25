@@ -83,7 +83,7 @@ impl GeyserSession {
         self.java_profile.read().clone()
     }
 
-    fn set_java_profile(&self, id: Uuid, name: String, access_token: Option<String>) {
+    pub(crate) fn set_java_profile(&self, id: Uuid, name: String, access_token: Option<String>) {
         *self.java_profile.write() = Some(Arc::new(JavaProfile { id, name, access_token }));
     }
 

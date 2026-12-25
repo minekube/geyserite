@@ -9,6 +9,7 @@
 
 use serde_json::{Map, Value};
 
+use super::bedrock_style_writer::{BedrockStyle, BedrockStyleWriter};
 use crate::text::MinecraftLocale;
 use crate::translator::text::{color_to_code, is_named_color, COLOR_ESCAPE, RESET};
 
@@ -16,7 +17,7 @@ use crate::translator::text::{color_to_code, is_named_color, COLOR_ESCAPE, RESET
 const COLORS: &str = "0123456789abcdefghijmnpqstuv";
 
 /// Obfuscated, bold and italic. More than one can be active at once.
-const DECORATIONS: &str = "klo";
+pub(super) const DECORATIONS: &str = "klo";
 
 /// How deep translations without a text can be nested in each other
 const NESTING_LIMIT: usize = 30;
@@ -58,10 +59,20 @@ struct Style {
 }
 
 /// Where the texts and styles of a component go
-trait Output {
+pub(super) trait Output {
     fn push_style(&mut self, _component: &Map<String, Value>) {}
     fn pop_style(&mut self) {}
     fn text(&mut self, text: &str);
+}
+
+/// Whether a component turns a decoration on or off
+pub(super) fn decoration(component: &Map<String, Value>, key: &str) -> Option<bool> {
+    match component.get(key)? {
+        Value::Bool(value) => Some(*value),
+        // NBT doesn't have booleans
+        Value::Number(value) => Some(value.as_f64() != Some(0.0)),
+        _ => None,
+    }
 }
 
 /// The text without any style
@@ -84,6 +95,7 @@ struct LegacyWriter {
     current: Style,
     last_written: Option<Format>,
     colors: usize,
+    without_colors: bool,
 }
 
 impl LegacyWriter {
@@ -121,7 +133,7 @@ impl Output for LegacyWriter {
         }
         style.needs_reset = self.styles[self.depth].needs_reset;
 
-        if let Some(name) = component.get("color").and_then(Value::as_str) {
+        if let Some(name) = component.get("color").and_then(Value::as_str).filter(|_| !self.without_colors) {
             if let Some(code) = color_to_code(name) {
                 self.colors += 1;
                 let id = if is_named_color(name) { 0 } else { self.colors };
@@ -129,12 +141,7 @@ impl Output for LegacyWriter {
             }
         }
         for (active, (key, _)) in style.decorations.iter_mut().zip(DECORATION_KEYS) {
-            let value = match component.get(key) {
-                Some(Value::Bool(value)) => *value,
-                // NBT doesn't have booleans
-                Some(Value::Number(value)) => value.as_f64() != Some(0.0),
-                _ => continue,
-            };
+            let Some(value) = decoration(component, key) else { continue };
             style.needs_reset |= *active && !value;
             *active = value;
         }
@@ -483,25 +490,62 @@ fn adapt_to_bedrock(legacy: &str, leading_reset: bool) -> String {
 ///
 /// Ported from: `MessageTranslator.convertMessage(Component, String, boolean)`
 pub(super) fn to_bedrock(component: &Value, locale: &str, leading_reset: bool) -> String {
-    let output = LegacyWriter::default();
-    let mut flattener = Flattener { locale, output, nesting_limit: Some(NESTING_LIMIT) };
+    let Some(writer) = write(component, locale, LegacyWriter::default(), Some(NESTING_LIMIT)) else {
+        return String::new();
+    };
+    adapt_to_bedrock(&writer.output, leading_reset)
+}
+
+/// Converts a component to Bedrock's legacy format without the colors of its styles
+///
+/// Ported from: `MessageTranslator.convertNoColorMessage(Component, String)`
+pub(super) fn to_bedrock_without_colors(component: &Value, locale: &str) -> String {
+    let writer = LegacyWriter { without_colors: true, ..LegacyWriter::default() };
+    let legacy = write(component, locale, writer, Some(NESTING_LIMIT)).unwrap_or_default().output;
+    // On Java a legacy color code also ends bold, italic and obfuscated text, Bedrock needs a reset for that
+    let mut output = String::with_capacity(legacy.len());
+    let mut chars = legacy.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == COLOR_ESCAPE && chars.peek().is_some_and(char::is_ascii_hexdigit) {
+            output.push_str(RESET);
+        }
+        output.push(c);
+    }
+    output
+}
+
+/// Converts a component for a place where the Bedrock client puts its own format in front of it
+///
+/// Ported from: `MessageTranslator.convertMessageAfterClientStyle(Component, String, Style, Style)`
+pub(super) fn to_bedrock_after(
+    component: &Value,
+    locale: &str,
+    client: BedrockStyle,
+    trailing: Option<BedrockStyle>,
+) -> String {
+    let writer = write(component, locale, BedrockStyleWriter::new(client), Some(NESTING_LIMIT));
+    let Some(mut writer) = writer else { return String::new() };
+    if let Some(style) = trailing {
+        writer.switch_to(style);
+    }
+    writer.result()
+}
+
+/// Lets an output write a component, unless its components are nested too deep
+fn write<O: Output>(component: &Value, locale: &str, output: O, nesting_limit: Option<usize>) -> Option<O> {
+    let mut flattener = Flattener { locale, output, nesting_limit };
     if flattener.flatten(component, 0, 0).is_err() {
         tracing::error!("Failed to parse message, its components are nested too deep");
-        return String::new();
+        return None;
     }
-    adapt_to_bedrock(&flattener.output.output, leading_reset)
+    Some(flattener.output)
 }
 
 /// The text of a component without any style
 ///
 /// Ported from: `MessageTranslator.convertToPlainText(Component, String)`
 pub(super) fn to_plain_text(component: &Value, locale: &str) -> String {
-    let mut flattener = Flattener { locale, output: String::new(), nesting_limit: None };
-    if flattener.flatten(component, 0, 0).is_err() {
-        tracing::error!("Failed to parse message, its components are nested too deep");
-        return String::new();
-    }
-    flattener.output
+    write(component, locale, String::new(), None).unwrap_or_default()
 }
 
 /// Converts a text in Java's legacy format to a component

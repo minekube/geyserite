@@ -8,7 +8,7 @@ use geyserite_protocol_java::packets::clientbound::NumberFormat;
 
 use crate::scoreboard::{Objective, ScoreReference, Team};
 use crate::text::RESET;
-use crate::translator::text::convert_message_raw;
+use crate::translator::text::convert_message;
 
 /// A line of the sidebar
 pub struct SidebarDisplayScore {
@@ -55,7 +55,7 @@ impl SidebarDisplayScore {
         // Bedrock always shows the score too
         let number_format = self.reference.number_format();
         if let Some(NumberFormat::Fixed(text)) = number_format.as_ref().or(objective.number_format()) {
-            name = format!("{name} {RESET}{}", convert_message_raw(text, locale));
+            name = format!("{name} {}", convert_message(text, locale));
         }
         if let Some(order) = self.order {
             name = format!("{order}{RESET}{name}");

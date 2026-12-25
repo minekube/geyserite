@@ -9,7 +9,6 @@ use std::sync::Arc;
 
 use geyserite_api::AuthType;
 use geyserite_protocol_java::client_login::{ClientLogin, SettingsAnswer};
-use geyserite_protocol_java::error::Result;
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::ClientboundCookieRequestPacket;
@@ -22,8 +21,8 @@ use geyserite_protocol_java::state::ProtocolState;
 use serde_json::json;
 
 use super::downstream::{DownstreamReader, DownstreamSession};
-use super::java_packet;
-use crate::auth::session_service;
+use super::java_packet::{self, JavaPacketError};
+use crate::auth::{JavaAccount, SessionService};
 use crate::downstream_lifecycle_diagnostic::{
     record_downstream_lifecycle as record, DownstreamLifecycleEvent as Lifecycle,
 };
@@ -38,26 +37,27 @@ pub struct JavaLoginHandler {
     session: Arc<GeyserSession>,
     downstream: DownstreamSession,
     login: ClientLogin,
+    session_service: SessionService,
 }
 
+type Result<T> = std::result::Result<T, JavaPacketError>;
+
 /// The packet, if it is of this type
-fn read<P: MinecraftPacket + 'static>(packet: &RawPacket) -> Option<P> {
-    let id = MINECRAFT_CODEC.get_registry(ProtocolState::Login)?.get_clientbound_id::<P>();
-    if id != Some(packet.id) {
-        return None;
+fn read<P: MinecraftPacket + 'static>(packet: &RawPacket) -> Result<Option<P>> {
+    let registry = MINECRAFT_CODEC.get_registry(ProtocolState::Login);
+    if registry.and_then(|registry| registry.get_clientbound_id::<P>()) != Some(packet.id) {
+        return Ok(None);
     }
-    java_packet::read(&mut packet.data.clone())
-        .inspect_err(|error| tracing::warn!("Failed to read login packet {:#x}: {error}", packet.id))
-        .ok()
+    java_packet::read(&mut packet.data.clone()).map(Some)
 }
 
 impl JavaLoginHandler {
-    /// `name` is the one that the server was told
+    /// `name` is the one that was sent to the server
     pub fn new(session: Arc<GeyserSession>, downstream: DownstreamSession, name: String) -> Self {
-        Self { session, downstream, login: ClientLogin::new(name) }
+        Self { session, downstream, login: ClientLogin::new(name), session_service: SessionService::default() }
     }
 
-    /// A server that breaks the protocol can't be used any longer
+    /// A server that breaks the protocol can't be used any longer, so the player leaves it then
     pub async fn handle_packet(&mut self, packet: RawPacket, reader: &mut DownstreamReader) {
         if let Err(error) = self.handle(packet, reader).await {
             let cause = Some(DisconnectCause::Other(error.to_string()));
@@ -66,51 +66,50 @@ impl JavaLoginHandler {
     }
 
     async fn handle(&mut self, packet: RawPacket, reader: &mut DownstreamReader) -> Result<()> {
-        if let Some(request) = read::<ClientboundKeyPacket>(&packet) {
-            self.handle_encryption(request).await?;
-        } else if let Some(finished) = read::<ClientboundLoginFinishedPacket>(&packet) {
+        if let Some(key) = read::<ClientboundKeyPacket>(&packet)? {
+            self.handle_key(key).await?;
+        } else if let Some(compression) = read::<ClientboundSetupCompressionPacket>(&packet)? {
+            record(Lifecycle::LoginCompressionSeen);
+            self.login.setup_compression(compression.threshold);
+        } else if let Some(apply) = read::<ClientboundApplyOptionsPacket>(&packet)? {
+            let SettingsAnswer { packet: answer, settings } = self.login.apply_options(apply.options)?;
+            self.downstream.send_packet(&answer)?;
+            reader.apply(&settings);
+        } else if let Some(finished) = read::<ClientboundLoginFinishedPacket>(&packet)? {
             let SettingsAnswer { packet: answer, settings } = self.login.finished(finished.options)?;
             self.handle_finished(finished, &answer);
             reader.apply(&settings);
-        } else if let Some(disconnect) = read::<ClientboundLoginDisconnectPacket>(&packet) {
+        } else if let Some(disconnect) = read::<ClientboundLoginDisconnectPacket>(&packet)? {
             leave(&self.session, &self.downstream, &parse_component(&disconnect.reason), None);
-        } else if let Some(compression) = read::<ClientboundSetupCompressionPacket>(&packet) {
-            record(Lifecycle::LoginCompressionSeen);
-            self.login.setup_compression(compression.threshold);
-        } else if let Some(request) = read::<ClientboundApplyOptionsPacket>(&packet) {
-            let SettingsAnswer { packet: answer, settings } = self.login.apply_options(request.options)?;
-            // Fails only if the connection is gone, which reading notices as well
-            let _ = self.downstream.send_packet(&answer);
-            reader.apply(&settings);
-        } else if let Some(query) = read::<ClientboundCustomQueryPacket>(&packet) {
+        } else if let Some(query) = read::<ClientboundCustomQueryPacket>(&packet)? {
             // A vanilla client doesn't know any plugin messages in the LOGIN state, so we don't know any either.
             // Note: Fabric Networking API v1 will not let the client log in without sending this
             self.session.send_custom_query_answer(query.transaction_id, None);
-        } else if let Some(request) = read::<ClientboundCookieRequestPacket>(&packet) {
+        } else if let Some(request) = read::<ClientboundCookieRequestPacket>(&packet)? {
             JavaCookieRequestTranslator.translate(&self.session, request);
         }
         Ok(())
     }
 
-    /// Answers a server that wants to encrypt the connection, and mostly to know who the player is
-    async fn handle_encryption(&mut self, request: ClientboundKeyPacket) -> Result<()> {
-        let account = self.session.java_profile().and_then(|it| Some((it.id, it.access_token.clone()?)));
-        if request.should_authenticate && account.is_none() {
+    /// The server wants an encrypted connection, and maybe to know that the player owns the account
+    async fn handle_key(&mut self, packet: ClientboundKeyPacket) -> Result<()> {
+        let Some(profile) = self.session.java_profile() else { return Ok(()) };
+        if packet.should_authenticate && profile.access_token.is_none() {
             let reason = generic_reason(&"Cannot reply to ClientboundKeyPacket without profile and access token.");
             leave(&self.session, &self.downstream, &reason, Some(DisconnectCause::UnexpectedEncryption));
             return Ok(());
         }
-        let answer = self.login.key(request)?;
-        if let (Some(server_id), Some((profile_id, access_token))) = (answer.session_server_id, account) {
-            if let Err(error) = session_service::join_server(&access_token, profile_id, &server_id).await {
+        let answer = self.login.key(packet)?;
+        if let (Some(server_id), Some(access_token)) = (answer.session_server_id, &profile.access_token) {
+            let account = JavaAccount { profile_id: profile.id, access_token: access_token.clone() };
+            if let Err(error) = self.session_service.join_server(&account, &server_id).await {
                 let error = error.to_string();
                 let reason = json!({"translate": "disconnect.loginFailedInfo", "with": [&error]});
                 leave(&self.session, &self.downstream, &reason, Some(DisconnectCause::Other(error)));
                 return Ok(());
             }
         }
-        let _ = self.downstream.send_packet(&answer.packet);
-        Ok(())
+        Ok(self.downstream.send_packet(&answer.packet)?)
     }
 
     /// Ported from: `JavaLoginFinishedTranslator`
@@ -152,5 +151,95 @@ impl JavaLoginHandler {
         session.send_brand();
         session.send_java_client_settings();
         record(Lifecycle::ClientInfoQueued);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bytes::{Bytes, BytesMut};
+    use geyserite_protocol_java::packets::login::ConnectionOptions;
+    use uuid::Uuid;
+
+    use super::*;
+    use crate::auth::session_service::tests::session_server;
+
+    const BOTH: ConnectionOptions = ConnectionOptions(ConnectionOptions::ENCRYPTION | ConnectionOptions::COMPRESSION);
+
+    /// The handler of a player who is called Steve, the reader of the connection, and what they send
+    async fn login(token: Option<&str>) -> (JavaLoginHandler, DownstreamReader, impl FnMut() -> Vec<(i32, bool)>) {
+        let session = Arc::new(GeyserSession::for_test().await);
+        session.set_self_ref(&session);
+        session.set_java_profile(Uuid::from_u128(5), "Steve".into(), token.map(str::to_string));
+        let (downstream, reader, mut take) = DownstreamSession::queued().await;
+        downstream.set_state_sync(ProtocolState::Login);
+        session.set_downstream(downstream.clone());
+        let handler = JavaLoginHandler::new(session, downstream, "Steve".into());
+        let sent = move || {
+            let encrypts = |packet: &RawPacket| packet.settings_after().is_some_and(|it| it.encryption.is_some());
+            take().iter().map(|packet| (packet.id, encrypts(packet))).collect()
+        };
+        (handler, reader, sent)
+    }
+
+    async fn receive<P: MinecraftPacket + 'static>(handler: &mut JavaLoginHandler, reader: &mut DownstreamReader, packet: P) {
+        let registry = MINECRAFT_CODEC.get_registry(ProtocolState::Login).unwrap();
+        let mut data = BytesMut::new();
+        packet.serialize(&mut data);
+        let packet = RawPacket::new(registry.get_clientbound_id::<P>().unwrap(), data.freeze());
+        handler.handle_packet(packet, reader).await;
+    }
+
+    fn key(should_authenticate: bool) -> ClientboundKeyPacket {
+        ClientboundKeyPacket { salt: 5, server_id: String::new(), public_key: [9; 32], should_authenticate }
+    }
+
+    #[tokio::test]
+    async fn the_connection_changes_right_after_the_answer() {
+        // With the last packet of the login, or with one before it
+        for early in [false, true] {
+            let (mut handler, mut reader, mut sent) = login(None).await;
+            receive(&mut handler, &mut reader, key(false)).await;
+            receive(&mut handler, &mut reader, ClientboundSetupCompressionPacket { threshold: 64 }).await;
+            assert_eq!(sent(), [(1, false)]);
+            assert!(!reader.codec().is_encryption_enabled() && !reader.codec().is_compression_enabled());
+
+            if early {
+                receive(&mut handler, &mut reader, ClientboundApplyOptionsPacket { options: BOTH }).await;
+                assert_eq!(sent(), [(5, true)]);
+                assert!(reader.codec().is_encryption_enabled());
+            }
+            let options = if early { ConnectionOptions::default() } else { BOTH };
+            let (id, session_id) = (Uuid::from_u128(7), Uuid::from_u128(8));
+            let finished = ClientboundLoginFinishedPacket::new(id, "Steve".into(), Vec::new(), session_id, options);
+            receive(&mut handler, &mut reader, finished).await;
+            // LoginAcknowledged, then the brand and the settings of the client
+            assert_eq!(sent(), [(3, !early), (2, false), (0, false)]);
+            assert!(reader.codec().is_encryption_enabled());
+            assert_eq!(reader.codec().compression_threshold(), 64);
+            assert_eq!(handler.downstream.state_sync(), ProtocolState::Configuration);
+            assert_eq!(handler.session.player_entity().base().uuid(), id);
+            assert!(!handler.session.is_closed());
+        }
+    }
+
+    #[tokio::test]
+    async fn the_session_server_hears_who_joins() {
+        let (mut handler, mut reader, mut sent) = login(Some("synthetic")).await;
+        let (service, request) = session_server("204 No Content").await;
+        handler.session_service = service;
+        receive(&mut handler, &mut reader, key(true)).await;
+        let (_, body) = request.await.unwrap();
+        assert_eq!(body["selectedProfile"], Uuid::from_u128(5).simple().to_string());
+        assert_eq!(body["accessToken"], "synthetic");
+        assert!(!body["serverId"].as_str().unwrap().is_empty());
+        assert_eq!(sent(), [(1, false)]);
+        assert!(!handler.session.is_closed());
+    }
+
+    #[tokio::test]
+    async fn broken_packets_end_the_session() {
+        let (mut handler, mut reader, mut sent) = login(None).await;
+        handler.handle_packet(RawPacket::new(1, Bytes::from_static(&[1])), &mut reader).await;
+        assert!(handler.session.is_closed() && sent().is_empty());
     }
 }

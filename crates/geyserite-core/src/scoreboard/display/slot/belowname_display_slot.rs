@@ -10,9 +10,10 @@ use super::display_slot::SlotContext;
 use crate::entity::{send_dirty_entity_data, PlayerEntity};
 use crate::scoreboard::display::score::BelownameDisplayScore;
 use crate::scoreboard::{Objective, ScoreReference, UpdateType};
+use crate::session::cache::chat_style;
 use crate::session::GeyserSession;
 use crate::text::RESET;
-use crate::translator::text::{convert_message, convert_message_raw, MessageTranslator};
+use crate::translator::text::{convert_message, convert_message_raw};
 
 /// Shows a text below the name of every player, even of those without a score. A change of the
 /// objective affects all of them, a change of a score only one.
@@ -107,10 +108,7 @@ fn below_name_text(objective: &Objective, reference: Option<&Arc<ScoreReference>
         Some(NumberFormat::Blank) => String::new(),
         Some(NumberFormat::Fixed(text)) => convert_message_raw(text, locale),
         Some(NumberFormat::Styled(style)) => {
-            let mut component = match MessageTranslator::nbt_to_json(style) {
-                Some(Value::Object(style)) => style,
-                _ => serde_json::Map::new(),
-            };
+            let mut component = chat_style(style);
             component.insert("text".to_string(), score.to_string().into());
             convert_message(&Value::Object(component).to_string(), locale)
         }

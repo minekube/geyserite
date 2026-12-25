@@ -3,7 +3,6 @@
 //! Ported from: org/geysermc/geyser/translator/protocol/java/JavaUpdateAdvancementsTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaUpdateAdvancementsTranslator.java
 
-use bedrock_protocol_rs::packet::ToastRequestPacket;
 use geyserite_protocol_java::packets::ClientboundUpdateAdvancementsPacket;
 
 use crate::session::GeyserSession;
@@ -22,10 +21,10 @@ impl PacketTranslator<ClientboundUpdateAdvancementsPacket> for JavaUpdateAdvance
             }
             let made = format!("advancements.toast.{}", advancement.type_name());
             let made = MinecraftLocale::get_locale_string(&made, &locale);
-            session.send_packet(&ToastRequestPacket::new(
-                format!("{}{made}", advancement.display_color()),
-                convert_message(&advancement.display.title, &locale),
-            ));
+            session.send_toast(
+                &format!("{}{made}", advancement.display_color()),
+                &convert_message(&advancement.display.title, &locale),
+            );
         }
     }
 }

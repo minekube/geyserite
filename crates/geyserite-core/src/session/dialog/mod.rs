@@ -11,5 +11,12 @@ mod manager;
 mod tests;
 
 pub use built_in::BuiltInDialog;
-pub use dialog::{dialogs_with_tag, Dialog};
+pub use dialog::dialogs_with_tag;
 pub use manager::DialogManager;
+
+use crate::translator::text::component_from_nbt_tag;
+
+/// The JSON of a component, which is translated when the player sees it
+fn component(tag: Option<&nbtx::Value>) -> Result<String, &'static str> {
+    component_from_nbt_tag(tag).map_err(|_| "a text of it isn't a component")
+}

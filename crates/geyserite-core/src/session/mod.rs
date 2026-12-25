@@ -15,6 +15,7 @@ pub mod pending_auth;
 mod movement;
 mod session;
 pub mod session_disconnect_listener;
+mod toast;
 mod world;
 
 pub use manager::SessionManager;

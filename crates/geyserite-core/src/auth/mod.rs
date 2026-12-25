@@ -24,6 +24,7 @@ pub use client_data::{
     SkinData, SkinAnimation, PersonaPiece, PieceTintColor, parse_client_data,
 };
 pub use full_token::{validate_full_token, FullTokenValidator, HttpJsonFetcher, TokenValidationError};
+pub use session_service::{JavaAccount, SessionService};
 pub use microsoft::{
     // Core types
     MicrosoftAuthClient, MicrosoftAuthError, MsaApplicationConfig,

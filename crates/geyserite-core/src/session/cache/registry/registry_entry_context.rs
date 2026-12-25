@@ -9,7 +9,8 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use crate::session::GeyserSession;
-use crate::translator::text::MessageTranslator;
+use crate::translator::text::convert_lenient_nbt_message;
+use crate::util::nbt_map::as_compound;
 
 /// Used to store context around a single registry entry when reading said entry's NBT.
 ///
@@ -74,7 +75,8 @@ impl<'a> RegistryEntryContext<'a> {
     /// Returns "MISSING GEYSER SESSION" if no session is available
     pub fn deserialize_description(&self) -> String {
         if let Some(session) = self.session {
-            MessageTranslator::deserialize_description(session, self.data())
+            let description = as_compound(self.data()).and_then(|data| data.get("description"));
+            convert_lenient_nbt_message(description, &session.locale())
         } else {
             "MISSING GEYSER SESSION".to_string()
         }

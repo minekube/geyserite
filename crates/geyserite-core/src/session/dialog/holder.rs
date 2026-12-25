@@ -13,7 +13,7 @@ use tokio::time::Instant;
 use crate::session::form::{Form, FormValues};
 use crate::session::GeyserSession;
 use crate::text::{GeyserLocale, MinecraftLocale};
-use crate::translator::text::convert_message;
+use crate::translator::text::{convert_message, TextTranslator};
 
 use super::action::{send_custom_action, DialogAction};
 use super::button::DialogButton;
@@ -54,16 +54,15 @@ impl DialogHolder {
 
     fn send_form_with(self: &Arc<Self>, session: &GeyserSession, inputs: ParsedInputs) {
         let dialog = &self.dialog;
-        let locale = session.locale();
         let buttons = dialog.buttons(session);
+        let labels: Vec<_> = dialog.labels.iter().map(|label| session.convert_text(label)).collect();
+        let title = session.convert_text(&dialog.title);
         let holder = self.clone();
 
         if dialog.inputs.is_empty() {
-            let mut form = Form::simple(&dialog.title)
-                .translated(MinecraftLocale::get_locale_string, &locale)
-                .content(&dialog.labels.join("\n\n"));
+            let mut form = Form::simple(&title).content(&labels.join("\n\n"));
             for button in &buttons {
-                form = form.button(&button.label);
+                form = form.button(&session.convert_text(&button.label));
             }
             session.send_dialog_form(form.on_button(move |session, clicked| match clicked {
                 Some(clicked) => holder.run_button(session, &buttons[clicked], ParsedInputs::default()),
@@ -72,14 +71,15 @@ impl DialogHolder {
             return;
         }
 
-        let mut form = Form::custom(&dialog.title).translated(MinecraftLocale::get_locale_string, &locale);
-        for label in &dialog.labels {
+        let mut form = Form::custom(&title);
+        for label in &labels {
             form = form.label(label);
         }
-        form = inputs.add_to(form, &locale);
+        form = inputs.add_to(form, session);
         if dialog.notice_button().is_none() {
-            let labels: Vec<_> = buttons.iter().map(|button| &button.label).collect();
-            let title = GeyserLocale::get_player_locale_string("geyser.dialogs.select_action", &locale, &[]);
+            let labels: Vec<_> = buttons.iter().map(|button| session.convert_text(&button.label)).collect();
+            let title =
+                GeyserLocale::get_player_locale_string("geyser.dialogs.select_action", &session.locale(), &[]);
             form = form.dropdown(&title, &labels, 0);
         }
         session.send_dialog_form(form.on_values(move |session, values| match values {
@@ -241,7 +241,7 @@ impl DialogHolder {
                 return false;
             }
             DialogAction::ShowUnreadDialog(dialog) => {
-                session.dialog_manager().open_read(session, Dialog::from_nbt(session, dialog));
+                session.dialog_manager().open_holder(session, dialog);
                 return false;
             }
             DialogAction::Custom { id, payload } => send_custom_action(session, id, payload.clone()),

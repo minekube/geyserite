@@ -793,7 +793,7 @@ fn apply_book_components_to_bedrock_nbt(
                         ("photoname".to_string(), nbtx::Value::String(String::new())),
                         (
                             "text".to_string(),
-                            nbtx::Value::String(crate::translator::text::convert_message_lenient(
+                            nbtx::Value::String(crate::translator::text::convert_legacy_message(
                                 &page.raw, locale,
                             )),
                         ),

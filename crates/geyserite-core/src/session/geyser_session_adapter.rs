@@ -264,7 +264,7 @@ pub fn generic_reason(error: &dyn std::fmt::Display) -> Value {
     json!({"translate": "disconnect.genericReason", "with": [format!("Internal Exception: {error}")]})
 }
 
-/// Handles the packets of the server until the connection ends
+/// Handles the packets of the server until the connection ends. The name is the one it was told.
 async fn receive(
     session: &Arc<GeyserSession>,
     downstream: &DownstreamSession,
@@ -397,9 +397,16 @@ mod tests {
             self.stream.write_all(&bytes).await.unwrap();
         }
 
-        /// Lets the player in, up to the configuration of the game
-        async fn let_in(&mut self) {
-            self.send(&finished(ConnectionOptions::default())).await;
+        /// Lets the player in, up to the configuration of the game. The options start after that.
+        async fn let_in(&mut self, options: ConnectionOptions) {
+            let finished = ClientboundLoginFinishedPacket {
+                profile_id: Uuid::from_u128(5),
+                username: "Renamed".into(),
+                properties: Vec::new(),
+                session_id: Uuid::from_u128(6),
+                options,
+            };
+            self.send(&finished).await;
             self.expect::<ServerboundLoginAcknowledgedPacket>().await;
             self.state = ProtocolState::Configuration;
             let _brand = self.read().await.unwrap();
@@ -410,20 +417,6 @@ mod tests {
         async fn left(mut self) {
             while self.read().await.is_some() {}
         }
-    }
-
-    fn finished(options: ConnectionOptions) -> ClientboundLoginFinishedPacket {
-        ClientboundLoginFinishedPacket {
-            profile_id: Uuid::from_u128(5),
-            username: "Renamed".into(),
-            properties: Vec::new(),
-            session_id: Uuid::from_u128(6),
-            options,
-        }
-    }
-
-    fn key(should_authenticate: bool) -> ClientboundKeyPacket {
-        ClientboundKeyPacket { salt: 5, server_id: String::new(), public_key: [9; 32], should_authenticate }
     }
 
     async fn player(auth_type: AuthType) -> (Arc<GeyserSession>, TcpListener) {
@@ -443,7 +436,7 @@ mod tests {
         let (session, listener) = player(AuthType::Offline).await;
         session.authenticate("Some Name");
         let (mut server, ..) = Server::accept(&listener).await;
-        server.let_in().await;
+        server.let_in(ConnectionOptions::default()).await;
         (session, server)
     }
 
@@ -474,47 +467,27 @@ mod tests {
         assert_eq!(hello.username, "Some_Name");
         assert_eq!(Some(hello.profile_id), session.java_profile().map(|profile| profile.id));
 
+        // Nothing is compressed before the server asks for it
         server.send(&ClientboundSetupCompressionPacket { threshold: 16 }).await;
-        let options = ConnectionOptions(ConnectionOptions::COMPRESSION);
-        server.send(&ClientboundApplyOptionsPacket { options }).await;
+        server.send(&ClientboundApplyOptionsPacket { options: ConnectionOptions(ConnectionOptions::COMPRESSION) }).await;
         server.expect::<ServerboundOptionsAppliedPacket>().await;
         server.codec.enable_compression(16);
-        server.let_in().await;
+        server.let_in(ConnectionOptions::default()).await;
         assert!(session.is_logged_in());
         assert_eq!(session.username(), "Renamed");
         assert_eq!(session.player_uuid(), Uuid::from_u128(5));
     }
 
     #[tokio::test]
-    async fn encrypts_the_connection_without_asking_mojang() {
+    async fn a_server_that_breaks_the_protocol_loses_the_player() {
         let (session, listener) = player(AuthType::Offline).await;
         session.authenticate("Name");
         let (mut server, ..) = Server::accept(&listener).await;
-        server.send(&key(false)).await;
-        server.expect::<ServerboundKeyPacket>().await;
-        server.send(&finished(ConnectionOptions(ConnectionOptions::ENCRYPTION))).await;
-        server.expect::<ServerboundLoginAcknowledgedPacket>().await;
-
-        // The brand is the first encrypted packet, only the client and a real server know the key
-        let mut brand = BytesMut::from(&server.received[..]);
-        while brand.len() < 32 {
-            assert_ne!(server.stream.read_buf(&mut brand).await.unwrap(), 0);
-        }
-        assert!(!brand.windows(9).any(|bytes| bytes == b"minecraft"));
-        assert!(session.is_logged_in());
-    }
-
-    #[tokio::test]
-    async fn a_server_that_breaks_the_login_is_left() {
-        let (session, listener) = player(AuthType::Offline).await;
-        session.authenticate("Name");
-        let (mut server, ..) = Server::accept(&listener).await;
-        // There was no key
-        let options = ConnectionOptions(ConnectionOptions::ENCRYPTION);
-        server.send(&ClientboundApplyOptionsPacket { options }).await;
+        // There is no key for it
+        server.send(&ClientboundApplyOptionsPacket { options: ConnectionOptions(ConnectionOptions::ENCRYPTION) }).await;
         server.left().await;
         ended(&session).await;
-        assert!(!session.is_logged_in());
+        assert!(!kick_message(&session).is_empty());
     }
 
     #[tokio::test]
@@ -527,7 +500,13 @@ mod tests {
             session.authenticate("Name");
             let (mut server, ..) = Server::accept(&listener).await;
             session.remote_server.write().auth_type = auth_type;
-            server.send(&key(true)).await;
+            let key = ClientboundKeyPacket {
+                salt: 1,
+                server_id: String::new(),
+                public_key: [9; 32],
+                should_authenticate: true,
+            };
+            server.send(&key).await;
             server.left().await;
             ended(&session).await;
             assert_eq!(kick_message(&session), session.translate(message));

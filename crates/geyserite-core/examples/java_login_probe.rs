@@ -6,16 +6,14 @@
 //! UUID of the account. Fails if the login does or if a packet could not be decoded completely.
 
 use std::collections::BTreeMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, ensure, Result};
 use bytes::Bytes;
-use geyserite_core::auth::session_service::join_server;
-use geyserite_core::network::downstream::{DownstreamReader, DownstreamSession, ReadError};
+use geyserite_core::auth::{JavaAccount, SessionService};
+use geyserite_core::network::downstream::{DownstreamSession, ReadError};
 use geyserite_protocol_java::client_login::ClientLogin;
-use geyserite_protocol_java::crypt::ConnectionSettings;
 use geyserite_protocol_java::minecraft_codec::{MINECRAFT_CODEC, PROTOCOL_VERSION};
-use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::*;
 use geyserite_protocol_java::packets::handshake::ClientIntentionPacket;
 use geyserite_protocol_java::packets::login::*;
@@ -46,41 +44,34 @@ fn check(state: ProtocolState, id: i32, data: &Bytes) -> (String, Result<()>) {
     (format!("{state:?} {name}"), result)
 }
 
-fn apply(reader: &mut DownstreamReader, current: &mut ConnectionSettings, settings: ConnectionSettings) {
-    reader.apply(&settings);
-    current.encryption = settings.encryption.or(current.encryption.take());
-    current.compression = settings.compression.or(current.compression);
-}
-
 #[tokio::main]
 async fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [address, name, rest @ ..] = &args[..] else { bail!("usage: HOST:PORT NAME [SECONDS]") };
     let duration = Duration::from_secs(rest.first().map_or(Ok(10), |seconds| seconds.parse())?);
     let account = match (std::env::var("JAVA_ACCESS_TOKEN"), std::env::var("JAVA_PROFILE_ID")) {
-        (Ok(access_token), Ok(id)) => Some((Uuid::parse_str(&id)?, access_token)),
+        (Ok(access_token), Ok(id)) => Some(JavaAccount { profile_id: Uuid::parse_str(&id)?, access_token }),
         _ => None,
     };
     let address = tokio::net::lookup_host(address).await?.next().ok_or_else(|| anyhow!("unknown host"))?;
 
     let (server, mut reader) = DownstreamSession::connect(address, None).await?;
-
-    let handshake = ClientIntentionPacket::login(PROTOCOL_VERSION, address.ip().to_string(), address.port());
-    server.send(&handshake)?;
+    server.send(&ClientIntentionPacket::login(PROTOCOL_VERSION, address.ip().to_string(), address.port()))?;
     server.set_state_sync(ProtocolState::Login);
-    let id = account.as_ref().map_or(Uuid::nil(), |(id, _)| *id);
+    let id = account.as_ref().map_or(Uuid::nil(), |account| account.profile_id);
     server.send(&ServerboundLoginHelloPacket::new(name.clone(), id))?;
 
     let mut login = ClientLogin::new(name.clone());
     let mut packets: BTreeMap<String, usize> = BTreeMap::new();
     let mut failures: BTreeMap<String, String> = BTreeMap::new();
-    let end = tokio::time::Instant::now() + duration;
+    let end = Instant::now() + duration;
     let mut goodbye = None;
-    let mut current = ConnectionSettings::default();
-    loop {
-        let packet = match tokio::time::timeout_at(end, reader.read()).await {
-            Err(_) | Ok(Err(ReadError::EndOfStream)) => break,
-            Ok(packet) => packet.map_err(|error| anyhow!("{error:?}"))?,
+    while Instant::now() < end {
+        let packet = match tokio::time::timeout_at(end.into(), reader.read()).await {
+            Err(_) => break,
+            Ok(Ok(packet)) => packet,
+            Ok(Err(ReadError::EndOfStream)) => break,
+            Ok(Err(error)) => bail!("reading from the server failed: {error:?}"),
         };
         let (state, id, data) = (server.state_sync(), packet.id, packet.data);
         let (packet_name, result) = check(state, id, &data);
@@ -97,8 +88,8 @@ async fn main() -> Result<()> {
                     println!("encryption requested, authentication: {}", packet.should_authenticate);
                     let answer = login.key(packet)?;
                     if let Some(server_id) = answer.session_server_id {
-                        let (id, token) = account.as_ref().ok_or_else(|| anyhow!("the server wants an account"))?;
-                        join_server(token, *id, &server_id).await?;
+                        let account = account.as_ref().ok_or_else(|| anyhow!("the server wants an account"))?;
+                        SessionService::default().join_server(account, &server_id).await?;
                     }
                     server.send_packet(&answer.packet)?;
                 } else if let Some(packet) = read::<ClientboundSetupCompressionPacket>(state, id, &data) {
@@ -108,15 +99,15 @@ async fn main() -> Result<()> {
                     println!("ApplyOptions {:?}", packet.options);
                     let answer = login.apply_options(packet.options)?;
                     server.send_packet(&answer.packet)?;
-                    apply(&mut reader, &mut current, answer.settings);
+                    reader.apply(&answer.settings);
                 } else if let Some(packet) = read::<ClientboundLoginFinishedPacket>(state, id, &data) {
-                    println!("LoginFinished {:?}, encrypted before: {}", packet.options, current.encryption.is_some());
+                    println!("LoginFinished {:?}, encrypted before: {}", packet.options, reader.codec().is_encryption_enabled());
                     let answer = login.finished(packet.options)?;
                     server.send_packet(&answer.packet)?;
+                    reader.apply(&answer.settings);
                     server.set_state_sync(ProtocolState::Configuration);
-                    server.send(&ServerboundCustomPayloadPacket::new("minecraft:brand".to_string(), b"\x05probe".to_vec()))?;
+                    server.send(&ServerboundCustomPayloadPacket::new("minecraft:brand".into(), b"\x08Geyserite".to_vec()))?;
                     server.send(&ServerboundClientInformationPacket::new("en_us".to_string(), 4))?;
-                    apply(&mut reader, &mut current, answer.settings);
                 }
             }
             ProtocolState::Configuration => {
@@ -164,7 +155,7 @@ async fn main() -> Result<()> {
     for (name, count) in &packets {
         println!("{count:6} {name}");
     }
-    println!("encrypted: {}, compression: {}", current.encryption.is_some(), current.compression.unwrap_or(-1));
+    println!("encrypted: {}, compression: {}", reader.codec().is_encryption_enabled(), reader.codec().compression_threshold());
     if let Some(reason) = goodbye {
         println!("the server ended it: {reason}");
     }
