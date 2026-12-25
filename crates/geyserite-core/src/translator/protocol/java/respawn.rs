@@ -27,22 +27,23 @@ pub struct JavaRespawnTranslator;
 
 impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundRespawnPacket) {
-        // Extract keep flags from data_kept byte
-        // Bit 0 (0x01): Keep metadata
-        // Bit 1 (0x02): Keep attributes
-        let keep_metadata = (packet.data_kept & 0x01) != 0;
-        let keep_attributes = (packet.data_kept & 0x02) != 0;
+        let ClientboundRespawnPacket {
+            spawn_info,
+            keep_metadata,
+            keep_attribute_modifiers: keep_attributes,
+        } = packet;
+        let game_mode = spawn_info.game_mode;
 
         // Check if this is a dimension change
         let current_dimension = session.dimension().unwrap_or_default();
-        let is_dimension_change = current_dimension != packet.dimension_name;
+        let is_dimension_change = current_dimension != spawn_info.world_name;
 
         tracing::debug!(
             "Respawn packet: dimension={}, game_mode={}, is_debug={}, is_flat={}, keep_metadata={}, keep_attributes={}, is_dimension_change={}",
-            packet.dimension_name,
-            packet.game_mode,
-            packet.is_debug,
-            packet.is_flat,
+            spawn_info.world_name,
+            game_mode.id(),
+            spawn_info.is_debug,
+            spawn_info.is_flat,
             keep_metadata,
             keep_attributes,
             is_dimension_change
@@ -58,9 +59,9 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
             );
 
             // Still update game mode if changed
-            let bedrock_game_mode = GameType::from_id(packet.game_mode as i32);
-            if session.game_mode() != packet.game_mode as u32 {
-                session.set_game_mode(packet.game_mode as u32);
+            let bedrock_game_mode = GameType::from_id(game_mode as i32);
+            if session.game_mode() != game_mode as u32 {
+                session.set_game_mode(game_mode as u32);
                 let set_game_type = SetPlayerGameTypePacket::new(bedrock_game_mode.id());
                 session.send_packet(&set_game_type);
             }
@@ -102,10 +103,10 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
         session.set_current_inventory(None);
 
         // Convert game mode
-        let bedrock_game_mode = GameType::from_id(packet.game_mode as i32);
+        let bedrock_game_mode = GameType::from_id(game_mode as i32);
 
         // Update session game mode
-        session.set_game_mode(packet.game_mode as u32);
+        session.set_game_mode(game_mode as u32);
 
         // Send game type to Bedrock client
         let set_game_type = SetPlayerGameTypePacket::new(bedrock_game_mode.id());
@@ -126,11 +127,11 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
             tracing::info!(
                 "Dimension change from '{}' to '{}'",
                 current_dimension,
-                packet.dimension_name
+                spawn_info.world_name
             );
 
             // Update session dimension tracking
-            session.set_dimension(packet.dimension_name.clone());
+            session.set_dimension(spawn_info.world_name.clone());
 
             // So the time doesn't accelerate while chunks are loading in the new dimension.
             // Ported from: JavaRespawnTranslator.java - session.resetTimeParameters()
@@ -168,7 +169,7 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
             }
 
             // Get target Bedrock dimension
-            let new_bedrock_dim = dimension_to_bedrock_id(&packet.dimension_name);
+            let new_bedrock_dim = dimension_to_bedrock_id(&spawn_info.world_name);
             let current_bedrock_dim = session.bedrock_dimension();
 
             // If switching between dimensions with same Bedrock ID (e.g., custom dimensions),
@@ -187,8 +188,8 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
 
         tracing::info!(
             "Player respawned in dimension '{}' with game mode {}",
-            packet.dimension_name,
-            packet.game_mode
+            spawn_info.world_name,
+            game_mode.id()
         );
 
         // Send player loaded packet to Java server to acknowledge respawn

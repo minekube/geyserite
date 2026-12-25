@@ -93,7 +93,7 @@ impl PacketTranslator<ClientboundLevelParticlesPacket> for JavaLevelParticlesTra
         let tinted_particle = match packet.particle.particle_type {
             ParticleType::TintedLeaves => {
                 let color = match packet.particle.data {
-                    ParticleData::EntityEffect(color) => color,
+                    ParticleData::Color(color) => color,
                     _ => 0,
                 };
                 let red = ((color >> 16) & 0xFF) as f32 / 255.0;
@@ -174,32 +174,16 @@ impl PacketTranslator<ClientboundLevelParticlesPacket> for JavaLevelParticlesTra
                 (0x08, 0) // ICON_CRACK with default item
             }
             ParticleType::Dust => {
-                // Get color from dust data
-                let color = if let ParticleData::Dust { red, green, blue, scale: _ } = &packet.particle.data {
-                    // Convert RGB floats to packed integer
-                    let r = (red * 255.0) as i32;
-                    let g = (green * 255.0) as i32;
-                    let b = (blue * 255.0) as i32;
-                    (r << 16) | (g << 8) | b
-                } else {
-                    0xFF0000 // Default red
-                };
+                let ParticleData::Dust { color, .. } = packet.particle.data else { return };
                 (0x14, color)
             }
             ParticleType::DustColorTransition => {
                 // Bedrock doesn't support color transitions, so we just use the starting color
-                let color = if let ParticleData::DustColorTransition { red, green, blue, scale: _, .. } = &packet.particle.data {
-                    let r = (red * 255.0) as i32;
-                    let g = (green * 255.0) as i32;
-                    let b = (blue * 255.0) as i32;
-                    (r << 16) | (g << 8) | b
-                } else {
-                    0xFF0000
-                };
+                let ParticleData::DustColorTransition { color, .. } = packet.particle.data else { return };
                 (0x14, color)
             }
             ParticleType::EntityEffect => {
-                let color = if let ParticleData::EntityEffect(c) = packet.particle.data {
+                let color = if let ParticleData::Color(c) = packet.particle.data {
                     c
                 } else {
                     0xFFFFFF
@@ -605,7 +589,7 @@ mod tests {
     /// share `ENTITY_EFFECT`'s packed-RGB `ColorParticleData` wire shape in MCProtocolLib, so the
     /// decoder must read the 4-byte color int for them too instead of silently dropping it.
     #[test]
-    fn test_tinted_leaves_and_flash_decode_as_entity_effect_color() {
+    fn test_tinted_leaves_and_flash_decode_as_color() {
         use bytes::{Buf, BufMut, BytesMut};
         use geyserite_protocol_java::data::Particle;
 
@@ -616,7 +600,7 @@ mod tests {
             let mut read_buf = buf.freeze();
             let particle = Particle::read(&mut read_buf).unwrap();
             assert!(
-                matches!(particle.data, ParticleData::EntityEffect(0x00_80_40_20)),
+                matches!(particle.data, ParticleData::Color(0x00_80_40_20)),
                 "{particle_type:?} should decode packed color, got {:?}",
                 particle.data
             );

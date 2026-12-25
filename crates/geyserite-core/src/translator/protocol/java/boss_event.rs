@@ -121,9 +121,9 @@ mod tests {
 
     #[test]
     fn test_color_from_ordinal() {
-        assert_eq!(BossBarColor::from_ordinal(0), BossBarColor::Pink);
-        assert_eq!(BossBarColor::from_ordinal(6), BossBarColor::White);
-        assert_eq!(BossBarColor::from_ordinal(100), BossBarColor::Pink); // Default
+        assert_eq!(BossBarColor::from_ordinal(0), Some(BossBarColor::Pink));
+        assert_eq!(BossBarColor::from_ordinal(6), Some(BossBarColor::White));
+        assert_eq!(BossBarColor::from_ordinal(100), None);
     }
 
     #[test]

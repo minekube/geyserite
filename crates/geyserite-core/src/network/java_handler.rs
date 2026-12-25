@@ -1398,7 +1398,6 @@ impl JavaPacketHandler {
                 let translator_pkt = crate::translator::protocol::java::inventory::ClientboundMountScreenOpenPacket {
                     container_id: pkt.container_id,
                     entity_id: pkt.entity_id,
-                    slot_count: pkt.slot_count,
                 };
                 JavaMountScreenOpenTranslator.translate(&self.session, translator_pkt);
             }
@@ -1634,7 +1633,7 @@ fn extract_item_ids(session: &crate::session::GeyserSession, slot: &SlotDisplayD
         SlotDisplayData::Empty => vec![],
         SlotDisplayData::AnyFuel => vec![],
         SlotDisplayData::Item(id) => vec![*id],
-        SlotDisplayData::ItemStack { item_id, .. } => vec![*item_id],
+        SlotDisplayData::ItemStack(stack) => vec![stack.item_id],
         SlotDisplayData::Tag(tag) => {
             // Resolve the Java item tag to its concrete member item IDs, matching Java's
             // `session.getTagCache().getRaw(new Tag<>(JavaRegistries.ITEM, tag))`.
@@ -1664,7 +1663,7 @@ fn extract_item_ids(session: &crate::session::GeyserSession, slot: &SlotDisplayD
 fn extract_result(slot: &SlotDisplayData) -> (i32, i32) {
     match slot {
         SlotDisplayData::Item(id) => (*id, 1),
-        SlotDisplayData::ItemStack { item_id, count, .. } => (*item_id, *count),
+        SlotDisplayData::ItemStack(stack) => (stack.item_id, stack.count),
         SlotDisplayData::Composite(options) => {
             options.first().map(|o| extract_result(o)).unwrap_or((0, 1))
         }
@@ -1679,10 +1678,10 @@ fn convert_slot_display_to_recipe(slot: &SlotDisplayData) -> crate::translator::
     match slot {
         SlotDisplayData::Empty => RecipeSlotDisplay::Empty,
         SlotDisplayData::Item(id) => RecipeSlotDisplay::Item { item_id: *id },
-        SlotDisplayData::ItemStack { item_id, count, .. } => {
+        SlotDisplayData::ItemStack(stack) => {
             RecipeSlotDisplay::ItemStack {
-                item_id: *item_id,
-                count: *count,
+                item_id: stack.item_id,
+                count: stack.count,
                 components: std::collections::HashMap::new(),
             }
         }

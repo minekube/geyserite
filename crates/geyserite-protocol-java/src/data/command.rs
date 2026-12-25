@@ -205,12 +205,12 @@ pub enum StringParserType {
 }
 
 impl StringParserType {
-    pub fn from_id(id: i32) -> Self {
+    pub fn from_id(id: i32) -> Option<Self> {
         match id {
-            0 => Self::SingleWord,
-            1 => Self::QuotablePhrase,
-            2 => Self::GreedyPhrase,
-            _ => Self::SingleWord,
+            0 => Some(Self::SingleWord),
+            1 => Some(Self::QuotablePhrase),
+            2 => Some(Self::GreedyPhrase),
+            _ => None,
         }
     }
 }

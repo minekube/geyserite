@@ -136,9 +136,9 @@ mod tests {
 
     #[test]
     fn test_objective_action_from_id() {
-        assert_eq!(ObjectiveAction::from_id(0), ObjectiveAction::Add);
-        assert_eq!(ObjectiveAction::from_id(1), ObjectiveAction::Remove);
-        assert_eq!(ObjectiveAction::from_id(2), ObjectiveAction::Update);
+        assert_eq!(ObjectiveAction::from_id(0), Some(ObjectiveAction::Add));
+        assert_eq!(ObjectiveAction::from_id(1), Some(ObjectiveAction::Remove));
+        assert_eq!(ObjectiveAction::from_id(2), Some(ObjectiveAction::Update));
     }
 
     #[test]

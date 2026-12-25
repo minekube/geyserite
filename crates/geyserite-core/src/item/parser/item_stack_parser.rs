@@ -156,7 +156,7 @@ pub fn parse_resolvable_profile(profile: &Compound) -> ResolvableProfile {
         .collect();
     // Only if all fields are present, then the profile is a static one
     let dynamic = uuid.is_none() || name.is_none() || !profile.contains_key("properties");
-    ResolvableProfile { name, uuid, properties, dynamic }
+    ResolvableProfile { name, uuid, properties, dynamic, skin: Default::default() }
 }
 
 fn parse_data_component(

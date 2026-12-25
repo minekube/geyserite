@@ -5,6 +5,11 @@
 
 use std::collections::HashSet;
 
+use bytes::{Buf, BufMut, Bytes, BytesMut};
+
+use crate::error::Result;
+use crate::packet::{read_byte_array, read_list, write_byte_array, write_list};
+
 /// Light update data sent with chunk data or as separate packet
 #[derive(Debug, Clone)]
 pub struct LightUpdateData {
@@ -41,6 +46,28 @@ impl LightUpdateData {
         }
     }
 
+    /// Ported from: `MinecraftTypes.readLightUpdateData`
+    pub(crate) fn read(buf: &mut Bytes) -> Result<Self> {
+        Ok(Self {
+            sky_light_mask: read_bit_set(buf)?,
+            block_light_mask: read_bit_set(buf)?,
+            empty_sky_light_mask: read_bit_set(buf)?,
+            empty_block_light_mask: read_bit_set(buf)?,
+            sky_light: read_list(buf, read_byte_array)?,
+            block_light: read_list(buf, read_byte_array)?,
+        })
+    }
+
+    /// Ported from: `MinecraftTypes.writeLightUpdateData`
+    pub(crate) fn write(&self, buf: &mut BytesMut) {
+        write_bit_set(buf, &self.sky_light_mask);
+        write_bit_set(buf, &self.block_light_mask);
+        write_bit_set(buf, &self.empty_sky_light_mask);
+        write_bit_set(buf, &self.empty_block_light_mask);
+        write_list(buf, &self.sky_light, |buf, light| write_byte_array(buf, light));
+        write_list(buf, &self.block_light, |buf, light| write_byte_array(buf, light));
+    }
+
     /// Create empty light data
     pub fn empty() -> Self {
         Self {
@@ -52,4 +79,21 @@ impl LightUpdateData {
             block_light: Vec::new(),
         }
     }
+}
+
+/// Reads the indexes of the bits that are set in an array of longs
+fn read_bit_set(buf: &mut Bytes) -> Result<HashSet<i64>> {
+    let words = read_list(buf, |buf| Ok(buf.try_get_i64()?))?;
+    let bits = words.iter().zip(0..).flat_map(|(word, index)| {
+        (0..64).filter(move |bit| word >> bit & 1 != 0).map(move |bit| index * 64 + bit)
+    });
+    Ok(bits.collect())
+}
+
+fn write_bit_set(buf: &mut BytesMut, bits: &HashSet<i64>) {
+    let mut words = vec![0i64; bits.iter().max().map_or(0, |last| *last as usize / 64 + 1)];
+    for bit in bits {
+        words[*bit as usize / 64] |= 1 << (bit % 64);
+    }
+    write_list(buf, &words, |buf, word| buf.put_i64(*word));
 }

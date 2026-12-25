@@ -266,11 +266,11 @@ mod tests {
 
     #[test]
     fn test_team_action_from_id() {
-        assert_eq!(TeamAction::from_id(0), TeamAction::Create);
-        assert_eq!(TeamAction::from_id(1), TeamAction::Remove);
-        assert_eq!(TeamAction::from_id(2), TeamAction::Update);
-        assert_eq!(TeamAction::from_id(3), TeamAction::AddPlayer);
-        assert_eq!(TeamAction::from_id(4), TeamAction::RemovePlayer);
+        assert_eq!(TeamAction::from_id(0), Some(TeamAction::Create));
+        assert_eq!(TeamAction::from_id(1), Some(TeamAction::Remove));
+        assert_eq!(TeamAction::from_id(2), Some(TeamAction::Update));
+        assert_eq!(TeamAction::from_id(3), Some(TeamAction::AddPlayer));
+        assert_eq!(TeamAction::from_id(4), Some(TeamAction::RemovePlayer));
     }
 
     #[test]
