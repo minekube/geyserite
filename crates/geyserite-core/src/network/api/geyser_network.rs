@@ -25,6 +25,7 @@ use tokio::sync::Notify;
 
 use super::pipeline::{order, Handler};
 use crate::erosion::ErosionCancellation;
+use crate::network::UpstreamSession;
 
 /// What the handlers did with a packet
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,10 +42,19 @@ pub struct GeyserNetwork {
     /// Every packet looks at this, and only at this as long as no extension handles packets
     has_packet_handlers: AtomicBool,
     registrations: RwLock<Registrations>,
+    /// Packets of us that are on their way to the handlers
+    outgoing: Mutex<Vec<OutgoingPacket>>,
     /// Packets of extensions that are handled as if the client sent them
     from_client: Injected<PacketData>,
     /// Packets of extensions that are handled as if the Java server sent them in this state
     from_server: Injected<(ProtocolState, RawPacket)>,
+}
+
+/// A packet for one of the sides, with everything that is needed to send it
+pub(super) enum OutgoingPacket {
+    ToClient(Bytes, fn(&UpstreamSession, Bytes) -> bool),
+    /// With the state of the connection when it was sent
+    ToServer(ProtocolState, RawPacket),
 }
 
 /// Packets that wait for the task that handles the received ones
@@ -109,6 +119,17 @@ impl GeyserNetwork {
     #[cfg(test)]
     pub(super) fn lock_for_test(&self) -> impl Sized + '_ {
         self.registrations.write()
+    }
+
+    /// Lets a packet wait for the handlers. Returns whether it is the only one.
+    pub(super) fn push_outgoing(&self, packet: OutgoingPacket) -> bool {
+        let mut outgoing = self.outgoing.lock();
+        outgoing.push(packet);
+        outgoing.len() == 1
+    }
+
+    pub(super) fn take_outgoing(&self) -> Vec<OutgoingPacket> {
+        std::mem::take(&mut self.outgoing.lock())
     }
 
     pub(super) fn push_from_client(&self, packet: PacketData) {

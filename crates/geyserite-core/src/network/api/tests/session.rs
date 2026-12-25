@@ -1,12 +1,16 @@
 //! What extensions see and send in a session
 
 use bedrock_protocol_rs::network::Connection;
-use bedrock_protocol_rs::packet::{ScoreInfo, SetScorePacket, SetTimePacket, VersionedPacket};
+use bedrock_protocol_rs::packet::{
+    CameraInstructionPacket, DisconnectPacket, ScoreInfo, SetScorePacket, SetTimePacket, VersionedPacket,
+};
 use bytes::Bytes;
-use geyserite_api::{GeyserConnection, MessageDirection, PacketFlag, ProtocolState};
+use geyserite_api::network::message::PacketMessage;
+use geyserite_api::{CameraData, GeyserConnection, MessageDirection, PacketFlag, ProtocolState};
 use geyserite_protocol_java::packets::clientbound::ClientboundKeepAlivePacket;
 use geyserite_protocol_java::packets::serverbound::{ServerboundCustomPayloadPacket, ServerboundKeepAlivePacket};
 use geyserite_protocol_java::MinecraftPacket;
+use parking_lot::Mutex;
 
 use super::*;
 use crate::network::api::{bedrock_channel, java_channel};
@@ -144,6 +148,61 @@ async fn packets_that_wait_for_the_game_pass_the_handlers() {
     // Nothing has to wait anymore
     session.queue_post_start_game_packet(&SetTimePacket { time: 3 });
     assert_eq!(times(&session), [4]);
+}
+
+#[tokio::test]
+async fn handlers_can_ask_for_what_is_locked_while_a_packet_is_sent() {
+    let session = GeyserSession::shared_for_test().await;
+    session.start_event_loop();
+    let (weak, seen) = (Arc::downgrade(&session), Arc::new(Mutex::new(Vec::new())));
+    let handler = {
+        let seen = seen.clone();
+        move |_: &mut PacketMessage<CameraInstructionPacket>| {
+            let session = weak.upgrade().unwrap();
+            let fov = session.fov();
+            // This is sent before the packet that is handled
+            if fov == Some(50.0) {
+                session.set_fov(Some(60.0))?;
+            }
+            seen.lock().push(fov);
+            Ok(HandlerState::Unhandled)
+        }
+    };
+    event(&session).define_packet(&bedrock_channel("test")).clientbound(handler).register().unwrap();
+
+    // Once from a thread of an extension, and once from a task
+    session.set_fov(Some(40.0)).unwrap();
+    session.wait_for_event_loop().await;
+    session.execute_in_event_loop(|session| {
+        session.send_packet(&SetTimePacket { time: 1 });
+        session.set_fov(Some(50.0)).unwrap();
+        session.send_packet(&SetTimePacket { time: 2 });
+        assert!(session.take_sent::<SetTimePacket>().is_empty(), "nothing is sent before the task ends");
+    });
+    session.wait_for_event_loop().await;
+    assert_eq!(*seen.lock(), [40.0, 50.0, 60.0].map(Some));
+    let sent = session.sent_packets.lock().iter().map(|packet| packet[0]).collect::<Vec<_>>();
+    let (camera, time) = (CameraInstructionPacket::packet_id(), SetTimePacket::packet_id());
+    // The id of the camera has two bytes
+    let camera = camera as u8 | 0x80;
+    assert_eq!(sent, [camera, time as u8, camera, camera, time as u8]);
+}
+
+#[tokio::test]
+async fn the_last_packets_pass_the_handlers_before_the_connection_ends() {
+    let session = GeyserSession::shared_for_test().await;
+    session.start_event_loop();
+    let counter = Counter::default();
+    let handler = counter.handler::<PacketMessage<DisconnectPacket>>(HandlerState::Unhandled);
+    event(&session).define_packet(&bedrock_channel("test")).clientbound(handler).register().unwrap();
+    session.execute_in_event_loop(|session| {
+        session.send_packet(&SetTimePacket { time: 1 });
+        session.disconnect("Bye");
+    });
+    session.wait_for_event_loop().await;
+    assert_eq!(counter.count(), 1);
+    let sent = session.sent_packets.lock().iter().map(|packet| u32::from(packet[0])).collect::<Vec<_>>();
+    assert_eq!(sent, [SetTimePacket::packet_id(), DisconnectPacket::packet_id()]);
 }
 
 #[tokio::test]
