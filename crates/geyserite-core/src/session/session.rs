@@ -4378,51 +4378,6 @@ impl GeyserSession {
         });
     }
 
-    /// Schedule a task to run after a delay
-    ///
-    /// Based on Java's `scheduleInEventLoop(Runnable, long, TimeUnit)` method.
-    /// This runs the provided closure after the specified delay, with access
-    /// to the session through the captured Arc.
-    ///
-    /// # Arguments
-    /// * `delay` - How long to wait before running the task
-    /// * `task` - The closure to run, receives an Arc<GeyserSession>
-    ///
-    /// # Example
-    /// ```ignore
-    /// session.schedule_in_event_loop(Duration::from_millis(25), |session| {
-    ///     session.send_arm_swing();
-    /// });
-    /// ```
-    pub fn schedule_in_event_loop<F>(&self, delay: std::time::Duration, task: F)
-    where
-        F: FnOnce(Arc<GeyserSession>) + Send + 'static,
-    {
-        let session_arc = match self.get_arc() {
-            Some(arc) => arc,
-            None => {
-                tracing::warn!("Cannot schedule task: session Arc not available");
-                return;
-            }
-        };
-
-        // Check if session is already closed
-        if self.is_closed() {
-            return;
-        }
-
-        tokio::spawn(async move {
-            tokio::time::sleep(delay).await;
-
-            session_arc.clone().execute_in_event_loop(move |session| {
-                // Only run if session is still open
-                if !session.is_closed() {
-                    task(session_arc);
-                }
-            });
-        });
-    }
-
     /// Schedule a task to run after a delay (in ticks)
     ///
     /// Convenience method that accepts a delay in game ticks instead of Duration.
