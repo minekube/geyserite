@@ -24,6 +24,7 @@ Options:
 ```bash
 bun run extract --verbose        # Show each file being scanned
 bun run extract --check          # CI mode: exit with code 1 if port incomplete
+bun run extract --geyser <dir>   # Compare with another revision of Geyser, such as an extracted one during a sync
 bun run extract --upload-gist    # Upload SVG progress badge to GitHub Gist
 ```
 

@@ -137,7 +137,7 @@ packet! {
 
 /// What a connection starts to use from now on
 ///
-/// Ported from: org/geysermc/mcprotocollib/protocol/packet/login/clientbound/ConnectionOptionsPacket.java
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/login/ConnectionOptionsPacket.java
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ConnectionOptions(pub i8);
 

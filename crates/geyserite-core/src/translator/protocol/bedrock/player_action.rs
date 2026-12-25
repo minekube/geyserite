@@ -23,7 +23,7 @@ impl PacketTranslator<PlayerActionPacket> for BedrockPlayerActionTranslator {
                     0,
                 ));
                 // Otherwise players sometimes join and don't notice that they are dead
-                player.send_attributes(session);
+                player.resend_attributes(session);
                 // The client forgets it since 1.19.40
                 player.update_bounding_box(session);
                 // Needed to change the dimension since 1.19.81
@@ -33,7 +33,7 @@ impl PacketTranslator<PlayerActionPacket> for BedrockPlayerActionTranslator {
             PlayerActionType::DimensionChangeSuccess => {
                 // Sometimes the client doesn't feel like loading
                 session.send_packet(&PlayStatusPacket::player_spawn());
-                player.send_attributes(session);
+                player.resend_attributes(session);
             }
             _ => {}
         }

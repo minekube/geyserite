@@ -1,17 +1,19 @@
 //! Measures what a player costs, without a real client.
 //!
-//! `cargo bench -p geyserite-core --bench session_load -- [--sessions 10] [--mobs 120] [--seconds 10]`
+//! `cargo bench -p geyserite-core --bench session_load -- [--sessions 10] [--mobs 120] [--seconds 10] [--apart | --groups] [--allocations] [--profile]`
 //!
 //! It starts the real Geyser and connects RakNet clients that run in a second process, so that
 //! what they need isn't counted. The packets of the Java server go through `JavaPacketHandler`,
-//! the ones of the clients through a socket. Only the login is left out, which is why the
-//! sessions are created here.
+//! the ones of the clients through a socket, compressed and encrypted. Only the login is left out,
+//! which is why the sessions are created here.
 
 mod heap;
 mod peer;
+mod profiling;
 mod traffic;
 
 use std::net::SocketAddr;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -41,6 +43,15 @@ struct Options {
     seconds: u64,
     /// Whether everyone gets in and out of boats and stands on pistons
     stress: bool,
+    /// Whether everyone is somewhere else, so that no two players see the same chunk
+    apart: bool,
+    /// Whether 1 to 10 players at a time are in the same world and the others in another one, as on a
+    /// proxy for many servers
+    groups: bool,
+    /// Whether to show what allocates while everyone plays
+    allocations: bool,
+    /// Whether to show what the processor does while everyone plays
+    profile: bool,
 }
 
 impl Options {
@@ -55,7 +66,30 @@ impl Options {
             mobs: number("--mobs", 120) as i32,
             seconds: number("--seconds", 10),
             stress: args.iter().any(|arg| arg == "--stress"),
+            apart: args.iter().any(|arg| arg == "--apart"),
+            groups: args.iter().any(|arg| arg == "--groups"),
+            allocations: args.iter().any(|arg| arg == "--allocations"),
+            profile: args.iter().any(|arg| arg == "--profile"),
         }
+    }
+
+    /// Where the world of a player starts, players in different places see different chunks
+    fn first_chunk(&self, player: usize) -> i32 {
+        let place = if self.apart {
+            player
+        } else if self.groups {
+            // Groups of 1, 2, 3 and up to 10 players, then again
+            let mut group = 0;
+            let mut others = player;
+            while others > group % 10 {
+                others -= group % 10 + 1;
+                group += 1;
+            }
+            group
+        } else {
+            0
+        };
+        place as i32 * 100
     }
 }
 
@@ -91,6 +125,7 @@ async fn run(options: Options) {
     for _ in 0..options.sessions {
         peers.connect();
         let connection = listener.accept().await.expect("the client connects");
+        peer::secure(&connection).await;
         let start = Instant::now();
         players.push(Player::join(connection, &peers).await);
         if players.len() <= 2 {
@@ -104,12 +139,22 @@ async fn run(options: Options) {
     costs(&players[0], &options).await;
     input_cost(&players[0]).await;
     // The first player already has the world from the measurements
-    for player in &players {
-        for packet in traffic::join(VIEW_DISTANCE, options.mobs) {
-            player.receive(packet);
+    let start = heap::usage();
+    let mut world = (i32::MIN, Vec::new());
+    let mut generating = Duration::ZERO;
+    for (index, player) in players.iter().enumerate() {
+        let first_chunk = options.first_chunk(index);
+        if world.0 != first_chunk {
+            let start = heap::usage();
+            world = (first_chunk, traffic::join(first_chunk, VIEW_DISTANCE, options.mobs));
+            generating += heap::usage().cpu - start.cpu;
         }
+        world.1.iter().for_each(|packet| player.receive(packet.clone()));
         player.session.wait_for_event_loop().await;
     }
+    drop(world);
+    let loading = heap::usage().cpu - start.cpu - generating;
+    println!("loading the world               {:>10.0} ms of a core per player", millis(loading) / players.len() as f64);
     settle().await;
     let in_world = heap::usage();
     println!("per session, with the world     {:>10.0} KiB heap", in_world.per_session(&idle, &options));
@@ -120,6 +165,13 @@ async fn run(options: Options) {
     let end = heap::usage();
     println!("per session, after playing      {:>10.0} KiB heap", end.per_session(&idle, &options));
     println!("end: {end}");
+
+    for player in &players {
+        player.session.chunk_cache().write().clear();
+    }
+    let without = heap::usage();
+    println!("the chunks of each session      {:>10.0} KiB heap", end.per_session(&without, &options));
+    println!("the rest of each session        {:>10.0} KiB heap", without.per_session(&idle, &options));
 }
 
 /// The server has its own listener, but only sessions that logged in can be found there
@@ -191,16 +243,20 @@ async fn costs(player: &Player, options: &Options) {
         let java = player.java.clone();
         // As one task, so that nothing else of the session is measured
         player.session.execute_in_event_loop(move |_| {
-            let before = heap::usage();
-            let start = Instant::now();
-            packets.iter().for_each(|packet| java.handle_packet(packet));
-            print_cost(name, start.elapsed(), heap::usage().allocations - before.allocations, packets.len());
+            let rounds = (0..3).map(|_| {
+                let before = heap::usage();
+                let start = heap::thread_time();
+                packets.iter().for_each(|packet| java.handle_packet(packet));
+                (heap::thread_time() - start, heap::usage().allocations - before.allocations)
+            });
+            let (time, allocations) = rounds.min().expect("three rounds");
+            print_cost(name, time, allocations, packets.len());
         });
         player.session.wait_for_event_loop()
     };
     let chunks = |kind| (0..200).map(|index| traffic::chunk(index % 17, index / 17, kind)).collect();
     // Creates everything that is only created once
-    traffic::join(1, options.mobs).into_iter().for_each(|packet| player.receive(packet));
+    traffic::join(0, 1, options.mobs).into_iter().for_each(|packet| player.receive(packet));
     player.session.wait_for_event_loop().await;
 
     measure("chunk, surface", chunks(traffic::Terrain::Surface)).await;
@@ -241,23 +297,31 @@ async fn play(players: &[Player], peers: &Peers, options: &Options) {
     // The backlog of the join is not part of it
     tokio::time::sleep(Duration::from_secs(2)).await;
 
+    // The Java server isn't measured. All players get the same.
+    let traffic: Arc<Vec<_>> = Arc::new((0..options.seconds as i32 * 20).map(|tick| traffic::tick(tick, options.mobs)).collect());
+    if options.profile {
+        let duration = Duration::from_secs(options.seconds.saturating_sub(1).max(1));
+        std::thread::spawn(move || println!("{}", profiling::functions(duration).expect("a profile")));
+    }
+
+    heap::WATCHED.store(options.allocations, Ordering::Relaxed);
     let before = heap::usage();
     let start = Instant::now();
     let tasks: Vec<_> = players
         .iter()
         .map(|player| {
             let player = player.clone();
-            let (mobs, ticks) = (options.mobs, options.seconds as i32 * 20);
+            let traffic = traffic.clone();
             let stressed = options.stress.then(|| player.session.player_entity().entity_id());
             tokio::spawn(async move {
                 // How long the packets of every tick take until all of them are translated
                 let mut waits = Vec::new();
                 let mut interval = tokio::time::interval(TICK);
                 interval.set_missed_tick_behavior(MissedTickBehavior::Burst);
-                for tick in 0..ticks {
+                for (tick, packets) in traffic.iter().enumerate() {
                     let due = interval.tick().await;
-                    let stress = stressed.map(|player| traffic::stress(tick, player)).unwrap_or_default();
-                    for packet in traffic::tick(tick, mobs).into_iter().chain(stress) {
+                    let stress = stressed.map(|player| traffic::stress(tick as i32, player)).unwrap_or_default();
+                    for packet in packets.iter().cloned().chain(stress) {
                         player.receive(packet);
                     }
                     player.session.wait_for_event_loop().await;
@@ -274,11 +338,16 @@ async fn play(players: &[Player], peers: &Peers, options: &Options) {
     waits.sort();
     let time = start.elapsed().as_secs_f64();
     let after = heap::usage();
+    heap::WATCHED.store(false, Ordering::Relaxed);
     let cpu = (after.cpu - before.cpu).as_secs_f64();
+    println!(
+        "a tick of a player takes {:.0} us of a core",
+        cpu * 1e6 / options.seconds as f64 / 20.0 / players.len() as f64
+    );
     println!(
         "playing: {:.2} % of a core per player, {:.0} allocations per player and tick",
         cpu / time / players.len() as f64 * 100.0,
-        (after.allocations - before.allocations) as f64 / (time * 20.0) / players.len() as f64,
+        (after.allocations - before.allocations) as f64 / (options.seconds as f64 * 20.0) / players.len() as f64,
     );
     println!(
         "the packets of a tick take {:.1} ms (median), {:.1} ms (99 %), {:.1} ms (longest)",
@@ -287,7 +356,10 @@ async fn play(players: &[Player], peers: &Peers, options: &Options) {
         millis(waits[waits.len() - 1]),
     );
     let ticks: Vec<u64> = players.iter().map(|player| player.session.ticks()).collect();
-    println!("session ticks: {ticks:?}, open sessions: {}", players.iter().filter(|it| !it.session.is_closed()).count());
+    if options.allocations {
+        heap::print_allocating_functions();
+    }
+    println!("session ticks: {:?} to {:?}, open sessions: {}", ticks.iter().min(), ticks.iter().max(), players.iter().filter(|it| !it.session.is_closed()).count());
 }
 
 /// Waits until what was queued is sent

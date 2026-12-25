@@ -13,8 +13,10 @@ pub struct MaterialInstance {
     render_method: Option<String>,
     tint_method: Option<String>,
     face_dimming: bool,
-    ambient_occlusion: bool,
+    ambient_occlusion_exponent: f32,
     isotropic: bool,
+    texture_variation: bool,
+    alpha_masked_tint: bool,
 }
 
 impl MaterialInstance {
@@ -43,14 +45,25 @@ impl MaterialInstance {
         self.face_dimming
     }
 
-    /// Gets if the block should have ambient occlusion
-    pub fn ambient_occlusion(&self) -> bool {
-        self.ambient_occlusion
+    /// Gets the exponent for the ambient occlusion after lighting, from 0 to 10. There is none
+    /// with 0, and 1 is how strong it normally is.
+    pub fn ambient_occlusion_exponent(&self) -> f32 {
+        self.ambient_occlusion_exponent
     }
 
-    /// Gets if the block is isotropic
+    /// Gets if the textures of the faces are randomly rotated by the position of the block
     pub fn isotropic(&self) -> bool {
         self.isotropic
+    }
+
+    /// Gets if the texture can have variations
+    pub fn texture_variation(&self) -> bool {
+        self.texture_variation
+    }
+
+    /// Gets if the alpha of the texture says where the block is tinted
+    pub fn alpha_masked_tint(&self) -> bool {
+        self.alpha_masked_tint
     }
 }
 
@@ -61,8 +74,10 @@ pub struct MaterialInstanceBuilder {
     render_method: Option<String>,
     tint_method: Option<String>,
     face_dimming: bool,
-    ambient_occlusion: bool,
+    ambient_occlusion_exponent: f32,
     isotropic: bool,
+    texture_variation: bool,
+    alpha_masked_tint: bool,
 }
 
 impl MaterialInstanceBuilder {
@@ -90,15 +105,30 @@ impl MaterialInstanceBuilder {
         self
     }
 
-    /// Set ambient occlusion
-    pub fn ambient_occlusion(mut self, ambient_occlusion: bool) -> Self {
-        self.ambient_occlusion = ambient_occlusion;
+    /// Set the exponent for the ambient occlusion after lighting, from 0 to 10
+    pub fn ambient_occlusion_exponent(mut self, exponent: f32) -> Result<Self, String> {
+        if !(0.0..=10.0).contains(&exponent) {
+            return Err("Ambient occlusion exponent must be between 0.0 and 10.0 inclusive".to_string());
+        }
+        self.ambient_occlusion_exponent = exponent;
+        Ok(self)
+    }
+
+    /// Set if the textures of the faces are randomly rotated by the position of the block
+    pub fn isotropic(mut self, isotropic: bool) -> Self {
+        self.isotropic = isotropic;
         self
     }
 
-    /// Set isotropic
-    pub fn isotropic(mut self, isotropic: bool) -> Self {
-        self.isotropic = isotropic;
+    /// Set if the texture can have variations
+    pub fn texture_variation(mut self, texture_variation: bool) -> Self {
+        self.texture_variation = texture_variation;
+        self
+    }
+
+    /// Set if the alpha of the texture says where the block is tinted
+    pub fn alpha_masked_tint(mut self, alpha_masked_tint: bool) -> Self {
+        self.alpha_masked_tint = alpha_masked_tint;
         self
     }
 
@@ -109,8 +139,10 @@ impl MaterialInstanceBuilder {
             render_method: self.render_method,
             tint_method: self.tint_method,
             face_dimming: self.face_dimming,
-            ambient_occlusion: self.ambient_occlusion,
+            ambient_occlusion_exponent: self.ambient_occlusion_exponent,
             isotropic: self.isotropic,
+            texture_variation: self.texture_variation,
+            alpha_masked_tint: self.alpha_masked_tint,
         }
     }
 }

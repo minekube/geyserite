@@ -8,8 +8,8 @@
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 
-use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue};
-use parking_lot::RwLock;
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue, EntityFlags};
+use parking_lot::{Mutex, RwLock};
 use uuid::Uuid;
 
 use super::class::living::{ArmorStandEntity, LivingEntity};
@@ -225,7 +225,7 @@ pub struct EntityBase {
     silent: AtomicBool,
 
     /// Bedrock entity flags, one bit each
-    flags: RwLock<u128>,
+    flags: RwLock<EntityFlags>,
 
     /// Whether the flags have been modified since last update
     flags_dirty: AtomicBool,
@@ -265,8 +265,8 @@ pub struct EntityBase {
     /// Set when entity mounts another entity.
     vehicle: RwLock<Option<u64>>,
 
-    /// Attributes and effects the server sent for this vehicle, before the player gets on it
-    vehicle_traits: RwLock<Vec<super::vehicle::VehicleTrait>>,
+    /// What is known about this vehicle while the player does not ride it
+    parked_vehicle: Mutex<Option<Box<super::vehicle::VehicleController>>>,
 
     /// Bedrock runtime ID of this mob's current leash holder, or `-1` when
     /// un-leashed. Java's `MobEntity.leashHolderBedrockId` is updated by the
@@ -292,13 +292,17 @@ impl std::fmt::Debug for EntityBase {
 }
 
 /// The flags of every new entity. Ported from: `Entity.initializeMetadata()`
-const DEFAULT_FLAGS: u128 = 1 << EntityFlag::HasCollision as u32
-    | 1 << EntityFlag::HasGravity as u32
-    | 1 << EntityFlag::CanShowName as u32
-    | 1 << EntityFlag::CanClimb as u32
-    | 1 << EntityFlag::HiddenWhenInvisible as u32
-    // The server sends all sounds
-    | 1 << EntityFlag::Silent as u32;
+fn default_flags() -> EntityFlags {
+    EntityFlags::from([
+        EntityFlag::HasCollision,
+        EntityFlag::HasGravity,
+        EntityFlag::CanShowName,
+        EntityFlag::CanClimb,
+        EntityFlag::HiddenWhenInvisible,
+        // The server sends all sounds
+        EntityFlag::Silent,
+    ])
+}
 
 const DEFAULT_SCALE: f32 = 1.0;
 /// The bounding box of a player
@@ -328,7 +332,7 @@ impl EntityBase {
             custom_name: RwLock::new(None),
             custom_name_visible: AtomicBool::new(false),
             silent: AtomicBool::new(false),
-            flags: RwLock::new(DEFAULT_FLAGS),
+            flags: RwLock::new(default_flags()),
             // Mark flags as dirty since we just set initial values
             flags_dirty: AtomicBool::new(true),
             scale: RwLock::new(DEFAULT_SCALE),
@@ -343,7 +347,7 @@ impl EntityBase {
             freezing_effect_strength: RwLock::new(0.0),
             extra_entity_data: crate::entity::GeyserEntityDataManager::new(super::data_behavior::TRACKED),
             vehicle: RwLock::new(None),
-            vehicle_traits: RwLock::default(),
+            parked_vehicle: Mutex::default(),
             leash_holder_bedrock_id: AtomicI64::new(-1),
             passengers: RwLock::new(Vec::new()),
         }
@@ -439,14 +443,8 @@ impl EntityBase {
         *self.vehicle.write() = vehicle_id;
     }
 
-    pub fn vehicle_traits(&self) -> Vec<super::vehicle::VehicleTrait> {
-        self.vehicle_traits.read().clone()
-    }
-
-    pub fn remember_vehicle_trait(&self, new: super::vehicle::VehicleTrait) {
-        let mut traits = self.vehicle_traits.write();
-        traits.retain(|old| !old.is_same_kind(new));
-        traits.push(new);
+    pub fn parked_vehicle(&self) -> &Mutex<Option<Box<super::vehicle::VehicleController>>> {
+        &self.parked_vehicle
     }
 
     /// Get this mob's Bedrock leash-holder runtime ID (`-1` when absent).
@@ -611,7 +609,7 @@ impl EntityBase {
     /// Set air supply
     pub fn set_air_supply(&self, air: i32) {
         let max = *self.air_supply_max.read();
-        let air = air.clamp(0, max.into()) as i16;
+        let air = crate::util::math::clamp(air, 0, max.into()) as i16;
         *self.air_supply.write() = air;
         self.set_entity_data(entity_data_id::AIR_SUPPLY, EntityDataValue::Short(air));
     }
@@ -668,6 +666,10 @@ impl EntityBase {
     /// Common IDs: VARIANT (2), COLOR (3), MARK_VARIANT (43), etc.
     pub fn set_entity_data(&self, id: u32, value: EntityDataValue) {
         self.extra_entity_data.put(id, value);
+    }
+
+    pub fn forget_entity_data(&self, id: u32) {
+        self.extra_entity_data.forget(id);
     }
 
     /// Get an entity data value
@@ -788,27 +790,22 @@ impl EntityBase {
     ///
     /// Ported from: `Entity.setFlag()`
     pub fn set_flag(&self, flag: EntityFlag, value: bool) {
-        let bit = 1u128 << flag as u32;
-        let mut flags = self.flags.write();
-        let changed = if value { *flags | bit } else { *flags & !bit };
-        if changed != *flags {
-            *flags = changed;
+        if self.flags.write().set(flag, value) {
             self.flags_dirty.store(true, Ordering::Release);
         }
     }
 
     /// Get an entity flag value
     pub fn get_flag(&self, flag: EntityFlag) -> bool {
-        *self.flags.read() & (1u128 << flag as u32) != 0
+        self.flags.read().has(flag)
     }
 
     pub fn copy_flags(&self, other: &EntityBase) {
-        *self.flags.write() = other.combined_flags();
+        self.flags.write().extend(other.flags());
         self.flags_dirty.store(true, Ordering::Release);
     }
 
-    /// All flags in Bedrock's wire format
-    pub fn combined_flags(&self) -> u128 {
+    pub fn flags(&self) -> EntityFlags {
         *self.flags.read()
     }
 
@@ -849,14 +846,9 @@ impl EntityBase {
         self.set_flag(EntityFlag::Gliding, (java_flags & 0x80u8 as i8) != 0); // Elytra flying
     }
 
-    /// Reset all entity flags to defaults
-    ///
-    /// Called during respawn when not keeping metadata
+    /// Forgets all of them
     pub fn reset_flags(&self) {
-        *self.flags.write() =
-            [EntityFlag::HasCollision, EntityFlag::HasGravity, EntityFlag::CanClimb]
-                .into_iter()
-                .fold(0, |flags, flag| flags | 1 << flag as u32);
+        *self.flags.write() = EntityFlags::default();
         self.flags_dirty.store(true, Ordering::Release);
     }
 
@@ -874,7 +866,7 @@ impl EntityBase {
             data.entries.insert(id, value);
         }
         self.extra_entity_data.apply_all(&mut data);
-        data.flags = self.combined_flags();
+        data.flags = self.flags();
         data
     }
 
@@ -892,7 +884,7 @@ impl EntityBase {
         let mut data = EntityDataMap::new();
         self.extra_entity_data.apply(&mut data);
         if self.flags_dirty.swap(false, Ordering::AcqRel) {
-            data.flags = self.combined_flags();
+            data.flags = self.flags();
         }
         data
     }
@@ -902,7 +894,7 @@ impl EntityBase {
     ///
     /// Ported from: `PlayerEntity.resetMetadata()`
     pub fn reset_entity_data(&self) {
-        *self.flags.write() = DEFAULT_FLAGS;
+        *self.flags.write() = default_flags();
         self.flags_dirty.store(true, Ordering::Release);
         self.extra_entity_data.reset_values();
         self.set_attribute_scale(DEFAULT_SCALE);
@@ -1046,10 +1038,12 @@ pub trait Entity: Send + Sync {
     /// model.
     ///
     /// Ported from: `Entity.spectateHiddenFlags`
-    fn spectate_hidden_flags(&self) -> u128 {
-        let flags = self.base().combined_flags() | 1 << EntityFlag::Invisible as u32;
+    fn spectate_hidden_flags(&self) -> EntityFlags {
+        let mut flags = self.base().flags();
+        flags.set(EntityFlag::Invisible, true);
         // Shulkers and spiders are partly shown although they're invisible
-        flags & !(1 << EntityFlag::RenderWhenInvisible as u32)
+        flags.set(EntityFlag::RenderWhenInvisible, false);
+        flags
     }
 
     fn java_entity_type(&self) -> super::JavaEntityType {
@@ -1326,7 +1320,7 @@ pub fn send_dirty_entity_data(session: &crate::session::GeyserSession, entity: &
     }
     let mut metadata = entity.base().take_changed_entity_data();
     // The camera is inside of an entity that is spectated in first person, so it stays hidden
-    if metadata.flags != 0
+    if !metadata.flags.is_empty()
         && session.spectate_mode() == crate::entity::spectate::SpectateMode::FirstPerson
         && session.spectated_entity().is_some_and(|spectated| spectated.geyser_id() == entity.geyser_id())
     {
@@ -1334,7 +1328,7 @@ pub fn send_dirty_entity_data(session: &crate::session::GeyserSession, entity: &
     }
     let (int_properties, float_properties) = entity.base().drain_registered_entity_properties();
     if !metadata.entries.is_empty()
-        || metadata.flags != 0
+        || !metadata.flags.is_empty()
         || !int_properties.is_empty()
         || !float_properties.is_empty()
     {

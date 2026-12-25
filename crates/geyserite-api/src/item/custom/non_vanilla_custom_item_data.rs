@@ -30,10 +30,6 @@ pub trait NonVanillaCustomItemData: CustomItemData {
     /// Gets the tool type of the item
     fn tool_type(&self) -> Option<&str>;
 
-    /// Gets the tool tier (deprecated, no longer used)
-    #[deprecated]
-    fn tool_tier(&self) -> Option<&str>;
-
     /// Gets the armor type of the item
     fn armor_type(&self) -> Option<&str>;
 
@@ -42,10 +38,6 @@ pub trait NonVanillaCustomItemData: CustomItemData {
 
     /// Gets the item's translation string
     fn translation_string(&self) -> Option<&str>;
-
-    /// Gets repair materials (deprecated, no longer used)
-    #[deprecated]
-    fn repair_materials(&self) -> Option<&HashSet<String>>;
 
     /// Gets if the item is a hat. This is used to determine if the item should be rendered on the player's head,
     /// and normally allow the player to equip it. This is not meant for armor.
@@ -62,12 +54,6 @@ pub trait NonVanillaCustomItemData: CustomItemData {
 
     /// Gets if the item is chargeable, like a bow
     fn is_chargeable(&self) -> bool;
-
-    /// Gets if the item is a tool (deprecated, use display_handheld instead)
-    #[deprecated]
-    fn is_tool(&self) -> bool {
-        self.display_handheld()
-    }
 
     /// Gets the block the item places
     fn block(&self) -> Option<&str>;
@@ -96,9 +82,6 @@ pub trait NonVanillaCustomItemDataBuilder {
     /// Set tool type
     fn tool_type(&mut self, tool_type: Option<String>) -> &mut Self;
 
-    /// Set tool tier
-    fn tool_tier(&mut self, tool_tier: Option<String>) -> &mut Self;
-
     /// Set armor type
     fn armor_type(&mut self, armor_type: Option<String>) -> &mut Self;
 
@@ -107,9 +90,6 @@ pub trait NonVanillaCustomItemDataBuilder {
 
     /// Set translation string
     fn translation_string(&mut self, translation_string: Option<String>) -> &mut Self;
-
-    /// Set repair materials
-    fn repair_materials(&mut self, repair_materials: Option<HashSet<String>>) -> &mut Self;
 
     /// Set hat
     fn hat(&mut self, is_hat: bool) -> &mut Self;
@@ -128,12 +108,6 @@ pub trait NonVanillaCustomItemDataBuilder {
 
     /// Set block
     fn block(&mut self, block: Option<String>) -> &mut Self;
-
-    /// Set tool (deprecated, use display_handheld instead)
-    #[deprecated]
-    fn tool(&mut self, is_tool: bool) -> &mut Self {
-        self.display_handheld(is_tool)
-    }
 
     /// Set creative category
     fn creative_category(&mut self, creative_category: i32) -> &mut Self;

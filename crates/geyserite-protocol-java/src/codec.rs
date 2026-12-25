@@ -5,8 +5,8 @@
 
 use aes::Aes128;
 use bytes::{Buf, BufMut, Bytes, BytesMut};
+use cfb8::cipher::KeyIvInit;
 use cfb8::{Decryptor, Encryptor};
-use cipher::{BlockEncryptMut, BlockDecryptMut, KeyIvInit};
 use flate2::read::{ZlibDecoder, ZlibEncoder};
 use flate2::Compression;
 use std::io::Read;
@@ -113,14 +113,8 @@ impl PacketCodec {
             self.encode_uncompressed(packet, &mut buf)?;
         }
 
-        // Encrypt if enabled
-        // CFB8 has a block size of 1 byte, so we encrypt byte by byte
-        if let Some(ref mut encryptor) = self.encryptor {
-            for byte in buf.iter_mut() {
-                let mut block = cipher::generic_array::GenericArray::from([*byte]);
-                encryptor.encrypt_block_mut(&mut block);
-                *byte = block[0];
-            }
+        if let Some(encryptor) = &mut self.encryptor {
+            encryptor.encrypt(&mut buf);
         }
 
         if let Some(settings) = packet.settings_after() {
@@ -207,13 +201,8 @@ impl PacketCodec {
     /// Call this on raw bytes received from the network before passing to decode.
     /// The cipher maintains state across calls for streaming decryption.
     pub fn decrypt_in_place(&mut self, data: &mut [u8]) {
-        // CFB8 has a block size of 1 byte, so we decrypt byte by byte
-        if let Some(ref mut decryptor) = self.decryptor {
-            for byte in data.iter_mut() {
-                let mut block = cipher::generic_array::GenericArray::from([*byte]);
-                decryptor.decrypt_block_mut(&mut block);
-                *byte = block[0];
-            }
+        if let Some(decryptor) = &mut self.decryptor {
+            decryptor.decrypt(data);
         }
     }
 }
@@ -306,6 +295,62 @@ mod tests {
         }
         let packet = codec.decode(&mut BytesMut::from(&[2, 0, 7][..])).unwrap().unwrap();
         assert_eq!((packet.id, packet.data.len()), (7, 0));
+    }
+
+    /// What `openssl enc -aes-128-cfb8` makes of it, with the secret as every key and IV
+    #[test]
+    fn encrypts_like_openssl() {
+        const ENCRYPTED: [u8; 41] = [
+            0x5a, 0xcb, 0x0b, 0x60, 0x9f, 0xbb, 0x5a, 0x0a, 0xa6, 0x98, 0xfe, 0xad, 0x89, 0x66,
+            0x2c, 0xc2, 0x17, 0xd6, 0x84, 0xff, 0xac, 0x9c, 0xfd, 0x83, 0x93, 0x89, 0x67, 0x61,
+            0x58, 0xea, 0xba, 0xee, 0xe3, 0x5b, 0x70, 0xa2, 0x4f, 0xaf, 0x0d, 0x45, 0x99,
+        ];
+        let packet = RawPacket::new(0, Bytes::from_iter(1..40));
+        let mut codec = PacketCodec::new();
+        let secret = *b"0123456789abcdef";
+        let encryption = Encryption { in_key: secret, out_key: secret, in_iv: secret, out_iv: secret };
+        codec.apply(&ConnectionSettings { encryption: Some(encryption), compression: None });
+        let (first, second) = ENCRYPTED.split_at(17);
+        assert_eq!(codec.encode(&packet).unwrap(), &ENCRYPTED[..]);
+
+        // The state goes on from one read to the next, wherever that ends
+        let mut data = BytesMut::new();
+        for part in [first, second] {
+            let start = data.len();
+            data.put_slice(part);
+            codec.decrypt_in_place(&mut data[start..]);
+        }
+        let decoded = codec.decode(&mut data).unwrap().unwrap();
+        assert_eq!((decoded.id, decoded.data), (packet.id, packet.data));
+    }
+
+    /// The same with openssl again, but every direction has its own key and IV
+    #[test]
+    fn directions_have_their_own_keys() {
+        const SENT: [u8; 41] = [
+            0x2f, 0x4b, 0x3c, 0x38, 0xab, 0x06, 0x67, 0xbf, 0xba, 0x27, 0x8a, 0x05, 0x05, 0xc4,
+            0xe8, 0x51, 0x81, 0x4e, 0xef, 0xc1, 0x13, 0x28, 0x1e, 0x45, 0xc7, 0x58, 0xa9, 0x1b,
+            0x12, 0x61, 0x7d, 0x67, 0x37, 0x1e, 0x10, 0x6f, 0xe2, 0xf2, 0xb0, 0x57, 0xfb,
+        ];
+        const RECEIVED: [u8; 41] = [
+            0x6e, 0xe7, 0x24, 0x53, 0x5b, 0xa2, 0x32, 0x7f, 0xd7, 0x14, 0x50, 0x2d, 0xfc, 0x46,
+            0x51, 0x7c, 0x8a, 0x05, 0x76, 0xa6, 0xb2, 0xd8, 0xb7, 0xaf, 0xdc, 0xed, 0xbf, 0xe8,
+            0xde, 0xc7, 0x03, 0xe3, 0x40, 0xe0, 0x18, 0x55, 0xde, 0xbc, 0x00, 0xe6, 0x70,
+        ];
+        let packet = RawPacket::new(0, Bytes::from_iter(1..40));
+        let encryption = Encryption {
+            in_key: *b"in key, 16 bytes",
+            out_key: *b"out key of 16 by",
+            in_iv: *b"in iv,  16 bytes",
+            out_iv: *b"out iv, 16 bytes",
+        };
+        let mut codec = PacketCodec::new();
+        codec.apply(&ConnectionSettings { encryption: Some(encryption), compression: None });
+        assert_eq!(codec.encode(&packet).unwrap(), &SENT[..]);
+        let mut data = BytesMut::from(&RECEIVED[..]);
+        codec.decrypt_in_place(&mut data);
+        let decoded = codec.decode(&mut data).unwrap().unwrap();
+        assert_eq!((decoded.id, decoded.data), (packet.id, packet.data));
     }
 
     #[test]

@@ -4,8 +4,8 @@ use bedrock_protocol_rs::packet::{MobEffectEvent, MobEffectPacket};
 use geyserite_protocol_java::data::Effect;
 use geyserite_protocol_java::packets::clientbound::ClientboundUpdateMobEffectPacket;
 
-use crate::entity::player::AttributeType;
-use crate::entity::vehicle::{effect_from_java, VehicleTrait};
+use crate::entity::vehicle::effect_from_java;
+use crate::entity::GeyserAttributeType;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -27,7 +27,7 @@ impl PacketTranslator<ClientboundUpdateMobEffectPacket> for JavaUpdateMobEffectT
             }
             effects.set_effect(packet.effect, packet.amplifier);
         } else if let Some(effect) = effect_from_java(packet.effect) {
-            session.change_vehicle_trait(entity, VehicleTrait::Effect(effect, Some(packet.amplifier)));
+            session.change_vehicle(entity, |it| it.set_effect(effect, packet.amplifier));
         }
 
         session.send_packet(&MobEffectPacket {
@@ -44,14 +44,12 @@ impl PacketTranslator<ClientboundUpdateMobEffectPacket> for JavaUpdateMobEffectT
         // Bedrock expects some attributes to be updated in the same tick as the effect causing them
         let attribute = match packet.effect {
             // Fixes https://github.com/GeyserMC/Geyser/issues/5347
-            Effect::Absorption if is_player => AttributeType::Absorption,
+            Effect::Absorption if is_player => GeyserAttributeType::Absorption,
             // Fixes https://github.com/GeyserMC/Geyser/issues/5388
-            Effect::Speed if is_player => AttributeType::MovementSpeed,
+            Effect::Speed if is_player => GeyserAttributeType::MovementSpeed,
             _ => return,
         };
-        if let Some(data) = player.attributes().get(&attribute) {
-            player.send_attribute(session, attribute, *data);
-        }
+        player.send_attributes(session, player.attribute_of_client(attribute).as_slice());
     }
 }
 
@@ -98,8 +96,9 @@ mod tests {
     #[tokio::test]
     async fn speed_updates_the_attribute_with_it() {
         let session = GeyserSession::for_test().await;
-        session.player_entity().reset_attributes(&session);
-        session.sent_packets.lock().clear();
+        update(&session, Effect::Speed, 0);
+        assert!(session.take_sent::<UpdateAttributesPacket>().is_empty(), "the server didn't send it yet");
+        session.player_entity().remember_value(GeyserAttributeType::MovementSpeed, 0.1);
         update(&session, Effect::Speed, 0);
         let attributes = session.take_sent::<UpdateAttributesPacket>();
         assert_eq!(attributes.len(), 1);

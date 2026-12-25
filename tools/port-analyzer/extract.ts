@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 
 import { readdir, readFile, writeFile, mkdir } from "fs/promises";
-import { join, relative, extname, basename } from "path";
+import { join, relative, resolve, extname, basename } from "path";
 import { generateStatsSVG, SVG_FILENAME, uploadToGist } from "./generate-svg.ts";
 import { extractPortedFromHeaders, buildJavaRefSet, JavaFiles, type UnknownJavaRef } from "./ported-from-parser.ts";
 
@@ -98,6 +98,7 @@ function parseArgs(): {
   
   let targetDir: string | null = null;
   let outputDir: string | null = null;
+  let geyserDir: string | null = null;
   let verbose = false;
   let checkMode = false;
   let uploadGist = false;
@@ -115,6 +116,8 @@ function parseArgs(): {
       targetDir = args[++i] ?? null;
     } else if (arg === "--output" || arg === "-o") {
       outputDir = args[++i] ?? null;
+    } else if (arg === "--geyser" || arg === "-g") {
+      geyserDir = args[++i] ?? null;
     } else if (arg === "--help" || arg === "-h") {
       console.log(`
 Usage: bun run extract.ts [options]
@@ -122,6 +125,8 @@ Usage: bun run extract.ts [options]
 Options:
   -t, --target <dir>   Directory to analyze (default: ../../geyserite)
   -o, --output <dir>   Output directory (default: ./output, or /tmp/comment-extract-XXX if custom target)
+  -g, --geyser <dir>   Geyser sources to compare with (default: the upstream submodule), such as an extracted
+                       newer revision during a sync
   -c, --check          Check mode: exit with code 1 if incomplete work remains (for CI)
   -u, --upload-gist    Upload SVG progress badge to GitHub Gist (requires gh CLI)
   -v, --verbose        Show each file being scanned
@@ -169,7 +174,7 @@ Examples:
   return {
     targetDir: resolvedTarget,
     outputDir: resolvedOutput,
-    geyserPath: defaultGeyser,
+    geyserPath: geyserDir ? resolve(geyserDir) : defaultGeyser,
     verbose,
     isCustomTarget,
     checkMode,
@@ -729,7 +734,10 @@ interface JavaReferences {
 /** Reads the "Ported from:" references. The compiler has to see a file for its references to count. */
 async function readJavaReferences(sources: Map<string, string>, ignored: Set<string>): Promise<JavaReferences> {
   const upstream = join(GEYSERITE_PATH, "upstream");
-  const java = new JavaFiles(await Array.fromAsync(new Bun.Glob("**/*.{java,template}").scan(upstream)));
+  const files = async (dir: string) => Array.fromAsync(new Bun.Glob("**/*.{java,template}").scan(dir));
+  // Of Geyser, only the revision to compare with counts
+  const libraries = (await files(upstream)).filter((it) => !it.startsWith("GeyserMC/Geyser/"));
+  const java = new JavaFiles([...libraries, ...(await files(GEYSER_PATH))]);
   const ported = new Map<string, string>();
   const missing: { file: string; javaPath: string }[] = [];
   for (const [file, content] of sources) {

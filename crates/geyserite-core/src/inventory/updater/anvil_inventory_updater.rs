@@ -3,6 +3,8 @@
 //! Ported from: org/geysermc/geyser/inventory/updater/AnvilInventoryUpdater.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/updater/AnvilInventoryUpdater.java
 
+use crate::translator::inventory::anvil::AnvilInput;
+
 /// The maximum level cost Bedrock will display - Java items can still exceed this to rename.
 ///
 /// Ported from: `AnvilInventoryUpdater.MAX_LEVEL_COST`.
@@ -242,8 +244,8 @@ pub fn is_repairing(
 
 /// Whether the anvil result differs in name from the input, i.e. a rename is being applied.
 ///
-/// This should really always check the name field, but that requires the localized name of the
-/// item, which can change depending on NBT and Minecraft Edition (matches Java's own comment).
+/// The name field can only be checked when Geyser named the item: the client's own name for an item
+/// can differ from Java's.
 ///
 /// Ported from: `AnvilInventoryUpdater.isRenaming(GeyserSession, AnvilContainer, boolean)`.
 pub fn is_renaming(
@@ -256,16 +258,13 @@ pub fn is_renaming(
         return false;
     }
 
-    let original_name = inventory.get_item(0).custom_name();
-    if bedrock {
-        let rename_text = inventory.anvil_rename_text();
-        if let (Some(original), Some(new_name)) = (original_name, rename_text.as_deref()) {
-            // Check text and formatting.
-            let legacy_original_name = crate::translator::text::convert_message(original, &session.locale());
-            return legacy_original_name != new_name;
+    if let Some(new_name) = inventory.anvil_rename_text().filter(|_| bedrock) {
+        let input = AnvilInput::new(session, inventory);
+        if !input.shown_name.is_empty() {
+            return !input.is_name_unchanged(&new_name);
         }
     }
-    original_name != result.custom_name()
+    inventory.get_item(0).custom_name() != result.custom_name()
 }
 
 /// The item TYPE's default max damage (`Item.defaultMaxDamage()`), unpatched by any per-stack
@@ -359,8 +358,6 @@ pub fn calc_level_cost(
 ///
 /// Ported from: `AnvilInventoryUpdater.updateInventoryState(GeyserSession, AnvilContainer)`.
 pub fn update_inventory_state(session: &crate::session::GeyserSession, inventory: &crate::inventory::Inventory) {
-    use crate::translator::text::convert_component_to_plain_text;
-
     let input = inventory.get_item(0);
     if *input != inventory.anvil_last_input() {
         inventory.set_anvil_last_input(input.clone());
@@ -368,11 +365,7 @@ pub fn update_inventory_state(session: &crate::session::GeyserSession, inventory
 
         // Changing the item in the input slot resets the name field on Bedrock, but does not
         // result in a FilterTextPacket.
-        let original_name = input
-            .custom_name()
-            .map(|name| convert_component_to_plain_text(name, &session.locale()))
-            .unwrap_or_default();
-        session.send_rename_item(&original_name);
+        session.send_rename_item(AnvilInput::new(session, inventory).plain_custom_name());
 
         inventory.set_anvil_rename_text(None);
     }

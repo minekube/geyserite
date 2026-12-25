@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{AddPlayerPacket, RemoveEntityPacket, SetEntityDataPacket};
 use bedrock_protocol_rs::types::{
-    entity_data_id::{FLAGS, FLAGS_2, HEIGHT, SCALE, WIDTH},
-    EntityDataMap, EntityDataValue,
+    entity_data_id::{HEIGHT, SCALE, WIDTH},
+    EntityDataMap, EntityDataValue, EntityFlag,
 };
 use parking_lot::Mutex;
 use uuid::Uuid;
@@ -24,8 +24,6 @@ use crate::session::GeyserSession;
 use crate::skin::skull_skin::request_and_handle_skin;
 use crate::translator::level::block::entity::Position;
 
-/// The bit of `EntityFlag.INVISIBLE`
-const INVISIBLE: i64 = 1 << 5;
 /// Minimizes the split second in which a whole player is there
 const SHOW_DELAY: Duration = Duration::from_millis(250);
 
@@ -149,12 +147,10 @@ impl SkullPlayerEntity {
     }
 }
 
-/// Both fields are always there, because a missing one means that nothing has changed
 fn visibility(visible: bool) -> EntityDataMap {
     let mut metadata = EntityDataMap::default();
-    let flags = if visible { 0 } else { INVISIBLE };
-    metadata.entries.insert(FLAGS, EntityDataValue::Long(flags));
-    metadata.entries.insert(FLAGS_2, EntityDataValue::Long(0));
+    metadata.set_flag(EntityFlag::CanShowName, false);
+    metadata.set_flag(EntityFlag::Invisible, !visible);
     metadata
 }
 
@@ -166,12 +162,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_flags_are_also_sent_if_none_is_left() {
-        let mut bytes = BytesMut::new();
-        visibility(true).write(&mut bytes, 944).unwrap();
-        // Both have the type long and are 0
-        let mut entries: Vec<_> = bytes[1..].chunks(3).collect();
-        entries.sort_unstable();
-        assert_eq!((bytes[0], &entries[..]), (2, &[&[0, 7, 0][..], &[92, 7, 0]][..]));
+    fn a_head_that_can_be_seen_says_so() {
+        let bytes = |visible| {
+            let mut bytes = BytesMut::new();
+            visibility(visible).write(&mut bytes, crate::network::DEFAULT_BEDROCK_PROTOCOL).unwrap();
+            bytes
+        };
+        // One value: the first 64 flags. It has the type long, which is there twice.
+        assert_eq!(bytes(true)[..], [1, 0, 7, 7, 0]);
+        assert_eq!(bytes(false)[..], [1, 0, 7, 7, 64]);
     }
 }

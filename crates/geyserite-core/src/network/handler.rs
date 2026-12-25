@@ -1,13 +1,9 @@
 //! Upstream packet handler - handles packets from Bedrock clients
 //!
-//! Ported from: org/geysermc/geyser/network/UpstreamPacketHandler.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/UpstreamPacketHandler.java
+//! Ported from: org/geysermc/geyser/network/bedrock/UpstreamPacketHandler.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/bedrock/UpstreamPacketHandler.java
 //!
-//! This module handles the login flow:
-//! 1. RequestNetworkSettings → NetworkSettings (compression negotiation)
-//! 2. Login → PlayStatus (authentication)
-//! 3. ResourcePackClientResponse → ResourcePackStack (resource pack handling)
-//! 4. Eventually connects to Java server
+//! Everything after the login: first the resource packs, then the packets of the game.
 
 use std::sync::Arc;
 
@@ -31,7 +27,6 @@ use bedrock_protocol_rs::packet::{
     ItemStackRequestPacket,
     LecternUpdatePacket,
     LevelSoundEventPacket,
-    LoginPacket,
     ModalFormResponsePacket,
     NetworkStackLatencyPacket,
     PacketViolationWarningPacket,
@@ -39,8 +34,6 @@ use bedrock_protocol_rs::packet::{
     PlayerAuthInputPacket,
     PositionTrackingDBClientRequestPacket,
     RequestChunkRadiusPacket,
-    // Login packets
-    RequestNetworkSettingsPacket,
     ResourcePackChunkRequestPacket,
     ResourcePackClientResponsePacket,
     RespawnPacket,
@@ -65,7 +58,6 @@ use bedrock_protocol_rs::packet::{
 use bedrock_protocol_rs::types::ProtocolResult;
 
 use super::codec_processor::{self, read_held_slot, ClientPacket};
-use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
 use super::resource_packs::PackTransfer;
 use super::unhandled_packets::log_unhandled_bedrock;
 use crate::session::{event_loop, GeyserSession};
@@ -151,79 +143,30 @@ pub enum PacketResult {
     Failed,
 }
 
-/// Login state machine
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LoginState {
-    /// Waiting for RequestNetworkSettings packet
-    WaitingForNetworkSettings,
-    /// Sent NetworkSettings, waiting for Login packet
-    WaitingForLogin,
-    /// Sent PlayStatus, waiting for ResourcePackClientResponse
-    WaitingForResourcePackResponse,
-    /// The client has all resource packs. Its packets are translated from now on.
-    Playing,
-}
-
-/// Handles packets from a Bedrock client during login and gameplay
+/// Handles the packets of a client that logged in
 ///
 /// Based on Java's UpstreamPacketHandler class.
-/// Manages the login state machine and dispatches packets to translators.
 pub struct PacketHandler {
     /// The session this handler is for
     pub(super) session: Arc<GeyserSession>,
-    /// Current login state
-    pub(super) state: LoginState,
-    /// Whether network settings have been requested
-    pub(super) network_settings_requested: bool,
-    /// Whether login packet was received
-    pub(super) received_login: bool,
-    /// The resource packs for the player, once they logged in
-    pub(super) packs: Option<Arc<PackTransfer>>,
+    /// The resource packs for the player
+    packs: PackTransfer,
     /// Protocol version being used
-    pub(super) protocol_version: i32,
+    protocol_version: i32,
 }
 
 impl PacketHandler {
-    /// Create a new packet handler for a session
+    /// Starts with offering the resource packs to the client
     pub fn new(session: Arc<GeyserSession>) -> Self {
-        Self {
-            session,
-            state: LoginState::WaitingForNetworkSettings,
-            network_settings_requested: false,
-            received_login: false,
-            packs: None,
-            protocol_version: DEFAULT_BEDROCK_PROTOCOL,
-        }
+        let packs = PackTransfer::offer(session.clone());
+        Self { packs, protocol_version: session.protocol_version(), session }
     }
 
     /// Handle a raw packet by ID and data
     ///
     /// This deserializes packets by their ID and dispatches to the appropriate handler.
     pub async fn handle_packet_raw(&mut self, packet_id: u32, data: Bytes) -> PacketResult {
-        // Log all incoming Bedrock packets for debugging
-        let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
-        debug!(
-            "[BEDROCK <- CLIENT] Packet ID={} (0x{:02X}) Name={} State={:?} DataLen={}",
-            packet_id,
-            packet_id,
-            packet_name,
-            self.state,
-            data.len()
-        );
-
-        // Capture packet if recording enabled
-        #[cfg(feature = "packet-capture")]
-        {
-            if let Some(recorder) = self.session.packet_recorder() {
-                recorder.record_bedrock_ingress(
-                    packet_id,
-                    packet_name,
-                    &format!("{:?}", self.state),
-                    &data,
-                );
-            }
-        }
-
+        log_client_packet(&self.session, packet_id, &data, "Playing");
         match codec_processor::check(packet_id, self.protocol_version) {
             ClientPacket::Readable => {}
             ClientPacket::Ignored => return PacketResult::Handled,
@@ -232,48 +175,36 @@ impl PacketHandler {
         }
         let len = data.len();
         match self.read_packet(packet_id, data).await {
-            Ok(result) => result,
+            Ok(()) => PacketResult::Handled,
             Err(_) => {
-                log_packet_decode_failure(packet_name, self.protocol_version, len);
+                log_packet_decode_failure(packet_name(packet_id), self.protocol_version, len);
                 PacketResult::Failed
             }
         }
     }
 
-    async fn read_packet(&mut self, packet_id: u32, mut data: Bytes) -> ProtocolResult<PacketResult> {
+    async fn read_packet(&mut self, packet_id: u32, mut data: Bytes) -> ProtocolResult<()> {
         let version = self.protocol_version;
-        let result = match packet_id {
-            packet_ids::REQUEST_NETWORK_SETTINGS => {
-                let packet = RequestNetworkSettingsPacket::deserialize(&mut data, version)?;
-                self.handle_request_network_settings(packet).await
-            }
-            packet_ids::LOGIN => self.handle_login(LoginPacket::deserialize(&mut data, version)?).await,
+        match packet_id {
             packet_ids::RESOURCE_PACK_CLIENT_RESPONSE => {
-                self.handle_resource_pack_response(ResourcePackClientResponsePacket::deserialize(&mut data, version)?)
+                self.packs.handle_response(ResourcePackClientResponsePacket::deserialize(&mut data, version)?);
             }
             packet_ids::RESOURCE_PACK_CHUNK_REQUEST => {
-                self.handle_resource_pack_chunk_request(ResourcePackChunkRequestPacket::deserialize(&mut data, version)?)
+                self.packs.handle_chunk_request(ResourcePackChunkRequestPacket::deserialize(&mut data, version)?);
             }
             packet_ids::PLAYER_AUTH_INPUT => {
-                self.handle_player_auth_input(PlayerAuthInputPacket::deserialize(&mut data, version)?)
+                self.handle_player_auth_input(PlayerAuthInputPacket::deserialize(&mut data, version)?);
             }
             packet_ids::SET_LOCAL_PLAYER_AS_INITIALIZED => {
-                self.handle_player_initialized(SetLocalPlayerAsInitializedPacket::deserialize(&mut data, version)?).await
+                self.handle_player_initialized(SetLocalPlayerAsInitializedPacket::deserialize(&mut data, version)?);
             }
-            _ if self.state == LoginState::Playing => {
-                self.translate_packet_raw(packet_id, data)?;
-                PacketResult::Handled
-            }
-            _ => {
-                debug!("Received packet {} in non-playing state", packet_id);
-                PacketResult::Handled
-            }
-        };
-        Ok(result)
+            _ => self.translate_packet_raw(packet_id, data)?,
+        }
+        Ok(())
     }
 
     /// Ported from: `UpstreamPacketHandler.handle(PlayerAuthInputPacket)`
-    fn handle_player_auth_input(&mut self, packet: PlayerAuthInputPacket) -> PacketResult {
+    fn handle_player_auth_input(&self, packet: PlayerAuthInputPacket) {
         let session = &self.session;
         // Doesn't notice a player who only looks around
         if session.is_logging_in() && packet.motion != (0.0, 0.0) {
@@ -281,7 +212,6 @@ impl PacketHandler {
             session.send_packet(&SetTitlePacket { title_type: TitleType::Actionbar, text, ..Default::default() });
         }
         self.translate(BedrockPlayerAuthInputTranslator, packet);
-        PacketResult::Handled
     }
 
     /// Handle SetLocalPlayerAsInitialized packet
@@ -293,10 +223,7 @@ impl PacketHandler {
     /// display for online-mode servers, the Bedrock 1.18+ boss bar/pending-inventory/form
     /// workarounds, and sending `ServerboundPlayerLoadedPacket` to complete the Java login
     /// handshake.
-    async fn handle_player_initialized(
-        &mut self,
-        packet: SetLocalPlayerAsInitializedPacket,
-    ) -> PacketResult {
+    fn handle_player_initialized(&self, packet: SetLocalPlayerAsInitializedPacket) {
         use crate::translator::protocol::bedrock::{
             BedrockSetLocalPlayerAsInitializedTranslator,
             ServerboundSetLocalPlayerAsInitializedPacket,
@@ -306,7 +233,6 @@ impl PacketHandler {
             runtime_entity_id: packet.runtime_entity_id,
         };
         self.translate(BedrockSetLocalPlayerAsInitializedTranslator, serverbound);
-        PacketResult::Handled
     }
 
     /// Translates a packet after everything that happened to the player before
@@ -369,7 +295,7 @@ impl PacketHandler {
                 self.translate(BedrockInventoryTransactionTranslator, pkt);
             }
             packet_ids::MOB_EQUIPMENT => {
-                let (hotbar_slot, container_id) = read_held_slot(&mut data, self.protocol_version)?;
+                let (hotbar_slot, container_id) = read_held_slot(&mut data)?;
                 self.translate(BedrockMobEquipmentTranslator, HeldSlot { hotbar_slot, container_id });
             }
             packet_ids::ITEM_STACK_REQUEST => {
@@ -478,11 +404,22 @@ impl PacketHandler {
         }
         Ok(())
     }
+}
 
-    /// Get current login state
-    pub fn state(&self) -> LoginState {
-        self.state
+pub(super) fn packet_name(id: u32) -> &'static str {
+    bedrock_protocol_rs::codec::packet_name(id).unwrap_or("Unknown")
+}
+
+/// Notes a packet of the client for debugging, and in the recording if there is one
+pub(super) fn log_client_packet(session: &GeyserSession, id: u32, data: &Bytes, state: &str) {
+    let name = packet_name(id);
+    debug!("[BEDROCK <- CLIENT] Packet ID={id} (0x{id:02X}) Name={name} State={state} DataLen={}", data.len());
+    #[cfg(feature = "packet-capture")]
+    if let Some(recorder) = session.packet_recorder() {
+        recorder.record_bedrock_ingress(id, name, state, data);
     }
+    #[cfg(not(feature = "packet-capture"))]
+    let _ = session;
 }
 
 /// The bytes and the error of the decoder can contain who the client is, so they are never logged

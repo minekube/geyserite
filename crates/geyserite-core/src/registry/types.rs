@@ -34,6 +34,8 @@ pub struct ItemMapping {
     pub bedrock_runtime_id: i32,
     /// Bedrock item ID (string)
     pub bedrock_identifier: String,
+    /// The same, but not changed by a custom block that takes the place of the item's block
+    pub vanilla_bedrock_identifier: String,
     /// Java item identifier
     pub java_identifier: String,
     /// Whether this is a block item

@@ -49,7 +49,11 @@ impl Https {
     }
 
     fn new(certificates: Vec<CertificateDer<'static>>, key: PrivateKeyDer<'static>) -> Result<Self, String> {
-        ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
+        // Deprecated because it knows no post-quantum key exchange. The HTTP client depends on ring as
+        // well, and with two providers in rustls every other user of it would have to choose one.
+        #[allow(deprecated)]
+        let provider = ring::default_provider();
+        ServerConfig::builder_with_provider(Arc::new(provider))
             .with_safe_default_protocol_versions()
             .and_then(|builder| builder.with_no_client_auth().with_single_cert(certificates, key))
             .map(|config| Self(Arc::new(config)))

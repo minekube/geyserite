@@ -1,10 +1,11 @@
 //! What a Bedrock client sees of this server before it joins.
 //!
 //! Ported from: org/geysermc/geyser/network/BedrockPingHandler.java
-//! Ported from: org/geysermc/geyser/network/netty/handler/RakPingHandler.java
+//! Ported from: org/geysermc/geyser/network/bedrock/raknet/RakPingHandler.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/BedrockPingHandler.java
 
 use std::net::SocketAddr;
+use std::sync::LazyLock;
 
 use bedrock_protocol_rs::network::nethernet::ServerStatus;
 use geyserite_api::{EventBus, GeyserBedrockPingEvent};
@@ -23,10 +24,16 @@ use crate::translator::text::convert_to_plain_text_lenient;
 /// The MOTD, sub-MOTD and Minecraft version combined cannot reach this length.
 const MAGIC_RAKNET_LENGTH: usize = 338;
 
+/// Whether the debug log mentions pings, which come all the time. The system property
+/// `Geyser.PrintPingsInDebugMode` in Java.
+static PRINT_DEBUG_PINGS: LazyLock<bool> = LazyLock::new(|| {
+    std::env::var("GEYSER_PRINT_PINGS_IN_DEBUG_MODE").map_or(true, |value| value.eq_ignore_ascii_case("true"))
+});
+
 /// The answer to a ping of this client.
 pub(crate) fn on_query(geyser: &Geyser, address: SocketAddr) -> ServerStatus {
     let config = geyser.config();
-    if config.debug_mode {
+    if config.debug_mode && *PRINT_DEBUG_PINGS {
         let address = geyser.privacy_policy().address(address).to_string();
         debug!("{}", GeyserLocale::get_locale_string_log_args("geyser.network.pinged", &[&address]));
     }
@@ -163,6 +170,30 @@ mod tests {
         let status = query(&config, java("Java"), 1);
         assert_eq!(lines(&status), ("own", "own sub"));
         assert_eq!((status.players, status.max_players), (1, 2));
+    }
+
+    /// The MOTD after a Java server answered with a description. It is made on a thread with as much
+    /// stack as those of tokio have.
+    fn passed_through(description: serde_json::Value) -> String {
+        let answer = serde_json::json!({ "description": description }).to_string();
+        let query = move || query(&config("own", "own sub"), serde_json::from_str(&answer).unwrap(), 1).motd;
+        std::thread::Builder::new().stack_size(2 * 1024 * 1024).spawn(query).unwrap().join().unwrap()
+    }
+
+    #[test]
+    fn many_decorations_of_a_java_server_do_not_end_the_process() {
+        let length = MAGIC_RAKNET_LENGTH - DEFAULT_BEDROCK_VERSION.len() - "own sub".len();
+        assert_eq!(passed_through("§la".repeat(500).into()), "a".repeat(length));
+        assert_eq!(passed_through("§la".repeat(100_000).into()), NAME);
+    }
+
+    #[test]
+    fn a_small_description_does_not_become_endless() {
+        // Every level shows the next one twice
+        let text = (0..45).fold("a".into(), |inner: serde_json::Value, _| {
+            serde_json::json!({"translate": "no.key", "fallback": "%1$s%1$s", "with": [inner]})
+        });
+        assert_eq!(passed_through(text), NAME);
     }
 
     #[test]

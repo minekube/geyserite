@@ -7,28 +7,25 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use bedrock_protocol_rs::packet::{
-    MoveMode, MovePlayerPacket, SetEntityMotionPacket, TeleportationCause, UpdateAttributesPacket,
+    MoveMode, MovePlayerPacket, SetEntityMotionPacket, TeleportationCause,
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
-use geyserite_protocol_java::data::{
-    DataComponentType, DataComponentValue, Effect, EquipmentSlot,
-};
+use geyserite_protocol_java::data::{DataComponentType, Effect, EquipmentSlot};
 use geyserite_protocol_java::packets::clientbound::{BlockPos, GlobalPos};
 use geyserite_protocol_java::packets::serverbound::Hand;
 use parking_lot::Mutex;
 
-use super::player::{AttributeData, AttributeType, SessionPlayerEntity, PLAYER_OFFSET};
+use super::player::{SessionPlayerEntity, PLAYER_OFFSET};
 use super::class::vehicle::BoatEntity;
 use super::class::{Cx, PlayerClass};
-use super::{BedrockAttribute, Entity, EntityFlag, GeyserAttributeType, Pose, Vec3f};
-use crate::translator::protocol::java::update_attributes::JavaAttributeType;
+use super::{Entity, EntityFlag, Pose, Vec3f};
 use crate::input::InputLocksFlag;
+use crate::inventory::GeyserItemStack;
 use crate::level::block::java_block::BlockClass;
 use crate::level::block::BlockState;
 use crate::level::physics::CollisionManager;
 use crate::session::cache::tags::BlockTag;
 use crate::session::GeyserSession;
-use crate::util::dimension::java_to_bedrock;
 
 const WIDTH: f32 = 0.6;
 /// Emotes that come faster are not shown to others
@@ -38,11 +35,11 @@ const EMOTE_COOLDOWN: Duration = Duration::from_millis(500);
 pub(super) struct Body {
     /// Java never wraps the yaw at 180 degrees, but Bedrock does
     java_yaw: Mutex<f32>,
-    /// Where a touch player tapped on the screen, as pitch and yaw
-    interact_rotation: Mutex<(f32, f32)>,
     uses_off_hand: AtomicBool,
     pending_bed_interaction: Mutex<Option<PendingBedInteraction>>,
     bed_position: Mutex<Option<(i32, i32, i32)>>,
+    /// The world the player last died in
+    death_world: Mutex<Option<String>>,
     inside_scaffolding: AtomicBool,
     riding_in_front: AtomicBool,
     last_emote: Mutex<Option<Instant>>,
@@ -78,14 +75,6 @@ impl SessionPlayerEntity {
     pub fn set_rotation(&self, yaw: f32, pitch: f32, head_yaw: f32) {
         self.base().set_rotation(yaw, pitch, head_yaw);
         self.set_java_yaw(yaw);
-    }
-
-    pub fn interact_rotation(&self) -> (f32, f32) {
-        *self.body.interact_rotation.lock()
-    }
-
-    pub fn set_interact_rotation(&self, rotation: (f32, f32)) {
-        *self.body.interact_rotation.lock() = rotation;
     }
 
     /// The hand whose item is in use, or was the last time
@@ -220,78 +209,52 @@ impl SessionPlayerEntity {
         self.send_motion(session);
     }
 
-    pub fn send_attributes(&self, session: &GeyserSession) {
-        session.send_packet(&UpdateAttributesPacket {
-            runtime_entity_id: self.geyser_id(),
-            attributes: self.attributes_list(),
-            tick: 0,
-        });
-    }
-
     /// Where the recovery compass points to
-    pub fn set_last_death_position(&self, position: Option<&GlobalPos>) {
+    pub fn set_last_death_position(&self, session: &GeyserSession, position: Option<&GlobalPos>) {
         let data = |id, value| self.base().set_entity_data(id, value);
         if let Some(GlobalPos { dimension, position }) = position {
             let BlockPos { x, y, z } = *position;
             data(entity_data_id::PLAYER_LAST_DEATH_POS, EntityDataValue::Vector3i(x, y, z));
-            data(
-                entity_data_id::PLAYER_LAST_DEATH_DIMENSION,
-                EntityDataValue::Int(java_to_bedrock(dimension)),
-            );
+            *self.body.death_world.lock() = Some(dimension.clone());
+            self.sync_death_world(session);
         }
         let has_died = EntityDataValue::Byte(position.is_some().into());
         data(entity_data_id::PLAYER_HAS_DIED, has_died);
     }
 
-    /// Reset all attributes to defaults
-    pub fn reset_attributes(&self, session: &GeyserSession) {
-        let mut attrs = self.attributes.write();
-        attrs.clear();
-        attrs.insert(
-            AttributeType::Health,
-            AttributeData::default_for(AttributeType::Health),
-        );
-        attrs.insert(
-            AttributeType::Hunger,
-            AttributeData::default_for(AttributeType::Hunger),
-        );
-        attrs.insert(
-            AttributeType::Saturation,
-            AttributeData::default_for(AttributeType::Saturation),
-        );
-        attrs.insert(
-            AttributeType::MovementSpeed,
-            AttributeData::default_for(AttributeType::MovementSpeed),
-        );
-        drop(attrs);
-        let movement_speed = AttributeData::default_for(AttributeType::MovementSpeed);
-        self.send_attribute(session, AttributeType::MovementSpeed, movement_speed);
+    /// Tells the client whether the player died in the world they are in. The client only knows
+    /// dimensions, and a server can have many worlds of the same one.
+    pub fn sync_death_world(&self, session: &GeyserSession) {
+        let world = session.world_name();
+        let death_world = self.body.death_world.lock();
+        let Some(death_world) = death_world.as_ref().filter(|_| !world.is_empty()) else { return };
+        let mut dimension = session.bedrock_dimension();
+        if *death_world != world {
+            // Another one, no matter which
+            dimension = (dimension + 1) % 3;
+        }
+        self.base().set_entity_data(entity_data_id::PLAYER_LAST_DEATH_DIMENSION, EntityDataValue::Int(dimension));
     }
 
-    pub(crate) fn send_attribute(&self, session: &GeyserSession, it: AttributeType, data: AttributeData) {
-        let mut packet = UpdateAttributesPacket::new(self.geyser_id());
-        packet.attributes.push(it.to_bedrock(data));
-        session.send_packet(&packet);
-    }
-
-    /// Reset entity metadata
-    ///
-    /// Called on server switching / respawn to clear effects and visual state.
+    /// Makes the body that of a new player, after a death or when another server takes over.
     pub fn reset_metadata(&self, session: &GeyserSession) {
-        // Reset base entity fields. Note: this is the local session player - their own nametag
-        // is never rendered back to them by Bedrock, so (unlike `PlayerEntity::reset_metadata`
-        // below, for *other* players) there's no `username` to fall back to here.
-        self.base().set_nametag(String::new());
-        self.base().set_silent(false);
-        // Reset entity flags to defaults
-        self.base().reset_flags();
+        let base = self.base();
+        base.reset_flags();
+        base.set_scale(1.0);
+        base.set_attribute_scale(1.0);
+        base.set_silent(false);
+        let cx = Cx::new(session, self);
+        cx.class().initialize_metadata(cx);
+        let player = cx.class().find::<PlayerClass>().expect("it is a player");
+        player.set_left_parrot(cx, None);
+        player.set_right_parrot(cx, None);
+        // Java forgets this one, and then collides with the size from the server before
+        let collision = session.collision_manager();
+        collision.set_scale(1.0);
+        collision.resize_player_bounding_box(self);
         self.set_used_item_hand(Hand::MainHand);
-        self.set_air_supply(self.base().air_supply_max().into());
 
-        // Absorption is metadata in java edition
-        self.attributes.write().remove(&AttributeType::Absorption);
-        let no_absorption = AttributeData { current: 0.0, ..AttributeData::default_for(AttributeType::Absorption) };
-        self.send_attribute(session, AttributeType::Absorption, no_absorption);
+        self.reset_absorption(session);
 
         // Reset effect display data
         self.base().set_entity_data(
@@ -451,45 +414,27 @@ impl SessionPlayerEntity {
         }
 
         let inventory = session.player_inventory().read();
-        let components = session.component_cache().read();
-        let identifier = |item: &crate::inventory::GeyserItemStack| {
-            session
-                .item_mappings()
-                .get_mapping(item.java_id())
-                .map(|mapping| mapping.java_identifier.clone())
+        let glides = |slot, item: &GeyserItemStack| {
+            item.has_component(DataComponentType::Glider)
+                && item.is_equippable_in(slot)
+                && !item.next_damage_will_break()
         };
-        // The client can't be forced to glide, and it only does that with an elytra
         let chest = inventory.get_item(6);
-        if identifier(chest).as_deref() != Some("minecraft:elytra") {
-            return false;
+        if glides(EquipmentSlot::Chestplate, chest) {
+            return true;
         }
-
-        // But the elytra can lack the component to glide, or another item can have it
-        let slots = [
-            (EquipmentSlot::MainHand, inventory.item_in_hand()),
-            (EquipmentSlot::OffHand, inventory.offhand()),
-            (EquipmentSlot::Boots, inventory.get_item(8)),
-            (EquipmentSlot::Leggings, inventory.get_item(7)),
-            (EquipmentSlot::Chestplate, chest),
-            (EquipmentSlot::Helmet, inventory.get_item(5)),
-        ];
-        let glides = slots.into_iter().any(|(slot, item)| {
-            let Some(identifier) = identifier(item) else { return false };
-            let components = item.gather_components(&identifier, &components);
-            let int = |kind| match components.get(kind) {
-                Some(DataComponentValue::Int(value)) => Some(*value),
-                _ => None,
-            };
-            let breaks_next = !components.contains(DataComponentType::Unbreakable)
-                && match (int(DataComponentType::MaxDamage), int(DataComponentType::Damage)) {
-                    (Some(max), Some(damage)) => damage >= max - 1,
-                    _ => false,
-                };
-            components.contains(DataComponentType::Glider)
-                && components.get_equippable().is_some_and(|it| it.slot == slot)
-                && !breaks_next
-        });
-        glides
+        // The client only glides with an elytra on the chest, which is what it sees in every glider
+        // there. It can lack the component to glide, but then another item can have it.
+        session.item_mappings().get_by_identifier("minecraft:elytra").is_some_and(|it| it.java_id == chest.java_id())
+            && [
+                (EquipmentSlot::MainHand, inventory.item_in_hand()),
+                (EquipmentSlot::OffHand, inventory.offhand()),
+                (EquipmentSlot::Boots, inventory.get_item(8)),
+                (EquipmentSlot::Leggings, inventory.get_item(7)),
+                (EquipmentSlot::Helmet, inventory.get_item(5)),
+            ]
+            .into_iter()
+            .any(|(slot, item)| glides(slot, item))
     }
 
     pub fn vehicle_entity(&self, session: &GeyserSession) -> Option<std::sync::Arc<dyn Entity>> {
@@ -526,47 +471,6 @@ impl SessionPlayerEntity {
         });
         session.set_input_lock(InputLocksFlag::Jump, is_locked);
         session.update_input_locks();
-    }
-
-    /// Some attributes are only used by Geyser. Returns whether it is one of them.
-    pub fn set_java_attribute(&self, kind: JavaAttributeType, value: f32) -> bool {
-        let kind = match kind {
-            JavaAttributeType::BlockInteractionRange => AttributeType::BlockInteractionRange,
-            JavaAttributeType::MiningEfficiency => AttributeType::MiningEfficiency,
-            JavaAttributeType::BlockBreakSpeed => AttributeType::BlockBreakSpeed,
-            JavaAttributeType::SubmergedMiningSpeed => AttributeType::SubmergedMiningSpeed,
-            _ => return false,
-        };
-        self.set_attribute(kind, AttributeData::new(value, 0.0, value));
-        true
-    }
-
-    /// The client loses its attributes when it respawns
-    pub fn remember_attribute(&self, kind: GeyserAttributeType, attribute: &BedrockAttribute) {
-        let kind = match kind {
-            GeyserAttributeType::MovementSpeed => AttributeType::MovementSpeed,
-            GeyserAttributeType::AttackDamage => AttributeType::AttackDamage,
-            GeyserAttributeType::Luck => AttributeType::Luck,
-            _ => return,
-        };
-        self.set_attribute(kind, AttributeData::new(attribute.value, attribute.min, attribute.max));
-    }
-
-    pub fn set_absorption(&self, session: &GeyserSession, hearts: f32) {
-        // Sometimes the client only takes them the second time, so they are remembered
-        let data = AttributeData { current: hearts, ..AttributeData::default_for(AttributeType::Absorption) };
-        self.set_attribute(AttributeType::Absorption, data);
-        self.send_attribute(session, AttributeType::Absorption, data);
-    }
-
-    pub fn health_attribute(&self) -> BedrockAttribute {
-        let max_health = self.max_health();
-        // Rounded up, as Bedrock takes less than half a heart for dead
-        BedrockAttribute::new("minecraft:health", 0.0, max_health, self.health().ceil(), max_health)
-    }
-
-    pub fn send_health(&self, session: &GeyserSession) {
-        Cx::new(session, self).send_attributes(&[self.health_attribute()]);
     }
 
     /// Sets how much air is left, in ticks

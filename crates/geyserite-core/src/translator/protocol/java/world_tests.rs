@@ -8,16 +8,18 @@ use bytes::Bytes;
 use geyserite_api::network::message::{ByteBufMessageBuffer, HandlerState, Message};
 use geyserite_api::{BoxError, DefineNetworkChannelsState, NetworkChannel};
 use geyserite_protocol_java::packets::clientbound::{
-    BlockPos, ClientboundGameEventPacket, ClientboundLoginPacket, ClientboundRespawnPacket, GlobalPos,
-    PlayerSpawnInfo,
+    BlockPos, ClientboundGameEventPacket, ClientboundLoginPacket, ClientboundRespawnPacket,
+    ClientboundUpdateAttributesPacket, EntityAttribute, GlobalPos, PlayerSpawnInfo,
 };
 use geyserite_protocol_java::packets::common::GameMode;
 use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
 use nbtx::Value;
 
+use super::update_attributes::JavaUpdateAttributesTranslator;
 use super::{JavaGameEventTranslator, JavaLoginTranslator, JavaRespawnTranslator};
+use crate::entity::class::{AvatarEntity, Cx, PlayerClass};
 use crate::entity::{EntityFlag, Vec3f};
-use crate::level::bedrock_dimension::{DEFAULT_NETHER_ID, END_ID, OVERWORLD_ID};
+use crate::level::bedrock_dimension::{DEFAULT_NETHER_ID, OVERWORLD_ID};
 use crate::network::api::define_event;
 use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
@@ -30,6 +32,11 @@ const SECOND_OVERWORLD: i32 = 2;
 /// A session of a player in the overworld
 async fn session() -> GeyserSession {
     let session = GeyserSession::for_test().await;
+    join(&session);
+    session
+}
+
+fn join(session: &GeyserSession) {
     let own_overworld = [("min_y", Value::Int(0)), ("height", Value::Int(128))];
     let own_overworld = own_overworld.map(|(key, value)| (key.to_string(), value)).into();
     session.java_registry_cache().set_for_test(&[(
@@ -45,7 +52,6 @@ async fn session() -> GeyserSession {
     session.set_world_name("minecraft:overworld".to_string());
     session.set_spawned(true);
     session.sent_packets.lock().clear();
-    session
 }
 
 fn spawn_info(dimension: i32, world_name: &str) -> PlayerSpawnInfo {
@@ -68,6 +74,28 @@ fn respawn(session: &GeyserSession, spawn_info: PlayerSpawnInfo) -> Vec<(u32, By
         keep_attribute_modifiers: false,
     };
     JavaRespawnTranslator.translate(session, packet);
+    sent(session)
+}
+
+fn login(session: &GeyserSession) -> Vec<(u32, Bytes)> {
+    let packet = ClientboundLoginPacket {
+        entity_id: 42,
+        is_hardcore: false,
+        world_names: vec!["minecraft:overworld".to_string()],
+        max_players: 20,
+        view_distance: 7,
+        simulation_distance: 7,
+        reduced_debug_info: true,
+        enable_respawn_screen: false,
+        do_limited_crafting: false,
+        spawn_info: PlayerSpawnInfo {
+            game_mode: GameMode::Creative,
+            ..spawn_info(OVERWORLD, "minecraft:overworld")
+        },
+        enforces_secure_chat: false,
+        online_mode: true,
+    };
+    JavaLoginTranslator.translate(session, packet);
     sent(session)
 }
 
@@ -128,6 +156,63 @@ async fn a_respawn_in_the_same_world_is_not_a_dimension_change() {
     assert!(!session.is_spawned());
 }
 
+/// Those that a new player has too
+#[tokio::test]
+async fn a_respawn_resets_the_flags_of_the_player() {
+    use EntityFlag::*;
+    let session = session().await;
+    session.player_entity().base().set_flag(OnFire, true);
+    let packets = respawn(&session, spawn_info(OVERWORLD, "minecraft:overworld"));
+
+    let metadata = all::<SetEntityDataPacket>(&packets, SetEntityDataPacket::PACKET_ID);
+    let flags = metadata.iter().rev().map(|packet| packet.metadata.flags).find(|flags| !flags.is_empty()).unwrap();
+    for flag in [HasCollision, HasGravity, CanShowName, CanClimb, HiddenWhenInvisible, PushTowardsClosestSpace] {
+        assert!(flags.has(flag), "{flag:?}");
+    }
+    // The player hears their own steps
+    assert!(!flags.has(Silent) && !flags.has(OnFire));
+}
+
+/// Neither after a death nor on another server behind the same proxy
+#[tokio::test]
+async fn a_new_body_has_no_size_and_no_parrots_from_before() {
+    for is_other_server in [false, true] {
+        let session = GeyserSession::shared_for_test().await;
+        join(&session);
+        session.set_sent_spawn_packet(true);
+        let player = session.player_entity();
+        let cx = Cx::new(&session, player);
+        let scale = EntityAttribute { attribute_id: 30, value: 2.0, modifiers: Vec::new() };
+        let packet = ClientboundUpdateAttributesPacket { entity_id: player.entity_id(), attributes: vec![scale] };
+        JavaUpdateAttributesTranslator.translate(&session, packet);
+        let class = cx.class().find::<PlayerClass>().unwrap();
+        class.set_left_parrot(cx, Some(1));
+        class.set_right_parrot(cx, Some(2));
+        cx.class().find::<AvatarEntity>().unwrap().set_skin_visibility(cx, 0x7f);
+        player.update_bedrock_metadata(&session);
+        let height = || session.collision_manager().player_bounding_box().size_y();
+        assert!((height() - 3.6).abs() < 0.001, "{}", height());
+        let packets = sent(&session);
+        let parrots = all::<AddEntityPacket>(&packets, AddEntityPacket::PACKET_ID);
+        let parrots: Vec<_> = parrots.iter().map(|parrot| parrot.unique_entity_id).collect();
+        assert_eq!(parrots.len(), 2);
+
+        let packets = if is_other_server {
+            login(&session)
+        } else {
+            respawn(&session, spawn_info(OVERWORLD, "minecraft:overworld"))
+        };
+        let removed = all::<RemoveEntityPacket>(&packets, RemoveEntityPacket::PACKET_ID);
+        assert_eq!(removed.iter().map(|packet| packet.unique_entity_id).collect::<Vec<_>>(), parrots);
+        let metadata = all::<SetEntityDataPacket>(&packets, SetEntityDataPacket::PACKET_ID);
+        let last = |id| metadata.iter().rev().find_map(|packet| packet.metadata.get(id).cloned());
+        assert_eq!(last(entity_data_id::SCALE), Some(EntityDataValue::Float(1.0)));
+        assert_eq!(last(entity_data_id::HEIGHT), Some(EntityDataValue::Float(1.8)));
+        assert_eq!(last(entity_data_id::MARK_VARIANT), Some(EntityDataValue::Int(0xff)));
+        assert!((height() - 1.8).abs() < 0.001, "{}", height());
+    }
+}
+
 #[tokio::test]
 async fn a_world_of_the_same_bedrock_dimension_needs_another_one_in_between() {
     let session = session().await;
@@ -141,19 +226,25 @@ async fn a_world_of_the_same_bedrock_dimension_needs_another_one_in_between() {
 async fn the_compass_points_to_the_last_death() {
     let session = session().await;
     let death = GlobalPos {
-        dimension: "minecraft:the_end".to_string(),
+        dimension: "custom:second_world".to_string(),
         position: BlockPos { x: 100, y: -5, z: -30_000 },
     };
-    let info = PlayerSpawnInfo { last_death_pos: Some(death), ..spawn_info(OVERWORLD, "") };
-    let packets = respawn(&session, info);
+    let info = PlayerSpawnInfo { last_death_pos: Some(death), ..spawn_info(OVERWORLD, "minecraft:overworld") };
+    let packets = respawn(&session, info.clone());
 
     let metadata = all::<SetEntityDataPacket>(&packets, SetEntityDataPacket::PACKET_ID);
     let value = |id| metadata.iter().find_map(|packet| packet.metadata.get(id)).cloned();
     let position = EntityDataValue::Vector3i(100, -5, -30_000);
     assert_eq!(value(entity_data_id::PLAYER_LAST_DEATH_POS), Some(position));
-    let dimension = EntityDataValue::Int(END_ID);
+    // Not the world the player is in, although it is an overworld, too
+    let dimension = EntityDataValue::Int(OVERWORLD_ID + 1);
     assert_eq!(value(entity_data_id::PLAYER_LAST_DEATH_DIMENSION), Some(dimension));
     assert_eq!(value(entity_data_id::PLAYER_HAS_DIED), Some(EntityDataValue::Byte(1)));
+
+    let info = PlayerSpawnInfo { world_name: "custom:second_world".into(), ..info };
+    respawn(&session, info);
+    let dimension = session.player_entity().base().get_entity_data(entity_data_id::PLAYER_LAST_DEATH_DIMENSION);
+    assert_eq!(dimension, Some(EntityDataValue::Int(OVERWORLD_ID)));
 }
 
 /// A plugin message of an extension
@@ -172,25 +263,7 @@ async fn another_server_clears_the_world_of_the_previous_one() {
     let event = define_event(&session, DefineNetworkChannelsState::LoggedIn);
     let channel = NetworkChannel::of::<Text>("extension", "channel").unwrap();
     event.define(&channel, |_| Ok(Text)).clientbound(|_| Ok(HandlerState::Unhandled)).register().unwrap();
-    let packet = ClientboundLoginPacket {
-        entity_id: 42,
-        is_hardcore: false,
-        world_names: vec!["minecraft:overworld".to_string()],
-        max_players: 20,
-        view_distance: 7,
-        simulation_distance: 7,
-        reduced_debug_info: true,
-        enable_respawn_screen: false,
-        do_limited_crafting: false,
-        spawn_info: PlayerSpawnInfo {
-            game_mode: GameMode::Creative,
-            ..spawn_info(OVERWORLD, "minecraft:overworld")
-        },
-        enforces_secure_chat: false,
-        online_mode: true,
-    };
-    JavaLoginTranslator.translate(&session, packet);
-    let packets = sent(&session);
+    let packets = login(&session);
 
     // Every server is told that we know Erosion, and only the ones that do answer
     let register = [&[18], &b"minecraft:registererosion:msg"[..]].concat();

@@ -82,7 +82,7 @@ jsonwebtoken = "9.3"
 httpdate = "1.0"
 
 # WebSocket
-tokio-tungstenite = { version = "0.24", features = ["native-tls"] }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
 
 # Internal crates
 geyserite-api = { path = "crates/geyserite-api" }

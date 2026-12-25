@@ -85,7 +85,7 @@ fn cut(
     if crafts > 1 && actions.iter().any(moves_output_to_player) {
         let affected = session.carry_out(&window, |window| {
             let mut request = RequestPlan::new(window);
-            request.plan.add(Click::LeftShift, OUTPUT);
+            request.plan.add(Click::LeftShift, OUTPUT)?;
             request.affected.insert(INPUT);
             request.refresh = true;
             Ok(request)

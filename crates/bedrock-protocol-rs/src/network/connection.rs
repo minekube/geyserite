@@ -10,7 +10,7 @@ use std::time::Duration;
 use bytes::{Buf, Bytes, BytesMut};
 use rak_rs::{Connection as RakConnection, DisconnectReason, Reliability};
 use tokio::sync::{mpsc, oneshot, Mutex};
-use tracing::{debug, info, trace, warn};
+use tracing::{debug, trace, warn};
 
 use super::encryption::BedrockEncryption;
 use super::error::ConnectionError;
@@ -230,6 +230,8 @@ pub struct Connection {
     outbound_sender: mpsc::Sender<OutboundRequest>,
     /// Whether the connection is closed
     closed: Arc<AtomicBool>,
+    /// Whether something arrived that was encrypted
+    received_encrypted: AtomicBool,
     /// Protocol version (set after negotiation)
     protocol_version: std::sync::atomic::AtomicI32,
 }
@@ -252,6 +254,28 @@ impl Connection {
             .parse()
             .expect("test peer socket address must parse");
         Self::from_rak(RakConnection::established(socket, peer, 576))
+    }
+
+    /// A NetherNet connection that the player with this key opened. There is nobody on the other end.
+    #[cfg(feature = "test-utils")]
+    #[doc(hidden)]
+    pub fn for_nethernet_test(identity_public_key: &str) -> Self {
+        let player = super::nethernet::IdentityPublicKey::from_base64(identity_public_key);
+        Self::from_nethernet(NetherNetChannel::for_test(player))
+    }
+
+    /// Whether the player who opened the transport didn't log in yet.
+    #[cfg(feature = "test-utils")]
+    #[doc(hidden)]
+    pub fn is_login_pending(&self) -> bool {
+        matches!(&*self.transport, Transport::NetherNet(channel) if channel.is_login_pending())
+    }
+
+    /// Pretends that the client sent something encrypted.
+    #[cfg(feature = "test-utils")]
+    #[doc(hidden)]
+    pub fn mark_received_encrypted(&self) {
+        self.received_encrypted.store(true, Ordering::Release);
     }
 
     /// Connects to a server over RakNet, as a client does.
@@ -311,6 +335,7 @@ impl Connection {
             encryption,
             outbound_sender,
             closed,
+            received_encrypted: AtomicBool::new(false),
             protocol_version: std::sync::atomic::AtomicI32::new(0),
         }
     }
@@ -334,6 +359,20 @@ impl Connection {
             Transport::RakNet(_) => Ok(()),
             Transport::NetherNet(channel) => channel.verify_login_key(identity_public_key),
         }
+    }
+
+    /// Like [`Self::verify_transport_identity`], for a player that a trusted proxy vouches for. The
+    /// proxy opened the transport, so there is no key of the player to compare.
+    pub fn accept_forwarded_identity(&self) -> Result<(), &'static str> {
+        match &*self.transport {
+            Transport::RakNet(_) => Ok(()),
+            Transport::NetherNet(channel) => channel.accept_forwarded_identity(),
+        }
+    }
+
+    /// Whether the client sent something encrypted, which proves that it knows the key.
+    pub fn has_received_encrypted(&self) -> bool {
+        self.received_encrypted.load(Ordering::Acquire)
     }
 
     /// Why the connection ended, unless this side closed it.
@@ -559,8 +598,8 @@ impl Connection {
     /// Returns a vector of raw packet bytes (packet ID + data).
     /// Use this when you need to handle packets dynamically.
     ///
-    /// This loops internally to skip non-game packets (RakNet control messages)
-    /// until it receives a game packet (0xFE wrapper) or the connection closes.
+    /// This loops internally to skip empty messages until it receives a game packet
+    /// (0xFE wrapper) or the connection closes.
     ///
     /// Sends can go on while this waits.
     pub async fn recv_raw(&self) -> Result<Vec<Bytes>, ConnectionError> {
@@ -588,13 +627,7 @@ impl Connection {
             // Check for game packet wrapper (0xFE)
             if let Some(frame_id) = self.transport.frame_id() {
                 if data[0] != frame_id {
-                    // RakNet control packet, skip and try again
-                    info!(
-                        packet_type = data[0],
-                        packet_len = data.len(),
-                        "Skipping non-game packet"
-                    );
-                    continue;
+                    return Err(ConnectionError::InvalidPacket(format!("Invalid frame ID: {}", data[0])));
                 }
                 data.advance(1);
             }
@@ -604,7 +637,11 @@ impl Connection {
             let batch = {
                 let mut encryption = self.encryption.lock().await;
                 match encryption.as_mut() {
-                    Some(encryption) => encryption.decrypt(data)?,
+                    Some(encryption) => {
+                        let batch = encryption.decrypt(data)?;
+                        self.received_encrypted.store(true, Ordering::Release);
+                        batch
+                    }
                     None => data,
                 }
             };
@@ -647,6 +684,14 @@ impl Connection {
         }
 
         Ok(result)
+    }
+
+    /// Throws away what still arrives until the connection is closed, without even decoding it
+    ///
+    /// Ported from: `BedrockPeer.blackholeInboundPackets`
+    pub async fn discard(&self) {
+        while self.transport.recv().await.is_some() {}
+        self.closed.store(true, Ordering::Relaxed);
     }
 
     /// Close the connection

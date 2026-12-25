@@ -186,6 +186,7 @@ mod tests {
             java_id: 1,
             bedrock_runtime_id: 1,
             bedrock_identifier: java_identifier.to_string(),
+            vanilla_bedrock_identifier: java_identifier.to_string(),
             java_identifier: java_identifier.to_string(),
             translation_string: None,
             is_block: false,

@@ -9,15 +9,15 @@
 use std::sync::Arc;
 
 use geyserite_api::{
-    CustomItemBedrockOptionsBuilder, CustomItemDefinition, CustomItemDefinitionBuilder, Identifier,
-    PredicateStrategy, RangeDispatchProperty,
+    CustomItemBedrockOptionsBuilder, CustomItemDefinition, CustomItemDefinitionBuilder,
+    CustomItemIcons, Identifier, PredicateStrategy, RangeDispatchProperty,
 };
 use serde_json::Value;
 
 use super::data_component_reader::read_data_component;
 use super::item_predicate_reader::read_predicate;
 use super::util::node_reader::{
-    boolean, creative_category, geyser_identifier, identifier, int, non_empty_string,
+    boolean, creative_category, geyser_identifier, hex_int, identifier, int, non_empty_string,
     non_negative_int, one_of, MappingResult, Node,
 };
 use crate::item::custom_v2::{
@@ -25,7 +25,7 @@ use crate::item::custom_v2::{
 };
 use crate::item::GeyserRangeDispatchPredicate;
 use crate::text::GeyserLocale;
-use crate::translator::text::convert_message;
+use crate::translator::text::convert_message_raw;
 
 #[derive(Clone, Copy)]
 enum DefinitionType {
@@ -113,7 +113,7 @@ fn read_base(
             return Err(node.error("reading display name", &error));
         }
         let locale = GeyserLocale::get_default_locale();
-        builder.display_name(convert_message(&name.to_string(), &locale));
+        builder.display_name(convert_message_raw(&name.to_string(), &locale));
     }
 
     let strategy =
@@ -138,7 +138,10 @@ fn read_base(
     }
 
     if let Some(options) = definition.get("bedrock_options") {
-        builder.bedrock_options(read_bedrock_options(&node.inside(options, "bedrock options"))?);
+        let options = read_bedrock_options(&node.inside(options, "bedrock options"), node)?;
+        builder
+            .bedrock_options(options)
+            .map_err(|error| node.error("reading bedrock options", &error))?;
     }
     match definition.get("components") {
         None => {}
@@ -152,17 +155,38 @@ fn read_base(
     Box::new(builder).build().map_err(|error| node.error("building definition", &error.to_string()))
 }
 
-fn read_bedrock_options(node: &Node) -> MappingResult<Box<dyn CustomItemBedrockOptionsBuilder>> {
+fn read_bedrock_options(
+    node: &Node,
+    definition: &Node,
+) -> MappingResult<Box<dyn CustomItemBedrockOptionsBuilder>> {
     let mut options = Box::new(GeyserCustomItemBedrockOptionsBuilder::default());
-    options.icon(node.optional("icon", non_empty_string)?);
     if let Some(allow_offhand) = node.optional("allow_offhand", boolean)? {
         options.allow_offhand(allow_offhand);
+    }
+    let object = node.object()?;
+    match object.get("icons") {
+        Some(_) if object.contains_key("icon") => {
+            let error = "bedrock options must specify 'icon' or 'icons', not both";
+            return Err(node.error("reading icon data", error));
+        }
+        Some(icons @ Value::Object(_)) => {
+            let icons = definition.inside(icons, "icon data");
+            options.icons(CustomItemIcons {
+                default_icon: icons.optional("default", non_empty_string)?,
+                dyed_icon: icons.optional("dyed", non_empty_string)?,
+            });
+        }
+        Some(_) => return Err(definition.error("reading icon data", "icons key must be an object")),
+        None => {
+            options.icon(node.optional("icon", non_empty_string)?);
+        }
     }
     if let Some(display_handheld) = node.optional("display_handheld", boolean)? {
         options.display_handheld(display_handheld);
     }
     if let Some(protection) = node.optional("protection_value", non_negative_int)? {
-        options.protection_value(protection);
+        let error = |error: String| node.error("reading key \"protection_value\"", &error);
+        options.protection_value(protection).map_err(error)?;
     }
     if let Some(category) = node.optional("creative_category", creative_category)? {
         options.creative_category(category);
@@ -170,6 +194,11 @@ fn read_bedrock_options(node: &Node) -> MappingResult<Box<dyn CustomItemBedrockO
     options.creative_group(node.optional("creative_group", non_empty_string)?);
     let tags = node.optional_array("tags", identifier)?;
     options.tags(tags.map(|tags| tags.into_iter().collect()));
+    if let Some(dyeable) = object.get("dyeable") {
+        let color = node.with(dyeable).required("default_color", hex_int)?;
+        let error = |error: String| node.error("reading key \"default_color\"", &error);
+        options.dyeable(color).map_err(error)?;
+    }
     Ok(options)
 }
 
@@ -310,7 +339,7 @@ mod tests {
         }));
         assert_eq!(definition.bedrock_identifier().to_string(), "geyser_custom:ruby_sword");
         assert_eq!(definition.model().to_string(), "my_pack:ruby_sword");
-        assert_eq!(definition.display_name(), "§r§cRuby Sword");
+        assert_eq!(definition.display_name(), "§cRuby Sword");
         assert_eq!(definition.priority(), 3);
         assert_eq!(definition.predicate_strategy(), PredicateStrategy::Or);
         assert!(definition.old_item().is_none());
@@ -324,11 +353,39 @@ mod tests {
     }
 
     #[test]
+    fn items_can_have_another_icon_when_dyed() {
+        let options = |options: Value| {
+            read(json!({ "bedrock_identifier": "hat", "model": "hat", "bedrock_options": options }))
+        };
+        let (definitions, _) = options(json!({
+            "icons": { "default": "hat", "dyed": "hat_dyed" }, "dyeable": { "default_color": "#A06540" }
+        }));
+        assert_eq!(definitions[0].icon(), "hat");
+        let read = definitions[0].bedrock_options();
+        assert_eq!(read.icons().dyed_icon.as_deref(), Some("hat_dyed"));
+        assert_eq!(read.default_dyeable_color(), Some(0xA06540));
+
+        for (wrong, expected) in [
+            (json!({ "icon": "a", "icons": {} }), "must specify 'icon' or 'icons', not both"),
+            (json!({ "icons": "a" }), "icons key must be an object"),
+            (json!({ "icons": { "dyed": "a" } }), "not marked as dyeable"),
+            (json!({ "dyeable": {} }), "key is required but was not present"),
+            (json!({ "dyeable": { "default_color": "red" } }), "failed to parse hexadecimal string: red"),
+            (json!({ "dyeable": { "default_color": "1000000" } }), "between 0x000000 and 0xFFFFFF"),
+        ] {
+            let (definitions, error) = options(wrong);
+            assert!(definitions.is_empty());
+            let error = error.unwrap();
+            assert!(error.contains(expected), "{error}");
+        }
+    }
+
+    #[test]
     fn the_defaults_are_those_of_java() {
         let definition =
             read_one(json!({ "bedrock_identifier": "a:b/c", "model": "stick", "display_name": 5 }));
         assert_eq!(definition.icon(), "a.b_c");
-        assert_eq!(definition.display_name(), "§r5");
+        assert_eq!(definition.display_name(), "5");
         assert!(definition.bedrock_options().allow_offhand());
         assert_eq!(definition.bedrock_options().creative_category(), CreativeCategory::None);
         assert_eq!(definition.predicate_strategy(), PredicateStrategy::And);
@@ -448,7 +505,7 @@ mod tests {
                     "delay_ticks": 3, "dismount_conditions": { "max_duration_ticks": 20 }
                 },
                 "piercing_weapon": {},
-                "swing_animation": {},
+                "attack_animation": {},
                 "use_effects": { "speed_multiplier": 1 },
                 "!repairable": {}
             }
@@ -464,7 +521,7 @@ mod tests {
         let cooldown = components.get(&java::use_cooldown()).unwrap();
         assert_eq!(cooldown.cooldown_group, Some(id("wands")));
         assert_eq!(components.get(&java::attack_range()).unwrap().max_reach, 4.0);
-        assert_eq!(components.get(&java::swing_animation()).unwrap().duration, 6);
+        assert_eq!(components.get(&java::attack_animation()).unwrap().duration, 6);
         assert!(components.get(&java::tool()).unwrap().can_destroy_blocks_in_creative);
         assert_eq!(definition.removed_components(), [id("repairable")]);
     }

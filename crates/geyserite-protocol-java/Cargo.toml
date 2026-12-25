@@ -20,9 +20,8 @@ nbtx.workspace = true
 flate2 = "1.0"
 
 # Encryption (X25519, HKDF and AES/CFB8 for the Java protocol)
-aes = "0.8"
-cfb8 = "0.8"
-cipher = "0.4"
+aes = "0.9"
+cfb8 = "0.9"
 hkdf = "0.12"
 hmac = "0.12"
 rand.workspace = true

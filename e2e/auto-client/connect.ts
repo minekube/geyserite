@@ -263,6 +263,14 @@ client.on("packet", (des: any) => {
   }
 });
 
+// The library does not answer these. Without an answer the server never hears that the player received
+// a teleport, and ignores every movement.
+client.on("network_stack_latency" as any, (params: any) => {
+  if (params?.needs_response) {
+    client.queue("network_stack_latency", { timestamp: params.timestamp, needs_response: 0 });
+  }
+});
+
 // --- Join event (bedrock-protocol internal handshake complete) ---
 // Do NOT exit here — this just means encryption+resource packs are done.
 // A real client still needs start_game, chunks, etc.

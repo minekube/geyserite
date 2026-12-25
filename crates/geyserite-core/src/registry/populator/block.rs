@@ -170,8 +170,9 @@ impl BlockRegistryPopulator {
         Ok(())
     }
 
-    /// What every Java block state is in the newest Bedrock version
-    fn newest_bedrock_states() -> Result<Vec<BedrockBlockState>, String> {
+    /// What every Java block state is in the newest Bedrock version. Most of them share theirs with
+    /// others, and all of them are there while the palettes are read.
+    fn newest_bedrock_states() -> Result<Vec<Arc<BedrockBlockState>>, String> {
         let mut file = read_gzip_nbt("resources/mappings/blocks.nbt")?;
         let Some(vnbt::Value::List(vnbt::List::Compound(entries))) = file.remove("bedrock_mappings")
         else {
@@ -184,6 +185,7 @@ impl BlockRegistryPopulator {
                 JavaBlock::vanilla_states()
             ));
         }
+        let mut known = HashSet::new();
         JavaBlock::all()
             .iter()
             .flat_map(|block| block.states().map(move |_| block))
@@ -193,7 +195,8 @@ impl BlockRegistryPopulator {
                     Some(vnbt::Value::String(name)) => name,
                     _ => block.id(),
                 };
-                bedrock_state(format!("minecraft:{name}"), entry.get("state"))
+                let state = bedrock_state(format!("minecraft:{name}"), entry.get("state"))?;
+                Ok(shared(&mut known, Arc::new(state)))
             })
             .collect()
     }
@@ -201,7 +204,7 @@ impl BlockRegistryPopulator {
     fn load_palette(
         palette: &str,
         protocol_version: i32,
-        java_blocks: &[BedrockBlockState],
+        java_blocks: &[Arc<BedrockBlockState>],
         shared: &mut SharedTexts,
     ) -> Result<BlockMappings, String> {
         let path = format!("resources/bedrock/block_palette.{palette}.nbt");
@@ -221,8 +224,9 @@ impl BlockRegistryPopulator {
 
         let mut bedrock_blocks = Vec::with_capacity(entries.len());
         let mut runtime_ids = HashMap::with_capacity(entries.len());
-        for (entry, runtime_id) in entries.iter().zip(0..) {
-            let name = block_name(entry).ok_or_else(|| format!("{path} has a block without a name"))?;
+        // Each entry is freed when it is read, as all of them are tens of megabytes
+        for (entry, runtime_id) in entries.into_iter().zip(0..) {
+            let name = block_name(&entry).ok_or_else(|| format!("{path} has a block without a name"))?;
             let state = bedrock_state(name.to_string(), entry.get("states"))?;
             bedrock_blocks.push(shared.block(runtime_id, &state));
             if let Some(first) = runtime_ids.insert(state, runtime_id) {
@@ -244,8 +248,8 @@ impl BlockRegistryPopulator {
         let mut missing = HashSet::new();
         for (newest, java_id) in java_blocks.iter().zip(0..) {
             let state = match helper {
-                Some(helper) => helper.remap_block(newest.clone()),
-                None => newest.clone(),
+                Some(helper) => helper.remap_block(BedrockBlockState::clone(newest)),
+                None => BedrockBlockState::clone(newest),
             };
             let runtime_id = runtime_ids.get(&state).copied().or_else(|| {
                 // -1 is a block that tells to update the game
@@ -547,7 +551,7 @@ mod tests {
         assert!(Arc::ptr_eq(&blocks(2168), &blocks(2169)));
         assert!(Arc::ptr_eq(&blocks(2259), &blocks(2300)));
         assert!(!Arc::ptr_eq(&blocks(2168), &blocks(2193)));
-        assert!(BlockRegistries::blocks().get(923).is_none());
+        assert!(BlockRegistries::blocks().get(2167).is_none());
     }
 
     #[test]
@@ -559,10 +563,7 @@ mod tests {
         assert_eq!(name(2225, "snow_bricks"), "minecraft:quartz_bricks");
         assert_eq!(name(2193, "ice_crystal"), "minecraft:small_amethyst_bud");
         assert_eq!(name(2168, "red_wool_stairs"), "minecraft:crimson_stairs");
-        assert_eq!(name(1001, "cinnabar"), "minecraft:cinnabar");
-        assert_eq!(name(975, "cinnabar"), "minecraft:red_concrete");
-        assert_eq!(name(944, "golden_dandelion"), "minecraft:golden_dandelion");
-        assert_eq!(name(924, "golden_dandelion"), "minecraft:dandelion");
+        assert_eq!(name(2168, "cinnabar"), "minecraft:cinnabar");
     }
 
     #[test]

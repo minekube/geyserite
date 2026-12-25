@@ -105,7 +105,7 @@ pub fn to_definition(
     let mut definition =
         GeyserCustomItemDefinitionBuilder::new(identifier.map_err(error)?, java_item);
     definition.display_name(data.display_name().to_string());
-    definition.bedrock_options(options);
+    definition.bedrock_options(options)?;
     if let Some(model) = data.custom_item_options().custom_model_data() {
         let property = RangeDispatchProperty::CustomModelData;
         definition

@@ -123,6 +123,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn only_a_client_that_knows_the_key_sends_something_encrypted() {
+        let mut listener = Listener::bind("127.0.0.1:0".parse().unwrap(), config(0)).await.unwrap();
+        let client = Client::default();
+        let (client, server) = tokio::join!(client.connect(listener.address()), listener.accept());
+        let (client, server) = (Connection::from_rak(client.unwrap()), server.unwrap());
+        let packet = Bytes::from_static(b"\x04");
+
+        client.send_raw(packet.clone()).await.unwrap();
+        assert_eq!(server.recv_raw().await.unwrap(), [packet.clone()]);
+        assert!(!server.has_received_encrypted());
+
+        server.enable_encryption([7; 32]).await.unwrap();
+        client.send_raw(packet.clone()).await.unwrap();
+        assert!(server.recv_raw().await.is_err(), "it isn't encrypted");
+        assert!(!server.has_received_encrypted());
+
+        let client = Client::default();
+        let (client, server) = tokio::join!(client.connect(listener.address()), listener.accept());
+        let (client, server) = (Connection::from_rak(client.unwrap()), server.unwrap());
+        for connection in [&client, &server] {
+            connection.enable_encryption([7; 32]).await.unwrap();
+        }
+        client.send_raw(packet.clone()).await.unwrap();
+        assert_eq!(server.recv_raw().await.unwrap(), [packet]);
+        assert!(server.has_received_encrypted());
+    }
+
+    #[tokio::test]
     async fn carries_batches_both_ways_and_tells_why_it_ended() {
         let mut listener = Listener::bind("127.0.0.1:0".parse().unwrap(), config(0)).await.unwrap();
         let client = Client::default();
@@ -144,6 +172,22 @@ mod tests {
         assert_eq!(server.recv_raw().await.unwrap(), [Bytes::from_static(b"\x09")]);
         assert!(matches!(server.recv_raw().await, Err(ConnectionError::Closed)));
         assert_eq!(server.disconnect_reason(), Some(DisconnectReason::ClosedByRemotePeer));
+    }
+
+    #[tokio::test]
+    async fn a_message_without_the_frame_id_is_broken() {
+        let mut listener = Listener::bind("127.0.0.1:0".parse().unwrap(), config(0)).await.unwrap();
+        let client = Client::default();
+        let (client, server) = tokio::join!(client.connect(listener.address()), listener.accept());
+        let (client, server) = (client.unwrap(), server.unwrap());
+        client.send(Bytes::from_static(b"\xfd\x01\x09"), Reliability::ReliableOrdered).unwrap();
+        assert!(matches!(server.recv_raw().await, Err(ConnectionError::InvalidPacket(_))));
+
+        // And whatever comes later can be thrown away
+        client.send(Bytes::from_static(b"\xfd\x01\x09"), Reliability::ReliableOrdered).unwrap();
+        client.close().await;
+        server.discard().await;
+        assert!(server.is_closed());
     }
 
     #[tokio::test]

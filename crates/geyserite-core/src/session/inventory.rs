@@ -8,12 +8,12 @@
 //! Ported from: org/geysermc/geyser/session/cache/BundleCache.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/inventory/InventoryTranslator.java
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::atomic::Ordering;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    ContainerRegistryCleanupPacket, FullContainerName, InventoryContentPacket, InventorySlotPacket,
+    ContainerRegistryCleanupPacket, EntityEventType, FullContainerName, InventoryContentPacket, InventorySlotPacket,
     ItemData, ItemStackRequest, ItemStackRequestAction, ItemStackResponse,
     ItemStackResponseContainer, ItemStackResponsePacket, ItemStackResponseSlot,
 };
@@ -22,7 +22,7 @@ use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::serverbound::{
-    ServerboundContainerClickPacket, ServerboundSelectBundleItemPacket,
+    Hand, ServerboundContainerClickPacket, ServerboundSelectBundleItemPacket,
     ServerboundSetCreativeModeSlotPacket,
 };
 use geyserite_protocol_java::packets::ItemStackJava;
@@ -31,7 +31,9 @@ use geyserite_protocol_java::ProtocolState;
 
 use super::cache::bundle_cache::{BundleCache, BundleData, BUNDLE_CONTAINER_ID};
 use super::GeyserSession;
-use crate::inventory::click::{BundleEffect, Click, PlannedClick};
+use crate::entity::class::Cx;
+use crate::entity::EntityFlag;
+use crate::inventory::click::{BundleEffect, Click, PlannedClick, MAX_CLICKS_PER_TICK};
 use crate::inventory::recipe::{RecipeData, SlotDisplay};
 use crate::inventory::{
     can_stack, ContainerSlotType, ContainerType, GeyserItemStack, Inventory, InventoryHolder,
@@ -39,7 +41,7 @@ use crate::inventory::{
 };
 use crate::item::hashing::hash_stack;
 use crate::session::cache::tags::ItemTag;
-use crate::translator::item::item_details::{bedrock_identifier, track_lodestone};
+use crate::translator::item::item_details::track_lodestone;
 use crate::skin::fake_head_provider::HELMET_SLOT;
 use crate::translator::inventory::player::update_worn_head;
 use crate::translator::inventory::{
@@ -76,8 +78,40 @@ fn send_bundle_slot(
     session.send_packet(&packet);
 }
 
+/// What a session keeps about its inventories besides their contents
+pub struct InventoryState {
+    clicks_left: AtomicI32,
+    /// Whether the open crafting grid was emptied on the client while its recipes are sent again
+    pub crafting_grid_hidden: AtomicBool,
+}
+
+impl Default for InventoryState {
+    fn default() -> Self {
+        Self {
+            clicks_left: AtomicI32::new(MAX_CLICKS_PER_TICK),
+            crafting_grid_hidden: AtomicBool::new(false),
+        }
+    }
+}
+
+impl InventoryState {
+    /// Every tick has clicks of its own
+    pub(super) fn refill_clicks(&self) {
+        self.clicks_left.store(MAX_CLICKS_PER_TICK, Ordering::Release);
+    }
+
+    fn take_click(&self) -> bool {
+        let take = |left: i32| (left > 0).then(|| left - 1);
+        self.clicks_left.fetch_update(Ordering::AcqRel, Ordering::Acquire, take).is_ok()
+    }
+}
+
 impl GeyserSession {
     // The inventories
+
+    pub fn inventory_state(&self) -> &InventoryState {
+        &self.inventory_state
+    }
 
     /// The inventory that is open, which may be the player's own
     pub fn current_inventory(&self) -> Option<InventoryHolderRef> {
@@ -205,15 +239,8 @@ impl GeyserSession {
             self.remove_lodestone_item(old.net_id());
             return;
         }
-        let definition = |item: &GeyserItemStack| {
-            let mapping = self.item_mappings().get_mapping(item.java_id())?;
-            let other = item
-                .component_patch()
-                .and_then(|components| bedrock_identifier(&mapping.java_identifier, components))
-                .and_then(|identifier| self.item_mappings().get_bedrock_definition(&identifier));
-            Some(other.unwrap_or(mapping.bedrock_runtime_id))
-        };
-        if !old.is_empty() && definition(old) == definition(new) {
+        let definition = |item| ItemTranslator::bedrock_definition(self, item);
+        if definition(old) == definition(new) {
             new.set_net_id(old.net_id());
             match (old.bundle_data(), new.bundle_data_mut()) {
                 (Some(old), Some(new)) => self.track_bundle(old, new),
@@ -288,6 +315,31 @@ impl GeyserSession {
         }
     }
 
+    /// Forgets the lodestones of compasses that are in no inventory anymore, for which Java has its
+    /// garbage collector. Only call this once new items are in place: they keep the tracking ids of
+    /// the old ones, which the client knows already.
+    pub fn forget_lost_lodestones(&self) {
+        fn collect(items: &[GeyserItemStack], net_ids: &mut HashSet<i32>) {
+            for item in items {
+                net_ids.insert(item.net_id());
+                collect(item.bundle_data().map_or(&[], BundleData::contents), net_ids);
+            }
+        }
+        if !self.lodestone_cache().read().has_items() {
+            return;
+        }
+        let mut net_ids = HashSet::new();
+        if let Some(container) = self.open_inventory() {
+            collect(container.inventory().items(), &mut net_ids);
+        }
+        {
+            let inventory = self.player_inventory().read();
+            collect(inventory.items(), &mut net_ids);
+            collect(std::slice::from_ref(inventory.cursor()), &mut net_ids);
+        }
+        self.lodestone_cache().write().retain_items(&net_ids);
+    }
+
     /// Ported from: `BundleCache.onItemAdded`
     fn send_added_bundle_item(&self, bundle: &GeyserItemStack) {
         let Some(data) = bundle.bundle_data() else { return };
@@ -311,6 +363,27 @@ impl GeyserSession {
             let slot = BundleCache::platform_convert_slot(contents.len(), position);
             send_bundle_slot(self, data.bundle_id(), slot, self.item_data(item), &bundle_data);
         }
+    }
+
+    /// Ends the use of the held crossbow once the server says that it is loaded.
+    ///
+    /// Bedrock would load it again as long as the button is held, and never says when it isn't
+    /// anymore. The event makes the client wait for a new press.
+    ///
+    /// Ported from: `PlayerInventory.setItem`
+    pub(super) fn stop_charging_crossbow(&self, held: &GeyserItemStack) {
+        let player = self.player_entity();
+        if player.used_item_hand() != Hand::MainHand
+            || !player.base().get_flag(EntityFlag::UsingItem)
+            || self.identifier(held).as_deref() != Some("minecraft:crossbow")
+            || !held.has_charged_projectiles()
+        {
+            return;
+        }
+        Cx::new(self, player).play_entity_event(EntityEventType::FinishedChargingItem, 0);
+        player.base().set_flag(EntityFlag::UsingItem, false);
+        player.update_bedrock_metadata(self);
+        self.release_item();
     }
 
     pub fn set_cursor(&self, mut item: GeyserItemStack) {
@@ -473,7 +546,8 @@ impl GeyserSession {
         let click = if all { Click::DropAll } else { Click::DropOne };
         let _ = self.carry_out(&InventoryHolderRef::Player, |window| {
             let mut request = RequestPlan::new(window);
-            request.plan.add(click, slot);
+            // Java drops the item without a plan, so this one doesn't count
+            request.plan.add_uncounted(click, slot);
             Ok(request)
         });
     }
@@ -516,6 +590,7 @@ impl GeyserSession {
             Some(cursor) => self.set_cursor(cursor),
             None => {}
         }
+        self.forget_lost_lodestones();
         self.send_creative_slots(holder, &plan.affected);
         if plan.new_bundle {
             // The client gets all items again, as only that tells it the id of the bundle
@@ -677,7 +752,7 @@ impl RequestInfo for GeyserSession {
     }
 
     fn max_stack_size(&self, item: &GeyserItemStack) -> i32 {
-        self.int_component(item, DataComponentType::MaxStackSize).unwrap_or(64)
+        self.int_component(item, DataComponentType::MaxStackSize).unwrap_or(1)
     }
 
     fn crafting_recipe(&self, net_id: i32) -> Option<RecipeData> {
@@ -697,6 +772,10 @@ impl RequestInfo for GeyserSession {
         self.initialize_bundle(&mut item);
         Some(item)
     }
+
+    fn take_inventory_click(&self) -> bool {
+        self.inventory_state().take_click()
+    }
 }
 
 /// The NBT of an item with the number of its bundle.
@@ -714,7 +793,127 @@ fn with_bundle_id(mut nbt: &[u8], id: i32) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    use bedrock_protocol_rs::packet::ItemStackRequestSlotData;
+    use geyserite_protocol_java::data::component::{CustomModelData, GlobalPos, LodestoneTracker};
+    use geyserite_protocol_java::data::DataComponents;
+
     use super::*;
+    use crate::registry::populator::custom_content::mappings_with;
+    use crate::translator::inventory::init_registry;
+    use crate::translator::protocol::java::inventory::{
+        ClientboundContainerSetContentPacket, JavaContainerSetContentTranslator,
+    };
+    use crate::translator::PacketTranslator;
+
+    const STONE: i32 = 1;
+
+    async fn session_with(slots: &[(usize, i32)]) -> GeyserSession {
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        for (slot, amount) in slots {
+            session.player_inventory_mut().set_item(*slot, GeyserItemStack::new(STONE, *amount));
+        }
+        session
+    }
+
+    fn slot(container: ContainerSlotType, slot: u8) -> ItemStackRequestSlotData {
+        // The client doesn't know the net id
+        ItemStackRequestSlotData::new(container, slot, 1)
+    }
+
+    /// Carries out the action and returns how many clicks it took
+    fn clicks(session: &GeyserSession, action: ItemStackRequestAction) -> Result<usize, Rejected> {
+        let result = session.carry_out_request(&InventoryHolderRef::Player, &[action]);
+        let clicks = std::mem::take(&mut *session.sent_java_packets.lock()).len();
+        result.map(|_| clicks).inspect_err(|_| assert_eq!(clicks, 0))
+    }
+
+    #[tokio::test]
+    async fn no_more_items_are_dropped_than_there_are() {
+        let session = session_with(&[(9, 5)]).await;
+        let drop = |count| ItemStackRequestAction::Drop {
+            count,
+            source: slot(ContainerSlotType::Inventory, 9),
+            randomly: false,
+        };
+        assert_eq!(clicks(&session, drop(6)), Err(Rejected::Invalid));
+        assert_eq!(clicks(&session, drop(0)), Err(Rejected::Invalid));
+        assert_eq!(clicks(&session, drop(2)), Ok(2));
+        assert_eq!(clicks(&session, drop(3)), Ok(1), "the whole stack at once");
+        assert!(session.player_inventory().read().get_item(9).is_empty());
+        assert_eq!(clicks(&session, drop(1)), Err(Rejected::Invalid));
+    }
+
+    #[tokio::test]
+    async fn hotbar_keys_are_only_pressed_for_slots() {
+        let session = session_with(&[(9, 5)]).await;
+        let to_hotbar = |source| ItemStackRequestAction::Swap {
+            source,
+            destination: slot(ContainerSlotType::Hotbar, 2),
+        };
+        assert_eq!(clicks(&session, to_hotbar(slot(ContainerSlotType::Inventory, 9))), Ok(1));
+        assert_eq!(session.player_inventory().read().get_item(38).amount(), 5);
+
+        // There is no key for the cursor
+        session.set_cursor(GeyserItemStack::new(2, 1));
+        assert_eq!(clicks(&session, to_hotbar(slot(ContainerSlotType::Cursor, 0))), Ok(1));
+        assert_eq!(session.player_inventory().read().get_item(38).java_id(), 2);
+        assert_eq!(session.player_inventory().read().cursor().amount(), 5);
+    }
+
+    #[tokio::test]
+    async fn a_tick_has_a_limited_number_of_clicks() {
+        let session = session_with(&[(9, 64)]).await;
+        let drop = |count| ItemStackRequestAction::Drop {
+            count,
+            source: slot(ContainerSlotType::Inventory, 9),
+            randomly: false,
+        };
+        session.inventory_state().clicks_left.store(4, Ordering::Release);
+        assert_eq!(clicks(&session, drop(3)), Ok(3));
+        assert_eq!(clicks(&session, drop(3)), Err(Rejected::Invalid));
+        assert_eq!(session.player_inventory().read().get_item(9).amount(), 61);
+        session.inventory_state().refill_clicks();
+        assert_eq!(clicks(&session, drop(3)), Ok(3));
+    }
+
+    #[tokio::test]
+    async fn a_loaded_crossbow_ends_its_use() {
+        use geyserite_protocol_java::packets::serverbound::ServerboundPlayerActionPacket;
+        let session = session_with(&[]).await;
+        let id = |name| session.item_mappings().get_by_identifier(name).unwrap().java_id;
+        let crossbow = |loaded| {
+            let mut item = GeyserItemStack::new(id("minecraft:crossbow"), 1);
+            if loaded {
+                let arrow = geyserite_protocol_java::data::ItemStackTemplate {
+                    item_id: id("minecraft:arrow"),
+                    count: 1,
+                    data_components: Default::default(),
+                };
+                item.components_mut().put(
+                    DataComponentType::ChargedProjectiles,
+                    DataComponentValue::ItemStackList(vec![arrow]),
+                );
+            }
+            item
+        };
+        let is_used = || session.player_entity().base().get_flag(EntityFlag::UsingItem);
+        let released = || {
+            let packets = std::mem::take(&mut *session.sent_java_packets.lock());
+            packets.iter().filter(|(id, _)| *id == ServerboundPlayerActionPacket::PACKET_ID).count()
+        };
+
+        session.player_entity().base().set_flag(EntityFlag::UsingItem, true);
+        session.set_player_inventory_item(36, crossbow(false));
+        assert!(is_used());
+        // Another slot than the held one
+        session.set_player_inventory_item(37, crossbow(true));
+        assert!(is_used());
+        assert_eq!(released(), 0);
+        session.set_player_inventory_item(36, crossbow(true));
+        assert!(!is_used());
+        assert_eq!(released(), 1);
+    }
 
     #[test]
     fn a_bundle_id_is_added_to_the_other_tags() {
@@ -733,5 +932,127 @@ mod tests {
             assert_eq!(tag.len(), tags);
             assert_eq!(tag.get("bundle_id"), Some(&nbtx::Value::Int(7)));
         }
+    }
+
+    /// A compass that points to a lodestone
+    fn compass(session: &GeyserSession, x: i32) -> ItemStackJava {
+        let mapping = session.item_mappings().get_by_identifier("minecraft:compass").unwrap();
+        let target = GlobalPos { dimension: "minecraft:overworld".to_string(), x, y: 64, z: 0 };
+        let tracker = LodestoneTracker { target: Some(target), tracked: true };
+        let mut data_components = DataComponents::new();
+        let tracker = DataComponentValue::LodestoneTracker(tracker);
+        data_components.put(DataComponentType::LodestoneTracker, tracker);
+        ItemStackJava { item_id: mapping.java_id, count: 1, data_components }
+    }
+
+    fn set_content(session: &GeyserSession, container_id: i32, items: Vec<ItemStackJava>) {
+        let carried_item = ItemStackJava::empty();
+        let packet =
+            ClientboundContainerSetContentPacket { container_id, state_id: 1, items, carried_item };
+        JavaContainerSetContentTranslator.translate(session, packet);
+    }
+
+    fn lodestones(session: &GeyserSession) -> usize {
+        session.lodestone_cache().read().len()
+    }
+
+    #[tokio::test]
+    async fn lodestones_last_as_long_as_their_compasses() {
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        let open_chest = |id| {
+            let kind = ContainerType::Generic9x3;
+            let translator = init_registry().get(kind).unwrap();
+            let chest = translator.create_inventory(&session, String::new(), id, Some(kind));
+            let chest = Arc::new(InventoryHolder::new(chest, translator));
+            session.set_current_inventory(Some(InventoryHolderRef::Container(chest)));
+        };
+        let tracking_id = |x| {
+            session.lodestone_cache().write().store(x, 64, 0, "minecraft:overworld")
+        };
+
+        open_chest(1);
+        session.set_player_inventory_item(36, session.item_from_java(&compass(&session, 9)));
+        let mut items: Vec<_> = (0..5).map(|x| compass(&session, x)).collect();
+        items.resize_with(27 + 27, ItemStackJava::empty);
+        items.push(compass(&session, 9));
+        set_content(&session, 1, items.clone());
+        assert_eq!(lodestones(&session), 6);
+        let id = tracking_id(3);
+
+        // The next page of a menu, which has one of them in another slot
+        open_chest(2);
+        let page = vec![ItemStackJava::empty(), compass(&session, 3)];
+        set_content(&session, 2, page);
+        assert_eq!((lodestones(&session), tracking_id(3)), (2, id));
+
+        // Dead players lose the window without closing it, then get their inventory
+        session.set_current_inventory(None);
+        let mut items = vec![ItemStackJava::empty(); 36];
+        items.push(compass(&session, 9));
+        set_content(&session, 0, items);
+        assert_eq!(lodestones(&session), 1);
+    }
+
+    #[tokio::test]
+    async fn a_compass_moved_in_creative_mode_has_one_lodestone() {
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        session.set_game_mode(CREATIVE);
+        session.set_player_inventory_item(36, session.item_from_java(&compass(&session, 9)));
+        let hotbar = |slot: usize| {
+            let net_id = session.player_inventory().read().get_item(36 + slot).net_id();
+            ItemStackRequestSlotData::new(ContainerSlotType::Hotbar, slot as u8, net_id)
+        };
+        for slot in 0..4 {
+            let (source, destination) = (hotbar(slot), hotbar(slot + 1));
+            let action = ItemStackRequestAction::Place { count: 1, source, destination };
+            let request = ItemStackRequest::new(1, vec![action]);
+            session.translate_requests(&InventoryHolderRef::Player, &[request]);
+        }
+        assert!(!session.player_inventory().read().get_item(40).is_empty());
+        assert_eq!(lodestones(&session), 1);
+    }
+
+    #[tokio::test]
+    async fn an_item_without_a_stack_size_does_not_stack() {
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        let stone = session.item_mappings().get_by_identifier("minecraft:stone").unwrap().java_id;
+        assert_eq!(session.max_stack_size(&GeyserItemStack::new(stone, 1)), 64);
+        let mut removed = DataComponents::new();
+        removed.mark_removed(DataComponentType::MaxStackSize);
+        let item = GeyserItemStack::with_data_components(stone, 1, removed);
+        assert_eq!(session.max_stack_size(&item), 1);
+    }
+
+    /// The client keeps showing the old item of a slot whose net id stays the same
+    #[tokio::test]
+    async fn another_custom_item_gets_another_net_id() {
+        let file = serde_json::json!({
+            "format_version": 1,
+            "items": {
+                "minecraft:stick": [
+                    { "name": "wand", "custom_model_data": 1 },
+                    { "name": "staff", "custom_model_data": 10 }
+                ]
+            }
+        });
+        let mut session = GeyserSession::for_test().await;
+        let protocol = crate::registry::DEFAULT_BEDROCK_PROTOCOL;
+        session.set_item_mappings(mappings_with(&[file], protocol));
+        let stick = session.item_mappings().get_by_identifier("minecraft:stick").unwrap().java_id;
+        let put = |amount, model: f32| {
+            let mut components = DataComponents::new();
+            let data = CustomModelData { floats: vec![model], ..Default::default() };
+            let data = DataComponentValue::CustomModelData(data);
+            components.put(DataComponentType::CustomModelData, data);
+            let item = GeyserItemStack::with_data_components(stick, amount, components);
+            session.set_player_inventory_item(36, item);
+            session.player_inventory().read().get_item(36).net_id()
+        };
+        let wand = put(1, 1.0);
+        assert_eq!(put(2, 5.0), wand);
+        assert_ne!(put(2, 10.0), wand);
     }
 }
