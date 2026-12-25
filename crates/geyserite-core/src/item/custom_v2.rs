@@ -156,6 +156,7 @@ impl CustomItemDefinitionBuilder for GeyserNonVanillaCustomItemDefinitionBuilder
     /// As in Java
     fn priority(&mut self, _: i32) -> &mut dyn CustomItemDefinitionBuilder { panic!("predicates are not supported for non-vanilla custom item definitions") }
     fn bedrock_options(&mut self, options: Box<dyn CustomItemBedrockOptionsBuilder>) -> Result<(), String> { self.base.bedrock_options(options) }
+    /// As in Java
     fn predicate(&mut self, _: ItemPredicateRef) -> &mut dyn CustomItemDefinitionBuilder { panic!("predicates are not supported for non-vanilla custom item definitions") }
     /// As in Java
     fn predicate_strategy(&mut self, _: PredicateStrategy) -> &mut dyn CustomItemDefinitionBuilder { panic!("predicates are not supported for non-vanilla custom item definitions") }
