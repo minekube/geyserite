@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{DisconnectPacket, SetTimePacket, TransferPacket};
 use geyserite_api::{
-    CameraData, DefineNetworkChannelsState, EventBus, GeyserConnection, Network, RemoteServer, SessionDisconnectEvent,
-    SessionLoginEvent,
+    CameraData, DefineNetworkChannelsState, EntityData, EventBus, GeyserConnection, Network, RemoteServer,
+    SessionDisconnectEvent, SessionLoginEvent,
 };
 use serde_json::Value;
 use uuid::Uuid;
@@ -78,6 +78,10 @@ impl GeyserConnection for SessionConnection {
     }
 
     fn camera(&self) -> &dyn CameraData {
+        &*self.session
+    }
+
+    fn entities(&self) -> &dyn EntityData {
         &*self.session
     }
 
@@ -328,6 +332,7 @@ impl GeyserSession {
         // The session has to be closed before its lookups are cancelled
         self.closed.store(true, Ordering::Release);
         self.erosion().close();
+        self.camera_view().on_disconnect();
     }
 
     /// Sends the player to another Bedrock server

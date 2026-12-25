@@ -10,63 +10,66 @@ use geyserite_api::{
 };
 use uuid::Uuid;
 
+use crate::entity::Entity;
 use crate::session::EntityRef;
 
-type PropertyUpdater = dyn Fn(&Identifier, Option<EntityPropertyValue>) -> Result<(), String> + Send + Sync;
-
-/// An owned, thread-safe public view. It captures immutable identity/location
-/// data at event time while preserving property mutation for cached entities.
-/// Session-player views intentionally cannot expose a long-lived mutable core
-/// borrow, so their `update_property` call returns an explicit error.
+/// An owned, thread-safe public view of an entity.
+///
+/// The player of the session belongs to the session, so a view of them has their values from when
+/// it was made and can't change their properties.
 pub struct EntityApiView {
     java_id: i32,
     geyser_id: u64,
     uuid: Uuid,
     definition: Arc<dyn GeyserEntityDefinition>,
     position: Vector3f,
-    property_updater: Option<Arc<PropertyUpdater>>,
+    /// `None` for the player of the session
+    entity: Option<Arc<dyn Entity>>,
 }
 
 impl EntityApiView {
     pub fn new(entity: &EntityRef<'_>) -> Self {
         let definition = entity.bedrock_definition();
         let position = entity.base().position();
-        let mut view = Self {
+        Self {
             java_id: entity.entity_id(),
             geyser_id: entity.geyser_id(),
             uuid: entity.base().uuid(),
             definition,
             position: Vector3f::new(position.x, position.y, position.z),
-            property_updater: None,
-        };
-        if let Some(cached) = entity.as_cached() {
-            let cached = cached.clone();
-            view.property_updater = Some(Arc::new(move |identifier, value| {
-                cached
-                    .base()
-                    .update_entity_property(identifier, value)
-                    .map_err(|error| error.to_string())
-            }));
+            entity: entity.as_cached().cloned(),
         }
-        view
+    }
+
+    pub(crate) fn entity(&self) -> Option<&Arc<dyn Entity>> {
+        self.entity.as_ref()
     }
 }
 
 impl GeyserEntity for EntityApiView {
     fn java_id(&self) -> i32 { self.java_id }
-    fn geyser_id(&self) -> u64 { self.geyser_id }
+
+    /// It changes when the entity spawns again
+    fn geyser_id(&self) -> u64 {
+        self.entity.as_ref().map_or(self.geyser_id, |entity| entity.geyser_id())
+    }
+
     fn uuid(&self) -> Uuid { self.uuid }
     fn definition(&self) -> Arc<dyn GeyserEntityDefinition> { self.definition.clone() }
-    fn position(&self) -> Vector3f { self.position }
+
+    fn position(&self) -> Vector3f {
+        self.entity.as_ref().map_or(self.position, |entity| {
+            let position = entity.position();
+            Vector3f::new(position.x, position.y, position.z)
+        })
+    }
 
     fn update_property(
         &self,
         identifier: &Identifier,
         value: Option<EntityPropertyValue>,
     ) -> Result<(), String> {
-        self.property_updater
-            .as_ref()
-            .ok_or_else(|| "session-player event view cannot retain a mutable core entity borrow".to_owned())?
-            (identifier, value)
+        let entity = self.entity.as_ref().ok_or("the properties of the session player can't be changed here")?;
+        entity.base().update_entity_property(identifier, value).map_err(|error| error.to_string())
     }
 }

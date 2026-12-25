@@ -58,7 +58,7 @@ pub use entity::{
     GeyserEntity, GeyserPlayerEntity,
     GeyserEntityProperty, GeyserEnumEntityProperty, GeyserFloatEntityProperty,
     GeyserIntEntityProperty, GeyserListEntityDataType, GeyserStringEnumProperty, Hitbox,
-    HitboxBuilder, JavaEntityType, Vector3f,
+    EntityData, HitboxBuilder, JavaEntityType, Vector2f, Vector3f,
 };
 
 pub use item::custom::{

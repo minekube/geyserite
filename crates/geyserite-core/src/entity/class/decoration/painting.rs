@@ -85,6 +85,7 @@ impl PaintingEntity {
             painting.bedrock_name(),
         ));
         base.set_valid(true);
+        cx.session.camera_view().on_entity_respawned(cx.entity);
     }
 }
 

@@ -64,6 +64,7 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
             session.set_closing_inventory(false);
 
             session.clear_waypoints();
+            session.camera_view().on_server_switch();
         }
 
         session.set_dimension_type(new_dimension.clone());

@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/api/entity/type/GeyserEntity.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/8f6a9d20b/api/src/main/java/org/geysermc/geyser/api/entity/type/GeyserEntity.java
 
+use std::any::Any;
 use std::sync::Arc;
 
 use uuid::Uuid;
@@ -18,7 +19,7 @@ pub use player::GeyserPlayerEntity;
 /// The trait deliberately exposes the definition, location, and property
 /// mutation hooks needed by spawn listeners without leaking core entity types
 /// across the public API boundary.
-pub trait GeyserEntity: Send + Sync {
+pub trait GeyserEntity: Any + Send + Sync {
     fn java_id(&self) -> i32;
     fn geyser_id(&self) -> u64;
     fn uuid(&self) -> Uuid;

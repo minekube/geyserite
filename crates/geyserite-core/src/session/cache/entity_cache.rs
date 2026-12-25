@@ -324,6 +324,8 @@ impl GeyserSession {
     /// Ported from: `EntityCache.removeEntity(Entity)`
     pub fn remove_entity(&self, entity: &Arc<dyn Entity>) {
         if self.spectated_entity().is_some_and(|spectated| Arc::ptr_eq(&spectated, entity)) {
+            // First, so that the camera from before doesn't look at it again
+            self.camera_view().on_entity_removed(entity.as_ref());
             EntitySpectateHelper::stop(self);
         }
         if entity.is_valid() {
@@ -331,6 +333,8 @@ impl GeyserSession {
             cx.class().despawn(cx);
         }
         self.entity_cache().write().remove_entity_by_geyser_id(entity.geyser_id());
+        // From now on the camera can't find it again
+        self.camera_view().on_entity_removed(entity.as_ref());
         self.scoreboard().entity_removed(entity);
         self.waypoint_remove_entity(entity.as_ref());
     }
