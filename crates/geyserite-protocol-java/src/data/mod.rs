@@ -21,7 +21,7 @@ pub use attribute::AttributeType;
 pub use builtin_sound::{builtin_sound_count, builtin_sound_name};
 pub use chunk::{BitStorage, ChunkSection, DataPalette, PaletteType};
 pub use command::{
-    CommandNode, CommandParser, CommandProperties, CommandType, StringParserType, SuggestionType,
+    CommandNode, CommandParser, CommandProperties, CommandType, SuggestionType,
 };
 pub use component::{
     read_armor_trim,
@@ -73,7 +73,9 @@ pub use component::{
     ProfileSkin,
     ResolvableProfile,
     TooltipDisplay,
+    PotDecorations,
     SwingAnimation,
+    SwingAnimationType,
     ToolData,
     TrimMaterial,
     TrimMaterialHolder,

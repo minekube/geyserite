@@ -21,6 +21,8 @@ pub mod client;
 pub mod codec;
 pub mod data;
 pub mod error;
+#[cfg(test)]
+mod java_vectors;
 pub mod minecraft_codec;
 pub mod packet;
 pub mod packets;

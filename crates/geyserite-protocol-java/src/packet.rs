@@ -299,6 +299,28 @@ pub(crate) fn by_ordinal<T: Copy>(id: i32, values: &[T]) -> Option<T> {
     values.get(usize::try_from(id).ok()?).copied()
 }
 
+/// An enum whose values have their position as id, like the enums of Java
+macro_rules! numbered {
+    ($(#[$attribute:meta])* enum $name:ident: $int:ident { $($(#[$doc:meta])* $value:ident),* $(,)? }) => {
+        $(#[$attribute])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        #[repr($int)]
+        pub enum $name {
+            $($(#[$doc])* $value),*
+        }
+
+        impl $name {
+            /// All values, ordered by their id
+            pub const VALUES: &'static [Self] = &[$(Self::$value),*];
+
+            pub fn from_id(id: $int) -> Option<Self> {
+                Self::VALUES.get(usize::try_from(id).ok()?).copied()
+            }
+        }
+    };
+}
+pub(crate) use numbered;
+
 /// Read a VarInt that is the id of a value
 pub(crate) fn read_enum<T>(
     buf: &mut impl Buf,

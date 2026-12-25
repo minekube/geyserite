@@ -1236,7 +1236,7 @@ impl ObjectData {
                 MinecartType::VALUES.get(usize::try_from(id).ok()?).copied()
             })?),
             EntityType::ItemFrame | EntityType::GlowItemFrame | EntityType::Painting => {
-                Self::Direction(known(value, "direction", Direction::from_id)?)
+                Self::Direction(Direction::from_id(value))
             }
             EntityType::FallingBlock => {
                 Self::FallingBlock { block_state: value & 0xFFFF, metadata: value >> 16 }
@@ -3704,7 +3704,7 @@ impl MinecraftPacket for ClientboundLevelChunkWithLightPacket {
 // ============================================================================
 
 use crate::data::command::{
-    CommandNode, CommandParser, CommandProperties, CommandType, StringParserType, SuggestionType,
+    CommandNode, CommandParser, CommandProperties, CommandType, SuggestionType,
 };
 
 // ============================================================================
@@ -3989,7 +3989,7 @@ impl MinecraftPacket for ClientboundCommandsPacket {
 
 impl ClientboundCommandsPacket {
     fn write_node(buf: &mut BytesMut, node: &CommandNode) {
-        let mut flags: u8 = (node.node_type as u8) & FLAG_TYPE_MASK;
+        let mut flags = node.node_type as u8;
 
         if node.executable {
             flags |= FLAG_EXECUTABLE;
@@ -4030,85 +4030,40 @@ impl ClientboundCommandsPacket {
         if node.node_type == CommandType::Argument {
             if let Some(parser) = node.parser {
                 write_varint(buf, parser.to_id());
-                Self::write_properties(buf, parser, &node.properties);
+                Self::write_properties(buf, &node.properties);
             }
 
             if let Some(ref suggestion_type) = node.suggestion_type {
-                write_string(buf, &suggestion_type.to_resource_location());
+                match suggestion_type {
+                    SuggestionType::AskServer => write_varint(buf, 0),
+                    SuggestionType::AvailableSounds => write_varint(buf, 1),
+                    SuggestionType::SummonableEntities => write_varint(buf, 2),
+                    SuggestionType::PostEffects => write_varint(buf, 3),
+                    SuggestionType::Literal(suggestions) => {
+                        write_varint(buf, 4);
+                        write_list(buf, suggestions, |buf, value| write_string(buf, value));
+                    }
+                }
             }
         }
     }
 
-    fn write_properties(buf: &mut BytesMut, parser: CommandParser, props: &CommandProperties) {
-        match (parser, props) {
-            (CommandParser::Double, CommandProperties::Double { min, max }) => {
-                let mut flags: u8 = 0;
-                if *min != -f64::MAX {
-                    flags |= NUMBER_FLAG_MIN_DEFINED;
-                }
-                if *max != f64::MAX {
-                    flags |= NUMBER_FLAG_MAX_DEFINED;
-                }
-                buf.put_u8(flags);
-                if flags & NUMBER_FLAG_MIN_DEFINED != 0 {
-                    buf.put_f64(*min);
-                }
-                if flags & NUMBER_FLAG_MAX_DEFINED != 0 {
-                    buf.put_f64(*max);
-                }
+    fn write_properties(buf: &mut BytesMut, props: &CommandProperties) {
+        match props {
+            CommandProperties::None => {}
+            CommandProperties::Double { min, max } => {
+                write_range(buf, (*min, *max), (-f64::MAX, f64::MAX), BytesMut::put_f64);
             }
-            (CommandParser::Float, CommandProperties::Float { min, max }) => {
-                let mut flags: u8 = 0;
-                if *min != -f32::MAX {
-                    flags |= NUMBER_FLAG_MIN_DEFINED;
-                }
-                if *max != f32::MAX {
-                    flags |= NUMBER_FLAG_MAX_DEFINED;
-                }
-                buf.put_u8(flags);
-                if flags & NUMBER_FLAG_MIN_DEFINED != 0 {
-                    buf.put_f32(*min);
-                }
-                if flags & NUMBER_FLAG_MAX_DEFINED != 0 {
-                    buf.put_f32(*max);
-                }
+            CommandProperties::Float { min, max } => {
+                write_range(buf, (*min, *max), (-f32::MAX, f32::MAX), BytesMut::put_f32);
             }
-            (CommandParser::Integer, CommandProperties::Integer { min, max }) => {
-                let mut flags: u8 = 0;
-                if *min != i32::MIN {
-                    flags |= NUMBER_FLAG_MIN_DEFINED;
-                }
-                if *max != i32::MAX {
-                    flags |= NUMBER_FLAG_MAX_DEFINED;
-                }
-                buf.put_u8(flags);
-                if flags & NUMBER_FLAG_MIN_DEFINED != 0 {
-                    buf.put_i32(*min);
-                }
-                if flags & NUMBER_FLAG_MAX_DEFINED != 0 {
-                    buf.put_i32(*max);
-                }
+            CommandProperties::Integer { min, max } => {
+                write_range(buf, (*min, *max), (i32::MIN, i32::MAX), BytesMut::put_i32);
             }
-            (CommandParser::Long, CommandProperties::Long { min, max }) => {
-                let mut flags: u8 = 0;
-                if *min != i64::MIN {
-                    flags |= NUMBER_FLAG_MIN_DEFINED;
-                }
-                if *max != i64::MAX {
-                    flags |= NUMBER_FLAG_MAX_DEFINED;
-                }
-                buf.put_u8(flags);
-                if flags & NUMBER_FLAG_MIN_DEFINED != 0 {
-                    buf.put_i64(*min);
-                }
-                if flags & NUMBER_FLAG_MAX_DEFINED != 0 {
-                    buf.put_i64(*max);
-                }
+            CommandProperties::Long { min, max } => {
+                write_range(buf, (*min, *max), (i64::MIN, i64::MAX), BytesMut::put_i64);
             }
-            (CommandParser::String, CommandProperties::String(string_type)) => {
-                write_varint(buf, *string_type as i32);
-            }
-            (CommandParser::Entity, CommandProperties::Entity { single_target, players_only }) => {
+            CommandProperties::Entity { single_target, players_only } => {
                 let mut flags: u8 = 0;
                 if *single_target {
                     flags |= ENTITY_FLAG_SINGLE_TARGET;
@@ -4118,23 +4073,16 @@ impl ClientboundCommandsPacket {
                 }
                 buf.put_u8(flags);
             }
-            (CommandParser::ScoreHolder, CommandProperties::ScoreHolder { allow_multiple }) => {
-                buf.put_u8(if *allow_multiple { 1 } else { 0 });
+            CommandProperties::ScoreHolder { allow_multiple: value }
+            | CommandProperties::Vector { center_correct: value } => write_bool(buf, *value),
+            CommandProperties::Resource { registry_key } => write_string(buf, registry_key),
+            CommandProperties::Validatable { loot_context_param_id } => {
+                write_varint(buf, *loot_context_param_id);
             }
-            (CommandParser::Time, CommandProperties::Time { min }) => {
-                buf.put_i32(*min);
+            CommandProperties::Pattern { pattern, error_message } => {
+                write_string(buf, pattern);
+                write_nullable(buf, error_message.as_ref(), |buf, message| write_component(buf, message));
             }
-            (
-                CommandParser::ResourceOrTag
-                | CommandParser::ResourceOrTagKey
-                | CommandParser::Resource
-                | CommandParser::ResourceKey
-                | CommandParser::ResourceSelector,
-                CommandProperties::Resource { registry_key },
-            ) => {
-                write_string(buf, registry_key);
-            }
-            _ => {} // No properties to write
         }
     }
 
@@ -4146,7 +4094,8 @@ impl ClientboundCommandsPacket {
         }
 
         let flags = buf.try_get_u8()?;
-        let node_type = CommandType::from_id(flags & FLAG_TYPE_MASK);
+        let node_type =
+            CommandType::from_id(i32::from(flags & FLAG_TYPE_MASK)).unwrap_or(CommandType::Root);
         let executable = (flags & FLAG_EXECUTABLE) != 0;
         let allows_restricted = (flags & FLAG_RESTRICTED) != 0;
         let has_redirect = (flags & FLAG_REDIRECT) != 0;
@@ -4179,8 +4128,7 @@ impl ClientboundCommandsPacket {
             let properties = Self::read_properties(buf, parser)?;
 
             let suggestion_type = if has_suggestion_type {
-                let location = read_string(buf)?;
-                Some(SuggestionType::from_resource_location(&location))
+                Some(Self::read_suggestion_type(buf)?)
             } else {
                 None
             };
@@ -4204,93 +4152,107 @@ impl ClientboundCommandsPacket {
     }
 
     fn read_properties(buf: &mut Bytes, parser: CommandParser) -> Result<CommandProperties> {
-        match parser {
+        Ok(match parser {
+            CommandParser::ContextFloatProvider
+            | CommandParser::ContextIntProvider
+            | CommandParser::LootModifier
+            | CommandParser::LootPredicate
+            | CommandParser::LootTable
+            | CommandParser::SlotSource => CommandProperties::Validatable {
+                loot_context_param_id: read_varint(buf)?,
+            },
             CommandParser::Double => {
-                let flags = buf.try_get_u8()?;
-                let min = if flags & NUMBER_FLAG_MIN_DEFINED != 0 {
-                    buf.try_get_f64()?
-                } else {
-                    -f64::MAX
-                };
-                let max = if flags & NUMBER_FLAG_MAX_DEFINED != 0 {
-                    buf.try_get_f64()?
-                } else {
-                    f64::MAX
-                };
-                Ok(CommandProperties::Double { min, max })
-            }
-            CommandParser::Float => {
-                let flags = buf.try_get_u8()?;
-                let min = if flags & NUMBER_FLAG_MIN_DEFINED != 0 {
-                    buf.try_get_f32()?
-                } else {
-                    -f32::MAX
-                };
-                let max = if flags & NUMBER_FLAG_MAX_DEFINED != 0 {
-                    buf.try_get_f32()?
-                } else {
-                    f32::MAX
-                };
-                Ok(CommandProperties::Float { min, max })
-            }
-            CommandParser::Integer => {
-                let flags = buf.try_get_u8()?;
-                let min = if flags & NUMBER_FLAG_MIN_DEFINED != 0 {
-                    buf.try_get_i32()?
-                } else {
-                    i32::MIN
-                };
-                let max = if flags & NUMBER_FLAG_MAX_DEFINED != 0 {
-                    buf.try_get_i32()?
-                } else {
-                    i32::MAX
-                };
-                Ok(CommandProperties::Integer { min, max })
-            }
-            CommandParser::Long => {
-                let flags = buf.try_get_u8()?;
-                let min = if flags & NUMBER_FLAG_MIN_DEFINED != 0 {
-                    buf.try_get_i64()?
-                } else {
-                    i64::MIN
-                };
-                let max = if flags & NUMBER_FLAG_MAX_DEFINED != 0 {
-                    buf.try_get_i64()?
-                } else {
-                    i64::MAX
-                };
-                Ok(CommandProperties::Long { min, max })
-            }
-            CommandParser::String => {
-                let string_type = read_enum(buf, "string type", StringParserType::from_id)?;
-                Ok(CommandProperties::String(string_type))
+                let (min, max) = read_range(buf, (-f64::MAX, f64::MAX), Bytes::try_get_f64)?;
+                CommandProperties::Double { min, max }
             }
             CommandParser::Entity => {
                 let flags = buf.try_get_u8()?;
-                Ok(CommandProperties::Entity {
+                CommandProperties::Entity {
                     single_target: (flags & ENTITY_FLAG_SINGLE_TARGET) != 0,
                     players_only: (flags & ENTITY_FLAG_PLAYERS_ONLY) != 0,
-                })
+                }
             }
-            CommandParser::ScoreHolder => {
-                let allow_multiple = buf.try_get_u8()? != 0;
-                Ok(CommandProperties::ScoreHolder { allow_multiple })
+            CommandParser::Float => {
+                let (min, max) = read_range(buf, (-f32::MAX, f32::MAX), Bytes::try_get_f32)?;
+                CommandProperties::Float { min, max }
             }
-            CommandParser::Time => {
-                let min = buf.try_get_i32()?;
-                Ok(CommandProperties::Time { min })
+            CommandParser::Integer | CommandParser::Time => {
+                let (min, max) = read_range(buf, (i32::MIN, i32::MAX), Bytes::try_get_i32)?;
+                CommandProperties::Integer { min, max }
             }
-            CommandParser::ResourceOrTag
-            | CommandParser::ResourceOrTagKey
-            | CommandParser::Resource
-            | CommandParser::ResourceKey
-            | CommandParser::ResourceSelector => {
-                let registry_key = read_string(buf)?;
-                Ok(CommandProperties::Resource { registry_key })
+            CommandParser::Long => {
+                let (min, max) = read_range(buf, (i64::MIN, i64::MAX), Bytes::try_get_i64)?;
+                CommandProperties::Long { min, max }
             }
-            _ => Ok(CommandProperties::None),
-        }
+            CommandParser::Pattern => CommandProperties::Pattern {
+                pattern: read_string(buf)?,
+                error_message: read_nullable(buf, read_component)?,
+            },
+            CommandParser::Resource
+            | CommandParser::ResourceOrTag
+            | CommandParser::ResourceSelector => CommandProperties::Resource {
+                registry_key: read_string(buf)?,
+            },
+            CommandParser::ScoreHolder => CommandProperties::ScoreHolder {
+                allow_multiple: read_bool(buf)?,
+            },
+            CommandParser::Vec2 | CommandParser::Vec3 => CommandProperties::Vector {
+                center_correct: read_bool(buf)?,
+            },
+            _ => CommandProperties::None,
+        })
     }
+
+    fn read_suggestion_type(buf: &mut Bytes) -> Result<SuggestionType> {
+        Ok(match read_varint(buf)? {
+            0 => SuggestionType::AskServer,
+            1 => SuggestionType::AvailableSounds,
+            2 => SuggestionType::SummonableEntities,
+            3 => SuggestionType::PostEffects,
+            4 => SuggestionType::Literal(read_list_max(buf, usize::MAX, read_string)?),
+            id => {
+                return Err(crate::error::JavaProtocolError::Decoding(format!(
+                    "Unknown suggestion type {id}"
+                )))
+            }
+        })
+    }
+}
+
+/// Write the ends of a number range that differ from the `default` ones
+fn write_range<T: Copy + PartialEq>(
+    buf: &mut BytesMut,
+    (min, max): (T, T),
+    default: (T, T),
+    write: fn(&mut BytesMut, T),
+) {
+    let has_min = min != default.0;
+    let has_max = max != default.1;
+    buf.put_u8(
+        if has_min { NUMBER_FLAG_MIN_DEFINED } else { 0 }
+            | if has_max { NUMBER_FLAG_MAX_DEFINED } else { 0 },
+    );
+    if has_min {
+        write(buf, min);
+    }
+    if has_max {
+        write(buf, max);
+    }
+}
+
+fn read_range<T>(
+    buf: &mut Bytes,
+    (mut min, mut max): (T, T),
+    read: fn(&mut Bytes) -> std::result::Result<T, bytes::TryGetError>,
+) -> Result<(T, T)> {
+    let flags = buf.try_get_u8()?;
+    if flags & NUMBER_FLAG_MIN_DEFINED != 0 {
+        min = read(buf)?;
+    }
+    if flags & NUMBER_FLAG_MAX_DEFINED != 0 {
+        max = read(buf)?;
+    }
+    Ok((min, max))
 }
 
 // ============================================================================
@@ -4336,6 +4298,7 @@ pub enum EntityMetadataValue {
     Quaternion { x: f32, y: f32, z: f32, w: f32 },
     ResolvableProfile(ResolvableProfile),
     HumanoidArm(i32),
+    DyeColor(i32),
 }
 
 /// A painting from the registry, or one that the server describes in place
@@ -4459,7 +4422,7 @@ fn read_entity_metadata_value(buf: &mut Bytes, type_id: i32) -> Result<EntityMet
         },
         10 => Value::BlockPos(BlockPos::read(buf)?),
         11 => Value::OptionalBlockPos(read_nullable(buf, BlockPos::read)?),
-        12 => Value::Direction(read_enum(buf, "direction", Direction::from_id)?),
+        12 => Value::Direction(Direction::from_id(read_varint(buf)?)),
         13 => Value::OptionalUuid(read_nullable(buf, read_uuid)?),
         14 => Value::BlockState(read_varint(buf)?),
         15 => Value::OptionalBlockState(Some(read_varint(buf)?).filter(|state| *state != 0)),
@@ -4496,6 +4459,7 @@ fn read_entity_metadata_value(buf: &mut Bytes, type_id: i32) -> Result<EntityMet
         41 => Value::ResolvableProfile(crate::data::component::read_resolvable_profile(buf)?),
         // Java takes unknown arms as the left one
         42 => Value::HumanoidArm(i32::from(read_varint(buf)? == 1)),
+        43 => Value::DyeColor(read_varint(buf)?),
         _ => {
             return Err(JavaProtocolError::Decoding(format!("Unknown entity metadata type {type_id}")));
         }
@@ -4904,6 +4868,7 @@ fn write_entity_metadata_value(buf: &mut BytesMut, value: &EntityMetadataValue) 
         Value::Quaternion { .. } => 40,
         Value::ResolvableProfile(_) => 41,
         Value::HumanoidArm(_) => 42,
+        Value::DyeColor(_) => 43,
     };
     write_varint(buf, type_id);
     match value {
@@ -4928,6 +4893,7 @@ fn write_entity_metadata_value(buf: &mut BytesMut, value: &EntityMetadataValue) 
         Value::BlockPos(pos) => pos.write(buf),
         Value::OptionalBlockPos(pos) => write_nullable(buf, *pos, |buf, pos| pos.write(buf)),
         Value::Direction(direction) => write_varint(buf, *direction as i32),
+        Value::DyeColor(value) => write_varint(buf, *value),
         Value::OptionalUuid(uuid) => write_nullable(buf, *uuid, write_uuid),
         Value::OptionalBlockState(state) => write_varint(buf, state.unwrap_or(0)),
         Value::Particle(particle) => particle.write(buf),
@@ -5326,70 +5292,15 @@ impl MinecraftPacket for ClientboundContainerSetSlotPacket {
     }
 }
 
-/// Container type enumeration for inventory windows
-///
-/// Matches Minecraft container types registry ordering
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[repr(i32)]
-pub enum ContainerType {
-    Generic9x1 = 0,
-    Generic9x2 = 1,
-    Generic9x3 = 2,
-    Generic9x4 = 3,
-    Generic9x5 = 4,
-    Generic9x6 = 5,
-    Generic3x3 = 6,
-    Crafter3x3 = 7,
-    Anvil = 8,
-    Beacon = 9,
-    BlastFurnace = 10,
-    BrewingStand = 11,
-    Crafting = 12,
-    Enchantment = 13,
-    Furnace = 14,
-    Grindstone = 15,
-    Hopper = 16,
-    Lectern = 17,
-    Loom = 18,
-    Merchant = 19,
-    ShulkerBox = 20,
-    Smithing = 21,
-    Smoker = 22,
-    Cartography = 23,
-    Stonecutter = 24,
-}
-
-impl ContainerType {
-    /// Get container type from registry ID
-    pub fn from_id(id: i32) -> Option<Self> {
-        match id {
-            0 => Some(Self::Generic9x1),
-            1 => Some(Self::Generic9x2),
-            2 => Some(Self::Generic9x3),
-            3 => Some(Self::Generic9x4),
-            4 => Some(Self::Generic9x5),
-            5 => Some(Self::Generic9x6),
-            6 => Some(Self::Generic3x3),
-            7 => Some(Self::Crafter3x3),
-            8 => Some(Self::Anvil),
-            9 => Some(Self::Beacon),
-            10 => Some(Self::BlastFurnace),
-            11 => Some(Self::BrewingStand),
-            12 => Some(Self::Crafting),
-            13 => Some(Self::Enchantment),
-            14 => Some(Self::Furnace),
-            15 => Some(Self::Grindstone),
-            16 => Some(Self::Hopper),
-            17 => Some(Self::Lectern),
-            18 => Some(Self::Loom),
-            19 => Some(Self::Merchant),
-            20 => Some(Self::ShulkerBox),
-            21 => Some(Self::Smithing),
-            22 => Some(Self::Smoker),
-            23 => Some(Self::Cartography),
-            24 => Some(Self::Stonecutter),
-            _ => None,
-        }
+crate::packet::numbered! {
+    /// Container type enumeration for inventory windows
+    ///
+    /// Matches Minecraft container types registry ordering
+    enum ContainerType: i32 {
+        Generic9x1, Generic9x2, Generic9x3, Generic9x4, Generic9x5, Generic9x6, Generic3x3,
+        Crafter3x3, Jukebox, Anvil, Beacon, BlastFurnace, BrewingStand, Crafting, Enchantment,
+        Furnace, Grindstone, Hopper, Lectern, Loom, Merchant, ShulkerBox, Smithing, Smoker,
+        Cartography, Stonecutter,
     }
 }
 
@@ -6932,86 +6843,15 @@ impl MinecraftPacket for ClientboundCustomPayloadPacket {
 // Map Item Data Packet
 // ============================================================================
 
-/// Map icon types from Java
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
-pub enum MapIconType {
-    WhiteArrow = 0,
-    GreenArrow = 1,
-    RedArrow = 2,
-    BlueArrow = 3,
-    WhiteCross = 4,
-    RedPointer = 5,
-    WhiteCircle = 6,
-    SmallWhiteCircle = 7,
-    Mansion = 8,
-    Temple = 9,
-    WhiteBanner = 10,
-    OrangeBanner = 11,
-    MagentaBanner = 12,
-    LightBlueBanner = 13,
-    YellowBanner = 14,
-    LimeBanner = 15,
-    PinkBanner = 16,
-    GrayBanner = 17,
-    LightGrayBanner = 18,
-    CyanBanner = 19,
-    PurpleBanner = 20,
-    BlueBanner = 21,
-    BrownBanner = 22,
-    GreenBanner = 23,
-    RedBanner = 24,
-    BlackBanner = 25,
-    TreasureMarker = 26,
-    DesertVillage = 27,
-    PlainsVillage = 28,
-    SavannaVillage = 29,
-    SnowyVillage = 30,
-    TaigaVillage = 31,
-    JungleTemple = 32,
-    SwampHut = 33,
-    TrialChambers = 34,
-}
-
-impl MapIconType {
-    pub fn from_id(id: i32) -> Option<Self> {
-        by_ordinal(id, &[
-                Self::WhiteArrow,
-                Self::GreenArrow,
-                Self::RedArrow,
-                Self::BlueArrow,
-                Self::WhiteCross,
-                Self::RedPointer,
-                Self::WhiteCircle,
-                Self::SmallWhiteCircle,
-                Self::Mansion,
-                Self::Temple,
-                Self::WhiteBanner,
-                Self::OrangeBanner,
-                Self::MagentaBanner,
-                Self::LightBlueBanner,
-                Self::YellowBanner,
-                Self::LimeBanner,
-                Self::PinkBanner,
-                Self::GrayBanner,
-                Self::LightGrayBanner,
-                Self::CyanBanner,
-                Self::PurpleBanner,
-                Self::BlueBanner,
-                Self::BrownBanner,
-                Self::GreenBanner,
-                Self::RedBanner,
-                Self::BlackBanner,
-                Self::TreasureMarker,
-                Self::DesertVillage,
-                Self::PlainsVillage,
-                Self::SavannaVillage,
-                Self::SnowyVillage,
-                Self::TaigaVillage,
-                Self::JungleTemple,
-                Self::SwampHut,
-                Self::TrialChambers,
-            ])
+crate::packet::numbered! {
+    /// Map icon types from Java
+    enum MapIconType: i32 {
+        Player, Frame, RedMarker, BlueMarker, TargetX, TargetPoint, PlayerOffMap, PlayerOffLimits,
+        Mansion, Monument, BannerWhite, BannerOrange, BannerMagenta, BannerLightBlue, BannerYellow,
+        BannerLime, BannerPink, BannerGray, BannerLightGray, BannerCyan, BannerPurple, BannerBlue,
+        BannerBrown, BannerGreen, BannerRed, BannerBlack, RedX, VillageDesert, VillagePlains,
+        VillageSavanna, VillageSnowy, VillageTaiga, JungleTemple, SwampHut, TrialChambers,
+        AbandonedCamp, AncientCity, DesertPyramid, Mineshaft, OceanRuinWarm,
     }
 }
 

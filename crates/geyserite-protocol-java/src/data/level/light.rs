@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
+use bytes::{Bytes, BytesMut};
 
 use crate::error::Result;
 use crate::packet::{read_byte_array, read_list, write_byte_array, write_list};
@@ -81,19 +81,19 @@ impl LightUpdateData {
     }
 }
 
-/// Reads the indexes of the bits that are set in an array of longs
+/// Reads the indexes of the bits that are set in a byte array, the lowest bit first
 fn read_bit_set(buf: &mut Bytes) -> Result<HashSet<i64>> {
-    let words = read_list(buf, |buf| Ok(buf.try_get_i64()?))?;
-    let bits = words.iter().zip(0..).flat_map(|(word, index)| {
-        (0..64).filter(move |bit| word >> bit & 1 != 0).map(move |bit| index * 64 + bit)
+    let bytes = read_byte_array(buf)?;
+    let bits = bytes.iter().zip(0..).flat_map(|(byte, index)| {
+        (0..8).filter(move |bit| byte >> bit & 1 != 0).map(move |bit| index * 8 + bit)
     });
     Ok(bits.collect())
 }
 
 fn write_bit_set(buf: &mut BytesMut, bits: &HashSet<i64>) {
-    let mut words = vec![0i64; bits.iter().max().map_or(0, |last| *last as usize / 64 + 1)];
+    let mut bytes = vec![0; bits.iter().max().map_or(0, |last| *last as usize / 8 + 1)];
     for bit in bits {
-        words[*bit as usize / 64] |= 1 << (bit % 64);
+        bytes[*bit as usize / 8] |= 1 << (bit % 8);
     }
-    write_list(buf, &words, |buf, word| buf.put_i64(*word));
+    write_byte_array(buf, &bytes);
 }

@@ -6,7 +6,7 @@
 use bytes::{BufMut, Bytes, BytesMut};
 
 use super::component::{read_item_stack_template, skip_text_component, write_item_stack_template};
-use super::ItemStackTemplate;
+use super::{HolderSet, ItemStackTemplate};
 use crate::error::{JavaProtocolError, Result};
 use crate::packet::{
     read_bool, read_list, read_string, read_varint, write_bool, write_list, write_string,
@@ -177,7 +177,7 @@ pub enum SlotDisplayData {
     },
     Item(i32),
     ItemStack(ItemStackTemplate),
-    Tag(String),
+    Tag(HolderSet),
     Dyed {
         dye: Box<SlotDisplayData>,
         target: Box<SlotDisplayData>,
@@ -219,7 +219,7 @@ impl SlotDisplayData {
             },
             4 => Self::Item(read_varint(buf)?),
             5 => Self::ItemStack(read_item_stack_template(buf)?),
-            6 => Self::Tag(read_string(buf)?),
+            6 => Self::Tag(HolderSet::read(buf)?),
             7 => Self::Dyed {
                 dye: slot(buf)?,
                 target: slot(buf)?,
@@ -269,7 +269,7 @@ impl SlotDisplayData {
             }
             Self::Tag(tag) => {
                 write_varint(buf, 6);
-                write_string(buf, tag);
+                tag.write(buf);
             }
             Self::Dyed { dye, target } => {
                 write_varint(buf, 7);
@@ -366,7 +366,7 @@ mod tests {
         use SlotDisplayData as Slot;
 
         // Shapeless with [item 5, tag "a:b"], result item 6 x2, station empty
-        let display = read(&[0, 2, 4, 5, 6, 3, b'a', b':', b'b', 5, 6, 2, 0, 0, 0]).unwrap();
+        let display = read(&[0, 2, 4, 5, 6, 0, 3, b'a', b':', b'b', 5, 6, 2, 0, 0, 0]).unwrap();
         let RecipeDisplayData::Shapeless {
             ingredients,
             result,
@@ -375,7 +375,7 @@ mod tests {
         else {
             panic!("{display:?}");
         };
-        assert_eq!(ingredients, [Slot::Item(5), Slot::Tag("a:b".to_string())]);
+        assert_eq!(ingredients, [Slot::Item(5), Slot::Tag(HolderSet::Tag("a:b".to_string()))]);
         assert!(matches!(result, Slot::ItemStack(stack) if (stack.item_id, stack.count) == (6, 2)));
         assert_eq!(crafting_station, Slot::Empty);
 

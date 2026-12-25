@@ -806,31 +806,23 @@ impl ServerboundInteractPacket {
 // Player action packet (digging, etc.)
 // ============================================================================
 
-/// Player action status
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(i32)]
-pub enum PlayerActionStatus {
-    /// Started digging
-    StartedDigging = 0,
-    /// Cancelled digging
-    CancelledDigging = 1,
-    /// Finished digging
-    FinishedDigging = 2,
-    /// Drop item stack
-    DropItemStack = 3,
-    /// Drop item
-    DropItem = 4,
-    /// Shoot arrow / finish eating
-    ReleaseUseItem = 5,
-    /// Swap item in hand
-    SwapItemInHand = 6,
-    /// Attack with a spear
-    Stab = 7,
-}
-
-impl PlayerActionStatus {
-    fn from_id(id: i32) -> Option<Self> {
-        by_ordinal(id, &[Self::StartedDigging, Self::CancelledDigging, Self::FinishedDigging, Self::DropItemStack, Self::DropItem, Self::ReleaseUseItem, Self::SwapItemInHand, Self::Stab])
+crate::packet::numbered! {
+    /// Player action status
+    ///
+    /// Ported from: org/geysermc/mcprotocollib/protocol/data/game/entity/player/PlayerAction.java
+    enum PlayerActionStatus: i32 {
+        StartedDigging,
+        ChangeDigDirection,
+        CancelledDigging,
+        FinishedDigging,
+        DropItemStack,
+        DropItem,
+        /// Shoot arrow / finish eating
+        ReleaseUseItem,
+        CancelUseItem,
+        SwapItemInHand,
+        /// Attack with a spear
+        Stab,
     }
 }
 
@@ -1742,8 +1734,10 @@ pub enum JavaStructureRotation {
 }
 
 impl JavaStructureRotation {
-    fn from_id(id: i32) -> Option<Self> {
-        by_ordinal(id, &[Self::None, Self::Clockwise90, Self::Clockwise180, Self::Counterclockwise90])
+    /// Like in Java, every id is a rotation
+    fn from_id(id: i32) -> Self {
+        [Self::None, Self::Clockwise90, Self::Clockwise180, Self::Counterclockwise90]
+            [id.rem_euclid(4) as usize]
     }
 }
 
@@ -3008,7 +3002,7 @@ impl MinecraftPacket for ServerboundClientInformationPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let locale = read_string(buf)?;
         let view_distance = buf.try_get_i8()?;
-        let chat_mode = read_ordinal(buf, "chat visibility", 3)?;
+        let chat_mode = read_varint(buf)?.rem_euclid(3);
         let chat_colors = buf.try_get_u8()? != 0;
         let displayed_skin_parts = buf.try_get_u8()?;
         // Java takes unknown arms as the left one
@@ -3672,7 +3666,9 @@ impl MinecraftPacket for ServerboundPlayerActionPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let status = read_enum(buf, "player action", PlayerActionStatus::from_id)?;
         let BlockPos { x, y, z } = BlockPos::read(buf)?;
-        let face = known(buf.try_get_u8()?, "direction", |id| Direction::from_id(id.into()))?;
+        let face = known(buf.try_get_u8()?, "direction", |id| {
+            (id < 6).then(|| Direction::from_id(id.into()))
+        })?;
         let sequence = read_varint(buf)?;
         Ok(Self {
             status,
@@ -3895,7 +3891,7 @@ impl MinecraftPacket for ServerboundSetStructureBlockPacket {
         let [offset_x, offset_y, offset_z] = [buf.try_get_i8()?, buf.try_get_i8()?, buf.try_get_i8()?];
         let [size_x, size_y, size_z] = [buf.try_get_u8()?, buf.try_get_u8()?, buf.try_get_u8()?];
         let mirror = read_enum(buf, "structure mirror", JavaStructureMirror::from_id)?;
-        let rotation = read_enum(buf, "structure rotation", JavaStructureRotation::from_id)?;
+        let rotation = JavaStructureRotation::from_id(read_varint(buf)?);
         let metadata = read_string(buf)?;
         let integrity = buf.try_get_f32()?;
         let seed = read_varlong(buf)?;
@@ -3966,7 +3962,7 @@ impl MinecraftPacket for ServerboundUseItemOnPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let hand = Hand::by_id(read_varint(buf)?);
         let BlockPos { x, y, z } = BlockPos::read(buf)?;
-        let face = read_enum(buf, "direction", Direction::from_id)?;
+        let face = Direction::from_id(read_varint(buf)?);
         let cursor_x = buf.try_get_f32()?;
         let cursor_y = buf.try_get_f32()?;
         let cursor_z = buf.try_get_f32()?;

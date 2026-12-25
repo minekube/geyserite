@@ -13,126 +13,33 @@ use std::collections::{HashMap, HashSet};
 use crate::data::nbt_component::NbtComponentSerializer;
 use crate::packet::{write_string, write_varint};
 
-/// Wire IDs of fac896ef3's MCProtocolLib `DataComponentTypes.register()` order.
-///
-/// The order includes every `IntComponentType` entry, not only object components. Keeping this
-/// complete is essential because a component patch is an untagged sequence: one stale ID makes
-/// the decoder consume the wrong number of bytes and corrupts every following component.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[repr(i32)]
-pub enum DataComponentType {
-    CustomData = 0,
-    MaxStackSize = 1,
-    MaxDamage = 2,
-    Damage = 3,
-    Unbreakable = 4,
-    UseEffects = 5,
-    CustomName = 6,
-    MinimumAttackCharge = 7,
-    DamageType = 8,
-    ItemName = 9,
-    ItemModel = 10,
-    Lore = 11,
-    Rarity = 12,
-    Enchantments = 13,
-    CanPlaceOn = 14,
-    CanBreak = 15,
-    AttributeModifiers = 16,
-    CustomModelData = 17,
-    TooltipDisplay = 18,
-    RepairCost = 19,
-    CreativeSlotLock = 20,
-    EnchantmentGlintOverride = 21,
-    IntangibleProjectile = 22,
-    Food = 23,
-    Consumable = 24,
-    UseRemainder = 25,
-    UseCooldown = 26,
-    DamageResistant = 27,
-    Tool = 28,
-    Weapon = 29,
-    AttackRange = 30,
-    Enchantable = 31,
-    Equippable = 32,
-    Repairable = 33,
-    Glider = 34,
-    TooltipStyle = 35,
-    DeathProtection = 36,
-    BlocksAttacks = 37,
-    PiercingWeapon = 38,
-    KineticWeapon = 39,
-    SwingAnimation = 40,
-    AdditionalTradeCost = 41,
-    StoredEnchantments = 42,
-    Dye = 43,
-    DyedColor = 44,
-    MapColor = 45,
-    MapId = 46,
-    MapDecorations = 47,
-    MapPostProcessing = 48,
-    ChargedProjectiles = 49,
-    BundleContents = 50,
-    PotionContents = 51,
-    PotionDurationScale = 52,
-    SuspiciousStewEffects = 53,
-    WritableBookContent = 54,
-    WrittenBookContent = 55,
-    Trim = 56,
-    DebugStickState = 57,
-    EntityData = 58,
-    BucketEntityData = 59,
-    BlockEntityData = 60,
-    Instrument = 61,
-    ProvidesTrimMaterial = 62,
-    OminousBottleAmplifier = 63,
-    JukeboxPlayable = 64,
-    ProvidesBannerPatterns = 65,
-    Recipes = 66,
-    LodestoneTracker = 67,
-    FireworkExplosion = 68,
-    Fireworks = 69,
-    Profile = 70,
-    NoteBlockSound = 71,
-    BannerPatterns = 72,
-    BaseColor = 73,
-    PotDecorations = 74,
-    Container = 75,
-    BlockState = 76,
-    Bees = 77,
-    SulfurCubeContent = 78,
-    Lock = 79,
-    ContainerLoot = 80,
-    BreakSound = 81,
-    // Entity variant components (for mob spawn eggs/buckets)
-    VillagerVariant = 82,
-    WolfVariant = 83,
-    WolfSoundVariant = 84,
-    WolfCollar = 85,
-    FoxVariant = 86,
-    SalmonSize = 87,
-    ParrotVariant = 88,
-    TropicalFishPattern = 89,
-    TropicalFishBaseColor = 90,
-    TropicalFishPatternColor = 91,
-    MooshroomVariant = 92,
-    RabbitVariant = 93,
-    PigVariant = 94,
-    PigSoundVariant = 95,
-    CowVariant = 96,
-    CowSoundVariant = 97,
-    ChickenVariant = 98,
-    ChickenSoundVariant = 99,
-    ZombieNautilusVariant = 100,
-    FrogVariant = 101,
-    HorseVariant = 102,
-    PaintingVariant = 103,
-    LlamaVariant = 104,
-    AxolotlVariant = 105,
-    CatVariant = 106,
-    CatSoundVariant = 107,
-    CatCollar = 108,
-    SheepColor = 109,
-    ShulkerColor = 110,
+crate::packet::numbered! {
+    /// In the order of `DataComponentTypes.register()`. A patch has nothing but the ids in front of
+    /// the values, so a wrong order corrupts everything after the first component.
+    enum DataComponentType: i32 {
+        CustomData, MaxStackSize, MaxDamage, Damage, Unbreakable, UseEffects, CustomName,
+        MinimumAttackCharge, DamageType, ItemName, ItemModel, Lore, Rarity, Enchantments,
+        CanPlaceOn, CanBreak, AttributeModifiers, CustomModelData, TooltipDisplay, RepairCost,
+        CreativeSlotLock, EnchantmentGlintOverride, IntangibleProjectile, Food, Consumable,
+        UseRemainder, UseCooldown, DamageResistant, Tool, Weapon, AttackRange, Enchantable,
+        Equippable, Repairable, Glider, TooltipStyle, DeathProtection, BlocksAttacks,
+        PiercingWeapon, KineticWeapon, AttackAnimation, InteractAnimation, AdditionalTradeCost,
+        BlockTransformer, VillagerFood, DispenseBehavior, StoredEnchantments, Dye, DyedColor, MapId,
+        MapDecorations, MapPostProcessing, ChargedProjectiles, BundleContents, PotionContents,
+        PotionDurationScale, SuspiciousStewEffects, WritableBookContent, WrittenBookContent, Trim,
+        DebugStickState, EntityData, BucketEntityData, BlockEntityData, Instrument,
+        ProvidesTrimMaterial, OminousBottleAmplifier, JukeboxPlayable, ProvidesBannerPatterns,
+        Recipes, LodestoneTracker, FireworkExplosion, Fireworks, Profile, NoteBlockSound,
+        BannerPatterns, BaseColor, PotDecorations, Container, BlockState, Bees, SulfurCubeContent,
+        Lock, ContainerLoot, BreakSound, Compostable, CookingFuel, BrewingFuel, MobVisibility,
+        VillagerVariant, WolfVariant, WolfSoundVariant, WolfCollar, FoxVariant, SalmonSize,
+        ParrotVariant, TropicalFishPattern, TropicalFishBaseColor, TropicalFishPatternColor,
+        MooshroomVariant, RabbitVariant, PigVariant, PigSoundVariant, CowVariant, CowSoundVariant,
+        ChickenVariant, ChickenSoundVariant, ZombieNautilusVariant, FrogVariant, HorseVariant,
+        PaintingVariant, LlamaVariant, AxolotlVariant, CatVariant, CatSoundVariant, CatCollar,
+        SheepColor, ShulkerColor, ProvidesPotteryPattern, SignTextFront, SignTextBack, Waxed,
+        CushionColor,
+    }
 }
 
 impl DataComponentType {
@@ -141,7 +48,7 @@ impl DataComponentType {
     /// Ported from: `DataComponentTypes.fromKey`
     pub fn from_key(key: &str) -> Option<Self> {
         let key = key.strip_prefix("minecraft:").unwrap_or(key);
-        (0..).map_while(Self::from_id).find(|component| component.has_key(key))
+        Self::VALUES.iter().copied().find(|component| component.has_key(key))
     }
 
     /// The keys are the names of the types in snake case, with a slash after the entity
@@ -153,130 +60,10 @@ impl DataComponentType {
             }
             snake_case.push(c.to_ascii_lowercase());
         }
-        let has_entity = self as i32 >= Self::VillagerVariant as i32;
+        let has_entity = self == Self::CushionColor
+            || (Self::VillagerVariant as i32..=Self::ShulkerColor as i32).contains(&(self as i32));
         snake_case == key.replace('/', "_") && has_entity == key.contains('/')
     }
-
-    /// Get the component type from its numeric ID
-    pub fn from_id(id: i32) -> Option<Self> {
-        match id {
-            0 => Some(Self::CustomData),
-            1 => Some(Self::MaxStackSize),
-            2 => Some(Self::MaxDamage),
-            3 => Some(Self::Damage),
-            4 => Some(Self::Unbreakable),
-            5 => Some(Self::UseEffects),
-            6 => Some(Self::CustomName),
-            7 => Some(Self::MinimumAttackCharge),
-            8 => Some(Self::DamageType),
-            9 => Some(Self::ItemName),
-            10 => Some(Self::ItemModel),
-            11 => Some(Self::Lore),
-            12 => Some(Self::Rarity),
-            13 => Some(Self::Enchantments),
-            14 => Some(Self::CanPlaceOn),
-            15 => Some(Self::CanBreak),
-            16 => Some(Self::AttributeModifiers),
-            17 => Some(Self::CustomModelData),
-            18 => Some(Self::TooltipDisplay),
-            19 => Some(Self::RepairCost),
-            20 => Some(Self::CreativeSlotLock),
-            21 => Some(Self::EnchantmentGlintOverride),
-            22 => Some(Self::IntangibleProjectile),
-            23 => Some(Self::Food),
-            24 => Some(Self::Consumable),
-            25 => Some(Self::UseRemainder),
-            26 => Some(Self::UseCooldown),
-            27 => Some(Self::DamageResistant),
-            28 => Some(Self::Tool),
-            29 => Some(Self::Weapon),
-            30 => Some(Self::AttackRange),
-            31 => Some(Self::Enchantable),
-            32 => Some(Self::Equippable),
-            33 => Some(Self::Repairable),
-            34 => Some(Self::Glider),
-            35 => Some(Self::TooltipStyle),
-            36 => Some(Self::DeathProtection),
-            37 => Some(Self::BlocksAttacks),
-            38 => Some(Self::PiercingWeapon),
-            39 => Some(Self::KineticWeapon),
-            40 => Some(Self::SwingAnimation),
-            41 => Some(Self::AdditionalTradeCost),
-            42 => Some(Self::StoredEnchantments),
-            43 => Some(Self::Dye),
-            44 => Some(Self::DyedColor),
-            45 => Some(Self::MapColor),
-            46 => Some(Self::MapId),
-            47 => Some(Self::MapDecorations),
-            48 => Some(Self::MapPostProcessing),
-            49 => Some(Self::ChargedProjectiles),
-            50 => Some(Self::BundleContents),
-            51 => Some(Self::PotionContents),
-            52 => Some(Self::PotionDurationScale),
-            53 => Some(Self::SuspiciousStewEffects),
-            54 => Some(Self::WritableBookContent),
-            55 => Some(Self::WrittenBookContent),
-            56 => Some(Self::Trim),
-            57 => Some(Self::DebugStickState),
-            58 => Some(Self::EntityData),
-            59 => Some(Self::BucketEntityData),
-            60 => Some(Self::BlockEntityData),
-            61 => Some(Self::Instrument),
-            62 => Some(Self::ProvidesTrimMaterial),
-            63 => Some(Self::OminousBottleAmplifier),
-            64 => Some(Self::JukeboxPlayable),
-            65 => Some(Self::ProvidesBannerPatterns),
-            66 => Some(Self::Recipes),
-            67 => Some(Self::LodestoneTracker),
-            68 => Some(Self::FireworkExplosion),
-            69 => Some(Self::Fireworks),
-            70 => Some(Self::Profile),
-            71 => Some(Self::NoteBlockSound),
-            72 => Some(Self::BannerPatterns),
-            73 => Some(Self::BaseColor),
-            74 => Some(Self::PotDecorations),
-            75 => Some(Self::Container),
-            76 => Some(Self::BlockState),
-            77 => Some(Self::Bees),
-            78 => Some(Self::SulfurCubeContent),
-            79 => Some(Self::Lock),
-            80 => Some(Self::ContainerLoot),
-            81 => Some(Self::BreakSound),
-            82 => Some(Self::VillagerVariant),
-            83 => Some(Self::WolfVariant),
-            84 => Some(Self::WolfSoundVariant),
-            85 => Some(Self::WolfCollar),
-            86 => Some(Self::FoxVariant),
-            87 => Some(Self::SalmonSize),
-            88 => Some(Self::ParrotVariant),
-            89 => Some(Self::TropicalFishPattern),
-            90 => Some(Self::TropicalFishBaseColor),
-            91 => Some(Self::TropicalFishPatternColor),
-            92 => Some(Self::MooshroomVariant),
-            93 => Some(Self::RabbitVariant),
-            94 => Some(Self::PigVariant),
-            95 => Some(Self::PigSoundVariant),
-            96 => Some(Self::CowVariant),
-            97 => Some(Self::CowSoundVariant),
-            98 => Some(Self::ChickenVariant),
-            99 => Some(Self::ChickenSoundVariant),
-            100 => Some(Self::ZombieNautilusVariant),
-            101 => Some(Self::FrogVariant),
-            102 => Some(Self::HorseVariant),
-            103 => Some(Self::PaintingVariant),
-            104 => Some(Self::LlamaVariant),
-            105 => Some(Self::AxolotlVariant),
-            106 => Some(Self::CatVariant),
-            107 => Some(Self::CatSoundVariant),
-            108 => Some(Self::CatCollar),
-            109 => Some(Self::SheepColor),
-            110 => Some(Self::ShulkerColor),
-            _ => None,
-        }
-    }
-
-    /// Total number of known component types
-    pub const COUNT: usize = 111;
 }
 
 /// A collection of data components attached to an item
@@ -365,6 +152,7 @@ pub enum DataComponentValue {
     ProvidesTrimMaterial(TrimMaterialHolder),
     /// `Holder<JukeboxSong>` selected by a music disc.
     JukeboxPlayable(JukeboxSongHolder),
+    PotDecorations(Box<PotDecorations>),
     /// Unit type (marker component with no data)
     Unit,
     /// The bytes of a component no logic reads yet
@@ -399,6 +187,7 @@ pub struct ItemStackTemplate {
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data/game/item/component/TooltipDisplay.java
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TooltipDisplay {
+    pub split_lines: bool,
     pub hide_tooltip: bool,
     pub hidden_components: Vec<DataComponentType>,
 }
@@ -469,8 +258,46 @@ pub struct AdventureModePredicate {
 pub struct KineticWeaponCondition { pub max_duration_ticks: i32, pub min_speed: f32, pub min_relative_speed: f32 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct KineticWeapon { pub delay_ticks: i32, pub dismount_conditions: Option<KineticWeaponCondition> }
-#[derive(Debug, Clone, PartialEq)]
-pub struct SwingAnimation { pub duration: i32 }
+
+crate::packet::numbered! {
+    /// Ported from: `SwingAnimation.Type`
+    enum SwingAnimationType: i32 { None, Whack, Stab }
+}
+
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/SwingAnimation.java
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SwingAnimation {
+    pub animation_type: SwingAnimationType,
+    pub duration: i32,
+}
+
+impl SwingAnimation {
+    /// Ported from: `ItemTypes.readSwingAnimation`
+    pub(crate) fn read(buf: &mut Bytes) -> Result<Self, ComponentReadError> {
+        let animation_type = SwingAnimationType::from_id(read_varint(buf)?);
+        Ok(Self {
+            animation_type: animation_type.unwrap_or(SwingAnimationType::None),
+            duration: read_varint(buf)?,
+        })
+    }
+
+    /// Ported from: `ItemTypes.writeSwingAnimation`
+    pub(crate) fn write(&self, buf: &mut BytesMut) {
+        write_varint(buf, self.animation_type as i32);
+        write_varint(buf, self.duration);
+    }
+}
+
+/// The items a pot was made of, by their side
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/PotDecorations.java
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PotDecorations {
+    pub back: Option<ItemStackTemplate>,
+    pub left: Option<ItemStackTemplate>,
+    pub right: Option<ItemStackTemplate>,
+    pub front: Option<ItemStackTemplate>,
+}
 
 /// Enchantments on an item
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -754,13 +581,8 @@ pub enum TrimMaterialHolder {
 /// org/geysermc/mcprotocollib/protocol/data/game/item/component/ArmorTrim.java
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrimMaterial {
-    /// `assetBase` - the base texture asset identifier.
-    pub asset_base: String,
-    /// `assetOverrides` - per-armor-material texture overrides, as `(key, asset name)` pairs
-    /// in wire order (Java stores this as a `Map<Key, String>`, but nothing in this codebase
-    /// currently needs key-based lookup, so the pairs are kept in read order rather than
-    /// built into a `HashMap`).
-    pub asset_overrides: Vec<(String, String)>,
+    /// The color palette that the texture of the trim gets
+    pub palette_id: String,
     /// Raw NBT-encoded `description` text component (unparsed - kept only so parsing stays
     /// byte-accurate; nothing that currently consumes `TrimMaterial` needs the description,
     /// matching the existing precedent in `packets::clientbound::TrimPattern::description`).
@@ -793,6 +615,7 @@ pub struct Instrument {
     pub sound_event: crate::data::Sound,
     pub use_duration: f32,
     pub range: f32,
+    pub durability_damage: i32,
     /// `description` text component, converted to JSON (see [`crate::data::nbt_component`]).
     pub description: String,
 }
@@ -1203,13 +1026,24 @@ fn read_count(buf: &mut Bytes) -> Result<usize, ComponentReadError> {
     Ok(count)
 }
 
-/// Read the length of a list that Java limits
-fn read_count_max(buf: &mut Bytes, max: usize) -> Result<usize, ComponentReadError> {
+fn read_list<T>(
+    buf: &mut Bytes,
+    read: impl FnMut(&mut Bytes) -> Result<T, ComponentReadError>,
+) -> Result<Vec<T>, ComponentReadError> {
+    read_list_max(buf, usize::MAX, read)
+}
+
+/// Read a list that Java limits to `max` elements
+fn read_list_max<T>(
+    buf: &mut Bytes,
+    max: usize,
+    mut read: impl FnMut(&mut Bytes) -> Result<T, ComponentReadError>,
+) -> Result<Vec<T>, ComponentReadError> {
     let count = read_count(buf)?;
     if count > max {
         return Err(ComponentReadError::InvalidData(format!("List of {count}, but the limit is {max}")));
     }
-    Ok(count)
+    (0..count).map(|_| read(buf)).collect()
 }
 
 /// Read the length of an array or list in NBT
@@ -1230,10 +1064,48 @@ fn read_string(buf: &mut Bytes) -> Result<String, ComponentReadError> {
         .map_err(|e| ComponentReadError::InvalidData(format!("Invalid UTF-8: {e}")))
 }
 
+/// Java refuses NBT with more bytes
+const MAX_NBT_SIZE: usize = 2 * 1024 * 1024;
+
+/// Reads a tag with its type in front
+///
+/// Ported from: `MinecraftTypes.readAnyTag`
+fn with_nbt_limit<T>(
+    buf: &mut Bytes,
+    read: impl FnOnce(&mut Bytes) -> Result<T, ComponentReadError>,
+) -> Result<T, ComponentReadError> {
+    if buf.len() <= MAX_NBT_SIZE {
+        return read(buf);
+    }
+    // The type is not counted
+    let mut limited = buf.slice(..=MAX_NBT_SIZE);
+    let length = limited.len();
+    let value = read(&mut limited)?;
+    buf.advance(length - limited.len());
+    Ok(value)
+}
+
 /// Skip NBT data in the buffer (reads tag type byte and skips payload)
 pub fn skip_nbt(buf: &mut Bytes) -> Result<(), ComponentReadError> {
-    let tag_type = buf.try_get_u8()?;
-    skip_nbt_payload(buf, tag_type)
+    with_nbt_limit(buf, |buf| {
+        let tag_type = buf.try_get_u8()?;
+        skip_nbt_payload(buf, tag_type)
+    })
+}
+
+const NBT_LIST: u8 = 9;
+const NBT_COMPOUND: u8 = 10;
+
+/// Skip a tag that must have this type
+///
+/// Ported from: `MinecraftTypes.readTagOrThrow`
+pub(crate) fn skip_tag(buf: &mut Bytes, tag_type: u8) -> Result<(), ComponentReadError> {
+    match buf.first() {
+        Some(actual) if *actual != tag_type => Err(ComponentReadError::InvalidData(format!(
+            "Expected a tag of type {tag_type}, but got {actual}"
+        ))),
+        _ => skip_nbt(buf),
+    }
 }
 
 /// Java refuses deeper NBT too
@@ -1320,8 +1192,10 @@ fn unknown_nbt_type(tag_type: u8) -> ComponentReadError {
 /// content is actually needed (e.g. advancement titles/descriptions), as
 /// opposed to `skip_nbt` which is for NBT the caller doesn't need to read.
 pub fn read_nbt(buf: &mut Bytes) -> Result<nbtx::Value, ComponentReadError> {
-    let tag_type = buf.try_get_u8()?;
-    read_nbt_payload(buf, tag_type, 0)
+    with_nbt_limit(buf, |buf| {
+        let tag_type = buf.try_get_u8()?;
+        read_nbt_payload(buf, tag_type, 0)
+    })
 }
 
 /// Write what [`read_nbt`] reads.
@@ -1499,22 +1373,18 @@ fn read_nbt_value(buf: &mut Bytes, tag_type: u8) -> Result<nbtx::Value, Componen
     })
 }
 
-/// Skip a resource location (namespace:path string)
-fn skip_resource_location(buf: &mut Bytes) -> Result<(), ComponentReadError> {
-    let _ = read_string(buf)?;
+/// Skip a text component
+pub(crate) fn skip_text_component(buf: &mut Bytes) -> Result<(), ComponentReadError> {
+    read_text_component(buf)?;
     Ok(())
 }
 
-/// Skip a text component
-pub(crate) fn skip_text_component(buf: &mut Bytes) -> Result<(), ComponentReadError> {
-    check_text_component(buf)?;
-    skip_nbt(buf)
-}
-
-/// Java refuses a text component that is no tag at all
-fn check_text_component(buf: &Bytes) -> Result<(), ComponentReadError> {
+/// Java refuses to read no tag at all in most places
+///
+/// Ported from: `MinecraftTypes.readAnyTagOrThrow`
+fn check_tag(buf: &Bytes) -> Result<(), ComponentReadError> {
     if buf.first() == Some(&0) {
-        return Err(ComponentReadError::InvalidData("Expected a text component".to_string()));
+        return Err(ComponentReadError::InvalidData("Expected a tag, but got an end tag".to_string()));
     }
     Ok(())
 }
@@ -1523,23 +1393,8 @@ fn check_text_component(buf: &Bytes) -> Result<(), ComponentReadError> {
 ///
 /// Ported from: `MinecraftTypes.readComponent`
 pub fn read_text_component(buf: &mut Bytes) -> Result<String, ComponentReadError> {
-    check_text_component(buf)?;
-    Ok(NbtComponentSerializer::tag_component_to_json(&read_nbt(buf)?))
-}
-
-/// Skip a holder set (either tag or list of IDs)
-fn skip_holder_set(buf: &mut Bytes) -> Result<(), ComponentReadError> {
-    let size = read_varint(buf)?;
-    if size == 0 {
-        // It's a tag reference
-        skip_resource_location(buf)?;
-    } else {
-        // It's a list of holder IDs (size - 1 entries)
-        for _ in 0..(size - 1) {
-            let _ = read_varint(buf)?;
-        }
-    }
-    Ok(())
+    check_tag(buf)?;
+    Ok(NbtComponentSerializer::tag_component_to_json(&read_nbt(buf)?)?)
 }
 
 /// Read a holder set, preserving either its tag key or its explicit registry IDs.
@@ -1553,94 +1408,42 @@ fn read_holder_set(buf: &mut Bytes) -> Result<HolderSet, ComponentReadError> {
 /// (via [`skip_nbt`]/[`skip_data_component_matchers`]) but not retained - see
 /// [`BlockPredicate`]'s doc comment.
 fn read_block_predicate(buf: &mut Bytes) -> Result<BlockPredicate, ComponentReadError> {
-    if !buf.has_remaining() {
-        return Err(ComponentReadError::BufferTooShort);
-    }
-    let blocks = if buf.try_get_u8()? != 0 {
-        Some(read_holder_set(buf)?)
-    } else {
-        None
-    };
-
-    if !buf.has_remaining() {
-        return Err(ComponentReadError::BufferTooShort);
-    }
-    let properties = if buf.try_get_u8()? != 0 {
-        let count = read_count(buf)?;
-        let mut matchers = Vec::with_capacity(count);
-        for _ in 0..count {
+    let blocks = read_nullable(buf, read_holder_set)?;
+    let properties = read_nullable(buf, |buf| {
+        read_list(buf, |buf| {
             let name = read_string(buf)?;
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let matcher = if buf.try_get_u8()? != 0 {
+            Ok(if read_bool(buf)? {
                 PropertyMatcher { name, value: Some(read_string(buf)?), min_value: None, max_value: None }
             } else {
-                let min_value = Some(read_string(buf)?);
-                let max_value = Some(read_string(buf)?);
+                let (min_value, max_value) = (Some(read_string(buf)?), Some(read_string(buf)?));
                 PropertyMatcher { name, value: None, min_value, max_value }
-            };
-            matchers.push(matcher);
-        }
-        Some(matchers)
-    } else {
-        None
-    };
-
-    if !buf.has_remaining() {
-        return Err(ComponentReadError::BufferTooShort);
-    }
-    if buf.try_get_u8()? != 0 {
-        skip_nbt(buf)?;
-    }
+            })
+        })
+    })?;
+    read_nullable(buf, |buf| skip_tag(buf, NBT_COMPOUND))?;
     skip_data_component_matchers(buf)?;
-
     Ok(BlockPredicate { blocks, properties })
 }
 
-/// Read the semantic fields Geyser consumes from an Equippable component while
-/// walking the complete MCProtocolLib wire representation.
+/// Reads the fields Geyser uses of an `Equippable` and skips the others.
+///
+/// Ported from: `ItemTypes.readEquippable`
 fn read_equippable(buf: &mut Bytes) -> Result<Equippable, ComponentReadError> {
     let slot = EquipmentSlot::from_network_id(read_varint(buf)?);
-    skip_sound(buf)?;
-
-    for _ in 0..2 {
-        if !buf.has_remaining() {
-            return Err(ComponentReadError::BufferTooShort);
-        }
-        if buf.try_get_u8()? != 0 {
-            skip_resource_location(buf)?;
-        }
-    }
-
-    if !buf.has_remaining() {
-        return Err(ComponentReadError::BufferTooShort);
-    }
-    let allowed_entities = if buf.try_get_u8()? != 0 {
-        Some(read_holder_set(buf)?)
-    } else {
-        None
-    };
-
-    if buf.remaining() < 5 {
-        return Err(ComponentReadError::BufferTooShort);
-    }
-    let dispensable = buf.try_get_u8()? != 0;
-    let swappable = buf.try_get_u8()? != 0;
-    let damage_on_hurt = buf.try_get_u8()? != 0;
-    let equip_on_interact = buf.try_get_u8()? != 0;
-    let can_be_sheared = buf.try_get_u8()? != 0;
-    skip_sound(buf)?;
-
-    Ok(Equippable {
+    skip_optional_sound(buf)?; // equipSound
+    read_nullable(buf, read_string)?; // model
+    read_nullable(buf, read_string)?; // cameraOverlay
+    let equippable = Equippable {
         slot,
-        allowed_entities,
-        dispensable,
-        swappable,
-        damage_on_hurt,
-        equip_on_interact,
-        can_be_sheared,
-    })
+        allowed_entities: read_nullable(buf, read_holder_set)?,
+        dispensable: read_bool(buf)?,
+        swappable: read_bool(buf)?,
+        damage_on_hurt: read_bool(buf)?,
+        equip_on_interact: read_bool(buf)?,
+        can_be_sheared: read_bool(buf)?,
+    };
+    skip_optional_sound(buf)?; // shearingSound
+    Ok(equippable)
 }
 
 /// Skip a sound reference
@@ -1655,25 +1458,13 @@ fn skip_optional_sound(buf: &mut Bytes) -> Result<(), ComponentReadError> {
     Ok(())
 }
 
-/// Reads MCProtocolLib's boolean-prefixed nullable kinetic condition encoding.
-fn read_optional_kinetic_condition(
-    buf: &mut Bytes,
-) -> Result<Option<KineticWeaponCondition>, ComponentReadError> {
-    if !buf.has_remaining() {
-        return Err(ComponentReadError::BufferTooShort);
-    }
-    if buf.try_get_u8()? == 0 {
-        return Ok(None);
-    }
-    let max_duration_ticks = read_varint(buf)?;
-    if buf.remaining() < 8 {
-        return Err(ComponentReadError::BufferTooShort);
-    }
-    Ok(Some(KineticWeaponCondition {
-        max_duration_ticks,
+/// Ported from: `ItemTypes.readKineticCondition`
+fn read_kinetic_condition(buf: &mut Bytes) -> Result<KineticWeaponCondition, ComponentReadError> {
+    Ok(KineticWeaponCondition {
+        max_duration_ticks: read_varint(buf)?,
         min_speed: buf.try_get_f32()?,
         min_relative_speed: buf.try_get_f32()?,
-    }))
+    })
 }
 
 /// Skip an optional item stack (recursive structure)
@@ -1728,12 +1519,7 @@ pub(crate) fn write_item_stack_template(buf: &mut BytesMut, stack: &ItemStackTem
 ///
 /// Ported from: `DataComponentTypes.CONTAINER`
 pub fn read_container(mut value: Bytes) -> Result<Vec<Option<ItemStackTemplate>>, ComponentReadError> {
-    let count = read_count_max(&mut value, 256)?;
-    (0..count)
-        .map(|_| {
-            read_bool(&mut value)?.then(|| read_item_stack_template(&mut value)).transpose()
-        })
-        .collect()
+    read_list_max(&mut value, 256, |value| read_nullable(value, read_item_stack_template))
 }
 
 /// Ported from: `MinecraftTypes.readResolvableProfile`
@@ -1814,71 +1600,16 @@ pub fn skip_data_component_patch(buf: &mut Bytes) -> Result<(), ComponentReadErr
 
     // Null components are just type IDs to remove
     for _ in 0..null_count {
-        let component_id = read_varint(buf)?;
-        data_component_type_from_wire_id(component_id)
-            .ok_or(ComponentReadError::UnknownComponentType(component_id))?;
+        read_component_type(buf)?;
     }
 
     Ok(())
 }
 
-/// Read a data component patch (list of components), producing an actual [`DataComponents`]
-/// value instead of discarding the bytes like [`skip_data_component_patch`] does.
+/// Read the components that an item adds and removes. A removed component is not the same as a
+/// missing one, which the item gets from its default components.
 ///
-/// Ported from: `MinecraftTypes.readDataComponentPatch` in
-/// `upstream/GeyserMC/MCProtocolLib/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/codec/MinecraftTypes.java`
-/// (the `untrusted = false` branch - this is the one all clientbound item-carrying packets use;
-/// see `MinecraftTypes.readOptionalItemStack(ByteBuf)`).
-///
-/// This is the value-producing counterpart of [`skip_data_component_patch`]: every component
-/// type still gets its bytes consumed exactly as before (correctness of subsequent parsing
-/// never depended on which types we bother decoding), but a handful of types Geyserite
-/// currently has downstream logic for (see [`crate::data::DataComponentType`] doc / the
-/// component IDs matched below) are additionally parsed into a real value and stored in the
-/// returned [`DataComponents`]. Every other type is skipped via the exact same
-/// [`skip_component_value`] this always used, so this function can never diverge in how many
-/// bytes it consumes for those - only the newly-added match arms below (which mirror the same
-/// primitives `skip_component_value` uses: [`read_nbt`]/`skip_nbt` walk identical NBT bytes,
-/// and [`read_armor_trim`] is the very function `skip_component_value`'s TRIM arm already
-/// delegates to) carry any risk of a wire-format mismatch, and those primitives are shared
-/// with (not duplicated from) the skip path.
-///
-/// Component types decoded here and why:
-/// - `MaxStackSize` (1), `MaxDamage` (2), `Damage` (3): single VarInt (`IntComponentType`).
-/// - `Unbreakable` (4): unit marker (`unitReader()` - zero bytes).
-/// - `CustomName` (6): NBT-encoded text component, converted to a JSON string via
-///   `NbtComponentSerializer.tagComponentToJson` - same helper already used for advancement
-///   titles/descriptions in `packets/clientbound.rs`.
-/// - `Lore` (11): VarInt-counted list of the same NBT text-component format as `CustomName`.
-/// - `Enchantments` (13) and `StoredEnchantments` (42): VarInt-counted list of
-///   `(enchantment id, level)` VarInt pairs (`ItemTypes.readItemEnchantments`).
-/// - `Equippable` (32): slot, allowed-entity holder set, and behavior flags from
-///   `ItemTypes.readEquippable`; sound/model fields are walked but not retained because no
-///   current translator consumes them.
-/// - `Trim` (54): delegates to [`read_armor_trim`], the pre-existing value-producing parser
-///   `skip_component_value`'s own TRIM arm already uses (ported in the trim-NBT PR).
-/// - `Instrument` (59, stale id - see [`DataComponentType`]'s doc comment): delegates to
-///   [`read_instrument_holder`] (goat horn sound-effect data).
-/// - `ProvidesTrimMaterial` (60, stale id - see [`DataComponentType`]'s doc comment): delegates
-///   to [`read_trim_material_holder`] (declares which trim material an item provides).
-/// - `PotionContents` (49): optional potion-id VarInt, optional custom-color Int, custom-effects
-///   list, optional custom-name String - exact same layout `skip_component_value`'s PotionContents
-///   (49) arm already consumes (see there). Only `potionId`/`customColor` are retained (the two
-///   fields the Rust [`PotionContents`] struct models); `customEffects`/`customName` are still
-///   walked byte-for-byte via the same [`skip_mob_effect_instance`]/`read_string` calls the skip
-///   path uses, just discarded - nothing downstream reads them yet (matches how `Trim`'s
-///   `description` field and `Lore`'s tooltip-visibility flag are handled: parse only what a real
-///   caller consumes, walk the rest for alignment).
-///
-/// All other component types are skipped (their bytes are still correctly consumed so later
-/// components in the same patch parse correctly) but not retained - `Geyserite` has no
-/// downstream logic that reads them yet. When that changes, add a match arm here the same way;
-/// this function's `_ => skip_component_value(...)` default keeps every other type working
-/// without needing to be touched.
-///
-/// The patch's second VarInt count is represented by [`DataComponents::mark_removed`]. This
-/// preserves Java's distinction between an omitted component (inherit the item default) and an
-/// explicit null component (remove that inherited default).
+/// Ported from: `MinecraftTypes.readDataComponentPatch`
 pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, ComponentReadError> {
     read_component_patch(buf, false)
 }
@@ -1900,10 +1631,7 @@ fn read_component_patch(
     let mut components = DataComponents::new();
     read_components(buf, non_null_count, untrusted, &mut components)?;
     for _ in 0..null_count {
-        let component_id = read_varint(buf)?;
-        let component_type = data_component_type_from_wire_id(component_id)
-            .ok_or(ComponentReadError::UnknownComponentType(component_id))?;
-        components.mark_removed(component_type);
+        components.mark_removed(read_component_type(buf)?);
     }
 
     Ok(components)
@@ -1926,459 +1654,29 @@ fn read_components(
     components: &mut DataComponents,
 ) -> Result<(), ComponentReadError> {
     for _ in 0..count {
-        let component_id = read_varint(buf)?;
+        let component_type = read_component_type(buf)?;
         if untrusted {
             read_varint(buf)?; // length
         }
         let start = buf.clone();
-        match component_id {
-            // UseEffects: two flags and a speed multiplier.
-            5 => {
-                if buf.remaining() < 6 { return Err(ComponentReadError::BufferTooShort); }
-                components.put(DataComponentType::UseEffects, DataComponentValue::UseEffects(UseEffects {
-                    can_sprint: buf.try_get_u8()? != 0,
-                    interact_vibrations: buf.try_get_u8()? != 0,
-                    speed_multiplier: buf.try_get_f32()?,
-                }));
+        let value = read_component_value(buf, component_type)?;
+        let wire = start.slice(..start.len() - buf.len());
+        match value {
+            Some(value) => {
+                components.put(component_type, value);
+                components.wire.insert(component_type, wire.to_vec().into_boxed_slice());
             }
-            // MaxStackSize
-            1 => {
-                let value = read_varint(buf)?;
-                components.put(
-                    DataComponentType::MaxStackSize,
-                    DataComponentValue::Int(value),
-                );
-            }
-            // MaxDamage
-            2 => {
-                let value = read_varint(buf)?;
-                components.put(DataComponentType::MaxDamage, DataComponentValue::Int(value));
-            }
-            // Damage
-            3 => {
-                let value = read_varint(buf)?;
-                components.put(DataComponentType::Damage, DataComponentValue::Int(value));
-            }
-            // Unbreakable - unit type, no bytes on the wire; presence alone is the value.
-            4 => {
-                components.put(DataComponentType::Unbreakable, DataComponentValue::Unit);
-            }
-            // UseCooldown - seconds followed by an optional resource location.
-            26 => {
-                if buf.remaining() < 5 {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let seconds = buf.try_get_f32()?;
-                let cooldown_group = if buf.try_get_u8()? != 0 {
-                    Some(read_string(buf)?)
-                } else {
-                    None
-                };
-                components.put(
-                    DataComponentType::UseCooldown,
-                    DataComponentValue::UseCooldown(UseCooldown {
-                        seconds,
-                        cooldown_group,
-                    }),
-                );
-            }
-            // Boolean component used by the component-NBT converter.
-            21 => {
-                if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
-                components.put(DataComponentType::EnchantmentGlintOverride, DataComponentValue::Bool(buf.try_get_u8()? != 0));
-            }
-            // Food properties are fully consumed by the Bedrock food component.
-            23 => {
-                let nutrition = read_varint(buf)?;
-                if buf.remaining() < 5 { return Err(ComponentReadError::BufferTooShort); }
-                components.put(DataComponentType::Food, DataComponentValue::Food(FoodProperties {
-                    nutrition,
-                    saturation: buf.try_get_f32()?,
-                    can_always_eat: buf.try_get_u8()? != 0,
-                }));
-            }
-            // Consumable: retain the duration/animation and walk the sound/effect tail exactly.
-            24 => {
-                if buf.remaining() < 4 { return Err(ComponentReadError::BufferTooShort); }
-                let consume_seconds = buf.try_get_f32()?;
-                let animation = read_varint(buf)?;
-                skip_sound(buf)?;
-                if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
-                let _ = buf.try_get_u8()?;
-                let effect_count = read_count(buf)?;
-                for _ in 0..effect_count { skip_consume_effect(buf)?; }
-                components.put(DataComponentType::Consumable, DataComponentValue::Consumable(Consumable { consume_seconds, animation }));
-            }
-            28 => {
-                let rule_count = read_count(buf)?;
-                let mut rules = Vec::with_capacity(rule_count);
-                for _ in 0..rule_count {
-                    let blocks = read_holder_set(buf)?;
-                    if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
-                    let speed = if buf.try_get_u8()? != 0 {
-                        if buf.remaining() < 4 { return Err(ComponentReadError::BufferTooShort); }
-                        Some(buf.try_get_f32()?)
-                    } else {
-                        None
-                    };
-                    if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
-                    let correct_for_drops = if buf.try_get_u8()? != 0 {
-                        if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
-                        Some(buf.try_get_u8()? != 0)
-                    } else {
-                        None
-                    };
-                    rules.push(ToolRule { blocks, speed, correct_for_drops });
-                }
-                if buf.remaining() < 4 { return Err(ComponentReadError::BufferTooShort); }
-                let default_mining_speed = buf.try_get_f32()?;
-                let damage_per_block = read_varint(buf)?;
-                if !buf.has_remaining() { return Err(ComponentReadError::BufferTooShort); }
-                let can_destroy_blocks_in_creative = buf.try_get_u8()? != 0;
-                components.put(DataComponentType::Tool, DataComponentValue::Tool(ToolData {
-                    rules,
-                    default_mining_speed,
-                    damage_per_block,
-                    can_destroy_blocks_in_creative,
-                }));
-            }
-            // AttackRange is six Java floats; only the first five are used by Geyser's Bedrock NBT.
-            30 => {
-                if buf.remaining() < 24 { return Err(ComponentReadError::BufferTooShort); }
-                let range = AttackRange { min_reach: buf.try_get_f32()?, max_reach: buf.try_get_f32()?, min_creative_reach: buf.try_get_f32()?, max_creative_reach: buf.try_get_f32()?, hitbox_margin: buf.try_get_f32()? };
-                let _mob_factor = buf.try_get_f32()?;
-                components.put(DataComponentType::AttackRange, DataComponentValue::AttackRange(range));
-            }
-            31 => components.put(DataComponentType::Enchantable, DataComponentValue::Int(read_varint(buf)?)),
-            // Keep raw repairable holders. Registry IDs cannot be expanded to identifiers here,
-            // but their presence remains observable after gathering default components.
-            33 => components.put(DataComponentType::Repairable, DataComponentValue::Repairable(read_holder_set(buf)?)),
-            // Bedrock only consumes piercing weapon presence; still walk MCProtocolLib's exact
-            // booleans plus two nullable Sound values.
-            38 => {
-                if buf.remaining() < 2 { return Err(ComponentReadError::BufferTooShort); }
-                buf.advance(2);
-                skip_optional_sound(buf)?;
-                skip_optional_sound(buf)?;
-                components.put(DataComponentType::PiercingWeapon, DataComponentValue::Unit);
-            }
-            // Preserve the KineticWeapon values used by Geyser's component NBT conversion,
-            // while consuming the unused condition and sound fields exactly.
-            39 => {
-                let _contact_cooldown_ticks = read_varint(buf)?;
-                let delay_ticks = read_varint(buf)?;
-                let dismount_conditions = read_optional_kinetic_condition(buf)?;
-                let _knockback_conditions = read_optional_kinetic_condition(buf)?;
-                let _damage_conditions = read_optional_kinetic_condition(buf)?;
-                if buf.remaining() < 8 { return Err(ComponentReadError::BufferTooShort); }
-                buf.advance(8); // forwardMovement + damageMultiplier
-                skip_optional_sound(buf)?;
-                skip_optional_sound(buf)?;
-                components.put(DataComponentType::KineticWeapon, DataComponentValue::KineticWeapon(KineticWeapon { delay_ticks, dismount_conditions }));
-            }
-            // Swing type is Java-only; Geyser converts the duration to Bedrock seconds.
-            40 => {
-                let _type = read_varint(buf)?;
-                let duration = read_varint(buf)?;
-                components.put(DataComponentType::SwingAnimation, DataComponentValue::SwingAnimation(SwingAnimation { duration }));
-            }
-            // CustomName - NBT text component, converted to JSON the same way advancement
-            // titles/descriptions are (see packets/clientbound.rs).
-            // ItemName - same encoding
-            9 => {
-                components.put(
-                    DataComponentType::ItemName,
-                    DataComponentValue::TextComponent(read_text_component(buf)?),
-                );
-            }
-            12 => components.put(DataComponentType::Rarity, DataComponentValue::Int(read_varint(buf)?)),
-            6 => {
-                let json = read_text_component(buf)?;
-                components.put(
-                    DataComponentType::CustomName,
-                    DataComponentValue::TextComponent(json),
-                );
-            }
-            // ItemModel - a resource location. This is the primary lookup key for v2 custom
-            // item definitions, so retaining it is required rather than merely skipping it.
-            10 => {
-                components.put(
-                    DataComponentType::ItemModel,
-                    DataComponentValue::String(read_string(buf)?),
-                );
-            }
-            // Lore - VarInt-counted list of NBT text components, same conversion as CustomName.
-            11 => {
-                let count = read_count_max(buf, 256)?;
-                let mut lore = Vec::with_capacity(count);
-                for _ in 0..count {
-                    lore.push(read_text_component(buf)?);
-                }
-                components.put(
-                    DataComponentType::Lore,
-                    DataComponentValue::StringList(lore),
-                );
-            }
-            // TooltipDisplay - hide-tooltip flag followed by the component types whose
-            // derived tooltip sections are hidden.
-            18 => {
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let hide_tooltip = buf.try_get_u8()? != 0;
-                let hidden_count = read_count(buf)?;
-                let mut hidden_components = Vec::with_capacity(hidden_count);
-                for _ in 0..hidden_count {
-                    let component_id = read_varint(buf)?;
-                    let component_type = DataComponentType::from_id(component_id).ok_or(
-                        ComponentReadError::InvalidData(format!(
-                            "unknown tooltip component type id {component_id}"
-                        )),
-                    )?;
-                    hidden_components.push(component_type);
-                }
-                components.put(
-                    DataComponentType::TooltipDisplay,
-                    DataComponentValue::TooltipDisplay(TooltipDisplay {
-                        hide_tooltip,
-                        hidden_components,
-                    }),
-                );
-            }
-            // DyedColor and MapColor are plain ints
-            44 | 45 => {
-                if buf.remaining() < 4 {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let component_type = if component_id == 44 {
-                    DataComponentType::DyedColor
-                } else {
-                    DataComponentType::MapColor
-                };
-                components.put(component_type, DataComponentValue::Int(buf.try_get_i32()?));
-            }
-            // Enchantments - VarInt-counted list of (enchantment id, level) VarInt pairs.
-            // Matches skip_component_value's handling of the same ID (see there).
-            13 | 42 => {
-                let count = read_count(buf)?;
-                let mut enchantments = Vec::with_capacity(count);
-                for _ in 0..count {
-                    let id = read_varint(buf)?;
-                    let level = read_varint(buf)?;
-                    enchantments.push(Enchantment { id, level });
-                }
-                components.put(
-                    if component_id == 13 { DataComponentType::Enchantments } else { DataComponentType::StoredEnchantments },
-                    DataComponentValue::Enchantments(ItemEnchantments {
-                        enchantments,
-                        // Not present on the wire (see ItemTypes.readItemEnchantments) - this
-                        // mirrors ItemComponents::to_data_components's own default when writing
-                        // enchantments back out, since nothing currently reads this flag.
-                        show_in_tooltip: true,
-                    }),
-                );
-            }
-            // AdventureModePredicate (CanPlaceOn=14, CanBreak=15) - both use the same wire
-            // shape (`ItemTypes.readAdventureModePredicate`). NBT/DataComponentMatchers are
-            // still walked for byte alignment (see `read_block_predicate`) but not retained,
-            // matching Java's own `BlockUtils.blockMatchesPredicate`, which never checks them.
-            14 | 15 => {
-                let predicate_count = read_count(buf)?;
-                let mut predicates = Vec::with_capacity(predicate_count);
-                for _ in 0..predicate_count {
-                    predicates.push(read_block_predicate(buf)?);
-                }
-                let component_type = if component_id == 14 {
-                    DataComponentType::CanPlaceOn
-                } else {
-                    DataComponentType::CanBreak
-                };
-                components.put(
-                    component_type,
-                    DataComponentValue::AdventureModePredicate(AdventureModePredicate { predicates }),
-                );
-            }
-            // `ItemTypes.readItemAttributeModifiers`, including the per-entry display value.
-            16 => {
-                let count = read_count(buf)?;
-                let mut modifiers = Vec::with_capacity(count);
-                for _ in 0..count {
-                    let attribute = read_varint(buf)?;
-                    let id = read_string(buf)?;
-                    if buf.remaining() < 8 { return Err(ComponentReadError::BufferTooShort); }
-                    let amount = buf.try_get_f64()?;
-                    let operation = match read_varint(buf)? { 0 => AttributeModifierOperation::Add, 1 => AttributeModifierOperation::AddMultipliedBase, 2 => AttributeModifierOperation::AddMultipliedTotal, other => return Err(ComponentReadError::InvalidData(format!("invalid attribute modifier operation {other}"))) };
-                    let slot = match read_varint(buf)? { 0 => EquipmentSlotGroup::Any, 1 => EquipmentSlotGroup::MainHand, 2 => EquipmentSlotGroup::OffHand, 3 => EquipmentSlotGroup::Hand, 4 => EquipmentSlotGroup::Feet, 5 => EquipmentSlotGroup::Legs, 6 => EquipmentSlotGroup::Chest, 7 => EquipmentSlotGroup::Head, 8 => EquipmentSlotGroup::Armor, 9 => EquipmentSlotGroup::Body, 10 => EquipmentSlotGroup::Saddle, other => return Err(ComponentReadError::InvalidData(format!("invalid equipment slot group {other}"))) };
-                    let display = match read_varint(buf)? { 0 => AttributeModifierDisplay::Default, 1 => AttributeModifierDisplay::Hidden, 2 => AttributeModifierDisplay::Override(read_text_component(buf)?), _ => AttributeModifierDisplay::Default };
-                    modifiers.push(ItemAttributeModifierEntry { attribute, id, amount, operation, slot, display });
-                }
-                components.put(DataComponentType::AttributeModifiers, DataComponentValue::AttributeModifiers(ItemAttributeModifiers { modifiers }));
-            }
-            // CustomModelData - four wire lists in MCProtocolLib's exact order.
-            17 => {
-                let float_count = read_count(buf)?;
-                if buf.remaining() < float_count.saturating_mul(4) {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let mut floats = Vec::with_capacity(float_count);
-                for _ in 0..float_count { floats.push(buf.try_get_f32()?); }
-
-                let bool_count = read_count(buf)?;
-                if buf.remaining() < bool_count { return Err(ComponentReadError::BufferTooShort); }
-                let mut bools = Vec::with_capacity(bool_count);
-                for _ in 0..bool_count { bools.push(buf.try_get_u8()? != 0); }
-
-                let string_count = read_count(buf)?;
-                let mut strings = Vec::with_capacity(string_count);
-                for _ in 0..string_count { strings.push(read_string(buf)?); }
-
-                let color_count = read_count(buf)?;
-                if buf.remaining() < color_count.saturating_mul(4) {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let mut colors = Vec::with_capacity(color_count);
-                for _ in 0..color_count { colors.push(buf.try_get_i32()?); }
-
-                components.put(
-                    DataComponentType::CustomModelData,
-                    DataComponentValue::CustomModelData(CustomModelData { floats, bools, strings, colors }),
-                );
-            }
-            // Equippable - complete ItemTypes.readEquippable wire layout. Retained for
-            // LivingEntity equip-on-interact and shearable-equipment decisions.
-            32 => {
-                let equippable = read_equippable(buf)?;
-                components.put(
-                    DataComponentType::Equippable,
-                    DataComponentValue::Equippable(equippable),
-                );
-            }
-            // Trim - id 56 in the fac896ef3/26.2 registration order.
-            56 => {
-                let trim = read_armor_trim(buf)?;
-                components.put(DataComponentType::Trim, DataComponentValue::Trim(trim));
-            }
-            // Instrument - id 61 in the fac896ef3/26.2 registration order.
-            61 => {
-                let instrument = read_instrument_holder(buf)?;
-                components.put(
-                    DataComponentType::Instrument,
-                    DataComponentValue::Instrument(instrument),
-                );
-            }
-            // ProvidesTrimMaterial - id 62 in the fac896ef3/26.2 registration order.
-            62 => {
-                let material = read_trim_material_holder(buf)?;
-                components.put(
-                    DataComponentType::ProvidesTrimMaterial,
-                    DataComponentValue::ProvidesTrimMaterial(material),
-                );
-            }
-            // JukeboxPlayable - direct Holder<JukeboxSong>, id 64 in 26.2.
-            64 => {
-                let song = read_jukebox_song_holder(buf)?;
-                components.put(
-                    DataComponentType::JukeboxPlayable,
-                    DataComponentValue::JukeboxPlayable(song),
-                );
-            }
-            // PotionContents - id 51 in the 26.2 registration order.
-            // see this function's doc comment for exactly what's retained vs. discarded.
-            51 => {
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let has_potion = buf.try_get_u8()? != 0;
-                let potion_id = if has_potion { read_varint(buf)? } else { -1 };
-
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let has_color = buf.try_get_u8()? != 0;
-                let custom_color = if has_color {
-                    if buf.remaining() < 4 {
-                        return Err(ComponentReadError::BufferTooShort);
-                    }
-                    buf.try_get_i32()?
-                } else {
-                    -1
-                };
-
-                // Custom effects list - not modeled (nothing downstream reads it yet), but must
-                // still be consumed so later components in the patch parse correctly.
-                let effect_count = read_count(buf)?;
-                for _ in 0..effect_count {
-                    skip_mob_effect_instance(buf)?;
-                }
-
-                // Optional custom name - same reasoning as the custom effects list above.
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let has_name = buf.try_get_u8()? != 0;
-                if has_name {
-                    let _ = read_string(buf)?;
-                }
-
-                components.put(
-                    DataComponentType::PotionContents,
-                    DataComponentValue::PotionContents(PotionContents {
-                        potion_id,
-                        custom_color,
-                    }),
-                );
-            }
-            // ChargedProjectiles is a VarInt-counted list of item-stack templates. Preserve
-            // the exact templates; predicates distinguish rockets from arrows and inspect
-            // their counts, while living hand state only needs the list's non-empty state.
-            49 => {
-                let count = read_count_max(buf, 1024)?;
-                let stacks = (0..count).map(|_| read_item_stack_template(buf)).collect::<Result<Vec<_>, _>>()?;
-                components.put(
-                    DataComponentType::ChargedProjectiles,
-                    DataComponentValue::ItemStackList(stacks),
-                );
-            }
-            // BUNDLE_CONTENTS immediately follows CHARGED_PROJECTILES in the fac896ef3
-            // wire registry. Its value has the identical template-list encoding.
-            50 => {
-                let count = read_count(buf)?;
-                let stacks = (0..count).map(|_| read_item_stack_template(buf)).collect::<Result<Vec<_>, _>>()?;
-                components.put(
-                    DataComponentType::BundleContents,
-                    DataComponentValue::ItemStackList(stacks),
-                );
-            }
-            70 => {
-                let profile = read_resolvable_profile(buf)?;
-                components.set_profile(profile);
-            }
-            // The other components that are a single number
-            8 | 19 | 41 | 43 | 46 | 48 | 63 | 73 | 82..=102 | 104..=110 => {
-                let value = DataComponentValue::Int(read_varint(buf)?);
-                if let Some(component_type) = DataComponentType::from_id(component_id) {
-                    components.put(component_type, value);
-                }
-            }
-            other => {
-                // No logic reads this component yet, but its presence and content still matter:
-                // two stacks only merge if all of their components are the same.
-                skip_component_value(buf, other)?;
-                if let Some(component_type) = DataComponentType::from_id(other) {
-                    let value = start.slice(..start.len() - buf.len()).to_vec();
-                    components.put(component_type, DataComponentValue::Raw(value));
-                }
-                continue;
-            }
-        }
-        if let Some(component_type) = data_component_type_from_wire_id(component_id) {
-            let value = start.slice(..start.len() - buf.len());
-            components.wire.insert(component_type, value.to_vec().into_boxed_slice());
+            // Its presence and content still matter: two stacks only merge if all of their
+            // components are the same
+            None => components.put(component_type, DataComponentValue::Raw(wire.to_vec())),
         }
     }
-
-    // Null components remove a component from the underlying item's base component set.
     Ok(())
+}
+
+fn read_component_type(buf: &mut Bytes) -> Result<DataComponentType, ComponentReadError> {
+    let id = read_varint(buf)?;
+    DataComponentType::from_id(id).ok_or(ComponentReadError::UnknownComponentType(id))
 }
 
 /// Writes a component patch.
@@ -2447,7 +1745,7 @@ fn write_component_value(
 ) -> Result<(), ComponentReadError> {
     match value {
         DataComponentValue::Int(value) => match component_type {
-            DataComponentType::DyedColor | DataComponentType::MapColor => buf.put_i32(*value),
+            DataComponentType::DyedColor => buf.put_i32(*value),
             _ => write_varint(buf, *value),
         },
         DataComponentValue::Float(value) => buf.put_f32(*value),
@@ -2482,6 +1780,7 @@ fn write_component_value(
             write_varint(buf, id + 1);
         }
         DataComponentValue::TooltipDisplay(value) => {
+            buf.put_u8(u8::from(value.split_lines));
             buf.put_u8(u8::from(value.hide_tooltip));
             write_varint(buf, value.hidden_components.len() as i32);
             for hidden in &value.hidden_components {
@@ -2494,6 +1793,11 @@ fn write_component_value(
                 write_item_stack_template(buf, stack);
             }
         }
+        DataComponentValue::PotDecorations(value) => {
+            for side in [&value.back, &value.left, &value.right, &value.front] {
+                crate::packet::write_nullable(buf, side.as_ref(), write_item_stack_template);
+            }
+        }
         _ => {
             return Err(ComponentReadError::InvalidData(format!(
                 "{component_type:?} can't be written"
@@ -2503,745 +1807,436 @@ fn write_component_value(
     Ok(())
 }
 
-/// Maps a fac896ef3 wire registration ID to its component kind.
-fn data_component_type_from_wire_id(component_id: i32) -> Option<DataComponentType> {
-    DataComponentType::from_id(component_id)
+/// Skip the value of a component
+pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), ComponentReadError> {
+    let component_type = DataComponentType::from_id(component_id)
+        .ok_or(ComponentReadError::UnknownComponentType(component_id))?;
+    read_component_value(buf, component_type)?;
+    Ok(())
 }
 
-/// Skip a component value based on its type ID
+/// Reads the value of a component. There is no value if no logic needs one yet, but its bytes are
+/// read all the same.
 ///
-/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponentTypes.java
-///
-/// This function properly consumes all bytes for the component type so that
-/// subsequent components can be read correctly.
-pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), ComponentReadError> {
-    match component_id {
-        // Unit types (no data)
-        4 | 20 | 34 => {
-            // Unbreakable, CreativeSlotLock, Glider
-            Ok(())
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/ItemTypes.java
+fn read_component_value(
+    buf: &mut Bytes,
+    component_type: DataComponentType,
+) -> Result<Option<DataComponentValue>, ComponentReadError> {
+    use DataComponentType as Type;
+    use DataComponentValue as Value;
+
+    Ok(Some(match component_type {
+        Type::MaxStackSize
+        | Type::MaxDamage
+        | Type::Damage
+        | Type::DamageType
+        | Type::Rarity
+        | Type::RepairCost
+        | Type::Enchantable
+        | Type::AdditionalTradeCost
+        | Type::BlockTransformer
+        | Type::VillagerFood
+        | Type::Dye
+        | Type::MapId
+        | Type::MapPostProcessing
+        | Type::OminousBottleAmplifier
+        | Type::BaseColor
+        | Type::VillagerVariant
+        | Type::WolfVariant
+        | Type::WolfSoundVariant
+        | Type::WolfCollar
+        | Type::FoxVariant
+        | Type::SalmonSize
+        | Type::ParrotVariant
+        | Type::TropicalFishPattern
+        | Type::TropicalFishBaseColor
+        | Type::TropicalFishPatternColor
+        | Type::MooshroomVariant
+        | Type::RabbitVariant
+        | Type::PigVariant
+        | Type::PigSoundVariant
+        | Type::CowVariant
+        | Type::CowSoundVariant
+        | Type::ChickenVariant
+        | Type::ChickenSoundVariant
+        | Type::ZombieNautilusVariant
+        | Type::FrogVariant
+        | Type::HorseVariant
+        | Type::LlamaVariant
+        | Type::AxolotlVariant
+        | Type::CatVariant
+        | Type::CatSoundVariant
+        | Type::CatCollar
+        | Type::SheepColor
+        | Type::ShulkerColor
+        | Type::ProvidesPotteryPattern
+        | Type::CushionColor => Value::Int(read_varint(buf)?),
+        Type::DyedColor => Value::Int(buf.try_get_i32()?),
+        Type::Unbreakable => Value::Unit,
+        Type::EnchantmentGlintOverride => Value::Bool(read_bool(buf)?),
+        Type::ItemModel => Value::String(read_string(buf)?),
+        Type::CustomName | Type::ItemName => Value::TextComponent(read_text_component(buf)?),
+        Type::Lore => Value::StringList(read_list_max(buf, 256, read_text_component)?),
+        Type::UseEffects => Value::UseEffects(UseEffects {
+            can_sprint: read_bool(buf)?,
+            interact_vibrations: read_bool(buf)?,
+            speed_multiplier: buf.try_get_f32()?,
+        }),
+        Type::Enchantments | Type::StoredEnchantments => Value::Enchantments(ItemEnchantments {
+            enchantments: read_list(buf, |buf| {
+                Ok(Enchantment { id: read_varint(buf)?, level: read_varint(buf)? })
+            })?,
+            show_in_tooltip: true,
+        }),
+        Type::CanPlaceOn | Type::CanBreak => {
+            let predicates = read_list(buf, read_block_predicate)?;
+            Value::AdventureModePredicate(AdventureModePredicate { predicates })
+        }
+        Type::AttributeModifiers => {
+            let modifiers = read_list(buf, read_attribute_modifier)?;
+            Value::AttributeModifiers(ItemAttributeModifiers { modifiers })
+        }
+        Type::CustomModelData => Value::CustomModelData(CustomModelData {
+            floats: read_list(buf, |buf| Ok(buf.try_get_f32()?))?,
+            bools: read_list(buf, read_bool)?,
+            strings: read_list(buf, read_string)?,
+            colors: read_list(buf, |buf| Ok(buf.try_get_i32()?))?,
+        }),
+        Type::TooltipDisplay => Value::TooltipDisplay(TooltipDisplay {
+            split_lines: read_bool(buf)?,
+            hide_tooltip: read_bool(buf)?,
+            hidden_components: read_list(buf, read_component_type)?,
+        }),
+        Type::Food => Value::Food(FoodProperties {
+            nutrition: read_varint(buf)?,
+            saturation: buf.try_get_f32()?,
+            can_always_eat: read_bool(buf)?,
+        }),
+        Type::Consumable => {
+            let consume_seconds = buf.try_get_f32()?;
+            let animation = read_varint(buf)?;
+            skip_optional_sound(buf)?;
+            read_bool(buf)?; // hasConsumeParticles
+            read_list(buf, skip_consume_effect)?;
+            Value::Consumable(Consumable { consume_seconds, animation })
+        }
+        Type::UseCooldown => Value::UseCooldown(UseCooldown {
+            seconds: buf.try_get_f32()?,
+            cooldown_group: read_nullable(buf, read_string)?,
+        }),
+        Type::Tool => Value::Tool(ToolData {
+            rules: read_list(buf, |buf| {
+                Ok(ToolRule {
+                    blocks: read_holder_set(buf)?,
+                    speed: read_nullable(buf, |buf| Ok(buf.try_get_f32()?))?,
+                    correct_for_drops: read_nullable(buf, read_bool)?,
+                })
+            })?,
+            default_mining_speed: buf.try_get_f32()?,
+            damage_per_block: read_varint(buf)?,
+            can_destroy_blocks_in_creative: read_bool(buf)?,
+        }),
+        Type::AttackRange => {
+            let range = AttackRange {
+                min_reach: buf.try_get_f32()?,
+                max_reach: buf.try_get_f32()?,
+                min_creative_reach: buf.try_get_f32()?,
+                max_creative_reach: buf.try_get_f32()?,
+                hitbox_margin: buf.try_get_f32()?,
+            };
+            buf.try_get_f32()?; // mobFactor
+            Value::AttackRange(range)
+        }
+        Type::Equippable => Value::Equippable(read_equippable(buf)?),
+        Type::Repairable => Value::Repairable(read_holder_set(buf)?),
+        // Bedrock only needs to know that the weapon is piercing
+        Type::PiercingWeapon => {
+            read_bool(buf)?; // dealsKnockback
+            read_bool(buf)?; // dismounts
+            skip_optional_sound(buf)?;
+            skip_optional_sound(buf)?; // hitSound
+            Value::Unit
+        }
+        Type::KineticWeapon => {
+            read_varint(buf)?; // contactCooldownTicks
+            let delay_ticks = read_varint(buf)?;
+            let dismount_conditions = read_nullable(buf, read_kinetic_condition)?;
+            read_nullable(buf, read_kinetic_condition)?; // knockbackConditions
+            read_nullable(buf, read_kinetic_condition)?; // damageConditions
+            buf.try_get_f32()?; // forwardMovement
+            buf.try_get_f32()?; // damageMultiplier
+            skip_optional_sound(buf)?;
+            skip_optional_sound(buf)?; // hitSound
+            Value::KineticWeapon(KineticWeapon { delay_ticks, dismount_conditions })
+        }
+        Type::AttackAnimation | Type::InteractAnimation => {
+            Value::SwingAnimation(SwingAnimation::read(buf)?)
+        }
+        Type::ChargedProjectiles => {
+            Value::ItemStackList(read_list_max(buf, 1024, read_item_stack_template)?)
+        }
+        Type::BundleContents => Value::ItemStackList(read_list(buf, read_item_stack_template)?),
+        Type::PotionContents => {
+            let potion_id = read_nullable(buf, read_varint)?.unwrap_or(-1);
+            let custom_color = read_nullable(buf, |buf| Ok(buf.try_get_i32()?))?.unwrap_or(-1);
+            read_list(buf, skip_mob_effect_instance)?; // customEffects
+            read_nullable(buf, read_string)?; // customName
+            Value::PotionContents(PotionContents { potion_id, custom_color })
+        }
+        Type::Trim => Value::Trim(read_armor_trim(buf)?),
+        Type::Instrument => Value::Instrument(read_instrument_holder(buf)?),
+        Type::ProvidesTrimMaterial => {
+            Value::ProvidesTrimMaterial(read_trim_material_holder(buf)?)
+        }
+        Type::JukeboxPlayable => Value::JukeboxPlayable(read_jukebox_song_holder(buf)?),
+        Type::Profile => Value::Profile(read_resolvable_profile(buf)?),
+        Type::PotDecorations => {
+            let mut side = || read_nullable(buf, read_item_stack_template);
+            Value::PotDecorations(Box::new(PotDecorations {
+                back: side()?,
+                left: side()?,
+                right: side()?,
+                front: side()?,
+            }))
         }
 
-        // IntangibleProjectile - reads empty NBT
-        22 => skip_nbt(buf),
-
-        // VarInt types
-        // IDs 82-110 are the variants of entities, except that a painting (103) may be custom
-        1 | 2 | 3 | 8 | 12 | 19 | 31 | 41 | 43 | 46 | 48 | 63 | 73 | 82..=102 | 104..=110 => {
-            let _ = read_varint(buf)?;
-            Ok(())
+        // Components that no logic reads
+        Type::CreativeSlotLock | Type::Glider | Type::Waxed => return Ok(None),
+        Type::CustomData
+        | Type::MapDecorations
+        | Type::DebugStickState
+        | Type::BucketEntityData
+        | Type::Lock
+        | Type::ContainerLoot => return skip_tag(buf, NBT_COMPOUND).map(|()| None),
+        Type::Recipes => return skip_tag(buf, NBT_LIST).map(|()| None),
+        Type::DispenseBehavior => {
+            check_tag(buf)?;
+            return skip_nbt(buf).map(|()| None);
         }
-
-        // Raw Int types (4 bytes)
-        44 | 45 => {
-            // DyedColor, MapColor
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(4);
-            Ok(())
+        Type::IntangibleProjectile => return skip_nbt(buf).map(|()| None),
+        Type::MinimumAttackCharge | Type::PotionDurationScale => {
+            buf.try_get_f32()?;
+            return Ok(None);
         }
-
-        // Float types
-        7 | 52 => {
-            // MinimumAttackCharge, PotionDurationScale
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(4);
-            Ok(())
+        Type::TooltipStyle | Type::NoteBlockSound => return read_string(buf).map(|_| None),
+        Type::UseRemainder | Type::SulfurCubeContent => {
+            return skip_item_stack_template(buf).map(|()| None)
         }
-
-        // Boolean types
-        21 => {
-            // EnchantmentGlintOverride
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(1);
-            Ok(())
+        Type::DamageResistant | Type::ProvidesBannerPatterns => {
+            return read_holder_set(buf).map(|_| None)
         }
-
-        // NBT/CompoundTag types
-        0 | 47 | 57 | 59 | 79 | 80 => {
-            // CustomData, MapDecorations, DebugStickState, BucketEntityData, Lock, ContainerLoot
-            skip_nbt(buf)
+        Type::Weapon => {
+            read_varint(buf)?; // itemDamagePerAttack
+            buf.try_get_f32()?; // disableBlockingForSeconds
+            return Ok(None);
         }
-
-        // ResourceLocation types
-        10 | 35 | 71 => {
-            // ItemModel, TooltipStyle, NoteBlockSound
-            skip_resource_location(buf)
-        }
-
-        // Text component types
-        6 | 9 => {
-            // CustomName, ItemName
-            skip_text_component(buf)
-        }
-
-        // Lore - list of text components
-        11 => {
-            let count = read_count_max(buf, 256)?;
-            for _ in 0..count {
-                skip_text_component(buf)?;
-            }
-            Ok(())
-        }
-
-        // UseEffects
-        5 => {
-            if buf.remaining() < 6 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(1 + 1 + 4); // canSprint + interactVibrations + speedMultiplier
-            Ok(())
-        }
-
-        // Enchantments, StoredEnchantments
-        13 | 42 => {
-            let count = read_count(buf)?;
-            for _ in 0..count {
-                let _ = read_varint(buf)?; // enchantment ID
-                let _ = read_varint(buf)?; // level
-            }
-            Ok(())
-        }
-
-        // AdventureModePredicate (CanPlaceOn, CanBreak)
-        14 | 15 => {
-            let predicate_count = read_count(buf)?;
-            for _ in 0..predicate_count {
-                // BlockPredicate
-                // Optional HolderSet
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let has_blocks = buf.try_get_u8()? != 0;
-                if has_blocks {
-                    skip_holder_set(buf)?;
-                }
-                // Optional properties list
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let has_properties = buf.try_get_u8()? != 0;
-                if has_properties {
-                    let prop_count = read_count(buf)?;
-                    for _ in 0..prop_count {
-                        let _ = read_string(buf)?; // name
-                        if !buf.has_remaining() {
-                            return Err(ComponentReadError::BufferTooShort);
-                        }
-                        let is_exact = buf.try_get_u8()? != 0;
-                        if is_exact {
-                            let _ = read_string(buf)?; // value
-                        } else {
-                            let _ = read_string(buf)?; // min
-                            let _ = read_string(buf)?; // max
-                        }
-                    }
-                }
-                // Optional NBT
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let has_nbt = buf.try_get_u8()? != 0;
-                if has_nbt {
-                    skip_nbt(buf)?;
-                }
-                // DataComponentMatchers
-                skip_data_component_matchers(buf)?;
-            }
-            Ok(())
-        }
-
-        // AttributeModifiers
-        16 => {
-            let modifier_count = read_count(buf)?;
-            for _ in 0..modifier_count {
-                let _ = read_varint(buf)?; // attribute ID
-                                           // AttributeModifier
-                skip_resource_location(buf)?; // ID
-                if buf.remaining() < 8 {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                buf.advance(8); // amount (double)
-                let _ = read_varint(buf)?; // operation
-                let _ = read_varint(buf)?; // slot
-                if read_varint(buf)? == 2 {
-                    skip_text_component(buf)?; // shown instead of the modifier
-                }
-            }
-            Ok(())
-        }
-
-        // CustomModelData
-        17 => {
-            // List of floats
-            let float_count = read_count(buf)?;
-            if buf.remaining() < float_count * 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(float_count * 4);
-            // List of booleans
-            let bool_count = read_count(buf)?;
-            if buf.remaining() < bool_count {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(bool_count);
-            // List of strings
-            let string_count = read_count(buf)?;
-            for _ in 0..string_count {
-                let _ = read_string(buf)?;
-            }
-            // List of colors (int)
-            let color_count = read_count(buf)?;
-            if buf.remaining() < color_count * 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(color_count * 4);
-            Ok(())
-        }
-
-        // TooltipDisplay
-        18 => {
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(1); // hideTooltip
-            let hidden_count = read_count(buf)?;
-            for _ in 0..hidden_count {
-                let _ = read_varint(buf)?; // component type ID
-            }
-            Ok(())
-        }
-
-        // Food
-        23 => {
-            let _ = read_varint(buf)?; // nutrition
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(4); // saturation (float)
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(1); // canAlwaysEat
-            Ok(())
-        }
-
-        // Consumable
-        24 => {
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(4); // consumeSeconds (float)
-            let _ = read_varint(buf)?; // animation
-            skip_sound(buf)?; // sound
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(1); // hasConsumeParticles
-                            // List of consume effects
-            let effect_count = read_count(buf)?;
-            for _ in 0..effect_count {
-                skip_consume_effect(buf)?;
-            }
-            Ok(())
-        }
-
-        // UseRemainder, SulfurCubeContent
-        25 | 78 => skip_item_stack_template(buf),
-
-        // UseCooldown
-        26 => {
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(4); // seconds (float)
-                            // Optional cooldown group
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let has_group = buf.try_get_u8()? != 0;
-            if has_group {
-                skip_resource_location(buf)?;
-            }
-            Ok(())
-        }
-
-        // Tool
-        28 => {
-            let rule_count = read_count(buf)?;
-            for _ in 0..rule_count {
-                skip_holder_set(buf)?; // blocks
-                                       // Optional speed
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let has_speed = buf.try_get_u8()? != 0;
-                if has_speed {
-                    if buf.remaining() < 4 {
-                        return Err(ComponentReadError::BufferTooShort);
-                    }
-                    buf.advance(4);
-                }
-                // Optional correctForDrops
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let has_correct = buf.try_get_u8()? != 0;
-                if has_correct {
-                    read_bool(buf)?;
-                }
-            }
-            if buf.remaining() < 5 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(4); // defaultMiningSpeed (float)
-            let _ = read_varint(buf)?; // damagePerBlock
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(1); // canDestroyBlocksInCreative
-            Ok(())
-        }
-
-        // Weapon
-        29 => {
-            let _ = read_varint(buf)?; // damagePerAttack
-            let _ = buf.try_get_f32()?; // disableBlockingForSeconds
-            Ok(())
-        }
-
-        // AttackRange
-        30 => {
-            if buf.remaining() < 24 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(24); // six AttackRange floats
-            Ok(())
-        }
-
-        // Equippable
-        32 => {
-            let _ = read_varint(buf)?; // slot
-            skip_sound(buf)?; // equipSound
-                              // Optional model
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let has_model = buf.try_get_u8()? != 0;
-            if has_model {
-                skip_resource_location(buf)?;
-            }
-            // Optional cameraOverlay
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let has_overlay = buf.try_get_u8()? != 0;
-            if has_overlay {
-                skip_resource_location(buf)?;
-            }
-            // Optional allowedEntities
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let has_allowed = buf.try_get_u8()? != 0;
-            if has_allowed {
-                skip_holder_set(buf)?;
-            }
-            if buf.remaining() < 5 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(5); // dispensable + swappable + damageOnHurt + equipOnInteract + canBeSheared
-            skip_sound(buf)?; // shearingSound
-            Ok(())
-        }
-
-        // DamageResistant, Repairable, ProvidesBannerPatterns
-        27 | 33 | 65 => skip_holder_set(buf),
-
-        // DeathProtection - list of consume effects
-        36 => {
-            let count = read_count(buf)?;
-            for _ in 0..count {
-                skip_consume_effect(buf)?;
-            }
-            Ok(())
-        }
-
-        // BlocksAttacks
-        37 => {
-            let _ = buf.try_get_f32()?; // blockDelaySeconds
-            let _ = buf.try_get_f32()?; // disableCooldownScale
-            for _ in 0..read_count(buf)? {
-                let _ = buf.try_get_f32()?; // horizontalBlockingAngle
-                read_nullable(buf, skip_holder_set)?; // damage types
-                let _ = buf.try_get_f32()?; // base
-                let _ = buf.try_get_f32()?; // factor
-            }
+        Type::DeathProtection => return read_list(buf, skip_consume_effect).map(|_| None),
+        Type::BlocksAttacks => {
+            buf.try_get_f32()?; // blockDelaySeconds
+            buf.try_get_f32()?; // disableCooldownScale
+            read_list(buf, |buf| {
+                buf.try_get_f32()?; // horizontalBlockingAngle
+                read_nullable(buf, read_holder_set)?; // type
+                buf.try_get_f32()?; // base
+                buf.try_get_f32()?; // factor
+                Ok(())
+            })?;
             for _item_damage in ["threshold", "base", "factor"] {
-                let _ = buf.try_get_f32()?;
+                buf.try_get_f32()?;
             }
-            read_nullable(buf, skip_holder_set)?; // bypassedBy
+            read_nullable(buf, read_holder_set)?; // bypassedBy
             skip_optional_sound(buf)?; // blockSound
             skip_optional_sound(buf)?; // disableSound
-            Ok(())
+            return Ok(None);
         }
-
-        // PiercingWeapon
-        38 => {
-            if buf.remaining() < 2 { return Err(ComponentReadError::BufferTooShort); }
-            buf.advance(2); // dealsKnockback + dismounts
-            skip_optional_sound(buf)?;
-            skip_optional_sound(buf)?;
-            Ok(())
+        Type::SuspiciousStewEffects => {
+            read_list(buf, |buf| {
+                read_varint(buf)?; // mobEffectId
+                read_varint(buf) // duration
+            })?;
+            return Ok(None);
         }
-
-        // KineticWeapon
-        39 => {
-            let _ = read_varint(buf)?; // contactCooldownTicks
-            let _ = read_varint(buf)?; // delayTicks
-            for _ in 0..3 {
-                let _ = read_optional_kinetic_condition(buf)?;
+        Type::WritableBookContent => {
+            read_list(buf, |buf| read_filterable(buf, read_string))?;
+            return Ok(None);
+        }
+        Type::WrittenBookContent => {
+            read_filterable(buf, read_string)?; // title
+            read_string(buf)?; // author
+            read_varint(buf)?; // generation
+            read_list(buf, |buf| read_filterable(buf, read_text_component))?; // pages
+            read_bool(buf)?; // resolved
+            return Ok(None);
+        }
+        Type::EntityData => {
+            read_entity_type(buf)?;
+            return skip_tag(buf, NBT_COMPOUND).map(|()| None);
+        }
+        Type::BlockEntityData => {
+            let id = read_varint(buf)?;
+            if super::level::BlockEntityType::from_id(id).is_none() {
+                return Err(ComponentReadError::InvalidData(format!("Unknown block entity {id}")));
             }
-            if buf.remaining() < 8 { return Err(ComponentReadError::BufferTooShort); }
-            buf.advance(8); // forwardMovement + damageMultiplier
-            skip_optional_sound(buf)?;
-            skip_optional_sound(buf)?;
-            Ok(())
+            return skip_tag(buf, NBT_COMPOUND).map(|()| None);
         }
-
-        // SwingAnimation
-        40 => {
-            let _ = read_varint(buf)?; // type
-            let _ = read_varint(buf)?; // duration
-            Ok(())
+        Type::LodestoneTracker => {
+            read_nullable(buf, |buf| {
+                read_string(buf)?; // dimension
+                Ok(buf.try_get_i64()?) // position
+            })?;
+            read_bool(buf)?; // tracked
+            return Ok(None);
         }
-
-        // ChargedProjectiles, BundleContents
-        49 | 50 => {
-            let max = if component_id == 49 { 1024 } else { usize::MAX };
-            let count = read_count_max(buf, max)?;
-            for _ in 0..count {
-                skip_item_stack_template(buf)?;
+        Type::FireworkExplosion => return skip_firework_explosion(buf).map(|()| None),
+        Type::Fireworks => {
+            read_varint(buf)?; // flightDuration
+            return read_list(buf, skip_firework_explosion).map(|_| None);
+        }
+        Type::BannerPatterns => {
+            read_list(buf, |buf| {
+                if read_varint(buf)? == 0 {
+                    read_string(buf)?; // assetId
+                    read_string(buf)?; // translationKey
+                }
+                read_varint(buf) // colorId
+            })?;
+            return Ok(None);
+        }
+        Type::Container => {
+            read_list_max(buf, 256, |buf| read_nullable(buf, skip_item_stack_template))?;
+            return Ok(None);
+        }
+        Type::BlockState => {
+            read_list(buf, |buf| {
+                read_string(buf)?; // name
+                read_string(buf) // value
+            })?;
+            return Ok(None);
+        }
+        Type::Bees => {
+            read_list(buf, |buf| {
+                read_entity_type(buf)?;
+                skip_tag(buf, NBT_COMPOUND)?;
+                read_varint(buf)?; // ticksInHive
+                read_varint(buf) // minTicksInHive
+            })?;
+            return Ok(None);
+        }
+        Type::BreakSound => return skip_sound(buf).map(|()| None),
+        Type::Compostable => return skip_resolvable_number(buf).map(|()| None),
+        Type::CookingFuel | Type::BrewingFuel => {
+            skip_resolvable_number(buf)?; // burnTime or uses
+            skip_resolvable_number(buf)?; // speedMultiplier
+            return Ok(None);
+        }
+        Type::MobVisibility => {
+            read_holder_set(buf)?; // targetingEntityTypes
+            buf.try_get_f32()?; // visibility
+            return Ok(None);
+        }
+        Type::PaintingVariant => {
+            if read_varint(buf)? == 0 {
+                read_varint(buf)?; // width
+                read_varint(buf)?; // height
+                read_string(buf)?; // assetId
+                read_nullable(buf, read_text_component)?; // title
+                read_nullable(buf, read_text_component)?; // author
             }
-            Ok(())
+            return Ok(None);
         }
-
-        // Container - its slots may be empty
-        75 => {
-            let count = read_count_max(buf, 256)?;
-            for _ in 0..count {
-                if read_bool(buf)? {
-                    skip_item_stack_template(buf)?;
+        Type::SignTextFront | Type::SignTextBack => {
+            for _message in 0..4 {
+                read_text_component(buf)?;
+            }
+            if read_bool(buf)? {
+                for _filtered_message in 0..4 {
+                    read_text_component(buf)?;
                 }
             }
-            Ok(())
+            read_varint(buf)?; // color
+            read_bool(buf)?; // hasGlowingText
+            return Ok(None);
         }
+    }))
+}
 
-        // PotionContents
-        51 => {
-            // Optional potion ID
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let has_potion = buf.try_get_u8()? != 0;
-            if has_potion {
-                let _ = read_varint(buf)?;
-            }
-            // Optional custom color
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let has_color = buf.try_get_u8()? != 0;
-            if has_color {
-                if buf.remaining() < 4 {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                buf.advance(4);
-            }
-            // Custom effects list
-            let effect_count = read_count(buf)?;
-            for _ in 0..effect_count {
-                skip_mob_effect_instance(buf)?;
-            }
-            // Optional custom name
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let has_name = buf.try_get_u8()? != 0;
-            if has_name {
-                let _ = read_string(buf)?;
-            }
-            Ok(())
+/// Ported from: `ItemTypes.readItemAttributeModifiers`
+fn read_attribute_modifier(buf: &mut Bytes) -> Result<ItemAttributeModifierEntry, ComponentReadError> {
+    let attribute = read_varint(buf)?;
+    let id = read_string(buf)?;
+    let amount = buf.try_get_f64()?;
+    let operation = match read_varint(buf)? {
+        0 => AttributeModifierOperation::Add,
+        1 => AttributeModifierOperation::AddMultipliedBase,
+        2 => AttributeModifierOperation::AddMultipliedTotal,
+        other => {
+            return Err(ComponentReadError::InvalidData(format!(
+                "invalid attribute modifier operation {other}"
+            )))
         }
-
-        // SuspiciousStewEffects
-        53 => {
-            let count = read_count(buf)?;
-            for _ in 0..count {
-                let _ = read_varint(buf)?; // effect ID
-                let _ = read_varint(buf)?; // duration
-            }
-            Ok(())
+    };
+    let slot = match read_varint(buf)? {
+        0 => EquipmentSlotGroup::Any,
+        1 => EquipmentSlotGroup::MainHand,
+        2 => EquipmentSlotGroup::OffHand,
+        3 => EquipmentSlotGroup::Hand,
+        4 => EquipmentSlotGroup::Feet,
+        5 => EquipmentSlotGroup::Legs,
+        6 => EquipmentSlotGroup::Chest,
+        7 => EquipmentSlotGroup::Head,
+        8 => EquipmentSlotGroup::Armor,
+        9 => EquipmentSlotGroup::Body,
+        10 => EquipmentSlotGroup::Saddle,
+        other => {
+            return Err(ComponentReadError::InvalidData(format!(
+                "invalid equipment slot group {other}"
+            )))
         }
+    };
+    let display = match read_varint(buf)? {
+        1 => AttributeModifierDisplay::Hidden,
+        2 => AttributeModifierDisplay::Override(read_text_component(buf)?),
+        _ => AttributeModifierDisplay::Default,
+    };
+    Ok(ItemAttributeModifierEntry { attribute, id, amount, operation, slot, display })
+}
 
-        // WritableBookContent
-        54 => {
-            let page_count = read_count(buf)?;
-            for _ in 0..page_count {
-                let _ = read_string(buf)?; // raw
-                                           // Optional filtered
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let has_filtered = buf.try_get_u8()? != 0;
-                if has_filtered {
-                    let _ = read_string(buf)?;
-                }
-            }
-            Ok(())
-        }
+/// Ported from: `ItemTypes.readFilterable`
+fn read_filterable<T>(
+    buf: &mut Bytes,
+    read: fn(&mut Bytes) -> Result<T, ComponentReadError>,
+) -> Result<Filterable<T>, ComponentReadError> {
+    Ok(Filterable { raw: read(buf)?, filtered: read_nullable(buf, read)? })
+}
 
-        // WrittenBookContent
-        55 => {
-            // Title filterable
-            let _ = read_string(buf)?;
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let has_filtered_title = buf.try_get_u8()? != 0;
-            if has_filtered_title {
-                let _ = read_string(buf)?;
-            }
-            // Author
-            let _ = read_string(buf)?;
-            // Generation
-            let _ = read_varint(buf)?;
-            // Pages (filterable text components)
-            let page_count = read_count(buf)?;
-            for _ in 0..page_count {
-                skip_text_component(buf)?; // raw
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let has_filtered = buf.try_get_u8()? != 0;
-                if has_filtered {
-                    skip_text_component(buf)?;
-                }
-            }
-            // Resolved
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(1);
-            Ok(())
-        }
+/// Ported from: `ItemTypes.readEntityType`
+fn read_entity_type(buf: &mut Bytes) -> Result<super::EntityType, ComponentReadError> {
+    let id = read_varint(buf)?;
+    super::EntityType::from_id(id as u32)
+        .ok_or_else(|| ComponentReadError::InvalidData(format!("Unknown entity type {id}")))
+}
 
-        // Trim
-        //
-        // Delegates to `read_armor_trim` (the real, value-producing parser used by
-        // `ItemComponents::from_data_components`) and discards the result, rather than
-        // hand-rolling a second byte-skipper here. This used to be its own hand-written skip
-        // routine that had desynced from upstream `ItemTypes.readTrimMaterial`/`readTrimPattern`
-        // (it skipped a nonexistent `ingredient` VarInt + `itemModelIndex` f32 + an
-        // "armor type -> asset name" overrides map for the material, and a nonexistent
-        // `templateItem` VarInt for the pattern - none of which the current pinned
-        // `upstream/GeyserMC/MCProtocolLib` source reads). That mismatch would have corrupted
-        // parsing of every subsequent field in a packet containing a *custom* (non-registry)
-        // trim material/pattern. Verified against the pinned source: see
-        // `ItemTypes.readTrimMaterial`/`readTrimPattern` in
-        // `upstream/GeyserMC/MCProtocolLib/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data/game/item/component/ItemTypes.java`.
-        56 => read_armor_trim(buf).map(|_| ()),
+/// Ported from: `ItemTypes.readFireworkExplosion`
+fn skip_firework_explosion(buf: &mut Bytes) -> Result<(), ComponentReadError> {
+    read_varint(buf)?; // shapeId
+    read_list(buf, |buf| Ok(buf.try_get_i32()?))?; // colors
+    read_list(buf, |buf| Ok(buf.try_get_i32()?))?; // fadeColors
+    read_bool(buf)?; // hasTrail
+    read_bool(buf)?; // hasTwinkle
+    Ok(())
+}
 
-        // EntityData
-        58 => {
-            // TypedEntityData<EntityType>
-            let _ = read_varint(buf)?; // entity type
-            skip_nbt(buf) // data
-        }
-
-        // BlockEntityData
-        60 => {
-            // TypedEntityData<BlockEntityType>
-            let _ = read_varint(buf)?; // block entity type
-            skip_nbt(buf) // data
-        }
-
-        // Instrument (`DataComponentTypes.INSTRUMENT`, stale id - see `DataComponentType`'s doc
-        // comment for the real current id, 61).
-        //
-        // Delegates to `read_instrument_holder` (the real, value-producing parser
-        // `read_data_component_patch`'s own arm 59 uses) and discards the result, rather than
-        // hand-rolling a second byte-skipper - same rationale as the `Trim`/54 arm above. This
-        // used to be its own hand-written skip routine (kept byte-for-byte identical to
-        // `read_instrument_holder` by inspection, so this refactor changes no parsed byte
-        // counts) - see `ItemTypes.readInstrument` in the pinned `upstream/GeyserMC/MCProtocolLib`
-        // source.
-        61 => read_instrument_holder(buf).map(|_| ()),
-
-        // ProvidesTrimMaterial (`DataComponentTypes.PROVIDES_TRIM_MATERIAL`, stale id - see
-        // `DataComponentType`'s doc comment for the real current id, 62).
-        //
-        // Was previously `skip_resource_location(buf)` - wrong: `PROVIDES_TRIM_MATERIAL`'s
-        // reader is `MinecraftTypes.readHolder(buf, ItemTypes::readTrimMaterial)`, i.e. a full
-        // `Holder<ArmorTrim.TrimMaterial>` (registry-id VarInt, or inline `assetBase` string +
-        // `assetOverrides` map + NBT `description` when custom) - not a plain resource location.
-        // That mismatch would corrupt parsing of every subsequent component in the same patch
-        // whenever a *custom* (non-registry) trim material appeared here. Delegates to
-        // `read_trim_material_holder` (the real, value-producing parser
-        // `read_data_component_patch`'s own arm 60 uses), same rationale as the `Trim`/54 arm.
-        // See `ItemTypes.readTrimMaterial` in the pinned `upstream/GeyserMC/MCProtocolLib` source.
-        62 => read_trim_material_holder(buf).map(|_| ()),
-
-        // JukeboxPlayable
-        64 => read_jukebox_song_holder(buf).map(|_| ()),
-
-        // Recipes (NbtList)
-        66 => skip_nbt(buf),
-
-        // LodestoneTracker
-        67 => {
-            // Optional GlobalPos
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let has_target = buf.try_get_u8()? != 0;
-            if has_target {
-                skip_resource_location(buf)?; // dimension
-                if buf.remaining() < 8 {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                buf.advance(8); // position (long)
-            }
-            // tracked
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(1);
-            Ok(())
-        }
-
-        // FireworkExplosion
-        68 => {
-            let _ = read_varint(buf)?; // shape
-                                       // Colors (int array)
-            let color_count = read_count(buf)?;
-            if buf.remaining() < color_count * 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(color_count * 4);
-            // Fade colors
-            let fade_count = read_count(buf)?;
-            if buf.remaining() < fade_count * 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(fade_count * 4);
-            // hasTrail + hasTwinkle
-            if buf.remaining() < 2 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(2);
-            Ok(())
-        }
-
-        // Fireworks
-        69 => {
-            let _ = read_varint(buf)?; // flightDuration
-            let explosion_count = read_count(buf)?;
-            for _ in 0..explosion_count {
-                skip_component_value(buf, 68)?; // FireworkExplosion
-            }
-            Ok(())
-        }
-
-        // Profile
-        70 => read_resolvable_profile(buf).map(|_| ()),
-
-        // BannerPatterns
-        72 => {
-            let count = read_count(buf)?;
-            for _ in 0..count {
-                // Holder<BannerPattern>
-                let holder_id = read_varint(buf)?;
-                if holder_id == 0 {
-                    // Custom pattern
-                    skip_resource_location(buf)?; // assetId
-                    let _ = read_string(buf)?; // translationKey
-                }
-                let _ = read_varint(buf)?; // color
-            }
-            Ok(())
-        }
-
-        // PotDecorations
-        74 => {
-            let count = read_count_max(buf, 4)?;
-            for _ in 0..count {
-                let _ = read_varint(buf)?;
-            }
-            Ok(())
-        }
-
-        // BlockState
-        76 => {
-            let prop_count = read_count(buf)?;
-            for _ in 0..prop_count {
-                let _ = read_string(buf)?; // name
-                let _ = read_string(buf)?; // value
-            }
-            Ok(())
-        }
-
-        // Bees
-        77 => {
-            let count = read_count(buf)?;
-            for _ in 0..count {
-                let _ = read_varint(buf)?; // entity type
-                skip_nbt(buf)?; // entityData
-                let _ = read_varint(buf)?; // ticksInHive
-                let _ = read_varint(buf)?; // minTicksInHive
-            }
-            Ok(())
-        }
-
-        // BreakSound
-        81 => skip_sound(buf),
-
-        // PaintingVariant - Holder<PaintingVariant>
-        103 => {
-            let holder_id = read_varint(buf)?;
-            if holder_id == 0 {
-                // Custom painting
-                let _ = read_varint(buf)?; // width
-                let _ = read_varint(buf)?; // height
-                skip_resource_location(buf)?; // assetId
-                                              // Optional title
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let has_title = buf.try_get_u8()? != 0;
-                if has_title {
-                    skip_text_component(buf)?;
-                }
-                // Optional author
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let has_author = buf.try_get_u8()? != 0;
-                if has_author {
-                    skip_text_component(buf)?;
-                }
-            }
-            Ok(())
-        }
-
-        // Unknown component - cannot skip properly
-        _ => Err(ComponentReadError::UnknownComponentType(component_id)),
+/// An integer or float with four bytes, or the name of the number provider that knows it
+///
+/// Ported from: `MinecraftTypes.readResolvableInt` and `MinecraftTypes.readResolvableFloat`
+fn skip_resolvable_number(buf: &mut Bytes) -> Result<(), ComponentReadError> {
+    if read_bool(buf)? {
+        buf.try_get_i32()?;
+    } else {
+        read_string(buf)?;
     }
+    Ok(())
 }
 
 /// Read the `DataComponentTypes.TRIM` component value (`ArmorTrim`).
@@ -3264,20 +2259,11 @@ pub fn read_armor_trim(buf: &mut Bytes) -> Result<ArmorTrim, ComponentReadError>
 ///
 /// Format:
 /// - VarInt `registryId`: `0` = custom (inline data follows), `> 0` = registry ID (value - 1)
-/// - If custom: `assetBase` (string), `assetOverrides` (VarInt-counted `(resource location,
-///   string)` pairs), `description` (NBT-encoded text component)
+/// - If custom: `paletteId` (resource location), `description` (NBT-encoded text component)
 fn read_trim_material_holder(buf: &mut Bytes) -> Result<TrimMaterialHolder, ComponentReadError> {
     let registry_id = read_varint(buf)?;
     if registry_id == 0 {
-        let asset_base = read_string(buf)?;
-
-        let override_count = read_count(buf)?;
-        let mut asset_overrides = Vec::with_capacity(override_count);
-        for _ in 0..override_count {
-            let key = read_string(buf)?; // resource location - a plain string on the wire
-            let value = read_string(buf)?;
-            asset_overrides.push((key, value));
-        }
+        let palette_id = read_string(buf)?;
 
         // `description` is an NBT-encoded text component. `skip_nbt` only advances the
         // cursor, so snapshot the buffer first and slice out exactly the bytes it consumed -
@@ -3289,8 +2275,7 @@ fn read_trim_material_holder(buf: &mut Bytes) -> Result<TrimMaterialHolder, Comp
         let description = before_description.slice(0..consumed).to_vec();
 
         Ok(TrimMaterialHolder::Custom(TrimMaterial {
-            asset_base,
-            asset_overrides,
+            palette_id,
             description,
         }))
     } else {
@@ -3307,8 +2292,8 @@ fn read_trim_material_holder(buf: &mut Bytes) -> Result<TrimMaterialHolder, Comp
 ///
 /// Format:
 /// - VarInt `registryId`: `0` = custom (inline data follows), `> 0` = registry ID (value - 1)
-/// - If custom: `soundEvent` (Sound), `useDuration` (float), `range` (float), `description`
-///   (NBT-encoded text component)
+/// - If custom: `soundEvent` (Sound), `useDuration` (float), `range` (float), `durabilityDamage`
+///   (VarInt), `description` (NBT-encoded text component)
 pub fn read_instrument_holder(buf: &mut Bytes) -> Result<InstrumentHolder, ComponentReadError> {
     let registry_id = read_varint(buf)?;
     if registry_id == 0 {
@@ -3320,11 +2305,13 @@ pub fn read_instrument_holder(buf: &mut Bytes) -> Result<InstrumentHolder, Compo
         }
         let use_duration = buf.try_get_f32()?;
         let range = buf.try_get_f32()?;
+        let durability_damage = read_varint(buf)?;
         let description = read_text_component(buf)?;
         Ok(InstrumentHolder::Custom(Instrument {
             sound_event,
             use_duration,
             range,
+            durability_damage,
             description,
         }))
     } else {
@@ -3366,95 +2353,64 @@ pub fn read_jukebox_song_holder(buf: &mut Bytes) -> Result<JukeboxSongHolder, Co
     }
 }
 
-/// Skip a consume effect
+/// Ported from: `ItemTypes.readConsumeEffect`
 fn skip_consume_effect(buf: &mut Bytes) -> Result<(), ComponentReadError> {
-    let effect_type = read_varint(buf)?;
-    match effect_type {
+    match read_varint(buf)? {
+        // ApplyEffects
         0 => {
-            // ApplyStatusEffects
-            let count = read_count(buf)?;
-            for _ in 0..count {
-                skip_mob_effect_instance(buf)?;
-            }
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(4); // probability (float)
+            read_list(buf, skip_mob_effect_instance)?;
+            buf.try_get_f32()?; // probability
         }
+        // RemoveEffects
         1 => {
-            // RemoveStatusEffects
-            skip_holder_set(buf)?;
+            read_holder_set(buf)?;
         }
-        2 => { // ClearAllStatusEffects
-             // No data
-        }
+        // ClearAllEffects
+        2 => {}
+        // TeleportRandomly
         3 => {
-            // TeleportRandomly
-            if buf.remaining() < 4 {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            buf.advance(4); // diameter (float)
+            buf.try_get_f32()?; // diameter
+            read_bool(buf)?; // directionalParticles
         }
-        4 => {
-            // PlaySound
-            skip_sound(buf)?;
-        }
-        _ => {
-            return Err(ComponentReadError::InvalidData(format!(
-                "Unknown consume effect type: {effect_type}"
-            )));
+        // PlaySound
+        4 => skip_sound(buf)?,
+        other => {
+            return Err(ComponentReadError::InvalidData(format!("Unknown consume effect type: {other}")))
         }
     }
     Ok(())
 }
 
-/// Skip a mob effect instance
+/// Ported from: `ItemTypes.readEffectInstance`
 fn skip_mob_effect_instance(buf: &mut Bytes) -> Result<(), ComponentReadError> {
-    let _ = read_varint(buf)?; // effect ID
-    skip_mob_effect_details(buf)
-}
-
-/// Skip mob effect details
-fn skip_mob_effect_details(buf: &mut Bytes) -> Result<(), ComponentReadError> {
-    let _ = read_varint(buf)?; // amplifier
-    let _ = read_varint(buf)?; // duration
-    if buf.remaining() < 2 {
-        return Err(ComponentReadError::BufferTooShort);
+    let effect = read_varint(buf)?;
+    if super::Effect::from_id(effect).is_none() {
+        return Err(ComponentReadError::InvalidData(format!("Unknown effect {effect}")));
     }
-    buf.advance(2); // ambient + showParticles
-    if !buf.has_remaining() {
-        return Err(ComponentReadError::BufferTooShort);
+    // Every effect may hide another one
+    loop {
+        read_varint(buf)?; // amplifier
+        read_varint(buf)?; // duration
+        read_bool(buf)?; // ambient
+        read_bool(buf)?; // showParticles
+        read_bool(buf)?; // showIcon
+        if !read_bool(buf)? {
+            return Ok(());
+        }
     }
-    buf.advance(1); // showIcon
-                    // Optional hidden effect (recursive)
-    if !buf.has_remaining() {
-        return Err(ComponentReadError::BufferTooShort);
-    }
-    let has_hidden = buf.try_get_u8()? != 0;
-    if has_hidden {
-        skip_mob_effect_details(buf)?;
-    }
-    Ok(())
 }
 
 /// Skip data component matchers
 fn skip_data_component_matchers(buf: &mut Bytes) -> Result<(), ComponentReadError> {
-    // Exact matchers (component patch)
-    let exact_count = read_count(buf)?;
-    for _ in 0..exact_count {
-        let component_id = read_varint(buf)?;
-        skip_component_value(buf, component_id)?;
+    for _exact_matcher in 0..read_count(buf)? {
+        let component_type = read_component_type(buf)?;
+        read_component_value(buf, component_type)?;
     }
-    // Partial matchers (NBT predicates)
-    let partial_count = read_count_max(buf, 64)?;
-    for _ in 0..partial_count {
-        if !buf.has_remaining() {
-            return Err(ComponentReadError::BufferTooShort);
-        }
-        buf.advance(1); // isPredicate
-        let _ = read_varint(buf)?; // component ID
-        skip_nbt(buf)?; // NBT predicate
-    }
+    read_list_max(buf, 64, |buf| {
+        read_bool(buf)?; // isPredicate
+        read_varint(buf)?; // type
+        skip_tag(buf, NBT_COMPOUND)
+    })?;
     Ok(())
 }
 
@@ -3475,71 +2431,12 @@ mod tests {
         assert_eq!(from_modified_utf8(&[0xF0, 0x9F, 0x98, 0x80]), None);
     }
 
-    /// The value of a component must be read exactly to its end, both when it is skipped and kept
-    fn assert_whole_component(id: u8, value: &[u8]) {
-        let mut buf = Bytes::copy_from_slice(value);
-        skip_component_value(&mut buf, id.into()).unwrap_or_else(|e| panic!("{id}: {e}"));
-        assert!(buf.is_empty(), "skipping component {id} left {buf:?}");
-        let patch = [&[1, 0, id], value].concat();
-        let mut buf = Bytes::from(patch.clone());
-        let components = read_data_component_patch(&mut buf).unwrap_or_else(|e| panic!("{id}: {e}"));
-        assert!(buf.is_empty(), "reading component {id} left {buf:?}");
-        assert!(components.contains(DataComponentType::from_id(id.into()).unwrap()));
-        let mut written = BytesMut::new();
-        write_data_component_patch(&mut written, &components, false);
-        assert_eq!(written, patch);
-        for end in 0..value.len() {
-            let mut buf = Bytes::copy_from_slice(&value[..end]);
-            assert!(skip_component_value(&mut buf, id.into()).is_err(), "{id} was cut at {end}");
-        }
-    }
-
-    #[test]
-    fn components_have_the_format_of_java() {
-        const TEXT: &[u8] = &[8, 0, 2, b'h', b'i'];
-        const FLOAT: &[u8] = &[0x3F, 0x80, 0, 0];
-        for number in [8, 41, 48, 95, 97, 99, 100, 107] {
-            assert_whole_component(number, &[0x80, 1]);
-        }
-        // Holder sets: a tag, or one more than the number of ids
-        for holders in [27, 33, 65] {
-            assert_whole_component(holders, &[0, 3, b'a', b':', b'b']);
-            assert_whole_component(holders, &[3, 7, 8]);
-        }
-        assert_whole_component(29, &[&[2], FLOAT].concat());
-        // Attribute 1, id "a:b", amount, operation 1, slot 2 and how it is displayed
-        let modifier = [&[1, 1, 3], b"a:b".as_slice(), &[0; 8], &[1, 2]].concat();
-        assert_whole_component(16, &[&modifier, [0].as_slice()].concat());
-        assert_whole_component(16, &[&modifier, [2].as_slice(), TEXT].concat());
-        // Two floats, one reduction for damage type 4, three floats, a tag that bypasses it, a
-        // custom sound without a range and no sound
-        assert_whole_component(
-            37,
-            &[
-                &FLOAT.repeat(2),
-                [1].as_slice(),
-                FLOAT,
-                &[1, 2, 4],
-                &FLOAT.repeat(2),
-                &FLOAT.repeat(3),
-                b"\x01\0\x01t",
-                b"\x01\0\x01s\0",
-                &[0],
-            ]
-            .concat(),
-        );
-        assert_whole_component(64, &[&[0, 5], TEXT, FLOAT, &[0x80, 1]].concat());
-        assert_whole_component(77, &[1, 9, 10, 0, 20, 30]);
-        assert_whole_component(81, b"\0\x01s\0");
-    }
-
     #[test]
     fn malformed_components_are_refused() {
         let read = |bytes: &[u8]| read_data_component_patch(&mut Bytes::copy_from_slice(bytes));
-        assert!(read(&[1, 0, 111, 0]).is_err(), "unknown component");
-        assert!(read(&[0, 1, 111]).is_err(), "unknown removed component");
+        assert!(read(&[1, 0, 123, 0]).is_err(), "unknown component");
+        assert!(read(&[0, 1, 123]).is_err(), "unknown removed component");
         assert!(read(&[1, 0, 11, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F]).is_err(), "negative list");
-        assert!(read(&[1, 0, 74, 5, 1, 1, 1, 1, 1]).is_err(), "more than four pot decorations");
         assert!(read(&[1, 0, 6, 0]).is_err(), "a name must be a tag");
         // Lists in lists without an end
         let nested = [9u8, 0, 0, 0, 1].repeat(100_000);
@@ -3580,11 +2477,11 @@ mod tests {
     }
 
     #[test]
-    fn test_charged_projectiles_uses_26_2_item_stack_templates() {
+    fn test_charged_projectiles_uses_item_stack_templates() {
         let mut bytes = Vec::new();
         bytes.extend(wire_varint(1)); // non-null component count
         bytes.extend(wire_varint(0)); // null component count
-        bytes.extend(wire_varint(49)); // CHARGED_PROJECTILES in Java 26.2
+        bytes.extend(wire_varint(DataComponentType::ChargedProjectiles as i32));
         bytes.extend(wire_varint(1)); // list size
         bytes.extend(wire_varint(7)); // template item id
         bytes.extend(wire_varint(1)); // template count
@@ -3601,19 +2498,17 @@ mod tests {
     }
 
     #[test]
-    fn fac_component_registration_boundaries_include_every_interleaved_type() {
+    fn components_have_the_ids_of_java() {
         use DataComponentType::*;
-        for (id, expected) in [
-            (40, SwingAnimation), (41, AdditionalTradeCost), (42, StoredEnchantments),
-            (43, Dye), (44, DyedColor), (49, ChargedProjectiles), (50, BundleContents),
-            (51, PotionContents), (56, Trim), (61, Instrument), (62, ProvidesTrimMaterial),
-            (63, OminousBottleAmplifier), (64, JukeboxPlayable), (77, Bees), (78, SulfurCubeContent),
-            (79, Lock), (81, BreakSound), (82, VillagerVariant), (94, PigVariant),
-            (95, PigSoundVariant), (107, CatSoundVariant), (110, ShulkerColor),
+        for (id, component) in [
+            (40, AttackAnimation), (43, BlockTransformer), (49, MapId), (60, DebugStickState),
+            (76, BaseColor), (85, Compostable), (107, ZombieNautilusVariant), (122, CushionColor),
         ] {
-            assert_eq!(DataComponentType::from_id(id), Some(expected));
+            assert_eq!(DataComponentType::from_id(id), Some(component));
         }
-        assert_eq!(DataComponentType::COUNT, 111);
+        assert_eq!(DataComponentType::from_id(123), None);
+        assert_eq!(DataComponentType::from_key("minecraft:cushion/color"), Some(CushionColor));
+        assert_eq!(DataComponentType::from_key("sign_text_front"), Some(SignTextFront));
     }
 
     #[test]
@@ -3621,7 +2516,7 @@ mod tests {
         let mut bytes = Vec::new();
         bytes.extend(wire_varint(1)); // non-null component count
         bytes.extend(wire_varint(0)); // null component count
-        bytes.extend(wire_varint(26)); // USE_COOLDOWN in Java 26.2
+        bytes.extend(wire_varint(DataComponentType::UseCooldown as i32));
         bytes.extend_from_slice(&1.5f32.to_be_bytes());
         bytes.push(1); // custom cooldown group present
         bytes.extend(wire_string("example:shared_shield"));
@@ -3643,7 +2538,7 @@ mod tests {
         let mut bytes = Vec::new();
         bytes.extend(wire_varint(1));
         bytes.extend(wire_varint(0));
-        bytes.extend(wire_varint(26));
+        bytes.extend(wire_varint(DataComponentType::UseCooldown as i32));
         bytes.extend_from_slice(&0.5f32.to_be_bytes());
         bytes.push(0); // no custom cooldown group
 
@@ -3752,10 +2647,7 @@ mod tests {
     #[test]
     fn test_read_armor_trim_custom_material_registry_pattern() {
         let mut bytes = vec![0u8]; // material: custom
-        bytes.extend(wire_string("diamond")); // assetBase
-        bytes.push(1); // one override entry
-        bytes.extend(wire_string("minecraft:iron_chestplate")); // override key (resource location)
-        bytes.extend(wire_string("iron_darker")); // override asset name
+        bytes.extend(wire_string("diamond")); // paletteId
         bytes.extend_from_slice(&[8, 0, 0]); // description: an empty string
         bytes.push(1); // pattern: registry id (0)
 
@@ -3764,14 +2656,7 @@ mod tests {
 
         match trim.material {
             TrimMaterialHolder::Custom(material) => {
-                assert_eq!(material.asset_base, "diamond");
-                assert_eq!(
-                    material.asset_overrides,
-                    vec![(
-                        "minecraft:iron_chestplate".to_string(),
-                        "iron_darker".to_string()
-                    )]
-                );
+                assert_eq!(material.palette_id, "diamond");
             }
             TrimMaterialHolder::RegistryId(_) => panic!("expected custom material"),
         }
@@ -3787,12 +2672,11 @@ mod tests {
     #[test]
     fn test_skip_component_value_trim_matches_real_parser_byte_length() {
         // Fully custom material + custom pattern, exercising every branch of both readers, to
-        // prove `skip_component_value(_, 56)` (the byte-skipper used on the live packet-parsing
+        // prove `skip_component_value` (the byte-skipper used on the live packet-parsing
         // path) consumes exactly as many bytes as the real `read_armor_trim` parser - i.e. the
         // skip path can no longer desync from the real one now that it delegates to it.
         let mut bytes = vec![0u8]; // material: custom
         bytes.extend(wire_string("netherite"));
-        bytes.push(0); // no overrides
         bytes.extend_from_slice(&[8, 0, 0]); // description: an empty string
         bytes.push(0); // pattern: custom
         bytes.extend(wire_string("minecraft:coast")); // assetId
@@ -3805,7 +2689,7 @@ mod tests {
         let parsed_consumed = bytes.len() - for_parse.remaining();
 
         let mut for_skip = Bytes::from(bytes.clone());
-        skip_component_value(&mut for_skip, 56).expect("skip trim component");
+        skip_component_value(&mut for_skip, DataComponentType::Trim as i32).expect("skip trim component");
         let skipped_consumed = bytes.len() - for_skip.remaining();
 
         assert_eq!(parsed_consumed, skipped_consumed);
@@ -3907,7 +2791,7 @@ mod tests {
 
         // Component 3: Trim (decoded) - two registry-id holders, matches
         // test_read_armor_trim_both_registry_ids's encoding (material id 5, pattern id 3).
-        bytes.extend(wire_varint(56)); // Java 26.2 wire ID for Trim
+        bytes.extend(wire_varint(DataComponentType::Trim as i32));
         bytes.extend_from_slice(&[6u8, 4u8]);
 
         let mut buf = Bytes::from(bytes);
@@ -4012,6 +2896,7 @@ mod tests {
         bytes.push(3); // soundEvent: builtin id 2 (wire value id+1)
         bytes.extend_from_slice(&4.0f32.to_be_bytes()); // useDuration
         bytes.extend_from_slice(&16.0f32.to_be_bytes()); // range
+        bytes.push(1); // durabilityDamage
         bytes.extend_from_slice(&[8, 0, 0]); // description: an empty string
 
         let mut buf = Bytes::from(bytes);
@@ -4024,6 +2909,7 @@ mod tests {
                 ));
                 assert_eq!(instrument.use_duration, 4.0);
                 assert_eq!(instrument.range, 16.0);
+                assert_eq!(instrument.durability_damage, 1);
             }
             InstrumentHolder::RegistryId(_) => panic!("expected custom instrument"),
         }
@@ -4067,9 +2953,9 @@ mod tests {
         let mut bytes = Vec::new();
         bytes.extend(wire_varint(1)); // non-null component count
         bytes.extend(wire_varint(0)); // null component count
-        bytes.extend(wire_varint(32)); // Equippable
+        bytes.extend(wire_varint(DataComponentType::Equippable as i32));
         bytes.extend(wire_varint(6)); // BODY slot
-        bytes.extend(wire_varint(1)); // registry sound id 0
+        bytes.extend_from_slice(&[1, 1]); // registry sound id 0
         bytes.push(0); // no model
         bytes.push(0); // no camera overlay
         bytes.push(1); // allowedEntities present
@@ -4077,7 +2963,7 @@ mod tests {
         bytes.extend(wire_varint(78)); // llama
         bytes.extend(wire_varint(135)); // trader llama
         bytes.extend_from_slice(&[1, 1, 1, 0, 1]);
-        bytes.extend(wire_varint(2)); // shearing sound registry id 1
+        bytes.extend_from_slice(&[1, 2]); // shearing sound registry id 1
 
         let mut buf = Bytes::from(bytes);
         let components = read_data_component_patch(&mut buf).expect("parse equippable patch");
@@ -4108,14 +2994,14 @@ mod tests {
     }
 
     /// End-to-end test of [`read_data_component_patch`] decoding a real `Holder<Instrument>`
-    /// value for the `Instrument` component (id 59, stale - see `DataComponentType`'s doc).
+    /// value for the `Instrument` component.
     #[test]
     fn test_read_data_component_patch_instrument_registry_id() {
         let mut bytes = Vec::new();
         bytes.extend(wire_varint(1)); // non-null component count
         bytes.extend(wire_varint(0)); // null component count
 
-        bytes.extend(wire_varint(61)); // Java 26.2 wire ID for Instrument
+        bytes.extend(wire_varint(DataComponentType::Instrument as i32));
         bytes.push(8); // Holder<Instrument>: registry id 7
 
         let mut buf = Bytes::from(bytes);
@@ -4139,11 +3025,12 @@ mod tests {
         bytes.extend(wire_varint(1));
         bytes.extend(wire_varint(0));
 
-        bytes.extend(wire_varint(61)); // Java 26.2 wire ID for Instrument
+        bytes.extend(wire_varint(DataComponentType::Instrument as i32));
         bytes.push(0); // Holder<Instrument>: custom
         bytes.push(5); // soundEvent: builtin id 4 (wire value id+1)
         bytes.extend_from_slice(&8.0f32.to_be_bytes()); // useDuration
         bytes.extend_from_slice(&32.0f32.to_be_bytes()); // range
+        bytes.push(1); // durabilityDamage
         bytes.extend_from_slice(&[8, 0, 0]); // description: an empty string
 
         let mut buf = Bytes::from(bytes);
@@ -4166,15 +3053,14 @@ mod tests {
     }
 
     /// End-to-end test of [`read_data_component_patch`] decoding a real
-    /// `Holder<ArmorTrim.TrimMaterial>` value for the `ProvidesTrimMaterial` component (id 60,
-    /// stale - see `DataComponentType`'s doc).
+    /// `Holder<ArmorTrim.TrimMaterial>` value for the `ProvidesTrimMaterial` component.
     #[test]
     fn test_read_data_component_patch_provides_trim_material_registry_id() {
         let mut bytes = Vec::new();
         bytes.extend(wire_varint(1));
         bytes.extend(wire_varint(0));
 
-        bytes.extend(wire_varint(62)); // Java 26.2 wire ID for ProvidesTrimMaterial
+        bytes.extend(wire_varint(DataComponentType::ProvidesTrimMaterial as i32));
         bytes.push(6); // Holder<TrimMaterial>: registry id 5
 
         let mut buf = Bytes::from(bytes);
@@ -4197,10 +3083,9 @@ mod tests {
         bytes.extend(wire_varint(1));
         bytes.extend(wire_varint(0));
 
-        bytes.extend(wire_varint(62)); // Java 26.2 wire ID for ProvidesTrimMaterial
+        bytes.extend(wire_varint(DataComponentType::ProvidesTrimMaterial as i32));
         bytes.push(0); // Holder<TrimMaterial>: custom
-        bytes.extend(wire_string("modded_alloy")); // assetBase
-        bytes.push(0); // no overrides
+        bytes.extend(wire_string("modded_alloy")); // paletteId
         bytes.extend_from_slice(&[8, 0, 0]); // description: an empty string
 
         let mut buf = Bytes::from(bytes);
@@ -4212,14 +3097,13 @@ mod tests {
             .expect("provides_trim_material should be decoded")
         {
             TrimMaterialHolder::Custom(material) => {
-                assert_eq!(material.asset_base, "modded_alloy");
-                assert!(material.asset_overrides.is_empty());
+                assert_eq!(material.palette_id, "modded_alloy");
             }
             TrimMaterialHolder::RegistryId(_) => panic!("expected custom material"),
         }
     }
 
-    /// Proves `skip_component_value(_, 61)` (the byte-skipper on the live packet-parsing path)
+    /// Proves `skip_component_value` (the byte-skipper on the live packet-parsing path)
     /// consumes exactly as many bytes as [`read_instrument_holder`], for both branches.
     #[test]
     fn test_skip_component_value_instrument_matches_real_parser_byte_length() {
@@ -4227,6 +3111,7 @@ mod tests {
         bytes.push(5); // soundEvent: builtin id 4
         bytes.extend_from_slice(&8.0f32.to_be_bytes());
         bytes.extend_from_slice(&32.0f32.to_be_bytes());
+        bytes.push(1); // durabilityDamage
         bytes.extend_from_slice(&[8, 0, 0]); // description: an empty string
         bytes.extend_from_slice(&[9, 9, 9]); // trailing marker
 
@@ -4234,22 +3119,19 @@ mod tests {
         read_instrument_holder(&mut for_parse).expect("parse instrument holder");
 
         let mut for_skip = Bytes::from(bytes.clone());
-        skip_component_value(&mut for_skip, 61).expect("skip instrument component");
+        skip_component_value(&mut for_skip, DataComponentType::Instrument as i32).expect("skip instrument component");
 
         assert_eq!(for_parse.remaining(), for_skip.remaining());
         assert_eq!(for_parse.remaining(), 3);
     }
 
-    /// Proves `skip_component_value(_, 62)` (the byte-skipper on the live packet-parsing path,
+    /// Proves `skip_component_value` (the byte-skipper on the live packet-parsing path,
     /// previously wrongly implemented as `skip_resource_location`) now consumes exactly as many
     /// bytes as [`read_trim_material_holder`], for both branches.
     #[test]
     fn test_skip_component_value_provides_trim_material_matches_real_parser_byte_length() {
         let mut bytes = vec![0u8]; // custom
         bytes.extend(wire_string("modded_alloy"));
-        bytes.push(1); // one override entry
-        bytes.extend(wire_string("minecraft:iron_chestplate"));
-        bytes.extend(wire_string("darker"));
         bytes.extend_from_slice(&[8, 0, 0]); // description: an empty string
         bytes.extend_from_slice(&[9, 9, 9]); // trailing marker
 
@@ -4257,7 +3139,7 @@ mod tests {
         read_trim_material_holder(&mut for_parse).expect("parse trim material holder");
 
         let mut for_skip = Bytes::from(bytes.clone());
-        skip_component_value(&mut for_skip, 62).expect("skip provides_trim_material component");
+        skip_component_value(&mut for_skip, DataComponentType::ProvidesTrimMaterial as i32).expect("skip provides_trim_material component");
 
         assert_eq!(for_parse.remaining(), for_skip.remaining());
         assert_eq!(for_parse.remaining(), 3);
@@ -4268,8 +3150,8 @@ mod tests {
         let mut bytes = Vec::new();
         bytes.extend(wire_varint(1)); // one non-null component
         bytes.extend(wire_varint(0)); // no removals
-        bytes.extend(wire_varint(18)); // TooltipDisplay
-        bytes.push(0); // hideTooltip = false
+        bytes.extend(wire_varint(DataComponentType::TooltipDisplay as i32));
+        bytes.extend_from_slice(&[1, 0]); // splitLines, hideTooltip
         bytes.extend(wire_varint(2));
         bytes.extend(wire_varint(DataComponentType::Lore as i32));
         bytes.extend(wire_varint(DataComponentType::Unbreakable as i32));
@@ -4281,6 +3163,7 @@ mod tests {
             components.get_tooltip_display(),
             Some(&TooltipDisplay {
                 hide_tooltip: false,
+                split_lines: true,
                 hidden_components: vec![DataComponentType::Lore, DataComponentType::Unbreakable,],
             })
         );
@@ -4291,7 +3174,7 @@ mod tests {
         let mut bytes = Vec::new();
         bytes.extend(wire_varint(1)); // one non-null component
         bytes.extend(wire_varint(0)); // no removals
-        bytes.extend(wire_varint(28)); // Tool
+        bytes.extend(wire_varint(DataComponentType::Tool as i32));
 
         bytes.extend(wire_varint(2)); // 2 rules
         // Rule 1: explicit block IDs [5, 6], speed 4.0, correctForDrops = true
@@ -4337,7 +3220,7 @@ mod tests {
         let mut bytes = Vec::new();
         bytes.extend(wire_varint(1)); // one non-null component
         bytes.extend(wire_varint(0)); // no removals
-        bytes.extend(wire_varint(15)); // CanBreak
+        bytes.extend(wire_varint(DataComponentType::CanBreak as i32));
 
         bytes.extend(wire_varint(1)); // 1 predicate
         bytes.push(1); // has blocks
@@ -4367,9 +3250,9 @@ mod tests {
         let mut bytes = Vec::new();
         bytes.extend(wire_varint(2)); // two non-null components
         bytes.extend(wire_varint(0)); // no removals
-        bytes.extend(wire_varint(10)); // ItemModel
+        bytes.extend(wire_varint(DataComponentType::ItemModel as i32));
         bytes.extend(wire_string("example:wand"));
-        bytes.extend(wire_varint(17)); // CustomModelData
+        bytes.extend(wire_varint(DataComponentType::CustomModelData as i32));
         bytes.extend(wire_varint(2));
         bytes.extend_from_slice(&2.0f32.to_be_bytes());
         bytes.extend_from_slice(&4.0f32.to_be_bytes());
@@ -4400,12 +3283,12 @@ mod tests {
         let mut bytes = Vec::new();
         bytes.extend(wire_varint(4)); // non-null components
         bytes.extend(wire_varint(0)); // removals
-        bytes.extend(wire_varint(33)); // repairable: direct holder set with one registry ID
+        bytes.extend(wire_varint(DataComponentType::Repairable as i32));
         bytes.extend(wire_varint(2));
         bytes.extend(wire_varint(99));
-        bytes.extend(wire_varint(38)); // piercing: booleans + no sounds
+        bytes.extend(wire_varint(DataComponentType::PiercingWeapon as i32));
         bytes.extend_from_slice(&[1, 0, 0, 0]);
-        bytes.extend(wire_varint(39)); // kinetic
+        bytes.extend(wire_varint(DataComponentType::KineticWeapon as i32));
         bytes.extend(wire_varint(2)); // contact cooldown
         bytes.extend(wire_varint(3)); // delay
         bytes.push(1); // dismount condition present
@@ -4416,7 +3299,7 @@ mod tests {
         bytes.extend_from_slice(&0.0f32.to_be_bytes());
         bytes.extend_from_slice(&1.0f32.to_be_bytes());
         bytes.extend_from_slice(&[0, 0]); // no sounds
-        bytes.extend(wire_varint(40)); // swing
+        bytes.extend(wire_varint(DataComponentType::AttackAnimation as i32));
         bytes.extend(wire_varint(1)); // type
         bytes.extend(wire_varint(8)); // duration
 
@@ -4426,7 +3309,7 @@ mod tests {
         assert!(matches!(components.get(DataComponentType::Repairable), Some(DataComponentValue::Repairable(HolderSet::Direct(ids))) if ids == &vec![99]));
         assert!(matches!(components.get(DataComponentType::PiercingWeapon), Some(DataComponentValue::Unit)));
         assert!(matches!(components.get(DataComponentType::KineticWeapon), Some(DataComponentValue::KineticWeapon(KineticWeapon { delay_ticks: 3, dismount_conditions: Some(condition) })) if condition.max_duration_ticks == 4 && condition.min_speed == 1.5 && condition.min_relative_speed == 2.5));
-        assert!(matches!(components.get(DataComponentType::SwingAnimation), Some(DataComponentValue::SwingAnimation(SwingAnimation { duration: 8 }))));
+        assert!(matches!(components.get(DataComponentType::AttackAnimation), Some(DataComponentValue::SwingAnimation(SwingAnimation { animation_type: SwingAnimationType::Whack, duration: 8 }))));
     }
 }
 

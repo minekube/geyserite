@@ -137,8 +137,8 @@ mod tests {
     #[test]
     fn builtin_sound_name_uses_the_pinned_registry_ordinal() {
         assert_eq!(Sound::Builtin(0).name(), "entity.allay.ambient_with_item");
-        assert_eq!(Sound::Builtin(699).builtin_name(), Some("entity.generic.explode"));
-        assert_eq!(Sound::Builtin(1968).builtin_name(), None);
+        assert_eq!(Sound::Builtin(501).builtin_name(), Some("entity.generic.explode"));
+        assert_eq!(Sound::Builtin(2049).builtin_name(), None);
     }
 
     #[test]
@@ -150,7 +150,7 @@ mod tests {
         assert_eq!(read(b"\0\x03a:b\x01\x41\0\0\0").unwrap(), custom(Some(8.0)));
         assert!(read(b"\0\x03a:b").is_err(), "whether there is a range is missing");
         assert!(read(b"\0\x03a:b\x01\x41").is_err(), "the range is cut off");
-        assert!(read(&[0xB1, 0x0F]).is_err(), "1968 is no sound");
+        assert!(read(&[0x82, 0x10]).is_err(), "2049 is no sound");
         assert!(SoundCategory::read(&mut Bytes::from_static(&[11])).is_err());
     }
 

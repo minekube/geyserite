@@ -11,20 +11,40 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 use super::clientbound::{BlockPos, MessageSignature};
 use super::wire::{
-    fields, ordinal, packet, Bool, ByteArray, Component, CompoundTag, Difficulty, Double, Id, List,
+    fields, packet, Bool, ByteArray, Component, CompoundTag, Difficulty, Double, Id, List,
     Long, Nullable, Text, VarInt, Wire,
 };
 use crate::data::level::LightUpdateData;
 use crate::data::recipe::RecipeDisplayData;
 use crate::error::Result;
-use crate::packet::{read_enum, read_string, write_string, write_varint};
+use crate::packet::{read_enum, read_string, read_varint, write_string, write_varint};
 use crate::registry::MinecraftPacket;
 
 // === Clientbound ===
 
-ordinal! {
-    /// What to do with the entries of a `ClientboundCustomChatCompletionsPacket`
-    enum ChatCompletionAction { Add, Remove, Set }
+/// What to do with the entries of a `ClientboundCustomChatCompletionsPacket`
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatCompletionAction {
+    Add,
+    Remove,
+    Set,
+}
+
+impl Wire for ChatCompletionAction {
+    type Value = Self;
+
+    fn read(buf: &mut Bytes) -> Result<Self> {
+        // Java takes unknown ids as the first value
+        Ok(match read_varint(buf)? {
+            1 => Self::Remove,
+            2 => Self::Set,
+            _ => Self::Add,
+        })
+    }
+
+    fn write(buf: &mut BytesMut, value: &Self) {
+        write_varint(buf, *value as i32);
+    }
 }
 
 fields! {
