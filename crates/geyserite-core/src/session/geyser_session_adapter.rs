@@ -138,6 +138,9 @@ async fn resolve(server: &RemoteServer) -> io::Result<SocketAddr> {
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "the server name has no address"))
 }
 
+/// The longest name of a server that Java reads without changes to it
+const MAX_HOSTNAME_LENGTH: usize = 255;
+
 /// The name of the server the player joins. Floodgate gets who they are with it.
 ///
 /// Ported from: `GeyserSessionAdapter.packetSending`
@@ -172,10 +175,12 @@ fn handshake_hostname(session: &GeyserSession, server: &RemoteServer) -> anyhow:
             subscriber,
         )
     };
-    // Without the subscriber we send the skins to the server ourselves, so a name that would get
-    // too long can do without it
-    let hostname = suffix(subscriber.as_ref().map(|(id, code)| (*id, code.as_str()))).or_else(|_| suffix(None))?;
-    floodgate::validate_floodgate_java_handshake_hostname(&hostname)?;
+    let hostname = suffix(subscriber.as_ref().map(|(id, code)| (*id, code.as_str())))?;
+    // Without the subscriber we send the skins to the server ourselves, so a name that is too long
+    // for a server without Floodgate's changes, like a proxy, can do without it
+    if hostname.len() > MAX_HOSTNAME_LENGTH && subscriber.is_some() {
+        return Ok(suffix(None)?);
+    }
     Ok(hostname)
 }
 
