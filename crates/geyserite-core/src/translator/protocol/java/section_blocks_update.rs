@@ -68,15 +68,10 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
         );
 
         let mut chunk_cache = session.chunk_cache().write();
-        let palette = match chunk_cache.chunk_section_mut(
-            packet.section_x,
-            packet.section_y,
-            packet.section_z,
-        ) {
-            Some(p) => p,
-            // Section isn't loaded (or out of the world's height range) - nothing to update.
-            None => return,
-        };
+        // Section isn't loaded (or out of the world's height range) - nothing to update.
+        if !chunk_cache.has_section(packet.section_x, packet.section_y, packet.section_z) {
+            return;
+        }
 
         // Fetched once for the whole packet rather than per-entry.
         let mappings = session.block_mappings();
@@ -103,17 +98,11 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
                     .set_updated_server_block_state_id(Some(entry.block));
             }
 
-            let local_x = (pos.x & 0xF) as usize;
-            let local_y = (pos.y & 0xF) as usize;
-            let local_z = (pos.z & 0xF) as usize;
-
-            let old_block = palette.get(local_x, local_y, local_z);
+            let Some(old_block) = chunk_cache.replace_block(pos.x, pos.y, pos.z, entry.block) else { continue };
             if entry.block == old_block {
                 // Skip unchanged blocks which may occur with older versions of Minecraft
                 continue;
             }
-
-            palette.set(local_x, local_y, local_z, entry.block);
 
             // Item frames are blocks in Bedrock. If there is still one, air must not replace it.
             if entry.block == AIR_BLOCK_STATE && refresh_item_frame(session, pos_tuple) {
@@ -163,6 +152,7 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
             }
         }
 
+        chunk_cache.pack_changes(packet.section_x, packet.section_z);
         drop(chunk_cache);
 
         for (state, position) in special_blocks {

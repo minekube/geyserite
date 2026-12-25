@@ -580,6 +580,9 @@ impl Drop for ForgetItems {
     }
 }
 
+/// How often the sections are forgotten that nobody reads, which is every 5 seconds normally
+const TICKS_UNTIL_CLEANUP: u64 = 100;
+
 impl GeyserSession {
     /// Create a new session for a connecting Bedrock client
     ///
@@ -2845,6 +2848,9 @@ impl GeyserSession {
     fn tick_game(&self) {
         self.answer_chunk_batch();
         self.inventory_state.refill_clicks();
+        if self.ticks() % TICKS_UNTIL_CLEANUP == 0 {
+            self.chunk_cache().read().forget_unread_sections();
+        }
         crate::translator::level::block::entity::piston::tick_pistons(self);
         self.world_border.tick();
         self.world_border.show(self);

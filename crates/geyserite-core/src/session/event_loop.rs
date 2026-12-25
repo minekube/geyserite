@@ -319,7 +319,7 @@ pub(crate) fn panic_message(panic: &(dyn Any + Send)) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc::{channel, TryRecvError};
+    use std::sync::mpsc::channel;
 
     use parking_lot::Mutex;
 
@@ -419,18 +419,15 @@ mod tests {
     async fn it_ends_with_the_session() {
         let session = session().await;
         session.update_ticking_state(1000.0, false);
-        let (sender, ran) = channel();
+        let (sender, ran) = oneshot::channel();
         session.schedule_in_event_loop(Duration::from_millis(20), move |_| sender.send(()).unwrap());
         session.disconnect("Bye");
         session.wait_for_event_loop().await;
         let ticks = session.ticks();
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert_eq!(session.ticks(), ticks);
-        // Neither ran nor waits anymore. Its timer needs this thread, so nothing may block here.
-        while ran.try_recv() == Err(TryRecvError::Empty) {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        assert_eq!(ran.try_recv(), Err(TryRecvError::Disconnected));
+        // Neither ran nor waits anymore
+        assert!(ran.await.is_err());
 
         let weak = Arc::downgrade(&session);
         drop(session);
