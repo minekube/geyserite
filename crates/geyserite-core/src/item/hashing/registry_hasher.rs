@@ -139,8 +139,8 @@ pub fn item_damage_function(function: &ItemDamageFunction) -> HashCode {
 }
 
 /// An entity or a block entity, both of which have the ID of their type next to their data
-fn typed_entity_data(id: HashCode, data: &TypedEntityData) -> HashCode {
-    MapHasher::new().accept("id", id).inline_nbt(&data.tag).build()
+fn typed_entity_data(id: HashCode, data: &TypedEntityData) -> Option<HashCode> {
+    Some(MapHasher::new().accept("id", id).inline_nbt(&data.tag.values().ok()?).build())
 }
 
 pub fn block_entity_data(data: &TypedEntityData) -> Option<HashCode> {
@@ -151,7 +151,7 @@ pub fn block_entity_data(data: &TypedEntityData) -> Option<HashCode> {
         }
         name.push(character.to_ascii_lowercase());
     }
-    Some(typed_entity_data(key(&name), data))
+    typed_entity_data(key(&name), data)
 }
 
 pub fn direct_instrument(instrument: &Instrument) -> Option<HashCode> {
@@ -258,10 +258,11 @@ impl RegistryHasher<'_> {
             .iter()
             .map(|predicate| {
                 let blocks = self.optional_holder_set(JavaRegistries::BLOCK, &predicate.blocks)?;
+                let nbt = predicate.nbt.as_ref().map(RawNbt::values).transpose().ok()?;
                 Some(
                     MapHasher::new()
                         .nullable("blocks", blocks)
-                        .nullable("nbt", predicate.nbt.as_ref().map(nbt_string))
+                        .nullable("nbt", nbt.as_ref().map(nbt_string))
                         .build(),
                 )
             })
@@ -308,7 +309,7 @@ impl RegistryHasher<'_> {
     }
 
     pub fn entity_data(&self, data: &TypedEntityData) -> Option<HashCode> {
-        Some(typed_entity_data(self.entry(JavaRegistries::ENTITY_TYPE, data.type_id)?, data))
+        typed_entity_data(self.entry(JavaRegistries::ENTITY_TYPE, data.type_id)?, data)
     }
 
     pub fn beehive_occupant(&self, bee: &BeehiveOccupant) -> Option<HashCode> {

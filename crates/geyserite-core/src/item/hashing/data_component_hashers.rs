@@ -86,7 +86,7 @@ impl RegistryHasher<'_> {
             Value::IntList(items) => {
                 hash_list(all(items, |item| self.entry(JavaRegistries::ITEM, *item))?)
             }
-            Value::Nbt(value) => value.hash_code(),
+            Value::Nbt(value) => value.values().ok()?.hash_code(),
             Value::Sound(value) => sound(value)?,
             Value::HolderSet(holders) => match component {
                 Type::DamageResistant => {
@@ -476,7 +476,7 @@ mod tests {
             ("geyser", compound([("is", string("very cool"))])),
             ("a list", nbtx::Value::List(vec![nbtx::Value::List(vec![string("in a list")])])),
         ]);
-        assert_eq!(hash(Type::CustomData, Value::Nbt(data)), -385053299);
+        assert_eq!(hash(Type::CustomData, Value::Nbt((&data).into())), -385053299);
 
         let decoration = compound([
             ("type", string("minecraft:player")),
@@ -485,7 +485,7 @@ mod tests {
             ("rotation", nbtx::Value::Float(39.5)),
         ]);
         let decorations = compound([("test_decoration", decoration)]);
-        assert_eq!(hash(Type::MapDecorations, Value::Nbt(decorations)), -625782954);
+        assert_eq!(hash(Type::MapDecorations, Value::Nbt((&decorations).into())), -625782954);
     }
 
     #[test]
@@ -859,7 +859,7 @@ mod tests {
         };
         let flowers = MapHasher::new().accept("blocks", "#minecraft:flowers").build();
         let air = MapHasher::new().accept("blocks", "#minecraft:air").accept("nbt", "{a:1b}").build();
-        let nbt = compound([("a", nbtx::Value::Byte(1))]);
+        let nbt = (&compound([("a", nbtx::Value::Byte(1))])).into();
         assert_eq!(hash(vec![predicate("flowers", None)]), flowers.0);
         assert_eq!(
             hash(vec![predicate("flowers", None), predicate("air", Some(nbt))]),
@@ -869,7 +869,7 @@ mod tests {
 
     #[test]
     fn block_entities_keep_their_data_next_to_the_id() {
-        let data = TypedEntityData { type_id: 3, tag: compound([("Lock", nbtx::Value::Short(4))]) };
+        let data = TypedEntityData { type_id: 3, tag: (&compound([("Lock", nbtx::Value::Short(4))])).into() };
         let expected = MapHasher::new().accept("id", "minecraft:ender_chest").accept("Lock", 4i16).build();
         assert_eq!(hash(Type::BlockEntityData, Value::TypedEntityData(data)), expected.0);
     }

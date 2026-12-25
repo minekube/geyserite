@@ -341,13 +341,13 @@ impl Wire for Uuid {
     }
 }
 
-impl Wire for nbtx::Value {
+impl Wire for RawNbt {
     fn read(buf: &mut Bytes) -> Result<Self> {
-        read_nbt(buf)
+        Self::read_from(buf)
     }
 
     fn write(&self, buf: &mut BytesMut) {
-        write_nbt(buf, self);
+        self.write_to(buf);
     }
 }
 
@@ -845,7 +845,8 @@ fn write_value(buf: &mut BytesMut, component: DataComponentType, value: &DataCom
 }
 
 impl DataComponents {
-    /// The same for all components that are equal, but not the one that Java has
+    /// The same for components that are equal, but not the one that Java has. The order of the keys
+    /// in NBT changes it.
     pub fn content_hash(&self) -> u64 {
         let mut buf = BytesMut::new();
         write_data_component_patch(&mut buf, self, false);
