@@ -191,6 +191,10 @@ pub struct RemoteServer {
     /// Whether to forward the hostname that the Bedrock client used to connect to the Java server.
     /// Designed for forced hosts on proxies.
     pub forward_hostname: bool,
+    /// Whether to look for the server where the SRV record of its name says, if the port is 25565.
+    /// Only extensions can ask for that.
+    #[serde(skip)]
+    pub resolve_srv: bool,
 }
 
 impl Default for RemoteServer {
@@ -200,6 +204,7 @@ impl Default for RemoteServer {
             port: 25565,
             auth_type: AuthType::Online,
             forward_hostname: false,
+            resolve_srv: false,
         }
     }
 }

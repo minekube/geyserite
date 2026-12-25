@@ -6,6 +6,7 @@
 
 use std::future::Future;
 use std::io;
+use std::net::SocketAddr;
 use std::sync::{Arc, LazyLock};
 
 use geyserite_api::{AuthType, RemoteServer};
@@ -37,7 +38,8 @@ use crate::privacy::runtime_detail;
 use crate::text::GeyserLocale;
 use crate::translator::text::convert_message;
 use crate::util::floodgate;
-use crate::util::web_utils::resolve_address;
+use crate::util::web::{ConnectError, SrvRecord};
+use crate::util::web_utils::{resolve_address, WebUtils};
 
 const FLOODGATE_DOWNLOAD_LOCATION: &str = "https://geysermc.org/download#floodgate";
 
@@ -126,7 +128,7 @@ fn send<P: MinecraftPacket + 'static>(
 }
 
 async fn connect(session: &GeyserSession, server: &RemoteServer) -> io::Result<(DownstreamSession, DownstreamReader)> {
-    let address = resolve_address(&server.address, server.port)
+    let address = resolve(server, async |host| WebUtils::find_srv_record(host).await)
         .await
         .map_err(|error| io::Error::new(io::ErrorKind::NotFound, error))?;
     let haproxy = Geyser::try_instance().is_some_and(|geyser| geyser.config().advanced.java.use_haproxy_protocol);
@@ -138,6 +140,39 @@ async fn connect(session: &GeyserSession, server: &RemoteServer) -> io::Result<(
         downstream.capture_for(Arc::downgrade(&session));
     }
     Ok((downstream, reader))
+}
+
+const DEFAULT_PORT: u16 = 25565;
+
+/// Finds the server, if it says so with the SRV record of its name
+///
+/// Ported from: `NettyHelper.resolveAddress` of MCProtocolLib
+async fn resolve(
+    server: &RemoteServer,
+    find_srv_record: impl AsyncFnOnce(&str) -> Option<SrvRecord>,
+) -> Result<SocketAddr, ConnectError> {
+    let host = host_name(&server.address);
+    if server.resolve_srv && server.port == DEFAULT_PORT {
+        if let Some(record) = find_srv_record(&host).await {
+            if let Ok(address) = resolve_address(&record.target, record.port).await {
+                return Ok(address);
+            }
+        }
+    }
+    resolve_address(&host, server.port).await
+}
+
+/// The name that DNS knows, without what else an address can have: `id@müller.example?key=value`
+///
+/// Ported from: `NettyHelper.ServerAddress` of MCProtocolLib
+fn host_name(address: &str) -> String {
+    let name = address.rsplit_once('?').map_or(address, |(name, _)| name);
+    let name = name.split_once('@').map_or(name, |(_, name)| name);
+    if name.is_ascii() {
+        return name.to_string();
+    }
+    // Nobody has a name that can't be converted, which looking it up then tells
+    idna::domain_to_ascii(name).unwrap_or_else(|_| name.to_string())
 }
 
 /// The longest name of a server that Java reads without changes to it
@@ -556,6 +591,39 @@ mod tests {
             ..Default::default()
         };
         (session, listener)
+    }
+
+    #[test]
+    fn the_name_of_a_server_can_have_any_letters() {
+        for (address, host) in [
+            ("127.0.0.1", "127.0.0.1"),
+            ("::1", "::1"),
+            ("Play_1.example.com", "Play_1.example.com"),
+            ("müller.example", "xn--mller-kva.example"),
+            ("id@example.com?a=b", "example.com"),
+        ] {
+            assert_eq!(host_name(address), host);
+        }
+    }
+
+    #[tokio::test]
+    async fn the_name_of_a_server_can_lead_to_another_one() {
+        let find = async |server: RemoteServer, target: &str| {
+            let record = SrvRecord { priority: 0, weight: 0, port: 7, target: target.into() };
+            let mut asked = None;
+            let found = resolve(&server, async |host| {
+                asked = Some(host.to_string());
+                Some(record)
+            });
+            (found.await.unwrap().to_string(), asked)
+        };
+        let server = |resolve_srv, port| RemoteServer { address: "127.0.0.1".into(), port, resolve_srv, ..Default::default() };
+        let asked = Some("127.0.0.1".to_string());
+        assert_eq!(find(server(true, 25565), "127.0.0.2").await, ("127.0.0.2:7".into(), asked.clone()));
+        // Nobody has a name this long
+        assert_eq!(find(server(true, 25565), &"a".repeat(64)).await, ("127.0.0.1:25565".into(), asked));
+        assert_eq!(find(server(true, 25566), "127.0.0.2").await, ("127.0.0.1:25566".into(), None));
+        assert_eq!(find(server(false, 25565), "127.0.0.2").await, ("127.0.0.1:25565".into(), None));
     }
 
     async fn joined() -> (Arc<GeyserSession>, Server) {
