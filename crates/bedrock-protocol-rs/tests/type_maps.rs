@@ -1,13 +1,17 @@
 //! Compares our ids with the `TypeMap`s of Cloudburst, entry by entry
 //!
 //! `fixtures/type_maps.tsv` has the entries that a group of versions shares on each line: the
-//! map, the versions and `NAME=id`. Entity data also has its format: `NAME:FORMAT=id`.
+//! map, the versions and `NAME=id`. Entity data also has its format: `NAME:FORMAT=id`, and packets
+//! who receives them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bedrock_protocol_rs::packet::{sound_events, Ability, EntityEventType, LevelSoundEventPacket, VersionedPacket};
+use bedrock_protocol_rs::codec::codec;
+use bedrock_protocol_rs::packet::{
+    sound_events, Ability, ContainerRegistryCleanupPacket, EntityEventType, LevelSoundEventPacket, VersionedPacket,
+};
 use bedrock_protocol_rs::types::{entity_data_id, EntityFlag, LevelEvent, ParticleType, VarIntRead, Vector3f};
-use bytes::BytesMut;
+use bytes::{Bytes, BytesMut};
 
 /// The entries of a map in every version
 fn type_map(map: &str) -> BTreeMap<i32, Vec<(&'static str, i32)>> {
@@ -31,6 +35,40 @@ fn type_map(map: &str) -> BTreeMap<i32, Vec<(&'static str, i32)>> {
 /// `InLove` and `IN_LOVE` are the same name
 fn plain(name: impl std::fmt::Debug) -> String {
     format!("{name:?}").replace(['_', '"'], "").to_uppercase()
+}
+
+#[test]
+fn packets() {
+    for (version, entries) in type_map("PACKETS") {
+        let codec = codec(version).unwrap();
+        let mut ours: Vec<_> = (0..1024)
+            .filter_map(|id| codec.definition(id))
+            .map(|it| (format!("{}Packet:{}", it.name, plain(it.recipient)), it.id as i32))
+            .collect();
+        let mut theirs: Vec<_> = entries.iter().map(|&(name, id)| (name.to_owned(), id)).collect();
+        ours.sort_unstable();
+        theirs.sort_unstable();
+        assert_eq!(ours, theirs, "{version}");
+    }
+}
+
+#[test]
+fn container_slots() {
+    for (version, entries) in type_map("CONTAINER_SLOT_TYPES") {
+        // A list with one container that has no number
+        let bytes_of = |id| [1, id as u8, 0];
+        let read = |id| ContainerRegistryCleanupPacket::deserialize(&mut Bytes::copy_from_slice(&bytes_of(id)), version);
+        for &(name, id) in &entries {
+            let packet = read(id).unwrap();
+            // Some of the names in Java end with what they are
+            let slot = plain(packet.containers[0].container);
+            assert!(plain(name).starts_with(slot.trim_end_matches("CONTAINER")), "{slot} is {name} in {version}");
+            let mut bytes = BytesMut::new();
+            packet.serialize(&mut bytes, version).unwrap();
+            assert_eq!(bytes[..], bytes_of(id), "{name} in {version}");
+        }
+        assert!(read(entries.len() as i32).is_err(), "{version}");
+    }
 }
 
 #[test]

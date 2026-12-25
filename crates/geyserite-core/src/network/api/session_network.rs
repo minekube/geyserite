@@ -71,7 +71,8 @@ fn bedrock_packet_bytes(packet: &PacketData) -> Bytes {
 
 impl GeyserSession {
     fn packet_context(&self, direction: MessageDirection, java_state: ProtocolState) -> PacketContext {
-        PacketContext { direction, java_state: api_state(java_state), bedrock_protocol: self.protocol_version() }
+        let bedrock_protocol = self.upstream().read().codec_version();
+        PacketContext { direction, java_state: api_state(java_state), bedrock_protocol }
     }
 
     /// Hands a packet with its id to the extensions before it is sent to the client. Gives the
