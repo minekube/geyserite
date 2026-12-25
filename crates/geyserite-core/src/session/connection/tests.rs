@@ -1,10 +1,12 @@
 //! What extensions can do with a player, as the client and the server see it
 
+use bedrock_protocol_rs::network::Connection;
 use bedrock_protocol_rs::packet::{
+    DisconnectPacket, VersionedPacket,
     ModalFormRequestPacket, ModalFormResponsePacket, PlayerListAction, PlayerListPacket, TransferPacket,
 };
-use geyserite_api::network::message::HandlerState;
-use geyserite_api::{api, DefineNetworkChannelsState, GeyserApi, PlatformType};
+use geyserite_api::network::message::{ByteBufMessageBuffer, HandlerState, Message};
+use geyserite_api::{api, BoxError, DefineNetworkChannelsState, GeyserApi, MessageDirection, NetworkChannel, PlatformType};
 use geyserite_protocol_java::data::EntityType;
 use geyserite_protocol_java::packets::serverbound::ServerboundPlayerActionPacket;
 use parking_lot::Mutex;
@@ -14,6 +16,7 @@ use crate::auth::{AuthChainData, AuthPayloadKind, ClientData, IdentityData};
 use crate::entity::PlayerEntity;
 use crate::geyser::Geyser;
 use crate::network::api::{bedrock_channel, define_event};
+use crate::session::listener_for_test;
 use crate::translator::protocol::bedrock::player_auth_input::tests::spawn;
 
 async fn connected() -> (Arc<GeyserSession>, Arc<dyn GeyserConnection>) {
@@ -178,7 +181,7 @@ async fn extensions_find_players_through_the_api() {
     let versions = api.supported_bedrock_versions();
     let newest = versions.last().unwrap();
     assert_eq!((newest.protocol_version, newest.version_string.as_str()), (2259, "26.71"));
-    assert_eq!(versions[0].version_string, "26.0");
+    assert_eq!(versions[0].version_string, "26.40");
     assert!(api.console_command_source().is_console());
     assert_eq!(api.username_prefix(), None);
 }
@@ -204,6 +207,10 @@ async fn handlers_with_the_connection_do_not_keep_a_player_who_left() {
         session.send_network_latency_stack_packet(5, true, move |_| drop(captured));
     };
     handle_packets().register().unwrap();
+    let channel = NetworkChannel::of::<SentMessage>("test", "message").unwrap();
+    // Its event has the session as well
+    let builder = define_event(&session, DefineNetworkChannelsState::LoggedIn).define(&channel, |_| Ok(SentMessage));
+    builder.clientbound(|_| Ok(HandlerState::Unhandled)).register().unwrap();
     connection.send_form(forms("before"));
     ping(&session);
     // Waits already when the player leaves
@@ -221,6 +228,8 @@ async fn handlers_with_the_connection_do_not_keep_a_player_who_left() {
     assert!(!connection.has_form_open() && connection.network().registered_channels().is_empty());
     assert!(!connection.is_connected());
     connection.send_toast("Hello", "You have mail");
+    let message = SentMessage;
+    connection.network().send(&channel, &message, MessageDirection::Serverbound, &[]).expect("nobody hears it");
     connection.disconnect("bye again");
 
     let session = Arc::downgrade(&{ session });
@@ -250,4 +259,44 @@ async fn a_failure_while_a_player_leaves_does_not_keep_them() {
     assert!(session.is_closed() && session.upstream().read().is_closed());
     // The connection ends as well, which has nothing left to do
     session.disconnect("bye");
+}
+
+struct SentMessage;
+
+impl Message for SentMessage {
+    fn encode(&self, _: &mut ByteBufMessageBuffer) -> Result<(), BoxError> {
+        Ok(())
+    }
+}
+
+/// With handlers a packet waits for them, and the connection is closed right after it
+#[tokio::test]
+async fn a_player_hears_why_they_have_to_leave_with_handlers_too() {
+    for in_event_loop in [false, true] {
+        let mut listener = listener_for_test().await;
+        let (client, connection) = tokio::join!(Connection::connect_raknet(listener.address()), listener.accept());
+        let client = client.unwrap();
+        let session = GeyserSession::shared_for_test_on(connection.unwrap());
+        session.start_event_loop();
+        let channel = bedrock_channel::<TransferPacket>("test");
+        let event = define_event(&session, DefineNetworkChannelsState::LoggedIn);
+        event.define_packet(&channel).clientbound(|_| Ok(HandlerState::Unhandled)).register().unwrap();
+
+        if in_event_loop {
+            session.execute_in_event_loop(|session| session.disconnect("You were kicked"));
+        } else {
+            session.disconnect("You were kicked");
+        }
+        let kicked = async {
+            loop {
+                for (id, mut data) in client.recv().await.expect("the client hears it before the end") {
+                    if id == DisconnectPacket::packet_id() {
+                        return DisconnectPacket::deserialize(&mut data, session.protocol_version()).unwrap().kick_message;
+                    }
+                }
+            }
+        };
+        let kicked = tokio::time::timeout(std::time::Duration::from_secs(5), kicked).await;
+        assert_eq!(kicked.expect("it is sent at once"), "You were kicked");
+    }
 }

@@ -266,6 +266,9 @@ impl GeyserSession {
             }
         }
 
+        // Nothing can be sent after the connections are closed. This may be another thread than the one
+        // of the event loop, but now the order of the last packets matters less.
+        self.hand_over_packets();
         let downstream = self.downstream().read().clone();
         match downstream {
             Some(downstream) => {
@@ -287,6 +290,7 @@ impl GeyserSession {
         if !self.upstream().read().is_closed() {
             self.upstream().read().sent_away();
             self.send_packet(&DisconnectPacket { kick_message: message, ..Default::default() });
+            self.hand_over_packets();
             self.upstream().read().close();
         }
 

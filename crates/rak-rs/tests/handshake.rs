@@ -348,7 +348,12 @@ async fn learns_the_client_behind_a_proxy() {
     let prefix = [0x0d, 0x0a, 0x0d, 0x0a, 0x00, 0x0d, 0x0a, 0x51, 0x55, 0x49, 0x54, 0x0a];
     let local = [&prefix[..], &[0x20, 0, 0, 0]].concat();
     let header = [&prefix[..], &[0x21, 0x12, 0, 12, 8, 8, 8, 8, 127, 0, 0, 1, 0x30, 0x39, 0x4a, 0xbc]].concat();
-    for local_first in [false, true] {
+    // The same with IPv6 addresses that stand for these
+    let mapped = |ip: [u8; 4]| [&[0; 10][..], &[0xff; 2], &ip].concat();
+    let mapped_header =
+        [&prefix[..], &[0x21, 0x22, 0, 36], &mapped([8, 8, 8, 8]), &mapped([127, 0, 0, 1]), &[0x30, 0x39, 0x4a, 0xbc]]
+            .concat();
+    for (local_first, header) in [(false, &header), (true, &header), (false, &mapped_header)] {
         let handler = Handler::default();
         let config = ListenerConfig { proxy_protocol: true, ..Default::default() };
         let mut raw = Raw::new(config, handler.clone()).await;

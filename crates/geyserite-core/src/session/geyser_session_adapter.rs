@@ -6,7 +6,6 @@
 
 use std::future::Future;
 use std::io;
-use std::net::SocketAddr;
 use std::sync::{Arc, LazyLock};
 
 use geyserite_api::{AuthType, RemoteServer};
@@ -37,6 +36,7 @@ use crate::privacy::runtime_detail;
 use crate::text::GeyserLocale;
 use crate::translator::text::convert_message;
 use crate::util::floodgate;
+use crate::util::web_utils::resolve_address;
 
 const FLOODGATE_DOWNLOAD_LOCATION: &str = "https://geysermc.org/download#floodgate";
 
@@ -120,7 +120,9 @@ fn send<P: MinecraftPacket + 'static>(
 }
 
 async fn connect(session: &GeyserSession, server: &RemoteServer) -> io::Result<(DownstreamSession, DownstreamReader)> {
-    let address = resolve(server).await?;
+    let address = resolve_address(&server.address, server.port)
+        .await
+        .map_err(|error| io::Error::new(io::ErrorKind::NotFound, error))?;
     let haproxy = Geyser::try_instance().is_some_and(|geyser| geyser.config().advanced.java.use_haproxy_protocol);
     let preamble = haproxy.then(|| proxy_protocol_header(session.address(), address));
     #[allow(unused_mut)]
@@ -130,17 +132,6 @@ async fn connect(session: &GeyserSession, server: &RemoteServer) -> io::Result<(
         downstream.capture_for(Arc::downgrade(&session));
     }
     Ok((downstream, reader))
-}
-
-/// Java prefers IPv4 if a name has addresses of both kinds
-async fn resolve(server: &RemoteServer) -> io::Result<SocketAddr> {
-    let addresses: Vec<_> = tokio::net::lookup_host((server.address.as_str(), server.port)).await?.collect();
-    addresses
-        .iter()
-        .find(|address| address.is_ipv4())
-        .or(addresses.first())
-        .copied()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "the server name has no address"))
 }
 
 /// The longest name of a server that Java reads without changes to it

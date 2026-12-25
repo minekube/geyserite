@@ -184,6 +184,11 @@ impl Session {
         Ok(())
     }
 
+    /// Bytes that wait to be sent for the first time.
+    pub fn queued_bytes(&self) -> usize {
+        self.queued_bytes
+    }
+
     /// Takes one datagram of the peer. An error means it is broken and the session has ended.
     pub fn receive(&mut self, now: i64, datagram: Bytes) -> Result<(), Malformed> {
         if self.closed.is_some() {

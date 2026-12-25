@@ -189,7 +189,7 @@ pub struct GeyserSession {
     /// Based on Java's `private DownstreamSession downstream;`
     /// Set to Some after connecting to the Java server
     pub(super) downstream: RwLock<Option<DownstreamSession>>,
-    pub(super) remote_server: RwLock<RemoteServer>,
+    pub(crate) remote_server: RwLock<RemoteServer>,
     pub(super) java_profile: RwLock<Option<Arc<super::lifecycle::JavaProfile>>>,
     /// Calls [`Self::tick`] while the session is on a server, or on its way there
     tick_task: Mutex<Option<AbortHandle>>,
@@ -790,7 +790,7 @@ impl GeyserSession {
         let (taken, others): (Vec<_>, Vec<_>) =
             std::mem::take(&mut *sent).into_iter().partition(|packet| packet.starts_with(&id));
         *sent = others;
-        let version = self.protocol_version();
+        let version = self.upstream.read().codec_version();
         taken
             .iter()
             .map(|packet| P::deserialize(&mut packet.slice(id.len()..), version).expect("it was just sent"))
@@ -2842,6 +2842,7 @@ impl GeyserSession {
         }
         let game_should_update = stepping || !self.is_ticking_frozen();
 
+        // It looks up blocks, which may run handlers of extensions. Nothing they can call needs this lock.
         if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
             vehicle.tick(self);
         }
@@ -3591,34 +3592,7 @@ impl GeyserSession {
             data_len
         );
 
-        let Some(data) = self.bedrock_packet_to_send(buf.freeze()) else { return false };
-        #[cfg(test)]
-        self.sent_packets.lock().push(data.clone());
-
-        // Capture packet if recording enabled
-        #[cfg(feature = "packet-capture")]
-        {
-            if packet_id == 119 {
-                tracing::debug!(
-                    "Attempting to capture AvailableEntityIdentifiers packet, recorder present: {}",
-                    self.packet_recorder().is_some()
-                );
-            }
-            if let Some(recorder) = self.packet_recorder() {
-                let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
-                recorder.record_bedrock_egress(
-                    packet_id,
-                    packet_name,
-                    self.debug_session_state_label(),
-                    &data,
-                );
-                if packet_id == 119 {
-                    tracing::debug!("Captured AvailableEntityIdentifiers packet to recorder");
-                }
-            }
-        }
-
-        let sent = send(&self.upstream.read(), data);
+        let sent = self.send_packet_bytes(buf.freeze(), send);
         if !sent {
             tracing::debug!("Not sending packet {packet_id}: the connection is closed");
         }
@@ -4080,48 +4054,14 @@ impl GeyserSession {
         self.waypoint_cache.write().clear();
     }
 
-    /// Get the locator-bar tint color tracked for a player's waypoint, if any.
-    ///
-    /// Based on Java's `WaypointCache.getWaypointColor(UUID)` method.
-    pub fn waypoint_color(&self, player_uuid: &uuid::Uuid) -> Option<super::cache::WaypointColor> {
-        self.waypoint_cache.read().get_color(player_uuid)
-    }
-
-    /// Handle a player becoming listed (visible in tab list)
-    ///
-    /// Based on Java's WaypointCache.listPlayer() method.
-    /// When a player doesn't have a waypoint, sends a HIDE packet to prevent
-    /// Bedrock from auto-showing them on the locator bar. When a player *does*
-    /// have a waypoint, switches it from a fake player-list-backed entity over
-    /// to this real one.
-    pub fn waypoint_list_player(&self, player: &crate::entity::PlayerEntity) {
-        self.waypoint_cache.write().list_player(self, player);
-    }
-
-    /// Handle a player becoming unlisted (removed from tab list)
-    ///
-    /// Based on Java's WaypointCache.unlistPlayer() method.
-    ///
-    /// When a player is unlisted from the tab list but still has a waypoint,
-    /// the waypoint switches from using the player's real entity to a fake
-    /// player-list-backed one, so it remains visible even though the player
-    /// entity is no longer listed.
-    pub fn waypoint_unlist_player(&self, player: &crate::entity::PlayerEntity) {
-        self.waypoint_cache.write().unlist_player(self, player);
-    }
-
     /// Attach an already-tracked native waypoint to a newly spawned entity.
     pub fn waypoint_add_entity(&self, entity: &dyn crate::entity::Entity) {
-        if super::cache::waypoint_cache::uses_26_10_waypoint_packet(self) {
-            self.waypoint_cache.write().add_entity(self, entity);
-        }
+        self.waypoint_cache.write().add_entity(self, entity);
     }
 
     /// Detach a native waypoint before its target entity is discarded.
     pub fn waypoint_remove_entity(&self, entity: &dyn crate::entity::Entity) {
-        if super::cache::waypoint_cache::uses_26_10_waypoint_packet(self) {
-            self.waypoint_cache.write().remove_entity(self, entity);
-        }
+        self.waypoint_cache.write().remove_entity(self, entity);
     }
 
     // ==================== Firework Rocket Elytra Boosting ====================
@@ -4779,8 +4719,7 @@ mod connect_tests {
         let commands = session.take_sent::<SetCommandsEnabledPacket>();
         assert_eq!(commands[0].commands_enabled, start.commands_enabled);
 
-        let expected = if session.protocol_version() >= 975 { 1 } else { 0 };
-        assert_eq!(session.take_sent::<VoxelShapesPacket>().len(), expected);
+        assert_eq!(session.take_sent::<VoxelShapesPacket>().len(), 1);
 
         let speed = &session.take_sent::<UpdateAttributesPacket>()[0].attributes[0];
         assert_eq!((speed.name.as_str(), speed.value, speed.maximum), ("minecraft:movement", 0.1, 1024.0));
