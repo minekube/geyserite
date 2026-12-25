@@ -159,6 +159,12 @@ impl JavaLoginHandler {
                     }
                 }
 
+                // The converted skin is kept until the player has spawned
+                if let Some(uploader) = geyser.skin_uploader() {
+                    uploader.upload_skin(&self.session);
+                }
+                self.session.forget_login_data();
+
                 // Send LoginAcknowledged to server
                 let ack = ServerboundLoginAcknowledgedPacket::new();
                 let mut buf = BytesMut::new();
@@ -205,12 +211,6 @@ impl JavaLoginHandler {
                     // JavaClient after all three packets have entered that same FIFO.
                     ds.set_state(ProtocolState::Configuration).await;
                     debug!("Transitioned to CONFIGURATION state");
-                }
-
-                // Not before the login is complete. Otherwise the answer could arrive before the
-                // Java server is ready for it.
-                if let Some(uploader) = geyser.skin_uploader() {
-                    uploader.upload_skin(&self.session);
                 }
 
                 true // Login complete

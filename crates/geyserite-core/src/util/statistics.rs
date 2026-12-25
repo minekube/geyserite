@@ -366,18 +366,25 @@ mod tests {
     async fn images_of_forms_get_loaded() {
         use bedrock_protocol_rs::packet::{NetworkStackLatencyPacket, UpdateAttributesPacket};
 
+        async fn next<P: bedrock_protocol_rs::packet::VersionedPacket>(session: &GeyserSession) -> P {
+            for _ in 0..200 {
+                if let Some(packet) = session.take_sent::<P>().pop() {
+                    return packet;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            panic!("nothing was sent");
+        }
+
         let session = Arc::new(GeyserSession::for_test().await);
         session.set_self_ref(&session);
         session.set_upstream_initialized(true);
         build_and_send_statistics_menu(&session);
-        tokio::time::sleep(std::time::Duration::from_millis(501)).await;
-        let sent = session.take_sent::<NetworkStackLatencyPacket>();
-        assert_eq!(sent[0].timestamp, -1234567890);
+        assert_eq!(next::<NetworkStackLatencyPacket>(&session).await.timestamp, -1234567890);
         session.take_sent::<UpdateAttributesPacket>();
 
         session.poll_latency_ping().unwrap()();
-        tokio::time::sleep(std::time::Duration::from_millis(501)).await;
-        let sent = session.take_sent::<UpdateAttributesPacket>();
-        assert_eq!(sent[0].attributes[0].name, "minecraft:player.level");
+        let sent = next::<UpdateAttributesPacket>(&session).await;
+        assert_eq!(sent.attributes[0].name, "minecraft:player.level");
     }
 }

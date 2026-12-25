@@ -366,9 +366,9 @@ mod tests {
             crate::network::netty::proxy::proxy_server_handler::log_unknown_protocol(
                 policy.detail(proxy_token),
             );
-            crate::skin::uploader::log_skin_uploader_remote_error(policy.detail(remote_text));
-            crate::skin::uploader::log_skin_uploader_remote_message(1, policy.detail(remote_text));
-            crate::skin::uploader::log_failed_skin_upload(policy.detail("2533274791234567"));
+            crate::skin::uploader::legacy::log_skin_uploader_remote_error(policy.detail(remote_text));
+            crate::skin::uploader::legacy::log_skin_uploader_remote_message(1, policy.detail(remote_text));
+            crate::skin::uploader::legacy::log_failed_skin_upload(policy.detail("2533274791234567"));
             crate::translator::protocol::java::inventory::container_set_content::log_container_content_overflow(
                 policy.detail("Eve"),
                 9,
@@ -466,9 +466,9 @@ mod tests {
             crate::network::netty::proxy::proxy_server_handler::log_unknown_protocol(
                 policy.detail(proxy_token),
             );
-            crate::skin::uploader::log_skin_uploader_remote_error(policy.detail(remote_text));
-            crate::skin::uploader::log_skin_uploader_remote_message(1, policy.detail(remote_text));
-            crate::skin::uploader::log_failed_skin_upload(policy.detail("2533274791234567"));
+            crate::skin::uploader::legacy::log_skin_uploader_remote_error(policy.detail(remote_text));
+            crate::skin::uploader::legacy::log_skin_uploader_remote_message(1, policy.detail(remote_text));
+            crate::skin::uploader::legacy::log_failed_skin_upload(policy.detail("2533274791234567"));
             crate::translator::protocol::java::inventory::container_set_content::log_container_content_overflow(
                 policy.detail("Eve"),
                 9,
@@ -578,7 +578,7 @@ mod tests {
         let java_login = include_str!("network/java_login_handler.rs");
         let geyser = include_str!("geyser.rs");
         let pending_auth = include_str!("session/pending_auth.rs");
-        let uploader = include_str!("skin/uploader.rs");
+        let uploader = include_str!("skin/uploader/legacy.rs");
         let skin_manager = include_str!("skin/manager.rs");
         let downstream = include_str!("network/downstream.rs");
         let java_client = include_str!("../../geyserite-protocol-java/src/client.rs");
@@ -771,7 +771,10 @@ mod tests {
             ("HAProxy address", include_str!("network/netty/proxy/proxy_server_handler.rs")),
             ("downstream packet", include_str!("network/downstream.rs")),
             ("Java login identity", include_str!("network/java_login_handler.rs")),
-            ("skin uploader identity", include_str!("skin/uploader.rs")),
+            ("skin uploader identity", include_str!("skin/uploader/legacy.rs")),
+            ("skin uploader switch", include_str!("skin/uploader/mod.rs")),
+            ("skin conversion identity", include_str!("skin/uploader/conversion.rs")),
+            ("skin conversion watcher", include_str!("skin/uploader/watcher.rs")),
             ("skin manager identity", include_str!("skin/manager.rs")),
             ("player update identity", include_str!("translator/protocol/java/player_info_update.rs")),
             ("player removal identity", include_str!("translator/protocol/java/player_info_remove.rs")),

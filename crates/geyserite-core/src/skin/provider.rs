@@ -95,9 +95,9 @@ where
 
 static JAVA_SKINS: LazyLock<Loader<String, Skin>> = LazyLock::new(Loader::new);
 static JAVA_CAPES: LazyLock<Loader<String, Cape>> = LazyLock::new(Loader::new);
-static BEDROCK_SKINS: LazyLock<ExpiringCache<String, Skin>> =
+static BEDROCK_SKINS: LazyLock<ExpiringCache<Uuid, Skin>> =
     LazyLock::new(|| ExpiringCache::new(KEEP));
-static BEDROCK_CAPES: LazyLock<ExpiringCache<String, Cape>> =
+static BEDROCK_CAPES: LazyLock<ExpiringCache<Uuid, Cape>> =
     LazyLock::new(|| ExpiringCache::new(KEEP));
 static BEDROCK_GEOMETRIES: LazyLock<RwLock<HashMap<Uuid, SkinGeometry>>> =
     LazyLock::new(Default::default);
@@ -214,17 +214,14 @@ pub fn determine_fallback_skin_data(uuid: Uuid) -> SkinData {
     // On a server in online mode a Bedrock player shows up with the skin of their Java account
     let online = Geyser::try_instance()
         .is_some_and(|geyser| geyser.config().remote.auth_type == AuthType::Online);
-    let session = if online { None } else { connection_by_uuid(&uuid) };
-    fallback_skin_data(uuid, session.as_deref())
+    fallback_skin_data(uuid, !online && connection_by_uuid(&uuid).is_some())
 }
 
-fn fallback_skin_data(uuid: Uuid, bedrock: Option<&GeyserSession>) -> SkinData {
-    let ids = bedrock.and_then(GeyserSession::bedrock_skin_ids);
-    let (skin, cape) = match ids {
-        Some((skin_id, cape_id)) => {
-            (BEDROCK_SKINS.get(&skin_id), BEDROCK_CAPES.get(&cape_id))
-        }
-        None => (None, None),
+fn fallback_skin_data(uuid: Uuid, is_bedrock: bool) -> SkinData {
+    let (skin, cape) = if is_bedrock {
+        (BEDROCK_SKINS.get(&uuid), BEDROCK_CAPES.get(&uuid))
+    } else {
+        (None, None)
     };
     let (skin, geometry) = match skin {
         Some(skin) => {
@@ -241,8 +238,8 @@ fn fallback_skin_data(uuid: Uuid, bedrock: Option<&GeyserSession>) -> SkinData {
 
 /// Ported from: `SkinProvider.getCachedBedrockCape`
 fn cached_bedrock_cape(uuid: &Uuid) -> Option<Cape> {
-    let (_, cape_id) = connection_by_uuid(uuid)?.bedrock_skin_ids()?;
-    BEDROCK_CAPES.get(&cape_id)
+    connection_by_uuid(uuid)?;
+    BEDROCK_CAPES.get(uuid)
 }
 
 /// Ported from: `SkinProvider.requestSkinData`
@@ -318,13 +315,20 @@ fn request_cape(url: &str) -> Shared<BoxFuture<'static, Cape>> {
 }
 
 /// Ported from: `SkinProvider.storeBedrockSkin`
-pub(super) fn store_bedrock_skin(skin_id: &str, skin_data: &[u8]) {
-    BEDROCK_SKINS.insert(skin_id.to_string(), Skin::new(skin_id, skin_data));
+pub(super) fn store_bedrock_skin(player: Uuid, skin_id: &str, skin_data: &[u8]) {
+    BEDROCK_SKINS.insert(player, Skin::new(skin_id, skin_data));
 }
 
 /// Ported from: `SkinProvider.storeBedrockCape`
-pub(super) fn store_bedrock_cape(cape_id: &str, cape_data: &[u8]) {
-    BEDROCK_CAPES.insert(cape_id.to_string(), Cape::new(cape_id, cape_id, cape_data));
+pub(super) fn store_bedrock_cape(player: Uuid, cape_id: &str, cape_data: &[u8]) {
+    BEDROCK_CAPES.insert(player, Cape::new(cape_id, cape_id, cape_data));
+}
+
+/// Ported from: `SkinProvider.removeBedrockSkin`
+pub(crate) fn remove_bedrock_skin(player: &Uuid) {
+    BEDROCK_SKINS.remove(player);
+    BEDROCK_CAPES.remove(player);
+    BEDROCK_GEOMETRIES.write().remove(player);
 }
 
 /// Ported from: `SkinProvider.storeBedrockGeometry`
@@ -569,12 +573,11 @@ mod tests {
         assert_eq!(halve(&half).get_pixel(0, 0).0, [128, 0, 128, 128]);
     }
 
-    #[tokio::test]
-    async fn bedrock_players_keep_the_look_they_brought() {
-        let session = GeyserSession::for_test().await;
+    #[test]
+    fn bedrock_players_keep_the_look_they_brought() {
         let uuid = Uuid::from_u128(0xBED);
         let default = provided::default_player_skin(uuid);
-        assert_eq!(fallback_skin_data(uuid, Some(&session)).skin.texture_url, default.0.texture_url);
+        assert_eq!(fallback_skin_data(uuid, true).skin.texture_url, default.0.texture_url);
 
         let mut client_data = crate::auth::ClientData::default();
         client_data.skin.skin_id = "own skin".to_string();
@@ -584,12 +587,27 @@ mod tests {
         client_data.skin.cape_id = "own cape".to_string();
         client_data.skin.cape_data = vec![8; 64 * 32 * 4];
         crate::skin::manager::handle_bedrock_skin(uuid, &client_data);
-        session.set_client_data(client_data);
 
-        let shown = fallback_skin_data(uuid, Some(&session));
+        let shown = fallback_skin_data(uuid, true);
         assert_eq!(shown.skin.texture_url, "own skin");
         assert_eq!(shown.skin.skin_data(), [7; 64 * 64 * 4]);
         assert_eq!(shown.cape.cape_id, "own cape");
         assert_eq!(shown.geometry, SkinGeometry::new("own patch", "own geometry"));
+
+        // Someone else with the same ids gets their own images
+        let other = Uuid::from_u128(0xBEE);
+        client_data.skin.skin_data = vec![9; 64 * 64 * 4];
+        client_data.skin.cape_data = vec![9; 256 * 256 * 4];
+        client_data.skin.geometry_data = " ".repeat(512 * 1024);
+        crate::skin::manager::handle_bedrock_skin(other, &client_data);
+        assert_eq!(fallback_skin_data(uuid, true).skin.skin_data()[0], 7);
+        let shown = fallback_skin_data(other, true);
+        assert_eq!(shown.skin.skin_data()[0], 9);
+        assert_eq!(shown.cape.cape_id, Cape::empty().cape_id, "it is too large");
+        assert_eq!(shown.geometry, SkinGeometry::default(), "it is too large");
+
+        remove_bedrock_skin(&uuid);
+        assert_eq!(fallback_skin_data(uuid, true).skin.texture_url, default.0.texture_url);
+        assert!(BEDROCK_GEOMETRIES.read().get(&uuid).is_none());
     }
 }
