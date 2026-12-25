@@ -8,6 +8,7 @@ use crate::entity::definitions::ENTITY_DEFINITIONS;
 use crate::level::block::BlockState;
 use crate::session::GeyserSession;
 use crate::util::nbt_map::{Compound, NbtMapExt};
+use crate::util::with_namespace;
 
 pub struct SpawnerBlockEntityTranslator;
 
@@ -58,7 +59,7 @@ impl BlockEntityTranslator for SpawnerBlockEntityTranslator {
             // As of 1.19.3, spawners can be empty
             let entity = data.compound("entity").map_or("", |entity| entity.string("id"));
             bedrock.insert("EntityIdentifier".into(), Value::String(entity.into()));
-            if let Some(definition) = ENTITY_DEFINITIONS.by_java_identifier(entity) {
+            if let Some(definition) = ENTITY_DEFINITIONS.by_java_identifier(&with_namespace(entity)) {
                 bedrock.insert("DisplayEntityWidth".into(), Value::Float(definition.width));
                 bedrock.insert("DisplayEntityHeight".into(), Value::Float(definition.height));
                 bedrock.insert("DisplayEntityScale".into(), Value::Float(1.0));
@@ -101,6 +102,14 @@ mod tests {
             ("isMovable", Value::Byte(1)),
         ]);
         assert_eq!(translate("spawner", &[], Some(java)).await, expected);
+    }
+
+    #[tokio::test]
+    async fn the_entity_can_lack_its_namespace() {
+        let entity = compound([("id", string("pig"))]);
+        let java = map([("SpawnData", compound([("entity", entity)]))]);
+        let tag = translate("spawner", &[], Some(java)).await;
+        assert_eq!((&tag["EntityIdentifier"], &tag["DisplayEntityWidth"]), (&string("pig"), &Value::Float(0.9)));
     }
 
     #[tokio::test]
