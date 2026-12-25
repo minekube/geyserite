@@ -1,204 +1,303 @@
-//! Block inventory holder
+//! The blocks that Bedrock needs before it shows the inventory in them
 //!
 //! Ported from: org/geysermc/geyser/inventory/holder/BlockInventoryHolder.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/holder/BlockInventoryHolder.java
 //!
-//! Manages fake block positions for inventory UIs that need a block in the world.
+//! A real block is used if the player just clicked one. Otherwise a fake one is shown near the
+//! player as long as the inventory is open.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
-/// Block inventory holder
-///
-/// Manages the fake block we implement for each inventory, should we need to.
-/// This class will attempt to use a real block first, if possible.
-#[derive(Debug, Clone)]
+use bedrock_protocol_rs::packet::{
+    ContainerClosePacket, ContainerOpenPacket, ContainerType, UpdateBlockPacket,
+};
+
+use crate::entity::base::Entity;
+use crate::inventory::{Inventory, InventoryHolder};
+use crate::registry::populator::CustomBlockRegistryPopulator;
+use crate::registry::BlockRegistries;
+use crate::session::GeyserSession;
+use crate::util::block_entity_utils::update_block_entity;
+
+pub type BlockPos = (i32, i32, i32);
+
+/// Whether a block can hold the inventory, given its position, its identifier and its state
+pub type BlockCheck = fn(&GeyserSession, BlockPos, &str, i32) -> bool;
+
 pub struct BlockInventoryHolder {
-    /// The default Java block state to translate as a fake block
-    default_java_block_state: i32,
-    /// Bedrock container type
+    /// The Java block state that is shown as a fake block
+    default_state: &'static str,
     container_type: ContainerType,
-    /// Valid block identifiers
-    valid_blocks: HashSet<String>,
-    /// Optional valid block class name (for type checking)
-    valid_block_class: Option<String>,
+    /// Java identifiers of the blocks whose inventory this is
+    valid_blocks: &'static [&'static str],
+    valid_block: Option<BlockCheck>,
+    /// Without a real block there is no inventory
+    real_block_only: bool,
 }
 
-/// Bedrock container types
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[repr(i32)]
-pub enum ContainerType {
-    None = -9,
-    Inventory = -1,
-    Container = 0,
-    Workbench = 1,
-    Furnace = 2,
-    Enchantment = 3,
-    BrewingStand = 4,
-    Anvil = 5,
-    Dispenser = 6,
-    Dropper = 7,
-    Hopper = 8,
-    Cauldron = 9,
-    MinecartChest = 10,
-    MinecartHopper = 11,
-    Horse = 12,
-    Beacon = 13,
-    StructureEditor = 14,
-    Trading = 15,
-    CommandBlock = 16,
-    JukeBox = 17,
-    Armor = 18,
-    Hand = 19,
-    CompoundCreator = 20,
-    ElementConstructor = 21,
-    MaterialReducer = 22,
-    LabTable = 23,
-    Loom = 24,
-    Lectern = 25,
-    Grindstone = 26,
-    BlastFurnace = 27,
-    Smoker = 28,
-    Stonecutter = 29,
-    Cartography = 30,
-    Hud = 31,
-    JigsawEditor = 32,
-    SmithingTable = 33,
-    ChestBoat = 34,
-    Decorated = 35,
-    Crafter = 36,
+/// The Java identifier of a block state, without its properties
+pub fn block_identifier(state: i32) -> Option<String> {
+    let identifier = BlockRegistries::java_state_identifiers().get(&state)?;
+    Some(identifier.split('[').next().unwrap_or(&identifier).to_string())
 }
 
-impl ContainerType {
-    /// Get from raw ID
-    pub fn from_id(id: i32) -> Self {
-        match id {
-            -9 => Self::None,
-            -1 => Self::Inventory,
-            0 => Self::Container,
-            1 => Self::Workbench,
-            2 => Self::Furnace,
-            3 => Self::Enchantment,
-            4 => Self::BrewingStand,
-            5 => Self::Anvil,
-            6 => Self::Dispenser,
-            7 => Self::Dropper,
-            8 => Self::Hopper,
-            9 => Self::Cauldron,
-            10 => Self::MinecartChest,
-            11 => Self::MinecartHopper,
-            12 => Self::Horse,
-            13 => Self::Beacon,
-            14 => Self::StructureEditor,
-            15 => Self::Trading,
-            16 => Self::CommandBlock,
-            17 => Self::JukeBox,
-            18 => Self::Armor,
-            19 => Self::Hand,
-            20 => Self::CompoundCreator,
-            21 => Self::ElementConstructor,
-            22 => Self::MaterialReducer,
-            23 => Self::LabTable,
-            24 => Self::Loom,
-            25 => Self::Lectern,
-            26 => Self::Grindstone,
-            27 => Self::BlastFurnace,
-            28 => Self::Smoker,
-            29 => Self::Stonecutter,
-            30 => Self::Cartography,
-            31 => Self::Hud,
-            32 => Self::JigsawEditor,
-            33 => Self::SmithingTable,
-            34 => Self::ChestBoat,
-            35 => Self::Decorated,
-            36 => Self::Crafter,
-            _ => Self::None,
-        }
-    }
-
-    /// Get the raw ID
-    pub fn id(&self) -> i32 {
-        *self as i32
-    }
+/// The state id of a full state identifier such as `minecraft:hopper[enabled=true,facing=down]`
+pub fn block_state_id(identifier: &str) -> i32 {
+    BlockRegistries::java_block_state_identifier_to_id()
+        .get()
+        .and_then(|states| states.get(identifier).copied())
+        .unwrap_or_else(|| {
+            tracing::error!("Unknown block state {identifier}");
+            0
+        })
 }
 
-impl Default for ContainerType {
-    fn default() -> Self {
-        Self::None
+pub fn block_at(session: &GeyserSession, (x, y, z): BlockPos) -> i32 {
+    session.chunk_cache().read().get_block_at(x, y, z)
+}
+
+/// Shows a Java block state at the position, whether it is there or not
+pub fn show_block(session: &GeyserSession, (x, y, z): BlockPos, state: i32) {
+    let block = session.bedrock_block_id(state);
+    session.send_packet(&UpdateBlockPacket::with_flag_all_priority(x, y, z, block));
+}
+
+/// The block the player last clicked, unless they moved away from it or it looks like another
+pub fn clicked_block(session: &GeyserSession) -> Option<(BlockPos, i32)> {
+    let last = session.last_interaction_player_position();
+    let current = session.player_entity().base().position();
+    if !is_within_interaction_range((current.x, current.y, current.z), last) {
+        return None;
     }
+    usable_block(session)
+}
+
+fn usable_block(session: &GeyserSession) -> Option<(BlockPos, i32)> {
+    let position = session.last_interaction_block_position();
+    let state = block_at(session, position);
+    (!CustomBlockRegistryPopulator::has_vanilla_state_override(state)).then_some((position, state))
+}
+
+fn is_within_interaction_range(current: (f32, f32, f32), last: (f32, f32, f32)) -> bool {
+    let square = |a: f32, b: f32| f64::from(a - b).powi(2);
+    square(current.0, last.0) + square(current.1, last.1) + square(current.2, last.2) < 4.0
+}
+
+/// The position of the player's head, as blocks are counted
+pub fn player_block_position(session: &GeyserSession) -> BlockPos {
+    let position = Entity::bedrock_position(&*session.player_entity());
+    (position.x.floor() as i32, position.y.floor() as i32, position.z.floor() as i32)
+}
+
+/// Finds a usable block space in the world to place a fake inventory block
+///
+/// Ported from: `InventoryUtils.findAvailableWorldSpace`
+pub fn find_available_world_space(session: &GeyserSession) -> Option<BlockPos> {
+    let (min_y, max_y) = {
+        let chunks = session.chunk_cache().read();
+        (chunks.min_y(), chunks.min_y() + chunks.height_y())
+    };
+    let player = player_block_position(session);
+    choose_world_space(player, min_y, max_y, |position| {
+        // Block entities require more data to be restored, so avoid these positions
+        !block_identifier(block_at(session, position)).is_some_and(|block| has_block_entity(&block))
+    })
+}
+
+fn choose_world_space(
+    (x, y, z): BlockPos,
+    min_y: i32,
+    max_y: i32,
+    usable: impl Fn(BlockPos) -> bool,
+) -> Option<BlockPos> {
+    let above = (x, y + 1, z);
+    if above.1 < min_y {
+        return None;
+    }
+    [above, (x, y - 3, z)].into_iter().find(|position| position.1 < max_y && usable(*position))
+}
+
+/// Whether Java stores more than the state of this block
+///
+/// Ported from: the `setBlockEntity` calls in org/geysermc/geyser/level/block/Blocks.java
+fn has_block_entity(identifier: &str) -> bool {
+    const FAMILIES: [&str; 9] = [
+        "_sign", "_banner", "_shelf", "shulker_box", "_skull", "_golem_statue", "command_block",
+        "chest", "sculk_sensor",
+    ];
+    const SINGLE: [&str; 48] = [
+        "suspicious_sand", "suspicious_gravel", "dispenser", "moving_piston", "chiseled_bookshelf",
+        "spawner", "creaking_heart", "furnace", "jukebox", "enchanting_table", "brewing_stand",
+        "end_portal", "beacon", "zombie_head", "zombie_wall_head", "player_head", "player_wall_head",
+        "creeper_head", "creeper_wall_head", "dragon_head", "dragon_wall_head", "piglin_head",
+        "piglin_wall_head", "comparator", "daylight_detector", "hopper", "dropper", "end_gateway",
+        "conduit", "barrel", "smoker", "blast_furnace", "lectern", "bell", "campfire",
+        "soul_campfire", "structure_block", "jigsaw", "test_block", "test_instance_block",
+        "bee_nest", "beehive", "potent_sulfur", "sculk_catalyst", "sculk_shrieker",
+        "decorated_pot", "crafter", "trial_spawner",
+    ];
+    let name = identifier.strip_prefix("minecraft:").unwrap_or(identifier);
+    name == "vault" || SINGLE.contains(&name) || FAMILIES.iter().any(|family| name.ends_with(family))
+}
+
+/// The tag that gives a block the title of its inventory
+fn custom_name_tag((x, y, z): BlockPos, title: &str, state: i32) -> nbtx::Value {
+    let mut tag = HashMap::from([
+        ("x".to_string(), nbtx::Value::Int(x)),
+        ("y".to_string(), nbtx::Value::Int(y)),
+        ("z".to_string(), nbtx::Value::Int(z)),
+        ("CustomName".to_string(), nbtx::Value::String(title.to_string())),
+    ]);
+    if let Some(facing) = BlockRegistries::shulker_box_facing().get(&state) {
+        // Don't reset the direction of shulker boxes
+        tag.insert("facing".to_string(), nbtx::Value::Byte(facing as i8));
+    }
+    nbtx::Value::Compound(tag)
 }
 
 impl BlockInventoryHolder {
-    /// Create a new block inventory holder
-    pub fn new(
-        default_java_block_state: i32,
+    pub const fn new(
+        default_state: &'static str,
         container_type: ContainerType,
-        valid_blocks: impl IntoIterator<Item = impl Into<String>>,
+        valid_blocks: &'static [&'static str],
     ) -> Self {
-        Self {
-            default_java_block_state,
-            container_type,
-            valid_blocks: valid_blocks.into_iter().map(|b| b.into()).collect(),
-            valid_block_class: None,
-        }
+        Self { default_state, container_type, valid_blocks, valid_block: None, real_block_only: false }
     }
 
-    /// Create with valid block class
-    pub fn with_block_class(mut self, class_name: impl Into<String>) -> Self {
-        self.valid_block_class = Some(class_name.into());
+    /// Accepts real blocks by more than their identifier
+    pub const fn with_block_check(mut self, check: BlockCheck) -> Self {
+        self.valid_block = Some(check);
         self
     }
 
-    /// Get the default Java block state
-    pub fn default_java_block_state(&self) -> i32 {
-        self.default_java_block_state
+    /// For inventories that can't be shown anywhere but in the real block
+    pub const fn real_block_only(mut self) -> Self {
+        self.real_block_only = true;
+        self
     }
 
-    /// Get the container type
-    pub fn container_type(&self) -> ContainerType {
-        self.container_type
+    /// If the type is incorrect, the client refuses to open a real block
+    fn container_type(&self, inventory: &Inventory) -> ContainerType {
+        if self.container_type == ContainerType::Dispenser && inventory.is_dropper() {
+            ContainerType::Dropper
+        } else {
+            self.container_type
+        }
     }
 
-    /// Check if a block identifier is valid for this holder
-    pub fn is_valid_block(&self, block_id: &str) -> bool {
-        self.valid_blocks.contains(block_id)
+    pub fn default_state(&self) -> &'static str {
+        self.default_state
     }
 
-    /// Check if this block can be used as a real inventory block
+    /// Whether the previous inventory of the same type, size and title can stay as it is.
     ///
-    /// Returns true if:
-    /// 1. The block is in the valid blocks set, or
-    /// 2. The block matches the valid block class (if set)
-    pub fn can_use_block(&self, block_id: &str, block_class: Option<&str>) -> bool {
-        if self.valid_blocks.contains(block_id) {
+    /// Real blocks could be used again, but some plugins open the same menu several times with
+    /// another title. Those have to be opened anew for the title to appear, and the delay of a
+    /// virtual block hides the first one.
+    pub fn can_reuse_container(&self, session: &GeyserSession, previous: &Inventory) -> bool {
+        !previous.is_using_real_block()
+            && find_available_world_space(session) == Some(previous.holder_position())
+    }
+
+    /// Returns false if there is no place for the inventory
+    pub fn prepare_inventory(&self, session: &GeyserSession, holder: &InventoryHolder) -> bool {
+        if self.use_real_block(session, holder) {
             return true;
         }
-        
-        if let (Some(valid_class), Some(actual_class)) = (&self.valid_block_class, block_class) {
-            return valid_class == actual_class;
+        if self.real_block_only {
+            return false;
         }
-        
-        false
+        let Some(position) = find_available_world_space(session) else {
+            return false;
+        };
+        let state = block_state_id(self.default_state);
+        show_block(session, position, state);
+
+        let mut inventory = holder.inventory_mut();
+        inventory.set_holder_position(position);
+        log_fake_block_inventory(position, inventory.title().len());
+        update_block_entity(session, &custom_name_tag(position, inventory.title(), state), position);
+        true
     }
 
-    /// Get all valid blocks
-    pub fn valid_blocks(&self) -> &HashSet<String> {
-        &self.valid_blocks
+    fn use_real_block(&self, session: &GeyserSession, holder: &InventoryHolder) -> bool {
+        // Since there is no virtual inventory to fall back to, make opening the real one easier
+        let block = if self.real_block_only { usable_block(session) } else { clicked_block(session) };
+        let Some((position, state)) = block else {
+            return false;
+        };
+        let Some(identifier) = block_identifier(state) else {
+            return false;
+        };
+        if !self.is_valid_block(session, position, &identifier, state) {
+            return false;
+        }
+
+        let mut inventory = holder.inventory_mut();
+        inventory.set_holder_position(position);
+        inventory.use_real_block(&identifier);
+        update_block_entity(session, &custom_name_tag(position, inventory.title(), state), position);
+        true
+    }
+
+    fn is_valid_block(&self, session: &GeyserSession, position: BlockPos, identifier: &str, state: i32) -> bool {
+        self.valid_blocks.contains(&identifier)
+            || self.valid_block.is_some_and(|check| check(session, position, identifier, state))
+    }
+
+    pub fn open_inventory(&self, session: &GeyserSession, holder: &InventoryHolder) {
+        let inventory = holder.inventory();
+        let (x, y, z) = inventory.holder_position();
+        session.send_packet(&ContainerOpenPacket {
+            id: inventory.bedrock_id() as i8,
+            container_type: self.container_type(&inventory),
+            block_position_x: x,
+            block_position_y: y,
+            block_position_z: z,
+            unique_entity_id: inventory.holder_id(),
+        });
+    }
+
+    /// Closes the window, and shows what is really at the position of its block.
+    ///
+    /// The client ignores the packet for some blocks, so those have to go for a moment.
+    pub fn close_inventory(
+        &self,
+        session: &GeyserSession,
+        holder: &InventoryHolder,
+        closes_with_packet: bool,
+    ) {
+        let (id, position, displayed, real_block, lectern, container_type) = {
+            let inventory = holder.inventory();
+            (
+                inventory.bedrock_id() as i8,
+                inventory.holder_position(),
+                inventory.is_displayed(),
+                inventory.is_using_real_block(),
+                inventory.is_lectern(),
+                self.container_type(&inventory),
+            )
+        };
+        if displayed && !lectern {
+            session.send_packet(&ContainerClosePacket::server_close_with_type(id, container_type));
+
+            if real_block {
+                if closes_with_packet {
+                    // The block doesn't need to be reset since it wasn't changed
+                    return;
+                }
+                let air = session.block_mappings().map_or(0, |mappings| mappings.bedrock_air.runtime_id as u32);
+                let (x, y, z) = position;
+                session.send_packet(&UpdateBlockPacket::with_flag_all_priority(x, y, z, air));
+            }
+        }
+        show_block(session, position, block_at(session, position));
     }
 }
 
-/// Position type for holder
-pub type HolderPosition = (i32, i32, i32);
-
-/// Inventory holder trait
-pub trait InventoryHolderTrait: Send + Sync {
-    /// Check if container can be reused
-    fn can_reuse_container(&self, holder_pos: Option<HolderPosition>, prev_pos: Option<HolderPosition>, prev_using_real: bool) -> bool;
-
-    /// Prepare the inventory (create fake block if needed)
-    fn prepare_inventory(&self, holder_pos: Option<HolderPosition>) -> bool;
-
-    /// Close the inventory (restore block if needed)
-    fn close_inventory(&self, holder_pos: Option<HolderPosition>, using_real_block: bool);
+/// Inventory titles are free-form components and must not be rendered in diagnostics.
+pub(crate) fn log_fake_block_inventory(position: BlockPos, title_len: usize) {
+    tracing::debug!("Fake block for an inventory at {position:?} (title_len={title_len})");
 }
 
 #[cfg(test)]
@@ -206,34 +305,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_container_type() {
-        assert_eq!(ContainerType::from_id(0), ContainerType::Container);
-        assert_eq!(ContainerType::from_id(27), ContainerType::BlastFurnace);
-        assert_eq!(ContainerType::Container.id(), 0);
+    fn a_block_is_out_of_reach_after_two_steps() {
+        let start = (0.0, 64.0, 0.0);
+        assert!(is_within_interaction_range(start, start));
+        assert!(is_within_interaction_range((1.9, 64.0, 0.0), start));
+        assert!(!is_within_interaction_range((2.0, 64.0, 0.0), start));
+        assert!(!is_within_interaction_range((1.5, 65.5, 0.0), start));
     }
 
     #[test]
-    fn test_block_holder() {
-        let holder = BlockInventoryHolder::new(
-            100,
-            ContainerType::Container,
-            ["minecraft:chest", "minecraft:trapped_chest"],
+    fn fake_blocks_go_above_the_player_or_else_below() {
+        let everywhere = |_| true;
+        assert_eq!(choose_world_space((1, 65, 2), -64, 320, everywhere), Some((1, 66, 2)));
+        assert_eq!(
+            choose_world_space((1, 65, 2), -64, 320, |position| position.1 != 66),
+            Some((1, 62, 2)),
+            "a chest above the player can't be replaced"
         );
-        
-        assert!(holder.is_valid_block("minecraft:chest"));
-        assert!(!holder.is_valid_block("minecraft:furnace"));
-        assert_eq!(holder.container_type(), ContainerType::Container);
+        assert_eq!(choose_world_space((0, 319, 0), -64, 320, everywhere), Some((0, 316, 0)));
+        assert_eq!(choose_world_space((0, 400, 0), -64, 320, everywhere), None);
+        assert_eq!(choose_world_space((0, -70, 0), -64, 320, everywhere), None);
+        assert_eq!(choose_world_space((0, 65, 0), -64, 320, |_| false), None);
     }
 
     #[test]
-    fn test_block_class() {
-        let holder = BlockInventoryHolder::new(100, ContainerType::Furnace, ["minecraft:furnace"])
-            .with_block_class("AbstractFurnaceBlock");
-        
-        // Can use by ID
-        assert!(holder.can_use_block("minecraft:furnace", None));
-        
-        // Can use by class
-        assert!(holder.can_use_block("minecraft:blast_furnace", Some("AbstractFurnaceBlock")));
+    fn blocks_with_contents_are_not_replaced() {
+        for block in [
+            "chest", "waxed_oxidized_copper_chest", "oak_hanging_sign", "light_blue_shulker_box",
+            "bamboo_shelf", "sculk_sensor", "calibrated_sculk_sensor", "vault", "barrel",
+            "repeating_command_block", "wither_skeleton_wall_skull",
+        ] {
+            assert!(has_block_entity(&format!("minecraft:{block}")), "{block}");
+        }
+        for block in ["stone", "air", "bookshelf", "crafting_table", "smithing_table", "anvil", "loom"] {
+            assert!(!has_block_entity(&format!("minecraft:{block}")), "{block}");
+        }
     }
 }

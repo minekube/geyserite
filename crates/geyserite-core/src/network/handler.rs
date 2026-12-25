@@ -83,6 +83,7 @@ use crate::geyser::Geyser;
 use crate::geyser_impl::GeyserImpl;
 use crate::event::r#type::SessionLoadResourcePacksEventImpl;
 use crate::pack::CHUNK_SIZE;
+use crate::inventory::InventoryHolderRef;
 use crate::session::GeyserSession;
 use crate::translator::protocol::bedrock::{
     BedrockAnimateTranslator, BedrockBlockEntityDataTranslator, BedrockBlockPickRequestTranslator,
@@ -1328,6 +1329,15 @@ impl PacketHandler {
         self.session
             .block_break_handler()
             .handle_player_auth_input_packet(&self.session, &packet);
+
+        if let Some(request) = packet.item_stack_request.as_ref().filter(|_| {
+            packet
+                .input_data
+                .contains(&bedrock_protocol_rs::packet::PlayerAuthInputData::PerformItemStackRequest)
+        }) {
+            self.session
+                .translate_requests(&InventoryHolderRef::Player, std::slice::from_ref(request));
+        }
 
         // Java's `BedrockPlayerAuthInputTranslator.processVehicleInput`: the
         // packet's predicted-vehicle coordinates are only authoritative for

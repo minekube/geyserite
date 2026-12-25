@@ -159,7 +159,7 @@ impl TagCache {
         Self {
             tags: RwLock::new(HashMap::new()),
             emulate_post_1_18_logic: RwLock::new(false),
-            emulate_post_1_13_logic: RwLock::new(false),
+            emulate_post_1_13_logic: RwLock::new(true),
         }
     }
 

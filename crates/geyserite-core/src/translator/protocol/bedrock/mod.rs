@@ -79,9 +79,7 @@ pub use inventory_transaction::{
     TransactionAction, TransactionItem, TransactionType,
 };
 pub use item_stack_request::BedrockItemStackRequestTranslator;
-pub use container_close::{
-    BedrockContainerCloseTranslator, ContainerType, ServerboundContainerClosePacket,
-};
+pub use container_close::BedrockContainerCloseTranslator;
 pub use mob_equipment::{
     BedrockMobEquipmentTranslator, ContainerId, ItemData, ServerboundMobEquipmentPacket,
 };

@@ -5,6 +5,7 @@
 //!
 //! Handles crafter slot toggle requests from Bedrock clients (1.21+ crafter block).
 
+use crate::inventory::ContainerType;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -37,36 +38,17 @@ impl PacketTranslator<ServerboundToggleCrafterSlotRequestPacket>
         session: &GeyserSession,
         packet: ServerboundToggleCrafterSlotRequestPacket,
     ) {
-        // Get the currently open container (should be a crafter)
-        let container_id = session.open_container_id();
-        if container_id < 0 {
-            tracing::debug!(
-                "Crafter slot toggle but no container open at ({}, {}, {})",
-                packet.x,
-                packet.y,
-                packet.z
+        let crafter = session.open_inventory().filter(|open| {
+            open.inventory().container_type() == Some(ContainerType::Crafter3x3)
+        });
+        if let Some(crafter) = crafter {
+            // Note that the Bedrock packet uses disabled, whereas the java packet used enabled.
+            session.send_container_slot_state_changed(
+                i32::from(packet.slot),
+                crafter.java_id(),
+                !packet.disabled,
             );
-            return;
         }
-
-        // Optional: Could verify the open inventory is a CrafterContainer
-        // The Java server will reject invalid requests anyway
-
-        // Note: Bedrock uses "disabled", Java uses "enabled"
-        // So we invert the disabled flag to get the enabled state
-        let enabled = !packet.disabled;
-
-        tracing::debug!(
-            "Crafter slot {} toggle: enabled={} at ({}, {}, {}) container={}",
-            packet.slot,
-            enabled,
-            packet.x,
-            packet.y,
-            packet.z,
-            container_id
-        );
-
-        session.send_container_slot_state_changed(packet.slot as i32, container_id, enabled);
     }
 }
 

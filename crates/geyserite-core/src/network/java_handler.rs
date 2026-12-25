@@ -1350,52 +1350,21 @@ impl JavaPacketHandler {
 
     fn handle_container_set_data(&self, data: &mut Bytes) {
         match ClientboundContainerSetDataPacket::deserialize(data) {
-            Ok(pkt) => {
-                // Convert protocol packet to translator's expected format
-                let translator_pkt = crate::translator::protocol::java::inventory::ClientboundContainerSetDataPacket {
-                    container_id: pkt.container_id,
-                    property: pkt.property,
-                    value: pkt.value,
-                };
-                JavaContainerSetDataTranslator.translate(&self.session, translator_pkt);
-            }
+            Ok(pkt) => JavaContainerSetDataTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode ContainerSetData packet: {}", e),
         }
     }
 
     fn handle_open_book(&self, data: &mut Bytes) {
         match ClientboundOpenBookPacket::deserialize(data) {
-            Ok(pkt) => {
-                // Convert protocol packet to translator's expected format
-                let hand = if pkt.hand == 0 {
-                    crate::translator::protocol::java::inventory::Hand::MainHand
-                } else {
-                    crate::translator::protocol::java::inventory::Hand::OffHand
-                };
-                let translator_pkt = crate::translator::protocol::java::inventory::ClientboundOpenBookPacket { hand };
-                JavaOpenBookTranslator.translate(&self.session, translator_pkt);
-            }
+            Ok(pkt) => JavaOpenBookTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode OpenBook packet: {}", e),
         }
     }
 
     fn handle_set_cursor_item(&self, data: &mut Bytes) {
         match ClientboundSetCursorItemPacket::deserialize(data) {
-            Ok(pkt) => {
-                // Convert protocol packet to translator's expected format
-                // The protocol packet has ItemStackJava, translator expects Option<CursorItemStack>
-                let contents = if pkt.item.item_id == 0 && pkt.item.count == 0 {
-                    None // Empty item
-                } else {
-                    Some(crate::translator::protocol::java::inventory::CursorItemStack {
-                        item_id: pkt.item.item_id,
-                        count: pkt.item.count,
-                        components: std::collections::HashMap::new(), // Component data not parsed yet
-                    })
-                };
-                let translator_pkt = crate::translator::protocol::java::inventory::ClientboundSetCursorItemPacket { contents };
-                JavaSetCursorItemTranslator.translate(&self.session, translator_pkt);
-            }
+            Ok(pkt) => JavaSetCursorItemTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode SetCursorItem packet: {}", e),
         }
     }
@@ -1437,51 +1406,7 @@ impl JavaPacketHandler {
 
     fn handle_merchant_offers(&self, data: &mut Bytes) {
         match ClientboundMerchantOffersPacket::deserialize(data) {
-            Ok(pkt) => {
-                // Convert protocol packet offers to translator's format
-                let offers: Vec<crate::translator::protocol::java::inventory::VillagerTrade> = pkt
-                    .offers
-                    .into_iter()
-                    .map(|offer| {
-                        crate::translator::protocol::java::inventory::VillagerTrade {
-                            item_cost_a: Some(crate::translator::protocol::java::inventory::VillagerItemCost {
-                                item_id: offer.cost_a.item_id,
-                                count: offer.cost_a.count,
-                                components: std::collections::HashMap::new(),
-                            }),
-                            item_cost_b: offer.cost_b.map(|cost| {
-                                crate::translator::protocol::java::inventory::VillagerItemCost {
-                                    item_id: cost.item_id,
-                                    count: cost.count,
-                                    components: std::collections::HashMap::new(),
-                                }
-                            }),
-                            result: crate::translator::protocol::java::inventory::TradeItemStack {
-                                item_id: offer.result.item_id,
-                                count: offer.result.count,
-                                nbt: None,
-                            },
-                            uses: offer.uses,
-                            max_uses: offer.max_uses,
-                            xp: offer.xp,
-                            price_multiplier: offer.price_multiplier,
-                            special_price_diff: offer.special_price_diff,
-                            demand: offer.demand,
-                            out_of_stock: offer.out_of_stock,
-                        }
-                    })
-                    .collect();
-
-                let translator_pkt = crate::translator::protocol::java::inventory::ClientboundMerchantOffersPacket {
-                    container_id: pkt.container_id,
-                    offers,
-                    villager_level: pkt.villager_level,
-                    villager_xp: pkt.villager_xp,
-                    show_progress: pkt.show_progress,
-                    can_restock: pkt.can_restock,
-                };
-                JavaMerchantOffersTranslator.translate(&self.session, translator_pkt);
-            }
+            Ok(pkt) => JavaMerchantOffersTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode MerchantOffers packet: {}", e),
         }
     }

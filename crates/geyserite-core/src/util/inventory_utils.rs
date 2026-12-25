@@ -9,10 +9,12 @@
 use std::sync::atomic::Ordering;
 
 use crate::inventory::recipe::{RecipeCache, RecipeData, SlotDisplay};
-use crate::inventory::{GeyserItemStack, InventoryHolder};
+use crate::inventory::updater::container_id;
+use crate::inventory::{GeyserItemStack, Inventory, InventoryHolderRef};
 use crate::session::cache::tag_cache::TagCache;
 use crate::session::GeyserSession;
-use crate::translator::inventory::{InventoryTranslator, PlayerInventoryTranslator};
+use crate::translator::protocol::java::inventory::merchant_offers::open_merchant;
+use bedrock_protocol_rs::packet::InventorySlotPacket;
 use geyserite_protocol_java::data::ResourceKey;
 
 /// Stores the last used recipe network ID.
@@ -30,213 +32,158 @@ pub const MAGIC_VIRTUAL_INVENTORY_HACK: i64 = -9876543210;
 
 /// The main entrypoint to open an inventory.
 ///
-/// It will mark inventories as pending when the client isn't ready to
-/// open the new inventory yet.
+/// It will mark inventories as pending when the client isn't ready to open the new inventory yet.
 ///
-/// Based on InventoryUtils.openInventory() from Java Geyser.
-pub fn open_inventory(session: &GeyserSession, holder: &InventoryHolder) {
-    // Check if we should set the inventory as pending
-    let should_set_pending = session.is_closing_inventory()
+/// Ported from: `InventoryUtils.openInventory`
+pub fn open_inventory(session: &GeyserSession, holder: &InventoryHolderRef) {
+    session.set_current_inventory(Some(holder.clone()));
+    let not_ready = session.is_closing_inventory()
         || !session.is_upstream_initialized()
         || session.pending_or_current_bedrock_inventory_id() != -1;
-
-    if should_set_pending {
+    if not_ready {
         // Wait for close confirmation from client before opening the new inventory.
         // Handled in BedrockContainerCloseTranslator
         // or - client hasn't yet loaded in; wait until inventory is shown
-        holder.set_pending(true);
+        holder.set_pending(session, true);
         tracing::debug!(
-            "Inventory set pending: closing_inv={}, pending_inv_id={}",
+            "Inventory {} set pending: closing_inv={}, pending_inv_id={}",
+            holder.java_id(),
             session.is_closing_inventory(),
             session.pending_or_current_bedrock_inventory_id()
         );
         return;
     }
-
     display_inventory(session, holder);
 }
 
 /// Opens the player's own inventory, which the client asks for and waits until it is told to.
-///
-/// Ported from: `InventoryUtils.openInventory(session.getPlayerInventoryHolder())`
 pub fn open_player_inventory(session: &GeyserSession) {
-    if session.open_inventory().is_some()
-        || session.is_closing_inventory()
-        || !session.is_upstream_initialized()
-        || session.pending_or_current_bedrock_inventory_id() != -1
-    {
-        return;
+    let _turn = session.inventory_turn();
+    if session.current_inventory().is_none() {
+        open_inventory(session, &InventoryHolderRef::Player);
     }
-    session.set_pending_or_current_bedrock_inventory_id(0);
-
-    PlayerInventoryTranslator.open(session);
-    PlayerInventoryTranslator
-        .update_inventory(session, session.player_inventory().read().inventory());
 }
 
 /// Called when the Bedrock client is ready to open a pending inventory.
 ///
-/// Due to the nature of possible changes in the delayed time, this method
-/// also re-checks for changes that might have occurred in the time.
-/// For example, a queued virtual inventory might be "outdated", so we
-/// wouldn't open it.
+/// Due to the nature of possible changes in the delayed time, this method also re-checks for
+/// changes that might have occurred in the time. For example, a queued virtual inventory might
+/// be "outdated", so we wouldn't open it.
 ///
-/// Based on InventoryUtils.openPendingInventory() from Java Geyser.
+/// Ported from: `InventoryUtils.openPendingInventory`
 pub fn open_pending_inventory(session: &GeyserSession) {
-    let open_inv = session.open_inventory();
-
-    let has_inventory = open_inv.is_some();
-    if !has_inventory {
+    let _turn = session.inventory_turn();
+    let Some(holder) = session.current_inventory() else {
         session.set_pending_or_current_bedrock_inventory_id(-1);
-        tracing::debug!("No pending inventory, not opening an inventory!");
         return;
-    }
+    };
 
-    let holder = open_inv.as_ref().unwrap();
     let bedrock_id = holder.bedrock_id();
-    let pending_id = session.pending_or_current_bedrock_inventory_id();
-
-    // Current inventory isn't null! Let's see if we need to open it.
-    if bedrock_id == pending_id {
+    if bedrock_id == session.pending_or_current_bedrock_inventory_id() {
         // Don't re-open an inventory that is already open
-        if !holder.is_pending() && holder.inventory().is_displayed() {
-            tracing::debug!(
-                "Container with id {} is not pending and already displayed!",
-                bedrock_id
-            );
+        if !holder.is_pending(session) && holder.is_displayed(session) {
+            tracing::debug!("Container with id {bedrock_id} is already displayed!");
             return;
         }
-
-        tracing::debug!(
-            "Attempting to open currently delayed inventory with matching bedrock id! {}",
-            bedrock_id
-        );
-        open_and_update_inventory(session, holder);
+        open_and_update_inventory(session, &holder);
         return;
     }
 
-    tracing::debug!("Opening current pending inventory!");
-    display_inventory(session, holder);
+    tracing::debug!("Opening pending inventory {bedrock_id}");
+    display_inventory(session, &holder);
+    if let Some(container) = holder.container() {
+        let offers = container.inventory_mut().merchant.pending_offers.take();
+        if let Some(offers) = offers {
+            open_merchant(session, container, offers);
+        }
+    }
 }
 
 /// Prepares and displays the current inventory.
 ///
 /// If necessary, it will queue the opening of virtual inventories.
 ///
-/// Based on InventoryUtils.displayInventory() from Java Geyser.
-pub fn display_inventory(session: &GeyserSession, holder: &InventoryHolder) {
-    if holder.prepare_inventory(session) {
-        session.set_pending_or_current_bedrock_inventory_id(holder.bedrock_id());
-
-        if holder.requires_opening_delay(session) {
-            holder.set_pending(true);
-
-            // Send NetworkStackLatencyPacket with magic timestamp
-            use bedrock_protocol_rs::packet::NetworkStackLatencyPacket;
-            let latency_packet = NetworkStackLatencyPacket {
-                timestamp: MAGIC_VIRTUAL_INVENTORY_HACK,
-                needs_response: true, // Server-initiated, expects client response
-            };
-            session.send_packet(&latency_packet);
-
-            tracing::debug!("Queuing virtual inventory");
-        } else {
-            open_and_update_inventory(session, holder);
-        }
-    } else {
+/// Ported from: `InventoryUtils.displayInventory`
+fn display_inventory(session: &GeyserSession, holder: &InventoryHolderRef) {
+    if !holder.prepare(session) {
         // Can occur if we e.g. did not find a spot to put a fake container in
         session.set_pending_or_current_bedrock_inventory_id(-1);
         send_java_container_close(session, holder);
-        session.close_inventory();
+        session.set_current_inventory(None);
+        return;
+    }
+    session.set_pending_or_current_bedrock_inventory_id(holder.bedrock_id());
+    if holder.requires_opening_delay() {
+        holder.set_pending(session, true);
+        schedule_inventory_open(session);
+    } else {
+        open_and_update_inventory(session, holder);
     }
 }
 
-/// Opens and updates an inventory
+/// Opens the pending inventory as soon as the client answers.
 ///
-/// Based on InventoryUtils.openAndUpdateInventory() from Java Geyser.
-pub fn open_and_update_inventory(session: &GeyserSession, holder: &InventoryHolder) {
-    holder.open_inventory(session);
+/// Ported from: `InventoryUtils.scheduleInventoryOpen`
+pub fn schedule_inventory_open(session: &GeyserSession) {
+    let Some(weak) = session.get_arc().map(|session| std::sync::Arc::downgrade(&session)) else {
+        return;
+    };
+    session.send_network_latency_stack_packet(MAGIC_VIRTUAL_INVENTORY_HACK, true, move || {
+        if let Some(session) = weak.upgrade() {
+            if session.pending_or_current_bedrock_inventory_id() != -1 {
+                open_pending_inventory(&session);
+            }
+        }
+    });
+}
+
+fn open_and_update_inventory(session: &GeyserSession, holder: &InventoryHolderRef) {
+    holder.open(session);
     holder.update_inventory(session);
 }
 
-/// Send a container close packet to the Java server
-///
-/// Based on InventoryUtils.sendJavaContainerClose() from Java Geyser.
-pub fn send_java_container_close(session: &GeyserSession, holder: &InventoryHolder) {
-    let inventory = holder.inventory();
-    if inventory.should_confirm_container_close() {
-        let java_id = inventory.java_id();
-        session.send_container_close(java_id);
-        tracing::debug!("Sent Java container close for id {}", java_id);
+/// Ported from: `InventoryUtils.sendJavaContainerClose`
+pub fn send_java_container_close(session: &GeyserSession, holder: &InventoryHolderRef) {
+    if holder.with_inventory(session, Inventory::should_confirm_container_close) {
+        session.send_container_close(holder.java_id());
     }
 }
 
-/// Update the cursor item on the Bedrock client
-///
-/// Based on InventoryUtils.updateCursor() from Java Geyser.
+/// Ported from: `InventoryUtils.updateCursor`
 pub fn update_cursor(session: &GeyserSession) {
-    use crate::translator::item::ItemTranslator;
-    use bedrock_protocol_rs::packet::InventorySlotPacket;
-
-    // Container ID for UI is 124 (ContainerId.UI)
-    const CONTAINER_ID_UI: u32 = 124;
-
     let cursor = session.player_inventory().read().cursor().clone();
-    let bedrock_item = ItemTranslator::translate_to_bedrock(session, &cursor);
-
-    let cursor_packet = InventorySlotPacket::new(CONTAINER_ID_UI, 0, bedrock_item.to_item_data());
-    session.send_packet(&cursor_packet);
+    let item = session.item_data(&cursor);
+    session.send_packet(&InventorySlotPacket::new(container_id::UI, 0, item));
 }
 
-/// Closes the inventory that matches the java id.
+/// Closes the inventory with the Java id.
+pub fn close_inventory_by_id(session: &GeyserSession, java_id: i32, confirm: bool) {
+    close_inventory(session, session.get_inventory(java_id).as_ref(), confirm);
+}
+
+/// Closes an inventory. `confirm` tells whether to wait for the client to process that before a
+/// new inventory is opened.
 ///
-/// Based on InventoryUtils.closeInventory() from Java Geyser.
-pub fn close_inventory(session: &GeyserSession, java_id: i32, confirm: bool) {
-    // Clear cursor
-    session
-        .player_inventory()
-        .write()
-        .set_cursor(GeyserItemStack::EMPTY);
+/// Ported from: `InventoryUtils.closeInventory`
+pub fn close_inventory(session: &GeyserSession, holder: Option<&InventoryHolderRef>, confirm: bool) {
+    session.set_cursor(GeyserItemStack::EMPTY);
     update_cursor(session);
 
-    // Check if this is the open inventory
-    let matches = {
-        let open = session.open_inventory();
-        if let Some(ref holder) = *open {
-            holder.java_id() == java_id || java_id == 0
-        } else {
-            false
+    if let Some(holder) = holder {
+        // Must be set first: lecterns reset it while they close, as the client doesn't confirm it
+        if confirm && holder.is_displayed(session) && !holder.is_pending(session) {
+            session.set_closing_inventory(true);
         }
-    };
-
-    if matches {
-        // Get the holder and close it
-        let open = session.open_inventory();
-        if let Some(ref holder) = *open {
-            // IMPORTANT: this check must run *before* `holder.close_inventory(...)`, not after.
-            // Some translators (e.g. lecterns, since GeyserMC/Geyser@95d5b390b) reset
-            // `closing_inventory` to false as part of their own `close_inventory`, since
-            // Bedrock never sends a confirming ContainerClosePacket for them. If we computed
-            // `should_wait`/set `closing_inventory` afterwards, we could clobber that reset back
-            // to `true`, and it would then never get reset again - permanently blocking any
-            // future inventory from opening.
-            let should_wait = confirm && holder.inventory().is_displayed() && !holder.is_pending();
-            if should_wait {
-                session.set_closing_inventory(true);
-            }
-
-            holder.close_inventory(session, confirm);
-
-            tracing::debug!(
-                "Closed inventory: java_id={}, bedrock_id={}, waiting_on_confirm={}",
-                holder.java_id(),
-                holder.bedrock_id(),
-                should_wait
-            );
-        }
-        drop(open);
-        session.close_inventory();
+        holder.close(session, confirm);
+        session.forget_bundles_of(holder);
+        tracing::debug!(
+            "Closed inventory: java_id={}, bedrock_id={}, waiting_on_confirm={}",
+            holder.java_id(),
+            holder.bedrock_id(),
+            session.is_closing_inventory()
+        );
     }
+    session.set_current_inventory(None);
 }
 
 /// Check if an item stack represents air or has no count

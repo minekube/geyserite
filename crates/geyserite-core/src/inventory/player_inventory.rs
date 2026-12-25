@@ -5,7 +5,6 @@
 
 use super::inventory::Inventory;
 use super::item_stack::GeyserItemStack;
-use super::slot::{BedrockContainerSlot, ContainerSlotType};
 
 /// Player inventory - 46 slots total
 ///
@@ -23,6 +22,8 @@ pub struct PlayerInventory {
     held_item_slot: usize,
     /// Cursor item (held by mouse)
     cursor: GeyserItemStack,
+    /// Whether it can only be shown after another inventory was closed
+    pending: bool,
 }
 
 impl PlayerInventory {
@@ -56,12 +57,25 @@ impl PlayerInventory {
             inventory: Inventory::new(0, Self::SIZE, None),
             held_item_slot: 0,
             cursor: GeyserItemStack::EMPTY,
+            pending: false,
         }
     }
 
     /// The slots as Java numbers them
     pub fn inventory(&self) -> &Inventory {
         &self.inventory
+    }
+
+    pub fn inventory_mut(&mut self) -> &mut Inventory {
+        &mut self.inventory
+    }
+
+    pub fn is_pending(&self) -> bool {
+        self.pending
+    }
+
+    pub fn set_pending(&mut self, pending: bool) {
+        self.pending = pending;
     }
 
     /// Get the held item slot index (0-8)
@@ -176,24 +190,6 @@ impl PlayerInventory {
     /// Get the offset for a hotbar slot (0-8)
     pub fn offset_for_hotbar(&self, slot: usize) -> usize {
         slot + Self::HOTBAR_START
-    }
-
-    /// Convert Java slot to Bedrock container slot
-    pub fn java_slot_to_bedrock(&self, java_slot: usize) -> BedrockContainerSlot {
-        match java_slot {
-            0 => BedrockContainerSlot::new(ContainerSlotType::CraftingOutput, 0),
-            1..=4 => BedrockContainerSlot::new(ContainerSlotType::CraftingInput, java_slot as i32 - 1),
-            5..=8 => BedrockContainerSlot::new(ContainerSlotType::Armor, java_slot as i32 - 5),
-            9..=35 => BedrockContainerSlot::new(ContainerSlotType::Inventory, java_slot as i32 - 9),
-            36..=44 => BedrockContainerSlot::new(ContainerSlotType::Hotbar, java_slot as i32 - 36),
-            45 => BedrockContainerSlot::new(ContainerSlotType::Offhand, 0),
-            _ => BedrockContainerSlot::new(ContainerSlotType::Container, java_slot as i32),
-        }
-    }
-
-    /// Should not send container close for player inventory
-    pub fn should_confirm_container_close(&self) -> bool {
-        false
     }
 
     /// Get the Java inventory ID (always 0 for player)
@@ -325,24 +321,5 @@ mod tests {
         assert_eq!(armor[1].java_id(), 311);
         assert_eq!(armor[2].java_id(), 312);
         assert_eq!(armor[3].java_id(), 313);
-    }
-
-    #[test]
-    fn test_slot_conversion() {
-        let inv = PlayerInventory::new();
-
-        // Crafting output
-        let slot = inv.java_slot_to_bedrock(0);
-        assert_eq!(slot.container, ContainerSlotType::CraftingOutput);
-
-        // Hotbar
-        let slot = inv.java_slot_to_bedrock(36);
-        assert_eq!(slot.container, ContainerSlotType::Hotbar);
-        assert_eq!(slot.slot, 0);
-
-        // Main inventory
-        let slot = inv.java_slot_to_bedrock(9);
-        assert_eq!(slot.container, ContainerSlotType::Inventory);
-        assert_eq!(slot.slot, 0);
     }
 }

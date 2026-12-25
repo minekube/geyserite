@@ -1,50 +1,36 @@
-//! Inventory holder - combines inventory with its translator
+//! An inventory together with how it is shown
 //!
 //! Ported from: org/geysermc/geyser/inventory/InventoryHolder.java
+//! Ported from: org/geysermc/geyser/inventory/Container.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/InventoryHolder.java
-//!
-//! The holder wraps an inventory along with its translator reference,
-//! providing a unified interface for inventory operations.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::Arc;
 
-use parking_lot::RwLock;
+use parking_lot::{RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use crate::inventory::{GeyserItemStack, Inventory};
+use crate::inventory::{BedrockContainerSlot, ContainerSlotType, GeyserItemStack, Inventory};
 use crate::session::GeyserSession;
-use crate::translator::inventory::InventoryTranslator;
+use crate::translator::inventory::{
+    InventoryTranslator, PlayerInventoryTranslator, SlotTranslator, WindowSlot,
+};
 
-/// Holds an inventory along with its translator
+/// A container that the server opened.
 ///
-/// This combines the inventory state with the appropriate translator,
-/// making it easy to perform operations that require both.
-///
-/// Based on Java's InventoryHolder which stores:
-/// - The inventory itself
-/// - The translator for that inventory type
-/// - Whether the inventory is pending (waiting to be opened)
-/// - Number of open attempts for virtual inventories
+/// Its lock is only held for as long as it takes to look something up: translators and the
+/// session are free to call back into it.
 pub struct InventoryHolder {
-    /// The actual inventory
     inventory: RwLock<Inventory>,
-    /// The translator for this inventory type
     translator: Arc<dyn InventoryTranslator>,
-    /// Whether this inventory is pending (waiting to be opened)
-    ///
-    /// It can be pending if:
-    /// - This inventory was opened while another inventory was still open
-    /// - Opening this inventory takes more time (e.g., virtual inventories)
+    /// Set while another inventory has to close first, or until the client is ready for the
+    /// block of a virtual inventory
     pending: AtomicBool,
-    /// Stores the number of attempts to open virtual inventories
-    ///
-    /// Capped at 3, used to resolve container closing issues.
-    /// See: https://github.com/GeyserMC/Geyser/issues/5426
+    /// How often a virtual inventory was tried to be opened
+    /// (https://github.com/GeyserMC/Geyser/issues/5426)
     container_open_attempts: AtomicI32,
 }
 
 impl InventoryHolder {
-    /// Create a new inventory holder
     pub fn new(inventory: Inventory, translator: Arc<dyn InventoryTranslator>) -> Self {
         Self {
             inventory: RwLock::new(inventory),
@@ -54,172 +40,232 @@ impl InventoryHolder {
         }
     }
 
-    /// Create a new pending inventory holder
-    pub fn new_pending(inventory: Inventory, translator: Arc<dyn InventoryTranslator>) -> Self {
-        Self {
-            inventory: RwLock::new(inventory),
-            translator,
-            pending: AtomicBool::new(true),
-            container_open_attempts: AtomicI32::new(0),
-        }
-    }
-
-    /// Get a read lock on the inventory
-    pub fn inventory(&self) -> parking_lot::RwLockReadGuard<'_, Inventory> {
+    pub fn inventory(&self) -> RwLockReadGuard<'_, Inventory> {
         self.inventory.read()
     }
 
-    /// Get a write lock on the inventory
-    pub fn inventory_mut(&self) -> parking_lot::RwLockWriteGuard<'_, Inventory> {
+    pub fn inventory_mut(&self) -> RwLockWriteGuard<'_, Inventory> {
         self.inventory.write()
     }
 
-    /// Get the translator
     pub fn translator(&self) -> &Arc<dyn InventoryTranslator> {
         &self.translator
     }
 
-    /// Get the inventory size
-    pub fn size(&self) -> usize {
-        self.inventory.read().size()
-    }
-
-    /// Get the Java container ID
     pub fn java_id(&self) -> i32 {
-        self.inventory.read().java_id()
+        self.inventory().java_id()
     }
 
-    /// Set an item in the inventory
-    pub fn set_item(&self, slot: usize, item: GeyserItemStack) {
-        self.inventory.write().set_item(slot, item);
+    pub fn bedrock_id(&self) -> i32 {
+        self.inventory().bedrock_id()
     }
 
-    /// Get an item from the inventory
-    pub fn get_item(&self, slot: usize) -> GeyserItemStack {
-        self.inventory.read().get_item(slot).clone()
+    /// The item in a slot of the window, which includes those of the player
+    pub fn item(&self, session: &GeyserSession, slot: i32) -> GeyserItemStack {
+        match self.translator.window_slot(slot) {
+            Some(WindowSlot::Own(slot)) => self.inventory().get_item(slot).clone(),
+            Some(WindowSlot::Player(slot)) => {
+                session.player_inventory().read().get_item(slot).clone()
+            }
+            None => GeyserItemStack::EMPTY,
+        }
     }
 
-    /// Update a single slot (sends packet to client)
-    pub fn update_slot(&self, session: &GeyserSession, slot: usize) {
-        let inventory = self.inventory.read();
-        self.translator.update_slot(session, &inventory, slot);
+    pub fn set_item(&self, session: &GeyserSession, slot: i32, mut item: GeyserItemStack) {
+        match self.translator.window_slot(slot) {
+            Some(WindowSlot::Own(slot)) => {
+                let old = self.inventory().get_item(slot).clone();
+                session.track_item(&old, &mut item);
+                self.inventory_mut().set_item(slot, item);
+            }
+            Some(WindowSlot::Player(slot)) => session.set_player_inventory_item(slot, item),
+            None => tracing::debug!("Tried to set an item out of bounds (slot was {slot})"),
+        }
     }
 
-    /// Update the entire inventory (sends packets to client)
-    pub fn update_inventory(&self, session: &GeyserSession) {
-        let inventory = self.inventory.read();
-        self.translator.update_inventory(session, &inventory);
-    }
-
-    /// Set the state ID
-    pub fn set_state_id(&self, state_id: i32) {
-        self.inventory.write().set_state_id(state_id);
-    }
-
-    /// Get the state ID
-    pub fn state_id(&self) -> i32 {
-        self.inventory.read().state_id()
-    }
-
-    /// Update a container property (furnace progress, brewing stand fuel, etc.)
-    ///
-    /// Based on Java's InventoryHolder.updateProperty() method.
-    /// Stores the property value and delegates to the translator to send
-    /// the appropriate Bedrock packet.
     pub fn update_property(&self, session: &GeyserSession, property: i32, value: i32) {
-        let mut inventory = self.inventory.write();
-        inventory.set_property(property, value);
-        // Delegate to the translator to send the property update packet
-        self.translator.update_property(session, &mut inventory, property, value);
+        self.translator.update_property(session, self, property, value);
     }
 
-    /// Get a container property
-    pub fn get_property(&self, property: i32) -> i32 {
-        self.inventory.read().get_property(property)
-    }
-
-    // ==================== Pending State ====================
-
-    /// Check if this inventory is pending (waiting to be opened)
     pub fn is_pending(&self) -> bool {
         self.pending.load(Ordering::Acquire)
     }
 
-    /// Set whether this inventory is pending
-    pub fn set_pending(&self, pending: bool) {
-        self.pending.store(pending, Ordering::Release);
+    /// Counts an attempt to open the inventory again, unless there were too many
+    pub fn try_open_again(&self) -> bool {
+        const MAX_ATTEMPTS: i32 = 7;
+        self.container_open_attempts.fetch_add(1, Ordering::AcqRel) < MAX_ATTEMPTS
     }
 
-    /// Get the number of container open attempts
-    pub fn container_open_attempts(&self) -> i32 {
-        self.container_open_attempts.load(Ordering::Acquire)
-    }
-
-    /// Increment the container open attempts counter
-    ///
-    /// Returns the new value.
-    pub fn increment_container_open_attempts(&self) -> i32 {
-        self.container_open_attempts.fetch_add(1, Ordering::AcqRel) + 1
-    }
-
-    /// Reset container open attempts to 0
-    pub fn reset_container_open_attempts(&self) {
-        self.container_open_attempts.store(0, Ordering::Release);
-    }
-
-    // ==================== Open/Close Operations ====================
-
-    /// Open the inventory
-    ///
-    /// This marks the inventory as no longer pending and displayed.
-    pub fn open_inventory(&self, session: &GeyserSession) {
-        let mut inventory = self.inventory.write();
-        self.translator.open_inventory(session, &mut inventory);
-        self.pending.store(false, Ordering::Release);
-        inventory.set_displayed(true);
-    }
-
-    /// Close the inventory
-    pub fn close_inventory(&self, session: &GeyserSession, force: bool) {
-        let mut inventory = self.inventory.write();
-        self.translator.close_inventory(session, &mut inventory, force);
-    }
-
-    /// Check if this inventory requires an opening delay
-    ///
-    /// Virtual inventories need time to spawn their fake entity/block.
-    pub fn requires_opening_delay(&self, session: &GeyserSession) -> bool {
-        let inventory = self.inventory.read();
-        self.translator.requires_opening_delay(session, &inventory)
-    }
-
-    /// Prepare the inventory for opening
-    ///
-    /// Returns true if preparation succeeded.
-    pub fn prepare_inventory(&self, session: &GeyserSession) -> bool {
-        let mut inventory = self.inventory.write();
-        self.translator.prepare_inventory(session, &mut inventory)
-    }
-
-    /// Get the Bedrock container ID
-    pub fn bedrock_id(&self) -> i32 {
-        self.inventory.read().bedrock_id()
-    }
-
-    /// Inherit state from an existing holder
-    ///
-    /// Used when replacing one inventory with another.
+    /// Takes the place of an inventory of the same kind that is shown already
     pub fn inherit_from(&self, existing: &InventoryHolder) {
-        let existing_inv = existing.inventory.read();
-        let mut our_inv = self.inventory.write();
-
-        // Mirror Bedrock ID
-        our_inv.set_bedrock_id(existing_inv.bedrock_id());
-
-        // Mirror other properties
         self.pending.store(existing.is_pending(), Ordering::Release);
-        our_inv.set_displayed(existing_inv.is_displayed());
-        our_inv.set_holder_position(existing_inv.holder_position());
-        our_inv.set_holder_id(existing_inv.holder_id());
+        let existing = existing.inventory();
+        let mut inventory = self.inventory_mut();
+        inventory.set_bedrock_id(existing.bedrock_id());
+        inventory.set_displayed(existing.is_displayed());
+        inventory.set_holder_position(existing.holder_position());
+        inventory.set_holder_id(existing.holder_id());
+    }
+}
+
+/// The inventory a packet is about: the player's own, or the container that is open
+#[derive(Clone)]
+pub enum InventoryHolderRef {
+    Player,
+    Container(Arc<InventoryHolder>),
+}
+
+impl InventoryHolderRef {
+    pub fn slots(&self) -> &dyn SlotTranslator {
+        match self {
+            Self::Player => &PlayerInventoryTranslator,
+            Self::Container(holder) => &**holder.translator(),
+        }
+    }
+
+    pub fn container(&self) -> Option<&Arc<InventoryHolder>> {
+        match self {
+            Self::Player => None,
+            Self::Container(holder) => Some(holder),
+        }
+    }
+
+    pub fn is_same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Player, Self::Player) => true,
+            (Self::Container(a), Self::Container(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+
+    /// Looks something up in the inventory itself, which lacks the player's slots of a window
+    pub fn with_inventory<R>(&self, session: &GeyserSession, look: impl FnOnce(&Inventory) -> R) -> R {
+        match self {
+            Self::Player => look(session.player_inventory().read().inventory()),
+            Self::Container(holder) => look(&holder.inventory()),
+        }
+    }
+
+    pub fn with_inventory_mut<R>(
+        &self,
+        session: &GeyserSession,
+        change: impl FnOnce(&mut Inventory) -> R,
+    ) -> R {
+        match self {
+            Self::Player => change(session.player_inventory_mut().inventory_mut()),
+            Self::Container(holder) => change(&mut holder.inventory_mut()),
+        }
+    }
+
+    pub fn java_id(&self) -> i32 {
+        self.container().map_or(0, |holder| holder.java_id())
+    }
+
+    pub fn bedrock_id(&self) -> i32 {
+        self.container().map_or(0, |holder| holder.bedrock_id())
+    }
+
+    /// All slots, including those of the player
+    pub fn size(&self) -> i32 {
+        self.slots().window_size()
+    }
+
+    pub fn item(&self, session: &GeyserSession, slot: i32) -> GeyserItemStack {
+        match self {
+            Self::Player => session.player_inventory().read().get_item(slot as usize).clone(),
+            Self::Container(holder) => holder.item(session, slot),
+        }
+    }
+
+    pub fn items(&self, session: &GeyserSession) -> Vec<GeyserItemStack> {
+        (0..self.size()).map(|slot| self.item(session, slot)).collect()
+    }
+
+    pub fn set_item(&self, session: &GeyserSession, slot: i32, item: GeyserItemStack) {
+        match self {
+            Self::Player => session.set_player_inventory_item(slot as usize, item),
+            Self::Container(holder) => holder.set_item(session, slot, item),
+        }
+    }
+
+    pub fn update_slot(&self, session: &GeyserSession, slot: i32) {
+        match self {
+            Self::Player => PlayerInventoryTranslator.update_slot(session, slot),
+            Self::Container(holder) => holder.translator().update_slot(session, holder, slot),
+        }
+    }
+
+    pub fn update_inventory(&self, session: &GeyserSession) {
+        match self {
+            Self::Player => PlayerInventoryTranslator.update_inventory(session),
+            Self::Container(holder) => holder.translator().update_inventory(session, holder),
+        }
+    }
+
+    /// Where the client sees a slot
+    pub fn bedrock_container_slot(&self, slot: i32) -> BedrockContainerSlot {
+        let mut shown = self.slots().java_slot_to_bedrock_container(slot);
+        if shown.container == ContainerSlotType::LevelEntity
+            && self.container().is_some_and(|holder| holder.inventory().is_barrel())
+        {
+            // The only difference between a chest and a barrel
+            shown.container = ContainerSlotType::Barrel;
+        }
+        shown
+    }
+
+    pub fn is_smithing(&self) -> bool {
+        self.container().is_some_and(|holder| holder.translator().is_smithing())
+    }
+
+    // Opening and closing
+
+    pub fn is_pending(&self, session: &GeyserSession) -> bool {
+        match self {
+            Self::Player => session.player_inventory().read().is_pending(),
+            Self::Container(holder) => holder.is_pending(),
+        }
+    }
+
+    pub fn set_pending(&self, session: &GeyserSession, pending: bool) {
+        match self {
+            Self::Player => session.player_inventory_mut().set_pending(pending),
+            Self::Container(holder) => holder.pending.store(pending, Ordering::Release),
+        }
+    }
+
+    pub fn is_displayed(&self, session: &GeyserSession) -> bool {
+        self.with_inventory(session, Inventory::is_displayed)
+    }
+
+    /// Shows what the inventory needs before it can be opened. Returns false if that failed.
+    pub fn prepare(&self, session: &GeyserSession) -> bool {
+        self.container().is_none_or(|holder| holder.translator().prepare_inventory(session, holder))
+    }
+
+    pub fn requires_opening_delay(&self) -> bool {
+        self.container()
+            .is_some_and(|holder| holder.translator().requires_opening_delay(&holder.inventory()))
+    }
+
+    pub fn open(&self, session: &GeyserSession) {
+        match self {
+            Self::Player => PlayerInventoryTranslator.open(session),
+            Self::Container(holder) => holder.translator().open_inventory(session, holder),
+        }
+        self.set_pending(session, false);
+        self.with_inventory_mut(session, |inventory| inventory.set_displayed(true));
+    }
+
+    pub fn close(&self, session: &GeyserSession, force: bool) {
+        match self {
+            Self::Player => {
+                PlayerInventoryTranslator.close(session, force);
+                self.with_inventory_mut(session, |inventory| inventory.set_displayed(false));
+            }
+            Self::Container(holder) => holder.translator().close_inventory(session, holder, force),
+        }
+        session.cancel_container_output_check();
     }
 }

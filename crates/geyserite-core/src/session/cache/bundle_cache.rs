@@ -20,8 +20,6 @@ pub struct BundleData {
     contents: Vec<GeyserItemStack>,
     /// Bundle ID assigned for Bedrock protocol (-1 if not yet assigned)
     bundle_id: i32,
-    /// Whether to trigger a full contents update on next check
-    trigger_full_contents_update: bool,
     /// Whether data is fresh from server (vs local modification)
     fresh_from_server: bool,
 }
@@ -32,7 +30,6 @@ impl BundleData {
         Self {
             contents: Vec::new(),
             bundle_id: -1,
-            trigger_full_contents_update: true,
             fresh_from_server: true,
         }
     }
@@ -42,7 +39,6 @@ impl BundleData {
         Self {
             contents,
             bundle_id: -1,
-            trigger_full_contents_update: true,
             fresh_from_server: true,
         }
     }
@@ -67,30 +63,6 @@ impl BundleData {
         &mut self.contents
     }
 
-    /// Add an item to the front of the bundle
-    pub fn add_item(&mut self, item: GeyserItemStack) {
-        self.contents.insert(0, item);
-    }
-
-    /// Remove an item at the given index
-    pub fn remove_item(&mut self, index: usize) -> Option<GeyserItemStack> {
-        if index < self.contents.len() {
-            Some(self.contents.remove(index))
-        } else {
-            None
-        }
-    }
-
-    /// Check if we should trigger full contents update
-    pub fn should_trigger_full_update(&self) -> bool {
-        self.trigger_full_contents_update
-    }
-
-    /// Set whether to trigger full contents update
-    pub fn set_trigger_full_update(&mut self, value: bool) {
-        self.trigger_full_contents_update = value;
-    }
-
     /// Check if data is fresh from server
     pub fn is_fresh_from_server(&self) -> bool {
         self.fresh_from_server
@@ -101,27 +73,13 @@ impl BundleData {
         self.fresh_from_server = false;
     }
 
-    /// Mark data as fresh from server
-    pub fn mark_fresh(&mut self) {
-        self.fresh_from_server = true;
-    }
-
     /// Create a deep copy of this bundle data
     pub fn deep_copy(&self) -> Self {
         Self {
             contents: self.contents.iter().map(|s| s.copy()).collect(),
             bundle_id: self.bundle_id,
-            trigger_full_contents_update: self.trigger_full_contents_update,
             fresh_from_server: self.fresh_from_server,
         }
-    }
-
-    /// Convert contents to Java ItemStack list (for component serialization)
-    pub fn to_java_contents(&self) -> Vec<(i32, i32)> {
-        self.contents
-            .iter()
-            .map(|item| (item.java_id(), item.amount()))
-            .collect()
     }
 }
 
@@ -150,91 +108,26 @@ impl BundleCache {
         }
     }
 
-    /// Initialize bundle data for an item if it's a bundle
+    /// Gives a bundle the client doesn't know yet, and all of its contents, their IDs.
     ///
-    /// Call this when receiving items from the server to set up bundle tracking.
-    pub fn initialize(&mut self, item: &mut GeyserItemStack, is_bundle: bool) {
-        if !is_bundle {
-            return;
-        }
-
-        if item.bundle_data().is_some() {
-            tracing::warn!("Stack already has bundle data, it should not!");
-            return;
-        }
-
-        // Create bundle data
-        // Java Geyser's BundleCache.initialize() parses bundle contents via:
-        // List<ItemStack> rawContents = itemStack.getComponent(DataComponentTypes.BUNDLE_CONTENTS);
-        //
-        // Full implementation would extract contents from DataComponentTypes.BUNDLE_CONTENTS:
-        // let bundle_data = if let Some(contents) = item.get_component::<BundleContents>() {
-        //     BundleData::with_contents(contents.into_geyser_items())
-        // } else {
-        //     BundleData::new()
-        // };
-        //
-        // Currently creates empty bundle data, which is valid for empty bundles.
-        let bundle_data = BundleData::new();
-        item.set_bundle_data(Some(bundle_data));
-    }
-
-    /// Mark a bundle as new and assign it an ID
-    ///
-    /// Recursively marks nested bundles.
+    /// Ported from: `BundleCache.markNewBundle`
     pub fn mark_new_bundle(
         &mut self,
         bundle_data: Option<&mut BundleData>,
-        next_net_id: &mut impl FnMut() -> i32,
+        next_net_id: &mut dyn FnMut() -> i32,
     ) {
         let Some(data) = bundle_data else {
             return;
         };
-
-        // Already marked
         if data.bundle_id != -1 {
             return;
         }
-
-        // Assign bundle ID
         data.bundle_id = self.next_bundle_id;
         self.next_bundle_id += 1;
-
-        // Assign net IDs to contents and recursively mark nested bundles
         for item in data.contents_mut() {
             item.set_net_id(next_net_id());
-            if let Some(nested_bundle) = item.bundle_data_mut() {
-                self.mark_new_bundle_recursive(nested_bundle, next_net_id);
-            }
+            self.mark_new_bundle(item.bundle_data_mut(), next_net_id);
         }
-    }
-
-    /// Internal recursive helper for marking nested bundles
-    fn mark_new_bundle_recursive(
-        &mut self,
-        bundle_data: &mut BundleData,
-        next_net_id: &mut impl FnMut() -> i32,
-    ) {
-        if bundle_data.bundle_id != -1 {
-            return;
-        }
-
-        bundle_data.bundle_id = self.next_bundle_id;
-        self.next_bundle_id += 1;
-
-        for item in bundle_data.contents_mut() {
-            item.set_net_id(next_net_id());
-            if let Some(nested) = item.bundle_data_mut() {
-                self.mark_new_bundle_recursive(nested, next_net_id);
-            }
-        }
-    }
-
-    /// Get the bundle ID for an item, or -1 if not a bundle
-    pub fn get_bundle_id(item: &GeyserItemStack) -> i32 {
-        item.bundle_data()
-            .map(|d| d.bundle_id)
-            .unwrap_or(-1)
     }
 
     /// Await release of items (for bundle drop behavior)
@@ -283,7 +176,6 @@ mod tests {
         let data = BundleData::new();
         assert_eq!(data.bundle_id(), -1);
         assert!(data.contents().is_empty());
-        assert!(data.should_trigger_full_update());
         assert!(data.is_fresh_from_server());
     }
 

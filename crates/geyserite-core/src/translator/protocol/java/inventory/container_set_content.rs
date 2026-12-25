@@ -3,66 +3,53 @@
 //! Ported from: org/geysermc/geyser/translator/protocol/java/inventory/JavaContainerSetContentTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/inventory/JavaContainerSetContentTranslator.java
 
-use crate::inventory::GeyserItemStack;
-use crate::session::GeyserSession;
-use crate::translator::PacketTranslator;
 use std::fmt::Display;
 
-// Re-export protocol packet for java_handler
 pub use geyserite_protocol_java::packets::ClientboundContainerSetContentPacket;
-pub use geyserite_protocol_java::packets::ItemStackJava;
+
+use super::container_set_slot::update_smithing_table_output;
+use crate::session::GeyserSession;
+use crate::translator::inventory::smithing;
+use crate::translator::PacketTranslator;
+use crate::util::inventory_utils;
 
 /// Translator for Java container set content packets
 pub struct JavaContainerSetContentTranslator;
 
 impl PacketTranslator<ClientboundContainerSetContentPacket> for JavaContainerSetContentTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundContainerSetContentPacket) {
-        // Get the inventory holder for this container
-        let inventory_holder = session.get_inventory(packet.container_id);
-        if inventory_holder.is_none() {
+        let _turn = session.inventory_turn();
+        let Some(holder) = session.get_inventory(packet.container_id) else {
             return;
-        }
+        };
 
-        let mut holder = inventory_holder.unwrap();
-
-        // Update each item slot
-        let inventory_size = holder.size();
-        for (i, java_item) in packet.items.iter().enumerate() {
-            if i >= inventory_size {
+        let size = holder.size() as usize;
+        for (slot, item) in packet.items.iter().enumerate() {
+            if slot >= size {
                 log_container_content_overflow(
                     crate::privacy::runtime_detail(&session.username()),
-                    i,
-                    inventory_size
+                    slot,
+                    size,
                 );
-                // Still update what we can
+                // 1.18.1 behavior: the previous items will be correctly set, but the state ID and
+                // carried item will not, as this produces a stack trace on the client.
                 holder.update_inventory(session);
                 return;
             }
-
-            let mut item = convert_item_stack(java_item);
-
-            // Initialize bundle data if this is a bundle item
-            let is_bundle = session.tag_cache().is_bundle(java_item.item_id);
-            session.bundle_cache().write().initialize(&mut item, is_bundle);
-
-            holder.set_item(session, i, item);
+            holder.set_item(session, slot as i32, session.item_from_java(item));
         }
-
-        // Update the inventory display
         holder.update_inventory(session);
+        session.set_state_id(&holder, packet.state_id);
 
-        // Update state ID
-        holder.set_state_id(packet.state_id);
+        session.set_cursor(session.item_from_java(&packet.carried_item));
+        inventory_utils::update_cursor(session);
 
-        // Update cursor item if not empty
-        if !packet.carried_item.is_empty() {
-            let mut cursor = convert_item_stack(&packet.carried_item);
-
-            // Initialize bundle data if cursor is a bundle
-            let is_bundle = session.tag_cache().is_bundle(packet.carried_item.item_id);
-            session.bundle_cache().write().initialize(&mut cursor, is_bundle);
-
-            session.player_inventory_mut().set_cursor(cursor);
+        if holder.is_smithing() {
+            // On 1.21.1, the recipe output is sometimes only updated here. This can be replicated
+            // with shift-clicking the last item into the smithing table.
+            if let Some(output) = packet.items.get(smithing::OUTPUT as usize) {
+                update_smithing_table_output(session, &holder, smithing::OUTPUT, output);
+            }
         }
     }
 }
@@ -75,32 +62,6 @@ pub(crate) fn log_container_content_overflow(player: impl Display, slot: usize, 
         slot,
         inventory_size
     );
-}
-
-/// Convert a Java ItemStack to GeyserItemStack
-///
-/// Ported from: `GeyserItemStack.from(session, ...)` in
-/// `JavaContainerSetContentTranslator.translate` (upstream), applied to both each inventory
-/// slot's item and the carried (cursor) item. Java always passes the item's
-/// `DataComponentsPatch` (possibly `null`) straight through; here that patch is
-/// `java_item.data_components` (parsed by `read_data_component_patch` - see
-/// `geyserite-protocol-java/src/data/component.rs`), converted to the session-independent
-/// `ItemComponents` representation this port uses in place of Java's raw `DataComponents` map.
-fn convert_item_stack(java_item: &ItemStackJava) -> GeyserItemStack {
-    if java_item.is_empty() {
-        GeyserItemStack::EMPTY
-    } else if java_item.data_components.is_empty() {
-        // No component patch on the wire (matches Java's `getDataComponentsPatch() == null`) -
-        // keep the bare constructor so `has_non_base_components()` stays false, same as Java's
-        // `hasNonBaseComponents()` (`components != null`) would for a null patch.
-        GeyserItemStack::from_item_stack(java_item.item_id, java_item.count)
-    } else {
-        GeyserItemStack::with_data_components(
-            java_item.item_id,
-            java_item.count,
-            java_item.data_components.clone(),
-        )
-    }
 }
 
 impl JavaContainerSetContentTranslator {

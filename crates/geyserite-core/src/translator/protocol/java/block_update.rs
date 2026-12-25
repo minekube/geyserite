@@ -173,18 +173,14 @@ pub(crate) fn lectern_update_guard(session: &GeyserSession, pos: &BlockPosition,
         return false;
     }
 
-    let open_inventory = session.open_inventory();
-    match open_inventory.as_ref() {
-        Some(holder) => {
-            let inventory = holder.inventory();
-            lectern_guard_matches(
-                inventory.is_lectern(),
-                inventory.holder_position(),
-                (pos.x, pos.y, pos.z),
-            )
-        }
-        None => false,
-    }
+    session.open_inventory().is_some_and(|holder| {
+        let inventory = holder.inventory();
+        lectern_guard_matches(
+            inventory.is_lectern(),
+            inventory.holder_position(),
+            (pos.x, pos.y, pos.z),
+        )
+    })
 }
 
 /// Pure decision logic for [`lectern_update_guard`], split out so it's testable without a full

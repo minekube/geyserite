@@ -4,18 +4,6 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/inventory/JavaMountScreenOpenTranslator.java
 //!
 //! Handles opening mount (horse, llama, camel, etc.) inventory screens.
-//!
-//! # Not through the `ContainerType`-keyed registry
-//!
-//! Unlike `JavaOpenScreenTranslator` (used for `ClientboundOpenScreenPacket`), Java's
-//! `JavaMountScreenOpenTranslator` never looks anything up via
-//! `InventoryTranslator.inventoryTranslator(ContainerType)` - the `INVENTORY_TRANSLATORS` static
-//! registration table has no `HORSE` entry at all. Instead it always constructs the right
-//! translator directly, keyed off the mount entity's Java type
-//! (`LlamaInventoryTranslator`/`DonkeyInventoryTranslator`/`MountInventoryTranslator`), then opens
-//! it directly. This file mirrors that: [`select_mount_translator_kind`] does the entity-type
-//! dispatch, and `translate()` constructs+opens the resulting `Inventory` itself rather than
-//! going through `translator/inventory/mod.rs::init_registry()`.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -24,12 +12,11 @@ use bedrock_protocol_rs::packet::UpdateEquipPacket;
 use bedrock_protocol_rs::types::EntityDataValue;
 
 use crate::entity::{Entity, EntityFlag, JavaEntityType};
-use crate::inventory::Inventory;
+use crate::inventory::{Inventory, InventoryHolder, InventoryHolderRef};
 use crate::session::GeyserSession;
-use crate::translator::inventory::{
-    DonkeyInventoryTranslator, InventoryTranslator, LlamaInventoryTranslator, MountInventoryTranslator,
-};
+use crate::translator::inventory::{mount, InventoryTranslator};
 use crate::translator::PacketTranslator;
+use crate::util::inventory_utils;
 
 /// Entity data type ID for llama strength (chest capacity = strength * 3).
 ///
@@ -152,6 +139,7 @@ pub struct JavaMountScreenOpenTranslator;
 
 impl PacketTranslator<ClientboundMountScreenOpenPacket> for JavaMountScreenOpenTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundMountScreenOpenPacket) {
+        let _turn = session.inventory_turn();
         // Get the mount entity from cache
         let entity = {
             let cache = session.entity_cache().read();
@@ -209,31 +197,19 @@ impl PacketTranslator<ClientboundMountScreenOpenPacket> for JavaMountScreenOpenT
         };
         session.send_packet(&update_equip);
 
-        // Create and open the container inventory, using the same `InventoryTranslator` variant
-        // Java selects based on entity type. Matches Java:
-        //   Container container = new Container(session, entity.getNametag(),
-        //       packet.getContainerId(), slotCount, null);
-        //   InventoryUtils.openInventory(new InventoryHolder<>(session, container, inventoryTranslator));
-        // Bypasses the `ContainerType`-keyed `InventoryTranslatorRegistry` entirely (see this
-        // file's module doc comment) and constructs the `Inventory` directly rather than via
-        // `translator.create_inventory(...)`, matching Java's direct `new Container(...)` call.
-        let inventory_translator: Arc<dyn InventoryTranslator> = match select_mount_translator_kind(entity_type) {
-            MountTranslatorKind::Llama => Arc::new(LlamaInventoryTranslator::llama(slot_count as usize)),
-            MountTranslatorKind::Donkey => Arc::new(DonkeyInventoryTranslator::donkey(slot_count as usize)),
-            MountTranslatorKind::Mount => Arc::new(MountInventoryTranslator::new(slot_count as usize)),
-        };
-        let inventory = Inventory::with_title(packet.container_id, slot_count as usize, None, nametag.clone());
-
-        session.open_new_inventory(inventory, inventory_translator);
-        // Matches Java's `InventoryUtils.openAndUpdateInventory` (`openInventory()` +
-        // `updateInventory()`) - `session.open_new_inventory` only does the equivalent of
-        // `openInventory()` (prepare + open), so the initial content sync still needs to be
-        // triggered explicitly here. The mount's own chest/equipment contents typically arrive
-        // moments later via a `ClientboundContainerSetContentPacket` for this same container id
-        // (handled generically by `container_set_content.rs`), same as in Java.
-        if let Some(holder) = session.open_inventory().as_ref() {
-            holder.update_inventory(session);
-        }
+        // Not in the registry, as there is no container type for mounts
+        let size = slot_count;
+        let translator: Arc<dyn InventoryTranslator> =
+            Arc::new(match select_mount_translator_kind(entity_type) {
+                MountTranslatorKind::Llama => mount::llama(size),
+                MountTranslatorKind::Donkey => mount::donkey(size),
+                MountTranslatorKind::Mount => mount::horse(size),
+            });
+        let mut inventory =
+            Inventory::with_title(packet.container_id, size as usize, None, nametag.clone());
+        session.avoid_used_bedrock_id(&mut inventory);
+        let holder = Arc::new(InventoryHolder::new(inventory, translator));
+        inventory_utils::open_inventory(session, &InventoryHolderRef::Container(holder));
 
         log_mount_inventory_opened(packet.entity_id, nametag.len(), slot_count);
     }

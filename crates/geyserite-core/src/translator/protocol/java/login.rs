@@ -110,7 +110,7 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
             session.player_entity().base().reset_flags();
 
             // Clear open inventory
-            session.close_inventory();
+            session.set_current_inventory(None);
 
             // Send SetPlayerGameTypePacket
             // Convert to Bedrock game type: 0=Survival, 1=Creative, 2=Adventure, 6=Spectator

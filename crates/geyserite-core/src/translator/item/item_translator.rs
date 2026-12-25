@@ -108,71 +108,13 @@ impl ItemTranslator {
         result
     }
 
-    /// Translate a Bedrock item to Java format
-    ///
-    /// Based on Java's ItemTranslator.translateToJava()
-    pub fn translate_to_java(
+    /// The Java item that belongs to an item of the creative menu
+    pub fn item_data_to_java(
         session: &GeyserSession,
-        bedrock_item: &BedrockItemData,
+        item: &bedrock_protocol_rs::packet::ItemData,
     ) -> GeyserItemStack {
-        if bedrock_item.is_empty() {
-            return GeyserItemStack::EMPTY;
-        }
-
-        // Look up the reverse mapping (Bedrock -> Java)
-        let java_id = session.item_mappings().get_java_id(bedrock_item.runtime_id);
-        if java_id.is_none() {
-            tracing::debug!(
-                "No Java item mapping for Bedrock runtime_id: {}",
-                bedrock_item.runtime_id
-            );
-            return GeyserItemStack::EMPTY;
-        }
-        let java_id = java_id.unwrap();
-
-        let mut item = GeyserItemStack::new(java_id, bedrock_item.count as i32);
-
-        // Translate NBT back to components if present
-        if let Some(ref nbt_bytes) = bedrock_item.nbt {
-            let java_identifier = session
-                .item_mappings()
-                .get_mapping(java_id)
-                .map(|mapping| mapping.java_identifier.clone())
-                .unwrap_or_default();
-            if let Some(components) =
-                translate_nbt_to_components(session, &java_identifier, nbt_bytes)
-            {
-                *item.components_mut() = components;
-            }
-        }
-
-        // Handle damage value
-        if bedrock_item.damage != 0 {
-            item.components_mut().damage = Some(bedrock_item.damage as i32);
-        }
-
-        // Handle can_break and can_place
-        if !bedrock_item.can_break.is_empty() {
-            item.components_mut().can_break = Some(bedrock_item.can_break.clone());
-        }
-        if !bedrock_item.can_place.is_empty() {
-            item.components_mut().can_place_on = Some(bedrock_item.can_place.clone());
-        }
-
-        // Potion type - only `PotionItem` (potion/splash_potion/lingering_potion) reads the
-        // Bedrock `damage` value as a potion-type selector rather than real damage. Matches
-        // Java's `PotionItem.translateToJava`.
-        if let Some(mapping) = session.item_mappings().get_mapping(java_id) {
-            if PotionItem::is_potion_item(&mapping.java_identifier) {
-                if let Some(potion_contents) =
-                    PotionItem::resolve_java_potion_contents(bedrock_item.damage)
-                {
-                    item.set_potion_contents(potion_contents);
-                }
-            }
-        }
-
-        item
+        let registries = session.registry_cache().read();
+        super::java_item::item_data_to_java(session.item_mappings(), &registries, item)
     }
 
     /// Translate multiple items (inventory contents)
@@ -748,115 +690,30 @@ fn format_decimal(value: f64) -> String {
     out
 }
 
-/// Translate Bedrock NBT to Java item components
+/// Items whose `ignoreDamage` is true, and suspicious stew
+const VARYING_DAMAGE: [&str; 8] = [
+    "minecraft:arrow",
+    "minecraft:firework_star",
+    "minecraft:goat_horn",
+    "minecraft:ominous_bottle",
+    "minecraft:potion",
+    "minecraft:splash_potion",
+    "minecraft:lingering_potion",
+    "minecraft:suspicious_stew",
+];
+
+/// No item of Bedrock is one of these
 ///
-/// Parses the NBT and extracts component data for Java format.
-/// The structure expected from Bedrock items is:
-/// - Compound root tag
-///   - Compound "display"
-///     - String "Name" (custom name)
-///     - List "Lore" (lore lines as strings)
-///   - List "ench"
-///     - Compound entries with "id" (short) and "lvl" (short)
-///   - Byte "Unbreakable" (1 if unbreakable)
-///   - Int "RepairCost" (anvil repair cost)
-///   - Int "customColor" (dyed leather armor color)
-///   - Int "Damage" (item damage)
-fn translate_nbt_to_components(
-    session: &GeyserSession,
-    java_identifier: &str,
-    nbt_bytes: &[u8],
-) -> Option<ItemComponents> {
-    use crate::inventory::Enchantment;
-
-    // Parse NBT from bytes
-    let value: nbtx::Value = match nbtx::from_le_bytes(&mut nbt_bytes.as_ref()) {
-        Ok(v) => v,
-        Err(e) => {
-            tracing::debug!("Failed to parse item NBT: {}", e);
-            return None;
-        }
-    };
-
-    let compound = match value {
-        nbtx::Value::Compound(c) => c,
-        _ => return None,
-    };
-
-    let mut components = ItemComponents::default();
-
-    // Extract display compound (Name and Lore)
-    if let Some(nbtx::Value::Compound(display)) = compound.get("display") {
-        // Custom name
-        if let Some(nbtx::Value::String(name)) = display.get("Name") {
-            components.custom_name = Some(name.clone());
-        }
-
-        // Lore
-        if let Some(nbtx::Value::List(lore_list)) = display.get("Lore") {
-            let lore: Vec<String> = lore_list
-                .iter()
-                .filter_map(|v| {
-                    if let nbtx::Value::String(s) = v {
-                        Some(s.clone())
-                    } else {
-                        None
-                    }
-                })
-                .collect();
-            if !lore.is_empty() {
-                components.lore = Some(lore);
-            }
-        }
-    }
-
-    // Ported from: EnchantedBookItem.translateNbtToJava, the only item that takes them from Bedrock
-    if java_identifier == "minecraft:enchanted_book" {
-        if let Some(nbtx::Value::List(entries)) = compound.get("ench") {
-            let registries = session.registry_cache().read();
-            let number = |value: Option<&nbtx::Value>| match value {
-                Some(nbtx::Value::Short(value)) => Some(*value as i32),
-                Some(nbtx::Value::Int(value)) => Some(*value),
-                _ => None,
-            };
-            let stored: Vec<Enchantment> = entries
-                .iter()
-                .filter_map(|entry| {
-                    let nbtx::Value::Compound(entry) = entry else { return None };
-                    Some(Enchantment {
-                        id: registries.java_enchantment_id(number(entry.get("id"))?)?,
-                        level: number(entry.get("lvl")).unwrap_or(1),
-                    })
-                })
-                .collect();
-            if !stored.is_empty() {
-                components.stored_enchantments = Some(stored);
-            }
-        }
-    }
-
-    // Extract Unbreakable flag
-    if let Some(nbtx::Value::Byte(unbreakable)) = compound.get("Unbreakable") {
-        components.unbreakable = Some(*unbreakable != 0);
-    }
-
-    // Extract RepairCost
-    if let Some(nbtx::Value::Int(cost)) = compound.get("RepairCost") {
-        components.repair_cost = Some(*cost);
-    }
-
-    // Extract customColor (dyed leather armor)
-    if let Some(nbtx::Value::Int(color)) = compound.get("customColor") {
-        components.dyed_color = Some(*color);
-    }
-
-    // Extract Damage (if stored in NBT instead of meta)
-    if let Some(nbtx::Value::Int(damage)) = compound.get("Damage") {
-        components.damage = Some(*damage);
-    }
-
-    Some(components)
-}
+/// Ported from: `javaOnlyItems` in `ItemRegistryPopulator`
+const JAVA_ONLY: [&str; 7] = [
+    "minecraft:spectral_arrow",
+    "minecraft:tipped_arrow",
+    "minecraft:knowledge_book",
+    "minecraft:debug_stick",
+    "minecraft:furnace_minecart",
+    "minecraft:test_block",
+    "minecraft:test_instance_block",
+];
 
 /// Item mappings for a session
 ///
@@ -878,8 +735,6 @@ fn translate_nbt_to_components(
 pub struct ItemMappings {
     /// Java ID -> ItemMapping
     java_to_bedrock: HashMap<i32, ItemMapping>,
-    /// Bedrock runtime ID -> Java ID
-    bedrock_to_java: HashMap<i32, i32>,
     /// Java identifier -> Java ID (for fast lookups by name)
     identifier_to_java: HashMap<String, i32>,
     /// Creative inventory item groups (categories/tabs), in display order.
@@ -909,7 +764,6 @@ impl ItemMappings {
     pub fn new() -> Self {
         Self {
             java_to_bedrock: HashMap::new(),
-            bedrock_to_java: HashMap::new(),
             identifier_to_java: HashMap::new(),
             creative_item_groups: Vec::new(),
             creative_items: Vec::new(),
@@ -959,9 +813,39 @@ impl ItemMappings {
             .and_then(|java_id| self.java_to_bedrock.get(java_id))
     }
 
-    /// Get the Java ID for a Bedrock runtime ID
-    pub fn get_java_id(&self, bedrock_runtime_id: i32) -> Option<i32> {
-        self.bedrock_to_java.get(&bedrock_runtime_id).copied()
+    /// The mapping an item of Bedrock belongs to
+    ///
+    /// Ported from: `ItemMappings.getMapping(ItemData)`
+    pub fn mapping_of(&self, data: &bedrock_protocol_rs::packet::ItemData) -> Option<&ItemMapping> {
+        let definition = data.runtime_id;
+        let named = |name: &str| self.get_bedrock_definition(name) == Some(definition);
+        if named("minecraft:lodestone_compass") {
+            return self.get_by_identifier("minecraft:compass");
+        }
+        if (0..16).any(|level| named(&format!("minecraft:light_block_{level}"))) {
+            return self.get_by_identifier("minecraft:light");
+        }
+
+        let candidates = || {
+            self.java_to_bedrock
+                .values()
+                .filter(|mapping| mapping.bedrock_runtime_id == definition)
+        };
+        // For the block with the runtime id 0, Bedrock sends the same as for none
+        let is_block = data.block_runtime_id != 0
+            || candidates().any(|mapping| mapping.bedrock_block_runtime_id == Some(0));
+        candidates()
+            .filter(|mapping| {
+                if is_block && data.damage == 0 {
+                    mapping.bedrock_block_runtime_id == Some(data.block_runtime_id)
+                } else {
+                    mapping.bedrock_data == data.damage
+                        // Make exceptions for items whose damage values can vary
+                        || VARYING_DAMAGE.contains(&mapping.java_identifier.as_str())
+                }
+            })
+            .filter(|mapping| !JAVA_ONLY.contains(&mapping.java_identifier.as_str()))
+            .min_by_key(|mapping| mapping.java_id)
     }
 
     /// Number of item mappings
@@ -981,10 +865,8 @@ impl ItemMappings {
     /// Add a mapping
     pub fn add(&mut self, mapping: ItemMapping) {
         let java_id = mapping.java_id;
-        let bedrock_id = mapping.bedrock_runtime_id;
         let identifier = mapping.java_identifier.clone();
         self.java_to_bedrock.insert(java_id, mapping);
-        self.bedrock_to_java.insert(bedrock_id, java_id);
         self.identifier_to_java.insert(identifier, java_id);
     }
 
@@ -1045,7 +927,6 @@ mod tests {
     fn test_empty_mappings() {
         let mappings = ItemMappings::new();
         assert!(mappings.get_mapping(1).is_none());
-        assert!(mappings.get_java_id(1).is_none());
     }
 
     #[test]

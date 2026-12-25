@@ -96,8 +96,7 @@ impl PacketTranslator<ServerboundSetLocalPlayerAsInitializedPacket>
 
             // Another Bedrock 1.18+ workaround - pending inventories
             // When a container was opened during login, it needs to be re-opened after init
-            // open_pending_inventory() handles the check internally
-            session.open_pending_inventory();
+            crate::util::inventory_utils::open_pending_inventory(session);
 
             // Resend any queued forms (Bedrock 1.18+ workaround)
             session.resend_all_forms();

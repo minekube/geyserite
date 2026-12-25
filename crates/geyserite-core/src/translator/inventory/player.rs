@@ -1,36 +1,28 @@
-//! Player inventory translator
+//! The player's own inventory
 //!
 //! Ported from: org/geysermc/geyser/translator/inventory/PlayerInventoryTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/inventory/PlayerInventoryTranslator.java
 //!
-//! The item stack requests of this inventory are handled in
-//! `translator/protocol/bedrock/item_stack_request.rs`.
+//! What players do in creative mode is in `creative.rs`.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
-use bedrock_protocol_rs::packet::{ContainerOpenPacket, InventoryContentPacket, InventorySlotPacket, ItemData};
+use bedrock_protocol_rs::packet::{
+    ContainerOpenPacket, ContainerType, InventoryContentPacket, InventorySlotPacket, ItemData,
+    UpdateBlockFlag, UpdateBlockPacket,
+};
 
-use super::base::{InventoryTranslator, ItemStackRequestSlotData};
-use crate::entity::base::Entity;
-use crate::inventory::{BedrockContainerSlot, ContainerSlotType, ContainerType, Inventory, SlotType};
+use super::base::{SlotTranslator, WindowSlot};
+use crate::inventory::holder::block::{block_at, block_state_id, player_block_position};
+use crate::inventory::updater::{container_id, player_slots};
+use crate::inventory::{BedrockContainerSlot, ContainerSlotType, SlotType};
 use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
-use crate::translator::item::ItemTranslator;
-
-/// Container IDs used by Bedrock for the parts of the player inventory
-///
-/// Ported from: org/cloudburstmc/protocol/bedrock/data/inventory/ContainerId.java
-mod container_id {
-    pub const INVENTORY: u32 = 0;
-    pub const OFFHAND: u32 = 119;
-    pub const ARMOR: u32 = 120;
-    pub const UI: u32 = 124;
-}
 
 const CREATIVE: u32 = 1;
+const SIZE: i32 = 46;
 
-/// Translates the player's own inventory.
-///
 /// Java slots: 0 crafting output, 1-4 crafting input, 5-8 armor, 9-35 main inventory,
 /// 36-44 hotbar, 45 offhand. Bedrock keeps hotbar (0-8) and main inventory (9-35) in one
 /// container and has containers of their own for armor and offhand. The crafting input is part
@@ -50,19 +42,20 @@ fn bedrock_slot(slot: usize) -> Option<(u32, u32)> {
     Some((container, bedrock_slot as u32))
 }
 
-fn item_data(session: &GeyserSession, inventory: &Inventory, slot: usize) -> ItemData {
-    ItemTranslator::translate_to_bedrock(session, inventory.get_item(slot)).to_item_data()
+fn item_data(session: &GeyserSession, slot: usize) -> ItemData {
+    let item = session.player_inventory().read().get_item(slot).clone();
+    session.item_data(&item)
 }
 
 /// Update the crafting grid for the player to hide/show the barriers in the creative inventory
 ///
 /// Ported from: `PlayerInventoryTranslator.updateCraftingGrid`
-pub fn update_crafting_grid(session: &GeyserSession, inventory: &Inventory) {
+pub fn update_crafting_grid(session: &GeyserSession) {
     for slot in 1..5 {
         let item = if session.game_mode() == CREATIVE {
             unusable_space_block(session, "geyser.inventory.unusable_item.creative")
         } else {
-            item_data(session, inventory, slot)
+            item_data(session, slot)
         };
         session.send_packet(&InventorySlotPacket::new(container_id::UI, slot as u32 + 27, item));
     }
@@ -71,7 +64,7 @@ pub fn update_crafting_grid(session: &GeyserSession, inventory: &Inventory) {
 /// The item that marks a slot which does not exist on Java.
 ///
 /// Ported from: `InventoryUtils.createUnusableSpaceBlock` and `getUnusableSpaceBlockDefinition`
-fn unusable_space_block(session: &GeyserSession, description: &str) -> ItemData {
+pub(crate) fn unusable_space_block(session: &GeyserSession, description: &str) -> ItemData {
     let mappings = session.item_mappings();
     let configured = crate::geyser::Geyser::try_instance()
         .map(|geyser| geyser.config().gameplay.unusable_space_block.clone())
@@ -104,86 +97,99 @@ fn unusable_space_block(session: &GeyserSession, description: &str) -> ItemData 
 impl PlayerInventoryTranslator {
     /// Tells the client to show the inventory screen
     pub fn open(&self, session: &GeyserSession) {
-        let position = Entity::bedrock_position(&*session.player_entity());
+        let (x, y, z) = player_block_position(session);
         session.send_packet(&ContainerOpenPacket {
             id: container_id::INVENTORY as i8,
-            container_type: bedrock_protocol_rs::packet::ContainerType::Inventory,
-            block_position_x: position.x.floor() as i32,
-            block_position_y: position.y.floor() as i32,
-            block_position_z: position.z.floor() as i32,
+            container_type: ContainerType::Inventory,
+            block_position_x: x,
+            block_position_y: y,
+            block_position_z: z,
             unique_entity_id: -1,
         });
     }
-}
 
-impl InventoryTranslator for PlayerInventoryTranslator {
-    fn size(&self) -> usize {
-        46
-    }
-
-    fn grid_size(&self) -> i32 {
-        4
-    }
-
-    fn can_reuse_inventory(&self, _: &GeyserSession, _: &Inventory, _: &Inventory) -> bool {
-        true
-    }
-
-    fn prepare_inventory(&self, _: &GeyserSession, _: &mut Inventory) -> bool {
-        true
-    }
-
-    // Opening and closing the player's own inventory is answered in
-    // translator/protocol/bedrock/{interact,container_close}.rs.
-    fn open_inventory(&self, session: &GeyserSession, _: &mut Inventory) {
-        self.open(session);
-    }
-
-    fn close_inventory(&self, _: &GeyserSession, _: &mut Inventory, _: bool) {}
-
-    fn update_property(&self, _: &GeyserSession, _: &mut Inventory, _: i32, _: i32) {}
-
-    fn update_inventory(&self, session: &GeyserSession, inventory: &Inventory) {
-        update_crafting_grid(session, inventory);
-
-        let contents = |slots: &mut dyn Iterator<Item = usize>| {
-            slots.map(|slot| item_data(session, inventory, slot)).collect::<Vec<_>>()
+    /// The client only closes this inventory by itself, so it has to enter a portal for that
+    pub fn close(&self, session: &GeyserSession, force: bool) {
+        if !force {
+            return;
+        }
+        let position = player_block_position(session);
+        let show = move |session: &GeyserSession, state: i32, flags: &[UpdateBlockFlag]| {
+            let (x, y, z) = position;
+            let mut packet = UpdateBlockPacket::new(x, y, z, session.bedrock_block_id(state));
+            packet.flags = flags.iter().copied().collect();
+            session.send_packet(&packet);
         };
-        let packets = [
-            (container_id::INVENTORY, contents(&mut (36..45).chain(9..36))),
-            (container_id::ARMOR, contents(&mut (5..9))),
-            (container_id::OFFHAND, contents(&mut (45..46))),
+        let portal = block_state_id("minecraft:nether_portal[axis=x]");
+        show(session, portal, &[UpdateBlockFlag::Network]);
+        session.schedule_in_event_loop(Duration::from_millis(50), move |session| {
+            let block = block_at(&session, position);
+            show(&session, block, &[UpdateBlockFlag::Network, UpdateBlockFlag::Priority]);
+        });
+    }
+
+    pub fn update_inventory(&self, session: &GeyserSession) {
+        update_crafting_grid(session);
+
+        let packets: [(u32, Vec<usize>); 3] = [
+            (container_id::INVENTORY, player_slots(9).map(|slot| slot as usize).collect()),
+            (container_id::ARMOR, (5..9).collect()),
+            (container_id::OFFHAND, vec![45]),
         ];
-        for (container, contents) in packets {
+        for (container, slots) in packets {
+            let contents = slots.into_iter().map(|slot| item_data(session, slot)).collect();
             session.send_packet(&InventoryContentPacket::with_contents(container, contents));
         }
     }
 
-    fn update_slot(&self, session: &GeyserSession, inventory: &Inventory, slot: usize) {
-        let Some((container, bedrock_slot)) = bedrock_slot(slot) else {
+    pub fn update_slot(&self, session: &GeyserSession, slot: i32) {
+        let Some((container, bedrock_slot)) = bedrock_slot(slot as usize) else {
             return;
         };
-        let item = item_data(session, inventory, slot);
+        let item = item_data(session, slot as usize);
         if container == container_id::OFFHAND {
             session.send_packet(&InventoryContentPacket::with_contents(container, vec![item]));
         } else {
             session.send_packet(&InventorySlotPacket::new(container, bedrock_slot, item));
         }
     }
+}
 
-    fn bedrock_slot_to_java(&self, slot_data: &ItemStackRequestSlotData) -> i32 {
-        let slot = slot_data.slot;
-        match (slot_data.container, slot) {
-            (
-                ContainerSlotType::HotbarAndInventory
-                | ContainerSlotType::Hotbar
-                | ContainerSlotType::Inventory,
-                0..=8,
-            ) => slot + 36,
-            (ContainerSlotType::Armor, 0..=3) => slot + 5,
-            (ContainerSlotType::Offhand, _) => 45,
-            (ContainerSlotType::CraftingInput, 28..=31) => slot - 27,
-            (ContainerSlotType::CreatedOutput, _) => 0,
+impl SlotTranslator for PlayerInventoryTranslator {
+    fn size(&self) -> i32 {
+        SIZE
+    }
+
+    fn window_size(&self) -> i32 {
+        SIZE
+    }
+
+    fn grid_size(&self) -> i32 {
+        4
+    }
+
+    fn hotbar_offset(&self) -> i32 {
+        36
+    }
+
+    fn output_slot(&self) -> Option<i32> {
+        Some(0)
+    }
+
+    fn window_slot(&self, slot: i32) -> Option<WindowSlot> {
+        (0..SIZE).contains(&slot).then_some(WindowSlot::Player(slot as usize))
+    }
+
+    fn bedrock_slot_to_java(&self, container: ContainerSlotType, slot: i32) -> i32 {
+        use ContainerSlotType::{
+            Armor, CraftingInput, CreatedOutput, Hotbar, HotbarAndInventory, Inventory, Offhand,
+        };
+        match (container, slot) {
+            (HotbarAndInventory | Hotbar | Inventory, 0..=8) => slot + 36,
+            (Armor, 0..=3) => slot + 5,
+            (Offhand, _) => 45,
+            (CraftingInput, 28..=31) => slot - 27,
+            (CreatedOutput, _) => 0,
             _ => slot,
         }
     }
@@ -192,28 +198,24 @@ impl InventoryTranslator for PlayerInventoryTranslator {
         -1
     }
 
-    fn java_slot_to_bedrock_container(&self, slot: i32, _: &Inventory) -> BedrockContainerSlot {
-        match slot {
-            36..=44 => BedrockContainerSlot::new(ContainerSlotType::Hotbar, slot - 36),
-            9..=35 => BedrockContainerSlot::new(ContainerSlotType::Inventory, slot),
-            5..=8 => BedrockContainerSlot::new(ContainerSlotType::Armor, slot - 5),
-            45 => BedrockContainerSlot::new(ContainerSlotType::Offhand, 1),
-            1..=4 => BedrockContainerSlot::new(ContainerSlotType::CraftingInput, slot + 27),
-            0 => BedrockContainerSlot::new(ContainerSlotType::CraftingOutput, 0),
-            _ => panic!("Unknown bedrock slot"),
-        }
+    fn java_slot_to_bedrock_container(&self, slot: i32) -> BedrockContainerSlot {
+        let (container, slot) = match slot {
+            36..=44 => (ContainerSlotType::Hotbar, slot - 36),
+            5..=8 => (ContainerSlotType::Armor, slot - 5),
+            45 => (ContainerSlotType::Offhand, 1),
+            1..=4 => (ContainerSlotType::CraftingInput, slot + 27),
+            0 => (ContainerSlotType::CraftingOutput, 0),
+            _ => (ContainerSlotType::Inventory, slot),
+        };
+        BedrockContainerSlot::new(container, slot)
     }
 
-    fn get_slot_type(&self, java_slot: i32) -> SlotType {
-        if java_slot == 0 {
+    fn slot_type(&self, slot: i32) -> SlotType {
+        if slot == 0 {
             SlotType::Output
         } else {
             SlotType::Normal
         }
-    }
-
-    fn create_inventory(&self, _: &GeyserSession, _: String, _: i32, _: ContainerType) -> Inventory {
-        unreachable!("the player inventory is created with the session")
     }
 }
 
@@ -235,11 +237,11 @@ mod tests {
 
     #[test]
     fn a_requested_slot_is_the_one_that_was_shown() {
-        let inventory = Inventory::new(0, 46, None);
-        for slot in (1..=8).chain(9..=45) {
-            let shown = PlayerInventoryTranslator.java_slot_to_bedrock_container(slot, &inventory);
-            let request = ItemStackRequestSlotData { container: shown.container, slot: shown.slot, stack_network_id: 0 };
-            assert_eq!(PlayerInventoryTranslator.bedrock_slot_to_java(&request), slot);
+        for slot in 1..SIZE {
+            let shown = PlayerInventoryTranslator.java_slot_to_bedrock_container(slot);
+            let requested =
+                PlayerInventoryTranslator.bedrock_slot_to_java(shown.container, shown.slot);
+            assert_eq!(requested, slot);
         }
     }
 }

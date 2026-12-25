@@ -34,6 +34,7 @@
 //! single-main-hand behavior until their own Java override hierarchy is ported;
 //! treating an unknown override as `PASS` would incorrectly send duplicate actions.
 
+use crate::inventory::InventoryHolderRef;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -268,7 +269,7 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
                                 held_slot,
                                 drop_count
                             );
-                            session.drop_item_from_slot(drop_slot, drop_all);
+                            session.drop_hotbar_item(drop_slot, drop_all);
                         } else {
                             // Dropping from currently held slot - use PlayerAction
                             // Check if we have an item in hand
@@ -338,9 +339,8 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
                                         .player_inventory()
                                         .read()
                                         .offset_for_hotbar(data.hotbar_slot as usize);
-                                    if let Some(holder) = session.get_inventory(0) {
-                                        holder.update_slot(session, java_slot);
-                                    }
+                                    InventoryHolderRef::Player
+                                        .update_slot(session, java_slot as i32);
                                 }
                                 return;
                             }
@@ -386,7 +386,13 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
                         }
                         ItemUseAction::ClickAir => {
                             // Use item in air (eat food, throw ender pearl, etc.)
+                            let held = session.player_inventory().read().item_in_hand().clone();
+                            session.remember_current_book(&held);
                             session.use_item(Hand::MainHand);
+                            if held.bundle_data().is_some() {
+                                let ticks = session.ticks() as i64;
+                                session.bundle_cache().write().await_release(ticks);
+                            }
 
                             tracing::debug!("Item use in air");
                         }
@@ -449,6 +455,7 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
                     match data.action {
                         ItemReleaseAction::Release => {
                             // Release bow/crossbow
+                            session.bundle_cache().write().mark_release();
                             session.release_item();
                             tracing::debug!("Item release (bow/crossbow)");
                         }

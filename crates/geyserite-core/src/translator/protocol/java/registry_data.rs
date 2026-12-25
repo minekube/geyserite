@@ -183,7 +183,8 @@ impl PacketTranslator<ClientboundRegistryDataPacket> for JavaRegistryDataTransla
             | "minecraft:pig_variant"
             | "minecraft:cow_variant"
             | "minecraft:chicken_variant"
-            | "minecraft:zombie_nautilus_variant" => {
+            | "minecraft:zombie_nautilus_variant"
+            | "minecraft:banner_pattern" => {
                 // These are "data-driven variant" registries (see
                 // org/geysermc/geyser/entity/type/living/animal/VariantHolder.java). Java
                 // resolves them into a typed `BuiltInVariant` via a `RegistryReader`
@@ -227,8 +228,7 @@ impl PacketTranslator<ClientboundRegistryDataPacket> for JavaRegistryDataTransla
                 let mut cache = session.registry_cache().write();
                 cache.load_variant_registry(&packet.registry_id, entries);
             }
-            "minecraft:wolf_variant" | "minecraft:painting_variant"
-            | "minecraft:banner_pattern" => {
+            "minecraft:wolf_variant" | "minecraft:painting_variant" => {
                 // These registries are logged but not yet stored
                 // Full implementation would add specific caches for each
                 for entry in &packet.entries {

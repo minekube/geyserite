@@ -455,7 +455,7 @@ impl DyeColor {
 /// The pattern for an ominous banner (raid banner)
 ///
 /// Ported from: org/geysermc/geyser/item/type/BannerItem.java
-static OMINOUS_BANNER_PATTERN: &[(BannerPattern, DyeColor)] = &[
+pub static OMINOUS_BANNER_PATTERN: &[(BannerPattern, DyeColor)] = &[
     (BannerPattern::Rhombus, DyeColor::Cyan),
     (BannerPattern::StripeBottom, DyeColor::LightGray),
     (BannerPattern::StripeCenter, DyeColor::Gray),

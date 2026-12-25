@@ -500,7 +500,7 @@ impl BlockRegistryPopulator {
     /// Ported from: `Block.Builder.build()` and `BlockState.toString()`. The file is extracted
     /// from Blocks.java by `tools/extract_block_states.ts`: blocks in declaration order with their
     /// properties, the last of which changes fastest.
-    fn load_java_block_states() -> Vec<String> {
+    pub(crate) fn load_java_block_states() -> Vec<String> {
         type Declaration = (String, Vec<(String, Vec<String>)>);
 
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

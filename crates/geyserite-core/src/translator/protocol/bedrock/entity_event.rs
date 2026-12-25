@@ -8,7 +8,11 @@
 //! Note: Most entity events are server→client only. The client only sends
 //! EATING_ITEM (for sound feedback) and COMPLETE_TRADE (for villager trading).
 
+use std::time::Duration;
+
+use crate::inventory::ContainerType;
 use crate::session::GeyserSession;
+use crate::translator::inventory::merchant::select_trade;
 use crate::translator::PacketTranslator;
 use bedrock_protocol_rs::packet::{EntityEventPacket, EntityEventType};
 
@@ -36,6 +40,15 @@ impl PacketTranslator<EntityEventPacket> for BedrockEntityEventTranslator {
                 // The data field contains the trade index
                 let trade_index = packet.data;
                 session.send_select_trade(trade_index);
+                session.schedule_in_event_loop(Duration::from_millis(100), move |session| {
+                    let _turn = session.inventory_turn();
+                    let merchant = session.open_inventory().filter(|open| {
+                        open.inventory().container_type() == Some(ContainerType::Merchant)
+                    });
+                    if let Some(merchant) = merchant {
+                        select_trade(&session, &merchant, trade_index);
+                    }
+                });
 
                 tracing::debug!("Player selected trade {}", trade_index);
             }

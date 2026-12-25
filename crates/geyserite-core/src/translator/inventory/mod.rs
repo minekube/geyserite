@@ -1,340 +1,138 @@
-//! Inventory translators - handle container and item translations
+//! How the inventories of Java look to Bedrock
 //!
-//! Ported from: org/geysermc/geyser/translator/inventory/
+//! Ported from: org/geysermc/geyser/translator/inventory/InventoryTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/translator/inventory
 //!
-//! This module contains translators for various inventory types:
-//! - PlayerInventoryTranslator: Player's personal inventory
-//! - ChestInventoryTranslators: Single and double chests
-//! - FurnaceInventoryTranslators: Furnace, blast furnace, smoker
-//! - CraftingInventoryTranslator: Crafting table
-//! - And many more specialized containers
+//! `base.rs` has what all of them share, `block.rs` the ones that belong to a block, and
+//! `request.rs` what happens when the player moves items.
+
+use std::sync::Arc;
+
+use crate::inventory::ContainerType;
 
 pub mod anvil;
 pub mod base;
 pub mod beacon;
+pub mod block;
 pub mod brewing;
 pub mod bundle;
 pub mod cartography;
 pub mod chest;
 pub mod crafter;
 pub mod crafting;
+pub mod creative;
 pub mod enchanting;
 pub mod furnace;
 pub mod generic3x3;
 pub mod grindstone;
 pub mod hopper;
-pub mod horse;
 pub mod lectern;
 pub mod loom;
 pub mod merchant;
 pub mod mount;
 pub mod player;
+pub mod request;
 pub mod shulker;
 pub mod smithing;
 pub mod stonecutter;
 
-// Re-exports
-pub use anvil::AnvilInventoryTranslator;
 pub use base::{
-    BaseInventoryTranslator, BlockInventoryTranslator, InventoryTranslator,
-    InventoryTranslatorRegistry, ItemStackRequestSlotData, PLAYER_INVENTORY_OFFSET,
-    PLAYER_INVENTORY_SIZE,
+    InventoryTranslator, InventoryTranslatorRegistry, Outcome, Placement, SlotTranslator,
+    WindowSlot, PLAYER_INVENTORY_OFFSET, PLAYER_INVENTORY_SIZE,
 };
-pub use beacon::BeaconInventoryTranslator;
-pub use brewing::BrewingInventoryTranslator;
-pub use bundle::{handle_bundle_request, is_bundle_item, is_bundle_slot};
-pub use cartography::CartographyInventoryTranslator;
-pub use chest::{DoubleChestInventoryTranslator, SingleChestInventoryTranslator};
-pub use crafter::CrafterInventoryTranslator;
-pub use crafting::CraftingInventoryTranslator;
-pub use enchanting::EnchantingInventoryTranslator;
-pub use furnace::FurnaceInventoryTranslator;
-pub use generic3x3::Generic3x3InventoryTranslator;
-pub use grindstone::GrindstoneInventoryTranslator;
-pub use hopper::HopperInventoryTranslator;
-pub use lectern::LecternInventoryTranslator;
-pub use loom::LoomInventoryTranslator;
-pub use merchant::MerchantInventoryTranslator;
-pub use mount::{
-    ChestedHorseInventoryTranslator, DonkeyInventoryTranslator, LlamaInventoryTranslator,
-    MountInventoryTranslator,
-};
+pub use creative::{plan_creative_item, plan_creative_request, CreativePlan, CreativeRequest};
 pub use player::{update_crafting_grid, PlayerInventoryTranslator};
-pub use shulker::ShulkerInventoryTranslator;
-pub use smithing::SmithingInventoryTranslator;
-pub use stonecutter::StonecutterInventoryTranslator;
+pub use request::{
+    plan_auto_crafting, plan_crafting, plan_request, PlanResult, Rejected, RequestInfo,
+    RequestPlan, WindowView,
+};
 
-/// Initialize the inventory translator registry with all translators
-///
-/// # Mount inventories (horse/donkey/llama/camel) are NOT registered here - by design
-///
-/// Java's own static registration table (`InventoryTranslator.java`'s `INVENTORY_TRANSLATORS`
-/// map) has no `ContainerType.HORSE` entry - mount screens never arrive via
-/// `ClientboundOpenScreenPacket`/this `ContainerType`-keyed registry at all. They arrive via a
-/// dedicated `ClientboundMountScreenOpenPacket`, handled by
-/// `translator/protocol/java/inventory/mount_screen_open.rs::JavaMountScreenOpenTranslator`,
-/// which constructs the right `mount::MountInventoryTranslator`/`DonkeyInventoryTranslator`/
-/// `LlamaInventoryTranslator` directly based on entity type and opens it without ever touching
-/// this function. Do not add a `ContainerType::Horse` (or similar) variant/registration here to
-/// "wire mounts in" - that would diverge from Java, which has no such registry entry.
+/// The translators by the type of container. Mounts aren't part of it, see `mount.rs`.
 pub fn init_registry() -> InventoryTranslatorRegistry {
-    use std::sync::Arc;
-    use crate::inventory::ContainerType;
-
     let mut registry = InventoryTranslatorRegistry::new();
+    let mut register = |container_type, translator: Arc<dyn InventoryTranslator>| {
+        registry.register(container_type, translator);
+    };
 
-    // Chest/barrel/ender-chest UIs. Matches Java's static registration table in
-    // `InventoryTranslator.java`:
-    //   put(GENERIC_9X1, new SingleChestInventoryTranslator(9));
-    //   put(GENERIC_9X2, new SingleChestInventoryTranslator(18));
-    //   put(GENERIC_9X3, new SingleChestInventoryTranslator(27));
-    //   put(GENERIC_9X4, new DoubleChestInventoryTranslator(36));
-    //   put(GENERIC_9X5, new DoubleChestInventoryTranslator(45));
-    //   put(GENERIC_9X6, new DoubleChestInventoryTranslator(54));
-    // This dispatch is purely a static, size-keyed table - not a runtime "is this actually a
-    // double chest" check. `SingleChestInventoryTranslator`/`DoubleChestInventoryTranslator`
-    // each independently attempt real-block reuse inside their own `prepare_inventory` (see
-    // `chest/single_chest_inventory_translator.rs`'s `can_use_real_block` and
-    // `chest/double_chest_inventory_translator.rs`'s `can_use_real_block`), falling back to a
-    // spawned fake block only when no valid real block is available - unlike the previous
-    // `BlockInventoryTranslator` registration here, which always spawned a fake block.
-    registry.register(
-        ContainerType::Generic9x1,
-        Arc::new(SingleChestInventoryTranslator::new(9)),
-    );
-    registry.register(
-        ContainerType::Generic9x2,
-        Arc::new(SingleChestInventoryTranslator::new(18)),
-    );
-    registry.register(
-        ContainerType::Generic9x3,
-        Arc::new(SingleChestInventoryTranslator::new(27)),
-    );
-    registry.register(
-        ContainerType::Generic9x4,
-        Arc::new(DoubleChestInventoryTranslator::new(36)),
-    );
-    registry.register(
-        ContainerType::Generic9x5,
-        Arc::new(DoubleChestInventoryTranslator::new(45)),
-    );
-    registry.register(
-        ContainerType::Generic9x6,
-        Arc::new(DoubleChestInventoryTranslator::new(54)),
-    );
+    register(ContainerType::Generic9x1, Arc::new(chest::single(1)));
+    register(ContainerType::Generic9x2, Arc::new(chest::single(2)));
+    register(ContainerType::Generic9x3, Arc::new(chest::single(3)));
+    register(ContainerType::Generic9x4, Arc::new(chest::double(4)));
+    register(ContainerType::Generic9x5, Arc::new(chest::double(5)));
+    register(ContainerType::Generic9x6, Arc::new(chest::double(6)));
 
-    // Furnace translators (specialized for furnace slot types)
-    registry.register(
-        ContainerType::Furnace,
-        Arc::new(FurnaceInventoryTranslator::new()),
-    );
-    registry.register(
-        ContainerType::BlastFurnace,
-        Arc::new(FurnaceInventoryTranslator::blast_furnace()),
-    );
-    registry.register(
-        ContainerType::Smoker,
-        Arc::new(FurnaceInventoryTranslator::smoker()),
-    );
+    register(ContainerType::Anvil, Arc::new(anvil::translator()));
+    register(ContainerType::Beacon, Arc::new(beacon::translator()));
+    register(ContainerType::BrewingStand, Arc::new(brewing::translator()));
+    register(ContainerType::Cartography, Arc::new(cartography::translator()));
+    register(ContainerType::Crafter3x3, Arc::new(crafter::translator()));
+    register(ContainerType::Crafting, Arc::new(crafting::translator()));
+    register(ContainerType::Enchantment, Arc::new(enchanting::translator()));
+    register(ContainerType::Generic3x3, Arc::new(generic3x3::translator()));
+    register(ContainerType::Grindstone, Arc::new(grindstone::translator()));
+    register(ContainerType::Hopper, Arc::new(hopper::translator()));
+    register(ContainerType::Lectern, Arc::new(lectern::translator()));
+    register(ContainerType::Loom, Arc::new(loom::translator()));
+    register(ContainerType::Merchant, Arc::new(merchant::translator()));
+    register(ContainerType::ShulkerBox, Arc::new(shulker::translator()));
+    register(ContainerType::Smithing, Arc::new(smithing::translator()));
+    register(ContainerType::Stonecutter, Arc::new(stonecutter::translator()));
 
-    // Crafting table (specialized with 3x3 grid)
-    registry.register(
-        ContainerType::Crafting,
-        Arc::new(CraftingInventoryTranslator::new()),
-    );
-
-    // Hopper (specialized for LEVEL_ENTITY slot type)
-    registry.register(
-        ContainerType::Hopper,
-        Arc::new(HopperInventoryTranslator::new()),
-    );
-
-    // Specialized inventory translators
-    registry.register(
-        ContainerType::Anvil,
-        Arc::new(AnvilInventoryTranslator::new()),
-    );
-    registry.register(
-        ContainerType::Beacon,
-        Arc::new(BeaconInventoryTranslator::new()),
-    );
-    registry.register(
-        ContainerType::BrewingStand,
-        Arc::new(BrewingInventoryTranslator::new()),
-    );
-    registry.register(
-        ContainerType::Enchantment,
-        Arc::new(EnchantingInventoryTranslator::new()),
-    );
-    // Shulker box uses specialized translator for proper slot types
-    registry.register(
-        ContainerType::ShulkerBox,
-        Arc::new(ShulkerInventoryTranslator::new()),
-    );
-    registry.register(
-        ContainerType::Grindstone,
-        Arc::new(GrindstoneInventoryTranslator::new()),
-    );
-    registry.register(
-        ContainerType::Loom,
-        Arc::new(LoomInventoryTranslator::new()),
-    );
-    registry.register(
-        ContainerType::Stonecutter,
-        Arc::new(StonecutterInventoryTranslator::new()),
-    );
-    registry.register(
-        ContainerType::Cartography,
-        Arc::new(CartographyInventoryTranslator::new()),
-    );
-    registry.register(
-        ContainerType::Smithing,
-        Arc::new(SmithingInventoryTranslator::new()),
-    );
-    registry.register(
-        ContainerType::Generic3x3,
-        Arc::new(Generic3x3InventoryTranslator::new()),
-    );
-    registry.register(
-        ContainerType::Crafter3x3,
-        Arc::new(CrafterInventoryTranslator::new()),
-    );
-    registry.register(
-        ContainerType::Merchant,
-        Arc::new(MerchantInventoryTranslator::new()),
-    );
-    registry.register(
-        ContainerType::Lectern,
-        Arc::new(LecternInventoryTranslator::new()),
-    );
+    register(ContainerType::BlastFurnace, Arc::new(furnace::blast_furnace()));
+    register(ContainerType::Furnace, Arc::new(furnace::furnace()));
+    register(ContainerType::Smoker, Arc::new(furnace::smoker()));
 
     registry
 }
 
 #[cfg(test)]
-mod registry_wiring_tests {
-    //! Regression tests for the chest/barrel/ender-chest registry-wiring fix.
-    //!
-    //! Before this fix, `init_registry()` routed `ContainerType::Generic9x1`..`Generic9x6`
-    //! (chests, barrels, ender chests) to the generic `BlockInventoryTranslator`, which always
-    //! spawns a fake/virtual holder block and never attempts real-block reuse - even though
-    //! `SingleChestInventoryTranslator`/`DoubleChestInventoryTranslator` had fully-ported,
-    //! unit-tested real-block-reuse logic sitting unused. These tests exercise the actual
-    //! `init_registry()` -> `InventoryTranslatorRegistry::get()` dispatch path (not the chest
-    //! translators' own unit tests, which construct the structs directly and never touch the
-    //! registry), and assert on a behavior that provably distinguishes the real chest
-    //! translators from `BlockInventoryTranslator`: `java_slot_to_bedrock_container` returns
-    //! `ContainerSlotType::LEVEL_ENTITY`/`BARREL` for in-container slots on the chest
-    //! translators (ported from `ChestInventoryTranslator#javaSlotToBedrockContainer`), whereas
-    //! `BlockInventoryTranslator` (via its `BaseInventoryTranslator` delegate) returns the
-    //! generic `ContainerSlotType::CONTAINER` instead. `Arc<dyn InventoryTranslator>` can't be
-    //! downcast to a concrete type without extra `Any` plumbing, so this behavioral difference -
-    //! rather than a type check - is what actually proves the registry reaches the real chest
-    //! translator, not just that *some* translator with the right `size()` got registered.
-
+mod tests {
     use super::*;
-    use crate::inventory::{ContainerSlotType, ContainerType, Inventory};
+    use crate::registry::populator::BlockRegistryPopulator;
 
-    fn container_slot_type_at(container_type: ContainerType, java_slot: i32) -> ContainerSlotType {
+    fn translators() -> impl Iterator<Item = (ContainerType, Arc<dyn InventoryTranslator>)> {
         let registry = init_registry();
-        let translator = registry.get(Some(container_type));
-        let inventory = Inventory::new(1, translator.size(), Some(container_type));
-        translator
-            .java_slot_to_bedrock_container(java_slot, &inventory)
-            .container
+        // In the order of Java's registry
+        (0..=24).map(move |id| {
+            let container_type = ContainerType::from_id(id).unwrap();
+            (container_type, registry.get(container_type).expect("every type has a translator"))
+        })
     }
 
     #[test]
-    fn generic9x1_dispatches_to_single_chest_translator_not_block_inventory_translator() {
-        assert_eq!(
-            container_slot_type_at(ContainerType::Generic9x1, 0),
-            ContainerSlotType::LevelEntity
-        );
-    }
-
-    #[test]
-    fn generic9x2_dispatches_to_single_chest_translator_not_block_inventory_translator() {
-        assert_eq!(
-            container_slot_type_at(ContainerType::Generic9x2, 0),
-            ContainerSlotType::LevelEntity
-        );
-    }
-
-    #[test]
-    fn generic9x3_chest_or_ender_chest_dispatches_to_single_chest_translator() {
-        // GENERIC_9X3 is what chests, ender chests, and (non-barrel) barrels all resolve to.
-        assert_eq!(
-            container_slot_type_at(ContainerType::Generic9x3, 0),
-            ContainerSlotType::LevelEntity
-        );
-    }
-
-    #[test]
-    fn generic9x3_barrel_reports_barrel_slot_type_not_level_entity() {
-        // A real barrel reused via `SingleChestInventoryTranslator::can_use_real_block` sets
-        // `Inventory::is_barrel`, which should flip the reported Bedrock container slot type
-        // from LEVEL_ENTITY to BARREL - the one place a barrel differs from a plain chest.
-        let registry = init_registry();
-        let translator = registry.get(Some(ContainerType::Generic9x3));
-        let mut inventory = Inventory::new(1, translator.size(), Some(ContainerType::Generic9x3));
-        inventory.set_is_barrel(true);
-
-        assert_eq!(
-            translator.java_slot_to_bedrock_container(0, &inventory).container,
-            ContainerSlotType::Barrel
-        );
-    }
-
-    #[test]
-    fn generic9x4_dispatches_to_double_chest_translator_not_block_inventory_translator() {
-        assert_eq!(
-            container_slot_type_at(ContainerType::Generic9x4, 0),
-            ContainerSlotType::LevelEntity
-        );
-    }
-
-    #[test]
-    fn generic9x5_dispatches_to_double_chest_translator_not_block_inventory_translator() {
-        assert_eq!(
-            container_slot_type_at(ContainerType::Generic9x5, 0),
-            ContainerSlotType::LevelEntity
-        );
-    }
-
-    #[test]
-    fn generic9x6_double_chest_dispatches_to_double_chest_translator() {
-        assert_eq!(
-            container_slot_type_at(ContainerType::Generic9x6, 0),
-            ContainerSlotType::LevelEntity
-        );
-    }
-
-    #[test]
-    fn chest_container_types_report_the_sizes_java_registers_them_with() {
-        // Matches Java's `InventoryTranslator.java` static registration table exactly:
-        //   GENERIC_9X1 -> SingleChestInventoryTranslator(9)
-        //   GENERIC_9X2 -> SingleChestInventoryTranslator(18)
-        //   GENERIC_9X3 -> SingleChestInventoryTranslator(27)
-        //   GENERIC_9X4 -> DoubleChestInventoryTranslator(36)
-        //   GENERIC_9X5 -> DoubleChestInventoryTranslator(45)
-        //   GENERIC_9X6 -> DoubleChestInventoryTranslator(54)
-        let registry = init_registry();
-        let cases = [
-            (ContainerType::Generic9x1, 9),
-            (ContainerType::Generic9x2, 18),
-            (ContainerType::Generic9x3, 27),
-            (ContainerType::Generic9x4, 36),
-            (ContainerType::Generic9x5, 45),
-            (ContainerType::Generic9x6, 54),
-        ];
-        for (container_type, expected_size) in cases {
-            let translator = registry.get(Some(container_type));
-            assert_eq!(
-                translator.size(),
-                expected_size,
-                "unexpected size for {container_type:?}"
-            );
+    fn every_window_leads_to_the_slots_it_was_made_from() {
+        for (container_type, translator) in translators() {
+            let slots: std::collections::HashSet<_> =
+                (0..translator.window_size()).filter_map(|slot| translator.window_slot(slot)).map(|slot| format!("{slot:?}")).collect();
+            assert_eq!(slots.len() as i32, translator.window_size(), "{container_type:?}");
+            assert_eq!(translator.window_slot(translator.window_size()), None);
         }
+    }
+
+    #[test]
+    fn a_requested_slot_is_the_one_that_was_shown() {
+        for (container_type, translator) in translators() {
+            for slot in 0..translator.window_size() {
+                let shown = translator.java_slot_to_bedrock_container(slot);
+                // Bedrock doesn't ask for the slot of the crafter's result
+                if translator.window_slot(slot) == Some(WindowSlot::Own(9)) && slot == 45 {
+                    continue;
+                }
+                let requested = translator.bedrock_slot_to_java(shown.container, shown.slot);
+                assert_eq!(requested, slot, "{container_type:?}: {shown:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn fake_blocks_exist() {
+        let states = BlockRegistryPopulator::load_java_block_states();
+        for (container_type, translator) in translators() {
+            if let Some(block) = translator.block_holder() {
+                let state = block.default_state().to_string();
+                assert!(states.contains(&state), "{container_type:?}: {state}");
+            }
+        }
+        assert!(states.contains(&"minecraft:nether_portal[axis=x]".to_string()));
     }
 }

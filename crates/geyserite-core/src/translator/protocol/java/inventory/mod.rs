@@ -26,17 +26,16 @@ pub use container_set_content::{
     ClientboundContainerSetContentPacket, JavaContainerSetContentTranslator,
 };
 pub use container_set_data::{
-    container_properties, ClientboundContainerSetDataPacket, JavaContainerSetDataTranslator,
+    ClientboundContainerSetDataPacket, JavaContainerSetDataTranslator,
 };
 pub use container_set_slot::{ClientboundContainerSetSlotPacket, JavaContainerSetSlotTranslator};
 pub use merchant_offers::{
-    ClientboundMerchantOffersPacket, JavaMerchantOffersTranslator, TradeItemStack, VillagerItemCost,
-    VillagerTrade,
+    ClientboundMerchantOffersPacket, JavaMerchantOffersTranslator,
 };
-pub use open_book::{ClientboundOpenBookPacket, Hand, JavaOpenBookTranslator};
+pub use open_book::{ClientboundOpenBookPacket, JavaOpenBookTranslator};
 pub use open_screen::{ClientboundOpenScreenPacket, JavaOpenScreenTranslator};
 pub use set_cursor_item::{
-    ClientboundSetCursorItemPacket, CursorItemStack, JavaSetCursorItemTranslator,
+    ClientboundSetCursorItemPacket, JavaSetCursorItemTranslator,
 };
 pub use set_player_inventory::{
     ClientboundSetPlayerInventoryPacket, JavaSetPlayerInventoryTranslator,

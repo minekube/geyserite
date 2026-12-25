@@ -25,13 +25,13 @@ pub use command::{
 };
 pub use component::{
     read_armor_trim,
-    read_data_component_patch,
+    read_data_component_patch, read_untrusted_component_patch,
     read_instrument_holder,
     read_jukebox_song_holder,
     // NBT reading (for callers that need the decoded value, not just to advance the buffer)
     read_nbt,
     write_nbt,
-    skip_component_value,
+    skip_component_value, write_data_component_patch,
     skip_data_component_patch,
     skip_item_stack_template,
     // NBT skipping functions

@@ -5687,6 +5687,19 @@ impl MinecraftPacket for ClientboundSetEquipmentPacket {
 /// this used before it decoded anything) - see that function's doc comment for exactly which
 /// types are decoded.
 pub(crate) fn read_optional_item_stack(buf: &mut Bytes) -> Result<ItemStackJava> {
+    read_item_stack(buf, crate::data::read_data_component_patch)
+}
+
+pub(crate) fn read_untrusted_item_stack(buf: &mut Bytes) -> Result<ItemStackJava> {
+    read_item_stack(buf, crate::data::read_untrusted_component_patch)
+}
+
+fn read_item_stack(
+    buf: &mut Bytes,
+    read_patch: fn(
+        &mut Bytes,
+    ) -> std::result::Result<crate::data::DataComponents, crate::data::component::ComponentReadError>,
+) -> Result<ItemStackJava> {
     let count = read_varint(buf)?;
     if count <= 0 {
         return Ok(ItemStackJava::empty());
@@ -5694,7 +5707,7 @@ pub(crate) fn read_optional_item_stack(buf: &mut Bytes) -> Result<ItemStackJava>
 
     let item_id = read_varint(buf)?;
 
-    let data_components = crate::data::read_data_component_patch(buf).map_err(|e| {
+    let data_components = read_patch(buf).map_err(|e| {
         crate::error::JavaProtocolError::Decoding(format!(
             "Failed to read data component patch for item {item_id}: {e}"
         ))
@@ -5709,12 +5722,17 @@ pub(crate) fn read_optional_item_stack(buf: &mut Bytes) -> Result<ItemStackJava>
 
 /// Write an optional item stack to a buffer
 ///
-/// Note: writes an empty component patch regardless of `item.data_components` - Geyserite does
-/// not yet serialize `DataComponents` back to the wire (no serverbound packet needs to send a
-/// non-empty item component patch today; see `ServerboundContainerClickPacket` and friends,
-/// which only round-trip `item_id`/`count`). If that changes, this needs a
-/// `write_data_component_patch` counterpart to [`crate::data::read_data_component_patch`].
+/// Ported from: `MinecraftTypes.writeOptionalItemStack`
 pub(crate) fn write_optional_item_stack(buf: &mut BytesMut, item: &ItemStackJava) {
+    write_item_stack(buf, item, false);
+}
+
+/// Write an item that the client made up, see [`crate::data::write_data_component_patch`]
+pub(crate) fn write_untrusted_item_stack(buf: &mut BytesMut, item: &ItemStackJava) {
+    write_item_stack(buf, item, true);
+}
+
+fn write_item_stack(buf: &mut BytesMut, item: &ItemStackJava, untrusted: bool) {
     if item.is_empty() {
         write_varint(buf, 0);
         return;
@@ -5722,9 +5740,7 @@ pub(crate) fn write_optional_item_stack(buf: &mut BytesMut, item: &ItemStackJava
 
     write_varint(buf, item.count);
     write_varint(buf, item.item_id);
-    // Write empty component patch
-    write_varint(buf, 0); // non-null components
-    write_varint(buf, 0); // null components
+    crate::data::write_data_component_patch(buf, &item.data_components, untrusted);
 }
 
 // ============================================================================

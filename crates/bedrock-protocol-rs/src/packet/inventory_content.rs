@@ -111,6 +111,7 @@ pub enum ContainerSlotType {
     CreatedOutput = 60,
     SmithingTableTemplate = 61,
     Crafter = 62,
+    DynamicContainer = 63,
 }
 
 impl ContainerSlotType {
@@ -179,6 +180,7 @@ impl ContainerSlotType {
             60 => Some(Self::CreatedOutput),
             61 => Some(Self::SmithingTableTemplate),
             62 => Some(Self::Crafter),
+            63 => Some(Self::DynamicContainer),
             _ => None,
         }
     }
@@ -252,7 +254,7 @@ impl FullContainerName {
 /// `NBTInputStream`/`NBTOutputStream` in item user-data blobs.
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/data/inventory/ItemData.java
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ItemData {
     /// Item runtime ID (0 = air/empty)
     pub runtime_id: i32,

@@ -5,7 +5,7 @@
 //!
 //! Handles lectern page turns from Bedrock clients.
 
-use crate::inventory::ContainerType;
+use crate::inventory::InventoryHolderRef;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::inventory_utils;
@@ -34,102 +34,55 @@ pub struct BedrockLecternUpdateTranslator;
 
 impl PacketTranslator<ServerboundLecternUpdatePacket> for BedrockLecternUpdateTranslator {
     fn translate(&self, session: &GeyserSession, packet: ServerboundLecternUpdatePacket) {
-        // Get the open inventory holder
-        let inventory_guard = session.open_inventory();
-        let holder = match inventory_guard.as_ref() {
-            Some(h) => h,
-            None => {
-                tracing::debug!("Lectern update but no inventory open");
-                return;
-            }
+        let _turn = session.inventory_turn();
+        // Bedrock wants to either move a page or exit
+        let lectern = session.open_inventory().filter(|open| open.inventory().is_lectern());
+        let Some(holder) = lectern else {
+            tracing::debug!("Expected lectern but it wasn't open!");
+            return;
+        };
+        let (java_id, current_page, max_pages, real_block) = {
+            let inventory = holder.inventory();
+            (
+                inventory.java_id(),
+                inventory.lectern_page(),
+                inventory.lectern_max_pages(),
+                inventory.is_using_real_block(),
+            )
         };
 
-        // Verify it's a lectern
-        {
-            let inventory = holder.inventory();
-            if inventory.container_type() != Some(ContainerType::Lectern) {
-                tracing::debug!("Expected lectern but it wasn't open!");
-                return;
-            }
-        }
+        // This also forces requested pages to be sequential
+        // This is 25 for showing page 49/50, and 50 for 99/100
+        let requested_page = i32::from(packet.page);
+        let page = constrained_lectern_page(current_page, requested_page, max_pages);
 
-        let java_id = holder.java_id();
-        let current_bedrock_page = holder.inventory().lectern_page();
-        let requested_page = packet.page as i32;
-        let page = constrained_lectern_page(
-            current_bedrock_page,
-            requested_page,
-            holder.inventory().lectern_max_pages(),
-        );
-        let is_virtual = holder.inventory().is_virtual_lectern();
-
-        // Button IDs for lectern:
-        // 1 = previous page
-        // 2 = next page
-
-        if current_bedrock_page == requested_page {
-            // Same page means Bedrock is closing the window
-            inventory_utils::send_java_container_close(session, holder);
-            drop(inventory_guard);
-            inventory_utils::close_inventory(session, java_id, false);
-
-            tracing::debug!(
-                "Lectern closed at ({}, {}, {})",
-                packet.block_x,
-                packet.block_y,
-                packet.block_z
-            );
-        } else if current_bedrock_page == page {
-            // The requested page was clamped back to the current page, so do nothing.
-        } else {
-            // Page turn - each Bedrock "page" represents two Java pages
-            // (like opening a book and seeing left + right page)
+        if current_page == requested_page {
+            // The same page means Bedrock is closing the window
+            let holder = InventoryHolderRef::Container(holder);
+            inventory_utils::send_java_container_close(session, &holder);
+            inventory_utils::close_inventory(session, Some(&holder), false);
+        } else if current_page != page {
+            // Each "page" Bedrock gives to us actually represents two pages (think opening a book
+            // and seeing two pages)
+            // Each "page" on Java is just one page (think a spiral notebook folded back to only
+            // show one page)
             let new_java_page = page * 2;
-            let current_java_page = current_bedrock_page * 2;
+            let current_java_page = current_page * 2;
 
-            // For virtual lecterns (from player inventory), just update the property
-            // since there's no actual lectern block to interact with
-            if is_virtual {
+            // Since a fake lectern is not actually a real lectern... the Java server won't
+            // respond to our requests.
+            if !real_block {
                 holder.update_property(session, 0, new_java_page);
-                holder.inventory().set_lectern_page(page);
-                tracing::debug!(
-                    "Virtual lectern page turn to {} (java page {})",
-                    page,
-                    new_java_page
-                );
                 return;
             }
 
-            // Send button clicks to navigate to the new page
-            // Java has the option to specify exact page numbers by adding 100 to the number,
-            // but buttonId is a byte when transmitted over the network so this stops at 128.
-            // Instead, we send individual clicks.
-            if new_java_page > current_java_page {
-                // Moving forward
-                for _ in current_java_page..new_java_page {
-                    session.send_container_button_click(java_id, 2); // next page
-                }
-            } else {
-                // Moving backward
-                for _ in new_java_page..current_java_page {
-                    session.send_container_button_click(java_id, 1); // previous page
-                }
+            // Java has the option to specify exact page numbers by adding 100 to the number, but
+            // the button id is a byte when transmitted over the network and therefore this stops
+            // us at 128
+            let button = if new_java_page > current_java_page { 2 } else { 1 };
+            for _ in 0..(new_java_page - current_java_page).abs() {
+                session.send_container_button_click(java_id, button);
             }
-
-            // Update tracked page
-            holder.inventory().set_lectern_page(page);
-
-            tracing::debug!(
-                "Lectern page turn from {} to {}/{} (java {} -> {}) at ({}, {}, {})",
-                current_bedrock_page,
-                page,
-                packet.total_pages,
-                current_java_page,
-                new_java_page,
-                packet.block_x,
-                packet.block_y,
-                packet.block_z
-            );
         }
     }
 }

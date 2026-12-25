@@ -1,203 +1,88 @@
-//! Enchanting table inventory translator
+//! The enchanting table
 //!
 //! Ported from: org/geysermc/geyser/translator/inventory/EnchantingInventoryTranslator.java
+//! Ported from: org/geysermc/geyser/inventory/GeyserEnchantOption.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/inventory/EnchantingInventoryTranslator.java
-//!
-//! Handles the 2-slot enchanting table inventory:
-//! - Slot 0: Item to enchant
-//! - Slot 1: Lapis lazuli (material)
-//!
-//! Also tracks the 3 enchantment options with their XP cost, enchantment type, and level.
 
-use crate::inventory::{
-    BedrockContainerSlot, BedrockEnchantment, ContainerSlotType, ContainerType, EnchantOptionField,
-    EnchantOptionState, Inventory, SlotType,
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use bedrock_protocol_rs::packet::{
+    ContainerType, ItemStackRequest, ItemStackRequestAction, PlayerEnchantOptionsPacket,
 };
+
+use super::base::Outcome;
+use super::block::{named_slots, BlockTranslator};
+use super::request::Rejected;
+use crate::inventory::holder::BlockInventoryHolder;
+use crate::inventory::updater::Updater;
+use crate::inventory::ContainerSlotType::{EnchantingInput, EnchantingMaterial};
+use crate::inventory::{BedrockEnchantment, EnchantOptionField, EnchantOptionState, InventoryHolder};
 use crate::session::GeyserSession;
-use crate::translator::inventory::{
-    BaseInventoryTranslator, InventoryTranslator, ItemStackRequestSlotData,
-};
 
-/// Enchanting table inventory translator
-///
-/// Slot mappings:
-/// - Java slot 0 → Bedrock ENCHANTING_INPUT slot 14
-/// - Java slot 1 → Bedrock ENCHANTING_MATERIAL slot 15
-///
-/// Properties (3 enchantment slots):
-/// - Keys 0, 1, 2: XP cost for slots 0, 1, 2
-/// - Keys 4, 5, 6: Enchantment type for slots 0, 1, 2
-/// - Keys 7, 8, 9: Enchantment level for slots 0, 1, 2
-pub struct EnchantingInventoryTranslator {
-    base: BaseInventoryTranslator,
-}
-
-impl EnchantingInventoryTranslator {
-    pub fn new() -> Self {
-        Self {
-            base: BaseInventoryTranslator::new(2),
-        }
+pub fn translator() -> BlockTranslator {
+    let block = BlockInventoryHolder::new(
+        "minecraft:enchanting_table",
+        ContainerType::Enchantment,
+        &["minecraft:enchanting_table"],
+    );
+    BlockTranslator {
+        update_property,
+        special_request,
+        ..BlockTranslator::new(
+            block,
+            Updater::Ui,
+            named_slots([(EnchantingInput, 14), (EnchantingMaterial, 15)]),
+        )
     }
 }
 
-impl Default for EnchantingInventoryTranslator {
-    fn default() -> Self {
-        Self::new()
+fn update_property(session: &GeyserSession, holder: &InventoryHolder, key: i32, value: i32) {
+    let (option, field, value) = match key {
+        0..=2 => (key, EnchantOptionField::XpCost, value),
+        4..=6 => {
+            let bedrock = session.registry_cache().read().bedrock_enchantment_id(value);
+            (key - 4, EnchantOptionField::BedrockEnchantIndex, bedrock)
+        }
+        7..=9 => (key - 7, EnchantOptionField::Level, value),
+        _ => return,
+    };
+    let option = option as usize;
+
+    let mut inventory = holder.inventory_mut();
+    inventory.update_enchant_option(option, field, value);
+    // Java sends each property as its own packet, so only update after all of them arrived
+    if matches!(field, EnchantOptionField::Level) {
+        if let Some(state) = inventory.take_enchant_option(option) {
+            inventory.set_enchant_option_data(option, build_enchant_option(session, state));
+            let options = inventory.enchant_option_data().to_vec();
+            session.send_packet(&PlayerEnchantOptionsPacket::with_options(options));
+        }
     }
 }
 
-impl InventoryTranslator for EnchantingInventoryTranslator {
-    fn size(&self) -> usize {
-        self.base.size()
-    }
-
-    fn prepare_inventory(&self, session: &GeyserSession, inventory: &mut Inventory) -> bool {
-        self.base.prepare_inventory(session, inventory)
-    }
-
-    fn open_inventory(&self, session: &GeyserSession, inventory: &mut Inventory) {
-        use bedrock_protocol_rs::packet::{
-            ContainerOpenPacket, ContainerType as BedrockContainerType,
-        };
-
-        let pos = inventory.holder_position();
-
-        let packet = ContainerOpenPacket::for_block(
-            inventory.bedrock_id() as i8,
-            BedrockContainerType::Enchantment,
-            pos.0,
-            pos.1,
-            pos.2,
-        );
-        session.send_packet(&packet);
-
-        inventory.set_displayed(true);
-        tracing::debug!(
-            "Opened enchanting table inventory {} at {:?}",
-            inventory.bedrock_id(),
-            pos
-        );
-    }
-
-    fn close_inventory(&self, _: &GeyserSession, inventory: &mut Inventory, _: bool) {
-        // Enchanting table doesn't send ContainerClosePacket - session and force unused.
-        inventory.set_displayed(false);
-        tracing::debug!(
-            "Closed enchanting table inventory {}",
-            inventory.bedrock_id()
-        );
-    }
-
-    fn update_property(
-        &self,
-        session: &GeyserSession,
-        inventory: &mut Inventory,
-        key: i32,
-        value: i32,
-    ) {
-        // Java properties:
-        // 0, 1, 2 = XP cost for enchant slots 0, 1, 2
-        // 4, 5, 6 = Enchantment type for slots 0, 1, 2
-        // 7, 8, 9 = Enchantment level for slots 0, 1, 2
-        let (slot_index, field, should_update) = match key {
-            0 => (0, EnchantOptionField::XpCost, false),
-            1 => (1, EnchantOptionField::XpCost, false),
-            2 => (2, EnchantOptionField::XpCost, false),
-            4 => (0, EnchantOptionField::BedrockEnchantIndex, false),
-            5 => (1, EnchantOptionField::BedrockEnchantIndex, false),
-            6 => (2, EnchantOptionField::BedrockEnchantIndex, false),
-            7 => (0, EnchantOptionField::Level, true), // Java emits after level arrives
-            8 => (1, EnchantOptionField::Level, true),
-            9 => (2, EnchantOptionField::Level, true),
-            _ => return,
-        };
-
-        // For enchantment type, we need to convert Java enchant ID to Bedrock
-        let stored_value = if matches!(field, EnchantOptionField::BedrockEnchantIndex) {
-            // Convert Java enchantment registry ID to Bedrock enchantment ID
-            // Returns -1 if no Bedrock equivalent exists
-            session
-                .registry_cache()
-                .read()
-                .bedrock_enchantment_id(value)
-        } else {
-            value
-        };
-
-        inventory.update_enchant_option(slot_index, field, stored_value);
-
-        // Only send update packet after the level property is set
-        // Java sends properties individually, so we batch them
-        if should_update && inventory.take_enchant_option(slot_index).is_some() {
-            use bedrock_protocol_rs::packet::PlayerEnchantOptionsPacket;
-
-            // Java replaces the changed entry but always sends its fixed three-option cache.
-            // In particular, Java-only enchantments remain selectable via INVALID instead of
-            // disappearing from this packet.
-            let state = inventory.enchant_options()[slot_index];
-            inventory.set_enchant_option_data(slot_index, build_enchant_option(session, state));
-            let packet =
-                PlayerEnchantOptionsPacket::with_options(inventory.enchant_option_data().to_vec());
-            session.send_packet(&packet);
-
-            tracing::debug!(
-                "Sent enchant options for inventory {}",
-                inventory.bedrock_id()
-            );
-        }
-    }
-
-    fn update_inventory(&self, session: &GeyserSession, inventory: &Inventory) {
-        self.base.update_inventory(session, inventory);
-    }
-
-    fn update_slot(&self, session: &GeyserSession, inventory: &Inventory, slot: usize) {
-        self.base.update_slot(session, inventory, slot);
-    }
-
-    fn bedrock_slot_to_java(&self, slot_data: &ItemStackRequestSlotData) -> i32 {
-        match slot_data.container {
-            ContainerSlotType::EnchantingInput => 0,
-            ContainerSlotType::EnchantingMaterial => 1,
-            _ => self.base.bedrock_slot_to_java(slot_data),
-        }
-    }
-
-    fn java_slot_to_bedrock(&self, slot: i32) -> i32 {
-        match slot {
-            0 => 14, // Input
-            1 => 15, // Material (lapis)
-            _ => self.base.java_slot_to_bedrock(slot),
-        }
-    }
-
-    fn java_slot_to_bedrock_container(
-        &self,
-        slot: i32,
-        inventory: &Inventory,
-    ) -> BedrockContainerSlot {
-        match slot {
-            0 => BedrockContainerSlot::new(ContainerSlotType::EnchantingInput, 14),
-            1 => BedrockContainerSlot::new(ContainerSlotType::EnchantingMaterial, 15),
-            _ => self.base.java_slot_to_bedrock_container(slot, inventory),
-        }
-    }
-
-    fn get_slot_type(&self, _: i32) -> SlotType {
-        // All enchanting table slots are normal type - slot number unused.
-        SlotType::Normal
-    }
-
-    fn create_inventory(
-        &self,
-        session: &GeyserSession,
-        name: String,
-        window_id: i32,
-        container_type: ContainerType,
-    ) -> Inventory {
-        self.base
-            .create_inventory(session, name, window_id, container_type)
-    }
+/// The client chose one of the options, which it takes for recipes
+fn special_request(
+    session: &GeyserSession,
+    holder: &Arc<InventoryHolder>,
+    request: &ItemStackRequest,
+) -> Option<Outcome> {
+    let Some(ItemStackRequestAction::CraftRecipe { recipe_network_id, .. }) = request.actions.first()
+    else {
+        return None;
+    };
+    let button = {
+        let inventory = holder.inventory();
+        inventory
+            .enchant_option_data()
+            .iter()
+            .position(|option| option.enchant_net_id == *recipe_network_id)
+            .map(|index| inventory.enchant_options()[index].java_index as i32)
+    };
+    Some(button.ok_or(Rejected::Invalid).map(|button| {
+        session.send_container_button_click(holder.java_id(), button);
+        BTreeSet::new()
+    }))
 }
 
 const ENCHANT_NAMES: [&str; 42] = [

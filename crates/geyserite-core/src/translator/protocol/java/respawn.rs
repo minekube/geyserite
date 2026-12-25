@@ -99,7 +99,7 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
         }
 
         // Close any open inventory
-        session.close_inventory();
+        session.set_current_inventory(None);
 
         // Convert game mode
         let bedrock_game_mode = GameType::from_id(packet.game_mode as i32);

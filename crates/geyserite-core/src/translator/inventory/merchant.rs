@@ -1,142 +1,177 @@
-//! Merchant (villager trading) inventory translator
+//! Villagers and wandering traders
 //!
 //! Ported from: org/geysermc/geyser/translator/inventory/MerchantInventoryTranslator.java
+//! Ported from: org/geysermc/geyser/inventory/MerchantContainer.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/inventory/MerchantInventoryTranslator.java
-//!
-//! Handles villager trading inventory with 2 input slots and 1 output slot.
-//! When no villager entity is available, this translator spawns a fake invisible villager.
 
+use std::sync::Arc;
+
+use bedrock_protocol_rs::packet::{
+    AddEntityPacket, EntityLinkData, EntityLinkType, ItemStackRequest, ItemStackRequestAction,
+    RemoveEntityPacket, SetEntityDataPacket, SetEntityLinkPacket,
+};
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue};
+
+use super::base::{InventoryTranslator, Outcome, SlotTranslator};
+use super::block::named_slots;
+use super::request::Rejected;
+use crate::inventory::updater::Updater;
+use crate::inventory::ContainerSlotType::{Trade2Ingredient1, Trade2Ingredient2, Trade2Result};
 use crate::inventory::{
-    BedrockContainerSlot, ContainerSlotType, ContainerType, Inventory, SlotType,
+    BedrockContainerSlot, ContainerType, InventoryHolder, InventoryHolderRef, SlotType,
 };
 use crate::session::GeyserSession;
+use crate::util::inventory_utils;
 
-use super::base::{BaseInventoryTranslator, InventoryTranslator, ItemStackRequestSlotData};
+const RESULT: i32 = 2;
 
-/// Translator for merchant (villager trading) inventories
-pub struct MerchantInventoryTranslator {
-    base: BaseInventoryTranslator,
+pub struct MerchantTranslator {
+    slots: Vec<BedrockContainerSlot>,
 }
 
-impl MerchantInventoryTranslator {
-    /// Create a new merchant translator
-    pub fn new() -> Self {
-        Self {
-            base: BaseInventoryTranslator::new(3), // 2 inputs + 1 output
+pub fn translator() -> MerchantTranslator {
+    let slots = named_slots([(Trade2Ingredient1, 4), (Trade2Ingredient2, 5), (Trade2Result, 50)]);
+    MerchantTranslator { slots }
+}
+
+impl SlotTranslator for MerchantTranslator {
+    fn size(&self) -> i32 {
+        self.slots.len() as i32
+    }
+
+    fn own_slots(&self) -> &[BedrockContainerSlot] {
+        &self.slots
+    }
+
+    fn output_slot(&self) -> Option<i32> {
+        Some(RESULT)
+    }
+
+    fn slot_type(&self, slot: i32) -> SlotType {
+        if slot == RESULT {
+            SlotType::Output
+        } else {
+            SlotType::Normal
         }
     }
 }
 
-impl Default for MerchantInventoryTranslator {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl InventoryTranslator for MerchantInventoryTranslator {
-    fn size(&self) -> usize {
-        self.base.size()
+impl InventoryTranslator for MerchantTranslator {
+    fn updater(&self) -> Updater {
+        Updater::Ui
     }
 
-    fn prepare_inventory(&self, session: &GeyserSession, inventory: &mut Inventory) -> bool {
-        // Note: When container.getVillager() == null (trading from a command, not an entity),
-        // Java Geyser spawns an invisible villager entity for the Bedrock trading UI:
-        // 1. Create Entity with EntityDefinitions.VILLAGER, scale/width/height = 0
-        // 2. Spawn at player position - 3 blocks below (hidden underground)
-        // 3. Send SetEntityLinkPacket to attach villager to player
-        // 4. Store villager reference in MerchantContainer for later despawn
-        // See: MerchantInventoryTranslator.prepareInventory() in Java Geyser.
-        self.base.prepare_inventory(session, inventory)
-    }
+    /// The client trades with an entity, so it gets an invisible villager of its own
+    fn prepare_inventory(&self, session: &GeyserSession, holder: &InventoryHolder) -> bool {
+        if holder.inventory().holder_id() != -1 {
+            return true;
+        }
+        let player = session.player_entity();
+        let villager = session.entity_cache().read().next_entity_id();
+        let position = player.base().position();
 
-    fn open_inventory(&self, _: &GeyserSession, inventory: &mut Inventory) {
-        // Merchant inventory is opened by the villager entity interaction.
-        // No ContainerOpenPacket needed - session unused.
-        inventory.set_displayed(true);
-        tracing::debug!(
-            "Merchant inventory {} opened via villager interaction",
-            inventory.bedrock_id()
-        );
-    }
-
-    fn close_inventory(&self, session: &GeyserSession, inventory: &mut Inventory, _: bool) {
-        // Force parameter unused - merchant always sends close packet.
-        use bedrock_protocol_rs::packet::ContainerClosePacket;
-
-        // Note: If a fake villager was spawned (container.villager is Some), it should be
-        // despawned here via session.entity_cache().remove_entity(). Requires MerchantContainer
-        // to have villager: Option<Arc<Entity>> field to track the spawned entity.
-        // See: MerchantInventoryTranslator.closeInventory() in Java Geyser.
-
-        let packet = ContainerClosePacket::server_close(inventory.bedrock_id() as i8);
+        let mut packet = AddEntityPacket::new(villager as i64, villager, "minecraft:villager_v2")
+            .with_position(position.x, position.y - 3.0, position.z);
+        for size in [entity_data_id::SCALE, entity_data_id::WIDTH, entity_data_id::HEIGHT] {
+            packet.metadata.set(size, EntityDataValue::Float(0.0));
+        }
         session.send_packet(&packet);
-        inventory.set_displayed(false);
+
+        let mut link = EntityLinkData::new(
+            player.base().geyser_id() as i64,
+            villager as i64,
+            EntityLinkType::Passenger,
+        );
+        link.immediate = true;
+        session.send_packet(&SetEntityLinkPacket { entity_link: link });
+
+        holder.inventory_mut().set_holder_id(villager as i64);
+        true
     }
 
-    fn update_property(
+    fn open_inventory(&self, _: &GeyserSession, _: &InventoryHolder) {
+        // Handled in translator/protocol/java/inventory/merchant_offers.rs
+    }
+
+    fn close_inventory(&self, session: &GeyserSession, holder: &InventoryHolder, _: bool) {
+        let villager = holder.inventory().holder_id();
+        if villager != -1 {
+            session.send_packet(&RemoveEntityPacket::new(villager));
+        }
+    }
+
+    fn translate_special_request(
         &self,
         session: &GeyserSession,
-        inventory: &mut Inventory,
-        key: i32,
-        value: i32,
-    ) {
-        self.base.update_property(session, inventory, key, value);
-    }
-
-    fn update_inventory(&self, session: &GeyserSession, inventory: &Inventory) {
-        self.base.update_inventory(session, inventory);
-    }
-
-    fn update_slot(&self, session: &GeyserSession, inventory: &Inventory, slot: usize) {
-        self.base.update_slot(session, inventory, slot);
-    }
-
-    fn bedrock_slot_to_java(&self, slot_data: &ItemStackRequestSlotData) -> i32 {
-        match slot_data.container {
-            ContainerSlotType::Trade2Ingredient1 => 0,
-            ContainerSlotType::Trade2Ingredient2 => 1,
-            ContainerSlotType::Trade2Result | ContainerSlotType::CreatedOutput => 2,
-            _ => self.base.bedrock_slot_to_java(slot_data),
+        holder: &Arc<InventoryHolder>,
+        request: &ItemStackRequest,
+    ) -> Option<Outcome> {
+        match request.actions.first() {
+            Some(
+                ItemStackRequestAction::CraftRecipe { recipe_network_id, .. }
+                | ItemStackRequestAction::CraftRecipeAuto { recipe_network_id, .. },
+            ) => {
+                // We set the net id of the trades to their index + 1
+                let trade = *recipe_network_id as i32 - 1;
+                Some(handle_trade(session, holder, request, trade))
+            }
+            _ => None,
         }
     }
+}
 
-    fn java_slot_to_bedrock(&self, java_slot: i32) -> i32 {
-        match java_slot {
-            0 => 4,  // First ingredient
-            1 => 5,  // Second ingredient
-            2 => 50, // Result
-            _ => self.base.java_slot_to_bedrock(java_slot),
+fn handle_trade(
+    session: &GeyserSession,
+    holder: &Arc<InventoryHolder>,
+    request: &ItemStackRequest,
+    trade: i32,
+) -> Outcome {
+    session.send_select_trade(trade);
+
+    let window = InventoryHolderRef::Container(holder.clone());
+    if session.tag_cache().emulate_post_1_13_logic() {
+        select_trade(session, holder, trade);
+        return session.carry_out_request(&window, &request.actions);
+    }
+
+    // 1.13 servers put the ingredients into their slots only after this packet
+    let actions = request.actions.clone();
+    session.schedule_in_event_loop(std::time::Duration::from_millis(100), move |session| {
+        let _turn = session.inventory_turn();
+        let merchant = session
+            .open_inventory()
+            .filter(|open| open.inventory().container_type() == Some(ContainerType::Merchant));
+        if let Some(merchant) = merchant {
+            select_trade(&session, &merchant, trade);
+            // Whether it works or not, the client gets all items again
+            let _ = session.carry_out_request(&window, &actions);
+            window.update_inventory(&session);
+            inventory_utils::update_cursor(&session);
         }
-    }
+    });
+    Err(Rejected::Invalid)
+}
 
-    fn java_slot_to_bedrock_container(
-        &self,
-        java_slot: i32,
-        inventory: &Inventory,
-    ) -> BedrockContainerSlot {
-        match java_slot {
-            0 => BedrockContainerSlot::new(ContainerSlotType::Trade2Ingredient1, 4),
-            1 => BedrockContainerSlot::new(ContainerSlotType::Trade2Ingredient2, 5),
-            2 => BedrockContainerSlot::new(ContainerSlotType::Trade2Result, 50),
-            _ => self.base.java_slot_to_bedrock_container(java_slot, inventory),
-        }
-    }
+/// Java only sends the result once the trade is done.
+///
+/// Ported from: `MerchantContainer.onTradeSelected`
+pub fn select_trade(session: &GeyserSession, holder: &InventoryHolder, index: i32) {
+    let selected = {
+        let mut inventory = holder.inventory_mut();
+        let villager = inventory.holder_id();
+        let merchant = &mut inventory.merchant;
+        let trade = usize::try_from(index).ok().and_then(|index| merchant.trades.get(index));
+        trade.map(|trade| (trade.result.clone(), trade.xp)).map(|(result, xp)| {
+            merchant.trade_experience += xp;
+            (result, merchant.trade_experience, villager)
+        })
+    };
+    let Some((result, experience, villager)) = selected else {
+        return;
+    };
+    holder.set_item(session, RESULT, session.item_from_java(&result));
 
-    fn get_slot_type(&self, java_slot: i32) -> SlotType {
-        match java_slot {
-            2 => SlotType::Output,
-            _ => SlotType::Normal,
-        }
-    }
-
-    fn create_inventory(
-        &self,
-        _: &GeyserSession,
-        name: String,
-        window_id: i32,
-        container_type: ContainerType,
-    ) -> Inventory {
-        // Session unused - inventory creation is purely data-based.
-        Inventory::with_title(window_id, self.size(), Some(container_type), name)
-    }
+    let mut metadata = EntityDataMap::new();
+    metadata.set(entity_data_id::TRADE_EXPERIENCE, EntityDataValue::Int(experience));
+    session.send_packet(&SetEntityDataPacket::new(villager as u64).with_metadata(metadata));
 }

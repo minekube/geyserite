@@ -3,40 +3,32 @@
 //! Ported from: org/geysermc/geyser/translator/protocol/java/inventory/JavaContainerCloseTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/inventory/JavaContainerCloseTranslator.java
 
+pub use geyserite_protocol_java::packets::ClientboundContainerClosePacket;
+
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
-
-// Re-export protocol packet for java_handler
-pub use geyserite_protocol_java::packets::ClientboundContainerClosePacket;
+use crate::util::inventory_utils;
 
 /// Translator for Java container close packets
 pub struct JavaContainerCloseTranslator;
 
 impl PacketTranslator<ClientboundContainerClosePacket> for JavaContainerCloseTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundContainerClosePacket) {
-        // Check if we have an open inventory that matches the ID
-        let should_close = {
-            let inventory_lock = session.open_inventory();
-            if let Some(ref holder) = *inventory_lock {
-                // Special handling for window ID 0 (player inventory)
-                if packet.container_id == 0 {
-                    // Sometimes the server closes window 0 when it isn't open
-                    // Skip if not actually the open container
-                    false
-                } else {
-                    // Close if IDs match
-                    holder.java_id() == packet.container_id
-                }
-            } else {
-                false
+        let _turn = session.inventory_turn();
+        // Sometimes the server can request a window close of ID 0... when the window isn't even
+        // open. Don't confirm in this instance
+        let current = session.current_inventory();
+        if let Some(holder) = &current {
+            let is_book = holder
+                .container()
+                .is_some_and(|container| container.inventory().is_virtual_lectern());
+            if packet.container_id == 0 && is_book {
+                inventory_utils::close_inventory(session, Some(holder), true);
+                return;
             }
-        };
-
-        // Close the current inventory if it matches
-        if should_close {
-            // Send close to client (send_close = true since server initiated)
-            session.close_current_inventory(true);
         }
+        let confirm = current.is_some_and(|holder| holder.java_id() == packet.container_id);
+        inventory_utils::close_inventory_by_id(session, packet.container_id, confirm);
     }
 }
 

@@ -300,14 +300,13 @@ pub use scoreboard::{
 
 // Inventory packet translators
 pub use inventory::{
-    container_properties, ClientboundContainerClosePacket, ClientboundContainerSetContentPacket,
+    ClientboundContainerClosePacket, ClientboundContainerSetContentPacket,
     ClientboundContainerSetDataPacket, ClientboundContainerSetSlotPacket,
     ClientboundMerchantOffersPacket, ClientboundMountScreenOpenPacket, ClientboundOpenBookPacket,
     ClientboundOpenScreenPacket, ClientboundSetCursorItemPacket,
-    ClientboundSetPlayerInventoryPacket, CursorItemStack, Hand,
+    ClientboundSetPlayerInventoryPacket, 
     JavaContainerCloseTranslator, JavaContainerSetContentTranslator, JavaContainerSetDataTranslator,
     JavaContainerSetSlotTranslator, JavaMerchantOffersTranslator,
     JavaMountScreenOpenTranslator, JavaOpenBookTranslator, JavaOpenScreenTranslator,
-    JavaSetCursorItemTranslator, JavaSetPlayerInventoryTranslator, TradeItemStack, VillagerItemCost,
-    VillagerTrade, HORSE_ARMORS, NAUTILUS_ARMORS,
+    JavaSetCursorItemTranslator, JavaSetPlayerInventoryTranslator, HORSE_ARMORS, NAUTILUS_ARMORS,
 };

@@ -171,10 +171,7 @@ impl PacketTranslator<GameEventPacket> for JavaGameEventTranslator {
                 session.send_adventure_settings();
 
                 // Creative players cannot use the crafting grid of their inventory
-                crate::translator::inventory::update_crafting_grid(
-                    session,
-                    session.player_inventory().read().inventory(),
-                );
+                crate::translator::inventory::update_crafting_grid(session);
             }
             GameEvent::WinGame(value) => {
                 match value {

@@ -13,13 +13,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::Connection;
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use std::sync::Weak;
 use tokio::task::AbortHandle;
 use uuid::Uuid;
 
 use geyserite_api::{EventBus, GeyserConnection};
-use geyserite_protocol_java::packets::serverbound::HashedStack;
 
 use super::cache::{
     AdvancementsCache, BlockBreakHandler, BlockEntityCache, BookEditCache, BossBarCache,
@@ -30,9 +29,9 @@ use super::cache::{
 use crate::entity::spectate::SpectateMode;
 use crate::entity::{Entity, EntityFlag, SessionPlayerEntity};
 use crate::entity::vehicle::{ClientVehicle, VehicleAttribute, VehicleController, VehicleEffect, VehicleKind};
-use crate::inventory::{Inventory, InventoryHolder, PlayerInventory, RecipeCache};
+use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
 use crate::network::{DownstreamSession, UpstreamSession};
-use crate::translator::inventory::{InventoryTranslator, InventoryTranslatorRegistry};
+use crate::translator::inventory::InventoryTranslatorRegistry;
 use crate::translator::protocol::java::ServerLink;
 use crate::util::statistics::StatisticCategory;
 
@@ -502,156 +501,6 @@ impl<'a> EntityRef<'a> {
     }
 }
 
-/// Reference to an inventory (either player or container)
-///
-/// This enum is used to return references from get_inventory() since we need
-/// to differentiate between the player inventory and open container inventory.
-pub enum InventoryHolderRef<'a> {
-    /// Reference to the player inventory (write guard for mutation)
-    Player(parking_lot::RwLockWriteGuard<'a, PlayerInventory>),
-    /// Reference to the open container inventory
-    Container(parking_lot::RwLockReadGuard<'a, Option<InventoryHolder>>),
-}
-
-impl<'a> InventoryHolderRef<'a> {
-    /// Get the size of the inventory
-    pub fn size(&self) -> usize {
-        match self {
-            InventoryHolderRef::Player(inv) => inv.size(),
-            InventoryHolderRef::Container(guard) => guard.as_ref().map(|h| h.size()).unwrap_or(0),
-        }
-    }
-
-    /// Set an item in the inventory
-    pub fn set_item(
-        &mut self,
-        session: &GeyserSession,
-        slot: usize,
-        mut item: crate::inventory::GeyserItemStack,
-    ) {
-        session.update_item_net_id(&self.get_item(slot), &mut item);
-        match self {
-            InventoryHolderRef::Player(inv) => {
-                session.handle_player_inventory_item_update(slot, inv.held_item_slot(), &item);
-                inv.set_item(slot, item);
-            }
-            InventoryHolderRef::Container(guard) => {
-                if let Some(holder) = guard.as_ref() {
-                    holder.set_item(slot, item);
-                }
-            }
-        }
-    }
-
-    /// Update a single slot (sends packet to client)
-    pub fn update_slot(&self, session: &GeyserSession, slot: usize) {
-        match self {
-            InventoryHolderRef::Player(inv) => {
-                crate::translator::inventory::PlayerInventoryTranslator.update_slot(
-                    session,
-                    inv.inventory(),
-                    slot,
-                );
-            }
-            InventoryHolderRef::Container(guard) => {
-                if let Some(holder) = guard.as_ref() {
-                    holder.update_slot(session, slot);
-                }
-            }
-        }
-    }
-
-    /// Update the entire inventory
-    pub fn update_inventory(&self, session: &GeyserSession) {
-        match self {
-            InventoryHolderRef::Player(inv) => {
-                crate::translator::inventory::PlayerInventoryTranslator
-                    .update_inventory(session, inv.inventory());
-            }
-            InventoryHolderRef::Container(guard) => {
-                if let Some(holder) = guard.as_ref() {
-                    holder.update_inventory(session);
-                }
-            }
-        }
-    }
-
-    /// Set the state ID
-    pub fn set_state_id(&self, state_id: i32) {
-        match self {
-            InventoryHolderRef::Player(_inv) => {
-                // Player inventory doesn't use state ID in the same way
-                tracing::debug!("set_state_id on player inventory: {}", state_id);
-            }
-            InventoryHolderRef::Container(guard) => {
-                if let Some(holder) = guard.as_ref() {
-                    holder.set_state_id(state_id);
-                }
-            }
-        }
-    }
-
-    /// Get the item currently in a slot (empty if out of bounds).
-    pub fn get_item(&self, slot: usize) -> crate::inventory::GeyserItemStack {
-        match self {
-            InventoryHolderRef::Player(inv) => inv.get_item(slot).clone(),
-            InventoryHolderRef::Container(guard) => guard
-                .as_ref()
-                .map(|holder| holder.get_item(slot))
-                .unwrap_or(crate::inventory::GeyserItemStack::EMPTY),
-        }
-    }
-
-    /// The crafting grid size for this inventory (-1 if it has no crafting grid).
-    ///
-    /// Ported from: `InventoryTranslator.getGridSize()` (via `holder.translator().grid_size()`
-    /// for containers; the player inventory always has a 2x2 grid, matching
-    /// `PlayerInventoryTranslator.getGridSize() = 4`).
-    pub fn grid_size(&self) -> i32 {
-        match self {
-            InventoryHolderRef::Player(_) => {
-                crate::translator::inventory::PlayerInventoryTranslator.grid_size()
-            }
-            InventoryHolderRef::Container(guard) => guard
-                .as_ref()
-                .map(|holder| holder.translator().grid_size())
-                .unwrap_or(-1),
-        }
-    }
-
-    /// Whether this inventory is a smithing table (1.20+ template smithing).
-    ///
-    /// Ported from Java's `holder.translator() instanceof SmithingInventoryTranslator` check in
-    /// `JavaContainerSetSlotTranslator.translate` - see
-    /// `InventoryTranslator::is_smithing`'s doc comment for why this is a marker method rather
-    /// than a downcast.
-    pub fn is_smithing(&self) -> bool {
-        match self {
-            InventoryHolderRef::Player(_) => false,
-            InventoryHolderRef::Container(guard) => guard
-                .as_ref()
-                .map(|holder| holder.translator().is_smithing())
-                .unwrap_or(false),
-        }
-    }
-
-    /// Convert a Java slot index to the raw Bedrock slot number this inventory's translator
-    /// uses (see `InventoryTranslator::java_slot_to_bedrock`).
-    ///
-    /// The player inventory is never a smithing table, so this is only meaningfully called on
-    /// the `Container` variant in practice (see `is_smithing`'s callers); the `Player` arm just
-    /// passes the slot through unchanged rather than requiring callers to match on the enum.
-    pub fn java_slot_to_bedrock(&self, java_slot: i32) -> i32 {
-        match self {
-            InventoryHolderRef::Player(_) => java_slot,
-            InventoryHolderRef::Container(guard) => guard
-                .as_ref()
-                .map(|holder| holder.translator().java_slot_to_bedrock(java_slot))
-                .unwrap_or(java_slot),
-        }
-    }
-}
-
 /// Button for a simple form
 ///
 /// Based on Bedrock form button format with optional image.
@@ -900,7 +749,7 @@ pub struct GeyserSession {
     /// The downstream connection to the Java server
     /// Based on Java's `private DownstreamSession downstream;`
     /// Set to Some after connecting to the Java server
-    downstream: RwLock<Option<DownstreamSession>>,
+    pub(super) downstream: RwLock<Option<DownstreamSession>>,
 
     /// Client render distance (chunk radius)
     client_render_distance: AtomicI32,
@@ -985,8 +834,6 @@ pub struct GeyserSession {
     /// Currently selected hotbar slot (0-8)
     /// Based on Java's PlayerInventory.heldItemSlot
     held_item_slot: AtomicI32,
-    /// Currently open container's Bedrock window ID (-1 if none)
-    open_container_id: AtomicI32,
 
     // Player entity
     /// The player entity for this session (Geyser ID 1)
@@ -1056,7 +903,7 @@ pub struct GeyserSession {
     /// Skull cache for custom player head entities
     skull_cache: RwLock<SkullCache>,
     /// Bundle cache for managing bundle item contents
-    bundle_cache: RwLock<BundleCache>,
+    pub(super) bundle_cache: RwLock<BundleCache>,
     /// Piston cache for managing piston animations and player collisions
     piston_cache: RwLock<PistonCache>,
     /// Item frame cache for tracking item frame entities by position
@@ -1085,17 +932,26 @@ pub struct GeyserSession {
     /// Player inventory (always present)
     /// Based on Java's `private final PlayerInventory playerInventory;`
     player_inventory: RwLock<PlayerInventory>,
-    /// Currently open container inventory (None if only player inventory is open)
-    /// Based on Java's `private Inventory openInventory;`
-    open_inventory: RwLock<Option<InventoryHolder>>,
+    /// The inventory that is open, which may be the player's own
+    ///
+    /// Ported from: `GeyserSession.inventoryHolder`
+    pub(super) current_inventory: RwLock<Option<InventoryHolderRef>>,
+    /// Held by whoever works with the inventories, see [`Self::inventory_turn`]
+    pub(super) inventory_turn: parking_lot::ReentrantMutex<()>,
+    /// Whether clicks of the client are answered by the server with a state id.
+    ///
+    /// Ported from: `GeyserSession.emulatePost1_16Logic`
+    pub(super) emulate_post_1_16_logic: AtomicBool,
+    /// The written book the player used last. If the server opens it, Bedrock already did.
+    ///
+    /// Ported from: `GeyserSession.currentBook`
+    current_book: Mutex<Option<bedrock_protocol_rs::packet::ItemData>>,
     /// Whether we're in the process of closing an inventory (waiting for client ack)
     /// Based on Java's `private boolean closingInventory;`
     closing_inventory: AtomicBool,
     /// The pending/current Bedrock inventory ID
     /// Based on Java's `private int pendingOrCurrentBedrockInventoryId = -1;`
     pending_bedrock_inventory_id: AtomicI32,
-    /// Number of container open attempts for virtual inventories
-    container_open_attempts: AtomicI32,
     /// Inventory translator registry (shared across all sessions)
     inventory_translator_registry: Arc<InventoryTranslatorRegistry>,
 
@@ -1139,7 +995,7 @@ pub struct GeyserSession {
     /// check increments this counter and captures the resulting value; when the check's delay
     /// elapses, it only runs its effect if the counter still matches - i.e. no newer check has
     /// superseded it. See [`GeyserSession::schedule_container_output_check`].
-    container_output_generation: AtomicU64,
+    pub(super) container_output_generation: AtomicU64,
 
     // ==================== Experimental Features ====================
     /// Whether the server is using experimental minecart logic
@@ -1339,7 +1195,6 @@ impl GeyserSession {
             local_fishing_hook_ids: RwLock::new(HashSet::new()),
             block_break_sequence: AtomicI32::new(0),
             held_item_slot: AtomicI32::new(0),
-            open_container_id: AtomicI32::new(-1),
             player_entity: SessionPlayerEntity::new_default(),
             spectated_entity: RwLock::new(None),
             spectate_mode: RwLock::new(SpectateMode::FirstPerson),
@@ -1372,10 +1227,12 @@ impl GeyserSession {
             levels: RwLock::new(Vec::new()),
             restricted_commands: RwLock::new(Vec::new()),
             player_inventory: RwLock::new(PlayerInventory::new()),
-            open_inventory: RwLock::new(None),
+            current_inventory: RwLock::new(None),
+            inventory_turn: parking_lot::ReentrantMutex::new(()),
+            emulate_post_1_16_logic: AtomicBool::new(true),
+            current_book: Mutex::new(None),
             closing_inventory: AtomicBool::new(false),
             pending_bedrock_inventory_id: AtomicI32::new(-1),
-            container_open_attempts: AtomicI32::new(0),
             inventory_translator_registry,
             server_links: RwLock::new(Vec::new()),
             attached_firework_rockets: RwLock::new(Vec::new()),
@@ -2600,10 +2457,52 @@ impl GeyserSession {
     /// Store an item in the player inventory while applying player-specific item transition
     /// behavior.
     pub fn set_player_inventory_item(&self, slot: usize, mut item: crate::inventory::GeyserItemStack) {
-        let mut inventory = self.player_inventory.write();
-        self.update_item_net_id(inventory.get_item(slot), &mut item);
-        self.handle_player_inventory_item_update(slot, inventory.held_item_slot(), &item);
-        inventory.set_item(slot, item);
+        let (old, held_item_slot) = {
+            let inventory = self.player_inventory.read();
+            (inventory.get_item(slot).clone(), inventory.held_item_slot())
+        };
+        self.track_item(&old, &mut item);
+        self.handle_player_inventory_item_update(slot, held_item_slot, &item);
+        self.player_inventory.write().set_item(slot, item);
+    }
+
+    /// Whether the player looks at their own inventory
+    pub fn is_player_inventory_open(&self) -> bool {
+        matches!(self.current_inventory(), Some(InventoryHolderRef::Player))
+    }
+
+    /// Ported from: the state id in `JavaContainerSetContentTranslator` and
+    /// `JavaContainerSetSlotTranslator`
+    pub fn set_state_id(&self, holder: &InventoryHolderRef, state_id: i32) {
+        holder.with_inventory_mut(self, |inventory| {
+            let emulate = state_id > 0 || state_id != inventory.state_id();
+            self.emulate_post_1_16_logic.store(emulate, Ordering::Release);
+            inventory.set_state_id(state_id);
+        });
+    }
+
+    /// Ported from: `BedrockInventoryTransactionTranslator`, which remembers a written book that
+    /// is used
+    pub fn remember_current_book(&self, held: &crate::inventory::GeyserItemStack) {
+        let written = self
+            .item_mappings()
+            .get_mapping(held.java_id())
+            .is_some_and(|mapping| mapping.java_identifier == "minecraft:written_book");
+        if written {
+            let book = self.item_data(held);
+            *self.current_book.lock() = Some(book);
+        }
+    }
+
+    /// Whether the player just opened this book themselves
+    pub fn take_current_book(&self, book: &crate::inventory::GeyserItemStack) -> bool {
+        let book = self.item_data(book);
+        let mut current = self.current_book.lock();
+        let opened = current.as_ref() == Some(&book);
+        if opened {
+            *current = None;
+        }
+        opened
     }
 
     /// Apply the charged-crossbow transition performed by Java's `PlayerInventory.setItem`.
@@ -2705,20 +2604,6 @@ impl GeyserSession {
         }
     }
 
-    /// Get the currently open container's Bedrock window ID
-    ///
-    /// Returns -1 if no container is open.
-    pub fn open_container_id(&self) -> i32 {
-        self.open_container_id.load(Ordering::Acquire)
-    }
-
-    /// Set the currently open container's Bedrock window ID
-    ///
-    /// Set to -1 when no container is open.
-    pub fn set_open_container_id(&self, id: i32) {
-        self.open_container_id.store(id, Ordering::Release);
-    }
-
     /// Get the player inventory
     ///
     /// Based on Java's `getPlayerInventory()` method.
@@ -2731,53 +2616,6 @@ impl GeyserSession {
     /// Convenience method that returns a write guard.
     pub fn player_inventory_mut(&self) -> parking_lot::RwLockWriteGuard<'_, PlayerInventory> {
         self.player_inventory.write()
-    }
-
-    /// Get the currently open container inventory
-    ///
-    /// Based on Java's `getOpenInventory()` method.
-    /// Returns None if no container is open (only player inventory).
-    pub fn open_inventory(&self) -> parking_lot::RwLockReadGuard<'_, Option<InventoryHolder>> {
-        self.open_inventory.read()
-    }
-
-    /// Check if the player inventory is the currently open inventory
-    ///
-    /// Returns true if no container is open (meaning the player inventory
-    /// is what the player is looking at), or if the player inventory window
-    /// (ID 0) is explicitly open.
-    ///
-    /// Used for creative mode checks where Java doesn't support the 2x2
-    /// crafting grid recipe book.
-    pub fn is_player_inventory_open(&self) -> bool {
-        // If no container is open (open_container_id == -1) or the player
-        // inventory is explicitly open (container_id == 0)
-        let container_id = self.open_container_id();
-        container_id == -1 || container_id == 0
-    }
-
-    /// Get an inventory by container ID
-    ///
-    /// Based on Java's concept of getting inventory by window ID.
-    /// Container ID 0 is the player inventory, other IDs are containers.
-    /// Returns None if the container doesn't exist.
-    pub fn get_inventory(&self, container_id: i32) -> Option<InventoryHolderRef<'_>> {
-        if container_id == 0 {
-            // Player inventory
-            Some(InventoryHolderRef::Player(self.player_inventory.write()))
-        } else {
-            // Check open inventory
-            let open = self.open_inventory.read();
-            if let Some(ref holder) = *open {
-                if holder.java_id() == container_id {
-                    // We need to return a reference, but we can't return the guard
-                    // Return a wrapper that holds the guard, caller uses open_inventory() directly
-                    drop(open);
-                    return Some(InventoryHolderRef::Container(self.open_inventory.read()));
-                }
-            }
-            None
-        }
     }
 
     /// Get the inventory translator registry
@@ -2809,794 +2647,6 @@ impl GeyserSession {
         // Forms close automatically when the player interacts with them or presses back.
     }
 
-    /// Close the currently open container inventory
-    ///
-    /// Based on Java's handling of container close.
-    /// If send_close is true, sends close packet to the Bedrock client.
-    pub fn close_current_inventory(&self, send_close: bool) {
-        let mut open = self.open_inventory.write();
-        if let Some(holder) = open.take() {
-            let translator = holder.translator().clone();
-            let mut inventory = holder.inventory_mut();
-            translator.close_inventory(self, &mut inventory, send_close);
-            tracing::debug!("Closed container inventory {}", inventory.java_id());
-        }
-    }
-
-    /// Update the cursor display to the Bedrock client
-    ///
-    /// Sends an InventorySlotPacket with the current cursor item to the UI container.
-    /// This synchronizes the cursor between the Java server state and Bedrock client.
-    ///
-    /// Ported from: InventoryUtils.updateCursor(GeyserSession session)
-    pub fn update_cursor(&self) {
-        crate::util::inventory_utils::update_cursor(self);
-    }
-
-    /// Clear the cursor and update the Bedrock client
-    ///
-    /// Sets the cursor to empty and sends the update.
-    pub fn clear_cursor(&self) {
-        use crate::inventory::GeyserItemStack;
-
-        {
-            let mut player_inv = self.player_inventory.write();
-            player_inv.set_cursor(GeyserItemStack::EMPTY);
-        }
-        self.update_cursor();
-    }
-
-    // ==================== ItemStackRequest Actions ====================
-    //
-    // NOTE: the handlers in this section translate Bedrock `ItemStackRequest` actions directly
-    // into single `send_container_click_*` calls, without going through `ClickPlan`'s
-    // simulation. Java Geyser's real `InventoryTranslator.translateRequests()` builds a
-    // `ClickPlan` for these actions instead, which is what makes `changed_slots`/`carried_item`
-    // (see `ClickPlan.execute()`) meaningful: those fields are derived from the plan's own
-    // simulated cursor/item state as it replays each action. These handlers have no such
-    // simulation to draw from, so they pass `vec![]`/`None` - identical to the bytes these
-    // call sites already sent on the wire before `changed_slots`/`carried_item` existed as
-    // parameters. Porting `InventoryTranslator.translateRequests()` so these handlers build and
-    // execute a real `ClickPlan` (like `ClickPlan::execute` now does via
-    // `GeyserSession::execute_click_plan`, below) is a separate, much larger port; it is not
-    // part of this change.
-
-    /// Handle inventory take action (pick up items from slot)
-    ///
-    /// Translates a Bedrock Take action into Java left-click to pick up items.
-    pub fn handle_inventory_take(
-        &self,
-        _amount: u8,
-        source_container: String,
-        source_slot: i32,
-        dest_container: String,
-        dest_slot: i32,
-    ) {
-        use crate::inventory::{bedrock_to_java_player_slot, BedrockContainerName};
-
-        tracing::trace!(
-            "Inventory take: from {}:{} to {}:{}",
-            source_container,
-            source_slot,
-            dest_container,
-            dest_slot
-        );
-
-        let source_name = BedrockContainerName::from_debug_str(&source_container);
-        let dest_name = BedrockContainerName::from_debug_str(&dest_container);
-
-        if source_name.is_none() {
-            tracing::warn!("Unknown source container: {}", source_container);
-            return;
-        }
-
-        let java_source = bedrock_to_java_player_slot(source_name.unwrap(), source_slot);
-
-        if java_source.slot < 0 && java_source.slot != -999 {
-            return;
-        }
-
-        // If destination is cursor, left-click on source
-        if dest_name == Some(BedrockContainerName::Cursor) {
-            self.send_container_click_left(0, 0, java_source.slot as i16, vec![], None);
-        } else if let Some(dn) = dest_name {
-            let java_dest = bedrock_to_java_player_slot(dn, dest_slot);
-            self.send_container_click_left(0, 0, java_source.slot as i16, vec![], None);
-            self.send_container_click_left(0, 1, java_dest.slot as i16, vec![], None);
-        }
-    }
-
-    /// Handle inventory place action (put items into slot)
-    ///
-    /// Translates a Bedrock Place action into Java click to place items.
-    pub fn handle_inventory_place(
-        &self,
-        amount: u8,
-        source_container: String,
-        _source_slot: i32,
-        dest_container: String,
-        dest_slot: i32,
-    ) {
-        use crate::inventory::{bedrock_to_java_player_slot, BedrockContainerName};
-
-        tracing::trace!(
-            "Inventory place: {} items to {}:{}",
-            amount,
-            dest_container,
-            dest_slot
-        );
-
-        let source_name = BedrockContainerName::from_debug_str(&source_container);
-        let dest_name = BedrockContainerName::from_debug_str(&dest_container);
-
-        if dest_name.is_none() {
-            tracing::warn!("Unknown destination container: {}", dest_container);
-            return;
-        }
-
-        let java_dest = bedrock_to_java_player_slot(dest_name.unwrap(), dest_slot);
-
-        if java_dest.slot < 0 && java_dest.slot != -999 {
-            return;
-        }
-
-        // If placing one item from cursor, use right-click
-        if amount == 1 && source_name == Some(BedrockContainerName::Cursor) {
-            self.send_container_click_right(0, 0, java_dest.slot as i16, vec![], None);
-        } else {
-            self.send_container_click_left(0, 0, java_dest.slot as i16, vec![], None);
-        }
-    }
-
-    /// Handle inventory swap action (swap items between slots)
-    ///
-    /// Translates a Bedrock Swap action into Java clicks.
-    pub fn handle_inventory_swap(
-        &self,
-        source_container: String,
-        source_slot: i32,
-        dest_container: String,
-        dest_slot: i32,
-    ) {
-        use crate::inventory::{bedrock_to_java_player_slot, BedrockContainerName};
-
-        tracing::trace!(
-            "Inventory swap: {}:{} <-> {}:{}",
-            source_container,
-            source_slot,
-            dest_container,
-            dest_slot
-        );
-
-        let source_name = BedrockContainerName::from_debug_str(&source_container);
-        let dest_name = BedrockContainerName::from_debug_str(&dest_container);
-
-        if source_name.is_none() || dest_name.is_none() {
-            tracing::warn!("Unknown container in swap");
-            return;
-        }
-
-        let java_source = bedrock_to_java_player_slot(source_name.unwrap(), source_slot);
-        let java_dest = bedrock_to_java_player_slot(dest_name.unwrap(), dest_slot);
-
-        // Check if this is a hotbar swap
-        if let Some(BedrockContainerName::Hotbar) = dest_name {
-            self.send_container_click_swap_hotbar(
-                0,
-                0,
-                java_source.slot as i16,
-                dest_slot as u8,
-                vec![],
-                None,
-            );
-        } else {
-            // Manual swap: pick up source, click dest, click source
-            self.send_container_click_left(0, 0, java_source.slot as i16, vec![], None);
-            self.send_container_click_left(0, 1, java_dest.slot as i16, vec![], None);
-            self.send_container_click_left(0, 2, java_source.slot as i16, vec![], None);
-        }
-    }
-
-    /// Handle inventory drop action
-    ///
-    /// Sends a drop packet to Java server.
-    // Randomly parameter unused: Bedrock-specific scatter behavior has no Java equivalent -
-    // Java always drops items in a predictable direction.
-    pub fn handle_inventory_drop(&self, amount: u8, container: String, slot: i32, _: bool) {
-        use crate::inventory::{bedrock_to_java_player_slot, BedrockContainerName};
-
-        tracing::trace!(
-            "Inventory drop: {} items from {}:{}",
-            amount,
-            container,
-            slot
-        );
-
-        let container_name = BedrockContainerName::from_debug_str(&container);
-
-        if container_name.is_none() {
-            tracing::warn!("Unknown container for drop: {}", container);
-            return;
-        }
-
-        let java_slot = bedrock_to_java_player_slot(container_name.unwrap(), slot);
-
-        // Determine if dropping entire stack or single item
-        if amount > 1 {
-            self.send_container_click_drop_stack(0, 0, java_slot.slot as i16, vec![], None);
-        } else {
-            self.send_container_click_drop_one(0, 0, java_slot.slot as i16, vec![], None);
-        }
-    }
-
-    /// Handle inventory destroy action (creative-mode item deletion)
-    ///
-    /// Ported from: `PlayerInventoryTranslator.translateRequest()`'s `DESTROY` case
-    /// (`org/geysermc/geyser/translator/inventory/PlayerInventoryTranslator.java`) - the
-    /// creative-mode override of `InventoryTranslator.translateRequest()`. Java's base
-    /// (survival-mode / non-player-inventory) `translateRequest()` has no `DESTROY` case at
-    /// all, so a `DESTROY` action outside creative mode always rejects the whole request there
-    /// instead; callers of this method must check `session.game_mode() == 1` first (see
-    /// `BedrockItemStackRequestTranslator`) and treat `false` from either that check or this
-    /// method's return value as "reject the request", matching Java's `rejectRequest()`.
-    ///
-    /// Unlike Take/Place/Swap/Drop (which send `ServerboundContainerClickPacket`s), Java's
-    /// creative-mode item stack requests bypass `ClickPlan` entirely: they mutate the local
-    /// `Inventory`/`GeyserItemStack` state directly (`existingItem.sub(count)` /
-    /// `playerInv.getCursor().sub(count)`), then sync the server's copy via
-    /// `sendCreativeAction()` -> `ServerboundSetCreativeModeSlotPacket`. This mirrors that:
-    /// decrement the local slot (or cursor) via the same `PlayerInventory` state Take/Place/
-    /// Swap/Drop already read `bedrock_to_java_player_slot` against, then send the creative
-    /// slot packet with the resulting (possibly now-empty) item.
-    ///
-    /// Returns `false` if the request should be rejected (unknown container, or attempting to
-    /// destroy from the 2x2 crafting grid - Java's `isCraftingGrid` check), `true` otherwise.
-    pub fn handle_inventory_destroy(&self, count: u8, container: String, slot: i32) -> bool {
-        use crate::inventory::{bedrock_to_java_player_slot, BedrockContainerName};
-
-        tracing::trace!(
-            "Inventory destroy: {} items from {}:{}",
-            count,
-            container,
-            slot
-        );
-
-        let Some(container_name) = BedrockContainerName::from_debug_str(&container) else {
-            tracing::warn!("Unknown container for destroy: {}", container);
-            return false;
-        };
-
-        // Java: `isCraftingGrid(destroyAction.getSource())` rejects destroying directly from
-        // the 2x2 crafting input grid.
-        if container_name == BedrockContainerName::CraftingInput {
-            return false;
-        }
-
-        let java_slot = bedrock_to_java_player_slot(container_name, slot);
-
-        if java_slot.slot == -999 {
-            // Cursor: Java only updates its local copy here (`playerInv.getCursor().sub(count)`)
-            // - the Java server has no concept of the Bedrock cursor, so no packet is sent.
-            let mut player_inv = self.player_inventory.write();
-            let mut cursor = player_inv.cursor().copy();
-            cursor.sub(count as i32);
-            player_inv.set_cursor(cursor);
-            return true;
-        }
-
-        if java_slot.slot < 0 {
-            tracing::warn!("Invalid slot for destroy: {}:{}", container, slot);
-            return false;
-        }
-
-        let new_item = {
-            let mut player_inv = self.player_inventory.write();
-            player_inv.decrement_slot(java_slot.slot as usize, count as i32);
-            player_inv.get_item(java_slot.slot as usize).copy()
-        };
-
-        self.send_creative_mode_slot(java_slot.slot as i16, &new_item);
-        true
-    }
-
-    // ==================== Container Click Helper Methods ====================
-
-    /// Send a left-click container action to Java
-    ///
-    /// `changed_slots`/`carried_item` are the hashed item states Java's
-    /// `ClickPlan.execute()` sends alongside the click (see `DataComponentHashers.hashStack`) -
-    /// callers that don't simulate the click (see the `ItemStackRequest Actions` note above)
-    /// pass `vec![]`/`None`, matching what this method always sent before these parameters
-    /// existed.
-    fn send_container_click_left(
-        &self,
-        container_id: i32,
-        state_id: i32,
-        slot: i16,
-        changed_slots: Vec<(i16, Option<HashedStack>)>,
-        carried_item: Option<HashedStack>,
-    ) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundContainerClickPacket;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let mut packet =
-                        ServerboundContainerClickPacket::left_click(container_id, state_id, slot);
-                    packet.changed_slots = changed_slots;
-                    packet.carried_item = carried_item;
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundContainerClickPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::warn!("Failed to send container left-click: {}", e);
-                    }
-                }
-            });
-        }
-    }
-
-    /// Send a right-click container action to Java
-    ///
-    /// See `send_container_click_left` for what `changed_slots`/`carried_item` represent.
-    fn send_container_click_right(
-        &self,
-        container_id: i32,
-        state_id: i32,
-        slot: i16,
-        changed_slots: Vec<(i16, Option<HashedStack>)>,
-        carried_item: Option<HashedStack>,
-    ) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundContainerClickPacket;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let mut packet =
-                        ServerboundContainerClickPacket::right_click(container_id, state_id, slot);
-                    packet.changed_slots = changed_slots;
-                    packet.carried_item = carried_item;
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundContainerClickPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::warn!("Failed to send container right-click: {}", e);
-                    }
-                }
-            });
-        }
-    }
-
-    /// Send a drop-one container action to Java
-    ///
-    /// See `send_container_click_left` for what `changed_slots`/`carried_item` represent.
-    fn send_container_click_drop_one(
-        &self,
-        container_id: i32,
-        state_id: i32,
-        slot: i16,
-        changed_slots: Vec<(i16, Option<HashedStack>)>,
-        carried_item: Option<HashedStack>,
-    ) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundContainerClickPacket;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let mut packet =
-                        ServerboundContainerClickPacket::drop_one(container_id, state_id, slot);
-                    packet.changed_slots = changed_slots;
-                    packet.carried_item = carried_item;
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundContainerClickPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::warn!("Failed to send container drop-one: {}", e);
-                    }
-                }
-            });
-        }
-    }
-
-    /// Send a drop-stack container action to Java
-    ///
-    /// See `send_container_click_left` for what `changed_slots`/`carried_item` represent.
-    fn send_container_click_drop_stack(
-        &self,
-        container_id: i32,
-        state_id: i32,
-        slot: i16,
-        changed_slots: Vec<(i16, Option<HashedStack>)>,
-        carried_item: Option<HashedStack>,
-    ) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundContainerClickPacket;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let mut packet =
-                        ServerboundContainerClickPacket::drop_stack(container_id, state_id, slot);
-                    packet.changed_slots = changed_slots;
-                    packet.carried_item = carried_item;
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundContainerClickPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::warn!("Failed to send container drop-stack: {}", e);
-                    }
-                }
-            });
-        }
-    }
-
-    /// Send a swap-to-hotbar container action to Java
-    ///
-    /// See `send_container_click_left` for what `changed_slots`/`carried_item` represent.
-    fn send_container_click_swap_hotbar(
-        &self,
-        container_id: i32,
-        state_id: i32,
-        slot: i16,
-        hotbar_slot: u8,
-        changed_slots: Vec<(i16, Option<HashedStack>)>,
-        carried_item: Option<HashedStack>,
-    ) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::{
-                    ContainerActionType, ServerboundContainerClickPacket,
-                };
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundContainerClickPacket {
-                        container_id,
-                        state_id,
-                        slot,
-                        action_type: ContainerActionType::MoveToHotbarSlot,
-                        action_param: hotbar_slot,
-                        changed_slots,
-                        carried_item,
-                    };
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundContainerClickPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::warn!("Failed to send container swap-to-hotbar: {}", e);
-                    }
-                }
-            });
-        }
-    }
-
-    /// Send a bundle item selection to Java
-    ///
-    /// This tells the Java server which item in a bundle the player wants to extract.
-    fn send_bundle_select(&self, slot_id: i32, selected_item_index: i32) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundSelectBundleItemPacket;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet =
-                        ServerboundSelectBundleItemPacket::new(slot_id, selected_item_index);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundSelectBundleItemPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::warn!("Failed to send bundle select: {}", e);
-                    }
-                }
-            });
-        }
-    }
-
-    /// Execute a click plan by sending the appropriate packets to the Java server
-    ///
-    /// This translates the planned click actions into ServerboundContainerClickPacket
-    /// and ServerboundSelectBundleItemPacket as needed.
-    ///
-    /// `clicks` carries each action's already-simulated `changed_slots`/`carried_item` (see
-    /// `ClickPlan::execute`, the only current caller of this method - it computes these from
-    /// its own simulation state per action, mirroring Java's `ClickPlan.execute()` /
-    /// `DataComponentHashers.hashStack`).
-    pub fn execute_click_plan(
-        &self,
-        container_id: i32,
-        state_id: i32,
-        clicks: &[crate::inventory::click::HashedClickAction],
-        desired_bundle_slot: Option<usize>,
-    ) {
-        use crate::inventory::click::{click_dispatch, Click, ClickDispatch};
-
-        for action in clicks {
-            let changed_slots = action.changed_slots.clone();
-            let carried_item = action.carried_item.clone();
-
-            // RIGHT_BUNDLE needs an extra "which item in the bundle" selection packet before
-            // the click itself. Ported from: the `case RIGHT_BUNDLE` comment in
-            // `ClickPlan.simulateAction` / `sendSelectedBundleSlot`.
-            if action.click == Click::RightBundle {
-                if let Some(bundle_slot) = desired_bundle_slot {
-                    self.send_bundle_select(action.slot, bundle_slot as i32);
-                }
-            }
-
-            // LEFT_OUTSIDE/RIGHT_OUTSIDE always target the special "outside, not holding" slot
-            // rather than whatever slot value is recorded on the action (which `ClickPlan.add`
-            // already forces to `Click::OUTSIDE_SLOT` = -999, so this is just making that
-            // explicit at the send site too, matching `ServerboundContainerClickPacket
-            // ::CLICK_OUTSIDE_SLOT`).
-            let wire_slot = if matches!(action.click, Click::LeftOutside | Click::RightOutside) {
-                -999
-            } else {
-                action.slot as i16
-            };
-
-            match click_dispatch(action.click) {
-                ClickDispatch::Left => self.send_container_click_left(
-                    container_id,
-                    state_id,
-                    wire_slot,
-                    changed_slots,
-                    carried_item,
-                ),
-                ClickDispatch::Right => self.send_container_click_right(
-                    container_id,
-                    state_id,
-                    wire_slot,
-                    changed_slots,
-                    carried_item,
-                ),
-                ClickDispatch::Shift => self.send_container_click_shift(
-                    container_id,
-                    state_id,
-                    wire_slot,
-                    changed_slots,
-                    carried_item,
-                ),
-                ClickDispatch::DropOne => self.send_container_click_drop_one(
-                    container_id,
-                    state_id,
-                    wire_slot,
-                    changed_slots,
-                    carried_item,
-                ),
-                ClickDispatch::DropStack => self.send_container_click_drop_stack(
-                    container_id,
-                    state_id,
-                    wire_slot,
-                    changed_slots,
-                    carried_item,
-                ),
-                ClickDispatch::SwapHotbar(hotbar_index) => self.send_container_click_swap_hotbar(
-                    container_id,
-                    state_id,
-                    wire_slot,
-                    hotbar_index,
-                    changed_slots,
-                    carried_item,
-                ),
-            }
-        }
-
-        tracing::trace!(
-            "Executed {} click actions for container {}",
-            clicks.len(),
-            container_id
-        );
-    }
-
-    /// Send a shift-click container action to Java
-    ///
-    /// See `send_container_click_left` for what `changed_slots`/`carried_item` represent.
-    fn send_container_click_shift(
-        &self,
-        container_id: i32,
-        state_id: i32,
-        slot: i16,
-        changed_slots: Vec<(i16, Option<HashedStack>)>,
-        carried_item: Option<HashedStack>,
-    ) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::{
-                    ContainerActionType, ServerboundContainerClickPacket,
-                };
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundContainerClickPacket {
-                        container_id,
-                        state_id,
-                        slot,
-                        action_type: ContainerActionType::ShiftClickItem,
-                        action_param: 0, // Left shift-click
-                        changed_slots,
-                        carried_item,
-                    };
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundContainerClickPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::warn!("Failed to send container shift-click: {}", e);
-                    }
-                }
-            });
-        }
-    }
-
-    /// Send a `ServerboundSetCreativeModeSlotPacket` syncing one creative-mode slot to Java.
-    ///
-    /// Ported from: `PlayerInventoryTranslator.sendCreativeAction()`
-    /// (`org/geysermc/geyser/translator/inventory/PlayerInventoryTranslator.java`), which sends
-    /// this after every creative-mode item stack request action that touched a slot (currently
-    /// only [`Self::handle_inventory_destroy`] in this port). Java sends `ItemStack(-1, 0, null)`
-    /// for an empty slot rather than omitting the item; [`crate::item::hashing`]'s hashed-stack
-    /// helpers don't apply here since this is the older, non-hashed `ItemStack` wire format
-    /// (see `MinecraftTypes.readOptionalItemStack`/`writeOptionalItemStack`, `untrusted=true`).
-    fn send_creative_mode_slot(&self, slot: i16, item: &crate::inventory::GeyserItemStack) {
-        use geyserite_protocol_java::data::component::DataComponents;
-        use geyserite_protocol_java::packets::ItemStackJava;
-
-        let wire_item = if item.is_empty() {
-            ItemStackJava::empty()
-        } else {
-            ItemStackJava {
-                item_id: item.java_id(),
-                count: item.amount(),
-                data_components: DataComponents::new(),
-            }
-        };
-
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundSetCreativeModeSlotPacket;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundSetCreativeModeSlotPacket::new(slot, wire_item);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(
-                        ServerboundSetCreativeModeSlotPacket::PACKET_ID,
-                        buf.freeze(),
-                    );
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::warn!("Failed to send creative mode slot: {}", e);
-                    }
-                }
-            });
-        }
-    }
-
-    /// Send beacon payment packet to Java server
-    pub fn send_beacon_payment(&self, primary_effect: i32, secondary_effect: i32) {
-        tracing::debug!(
-            "Beacon payment: primary={}, secondary={}",
-            primary_effect,
-            secondary_effect
-        );
-
-        // Convert -1 to None (Bedrock uses -1 for no effect)
-        let primary = if primary_effect >= 0 {
-            Some(primary_effect)
-        } else {
-            None
-        };
-        let secondary = if secondary_effect >= 0 {
-            Some(secondary_effect)
-        } else {
-            None
-        };
-
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundSetBeaconPacket;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundSetBeaconPacket::new(primary, secondary);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundSetBeaconPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send beacon payment: {}", e);
-                    }
-                }
-            });
-        }
-    }
-
-    /// Send loom pattern selection to Java server
-    ///
-    /// Ported from: LoomInventoryTranslator.translateSpecialRequest()
-    ///
-    /// When the player selects a pattern in the loom that doesn't require a pattern item
-    /// (the basic patterns available without a banner pattern item), we send a button click
-    /// to the Java server with the pattern's index in the no_item_required list.
-    pub fn send_loom_pattern(&self, pattern_id: String) {
-        use crate::inventory::banner::get_loom_button_index;
-
-        tracing::debug!("Loom pattern selected: {}", pattern_id);
-
-        // Get the button index for this pattern
-        let button_index = match get_loom_button_index(&pattern_id) {
-            Some(index) => index,
-            None => {
-                // Pattern requires an item or is unknown - handled by item placement
-                tracing::debug!(
-                    "Loom pattern {} requires item or is unknown, skipping button click",
-                    pattern_id
-                );
-                return;
-            }
-        };
-
-        // Get the current container ID
-        let container_id = self.open_container_id();
-        if container_id < 0 {
-            tracing::warn!("Loom pattern selected but no container is open");
-            return;
-        }
-
-        // Send the button click packet to Java
-        self.send_container_button_click(container_id, button_index);
-        tracing::debug!(
-            "Sent loom pattern button click: container={}, button={}",
-            container_id,
-            button_index
-        );
-    }
-
     // ==================== Container Close Handling ====================
 
     /// Set the closing inventory flag
@@ -3613,101 +2663,6 @@ impl GeyserSession {
     /// Get the closing inventory flag
     pub fn is_closing_inventory(&self) -> bool {
         self.closing_inventory.load(Ordering::Acquire)
-    }
-
-    /// Get the number of container open attempts for virtual inventories
-    pub fn get_container_open_attempts(&self) -> i32 {
-        self.container_open_attempts.load(Ordering::Acquire)
-    }
-
-    /// Reset container open attempts counter to 0
-    pub fn reset_container_open_attempts(&self) {
-        self.container_open_attempts.store(0, Ordering::Release);
-    }
-
-    /// Increment container open attempts counter
-    pub fn increment_container_open_attempts(&self) {
-        self.container_open_attempts.fetch_add(1, Ordering::AcqRel);
-        tracing::trace!(
-            "Incremented container open attempts to {}",
-            self.container_open_attempts.load(Ordering::Acquire)
-        );
-    }
-
-    /// Schedule a retry for opening a virtual inventory
-    ///
-    /// Ported from: GeyserSession.scheduleVirtualInventoryRetry()
-    ///
-    /// This method uses the NetworkStackLatency packet mechanism to schedule a delayed
-    /// inventory open retry. When Bedrock receives this packet with the special magic
-    /// timestamp, it responds with a NetworkStackLatencyPacket. The handler for that
-    /// response (in BedrockNetworkStackLatencyTranslator) recognizes the magic value
-    /// and calls back to attempt opening the inventory again. This workaround is needed
-    /// because Bedrock Edition sometimes rejects inventory opens if they occur too
-    /// quickly after closing a previous inventory.
-    pub fn schedule_virtual_inventory_retry(&self) {
-        use bedrock_protocol_rs::packet::NetworkStackLatencyPacket;
-
-        // Magic timestamp that the latency response handler recognizes
-        const MAGIC_VIRTUAL_INVENTORY_HACK: i64 = -420069;
-
-        // Send the latency packet - the response will trigger inventory retry
-        let packet = NetworkStackLatencyPacket {
-            timestamp: MAGIC_VIRTUAL_INVENTORY_HACK,
-            needs_response: true,
-        };
-        self.send_packet(&packet);
-        tracing::debug!("Scheduled virtual inventory retry via NetworkStackLatency hack");
-    }
-
-    /// Try to open any pending inventory
-    ///
-    /// Ported from: GeyserSession.tryOpenPendingInventory()
-    ///
-    /// Called after closing the current inventory to check if there's
-    /// another inventory waiting to be opened.
-    pub fn try_open_pending_inventory(&self) {
-        // Check if there's a pending inventory
-        let open_inv = self.open_inventory.read();
-        if let Some(ref holder) = *open_inv {
-            if holder.is_pending() {
-                drop(open_inv);
-                self.open_pending_inventory();
-            }
-        }
-    }
-
-    /// Resend all cached forms to the client
-    ///
-    /// Called after inventory close when no inventory was open.
-    /// Forms may have been blocked while inventories were displayed.
-    pub fn resend_cached_forms(&self) {
-        // Delegate to resend_all_forms which handles the actual form resending
-        self.resend_all_forms();
-    }
-
-    /// Open a new container inventory
-    ///
-    /// Based on Java's inventory opening logic.
-    /// Creates an InventoryHolder and stores it.
-    pub fn open_new_inventory(
-        &self,
-        inventory: Inventory,
-        translator: Arc<dyn InventoryTranslator>,
-    ) {
-        let holder = InventoryHolder::new(inventory, translator.clone());
-
-        // Prepare the inventory (spawn fake blocks/entities if needed)
-        {
-            let mut inv = holder.inventory_mut();
-            if !translator.prepare_inventory(self, &mut inv) {
-                tracing::warn!("Failed to prepare inventory, not opening");
-                return;
-            }
-            translator.open_inventory(self, &mut inv);
-        }
-
-        *self.open_inventory.write() = Some(holder);
     }
 
     /// Connect the player to the game world
@@ -4766,9 +3721,8 @@ impl GeyserSession {
     fn set_fishing_rod_cast(&self, cast: bool) {
         self.has_fishing_rod_cast.store(cast, Ordering::Release);
         let held_slot = self.player_inventory.read().held_item_slot();
-        if let Some(holder) = self.get_inventory(0) {
-            holder.update_slot(self, PlayerInventory::HOTBAR_START + held_slot);
-        }
+        InventoryHolderRef::Player
+            .update_slot(self, (PlayerInventory::HOTBAR_START + held_slot) as i32);
     }
 
     /// Registers a local player's fishing hook and refreshes custom-item predicate state.
@@ -5003,7 +3957,11 @@ impl GeyserSession {
 
         // Tick bundle cache
         let current_tick = self.ticks() as i64;
-        self.bundle_cache.write().tick(current_tick);
+        // A second release of the item is what makes Java stop to drop the contents
+        let release = self.bundle_cache.write().tick(current_tick);
+        if release {
+            self.release_item();
+        }
 
         // Tick dialog manager (for timed dialogs)
         self.dialog_manager.write().tick();
@@ -5670,16 +4628,9 @@ impl GeyserSession {
 
     /// Close any open inventory, then show cached forms only once Bedrock is ready.
     fn finish_form_send(&self) {
-        let open_java_id = {
-            let open = self.open_inventory();
-            open.as_ref().map(|holder| {
-                crate::util::inventory_utils::send_java_container_close(self, holder);
-                holder.java_id()
-            })
-        };
-
-        if let Some(java_id) = open_java_id {
-            crate::util::inventory_utils::close_inventory(self, java_id, true);
+        if let Some(holder) = self.current_inventory() {
+            crate::util::inventory_utils::send_java_container_close(self, &holder);
+            crate::util::inventory_utils::close_inventory(self, Some(&holder), true);
         }
 
         if can_send_cached_forms(self.is_closing_inventory(), self.is_upstream_initialized()) {
@@ -6639,9 +5590,8 @@ impl GeyserSession {
             self.last_charged_projectiles_time
                 .store(0, Ordering::Release);
             let held_slot = self.player_inventory.read().held_item_slot();
-            if let Some(holder) = self.get_inventory(0) {
-                holder.update_slot(self, PlayerInventory::HOTBAR_START + held_slot);
-            }
+            InventoryHolderRef::Player
+            .update_slot(self, (PlayerInventory::HOTBAR_START + held_slot) as i32);
             return;
         }
 
@@ -6926,29 +5876,9 @@ impl GeyserSession {
     ///
     /// Sends ServerboundContainerClosePacket to Java server.
     pub fn send_container_close(&self, container_id: i32) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundContainerClosePacket;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundContainerClosePacket::new(container_id);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw =
-                        RawPacket::new(ServerboundContainerClosePacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send container close: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send container close - not connected to Java server");
-        }
+        use geyserite_protocol_java::packets::serverbound::ServerboundContainerClosePacket;
+        let packet = ServerboundContainerClosePacket::new(container_id);
+        self.send_java(ServerboundContainerClosePacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send a trade selection to the Java server
@@ -6956,28 +5886,9 @@ impl GeyserSession {
     /// Sent when the player selects a trade from a villager's trade list.
     /// Sends ServerboundSelectTradePacket to Java server.
     pub fn send_select_trade(&self, slot: i32) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundSelectTradePacket;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundSelectTradePacket::new(slot);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundSelectTradePacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send select trade: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send select trade - not connected to Java server");
-        }
+        use geyserite_protocol_java::packets::serverbound::ServerboundSelectTradePacket;
+        let packet = ServerboundSelectTradePacket::new(slot);
+        self.send_java(ServerboundSelectTradePacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Records that the player attacked, for the attack cooldown indicator ticked in
@@ -7054,61 +5965,18 @@ impl GeyserSession {
     /// # Arguments
     /// * `name` - The new name for the item (already validated/stripped)
     pub fn send_rename_item(&self, name: impl Into<String>) {
-        let name = name.into();
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundRenameItemPacket;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundRenameItemPacket::new(name);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(ServerboundRenameItemPacket::PACKET_ID, buf.freeze());
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send rename item: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send rename item - not connected to Java server");
-        }
+        use geyserite_protocol_java::packets::serverbound::ServerboundRenameItemPacket;
+        let packet = ServerboundRenameItemPacket::new(name.into());
+        self.send_java(ServerboundRenameItemPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send container button click to the Java server
     ///
     /// Used for enchantment selection, lectern page turns, etc.
     pub fn send_container_button_click(&self, container_id: i32, button_id: i32) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundContainerButtonClickPacket;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet =
-                        ServerboundContainerButtonClickPacket::new(container_id, button_id);
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(
-                        ServerboundContainerButtonClickPacket::PACKET_ID,
-                        buf.freeze(),
-                    );
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send container button click: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!("Cannot send container button click - not connected to Java server");
-        }
+        use geyserite_protocol_java::packets::serverbound::ServerboundContainerButtonClickPacket;
+        let packet = ServerboundContainerButtonClickPacket::new(container_id, button_id);
+        self.send_java(ServerboundContainerButtonClickPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send change game mode request to the Java server
@@ -7628,27 +6496,6 @@ impl GeyserSession {
     /// not `RecipeCache::next_net_id()`, which is a separate, currently-unused counter.
     pub fn next_recipe_net_id(&self) -> i32 {
         self.last_recipe_net_id.fetch_add(1, Ordering::AcqRel) + 1
-    }
-
-    /// Every stack in an inventory has a number of its own. It stays as long as the slot holds the
-    /// same Bedrock item.
-    ///
-    /// Ported from: `Inventory.updateItemNetId`
-    pub fn update_item_net_id(
-        &self,
-        old: &crate::inventory::GeyserItemStack,
-        new: &mut crate::inventory::GeyserItemStack,
-    ) {
-        if new.is_empty() {
-            return;
-        }
-        let definition = |item: &crate::inventory::GeyserItemStack| {
-            self.item_mappings()
-                .get_mapping(item.java_id())
-                .map(|mapping| mapping.bedrock_runtime_id)
-        };
-        let same = !old.is_empty() && definition(old) == definition(new);
-        new.set_net_id(if same { old.net_id() } else { self.next_item_net_id() });
     }
 
     /// Return the next Bedrock item network ID, matching Java's `getAndIncrement()`.
@@ -8292,17 +7139,6 @@ impl GeyserSession {
         tracing::debug!("Fast switched to dimension {}", bedrock_dimension);
     }
 
-    /// Close any open inventory
-    ///
-    /// Based on Java's `setInventoryHolder(null)` and container closing logic
-    pub fn close_inventory(&self) {
-        let mut open_inv = self.open_inventory.write();
-        if open_inv.is_some() {
-            *open_inv = None;
-            tracing::debug!("Closed open inventory");
-        }
-    }
-
     // ==================== Resource Pack Response ====================
 
     /// Send a resource pack response to the Java server
@@ -8465,37 +7301,9 @@ impl GeyserSession {
         container_id: i32,
         enabled: bool,
     ) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let client = ds.client();
-            tokio::spawn(async move {
-                use bytes::BytesMut;
-                use geyserite_protocol_java::packet::RawPacket;
-                use geyserite_protocol_java::packets::serverbound::ServerboundContainerSlotStateChangedPacket;
-
-                let mut client_guard = client.lock().await;
-                if client_guard.is_connected() {
-                    let packet = ServerboundContainerSlotStateChangedPacket::new(
-                        slot_id,
-                        container_id,
-                        enabled,
-                    );
-                    let mut buf = BytesMut::new();
-                    packet.encode(&mut buf);
-                    let raw = RawPacket::new(
-                        ServerboundContainerSlotStateChangedPacket::PACKET_ID,
-                        buf.freeze(),
-                    );
-                    if let Err(e) = client_guard.send_raw(&raw) {
-                        tracing::error!("Failed to send container slot state changed: {}", e);
-                    }
-                }
-            });
-        } else {
-            tracing::warn!(
-                "Cannot send container slot state changed - not connected to Java server"
-            );
-        }
+        use geyserite_protocol_java::packets::serverbound::ServerboundContainerSlotStateChangedPacket;
+        let packet = ServerboundContainerSlotStateChangedPacket::new(slot_id, container_id, enabled);
+        self.send_java(ServerboundContainerSlotStateChangedPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send a sign update to the Java server
@@ -8860,15 +7668,6 @@ impl GeyserSession {
         self.pending_bedrock_inventory_id
             .store(id, Ordering::Release);
         tracing::trace!("Set pending/current bedrock inventory ID: {}", id);
-    }
-
-    /// Open a pending inventory
-    ///
-    /// Called when a negative timestamp is received from NetworkStackLatencyPacket
-    /// and there's a pending inventory waiting to be opened.
-    /// Based on InventoryUtils.openPendingInventory from Java Geyser.
-    pub fn open_pending_inventory(&self) {
-        crate::util::inventory_utils::open_pending_inventory(self);
     }
 
     /// Schedule URL image loading fix
@@ -9295,67 +8094,6 @@ impl GeyserSession {
             } else {
                 inv.decrement_slot(hotbar_slot, 1);
             }
-        }
-    }
-
-    /// Drop item from a specific inventory slot
-    ///
-    /// Sends a ServerboundContainerClickPacket with DROP action.
-    /// This is used when dropping from a slot that is not the currently held slot.
-    ///
-    /// # Arguments
-    /// * `slot` - The slot index to drop from (0-8 for hotbar in Bedrock terms)
-    /// * `drop_all` - If true, drops the entire stack. If false, drops one item.
-    pub fn drop_item_from_slot(&self, slot: usize, drop_all: bool) {
-        // Convert Bedrock hotbar slot to Java slot
-        // Bedrock: hotbar is 0-8
-        // Java: hotbar is 36-44
-        let java_slot = if slot < 9 { slot + 36 } else { slot };
-
-        // Update local inventory state first
-        {
-            let mut inv = self.player_inventory().write();
-            if drop_all {
-                inv.clear_slot(java_slot);
-            } else {
-                inv.decrement_slot(java_slot, 1);
-            }
-        }
-
-        // Send the container click packet
-        //
-        // Unlike the ItemStackRequest handlers above, this method already commits the
-        // post-drop slot contents to the local inventory (clear_slot/decrement_slot above), so
-        // - unlike those handlers - we have real post-action state to hash: matches
-        // `ClickPlan.simulateAction`'s DROP_ONE/DROP_ALL branch (`sub`/`setItem` on the dropped
-        // slot, which is what populates Java's `changedHashedItems` for a drop action) and the
-        // emulatePost1_16Logic `carriedItem = simulatedCursor` (the cursor is untouched by a
-        // drop, so this is just its current hash).
-        let inv = self.player_inventory().read();
-        let state_id = inv.state_id();
-        let changed_slots = vec![(
-            java_slot as i16,
-            crate::item::hashing::hash_stack(inv.get_item(java_slot)),
-        )];
-        let carried_item = crate::item::hashing::hash_stack(inv.cursor());
-        drop(inv);
-
-        if drop_all {
-            self.send_container_click_drop_stack(
-                0,
-                state_id,
-                java_slot as i16,
-                changed_slots,
-                carried_item,
-            );
-        } else {
-            self.send_container_click_drop_one(
-                0,
-                state_id,
-                java_slot as i16,
-                changed_slots,
-                carried_item,
-            );
         }
     }
 

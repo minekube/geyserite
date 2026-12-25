@@ -6,5 +6,5 @@
 pub mod block;
 mod inventory_holder;
 
-pub use block::{BlockInventoryHolder, ContainerType as HolderContainerType, HolderPosition, InventoryHolderTrait};
-pub use inventory_holder::InventoryHolder;
+pub use block::BlockInventoryHolder;
+pub use inventory_holder::{InventoryHolder, InventoryHolderRef};

@@ -6,8 +6,10 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI32, Ordering};
 
+use super::click::StateIds;
 use super::item_stack::GeyserItemStack;
 use bedrock_protocol_rs::packet::EnchantOptionData;
+use geyserite_protocol_java::packets::{ClientboundMerchantOffersPacket, VillagerTradeOffer};
 
 /// Mutable Anvil-specific state, matching Java's `AnvilContainer` fields.
 ///
@@ -40,6 +42,17 @@ impl AnvilState {
             last_target_slot: -1,
         }
     }
+}
+
+/// What a villager offers.
+///
+/// Ported from: org/geysermc/geyser/inventory/MerchantContainer.java
+#[derive(Debug, Default)]
+pub struct MerchantState {
+    pub trades: Vec<VillagerTradeOffer>,
+    pub trade_experience: i32,
+    /// Offers that arrived before the window could be opened
+    pub pending_offers: Option<ClientboundMerchantOffersPacket>,
 }
 
 /// Java container types
@@ -184,10 +197,8 @@ pub struct Inventory {
     java_id: i32,
     /// Bedrock inventory ID
     bedrock_id: i32,
-    /// Inventory state ID for sync
-    state_id: i32,
-    /// Next state ID (used for click plan workaround - see ClickPlan.execute())
-    next_state_id: i32,
+    /// Inventory state IDs for sync, see `ClickPlan::execute`
+    state_ids: StateIds,
     /// Number of slots
     size: usize,
     /// Container type (if applicable)
@@ -229,11 +240,14 @@ pub struct Inventory {
     /// Ported from: `Generic9X3Container#isBarrel` - Bedrock uses `ContainerSlotType::BARREL`
     /// instead of `LEVEL_ENTITY` for barrel containers; this is the only difference between a
     /// chest and a barrel from a slot-type perspective. Only ever set true when
-    /// [`set_using_real_block`](Self::set_using_real_block) transitions to `true` for an actual
-    /// barrel block (see `SingleChestInventoryTranslator::can_use_real_block`) - matches Java,
+    /// [`use_real_block`](Self::use_real_block) is called for an actual barrel block - matches Java,
     /// where `Generic9X3Container#setUsingRealBlock` only sets `isBarrel` on the real-block path,
     /// never for the fake/virtual chest block Geyser spawns as a fallback.
     is_barrel: bool,
+    /// Whether the real block is a dropper, which only differs from a dispenser for Bedrock.
+    ///
+    /// Ported from: `Generic3X3Container#isDropper`
+    is_dropper: bool,
     /// Hash of the book item currently displayed in a lectern, 0 if none received yet.
     ///
     /// Based on Java's `LecternContainer#currentBookHash`. Used to detect book content
@@ -245,6 +259,17 @@ pub struct Inventory {
     /// This is an `AtomicI32` (rather than a plain field mutated via `&mut self`) because
     /// `InventoryTranslator::update_inventory` only receives `&Inventory`.
     current_book_hash: AtomicI32,
+    /// The Java button of the recipe chosen in a stonecutter, -1 as long as there is none
+    ///
+    /// Ported from: `StonecutterContainer#stonecutterButton`
+    pub stonecutter_button: i32,
+    /// Ported from: `CrafterContainer#triggered`
+    pub crafter_triggered: bool,
+    /// A bit for every slot of a crafter that must stay empty
+    ///
+    /// Ported from: `CrafterContainer#disabledSlotsMask`
+    crafter_disabled_slots: i16,
+    pub merchant: MerchantState,
     /// Anvil-specific mutable state, see [`AnvilState`]. Only meaningful for anvil inventories.
     anvil_state: parking_lot::RwLock<AnvilState>,
 }
@@ -279,8 +304,7 @@ impl Inventory {
         Self {
             java_id,
             bedrock_id,
-            state_id: 0,
-            next_state_id: -1,
+            state_ids: StateIds { current: 0, next: -1 },
             size,
             container_type,
             title,
@@ -306,7 +330,12 @@ impl Inventory {
             is_virtual_lectern: false,
             using_real_block: false,
             is_barrel: false,
+            is_dropper: false,
             current_book_hash: AtomicI32::new(0),
+            stonecutter_button: -1,
+            crafter_triggered: false,
+            crafter_disabled_slots: 0,
+            merchant: MerchantState::default(),
             anvil_state: parking_lot::RwLock::new(AnvilState::new()),
         }
     }
@@ -431,30 +460,16 @@ impl Inventory {
 
     /// Get the state ID
     pub fn state_id(&self) -> i32 {
-        self.state_id
+        self.state_ids.current
     }
 
     /// Set the state ID
     pub fn set_state_id(&mut self, state_id: i32) {
-        self.state_id = state_id;
+        self.state_ids.current = state_id;
     }
 
-    /// Increment the state ID for click plan
-    pub fn increment_state_id(&mut self, count: i32) {
-        if self.next_state_id == -1 {
-            self.next_state_id = self.state_id;
-        }
-        self.next_state_id = (self.next_state_id + count) & 0x7FFF;
-    }
-
-    /// Reset the next state ID
-    pub fn reset_next_state_id(&mut self) {
-        self.next_state_id = -1;
-    }
-
-    /// Get the next state ID
-    pub fn next_state_id(&self) -> i32 {
-        self.next_state_id
+    pub fn state_ids_mut(&mut self) -> &mut StateIds {
+        &mut self.state_ids
     }
 
     /// Get the inventory size
@@ -538,16 +553,27 @@ impl Inventory {
         self.displayed = displayed;
     }
 
-    /// Get the offset for a hotbar slot (0-8) to the actual slot index
-    /// Override in subclasses
-    pub fn offset_for_hotbar(&self, slot: usize) -> usize {
-        // Default: hotbar is at slots 36-44
-        slot + 36
-    }
-
     /// Whether we should send a container close packet when closing
     pub fn should_confirm_container_close(&self) -> bool {
-        true
+        // Java doesn't know that a book of the player is shown in a lectern
+        !self.is_virtual_lectern
+    }
+
+    /// Ported from: `CrafterContainer#setSlot`
+    pub fn set_crafter_slot(&mut self, slot: i32, enabled: bool) {
+        if !(0..9).contains(&slot) {
+            tracing::warn!("Crafter slot out of bounds: {slot}");
+            return;
+        }
+        if enabled {
+            self.crafter_disabled_slots &= !(1 << slot);
+        } else {
+            self.crafter_disabled_slots |= 1 << slot;
+        }
+    }
+
+    pub fn crafter_disabled_slots(&self) -> i16 {
+        self.crafter_disabled_slots
     }
 
     /// Set a container property value
@@ -622,9 +648,11 @@ impl Inventory {
         self.using_real_block
     }
 
-    /// Set whether using a real block
-    pub fn set_using_real_block(&mut self, using: bool) {
-        self.using_real_block = using;
+    /// The inventory is shown in the block it belongs to
+    pub fn use_real_block(&mut self, identifier: &str) {
+        self.using_real_block = true;
+        self.is_barrel = identifier == "minecraft:barrel";
+        self.is_dropper = identifier == "minecraft:dropper";
     }
 
     /// Whether the real block backing this inventory is specifically a barrel.
@@ -634,9 +662,8 @@ impl Inventory {
         self.is_barrel
     }
 
-    /// Mark this inventory's holder block as a barrel (or not).
-    pub fn set_is_barrel(&mut self, is_barrel: bool) {
-        self.is_barrel = is_barrel;
+    pub fn is_dropper(&self) -> bool {
+        self.is_dropper
     }
 
     /// Get the hash of the book item last processed for this lectern.
@@ -703,20 +730,5 @@ mod tests {
         // ID > 100 wraps
         let inv = Inventory::new(150, 27, None);
         assert_eq!(inv.bedrock_id(), 51);
-    }
-
-    #[test]
-    fn test_state_id_increment() {
-        let mut inv = Inventory::new(1, 27, None);
-        assert_eq!(inv.next_state_id(), -1);
-
-        inv.increment_state_id(1);
-        assert_eq!(inv.next_state_id(), 1);
-
-        inv.increment_state_id(2);
-        assert_eq!(inv.next_state_id(), 3);
-
-        inv.reset_next_state_id();
-        assert_eq!(inv.next_state_id(), -1);
     }
 }

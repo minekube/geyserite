@@ -11,6 +11,7 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 use std::collections::{HashMap, HashSet};
 
 use crate::data::nbt_component::NbtComponentSerializer;
+use crate::packet::{write_string, write_varint};
 
 /// Wire IDs of fac896ef3's MCProtocolLib `DataComponentTypes.register()` order.
 ///
@@ -256,7 +257,7 @@ impl DataComponentType {
 }
 
 /// A collection of data components attached to an item
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default)]
 pub struct DataComponents {
     components: HashMap<DataComponentType, DataComponentValue>,
     /// Component types explicitly removed by a `DataComponentsPatch`.
@@ -265,6 +266,15 @@ pub struct DataComponents {
     /// absent entries is essential: absent means "inherit the item's defaults", while removed
     /// means "do not inherit this default".
     removed: HashSet<DataComponentType>,
+    /// The bytes the server sent for a component, as not every part of them is decoded. They
+    /// are what it gets back if a player in creative mode moves the item.
+    wire: HashMap<DataComponentType, Box<[u8]>>,
+}
+
+impl PartialEq for DataComponents {
+    fn eq(&self, other: &Self) -> bool {
+        self.components == other.components && self.removed == other.removed
+    }
 }
 
 /// Value that can be stored in a data component
@@ -334,7 +344,7 @@ pub enum DataComponentValue {
     JukeboxPlayable(JukeboxSongHolder),
     /// Unit type (marker component with no data)
     Unit,
-    /// Raw bytes for unknown components
+    /// The bytes of a component no logic reads yet
     Raw(Vec<u8>),
 }
 
@@ -761,17 +771,19 @@ impl DataComponents {
     /// Set a component value
     pub fn put(&mut self, component_type: DataComponentType, value: DataComponentValue) {
         self.removed.remove(&component_type);
+        self.wire.remove(&component_type);
         self.components.insert(component_type, value);
     }
 
     /// Remove a component
     pub fn remove(&mut self, component_type: DataComponentType) -> Option<DataComponentValue> {
+        self.wire.remove(&component_type);
         self.components.remove(&component_type)
     }
 
     /// Explicitly remove a component inherited from the item's base components.
     pub fn mark_removed(&mut self, component_type: DataComponentType) {
-        self.components.remove(&component_type);
+        self.remove(component_type);
         self.removed.insert(component_type);
     }
 
@@ -1794,6 +1806,20 @@ pub fn skip_data_component_patch(buf: &mut Bytes) -> Result<(), ComponentReadErr
 /// preserves Java's distinction between an omitted component (inherit the item default) and an
 /// explicit null component (remove that inherited default).
 pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, ComponentReadError> {
+    read_component_patch(buf, false)
+}
+
+/// Reads what [`write_data_component_patch`] writes for an `untrusted` item
+pub fn read_untrusted_component_patch(
+    buf: &mut Bytes,
+) -> Result<DataComponents, ComponentReadError> {
+    read_component_patch(buf, true)
+}
+
+fn read_component_patch(
+    buf: &mut Bytes,
+    untrusted: bool,
+) -> Result<DataComponents, ComponentReadError> {
     let non_null_count = read_varint(buf)? as usize;
     let null_count = read_varint(buf)? as usize;
 
@@ -1801,6 +1827,10 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
 
     for _ in 0..non_null_count {
         let component_id = read_varint(buf)?;
+        if untrusted {
+            read_varint(buf)?; // length
+        }
+        let start = buf.clone();
         match component_id {
             // UseEffects: two flags and a speed multiplier.
             5 => {
@@ -2018,6 +2048,18 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
                     }),
                 );
             }
+            // DyedColor and MapColor are plain ints
+            44 | 45 => {
+                if buf.remaining() < 4 {
+                    return Err(ComponentReadError::BufferTooShort);
+                }
+                let component_type = if component_id == 44 {
+                    DataComponentType::DyedColor
+                } else {
+                    DataComponentType::MapColor
+                };
+                components.put(component_type, DataComponentValue::Int(buf.get_i32()));
+            }
             // Enchantments - VarInt-counted list of (enchantment id, level) VarInt pairs.
             // Matches skip_component_value's handling of the same ID (see there).
             13 | 42 => {
@@ -2211,19 +2253,19 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
                 );
             }
             other => {
+                // No logic reads this component yet, but its presence and content still matter:
+                // two stacks only merge if all of their components are the same.
                 skip_component_value(buf, other)?;
-                // Not decoded into a typed value (no downstream logic reads it yet - see this
-                // function's doc comment), but still record *presence* as an opaque `Raw`
-                // marker so `DataComponents::is_empty()`/`contains()` correctly reflect "this
-                // patch had a non-null component here" - matching Java's `DataComponentsPatch
-                // != null` semantics (`GeyserItemStack.hasNonBaseComponents()`) - without
-                // fabricating a value for any of this component's typed accessors
-                // (`get_int`/`get_text_component`/etc. all only match their own variant, so a
-                // `Raw` entry correctly reads back as "absent" through every typed getter).
                 if let Some(component_type) = DataComponentType::from_id(other) {
-                    components.put(component_type, DataComponentValue::Raw(Vec::new()));
+                    let value = start.slice(..start.len() - buf.len()).to_vec();
+                    components.put(component_type, DataComponentValue::Raw(value));
                 }
+                continue;
             }
+        }
+        if let Some(component_type) = data_component_type_from_wire_id(component_id) {
+            let value = start.slice(..start.len() - buf.len());
+            components.wire.insert(component_type, value.to_vec().into_boxed_slice());
         }
     }
 
@@ -2236,6 +2278,114 @@ pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents, Comp
     }
 
     Ok(components)
+}
+
+/// Writes a component patch.
+///
+/// The data of `untrusted` components, those that a client made up, has its length in front.
+///
+/// Ported from: `MinecraftTypes.writeDataComponentPatch`
+pub fn write_data_component_patch(buf: &mut BytesMut, patch: &DataComponents, untrusted: bool) {
+    let mut values = Vec::with_capacity(patch.components.len());
+    for (component_type, value) in &patch.components {
+        let mut data = BytesMut::new();
+        match patch.wire.get(component_type) {
+            Some(wire) => data.put_slice(wire),
+            None => {
+                if let Err(error) = write_component_value(&mut data, *component_type, value) {
+                    tracing::warn!("Item loses a component: {error}");
+                    continue;
+                }
+            }
+        }
+        values.push((*component_type as i32, data));
+    }
+    values.sort_unstable_by_key(|(id, _)| *id);
+    let mut removed: Vec<i32> = patch.removed.iter().map(|removed| *removed as i32).collect();
+    removed.sort_unstable();
+
+    write_varint(buf, values.len() as i32);
+    write_varint(buf, removed.len() as i32);
+    for (id, data) in values {
+        write_varint(buf, id);
+        if untrusted {
+            write_varint(buf, data.len() as i32);
+        }
+        buf.put_slice(&data);
+    }
+    for id in removed {
+        write_varint(buf, id);
+    }
+}
+
+/// Writes the value of a component that didn't come from the server. Only those that items of
+/// Bedrock are translated to can be written.
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/DataComponentTypes.java
+/// Ported from: org/geysermc/mcprotocollib/protocol/codec/MinecraftTypes.java
+fn write_component_value(
+    buf: &mut BytesMut,
+    component_type: DataComponentType,
+    value: &DataComponentValue,
+) -> Result<(), ComponentReadError> {
+    match value {
+        DataComponentValue::Int(value) => match component_type {
+            DataComponentType::DyedColor | DataComponentType::MapColor => buf.put_i32(*value),
+            _ => write_varint(buf, *value),
+        },
+        DataComponentValue::Float(value) => buf.put_f32(*value),
+        DataComponentValue::Bool(value) => buf.put_u8(u8::from(*value)),
+        DataComponentValue::String(value) => write_string(buf, value),
+        DataComponentValue::TextComponent(json) => {
+            write_nbt(buf, &NbtComponentSerializer::json_component_to_tag(json));
+        }
+        DataComponentValue::Unit => {}
+        DataComponentValue::Raw(value) => buf.put_slice(value),
+        DataComponentValue::Enchantments(value) => {
+            write_varint(buf, value.enchantments.len() as i32);
+            for enchantment in &value.enchantments {
+                write_varint(buf, enchantment.id);
+                write_varint(buf, enchantment.level);
+            }
+        }
+        DataComponentValue::PotionContents(value) => {
+            buf.put_u8(u8::from(value.potion_id >= 0));
+            if value.potion_id >= 0 {
+                write_varint(buf, value.potion_id);
+            }
+            // Java treats every negative color as none
+            buf.put_u8(u8::from(value.custom_color >= 0));
+            if value.custom_color >= 0 {
+                buf.put_i32(value.custom_color);
+            }
+            write_varint(buf, 0); // effects
+            buf.put_u8(0); // name
+        }
+        DataComponentValue::Instrument(InstrumentHolder::RegistryId(id)) => {
+            write_varint(buf, id + 1);
+        }
+        DataComponentValue::TooltipDisplay(value) => {
+            buf.put_u8(u8::from(value.hide_tooltip));
+            write_varint(buf, value.hidden_components.len() as i32);
+            for hidden in &value.hidden_components {
+                write_varint(buf, *hidden as i32);
+            }
+        }
+        DataComponentValue::ItemStackList(stacks) => {
+            write_varint(buf, stacks.len() as i32);
+            for stack in stacks {
+                write_varint(buf, stack.item_id);
+                write_varint(buf, stack.count);
+                write_data_component_patch(buf, &stack.data_components, false);
+            }
+        }
+        _ => {
+            return Err(ComponentReadError::InvalidData(format!(
+                "{component_type:?} can't be written"
+            )))
+        }
+    }
+    Ok(())
 }
 
 /// Maps a fac896ef3 wire registration ID to its component kind.
@@ -4144,5 +4294,71 @@ mod tests {
         assert!(matches!(components.get(DataComponentType::PiercingWeapon), Some(DataComponentValue::Unit)));
         assert!(matches!(components.get(DataComponentType::KineticWeapon), Some(DataComponentValue::KineticWeapon(KineticWeapon { delay_ticks: 3, dismount_conditions: Some(condition) })) if condition.max_duration_ticks == 4 && condition.min_speed == 1.5 && condition.min_relative_speed == 2.5));
         assert!(matches!(components.get(DataComponentType::SwingAnimation), Some(DataComponentValue::SwingAnimation(SwingAnimation { duration: 8 }))));
+    }
+}
+
+#[cfg(test)]
+mod write_tests {
+    use super::*;
+
+    #[test]
+    fn components_of_the_server_go_back_unchanged() {
+        // A potion effect isn't decoded, and neither is the text of the custom name of a potion
+        let mut wire = BytesMut::new();
+        write_varint(&mut wire, 2);
+        write_varint(&mut wire, 1);
+        write_varint(&mut wire, DataComponentType::Damage as i32);
+        write_varint(&mut wire, 300);
+        write_varint(&mut wire, DataComponentType::PotionContents as i32);
+        wire.put_slice(&[1, 4, 0, 0, 1]);
+        write_string(&mut wire, "name");
+        write_varint(&mut wire, DataComponentType::Rarity as i32);
+
+        let patch = read_data_component_patch(&mut wire.clone().freeze()).unwrap();
+        let mut written = BytesMut::new();
+        write_data_component_patch(&mut written, &patch, false);
+        assert_eq!(written, wire);
+    }
+
+    #[test]
+    fn changed_components_are_written_anew() {
+        let mut patch = DataComponents::new();
+        patch.put(DataComponentType::DyedColor, DataComponentValue::Int(0x0102_0304));
+        patch.put(
+            DataComponentType::StoredEnchantments,
+            DataComponentValue::Enchantments(ItemEnchantments {
+                enchantments: vec![Enchantment { id: 7, level: 2 }],
+                show_in_tooltip: true,
+            }),
+        );
+        patch.put(DataComponentType::PotionContents, DataComponentValue::PotionContents(PotionContents::new(3)));
+        patch.put(DataComponentType::Instrument, DataComponentValue::Instrument(InstrumentHolder::RegistryId(0)));
+        patch.put(
+            DataComponentType::ItemName,
+            DataComponentValue::TextComponent(r#"{"translate":"a"}"#.to_string()),
+        );
+        patch.put(
+            DataComponentType::BundleContents,
+            DataComponentValue::ItemStackList(vec![ItemStackTemplate {
+                item_id: 5,
+                count: 6,
+                data_components: DataComponents::new(),
+            }]),
+        );
+        let mut written = BytesMut::new();
+        write_data_component_patch(&mut written, &patch, false);
+        let mut written = written.freeze();
+        assert_eq!(read_data_component_patch(&mut written).unwrap(), patch);
+        assert!(written.is_empty());
+    }
+
+    #[test]
+    fn untrusted_components_have_their_length_in_front() {
+        let mut patch = DataComponents::new();
+        patch.put(DataComponentType::Damage, DataComponentValue::Int(300));
+        let mut written = BytesMut::new();
+        write_data_component_patch(&mut written, &patch, true);
+        assert_eq!(&written[..], &[1, 0, 3, 2, 0xAC, 0x02]);
+        assert_eq!(read_untrusted_component_patch(&mut written.freeze()).unwrap(), patch);
     }
 }

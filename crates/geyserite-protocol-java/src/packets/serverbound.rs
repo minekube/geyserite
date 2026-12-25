@@ -1454,7 +1454,7 @@ impl ServerboundSetCreativeModeSlotPacket {
 
     pub fn encode(&self, buf: &mut BytesMut) {
         buf.put_i16(self.slot);
-        crate::packets::clientbound::write_optional_item_stack(buf, &self.clicked_item);
+        crate::packets::clientbound::write_untrusted_item_stack(buf, &self.clicked_item);
     }
 }
 
@@ -3204,8 +3204,7 @@ mod set_creative_mode_slot_tests {
 
     /// Regression test: a non-empty item must round-trip per MCProtocolLib's
     /// `MinecraftTypes.writeOptionalItemStack`/`readOptionalItemStack` - count (VarInt) first,
-    /// then item id (VarInt), then an (empty, for this port) component patch - matching
-    /// `write_optional_item_stack`'s doc comment on why the patch is always empty here.
+    /// then item id (VarInt), then the component patch.
     #[test]
     fn round_trips_with_item() {
         let packet = ServerboundSetCreativeModeSlotPacket::new(
@@ -3946,7 +3945,7 @@ impl MinecraftPacket for ServerboundSetCreativeModeSlotPacket {
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let slot = buf.get_i16();
-        let clicked_item = crate::packets::clientbound::read_optional_item_stack(buf)?;
+        let clicked_item = crate::packets::clientbound::read_untrusted_item_stack(buf)?;
         Ok(Self { slot, clicked_item })
     }
 }

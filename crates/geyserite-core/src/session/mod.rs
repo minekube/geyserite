@@ -7,6 +7,7 @@ pub mod auth;
 pub mod cache;
 pub mod dialog;
 pub mod event;
+mod inventory;
 mod manager;
 pub mod pending_auth;
 mod session;
@@ -21,7 +22,7 @@ pub use pending_auth::{
 pub use crate::auth::microsoft::MsaDeviceCode;
 pub use session::{
     CustomFormElement, EntityRef, FormButton, FormButtonImage, GeyserSession,
-    InventoryHolderRef, TeleportCache, TeleportType,
+    TeleportCache, TeleportType,
 };
 #[cfg(test)]
 pub(crate) use session::{log_command_delivery, log_sent_chat_message};

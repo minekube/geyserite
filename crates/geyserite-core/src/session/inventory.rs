@@ -1,0 +1,704 @@
+//! What a session does with its inventories: keeps track of their items, and carries out what
+//! the client asks for as clicks on the Java server.
+//!
+//! Ported from: org/geysermc/geyser/translator/inventory/InventoryTranslator.java
+//! Ported from: org/geysermc/geyser/translator/inventory/PlayerInventoryTranslator.java
+//! Ported from: org/geysermc/geyser/inventory/Inventory.java
+//! Ported from: org/geysermc/geyser/inventory/click/ClickPlan.java
+//! Ported from: org/geysermc/geyser/session/cache/BundleCache.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/inventory/InventoryTranslator.java
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+
+use bedrock_protocol_rs::packet::{
+    ContainerRegistryCleanupPacket, FullContainerName, InventoryContentPacket, InventorySlotPacket,
+    ItemData, ItemStackRequest, ItemStackRequestAction, ItemStackResponse,
+    ItemStackResponseContainer, ItemStackResponsePacket, ItemStackResponseSlot,
+};
+use bytes::BytesMut;
+use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
+use geyserite_protocol_java::packet::RawPacket;
+use geyserite_protocol_java::packets::serverbound::{
+    ServerboundContainerClickPacket, ServerboundSelectBundleItemPacket,
+    ServerboundSetCreativeModeSlotPacket,
+};
+use geyserite_protocol_java::packets::ItemStackJava;
+use geyserite_protocol_java::ProtocolState;
+
+use super::cache::bundle_cache::{BundleCache, BundleData, BUNDLE_CONTAINER_ID};
+use super::GeyserSession;
+use crate::inventory::click::{BundleEffect, Click, PlannedClick};
+use crate::inventory::recipe::{RecipeData, SlotDisplay};
+use crate::inventory::{
+    can_stack, ContainerSlotType, ContainerType, GeyserItemStack, Inventory, InventoryHolder,
+    InventoryHolderRef,
+};
+use crate::item::hashing::hash_stack;
+use crate::translator::inventory::{
+    plan_auto_crafting, plan_crafting, plan_creative_item, plan_creative_request, plan_request,
+    CreativePlan, CreativeRequest, Outcome, PlanResult, Rejected, RequestInfo, RequestPlan,
+    WindowView,
+};
+use crate::translator::item::ItemTranslator;
+use crate::util::inventory_utils;
+use crate::util::item_utils::ItemUtils;
+
+const CREATIVE: u32 = 1;
+/// The slot that makes creative players drop an item
+const DROP_SLOT: i16 = -1;
+/// How many slots Bedrock clears when it gets the contents of a bundle
+const BUNDLE_SLOTS: usize = 64;
+
+/// The container Bedrock knows the contents of a bundle by
+fn bundle_container(id: i32) -> FullContainerName {
+    FullContainerName::with_dynamic_id(ContainerSlotType::DynamicContainer, id as u32)
+}
+
+/// Sends the client a slot of a bundle
+fn send_bundle_slot(
+    session: &GeyserSession,
+    bundle_id: i32,
+    slot: usize,
+    item: ItemData,
+    bundle: &ItemData,
+) {
+    let mut packet = InventorySlotPacket::new(BUNDLE_CONTAINER_ID as u32, slot as u32, item);
+    packet.container_name_data = Some(bundle_container(bundle_id));
+    packet.storage_item = Some(bundle.clone());
+    session.send_packet(&packet);
+}
+
+impl GeyserSession {
+    // The inventories
+
+    /// Lets nobody else work with the inventories until the guard is dropped.
+    ///
+    /// Java handles the packets of both sides on the same thread. Here the server might change
+    /// a slot in the middle of a request of the client.
+    pub fn inventory_turn(&self) -> parking_lot::ReentrantMutexGuard<'_, ()> {
+        self.inventory_turn.lock()
+    }
+
+    /// The inventory that is open, which may be the player's own
+    pub fn current_inventory(&self) -> Option<InventoryHolderRef> {
+        self.current_inventory.read().clone()
+    }
+
+    pub fn set_current_inventory(&self, holder: Option<InventoryHolderRef>) {
+        *self.current_inventory.write() = holder;
+    }
+
+    /// The container that is open
+    pub fn open_inventory(&self) -> Option<Arc<InventoryHolder>> {
+        self.current_inventory.read().as_ref()?.container().cloned()
+    }
+
+    /// The inventory with a Java window id. That of the player always exists.
+    ///
+    /// Ported from: `InventoryUtils.getInventory`
+    pub fn get_inventory(&self, java_id: i32) -> Option<InventoryHolderRef> {
+        if java_id == 0 {
+            return Some(InventoryHolderRef::Player);
+        }
+        self.current_inventory().filter(|holder| holder.java_id() == java_id)
+    }
+
+    /// Bedrock shouldn't be told to open an id that it still has to close.
+    ///
+    /// Ported from: the constructor of `Inventory`
+    pub fn avoid_used_bedrock_id(&self, inventory: &mut Inventory) {
+        let id = inventory.bedrock_id();
+        let used = self.current_inventory().is_some_and(|holder| holder.bedrock_id() == id);
+        if used || self.is_closing_inventory() {
+            inventory.set_bedrock_id(id + 1);
+        }
+    }
+
+    pub fn cancel_container_output_check(&self) {
+        self.container_output_generation.fetch_add(1, Ordering::AcqRel);
+    }
+
+    // Their items
+
+    /// Ported from: `GeyserItemStack.from` and `BundleCache.initialize`
+    pub fn item_from_java(&self, item: &ItemStackJava) -> GeyserItemStack {
+        if item.is_empty() {
+            return GeyserItemStack::EMPTY;
+        }
+        let mut stack = if item.data_components.is_empty() {
+            GeyserItemStack::from_item_stack(item.item_id, item.count)
+        } else {
+            GeyserItemStack::with_data_components(
+                item.item_id,
+                item.count,
+                item.data_components.clone(),
+            )
+        };
+        self.initialize_bundle(&mut stack);
+        stack
+    }
+
+    /// Unpacks what a bundle contains, so that each item can have a net id
+    fn initialize_bundle(&self, stack: &mut GeyserItemStack) {
+        if stack.is_empty() || !self.tag_cache().is_bundle(stack.java_id()) {
+            return;
+        }
+        let contents = stack
+            .component_patch()
+            .and_then(|patch| patch.get(DataComponentType::BundleContents))
+            .map(|contents| match contents {
+                DataComponentValue::ItemStackList(contents) => contents
+                    .iter()
+                    .map(|item| {
+                        self.item_from_java(&ItemStackJava {
+                            item_id: item.item_id,
+                            count: item.count,
+                            data_components: item.data_components.clone(),
+                        })
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            });
+        stack.set_bundle_data(Some(BundleData::with_contents(contents.unwrap_or_default())));
+    }
+
+    /// An item as the client gets to see it in an inventory
+    ///
+    /// Ported from: `GeyserItemStack.getItemData` and `BundleCache.checkForBundle`
+    pub fn item_data(&self, item: &GeyserItemStack) -> ItemData {
+        let data = self.item_data_without_contents(item);
+        let Some(bundle) = item.bundle_data().filter(|_| !item.is_empty()) else {
+            return data;
+        };
+
+        // This is how BDS does it: all slots are sent, since the client keeps the old item of a
+        // slot that isn't mentioned. The order is reversed to line up with Java
+        let mut contents: Vec<ItemData> =
+            bundle.contents().iter().rev().map(|item| self.item_data(item)).collect();
+        contents.resize_with(BUNDLE_SLOTS.max(contents.len()), ItemData::air);
+        let mut packet = InventoryContentPacket::with_contents(BUNDLE_CONTAINER_ID as u32, contents);
+        packet.container_name_data = Some(bundle_container(bundle.bundle_id()));
+        packet.storage_item = Some(data.clone());
+        self.send_packet(&packet);
+        data
+    }
+
+    /// Like [`Self::item_data`], but doesn't tell the client again what a bundle contains
+    fn item_data_without_contents(&self, item: &GeyserItemStack) -> ItemData {
+        let mut data = ItemTranslator::translate_to_bedrock(self, item).to_item_data();
+        if let Some(bundle) = item.bundle_data().filter(|_| !item.is_empty()) {
+            if bundle.bundle_id() == -1 {
+                tracing::warn!("Bundle ID should not be -1!");
+            }
+            data.nbt_data = with_bundle_id(&data.nbt_data, bundle.bundle_id());
+        }
+        data
+    }
+
+    /// Gives an item that is put into a slot its net id. It stays as long as the slot holds the
+    /// same Bedrock item.
+    ///
+    /// Ported from: `Inventory.updateItemNetId`
+    pub fn track_item(&self, old: &GeyserItemStack, new: &mut GeyserItemStack) {
+        if new.is_empty() {
+            self.forget_bundle(old);
+            return;
+        }
+        let definition = |item: &GeyserItemStack| {
+            (!item.is_empty())
+                .then(|| self.item_mappings().get_mapping(item.java_id()))
+                .flatten()
+                .map(|mapping| mapping.bedrock_runtime_id)
+        };
+        if !old.is_empty() && definition(old) == definition(new) {
+            new.set_net_id(old.net_id());
+            match (old.bundle_data(), new.bundle_data_mut()) {
+                (Some(old), Some(new)) => self.track_bundle(old, new),
+                (None, Some(new)) => self.mark_new_bundle(Some(new)),
+                _ => {}
+            }
+        } else {
+            new.set_net_id(self.next_item_net_id());
+            self.mark_new_bundle(new.bundle_data_mut());
+            self.forget_bundle(old);
+        }
+    }
+
+    fn mark_new_bundle(&self, bundle: Option<&mut BundleData>) {
+        self.bundle_cache.write().mark_new_bundle(bundle, &mut || self.next_item_net_id());
+    }
+
+    /// Merges in changes from the server and uses the net ids again where possible.
+    ///
+    /// Ported from: `BundleData.updateNetIds`
+    fn track_bundle(&self, old: &BundleData, new: &mut BundleData) {
+        let fresh = new.is_fresh_from_server();
+        let old_contents = old.contents();
+        // Items can't exactly be rearranged in a bundle; they can only be removed at an index,
+        // or inserted.
+        let mut old_index = 0;
+        for item in new.contents_mut() {
+            if old_index >= old_contents.len() {
+                // Otherwise it has a net id already
+                if fresh {
+                    self.track_item(&GeyserItemStack::EMPTY, item);
+                }
+                continue;
+            }
+            // Assume that everything that follows is shifted as well
+            let matching = [Some(old_index), Some(old_index + 1), old_index.checked_sub(1)]
+                .into_iter()
+                .flatten()
+                .find(|index| old_contents.get(*index).is_some_and(|old| can_stack(old, item)));
+            match matching {
+                Some(index) => {
+                    old_index = index;
+                    self.track_item(&old_contents[index], item);
+                }
+                None if fresh => self.track_item(&GeyserItemStack::EMPTY, item),
+                None => {}
+            }
+            old_index += 1;
+        }
+        new.set_bundle_id(old.bundle_id());
+    }
+
+    /// Tells the client that it doesn't need the contents of a bundle anymore
+    ///
+    /// Ported from: `BundleCache.onOldItemDelete`
+    fn forget_bundle(&self, item: &GeyserItemStack) {
+        let id = item.bundle_id();
+        if id != -1 {
+            let containers = vec![bundle_container(id)];
+            self.send_packet(&ContainerRegistryCleanupPacket::with_containers(containers));
+        }
+    }
+
+    /// Ported from: `BundleCache.onInventoryClose`
+    pub fn forget_bundles_of(&self, holder: &InventoryHolderRef) {
+        if holder.container().is_some() {
+            for item in holder.items(self) {
+                self.forget_bundle(&item);
+            }
+        }
+    }
+
+    /// Ported from: `BundleCache.onItemAdded`
+    fn send_added_bundle_item(&self, bundle: &GeyserItemStack) {
+        let Some(data) = bundle.bundle_data() else { return };
+        let Some(added) = data.contents().first() else { return };
+        let slot = BundleCache::platform_convert_slot(data.contents().len(), 0);
+        let added = self.item_data(added);
+        let bundle_data = self.item_data_without_contents(bundle);
+        send_bundle_slot(self, data.bundle_id(), slot, added, &bundle_data);
+    }
+
+    /// Ported from: `BundleCache.onItemRemoved`
+    fn send_removed_bundle_item(&self, bundle: &GeyserItemStack, index: usize) {
+        let Some(data) = bundle.bundle_data() else { return };
+        let contents = data.contents();
+        let bundle_data = self.item_data_without_contents(bundle);
+        // The first slot is now blank
+        let blank = BundleCache::platform_convert_slot(contents.len() + 1, 0);
+        send_bundle_slot(self, data.bundle_id(), blank, ItemData::air(), &bundle_data);
+        // Every item that came before the removed one moves
+        for (position, item) in contents.iter().enumerate().take(index) {
+            let slot = BundleCache::platform_convert_slot(contents.len(), position);
+            send_bundle_slot(self, data.bundle_id(), slot, self.item_data(item), &bundle_data);
+        }
+    }
+
+    pub fn set_cursor(&self, mut item: GeyserItemStack) {
+        let old = self.player_inventory().read().cursor().clone();
+        self.track_item(&old, &mut item);
+        self.player_inventory_mut().set_cursor(item);
+    }
+
+    // Clicks
+
+    /// Sends a packet to the Java server, in the order of the calls
+    pub fn send_java(&self, packet_id: i32, encode: impl FnOnce(&mut BytesMut)) {
+        let downstream = self.downstream.read();
+        let Some(downstream) = downstream.as_ref() else { return };
+        if downstream.state_sync() != ProtocolState::Game {
+            tracing::debug!("Not sending game packet {packet_id:#x}: the server isn't ready for it");
+            return;
+        }
+        let mut buf = BytesMut::new();
+        encode(&mut buf);
+        if let Err(error) = downstream.send_packet(&RawPacket::new(packet_id, buf.freeze())) {
+            tracing::warn!("Failed to send packet {packet_id:#x} to the Java server: {error}");
+        }
+    }
+
+    fn window_view(&self, holder: &InventoryHolderRef) -> ViewSource {
+        ViewSource {
+            holder: holder.clone(),
+            items: holder.items(self),
+            cursor: self.player_inventory().read().cursor().clone(),
+        }
+    }
+
+    /// Plans clicks on what a window contains at the moment, and carries them out.
+    pub fn carry_out<F>(&self, holder: &InventoryHolderRef, plan: F) -> Outcome
+    where
+        F: for<'a> FnOnce(&'a WindowView<'a>) -> PlanResult<'a>,
+    {
+        let _turn = self.inventory_turn();
+        let source = self.window_view(holder);
+        let view = WindowView::new(self, source.holder.slots(), source.items, source.cursor);
+        let mut request = plan(&view)?;
+        self.store_written(holder, &view);
+        Ok(self.click(holder, &mut request))
+    }
+
+    /// Carries out actions that have no special meaning
+    pub fn carry_out_request(
+        &self,
+        holder: &InventoryHolderRef,
+        actions: &[ItemStackRequestAction],
+    ) -> Outcome {
+        self.carry_out(holder, |window| plan_request(window, actions))
+    }
+
+    /// Takes over what a plan changed itself, without a click
+    fn store_written(&self, holder: &InventoryHolderRef, view: &WindowView) {
+        for (slot, item) in view.written() {
+            holder.set_item(self, slot, item);
+        }
+        if let Some(cursor) = view.written_cursor() {
+            self.set_cursor(cursor);
+        }
+    }
+
+    fn store_simulated(&self, holder: &InventoryHolderRef, request: &RequestPlan) {
+        self.set_cursor(request.plan.cursor().clone());
+        for (slot, item) in request.plan.simulated_items() {
+            holder.set_item(self, *slot, item.clone());
+        }
+    }
+
+    fn show_bundle_effects(&self, effects: &[BundleEffect]) {
+        for effect in effects {
+            match effect {
+                BundleEffect::Select { .. } => {}
+                BundleEffect::Added { bundle } => self.send_added_bundle_item(bundle),
+                BundleEffect::Removed { bundle, index } => {
+                    self.send_removed_bundle_item(bundle, *index);
+                }
+            }
+        }
+    }
+
+    /// Ported from: `ClickPlan.execute`
+    fn click(&self, holder: &InventoryHolderRef, request: &mut RequestPlan) -> BTreeSet<i32> {
+        let affected = request.affected_slots();
+        let window_id = holder.java_id();
+        let (refresh, emulate) =
+            (request.refresh, self.emulate_post_1_16_logic.load(Ordering::Acquire));
+        let clicks = holder.with_inventory_mut(self, |inventory| {
+            let crafting_table = inventory.container_type() == Some(ContainerType::Crafting);
+            request.plan.execute(inventory.state_ids_mut(), crafting_table, emulate, refresh)
+        });
+        for click in &clicks {
+            self.send_click(window_id, click);
+        }
+        self.store_simulated(holder, request);
+        affected
+    }
+
+    fn send_click(&self, window_id: i32, planned: &PlannedClick) {
+        for effect in &planned.bundle_effects {
+            if let BundleEffect::Select { slot, index } = effect {
+                let packet = ServerboundSelectBundleItemPacket::new(*slot, *index);
+                self.send_java(ServerboundSelectBundleItemPacket::PACKET_ID, |buf| packet.encode(buf));
+            }
+        }
+        self.show_bundle_effects(&planned.bundle_effects);
+
+        let (action_type, action_param) = planned.click.action();
+        let packet = ServerboundContainerClickPacket {
+            container_id: window_id,
+            state_id: planned.state_id,
+            slot: planned.slot as i16,
+            action_type,
+            action_param,
+            changed_slots: planned
+                .changed_slots
+                .iter()
+                .map(|(slot, item)| (*slot as i16, hash_stack(item)))
+                .collect(),
+            carried_item: hash_stack(&planned.carried_item),
+        };
+        self.send_java(ServerboundContainerClickPacket::PACKET_ID, |buf| packet.encode(buf));
+    }
+
+    /// Drops an item out of the hotbar that isn't selected. Java doesn't support that, but a
+    /// click in the inventory has the same effect.
+    ///
+    /// Ported from: `BedrockInventoryTransactionTranslator`
+    pub fn drop_hotbar_item(&self, slot: usize, all: bool) {
+        let slot = self.player_inventory().read().offset_for_hotbar(slot) as i32;
+        let click = if all { Click::DropAll } else { Click::DropOne };
+        let _ = self.carry_out(&InventoryHolderRef::Player, |window| {
+            let mut request = RequestPlan::new(window);
+            request.plan.add(click, slot);
+            Ok(request)
+        });
+    }
+
+    // Creative mode
+
+    /// Tells the server what players in creative mode changed. It believes everything.
+    fn send_creative_item(&self, slot: i16, item: ItemStackJava) {
+        let packet = ServerboundSetCreativeModeSlotPacket::new(slot, item);
+        self.send_java(ServerboundSetCreativeModeSlotPacket::PACKET_ID, |buf| packet.encode(buf));
+    }
+
+    fn send_creative_slots(&self, holder: &InventoryHolderRef, slots: &BTreeSet<i32>) {
+        for slot in slots {
+            let item = holder.item(self, *slot);
+            self.send_creative_item(*slot as i16, item.to_java(item.amount()));
+        }
+    }
+
+    fn carry_out_creative_plan(
+        &self,
+        holder: &InventoryHolderRef,
+        view: &WindowView,
+        plan: CreativePlan,
+    ) -> Outcome {
+        for item in &plan.dropped {
+            self.send_creative_item(DROP_SLOT, item.to_java(item.amount()));
+        }
+        // An emptied slot keeps nothing to track: a bundle that was moved still exists
+        let (emptied, filled): (BTreeMap<_, _>, BTreeMap<_, _>) =
+            view.written().into_iter().partition(|(_, item)| item.is_empty());
+        for (slot, item) in emptied {
+            self.player_inventory_mut().set_item(slot as usize, item);
+        }
+        for (slot, item) in filled {
+            holder.set_item(self, slot, item);
+        }
+        match view.written_cursor() {
+            Some(cursor) if cursor.is_empty() => self.player_inventory_mut().set_cursor(cursor),
+            Some(cursor) => self.set_cursor(cursor),
+            None => {}
+        }
+        self.send_creative_slots(holder, &plan.affected);
+        if plan.new_bundle {
+            // The client gets all items again, as only that tells it the id of the bundle
+            return Err(Rejected::Expected);
+        }
+        Ok(plan.affected)
+    }
+
+    /// Requests that concern the player's own inventory in creative mode
+    fn carry_out_creative(
+        &self,
+        holder: &InventoryHolderRef,
+        actions: &[ItemStackRequestAction],
+    ) -> Outcome {
+        let source = self.window_view(holder);
+        let view = WindowView::new(self, source.holder.slots(), source.items, source.cursor);
+        if matches!(actions.first(), Some(ItemStackRequestAction::CraftCreative { .. })) {
+            let plan = plan_creative_item(&view, actions)?;
+            return self.carry_out_creative_plan(holder, &view, plan);
+        }
+        match plan_creative_request(&view, actions)? {
+            CreativeRequest::Direct(plan) => self.carry_out_creative_plan(holder, &view, plan),
+            CreativeRequest::Bundle(mut request) => {
+                let affected = request.affected_slots();
+                let (changed, effects) = request.plan.execute_for_creative_mode();
+                self.show_bundle_effects(&effects);
+                self.store_simulated(holder, &request);
+                self.send_creative_slots(holder, &changed.into_keys().collect());
+                Ok(affected)
+            }
+        }
+    }
+
+    // Requests of the client
+
+    /// Ported from: `InventoryTranslator.translateRequests`
+    pub fn translate_requests(&self, holder: &InventoryHolderRef, requests: &[ItemStackRequest]) {
+        let _turn = self.inventory_turn();
+        let mut refresh = false;
+        let mut entries = Vec::with_capacity(requests.len());
+        for request in requests {
+            entries.push(match self.translate_request(holder, request) {
+                Ok(affected) => ItemStackResponse::success(
+                    request.request_id,
+                    self.response_containers(holder, &affected),
+                ),
+                Err(reason) => {
+                    if reason == Rejected::Invalid {
+                        tracing::debug!("Rejected inventory request: {:?}", request.actions);
+                    }
+                    // Sync our copy of the inventory with Bedrock's to prevent desyncs
+                    refresh = true;
+                    ItemStackResponse::error(request.request_id)
+                }
+            });
+        }
+        self.send_packet(&ItemStackResponsePacket::with_entries(entries));
+
+        if refresh {
+            inventory_utils::update_cursor(self);
+            holder.update_inventory(self);
+        }
+
+        // We're done with this batch
+        holder.with_inventory_mut(self, |inventory| inventory.state_ids_mut().next = -1);
+    }
+
+    fn translate_request(&self, holder: &InventoryHolderRef, request: &ItemStackRequest) -> Outcome {
+        let actions = &request.actions;
+        let first = actions.first().ok_or(Rejected::Invalid)?;
+        let special = holder.container().and_then(|container| {
+            container.translator().translate_special_request(self, container, request)
+        });
+        if let Some(outcome) = special {
+            return outcome;
+        }
+        let creative = holder.container().is_none() && self.game_mode() == CREATIVE;
+        match first {
+            ItemStackRequestAction::CraftRecipe { .. } => {
+                self.carry_out(holder, |window| plan_crafting(window, actions))
+            }
+            ItemStackRequestAction::CraftRecipeAuto { .. } => {
+                self.carry_out(holder, |window| plan_auto_crafting(window, actions))
+            }
+            ItemStackRequestAction::CraftCreative { .. } if !creative => Err(Rejected::Invalid),
+            _ if creative => self.carry_out_creative(holder, actions),
+            _ => self.carry_out_request(holder, actions),
+        }
+    }
+
+    /// What the slots of a request contain now
+    ///
+    /// Ported from: `InventoryTranslator.makeContainerEntries`
+    fn response_containers(
+        &self,
+        holder: &InventoryHolderRef,
+        affected: &BTreeSet<i32>,
+    ) -> Vec<ItemStackResponseContainer> {
+        let mut containers: Vec<(ContainerSlotType, Vec<ItemStackResponseSlot>)> = Vec::new();
+        for slot in affected {
+            let shown = holder.bedrock_container_slot(*slot);
+            let entry = self.response_slot(shown.slot, &holder.item(self, *slot));
+            match containers.iter_mut().find(|(container, _)| *container == shown.container) {
+                Some((_, slots)) => slots.push(entry),
+                None => containers.push((shown.container, vec![entry])),
+            }
+        }
+        let cursor = self.player_inventory().read().cursor().clone();
+        containers.push((ContainerSlotType::Cursor, vec![self.response_slot(0, &cursor)]));
+        containers
+            .into_iter()
+            .map(|(container, slots)| {
+                ItemStackResponseContainer::with_full_name(FullContainerName::new(container), slots)
+            })
+            .collect()
+    }
+
+    fn response_slot(&self, slot: i32, item: &GeyserItemStack) -> ItemStackResponseSlot {
+        let slot = slot as u8;
+        if item.is_empty() {
+            return ItemStackResponseSlot::new(slot, slot, 0, 0);
+        }
+        let mut entry = ItemStackResponseSlot::new(slot, slot, item.amount() as u8, item.net_id());
+        // As of 1.16.210: Bedrock needs confirmation on what the current item durability is.
+        // If 0 is sent, then Bedrock thinks the item is not damaged
+        let damage = self.int_component(item, DataComponentType::Damage);
+        if let Some((identifier, damage)) = self.identifier(item).zip(damage) {
+            entry.durability_correction =
+                ItemUtils::get_correct_bedrock_durability(&identifier, damage);
+        }
+        entry
+    }
+
+    fn int_component(&self, item: &GeyserItemStack, component: DataComponentType) -> Option<i32> {
+        let identifier = self.identifier(item)?;
+        match item.get_component(&identifier, &self.component_cache().read(), component)? {
+            DataComponentValue::Int(value) => Some(value),
+            _ => None,
+        }
+    }
+}
+
+/// What a [`WindowView`] is built of. It borrows the translator of the holder.
+struct ViewSource {
+    holder: InventoryHolderRef,
+    items: Vec<GeyserItemStack>,
+    cursor: GeyserItemStack,
+}
+
+impl RequestInfo for GeyserSession {
+    fn identifier(&self, item: &GeyserItemStack) -> Option<String> {
+        self.item_mappings()
+            .get_mapping(item.java_id())
+            .map(|mapping| mapping.java_identifier.clone())
+    }
+
+    fn max_stack_size(&self, item: &GeyserItemStack) -> i32 {
+        self.int_component(item, DataComponentType::MaxStackSize).unwrap_or(64)
+    }
+
+    fn crafting_recipe(&self, net_id: i32) -> Option<RecipeData> {
+        self.recipe_cache().get_crafting_recipe(net_id)
+    }
+
+    fn display_item(&self, display: &SlotDisplay) -> GeyserItemStack {
+        let mut item =
+            GeyserItemStack::from_slot_display(self.tag_cache(), self.item_mappings(), display);
+        self.initialize_bundle(&mut item);
+        item
+    }
+
+    fn creative_item(&self, index: usize) -> Option<GeyserItemStack> {
+        let item = &self.item_mappings().creative_items().get(index)?.item;
+        let mut item = ItemTranslator::item_data_to_java(self, item);
+        self.initialize_bundle(&mut item);
+        Some(item)
+    }
+}
+
+/// The NBT of an item with the number of its bundle.
+///
+/// Java just reads the contents of each item, while Bedrock kind of wants its own id for each
+/// bundle.
+fn with_bundle_id(mut nbt: &[u8], id: i32) -> Vec<u8> {
+    let mut tag = match nbtx::from_le_bytes::<nbtx::Value, _>(&mut nbt) {
+        Ok(nbtx::Value::Compound(tag)) => tag,
+        _ => HashMap::new(),
+    };
+    tag.insert("bundle_id".to_string(), nbtx::Value::Int(id));
+    crate::translator::item::item_nbt_bytes(nbtx::Value::Compound(tag))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bundle_id_is_added_to_the_other_tags() {
+        let name = nbtx::Value::String("a".to_string());
+        let nbt = crate::translator::item::item_nbt_bytes(nbtx::Value::Compound(HashMap::from([(
+            "Name".to_string(),
+            name.clone(),
+        )])));
+        for (before, tags) in [(nbt.as_slice(), 2), (&[], 1)] {
+            let after = with_bundle_id(before, 7);
+            let Ok(nbtx::Value::Compound(tag)) =
+                nbtx::from_le_bytes::<nbtx::Value, _>(&mut after.as_slice())
+            else {
+                panic!("not a compound");
+            };
+            assert_eq!(tag.len(), tags);
+            assert_eq!(tag.get("bundle_id"), Some(&nbtx::Value::Int(7)));
+        }
+    }
+}

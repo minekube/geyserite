@@ -430,9 +430,7 @@ pub fn restore_correct_block_and_item(
 
     // Reset the item in hand to prevent "missing" blocks.
     let offset = session.player_inventory().read().offset_for_hotbar(hotbar_slot as usize);
-    if let Some(holder) = session.get_inventory(0) {
-        holder.update_slot(session, offset);
-    }
+    crate::inventory::InventoryHolderRef::Player.update_slot(session, offset as i32);
 }
 
 /// Ported from: `BlockUtils.restoreCorrectBlock(session, Vector3i, BlockState)` - restores using

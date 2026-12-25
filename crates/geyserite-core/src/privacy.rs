@@ -427,13 +427,8 @@ mod tests {
             crate::session::dialog::log_unavailable_dialog_key(text_sentinel.len());
             crate::session::dialog::log_opening_dialog("notice", text_sentinel.len());
             crate::session::dialog::log_inline_dialog_unsupported();
-            crate::translator::inventory::base::log_fake_block_inventory((1, 2, 3), text_sentinel.len());
-            crate::translator::inventory::chest::single_chest_inventory_translator::log_single_chest_prepare(
-                "test", (1, 2, 3), text_sentinel.len(),
-            );
-            crate::translator::inventory::chest::double_chest_inventory_translator::log_double_chest_prepare(
-                "test", (1, 2, 3), Some((4, 5, 6)), text_sentinel.len(),
-            );
+            crate::inventory::holder::block::log_fake_block_inventory((1, 2, 3), text_sentinel.len());
+            crate::translator::inventory::chest::log_double_chest_prepare((1, 2, 3), text_sentinel.len());
             crate::translator::protocol::java::inventory::mount_screen_open::log_mount_inventory_opened(
                 7, text_sentinel.len(), 8,
             );
@@ -537,13 +532,8 @@ mod tests {
             crate::session::dialog::log_unavailable_dialog_key(text_sentinel.len());
             crate::session::dialog::log_opening_dialog("notice", text_sentinel.len());
             crate::session::dialog::log_inline_dialog_unsupported();
-            crate::translator::inventory::base::log_fake_block_inventory((1, 2, 3), text_sentinel.len());
-            crate::translator::inventory::chest::single_chest_inventory_translator::log_single_chest_prepare(
-                "test", (1, 2, 3), text_sentinel.len(),
-            );
-            crate::translator::inventory::chest::double_chest_inventory_translator::log_double_chest_prepare(
-                "test", (1, 2, 3), Some((4, 5, 6)), text_sentinel.len(),
-            );
+            crate::inventory::holder::block::log_fake_block_inventory((1, 2, 3), text_sentinel.len());
+            crate::translator::inventory::chest::log_double_chest_prepare((1, 2, 3), text_sentinel.len());
             crate::translator::protocol::java::inventory::mount_screen_open::log_mount_inventory_opened(
                 7, text_sentinel.len(), 8,
             );
@@ -675,19 +665,13 @@ mod tests {
             ),
             (
                 "base inventory title",
-                include_str!("translator/inventory/base.rs"),
+                include_str!("inventory/holder/block.rs"),
                 "log_fake_block_inventory(position, inventory.title().len())",
                 "for {}",
             ),
             (
-                "single chest title",
-                include_str!("translator/inventory/chest/single_chest_inventory_translator.rs"),
-                "inventory.title().len()",
-                "with title {}",
-            ),
-            (
                 "double chest title",
-                include_str!("translator/inventory/chest/double_chest_inventory_translator.rs"),
+                include_str!("translator/inventory/chest.rs"),
                 "inventory.title().len()",
                 "with title {}",
             ),

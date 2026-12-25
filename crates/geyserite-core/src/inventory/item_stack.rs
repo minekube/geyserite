@@ -4,8 +4,10 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/GeyserItemStack.java
 
 use geyserite_protocol_java::data::{
-    ArmorTrim, DataComponentType, DataComponentValue, DataComponents, PotionContents, ResourceKey,
+    ArmorTrim, DataComponentType, DataComponentValue, DataComponents, ItemStackTemplate,
+    PotionContents, ResourceKey,
 };
+use geyserite_protocol_java::packets::ItemStackJava;
 
 use crate::inventory::banner::DyeColor;
 use crate::inventory::potion::Potion;
@@ -770,6 +772,42 @@ impl GeyserItemStack {
         self.bundle_data = data;
     }
 
+    /// Changes what a bundle contains. Its contents component follows, as that is what Java and
+    /// the other checks of an item look at. Returns `None` if this isn't a bundle.
+    pub fn edit_bundle<R>(&mut self, edit: impl FnOnce(&mut Vec<GeyserItemStack>) -> R) -> Option<R> {
+        let bundle = self.bundle_data.as_mut()?;
+        let result = edit(bundle.contents_mut());
+        bundle.mark_modified();
+        let contents = bundle.contents().iter().map(GeyserItemStack::to_template).collect();
+        self.component_patch.get_or_insert_with(DataComponents::new).put(
+            DataComponentType::BundleContents,
+            DataComponentValue::ItemStackList(contents),
+        );
+        Some(result)
+    }
+
+    fn to_template(&self) -> ItemStackTemplate {
+        ItemStackTemplate {
+            item_id: self.java_id(),
+            count: self.amount(),
+            data_components: self.component_patch.clone().unwrap_or_default(),
+        }
+    }
+
+    /// The stack as it is sent to the Java server
+    ///
+    /// Ported from: `GeyserItemStack.getItemStack(int)`
+    pub fn to_java(&self, amount: i32) -> ItemStackJava {
+        if self.is_empty() || amount <= 0 {
+            return ItemStackJava::empty();
+        }
+        ItemStackJava {
+            item_id: self.java_id,
+            count: amount,
+            data_components: self.component_patch.clone().unwrap_or_default(),
+        }
+    }
+
     /// Get the bundle ID (-1 if not a bundle)
     pub fn bundle_id(&self) -> i32 {
         self.bundle_data
@@ -828,18 +866,17 @@ fn dye_color_of(item_mappings: &ItemMappings, stack: &GeyserItemStack) -> Option
 
 /// Check if two item stacks can be stacked together
 ///
-/// Items can only stack if they have the same ID and identical components.
+/// Items can only stack if they have the same ID and identical components. An empty stack stacks
+/// with nothing: a click on it swaps the cursor and the slot instead of merging them.
+///
+/// Ported from: `InventoryUtils.canStack`.
 pub fn can_stack(item1: &GeyserItemStack, item2: &GeyserItemStack) -> bool {
-    // Empty items can always "stack"
     if item1.is_empty() || item2.is_empty() {
-        return true;
-    }
-    // Must have same item ID
-    if item1.java_id != item2.java_id {
         return false;
     }
-    // Compare components for full equality
-    item1.components == item2.components
+    item1.is_same_item(item2)
+        && item1.components == item2.components
+        && item1.component_patch == item2.component_patch
 }
 
 #[cfg(test)]
@@ -1059,7 +1096,9 @@ mod tests {
 
         assert!(can_stack(&item1, &item2));
         assert!(!can_stack(&item1, &item3));
-        assert!(can_stack(&item1, &GeyserItemStack::EMPTY));
+        assert!(!can_stack(&item1, &GeyserItemStack::EMPTY));
+        assert!(!can_stack(&GeyserItemStack::EMPTY, &item1));
+        assert!(!can_stack(&GeyserItemStack::EMPTY, &GeyserItemStack::EMPTY));
     }
 
     // ==================== has_component ====================

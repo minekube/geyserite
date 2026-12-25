@@ -1,146 +1,180 @@
-//! Loom inventory translator
+//! The loom
 //!
 //! Ported from: org/geysermc/geyser/translator/inventory/LoomInventoryTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/inventory/LoomInventoryTranslator.java
-//!
-//! Handles loom inventory with 3 input slots (banner, dye, pattern) and 1 output slot.
 
+use std::sync::Arc;
+
+use bedrock_protocol_rs::packet::{ContainerType, ItemStackRequest, ItemStackRequestAction};
+use geyserite_protocol_java::data::component::{DataComponentType, DataComponentValue};
+use geyserite_protocol_java::packet::{read_varint, write_varint};
+
+use super::base::Outcome;
+use super::block::{named_slots, BlockTranslator};
+use super::request::Rejected;
+use crate::inventory::holder::BlockInventoryHolder;
+use crate::inventory::updater::Updater;
+use crate::inventory::ContainerSlotType::{LoomDye, LoomInput, LoomMaterial, LoomResult};
 use crate::inventory::{
-    BedrockContainerSlot, ContainerSlotType, ContainerType, Inventory, SlotType,
+    BannerPattern, DyeColor, GeyserItemStack, InventoryHolder, InventoryHolderRef, SlotType,
 };
+use geyserite_protocol_java::data::ResourceKey;
 use crate::session::GeyserSession;
 
-use super::base::{BaseInventoryTranslator, InventoryTranslator, ItemStackRequestSlotData};
+const BANNER_PATTERN_REGISTRY: &str = "minecraft:banner_pattern";
 
-/// Translator for loom inventories
-pub struct LoomInventoryTranslator {
-    base: BaseInventoryTranslator,
-}
-
-impl LoomInventoryTranslator {
-    /// Create a new loom translator
-    pub fn new() -> Self {
-        Self {
-            base: BaseInventoryTranslator::new(4), // 3 inputs + 1 output
-        }
+pub fn translator() -> BlockTranslator {
+    let block = BlockInventoryHolder::new(
+        "minecraft:loom[facing=north]",
+        ContainerType::Loom,
+        &["minecraft:loom"],
+    );
+    let slots = named_slots([(LoomInput, 9), (LoomDye, 10), (LoomMaterial, 11), (LoomResult, 50)]);
+    BlockTranslator {
+        output: Some(3),
+        output_type: SlotType::Output,
+        // Items that are dyes in Bedrock but not in Java, such as bone meal
+        rejects_item_place: |placement| {
+            placement.destination_slot == Some(1)
+                && placement.item.is_some_and(|item| !item.ends_with("_dye"))
+        },
+        special_request,
+        ..BlockTranslator::new(block, Updater::Ui, slots)
     }
 }
 
-impl Default for LoomInventoryTranslator {
-    fn default() -> Self {
-        Self::new()
+/// Without a pattern item, Java has to be told which of its buttons was pressed
+fn special_request(
+    session: &GeyserSession,
+    holder: &Arc<InventoryHolder>,
+    request: &ItemStackRequest,
+) -> Option<Outcome> {
+    let Some(ItemStackRequestAction::CraftLoom { pattern_id, .. }) = request.actions.first() else {
+        return None;
+    };
+    if !holder.inventory().get_item(2).is_empty() {
+        return None;
+    }
+    let result = request.actions.get(1);
+    Some(press_button(session, holder, pattern_id, result).and_then(|()| {
+        let holder = InventoryHolderRef::Container(holder.clone());
+        session.carry_out_request(&holder, &request.actions)
+    }))
+}
+
+fn press_button(
+    session: &GeyserSession,
+    holder: &InventoryHolder,
+    pattern_id: &str,
+    result: Option<&ItemStackRequestAction>,
+) -> Result<(), Rejected> {
+    let Some(ItemStackRequestAction::CraftResultsDeprecated { result_items, .. }) = result else {
+        return Err(Rejected::Invalid);
+    };
+    let Some(requested) = BannerPattern::from_bedrock_identifier(pattern_id) else {
+        tracing::warn!("Unknown Bedrock pattern id: {pattern_id}");
+        return Err(Rejected::Invalid);
+    };
+    let button = java_pattern_id(session, requested).and_then(|id| {
+        let no_items_required = session.tag_cache().get_raw(
+            &ResourceKey::minecraft("banner_pattern"),
+            &ResourceKey::minecraft("no_item_required"),
+        );
+        no_items_required.iter().position(|pattern| *pattern == id)
+    });
+    let button = button.ok_or(Rejected::Invalid)?;
+    session.send_container_button_click(holder.java_id(), button as i32);
+
+    // The result is only known to Bedrock until Java sends it as well
+    let input = holder.inventory().get_item(0).copy_with_amount(1);
+    let nbt = result_items.first().map(|result| result.item.nbt_data.as_slice());
+    let layer = nbt.and_then(last_pattern).and_then(|(pattern, color)| {
+        // Bedrock counts colors from the other end
+        let color = DyeColor::from_id(u8::try_from(15 - color).ok()?)?;
+        Some((java_pattern_id(session, pattern)?, i32::from(color.ordinal())))
+    });
+    let result = match layer {
+        Some((pattern, color)) => with_pattern(&input, pattern, color),
+        None => input,
+    };
+    holder.set_item(session, 3, result);
+    Ok(())
+}
+
+fn java_pattern_id(session: &GeyserSession, pattern: BannerPattern) -> Option<i32> {
+    let registries = session.registry_cache().read();
+    registries.variant_registry_id(BANNER_PATTERN_REGISTRY, pattern.java_identifier())
+}
+
+/// The pattern and the color that the client added to the banner
+fn last_pattern(nbt: &[u8]) -> Option<(BannerPattern, i32)> {
+    let mut nbt = nbt;
+    let Ok(nbtx::Value::Compound(tag)) = nbtx::from_le_bytes::<nbtx::Value, _>(&mut nbt) else {
+        return None;
+    };
+    let Some(nbtx::Value::List(patterns)) = tag.get("Patterns") else {
+        return None;
+    };
+    let Some(nbtx::Value::Compound(layer)) = patterns.last() else {
+        return None;
+    };
+    match (layer.get("Pattern"), layer.get("Color")) {
+        (Some(nbtx::Value::String(pattern)), Some(nbtx::Value::Int(color))) => {
+            Some((BannerPattern::from_bedrock_identifier(pattern)?, *color))
+        }
+        _ => None,
     }
 }
 
-impl InventoryTranslator for LoomInventoryTranslator {
-    fn size(&self) -> usize {
-        self.base.size()
+fn with_pattern(banner: &GeyserItemStack, pattern: i32, color: i32) -> GeyserItemStack {
+    let mut components = banner.component_patch().cloned().unwrap_or_default();
+    let layers = match components.get(DataComponentType::BannerPatterns) {
+        Some(DataComponentValue::Raw(layers)) => append_layer(layers, pattern, color),
+        _ => append_layer(&[0], pattern, color),
+    };
+    components.put(DataComponentType::BannerPatterns, DataComponentValue::Raw(layers));
+    GeyserItemStack::with_data_components(banner.java_id(), banner.amount(), components)
+}
+
+/// Adds to the layers as Java writes them: their amount, then the pattern and the color of each.
+fn append_layer(layers: &[u8], pattern: i32, color: i32) -> Vec<u8> {
+    let mut rest = bytes::Bytes::copy_from_slice(layers);
+    let count = read_varint(&mut rest).unwrap_or(0);
+
+    let mut buf = bytes::BytesMut::new();
+    write_varint(&mut buf, count + 1);
+    buf.extend_from_slice(&rest);
+    // 0 stands for a pattern that isn't in the registry
+    write_varint(&mut buf, pattern + 1);
+    write_varint(&mut buf, color);
+    buf.to_vec()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_layer_comes_after_the_others() {
+        let one = append_layer(&[0], 4, 14);
+        assert_eq!(one, [1, 5, 14]);
+        assert_eq!(append_layer(&one, 200, 0), [2, 5, 14, 201, 1, 0]);
     }
 
-    fn prepare_inventory(&self, session: &GeyserSession, inventory: &mut Inventory) -> bool {
-        self.base.prepare_inventory(session, inventory)
-    }
-
-    fn open_inventory(&self, session: &GeyserSession, inventory: &mut Inventory) {
-        use bedrock_protocol_rs::packet::{ContainerOpenPacket, ContainerType as BedrockContainerType};
-
-        let pos = inventory.holder_position();
-        let packet = ContainerOpenPacket::for_block(
-            inventory.bedrock_id() as i8,
-            BedrockContainerType::Loom,
-            pos.0,
-            pos.1,
-            pos.2,
-        );
-
-        session.send_packet(&packet);
-        inventory.set_displayed(true);
-        tracing::debug!(
-            "Opened loom inventory {} at {:?}",
-            inventory.bedrock_id(),
-            pos
-        );
-    }
-
-    fn close_inventory(&self, session: &GeyserSession, inventory: &mut Inventory, _: bool) {
-        // Force parameter unused - loom always sends close packet.
-        use bedrock_protocol_rs::packet::{ContainerClosePacket, ContainerType as BedrockContainerType};
-
-        let packet = ContainerClosePacket::server_close_with_type(
-            inventory.bedrock_id() as i8,
-            BedrockContainerType::Loom,
-        );
-        session.send_packet(&packet);
-        inventory.set_displayed(false);
-    }
-
-    fn update_property(
-        &self,
-        session: &GeyserSession,
-        inventory: &mut Inventory,
-        key: i32,
-        value: i32,
-    ) {
-        self.base.update_property(session, inventory, key, value);
-    }
-
-    fn update_inventory(&self, session: &GeyserSession, inventory: &Inventory) {
-        self.base.update_inventory(session, inventory);
-    }
-
-    fn update_slot(&self, session: &GeyserSession, inventory: &Inventory, slot: usize) {
-        self.base.update_slot(session, inventory, slot);
-    }
-
-    fn bedrock_slot_to_java(&self, slot_data: &ItemStackRequestSlotData) -> i32 {
-        match slot_data.container {
-            ContainerSlotType::LoomInput => 0,
-            ContainerSlotType::LoomDye => 1,
-            ContainerSlotType::LoomMaterial => 2,
-            ContainerSlotType::LoomResult | ContainerSlotType::CreatedOutput => 3,
-            _ => self.base.bedrock_slot_to_java(slot_data),
-        }
-    }
-
-    fn java_slot_to_bedrock(&self, java_slot: i32) -> i32 {
-        match java_slot {
-            0 => 9,  // Banner input
-            1 => 10, // Dye
-            2 => 11, // Pattern
-            3 => 50, // Result
-            _ => self.base.java_slot_to_bedrock(java_slot),
-        }
-    }
-
-    fn java_slot_to_bedrock_container(
-        &self,
-        java_slot: i32,
-        inventory: &Inventory,
-    ) -> BedrockContainerSlot {
-        match java_slot {
-            0 => BedrockContainerSlot::new(ContainerSlotType::LoomInput, 9),
-            1 => BedrockContainerSlot::new(ContainerSlotType::LoomDye, 10),
-            2 => BedrockContainerSlot::new(ContainerSlotType::LoomMaterial, 11),
-            3 => BedrockContainerSlot::new(ContainerSlotType::LoomResult, 50),
-            _ => self.base.java_slot_to_bedrock_container(java_slot, inventory),
-        }
-    }
-
-    fn get_slot_type(&self, java_slot: i32) -> SlotType {
-        match java_slot {
-            3 => SlotType::Output,
-            _ => SlotType::Normal,
-        }
-    }
-
-    fn create_inventory(
-        &self,
-        _: &GeyserSession,
-        name: String,
-        window_id: i32,
-        container_type: ContainerType,
-    ) -> Inventory {
-        // Session unused - inventory creation is purely data-based.
-        Inventory::with_title(window_id, self.size(), Some(container_type), name)
+    #[test]
+    fn the_added_pattern_is_the_last_one() {
+        let layer = |pattern: &str, color| {
+            nbtx::Value::Compound(std::collections::HashMap::from([
+                ("Pattern".to_string(), nbtx::Value::String(pattern.to_string())),
+                ("Color".to_string(), nbtx::Value::Int(color)),
+            ]))
+        };
+        let tag = nbtx::Value::Compound(std::collections::HashMap::from([(
+            "Patterns".to_string(),
+            nbtx::Value::List(vec![layer("bl", 3), layer("cr", 1)]),
+        )]));
+        let nbt = nbtx::to_le_bytes(&tag).unwrap();
+        assert_eq!(last_pattern(&nbt), Some((BannerPattern::Cross, 1)));
+        assert_eq!(last_pattern(&[]), None);
     }
 }
