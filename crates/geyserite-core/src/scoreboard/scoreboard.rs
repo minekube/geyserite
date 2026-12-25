@@ -49,9 +49,9 @@ pub struct Scoreboard {
     objective_slots: BTreeMap<ScoreboardPosition, DisplaySlot>,
     /// Slots that Bedrock still displays, but that have to go with the next update
     removed_slots: Vec<SlotHandle>,
-    teams: BTreeMap<String, Arc<Team>>,
+    teams: BTreeMap<Box<str>, Arc<Team>>,
     /// A name is in one team at a time, whatever the teams themselves were told last
-    pub(super) player_to_team: HashMap<String, Arc<Team>>,
+    pub(super) player_to_team: HashMap<Arc<str>, Arc<Team>>,
     last_sidebar_color: Option<TeamColor>,
     last_sidebar_id: Option<String>,
 }
@@ -185,7 +185,7 @@ impl Scoreboard {
             return false;
         }
         let team = Team::register(self, session, players, prefix, suffix, visibility, color);
-        self.teams.insert(name.to_string(), team);
+        self.teams.insert(name.into(), team);
 
         // The client accepts this even if it doesn't know the enum
         if Geyser::try_instance().is_none_or(|geyser| geyser.config().advanced.add_team_suggestions) {
@@ -215,7 +215,7 @@ impl Scoreboard {
     }
 
     pub fn team_names(&self) -> Vec<String> {
-        self.teams.keys().cloned().collect()
+        self.teams.keys().map(|name| name.to_string()).collect()
     }
 
     /// Tells the sidebars that these names moved to another team.

@@ -19,7 +19,7 @@ pub struct SlotContext<'a> {
     /// The objective that the slot displays
     pub objective: &'a Objective,
     pub ids: &'a mut Ids,
-    pub player_to_team: &'a HashMap<String, Arc<Team>>,
+    pub player_to_team: &'a HashMap<Arc<str>, Arc<Team>>,
 }
 
 /// Identifies a slot. An objective can be displayed more than once, and the slots don't contain

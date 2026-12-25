@@ -1,7 +1,7 @@
 //! Measures what the other players on a server cost everyone: the player list, advancements and what
 //! a session always has.
 //!
-//! `cargo bench -p geyserite-core --bench player_memory`
+//! `cargo bench -p geyserite-core --bench player_memory -- [--players 100]`
 //!
 //! Counts the bytes that are allocated, and the most there were at one moment. The clients run in a
 //! second process, see `session_load`.
@@ -14,7 +14,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bedrock_protocol_rs::network::{Listener, ListenerConfig, RakNetConfig};
 use bytes::BytesMut;
@@ -30,8 +30,10 @@ use geyserite_protocol_java::data::{DataComponents, ItemStackTemplate};
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::{
     AdvancementData, AdvancementDisplayDataProto, ClientboundPlayerInfoRemovePacket,
-    ClientboundPlayerInfoUpdatePacket, ClientboundUpdateAdvancementsPacket, CriterionProgress, PlayerListEntry,
-    PlayerListEntryAction,
+    ClientboundPlayerInfoUpdatePacket, ClientboundSetDisplayObjectivePacket, ClientboundSetObjectivePacket,
+    ClientboundSetPlayerTeamPacket, ClientboundSetScorePacket, ClientboundUpdateAdvancementsPacket, CollisionRule,
+    CriterionProgress, NameTagVisibility, ObjectiveAction, PlayerListEntry, PlayerListEntryAction, ScoreType,
+    ScoreboardPosition, TeamAction,
 };
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
 use uuid::Uuid;
@@ -41,6 +43,8 @@ use peer::Peers;
 static LIVE: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
 static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
+/// Also those that are gone again
+static MADE: AtomicUsize = AtomicUsize::new(0);
 
 struct Counting;
 
@@ -57,6 +61,7 @@ unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         add(layout.size());
         ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
+        MADE.fetch_add(1, Ordering::Relaxed);
         System.alloc(layout)
     }
 
@@ -141,11 +146,13 @@ fn main() {
     let folder = tempfile::tempdir().expect("a temporary folder");
     std::env::set_current_dir(&folder).expect("the temporary folder exists");
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build().expect("a runtime");
-    runtime.block_on(run());
+    let args: Vec<String> = std::env::args().collect();
+    let players = args.iter().position(|arg| arg == "--players").and_then(|index| args.get(index + 1));
+    runtime.block_on(run(players.map_or(100, |players| players.parse().expect("a number"))));
     std::process::exit(0);
 }
 
-async fn run() {
+async fn run(player_count: usize) {
     let mut config = GeyserConfig::default();
     config.enable_metrics = false;
     Geyser::init(config, None);
@@ -162,10 +169,10 @@ async fn run() {
     let mut players = vec![Player::join(&mut listener, &peers).await];
     tokio::time::sleep(Duration::from_secs(1)).await;
     let measurement = Measurement::start();
-    for _ in 0..100 {
+    for _ in 0..player_count {
         players.push(Player::join(&mut listener, &peers).await);
     }
-    measurement.print("100 sessions").await;
+    measurement.print(&format!("{player_count} sessions")).await;
 
     let everyone = |packet: &RawPacket| players.iter().skip(1).for_each(|player| player.receive(packet));
     let one = |packet: &RawPacket| players[0].receive(packet);
@@ -178,10 +185,10 @@ async fn run() {
         one(&unlist(count));
         measurement.print("they leave").await;
     }
-    let packet = list(100);
+    let names = list(100);
     let measurement = Measurement::start();
-    everyone(&packet);
-    measurement.print("100 names for 100 players at once").await;
+    everyone(&names);
+    measurement.print(&format!("100 names for {player_count} players at once")).await;
 
     // What Bedrock players bring. Half of them have the same skin, the others drew their own.
     for index in 0..2 {
@@ -202,6 +209,50 @@ async fn run() {
     drop((0..63).map(|player| Picture::new(&noise(player))).collect::<Vec<_>>());
     measurement.print("63 pictures of 500 KB nobody has anymore").await;
 
+    // As plugins do it that sort the player list or show ranks
+    let team = |index: usize| {
+        packet(ClientboundSetPlayerTeamPacket {
+            team_name: format!("{index:03}_team"),
+            action: TeamAction::Create,
+            display_name: Some(r#"{"text":""}"#.into()),
+            player_prefix: Some(r#"{"text":"[Member] ","color":"gray"}"#.into()),
+            player_suffix: Some(r#"{"text":""}"#.into()),
+            friendly_fire: true,
+            see_friendly_invisibles: false,
+            name_tag_visibility: Some(NameTagVisibility::Always),
+            collision_rule: Some(CollisionRule::Always),
+            color: None,
+            players: vec![format!("Player{index:06}")],
+        })
+    };
+    let teams: Vec<_> = (0..100).map(team).collect();
+    let measurement = Measurement::start();
+    teams.iter().for_each(|team| everyone(team));
+    measurement.print(&format!("100 teams of one player for {player_count} players")).await;
+
+    // 15 lines, all of them change with every tick
+    let changes: Vec<_> = (0..20).flat_map(|tick| (0..15).map(move |line| sidebar_line(tick, line))).collect();
+    one(&packet(ClientboundSetObjectivePacket {
+        name: "sidebar".into(),
+        action: ObjectiveAction::Add,
+        display_name: Some(r#"{"text":"Sidebar"}"#.into()),
+        score_type: Some(ScoreType::Integer),
+        number_format: None,
+    }));
+    one(&packet(ClientboundSetDisplayObjectivePacket { position: ScoreboardPosition::Sidebar, name: "sidebar".into() }));
+    players[0].session.wait_for_event_loop().await;
+    let java = players[0].java.clone();
+    players[0].session.execute_in_event_loop(move |_| {
+        for round in 0..2 {
+            let (made, start) = (MADE.load(Ordering::Relaxed), Instant::now());
+            changes.iter().for_each(|change| java.handle_packet(change));
+            let (count, made) = (changes.len(), MADE.load(Ordering::Relaxed) - made);
+            let time = start.elapsed().as_secs_f64() * 1e6 / count as f64;
+            println!("a changed line of the sidebar, round {round}        {:>5} allocations, {time:.1} us (dev build)", made / count);
+        }
+    });
+    players[0].session.wait_for_event_loop().await;
+
     for name in ["advancements of one player", "the same for another one"] {
         let packet = advancements();
         let measurement = Measurement::start();
@@ -211,7 +262,7 @@ async fn run() {
     let packet = advancements();
     let measurement = Measurement::start();
     everyone(&packet);
-    measurement.print("the same again for 100 players").await;
+    measurement.print(&format!("the same again for {player_count} players")).await;
 }
 
 fn free_port() -> u16 {
@@ -241,6 +292,21 @@ fn bedrock_skin(player: usize) -> ClientData {
     data.skin.skin_data = (0..128 * 128).flat_map(pixel).collect();
     data.skin.geometry_data = include_str!("../../resources/bedrock/geometries/geo.json").into();
     data
+}
+
+fn sidebar_line(tick: i32, line: i32) -> RawPacket {
+    let display = match line % 3 {
+        0 => format!(r##"{{"text":"Kills: ","color":"#ffaa00","extra":[{{"text":"{tick}","color":"white","bold":true}}]}}"##),
+        1 => format!(r#"{{"text":"§aCoins: §f{tick}"}}"#),
+        _ => format!(r#"{{"text":"","extra":[{{"text":"Line "}},{{"text":"{line}","color":"red"}},{{"text":" {tick}"}}]}}"#),
+    };
+    packet(ClientboundSetScorePacket {
+        owner: format!("line {line}"),
+        objective: "sidebar".into(),
+        value: line,
+        display: Some(display),
+        number_format: None,
+    })
 }
 
 fn uuid(index: usize) -> Uuid {
