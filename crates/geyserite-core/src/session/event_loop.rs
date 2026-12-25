@@ -154,7 +154,7 @@ pub(crate) fn panic_message(panic: &(dyn Any + Send)) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc::channel;
+    use std::sync::mpsc::{channel, TryRecvError};
 
     use parking_lot::Mutex;
 
@@ -277,8 +277,13 @@ mod tests {
         let ticks = session.ticks();
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert_eq!(session.ticks(), ticks);
-        // Neither ran nor waits anymore
-        assert!(ran.recv().is_err());
+        // Neither ran nor waits anymore. Blocking here would stop the task that has to drop it.
+        let dropped = async {
+            while ran.try_recv().expect_err("it ran") == TryRecvError::Empty {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(10), dropped).await.expect("it still waits");
 
         let weak = Arc::downgrade(&session);
         drop(session);
