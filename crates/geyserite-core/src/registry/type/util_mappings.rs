@@ -33,12 +33,6 @@ struct UtilMappingsJson {
 static LOADED: OnceLock<UtilMappings> = OnceLock::new();
 
 impl UtilMappings {
-    /// Path to the util.json mappings file (for external loading support)
-    ///
-    /// Currently unused - mappings are loaded from the embedded resource
-    /// via `include_str!`. If external file loading is needed, this path
-    /// constant is available for use with `std::fs::read_to_string`.
-    #[allow(dead_code)]
     const INPUT: &'static str = "mappings/util.json";
 
     /// Gets the loaded util mappings, or loads them if they weren't yet
@@ -48,10 +42,9 @@ impl UtilMappings {
         })
     }
 
-    /// Load util mappings from the embedded JSON file
+    /// Load util mappings from the resources
     fn load() -> Result<Self, Box<dyn std::error::Error>> {
-        let json_data = include_str!("../../../../../resources/mappings/util.json");
-        let parsed: UtilMappingsJson = serde_json::from_str(json_data)?;
+        let parsed: UtilMappingsJson = serde_json::from_str(&crate::resources::text(Self::INPUT))?;
 
         let game_master_blocks = parsed
             .game_master_blocks

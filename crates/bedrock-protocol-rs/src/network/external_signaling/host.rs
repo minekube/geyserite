@@ -11,7 +11,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -84,6 +84,11 @@ struct Admitted {
     sessions: HashSet<SocketAddr>,
     refused_since_warning: usize,
     warned: Option<Instant>,
+    accepted: u64,
+    /// Attempts to use a token or an address twice.
+    replayed: u64,
+    /// Players turned away because this host is full or stopping.
+    turned_away: u64,
 }
 
 pub(super) struct Host {
@@ -98,6 +103,9 @@ pub(super) struct Host {
     accepted: mpsc::Sender<Connection>,
     admitted: Mutex<Admitted>,
     events: Mutex<VecDeque<Event>>,
+    dropped_events: AtomicU64,
+    /// First packets without a real token.
+    invalid: AtomicU64,
     draining: AtomicBool,
 }
 
@@ -115,6 +123,8 @@ impl Host {
             accepted,
             admitted: Mutex::default(),
             events: Mutex::default(),
+            dropped_events: AtomicU64::new(0),
+            invalid: AtomicU64::new(0),
             draining: AtomicBool::new(false),
         });
         let arriving = Arc::downgrade(&host);
@@ -146,7 +156,25 @@ impl Host {
         let mut events = self.events.lock().unwrap_or_else(PoisonError::into_inner);
         if events.len() < MAX_EVENTS {
             events.push_back(Event { ticket: ticket.clone(), stage, reason, occurred_at: unix_millis(), remote });
+        } else {
+            self.dropped_events.fetch_add(1, Ordering::Relaxed);
         }
+    }
+
+    /// What became of the players so far, for the operator.
+    pub fn stats(&self) -> Value {
+        let admitted = self.admitted();
+        json!({
+            "admission": {
+                "sessions": admitted.sessions.len(),
+                "claims": admitted.claims.len(),
+                "invalid": self.invalid.load(Ordering::Relaxed),
+                "replayRejected": admitted.replayed,
+                "capacityRejected": admitted.turned_away,
+                "accepted": admitted.accepted,
+            },
+            "droppedEvents": self.dropped_events.load(Ordering::Relaxed),
+        })
     }
 
     fn admitted(&self) -> MutexGuard<'_, Admitted> {
@@ -166,12 +194,12 @@ impl Host {
             return;
         };
         let now = unix_millis();
-        let Some(admission) = self.keys.open(local, remote, now) else {
+        let admission = self.keys.open(local, remote, now);
+        let Some(admission) = admission.filter(|opened| check.verify(opened.local_password.as_bytes(), hmac_sha1))
+        else {
+            self.invalid.fetch_add(1, Ordering::Relaxed);
             return;
         };
-        if !check.verify(admission.local_password.as_bytes(), hmac_sha1) {
-            return;
-        }
         let ticket = admission.id.clone();
         let (who, taken) = if admission.claims.is_diagnostic() {
             ("check", self.check(admission, first))
@@ -227,15 +255,18 @@ impl Host {
         source: SocketAddr,
         now: u64,
     ) -> Result<Reservation, String> {
+        let mut admitted = self.admitted();
         if !self.is_serving() {
+            admitted.turned_away += 1;
             return Err("this host is stopping".to_owned());
         }
-        let mut admitted = self.admitted();
         admitted.claims.retain(|_, expires_at| *expires_at > now);
         if admitted.claims.contains_key(&ticket) || admitted.sessions.contains(&source) {
+            admitted.replayed += 1;
             return Err("the token or its sender is connected already".to_owned());
         }
         if admitted.sessions.len() >= MAX_SESSIONS || admitted.claims.len() >= MAX_CLAIMS {
+            admitted.turned_away += 1;
             admitted.refused_since_warning += 1;
             if admitted.warned.is_none_or(|warned| warned.elapsed() >= WARNING_INTERVAL) {
                 warn!(
@@ -250,6 +281,7 @@ impl Host {
         }
         admitted.claims.insert(ticket.clone(), expires_at);
         admitted.sessions.insert(source);
+        admitted.accepted += 1;
         drop(admitted);
         Ok(Reservation { host: self.clone(), ticket, source })
     }
@@ -410,7 +442,8 @@ mod tests {
         let login = OperatorIdentity::generate("player").public_key();
         let dialer = Dialer::new("127.0.0.1:0").await;
         let port = arrivals.host.mux.port();
-        let answered = async |request: &[u8]| {
+        let quiet = Duration::from_millis(250);
+        let answered = async |request: &[u8], patience| {
             dialer.socket.send_to(request, ("127.0.0.1", port)).await.unwrap();
             let mut response = [0; 2048];
             let answer = async {
@@ -419,7 +452,7 @@ mod tests {
                     dialer.socket.recv_from(&mut response).await.unwrap();
                 }
             };
-            timeout(Duration::from_millis(250), answer).await.is_ok()
+            timeout(patience, answer).await.is_ok()
         };
         let issued = key.credentials(&arrivals.host, "droppedClient", login, 30_000);
         let unknown_key = format!("NXS1K009{}", &issued.ufrag[8..]);
@@ -429,22 +462,26 @@ mod tests {
             (format!("{}:someoneElse", issued.ufrag), issued.password.clone()),
             ("unknownHostUfrag:droppedClient".to_owned(), issued.password.clone()),
         ] {
-            assert!(!answered(&check(&username, &password)).await, "{username}");
+            assert!(!answered(&check(&username, &password), quiet).await, "{username}");
         }
-        assert!(!answered(&[0; 40]).await);
+        assert!(!answered(&[0; 40], quiet).await);
         assert_eq!(arrivals.host.admitted().claims.len(), 0);
 
         let request = check(&format!("{}:droppedClient", issued.ufrag), &issued.password);
-        assert!(answered(&request).await, "the forgeries did not use the token up");
-        assert!(answered(&request).await, "a repeated packet belongs to the same connection");
+        assert!(answered(&request, SOON).await, "the forgeries did not use the token up");
+        assert!(answered(&request, SOON).await, "a repeated packet belongs to the same connection");
         assert_eq!(arrivals.host.take_events(MAX_EVENTS).len(), 1);
 
-        // Neither the token from elsewhere nor another one from here gets a second connection
+        // The token from elsewhere belongs to the connection it opened, another one from here is refused
         let elsewhere = Dialer::new("127.0.0.1:0").await;
         elsewhere.socket.send_to(&request, ("127.0.0.1", port)).await.unwrap();
         let second = key.credentials(&arrivals.host, "droppedClient", login, 30_000);
-        assert!(!answered(&check(&format!("{}:droppedClient", second.ufrag), &second.password)).await);
-        assert_eq!(arrivals.host.admitted().sessions.len(), 1);
+        assert!(!answered(&check(&format!("{}:droppedClient", second.ufrag), &second.password), quiet).await);
+        eventually("the attempt is counted", || arrivals.host.admitted().replayed > 0).await;
+        let admission = json!({
+            "sessions": 1, "claims": 1, "invalid": 4, "replayRejected": 1, "capacityRejected": 0, "accepted": 1,
+        });
+        assert_eq!(arrivals.host.stats(), json!({ "admission": admission, "droppedEvents": 0 }));
     }
 
     #[tokio::test]
@@ -462,5 +499,17 @@ mod tests {
         assert_eq!(host.admitted().claims.len(), 1);
         host.drain();
         assert!(host.reserve("new".into(), 9000, source(9), 2000).is_err());
+        let admission = &host.stats()["admission"];
+        assert_eq!((&admission["capacityRejected"], &admission["accepted"]), (&json!(2), &json!(MAX_SESSIONS + 1)));
+    }
+
+    #[tokio::test]
+    async fn reports_nobody_fetches_are_counted() {
+        let host = Arrivals::open("127.0.0.1:0").await.host.clone();
+        for _ in 0..MAX_EVENTS + 3 {
+            host.report(&"ticket".into(), Event::SEEN, "token_and_stun_validated", None);
+        }
+        assert_eq!(host.stats()["droppedEvents"], 3);
+        assert_eq!(host.take_events(usize::MAX).len(), MAX_EVENTS);
     }
 }

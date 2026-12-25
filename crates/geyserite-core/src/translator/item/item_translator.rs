@@ -23,7 +23,6 @@ use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 use crate::registry::populator::data_component_registry_populator::default_components_for_item;
 use crate::registry::ItemMapping;
 use crate::session::GeyserSession;
-use crate::session::cache::tags::EnchantmentTag;
 use crate::translator::item::{item_details, CustomItemTranslator};
 use crate::translator::item::item_name::{append, custom_name, java_custom_name, lore_line, with_fallback_style};
 use crate::translator::item::potion_text::effect_info;
@@ -66,7 +65,7 @@ impl ItemTranslator {
         // Look up the item mapping
         let mapping = session.item_mappings().get_mapping(item.java_id());
         if mapping.is_none() {
-            tracing::warn!("No item mapping for java_id={}", item.java_id());
+            tracing::debug!("No item mapping for java_id={}", item.java_id());
             return BedrockItemData::AIR;
         }
         let mapping = mapping.unwrap();
@@ -168,7 +167,9 @@ impl ItemTranslator {
         };
         let components =
             item.gather_components(&mapping.java_identifier, &session.component_cache().read());
-        components.contains(DataComponentType::Tool)
+        // Java still has the components that the server removed in its map, without a value
+        let removed = item.component_patch().is_some_and(|patch| patch.is_removed(DataComponentType::Tool));
+        (removed || components.contains(DataComponentType::Tool))
             && CustomItemTranslator::get_custom_item(session, item, &components, mapping).is_some()
     }
 
@@ -474,7 +475,7 @@ fn build_bedrock_nbt(
     }
     lore.extend(unbreakable_lore(data_components, tooltip, &locale));
     if session.advanced_tooltips() && !tooltip_options::hide_tooltip(data_components) {
-        lore.extend(advanced_tooltip(java_identifier, data_components, &locale));
+        lore.extend(advanced_tooltip(java_identifier, data_components, patch, &locale));
     }
 
     let mut display: HashMap<String, nbtx::Value> = HashMap::new();
@@ -570,22 +571,24 @@ fn translate_enchantments(
     tag: &mut Compound,
     lore: &mut Vec<String>,
 ) {
-    let mut sorted: Vec<_> = enchantments.iter().collect();
-    if sorted.len() > 1 {
+    let mut sorted = Vec::new();
+    for entry in enchantments {
+        match registries.registry(JavaRegistries::ENCHANTMENT).get(entry.id) {
+            Some(enchantment) => sorted.push((entry, enchantment)),
+            None => tracing::debug!("Unknown Java enchantment while translating an item: {}", entry.id),
+        }
+    }
+    let tags = registries.enchantment_tags();
+    if enchantments.len() > 1 {
         // Those in the tag come first, in its order
-        let order = registries.raw_tag(&EnchantmentTag::TOOLTIP_ORDER);
-        let position = |id: i32| order.iter().position(|other| *other == id);
-        sorted.retain(|entry| entry.level > 0 || position(entry.id).is_none());
-        sorted.sort_by_key(|entry| position(entry.id).unwrap_or(usize::MAX));
+        let place = |id| tags.tooltip_order.get(&id);
+        sorted.retain(|(entry, _)| entry.level > 0 || place(entry.id).is_none());
+        sorted.sort_by_key(|(entry, _)| place(entry.id).copied().unwrap_or(usize::MAX));
     }
 
     let mut bedrock_enchantments = Vec::new();
     let mut java_only_lines = Vec::new();
-    for entry in sorted {
-        let Some(enchantment) = registries.registry(JavaRegistries::ENCHANTMENT).get(entry.id) else {
-            tracing::debug!("Unknown Java enchantment while translating an item: {}", entry.id);
-            continue;
-        };
+    for (entry, enchantment) in sorted {
         if let Some(bedrock) = enchantment.bedrock_enchantment {
             bedrock_enchantments.push(nbtx::Value::Compound(HashMap::from([
                 ("id".to_string(), nbtx::Value::Short(bedrock.id() as i16)),
@@ -594,7 +597,7 @@ fn translate_enchantments(
         } else {
             add_glint(tag);
             if shown {
-                java_only_lines.push(lore_line(enchantment_name(registries, entry, enchantment), locale));
+                java_only_lines.push(lore_line(enchantment_name(entry, enchantment, tags.curses.contains(&entry.id)), locale));
             }
         }
     }
@@ -613,11 +616,11 @@ fn add_glint(tag: &mut Compound) {
 ///
 /// Ported from: `Item.enchantmentName`
 fn enchantment_name(
-    registries: &JavaRegistryProvider,
-    Enchantment { id, level }: &Enchantment,
+    Enchantment { level, .. }: &Enchantment,
     enchantment: &crate::item::Enchantment,
+    is_curse: bool,
 ) -> serde_json::Value {
-    let color = if registries.is(&EnchantmentTag::CURSE, *id) { "red" } else { "gray" };
+    let color = if is_curse { "red" } else { "gray" };
     let description = parse_component(enchantment.description.as_deref().unwrap_or_default());
     let mut name = with_fallback_style(description, &[("color", color.into())]);
     if *level != 1 || enchantment.max_level != 1 {
@@ -678,6 +681,7 @@ fn insert_item_state(
 fn advanced_tooltip(
     java_identifier: &str,
     components: &DataComponents,
+    patch: Option<&DataComponents>,
     locale: &str,
 ) -> Vec<String> {
     let mut lore = Vec::new();
@@ -695,10 +699,11 @@ fn advanced_tooltip(
         ));
     }
     lore.push(format!("§r§8{java_identifier}"));
+    // Java also counts those that the server removed
+    let count = components.component_types().count() + patch.map_or(0, |it| it.removed_types().count());
     lore.push(convert_message(
         &format!(
-            r#"{{"translate":"item.components","color":"dark_gray","with":["{}"]}}"#,
-            components.component_types().count()
+            r#"{{"translate":"item.components","color":"dark_gray","with":["{count}"]}}"#
         ),
         locale,
     ));
@@ -1408,6 +1413,40 @@ mod tests {
         );
         let (lines, tag) = lore_and_tag(&registries, &hidden);
         assert!(lines.is_empty() && tag.contains_key("ench"));
+    }
+
+    /// A server can send as many as it wants, also those that don't exist. This took more than a
+    /// minute when each of them was searched for in the tags.
+    #[test]
+    fn many_enchantments_are_sorted_quickly() {
+        use crate::session::cache::registry::TagCache;
+        use geyserite_protocol_java::data::ResourceKey;
+        const KNOWN: i32 = 6;
+        const MANY: i32 = 100_000;
+        let order: Vec<_> = (0..MANY).rev().collect();
+        let curses = (KNOWN..MANY).collect();
+        let tags = HashMap::from([
+            (ResourceKey::minecraft("tooltip_order"), order),
+            (ResourceKey::minecraft("curse"), curses),
+        ]);
+        let tags = HashMap::from([(ResourceKey::parse(JavaRegistries::ENCHANTMENT.name), tags)]);
+        let registries = enchantments(text("Breach"), 4).with_tags(TagCache::new(tags));
+        let entries: Vec<_> = (0..MANY).map(|id| (id, 1)).collect();
+        let components = enchanted(&entries);
+
+        let started = std::time::Instant::now();
+        let (lore, tag) = lore_and_tag(&registries, &components);
+        // Items with few enchantments don't go through the whole tags either
+        let usual = enchanted(&[(1, 1), (3, 1)]);
+        for _ in 0..500 {
+            assert_eq!(lore_and_tag(&registries, &usual).0.len(), 2);
+        }
+        let seconds = started.elapsed().as_secs_f32();
+
+        assert!(seconds < 5.0, "{seconds} s");
+        assert_eq!(lore.len(), 5);
+        assert!(lore[0].contains("Untagged") && lore[4].contains("Unused"), "{lore:?}");
+        assert!(matches!(&tag["ench"], nbtx::Value::List(list) if list.len() == 1));
     }
 
     #[test]

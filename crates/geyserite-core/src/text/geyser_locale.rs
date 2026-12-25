@@ -224,6 +224,57 @@ fn unescape(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::permissions::Permissions;
+
+    /// All Rust files below a folder
+    fn rust_files(folder: &Path, files: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                rust_files(&path, files);
+            } else if path.extension().is_some_and(|extension| extension == "rs") {
+                files.push(path);
+            }
+        }
+    }
+
+    /// Permissions look like texts, too
+    fn is_permission(key: &str) -> bool {
+        key == Permissions::SERVER_SETTINGS || key.starts_with("geyser.command.") || key.starts_with("geyser.extension.")
+    }
+
+    /// Players see the key of a text that is missing, which happens when the translations are too old.
+    #[test]
+    fn every_text_we_name_exists() {
+        let english = parse_properties(&crate::resources::text(&format!("languages/texts/{ENGLISH}.properties")));
+        let string = regex::Regex::new(r#""(?:[^"\\]|\\.)*""#).unwrap();
+        let key = regex::Regex::new(r"\bgeyser(?:\.[\w{}]+){2,}").unwrap();
+        let mut files = Vec::new();
+        for name in ["geyserite-core", "geyserite-standalone"] {
+            rust_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(name).join("src"), &mut files);
+        }
+        let mut found = 0;
+        for file in files {
+            let source = std::fs::read_to_string(&file).unwrap();
+            for line in source.lines().filter(|line| !line.trim_start().starts_with("//")) {
+                for string in string.find_iter(line) {
+                    let string = string.as_str().replace("\\n", " ");
+                    for key in key.find_iter(&string).map(|key| key.as_str()) {
+                        // Some have a part that is filled in: `geyser.commands.{name}.desc`
+                        let parts: Vec<&str> = key.split(['{', '}']).step_by(2).collect();
+                        let fits = |text: &String| match parts[..] {
+                            [whole] => text == whole,
+                            _ => text.starts_with(parts[0]) && text.ends_with(parts[parts.len() - 1]),
+                        };
+                        let exists = english.iter().any(|(key, _)| fits(key));
+                        assert!(exists || is_permission(key), "{}: there is no text {key}", file.display());
+                        found += usize::from(exists);
+                    }
+                }
+            }
+        }
+        assert!(found > 100, "found only {found}, so this test looks in the wrong place");
+    }
 
     #[test]
     fn properties_are_read_like_java() {

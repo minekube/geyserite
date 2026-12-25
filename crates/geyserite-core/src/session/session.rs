@@ -1498,7 +1498,7 @@ impl GeyserSession {
         self.simulated_vehicle().is_some_and(|vehicle| vehicle.geyser_id() == geyser_id)
     }
 
-    pub fn sync_client_vehicle_position(&self, geyser_id: u64, position: crate::entity::Vec3f) {
+    pub fn sync_client_vehicle_position(&self, geyser_id: u64, position: [f64; 3]) {
         self.change_mounted_vehicle(geyser_id, |vehicle| vehicle.component_mut().move_absolute(position));
     }
 
