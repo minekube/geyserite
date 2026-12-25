@@ -16,6 +16,7 @@ use geyserite_protocol_java::packets::serverbound::{
 use geyserite_protocol_java::MinecraftPacket;
 use nbtx::Value;
 use serde_json::{json, Value as Json};
+use serial_test::serial;
 
 use crate::session::GeyserSession;
 use crate::text::{GeyserLocale, MinecraftLocale};
@@ -206,6 +207,39 @@ async fn texts_do_not_take_over_the_format_of_the_form() {
 }
 
 #[tokio::test]
+#[serial]
+async fn texts_are_translated_when_the_player_sees_them() {
+    let translate = |key: &str| json!({ "translate": key });
+    let mut player = Player::new().await;
+    let text = |name: &str| json!({ "type": "text", "key": name, "label": translate("dialog.label") });
+    let options = json!([{ "id": "a", "display": translate("dialog.option") }, { "id": "b" }]);
+    let option = json!({ "type": "single_option", "key": "b", "label": translate("dialog.label"), "options": options });
+    player.show(json!({
+        "type": "multi_action",
+        "title": translate("dialog.title"),
+        "body": { "type": "plain_message", "contents": translate("dialog.body") },
+        "after_action": "none",
+        "inputs": [text("a"), option],
+        "actions": [{ "label": translate("dialog.button"), "action": { "type": "custom", "id": "a" } }],
+    }));
+    // The dialog was read in the other language
+    let translations = json!({
+        "dialog.title": "Titel", "dialog.body": "Inhalt", "dialog.label": "Feld", "dialog.option": "Wahl",
+        "dialog.button": "Knopf",
+    });
+    MinecraftLocale::load_locale_from_string("xx_dialogs", &translations.to_string()).unwrap();
+    player.session.set_language_for_test("xx_dialogs");
+    let form = player.answer(Some(json!([null, "", 0, 0])));
+    let texts: Vec<_> = form["content"].as_array().unwrap().iter().map(|field| &field["text"]).collect();
+    assert_eq!((&form["title"], &texts[..3]), (&json!("Titel"), &[&json!("Inhalt"), &json!("Feld"), &json!("Feld")][..]));
+    assert_eq!((&form["content"][2]["options"], &form["content"][3]["options"]), (&json!(["Wahl", "b"]), &json!(["Knopf"])));
+
+    // Only components are translated, a text that looks like a key isn't one
+    let form = player.show(json!({ "type": "notice", "title": "dialog.title", "action": { "label": "" } }));
+    assert_eq!((&form["title"], button_texts(&form)), (&json!("dialog.title"), vec![""]));
+}
+
+#[tokio::test]
 async fn a_broken_dialog_does_not_close_the_open_one() {
     let mut player = Player::new().await;
     player.show(json!({ "type": "notice", "title": "a", "action": button("ok") }));
@@ -214,6 +248,11 @@ async fn a_broken_dialog_does_not_close_the_open_one() {
         json!({ "type": "confirmation", "title": "a", "yes": button("yes") }),
         json!({ "type": "notice", "title": "a", "inputs": [{ "type": "unknown", "key": "a", "label": "a" }] }),
         json!({ "type": "notice", "title": "a", "body": 5 }),
+        json!({ "type": "notice", "title": { "unknown": "a" } }),
+        json!({ "type": "notice", "title": "a", "action": {
+            "label": "a", "action": { "type": "show_dialog", "dialog": "missing" },
+        } }),
+        json!({ "type": "dialog_list", "title": "a", "dialogs": ["missing"] }),
     ] {
         assert_eq!(player.show(broken), Json::Null);
     }
@@ -471,6 +510,8 @@ async fn a_list_shows_the_dialogs_of_the_registry() {
         (json!(["minecraft:rules", "help"]), vec!["Read the rules", "Help"]),
         (notice("Inline"), vec!["Inline"]),
         (json!([notice("A"), notice("B")]), vec!["A", "B"]),
+        // Both in one list, where NBT needs a compound around the key
+        (json!([{ "": "help" }, notice("B")]), vec!["Help", "B"]),
         (json!("#missing"), vec![]),
     ] {
         assert_eq!(button_texts(&player.show(list(dialogs))), buttons);

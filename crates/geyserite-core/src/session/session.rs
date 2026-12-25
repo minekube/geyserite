@@ -1215,6 +1215,13 @@ impl GeyserSession {
             .unwrap_or_else(|| "en_US".to_string())
     }
 
+    /// The language of the player, without downloading its translations
+    #[cfg(test)]
+    pub fn set_language_for_test(&self, language_code: &str) {
+        let data = crate::auth::ClientData { language_code: language_code.to_string(), ..Default::default() };
+        *self.client_data.write() = Some(data);
+    }
+
     /// Get the Xbox UID
     pub fn xuid(&self) -> Option<String> {
         self.xuid.read().clone()
