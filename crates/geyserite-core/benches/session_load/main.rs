@@ -1,6 +1,6 @@
 //! Measures what a player costs, without a real client.
 //!
-//! `cargo bench -p geyserite-core --bench session_load -- [--sessions 10] [--mobs 120] [--seconds 10] [--apart]`
+//! `cargo bench -p geyserite-core --bench session_load -- [--sessions 10] [--mobs 120] [--seconds 10] [--apart] [--allocations]`
 //!
 //! It starts the real Geyser and connects RakNet clients that run in a second process, so that
 //! what they need isn't counted. The packets of the Java server go through `JavaPacketHandler`,
@@ -12,6 +12,7 @@ mod peer;
 mod traffic;
 
 use std::net::SocketAddr;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -43,6 +44,8 @@ struct Options {
     stress: bool,
     /// Whether everyone is somewhere else, so that no two players see the same chunk
     apart: bool,
+    /// Whether to show what allocates while everyone plays
+    allocations: bool,
 }
 
 impl Options {
@@ -58,6 +61,7 @@ impl Options {
             seconds: number("--seconds", 10),
             stress: args.iter().any(|arg| arg == "--stress"),
             apart: args.iter().any(|arg| arg == "--apart"),
+            allocations: args.iter().any(|arg| arg == "--allocations"),
         }
     }
 }
@@ -253,6 +257,7 @@ async fn play(players: &[Player], peers: &Peers, options: &Options) {
     // The backlog of the join is not part of it
     tokio::time::sleep(Duration::from_secs(2)).await;
 
+    heap::WATCHED.store(options.allocations, Ordering::Relaxed);
     let before = heap::usage();
     let start = Instant::now();
     let tasks: Vec<_> = players
@@ -286,6 +291,7 @@ async fn play(players: &[Player], peers: &Peers, options: &Options) {
     waits.sort();
     let time = start.elapsed().as_secs_f64();
     let after = heap::usage();
+    heap::WATCHED.store(false, Ordering::Relaxed);
     let cpu = (after.cpu - before.cpu).as_secs_f64();
     println!(
         "playing: {:.2} % of a core per player, {:.0} allocations per player and tick",
@@ -299,6 +305,9 @@ async fn play(players: &[Player], peers: &Peers, options: &Options) {
         millis(waits[waits.len() - 1]),
     );
     let ticks: Vec<u64> = players.iter().map(|player| player.session.ticks()).collect();
+    if options.allocations {
+        heap::print_allocating_functions();
+    }
     println!("session ticks: {ticks:?}, open sessions: {}", players.iter().filter(|it| !it.session.is_closed()).count());
 }
 
