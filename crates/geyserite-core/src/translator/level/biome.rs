@@ -30,19 +30,12 @@ impl BiomeTranslator {
         let palette = biome_data.palette();
 
         match palette {
-            Palette::Singleton(p) => {
+            Palette::Singleton(java_biome_id) => {
                 // Single biome for entire section - very efficient
-                let java_biome_id = p.state();
-                let bedrock_biome_id = biome_lookup(java_biome_id);
-                BlockStorage::with_version(bedrock_biome_id, BitArrayVersion::V0)
+                BlockStorage::with_version(biome_lookup(*java_biome_id), BitArrayVersion::V0)
             }
-            Palette::List(p) => {
-                Self::convert_palette_biome(biome_data, p.states(), &biome_lookup)
-            }
-            Palette::Map(p) => {
-                Self::convert_palette_biome(biome_data, p.states(), &biome_lookup)
-            }
-            Palette::Global(_) => {
+            Palette::List(states) => Self::convert_palette_biome(biome_data, states, &biome_lookup),
+            Palette::Global => {
                 // Global palette - iterate through all biome positions
                 Self::convert_global_biome(biome_data, &biome_lookup)
             }
@@ -176,7 +169,6 @@ pub fn identity_biome_lookup(java_id: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use geyserite_protocol_java::data::chunk::palettes::SingletonPalette;
 
     #[test]
     fn test_uniform_list_palette_biome_takes_singleton_fast_path() {
@@ -185,11 +177,10 @@ mod tests {
         // default `BitStorage::new` fill value) should still produce a singleton `BlockStorage`
         // via the fast-path, matching commit 79aab691d ("Add biome uniform-section fast-path").
         use crate::level::chunk::BlockStorage as BedrockBlockStorage;
-        use geyserite_protocol_java::data::chunk::{BitStorage, ListPalette};
+        use geyserite_protocol_java::data::chunk::BitStorage;
 
         let storage = BitStorage::new(2, 64); // all entries default to index 0
-        let list_palette = ListPalette::with_states(2, vec![42, 43, 44]);
-        let palette = Palette::List(list_palette);
+        let palette = Palette::List(vec![42, 43, 44]);
         let biome_data = DataPalette::new(palette, Some(storage), geyserite_protocol_java::data::PaletteType::Biome, 64);
 
         let result = BiomeTranslator::to_bedrock_biome(&biome_data, identity_biome_lookup);
@@ -204,12 +195,11 @@ mod tests {
     fn test_non_uniform_list_palette_biome_expands_fully() {
         // Sanity check the fast-path's negative case: when entries differ, the full 4096-entry
         // expansion still runs (palette should contain both distinct biome ids).
-        use geyserite_protocol_java::data::chunk::{BitStorage, ListPalette};
+        use geyserite_protocol_java::data::chunk::BitStorage;
 
         let mut storage = BitStorage::new(2, 64);
         storage.set(1, 1); // one entry differs from the rest (still index 0)
-        let list_palette = ListPalette::with_states(2, vec![42, 43]);
-        let palette = Palette::List(list_palette);
+        let palette = Palette::List(vec![42, 43]);
         let biome_data = DataPalette::new(palette, Some(storage), geyserite_protocol_java::data::PaletteType::Biome, 64);
 
         let result = BiomeTranslator::to_bedrock_biome(&biome_data, identity_biome_lookup);
@@ -222,7 +212,7 @@ mod tests {
     #[test]
     fn test_singleton_biome() {
         // Create a singleton palette (all same biome)
-        let palette = Palette::Singleton(SingletonPalette::new(1));
+        let palette = Palette::Singleton(1);
         let biome_data = DataPalette::new(palette, None, geyserite_protocol_java::data::PaletteType::Biome, 64);
 
         // Convert with identity lookup
