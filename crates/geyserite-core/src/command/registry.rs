@@ -2,6 +2,7 @@
 //!
 //! Ported from: org/geysermc/geyser/command/CommandRegistry.java
 //! Ported from: org/geysermc/geyser/command/ExceptionHandlers.java
+//! Ported from: org/geysermc/geyser/command/GeyserPermission.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/command/CommandRegistry.java
 
 use std::collections::{BTreeMap, HashSet};

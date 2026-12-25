@@ -1,6 +1,7 @@
 //! Hashes the components of an item
 //!
 //! Ported from: org/geysermc/geyser/item/hashing/DataComponentHashers.java
+//! Ported from: org/geysermc/geyser/item/hashing/data/ItemContainerSlot.java
 
 use geyserite_protocol_java::data::DataComponentType as Type;
 use geyserite_protocol_java::data::DataComponentValue as Value;

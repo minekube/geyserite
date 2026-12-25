@@ -1,8 +1,13 @@
 //! Floodgate hostname authentication payloads for Java backends.
 //!
 //! Ported from: org/geysermc/geyser/session/GeyserSessionAdapter.java
+//! Ported from: org/geysermc/floodgate/crypto/AesCipher.java
+//! Ported from: org/geysermc/floodgate/crypto/AesKeyProducer.java
+//! Ported from: org/geysermc/floodgate/crypto/Base64Topping.java
+//! Ported from: org/geysermc/floodgate/crypto/FloodgateCipher.java
+//! Ported from: org/geysermc/floodgate/util/BedrockData.java
+//! Ported from: org/geysermc/floodgate/util/InvalidFormatException.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSessionAdapter.java
-//! Cipher/data references: common/src/main/java/org/geysermc/floodgate/{crypto,util}/
 
 use aes::{Aes192, Aes256};
 use aes_gcm::{

@@ -5,7 +5,8 @@
 //!              org/geysermc/geyser/session/cache/waypoint/CoordinatesWaypoint.java,
 //!              org/geysermc/geyser/session/cache/waypoint/ChunkWaypoint.java,
 //!              org/geysermc/geyser/session/cache/waypoint/AzimuthWaypoint.java,
-//!              org/geysermc/geyser/session/cache/waypoint/TickingWaypoint.java
+//!              org/geysermc/geyser/session/cache/waypoint/TickingWaypoint.java,
+//!              org/geysermc/geyser/session/cache/waypoint/WaypointUpdateFlags.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/waypoint/WaypointCache.java
 //!
 //! Manages waypoint markers that appear on the Bedrock locator bar. Protocol
