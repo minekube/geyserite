@@ -5,7 +5,7 @@
 
 use crate::pack::{GeyserResourcePack, ResourcePackHolder};
 use crate::util::{GeyserIntegratedPackUtil, INTEGRATED_PACK_UUID};
-use geyserite_api::pack::option::ResourcePackOption;
+use geyserite_api::pack::option::{PriorityOption, ResourcePackOption};
 use geyserite_api::pack::{
     ResourcePack, ResourcePackException, ResourcePackExceptionCause, ResourcePackOptionType,
 };
@@ -24,11 +24,10 @@ impl GeyserDefineResourcePacksEventImpl {
     /// * `pack_map` - Map of pack UUIDs to pack holders
     pub fn new(pack_map: HashMap<Uuid, ResourcePackHolder>) -> Self {
         let mut event = Self { packs: pack_map };
-        <Self as GeyserIntegratedPackUtil>::register_geyser_pack(&mut event);
+        event.register_geyser_pack();
         event
     }
 
-    /// Returns the packs map
     /// Returns the packs map
     pub fn packs(&self) -> &HashMap<Uuid, ResourcePackHolder> {
         &self.packs
@@ -60,7 +59,7 @@ impl GeyserDefineResourcePacksEventImpl {
         resource_pack: &GeyserResourcePack,
         options: Option<&[&dyn ResourcePackOption]>,
     ) -> Result<(), ResourcePackException> {
-        <Self as GeyserIntegratedPackUtil>::pre_process_pack(resource_pack)?;
+        self.pre_process_pack(resource_pack)?;
 
         let uuid = resource_pack.uuid();
         if self.packs.contains_key(&uuid) {
@@ -180,6 +179,11 @@ impl GeyserDefineResourcePacksEventImpl {
 }
 
 impl GeyserIntegratedPackUtil for GeyserDefineResourcePacksEventImpl {
+    fn put_integrated_pack(&mut self, pack: &GeyserResourcePack) -> Result<(), ResourcePackException> {
+        self.packs.insert(INTEGRATED_PACK_UUID, ResourcePackHolder::of(pack.clone()));
+        self.register_options(INTEGRATED_PACK_UUID, &[&PriorityOption::new(PriorityOption::LOW).expect("in range")])
+    }
+
     fn unregister_integrated_pack(&mut self) {
         self.unregister(INTEGRATED_PACK_UUID);
     }
@@ -189,3 +193,22 @@ impl GeyserIntegratedPackUtil for GeyserDefineResourcePacksEventImpl {
     }
 }
 impl geyserite_api::event::Event for GeyserDefineResourcePacksEventImpl {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a reload does, with the integrated pack still known from before.
+    #[test]
+    fn has_the_integrated_pack_every_time() {
+        for _ in 0..2 {
+            let mut event = GeyserDefineResourcePacksEventImpl::new(HashMap::new());
+            assert!(event.integrated_pack_registered());
+            assert!(event.has_option(INTEGRATED_PACK_UUID, ResourcePackOptionType::Priority).unwrap());
+
+            let second = event.packs()[&INTEGRATED_PACK_UUID].pack().clone();
+            assert!(event.register(&second, None).is_err(), "there can only be one");
+            assert!(event.integrated_pack_registered());
+        }
+    }
+}
