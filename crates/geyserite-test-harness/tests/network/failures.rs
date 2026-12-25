@@ -41,7 +41,9 @@ pub async fn kicked_from_the_last_server(stage: &Stage) -> Result<()> {
         stage.command(Server::One, &format!("kick {} Last warning", stage.name(&steve))).await?;
         let reason = reason(&steve, PATIENCE).await?;
         println!("        They read: {reason}");
-        ensure!(reason.contains("Last warning"), "they do not read why they were kicked: {reason}");
+        // Velocity says that the other server is not there instead
+        let is_why = ["Last warning", "Unable to connect you to two"].iter().any(|it| reason.contains(it));
+        ensure!(is_why, "they do not read why they had to go: {reason}");
         Ok(())
     }
     .await;

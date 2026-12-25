@@ -72,7 +72,7 @@ login, is not part of this.
 | Variable | Description |
 |----------|-------------|
 | `GEYSERITE_NETWORK_FRONT` | `velocity` or `gate` |
-| `GEYSERITE_NETWORK_JAVA_GEYSER` | The jar of the Java Geyser, which then plays instead of ours. A scenario that fails there, too, asks for more than the original does |
+| `GEYSER_JAR` | With `GEYSERITE_BIN=e2e/network/java-geyser.sh`, the jar of the Java Geyser, which then plays instead of ours. A scenario that fails there, too, asks for more than the original does |
 | `GEYSERITE_BIN`, `GEYSERITE_LIVE_KEEP_PAPER` | As above. The second one keeps the whole network |
 
 ## Clients and servers that misbehave

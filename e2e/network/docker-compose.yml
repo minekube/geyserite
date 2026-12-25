@@ -95,21 +95,6 @@ services:
     mem_limit: 700m
     cpus: 2
 
-  # The original, to see what it does in the same place
-  java:
-    image: itzg/minecraft-server:java25
-    container_name: geyserite-proxy-java
-    profiles: [java]
-    extra_hosts: *nobody_outside
-    entrypoint: ["java", "-Xmx700m", "-DGeyser.RakRateLimitingDisabled=true", "-jar", "geyser.jar", "--nogui"]
-    working_dir: /geyser
-    ports:
-      - "127.0.0.1:${GEYSERITE_NETWORK_JAVA_PORT:-25656}:19132/udp"
-    volumes:
-      - ${GEYSERITE_NETWORK_JAVA:-/dev/null}:/geyser
-    mem_limit: 1200m
-    cpus: 2
-
   gate:
     image: ghcr.io/minekube/gate:v0.84.17
     container_name: geyserite-proxy-gate

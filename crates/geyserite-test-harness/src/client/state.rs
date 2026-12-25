@@ -186,6 +186,14 @@ impl ClientState {
                 self.chunks.clear();
                 self.block_entities.clear();
                 self.entities.clear();
+                // The loading screen takes the place of a chest, and nobody sits on what is gone
+                self.open_container = None;
+                self.screen.vehicle = None;
+            };
+            NetworkChunkPublisherUpdatePacket => |p| {
+                // A client only keeps chunks within this distance
+                let (x, z, radius) = (p.position.x >> 4, p.position.z >> 4, p.radius as i32 >> 4);
+                self.chunks.retain(|(chunk_x, chunk_z), _| (chunk_x - x).abs().max((chunk_z - z).abs()) <= radius);
             };
             LevelChunkPacket => |p| self.on_chunk(p);
             UpdateBlockPacket => |p| if p.data_layer == 0 {

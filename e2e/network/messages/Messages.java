@@ -11,7 +11,7 @@ import org.bukkit.plugin.messaging.PluginMessageListener;
 
 public final class Messages extends JavaPlugin implements PluginMessageListener {
     private static final List<String> CHANNELS =
-        List.of("floodgate:form", "floodgate:transfer", "floodgate:packet", "bungeecord:main");
+        List.of("floodgate:form", "floodgate:transfer", "floodgate:packet", "BungeeCord");
     private final Map<String, List<String>> received = new ConcurrentHashMap<>();
 
     @Override

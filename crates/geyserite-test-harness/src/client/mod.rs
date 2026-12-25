@@ -293,6 +293,17 @@ impl Watch {
         self.shared.connection.close().await;
     }
 
+    /// Writes down what it received, without the chunks and the rest of long packets.
+    pub fn save_packets(&self, file: &std::path::Path) -> Result<()> {
+        let mut text = String::new();
+        for (_, packet) in &self.shared.state().history {
+            let packet = format!("{packet:?}");
+            let _ = writeln!(text, "{}", packet.chars().take(2000).collect::<String>());
+        }
+        std::fs::create_dir_all(file.parent().context("the file is in a directory")?)?;
+        std::fs::write(file, text).with_context(|| format!("{} can not be written", file.display()))
+    }
+
     /// What was wrong with the packets
     pub fn problems(&self) -> Vec<String> {
         self.shared.state().problems()

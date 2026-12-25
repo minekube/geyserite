@@ -32,8 +32,7 @@ macro_rules! scenarios {
 
 const USAGE: &str = "Usage: cargo test -p geyserite-test-harness --test network -- [name...] [--list]
 Runs the scenarios with one of the names in theirs, or all.
-GEYSERITE_NETWORK_FRONT=gate puts Gate in front of the servers instead of Velocity,
-GEYSERITE_NETWORK_JAVA_GEYSER=<jar> tests the Java Geyser instead of ours.";
+GEYSERITE_NETWORK_FRONT=gate puts Gate in front of the servers instead of Velocity.";
 const LONGEST: Duration = Duration::from_secs(180);
 
 #[tokio::main]
@@ -83,24 +82,17 @@ async fn main() -> Result<ExitCode> {
         Ok(other) => bail!("there is no proxy called {other}\n{USAGE}"),
     };
     let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("network");
-    let binary = match std::env::var_os("GEYSERITE_NETWORK_JAVA_GEYSER") {
-        Some(jar) => {
-            std::fs::create_dir_all(directory.join("java"))?;
-            std::fs::copy(jar, directory.join("java/geyser.jar"))?;
-            None
-        }
-        None => Some(proxy_binary()?),
-    };
+    let binary = proxy_binary()?;
     let keeps = std::env::var_os("GEYSERITE_LIVE_KEEP_PAPER").is_some();
     let started = Instant::now();
     let result = async {
         let network = Network::start(&directory, keeps).await?;
-        let mut stage = Stage::new(network, front, binary.as_deref(), &directory.join("proxy")).await?;
+        let mut stage = Stage::new(network, front, &binary, &directory.join("proxy")).await?;
         println!("The network with {front:?} runs after {:.1} s", started.elapsed().as_secs_f32());
         let mut failed = Vec::new();
         for (name, scenario) in chosen {
             let begun = Instant::now();
-            let problems = stage.check(*scenario, LONGEST).await;
+            let problems = stage.check(name, *scenario, LONGEST).await;
             let seconds = begun.elapsed().as_secs_f32();
             if problems.is_empty() {
                 println!("ok      {name} ({seconds:.1} s)");

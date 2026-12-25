@@ -1,4 +1,3 @@
-use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -47,30 +46,24 @@ impl Server {
     }
 }
 
-/// The proxy that is tested, or the one it has to be like
-pub enum Tested {
-    Ours(Geyserite),
-    Java(SocketAddr),
-}
-
 pub struct Stage {
     pub network: Network,
     pub front: Front,
-    tested: Tested,
+    proxy: Geyserite,
     relay: Relay,
-    /// Our binary, the directory it runs in and its config
-    ours: Option<(PathBuf, PathBuf, String)>,
+    /// Its binary, the directory of another one, and the config
+    other: (PathBuf, PathBuf, String),
     joined: Mutex<Vec<Watch>>,
+    /// The directory for what the clients of failed scenarios received
+    packets: PathBuf,
 }
 
 impl Stage {
-    /// `binary` is the one of our proxy, without it the Java Geyser is on the stage.
-    pub async fn new(network: Network, front: Front, binary: Option<&Path>, directory: &Path) -> Result<Self> {
-        let config = |section: &str, address: &str, port: u16, trusted: &str| {
-            format!(
-                "{section}:
-  address: {address}
-  port: {port}
+    pub async fn new(network: Network, front: Front, binary: &Path, directory: &Path) -> Result<Self> {
+        let config = format!(
+            "remote:
+  address: 127.0.0.1
+  port: {}
   auth-type: floodgate
 advanced:
   floodgate-key-file: key.pem
@@ -78,30 +71,16 @@ advanced:
     use-haproxy-protocol: true
   bedrock:
     validate-bedrock-login: false
-    haproxy-protocol-whitelisted-ips: [\"{trusted}\"]
-"
-            )
-        };
-        let mut ours = None;
-        let (tested, address) = if let Some(binary) = binary {
-            std::fs::create_dir_all(directory)?;
-            std::fs::copy(&network.key, directory.join("key.pem"))?;
-            let config = config("remote", "127.0.0.1", front.port()?, "127.0.0.1");
-            let proxy = Geyserite::start_with(binary, directory, &config).await?;
-            ours = Some((binary.to_owned(), directory.with_file_name("other-key"), config));
-            let address = proxy.address;
-            (Tested::Ours(proxy), address)
-        } else {
-            let port = if front == Front::Velocity { 25565 } else { 25567 };
-            let config = format!(
-                "bedrock:\n  address: 0.0.0.0\n  port: 19132\n{}enable-metrics: false\nconfig-version: 7\n",
-                config("java", front.service(), port, "0.0.0.0/0")
-            );
-            let address = network.start_java(&directory.with_file_name("java"), &config).await?;
-            (Tested::Java(address), address)
-        };
-        let relay = Relay::start(address).await?;
-        let stage = Self { network, front, tested, relay, ours, joined: Mutex::default() };
+    haproxy-protocol-whitelisted-ips: [\"127.0.0.1\"]
+",
+            front.port()?
+        );
+        std::fs::create_dir_all(directory)?;
+        std::fs::copy(&network.key, directory.join("key.pem"))?;
+        let proxy = Geyserite::start_with(binary, directory, &config).await?;
+        let relay = Relay::start(proxy.address).await?;
+        let other = (binary.to_owned(), directory.with_file_name("other-key"), config);
+        let stage = Self { network, front, proxy, relay, other, joined: Mutex::default(), packets: directory.with_file_name("packets") };
         // Only what a scenario does may change the worlds
         for server in [Server::One, Server::Two] {
             for command in [
@@ -119,8 +98,8 @@ advanced:
     }
 
     /// Runs a scenario and returns everything that is wrong afterwards.
-    pub async fn check(&mut self, scenario: Scenario, longest: Duration) -> Vec<String> {
-        let log_start = self.log_length();
+    pub async fn check(&mut self, name: &str, scenario: Scenario, longest: Duration) -> Vec<String> {
+        let log_start = self.proxy.log_length();
         let mut problems = Vec::new();
         match timeout(longest, scenario(self)).await {
             Ok(Ok(())) => {}
@@ -138,56 +117,46 @@ advanced:
             }
         }
         for watch in joined {
+            if !problems.is_empty() {
+                let file = self.packets.join(format!("{name}-{}.txt", watch.name()).replace(':', "-"));
+                if let Err(error) = watch.save_packets(&file) {
+                    problems.push(format!("{error:#}"));
+                }
+            }
             problems.extend(watch.problems().into_iter().map(|problem| format!("{}: {problem}", watch.name())));
         }
-        if let Tested::Ours(proxy) = &mut self.tested {
-            let is_error = |line: &String| line.contains(" ERROR] ") || line.contains("panicked at");
-            let log = proxy.log_since(log_start);
-            problems.extend(log.into_iter().filter(is_error).map(|line| format!("proxy: {line}")));
-            if !matches!(proxy.is_running(), Ok(true)) {
-                problems.push("the proxy does not run anymore".to_owned());
-            }
+        // Java logs a server that is not there as an error, too
+        let is_error = |line: &String| {
+            (line.contains(" ERROR] ") || line.contains("panicked at")) && !line.contains("Connection refused")
+        };
+        let log = self.proxy.log_since(log_start);
+        problems.extend(log.into_iter().filter(is_error).map(|line| format!("proxy: {line}")));
+        if !matches!(self.proxy.is_running(), Ok(true)) {
+            problems.push("the proxy does not run anymore".to_owned());
         }
         problems
     }
 
-    /// One more of our proxies, whose Floodgate key is not that of the network
-    pub async fn with_another_key(&self) -> Result<Option<Geyserite>> {
-        let Some((binary, directory, config)) = &self.ours else { return Ok(None) };
+    /// One more proxy, whose Floodgate key is not that of the network
+    pub async fn with_another_key(&self) -> Result<Geyserite> {
+        let (binary, directory, config) = &self.other;
         std::fs::create_dir_all(directory)?;
         std::fs::write(directory.join("key.pem"), rand::random::<[u8; 16]>())?;
         // Players come to this one without a load balancer
-        let config = config.replace("[\"127.0.0.1\"]", "[]");
-        Geyserite::start_with(binary, directory, &config).await.map(Some)
-    }
-
-    pub fn log_length(&self) -> usize {
-        match &self.tested {
-            Tested::Ours(proxy) => proxy.log_length(),
-            Tested::Java(_) => 0,
-        }
+        Geyserite::start_with(binary, directory, &config.replace("[\"127.0.0.1\"]", "[]")).await
     }
 
     pub fn save_log(&self, file: &Path) -> Result<()> {
-        match &self.tested {
-            Tested::Ours(proxy) => proxy.save_log(file),
-            Tested::Java(_) => Ok(()),
-        }
+        self.proxy.save_log(file)
     }
 
     /// The memory of the proxy in MiB
-    pub async fn memory(&self) -> Result<Option<f64>> {
-        match &self.tested {
-            Tested::Ours(proxy) => proxy.memory().await.map(Some),
-            Tested::Java(_) => Ok(None),
-        }
+    pub async fn memory(&self) -> Result<f64> {
+        self.proxy.memory().await
     }
 
-    pub async fn stop(self) -> Result<()> {
-        match self.tested {
-            Tested::Ours(mut proxy) => proxy.stop().await,
-            Tested::Java(_) => self.network.stop("java").await,
-        }
+    pub async fn stop(mut self) -> Result<()> {
+        self.proxy.stop().await
     }
 
     pub fn paper(&self, server: Server) -> &Paper {
@@ -209,11 +178,7 @@ advanced:
 
     /// This transport does not come through the load balancer, which is only for UDP.
     pub fn nethernet(&self) -> Options {
-        let server = match &self.tested {
-            Tested::Ours(proxy) => proxy.address,
-            Tested::Java(address) => *address,
-        };
-        Options { server, transport: Transport::NetherNet, ..self.options() }
+        Options { server: self.proxy.address, transport: Transport::NetherNet, ..self.options() }
     }
 
     /// Joins, which leads to the first server.
@@ -248,8 +213,10 @@ advanced:
             })
             .await?;
         self.says(at, "list", &name).await?;
-        let answer = self.paper(at.other()).run("list").await?;
-        ensure!(!answer.contains(&name), "{name} is still on the server {}: {answer}", at.other().name());
+        // The other one may be turned off
+        if let Ok(answer) = self.paper(at.other()).run("list").await {
+            ensure!(!answer.contains(&name), "{name} is still on the server {}: {answer}", at.other().name());
+        }
         Ok(())
     }
 

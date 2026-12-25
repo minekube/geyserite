@@ -14,7 +14,7 @@ use tokio::process::Command;
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::{sleep, Instant};
 
-use geyserite_test_harness::process::{free_port, port_from, repository};
+use geyserite_test_harness::process::{port_from, repository};
 use geyserite_test_harness::Paper;
 
 const PATIENCE: Duration = Duration::from_secs(120);
@@ -96,7 +96,7 @@ impl Network {
     }
 
     pub async fn remove(directory: &Path) -> Result<()> {
-        compose(&directory.join("key.pem"), &["--profile", "java", "down", "--volumes"]).await.map(drop)
+        compose(&directory.join("key.pem"), &["down", "--volumes"]).await.map(drop)
     }
 
     /// Ends one of the containers as if its machine was turned off.
@@ -122,25 +122,6 @@ impl Network {
     /// What one of the containers logged in the last seconds
     pub async fn log(&self, service: &str, seconds: u64) -> Result<String> {
         compose(&self.key, &["logs", "--no-log-prefix", "--since", &format!("{seconds}s"), service]).await
-    }
-
-    /// Starts the Java Geyser with a config, for comparison. It listens on the port that is returned.
-    pub async fn start_java(&self, directory: &Path, config: &str) -> Result<SocketAddr> {
-        std::fs::create_dir_all(directory)?;
-        std::fs::write(directory.join("config.yml"), config)?;
-        let port = free_port()?;
-        let variables = [
-            ("GEYSERITE_NETWORK_JAVA_PORT", port.to_string()),
-            ("GEYSERITE_NETWORK_JAVA", directory.canonicalize()?.display().to_string()),
-        ];
-        std::fs::copy(&self.key, directory.join("key.pem"))?;
-        compose_with(&self.key, &["up", "-d", "--force-recreate", "java"], &variables).await?;
-        let deadline = Instant::now() + PATIENCE;
-        while !self.log("java", 120).await?.contains("/geyser help") {
-            ensure!(Instant::now() < deadline, "the Java Geyser does not run:\n{}", self.log("java", 120).await?);
-            sleep(Duration::from_millis(500)).await;
-        }
-        Ok(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
     }
 }
 
@@ -187,14 +168,9 @@ async fn install_plugin(key: &Path, directory: &Path) -> Result<()> {
 }
 
 async fn compose(key: &Path, arguments: &[&str]) -> Result<String> {
-    compose_with(key, arguments, &[]).await
-}
-
-async fn compose_with(key: &Path, arguments: &[&str], variables: &[(&str, String)]) -> Result<String> {
     let file = repository().join("e2e/network/docker-compose.yml");
     let mut command = Command::new("docker");
-    command.args(["compose", "-f"]).arg(file).args(arguments).env("GEYSERITE_NETWORK_KEY", key);
-    run(command.envs(variables.iter().map(|(name, value)| (name, value)))).await
+    run(command.args(["compose", "-f"]).arg(file).args(arguments).env("GEYSERITE_NETWORK_KEY", key)).await
 }
 
 async fn docker(arguments: &[&str]) -> Result<String> {

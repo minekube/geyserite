@@ -8,7 +8,8 @@ use geyserite_test_harness::client::Client;
 use crate::stage::{Server, Stage};
 
 const FORM: &str = "floodgate:form";
-const BUNGEE: &str = "bungeecord:main";
+/// Paper's name for `bungeecord:main`
+const BUNGEE: &str = "BungeeCord";
 
 /// Each server knows after a switch, too, that it can talk to the Floodgate of the player.
 pub async fn of_floodgate(stage: &Stage) -> Result<()> {

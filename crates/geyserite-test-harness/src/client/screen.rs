@@ -13,8 +13,8 @@ pub struct Screen {
     pub boss_bars: BTreeMap<i64, String>,
     /// The names of the objectives, by the slot that shows them
     pub objectives: BTreeMap<String, String>,
-    /// What each line says, and its score
-    pub scores: BTreeMap<i64, (String, i32)>,
+    /// The objective of each line, what it says, and its score
+    pub scores: BTreeMap<i64, (String, String, i32)>,
     pub title: String,
     pub subtitle: String,
     pub action_bar: String,
@@ -53,10 +53,11 @@ impl Screen {
             }
         } else if let Some(p) = any.downcast_ref::<RemoveObjectivePacket>() {
             self.objectives.retain(|_, objective| *objective != p.objective_id);
+            self.scores.retain(|_, (objective, ..)| *objective != p.objective_id);
         } else if let Some(p) = any.downcast_ref::<SetScorePacket>() {
             for info in &p.infos {
                 match p.action {
-                    ScoreAction::Set => self.scores.insert(info.scoreboard_id, (info.name.clone(), info.score)),
+                    ScoreAction::Set => self.scores.insert(info.scoreboard_id, (info.objective_id.clone(), info.name.clone(), info.score)),
                     ScoreAction::Remove => self.scores.remove(&info.scoreboard_id),
                 };
             }

@@ -255,7 +255,7 @@ advanced:
     pub async fn start_with(binary: &Path, directory: &Path, config: &str) -> Result<Self> {
         let (port, webrtc_port) = (free_port()?, free_port()?);
         std::fs::create_dir_all(directory)?;
-        let bedrock = format!("bedrock:\n  address: 0.0.0.0:{port}\n  transport: both\n  webrtc-port: {webrtc_port}\n");
+        let bedrock = format!("bedrock:\n  address: 0.0.0.0:{port}\n  transport: both\n  webrtc-port: {webrtc_port}\n  signaling:\n    stun-discovery: false\n");
         let file = directory.join("config.yml");
         std::fs::write(&file, bedrock + config)?;
         let mut process = std::process::Command::new(binary)
@@ -278,7 +278,7 @@ advanced:
         tokio::spawn(keep_lines(output, log.clone()));
         tokio::spawn(keep_lines(errors, log.clone()));
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-        let mut proxy = Self { address, binary: binary.to_owned(), config, process, log };
+        let mut proxy = Self { address, binary: binary.to_owned(), config: file, process, log };
 
         let deadline = Instant::now() + PROXY_PATIENCE;
         while !proxy.log_since(0).iter().any(|line| line.contains("INFO] Done (")) {

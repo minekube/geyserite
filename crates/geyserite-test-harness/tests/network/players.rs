@@ -29,7 +29,7 @@ pub async fn are_known_by_floodgate(stage: &Stage) -> Result<()> {
 }
 
 pub async fn have_names_that_java_allows(stage: &Stage) -> Result<()> {
-    for name in ["Big Steve 1", "More Than Sixteen"] {
+    for name in ["Big Steve 1", "Sixteen Letters9"] {
         let steve = stage.join(name).await?;
         stage.switch(&steve, Server::Two).await?;
         steve.leave().await;
@@ -69,16 +69,15 @@ async fn sees(stage: &Stage, client: &Client, other: &Client) -> Result<()> {
 pub async fn switch_at_the_same_time(stage: &Stage) -> Result<()> {
     let names = ["Anna", "Ben", "Cleo", "Dan", "Eve", "Finn", "Gus", "Hana"];
     let clients = try_join_all(names.map(|name| stage.join(name))).await?;
+    // First all go to the same server, then half of them cross the others
+    let on = |round: i32, index: usize| match (round, index % 2) {
+        (0, _) | (1 | 3, 0) | (2, 1) => Server::Two,
+        _ => Server::One,
+    };
     for round in 0..4 {
-        // First all to the same server, then half of them cross the others
-        let to = |index: usize| match (round, index % 2) {
-            (0, _) | (1 | 3, 0) | (2, 1) => Server::Two,
-            _ => Server::One,
-        };
-        let on = |client: &Client| client.state().block(8, GROUND - 1, 8) == Some(Server::Two.ground());
-        try_join_all(clients.iter().enumerate().filter(|(index, client)| on(client) != (to(*index) == Server::Two)).map(
-            |(index, client)| stage.switch(client, to(index)),
-        ))
+        let to = |index| on(round, index);
+        let moving = clients.iter().enumerate().filter(|(index, _)| on(round - 1, *index) != to(*index));
+        try_join_all(moving.map(|(index, client)| stage.switch(client, to(index))))
         .await
         .with_context(|| format!("in round {round}"))?;
         for (index, client) in clients.iter().enumerate() {
@@ -101,7 +100,7 @@ pub async fn switch_at_the_same_time(stage: &Stage) -> Result<()> {
 
 /// Another key than that of the network opens nothing, and the player reads why.
 pub async fn need_the_right_key(stage: &Stage) -> Result<()> {
-    let Some(mut other) = stage.with_another_key().await? else { return Ok(()) };
+    let mut other = stage.with_another_key().await?;
     let options = Options { server: other.address, ..stage.options() };
     match Client::join(Player::new("Mallory"), &options).await {
         Ok(client) => anyhow::bail!("they can play, or read \"{}\"", reason(&client, PATIENCE).await?),

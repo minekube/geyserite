@@ -16,16 +16,16 @@ pub async fn there_and_back(stage: &Stage) -> Result<()> {
     let steve = stage.join("Steve").await?;
     let name = stage.name(&steve);
     for round in 1..=3 {
-        steve.until("they are in survival mode with the view distance of one", |it| looks(it, 0, 4)).await?;
+        looks(&steve, "survival mode", 0, 8).await?;
         plays(stage, Server::One, &steve, round).await?;
         stage.switch(&steve, Server::Two).await?;
-        steve.until("they are in creative mode with the view distance of two", |it| looks(it, 1, 8)).await?;
+        looks(&steve, "creative mode", 1, 13).await?;
         plays(stage, Server::Two, &steve, round).await?;
         // Only this server has this dimension, which is lower
         stage.command(Server::Two, &format!("execute in geyserite:low run tp {name} 8.5 4 8.5")).await?;
         steve
             .until("they stand on the ground of the low dimension", |state| {
-                !state.changes_dimension && state.feet().y == 4.0 && state.block(8, 3, 8) == Some("minecraft:prismarine")
+                !state.changes_dimension && (state.feet().y - 4.0).abs() < 0.01 && state.block(8, 3, 8) == Some("minecraft:prismarine")
             })
             .await?;
         stage.command(Server::Two, &format!("execute in minecraft:overworld run tp {name} 8.5 {GROUND} 8.5")).await?;
@@ -48,9 +48,10 @@ pub async fn over_nethernet(stage: &Stage) -> Result<()> {
     Ok(())
 }
 
-fn looks(state: &ClientState, game_type: i32, view_distance: i32) -> bool {
-    // The client gets one more, as on Java
-    state.game_type == game_type && (view_distance..=view_distance + 1).contains(&state.screen.view_distance)
+/// The view distances of the servers are 4 and 8, but a square of chunks for Java and a circle for Bedrock.
+async fn looks(client: &Client, name: &str, game_type: i32, view_distance: i32) -> Result<()> {
+    client.until(&format!("they are in {name}"), |state| state.game_type == game_type).await?;
+    client.until(&format!("they see {view_distance} chunks far"), |state| state.screen.view_distance == view_distance).await
 }
 
 /// Walks, talks and changes a block, and the server knows of all of it.
@@ -68,6 +69,8 @@ async fn plays(stage: &Stage, on: Server, client: &Client, round: i32) -> Result
     client.click_block(block.0, block.1 - 1, block.2).await?;
     client.until("they placed the gold", |state| state.block(block.0, block.1, block.2) == Some("minecraft:gold_block")).await?;
     stage.says(on, &format!("execute if block 12 {GROUND} 8 minecraft:gold_block"), "Test passed").await?;
+    stage.command(on, &format!("clear {name}")).await?;
+    client.until("their gold is gone", |state| state.slot(INVENTORY, 2).0 == "minecraft:air").await?;
 
     let since = client.now();
     stage.command(on, &format!("tellraw {name} \"round {round} on {}\"", on.name())).await?;
@@ -82,9 +85,22 @@ pub async fn reads(client: &Client, since: Moment, text: &str) -> Result<()> {
 /// Whoever comes from a server that shows everything it can looks like somebody who comes from an
 /// empty one.
 pub async fn leaves_nothing_behind(stage: &Stage) -> Result<()> {
+    let steve = stage.join("Steve").await?;
+    let result = nothing_stays(stage, &steve).await;
+    // The next scenario has to start with an empty server, too, also after a failure
+    if crate::stage::below(&steve.state()) != Some(Server::One.ground()) {
+        stage.switch(&steve, Server::One).await?;
+    }
+    let hidden = hide_everything(stage, &stage.name(&steve)).await;
+    result.and(hidden)?;
+    steve.until("everything is gone", |it| it.screen.effects.is_empty() && it.screen.boss_bars.is_empty() && !it.screen.rains).await?;
+    steve.leave().await;
+    Ok(())
+}
+
+async fn nothing_stays(stage: &Stage, steve: &Client) -> Result<()> {
     let fresh = stage.join("Fresh").await?;
     stage.switch(&fresh, Server::Two).await?;
-    let steve = stage.join("Steve").await?;
     let alex = stage.join("Alex").await?;
     let (steves, alexs) = (stage.name(&steve), stage.name(&alex));
     let one = |command: String| async move { stage.command(Server::One, &command).await };
@@ -120,19 +136,21 @@ pub async fn leaves_nothing_behind(stage: &Stage) -> Result<()> {
     ] {
         one(command).await?;
     }
-    let shown = |state: &ClientState| {
-        let screen = &state.screen;
-        screen.boss_bars.values().any(|it| it.contains("Old boss"))
-            && screen.objectives.len() == 3
-            && screen.effects.len() == 2
-            && screen.rains
-            && screen.thunders
-            && state.slot(INVENTORY, 0) == DIAMONDS
-            && is_operator(state)
-            && state.entities_of("minecraft:pig").any(|it| it.name_tag().contains("Old pig"))
-    };
-    let everything = |state: &ClientState| shown(state) && state.screen.title.contains("Old title");
-    steve.until("they see everything that the server one shows", everything).await?;
+    let shown: [(&str, fn(&ClientState) -> bool); 8] = [
+        ("the boss bar", |it| it.screen.boss_bars.values().any(|it| it.contains("Old boss"))),
+        // The one below names is a part of the entities
+        ("two objectives", |it| it.screen.objectives.len() == 2),
+        ("two effects", |it| it.screen.effects.len() == 2),
+        ("rain", |it| it.screen.rains),
+        ("thunder", |it| it.screen.thunders),
+        ("diamonds", |it| it.slot(INVENTORY, 0) == DIAMONDS),
+        ("that they are an operator", is_operator),
+        ("the pig", |it| it.entities_of("minecraft:pig").any(|it| it.name_tag().contains("Old pig"))),
+    ];
+    for (what, is_there) in shown {
+        steve.until(&format!("they see {what} of the server one"), is_there).await?;
+    }
+    steve.until("they see the title of the server one", |state| state.screen.title.contains("Old title")).await?;
     steve.until("they see Alex", |state| state.player(&alexs).is_some()).await?;
 
     let commands = steve.state().screen.commands.len();
@@ -185,27 +203,33 @@ pub async fn leaves_nothing_behind(stage: &Stage) -> Result<()> {
 
     // And everything comes back
     stage.switch(&steve, Server::One).await?;
-    steve.until("they see everything of the server one again", shown).await?;
+    for (what, is_there) in shown {
+        steve.until(&format!("they see {what} of the server one again"), is_there).await?;
+    }
+    for client in [alex, fresh] {
+        client.leave().await;
+    }
+    Ok(())
+}
+
+async fn hide_everything(stage: &Stage, player: &str) -> Result<()> {
+    let mut result = Ok(());
     for command in [
         "bossbar remove test:old",
         "scoreboard objectives remove old",
         "team remove old",
-        &format!("deop {steves}"),
-        &format!("clear {steves}"),
-        &format!("effect clear {steves}"),
-        &format!("attribute {steves} minecraft:max_health base reset"),
-        &format!("attribute {steves} minecraft:scale base reset"),
+        &format!("deop {player}"),
+        &format!("clear {player}"),
+        &format!("effect clear {player}"),
+        &format!("attribute {player} minecraft:max_health base reset"),
+        &format!("attribute {player} minecraft:scale base reset"),
         "weather clear",
         "time set noon",
         "kill @e[type=minecraft:pig]",
     ] {
-        stage.command(Server::One, command).await?;
+        result = result.and(stage.command(Server::One, command).await.map(drop));
     }
-    steve.until("everything is gone", |it| it.screen.effects.is_empty() && it.screen.boss_bars.is_empty() && !it.screen.rains).await?;
-    for client in [steve, alex, fresh] {
-        client.leave().await;
-    }
-    Ok(())
+    result
 }
 
 fn is_operator(state: &ClientState) -> bool {
@@ -324,7 +348,7 @@ pub async fn between_dimensions(stage: &Stage) -> Result<()> {
         }
     }
     let stands = |state: &ClientState, server: Server, id: i32| {
-        !state.changes_dimension && state.dimension == id && state.feet().y == 100.0 && state.block(72, 99, 8) == Some(block(server))
+        !state.changes_dimension && state.dimension == id && (state.feet().y - 100.0).abs() < 0.01 && state.block(72, 99, 8) == Some(block(server))
     };
     for (one, one_id) in DIMENSIONS {
         stage.command(Server::One, &format!("execute in {one} run tp {name} 72.5 100 8.5")).await?;
@@ -407,7 +431,7 @@ pub async fn thirty_times(stage: &Stage) -> Result<()> {
     for _ in 0..30 {
         let on = if samples.len() % 2 == 0 { Server::Two } else { Server::One };
         stage.switch(&steve, on).await?;
-        samples.push(stage.memory().await?.unwrap_or_default());
+        samples.push(stage.memory().await?);
     }
     let average = |samples: &[f64]| samples.iter().sum::<f64>() / samples.len() as f64;
     let (before, after) = (average(&samples[8..14]), average(&samples[24..]));
