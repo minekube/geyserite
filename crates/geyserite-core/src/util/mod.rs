@@ -82,4 +82,4 @@ pub use cpu_utils::try_get_processor_name;
 pub use web::{FormData, RemotePackMetadata, SrvRecord, WebError, WebResult, get_user_agent, url_encode};
 pub use web_utils::WebUtils;
 pub use file_utils::{FileError, FileUtils, load_json, load_json_file, write_json, read_to_string, read_to_bytes, ensure_dir};
-pub use geyser_integrated_pack_util::{GeyserIntegratedPackUtil, INTEGRATED_PACK_UUID, OPTIONAL_PACK_UUID};
+pub use geyser_integrated_pack_util::{INTEGRATED_PACK_UUID, OPTIONAL_PACK_UUID};

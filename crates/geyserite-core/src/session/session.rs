@@ -27,43 +27,28 @@ use std::sync::Weak;
 use tokio::task::AbortHandle;
 use uuid::Uuid;
 
-use geyserite_api::{EventBus, GeyserConnection};
+use geyserite_api::RemoteServer;
 use geyserite_protocol_java::packets::clientbound::ServerLinkEntry;
+use geyserite_protocol_java::packets::serverbound::{ServerboundChatCommandSignedPacket, ServerboundClientInformationPacket};
 
+use super::dialog::{dialogs_with_tag, BuiltInDialog, DialogManager};
 use super::movement::MovementState;
+use super::cache::tags::DialogTag;
 use super::cache::{
     AdvancementsCache, BlockBreakHandler, BlockEntityCache, BookEditCache, BossBarCache,
-    BundleCache, ChunkCache, ComponentCache, DialogManager, EntityCache, EntityEffectCache,
+    BundleCache, ChunkCache, ComponentCache, EntityCache, EntityEffectCache,
     FormCache, ItemFrameCache, LodestoneCache, PistonCache, PreferencesCache, RegistryCache,
     SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
 };
 use crate::entity::spectate::SpectateMode;
 use crate::entity::{Entity, EntityFlag, SessionPlayerEntity, Vec3f};
 use crate::entity::vehicle::{VehicleController, VehicleKind, VehicleTrait};
+use crate::geyser::Geyser;
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
-use crate::level::game_rule::GameRuleRequestState;
+use crate::level::game_rule_handler::GameRuleHandler;
 use crate::network::{DownstreamSession, UpstreamSession};
 use crate::scoreboard::Scoreboard;
 use crate::translator::inventory::InventoryTranslatorRegistry;
-
-fn can_send_cached_forms(closing_inventory: bool, upstream_initialized: bool) -> bool {
-    !closing_inventory && upstream_initialized
-}
-
-/// Matches Java's `GeyserSession.sendForm()`: the config-stage prepare step (and the
-/// `dialogManager.close()` beside it, applied separately) only runs for the non-dialog path -
-/// `sendDialogForm()` calls `doSendForm()` directly, skipping both.
-fn should_prepare_configuration_form(dialog_form: bool, is_configuration_phase: bool) -> bool {
-    !dialog_form && is_configuration_phase
-}
-
-/// Matches Java's `GeyserSession.disconnect()`: `authData != null && clientData != null` -
-/// firing `SessionDisconnectEvent` for a connection that never completed Bedrock auth (can
-/// occur if the player disconnects before Bedrock auth finishes) would misrepresent a
-/// connection that never had a real player identity.
-fn should_fire_disconnect_event(has_auth_chain_data: bool, has_client_data: bool) -> bool {
-    has_auth_chain_data && has_client_data
-}
 
 /// Counter for generating unique Geyser session IDs
 static GEYSER_ID_COUNTER: AtomicU64 = AtomicU64::new(1);
@@ -361,154 +346,6 @@ impl<'a> EntityRef<'a> {
     }
 }
 
-/// Button for a simple form
-///
-/// Based on Bedrock form button format with optional image.
-#[derive(Debug, Clone)]
-pub struct FormButton {
-    /// Button text (can include Minecraft formatting codes)
-    pub text: String,
-    /// Optional button image
-    pub image: Option<FormButtonImage>,
-}
-
-impl FormButton {
-    /// Create a new button with just text
-    pub fn new(text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            image: None,
-        }
-    }
-
-    /// Create a new button with a resource path image
-    pub fn with_path_image(text: impl Into<String>, path: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            image: Some(FormButtonImage {
-                image_type: "path".to_string(),
-                data: path.into(),
-            }),
-        }
-    }
-
-    /// Create a new button with a URL image
-    pub fn with_url_image(text: impl Into<String>, url: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            image: Some(FormButtonImage {
-                image_type: "url".to_string(),
-                data: url.into(),
-            }),
-        }
-    }
-}
-
-/// Image for a form button
-#[derive(Debug, Clone)]
-pub struct FormButtonImage {
-    /// Image type: "path" or "url"
-    pub image_type: String,
-    /// Path or URL to the image
-    pub data: String,
-}
-
-/// Element for a custom form
-#[derive(Debug, Clone)]
-pub enum CustomFormElement {
-    /// A label (read-only text)
-    Label { text: String },
-    /// A toggle (boolean checkbox)
-    Toggle { text: String, default: bool },
-    /// A text input field
-    Input {
-        text: String,
-        placeholder: String,
-        default: String,
-    },
-    /// A slider (numeric range)
-    Slider {
-        text: String,
-        min: f32,
-        max: f32,
-        step: f32,
-        default: f32,
-    },
-    /// A dropdown (select one from options)
-    Dropdown {
-        text: String,
-        options: Vec<String>,
-        default: usize,
-    },
-}
-
-impl CustomFormElement {
-    /// Create a label element
-    pub fn label(text: impl Into<String>) -> Self {
-        Self::Label { text: text.into() }
-    }
-
-    /// Create a toggle element
-    pub fn toggle(text: impl Into<String>, default: bool) -> Self {
-        Self::Toggle {
-            text: text.into(),
-            default,
-        }
-    }
-
-    /// Create a text input element
-    pub fn input(
-        text: impl Into<String>,
-        placeholder: impl Into<String>,
-        default: impl Into<String>,
-    ) -> Self {
-        Self::Input {
-            text: text.into(),
-            placeholder: placeholder.into(),
-            default: default.into(),
-        }
-    }
-
-    /// Create a slider element
-    pub fn slider(text: impl Into<String>, min: f32, max: f32, step: f32, default: f32) -> Self {
-        Self::Slider {
-            text: text.into(),
-            min,
-            max,
-            step,
-            default,
-        }
-    }
-
-    /// Create a dropdown element
-    pub fn dropdown(text: impl Into<String>, options: Vec<String>, default: usize) -> Self {
-        Self::Dropdown {
-            text: text.into(),
-            options,
-            default,
-        }
-    }
-}
-
-/// Escape a string for use in JSON
-fn escape_json(s: &str) -> String {
-    let mut result = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '"' => result.push_str("\\\""),
-            '\\' => result.push_str("\\\\"),
-            '\n' => result.push_str("\\n"),
-            '\r' => result.push_str("\\r"),
-            '\t' => result.push_str("\\t"),
-            c if c.is_control() => {
-                result.push_str(&format!("\\u{:04x}", c as u32));
-            }
-            c => result.push(c),
-        }
-    }
-    result
-}
-
 /// Represents a connected Bedrock client
 ///
 /// This is the main bridge between the Bedrock client and Java server.
@@ -546,7 +383,9 @@ pub struct GeyserSession {
 
     // Connection state
     /// Whether the session is closed
-    closed: AtomicBool,
+    pub(super) closed: AtomicBool,
+    /// Whether the session is about to be closed, so that this happens only once
+    pub(super) disconnecting: AtomicBool,
     /// Whether the player has spawned in the world
     spawned: AtomicBool,
     /// Whether the player is logged into the Java server
@@ -560,6 +399,10 @@ pub struct GeyserSession {
     /// Based on Java's `private DownstreamSession downstream;`
     /// Set to Some after connecting to the Java server
     pub(super) downstream: RwLock<Option<DownstreamSession>>,
+    pub(super) remote_server: RwLock<RemoteServer>,
+    pub(super) java_profile: RwLock<Option<Arc<super::lifecycle::JavaProfile>>>,
+    /// Calls [`Self::tick`] while the session is on a server, or on its way there
+    tick_task: Mutex<Option<AbortHandle>>,
 
     /// Client render distance (chunk radius)
     client_render_distance: AtomicI32,
@@ -590,7 +433,6 @@ pub struct GeyserSession {
     // Ticking state (from Java's tick-related fields)
     /// Tick rate (default 20.0 ticks per second)
     tick_rate: RwLock<f32>,
-    tick_rate_changed: tokio::sync::Notify,
     /// Whether the world tick is frozen
     ticking_frozen: AtomicBool,
     /// Step ticks - number of ticks to proceed when frozen
@@ -701,8 +543,7 @@ pub struct GeyserSession {
     pub(crate) sent_packets: Mutex<Vec<bytes::Bytes>>,
     /// Advancements cache
     advancements_cache: AdvancementsCache,
-    /// Gamerule settings-menu request/response state. Ported from: `GameRuleHandler.state`.
-    game_rule_state: RwLock<GameRuleRequestState>,
+    game_rule_handler: GameRuleHandler,
     /// Structure block cache
     structure_block_cache: RwLock<StructureBlockCache>,
     /// Book edit cache for rate-limiting book updates
@@ -820,12 +661,12 @@ pub struct GeyserSession {
     // ==================== Cookie System ====================
     /// Cookie storage (key -> payload)
     /// Based on Java's `private final Map<String, byte[]> cookies = new HashMap<>();`
-    cookies: RwLock<HashMap<String, Vec<u8>>>,
+    pub(super) cookies: RwLock<HashMap<String, Vec<u8>>>,
 
     // ==================== Dialog System ====================
     /// Dialog manager for server-side dialogs
     /// Based on Java's `private final DialogManager dialogManager = new DialogManager(this);`
-    dialog_manager: RwLock<DialogManager>,
+    dialog_manager: DialogManager,
 
     // ==================== Latency Ping Cache ====================
     /// A cache of callbacks from ClientboundKeepAlivePackets or ClientboundPingPackets
@@ -886,12 +727,6 @@ pub struct GeyserSession {
     mount_vehicle_abort: RwLock<Option<AbortHandle>>,
     /// Currently mouseover entity (Geyser ID of entity being looked at)
     mouseover_entity: RwLock<Option<u64>>,
-    /// Currently open form ID (if any)
-    current_form_id: RwLock<Option<u32>>,
-    /// Floodgate form ID bytes - stores (form_id, id_byte1, id_byte2)
-    /// Used to send responses back to the Java server with the correct ID format
-    floodgate_form_id: RwLock<Option<(u32, u8, u8)>>,
-
     // ==================== Block Interaction State ====================
     /// Position of the last block the player tried to place
     /// Based on Java's `private Vector3i lastBlockPlacePosition;`
@@ -962,15 +797,19 @@ impl GeyserSession {
             pending_floodgate_skin: parking_lot::Mutex::new(None),
             upstream: RwLock::new(UpstreamSession::new(connection, protocol_version)),
             downstream: RwLock::new(None),
+            remote_server: RwLock::new(
+                crate::geyser::Geyser::try_instance().map(|geyser| geyser.config().remote).unwrap_or_default(),
+            ),
+            java_profile: RwLock::default(),
+            tick_task: Mutex::default(),
             closed: AtomicBool::new(false),
+            disconnecting: AtomicBool::new(false),
             spawned: AtomicBool::new(false),
             logged_in: AtomicBool::new(false),
             logging_in: AtomicBool::new(false),
             allow_vibrant_visuals: AtomicBool::new(true),
-            // Default to 10 chunks - will be updated when Bedrock client sends RequestChunkRadius
-            // IMPORTANT: Must not be 0 or Java server won't send chunks!
-            client_render_distance: AtomicI32::new(10),
-            server_render_distance: AtomicI32::new(0),
+            client_render_distance: AtomicI32::new(-1),
+            server_render_distance: AtomicI32::new(-1),
             can_fly: AtomicBool::new(false),
             flying: AtomicBool::new(false),
             instabuild: AtomicBool::new(false),
@@ -981,7 +820,6 @@ impl GeyserSession {
             sent_spawn_packet: AtomicBool::new(false),
             reduced_debug_info: AtomicBool::new(false),
             tick_rate: RwLock::new(20.0),
-            tick_rate_changed: tokio::sync::Notify::new(),
             ticking_frozen: AtomicBool::new(false),
             step_ticks: AtomicI32::new(0),
             ticks: AtomicU64::new(0),
@@ -1012,7 +850,7 @@ impl GeyserSession {
             #[cfg(test)]
             sent_packets: Mutex::default(),
             advancements_cache: AdvancementsCache::default(),
-            game_rule_state: RwLock::new(GameRuleRequestState::default()),
+            game_rule_handler: GameRuleHandler::default(),
             structure_block_cache: RwLock::new(StructureBlockCache::new()),
             book_edit_cache: BookEditCache::default(),
             preferences_cache: RwLock::new(PreferencesCache::new(&gameplay)),
@@ -1025,7 +863,7 @@ impl GeyserSession {
             item_frame_cache: RwLock::new(ItemFrameCache::new()),
             lodestone_cache: RwLock::new(LodestoneCache::new()),
             block_entity_cache: RwLock::new(BlockEntityCache::new()),
-            form_cache: FormCache::new(),
+            form_cache: FormCache::default(),
             recipe_cache: RecipeCache::new(),
             known_commands: RwLock::new(Vec::new()),
             levels: RwLock::new(Vec::new()),
@@ -1054,7 +892,7 @@ impl GeyserSession {
             container_output_generation: AtomicU64::new(0),
             using_experimental_minecart_logic: AtomicBool::new(false),
             cookies: RwLock::new(HashMap::new()),
-            dialog_manager: RwLock::new(DialogManager::new()),
+            dialog_manager: DialogManager::default(),
             latency_ping_cache: RwLock::new(std::collections::VecDeque::new()),
             queued_immediately_packets: RwLock::new(Vec::new()),
             waypoint_cache: RwLock::new(WaypointCache::new()),
@@ -1086,8 +924,6 @@ impl GeyserSession {
             should_send_sneak: AtomicBool::new(false),
             mount_vehicle_abort: RwLock::new(None),
             mouseover_entity: RwLock::new(None),
-            current_form_id: RwLock::new(None),
-            floodgate_form_id: RwLock::new(None),
             // Block interaction state
             last_block_place_position: RwLock::new(None),
             last_block_placed_item_id: RwLock::new(None),
@@ -1115,6 +951,14 @@ impl GeyserSession {
             crate::network::DEFAULT_BEDROCK_PROTOCOL,
             Arc::new(crate::translator::inventory::InventoryTranslatorRegistry::new()),
         )
+    }
+
+    /// A session that can give out references to itself, which most handlers and timers need
+    #[cfg(test)]
+    pub(crate) async fn shared_for_test() -> Arc<Self> {
+        let session = Arc::new(Self::for_test().await);
+        session.set_self_ref(&session);
+        session
     }
 
     /// The packets of one type that were sent to the client since the last call
@@ -1346,7 +1190,7 @@ impl GeyserSession {
         use geyserite_protocol_java::packets::serverbound::ServerboundAcceptCodeOfConductPacket as Accept;
 
         if !self.accepted_code_of_conduct.swap(true, Ordering::AcqRel) {
-            self.send_java_in_any_state(Accept::PACKET_ID, |buf| Accept::INSTANCE.encode(buf));
+            self.send_java_packet(&Accept::INSTANCE);
         }
     }
 
@@ -1408,6 +1252,11 @@ impl GeyserSession {
         self.closed.load(Ordering::Acquire)
     }
 
+    /// Check if the session is about to be closed, or already is
+    pub fn is_disconnecting(&self) -> bool {
+        self.disconnecting.load(Ordering::Acquire)
+    }
+
     /// Check if the player has spawned
     pub fn is_spawned(&self) -> bool {
         self.spawned.load(Ordering::Acquire)
@@ -1441,7 +1290,7 @@ impl GeyserSession {
     /// `GeyserSession`, only the individual `logging_in`/`logged_in`/`spawned` flags already
     /// used for real control flow elsewhere. This derives the closest 3-phase approximation
     /// from those flags rather than hardcoding a single value, so captured packet JSONL (see
-    /// `record_bedrock_egress` call sites in [`Self::send_packet`]/[`Self::send_packet_async`])
+    /// `record_bedrock_egress` call sites in [`Self::send_packet`])
     /// carries a phase-accurate `state` field instead of always claiming `"InGame"`.
     ///
     /// Only used for the `packet-capture` debug/test feature - `comparator.rs` in
@@ -1484,6 +1333,18 @@ impl GeyserSession {
         // recalculate the Bedrock render distance
         if server_distance != -1 && old_square_to_circle != new_square_to_circle {
             self.recalculate_bedrock_render_distance();
+        }
+    }
+
+    /// The render distance the Java server is told
+    ///
+    /// Ported from: `GeyserSession.getRenderDistance`
+    fn render_distance(&self) -> i32 {
+        match (self.client_render_distance(), self.server_render_distance()) {
+            // Neither the client nor the server told theirs yet
+            (-1, -1) => 2,
+            (-1, server) => server,
+            (client, _) => client,
         }
     }
 
@@ -1611,18 +1472,10 @@ impl GeyserSession {
     /// Set OP permission level
     pub fn set_op_permission_level(&self, level: i32) {
         self.op_permission_level.store(level, Ordering::Release);
-        // The player may not be allowed to change the game rules anymore
-        if self.game_rule_state() != GameRuleRequestState::NotRequested {
+        // Only operators may change game rules
+        if self.game_rule_handler.is_open() {
             self.close_form();
         }
-    }
-
-    pub(crate) fn game_rule_state(&self) -> GameRuleRequestState {
-        *self.game_rule_state.read()
-    }
-
-    pub(crate) fn set_game_rule_state(&self, state: GameRuleRequestState) {
-        *self.game_rule_state.write() = state;
     }
 
     /// Check if player has a permission
@@ -2217,28 +2070,6 @@ impl GeyserSession {
         &self.inventory_translator_registry
     }
 
-    /// Close any open form/modal dialog
-    ///
-    /// Based on Java's `closeForm()` method.
-    /// Forms are Bedrock's equivalent of popup dialogs.
-    pub fn close_form(&self) {
-        // A dialog owns a Bedrock form, but closing that form must not recursively close the
-        // dialog manager. Callers that replace a dialog explicitly close the manager first.
-        self.close_forms();
-
-        // Clear the current form ID tracking
-        let form_id = self.current_form_id();
-        if form_id.is_some() {
-            self.set_current_form_id(None);
-            tracing::debug!("Form closed via close_form() (form_id={:?})", form_id);
-        } else {
-            tracing::debug!("Form closed via close_form() (no tracked form)");
-        }
-
-        // Note: Bedrock doesn't have an explicit "close form" packet.
-        // Forms close automatically when the player interacts with them or presses back.
-    }
-
     // ==================== Container Close Handling ====================
 
     /// Set the closing inventory flag
@@ -2268,9 +2099,11 @@ impl GeyserSession {
             AttributeData, ChatRestrictionLevel, ExperimentData, GamePublishSetting, GameRuleData, GameRuleValue,
             GameRulesChangedPacket, GameType, PlayStatusPacket, SetCommandsEnabledPacket,
             SpawnBiomeType, StartGamePacket, StartGamePlayerPermission, UpdateAttributesPacket,
+            VoxelShapesPacket,
         };
         use bedrock_protocol_rs::types::{Vector2f, Vector3f, Vector3i};
 
+        let gameplay = Geyser::current_config().gameplay;
         let geyser_id = self.player_entity().geyser_id();
         let game_mode = self.game_mode();
 
@@ -2286,22 +2119,33 @@ impl GeyserSession {
 
         self.extend_overworld();
 
-        // Build StartGamePacket using the new bedrock-protocol-rs structure
+        if self.protocol_version() >= 975 {
+            self.send_packet(&VoxelShapesPacket::default());
+        }
+
+        let player_property_data = match Geyser::current_entity_definitions().player_property_data() {
+            Some(Ok(data)) => data,
+            Some(Err(error)) => {
+                tracing::error!("Failed to write the properties of the player: {error}");
+                Vec::new()
+            }
+            None => Vec::new(),
+        };
         let start_game = StartGamePacket {
             unique_entity_id: geyser_id as i64,
             runtime_entity_id: geyser_id,
             player_game_type: game_type,
             player_position: Vector3f::new(0.0, 69.0, 0.0),
-            rotation: Vector2f::new(1.0, 1.0), // Match Java Geyser
-            seed: -1,                          // Match Java Geyser: setSeed(-1L)
+            rotation: Vector2f::new(1.0, 1.0),
+            seed: -1,
             spawn_biome_type: SpawnBiomeType::Default,
             custom_biome_name: String::new(),
             dimension_id: self.bedrock_dimension(),
             generator_id: 1, // Infinite
             level_game_type: GameType::Survival,
-            difficulty: 1, // Match Java Geyser: setDifficulty(1)
-            default_spawn: Vector3i::new(0, 0, 0), // Match Java Geyser
-            achievements_disabled: true,
+            difficulty: 1,
+            default_spawn: Vector3i::new(0, 0, 0),
+            achievements_disabled: !gameplay.xbox_achievements_enabled,
             day_cycle_stop_time: 0,
             edu_edition_offers: 0,
             edu_features_enabled: false,
@@ -2313,7 +2157,8 @@ impl GeyserSession {
             broadcasting_to_lan: true,
             xbl_broadcast_mode: GamePublishSetting::Public,
             platform_broadcast_mode: GamePublishSetting::Public,
-            commands_enabled: true,
+            // Players can't get achievements with them
+            commands_enabled: !gameplay.xbox_achievements_enabled,
             texture_packs_required: false,
             experiments: vec![
                 ExperimentData {
@@ -2350,13 +2195,13 @@ impl GeyserSession {
             disabling_player_interactions: false,
             disabling_personas: false,
             disabling_custom_skins: false,
-            level_id: "Geyserite".to_string(),
-            level_name: "Geyserite".to_string(),
+            level_id: gameplay.server_name.clone(),
+            level_name: gameplay.server_name,
             premium_world_template_id: "00000000-0000-0000-0000-000000000000".to_string(),
             trial: false,
             rewind_history_size: 0,
             server_authoritative_block_breaking: true,
-            current_tick: -1, // Match Java Geyser
+            current_tick: -1,
             enchantment_seed: 0,
             block_properties: self
                 .block_mappings()
@@ -2377,7 +2222,8 @@ impl GeyserSession {
             inventories_server_authoritative: true,
             server_engine: String::new(),
             block_registry_checksum: 0,
-            world_template_id: uuid::Uuid::nil(),
+            player_property_data,
+            world_template_id: Uuid::new_v4(),
             client_side_generation_enabled: false,
             emote_chat_muted: false,
             // Our palettes and block packets carry runtime IDs, not hashes of the block states.
@@ -2399,47 +2245,16 @@ impl GeyserSession {
         }
         self.set_sent_spawn_packet(true);
 
-        // Sync entity properties - must be sent right after StartGame
-        // Ported from: GeyserSession.java:858 - syncEntityProperties()
         self.sync_entity_properties();
 
-        // Send additional initialization packets
-        // Ported from: GeyserSession.java - order is critical:
-        // 1. ItemComponentPacket
-        // 2. sendEmptyChunks (at least one chunk at player position)
-        // 3. BiomeDefinitionListPacket
-        // 4. AvailableEntityIdentifiersPacket
-        // 5. CameraPresetsPacket
-        // 6. CreativeContentPacket
-        // 7. PlayStatus PLAYER_SPAWN
-        // 8. SetCommandsEnabledPacket
-        // 9. UpdateAttributesPacket
-        // 10. GameRulesChangedPacket
         self.send_init_packets();
 
-        // Send PlayStatus with PLAYER_SPAWN after init packets
-        let play_status = PlayStatusPacket::player_spawn();
-        self.send_packet(&play_status);
-        tracing::info!("Sent PlayStatus PLAYER_SPAWN to Bedrock client");
+        self.send_packet(&PlayStatusPacket::player_spawn());
+        self.send_packet(&SetCommandsEnabledPacket { commands_enabled: !gameplay.xbox_achievements_enabled });
 
-        // Enable commands
-        let commands_enabled = SetCommandsEnabledPacket {
-            commands_enabled: true,
-        };
-        self.send_packet(&commands_enabled);
-
-        // Send initial attributes (movement speed)
+        // Bedrock clients move very fast until they get the right speed
         let mut attributes = UpdateAttributesPacket::new(geyser_id);
-        attributes.attributes.push(AttributeData::full(
-            "minecraft:movement",
-            0.0,          // minimum
-            3.4028235e38, // maximum
-            0.1,          // value (default walk speed)
-            0.0,          // default_minimum
-            3.4028235e38, // default_maximum
-            0.1,          // default_value
-            Vec::new(),   // modifiers
-        ));
+        attributes.attributes.push(AttributeData::new("minecraft:movement", 0.0, 1024.0, 0.1, 0.1));
         self.send_packet(&attributes);
 
         // Send initial game rules
@@ -2487,8 +2302,6 @@ impl GeyserSession {
         if is_spectator && !start_as_spectator {
             self.change_game_mode(geyserite_protocol_java::packets::common::GameMode::Spectator);
         }
-
-        tracing::info!("Sent StartGame and initialization packets");
     }
 
     /// Send entity property definitions to the Bedrock client.
@@ -2541,8 +2354,7 @@ impl GeyserSession {
         // the startup lifecycle before sessions are accepted. Send their NBT
         // definitions after the vanilla resource payload, as Java's
         // `Registries.BEDROCK_ENTITY_PROPERTIES` iteration does.
-        match crate::geyser::Geyser::instance()
-            .entity_definitions()
+        match Geyser::current_entity_definitions()
             .entity_property_data()
         {
             Ok(custom_properties) => {
@@ -2552,8 +2364,6 @@ impl GeyserSession {
             }
             Err(error) => tracing::error!(%error, "Failed to serialize custom entity properties"),
         }
-
-        tracing::info!("Sent {} SyncEntityPropertyPackets", count);
     }
 
     /// Send additional initialization packets after StartGame
@@ -2603,10 +2413,6 @@ impl GeyserSession {
         let block_items = self.item_mappings().custom_block_items().items.values();
         item_definitions.extend(block_items.map(|item| item.definition.clone()));
         self.send_packet(&ItemComponentPacket { items: item_definitions });
-        tracing::info!(
-            "Sent current item registry with {} item definitions",
-            bedrock_items.len()
-        );
 
         // Send empty chunk at player's initial position (0, 69, 0) = chunk (0, 0)
         // This provides the client with chunk data during loading - required before PlayStatus PLAYER_SPAWN.
@@ -2621,18 +2427,9 @@ impl GeyserSession {
         let biome_data = BiomeDefinitions::get_serialized_v800();
         let biome_list = BiomeDefinitionListPacket::with_biomes_data(biome_data.to_vec());
         self.send_packet(&biome_list);
-        tracing::info!(
-            "Sent BiomeDefinitionListPacket with {} bytes of v800+ data",
-            biome_data.len()
-        );
 
         // AvailableEntityIdentifiersPacket - entity type registry (always NBT format)
-        tracing::info!(
-            "Sending AvailableEntityIdentifiersPacket with {} bytes of NBT data",
-            ENTITY_IDENTIFIERS.len()
-        );
-        let entity_identifier_data = crate::geyser::Geyser::instance()
-            .entity_definitions()
+        let entity_identifier_data = Geyser::current_entity_definitions()
             .entity_identifier_data(ENTITY_IDENTIFIERS)
             .unwrap_or_else(|error| {
                 tracing::error!(%error, "Failed to serialize custom entity identifiers");
@@ -2640,7 +2437,6 @@ impl GeyserSession {
             });
         let entity_identifiers = AvailableEntityIdentifiersPacket::with_data(entity_identifier_data);
         self.send_packet(&entity_identifiers);
-        tracing::info!("Sent AvailableEntityIdentifiersPacket (ID=119)");
 
         // CameraPresetsPacket - camera presets for the client
         // Define the standard camera presets that Geyser uses
@@ -2695,51 +2491,25 @@ impl GeyserSession {
         // Java reference: org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java
         // (itemMappings.getCreativeItems() / getCreativeItemGroups()).
         let mappings = self.item_mappings();
-        let group_count = mappings.creative_item_groups().len();
-        let item_count = mappings.creative_items().len();
         let creative_content = CreativeContentPacket::with_groups(
             mappings.creative_item_groups().to_vec(),
             mappings.creative_items().to_vec(),
         );
-        tracing::debug!(
-            "Sending CreativeContentPacket with {} groups and {} items",
-            group_count,
-            item_count
-        );
         self.send_packet(&creative_content);
-
-        tracing::debug!("Sent init packets: ItemComponent, BiomeDefinitionList, AvailableEntityIdentifiers, CameraPresets, CreativeContent");
     }
 
     /// Send Java client settings to the server
     ///
     /// Based on Java's sendJavaClientSettings
     pub fn send_java_client_settings(&self) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let locale = self.locale().to_lowercase();
-            let view_distance = self.client_render_distance.load(Ordering::Acquire) as i8;
-            if let Err(e) = ds.send_client_information(locale, view_distance) {
-                tracing::error!("Failed to queue Java client settings: {}", e);
-            }
-        } else {
-            tracing::warn!("Cannot send client settings - not connected to Java server");
-        }
+        // Java's locales are in lower case
+        let packet = ServerboundClientInformationPacket::new(self.locale().to_lowercase(), self.render_distance() as i8);
+        self.send_java_packet(&packet);
     }
 
-    /// Send brand packet to the Java server
-    ///
-    /// This sends the client brand identifier ("Geyserite") to the server.
-    /// Based on Java's serverboundCustomPayloadPacket for brand.
+    /// Tells the Java server which client this is
     pub fn send_brand(&self) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            if let Err(e) = ds.send_configuration_brand() {
-                tracing::error!("Failed to queue Java brand packet: {}", e);
-            }
-        } else {
-            tracing::warn!("Cannot send brand packet - not connected to Java server");
-        }
+        self.send_downstream_plugin_message("minecraft:brand", crate::util::plugin_message_utils::get_geyser_brand_data());
     }
 
     /// Send a custom plugin message to the Java server
@@ -2750,7 +2520,7 @@ impl GeyserSession {
         use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
 
         let packet = ServerboundCustomPayloadPacket::new(channel.to_string(), data.to_vec());
-        self.send_java_in_any_state(ServerboundCustomPayloadPacket::PACKET_ID, |buf| packet.encode(buf));
+        self.send_java_packet(&packet);
     }
 
     /// Get access to the chunk cache
@@ -3157,25 +2927,9 @@ impl GeyserSession {
         self.upstream.write().set_initialized(initialized);
     }
 
-    /// Send a raw packet to the Bedrock client
-    ///
-    /// Based on Java's `upstream.sendPacket(packet)`
-    pub async fn send_upstream_packet_raw(&self, data: &[u8]) -> anyhow::Result<()> {
-        self.upstream.read().send_packet_raw(data).await
-    }
-
-    /// Send a raw packet immediately to the Bedrock client
-    ///
-    /// Based on Java's `upstream.sendPacketImmediately(packet)`
-    pub async fn send_upstream_packet_immediately_raw(&self, data: &[u8]) -> anyhow::Result<()> {
-        self.upstream.read().send_packet_immediately_raw(data).await
-    }
-
-    /// Forcibly close the upstream connection
-    ///
-    /// Based on Java's `forciblyCloseUpstream()` method
-    pub async fn forcibly_close_upstream(&self) {
-        self.upstream.read().forcibly_close().await;
+    /// Closes the connection to the Bedrock client right away
+    pub fn forcibly_close_upstream(&self) {
+        self.upstream.read().forcibly_close();
     }
 
     /// Get the downstream (Java server) session
@@ -3198,9 +2952,36 @@ impl GeyserSession {
         *self.downstream.write() = Some(downstream);
     }
 
-    /// Clear the downstream session on disconnect
-    pub fn clear_downstream(&self) {
-        *self.downstream.write() = None;
+    /// Starts to call [`Self::tick`] at the tick rate of the server, instead of what called it before
+    pub(super) fn start_ticking(&self) {
+        let Some(session) = self.self_ref.read().clone() else { return };
+        // The session may end while it ticks, which must not start a new one
+        let mut task = self.tick_task.lock();
+        if let Some(task) = task.take() {
+            task.abort();
+        }
+        if self.is_disconnecting() {
+            return;
+        }
+        let period = Duration::from_nanos((1_000_000_000.0 / self.tick_rate()).ceil() as u64);
+        let ticking = tokio::spawn(async move {
+            let mut interval = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+            loop {
+                interval.tick().await;
+                let Some(session) = session.upgrade() else { return };
+                let tick = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| session.tick()));
+                if tick.is_err() {
+                    tracing::error!("Failed to tick a session");
+                }
+            }
+        });
+        *task = Some(ticking.abort_handle());
+    }
+
+    pub(super) fn stop_ticking(&self) {
+        if let Some(task) = self.tick_task.lock().take() {
+            task.abort();
+        }
     }
 
     /// Tick - called periodically for session updates
@@ -3252,7 +3033,7 @@ impl GeyserSession {
         }
 
         // Tick dialog manager (for timed dialogs)
-        self.dialog_manager.write().tick();
+        self.dialog_manager.tick(self);
 
         // Tick waypoint cache
         self.waypoint_cache.write().tick(self);
@@ -3285,21 +3066,7 @@ impl GeyserSession {
         let tick_rate = tick_rate.clamp(1.0, 10000.0);
         *self.tick_rate.write() = tick_rate;
         self.ticking_frozen.store(frozen, Ordering::Release);
-        self.tick_rate_changed.notify_one();
-    }
-
-    /// Ticks the session as often as the server ticks, until the session is closed
-    pub async fn run_ticks(&self) {
-        let mut next = tokio::time::Instant::now();
-        while !self.is_closed() {
-            tokio::select! {
-                _ = tokio::time::sleep_until(next) => self.tick(),
-                // A new rate counts at once, not after the tick of the old one
-                _ = self.tick_rate_changed.notified() => next = tokio::time::Instant::now(),
-            }
-            let period = Duration::from_secs_f32(1.0 / self.tick_rate());
-            next = (next + period).max(tokio::time::Instant::now());
-        }
+        self.start_ticking();
     }
 
     /// Set the number of step ticks
@@ -3464,471 +3231,6 @@ impl GeyserSession {
         &self.form_cache
     }
 
-    /// Shows the forms that were waiting for the client.
-    ///
-    /// Ported from: `FormCache.resendAllForms()`
-    pub fn resend_all_forms(&self) {
-        use bedrock_protocol_rs::packet::ModalFormRequestPacket;
-
-        for (form_id, form_type, form_json) in self.form_cache.forms_to_send() {
-            self.send_packet(&ModalFormRequestPacket::new(form_id, form_json));
-            if form_type == super::cache::FormType::Simple {
-                self.load_form_images();
-            }
-        }
-    }
-
-    /// The client only loads the images of a form when something else on the screen changes.
-    fn load_form_images(&self) {
-        use bedrock_protocol_rs::packet::UpdateAttributesPacket;
-
-        const DELAY: std::time::Duration = std::time::Duration::from_millis(500);
-        /// Any number, but negative: the client answers with another one then.
-        const TIMESTAMP: i64 = -1234567890;
-
-        self.schedule_in_event_loop(DELAY, |session| {
-            let answered = Arc::downgrade(&session);
-            session.send_network_latency_stack_packet(TIMESTAMP, false, move || {
-                let Some(session) = answered.upgrade() else { return };
-                session.schedule_in_event_loop(DELAY, |session| {
-                    let player = session.player_entity();
-                    let mut packet = UpdateAttributesPacket::new(player.geyser_id());
-                    packet.attributes.push(player.experience_level_attribute());
-                    session.send_packet(&packet);
-                });
-            });
-        });
-    }
-
-    /// Ported from: `FormCache.closeForms()`
-    pub fn close_forms(&self) {
-        use bedrock_protocol_rs::packet::ClientboundCloseFormPacket;
-
-        let forms = self.form_cache.take_forms();
-        if forms.is_empty() {
-            return;
-        }
-        // Before the handlers run, as they may already show the next form
-        self.send_packet(&ClientboundCloseFormPacket::new());
-        for form in forms {
-            form.close();
-        }
-    }
-
-    /// Send a simple form (list of buttons) to the client
-    ///
-    /// Based on Java's GeyserSession.sendForm() method.
-    /// The form_data should be valid JSON describing a simple form.
-    /// Returns the form ID that can be used to track the response.
-    pub fn send_simple_form(&self, title: &str, content: &str, buttons: &[FormButton]) -> u32 {
-        self.send_simple_form_with_handler(title, content, buttons, None)
-    }
-
-    /// Shows a form with buttons. `on_response` gets the one that the player clicked, or none if
-    /// they closed the form.
-    pub fn send_button_form(
-        &self,
-        title: &str,
-        content: &str,
-        buttons: &[FormButton],
-        on_response: impl Fn(&GeyserSession, Option<usize>) + Send + Sync + 'static,
-    ) {
-        use super::cache::FormResponse;
-
-        // The session has the form, so the form must not keep the session
-        let session = self.self_ref.read().clone();
-        let count = buttons.len();
-        let handler = move |response| {
-            let Some(session) = session.as_ref().and_then(|session| session.upgrade()) else {
-                return;
-            };
-            match response {
-                FormResponse::Cancelled => on_response(&session, None),
-                FormResponse::SimpleButton(button) => {
-                    let button = usize::try_from(button).ok().filter(|button| *button < count);
-                    if button.is_some() {
-                        on_response(&session, button);
-                    }
-                }
-                FormResponse::CustomData(_) | FormResponse::ModalChoice(_) => {}
-            }
-        };
-        self.send_simple_form_with_handler(title, content, buttons, Some(Box::new(handler)));
-    }
-
-    /// Send a simple form owned by a Java dialog without closing that dialog first.
-    pub fn send_dialog_simple_form(
-        &self,
-        title: &str,
-        content: &str,
-        buttons: &[FormButton],
-    ) -> u32 {
-        self.do_send_simple_form(title, content, buttons, None, true)
-    }
-
-    /// Send a simple form with a response handler callback
-    ///
-    /// The handler will be called when the user responds to the form.
-    /// Returns the form ID.
-    pub fn send_simple_form_with_handler(
-        &self,
-        title: &str,
-        content: &str,
-        buttons: &[FormButton],
-        handler: Option<super::cache::FormResponseHandler>,
-    ) -> u32 {
-        self.do_send_simple_form(title, content, buttons, handler, false)
-    }
-
-    /// Handles the response to a form, as long as the session still exists
-    pub fn form_handler(
-        &self,
-        handle: impl Fn(&GeyserSession, super::cache::FormResponse) + Send + Sync + 'static,
-    ) -> super::cache::FormResponseHandler {
-        let session = self.self_ref.read().clone();
-        Box::new(move |response| {
-            if let Some(session) = session.as_ref().and_then(Weak::upgrade) {
-                handle(&session, response);
-            }
-        })
-    }
-
-    fn do_send_simple_form(
-        &self,
-        title: &str,
-        content: &str,
-        buttons: &[FormButton],
-        handler: Option<super::cache::FormResponseHandler>,
-        dialog_form: bool,
-    ) -> u32 {
-        use super::cache::FormType;
-
-        self.prepare_form_send(dialog_form);
-
-        // Build buttons JSON
-        let buttons_json: Vec<String> = buttons
-            .iter()
-            .map(|b| {
-                if let Some(ref image) = b.image {
-                    format!(
-                        r#"{{"text":"{}","image":{{"type":"{}","data":"{}"}}}}"#,
-                        escape_json(&b.text),
-                        image.image_type,
-                        escape_json(&image.data)
-                    )
-                } else {
-                    format!(r#"{{"text":"{}"}}"#, escape_json(&b.text))
-                }
-            })
-            .collect();
-
-        let form_data = format!(
-            r#"{{"type":"form","title":"{}","content":"{}","buttons":[{}]}}"#,
-            escape_json(title),
-            escape_json(content),
-            buttons_json.join(",")
-        );
-
-        // Add to form cache with JSON data for potential resending
-        let form_id =
-            self.form_cache
-                .add_form_with_data(FormType::Simple, Some(form_data.clone()), handler);
-        self.set_current_form_id(Some(form_id));
-
-        self.finish_form_send();
-
-        form_id
-    }
-
-    /// Send a raw form with custom JSON data
-    ///
-    /// For more control over form content. Returns the form ID.
-    pub fn send_form_raw(&self, form_json: String) -> u32 {
-        self.send_form_raw_with_handler(form_json, None)
-    }
-
-    /// Send a raw form with custom JSON data and a response handler
-    ///
-    /// For more control over form content. Returns the form ID.
-    pub fn send_form_raw_with_handler(
-        &self,
-        form_json: String,
-        handler: Option<super::cache::FormResponseHandler>,
-    ) -> u32 {
-        use super::cache::FormType;
-
-        self.prepare_form_send(false);
-
-        // Add to form cache with JSON data for potential resending
-        // Use Custom type as a generic type for raw forms
-        let form_id =
-            self.form_cache
-                .add_form_with_data(FormType::Custom, Some(form_json.clone()), handler);
-        self.set_current_form_id(Some(form_id));
-
-        self.finish_form_send();
-
-        form_id
-    }
-
-    /// Send a custom form with input elements
-    ///
-    /// Custom forms can have labels, toggles, sliders, dropdowns, and text inputs.
-    /// Based on Java's GeyserSession.sendForm() with CustomForm.
-    /// Returns the form ID.
-    pub fn send_custom_form(&self, title: &str, elements: &[CustomFormElement]) -> u32 {
-        self.send_custom_form_with_handler(title, elements, None)
-    }
-
-    /// Send a custom form owned by a Java dialog without closing that dialog first.
-    pub fn send_dialog_custom_form(&self, title: &str, elements: &[CustomFormElement]) -> u32 {
-        self.do_send_custom_form(title, None, elements, None, true)
-    }
-
-    /// Send a custom form with a response handler callback
-    ///
-    /// The handler will be called when the user responds to the form.
-    /// Returns the form ID.
-    pub fn send_custom_form_with_handler(
-        &self,
-        title: &str,
-        elements: &[CustomFormElement],
-        handler: Option<super::cache::FormResponseHandler>,
-    ) -> u32 {
-        self.do_send_custom_form(title, None, elements, handler, false)
-    }
-
-    /// With the path of an icon from the resource pack, which the settings screen shows
-    pub fn send_custom_form_with_icon(
-        &self,
-        title: &str,
-        icon: &str,
-        elements: &[CustomFormElement],
-        handler: super::cache::FormResponseHandler,
-    ) -> u32 {
-        self.do_send_custom_form(title, Some(icon), elements, Some(handler), false)
-    }
-
-    fn do_send_custom_form(
-        &self,
-        title: &str,
-        icon: Option<&str>,
-        elements: &[CustomFormElement],
-        handler: Option<super::cache::FormResponseHandler>,
-        dialog_form: bool,
-    ) -> u32 {
-        self.prepare_form_send(dialog_form);
-
-        let (form_id, _form_data) = self.build_and_register_custom_form(title, icon, elements, handler);
-        self.finish_form_send();
-
-        form_id
-    }
-
-    /// Build a custom form's JSON payload and register it in the form cache,
-    /// without sending a `ModalFormRequestPacket`.
-    ///
-    /// Split out of `send_custom_form_with_handler` so callers that reply via a
-    /// different packet (e.g. `BedrockServerSettingsRequestTranslator`, which
-    /// replies with `ServerSettingsResponsePacket` per
-    /// `SettingsUtils.buildForm()` / `BedrockServerSettingsRequestTranslator.java`)
-    /// can register the form without triggering the generic
-    /// `ModalFormRequestPacket` send path.
-    /// Returns `(form_id, form_data_json)`.
-    pub fn build_and_register_custom_form(
-        &self,
-        title: &str,
-        icon: Option<&str>,
-        elements: &[CustomFormElement],
-        handler: Option<super::cache::FormResponseHandler>,
-    ) -> (u32, String) {
-        use super::cache::FormType;
-
-        // Build content array JSON
-        let content_json: Vec<String> = elements
-            .iter()
-            .map(|e| match e {
-                CustomFormElement::Label { text } => {
-                    format!(r#"{{"type":"label","text":"{}"}}"#, escape_json(text))
-                }
-                CustomFormElement::Toggle { text, default } => {
-                    format!(
-                        r#"{{"type":"toggle","text":"{}","default":{}}}"#,
-                        escape_json(text),
-                        default
-                    )
-                }
-                CustomFormElement::Input { text, placeholder, default } => {
-                    format!(
-                        r#"{{"type":"input","text":"{}","placeholder":"{}","default":"{}"}}"#,
-                        escape_json(text),
-                        escape_json(placeholder),
-                        escape_json(default)
-                    )
-                }
-                CustomFormElement::Slider { text, min, max, step, default } => {
-                    format!(
-                        r#"{{"type":"slider","text":"{}","min":{},"max":{},"step":{},"default":{}}}"#,
-                        escape_json(text),
-                        min,
-                        max,
-                        step,
-                        default
-                    )
-                }
-                CustomFormElement::Dropdown { text, options, default } => {
-                    let options_json: Vec<String> = options
-                        .iter()
-                        .map(|o| format!(r#""{}""#, escape_json(o)))
-                        .collect();
-                    format!(
-                        r#"{{"type":"dropdown","text":"{}","options":[{}],"default":{}}}"#,
-                        escape_json(text),
-                        options_json.join(","),
-                        default
-                    )
-                }
-            })
-            .collect();
-
-        let icon = icon
-            .map(|path| format!(r#""icon":{{"type":"path","data":"{}"}},"#, escape_json(path)))
-            .unwrap_or_default();
-        let form_data = format!(
-            r#"{{"type":"custom_form","title":"{}",{icon}"content":[{}]}}"#,
-            escape_json(title),
-            content_json.join(",")
-        );
-
-        // Add to form cache with JSON data for potential resending
-        let form_id =
-            self.form_cache
-                .add_form_with_data(FormType::Custom, Some(form_data.clone()), handler);
-        self.set_current_form_id(Some(form_id));
-
-        (form_id, form_data)
-    }
-
-    /// Send a modal (yes/no) form to the client
-    ///
-    /// Modal forms have exactly two buttons and are typically used for confirmations.
-    /// Based on Java's GeyserSession.sendForm() with ModalForm.
-    /// Returns the form ID.
-    pub fn send_modal_form(&self, title: &str, content: &str, button1: &str, button2: &str) -> u32 {
-        self.send_modal_form_with_handler(title, content, button1, button2, None)
-    }
-
-    /// Send a modal form owned by a Java dialog without closing that dialog first.
-    pub fn send_dialog_modal_form(
-        &self,
-        title: &str,
-        content: &str,
-        button1: &str,
-        button2: &str,
-    ) -> u32 {
-        self.do_send_modal_form(title, content, button1, button2, None, true)
-    }
-
-    /// Send a modal form with a response handler callback
-    ///
-    /// The handler will be called when the user responds to the form.
-    /// Returns the form ID.
-    pub fn send_modal_form_with_handler(
-        &self,
-        title: &str,
-        content: &str,
-        button1: &str,
-        button2: &str,
-        handler: Option<super::cache::FormResponseHandler>,
-    ) -> u32 {
-        self.do_send_modal_form(title, content, button1, button2, handler, false)
-    }
-
-    fn do_send_modal_form(
-        &self,
-        title: &str,
-        content: &str,
-        button1: &str,
-        button2: &str,
-        handler: Option<super::cache::FormResponseHandler>,
-        dialog_form: bool,
-    ) -> u32 {
-        use super::cache::FormType;
-
-        self.prepare_form_send(dialog_form);
-
-        // Build modal form JSON
-        let form_data = format!(
-            r#"{{"type":"modal","title":"{}","content":"{}","button1":"{}","button2":"{}"}}"#,
-            escape_json(title),
-            escape_json(content),
-            escape_json(button1),
-            escape_json(button2)
-        );
-
-        // Add to form cache with JSON data for potential resending
-        let form_id =
-            self.form_cache
-                .add_form_with_data(FormType::Modal, Some(form_data.clone()), handler);
-        self.set_current_form_id(Some(form_id));
-
-        self.finish_form_send();
-
-        form_id
-    }
-
-    /// Shared `doSendForm` lifecycle for ordinary forms and dialog-owned forms.
-    fn prepare_form_send(&self, dialog_form: bool) {
-        // Check if we're in the config stage, if so, prepare the client for forms.
-        //
-        // Ported from: GeyserSession.java's `sendForm()` (only reached via the non-dialog path,
-        // matching `sendDialogForm()` skipping both this check and `dialogManager.close()`).
-        if should_prepare_configuration_form(dialog_form, self.is_downstream_in_configuration_phase()) {
-            self.prepare_for_configuration_form();
-        }
-        if !dialog_form {
-            self.close_dialog();
-        }
-        if self.form_cache.has_form_open() {
-            self.close_form();
-        }
-    }
-
-    /// Whether the downstream Java connection is still in the pre-play `CONFIGURATION`
-    /// protocol state (forms can be sent to Bedrock before the player has spawned).
-    fn is_downstream_in_configuration_phase(&self) -> bool {
-        use geyserite_protocol_java::ProtocolState;
-
-        self.downstream
-            .read()
-            .as_ref()
-            .is_some_and(|ds| ds.state_sync() == ProtocolState::Configuration)
-    }
-
-    /// Ported from: `GeyserSession.prepareForConfigurationForm()`.
-    ///
-    /// Ensures the client has received `StartGame` (forms cannot be shown to a client that
-    /// hasn't loaded a world yet) and freezes the day/time clock while the form is open, since
-    /// time won't progress correctly server-side until the player actually spawns.
-    fn prepare_for_configuration_form(&self) {
-        if !self.sent_spawn_packet() {
-            self.connect();
-        }
-        self.world_cache().reset_time_parameters(self);
-    }
-
-    /// Close any open inventory, then show cached forms only once Bedrock is ready.
-    fn finish_form_send(&self) {
-        if let Some(holder) = self.current_inventory() {
-            crate::util::inventory_utils::send_java_container_close(self, &holder);
-            crate::util::inventory_utils::close_inventory(self, Some(&holder), true);
-        }
-
-        if can_send_cached_forms(self.is_closing_inventory(), self.is_upstream_initialized()) {
-            self.resend_all_forms();
-        }
-    }
-
     // ==================== Lodestone Cache ====================
 
     /// Get a lodestone position by tracking ID
@@ -4055,7 +3357,7 @@ impl GeyserSession {
         use bedrock_protocol_rs::packet::{TextPacket, TextType};
 
         let packet = TextPacket {
-            text_type: TextType::System,
+            text_type: TextType::Chat,
             message: message.to_string(),
             ..Default::default()
         };
@@ -4066,16 +3368,11 @@ impl GeyserSession {
     ///
     /// Based on Java's GeyserSession.sendChat() method.
     pub fn send_chat(&self, message: &str) {
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            // Chat content is arbitrary player input; retain only its size.
-            match ds.send_chat(message.to_string()) {
-                Ok(()) => log_sent_chat_message(message.len()),
-                Err(error) => tracing::warn!("Failed to send chat: {}", error),
-            }
-        } else {
-            tracing::warn!("Cannot send chat - not connected to Java server");
-        }
+        use geyserite_protocol_java::packets::serverbound::ServerboundChatPacket;
+
+        self.send_java_packet(&ServerboundChatPacket::new(message.to_owned()));
+        // Chat content is arbitrary player input; retain only its size.
+        log_sent_chat_message(message.len());
     }
 
     /// Send a command to the Java server
@@ -4098,27 +3395,17 @@ impl GeyserSession {
             return;
         }
 
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            if ds.send_command(command.to_string()).is_err() {
-                log_command_delivery(command.len(), false);
-            } else {
-                log_command_delivery(command.len(), true);
-            }
-        } else {
-            tracing::warn!("Cannot send command - not connected to Java server");
+        let packet = ServerboundChatCommandSignedPacket::new(command.to_owned());
+        let sent = match &*self.downstream.read() {
+            Some(downstream) => downstream.send_command(&packet).is_ok(),
+            None => false,
+        };
+        // Without a server, tests see it with the other packets
+        #[cfg(test)]
+        if !sent {
+            self.send_java_packet(&packet);
         }
-    }
-
-    /// Send a custom click action to the Java server
-    ///
-    /// Added in 1.21.6 for dialog system support. Sends a custom action identifier
-    /// along with optional NBT payload data to the server.
-    pub fn send_custom_click_action(&self, id: &str, payload: Option<Vec<u8>>) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundCustomClickActionPacket;
-
-        let packet = ServerboundCustomClickActionPacket::new(id.to_string(), payload);
-        self.send_java(ServerboundCustomClickActionPacket::PACKET_ID, |buf| packet.encode(buf));
+        log_command_delivery(command.len(), sent);
     }
 
     /// Send a respawn request to the Java server
@@ -4172,8 +3459,7 @@ impl GeyserSession {
     pub fn send_chunk_batch_received(&self, chunks_per_tick: f32) {
         use geyserite_protocol_java::packets::serverbound::ServerboundChunkBatchReceivedPacket;
 
-        let packet = ServerboundChunkBatchReceivedPacket::new(chunks_per_tick);
-        self.send_java(ServerboundChunkBatchReceivedPacket::PACKET_ID, |buf| packet.encode(buf));
+        self.send_java_packet(&ServerboundChunkBatchReceivedPacket::new(chunks_per_tick));
     }
 
     /// Tells the Java server that the client is ready for world data, after a respawn or dimension
@@ -4534,17 +3820,11 @@ impl GeyserSession {
             }
         }
 
-        // Queue to channel instead of spawning - background task handles async send
-        let upstream = self.upstream.read();
-        if let Err(_) = upstream.queue_send(data) {
-            tracing::warn!(
-                "[P→C] Failed to queue packet {} - send channel closed",
-                packet_id
-            );
-            false
-        } else {
-            true
+        let sent = self.upstream.read().send(data);
+        if !sent {
+            tracing::debug!("Not sending packet {packet_id}: the connection is closed");
         }
+        sent
     }
 
     /// Send a packet immediately to the Bedrock client (alias for send_packet)
@@ -4557,75 +3837,22 @@ impl GeyserSession {
         self.send_packet(packet);
     }
 
-    /// Send a packet to the Bedrock client and wait for it to be sent
-    ///
-    /// This async method serializes and sends the packet, waiting for completion.
-    /// Use this for critical packets where ordering matters (e.g., during login flow).
-    pub async fn send_packet_async<P: bedrock_protocol_rs::packet::VersionedPacket>(
+    /// Tells the client how packets are compressed, and compresses everything after it
+    pub async fn send_settings_and_enable_compression(
         &self,
-        packet: &P,
+        settings: &bedrock_protocol_rs::packet::NetworkSettingsPacket,
+        level: u32,
     ) -> anyhow::Result<()> {
+        use bedrock_protocol_rs::packet::{NetworkSettingsPacket, VersionedPacket};
         use bedrock_protocol_rs::types::VarIntWrite;
-        use bytes::BytesMut;
 
-        let packet_id = P::packet_id();
-
-        // Get protocol version from upstream
-        let protocol_version = self.upstream.read().protocol_version() as i32;
-
-        // Serialize: VarInt packet ID + packet data
-        let mut buf = BytesMut::new();
-        buf.write_unsigned_var_int(packet_id);
-        packet.serialize(&mut buf, protocol_version)?;
-
-        let data_len = buf.len();
-        tracing::debug!(
-            "[BEDROCK -> CLIENT] Packet ID={} (0x{:02X}) DataLen={} (async)",
-            packet_id,
-            packet_id,
-            data_len
-        );
-
-        let data = buf.freeze();
-
-        // Capture packet if recording enabled
-        #[cfg(feature = "packet-capture")]
-        if let Some(recorder) = self.packet_recorder() {
-            let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
-            recorder.record_bedrock_egress(
-                packet_id,
-                packet_name,
-                self.debug_session_state_label(),
-                &data,
-            );
-        }
-
-        // Get connection Arc while holding parking_lot lock briefly
-        // NOTE: No outer lock needed - Connection handles concurrency internally
-        let conn = {
-            let upstream = self.upstream.read();
-            upstream.connection()
-        };
-
-        if conn.is_closed() {
-            return Ok(()); // Silently succeed if connection closed
-        }
-        conn.send_raw(data).await?;
+        let mut packet = bytes::BytesMut::new();
+        packet.write_unsigned_var_int(NetworkSettingsPacket::packet_id());
+        settings.serialize(&mut packet, self.protocol_version())?;
+        let connection = self.upstream.read().connection();
+        connection.send_raw(packet.freeze()).await?;
+        connection.enable_compression(settings.compression_threshold as usize, level).await;
         Ok(())
-    }
-
-    /// Enable compression on the upstream (Bedrock client) connection
-    ///
-    /// Must be called after sending NetworkSettings packet.
-    /// Based on Java's setCompression() call after sending NetworkSettingsPacket.
-    pub async fn enable_upstream_compression(&self, threshold: usize, level: u32) {
-        // Get connection Arc while holding parking_lot lock briefly
-        // NOTE: No outer lock needed - Connection handles concurrency internally
-        let conn = {
-            let upstream = self.upstream.read();
-            upstream.connection()
-        };
-        conn.enable_compression(threshold, level).await;
     }
 
     /// Enable Bedrock AES-CTR batch encryption after the plaintext handshake packet.
@@ -4720,55 +3947,13 @@ impl GeyserSession {
                 return;
             }
 
-            // Queue in UpstreamSession
-            let mut upstream = self.upstream.write();
-            upstream.queue_post_start_game_packet(buf.to_vec());
+            self.upstream.write().queue_post_start_game_packet(buf.freeze());
         }
     }
 
-    /// Send all queued post-start-game packets
-    ///
-    /// Based on Java's UpstreamSession.sendPostStartGamePackets() method.
-    /// Called after StartGame packet is sent to flush the queue.
+    /// Sends everything that waited for the StartGame packet
     pub fn send_post_start_game_packets(&self) {
-        tracing::info!("[QUEUE] send_post_start_game_packets called");
-
-        let upstream_conn = {
-            let upstream = self.upstream.read();
-            upstream.connection().clone()
-        };
-
-        // Take the queue and send packets
-        let queue = {
-            let mut upstream = self.upstream.write();
-            upstream.take_post_start_game_queue()
-        };
-
-        if let Some(packets) = queue {
-            if packets.is_empty() {
-                tracing::info!("[QUEUE] No post-start-game packets to send (queue empty)");
-                return;
-            }
-
-            tracing::info!("[QUEUE] Sending {} post-start-game packets", packets.len());
-
-            // Send packets asynchronously
-            // NOTE: No outer lock needed - Connection handles concurrency internally
-            tokio::spawn(async move {
-                if upstream_conn.is_closed() {
-                    return;
-                }
-
-                for packet_data in packets {
-                    if let Err(e) = upstream_conn
-                        .send_raw(bytes::Bytes::from(packet_data))
-                        .await
-                    {
-                        tracing::error!("Failed to send post-start-game packet: {}", e);
-                    }
-                }
-            });
-        }
+        self.upstream.write().send_post_start_game_packets();
     }
 
     // ==================== Recipe System ====================
@@ -4907,54 +4092,6 @@ impl GeyserSession {
         *self.restricted_commands.write() = commands;
     }
 
-    /// Check if a command is known
-    pub fn is_command_known(&self, command: &str) -> bool {
-        let lower = command.to_lowercase();
-        self.known_commands.read().iter().any(|c| c == &lower)
-    }
-
-    /// Check if a command is restricted
-    pub fn is_command_restricted(&self, command: &str) -> bool {
-        let lower = command.to_lowercase();
-        self.restricted_commands.read().iter().any(|c| c == &lower)
-    }
-
-    // ==================== Form Management ====================
-
-    /// Get the currently open form ID
-    ///
-    /// Returns None if no form is currently open.
-    pub fn current_form_id(&self) -> Option<u32> {
-        *self.current_form_id.read()
-    }
-
-    /// Set the currently open form ID
-    ///
-    /// Should be called when a form is sent to the client.
-    pub fn set_current_form_id(&self, form_id: Option<u32>) {
-        *self.current_form_id.write() = form_id;
-    }
-
-    /// Set the Floodgate form ID mapping
-    ///
-    /// Floodgate forms use a 2-byte ID format. This stores the original bytes
-    /// so we can send them back in the response.
-    pub fn set_floodgate_form_id(&self, form_id: u32, id_byte1: u8, id_byte2: u8) {
-        *self.floodgate_form_id.write() = Some((form_id, id_byte1, id_byte2));
-    }
-
-    /// Get the Floodgate form ID mapping
-    ///
-    /// Returns (form_id, id_byte1, id_byte2) if a Floodgate form is open.
-    pub fn get_floodgate_form_id(&self) -> Option<(u32, u8, u8)> {
-        *self.floodgate_form_id.read()
-    }
-
-    /// Clear the Floodgate form ID mapping
-    pub fn clear_floodgate_form_id(&self) {
-        *self.floodgate_form_id.write() = None;
-    }
-
     // ==================== Cookie System ====================
 
     /// Get a cookie value by key
@@ -4980,18 +4117,28 @@ impl GeyserSession {
 
     // ==================== Dialog System ====================
 
-    /// Get the dialog manager for opening/closing server dialogs
-    ///
-    /// Based on Java's `getDialogManager()` method.
-    pub fn dialog_manager(&self) -> parking_lot::RwLockWriteGuard<'_, DialogManager> {
-        self.dialog_manager.write()
+    pub fn dialog_manager(&self) -> &DialogManager {
+        &self.dialog_manager
     }
 
-    /// Open a dialog
-    ///
-    /// Based on Java's `getDialogManager().openDialog()` method.
-    pub fn open_dialog(&self, dialog: super::cache::Dialog) {
-        self.dialog_manager.write().open_dialog(dialog);
+    /// Opens what the server adds to the pause menu
+    pub fn open_pause_screen_additions(&self) {
+        let additions = dialogs_with_tag(self, DialogTag::PAUSE_SCREEN_ADDITIONS);
+        match additions.as_slice() {
+            [] if self.server_links().is_empty() => {}
+            [] => self.dialog_manager.open_by_key(self, BuiltInDialog::SERVER_LINKS),
+            [dialog] => self.dialog_manager.open_dialog(self, dialog.clone()),
+            _ => self.dialog_manager.open_by_key(self, BuiltInDialog::CUSTOM_OPTIONS),
+        }
+    }
+
+    pub fn open_quick_actions(&self) {
+        let actions = dialogs_with_tag(self, DialogTag::QUICK_ACTIONS);
+        match actions.as_slice() {
+            [] => {}
+            [dialog] => self.dialog_manager.open_dialog(self, dialog.clone()),
+            _ => self.dialog_manager.open_by_key(self, BuiltInDialog::QUICK_ACTIONS),
+        }
     }
 
     /// Send a network stack latency packet to the Bedrock client with a callback
@@ -5108,79 +4255,15 @@ impl GeyserSession {
     /// Called at the end of each tick to send all queued packets at once.
     /// Based on Java's `upstream.getSession().getPeer().sendPacketsImmediately(...)` call.
     fn flush_queued_immediately_packets(&self) {
-        let packets: Vec<bytes::Bytes> = {
-            let mut queue = self.queued_immediately_packets.write();
-            if queue.is_empty() {
-                return;
-            }
-            std::mem::take(&mut *queue)
-        };
-
-        // Get the connection once for all packets
-        // NOTE: No outer lock needed - Connection handles concurrency internally
+        let packets = std::mem::take(&mut *self.queued_immediately_packets.write());
         let upstream = self.upstream.read();
-        let conn = upstream.connection();
-
-        tokio::spawn(async move {
-            if conn.is_closed() {
-                return;
-            }
-            // Send all packets in sequence
-            for packet_bytes in packets {
-                if let Err(e) = conn.send_raw(packet_bytes).await {
-                    tracing::error!("Failed to send queued packet: {}", e);
-                }
-            }
-        });
-    }
-
-    /// Close the current dialog
-    ///
-    /// Based on Java's `getDialogManager().close()` method.
-    pub fn close_dialog(&self) {
-        let closed = self.dialog_manager.write().close();
-        if closed {
-            // Drop the manager guard before cancelling the associated form. A cancellation
-            // handler may itself open another dialog.
-            self.close_form();
+        for packet in packets {
+            upstream.send(packet);
         }
     }
 
-    /// Check if there is a form currently open
-    ///
-    /// Based on Java's `hasFormOpen()` method.
-    /// Returns true if there's a form in the form cache that has been sent to the client.
-    pub fn has_form_open(&self) -> bool {
-        self.form_cache.has_form_open() || self.dialog_manager.read().is_open()
-    }
-
-    /// Open the quick actions menu
-    ///
-    /// Ported from: org/geysermc/geyser/session/GeyserSession.openQuickActions()
-    /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSession.java#L1609
-    ///
-    /// Opens either:
-    /// 1. The single quick action dialog if there's only one registered
-    /// 2. A selection menu if there are multiple quick actions
-    /// 3. Nothing if no quick actions are registered
-    ///
-    /// Note: Full implementation requires the JavaRegistries.DIALOG registry system
-    /// which maps dialog tags to registered Dialog objects. Currently opens the
-    /// built-in quick actions dialog directly if no dialogs are registered via the
-    /// registry system.
-    pub fn open_quick_actions(&self) {
-        // In Java, quick actions are retrieved from tagCache.get(DialogTag.QUICK_ACTIONS)
-        // which returns List<Dialog>. The behavior is:
-        // - If empty list: do nothing
-        // - If single dialog: open that dialog directly
-        // - If multiple dialogs: open the QUICK_ACTIONS selection dialog
-        //
-        // The JavaRegistries.DIALOG registry system is not yet ported. The current
-        // implementation opens the built-in quick actions dialog which serves as a
-        // fallback when no extension-registered dialogs are available.
-        self.dialog_manager
-            .write()
-            .open_dialog_by_key(super::dialog::BuiltInDialog::QUICK_ACTIONS);
+    pub(super) fn clear_queued_immediately_packets(&self) {
+        self.queued_immediately_packets.write().clear();
     }
 
     // ==================== Waypoint System ====================
@@ -5374,7 +4457,7 @@ impl GeyserSession {
         };
 
         let packet = ServerboundResourcePackResponsePacket::new(pack_id, proto_status);
-        self.send_java_in_any_state(ServerboundResourcePackResponsePacket::PACKET_ID, |buf| packet.encode(buf));
+        self.send_java_packet(&packet);
     }
 
     /// Send a command block update to the Java server
@@ -5492,16 +4575,7 @@ impl GeyserSession {
     /// - Configuration state: serverbound ID 4
     /// - Game state: serverbound ID 0x1B (27)
     pub fn send_keep_alive_response(&self, id: i64) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundKeepAlivePacket;
-        use geyserite_protocol_java::ProtocolState;
-
-        // The configuration state has its own packet ids
-        let packet_id = match self.java_state() {
-            Some(ProtocolState::Configuration) => 4,
-            _ => ServerboundKeepAlivePacket::PACKET_ID,
-        };
-        let packet = ServerboundKeepAlivePacket::new(id);
-        self.send_java_in_any_state(packet_id, |buf| packet.encode(buf));
+        self.send_java_packet(&geyserite_protocol_java::packets::serverbound::ServerboundKeepAlivePacket::new(id));
     }
 
     /// Send a pong response to the Java server
@@ -5509,21 +4583,8 @@ impl GeyserSession {
     /// Based on Java's ServerboundPongPacket.
     /// This is different from keep alive - it's a separate ping/pong mechanism
     /// used for latency measurement during gameplay.
-    ///
-    /// Note: Pong packets have different IDs in Configuration vs Game state:
-    /// - Configuration state: serverbound ID 5
-    /// - Game state: serverbound ID 0x2C (44)
     pub fn send_pong(&self, id: i32) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundPongPacket;
-        use geyserite_protocol_java::ProtocolState;
-
-        // The configuration state has its own packet ids
-        let packet_id = match self.java_state() {
-            Some(ProtocolState::Configuration) => 5,
-            _ => ServerboundPongPacket::PACKET_ID,
-        };
-        let packet = ServerboundPongPacket::new(id);
-        self.send_java_in_any_state(packet_id, |buf| packet.encode(buf));
+        self.send_java_packet(&geyserite_protocol_java::packets::serverbound::ServerboundPongPacket::new(id));
     }
 
     /// Send a custom query answer to the Java server during login phase
@@ -5537,59 +4598,7 @@ impl GeyserSession {
         use geyserite_protocol_java::packets::serverbound::ServerboundCustomQueryAnswerPacket;
 
         let packet = ServerboundCustomQueryAnswerPacket::new(message_id, data);
-        self.send_java_in_any_state(ServerboundCustomQueryAnswerPacket::PACKET_ID, |buf| packet.encode(buf));
-    }
-
-    /// Send known packs selection to the Java server during configuration phase
-    ///
-    /// This tells the server which data packs we recognize, allowing it to skip
-    /// sending us data for packs we already have cached.
-    ///
-    /// Based on Java's ServerboundSelectKnownPacksPacket.
-    pub fn send_select_known_packs(
-        &self,
-        packs: Vec<crate::translator::protocol::java::select_known_packs::KnownPack>,
-    ) {
-        tracing::info!(
-            "[SELECT KNOWN PACKS] Starting send with {} packs",
-            packs.len()
-        );
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            use bytes::BytesMut;
-            use geyserite_protocol_java::packet::RawPacket;
-            use geyserite_protocol_java::packets::serverbound::{
-                KnownPackEntry, ServerboundSelectKnownPacksPacket,
-            };
-
-            // Use the shared sender queue so this response cannot overtake a configuration
-            // acknowledgement emitted by the same receive loop.
-            let entries: Vec<KnownPackEntry> = packs
-                .into_iter()
-                .map(|p| KnownPackEntry {
-                    namespace: p.namespace,
-                    id: p.id,
-                    version: p.version,
-                })
-                .collect();
-            let packet = ServerboundSelectKnownPacksPacket::new(entries);
-            let mut buf = BytesMut::new();
-            packet.encode(&mut buf);
-            let raw = RawPacket::new(ServerboundSelectKnownPacksPacket::PACKET_ID, buf.freeze());
-            if let Err(e) = ds.send_packet(&raw) {
-                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
-                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::DownstreamSendFailed,
-                );
-                tracing::error!("Failed to queue select known packs: {}", e);
-            } else {
-                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
-                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::KnownPacksResponseQueued,
-                );
-                tracing::info!("[SELECT KNOWN PACKS] Queued response to Java server");
-            }
-        } else {
-            tracing::warn!("Cannot send select known packs - not connected to Java server");
-        }
+        self.send_java_packet(&packet);
     }
 
     /// Get the pending/current Bedrock inventory ID
@@ -5617,120 +4626,12 @@ impl GeyserSession {
     /// This is a workaround for a Bedrock bug where form images don't load properly.
     /// Based on BedrockNetworkStackLatencyTranslator from Java Geyser.
     pub fn schedule_url_image_fix(&self) {
-        use bedrock_protocol_rs::packet::{AttributeData, UpdateAttributesPacket, VersionedPacket};
-        use bedrock_protocol_rs::types::VarIntWrite;
-        use bytes::BytesMut;
-        use std::time::Duration;
+        use bedrock_protocol_rs::packet::{AttributeData, UpdateAttributesPacket};
 
-        // Capture the values we need before spawning the task
-        let geyser_id = self.player_entity().geyser_id();
-        let experience_level = self.player_entity().experience_level() as f32;
-        let protocol_version = self.upstream.read().protocol_version() as i32;
-
-        // Get the upstream connection Arc
-        let conn_arc = {
-            let upstream_guard = self.upstream.read();
-            upstream_guard.connection()
-        };
-
-        tokio::spawn(async move {
-            // Wait 500ms before sending the attribute update
-            tokio::time::sleep(Duration::from_millis(500)).await;
-
-            // Create UpdateAttributesPacket with experience level
-            let packet = UpdateAttributesPacket::new(geyser_id).add_attribute(AttributeData::new(
-                "minecraft:player.level",
-                0.0,
-                24791.0,
-                experience_level,
-                0.0,
-            ));
-
-            // Serialize and send
-            let mut packet_buf = BytesMut::new();
-            // Unsigned VarInt header, per BedrockPacketCodec_v3.encodeHeader.
-            packet_buf.write_unsigned_var_int(UpdateAttributesPacket::packet_id());
-            if let Err(e) = packet.serialize(&mut packet_buf, protocol_version) {
-                tracing::error!("Failed to serialize UpdateAttributesPacket: {}", e);
-                return;
-            }
-
-            // Check if connection is still open and send
-            // NOTE: No outer lock needed - Connection handles concurrency internally
-            if !conn_arc.is_closed() {
-                if let Err(e) = conn_arc.send_raw(packet_buf.freeze()).await {
-                    tracing::debug!("Failed to send URL image fix packet: {}", e);
-                }
-            }
-        });
-
-        tracing::trace!(
-            "URL image fix scheduled: geyser_id={}, level={}",
-            geyser_id,
-            experience_level
-        );
-    }
-
-    /// Schedule a task to run after a delay
-    ///
-    /// Based on Java's scheduleInEventLoop method.
-    /// Note: This is a simplified version that only handles sending Bedrock packets.
-    /// For more complex scheduled tasks, use tokio::spawn directly.
-    pub fn schedule_upstream_packet<F>(&self, delay: std::time::Duration, packet_builder: F)
-    where
-        F: FnOnce() -> bytes::BytesMut + Send + 'static,
-    {
-        let conn_arc = {
-            let upstream_guard = self.upstream.read();
-            upstream_guard.connection()
-        };
-
-        tokio::spawn(async move {
-            tokio::time::sleep(delay).await;
-
-            let packet_buf = packet_builder();
-
-            // Check if connection is still open and send
-            // NOTE: No outer lock needed - Connection handles concurrency internally
-            if !conn_arc.is_closed() {
-                let _ = conn_arc.send_raw(packet_buf.freeze()).await;
-            }
-        });
-    }
-
-    /// Schedule a Bedrock packet to be sent after a delay
-    ///
-    /// Based on Java's scheduleInEventLoop method. This is useful for workarounds
-    /// like MCPE-94012 where certain packets need to be delayed.
-    ///
-    /// # Arguments
-    /// * `delay` - How long to wait before sending the packet
-    /// * `packet` - The packet to send (must be serializable)
-    pub fn schedule_packet_delayed<P>(&self, delay: std::time::Duration, packet: P)
-    where
-        P: bedrock_protocol_rs::packet::VersionedPacket + Send + 'static,
-    {
-        use bedrock_protocol_rs::types::VarIntWrite;
-
-        let conn_arc = {
-            let upstream_guard = self.upstream.read();
-            upstream_guard.connection()
-        };
-        let protocol_version = self.upstream.read().protocol_version() as i32;
-
-        tokio::spawn(async move {
-            tokio::time::sleep(delay).await;
-
-            // Serialize the packet
-            let mut buf = bytes::BytesMut::new();
-            buf.write_unsigned_var_int(P::packet_id());
-            if packet.serialize(&mut buf, protocol_version).is_ok() {
-                // Send if connection is still open
-                // NOTE: No outer lock needed - Connection handles concurrency internally
-                if !conn_arc.is_closed() {
-                    let _ = conn_arc.send_raw(buf.freeze()).await;
-                }
-            }
+        self.schedule_in_event_loop(Duration::from_millis(500), |session| {
+            let level = session.player_entity().experience_level() as f32;
+            let attribute = AttributeData::new("minecraft:player.level", 0.0, 24791.0, level, 0.0);
+            session.send_packet(&UpdateAttributesPacket::new(session.player_entity().geyser_id()).add_attribute(attribute));
         });
     }
 
@@ -5794,121 +4695,6 @@ impl GeyserSession {
         self.schedule_in_event_loop(delay, task);
     }
 
-    /// Close this session and disconnect the client
-    ///
-    /// Based on Java's GeyserSession.disconnect() method
-    pub async fn close(&self, reason: &str) {
-        if self.closed.swap(true, Ordering::AcqRel) {
-            return; // Already closed
-        }
-
-        // Flush packet capture before closing
-        #[cfg(feature = "packet-capture")]
-        if let Some(recorder) = self.packet_recorder() {
-            match recorder.flush() {
-                Ok(()) => tracing::debug!("Flushed metadata-only packet capture"),
-                Err(_) => tracing::warn!("Packet trace is incomplete and must not be published"),
-            }
-        }
-
-        // Clear queued immediately packets (entity lerping, etc.)
-        // Based on Java's queuedImmediatelyPackets.clear() in disconnect()
-        self.queued_immediately_packets.write().clear();
-
-        // Get the connection Arc while holding the RwLock briefly
-        // Must release parking_lot guard before any await
-        let conn_arc = {
-            let upstream_guard = self.upstream.read();
-            upstream_guard.connection()
-            // upstream_guard dropped here
-        };
-
-        // Send DisconnectPacket with reason before closing
-        {
-            use bedrock_protocol_rs::packet::{
-                DisconnectFailReason, DisconnectPacket, VersionedPacket,
-            };
-            use bedrock_protocol_rs::types::VarIntWrite;
-            use bytes::BytesMut;
-
-            let disconnect_packet = DisconnectPacket {
-                reason: DisconnectFailReason::Unknown,
-                message_skipped: false,
-                kick_message: reason.to_string(),
-                filtered_message: String::new(),
-            };
-
-            // Serialize the packet using bedrock-protocol-rs
-            let mut packet_buf = BytesMut::new();
-            // Unsigned VarInt header, per BedrockPacketCodec_v3.encodeHeader. The
-            // signed writer sent Disconnect (5) as ID 10 (SetTime), so clients
-            // never saw a kick reason - only a malformed SetTime.
-            packet_buf.write_unsigned_var_int(DisconnectPacket::packet_id());
-            let _ = disconnect_packet.serialize(
-                &mut packet_buf,
-                self.upstream.read().protocol_version() as i32,
-            );
-
-            // NOTE: No outer lock needed - Connection handles concurrency internally
-            if !conn_arc.is_closed() {
-                // Try to send disconnect packet, but don't wait for confirmation
-                let _ = conn_arc.send_raw(packet_buf.freeze()).await;
-            }
-        }
-
-        // Close the Bedrock connection
-        conn_arc.close().await;
-
-        // Disconnect from Java server if connected
-        // Get the client Arc while holding the RwLock briefly, then drop the guard before awaiting
-        let java_client = {
-            let downstream = self.downstream.read();
-            downstream.as_ref().map(|ds| ds.client())
-        };
-
-        if let Some(client) = java_client {
-            let mut client_guard = client.lock().await;
-            if client_guard.is_connected() {
-                // Just close the connection - Java server will handle cleanup
-                client_guard.disconnect().await;
-                tracing::debug!("Disconnected from Java server");
-            }
-        }
-
-        tracing::info!(
-            "Session closed: {}",
-            crate::geyser::Geyser::instance().privacy_policy().detail(reason)
-        );
-
-        // Remove from session manager
-        crate::geyser::Geyser::instance().session_manager().remove_session(self);
-        // Unless the same player is already back
-        let uuid = self.player_entity().base().uuid();
-        if crate::skin::provider::connection_by_uuid(&uuid).is_none() {
-            crate::skin::provider::remove_bedrock_skin(&uuid);
-        }
-
-        // Fire disconnect event - only if Bedrock auth actually completed (matches Java's
-        // `authData != null && clientData != null` guard in `disconnect()`, which can occur if
-        // the player disconnects before Bedrock auth finishes).
-        //
-        // Note: In Java, SessionDisconnectEventImpl takes a GeyserConnection parameter.
-        // Rust's GeyserSession does not implement the GeyserConnection trait due to
-        // the trait requiring object-safe methods that conflict with our async design.
-        // The event is fired with just the disconnect reason. The connection abstraction
-        // will be updated to pass `self` when the trait design is finalized.
-        let has_auth_chain_data = self.auth_chain_data.read().is_some();
-        let has_client_data = self.client_data.read().is_some();
-        if should_fire_disconnect_event(has_auth_chain_data, has_client_data) {
-            let mut event = geyserite_api::SessionDisconnectEvent::new_simple(
-                crate::translator::text::convert_to_plain_text(reason),
-            );
-            crate::geyser::Geyser::instance()
-                .event_bus()
-                .fire(&mut event);
-        }
-    }
-
     // ==================== Configuration Accessors ====================
 
     /// Check if player ping forwarding is enabled
@@ -5918,8 +4704,7 @@ impl GeyserSession {
     ///
     /// Based on Java's GeyserConfig.getGameplay().getForwardPlayerPing().
     pub fn forward_player_ping(&self) -> bool {
-        crate::geyser::Geyser::instance()
-            .config()
+        Geyser::current_config()
             .gameplay
             .forward_player_ping
     }
@@ -5944,8 +4729,7 @@ impl GeyserSession {
     ///
     /// Based on Java's GeyserConfig.getGameplay().getEmotesEnabled().
     pub fn emotes_enabled(&self) -> bool {
-        crate::geyser::Geyser::instance()
-            .config()
+        Geyser::current_config()
             .gameplay
             .emotes_enabled
     }
@@ -6062,6 +4846,15 @@ impl GeyserSession {
     pub fn set_advanced_tooltips(&self, enabled: bool) {
         self.advanced_tooltips.store(enabled, Ordering::Release);
     }
+
+    /// Shows the advancements that the player looked at last.
+    pub fn open_advancements_menu(&self) {
+        self.advancements_cache.show(self);
+    }
+
+    pub fn game_rule_handler(&self) -> &GameRuleHandler {
+        &self.game_rule_handler
+    }
 }
 
 /// Chat text is never diagnostic output, regardless of address-logging configuration.
@@ -6075,49 +4868,6 @@ pub(crate) fn log_command_delivery(command_len: usize, succeeded: bool) {
         tracing::debug!("Sent command (command_len={command_len}, content=redacted)");
     } else {
         tracing::error!("Failed to send command (command_len={command_len}, content=redacted)");
-    }
-}
-
-impl GeyserConnection for GeyserSession {
-    fn uuid(&self) -> Uuid {
-        self.uuid.read().unwrap_or(Uuid::nil())
-    }
-
-    /// Returns None due to lifetime constraints in trait method signature.
-    /// Use GeyserSession::xuid() directly for the actual XUID value.
-    fn xuid(&self) -> Option<&str> {
-        None
-    }
-
-    /// Returns empty string due to lifetime constraints in trait method signature.
-    /// Use GeyserSession::name() directly for the actual player name.
-    fn name(&self) -> &str {
-        ""
-    }
-
-    fn protocol_version(&self) -> i32 {
-        self.upstream.read().protocol_version()
-    }
-
-    fn is_connected(&self) -> bool {
-        !self.is_closed()
-    }
-
-    /// Disconnect the session.
-    ///
-    // Reason parameter unused: disconnect packet is sent via async close() method
-    // which handles proper cleanup and displays the disconnect message.
-    fn disconnect(&self, _: &str) {
-        self.closed.store(true, Ordering::Release);
-        // Note: Actual disconnect is async, this just marks the session as closed
-        // The async close() method should be called for proper cleanup
-    }
-
-    fn send_message(&self, message: &str) {
-        use bedrock_protocol_rs::packet::TextPacket;
-
-        let packet = TextPacket::system(message);
-        self.send_packet(&packet);
     }
 }
 
@@ -6192,35 +4942,6 @@ mod atomic_handshake_capture_tests {
     }
 }
 
-#[cfg(test)]
-mod form_send_lifecycle_tests {
-    use super::{can_send_cached_forms, should_fire_disconnect_event, should_prepare_configuration_form};
-
-    #[test]
-    fn forms_wait_for_inventory_close_and_client_initialization() {
-        assert!(!can_send_cached_forms(true, true));
-        assert!(!can_send_cached_forms(false, false));
-        assert!(!can_send_cached_forms(true, false));
-        assert!(can_send_cached_forms(false, true));
-    }
-
-    #[test]
-    fn configuration_form_prep_only_runs_for_non_dialog_forms_in_config_phase() {
-        assert!(should_prepare_configuration_form(false, true));
-        assert!(!should_prepare_configuration_form(true, true));
-        assert!(!should_prepare_configuration_form(false, false));
-        assert!(!should_prepare_configuration_form(true, false));
-    }
-
-    #[test]
-    fn disconnect_event_requires_both_auth_chain_and_client_data() {
-        assert!(should_fire_disconnect_event(true, true));
-        assert!(!should_fire_disconnect_event(true, false));
-        assert!(!should_fire_disconnect_event(false, true));
-        assert!(!should_fire_disconnect_event(false, false));
-    }
-}
-
 #[cfg(all(test, feature = "packet-capture"))]
 mod session_state_label_tests {
     use super::session_state_label;
@@ -6244,6 +4965,46 @@ mod session_state_label_tests {
     fn spawned_is_in_game_regardless_of_login_flags() {
         assert_eq!(session_state_label(true, true, false), "InGame");
         assert_eq!(session_state_label(true, false, false), "InGame");
+    }
+}
+
+#[cfg(test)]
+mod connect_tests {
+    use bedrock_protocol_rs::packet::{
+        GameRuleValue, GameRulesChangedPacket, SetCommandsEnabledPacket, StartGamePacket, UpdateAttributesPacket,
+        VoxelShapesPacket,
+    };
+
+    use super::*;
+
+    #[tokio::test]
+    async fn the_world_starts_with_what_the_config_says() {
+        crate::registry::Registries::load();
+        let session = GeyserSession::shared_for_test().await;
+        session.connect();
+        assert!(session.sent_spawn_packet());
+
+        let start = session.take_sent::<StartGamePacket>().pop().unwrap();
+        let gameplay = crate::config::GameplayConfig::default();
+        assert_eq!(start.level_name, gameplay.server_name);
+        assert_eq!(start.level_id, gameplay.server_name);
+        assert_eq!(start.achievements_disabled, !gameplay.xbox_achievements_enabled);
+        assert_eq!(start.commands_enabled, !gameplay.xbox_achievements_enabled);
+        assert!(!start.world_template_id.is_nil());
+        let commands = session.take_sent::<SetCommandsEnabledPacket>();
+        assert_eq!(commands[0].commands_enabled, start.commands_enabled);
+
+        let expected = if session.protocol_version() >= 975 { 1 } else { 0 };
+        assert_eq!(session.take_sent::<VoxelShapesPacket>().len(), expected);
+
+        let speed = &session.take_sent::<UpdateAttributesPacket>()[0].attributes[0];
+        assert_eq!((speed.name.as_str(), speed.value, speed.maximum), ("minecraft:movement", 0.1, 1024.0));
+
+        let rules = session.take_sent::<GameRulesChangedPacket>().remove(0).game_rules;
+        let rule = |name: &str| &rules.iter().find(|rule| rule.name == name).unwrap().value;
+        assert!(matches!(rule("naturalregeneration"), GameRuleValue::Bool(false)));
+        assert!(matches!(rule("keepinventory"), GameRuleValue::Bool(true)));
+        assert!(matches!(rule("spawnradius"), GameRuleValue::Int(0)));
     }
 }
 

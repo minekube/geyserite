@@ -28,45 +28,6 @@ impl SessionDisconnectEvent {
         }
     }
 
-    /// Create a new session disconnect event with just a reason
-    ///
-    /// This constructor uses a dummy connection internally. It exists for cases where
-    /// only the disconnect reason is needed, such as when creating events in contexts
-    /// where the full connection object is not available.
-    ///
-    /// # Parameters
-    /// - `reason`: The disconnect reason
-    pub fn new_simple(reason: String) -> Self {
-        use uuid::Uuid;
-
-        // Create a minimal connection implementation
-        struct DummyConnection;
-        impl GeyserConnection for DummyConnection {
-            fn uuid(&self) -> Uuid {
-                Uuid::nil()
-            }
-            fn xuid(&self) -> Option<&str> {
-                None
-            }
-            fn name(&self) -> &str {
-                ""
-            }
-            fn protocol_version(&self) -> i32 {
-                0
-            }
-            fn is_connected(&self) -> bool {
-                false
-            }
-            fn disconnect(&self, _reason: &str) {}
-            fn send_message(&self, _message: &str) {}
-        }
-
-        Self {
-            connection: Box::new(DummyConnection),
-            disconnect_reason: reason,
-        }
-    }
-
     /// Gets the disconnect reason
     ///
     /// # Returns

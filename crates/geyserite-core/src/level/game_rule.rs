@@ -1,43 +1,28 @@
-//! The form of the game rule command, which asks the server for its game rules and changes them
+//! The game rules of Java, with what is needed to change them in a form
 //!
-//! Ported from: org/geysermc/geyser/level/gamerule/GameRuleHandler.java
-//! Ported from: org/geysermc/geyser/level/gamerule/GameRules.java
 //! Ported from: org/geysermc/geyser/level/gamerule/GameRule.java
 //! Ported from: org/geysermc/geyser/level/gamerule/GameRuleCategory.java
-//! Ported from: org/geysermc/geyser/util/TypeAdapter.java
-//! Ported from: org/geysermc/geyser/translator/protocol/java/JavaGameRuleValuesTranslator.java
+//! Ported from: org/geysermc/geyser/level/gamerule/GameRules.java
+//! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/level/gamerule
 
-use std::time::Duration;
-
-use geyserite_protocol_java::data::ResourceKey;
-use geyserite_protocol_java::packets::serverbound::{
-    ClientCommand, ServerboundClientCommandPacket, ServerboundSetGameRulePacket,
-};
-use geyserite_protocol_java::packets::ClientboundGameRuleValuesPacket;
-
-use crate::session::cache::{FormResponse, FormValue};
-use crate::session::{CustomFormElement, GeyserSession};
-use crate::text::MinecraftLocale;
 use crate::translator::text::convert_message;
 
 use GameRuleCategory::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum GameRuleCategory {
-    Player,
-    Mobs,
-    Spawning,
-    Drops,
-    Updates,
+/// In the order of the form
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum GameRuleCategory {
     Chat,
+    Drops,
     Misc,
+    Mobs,
+    Player,
+    Spawning,
+    Updates,
 }
 
 impl GameRuleCategory {
-    /// In the order of the form
-    const SORTED: [Self; 7] = [Chat, Drops, Misc, Mobs, Player, Spawning, Updates];
-
-    fn label(self, locale: &str) -> String {
+    pub fn label(self, locale: &str) -> String {
         let id = format!("{self:?}").to_lowercase();
         let label = serde_json::json!({
             "translate": format!("gamerule.category.minecraft.{id}"),
@@ -49,17 +34,17 @@ impl GameRuleCategory {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum GameRuleType {
+pub enum GameRuleType {
     Bool,
     Int { min: i32, max: i32 },
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct GameRule {
+pub struct GameRule {
     /// Without the minecraft namespace
-    name: &'static str,
-    category: GameRuleCategory,
-    value: GameRuleType,
+    pub name: &'static str,
+    pub category: GameRuleCategory,
+    pub value: GameRuleType,
 }
 
 /// Sorted by name. The lowest value of some numbers is their default in Minecraft, as in Geyser.
@@ -134,115 +119,18 @@ impl GameRule {
         Self { name, category, value: GameRuleType::Int { min, max } }
     }
 
-    fn component(&self, value: &str, locale: &str) -> CustomFormElement {
+    /// `None` for one that Geyser doesn't know
+    pub fn from_key(key: &str) -> Option<&'static Self> {
+        let name = key.strip_prefix("minecraft:")?;
+        GAME_RULES.iter().find(|rule| rule.name == name)
+    }
+
+    pub fn key(&self) -> String {
+        format!("minecraft:{}", self.name)
+    }
+
+    pub fn label(&self, locale: &str) -> String {
         let label = serde_json::json!({ "translate": format!("gamerule.minecraft.{}", self.name) });
-        let label = convert_message(&label.to_string(), locale);
-        match self.value {
-            GameRuleType::Bool => CustomFormElement::toggle(label, value.eq_ignore_ascii_case("true")),
-            GameRuleType::Int { .. } => CustomFormElement::input(label, value, value),
-        }
-    }
-
-    /// The new value, if the player has changed it to one that is possible
-    fn changed(&self, previous: &str, answer: &FormValue) -> Option<String> {
-        match (self.value, answer) {
-            (GameRuleType::Bool, FormValue::Bool(value)) => {
-                (*value != previous.eq_ignore_ascii_case("true")).then(|| value.to_string())
-            }
-            (GameRuleType::Int { min, max }, FormValue::String(value)) => {
-                let value: i32 = value.parse().ok()?;
-                let is_changed = previous.parse() != Ok(value);
-                (is_changed && (min..=max).contains(&value)).then(|| value.to_string())
-            }
-            _ => None,
-        }
+        convert_message(&label.to_string(), locale)
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum GameRuleRequestState {
-    #[default]
-    NotRequested,
-    Waiting,
-    Shown,
-}
-
-impl GeyserSession {
-    /// Asks the server for its game rules. The form is shown when they arrive.
-    pub fn request_gamerules(&self) {
-        self.set_game_rule_state(GameRuleRequestState::Waiting);
-        // Otherwise, the waiting form shows up after the edit form if the server responds too quickly
-        self.schedule_in_event_loop(Duration::from_millis(500), |session| {
-            if session.game_rule_state() == GameRuleRequestState::Waiting {
-                session.show_gamerule_waiting_form();
-            }
-        });
-        self.send_java_packet(&ServerboundClientCommandPacket::new(ClientCommand::RequestGameRuleValues));
-    }
-
-    fn show_gamerule_waiting_form(&self) {
-        let title =
-            MinecraftLocale::get_locale_string("editGamerule.inGame.downloadingGamerules", &self.locale());
-        let handler = self.form_handler(|session, response| match response {
-            // Can only be closed
-            FormResponse::CustomData(_) => session.show_gamerule_waiting_form(),
-            _ if session.game_rule_state() != GameRuleRequestState::Shown => {
-                session.set_game_rule_state(GameRuleRequestState::NotRequested);
-            }
-            _ => {}
-        });
-        self.send_custom_form_with_handler(&title, &[], Some(handler));
-    }
-
-    pub fn on_gamerules_received(&self, packet: &ClientboundGameRuleValuesPacket) {
-        if self.game_rule_state() != GameRuleRequestState::Waiting {
-            return;
-        }
-        self.set_game_rule_state(GameRuleRequestState::Shown);
-
-        let locale = self.locale();
-        let value_of = |rule: &GameRule| {
-            let key = format!("minecraft:{}", rule.name);
-            packet.values.iter().find(|(it, _)| it.to_string() == key).map(|(_, value)| value.clone())
-        };
-        let mut elements = Vec::new();
-        // The game rule and its value for each element, except for the labels
-        let mut shown = Vec::new();
-        for category in GameRuleCategory::SORTED {
-            let rules = GAME_RULES.iter().filter(|rule| rule.category == category);
-            let rules: Vec<_> = rules.filter_map(|rule| Some((rule, value_of(rule)?))).collect();
-            if rules.is_empty() {
-                continue;
-            }
-            elements.push(CustomFormElement::label(category.label(&locale)));
-            shown.push(None);
-            for (rule, value) in rules {
-                elements.push(rule.component(&value, &locale));
-                shown.push(Some((rule, value)));
-            }
-        }
-
-        let handler = self.form_handler(move |session, response| {
-            session.set_game_rule_state(GameRuleRequestState::NotRequested);
-            let FormResponse::CustomData(answers) = response else { return };
-            let changed: Vec<_> = shown
-                .iter()
-                .zip(&answers)
-                .filter_map(|(shown, answer)| {
-                    let (rule, previous) = shown.as_ref()?;
-                    let key = ResourceKey::parse(&format!("minecraft:{}", rule.name));
-                    Some((key, rule.changed(previous, answer)?))
-                })
-                .collect();
-            if session.op_permission_level() >= 2 && !changed.is_empty() {
-                session.send_java_packet(&ServerboundSetGameRulePacket::new(changed.into_iter().collect()));
-            }
-        });
-        let title = convert_message(r#"{"translate":"editGamerule.title"}"#, &locale);
-        self.send_custom_form_with_handler(&title, &elements, Some(handler));
-    }
-}
-
-#[cfg(test)]
-#[path = "game_rule_tests.rs"]
-mod tests;

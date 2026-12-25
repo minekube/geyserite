@@ -18,6 +18,7 @@
 
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
@@ -238,7 +239,7 @@ impl MsaApplicationConfig {
 
 /// MSA token
 /// Ported from: net/raphimc/minecraftauth/msa/model/MsaToken.java
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct MsaToken {
     pub expire_time_ms: i64,
     pub access_token: String,
@@ -269,7 +270,7 @@ pub struct MsaDeviceCode {
 
 /// XBL User Token
 /// Ported from: net/raphimc/minecraftauth/xbl/model/XblUserToken.java
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct XblUserToken {
     pub expire_time_ms: i64,
     pub token: String,
@@ -284,7 +285,7 @@ impl Expirable for XblUserToken {
 
 /// XBL XSTS Token
 /// Ported from: net/raphimc/minecraftauth/xbl/model/XblXstsToken.java
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct XblXstsToken {
     pub expire_time_ms: i64,
     pub token: String,
@@ -307,7 +308,7 @@ impl XblXstsToken {
 
 /// XBL Device Token (optional, for enhanced auth)
 /// Ported from: net/raphimc/minecraftauth/xbl/model/XblDeviceToken.java
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct XblDeviceToken {
     pub expire_time_ms: i64,
     pub token: String,
@@ -326,7 +327,7 @@ impl Expirable for XblDeviceToken {
 
 /// Minecraft Token
 /// Ported from: net/raphimc/minecraftauth/java/model/MinecraftToken.java
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct MinecraftToken {
     pub expire_time_ms: i64,
     #[serde(rename = "type")]
@@ -868,7 +869,6 @@ impl MicrosoftAuthClient {
 /// 3. XSTS authorize (without device token is OK)
 /// 4. Minecraft launcher login
 /// 5. Minecraft profile fetch
-#[derive(Debug)]
 pub struct JavaAuthManager {
     client: Arc<MicrosoftAuthClient>,
     msa_token: MsaToken,
@@ -878,7 +878,42 @@ pub struct JavaAuthManager {
     minecraft_profile: Option<MinecraftProfile>,
 }
 
+/// What of a [`JavaAuthManager`] is saved
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedTokens<'a> {
+    msa_token: Cow<'a, MsaToken>,
+    xbl_user_token: Option<Cow<'a, XblUserToken>>,
+    xsts_token: Option<Cow<'a, XblXstsToken>>,
+    minecraft_token: Option<Cow<'a, MinecraftToken>>,
+    minecraft_profile: Option<Cow<'a, MinecraftProfile>>,
+}
+
 impl JavaAuthManager {
+    /// Reads what [`Self::to_json`] wrote
+    pub fn from_json(json: &str) -> serde_json::Result<Self> {
+        let saved: SavedTokens = serde_json::from_str(json)?;
+        Ok(Self {
+            client: Arc::new(MicrosoftAuthClient::geyser()),
+            msa_token: saved.msa_token.into_owned(),
+            xbl_user_token: saved.xbl_user_token.map(Cow::into_owned),
+            xsts_token: saved.xsts_token.map(Cow::into_owned),
+            minecraft_token: saved.minecraft_token.map(Cow::into_owned),
+            minecraft_profile: saved.minecraft_profile.map(Cow::into_owned),
+        })
+    }
+
+    /// Everything needed to log in later without asking the player. Contains secrets.
+    pub fn to_json(&self) -> serde_json::Result<String> {
+        serde_json::to_string(&SavedTokens {
+            msa_token: Cow::Borrowed(&self.msa_token),
+            xbl_user_token: self.xbl_user_token.as_ref().map(Cow::Borrowed),
+            xsts_token: self.xsts_token.as_ref().map(Cow::Borrowed),
+            minecraft_token: self.minecraft_token.as_ref().map(Cow::Borrowed),
+            minecraft_profile: self.minecraft_profile.as_ref().map(Cow::Borrowed),
+        })
+    }
+
     /// Create a new auth manager from an MSA token
     pub fn new(client: Arc<MicrosoftAuthClient>, msa_token: MsaToken) -> Self {
         Self {
@@ -1136,6 +1171,24 @@ mod tests {
             refresh_token: None,
         };
         assert!(!valid.is_expired());
+    }
+
+    #[test]
+    fn a_saved_login_can_be_used_again() {
+        let mut manager = JavaAuthManager::new(
+            Arc::new(MicrosoftAuthClient::geyser()),
+            MsaToken { expire_time_ms: 1, access_token: "access".into(), refresh_token: Some("refresh".into()) },
+        );
+        manager.minecraft_token =
+            Some(MinecraftToken { expire_time_ms: i64::MAX, token_type: "Bearer".into(), token: "minecraft".into() });
+        manager.minecraft_profile = Some(MinecraftProfile { id: Uuid::from_u128(5), name: "Player".into() });
+
+        let read = JavaAuthManager::from_json(&manager.to_json().unwrap()).unwrap();
+        assert_eq!(read.msa_token().refresh_token.as_deref(), Some("refresh"));
+        assert_eq!(read.minecraft_token().unwrap().token, "minecraft");
+        assert_eq!(read.minecraft_profile().unwrap().id, Uuid::from_u128(5));
+        assert!(read.xsts_token().is_none());
+        assert!(JavaAuthManager::from_json("{}").is_err());
     }
 
     #[test]

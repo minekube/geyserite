@@ -11,6 +11,7 @@ pub mod effect_type;
 pub mod firework_color;
 pub mod fluid;
 pub mod game_rule;
+pub mod game_rule_handler;
 pub mod geyser_advancement;
 pub mod geyser_world_manager;
 pub mod java_dimension;

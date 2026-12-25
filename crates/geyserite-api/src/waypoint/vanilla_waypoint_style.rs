@@ -3,7 +3,8 @@
 //! Ported from: org.geysermc.geyser.session.cache.waypoint.VanillaWaypoint.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/waypoint/VanillaWaypoint.java
 
-use geyserite_api::{CustomWaypointStyle, Identifier};
+use super::CustomWaypointStyle;
+use crate::Identifier;
 
 /// A Java-style distance-banded waypoint texture set.
 #[derive(Debug, Clone, PartialEq)]

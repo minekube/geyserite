@@ -250,6 +250,9 @@ pub struct RegistryCache {
     /// Instruments by registry (network) ID
     instruments_by_id: HashMap<i32, String>,
 
+    /// The dialogs in NBT, in the order of their network IDs. They are read when they are opened.
+    dialogs: Vec<nbtx::Value>,
+
     /// The keys of all entries of each data-driven registry, in the order of their network IDs
     keys: HashMap<String, Vec<String>>,
 }
@@ -279,6 +282,7 @@ impl RegistryCache {
         self.jukebox_songs_by_id.clear();
         self.instruments.clear();
         self.instruments_by_id.clear();
+        self.dialogs.clear();
         self.keys.clear();
     }
 
@@ -591,6 +595,14 @@ impl RegistryCache {
     /// Ported from: `register(JavaRegistries.PAINTING_VARIANT, context -> PaintingType.getByName(context.id()))`
     pub fn painting_type(&self, id: i32) -> Option<PaintingType> {
         self.key(JavaRegistries::PAINTING_VARIANT, id).map(PaintingType::by_key)
+    }
+
+    pub fn load_dialogs(&mut self, dialogs: Vec<nbtx::Value>) {
+        self.dialogs = dialogs;
+    }
+
+    pub fn dialog(&self, id: i32) -> Option<&nbtx::Value> {
+        self.dialogs.get(usize::try_from(id).ok()?)
     }
 
     // ==================== Keys of all registries ====================
