@@ -1805,6 +1805,7 @@ dependencies = [
  "hmac 0.12.1",
  "nbtx",
  "once_cell",
+ "parking_lot",
  "rand 0.8.5",
  "serde",
  "serde_json",
