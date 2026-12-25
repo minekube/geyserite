@@ -32,6 +32,7 @@ use geyserite_api::RemoteServer;
 use geyserite_protocol_java::packets::clientbound::ServerLinkEntry;
 use geyserite_protocol_java::packets::serverbound::{ServerboundChatCommandSignedPacket, ServerboundClientInformationPacket};
 
+use super::command_names::{CommandNames, SharedCommandNames};
 use super::dialog::{dialogs_with_tag, BuiltInDialog, DialogManager};
 use super::movement::MovementState;
 use super::cache::tags::DialogTag;
@@ -365,16 +366,12 @@ pub struct GeyserSession {
     /// Recipe cache for storing Java→Bedrock recipe mappings
     /// Based on Java's recipe management across GeyserSession
     recipe_cache: RecipeCache,
-    /// Known command names from the server (lowercase)
-    /// Stored for command autocomplete, validation, etc.
-    known_commands: RwLock<Vec<String>>,
+    /// The commands of the server, and those that need permissions
+    command_names: RwLock<[SharedCommandNames; 2]>,
     /// Worlds of the Java server.
     ///
     /// Ported from: `GeyserSession.levels`.
     levels: RwLock<Vec<String>>,
-    /// Restricted command names from the server (require permission)
-    /// Based on Java's `private List<String> restrictedCommands;`
-    restricted_commands: RwLock<Vec<String>>,
 
     // ==================== Inventory System ====================
     /// Player inventory (always present)
@@ -657,9 +654,8 @@ impl GeyserSession {
             camera: Mutex::default(),
             movement_lock_owners: Mutex::default(),
             recipe_cache: RecipeCache::new(),
-            known_commands: RwLock::new(Vec::new()),
+            command_names: RwLock::default(),
             levels: RwLock::new(Vec::new()),
-            restricted_commands: RwLock::new(Vec::new()),
             player_inventory: RwLock::new(PlayerInventory::new()),
             current_inventory: RwLock::new(None),
             emulate_post_1_16_logic: AtomicBool::new(true),
@@ -3888,19 +3884,18 @@ impl GeyserSession {
 
     // ==================== Commands System ====================
 
-    /// Get the known commands list
-    ///
-    /// Returns a clone of the known command names (lowercase).
-    /// Used for autocomplete and validation.
-    pub fn known_commands(&self) -> Vec<String> {
-        self.known_commands.read().clone()
+    pub fn set_command_names(&self, known: CommandNames, restricted: CommandNames) {
+        *self.command_names.write() = [known, restricted].map(CommandNames::share);
     }
 
-    /// Set the known commands list
-    ///
-    /// Stores the command names from the server's Brigadier tree.
-    pub fn set_known_commands(&self, commands: Vec<String>) {
-        *self.known_commands.write() = commands;
+    /// Whether the Java server has this command
+    pub fn is_known_command(&self, name: &str) -> bool {
+        self.command_names.read()[0].contains(name)
+    }
+
+    /// Whether this command needs permissions, so that the player has to confirm it
+    pub fn is_restricted_command(&self, name: &str) -> bool {
+        self.command_names.read()[1].contains(name)
     }
 
     /// The worlds of the Java server
@@ -3910,21 +3905,6 @@ impl GeyserSession {
 
     pub fn set_levels(&self, levels: Vec<String>) {
         *self.levels.write() = levels;
-    }
-
-    /// Get the restricted commands list
-    ///
-    /// Returns a clone of the restricted command names (lowercase).
-    /// These commands require elevated permissions.
-    pub fn restricted_commands(&self) -> Vec<String> {
-        self.restricted_commands.read().clone()
-    }
-
-    /// Set the restricted commands list
-    ///
-    /// Stores the restricted command names from the server.
-    pub fn set_restricted_commands(&self, commands: Vec<String>) {
-        *self.restricted_commands.write() = commands;
     }
 
     // ==================== Cookie System ====================

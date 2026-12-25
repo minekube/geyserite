@@ -34,7 +34,8 @@
 
 use bytes::{BufMut, Bytes, BytesMut};
 use indexmap::IndexSet;
-use std::collections::HashSet;
+use std::collections::hash_map::RandomState;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::packet::update_soft_enum::{CommandEnumConstraint, CommandEnumData};
@@ -241,21 +242,19 @@ impl VersionedPacket for AvailableCommandsPacket {
     }
 
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
-        // Build indexed collections. Enums are the same only if their values are, too: two
-        // commands may well have different enums of the same name.
+        // Build indexed collections
         let mut enum_values: IndexSet<&str> = IndexSet::new();
         let mut subcommand_values: IndexSet<&str> = IndexSet::new();
         let mut postfixes: IndexSet<&str> = IndexSet::new();
-        let mut enums: Vec<&CommandEnumData> = Vec::new();
+        let mut enums = EnumIndex::default();
         let mut subcommands: Vec<&ChainedSubCommandData> = Vec::new();
-        let mut soft_enums: Vec<&CommandEnumData> = Vec::new();
+        let mut soft_enums = EnumIndex::default();
         let mut constraints: IndexSet<(usize, usize, Vec<u8>)> = IndexSet::new();
 
         for command in &self.commands {
             if let Some(ref aliases) = command.aliases {
-                enum_values.extend(aliases.values.keys().map(String::as_str));
-                if !enums.contains(&aliases) {
-                    enums.push(aliases);
+                if enums.insert(aliases).is_some() {
+                    enum_values.extend(aliases.values.keys().map(String::as_str));
                 }
             }
 
@@ -275,16 +274,9 @@ impl VersionedPacket for AvailableCommandsPacket {
             for overload in &command.overloads {
                 for param in &overload.parameters {
                     if let Some(enum_data) = param.enum_data.as_deref() {
-                        let known = if enum_data.is_soft {
-                            &mut soft_enums
-                        } else {
-                            &mut enums
-                        };
-                        let enum_index = known.iter().position(|e| *e == enum_data).unwrap_or_else(|| {
-                            known.push(enum_data);
-                            known.len() - 1
-                        });
-                        if !enum_data.is_soft {
+                        if enum_data.is_soft {
+                            soft_enums.insert(enum_data);
+                        } else if let Some(enum_index) = enums.insert(enum_data) {
                             for (value, value_constraints) in &enum_data.values {
                                 let (value_index, _) = enum_values.insert_full(value);
                                 if !value_constraints.is_empty() {
@@ -325,7 +317,7 @@ impl VersionedPacket for AvailableCommandsPacket {
         }
 
         // Write enums with value indices
-        write_enums(buf, &enum_values, &enums, version)?;
+        write_enums(buf, &enum_values, &enums.enums, version)?;
 
         // v594+: Write chained subcommands
         if version >= 594 {
@@ -350,8 +342,8 @@ impl VersionedPacket for AvailableCommandsPacket {
         }
 
         // Write soft enums
-        buf.write_unsigned_var_int(soft_enums.len() as u32);
-        for soft_enum in &soft_enums {
+        buf.write_unsigned_var_int(soft_enums.enums.len() as u32);
+        for soft_enum in &soft_enums.enums {
             buf.write_string(&soft_enum.name);
             buf.write_unsigned_var_int(soft_enum.values.len() as u32);
             for value in soft_enum.values.keys() {
@@ -485,6 +477,43 @@ enum EnumUse {
     Soft(usize),
 }
 
+/// The numbers of the enums. Enums are the same only if their values are, too: two commands may well
+/// have different enums of the same name.
+///
+/// Thousands of parameters can share an enum with all items, so its values are only looked at once.
+#[derive(Default)]
+struct EnumIndex<'a> {
+    enums: Vec<&'a CommandEnumData>,
+    /// By the address, as nothing moves while the packet is written
+    known: HashMap<*const CommandEnumData, usize>,
+    by_content: HashMap<u64, usize>,
+    hasher: RandomState,
+}
+
+impl<'a> EnumIndex<'a> {
+    /// Returns the number of an enum that wasn't there before
+    fn insert(&mut self, data: &'a CommandEnumData) -> Option<usize> {
+        if self.known.contains_key(&std::ptr::from_ref(data)) {
+            return None;
+        }
+        let hash = data.content_hash(&self.hasher);
+        let equal = self.by_content.get(&hash).copied().filter(|&index| self.enums[index] == data);
+        let index = equal.unwrap_or(self.enums.len());
+        self.known.insert(data, index);
+        if equal.is_some() {
+            return None;
+        }
+        self.enums.push(data);
+        self.by_content.insert(hash, index);
+        Some(index)
+    }
+
+    /// The number of an enum that was inserted
+    fn index_of(&self, data: &CommandEnumData) -> i32 {
+        self.known[&std::ptr::from_ref(data)] as i32
+    }
+}
+
 /// Write enums with version-specific index sizes.
 /// v898+: Always uses i32
 /// v291-v897: Uses dynamic size based on enum_values count
@@ -608,8 +637,8 @@ fn read_subcommand(
 fn write_command(
     buf: &mut BytesMut,
     command: &CommandData,
-    enums: &[&CommandEnumData],
-    soft_enums: &[&CommandEnumData],
+    enums: &EnumIndex,
+    soft_enums: &EnumIndex,
     postfixes: &IndexSet<&str>,
     subcommands: &[&ChainedSubCommandData],
     version: i32,
@@ -641,8 +670,7 @@ fn write_command(
 
     // Write alias index
     if let Some(ref aliases) = command.aliases {
-        let index = enums.iter().position(|e| *e == aliases).unwrap_or(0) as i32;
-        buf.put_i32_le(index);
+        buf.put_i32_le(enums.index_of(aliases));
     } else {
         buf.put_i32_le(-1);
     }
@@ -688,8 +716,8 @@ fn write_command(
 fn write_parameter(
     buf: &mut BytesMut,
     param: &CommandParamData,
-    enums: &[&CommandEnumData],
-    soft_enums: &[&CommandEnumData],
+    enums: &EnumIndex,
+    soft_enums: &EnumIndex,
     postfixes: &IndexSet<&str>,
     version: i32,
 ) -> Result<(), ProtocolError> {
@@ -701,17 +729,9 @@ fn write_parameter(
         index | ARG_FLAG_POSTFIX
     } else if let Some(enum_data) = param.enum_data.as_deref() {
         if enum_data.is_soft {
-            let index = soft_enums
-                .iter()
-                .position(|e| *e == enum_data)
-                .unwrap_or(0) as i32;
-            index | ARG_FLAG_SOFT_ENUM | ARG_FLAG_VALID
+            soft_enums.index_of(enum_data) | ARG_FLAG_SOFT_ENUM | ARG_FLAG_VALID
         } else {
-            let index = enums
-                .iter()
-                .position(|e| *e == enum_data)
-                .unwrap_or(0) as i32;
-            index | ARG_FLAG_ENUM | ARG_FLAG_VALID
+            enums.index_of(enum_data) | ARG_FLAG_ENUM | ARG_FLAG_VALID
         }
     } else {
         param.param_type | ARG_FLAG_VALID
@@ -1057,6 +1077,45 @@ mod tests {
             let mut again = BytesMut::new();
             decoded.serialize(&mut again, version).unwrap();
             assert_eq!(again, bytes, "{version}");
+        }
+    }
+
+    /// A small packet of a server can ask for this, and the thread must not be busy with it for seconds
+    #[test]
+    fn many_parameters_with_enums_are_written_fast() {
+        let items = |name: &str| (0..1500).map(|item| format!("{name}{item}")).collect::<Vec<_>>();
+        let packet = |enums: Vec<Arc<CommandEnumData>>| {
+            let parameter = |enum_data| CommandParamData { enum_data: Some(enum_data), ..Default::default() };
+            let parameters = enums.into_iter().map(parameter).collect();
+            AvailableCommandsPacket::with_commands(vec![CommandData {
+                overloads: vec![CommandOverloadData { chaining: false, parameters }],
+                ..Default::default()
+            }])
+        };
+        let shared = Arc::new(CommandEnumData::hard_enum("item", items("a")));
+        let equal = Arc::new(CommandEnumData::hard_enum("item", items("a")));
+        let other = Arc::new(CommandEnumData::hard_enum("item", items("b")));
+        let single = |name| Arc::new(CommandEnumData::hard_enum("same", vec![format!("{name}")]));
+        for (enums, different) in [
+            ([vec![shared; 20_000], vec![equal, other]].concat(), 2),
+            ((0..20_000).map(single).collect(), 20_000),
+        ] {
+            let packet = packet(enums);
+            let mut buf = BytesMut::new();
+            let start = std::time::Instant::now();
+            packet.serialize(&mut buf, 975).unwrap();
+            assert!(start.elapsed().as_secs() < 2, "{:?}", start.elapsed());
+
+            let read = AvailableCommandsPacket::deserialize(&mut buf.freeze(), 975).unwrap();
+            let parameters = |packet: &AvailableCommandsPacket| packet.commands[0].overloads[0].parameters.clone();
+            assert_eq!(parameters(&read).len(), parameters(&packet).len());
+            let last = |packet| parameters(packet).pop().unwrap().enum_data;
+            assert_eq!(last(&read), last(&packet));
+            let mut index = EnumIndex::default();
+            packet.commands[0].overloads[0].parameters.iter().for_each(|parameter| {
+                index.insert(parameter.enum_data.as_ref().unwrap());
+            });
+            assert_eq!(index.enums.len(), different);
         }
     }
 
