@@ -2,6 +2,7 @@
 //! input 20 times a second and remembers what the server told it.
 
 mod actions;
+mod body;
 mod chunk;
 mod login;
 mod state;
@@ -23,6 +24,7 @@ use tokio::task::JoinHandle;
 use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 
 pub use actions::EntityClick;
+pub use body::{Body, Keys, Shape};
 pub use chunk::read_nbt;
 pub use login::{Player, SKIN_SIZE};
 pub use state::{ClientState, SeenEntity, ARMOR, EYES, INVENTORY};
@@ -100,6 +102,8 @@ struct Shared {
     /// What goes into the next inputs, one after the other
     inputs: Mutex<std::collections::VecDeque<Change>>,
     destination: Mutex<Option<(f32, f32)>>,
+    /// The answers a client keeps to itself
+    held_back: Mutex<Option<Vec<NetworkStackLatencyPacket>>>,
 }
 
 pub struct Client {
@@ -153,6 +157,7 @@ impl Client {
             changes: watch::Sender::new(0),
             inputs: Mutex::default(),
             destination: Mutex::default(),
+            held_back: Mutex::default(),
         });
         let session = Session { shared: shared.clone(), player: player.clone(), packs: Packs::new(options.downloads_packs) };
         let tasks = vec![tokio::spawn(session.receive()), tokio::spawn(shared.clone().tick())];
@@ -246,6 +251,47 @@ impl Client {
     pub async fn walk_to(&self, x: f32, z: f32) -> Result<()> {
         *self.shared.destination.lock() = Some((x, z));
         self.until(&format!("they walked to {x} {z}"), |_| self.shared.destination.lock().is_none()).await
+    }
+
+    /// Gives the client a body that falls and collides. Without one it only slides to where
+    /// [`Self::walk_to`] sends it.
+    pub fn wake_up(&self) {
+        self.state().body = Some(Body::default());
+    }
+
+    pub fn look(&self, yaw: f32, pitch: f32) {
+        let mut state = self.state();
+        state.yaw = yaw;
+        if let Some(body) = &mut state.body {
+            body.pitch = pitch;
+        }
+    }
+
+    /// Holds keys for some ticks. Only sneaking goes on afterwards.
+    pub async fn press(&self, keys: Keys, ticks: u32) -> Result<()> {
+        {
+            let mut state = self.state();
+            let body = state.body.as_mut().context("the client has no body")?;
+            (body.keys, body.ticks) = (keys, ticks);
+        }
+        self.until_within(PATIENCE + TICK * ticks, &format!("they held {keys:?} for {ticks} ticks"), |state| {
+            state.body.as_ref().is_some_and(|body| body.ticks == 0)
+        })
+        .await
+    }
+
+    /// From now on the client does not answer when the proxy asks if it received something.
+    pub fn hold_answers_back(&self) {
+        self.shared.held_back.lock().get_or_insert_default();
+    }
+
+    /// Sends the answers after all.
+    pub async fn answer(&self) -> Result<usize> {
+        let answers = self.shared.held_back.lock().take().unwrap_or_default();
+        for answer in &answers {
+            self.send(answer).await?;
+        }
+        Ok(answers.len())
     }
 
     /// Lets somebody else look at the client, also after it left
@@ -382,6 +428,7 @@ impl Shared {
             if self.connection.send(&input).await.is_err() {
                 return;
             }
+            self.changes.send_modify(|changes| *changes += 1);
         }
     }
 
@@ -398,6 +445,14 @@ impl Shared {
         input.input_data.extend([Input::BlockBreakingDelayEnabled, Input::VerticalCollision]);
         if std::mem::take(&mut state.teleported) {
             input.input_data.insert(Input::HandleTeleport);
+        } else if state.vehicle.is_some() {
+            // The vehicle takes the player along
+            if let Some(body) = &mut state.body {
+                body.ticks = body.ticks.saturating_sub(1);
+            }
+        } else if let Some(mut body) = state.body.take() {
+            body.tick(state, &mut input);
+            state.body = Some(body);
         } else {
             let mut destination = self.destination.lock();
             if let Some((x, z)) = *destination {
@@ -419,8 +474,9 @@ impl Shared {
             }
         }
         input.position = (state.position.x, state.position.y, state.position.z);
-        input.rotation = (0.0, state.yaw, state.yaw);
-        input.interact_rotation = (0.0, state.yaw);
+        let pitch = state.body.as_ref().map_or(0.0, |body| body.pitch);
+        input.rotation = (pitch, state.yaw, state.yaw);
+        input.interact_rotation = (pitch, state.yaw);
         if let Some(change) = self.inputs.lock().pop_front() {
             change(&mut input);
         }
@@ -530,7 +586,16 @@ impl Session {
         } else if let Some(packet) = as_packet::<NetworkStackLatencyPacket>(packet) {
             if packet.needs_response {
                 let answer = NetworkStackLatencyPacket { timestamp: packet.timestamp, needs_response: false };
-                connection.send(&answer).await?;
+                let is_sent = match &mut *self.shared.held_back.lock() {
+                    Some(held_back) => {
+                        held_back.push(answer.clone());
+                        false
+                    }
+                    None => true,
+                };
+                if is_sent {
+                    connection.send(&answer).await?;
+                }
             }
         }
         Ok(())

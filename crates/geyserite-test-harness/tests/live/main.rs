@@ -3,12 +3,15 @@
 //! In every scenario each packet of the proxy has to survive our codec without a changed byte, the
 //! log has to stay free of errors, and nobody may stay on the server afterwards.
 
+mod digging;
 mod entities;
 mod join;
 mod live;
 mod load;
+mod movement;
 mod players;
 mod talk;
+mod vehicles;
 mod world;
 
 use std::path::{Path, PathBuf};
@@ -58,6 +61,27 @@ async fn main() -> Result<ExitCode> {
         entities::armor_stand,
         entities::horse,
         entities::villager,
+        movement::impulses,
+        movement::quick_teleports,
+        movement::no_answers,
+        movement::bed,
+        movement::along_blocks,
+        movement::gliders,
+        movement::special_blocks,
+        movement::ladder,
+        movement::water,
+        movement::powder_snow,
+        movement::sneak_below_slabs,
+        movement::emotes,
+        digging::times,
+        digging::cracks_of_others,
+        vehicles::horse,
+        vehicles::boat,
+        vehicles::boat_breaks,
+        vehicles::pig,
+        vehicles::minecart,
+        vehicles::on_a_vehicle,
+        vehicles::teleports,
         talk::chat,
         talk::commands,
         talk::dialogs,
@@ -133,6 +157,12 @@ fn proxy_binary() -> Result<PathBuf> {
     build.args(["build", "-p", "geyserite-standalone"]);
     if !cfg!(debug_assertions) {
         build.arg("--release");
+    }
+    // About this test. Some dependencies are built again when they change.
+    for (name, _) in std::env::vars_os() {
+        if name.to_str().is_some_and(|it| it.starts_with("CARGO_MANIFEST_") || it.starts_with("CARGO_PKG_")) {
+            build.env_remove(name);
+        }
     }
     build.current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     ensure!(build.status()?.success(), "the proxy can not be built");

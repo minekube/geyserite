@@ -1,7 +1,8 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-use anyhow::{bail, ensure, Result};
+use anyhow::{anyhow, bail, ensure, Result};
+use bedrock_protocol_rs::packet::MovePlayerPacket;
 use geyserite_test_harness::client::{Client, LostClient, Options, Player, Transport, Watch, NEWEST, PATIENCE};
 use geyserite_test_harness::{Geyserite, Paper};
 use tokio::time::{sleep, Instant};
@@ -115,6 +116,20 @@ impl Live {
             .await
     }
 
+    /// The same for any point, also in the air or in water.
+    pub async fn teleport_in(&self, client: &Client, (x, y, z): (f32, f32, f32)) -> Result<()> {
+        let since = client.now();
+        self.command(&format!("tp {} {x} {y} {z}", client.name())).await?;
+        let own_id = client.state().runtime_id;
+        client.packet::<MovePlayerPacket>(since, "they are teleported", |it| it.runtime_entity_id == own_id).await?;
+        Ok(())
+    }
+
+    /// Where somebody is for the server
+    pub async fn position(&self, selector: &str) -> Result<[f64; 3]> {
+        position_in(&self.command(&format!("data get entity {selector} Pos")).await?)
+    }
+
     pub async fn join_to_vanish(&self, name: &str) -> Result<LostClient> {
         let client = LostClient::join(Player::new(name), &self.options()).await?;
         self.joined.lock().unwrap().push(client.watch());
@@ -155,6 +170,17 @@ impl Live {
     pub async fn nobody_is_online(&self) -> Result<()> {
         self.server_says("list", "There are 0 of").await
     }
+}
+
+/// Reads the answer to `data get entity .. Pos`.
+pub fn position_in(answer: &str) -> Result<[f64; 3]> {
+    let numbers = answer.split_once('[').and_then(|(_, rest)| rest.split_once(']')).map(|(numbers, _)| numbers);
+    let numbers: Vec<f64> = numbers
+        .into_iter()
+        .flat_map(|it| it.split(", "))
+        .filter_map(|it| it.trim_end_matches('d').parse().ok())
+        .collect();
+    <[f64; 3]>::try_from(numbers).map_err(|_| anyhow!("the server says {answer}"))
 }
 
 fn is_error(line: &str) -> bool {

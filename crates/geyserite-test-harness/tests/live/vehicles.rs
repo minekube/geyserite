@@ -1,0 +1,265 @@
+//! Steering what players ride. The client moves horses and boats itself, the proxy moves the others.
+
+use anyhow::{ensure, Context, Result};
+use bedrock_protocol_rs::packet::{InteractAction, InteractPacket, PlayerAuthInputData as Input};
+use geyserite_test_harness::client::{Client, EntityClick, Keys, SeenEntity};
+
+use crate::live::{position_in, Live, GROUND};
+use crate::movement::{arrive, is_where_the_server_thinks, stayed, walk};
+
+const FLOOR: f32 = GROUND as f32;
+const HORSE: &str = "Tame:1b,NoAI:0b,equipment:{saddle:{id:\"minecraft:saddle\",count:1}}";
+
+pub async fn horse(live: &Live) -> Result<()> {
+    const X: i32 = 6000;
+    let steve = arrive(live, X).await?;
+    summon(live, "horse", X + 2, HORSE).await?;
+    ride(live, &steve, "minecraft:horse").await?;
+    drive(live, &steve, "minecraft:horse", 0.2, 60).await?;
+    steer(live, &steve, "minecraft:horse", 40, 3.0).await?;
+    drive(live, &steve, "minecraft:horse", 0.3, 20).await?;
+    get_off(live, &steve).await?;
+    steve.leave().await;
+    Ok(())
+}
+
+pub async fn boat(live: &Live) -> Result<()> {
+    const X: i32 = 6100;
+    let steve = arrive(live, X).await?;
+    live.command(&format!("fill {} {} -2 {} {} 30 minecraft:water", X + 1, GROUND - 1, X + 5, GROUND - 1)).await?;
+    summon(live, "oak_boat", X + 2, "").await?;
+    ride(live, &steve, "minecraft:boat").await?;
+    drive(live, &steve, "minecraft:boat", 0.2, 40).await?;
+    steer(live, &steve, "minecraft:boat", 40, 2.0).await?;
+    get_off(live, &steve).await?;
+    steve.leave().await;
+    Ok(())
+}
+
+/// The boat breaks while they sit in it.
+pub async fn boat_breaks(live: &Live) -> Result<()> {
+    const X: i32 = 6200;
+    let steve = arrive(live, X).await?;
+    let alex = live.join_at("Alex", X + 4, 0).await?;
+    live.command("item replace entity Alex hotbar.0 with minecraft:diamond_axe").await?;
+    for round in 1..=2 {
+        summon(live, "oak_boat", X + 2, "").await?;
+        ride(live, &steve, "minecraft:boat").await?;
+        drive(live, &steve, "minecraft:boat", 0.0, 5).await?;
+        alex.until("they see the boat", |state| state.entities_of("minecraft:boat").next().is_some()).await?;
+        let boat = find(&alex, "minecraft:boat")?.0;
+        for _ in 0..4 {
+            alex.click_entity(boat, EntityClick::Attack).await?;
+            tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        }
+        steve.until(&format!("the boat {round} is gone"), |state| state.entities_of("minecraft:boat").next().is_none()).await?;
+        ensure!(steve.state().vehicle.is_none(), "they still sit in a boat that is gone");
+        walks_again(live, &steve).await?;
+        live.command("kill @e[type=item]").await?;
+        live.teleport(&steve, X, GROUND, 0).await?;
+    }
+    steve.leave().await;
+    alex.leave().await;
+    Ok(())
+}
+
+pub async fn pig(live: &Live) -> Result<()> {
+    const X: i32 = 6300;
+    let steve = arrive(live, X).await?;
+    live.command("item replace entity Steve weapon.mainhand with minecraft:carrot_on_a_stick").await?;
+    summon(live, "pig", X + 2, "NoAI:0b,equipment:{saddle:{id:\"minecraft:saddle\",count:1}}").await?;
+    ride(live, &steve, "minecraft:pig").await?;
+    steer(live, &steve, "minecraft:pig", 60, 3.0).await?;
+    get_off(live, &steve).await?;
+    steve.leave().await;
+    Ok(())
+}
+
+pub async fn minecart(live: &Live) -> Result<()> {
+    const X: i32 = 6400;
+    let steve = arrive(live, X).await?;
+    live.command(&format!("fill {0} {1} 0 {0} {1} 40 minecraft:redstone_block", X + 2, GROUND - 1)).await?;
+    live.command(&format!("fill {0} {GROUND} 0 {0} {GROUND} 40 minecraft:powered_rail[shape=north_south,powered=true]", X + 2)).await?;
+    summon(live, "minecart", X + 2, "").await?;
+    ride(live, &steve, "minecraft:minecart").await?;
+    steve.look(0.0, 0.0);
+    for _ in 0..60 {
+        steve.input(|input| {
+            input.motion = (0.0, 1.0);
+            input.input_data.insert(Input::Up);
+        });
+    }
+    steve
+        .until("the minecart drives", |state| state.entities_of("minecraft:minecart").any(|it| it.position.z > 6.0))
+        .await?;
+    get_off(live, &steve).await?;
+    steve.leave().await;
+    Ok(())
+}
+
+/// A horse in a minecart goes where the minecart goes, and on from there when that breaks.
+pub async fn on_a_vehicle(live: &Live) -> Result<()> {
+    const X: i32 = 6500;
+    let steve = arrive(live, X).await?;
+    summon(live, "horse", X + 2, HORSE).await?;
+    summon(live, "minecart", X + 8, "").await?;
+    ride(live, &steve, "minecraft:horse").await?;
+    live.command("ride @e[type=horse,tag=live,limit=1] mount @e[type=minecart,tag=live,limit=1]").await?;
+    let near = |entity: &SeenEntity, x: i32| (entity.position.x - x as f32 - 0.5).abs() < 1.0;
+    steve.press(Keys::NONE, 10).await?;
+    let start = live.position("@e[type=horse,tag=live,limit=1]").await?;
+    ensure!((start[0] - f64::from(X) - 8.5).abs() < 1.0, "the horse is at {start:?} and not in the minecart");
+
+    // The keys do nothing
+    push(&steve, "minecraft:horse", 0.2, 20)?;
+    steve.press(Keys::NONE, 25).await?;
+    let now = live.position("@e[type=horse,tag=live,limit=1]").await?;
+    ensure!((now[2] - start[2]).abs() < 0.5, "the horse left the minecart, it is at {now:?}");
+    ensure!(steve.state().vehicle.is_some(), "they fell off the horse");
+
+    live.command("kill @e[type=minecart,tag=live]").await?;
+    steve.until("the minecart is gone", |state| state.entities_of("minecraft:minecart").next().is_none()).await?;
+    steve.until("the horse is where the minecart was", |state| state.entities_of("minecraft:horse").any(|it| near(it, X + 8))).await?;
+    steer(live, &steve, "minecraft:horse", 40, 3.0).await?;
+    get_off(live, &steve).await?;
+    steve.leave().await;
+    Ok(())
+}
+
+pub async fn teleports(live: &Live) -> Result<()> {
+    const X: i32 = 6600;
+    let steve = arrive(live, X).await?;
+    summon(live, "horse", X + 2, HORSE).await?;
+    ride(live, &steve, "minecraft:horse").await?;
+    // The player alone
+    live.command(&format!("tp Steve {}.5 {GROUND} 5.5", X + 10)).await?;
+    steve.until("they are off the horse", |state| state.vehicle.is_none()).await?;
+    steve.until("they are there", |state| (state.feet().x - X as f32 - 10.5).abs() < 0.01).await?;
+    walks_again(live, &steve).await?;
+
+    // The horse with the player, several times and while it moves
+    live.command(&format!("tp @e[type=horse,tag=live] {}.5 {GROUND} 7.5", X + 10)).await?;
+    ride(live, &steve, "minecraft:horse").await?;
+    for i in 1..=4 {
+        push(&steve, "minecraft:horse", 0.2, 5)?;
+        live.command(&format!("tp @e[type=horse,tag=live] {}.5 {GROUND} 0.5", X + 10 * i)).await?;
+        steve
+            .until("the horse is teleported", |state| {
+                state.entities_of("minecraft:horse").any(|it| (it.position.x - (X + 10 * i) as f32 - 0.5).abs() < 1.0)
+            })
+            .await?;
+    }
+    steve.press(Keys::NONE, 10).await?;
+    live.server_says("execute as Steve on vehicle run data get entity @s Tame", "1b").await?;
+    ensure!(steve.state().vehicle.is_some(), "they fell off the horse");
+    drive(live, &steve, "minecraft:horse", 0.2, 30).await?;
+    get_off(live, &steve).await?;
+    steve.leave().await;
+    Ok(())
+}
+
+async fn summon(live: &Live, entity: &str, x: i32, data: &str) -> Result<()> {
+    let data = if data.is_empty() { String::new() } else { format!(",{data}") };
+    live.command(&format!("summon minecraft:{entity} {x}.5 {GROUND} 0.5 {{Tags:[\"live\"]{data}}}")).await?;
+    Ok(())
+}
+
+fn find(client: &Client, entity: &str) -> Result<(u64, i64, [f32; 3])> {
+    let state = client.state();
+    let (id, found) = state
+        .entities
+        .iter()
+        .find(|(_, it)| it.identifier == entity)
+        .with_context(|| format!("{} does not see {entity}", client.name()))?;
+    Ok((*id, found.unique_id, [found.position.x, found.position.y, found.position.z]))
+}
+
+async fn ride(live: &Live, client: &Client, entity: &str) -> Result<()> {
+    client.until(&format!("they see {entity}"), |state| state.entities_of(entity).next().is_some()).await?;
+    client.click_entity(find(client, entity)?.0, EntityClick::Interact).await?;
+    client.until(&format!("they sit on {entity}"), |state| state.vehicle.is_some()).await?;
+    live.server_says("execute if data entity Steve RootVehicle", "Test passed").await?;
+    client.press(Keys::NONE, 5).await
+}
+
+/// The client moves the vehicle and tells where it is, as it does for horses and boats.
+fn push(client: &Client, entity: &str, speed: f32, ticks: u16) -> Result<()> {
+    let (runtime_id, unique_id, [x, y, z]) = find(client, entity)?;
+    let offset = if entity == "minecraft:boat" { 0.375 } else { 0.0 };
+    for tick in 1..=ticks {
+        client.input(move |input| {
+            input.position = (x, y + offset, z + speed * f32::from(tick));
+            input.delta = (0.0, -0.0784, speed);
+            input.motion = (0.0, 1.0);
+            input.vehicle_rotation = (0.0, 0.0);
+            input.predicted_vehicle = unique_id;
+            input.input_data.extend([Input::Up, Input::InClientPredictedInVehicle]);
+        });
+    }
+    // Nobody tells the client what it knows
+    if let Some(vehicle) = client.state().entities.get_mut(&runtime_id) {
+        vehicle.position.z += speed * f32::from(ticks);
+    }
+    Ok(())
+}
+
+async fn drive(live: &Live, client: &Client, entity: &str, speed: f32, ticks: u16) -> Result<()> {
+    let since = client.now();
+    let from = vehicle(live).await?;
+    push(client, entity, speed, ticks)?;
+    client.press(Keys::NONE, u32::from(ticks) + 5).await?;
+    let to = vehicle(live).await?;
+    let expected = from[2] + f64::from(speed) * f64::from(ticks);
+    ensure!((to[2] - expected).abs() < 0.3, "the {entity} drove from {from:?} to {to:?} instead of {expected}");
+    stayed(client, since)
+}
+
+/// The client only sends the keys, the proxy moves the vehicle.
+async fn steer(live: &Live, client: &Client, entity: &str, ticks: u32, least: f64) -> Result<()> {
+    let from = vehicle(live).await?;
+    client.look(0.0, 0.0);
+    for _ in 0..ticks {
+        client.input(|input| {
+            input.motion = (0.0, 1.0);
+            input.input_data.insert(Input::Up);
+        });
+    }
+    client.press(Keys::NONE, ticks + 15).await?;
+    let to = vehicle(live).await?;
+    ensure!(to[2] - from[2] > least, "the {entity} only went from {from:?} to {to:?}");
+    let (_, _, seen) = find(client, entity)?;
+    ensure!(
+        (0..3).all(|i| (f64::from(seen[i]) - to[i]).abs() < 0.7),
+        "the {entity} is at {to:?}, but the client sees it at {seen:?}"
+    );
+    Ok(())
+}
+
+async fn vehicle(live: &Live) -> Result<[f64; 3]> {
+    let answer = live.command("execute as Steve on vehicle run data get entity @s Pos").await?;
+    position_in(&answer)
+}
+
+async fn get_off(live: &Live, client: &Client) -> Result<()> {
+    let runtime_entity_id = {
+        let state = client.state();
+        let vehicle = state.vehicle.context("they do not ride")?;
+        let mut entities = state.entities.iter();
+        *entities.find(|(_, it)| it.unique_id == vehicle).context("they do not see what they ride")?.0
+    };
+    client.send(&InteractPacket { action: InteractAction::LeaveVehicle, runtime_entity_id, mouse_position: None }).await?;
+    client.until("they get off", |state| state.vehicle.is_none()).await?;
+    walks_again(live, client).await
+}
+
+async fn walks_again(live: &Live, client: &Client) -> Result<()> {
+    client.press(Keys::NONE, 15).await?;
+    let from = client.state().feet();
+    let since = client.now();
+    walk(client, -90.0, 20).await?;
+    let to = client.state().feet();
+    ensure!(to.x - from.x > 1.0, "they can not walk away from {from:?}");
+    ensure!(to.y >= FLOOR - 1.1, "they fell to {}", to.y);
+    stayed(client, since)?;
+    is_where_the_server_thinks(live, client).await
+}
