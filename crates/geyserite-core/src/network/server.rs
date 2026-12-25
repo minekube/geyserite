@@ -383,10 +383,21 @@ mod tests {
         assert!(!folder.path().join("nethernet/provider-state").exists());
     }
 
+    /// Players also join over UDP on the port of the signaling, and another test may have that one.
+    fn only_taken_for_tcp() -> std::net::TcpListener {
+        loop {
+            // A port that was free for UDP just now is not given out again right away
+            let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+            if let Ok(tcp) = std::net::TcpListener::bind(udp.local_addr().unwrap()) {
+                return tcp;
+            }
+        }
+    }
+
     #[tokio::test]
     async fn the_service_makes_up_for_built_in_signaling_that_cannot_start() {
         let (service, folder) = (FakeProvider::start().await, tempfile::tempdir().unwrap());
-        let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let taken = only_taken_for_tcp();
         let server = start("hybrid", taken.local_addr().unwrap().port(), &service, &folder).await.unwrap();
         assert!(is_registered(&server).await);
         assert!(server.nethernet().builtin.is_none());
