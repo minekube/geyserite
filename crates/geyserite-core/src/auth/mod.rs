@@ -13,6 +13,7 @@
 mod chain;
 mod client_data;
 mod full_token;
+pub(crate) mod session_service;
 pub mod microsoft;
 
 pub use chain::{AuthChainData, AuthError, AuthPayloadKind, IdentityData, create_encryption_handshake, parse_auth_chain, parse_auth_payload, parse_login_chain, validate_self_signed_token, verify_client_data_jwt, verify_jwt_chain};
@@ -22,6 +23,7 @@ pub use client_data::{
     SkinData, SkinAnimation, PersonaPiece, PieceTintColor, parse_client_data,
 };
 pub use full_token::{validate_full_token, FullTokenValidator, HttpJsonFetcher, TokenValidationError};
+pub use session_service::{JavaAccount, SessionService};
 pub use microsoft::{
     // Core types
     MicrosoftAuthClient, MicrosoftAuthError, MsaApplicationConfig,

@@ -11,7 +11,7 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use bytes::BytesMut;
 use geyserite_protocol_java::{JavaClient, JavaClientSender, JavaProtocolError, ProtocolState};
@@ -19,9 +19,9 @@ use geyserite_protocol_java::codec::PacketCodec;
 use geyserite_protocol_java::packet::{OutboundDiagnosticKind, RawPacket};
 use geyserite_protocol_java::packets::serverbound::{
     ServerboundKeepAlivePacket, ServerboundPongPacket, ServerboundChatPacket,
-    ServerboundChatCommandSignedPacket, ServerboundClientCommandPacket, ServerboundSwingPacket,
+    ServerboundChatCommandSignedPacket, ServerboundClientCommandPacket,
     ServerboundClientInformationPacket, ClientCommand, Hand,
-    ServerboundCookieResponsePacket, ServerboundAcceptTeleportationPacket,
+    ServerboundCookieResponsePacket,
     ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
     ServerboundMovePlayerRotPacket, ServerboundChunkBatchReceivedPacket,
     ServerboundAcceptCodeOfConductPacket, ServerboundCustomPayloadPacket,
@@ -156,14 +156,12 @@ fn lifecycle_event_after_write(
 /// and writes them to the TCP stream.
 ///
 /// This runs independently of the recv loop, avoiding lock contention.
-/// The compression_threshold is shared with the JavaClient so that when
-/// enable_compression() is called, this task sees the updated value.
+/// A packet can carry the encryption and compression for everything that is sent after it.
 async fn run_send_task(
     mut rx: mpsc::UnboundedReceiver<RawPacket>,
     writer: Arc<Mutex<WriteHalf<TcpStream>>>,
     mut codec: PacketCodec,
     connected: Arc<AtomicBool>,
-    compression_threshold: Arc<AtomicI32>,
 ) {
     tracing::debug!("[SEND TASK] Started");
 
@@ -174,13 +172,6 @@ async fn run_send_task(
         }
         if let Some(event) = lifecycle_event_after_dequeue(packet.diagnostic_kind()) {
             crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(event);
-        }
-
-        // Check if compression setting changed and update codec
-        let threshold = compression_threshold.load(Ordering::Acquire);
-        if threshold != codec.compression_threshold() {
-            tracing::info!("[SEND TASK] Compression threshold changed to {}", threshold);
-            codec.enable_compression(threshold);
         }
 
         // Encode the packet
@@ -273,13 +264,13 @@ mod privacy_regression_tests {
 }
 
 #[cfg(test)]
-mod login_finished_order_tests {
+pub(super) mod login_finished_order_tests {
     use super::*;
     use std::net::SocketAddr;
     use std::path::Path;
     use std::sync::atomic::AtomicU8;
 
-    fn queued_downstream() -> (DownstreamSession, mpsc::UnboundedReceiver<RawPacket>) {
+    pub(in crate::network) fn queued_downstream() -> (DownstreamSession, mpsc::UnboundedReceiver<RawPacket>) {
         let address: SocketAddr = "127.0.0.1:25565".parse().unwrap();
         let mut client = JavaClient::new(address);
         // Model the stale JavaClient state after LoginFinished: receive ownership
@@ -466,15 +457,11 @@ impl DownstreamSession {
         let write_half = client.take_write_half();
         let send_codec = client.take_send_codec();
 
-        // Get the shared compression threshold for the send task
-        let compression_threshold = client.compression_threshold();
-
         // Spawn the send task if we have the components
         if let (Some(rx), Some(writer)) = (send_rx, write_half) {
             let connected_clone = connected.clone();
-            let threshold_clone = compression_threshold.clone();
             tokio::spawn(async move {
-                run_send_task(rx, writer, send_codec, connected_clone, threshold_clone).await;
+                run_send_task(rx, writer, send_codec, connected_clone).await;
             });
         }
 
@@ -516,15 +503,11 @@ impl DownstreamSession {
         let write_half = client.take_write_half();
         let send_codec = client.take_send_codec();
 
-        // Get the shared compression threshold for the send task
-        let compression_threshold = client.compression_threshold();
-
         // Spawn the send task if we have the components
         if let (Some(rx), Some(writer)) = (send_rx, write_half) {
             let connected_clone = connected.clone();
-            let threshold_clone = compression_threshold.clone();
             tokio::spawn(async move {
-                run_send_task(rx, writer, send_codec, connected_clone, threshold_clone).await;
+                run_send_task(rx, writer, send_codec, connected_clone).await;
             });
         }
 
@@ -586,30 +569,6 @@ impl DownstreamSession {
         self.sender.send(packet.clone())
     }
 
-    /// Receive a raw packet from the Java server
-    ///
-    /// Returns None if no complete packet is available yet.
-    pub async fn recv_packet(&self) -> Result<Option<RawPacket>, JavaProtocolError> {
-        let mut client = self.client.lock().await;
-        if !client.is_connected() {
-            return Err(JavaProtocolError::ConnectionClosed);
-        }
-        client.recv_raw().await
-    }
-
-    /// Receive a raw packet with timeout
-    ///
-    /// Returns Ok(Some(packet)) if a packet was received,
-    /// Ok(None) if timeout elapsed, Err if connection error.
-    pub async fn recv_packet_timeout(&self, timeout: std::time::Duration) -> Result<Option<(i32, bytes::Bytes)>, JavaProtocolError> {
-        match tokio::time::timeout(timeout, self.recv_packet()).await {
-            Ok(Ok(Some(packet))) => Ok(Some((packet.id, packet.data))),
-            Ok(Ok(None)) => Ok(None),
-            Ok(Err(e)) => Err(e),
-            Err(_) => Ok(None), // Timeout
-        }
-    }
-
     /// Take the recv components for direct ownership by the recv loop.
     ///
     /// This allows the recv loop to receive packets without needing
@@ -617,17 +576,16 @@ impl DownstreamSession {
     /// succeeds, `state_sync()` is the authoritative protocol state; the state stored
     /// on `JavaClient` is no longer updated by receive-loop transitions.
     ///
-    /// Returns (read_half, recv_codec, read_buffer, connected_flag, compression_threshold).
+    /// Returns (read_half, recv_codec, read_buffer, connected_flag).
     pub async fn take_recv_components(&self) -> Option<(
         tokio::io::ReadHalf<tokio::net::TcpStream>,
         geyserite_protocol_java::PacketCodec,
         bytes::BytesMut,
         Arc<AtomicBool>,
-        Arc<std::sync::atomic::AtomicI32>,
     )> {
         let mut client = self.client.lock().await;
-        let (read_half, codec, buffer, compression_threshold) = client.take_recv_components()?;
-        Some((read_half, codec, buffer, self.connected.clone(), compression_threshold))
+        let (read_half, codec, buffer) = client.take_recv_components()?;
+        Some((read_half, codec, buffer, self.connected.clone()))
     }
 
     /// Check if connected (sync version - no lock needed)
@@ -686,18 +644,6 @@ impl DownstreamSession {
         self.state.store(state_to_u8(state), Ordering::Release);
     }
 
-    /// Enable compression with the given threshold
-    pub async fn enable_compression(&self, threshold: i32) {
-        let mut client = self.client.lock().await;
-        client.enable_compression(threshold);
-    }
-
-    /// Enable encryption with the given shared secret
-    pub async fn enable_encryption(&self, shared_secret: &[u8]) {
-        let mut client = self.client.lock().await;
-        client.enable_encryption(shared_secret);
-    }
-
     /// Get the server address
     pub fn address(&self) -> SocketAddr {
         self.address
@@ -720,17 +666,6 @@ impl DownstreamSession {
         let mut buf = BytesMut::new();
         packet.encode(&mut buf);
         let raw = RawPacket::new(ServerboundClientCommandPacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Send arm swing animation
-    ///
-    /// Used by BedrockAnimateTranslator
-    pub fn send_swing(&self, hand: Hand) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundSwingPacket::new(hand);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundSwingPacket::PACKET_ID, buf.freeze());
         self.send_packet(&raw)
     }
 
@@ -862,17 +797,6 @@ impl DownstreamSession {
         let mut buf = BytesMut::new();
         packet.encode(&mut buf);
         let raw = RawPacket::new(ServerboundCookieResponsePacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Send teleport confirmation
-    ///
-    /// Used by JavaPlayerPositionTranslator
-    pub fn send_accept_teleportation(&self, teleport_id: i32) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundAcceptTeleportationPacket::new(teleport_id);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundAcceptTeleportationPacket::PACKET_ID, buf.freeze());
         self.send_packet(&raw)
     }
 

@@ -102,11 +102,7 @@ pub fn version_string(protocol: i32) -> Option<&'static str> {
 ///
 /// Based on GameProtocol.getJavaVersions() in Java Geyser
 pub fn java_versions() -> Vec<&'static str> {
-    vec![
-        geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION,
-        "26.1.1",
-        "26.1.2",
-    ]
+    vec![geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION]
 }
 
 /// Get the supported Java Edition protocol version
@@ -211,13 +207,7 @@ mod tests {
 
     #[test]
     fn test_java_versions() {
-        let versions = java_versions();
-        assert!(!versions.is_empty());
-        assert_eq!(
-            versions[0],
-            geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION
-        );
-        assert_eq!(versions, vec!["26.2", "26.1.1", "26.1.2"]);
+        assert_eq!(java_versions(), ["26.4.1"]);
     }
 
     #[test]

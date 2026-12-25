@@ -1871,7 +1871,7 @@ impl PacketHandler {
         // Start Java packet handling loop
         let session = self.session.clone();
         tokio::spawn(async move {
-            if let Err(e) = Self::handle_java_packets(session).await {
+            if let Err(e) = Self::handle_java_packets(session, username).await {
                 warn!("Java packet handler error: {:?}", e);
             }
         });
@@ -1888,19 +1888,19 @@ impl PacketHandler {
     ///
     /// This loop receives packets from the Java server and routes them to
     /// the appropriate handler based on protocol state:
-    /// - LOGIN: JavaLoginHandler - handles login compression, success, etc.
+    /// - LOGIN: JavaLoginHandler - handles encryption, compression, success, etc.
     /// - CONFIGURATION: JavaConfigHandler - handles registry data, known packs, etc.
     /// - GAME: JavaPacketHandler - handles gameplay packets
     ///
     /// Uses standalone recv to avoid lock contention with state changes.
-    async fn handle_java_packets(session: Arc<GeyserSession>) -> Result<(), anyhow::Error> {
+    async fn handle_java_packets(session: Arc<GeyserSession>, java_username: String) -> Result<(), anyhow::Error> {
         use crate::network::java_config_handler::JavaConfigHandler;
         use crate::network::java_handler::JavaPacketHandler;
         use crate::network::java_login_handler::JavaLoginHandler;
         use geyserite_protocol_java::{recv_raw_standalone, ProtocolState};
 
         // Create handlers for each protocol state
-        let login_handler = JavaLoginHandler::new(session.clone());
+        let mut login_handler = JavaLoginHandler::new(session.clone(), java_username, None);
         let config_handler = JavaConfigHandler::new(session.clone());
         let game_handler = JavaPacketHandler::new(session.clone());
 
@@ -1914,7 +1914,7 @@ impl PacketHandler {
             ds_guard.as_ref().cloned()
         };
 
-        let (mut read_half, mut recv_codec, mut read_buffer, connected, compression_threshold) = {
+        let (mut read_half, mut recv_codec, mut read_buffer, connected) = {
             if let Some(downstream) = downstream_clone {
                 match downstream.take_recv_components().await {
                     Some(components) => components,
@@ -1978,7 +1978,6 @@ impl PacketHandler {
                 &mut recv_codec,
                 &mut read_buffer,
                 &connected,
-                &compression_threshold,
             )
             .await;
 
@@ -1986,7 +1985,7 @@ impl PacketHandler {
                 Ok(Some(packet)) => {
                     packet_count += 1;
                     // Log Java packet reception
-                    let java_name = java_packet_ids::packet_name(state, packet.id);
+                    let java_name = java_packet_name(state, packet.id);
                     if packet_count <= 100 || packet_count % 100 == 0 {
                         info!(
                             "[JAVA <- SERVER #{:04}] Packet ID={} (0x{:02X}) Name={} State={:?} DataLen={}",
@@ -1999,7 +1998,7 @@ impl PacketHandler {
                         ProtocolState::Login => {
                             // Handle login packets
                             let login_complete = login_handler
-                                .handle_packet(packet.id, packet.data.clone())
+                                .handle_packet(packet.id, packet.data.clone(), &mut recv_codec)
                                 .await;
                             if login_complete {
                                 info!("[JAVA] Login phase complete, transitioning to CONFIGURATION state");
@@ -2095,199 +2094,13 @@ mod authentication_policy_tests {
     }
 }
 
-/// Java packet ID to name mapping for debugging
-mod java_packet_ids {
-    use geyserite_protocol_java::ProtocolState;
-
-    /// Get human-readable packet name from ID and protocol state
-    pub fn packet_name(state: ProtocolState, id: i32) -> &'static str {
-        match state {
-            ProtocolState::Handshake => "Handshake",
-            ProtocolState::Login => login_packet_name(id),
-            ProtocolState::Configuration => config_packet_name(id),
-            ProtocolState::Game => game_packet_name(id),
-            _ => "Unknown",
-        }
-    }
-
-    fn login_packet_name(id: i32) -> &'static str {
-        match id {
-            0 => "LoginDisconnect",
-            1 => "LoginHello (EncryptionRequest)",
-            2 => "LoginFinished (LoginSuccess)",
-            3 => "LoginCompression",
-            4 => "CustomQuery (LoginPluginRequest)",
-            5 => "CookieRequest",
-            _ => "Unknown Login",
-        }
-    }
-
-    fn config_packet_name(id: i32) -> &'static str {
-        match id {
-            0 => "CookieRequest",
-            1 => "CustomPayload (PluginMessage)",
-            2 => "Disconnect",
-            3 => "FinishConfiguration",
-            4 => "KeepAlive",
-            5 => "Ping",
-            6 => "ResetChat",
-            7 => "RegistryData",
-            8 => "RemoveResourcePack",
-            9 => "ResourcePackPush",
-            10 => "StoreCookie",
-            11 => "Transfer",
-            12 => "UpdateEnabledFeatures",
-            13 => "UpdateTags",
-            14 => "SelectKnownPacks",
-            15 => "CustomReportDetails",
-            16 => "ServerLinks",
-            17 => "CodeOfConduct",
-            18 => "ShowDialog",
-            19 => "ClearDialog",
-            _ => "Unknown Config",
-        }
-    }
-
-    fn game_packet_name(id: i32) -> &'static str {
-        match id {
-            0 => "BundleDelimiter",
-            1 => "AddEntity",
-            2 => "AddExperienceOrb",
-            3 => "Animate",
-            4 => "AwardStats",
-            5 => "BlockChangedAck",
-            6 => "BlockDestruction",
-            7 => "BlockEntityData",
-            8 => "BlockEvent",
-            9 => "BlockUpdate",
-            10 => "BossEvent",
-            11 => "ChangeDifficulty",
-            12 => "ChunkBatchFinished",
-            13 => "ChunkBatchStart",
-            14 => "ChunksBiomes",
-            15 => "ClearTitles",
-            16 => "CommandSuggestions",
-            17 => "Commands",
-            18 => "ContainerClose",
-            19 => "ContainerSetContent",
-            20 => "ContainerSetData",
-            21 => "ContainerSetSlot",
-            22 => "CookieRequest",
-            23 => "Cooldown",
-            24 => "CustomChatCompletions",
-            25 => "CustomPayload",
-            26 => "DamageEvent",
-            27 => "DebugSample",
-            28 => "DeleteChat",
-            29 => "Disconnect",
-            30 => "DisguisedChat",
-            31 => "EffectSound",
-            32 => "EntityEvent",
-            33 => "EntityPositionSync",
-            34 => "Explode",
-            35 => "ForgetLevelChunk",
-            36 => "GameEvent",
-            37 => "HorseScreenOpen",
-            38 => "HurtAnimation",
-            39 => "InitializeBorder",
-            40 => "KeepAlive",
-            41 => "LevelChunkWithLight",
-            42 => "LevelEvent",
-            43 => "LevelParticles",
-            44 => "LightUpdate",
-            45 => "Login (JoinGame)",
-            46 => "MapItemData",
-            47 => "MerchantOffers",
-            48 => "MoveEntityPos",
-            49 => "MoveEntityPosRot",
-            50 => "MoveMinecart",
-            51 => "MoveEntityRot",
-            52 => "MoveVehicle",
-            53 => "OpenBook",
-            54 => "OpenScreen",
-            55 => "OpenSignEditor",
-            56 => "Ping",
-            57 => "PongResponse",
-            58 => "PlaceGhostRecipe",
-            59 => "PlayerAbilities",
-            60 => "PlayerChat",
-            61 => "PlayerCombatEnd",
-            62 => "PlayerCombatEnter",
-            63 => "PlayerCombatKill",
-            64 => "PlayerInfoRemove",
-            65 => "PlayerInfoUpdate",
-            66 => "PlayerLookAt",
-            67 => "PlayerPosition",
-            68 => "PlayerRotation",
-            69 => "RecipeBookAdd",
-            70 => "RecipeBookRemove",
-            71 => "RecipeBookSettings",
-            72 => "RemoveEntities",
-            73 => "RemoveMobEffect",
-            74 => "ResetScore",
-            75 => "RemoveResourcePack",
-            76 => "ResourcePackPush",
-            77 => "Respawn",
-            78 => "RotateHead",
-            79 => "SectionBlocksUpdate",
-            80 => "SelectAdvancementsTab",
-            81 => "ServerData",
-            82 => "SetActionBarText",
-            83 => "SetBorderCenter",
-            84 => "SetBorderLerpSize",
-            85 => "SetBorderSize",
-            86 => "SetBorderWarningDelay",
-            87 => "SetBorderWarningDistance",
-            88 => "SetCamera",
-            89 => "SetCenterChunk",
-            90 => "SetCursorItem",
-            91 => "SetChunkCacheRadius",
-            92 => "SetDefaultSpawnPosition",
-            93 => "SetDisplayObjective",
-            94 => "SetEntityData",
-            95 => "SetEntityLink",
-            96 => "SetEntityMotion",
-            97 => "SetEquipment",
-            98 => "SetExperience",
-            99 => "SetHealth",
-            100 => "SetObjective",
-            101 => "SetPassengers",
-            102 => "SetPlayerInventory",
-            103 => "SetPlayerTeam",
-            104 => "SetScore",
-            105 => "SetSimulationDistance",
-            106 => "SetSubtitleText",
-            107 => "SetTime",
-            108 => "SetTitleText",
-            109 => "SetTitlesAnimation",
-            110 => "SoundEntity",
-            111 => "Sound",
-            112 => "StartConfiguration",
-            113 => "StopSound",
-            114 => "StoreCookie",
-            115 => "SystemChat",
-            116 => "TabList",
-            117 => "TagQuery",
-            118 => "TakeItemEntity",
-            119 => "TeleportEntity",
-            120 => "TickingState",
-            121 => "TickingStep",
-            122 => "Transfer",
-            123 => "UpdateAdvancements",
-            124 => "UpdateAttributes",
-            125 => "UpdateMobEffect",
-            126 => "UpdateRecipes",
-            127 => "UpdateTags",
-            128 => "ProjectilePower",
-            129 => "CustomReportDetails",
-            130 => "ServerLinks",
-            131 => "TestInstance",
-            132 => "CodeOfConduct",
-            133 => "ShowDialog",
-            134 => "ClearDialog",
-            _ => "Unknown Game",
-        }
-    }
+/// The name of a packet of the Java server for the log
+fn java_packet_name(state: geyserite_protocol_java::ProtocolState, id: i32) -> &'static str {
+    geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC
+        .get_registry(state)
+        .and_then(|registry| registry.get_clientbound_name(id))
+        .and_then(|name| name.rsplit("::").next())
+        .unwrap_or("Unknown")
 }
 
 /// Converts a wire-format `InteractPacket` (bedrock-protocol-rs) into the
