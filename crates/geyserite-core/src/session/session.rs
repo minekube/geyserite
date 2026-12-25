@@ -53,6 +53,7 @@ use crate::network::api::GeyserNetwork;
 use crate::network::{DownstreamSession, UpstreamSession};
 use crate::registry::java::JavaRegistryProvider;
 use crate::scoreboard::Scoreboard;
+use crate::text::GeyserLocale;
 use crate::translator::inventory::InventoryTranslatorRegistry;
 
 /// The camera of the rider of a happy ghast
