@@ -1,230 +1,379 @@
-//! The inputs of a dialog
+//! Dialog input types
 //!
-//! Ported from: org/geysermc/geyser/session/dialog/input/DialogInput.java
-//! Ported from: org/geysermc/geyser/session/dialog/input/BooleanInput.java
-//! Ported from: org/geysermc/geyser/session/dialog/input/NumberRangeInput.java
-//! Ported from: org/geysermc/geyser/session/dialog/input/SingleOptionInput.java
-//! Ported from: org/geysermc/geyser/session/dialog/input/TextInput.java
-//! Ported from: org/geysermc/geyser/session/dialog/input/ParsedInputs.java
-//! Ported from: org/geysermc/geyser/session/dialog/input/DialogInputParseException.java
+//! Ported from:
+//! - org/geysermc/geyser/session/dialog/input/DialogInput.java
+//! - org/geysermc/geyser/session/dialog/input/BooleanInput.java
+//! - org/geysermc/geyser/session/dialog/input/TextInput.java
+//! - org/geysermc/geyser/session/dialog/input/NumberRangeInput.java
+//! - org/geysermc/geyser/session/dialog/input/SingleOptionInput.java
+//! - org/geysermc/geyser/session/dialog/input/ParsedInputs.java
+//!
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/session/dialog/input
+//!
+//! Defines input types for dialog forms.
 
-use std::sync::Arc;
+use std::collections::HashMap;
 
-use nbtx::Value;
-use serde_json::Value as Component;
-
-use super::dialog::component;
-use crate::session::cache::FormValue;
-use crate::session::CustomFormElement;
-use crate::text::GeyserLocale;
-use crate::translator::text::convert_component;
-use crate::util::nbt_map::{Compound, NbtMapExt};
 use crate::util::MinecraftKey;
 
+/// Types of dialog inputs
 #[derive(Debug, Clone)]
-pub struct DialogInput {
-    key: String,
-    label: Component,
-    kind: InputKind,
+pub enum DialogInputType {
+    /// Boolean toggle input
+    Boolean(BooleanInput),
+    /// Text input field
+    Text(TextInput),
+    /// Number range slider
+    NumberRange(NumberRangeInput),
+    /// Single option selector (dropdown)
+    SingleOption(SingleOptionInput),
 }
 
-#[derive(Debug, Clone)]
-enum InputKind {
-    Boolean { initial: bool, on_true: String, on_false: String },
-    NumberRange { start: f32, end: f32, step: f32, initial: f32 },
-    SingleOption { label_visible: bool, options: Vec<SingleOption>, initial: usize },
-    Text { label_visible: bool, initial: String, max_length: usize },
-}
+impl DialogInputType {
+    /// Read a dialog input from NBT/JSON data
+    pub fn read(data: &HashMap<String, serde_json::Value>) -> Option<Self> {
+        let type_str = data.get("type")?.as_str()?;
+        let key = MinecraftKey::parse(type_str);
 
-#[derive(Debug, Clone)]
-struct SingleOption {
-    id: String,
-    display: Option<Component>,
-}
-
-impl DialogInput {
-    pub(super) fn read(map: &Compound) -> Result<Self, String> {
-        let string = |key, default: &str| map.string_or_none(key).unwrap_or(default).to_string();
-        let boolean = |key, default| map.long_or_none(key).map_or(default, |value| value != 0);
-        let label_visible = boolean("label_visible", true);
-
-        let kind = match MinecraftKey::parse(map.string("type")).as_string().as_str() {
-            "minecraft:boolean" => InputKind::Boolean {
-                initial: boolean("initial", false),
-                on_true: string("on_true", "true"),
-                on_false: string("on_false", "false"),
-            },
-            "minecraft:number_range" => {
-                let number = |key, default| map.number(key).map_or(default, |value| value as f32);
-                let (start, end) = (number("start", 0.0), number("end", 0.0));
-                InputKind::NumberRange {
-                    start,
-                    end,
-                    step: number("step", 1.0),
-                    initial: number("initial", start + (end - start) / 2.0),
-                }
-            }
-            "minecraft:single_option" => {
-                let option = |option: &Compound| SingleOption {
-                    id: option.string("id").to_string(),
-                    display: option.get("display").map(|_| component(option, "display")),
-                };
-                let options: Vec<_> = map.compounds("options").map(option).collect();
-                if options.is_empty() {
-                    return Err("a single_option input has no options".to_string());
-                }
-                let initial = map.compounds("options").enumerate().filter(|(_, option)| option.byte("initial") != 0);
-                InputKind::SingleOption { label_visible, options, initial: initial.last().map_or(0, |(index, _)| index) }
-            }
-            "minecraft:text" => InputKind::Text {
-                label_visible,
-                initial: string("initial", ""),
-                max_length: map.long_or_none("max_length").map_or(32, |length| length.max(0) as usize),
-            },
-            kind => return Err(format!("unknown dialog input type {kind}")),
-        };
-        Ok(Self { key: map.string("key").to_string(), label: component(map, "label"), kind })
-    }
-
-    fn default_value(&self) -> InputValue {
-        match &self.kind {
-            InputKind::Boolean { initial, .. } => InputValue::Boolean(*initial),
-            InputKind::NumberRange { initial, .. } => InputValue::Number(*initial),
-            InputKind::SingleOption { options, initial, .. } => InputValue::Text(options[*initial].id.clone()),
-            InputKind::Text { initial, .. } => InputValue::Text(initial.clone()),
-        }
-    }
-
-    fn element(&self, value: &InputValue, locale: &str) -> CustomFormElement {
-        let label = |visible| if visible { convert_component(&self.label, locale) } else { String::new() };
-        match (&self.kind, value) {
-            (InputKind::Boolean { .. }, value) => {
-                CustomFormElement::Toggle { text: label(true), default: *value == InputValue::Boolean(true) }
-            }
-            // Java also shows the value in the label while the slider moves
-            (InputKind::NumberRange { start, end, step, initial }, value) => CustomFormElement::Slider {
-                text: label(true),
-                min: *start,
-                max: *end,
-                step: *step,
-                default: if let InputValue::Number(value) = value { *value } else { *initial },
-            },
-            (InputKind::SingleOption { label_visible, options, initial }, value) => CustomFormElement::Dropdown {
-                text: label(*label_visible),
-                options: options
-                    .iter()
-                    .map(|option| match &option.display {
-                        Some(display) => convert_component(display, locale),
-                        None => option.id.clone(),
-                    })
-                    .collect(),
-                default: options
-                    .iter()
-                    .position(|option| *value == InputValue::Text(option.id.clone()))
-                    .unwrap_or(*initial),
-            },
-            (InputKind::Text { label_visible, initial, .. }, value) => CustomFormElement::Input {
-                text: label(*label_visible),
-                placeholder: String::new(),
-                default: if let InputValue::Text(value) = value { value.clone() } else { initial.clone() },
-            },
-        }
-    }
-
-    /// The value in the response of the form. It is `None` if the client sent something else.
-    fn parse(&self, response: &FormValue) -> Option<InputValue> {
-        Some(match (&self.kind, response) {
-            (InputKind::Boolean { .. }, FormValue::Bool(value)) => InputValue::Boolean(*value),
-            (InputKind::NumberRange { .. }, FormValue::Number(value)) => InputValue::Number(*value as f32),
-            (InputKind::SingleOption { options, .. }, FormValue::Number(index)) => {
-                InputValue::Text(options.get(*index as usize)?.id.clone())
-            }
-            (InputKind::Text { .. }, FormValue::String(text)) => InputValue::Text(text.clone()),
-            _ => return None,
-        })
-    }
-
-    /// Why the value can't be used
-    fn error(&self, value: &InputValue, locale: &str) -> Option<String> {
-        match (&self.kind, value) {
-            (InputKind::Text { max_length, .. }, InputValue::Text(text)) if text.encode_utf16().count() > *max_length => {
-                Some(GeyserLocale::get_player_locale_string(
-                    "geyser.dialogs.text_input_limit",
-                    locale,
-                    &[&max_length.to_string()],
-                ))
-            }
+        match key.path() {
+            "boolean" => Some(DialogInputType::Boolean(BooleanInput::read(data)?)),
+            "text" => Some(DialogInputType::Text(TextInput::read(data)?)),
+            "number_range" => Some(DialogInputType::NumberRange(NumberRangeInput::read(data)?)),
+            "single_option" => Some(DialogInputType::SingleOption(SingleOptionInput::read(data)?)),
             _ => None,
         }
     }
+
+    /// Get the key name for this input
+    pub fn key(&self) -> &str {
+        match self {
+            DialogInputType::Boolean(i) => &i.key,
+            DialogInputType::Text(i) => &i.key,
+            DialogInputType::NumberRange(i) => &i.key,
+            DialogInputType::SingleOption(i) => &i.key,
+        }
+    }
+
+    /// Get the label for this input
+    pub fn label(&self) -> &str {
+        match self {
+            DialogInputType::Boolean(i) => &i.label,
+            DialogInputType::Text(i) => &i.label,
+            DialogInputType::NumberRange(i) => &i.label,
+            DialogInputType::SingleOption(i) => &i.label,
+        }
+    }
 }
 
-#[derive(Debug, Clone, PartialEq)]
-enum InputValue {
-    Boolean(bool),
-    Number(f32),
-    Text(String),
+/// A dialog input field
+#[derive(Debug, Clone)]
+pub struct DialogInput {
+    /// The input type and configuration
+    pub input_type: DialogInputType,
 }
 
-/// The inputs of a dialog with what the player entered
+impl DialogInput {
+    /// Read a dialog input from NBT/JSON data
+    pub fn read(data: &HashMap<String, serde_json::Value>) -> Option<Self> {
+        Some(Self {
+            input_type: DialogInputType::read(data)?,
+        })
+    }
+
+    /// Read a list of dialog inputs from NBT/JSON data
+    pub fn read_list(data: &[serde_json::Value]) -> Vec<Self> {
+        data.iter()
+            .filter_map(|v| {
+                v.as_object().and_then(|obj| {
+                    let map: HashMap<String, serde_json::Value> = obj.iter()
+                        .map(|(k, v)| (k.clone(), v.clone()))
+                        .collect();
+                    Self::read(&map)
+                })
+            })
+            .collect()
+    }
+}
+
+/// Boolean toggle input
+#[derive(Debug, Clone)]
+pub struct BooleanInput {
+    /// Input key name
+    pub key: String,
+    /// Input label
+    pub label: String,
+    /// Initial value
+    pub initial: bool,
+    /// String to use when true (for substitution)
+    pub on_true: String,
+    /// String to use when false (for substitution)
+    pub on_false: String,
+}
+
+impl BooleanInput {
+    fn read(data: &HashMap<String, serde_json::Value>) -> Option<Self> {
+        Some(Self {
+            key: data.get("key")?.as_str()?.to_string(),
+            label: data.get("label")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            initial: data.get("initial")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false),
+            on_true: data.get("on_true")
+                .and_then(|v| v.as_str())
+                .unwrap_or("true")
+                .to_string(),
+            on_false: data.get("on_false")
+                .and_then(|v| v.as_str())
+                .unwrap_or("false")
+                .to_string(),
+        })
+    }
+}
+
+/// Text input field
+#[derive(Debug, Clone)]
+pub struct TextInput {
+    /// Input key name
+    pub key: String,
+    /// Input label
+    pub label: String,
+    /// Whether the label is visible
+    pub label_visible: bool,
+    /// Initial value
+    pub initial: String,
+    /// Maximum text length
+    pub max_length: i32,
+}
+
+impl TextInput {
+    fn read(data: &HashMap<String, serde_json::Value>) -> Option<Self> {
+        Some(Self {
+            key: data.get("key")?.as_str()?.to_string(),
+            label: data.get("label")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            label_visible: data.get("label_visible")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true),
+            initial: data.get("initial")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            max_length: data.get("max_length")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(32) as i32,
+        })
+    }
+}
+
+/// Number range input (slider)
+#[derive(Debug, Clone)]
+pub struct NumberRangeInput {
+    /// Input key name
+    pub key: String,
+    /// Input label
+    pub label: String,
+    /// Width type (determines step size)
+    pub width: NumberRangeWidth,
+    /// Minimum value
+    pub min: i32,
+    /// Maximum value
+    pub max: i32,
+    /// Initial value
+    pub initial: i32,
+}
+
+/// Number range width type
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NumberRangeWidth {
+    /// Byte width (0-255)
+    Byte,
+    /// Short width (0-65535)
+    Short,
+    /// Int width (full range)
+    Int,
+}
+
+impl NumberRangeWidth {
+    fn from_str(s: &str) -> Self {
+        match s {
+            "byte" => Self::Byte,
+            "short" => Self::Short,
+            _ => Self::Int,
+        }
+    }
+
+    /// Get the step size for this width
+    pub fn step(&self) -> i32 {
+        match self {
+            NumberRangeWidth::Byte => 1,
+            NumberRangeWidth::Short => 1,
+            NumberRangeWidth::Int => 1,
+        }
+    }
+}
+
+impl NumberRangeInput {
+    fn read(data: &HashMap<String, serde_json::Value>) -> Option<Self> {
+        let min = data.get("min")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0) as i32;
+        let max = data.get("max")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(100) as i32;
+
+        Some(Self {
+            key: data.get("key")?.as_str()?.to_string(),
+            label: data.get("label")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            width: data.get("width")
+                .and_then(|v| v.as_str())
+                .map(NumberRangeWidth::from_str)
+                .unwrap_or(NumberRangeWidth::Int),
+            min,
+            max,
+            initial: data.get("initial")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(min as i64) as i32,
+        })
+    }
+}
+
+/// Single option selector (dropdown)
+#[derive(Debug, Clone)]
+pub struct SingleOptionInput {
+    /// Input key name
+    pub key: String,
+    /// Input label
+    pub label: String,
+    /// Available options
+    pub options: Vec<SingleOptionValue>,
+    /// Initial selected index
+    pub initial: i32,
+}
+
+/// A single option value
+#[derive(Debug, Clone)]
+pub struct SingleOptionValue {
+    /// Display name
+    pub display: String,
+    /// Value ID
+    pub id: String,
+}
+
+impl SingleOptionInput {
+    fn read(data: &HashMap<String, serde_json::Value>) -> Option<Self> {
+        let options = data.get("options")?
+            .as_array()?
+            .iter()
+            .filter_map(|v| {
+                let obj = v.as_object()?;
+                Some(SingleOptionValue {
+                    display: obj.get("display")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    id: obj.get("id")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                })
+            })
+            .collect();
+
+        Some(Self {
+            key: data.get("key")?.as_str()?.to_string(),
+            label: data.get("label")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            options,
+            initial: data.get("initial")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0) as i32,
+        })
+    }
+}
+
+/// Parsed input values from a form response
 #[derive(Debug, Clone, Default)]
-pub struct ParsedInputs(Vec<(Arc<DialogInput>, InputValue)>);
+pub struct ParsedInputs {
+    /// Boolean values by key
+    pub booleans: HashMap<String, bool>,
+    /// String values by key
+    pub strings: HashMap<String, String>,
+    /// Integer values by key
+    pub integers: HashMap<String, i32>,
+    /// Whether there were parsing errors
+    pub has_errors: bool,
+}
 
 impl ParsedInputs {
-    pub(super) fn defaults(inputs: &[Arc<DialogInput>]) -> Self {
-        Self(inputs.iter().map(|input| (input.clone(), input.default_value())).collect())
+    /// Get empty inputs (use new() instead of EMPTY for const contexts)
+    pub fn empty() -> Self {
+        Self::default()
     }
 
-    /// Reads the response of the form. It is `None` if the response doesn't fit the form.
-    pub(super) fn parse(inputs: &[Arc<DialogInput>], response: &[FormValue]) -> Option<Self> {
-        let value = |(index, input): (usize, &Arc<DialogInput>)| Some((input.clone(), input.parse(response.get(index)?)?));
-        inputs.iter().enumerate().map(value).collect::<Option<_>>().map(Self)
+    /// Create new empty parsed inputs
+    pub fn new() -> Self {
+        Self::default()
     }
 
-    pub(super) fn has_errors(&self, locale: &str) -> bool {
-        self.0.iter().any(|(input, value)| input.error(value, locale).is_some())
-    }
-
-    /// The parts of a form with these values, and with the errors above the wrong ones
-    pub(super) fn elements(&self, locale: &str) -> Vec<CustomFormElement> {
-        let mut elements = Vec::new();
-        for (input, value) in &self.0 {
-            if let Some(error) = input.error(value, locale) {
-                let text = |key, args: &[&str]| GeyserLocale::get_player_locale_string(key, locale, args);
-                for line in [
-                    text("geyser.dialogs.input_validation_error", &[&error]),
-                    text("geyser.dialogs.input_adjust", &[]),
-                ] {
-                    elements.push(CustomFormElement::label(format!("§c{line}")));
-                }
-            }
-            elements.push(input.element(value, locale));
+    /// Get a substitution value for a variable
+    pub fn get_substitution(&self, key: &str) -> String {
+        if let Some(v) = self.booleans.get(key) {
+            return v.to_string();
         }
-        elements
-    }
-
-    /// The text that replaces a variable of a command, which is empty for unknown inputs like on Java
-    pub(super) fn substitution(&self, key: &str) -> String {
-        let Some((input, value)) = self.0.iter().find(|(input, _)| input.key == key) else {
-            return String::new();
-        };
-        match (value, &input.kind) {
-            (InputValue::Boolean(true), InputKind::Boolean { on_true, .. }) => on_true.clone(),
-            (InputValue::Boolean(false), InputKind::Boolean { on_false, .. }) => on_false.clone(),
-            (InputValue::Boolean(value), _) => value.to_string(),
-            // Whole numbers have no fraction
-            (InputValue::Number(value), _) => value.to_string(),
-            (InputValue::Text(value), _) => value.clone(),
+        if let Some(v) = self.strings.get(key) {
+            return v.clone();
         }
+        if let Some(v) = self.integers.get(key) {
+            return v.to_string();
+        }
+        String::new()
     }
 
-    pub(super) fn to_nbt(&self) -> Compound {
-        let value = |value: &InputValue| match value {
-            InputValue::Boolean(value) => Value::Byte(i8::from(*value)),
-            InputValue::Number(value) => Value::Float(*value),
-            InputValue::Text(value) => Value::String(value.clone()),
-        };
-        self.0.iter().map(|(input, it)| (input.key.clone(), value(it))).collect()
+    /// Check if there were parsing errors
+    pub fn has_errors(&self) -> bool {
+        self.has_errors
+    }
+
+    /// Convert to a map for sending to server
+    pub fn as_map(&self) -> HashMap<String, serde_json::Value> {
+        let mut map = HashMap::new();
+        for (k, v) in &self.booleans {
+            map.insert(k.clone(), serde_json::Value::Bool(*v));
+        }
+        for (k, v) in &self.strings {
+            map.insert(k.clone(), serde_json::Value::String(v.clone()));
+        }
+        for (k, v) in &self.integers {
+            map.insert(k.clone(), serde_json::json!(*v));
+        }
+        map
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parsed_inputs_substitution() {
+        let mut inputs = ParsedInputs::new();
+        inputs.strings.insert("name".to_string(), "Steve".to_string());
+        inputs.integers.insert("age".to_string(), 25);
+        inputs.booleans.insert("active".to_string(), true);
+
+        assert_eq!(inputs.get_substitution("name"), "Steve");
+        assert_eq!(inputs.get_substitution("age"), "25");
+        assert_eq!(inputs.get_substitution("active"), "true");
+        assert_eq!(inputs.get_substitution("unknown"), "");
     }
 }

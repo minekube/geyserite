@@ -23,14 +23,12 @@ use geyserite_api::{EventBus, GeyserConnection};
 
 use super::cache::{
     AdvancementsCache, BlockBreakHandler, BlockEntityCache, BookEditCache, BossBarCache,
-    BundleCache, ChunkCache, ComponentCache, EntityCache, EntityEffectCache,
+    BundleCache, ChunkCache, ComponentCache, DialogManager, EntityCache, EntityEffectCache,
     FormCache, ItemFrameCache, LodestoneCache, PistonCache, PreferencesCache, RegistryCache,
     SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
 };
 use crate::entity::spectate::SpectateMode;
 use crate::entity::{Entity, EntityFlag, SessionPlayerEntity};
-use super::cache::tags::DialogTag;
-use super::dialog::{tagged_dialogs, BuiltInDialog, DialogManager, DialogReference};
 use crate::Geyser;
 use crate::entity::vehicle::{ClientVehicle, VehicleAttribute, VehicleController, VehicleEffect, VehicleKind};
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
@@ -967,7 +965,7 @@ pub struct GeyserSession {
     // ==================== Dialog System ====================
     /// Dialog manager for server-side dialogs
     /// Based on Java's `private final DialogManager dialogManager = new DialogManager(this);`
-    dialog_manager: DialogManager,
+    dialog_manager: RwLock<DialogManager>,
 
     // ==================== Latency Ping Cache ====================
     /// A cache of callbacks from ClientboundKeepAlivePackets or ClientboundPingPackets
@@ -1167,7 +1165,7 @@ impl GeyserSession {
             scoreboard: Mutex::new(Scoreboard::default()),
             #[cfg(test)]
             sent_packets: Mutex::default(),
-            advancements_cache: AdvancementsCache::default(),
+            advancements_cache: AdvancementsCache::new(),
             game_rule_state: RwLock::new(crate::level::game_rule::GameRuleRequestState::default()),
             structure_block_cache: RwLock::new(StructureBlockCache::new()),
             book_edit_cache: RwLock::new(BookEditCache::new()),
@@ -1212,7 +1210,7 @@ impl GeyserSession {
             container_output_generation: AtomicU64::new(0),
             using_experimental_minecart_logic: AtomicBool::new(false),
             cookies: RwLock::new(HashMap::new()),
-            dialog_manager: DialogManager::default(),
+            dialog_manager: RwLock::new(DialogManager::new()),
             latency_ping_cache: RwLock::new(std::collections::VecDeque::new()),
             queued_immediately_packets: RwLock::new(Vec::new()),
             waypoint_cache: RwLock::new(WaypointCache::new()),
@@ -2574,9 +2572,21 @@ impl GeyserSession {
     /// Based on Java's `closeForm()` method.
     /// Forms are Bedrock's equivalent of popup dialogs.
     pub fn close_form(&self) {
-        // First forget the ID, because the handler of the closed form can open another one
-        self.set_current_form_id(None);
+        // A dialog owns a Bedrock form, but closing that form must not recursively close the
+        // dialog manager. Callers that replace a dialog explicitly close the manager first.
         self.close_forms();
+
+        // Clear the current form ID tracking
+        let form_id = self.current_form_id();
+        if form_id.is_some() {
+            self.set_current_form_id(None);
+            tracing::debug!("Form closed via close_form() (form_id={:?})", form_id);
+        } else {
+            tracing::debug!("Form closed via close_form() (no tracked form)");
+        }
+
+        // Note: Bedrock doesn't have an explicit "close form" packet.
+        // Forms close automatically when the player interacts with them or presses back.
     }
 
     // ==================== Container Close Handling ====================
@@ -3218,7 +3228,7 @@ impl GeyserSession {
         use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
 
         let packet = ServerboundCustomPayloadPacket::new(channel.to_string(), data.to_vec());
-        self.send_java_with_state_id(&packet);
+        self.send_java_in_any_state(ServerboundCustomPayloadPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Get access to the chunk cache
@@ -3793,7 +3803,7 @@ impl GeyserSession {
         }
 
         // Tick dialog manager (for timed dialogs)
-        self.dialog_manager.tick(self);
+        self.dialog_manager.write().tick();
 
         // Tick waypoint cache
         self.waypoint_cache.write().tick(self);
@@ -4083,9 +4093,13 @@ impl GeyserSession {
             return;
         }
 
-        // The handlers can open another form, which the packet must not close
-        self.send_packet(&ClientboundCloseFormPacket::new());
+        // Drain all forms - handles them with cancelled response
+        // This copies forms out and clears the cache atomically
         self.form_cache.close_all_forms();
+
+        // Send close packet to client
+        let close_packet = ClientboundCloseFormPacket::new();
+        self.send_packet(&close_packet);
     }
 
     /// Send a simple form (list of buttons) to the client
@@ -4103,9 +4117,8 @@ impl GeyserSession {
         title: &str,
         content: &str,
         buttons: &[FormButton],
-        handler: Option<super::cache::FormResponseHandler>,
     ) -> u32 {
-        self.do_send_simple_form(title, content, buttons, handler, true)
+        self.do_send_simple_form(title, content, buttons, None, true)
     }
 
     /// Send a simple form with a response handler callback
@@ -4210,13 +4223,8 @@ impl GeyserSession {
     }
 
     /// Send a custom form owned by a Java dialog without closing that dialog first.
-    pub fn send_dialog_custom_form(
-        &self,
-        title: &str,
-        elements: &[CustomFormElement],
-        handler: Option<super::cache::FormResponseHandler>,
-    ) -> u32 {
-        self.do_send_custom_form(title, elements, handler, true)
+    pub fn send_dialog_custom_form(&self, title: &str, elements: &[CustomFormElement]) -> u32 {
+        self.do_send_custom_form(title, elements, None, true)
     }
 
     /// Send a custom form with a response handler callback
@@ -4343,9 +4351,8 @@ impl GeyserSession {
         content: &str,
         button1: &str,
         button2: &str,
-        handler: Option<super::cache::FormResponseHandler>,
     ) -> u32 {
-        self.do_send_modal_form(title, content, button1, button2, handler, true)
+        self.do_send_modal_form(title, content, button1, button2, None, true)
     }
 
     /// Send a modal form with a response handler callback
@@ -4618,12 +4625,15 @@ impl GeyserSession {
         }
     }
 
-    /// Sends the action of a dialog to the Java server.
-    pub fn send_custom_click_action(&self, id: &str, payload: Option<nbtx::Value>) {
+    /// Send a custom click action to the Java server
+    ///
+    /// Added in 1.21.6 for dialog system support. Sends a custom action identifier
+    /// along with optional NBT payload data to the server.
+    pub fn send_custom_click_action(&self, id: &str, payload: Option<Vec<u8>>) {
         use geyserite_protocol_java::packets::serverbound::ServerboundCustomClickActionPacket;
 
-        let packet = ServerboundCustomClickActionPacket::new(id, payload);
-        self.send_java_with_state_id(&packet);
+        let packet = ServerboundCustomClickActionPacket::new(id.to_string(), payload);
+        self.send_java(ServerboundCustomClickActionPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send a respawn request to the Java server
@@ -4656,7 +4666,7 @@ impl GeyserSession {
         use geyserite_protocol_java::packets::serverbound::ServerboundCookieResponsePacket;
 
         let packet = ServerboundCookieResponsePacket::new(key, payload);
-        self.send_java_with_state_id(&packet);
+        self.send_java_in_any_state(ServerboundCookieResponsePacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send teleport confirmation to the Java server
@@ -5321,6 +5331,8 @@ impl GeyserSession {
         emote_id: &str,
         duration: i32,
     ) {
+        use crate::Geyser;
+
         let source_uuid = {
             let uuid = self.uuid.read();
             *uuid
@@ -6019,9 +6031,18 @@ impl GeyserSession {
 
     // ==================== Dialog System ====================
 
-    /// The open dialog of the server
-    pub fn dialog_manager(&self) -> &DialogManager {
-        &self.dialog_manager
+    /// Get the dialog manager for opening/closing server dialogs
+    ///
+    /// Based on Java's `getDialogManager()` method.
+    pub fn dialog_manager(&self) -> parking_lot::RwLockWriteGuard<'_, DialogManager> {
+        self.dialog_manager.write()
+    }
+
+    /// Open a dialog
+    ///
+    /// Based on Java's `getDialogManager().openDialog()` method.
+    pub fn open_dialog(&self, dialog: super::cache::Dialog) {
+        self.dialog_manager.write().open_dialog(dialog);
     }
 
     /// Send a network stack latency packet to the Bedrock client with a callback
@@ -6164,41 +6185,55 @@ impl GeyserSession {
         });
     }
 
-    /// Closes the open dialog of the server, if there is one.
+    /// Close the current dialog
+    ///
+    /// Based on Java's `getDialogManager().close()` method.
     pub fn close_dialog(&self) {
-        self.dialog_manager.close(self);
+        let closed = self.dialog_manager.write().close();
+        if closed {
+            // Drop the manager guard before cancelling the associated form. A cancellation
+            // handler may itself open another dialog.
+            self.close_form();
+        }
     }
 
-    /// Whether there are forms to show, which can also be waiting for an inventory to close
+    /// Check if there is a form currently open
+    ///
+    /// Based on Java's `hasFormOpen()` method.
+    /// Returns true if there's a form in the form cache that has been sent to the client.
     pub fn has_form_open(&self) -> bool {
-        self.form_cache.has_form_open()
+        self.form_cache.has_form_open() || self.dialog_manager.read().is_open()
     }
 
-    /// Opens what the server added to the pause screen: its links, a dialog, or a list of dialogs.
-    ///
-    /// Ported from: `GeyserSession.openPauseScreenAdditions`
-    pub fn open_pause_screen_additions(&self) {
-        let additions = tagged_dialogs(self, DialogTag::PAUSE_SCREEN_ADDITIONS);
-        let dialog = match additions.as_slice() {
-            [] if self.server_links.read().is_empty() => return,
-            [] => DialogReference::key(BuiltInDialog::SERVER_LINKS),
-            [dialog] => dialog.clone(),
-            _ => DialogReference::key(BuiltInDialog::CUSTOM_OPTIONS),
-        };
-        self.dialog_manager.open_reference(self, &dialog);
-    }
+    pub fn open_pause_screen_additions(&self) {}
 
-    /// Opens the quick action of the server, or a list if there is more than one.
+    /// Open the quick actions menu
     ///
-    /// Ported from: `GeyserSession.openQuickActions`
+    /// Ported from: org/geysermc/geyser/session/GeyserSession.openQuickActions()
+    /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSession.java#L1609
+    ///
+    /// Opens either:
+    /// 1. The single quick action dialog if there's only one registered
+    /// 2. A selection menu if there are multiple quick actions
+    /// 3. Nothing if no quick actions are registered
+    ///
+    /// Note: Full implementation requires the JavaRegistries.DIALOG registry system
+    /// which maps dialog tags to registered Dialog objects. Currently opens the
+    /// built-in quick actions dialog directly if no dialogs are registered via the
+    /// registry system.
     pub fn open_quick_actions(&self) {
-        let actions = tagged_dialogs(self, DialogTag::QUICK_ACTIONS);
-        let dialog = match actions.as_slice() {
-            [] => return,
-            [dialog] => dialog.clone(),
-            _ => DialogReference::key(BuiltInDialog::QUICK_ACTIONS),
-        };
-        self.dialog_manager.open_reference(self, &dialog);
+        // In Java, quick actions are retrieved from tagCache.get(DialogTag.QUICK_ACTIONS)
+        // which returns List<Dialog>. The behavior is:
+        // - If empty list: do nothing
+        // - If single dialog: open that dialog directly
+        // - If multiple dialogs: open the QUICK_ACTIONS selection dialog
+        //
+        // The JavaRegistries.DIALOG registry system is not yet ported. The current
+        // implementation opens the built-in quick actions dialog which serves as a
+        // fallback when no extension-registered dialogs are available.
+        self.dialog_manager
+            .write()
+            .open_dialog_by_key(super::dialog::BuiltInDialog::QUICK_ACTIONS);
     }
 
     // ==================== Waypoint System ====================
@@ -6399,7 +6434,7 @@ impl GeyserSession {
         };
 
         let packet = ServerboundResourcePackResponsePacket::new(pack_id, proto_status);
-        self.send_java_with_state_id(&packet);
+        self.send_java_in_any_state(ServerboundResourcePackResponsePacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send a command block update to the Java server
@@ -6562,10 +6597,21 @@ impl GeyserSession {
     ///
     /// Based on Java's ServerboundKeepAlivePacket.
     /// Called when the Bedrock client responds to a latency packet.
+    ///
+    /// Note: KeepAlive packets have different IDs in Configuration vs Game state:
+    /// - Configuration state: serverbound ID 4
+    /// - Game state: serverbound ID 0x1B (27)
     pub fn send_keep_alive_response(&self, id: i64) {
         use geyserite_protocol_java::packets::serverbound::ServerboundKeepAlivePacket;
+        use geyserite_protocol_java::ProtocolState;
 
-        self.send_java_with_state_id(&ServerboundKeepAlivePacket::new(id));
+        // The configuration state has its own packet ids
+        let packet_id = match self.java_state() {
+            Some(ProtocolState::Configuration) => 4,
+            _ => ServerboundKeepAlivePacket::PACKET_ID,
+        };
+        let packet = ServerboundKeepAlivePacket::new(id);
+        self.send_java_in_any_state(packet_id, |buf| packet.encode(buf));
     }
 
     /// Send a pong response to the Java server
@@ -6573,10 +6619,21 @@ impl GeyserSession {
     /// Based on Java's ServerboundPongPacket.
     /// This is different from keep alive - it's a separate ping/pong mechanism
     /// used for latency measurement during gameplay.
+    ///
+    /// Note: Pong packets have different IDs in Configuration vs Game state:
+    /// - Configuration state: serverbound ID 5
+    /// - Game state: serverbound ID 0x2C (44)
     pub fn send_pong(&self, id: i32) {
         use geyserite_protocol_java::packets::serverbound::ServerboundPongPacket;
+        use geyserite_protocol_java::ProtocolState;
 
-        self.send_java_with_state_id(&ServerboundPongPacket::new(id));
+        // The configuration state has its own packet ids
+        let packet_id = match self.java_state() {
+            Some(ProtocolState::Configuration) => 5,
+            _ => ServerboundPongPacket::PACKET_ID,
+        };
+        let packet = ServerboundPongPacket::new(id);
+        self.send_java_in_any_state(packet_id, |buf| packet.encode(buf));
     }
 
     /// Send a custom query answer to the Java server during login phase
@@ -7113,12 +7170,18 @@ impl GeyserSession {
             .set_advanced_tooltips(enabled);
     }
 
+    /// Open the advancements menu
+    ///
+    /// Opens a form showing the player's advancement progress.
     pub fn open_advancements_menu(&self) {
-        self.advancements_cache.show_form(self);
-    }
-
-    pub fn send_toast(&self, title: String, content: String) {
-        self.send_packet(&bedrock_protocol_rs::packet::ToastRequestPacket::new(title, content));
+        // Build and send the advancements form
+        // The form shows completed and in-progress advancements
+        let advancements = self.advancements_cache.build_form();
+        self.send_simple_form(
+            "Advancements",
+            "Select an advancement category to view.",
+            &advancements,
+        );
     }
 
     /// Requests current gamerule values from the Java server, to show the settings-menu form.

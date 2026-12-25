@@ -3,55 +3,107 @@
 //! Ported from: org/geysermc/geyser/translator/protocol/java/JavaServerLinksTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaServerLinksTranslator.java
 //!
-//! The links are shown by the `minecraft:server_links` dialog.
-
-use geyserite_protocol_java::packets::clientbound::{ClientboundServerLinksPacket, ServerLinkEntry, ServerLinkType};
-use serde_json::{json, Value};
+//! Handles server links sent by the Java server (1.21+).
+//! Server links are URLs that can be displayed to the player.
 
 use crate::session::GeyserSession;
-use crate::translator::text::parse_component;
 use crate::translator::PacketTranslator;
 
-/// The names of the known links in Java's translations, by their network ID
-const KNOWN_LINKS: [&str; 10] = [
-    "report_bug",
-    "community_guidelines",
-    "support",
-    "status",
-    "feedback",
-    "community",
-    "website",
-    "forums",
-    "news",
-    "announcements",
-];
+/// A server link type
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServerLinkType {
+    /// Bug report link
+    BugReport,
+    /// Community guidelines link
+    CommunityGuidelines,
+    /// Support link
+    Support,
+    /// Status link
+    Status,
+    /// Feedback link
+    Feedback,
+    /// Community link
+    Community,
+    /// Website link
+    Website,
+    /// Forums link
+    Forums,
+    /// News link
+    News,
+    /// Announcements link
+    Announcements,
+}
 
+/// A server link
 #[derive(Debug, Clone)]
 pub struct ServerLink {
+    /// The type of link (predefined) or custom label
+    pub link_type: Option<ServerLinkType>,
+    /// Custom label (if link_type is None)
+    pub label: Option<String>,
+    /// The URL
     pub url: String,
-    label: ServerLinkType,
 }
 
-impl ServerLink {
-    /// The name as a text component
-    ///
-    /// Ported from: `ServerLinksDialog.linkDisplayName`
-    pub fn display_name(&self) -> Value {
-        match &self.label {
-            ServerLinkType::BuiltIn(id) => {
-                let name = usize::try_from(*id).ok().and_then(|id| KNOWN_LINKS.get(id)).unwrap_or(&"website");
-                json!({"translate": format!("known_server_link.{name}")})
-            }
-            ServerLinkType::Custom(label) => parse_component(label),
-        }
-    }
+/// Java server links packet
+#[derive(Debug, Clone)]
+pub struct ClientboundServerLinksPacket {
+    /// List of server links
+    pub links: Vec<ServerLink>,
 }
 
+/// Translator for Java server links packets
 pub struct JavaServerLinksTranslator;
 
 impl PacketTranslator<ClientboundServerLinksPacket> for JavaServerLinksTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundServerLinksPacket) {
-        let link = |ServerLinkEntry { link_type, url }| ServerLink { url, label: link_type };
-        session.set_server_links(packet.links.into_iter().map(link).collect());
+        // Store the server links in the session for later use
+        // These can be displayed when the player requests them
+        session.set_server_links(packet.links);
+
+        tracing::trace!("Received server links from Java server");
+    }
+}
+
+impl JavaServerLinksTranslator {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl Default for JavaServerLinksTranslator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_packet_creation() {
+        let packet = ClientboundServerLinksPacket {
+            links: vec![ServerLink {
+                link_type: Some(ServerLinkType::Website),
+                label: None,
+                url: "https://example.com".to_string(),
+            }],
+        };
+
+        assert_eq!(packet.links.len(), 1);
+        assert_eq!(packet.links[0].url, "https://example.com");
+    }
+
+    #[test]
+    fn test_custom_link() {
+        let link = ServerLink {
+            link_type: None,
+            label: Some("Custom Link".to_string()),
+            url: "https://custom.example.com".to_string(),
+        };
+
+        assert!(link.link_type.is_none());
+        assert_eq!(link.label, Some("Custom Link".to_string()));
     }
 }

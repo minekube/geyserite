@@ -172,8 +172,44 @@ impl JavaConfigHandler {
     }
 
     fn handle_server_links(&self, data: &mut Bytes) {
+        use crate::translator::protocol::java::server_links::ServerLinkType as TranslatorLinkType;
+
         match ClientboundServerLinksPacket::deserialize(data) {
-            Ok(pkt) => JavaServerLinksTranslator.translate(&self.session, pkt),
+            Ok(pkt) => {
+                let links: Vec<crate::translator::protocol::java::server_links::ServerLink> = pkt
+                    .links
+                    .into_iter()
+                    .map(|l| {
+                        // Map protocol's BuiltIn(i32) to translator's specific enum variants
+                        let (link_type, label) = match l.link_type {
+                            ServerLinkType::BuiltIn(id) => {
+                                let lt = match id {
+                                    0 => Some(TranslatorLinkType::BugReport),
+                                    1 => Some(TranslatorLinkType::CommunityGuidelines),
+                                    2 => Some(TranslatorLinkType::Support),
+                                    3 => Some(TranslatorLinkType::Status),
+                                    4 => Some(TranslatorLinkType::Feedback),
+                                    5 => Some(TranslatorLinkType::Community),
+                                    6 => Some(TranslatorLinkType::Website),
+                                    7 => Some(TranslatorLinkType::Forums),
+                                    8 => Some(TranslatorLinkType::News),
+                                    9 => Some(TranslatorLinkType::Announcements),
+                                    _ => None, // Unknown built-in type
+                                };
+                                (lt, None)
+                            }
+                            ServerLinkType::Custom(custom_label) => (None, Some(custom_label)),
+                        };
+                        crate::translator::protocol::java::server_links::ServerLink {
+                            link_type,
+                            label,
+                            url: l.url,
+                        }
+                    })
+                    .collect();
+                let translator_pkt = crate::translator::protocol::java::server_links::ClientboundServerLinksPacket { links };
+                JavaServerLinksTranslator.translate(&self.session, translator_pkt);
+            }
             Err(e) => warn!("Failed to decode ServerLinks packet: {}", e),
         }
     }
@@ -218,7 +254,12 @@ impl JavaConfigHandler {
 
     fn handle_show_dialog_configuration(&self, data: &mut Bytes) {
         match ClientboundShowDialogConfigurationPacket::deserialize(data) {
-            Ok(pkt) => JavaShowDialogueConfigurationTranslator.translate(&self.session, pkt),
+            Ok(pkt) => {
+                let translator_pkt = crate::translator::protocol::java::show_dialogue_configuration::ClientboundShowDialogConfigurationPacket {
+                    dialog: pkt.dialog,
+                };
+                JavaShowDialogueConfigurationTranslator.translate(&self.session, translator_pkt);
+            }
             Err(e) => warn!("Failed to decode ShowDialogConfiguration packet: {}", e),
         }
     }

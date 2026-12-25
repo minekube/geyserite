@@ -25,7 +25,7 @@ use geyserite_protocol_java::packets::serverbound::{
     ServerboundSetCreativeModeSlotPacket,
 };
 use geyserite_protocol_java::packets::ItemStackJava;
-use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
+use geyserite_protocol_java::ProtocolState;
 
 use super::cache::bundle_cache::{BundleCache, BundleData, BUNDLE_CONTAINER_ID};
 use super::GeyserSession;
@@ -356,16 +356,6 @@ impl GeyserSession {
         encode(&mut buf);
         if let Err(error) = downstream.send_packet(&RawPacket::new(packet_id, buf.freeze())) {
             tracing::warn!("Failed to send packet {packet_id:#x} to the Java server: {error}");
-        }
-    }
-
-    /// Sends a packet that exists in more than one state, where it has different IDs.
-    pub fn send_java_with_state_id<P: MinecraftPacket + 'static>(&self, packet: &P) {
-        let Some(state) = self.java_state() else { return };
-        let id = MINECRAFT_CODEC.get_registry(state).and_then(|registry| registry.get_serverbound_id::<P>());
-        match id {
-            Some(id) => self.send_java_in_any_state(id, |buf| packet.serialize(buf)),
-            None => tracing::warn!("The {state:?} state doesn't have {}", std::any::type_name::<P>()),
         }
     }
 

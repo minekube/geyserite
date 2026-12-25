@@ -296,10 +296,6 @@ pub struct RegistryCache {
     /// `crate::entity::variant::resolve_variant_ordinal` do the matching, since our port
     /// dispatches entity metadata through free functions rather than per-species objects.
     variant_registries: HashMap<String, HashMap<i32, String>>,
-
-    /// Dialogs in the order of their network IDs. They are only read when one is opened, because
-    /// they refer to each other.
-    dialogs: Vec<(String, nbtx::Value)>,
 }
 
 impl RegistryCache {
@@ -328,15 +324,6 @@ impl RegistryCache {
         self.instruments.clear();
         self.instruments_by_id.clear();
         self.variant_registries.clear();
-        self.dialogs.clear();
-    }
-
-    pub fn load_dialogs(&mut self, dialogs: Vec<(String, nbtx::Value)>) {
-        self.dialogs = dialogs;
-    }
-
-    pub fn dialogs(&self) -> &[(String, nbtx::Value)] {
-        &self.dialogs
     }
 
     // ==================== Dimension Types ====================

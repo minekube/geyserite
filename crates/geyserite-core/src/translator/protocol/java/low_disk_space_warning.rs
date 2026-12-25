@@ -22,11 +22,14 @@ pub struct JavaLowDiskSpaceWarningTranslator;
 
 impl PacketTranslator<ClientboundLowDiskSpaceWarningPacket> for JavaLowDiskSpaceWarningTranslator {
     fn translate(&self, session: &GeyserSession, _packet: ClientboundLowDiskSpaceWarningPacket) {
+        use bedrock_protocol_rs::packet::ToastRequestPacket;
+
         let locale = session.locale();
         let title = crate::translator::text::convert_message(LOW_DISK_SPACE, &locale);
         let content = crate::translator::text::convert_message(LOW_DISK_SPACE_DESCRIPTION, &locale);
 
-        session.send_toast(title, content);
+        let toast_packet = ToastRequestPacket::new(title, content);
+        session.send_packet(&toast_packet);
 
         tracing::debug!("Sent low disk space warning toast");
     }

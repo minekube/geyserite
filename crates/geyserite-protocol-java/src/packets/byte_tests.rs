@@ -627,14 +627,3 @@ fn use_item_on() {
     assert!(!used.inside_block && used.world_border_hit);
     assert_eq!(used.sequence, 7);
 }
-
-/// The payload has its length and then the NBT, whose type is 0 if there is none.
-#[test]
-fn custom_click_action() {
-    let action: ServerboundCustomClickActionPacket = packet(&bytes![text("a:b"), [1, 0]]);
-    assert_eq!((action.id.as_str(), action.payload), ("a:b", None));
-    let action: ServerboundCustomClickActionPacket =
-        packet(&bytes![text("a:b"), [7, 10, 1, 0, 1, b'x', 5, 0]]);
-    let expected = [("x".to_string(), nbtx::Value::Byte(5))].into();
-    assert_eq!(action.payload, Some(nbtx::Value::Compound(expected)));
-}

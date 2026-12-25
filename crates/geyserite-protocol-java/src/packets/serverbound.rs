@@ -2708,49 +2708,93 @@ impl ServerboundPlayerInputPacket {
     }
 }
 
-/// The player used a button of a dialog, or clicked on a text, that has a custom action.
+/// Custom click action packet - sends a custom click action from dialog to server
 ///
-/// Ported from: `ServerboundCustomClickActionPacket` (MCProtocolLib)
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/common/serverbound/ServerboundCustomClickActionPacket.java
+///
+/// Added in 1.21.6 for dialog system support. Sends a custom action identifier
+/// along with optional NBT payload data.
+///
+/// Reference: https://wiki.vg/Protocol#Custom_Click_Action
 #[derive(Debug, Clone)]
 pub struct ServerboundCustomClickActionPacket {
     /// The action identifier (resource location like "minecraft:submit")
     pub id: String,
-    pub payload: Option<nbtx::Value>,
+    /// Optional NBT payload data
+    pub payload: Option<Vec<u8>>,
 }
 
 impl ServerboundCustomClickActionPacket {
+    // Packet ID 0x41 in 1.21.6 (position 65 in serverbound GAME state)
     pub const PACKET_ID: i32 = 0x44;
 
+    /// Maximum payload size
     const MAX_PAYLOAD_SIZE: usize = 65536;
 
-    pub fn new(id: impl Into<String>, payload: Option<nbtx::Value>) -> Self {
-        Self { id: id.into(), payload }
+    pub fn new(id: impl Into<String>, payload: Option<Vec<u8>>) -> Self {
+        Self {
+            id: id.into(),
+            payload,
+        }
+    }
+
+    /// Create a packet with just an action ID (no payload)
+    pub fn with_id(id: impl Into<String>) -> Self {
+        Self::new(id, None)
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
         write_string(buf, &self.id);
 
-        let mut payload = BytesMut::new();
+        // Write payload as length-prefixed NBT
+        // Format: varint length, then boolean (has NBT), then NBT if present
         match &self.payload {
-            Some(tag) => crate::data::component::write_nbt(&mut payload, tag),
-            None => payload.put_u8(0),
+            None => {
+                // Empty payload: length prefix + boolean false
+                write_varint(buf, 1); // length = 1 (just the boolean)
+                buf.put_u8(0); // no NBT present
+            }
+            Some(nbt_data) => {
+                // Has payload: length prefix + boolean true + NBT data
+                let total_len = 1 + nbt_data.len();
+                write_varint(buf, total_len as i32);
+                buf.put_u8(1); // has NBT
+                buf.put_slice(nbt_data);
+            }
         }
-        write_varint(buf, payload.len() as i32);
-        buf.put_slice(&payload);
     }
 
     pub fn decode(buf: &mut Bytes) -> Result<Self> {
-        let error = |message: &str| crate::error::JavaProtocolError::Decoding(format!("CustomClickAction: {message}"));
         let id = read_string(buf)?;
-        let length = read_count(buf)?;
-        if length > Self::MAX_PAYLOAD_SIZE || length > buf.remaining() {
-            return Err(error("the payload is too long"));
+
+        // Read length-prefixed payload
+        let payload_len = read_count(buf)?;
+
+        if payload_len > Self::MAX_PAYLOAD_SIZE {
+            return Err(crate::error::JavaProtocolError::Decoding(
+                format!("CustomClickAction payload too large: {payload_len}"),
+            ));
         }
-        let mut payload = buf.copy_to_bytes(length);
-        let payload = match payload.first() {
-            None | Some(0) => None,
-            Some(_) => Some(crate::data::component::read_nbt(&mut payload).map_err(|_| error("the payload is no NBT"))?),
+
+        if payload_len == 0 {
+            return Ok(Self { id, payload: None });
+        }
+
+        if buf.remaining() < payload_len {
+            return Err(crate::error::JavaProtocolError::Decoding(
+                "CustomClickAction payload incomplete".to_string(),
+            ));
+        }
+
+        let payload_bytes = buf.copy_to_bytes(payload_len);
+        let has_nbt = payload_bytes.first().copied().unwrap_or(0) != 0;
+
+        let payload = if has_nbt && payload_len > 1 {
+            Some(payload_bytes[1..].to_vec())
+        } else {
+            None
         };
+
         Ok(Self { id, payload })
     }
 }
