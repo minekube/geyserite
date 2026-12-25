@@ -59,3 +59,17 @@ async fn health_above_the_known_maximum_is_kept() {
     set_attribute(&session, MAX_HEALTH, 40.0);
     assert_eq!(sent_health(&session), (30.0, 40.0));
 }
+
+/// The client needs a respawn, and Java Geyser sends it without an id.
+#[tokio::test]
+async fn a_revived_player_respawns_with_the_id_of_nobody() {
+    use bedrock_protocol_rs::packet::{RespawnPacket, RespawnState};
+
+    let session = session().await;
+    set_health(&session, 0.0);
+    assert!(session.take_sent::<RespawnPacket>().is_empty());
+    set_health(&session, 1.0);
+    let packets = session.take_sent::<RespawnPacket>();
+    let [respawn] = &packets[..] else { panic!("{packets:?}") };
+    assert_eq!((respawn.runtime_entity_id, respawn.state), (0, RespawnState::ServerReady));
+}
