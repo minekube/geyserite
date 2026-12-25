@@ -249,7 +249,7 @@ async fn measure(
         });
         let trips = at(&std::mem::take(&mut *trips.lock().unwrap()), [0.5, 0.99, 1.0]);
         let joins = at(&std::mem::take(&mut joins), [0.5, 1.0]);
-        println!("{} {count:>7} {} {cpu:>6}  {joins} | {trips}", time(), shown(&after));| {}", joins, trips);
+        println!("{} {count:>7} {} {cpu:>6}  {joins} | {trips}", time(), shown(&after));
 
         if let Some(proxy) = &mut proxy {
             ensure!(proxy.is_running()?, "the proxy does not run anymore");
