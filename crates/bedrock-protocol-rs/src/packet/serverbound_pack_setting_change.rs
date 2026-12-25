@@ -5,7 +5,7 @@
 //!
 //! Serializers: v844
 //!
-//! Packet ID: 320 (since v844)
+//! Packet ID: 329 (since v844)
 //!
 //! Tier 2 packet: Tagged union for setting value type.
 //!
@@ -14,7 +14,7 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use uuid::Uuid;
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Pack setting value type
@@ -45,7 +45,7 @@ impl PackSettingValue {
     }
 }
 
-/// Packet ID: 320
+/// Packet ID: 329
 ///
 /// Sent from client to server when a resource pack setting changes.
 ///
@@ -65,7 +65,7 @@ pub struct ServerboundPackSettingChangePacket {
 
 impl ServerboundPackSettingChangePacket {
     /// Packet ID constant
-    pub const PACKET_ID: u32 = 320;
+    pub const PACKET_ID: u32 = 329;
 
     /// Create a new ServerboundPackSettingChangePacket
     pub fn new(pack_id: Uuid, name: impl Into<String>, value: PackSettingValue) -> Self {
@@ -89,20 +89,6 @@ impl ServerboundPackSettingChangePacket {
     /// Create with string value
     pub fn with_string(pack_id: Uuid, name: impl Into<String>, value: impl Into<String>) -> Self {
         Self::new(pack_id, name, PackSettingValue::String(value.into()))
-    }
-}
-
-impl BedrockPacket for ServerboundPackSettingChangePacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown // ServerboundPackSettingChange not in enum yet
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 
@@ -251,6 +237,6 @@ mod tests {
 
     #[test]
     fn test_packet_id() {
-        assert_eq!(ServerboundPackSettingChangePacket::packet_id(), 320);
+        assert_eq!(ServerboundPackSettingChangePacket::packet_id(), 329);
     }
 }

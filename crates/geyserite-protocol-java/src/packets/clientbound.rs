@@ -25,7 +25,7 @@ use crate::registry::MinecraftPacket;
 ///
 /// Ported from: `MinecraftTypes.readComponent`
 pub(crate) fn read_component(buf: &mut Bytes) -> Result<String> {
-    Ok(crate::data::component::read_text_component(buf)?)
+    Ok(crate::data::component_codec::read_text_component(buf)?)
 }
 
 /// Ported from: `MinecraftTypes.writeComponent`
@@ -34,7 +34,8 @@ pub(crate) fn write_component(buf: &mut BytesMut, json: &str) {
 }
 
 // Re-export common types for backward compatibility
-pub use crate::data::recipe::{RecipeDisplayData, SlotDisplayData, TrimPattern, TrimPatternHolder};
+pub use crate::data::recipe::{RecipeDisplayData, SlotDisplayData};
+pub use crate::data::component::{TrimPattern, TrimPatternHolder};
 pub use crate::data::HolderSet;
 pub use crate::packets::common::{Direction, GameMode};
 
@@ -4493,7 +4494,7 @@ fn read_entity_metadata_value(buf: &mut Bytes, type_id: i32) -> Result<EntityMet
             z: buf.try_get_f32()?,
             w: buf.try_get_f32()?,
         },
-        41 => Value::ResolvableProfile(crate::data::component::read_resolvable_profile(buf)?),
+        41 => Value::ResolvableProfile(crate::data::component_codec::read_resolvable_profile(buf)?),
         // Java takes unknown arms as the left one
         42 => Value::HumanoidArm(i32::from(read_varint(buf)? == 1)),
         _ => {
@@ -4945,7 +4946,7 @@ fn write_entity_metadata_value(buf: &mut BytesMut, value: &EntityMetadataValue) 
         }
         Value::PaintingVariant(painting) => painting.write(buf),
         Value::ResolvableProfile(profile) => {
-            crate::data::component::write_resolvable_profile(buf, profile);
+            crate::data::component_codec::write_resolvable_profile(buf, profile);
         }
         Value::Int(value)
         | Value::BlockState(value)
@@ -7692,7 +7693,7 @@ impl TradeItemCost {
         Ok(Self {
             item_id: read_varint(buf)?,
             count: read_varint(buf)?,
-            components: crate::data::component::read_exact_component_matcher(buf)?,
+            components: crate::data::component_codec::read_exact_component_matcher(buf)?,
         })
     }
 
@@ -7700,7 +7701,7 @@ impl TradeItemCost {
     fn write(&self, buf: &mut BytesMut) {
         write_varint(buf, self.item_id);
         write_varint(buf, self.count);
-        crate::data::component::write_exact_component_matcher(buf, &self.components);
+        crate::data::component_codec::write_exact_component_matcher(buf, &self.components);
     }
 }
 
@@ -8524,7 +8525,7 @@ impl AdvancementDisplayDataProto {
     fn read(buf: &mut Bytes) -> Result<Self> {
         let title = read_component(buf)?;
         let description = read_component(buf)?;
-        let icon = crate::data::component::read_item_stack_template(buf)?;
+        let icon = crate::data::component_codec::read_item_stack_template(buf)?;
         let frame_type = read_ordinal(buf, "advancement type", 3)?;
         let flags = buf.try_get_i32()?;
         let has_background = flags & Self::FLAG_HAS_BACKGROUND != 0;
@@ -8543,7 +8544,7 @@ impl AdvancementDisplayDataProto {
     fn write(&self, buf: &mut BytesMut) {
         write_component(buf, &self.title);
         write_component(buf, &self.description);
-        crate::data::component::write_item_stack_template(buf, &self.icon);
+        crate::data::component_codec::write_item_stack_template(buf, &self.icon);
         write_varint(buf, self.frame_type);
         let has_background = if self.background.is_some() { Self::FLAG_HAS_BACKGROUND } else { 0 };
         buf.put_i32(self.flags & !Self::FLAG_HAS_BACKGROUND | has_background);

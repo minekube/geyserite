@@ -12,9 +12,8 @@
 //! - v388: Added type field (StructureTemplateResponseType)
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Structure template response type
@@ -67,20 +66,6 @@ impl StructureTemplateDataResponsePacket {
     /// Create a new StructureTemplateDataResponsePacket
     pub fn new() -> Self {
         Self::default()
-    }
-}
-
-impl BedrockPacket for StructureTemplateDataResponsePacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

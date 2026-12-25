@@ -15,7 +15,7 @@ use crate::extension::GeyserExtensionManager;
 use crate::item::GeyserCustomItemDefinitionProvider;
 use crate::network::{ConnectionHandler, GeyserServer};
 use crate::privacy::{install_panic_hook, PrivacyPolicy};
-use crate::registry::{populator::custom_item::CustomItemRegistry, ItemRegistries, Registries};
+use crate::registry::{populator::{custom_content, custom_item::CustomItemRegistry}, Registries};
 use crate::scoreboard::ScoreboardUpdater;
 use crate::session::{PendingMicrosoftAuthentication, SessionManager};
 use crate::skin::uploader::FloodgateSkinUploader;
@@ -224,15 +224,7 @@ impl Geyser {
         Registries::load();
         if self.config.read().gameplay.enable_custom_content {
             for protocol in [924, 944, 975, 1001, 2168, 2169] {
-                if let Some(mappings) = ItemRegistries::get_mappings(protocol) {
-                    let first_runtime_id = mappings
-                        .iter()
-                        .map(|mapping| mapping.bedrock_runtime_id)
-                        .max()
-                        .unwrap_or(0)
-                        + 1;
-                    self.custom_item_registry.freeze_for_protocol(protocol, first_runtime_id);
-                }
+                custom_content::populate(&self.custom_item_registry, protocol);
             }
         }
 

@@ -7,17 +7,20 @@
 //! Block entities store extra data for blocks like signs, chests, command blocks, etc.
 
 use bedrock_protocol_rs::packet::UpdateBlockPacket;
+use bedrock_protocol_rs::types::Vector3i;
 use nbtx::Value;
 
 use crate::level::block::types::BlockState;
 use crate::session::GeyserSession;
 use crate::translator::level::block::entity::{
-    bedrock_mirror, bedrock_rotation, block_entity_tag, calculate_offset, translate_skull,
-    BlockEntityType,
+    bedrock_mirror, bedrock_rotation, block_entity_tag, translate_skull, BlockEntityType,
 };
 use crate::translator::PacketTranslator;
 use crate::util::block_entity_utils::update_block_entity;
 use crate::util::nbt_map::{as_compound, Compound, NbtMapExt};
+use crate::util::structure_block_utils::{
+    calculate_offset, send_empty_structure_data, send_structure_data,
+};
 
 // Re-export protocol packet for java_handler
 pub use geyserite_protocol_java::packets::ClientboundBlockEntityDataPacket;
@@ -87,7 +90,7 @@ fn handle_command_block(session: &GeyserSession, (x, y, z): (i32, i32, i32), nbt
 
 /// When a Java client is trying to load a structure, it expects the server to send it the size of
 /// the structure. We can pass that through to Bedrock, so we're properly selecting the area.
-fn handle_structure_block(session: &GeyserSession, position: (i32, i32, i32), nbt: &Compound) {
+pub(crate) fn handle_structure_block(session: &GeyserSession, position: (i32, i32, i32), nbt: &Compound) {
     if session.game_mode() != 1
         || session.structure_block_cache().read().current_structure_block() != Some(position)
         || nbt.len() <= 5
@@ -111,70 +114,7 @@ fn handle_structure_block(session: &GeyserSession, position: (i32, i32, i32), nb
         cache.set_bedrock_offset(Some(offset));
         cache.set_current_structure_name(Some(name.to_string()));
     }
-    send_structure_data(session, size, name);
-}
-
-/// Send empty structure data to the client
-fn send_empty_structure_data(session: &GeyserSession) {
-    use bedrock_protocol_rs::packet::{StructureTemplateDataResponsePacket, StructureTemplateResponseType};
-
-    let response = StructureTemplateDataResponsePacket {
-        name: String::new(),
-        save: false,
-        tag: Vec::new(),
-        response_type: StructureTemplateResponseType::Query,
-    };
-
-    session.send_packet(&response);
-}
-
-/// Send structure data to the client
-fn send_structure_data(session: &GeyserSession, size: (i32, i32, i32), name: &str) {
-    use bedrock_protocol_rs::packet::{StructureTemplateDataResponsePacket, StructureTemplateResponseType};
-    use std::collections::HashMap;
-
-    // Build NBT data similar to Java's EMPTY_STRUCTURE_DATA but with size
-    let mut structure = HashMap::new();
-    structure.insert("block_indices".to_string(), nbtx::Value::List(vec![
-        nbtx::Value::List(vec![]),
-        nbtx::Value::List(vec![]),
-    ]));
-    structure.insert("entities".to_string(), nbtx::Value::List(vec![]));
-    structure.insert("palette".to_string(), nbtx::Value::Compound(HashMap::new()));
-
-    let mut nbt_data = HashMap::new();
-    nbt_data.insert("format_version".to_string(), nbtx::Value::Int(1));
-    nbt_data.insert("structure".to_string(), nbtx::Value::Compound(structure));
-    nbt_data.insert("structure_world_origin".to_string(), nbtx::Value::List(vec![
-        nbtx::Value::Int(0),
-        nbtx::Value::Int(0),
-        nbtx::Value::Int(0),
-    ]));
-    // Bedrock doesn't like negative sizes
-    nbt_data.insert("size".to_string(), nbtx::Value::List(vec![
-        nbtx::Value::Int(size.0.abs()),
-        nbtx::Value::Int(size.1),
-        nbtx::Value::Int(size.2.abs()),
-    ]));
-
-    // Serialize NBT to bytes (network format for Bedrock)
-    let compound = nbtx::Value::Compound(nbt_data);
-    let nbt_bytes = match nbtx::to_net_bytes(&compound) {
-        Ok(bytes) => bytes,
-        Err(e) => {
-            tracing::error!("Failed to serialize structure NBT: {}", e);
-            return;
-        }
-    };
-
-    let response = StructureTemplateDataResponsePacket {
-        name: name.to_string(),
-        save: true,
-        tag: nbt_bytes,
-        response_type: StructureTemplateResponseType::Query,
-    };
-
-    session.send_packet(&response);
+    send_structure_data(session, Vector3i::new(size.0, size.1, size.2), name);
 }
 
 impl JavaBlockEntityDataTranslator {

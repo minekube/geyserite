@@ -68,11 +68,7 @@ pub use bedrock_protocol_rs::packet::PlayerActionType;
 pub use interact::{BedrockInteractTranslator, InteractAction, ServerboundInteractPacket};
 
 // Inventory translators
-pub use inventory_transaction::{
-    BedrockInventoryTransactionTranslator, ItemReleaseAction, ItemReleaseData, ItemUseAction,
-    ItemUseData, ItemUseOnEntityAction, ItemUseOnEntityData, ServerboundInventoryTransactionPacket,
-    TransactionAction, TransactionItem, TransactionType,
-};
+pub use inventory_transaction::BedrockInventoryTransactionTranslator;
 pub use item_stack_request::BedrockItemStackRequestTranslator;
 pub use container_close::BedrockContainerCloseTranslator;
 pub use mob_equipment::{
@@ -80,7 +76,7 @@ pub use mob_equipment::{
 };
 
 // Block/entity interaction translators
-pub use block_entity_data::{BedrockBlockEntityDataTranslator, ServerboundBlockEntityDataPacket};
+pub use block_entity_data::BedrockBlockEntityDataTranslator;
 pub use block_pick_request::{BedrockBlockPickRequestTranslator, ServerboundBlockPickRequestPacket};
 pub use entity_pick_request::{
     BedrockEntityPickRequestTranslator, ServerboundEntityPickRequestPacket,
@@ -88,7 +84,7 @@ pub use entity_pick_request::{
 pub use entity_event::BedrockEntityEventTranslator;
 
 // Book/text translators
-pub use book_edit::{BedrockBookEditTranslator, ServerboundBookEditAction, ServerboundBookEditPacket};
+pub use book_edit::BedrockBookEditTranslator;
 pub use filter_text::{BedrockFilterTextTranslator, ServerboundFilterTextPacket};
 pub use lectern_update::{BedrockLecternUpdateTranslator, ServerboundLecternUpdatePacket};
 
@@ -96,14 +92,8 @@ pub use lectern_update::{BedrockLecternUpdateTranslator, ServerboundLecternUpdat
 pub use command_block_update::{
     BedrockCommandBlockMode, BedrockCommandBlockUpdateTranslator, ServerboundCommandBlockUpdatePacket,
 };
-pub use structure_block_update::{
-    BedrockStructureBlockUpdateTranslator, ServerboundStructureBlockUpdatePacket, StructureAnimationMode,
-    StructureMirror, StructureMode, StructureRotation, StructureSettings,
-};
-pub use structure_template_data_request::{
-    BedrockStructureTemplateDataRequestTranslator, ServerboundStructureTemplateDataRequestPacket,
-    StructureTemplateRequestType,
-};
+pub use structure_block_update::BedrockStructureBlockUpdateTranslator;
+pub use structure_template_data_request::BedrockStructureTemplateDataRequestTranslator;
 
 // Emote/sound translators
 pub use emote::BedrockEmoteTranslator;

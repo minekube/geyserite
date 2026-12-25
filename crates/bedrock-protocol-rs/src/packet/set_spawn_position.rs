@@ -9,7 +9,7 @@
 
 use bytes::{Bytes, BytesMut};
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Spawn type
@@ -84,20 +84,6 @@ impl SetSpawnPositionPacket {
             spawn_position_y: y,
             spawn_position_z: z,
         }
-    }
-}
-
-impl BedrockPacket for SetSpawnPositionPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::SetSpawnPosition
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 

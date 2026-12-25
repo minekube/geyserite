@@ -24,7 +24,7 @@ use bedrock_protocol_macros::BedrockPacket;
 #[packet(id = 100, internal = true)]
 pub struct ModalFormRequestPacket {
     /// Unique identifier for this form (used to match responses)
-    #[wire(unsigned_var_int)]
+    #[wire(VarUint)]
     pub form_id: u32,
 
     /// JSON data describing the form

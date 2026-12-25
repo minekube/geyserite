@@ -8,9 +8,8 @@
 //! Packet ID: 82
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Resource pack type
@@ -82,20 +81,6 @@ pub struct ResourcePackDataInfoPacket {
 
     /// Type of resource pack (v361+)
     pub pack_type: ResourcePackType,
-}
-
-impl BedrockPacket for ResourcePackDataInfoPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ResourcePackDataInfo
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for ResourcePackDataInfoPacket {

@@ -21,7 +21,7 @@
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Camera audio listener type
@@ -176,20 +176,6 @@ impl CameraPresetsPacket {
     }
 }
 
-impl BedrockPacket for CameraPresetsPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown // CameraPresets not in enum yet
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
-    }
-}
-
 impl VersionedPacket for CameraPresetsPacket {
     fn packet_id() -> u32 {
         Self::PACKET_ID
@@ -218,7 +204,7 @@ impl VersionedPacket for CameraPresetsPacket {
         }
 
         let count = buf.read_unsigned_var_int()? as usize;
-        let mut presets = Vec::with_capacity(count);
+        let mut presets = Vec::new();
 
         for _ in 0..count {
             presets.push(read_preset(buf, version)?);

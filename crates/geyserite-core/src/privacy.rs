@@ -338,9 +338,9 @@ mod tests {
         let text_sentinel = "TEAM_FORM_CHAT_BOOK_SENTINEL_é🦀";
 
         let disabled = capture_log(&policy, |policy| {
-            crate::skin::uploader::log_skin_uploader_remote_error(policy.detail(remote_text));
-            crate::skin::uploader::log_skin_uploader_remote_message(1, policy.detail(remote_text));
-            crate::skin::uploader::log_failed_skin_upload(policy.detail("2533274791234567"));
+            crate::skin::uploader::legacy::log_skin_uploader_remote_error(policy.detail(remote_text));
+            crate::skin::uploader::legacy::log_skin_uploader_remote_message(1, policy.detail(remote_text));
+            crate::skin::uploader::legacy::log_failed_skin_upload(policy.detail("2533274791234567"));
             crate::translator::protocol::java::inventory::container_set_content::log_container_content_overflow(
                 policy.detail("Eve"),
                 9,
@@ -368,10 +368,6 @@ mod tests {
                 text_sentinel.len(),
             );
             crate::session::log_sent_chat_message(text_sentinel.len());
-            crate::translator::protocol::bedrock::book_edit::log_book_signed(
-                text_sentinel.len(),
-                text_sentinel.len(),
-            );
             crate::translator::text::log_chat_send(text_sentinel.len());
             crate::translator::protocol::java::system_chat::log_system_chat_send(false, text_sentinel.len());
             crate::session::log_command_delivery(text_sentinel.len(), true);
@@ -439,9 +435,9 @@ mod tests {
 
         policy.update(true);
         let enabled = capture_log(&policy, |policy| {
-            crate::skin::uploader::log_skin_uploader_remote_error(policy.detail(remote_text));
-            crate::skin::uploader::log_skin_uploader_remote_message(1, policy.detail(remote_text));
-            crate::skin::uploader::log_failed_skin_upload(policy.detail("2533274791234567"));
+            crate::skin::uploader::legacy::log_skin_uploader_remote_error(policy.detail(remote_text));
+            crate::skin::uploader::legacy::log_skin_uploader_remote_message(1, policy.detail(remote_text));
+            crate::skin::uploader::legacy::log_failed_skin_upload(policy.detail("2533274791234567"));
             crate::translator::protocol::java::inventory::container_set_content::log_container_content_overflow(
                 policy.detail("Eve"),
                 9,
@@ -469,10 +465,6 @@ mod tests {
                 text_sentinel.len(),
             );
             crate::session::log_sent_chat_message(text_sentinel.len());
-            crate::translator::protocol::bedrock::book_edit::log_book_signed(
-                text_sentinel.len(),
-                text_sentinel.len(),
-            );
             crate::translator::text::log_chat_send(text_sentinel.len());
             crate::translator::protocol::java::system_chat::log_system_chat_send(false, text_sentinel.len());
             crate::session::log_command_delivery(text_sentinel.len(), true);
@@ -554,7 +546,7 @@ mod tests {
         let java_login = include_str!("network/java_login_handler.rs");
         let geyser = include_str!("geyser.rs");
         let pending_auth = include_str!("session/pending_auth.rs");
-        let uploader = include_str!("skin/uploader.rs");
+        let uploader = include_str!("skin/uploader/legacy.rs");
         let skin_manager = include_str!("skin/manager.rs");
         let downstream = include_str!("network/downstream.rs");
         let java_client = include_str!("../../geyserite-protocol-java/src/client.rs");
@@ -744,7 +736,10 @@ mod tests {
             ("connection request address", include_str!("network/connection_requests.rs")),
             ("downstream packet", include_str!("network/downstream.rs")),
             ("Java login identity", include_str!("network/java_login_handler.rs")),
-            ("skin uploader identity", include_str!("skin/uploader.rs")),
+            ("skin uploader identity", include_str!("skin/uploader/legacy.rs")),
+            ("skin uploader switch", include_str!("skin/uploader/mod.rs")),
+            ("skin conversion identity", include_str!("skin/uploader/conversion.rs")),
+            ("skin conversion watcher", include_str!("skin/uploader/watcher.rs")),
             ("skin manager identity", include_str!("skin/manager.rs")),
             ("player update identity", include_str!("translator/protocol/java/player_info_update.rs")),
             ("player removal identity", include_str!("translator/protocol/java/player_info_remove.rs")),

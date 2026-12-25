@@ -13,7 +13,7 @@ use geyserite_core::config::GeyserConfig;
 use geyserite_core::registry::loader::ResourcePackLoader;
 use geyserite_core::registry::populator::custom_skull;
 use geyserite_core::registry::Registries;
-use geyserite_core::text::MinecraftLocale;
+use geyserite_core::text::{GeyserLocale, MinecraftLocale};
 use geyserite_core::util::asset_utils::prepare_locales;
 use geyserite_core::{Geyser, GeyserBootstrap};
 
@@ -65,6 +65,8 @@ impl GeyserBootstrap for StandaloneBootstrap {
             }
         }
         Geyser::init(self.config.clone(), floodgate_cipher).set_config_folder(self.config_folder());
+
+        GeyserLocale::init(&self.config.default_locale);
 
         // Java always loads the en_us Minecraft locale after its asset cache is ready, even when
         // the configured default locale differs. It is the translation fallback for every player.

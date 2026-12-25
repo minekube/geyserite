@@ -11,9 +11,8 @@
 //! - v748: Changed tick to unsigned var long
 //! - v898: Added ambient field (boolean)
 
-use std::any::Any;
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Effect event type
@@ -98,20 +97,6 @@ pub struct MobEffectPacket {
     /// Whether this is an ambient effect (from beacon, etc.)
     /// @since v898
     pub ambient: bool,
-}
-
-impl BedrockPacket for MobEffectPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::MobEffect
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl MobEffectPacket {

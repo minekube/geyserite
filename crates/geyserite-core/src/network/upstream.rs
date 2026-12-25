@@ -16,7 +16,7 @@ use bedrock_protocol_rs::network::Connection;
 use bedrock_protocol_rs::packet::{DisconnectPacket, DisconnectFailReason, VersionedPacket};
 use bytes::Bytes;
 use tokio::sync::mpsc;
-use tracing::{error, info};
+use tracing::error;
 
 /// Sender handle for queueing Bedrock packets
 ///

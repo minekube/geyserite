@@ -8,9 +8,8 @@
 //! Packet ID: 180 (since v503)
 
 use bytes::{Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Definition of a dimension
@@ -83,20 +82,6 @@ impl DimensionDefinition {
 pub struct DimensionDataPacket {
     /// List of dimension definitions
     pub definitions: Vec<DimensionDefinition>,
-}
-
-impl BedrockPacket for DimensionDataPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for DimensionDataPacket {

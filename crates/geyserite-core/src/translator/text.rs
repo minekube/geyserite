@@ -8,12 +8,14 @@
 
 use bedrock_protocol_rs::packet::{TextPacket, TextType};
 use geyserite_protocol_java::packets::ChatTypeHolder;
+use serde_json::{json, Map, Value};
 use uuid::Uuid;
 
 use crate::session::cache::{chat_style, ChatDecoration, ChatDecorationParameter};
 use crate::session::GeyserSession;
-use crate::text::MinecraftLocale;
+use crate::text::{GeyserLocale, MinecraftLocale};
 use crate::translator::component;
+use crate::util::nbt_map::NbtMapExt;
 
 /// Minecraft color code escape character (section sign)
 pub const COLOR_ESCAPE: char = '\u{00A7}';
@@ -31,9 +33,6 @@ pub const RESET: &str = "\u{00A7}r";
 ///
 /// Ported from: `MessageTranslator.convertMessage(Component, String)`
 pub fn convert_message(message: &str, locale: &str) -> String {
-    if message.is_empty() {
-        return " ".to_string();
-    }
     component::to_bedrock(&parse_component(message), locale, true)
 }
 
@@ -48,8 +47,62 @@ pub fn convert_message_raw(message: &str, locale: &str) -> String {
 ///
 /// Ported from: `MessageTranslator.signTextFromNbtTag`
 pub fn convert_nbt_tag_raw(tag: &nbtx::Value, locale: &str) -> String {
-    let component = MessageTranslator::nbt_to_json(tag).unwrap_or_default();
-    component::to_bedrock(&component, locale, false)
+    component::to_bedrock(&component_from_nbt(tag, &Map::new()), locale, false)
+}
+
+/// Converts a component in NBT to JSON. Unlike in packets the first one of a list isn't the parent
+/// of the others, and arguments keep the style around their translation.
+///
+/// Ported from: `MessageTranslator.componentFromNbtTag(Object, Style)`
+fn component_from_nbt(tag: &nbtx::Value, style: &Map<String, Value>) -> Value {
+    const STYLE_KEYS: [&str; 6] = ["color", "bold", "italic", "underlined", "strikethrough", "obfuscated"];
+    let list = |list: &[nbtx::Value], style: &Map<String, Value>| -> Vec<Value> {
+        list.iter().map(|tag| component_from_nbt(tag, style)).collect()
+    };
+    let map = match tag {
+        nbtx::Value::String(text) => return text.as_str().into(),
+        nbtx::Value::List(tags) => return json!({ "text": "", "extra": list(tags, style) }),
+        nbtx::Value::Compound(map) => map,
+        _ => &Default::default(),
+    };
+
+    let mut component: Map<_, _> = STYLE_KEYS
+        .iter()
+        .filter_map(|key| Some((key.to_string(), MessageTranslator::nbt_to_json(map.get(*key)?)?)))
+        .collect();
+    let mut inherited = style.clone();
+    inherited.extend(component.clone());
+
+    let string = |key| map.string_or_none(key);
+    if let Some(text) = string("text").or_else(|| string("")) {
+        component.insert("text".into(), text.into());
+    } else if let Some(key) = string("translate") {
+        component.insert("translate".into(), key.into());
+        if let Some(fallback) = string("fallback") {
+            component.insert("fallback".into(), fallback.into());
+        }
+        let arguments = match map.get("with") {
+            Some(nbtx::Value::List(arguments)) => list(arguments, style),
+            Some(argument) => vec![component_from_nbt(argument, style)],
+            None => vec![],
+        };
+        let styled = arguments.into_iter().map(|argument| -> Value {
+            let mut component = style.clone();
+            match argument {
+                Value::Object(argument) => component.extend(argument),
+                text => drop(component.insert("text".into(), text)),
+            }
+            component.into()
+        });
+        component.insert("with".into(), Value::Array(styled.collect()));
+    } else {
+        tracing::error!("Expected a text, a list of components, or a component with a text or translate key");
+        return "".into();
+    }
+    if let Some(extra) = map.get("extra") {
+        component.insert("extra".into(), vec![component_from_nbt(extra, &inherited)].into());
+    }
+    component.into()
 }
 
 /// Converts a Java message to its text, without any formats.
@@ -61,7 +114,7 @@ pub fn convert_component_to_plain_text(message: &str, locale: &str) -> String {
 
 /// Parses a component. A text that isn't JSON is the text of the component: components that are
 /// just a string in NBT arrive here without quotes.
-fn parse_component(message: &str) -> serde_json::Value {
+fn parse_component(message: &str) -> Value {
     let parsed = if message.starts_with(['{', '[', '"']) { serde_json::from_str(message).ok() } else { None };
     parsed.unwrap_or_else(|| message.into())
 }
@@ -183,54 +236,39 @@ fn nearest_palette_char(r: u8, g: u8, b: u8) -> char {
     matched
 }
 
-/// Parse a `"#RRGGBB"` hex color string into RGB components.
+/// The value of a color like `#RRGGBB`
+///
+/// Ported from: `net.kyori.adventure.text.format.TextColor.fromHexString(String)`
 fn parse_hex_color(color: &str) -> Option<(u8, u8, u8)> {
-    let digits = color.strip_prefix('#')?;
-    if digits.len() != 6 || !digits.chars().all(|c| c.is_ascii_hexdigit()) {
-        return None;
-    }
-    let r = u8::from_str_radix(&digits[0..2], 16).ok()?;
-    let g = u8::from_str_radix(&digits[2..4], 16).ok()?;
-    let b = u8::from_str_radix(&digits[4..6], 16).ok()?;
+    let value = i32::from_str_radix(color.strip_prefix('#')?, 16).ok()?;
+    let [_, r, g, b] = value.to_be_bytes();
     Some((r, g, b))
 }
 
-/// Convert a color name (or `#RRGGBB` hex color) to a Bedrock legacy formatting code.
+const COLOR_NAMES: [&str; 16] = [
+    "black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple", "gold", "gray",
+    "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white",
+];
+
+/// The code of a color in Bedrock's legacy format. An RGB color becomes the nearest one of
+/// [`COLOR_PALETTE`], since Bedrock has no RGB texts.
 ///
-/// Named vanilla colors map directly to their standard `§0`-`§f` code. Arbitrary hex/RGB
-/// colors (used by text components since Minecraft 1.16) do not render as true RGB on
-/// Bedrock - instead they're converted to the nearest color in [`COLOR_PALETTE`], which
-/// includes the 16 standard colors plus Bedrock's material-themed colors (Diamond, Lapis,
-/// Amethyst, Resin, etc). This matches Java's `MessageTranslator`, which serializes with
-/// `LegacyComponentSerializer.legacySection()` (hex colors disabled) and so always falls
-/// back to `TextColor.nearestColorTo` for non-named colors.
-///
-/// Ported from: `org.geysermc.geyser.translator.text.MessageTranslator` (formats list) and
-/// `net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializerImpl.toLegacyCode`
+/// Ported from: `LegacyComponentSerializerImpl.toLegacyCode(TextFormat)`
 pub(crate) fn color_to_code(color: &str) -> Option<char> {
-    match color.to_lowercase().as_str() {
-        "black" => Some('0'),
-        "dark_blue" => Some('1'),
-        "dark_green" => Some('2'),
-        "dark_aqua" => Some('3'),
-        "dark_red" => Some('4'),
-        "dark_purple" => Some('5'),
-        "gold" => Some('6'),
-        "gray" => Some('7'),
-        "dark_gray" => Some('8'),
-        "blue" => Some('9'),
-        "green" => Some('a'),
-        "aqua" => Some('b'),
-        "red" => Some('c'),
-        "light_purple" => Some('d'),
-        "yellow" => Some('e'),
-        "white" => Some('f'),
-        _ => {
-            // Handle hex colors like "#RRGGBB" - Bedrock doesn't support true RGB text
-            // colors, so map to the nearest color in the full palette (standard + material).
-            let (r, g, b) = parse_hex_color(color)?;
-            Some(nearest_palette_char(r, g, b))
-        }
+    if let Some((r, g, b)) = parse_hex_color(color) {
+        return Some(nearest_palette_char(r, g, b));
+    }
+    let index = COLOR_NAMES.iter().position(|name| *name == color)?;
+    Some(COLOR_PALETTE[index].0)
+}
+
+/// Whether a color is one of Java's 16 named colors, also if it's written as RGB
+///
+/// Ported from: `net.kyori.adventure.text.format.TextColor.color(int)`
+pub(crate) fn is_named_color(color: &str) -> bool {
+    match parse_hex_color(color) {
+        Some(rgb) => COLOR_PALETTE[..COLOR_NAMES.len()].iter().any(|(_, r, g, b)| (*r, *g, *b) == rgb),
+        None => COLOR_NAMES.contains(&color),
     }
 }
 
@@ -251,17 +289,34 @@ pub fn convert_message_lenient(message: &str, locale: &str) -> String {
     if let Ok(component) = serde_json::from_str(message) {
         return component::to_bedrock(&component, locale, true);
     }
-    component::to_bedrock(&component::from_legacy(message), locale, true)
+    // Gson also reads a single word without quotes as a text
+    let is_word = !message.contains(|c: char| c.is_whitespace() || "/\\;#=[]{}:,'\"".contains(c));
+    let component = if is_word { message.into() } else { component::from_legacy(message) };
+    let converted = component::to_bedrock(&component, locale, true);
+    // An empty message loses its reset
+    if message.starts_with(RESET) && !converted.starts_with(RESET) {
+        return format!("{RESET}{converted}");
+    }
+    converted
 }
 
-/// Convert a message with optional Component handling
+/// The text of a message that is either a component in JSON or a text in the legacy format.
 ///
-/// If the message looks like JSON (starts with '{'), attempt to parse it.
-/// Otherwise, treat it as a plain text message.
-pub fn convert_message_or_default(message: Option<&str>, locale: &str) -> String {
-    match message {
-        Some(msg) if !msg.is_empty() => convert_message(msg, locale),
-        _ => " ".to_string(), // Empty space for truly empty titles
+/// Ported from: `MessageTranslator.convertToPlainTextLenient(String, String)`
+pub fn convert_to_plain_text_lenient(message: &str, locale: &str) -> String {
+    let is_object = message.starts_with('{') && message.ends_with('}');
+    let component = if is_object { serde_json::from_str(message).ok() } else { None };
+    component::to_plain_text(&component.unwrap_or_else(|| component::from_legacy(message)), locale)
+}
+
+/// Whether a component is equal to `Component.empty()`: a text without content, style and children
+pub(crate) fn is_empty_component(message: &str) -> bool {
+    match parse_component(message) {
+        Value::String(text) => text.is_empty(),
+        Value::Object(component) => {
+            component.len() == 1 && component.get("text").is_some_and(|text| text == "")
+        }
+        _ => false,
     }
 }
 
@@ -321,13 +376,9 @@ pub fn handle_chat_packet(
 
     session.send_packet(&TextPacket {
         text_type: TextType::Chat,
-        needs_translation: false,
-        source_name: String::new(),
         message,
-        parameters: vec![],
         xuid,
-        platform_chat_id: String::new(),
-        filtered_message: String::new(),
+        ..Default::default()
     });
 }
 
@@ -459,28 +510,18 @@ pub fn normalize_space(string: &str) -> String {
     result.trim().to_string()
 }
 
-/// Check if a message is too long for chat
+/// Whether a message is longer than Java allows, which the player is told.
 ///
-/// Returns true if the message exceeds the maximum allowed length.
-/// If too long, sends a localized warning message to the player.
-///
-/// Based on Java's MessageTranslator.isTooLong() which uses:
-/// GeyserLocale.getPlayerLocaleString("geyser.chat.too_long", session.locale())
-///
-/// Java Geyser uses GeyserLocale.getPlayerLocaleString("geyser.chat.too_long", session.locale())
-/// for proper localization. Uses English message as the warning text.
+/// Ported from: `MessageTranslator.isTooLong(String, GeyserSession)`
 pub fn is_too_long(message: &str, session: &GeyserSession) -> bool {
-    if message.len() > MAX_MESSAGE_LENGTH {
-        // GeyserLocale.getPlayerLocaleString() returns localized message from language files
-        let warning = format!(
-            "Your message is too long! ({} > {} characters)",
-            message.len(),
-            MAX_MESSAGE_LENGTH
-        );
-        session.send_message(&warning);
-        return true;
+    let length = message.encode_utf16().count();
+    if length <= MAX_MESSAGE_LENGTH {
+        return false;
     }
-    false
+    let length = length.to_string();
+    let text = GeyserLocale::get_player_locale_string("geyser.chat.too_long", &session.locale(), &[&length]);
+    session.send_message(&text);
+    true
 }
 
 /// Message translator namespace for static methods
@@ -492,101 +533,66 @@ impl MessageTranslator {
     ///
     /// Ported from: MessageTranslator.deserializeDescription(GeyserSession, NbtMap)
     pub fn deserialize_description(session: &GeyserSession, tag: &nbtx::Value) -> String {
-        if let nbtx::Value::Compound(map) = tag {
-            if let Some(description) = map.get("description") {
-                let component = Self::component_from_nbt_tag(description);
-                return convert_message(&component, &session.locale());
-            }
-        }
-        String::new()
+        let description = match tag {
+            nbtx::Value::Compound(map) => map.get("description"),
+            _ => None,
+        };
+        Self::convert_from_nullable_nbt_tag(session, description).unwrap_or_default()
     }
 
     /// Convert an optional NBT text component tag to a Bedrock-formatted string.
     ///
     /// Ported from: MessageTranslator.convertFromNullableNbtTag(Optional<GeyserSession>, Object)
     pub fn convert_from_nullable_nbt_tag(session: &GeyserSession, tag: Option<&nbtx::Value>) -> Option<String> {
-        tag.map(|value| {
-            let component = Self::component_from_nbt_tag(value);
-            convert_message(&component, &session.locale())
-        })
-    }
-
-    /// Convert an NBT tag to a component string representation
-    ///
-    /// Handles:
-    /// - String: used directly
-    /// - Compound: converted to JSON for component parsing
-    /// - List: converted to JSON array
-    pub(crate) fn component_from_nbt_tag(value: &nbtx::Value) -> String {
-        match value {
-            nbtx::Value::String(s) => s.clone(),
-            nbtx::Value::Compound(map) => {
-                // Convert compound to JSON object format
-                let mut obj = serde_json::Map::new();
-                for (key, val) in map {
-                    if let Some(json_val) = Self::nbt_to_json(val) {
-                        obj.insert(key.clone(), json_val);
-                    }
-                }
-                serde_json::Value::Object(obj).to_string()
-            }
-            nbtx::Value::List(list) => {
-                // Convert list to JSON array format
-                let arr: Vec<serde_json::Value> = list
-                    .iter()
-                    .filter_map(Self::nbt_to_json)
-                    .collect();
-                serde_json::Value::Array(arr).to_string()
-            }
-            _ => String::new(),
-        }
+        let component = component_from_nbt(tag?, &Map::new());
+        Some(component::to_bedrock(&component, &session.locale(), true))
     }
 
     /// Convert an NBT value to a JSON value for component parsing
-    pub(crate) fn nbt_to_json(value: &nbtx::Value) -> Option<serde_json::Value> {
+    pub(crate) fn nbt_to_json(value: &nbtx::Value) -> Option<Value> {
         match value {
-            nbtx::Value::String(s) => Some(serde_json::Value::String(s.clone())),
-            nbtx::Value::Byte(b) => Some(serde_json::Value::Number((*b as i64).into())),
-            nbtx::Value::Short(s) => Some(serde_json::Value::Number((*s as i64).into())),
-            nbtx::Value::Int(i) => Some(serde_json::Value::Number((*i as i64).into())),
-            nbtx::Value::Long(l) => Some(serde_json::Value::Number((*l).into())),
+            nbtx::Value::String(s) => Some(Value::String(s.clone())),
+            nbtx::Value::Byte(b) => Some(Value::Number((*b as i64).into())),
+            nbtx::Value::Short(s) => Some(Value::Number((*s as i64).into())),
+            nbtx::Value::Int(i) => Some(Value::Number((*i as i64).into())),
+            nbtx::Value::Long(l) => Some(Value::Number((*l).into())),
             nbtx::Value::Float(f) => serde_json::Number::from_f64(*f as f64)
-                .map(serde_json::Value::Number),
+                .map(Value::Number),
             nbtx::Value::Double(d) => serde_json::Number::from_f64(*d)
-                .map(serde_json::Value::Number),
+                .map(Value::Number),
             nbtx::Value::Compound(map) => {
-                let mut obj = serde_json::Map::new();
+                let mut obj = Map::new();
                 for (key, val) in map {
                     if let Some(json_val) = Self::nbt_to_json(val) {
                         obj.insert(key.clone(), json_val);
                     }
                 }
-                Some(serde_json::Value::Object(obj))
+                Some(Value::Object(obj))
             }
             nbtx::Value::List(list) => {
-                let arr: Vec<serde_json::Value> = list
+                let arr: Vec<Value> = list
                     .iter()
                     .filter_map(Self::nbt_to_json)
                     .collect();
-                Some(serde_json::Value::Array(arr))
+                Some(Value::Array(arr))
             }
             nbtx::Value::ByteArray(arr) => {
-                let values: Vec<serde_json::Value> = arr.iter()
-                    .map(|b| serde_json::Value::Number((*b as i64).into()))
+                let values: Vec<Value> = arr.iter()
+                    .map(|b| Value::Number((*b as i64).into()))
                     .collect();
-                Some(serde_json::Value::Array(values))
+                Some(Value::Array(values))
             }
             nbtx::Value::IntArray(arr) => {
-                let values: Vec<serde_json::Value> = arr.iter()
-                    .map(|i| serde_json::Value::Number((*i as i64).into()))
+                let values: Vec<Value> = arr.iter()
+                    .map(|i| Value::Number((*i as i64).into()))
                     .collect();
-                Some(serde_json::Value::Array(values))
+                Some(Value::Array(values))
             }
             nbtx::Value::LongArray(arr) => {
-                let values: Vec<serde_json::Value> = arr.iter()
-                    .map(|l| serde_json::Value::Number((*l).into()))
+                let values: Vec<Value> = arr.iter()
+                    .map(|l| Value::Number((*l).into()))
                     .collect();
-                Some(serde_json::Value::Array(values))
+                Some(Value::Array(values))
             }
         }
     }
@@ -666,7 +672,7 @@ mod tests {
     fn test_convert_message_plain_text() {
         // Plain text should pass through unchanged
         assert_eq!(convert_message("Hello World", "en_US"), "§rHello World");
-        assert_eq!(convert_message("", "en_US"), " "); // Empty becomes space
+        assert_eq!(convert_message("", "en_US"), "");
     }
 
     #[test]
@@ -751,6 +757,141 @@ mod tests {
         );
     }
 
+    /// Ported from: `MessageTranslatorTest.convertMessage`
+    #[test]
+    #[rustfmt::skip]
+    fn messages_are_converted_like_java() {
+        for (json, expected) in [
+            (
+                r#"{"text":"","extra":[{"text":"DoctorMad9952 joined the game","color":"yellow"}]}"#,
+                "§r§eDoctorMad9952 joined the game",
+            ),
+            (
+                r#"{"text":"","extra":["Plugins (3): ",{"text":"WorldEdit","color":"green"},{"text":", ","color":"white"},{"text":"ViaVersion","color":"green"},{"text":", ","color":"white"},{"text":"Geyser-Spigot","color":"green"}]}"#,
+                "§rPlugins (3): §aWorldEdit§r§f, §r§aViaVersion§r§f, §r§aGeyser-Spigot",
+            ),
+            (
+                r##"{"extra":[{"text":"          "},{"color":"gold","text":"The "},{"color":"#E14248","obfuscated":true,"text":"||"},{"color":"#3AA9FF","bold":true,"text":"CubeCraft"},{"color":"#E14248","obfuscated":true,"text":"||"},{"color":"gold","text":" Network "},{"color":"green","text":"[1.8/1.9+]\n         "},{"color":"#f5e342","text":"✦ "},{"color":"#b042f5","bold":true,"text":"N"},{"color":"#c142f5","bold":true,"text":"E"},{"color":"#d342f5","bold":true,"text":"W"},{"color":"#e442f5","bold":true,"text":":"},{"color":"#f542f5","bold":true,"text":" "},{"color":"#bcf542","bold":true,"text":"A"},{"color":"#acee3f","bold":true,"text":"M"},{"color":"#9ce73c","bold":true,"text":"O"},{"color":"#8ce039","bold":true,"text":"N"},{"color":"#7cd936","bold":true,"text":"G"},{"color":"#6cd233","bold":true,"text":" "},{"color":"#5ccb30","bold":true,"text":"S"},{"color":"#4cc42d","bold":true,"text":"L"},{"color":"#3cbd2a","bold":true,"text":"I"},{"color":"#2cb627","bold":true,"text":"M"},{"color":"#1caf24","bold":true,"text":"E"},{"color":"#0ca821","bold":true,"text":"S"},{"color":"#f5e342","text":" "},{"color":"#6d7c87","text":"(kinda sus) "},{"color":"#f5e342","text":"✦"}],"text":""}"##,
+                "§r          §6The §r§c§k||§r§b§lCubeCraft§r§c§k||§r§6 Network §r§a[1.8/1.9+]\n§a         §r§e✦ §r§d§lN§r§d§lE§r§d§lW§r§d§l:§r§d§l §r§e§lA§r§e§lM§r§e§lO§r§a§lN§r§a§lG§r§a§l §r§a§lS§r§2§lL§r§2§lI§r§q§lM§r§q§lE§r§q§lS§r§e §r§t(kinda sus) §r§e✦",
+            ),
+            (
+                r##"{"text":"","extra":[{"text":"","extra":[{"text":"[","color":"gray"},{"text":"H","color":"yellow"},{"text":"]","color":"gray"},{"text":" ","color":"white"},{"text":"GUEST","color":"#b7b7b7","bold":true}]},{"text":"","extra":[{"text":" ","bold":true},{"text":"»","color":"blue"},{"text":" ","color":"gray"}]},{"text":"","extra":[{"text":"rtm516","color":"white"},{"text":": ","color":"gray"},{"text":"","color":"white"}]},{"text":"","extra":[{"text":"This is an amazing bedrock test message","color":"white"}]}]}"##,
+                "§r§7[§r§eH§r§7]§r§f §r§7§lGUEST§r§l §r§9»§r§7 §r§frtm516§r§7: §r§fThis is an amazing bedrock test message",
+            ),
+            (
+                r##"{"color":"#F7DC77","text":" Contribute to a weekly community goal.\n All participants will receive a reward\n and the top 3 will get extra bonus prizes!"}"##,
+                "§r§e Contribute to a weekly community goal.\n§e All participants will receive a reward\n§e and the top 3 will get extra bonus prizes!",
+            ),
+            (
+                r#"{"text":"","extra":[{"text":"§cContribute to a weekly community goal.\nAll ","color":"yellow"},{"text":"participants will receive a reward\nand ","color":"green"},{"text":"the top 3 will get extra bonus prizes!"}]}"#,
+                "§r§e§r§cContribute to a weekly community goal.\n§cAll §r§aparticipants will receive a reward\n§aand §rthe top 3 will get extra bonus prizes!",
+            ),
+            (
+                r#"{"translate":"tt{tt%stt}tt","with":["AA"]}"#,
+                "§rtt{ttAAtt}tt",
+            ),
+            (
+                r#"{"translate":"tt{'tt%stt'{tt","with":["AA"]}"#,
+                "§rtt{'ttAAtt'{tt",
+            ),
+            (
+                r#"{"translate":"tt{''{tt"}"#,
+                "§rtt{''{tt",
+            ),
+            (
+                r#"{"translate":"tt{{''}}tt"}"#,
+                "§rtt{{''}}tt",
+            ),
+            (
+                r#"{"text":"abc§r","color":"yellow"}"#,
+                "§r§eabc",
+            ),
+            (
+                r#"{"text":"abc§r§r","color":"yellow"}"#,
+                "§r§eabc",
+            ),
+            (
+                r#"{"text":"abc§rd","color":"yellow"}"#,
+                "§r§eabc§rd",
+            ),
+            (
+                r#"{"text":"abc§r§rd","color":"yellow"}"#,
+                "§r§eabc§rd",
+            ),
+            (
+                r#"{"text":"abc§rde","color":"yellow"}"#,
+                "§r§eabc§rde",
+            ),
+            (
+                r#"{"text":"abc§r§rde","color":"yellow"}"#,
+                "§r§eabc§rde",
+            ),
+            (
+                r#"{"text":"abc§","color":"yellow"}"#,
+                "§r§eabc",
+            ),
+        ] {
+            assert_eq!(convert_message(json, "en_US"), expected, "{json}");
+        }
+    }
+
+    /// Ported from: `MessageTranslatorTest.convertMessageLenient`
+    #[test]
+    fn lenient_messages_are_converted_like_java() {
+        for (message, expected) in [
+            ("\n\n\n\n", "\n\n\n\n"),
+            ("", ""),
+            ("§r§eGame Selector", "§r§eGame Selector"),
+            ("§m§nBold Underline", "§rBold Underline"),
+            ("§r§r§d[Test]§r", "§r§d[Test]"),
+        ] {
+            assert_eq!(convert_message_lenient(message, "en_US"), expected, "{message}");
+        }
+    }
+
+    /// Ported from: `MessageTranslatorTest.convertIncomingToPlainText`
+    #[test]
+    fn messages_are_converted_to_plain_text() {
+        let colors = "§cM§6a§en§ay §bc§5o§cl§6o§er§as §bh§5e§cr§6e";
+        assert_eq!(convert_incoming_to_plain_text(colors), "Many colors here");
+        for (message, expected) in [
+            (r#"{"extra":[{"color":"red","text":"Many "},{"color":"gold","text":"colors "}],"text":"","bold":true}"#, "Many colors "),
+            (colors, "Many colors here"),
+            ("§kObf §lBold §mStrikethrough §nUnderline §oItalic §rReset", "Obf Bold Strikethrough Underline Italic Reset"),
+            ("§rStrange", "Strange"),
+            ("", ""),
+            ("     ", "     "),
+        ] {
+            assert_eq!(convert_to_plain_text_lenient(message, "en_US"), expected, "{message}");
+        }
+    }
+
+    #[test]
+    fn components_in_nbt_have_no_parent_in_lists() {
+        use nbtx::Value;
+        let text = |text: &str, color: &str| {
+            Value::Compound([("text", text), ("color", color)].map(|(key, value)| (key.into(), Value::String(value.into()))).into())
+        };
+        let list = Value::List(vec![text("a", "red"), Value::String("b".into())]);
+        assert_eq!(convert_nbt_tag_raw(&list, "en_us"), "§ca§rb");
+        // The argument has the style around the translation, not the one of it
+        let translation = Value::Compound(
+            [
+                ("translate".into(), Value::String("%s!".into())),
+                ("color".into(), Value::String("red".into())),
+                ("with".into(), Value::List(vec![Value::String("a".into())])),
+            ]
+            .into(),
+        );
+        assert_eq!(convert_nbt_tag_raw(&translation, "en_us"), "§ca!");
+        let mut outer = Value::Compound([("text".into(), Value::String("b".into())), ("color".into(), Value::String("blue".into()))].into());
+        if let Value::Compound(outer) = &mut outer {
+            outer.insert("extra".into(), Value::List(vec![translation]));
+        }
+        assert_eq!(convert_nbt_tag_raw(&outer, "en_us"), "§9ba§r§c!");
+        assert_eq!(convert_nbt_tag_raw(&Value::Int(1), "en_us"), "");
+    }
+
     #[test]
     fn test_convert_message_lenient() {
         // JSON should be parsed
@@ -778,7 +919,6 @@ mod tests {
     #[test]
     fn test_color_to_code() {
         assert_eq!(color_to_code("red"), Some('c'));
-        assert_eq!(color_to_code("RED"), Some('c')); // Case insensitive
         assert_eq!(color_to_code("dark_blue"), Some('1'));
         assert_eq!(color_to_code("gold"), Some('6'));
         assert_eq!(color_to_code("unknown"), None);
@@ -817,7 +957,8 @@ mod tests {
 
     #[test]
     fn test_color_to_code_hex_invalid_returns_none() {
-        assert_eq!(color_to_code("#FFF"), None); // too short
+        assert_eq!(color_to_code("RED"), None);
+        assert_eq!(color_to_code("#FFF"), color_to_code("#000FFF"));
         assert_eq!(color_to_code("#GGGGGG"), None); // not hex digits
         assert_eq!(color_to_code("not-a-color"), None);
     }
