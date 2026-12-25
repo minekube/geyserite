@@ -36,6 +36,9 @@ const GOODBYE_TIMEOUT: Duration = Duration::from_secs(1);
 /// How long closing holds its caller up. The connection keeps draining on its own.
 const CLOSE_WAIT: Duration = Duration::from_millis(500);
 
+/// Charged per unread message on top of its bytes, or tiny ones would cost a client nothing.
+const MESSAGE_OVERHEAD: usize = 64;
+
 const TIMED_OUT: &str = "timed out";
 
 /// How far a join got before it failed.
@@ -277,7 +280,7 @@ impl NetherNetChannel {
     /// The next message, or `None` once the connection has ended.
     pub async fn recv(&self) -> Option<Bytes> {
         let message = self.messages.lock().await.recv().await?;
-        self.shared.unread.fetch_sub(message.len(), Ordering::AcqRel);
+        self.shared.unread.fetch_sub(message.len() + MESSAGE_OVERHEAD, Ordering::AcqRel);
         Some(message)
     }
 
@@ -623,7 +626,8 @@ impl Peer {
         let Some(message) = message else {
             return Ok(());
         };
-        let unread = self.shared.unread.fetch_add(message.len(), Ordering::AcqRel) + message.len();
+        let size = message.len() + MESSAGE_OVERHEAD;
+        let unread = self.shared.unread.fetch_add(size, Ordering::AcqRel) + size;
         if unread > MAX_QUEUED_BYTES {
             return Err(Ended(Some(DisconnectReason::QueueTooLong)));
         }

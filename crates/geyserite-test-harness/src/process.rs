@@ -186,6 +186,24 @@ fn port_from(variable: &str, default: u16) -> Result<u16> {
     }
 }
 
+/// The proxy of this checkout, built like the tests, or the one of `GEYSERITE_BIN`
+pub fn proxy_binary() -> Result<PathBuf> {
+    if let Some(binary) = std::env::var_os("GEYSERITE_BIN") {
+        return Ok(binary.into());
+    }
+    let mut build = std::process::Command::new(env!("CARGO"));
+    build.args(["build", "-p", "geyserite-standalone"]);
+    if !cfg!(debug_assertions) {
+        build.arg("--release");
+    }
+    build.current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    ensure!(build.status()?.success(), "the proxy can not be built");
+    // The tests are somewhere below <target>/<profile>, how deep depends on the version of cargo
+    let tests = std::env::current_exe()?;
+    let binary = tests.ancestors().map(|directory| directory.join("geyserite")).find(|binary| binary.is_file());
+    binary.context("the tests are not in a target directory")
+}
+
 /// The proxy under test, in a process of its own
 pub struct Geyserite {
     pub address: SocketAddr,
@@ -268,6 +286,11 @@ advanced:
 
     pub fn is_running(&mut self) -> Result<bool> {
         Ok(self.process.try_wait()?.is_none())
+    }
+
+    /// Files and sockets that are open, where the system tells it
+    pub fn open_files(&self) -> Result<usize> {
+        Ok(std::fs::read_dir(format!("/proc/{}/fd", self.process.id()))?.count())
     }
 
     /// The memory in use, in MiB

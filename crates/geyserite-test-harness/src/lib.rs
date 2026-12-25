@@ -49,7 +49,7 @@ pub use error::{HarnessError, HarnessResult};
 pub use harness::TestHarness;
 pub use mock_bedrock::MockBedrockClient;
 pub use mock_java::MockJavaServer;
-pub use process::{Geyserite, JavaGeyserProcess, Paper};
+pub use process::{proxy_binary, Geyserite, JavaGeyserProcess, Paper};
 
 // Re-export types from geyserite-debug for convenience
 pub use geyserite_debug::{Direction, PacketData, PacketEntry, Protocol};

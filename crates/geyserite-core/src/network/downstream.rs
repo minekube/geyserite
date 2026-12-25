@@ -29,6 +29,9 @@ use tokio::sync::{mpsc, watch};
 /// How long connecting may take, and how long the server may be silent
 const TIMEOUT: Duration = Duration::from_secs(30);
 
+/// How long a server has to read the rest after the player left
+const LAST_PACKETS: Duration = Duration::from_secs(5);
+
 /// The message that tells the server where the player really connects from.
 ///
 /// Ported from: `NettyHelper.initializeHAProxySupport`, which sends version 2 of the PROXY protocol
@@ -119,10 +122,28 @@ enum Outgoing {
     Close,
 }
 
-/// Writes the packets until the connection is closed, which happens after the last one was written
+/// Writes the packets until the connection is closed, which happens after the last one was written.
+/// A server that reads nothing anymore can't keep it open.
+async fn write_until_closed(
+    outgoing: mpsc::UnboundedReceiver<Outgoing>,
+    mut writer: OwnedWriteHalf,
+    queued: Arc<AtomicUsize>,
+    mut connected: watch::Receiver<bool>,
+) {
+    let given_up = async {
+        // An error means that nobody has the connection anymore
+        let _ = connected.wait_for(|connected| !connected).await;
+        tokio::time::sleep(LAST_PACKETS).await;
+    };
+    tokio::select! {
+        () = write_packets(outgoing, &mut writer, queued) => { let _ = writer.shutdown().await; }
+        () = given_up => {}
+    }
+}
+
 async fn write_packets(
     mut outgoing: mpsc::UnboundedReceiver<Outgoing>,
-    mut writer: OwnedWriteHalf,
+    writer: &mut OwnedWriteHalf,
     queued: Arc<AtomicUsize>,
 ) {
     let mut codec = PacketCodec::new();
@@ -149,7 +170,6 @@ async fn write_packets(
             crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(event);
         }
     }
-    let _ = writer.shutdown().await;
 }
 
 /// Packet bytes can contain arbitrary player identity and are never diagnostic output.
@@ -256,7 +276,7 @@ impl DownstreamSession {
         let (reader, writer) = stream.into_split();
         let (outgoing, packets) = mpsc::unbounded_channel();
         let (session, connected) = Self::new(outgoing);
-        tokio::spawn(write_packets(packets, writer, session.queued.clone()));
+        tokio::spawn(write_until_closed(packets, writer, session.queued.clone(), connected.clone()));
         let reader = DownstreamReader {
             reader,
             codec: PacketCodec::new(),
@@ -475,6 +495,23 @@ mod tests {
         drop(server);
         assert!(matches!(reader.read().await, Err(ReadError::EndOfStream)));
         assert!(!session.is_closed());
+    }
+
+    #[tokio::test]
+    async fn a_server_that_reads_nothing_does_not_keep_the_connection() {
+        let (session, reader, mut server) = connected().await;
+        for _ in 0..64 {
+            session.send_packet(&RawPacket::new(1, vec![7; 1024 * 1024].into())).unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(session.queued() > 0, "the system has bigger buffers than expected");
+        session.close();
+        drop(reader);
+        tokio::time::sleep(LAST_PACKETS + Duration::from_secs(1)).await;
+        assert!(session.outgoing.is_closed());
+        // The connection is gone too, after what the system had taken already
+        let mut rest = vec![0; 1024 * 1024];
+        while server.read(&mut rest).await.is_ok_and(|read| read > 0) {}
     }
 
     #[test]
