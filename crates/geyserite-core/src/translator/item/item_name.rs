@@ -140,10 +140,7 @@ pub(super) fn item_name(patch: &DataComponents) -> Option<Value> {
 
 /// The name of an item that Bedrock shows as another one
 fn java_only_name(mapping: &ItemMapping) -> Option<Value> {
-    mapping.java_only.then(|| {
-        let kind = if mapping.is_block { "block" } else { "item" };
-        json!({"translate": format!("{kind}.{}", mapping.java_identifier.replace(':', "."))})
-    })
+    mapping.translation_string.as_ref().map(|key| json!({"translate": key}))
 }
 
 /// Ported from: `ItemTranslator.javaRarity`
@@ -190,7 +187,7 @@ mod tests {
             bedrock_runtime_id: 1,
             bedrock_identifier: java_identifier.to_string(),
             java_identifier: java_identifier.to_string(),
-            java_only: false,
+            translation_string: None,
             is_block: false,
             is_entity_placer: false,
             bedrock_block_runtime_id: None,
@@ -422,7 +419,8 @@ mod tests {
 
     #[test]
     fn items_that_bedrock_does_not_have_use_the_translation() {
-        let java_only = ItemMapping { java_only: true, ..mapping("minecraft:test_item") };
+        let translation_string = Some("item.minecraft.test_item".to_string());
+        let java_only = ItemMapping { translation_string, ..mapping("minecraft:test_item") };
         let rarity = |rarity: Rarity| with(DataComponentType::Rarity, DataComponentValue::Int(rarity as i32));
         let name = |patch| names(&patch, &DataComponents::new(), &java_only)[0].clone();
         assert_eq!(name(DataComponents::new()).as_deref(), Some("§r§fTest Item"));

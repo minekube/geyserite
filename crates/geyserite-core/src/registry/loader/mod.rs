@@ -91,24 +91,6 @@
 //!   itself has zero implementations anywhere in the workspace (confirmed via
 //!   `grep -rn "impl.*SoundInteractionTranslator"`) and is a second, related but distinct orphan
 //!   - out of scope for this pass (outside `registry/loader/`), left untouched.
-//! - `sound.rs` (`load_sounds`/`load_default_sounds`) duplicated the already-wired
-//!   `registry::sound::SoundRegistries::load()` - but comparing the two surfaced a real bug in
-//!   the wired version, not just a duplicate: `SoundRegistries`'s `SoundMappingJson::extra_data`
-//!   was a plain `#[serde(default)] i32`, defaulting a missing `extra_data` JSON key to `0`.
-//!   Java's `SoundRegistryLoader.load()` (and this now-deleted file's `Option<i32>` +
-//!   `.unwrap_or(-1)`) default it to `-1` instead. That distinction is load-bearing:
-//!   `SoundUtils.playSound()` explicitly branches on `soundMapping.extraData() == -1` for
-//!   `PLACE` sounds to look up a block-specific extra-data value; with the `0` default that
-//!   branch could never fire for the 122 `*.place` sounds in `sounds.json` (all of which omit
-//!   `extra_data`). Fixed in `registry::sound::SoundMappingJson` directly (now `Option<i32>` +
-//!   `.unwrap_or(-1)`, matching Java exactly), with regression tests added to
-//!   `registry::sound::tests` (which previously had none at all). Note: at the time this was
-//!   written, the `PLACE`-sound block-ID lookup branch itself
-//!   (`util::sound::send_level_sound_event_packet`) didn't yet implement the
-//!   `BlockRegistries.JAVA_BLOCK_STATE_IDENTIFIER_TO_ID` lookup Java performs when
-//!   `extraData() == -1` - that has since been implemented (see
-//!   `util::sound::resolve_place_extra_data` and `BlockState::by_identifier`,
-//!   both tested), so this is no longer an open gap.
 
 pub mod potion_mix_registry_loader;
 pub mod registry_loader;

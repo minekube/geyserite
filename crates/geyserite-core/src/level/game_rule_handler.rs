@@ -88,7 +88,7 @@ impl GameRuleHandler {
             }
             let label = rule.label(&locale);
             form = match rule.value {
-                GameRuleType::Bool => form.toggle(&label, value.eq_ignore_ascii_case("true")),
+                GameRuleType::Bool { .. } => form.toggle(&label, value.eq_ignore_ascii_case("true")),
                 GameRuleType::Int { .. } => form.input(&label, value, value),
             };
         }
@@ -123,11 +123,11 @@ fn show_waiting_form(session: &GeyserSession) {
 /// Ported from: `GameRuleHandler.handleUpdate`
 fn change(rule: &GameRule, previous: &str, values: &mut FormValues) -> Option<String> {
     let (changed, value) = match rule.value {
-        GameRuleType::Bool => {
+        GameRuleType::Bool { .. } => {
             let value = values.next_toggle();
             (previous.eq_ignore_ascii_case("true") != value, value.to_string())
         }
-        GameRuleType::Int { min, max } => {
+        GameRuleType::Int { min, max, .. } => {
             let value: i32 = values.next_text().parse().ok()?;
             ((min..=max).contains(&value) && previous.parse() != Ok(value), value.to_string())
         }
@@ -191,12 +191,12 @@ mod tests {
             ["label", "input", "label", "toggle", "label", "toggle", "toggle", "label", "input"]
         );
 
-        // The speed of a minecart can be 8 to 1000
+        // The speed of a minecart can be 1 to 1000
         session.form_cache().handle_response(
             &session,
             &ModalFormResponsePacket {
                 form_id: form.form_id,
-                form_data: Some(r#"[null,"5",null,true,null,true,true,null,"40"]"#.to_string()),
+                form_data: Some(r#"[null,"1001",null,true,null,true,true,null,"40"]"#.to_string()),
                 cancel_reason: None,
             },
         );

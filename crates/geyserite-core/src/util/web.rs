@@ -3,7 +3,6 @@
 //! Ported from: org/geysermc/geyser/util/WebUtils.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/WebUtils.java
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 
 /// Default connection timeout in seconds
@@ -191,34 +190,6 @@ impl RemotePackMetadata {
     }
 }
 
-/// Form data builder for POST requests
-#[derive(Debug, Clone, Default)]
-pub struct FormData {
-    fields: HashMap<String, String>,
-}
-
-impl FormData {
-    /// Create new form data
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Add a field
-    pub fn field(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
-        self.fields.insert(key.into(), value.into());
-        self
-    }
-
-    /// Encode as URL-encoded form data
-    pub fn encode(&self) -> String {
-        self.fields
-            .iter()
-            .map(|(k, v)| format!("{}={}", url_encode(k), url_encode(v)))
-            .collect::<Vec<_>>()
-            .join("&")
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -237,17 +208,6 @@ mod tests {
         assert_eq!(record.weight, 5);
         assert_eq!(record.port, 25565);
         assert_eq!(record.target, "mc.example.com");
-    }
-
-    #[test]
-    fn test_form_data() {
-        let form = FormData::new()
-            .field("username", "test")
-            .field("password", "secret 123");
-
-        let encoded = form.encode();
-        assert!(encoded.contains("username=test"));
-        assert!(encoded.contains("password=secret%20123"));
     }
 
     #[test]

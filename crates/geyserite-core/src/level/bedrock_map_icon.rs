@@ -1,54 +1,75 @@
 //! The icons on a map
 //!
 //! Ported from: org/geysermc/geyser/level/BedrockMapIcon.java
+//! Ported from: org/geysermc/geyser/registry/loader/MapDecorationsLoader.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/BedrockMapIcon.java
 
-use geyserite_protocol_java::packets::MapIconType as Icon;
+use std::collections::HashMap;
+use std::sync::LazyLock;
 
-/// The id of an icon in Bedrock, and its color as ARGB
-#[rustfmt::skip]
-pub fn bedrock_map_icon(icon: Icon) -> (u8, u32) {
-    let (id, rgb) = match icon {
-        Icon::Player => (0, 0xffffff),
-        Icon::Frame => (7, 0xffffff),
-        Icon::RedMarker => (2, 0xffffff),
-        Icon::BlueMarker => (3, 0xffffff),
-        Icon::TargetX => (4, 0x000000),
-        Icon::TargetPoint => (5, 0xffffff),
-        Icon::PlayerOffMap => (6, 0xffffff),
-        Icon::PlayerOffLimits => (13, 0xffffff),
-        Icon::Mansion => (14, 0xffffff),
-        Icon::Monument => (15, 0xffffff),
-        Icon::BannerWhite => (13, 0xffffff),
-        Icon::BannerOrange => (13, 0xf9801d),
-        Icon::BannerMagenta => (13, 0xc74ebd),
-        Icon::BannerLightBlue => (13, 0x3ab3da),
-        Icon::BannerYellow => (13, 0xfed83d),
-        Icon::BannerLime => (13, 0x80c71f),
-        Icon::BannerPink => (13, 0xf38baa),
-        Icon::BannerGray => (13, 0x474f52),
-        Icon::BannerLightGray => (13, 0x9d9d97),
-        Icon::BannerCyan => (13, 0x169c9c),
-        Icon::BannerPurple => (13, 0x8932b8),
-        Icon::BannerBlue => (13, 0x3c44aa),
-        Icon::BannerBrown => (13, 0x835432),
-        Icon::BannerGreen => (13, 0x5e7c16),
-        Icon::BannerRed => (13, 0xb02e26),
-        Icon::BannerBlack => (13, 0x1d1d21),
-        Icon::RedX => (4, 0xffffff),
-        Icon::VillageDesert => (17, 0xffffff),
-        Icon::VillagePlains => (18, 0xffffff),
-        Icon::VillageSavanna => (19, 0xffffff),
-        Icon::VillageSnowy => (20, 0xffffff),
-        Icon::VillageTaiga => (21, 0xffffff),
-        Icon::JungleTemple => (22, 0xffffff),
-        Icon::SwampHut => (23, 0xffffff),
-        Icon::TrialChambers => (24, 0xffffff),
-        Icon::AbandonedCamp => (25, 0xffffff),
-        Icon::AncientCity => (26, 0xffffff),
-        Icon::DesertPyramid => (28, 0xffffff),
-        Icon::Mineshaft => (27, 0xffffff),
-        Icon::OceanRuinWarm => (29, 0xffffff),
-    };
-    (id, 0xFF00_0000 | rgb)
+use geyserite_protocol_java::packets::MapIconType;
+use serde::Deserialize;
+
+use crate::util::entity_utils::pascal_to_snake_case;
+
+/// An entry of `map_decorations.json`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct BedrockMapIcon {
+    #[serde(rename = "bedrock_id")]
+    pub id: u8,
+    /// The number in the file has a sign, as in Java
+    #[serde(rename = "color", default = "white")]
+    argb: i32,
+}
+
+fn white() -> i32 {
+    -1
+}
+
+impl BedrockMapIcon {
+    /// `None` if Bedrock has nothing like this icon
+    pub fn of(icon: MapIconType) -> Option<&'static Self> {
+        ICONS.get(&icon)
+    }
+
+    pub fn argb(&self) -> u32 {
+        self.argb as u32
+    }
+
+    /// Like Java, we don't start if we don't understand the mappings
+    pub fn load() {
+        tracing::debug!("Loaded {} map decoration mappings", ICONS.len());
+    }
+}
+
+static ICONS: LazyLock<HashMap<MapIconType, BedrockMapIcon>> = LazyLock::new(|| {
+    let mappings: HashMap<String, BedrockMapIcon> =
+        serde_json::from_str(&crate::resources::text("mappings/map_decorations.json"))
+            .expect("map_decorations.json is valid");
+    // The icons are named after their identifier: RedMarker is red_marker
+    let icons: HashMap<String, MapIconType> = MapIconType::VALUES
+        .iter()
+        .map(|icon| (format!("minecraft:{}", pascal_to_snake_case(&format!("{icon:?}"))), *icon))
+        .collect();
+    mappings
+        .into_iter()
+        .map(|(name, mapping)| {
+            let icon = icons.get(&name).unwrap_or_else(|| panic!("unknown map decoration {name}"));
+            (*icon, mapping)
+        })
+        .collect()
+});
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn icons_have_an_id_and_a_color() {
+        let icon = |icon| BedrockMapIcon::of(icon).map(|it| (it.id, it.argb()));
+        assert_eq!(icon(MapIconType::Frame), Some((7, 0xFFFF_FFFF)));
+        assert_eq!(icon(MapIconType::BannerRed), Some((13, 0xFFB0_2E26)));
+        let without: Vec<_> = MapIconType::VALUES.iter().filter(|it| BedrockMapIcon::of(**it).is_none()).collect();
+        assert!(without.is_empty(), "{without:?}");
+    }
 }

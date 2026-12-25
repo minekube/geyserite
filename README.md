@@ -73,6 +73,10 @@ to the config. Keep that file when you move the server.
 A host that routes RakNet or signaling to this machine on another port sets `GEYSER_RAKNET_PORT` or
 `GEYSER_SIGNALING_PORT`. Players still use `port`.
 
+With `mode: nxs` or `hybrid` under `signaling`, players find the server through the external signaling service
+at `nxs.endpoint`. Geyserite never contacts it in the default mode, `builtin`. To see what NetherNet does, set
+`GEYSER_NETHERNET_LOG_LEVEL=DEBUG`.
+
 ### Profiling
 
 The running binary can tell where its processor time and its memory go, without a rebuild. Type into its console:

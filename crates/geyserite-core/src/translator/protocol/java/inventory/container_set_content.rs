@@ -18,7 +18,6 @@ pub struct JavaContainerSetContentTranslator;
 
 impl PacketTranslator<ClientboundContainerSetContentPacket> for JavaContainerSetContentTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundContainerSetContentPacket) {
-        let _turn = session.inventory_turn();
         let Some(holder) = session.get_inventory(packet.container_id) else {
             return;
         };

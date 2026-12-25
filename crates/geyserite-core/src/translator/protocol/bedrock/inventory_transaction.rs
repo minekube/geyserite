@@ -8,9 +8,8 @@ use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
     sound_events, ContainerOpenPacket, ContainerType, InventorySourceFlag, InventorySourceType,
-    InventoryTransactionPacket, InventoryTransactionType, LevelSoundEventPacket, PlaySoundPacket,
+    InventoryTransactionPacket, InventoryTransactionType, LevelSoundEventPacket,
 };
-use bedrock_protocol_rs::types::Vector3f;
 use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 use geyserite_protocol_java::packets::serverbound::{
     Direction, GameMode, Hand, PlayerActionStatus, ServerboundUseItemOnPacket,
@@ -355,7 +354,7 @@ fn use_item_in_air(session: &GeyserSession, packet: &InventoryTransactionPacket,
     }
     session.remember_current_book(&stack);
     if held_item == "minecraft:goat_horn" && !session.world_cache().has_cooldown(session, &stack) {
-        play_goat_horn(session, packet, &stack);
+        play_goat_horn(session, &stack);
     }
 
     session.use_item(Hand::MainHand);
@@ -388,7 +387,7 @@ fn restore_skin_below_swapped_head(session: &GeyserSession, packet: &InventoryTr
 }
 
 /// The server only tells the other players about the sound
-fn play_goat_horn(session: &GeyserSession, packet: &InventoryTransactionPacket, horn: &GeyserItemStack) {
+fn play_goat_horn(session: &GeyserSession, horn: &GeyserItemStack) {
     let component = horn.get_component(
         "minecraft:goat_horn",
         &session.component_cache().read(),
@@ -396,8 +395,7 @@ fn play_goat_horn(session: &GeyserSession, packet: &InventoryTransactionPacket, 
     );
     let Some(DataComponentValue::Instrument(holder)) = component else { return };
     let Some(instrument) = GeyserInstrument::from_component(&session.java_registries(), &holder) else { return };
-    let position = &packet.player_position;
-    let position = Vector3f::new(position.x, position.y, position.z);
+    let position = session.player_entity().bedrock_position(session).into();
     if let Some(known) = instrument.bedrock_instrument {
         session.send_packet(
             &LevelSoundEventPacket::new(sound_events::GOAT_CALL_0 + known.bedrock_id() as u32, position)
@@ -405,8 +403,7 @@ fn play_goat_horn(session: &GeyserSession, packet: &InventoryTransactionPacket, 
                 .with_identifier("minecraft:player"),
         );
     } else if let Some(sound) = &instrument.sound_event {
-        let sound = crate::util::sound::translate_play_sound(sound);
-        session.send_packet(&PlaySoundPacket::new(sound, position, instrument.range / 16.0, 1.0));
+        crate::util::sound::play_sound(session, sound, position, instrument.range / 16.0, 1.0);
     }
 }
 
@@ -652,7 +649,7 @@ mod tests {
     use super::*;
     use crate::inventory::holder::block::block_state_id;
     use bedrock_protocol_rs::packet::{InventoryActionData, InventorySource, ItemData};
-    use bedrock_protocol_rs::types::Vector3i;
+    use bedrock_protocol_rs::types::{Vector3f, Vector3i};
     use bytes::{Bytes, BytesMut};
     use geyserite_protocol_java::packets::serverbound::{
         ServerboundContainerClickPacket, ServerboundPlayerActionPacket,
@@ -926,6 +923,30 @@ mod tests {
             click(&session, InventoryTransactionType::ItemUse, 1);
             assert_eq!(sent(&session), if is_used { &[USE][..] } else { &[] }, "{item}");
         }
+    }
+
+    #[tokio::test]
+    async fn horns_that_bedrock_lacks_play_their_sound() {
+        use bedrock_protocol_rs::packet::PlaySoundPacket;
+        use geyserite_protocol_java::data::component::{DataComponents, Instrument, InstrumentHolder};
+        use geyserite_protocol_java::data::Sound;
+
+        let session = GeyserSession::for_test().await;
+        let mut components = DataComponents::new();
+        let instrument = Instrument {
+            sound_event: Sound::Custom { name: "minecraft:entity.parrot.imitate.evoker".to_string(), range: None },
+            use_duration: 7.0,
+            range: 32.0,
+            durability_damage: 0,
+            description: r#""Horn""#.to_string(),
+        };
+        let instrument = DataComponentValue::Instrument(InstrumentHolder::Custom(instrument));
+        components.put(DataComponentType::Instrument, instrument);
+        play_goat_horn(&session, &GeyserItemStack::with_data_components(1, 1, components));
+
+        let sent = &session.take_sent::<PlaySoundPacket>()[0];
+        let expected = ("mob.evocation_illager.cast_spell", 2.0 * 0.6, 1.8);
+        assert_eq!((sent.sound.as_str(), sent.volume, sent.pitch), expected);
     }
 
     #[tokio::test]

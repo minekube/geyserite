@@ -275,7 +275,7 @@ impl CustomItemContext<'_> {
     /// What happens while the item is used: eating it, throwing it or drawing it like a bow
     fn add_use(&self, properties: &mut Compound, components: &mut Compound) {
         let own = self.definition.components();
-        let vanilla = self.vanilla_mapping.bedrock_identifier.as_str();
+        let vanilla = self.vanilla_mapping.map_or("", |mapping| &mapping.bedrock_identifier);
 
         // Tridents need it for their animation in third person
         let consume = match component!(self, Consumable) {
@@ -301,7 +301,7 @@ impl CustomItemContext<'_> {
 
         if let Some(cooldown) = component!(self, UseCooldown) {
             let group = cooldown.cooldown_group.as_ref();
-            let category = group.unwrap_or(&self.vanilla_mapping.java_identifier).as_str();
+            let category = group.unwrap_or(&self.java_identifier).as_str();
             let cooldown = nbt! { "category": category, "duration": cooldown.seconds };
             components.insert("minecraft:cooldown", cooldown);
         }
@@ -375,11 +375,13 @@ impl CustomItemContext<'_> {
         let mapping = self.vanilla_mapping;
         let block_placer = match own.get(&geyser::block_placer()) {
             Some(placer) => Some((placer.block.to_string(), placer.use_block_icon)),
-            None => match mapping.bedrock_identifier.as_str() {
+            None => match mapping.map_or("", |mapping| &mapping.bedrock_identifier) {
                 "minecraft:fire_charge" | "minecraft:flint_and_steel" => {
                     Some(("minecraft:fire".to_string(), false))
                 }
-                block if mapping.default_block_state_id != 0 => Some((block.to_string(), false)),
+                block if mapping.is_some_and(|mapping| mapping.default_block_state_id != 0) => {
+                    Some((block.to_string(), false))
+                }
                 _ => None,
             },
         };
@@ -391,7 +393,7 @@ impl CustomItemContext<'_> {
             };
             components.insert("minecraft:block_placer", placer);
         }
-        if mapping.is_entity_placer || own.get(&geyser::entity_placer()).is_some() {
+        if mapping.is_some_and(|mapping| mapping.is_entity_placer) || own.get(&geyser::entity_placer()).is_some() {
             // It's okay that this isn't the actual entity, since we control what really spawns
             let placer = nbt! {
                 "dispense_on": List::String(Vec::new()),

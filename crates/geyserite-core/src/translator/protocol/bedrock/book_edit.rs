@@ -31,7 +31,6 @@ impl PacketTranslator<BookEditPacket> for BedrockBookEditTranslator {
             return;
         }
 
-        let _turn = session.inventory_turn();
         let (book, slot) = {
             let inventory = session.player_inventory().read();
             (inventory.item_in_hand().clone(), inventory.held_item_slot())
