@@ -15,7 +15,7 @@ use super::avatar::Avatar;
 use super::provider::{self, Loader};
 use super::textures::Textures;
 use super::types::{Cape, GameProfileData, Skin, SkinData, SkinGeometry};
-use crate::auth::{offline_uuid, ClientData};
+use crate::auth::{offline_uuid, SkinData as LoginSkin};
 use crate::session::GeyserSession;
 use crate::util::player_list_utils;
 
@@ -205,8 +205,7 @@ pub fn request_and_handle_skin_and_cape(session: &GeyserSession, avatar: Avatar)
 /// Keeps what a Bedrock player looks like, for the others on this proxy.
 ///
 /// Ported from: `SkinManager.handleBedrockSkin`
-pub fn handle_bedrock_skin(player: Uuid, client_data: &ClientData) {
-    let skin = &client_data.skin;
+pub fn handle_bedrock_skin(player: Uuid, skin: &LoginSkin) {
     if is_image(&skin.skin_data) && !skin.persona_skin {
         provider::store_bedrock_skin(player, &skin.skin_id, &skin.skin_data);
         if skin.skin_resource_patch.len() + skin.geometry_data.len() <= MAX_GEOMETRY_SIZE {

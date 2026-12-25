@@ -162,8 +162,10 @@ pub struct GeyserSession {
     username: RwLock<String>,
     /// Authentication chain data from login (identity, Xbox auth status)
     auth_chain_data: RwLock<Option<crate::auth::AuthChainData>>,
-    /// Client data from login (device info, skin data)
+    /// Client data from login (device info), without the skin
     client_data: RwLock<Option<crate::auth::ClientData>>,
+    /// The skin from the login, until the player is logged in on the Java server
+    login_skin: Mutex<Option<Box<crate::auth::SkinData>>>,
     /// Waits for the player to spawn, see [`Self::send_floodgate_skin`]
     pending_floodgate_skin: parking_lot::Mutex<Option<crate::skin::ConvertedSkin>>,
 
@@ -592,6 +594,7 @@ impl GeyserSession {
             username: RwLock::new(String::new()),
             auth_chain_data: RwLock::new(None),
             client_data: RwLock::new(None),
+            login_skin: Mutex::default(),
             pending_floodgate_skin: parking_lot::Mutex::new(None),
             upstream: RwLock::new(UpstreamSession::new(connection, protocol_version)),
             downstream: RwLock::new(None),
@@ -898,7 +901,9 @@ impl GeyserSession {
     }
 
     /// Set client data from login
-    pub fn set_client_data(&self, data: crate::auth::ClientData) {
+    pub fn set_client_data(&self, mut data: crate::auth::ClientData) {
+        // Hundreds of kilobytes, and the rest of the data is read often
+        *self.login_skin.lock() = Some(Box::new(std::mem::take(&mut data.skin)));
         self.input_cache().set_input_mode(InputMode::from_id(data.current_input_mode as i64).unwrap_or_default());
         *self.client_data.write() = Some(data);
 
@@ -913,7 +918,12 @@ impl GeyserSession {
         }
     }
 
-    /// Get client data
+    /// The skin that the client brought. It is only there for the first who asks.
+    pub fn take_login_skin(&self) -> Option<Box<crate::auth::SkinData>> {
+        self.login_skin.lock().take()
+    }
+
+    /// Get client data, which has no skin
     pub fn client_data(&self) -> Option<crate::auth::ClientData> {
         self.client_data.read().clone()
     }

@@ -215,7 +215,7 @@ pub fn determine_fallback_skin_data(uuid: Uuid) -> SkinData {
     fallback_skin_data(uuid, !online && connection_by_uuid(&uuid).is_some())
 }
 
-fn fallback_skin_data(uuid: Uuid, is_bedrock: bool) -> SkinData {
+pub(crate) fn fallback_skin_data(uuid: Uuid, is_bedrock: bool) -> SkinData {
     let (skin, cape) = if is_bedrock {
         (BEDROCK_SKINS.get(&uuid), BEDROCK_CAPES.get(&uuid))
     } else {
@@ -577,14 +577,14 @@ mod tests {
         let default = provided::default_player_skin(uuid);
         assert_eq!(fallback_skin_data(uuid, true).skin.texture_url, default.0.texture_url);
 
-        let mut client_data = crate::auth::ClientData::default();
-        client_data.skin.skin_id = "own skin".to_string();
-        client_data.skin.skin_data = vec![7; 64 * 64 * 4];
-        client_data.skin.skin_resource_patch = "own patch".to_string();
-        client_data.skin.geometry_data = "own geometry".to_string();
-        client_data.skin.cape_id = "own cape".to_string();
-        client_data.skin.cape_data = vec![8; 64 * 32 * 4];
-        crate::skin::manager::handle_bedrock_skin(uuid, &client_data);
+        let mut own = crate::auth::SkinData::default();
+        own.skin_id = "own skin".to_string();
+        own.skin_data = vec![7; 64 * 64 * 4];
+        own.skin_resource_patch = "own patch".to_string();
+        own.geometry_data = "own geometry".to_string();
+        own.cape_id = "own cape".to_string();
+        own.cape_data = vec![8; 64 * 32 * 4];
+        crate::skin::manager::handle_bedrock_skin(uuid, &own);
 
         let shown = fallback_skin_data(uuid, true);
         assert_eq!(shown.skin.texture_url, "own skin");
@@ -594,10 +594,10 @@ mod tests {
 
         // Someone else with the same ids gets their own images
         let other = Uuid::from_u128(0xBEE);
-        client_data.skin.skin_data = vec![9; 64 * 64 * 4];
-        client_data.skin.cape_data = vec![9; 256 * 256 * 4];
-        client_data.skin.geometry_data = " ".repeat(512 * 1024);
-        crate::skin::manager::handle_bedrock_skin(other, &client_data);
+        own.skin_data = vec![9; 64 * 64 * 4];
+        own.cape_data = vec![9; 256 * 256 * 4];
+        own.geometry_data = " ".repeat(512 * 1024);
+        crate::skin::manager::handle_bedrock_skin(other, &own);
         assert_eq!(fallback_skin_data(uuid, true).skin.skin_data()[0], 7);
         let shown = fallback_skin_data(other, true);
         assert_eq!(shown.skin.skin_data()[0], 9);
