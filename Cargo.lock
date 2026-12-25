@@ -1904,15 +1904,21 @@ dependencies = [
  "geyserite-core",
  "geyserite-debug",
  "geyserite-protocol-java",
+ "nbtx",
+ "p384 0.13.1",
  "parking_lot",
  "rak-rs",
+ "rand 0.8.5",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "snap",
  "thiserror 1.0.69",
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "uuid",
+ "valence_nbt",
 ]
 
 [[package]]

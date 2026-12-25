@@ -1,0 +1,426 @@
+//! What a client knows about the game, only from the packets it got
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+
+use bedrock_protocol_rs::codec::{codec, PacketRecipient};
+use bedrock_protocol_rs::packet::*;
+use bedrock_protocol_rs::types::{EntityDataMap, EntityDataValue, ItemData, Vector3f};
+use bedrock_protocol_rs::BedrockPacket;
+use bytes::{Bytes, BytesMut};
+use uuid::Uuid;
+
+use super::chunk::{block_name, read_nbt, Chunk, Height};
+use super::PROTOCOL;
+
+/// The eyes of a player, which is the position Bedrock uses for them
+pub const EYES: f32 = 1.62;
+/// The same mistake in every packet should not fill the memory
+const MAX_PROBLEMS: usize = 50;
+
+pub const INVENTORY: u32 = 0;
+pub const ARMOR: u32 = 120;
+
+pub struct SeenEntity {
+    pub unique_id: i64,
+    pub identifier: String,
+    /// Only of players
+    pub player: Option<(Uuid, String)>,
+    /// Of the feet
+    pub position: Vector3f,
+    pub yaw: f32,
+    pub metadata: EntityDataMap,
+    pub hand: ItemData,
+    /// From the helmet to the boots
+    pub armor: Vec<ItemData>,
+}
+
+#[derive(Default)]
+pub struct ClientState {
+    pub runtime_id: u64,
+    pub unique_id: i64,
+    pub spawned: bool,
+    /// Whether a dimension is being loaded
+    pub changes_dimension: bool,
+    pub dimension: i32,
+    /// Of the eyes
+    pub position: Vector3f,
+    pub yaw: f32,
+    /// Not answered yet
+    pub teleported: bool,
+    pub game_type: i32,
+    pub attributes: HashMap<String, f32>,
+    pub abilities: Option<UpdateAbilitiesPacket>,
+    pub item_names: HashMap<i32, String>,
+    pub containers: HashMap<u32, Vec<ItemData>>,
+    pub open_container: Option<ContainerOpenPacket>,
+    pub hotbar_slot: u8,
+    pub entities: HashMap<u64, SeenEntity>,
+    pub metadata: EntityDataMap,
+    pub players: HashMap<Uuid, PlayerListEntry>,
+    pub chunks: HashMap<(i32, i32), Chunk>,
+    /// Block entities that were sent on their own, by where they are
+    pub block_entities: HashMap<(i32, i32, i32), nbtx::NbtMap>,
+    /// Everything received, without the chunks. Empty if nobody wants to look at it.
+    pub history: Vec<(&'static str, Arc<dyn BedrockPacket>)>,
+    pub keeps_history: bool,
+    pub received: BTreeMap<&'static str, usize>,
+    /// Why the connection ended
+    pub ended: Option<String>,
+    /// What a real client could not have understood
+    pub problems: Vec<String>,
+}
+
+impl ClientState {
+    pub(super) fn new(keeps_history: bool) -> Self {
+        Self { keeps_history, ..Self::default() }
+    }
+
+    fn problem(&mut self, problem: String) {
+        if self.problems.len() < MAX_PROBLEMS && !self.problems.contains(&problem) {
+            self.problems.push(problem);
+        }
+    }
+
+    /// Reads a packet and takes note of what it says. The packet has to be exactly what our own
+    /// codec writes, byte for byte.
+    pub(super) fn receive(&mut self, id: u32, payload: Bytes) -> Option<Arc<dyn BedrockPacket>> {
+        let codec = codec(PROTOCOL).expect("the newest version has a codec");
+        // The other bits say which player of a splitscreen it is for
+        let Some(definition) = codec.definition(id & 0x3FF) else {
+            self.problem(format!("got a packet with the id {id}, which {PROTOCOL} does not have"));
+            return None;
+        };
+        let name = definition.name;
+        *self.received.entry(name).or_default() += 1;
+        if definition.recipient == PacketRecipient::Server {
+            self.problem(format!("got {name}, which only clients send"));
+        }
+        let mut remaining = payload.clone();
+        let packet = match codec.try_decode(&mut remaining, id & 0x3FF) {
+            Ok(packet) => packet,
+            Err(error) => {
+                self.problem(format!("{name} of {} bytes can not be decoded: {error}", payload.len()));
+                return None;
+            }
+        };
+        if !remaining.is_empty() {
+            self.problem(format!("{name} of {} bytes has {} bytes too many", payload.len(), remaining.len()));
+        }
+        let mut encoded = BytesMut::new();
+        match codec.try_encode(&mut encoded, packet.as_ref()) {
+            Err(error) => self.problem(format!("{name} can not be encoded again: {error}")),
+            Ok(()) if encoded != payload => {
+                let at = encoded.iter().zip(&payload).take_while(|(ours, theirs)| ours == theirs).count();
+                self.problem(format!(
+                    "{name} of {} bytes gets {} bytes when it is encoded again, the first difference is at {at}",
+                    payload.len(),
+                    encoded.len()
+                ));
+            }
+            Ok(()) => {}
+        }
+        let packet: Arc<dyn BedrockPacket> = packet.into();
+        self.apply(name, packet.as_ref());
+        // Chunks are big, and the world has them
+        if self.keeps_history && id != LevelChunkPacket::packet_id() {
+            self.history.push((name, packet.clone()));
+        }
+        Some(packet)
+    }
+
+    fn apply(&mut self, name: &'static str, packet: &dyn BedrockPacket) {
+        let any = packet.as_any();
+        macro_rules! on {
+            ($($type:ty => |$packet:ident| $body:expr;)*) => {
+                $(if let Some($packet) = any.downcast_ref::<$type>() {
+                    $body;
+                    return;
+                })*
+            };
+        }
+        on! {
+            StartGamePacket => |p| {
+                self.runtime_id = p.runtime_entity_id;
+                self.unique_id = p.unique_entity_id;
+                self.position = p.player_position;
+                self.dimension = p.dimension_id;
+                self.game_type = p.player_game_type as i32;
+            };
+            ItemComponentPacket => |p| {
+                self.item_names = p.items.iter().map(|it| (i32::from(it.runtime_id), it.identifier.clone())).collect();
+            };
+            PlayStatusPacket => |p| if p.status == PlayStatus::PlayerSpawn {
+                self.changes_dimension = false;
+            };
+            ChangeDimensionPacket => |p| {
+                self.dimension = p.dimension;
+                self.position = p.position;
+                self.changes_dimension = true;
+                self.chunks.clear();
+                self.block_entities.clear();
+                self.entities.clear();
+            };
+            LevelChunkPacket => |p| self.on_chunk(p);
+            UpdateBlockPacket => |p| if p.data_layer == 0 {
+                self.set_block((p.block_position_x, p.block_position_y, p.block_position_z), p.definition_runtime_id);
+            };
+            UpdateSubChunkBlocksPacket => |p| for block in &p.standard_blocks {
+                self.set_block((block.position_x, block.position_y, block.position_z), block.runtime_id);
+            };
+            BlockEntityDataPacket => |p| {
+                let at = p.block_position;
+                match read_nbt(&p.data) {
+                    Ok(nbt) => {
+                        let said = (nbt.get_int("x"), nbt.get_int("y"), nbt.get_int("z"));
+                        if said != (Some(at.x), Some(at.y), Some(at.z)) || nbt.get_string("id").is_none() {
+                            self.problem(format!(
+                                "BlockEntityData for {} {} {} says it is {:?} at {said:?}",
+                                at.x, at.y, at.z, nbt.get_string("id"),
+                            ));
+                        }
+                        self.block_entities.insert((at.x, at.y, at.z), nbt);
+                    }
+                    Err(error) => self.problem(format!("BlockEntityData is broken NBT: {error:#}")),
+                }
+            };
+            MovePlayerPacket => |p| if p.runtime_entity_id == self.runtime_id {
+                self.position = p.position;
+                self.yaw = p.rotation.y;
+                self.teleported = true;
+            } else if let Some(entity) = self.entity(name, p.runtime_entity_id) {
+                entity.position = Vector3f::new(p.position.x, p.position.y - EYES, p.position.z);
+                entity.yaw = p.rotation.y;
+            };
+            SetPlayerGameTypePacket => |p| self.game_type = p.game_type;
+            UpdateAbilitiesPacket => |p| if p.unique_entity_id == self.unique_id {
+                self.abilities = Some(p.clone());
+            } else if !self.entities.values().any(|entity| entity.unique_id == p.unique_entity_id) {
+                self.problem(format!("UpdateAbilities is for the entity {}, which nobody knows", p.unique_entity_id));
+            };
+            UpdateAttributesPacket => |p| if p.runtime_entity_id == self.runtime_id {
+                self.attributes.extend(p.attributes.iter().map(|it| (it.name.clone(), it.value)));
+            } else {
+                self.entity(name, p.runtime_entity_id);
+            };
+            SetEntityDataPacket => |p| {
+                let known = if p.runtime_entity_id == self.runtime_id {
+                    Some(&mut self.metadata)
+                } else {
+                    self.entity(name, p.runtime_entity_id).map(|entity| &mut entity.metadata)
+                };
+                if let Some(metadata) = known {
+                    merge(metadata, &p.metadata);
+                }
+            };
+            InventoryContentPacket => |p| { self.containers.insert(p.container_id, p.contents.clone()); };
+            InventorySlotPacket => |p| {
+                let slots = self.containers.entry(p.container_id).or_default();
+                let slot = p.slot as usize;
+                if slots.len() <= slot {
+                    slots.resize(slot + 1, ItemData::AIR);
+                }
+                slots[slot] = p.item.clone();
+            };
+            ContainerOpenPacket => |p| self.open_container = Some(p.clone());
+            ContainerClosePacket => |_p| self.open_container = None;
+            PlayerHotbarPacket => |p| self.hotbar_slot = p.selected_hotbar_slot as u8;
+            MobEquipmentPacket => |p| if p.runtime_entity_id == self.runtime_id {
+                self.hotbar_slot = p.hotbar_slot;
+            } else if let Some(entity) = self.entity(name, p.runtime_entity_id) {
+                if p.container_id == 0 {
+                    entity.hand = p.item.clone();
+                }
+            };
+            MobArmorEquipmentPacket => |p| if p.runtime_entity_id != self.runtime_id {
+                if let Some(entity) = self.entity(name, p.runtime_entity_id) {
+                    entity.armor = [&p.helmet, &p.chestplate, &p.leggings, &p.boots].map(ItemData::clone).into();
+                }
+            };
+            PlayerListPacket => |p| match &p.action {
+                PlayerListAction::Add(added) => {
+                    self.players.extend(added.iter().map(|player| (player.uuid, player.clone())));
+                }
+                PlayerListAction::Remove(removed) => self.players.retain(|uuid, _| !removed.contains(uuid)),
+            };
+            PlayerSkinPacket => |p| match self.players.get_mut(&p.uuid) {
+                Some(player) => player.skin = p.skin.clone(),
+                None => self.problem(format!("PlayerSkin is for {}, who is not in the player list", p.uuid)),
+            };
+            AddPlayerPacket => |p| {
+                let feet = Vector3f::new(p.position.0, p.position.1, p.position.2);
+                self.add_entity(name, p.runtime_entity_id, SeenEntity {
+                    unique_id: p.abilities.unique_entity_id,
+                    identifier: "minecraft:player".to_owned(),
+                    player: Some((p.uuid, p.username.clone())),
+                    position: feet,
+                    yaw: p.rotation.1,
+                    metadata: p.metadata.clone(),
+                    hand: p.hand.clone(),
+                    armor: Vec::new(),
+                });
+            };
+            AddEntityPacket => |p| self.add_entity(name, p.runtime_entity_id, SeenEntity {
+                metadata: p.metadata.clone(),
+                yaw: p.rotation.1,
+                ..plain(p.unique_entity_id, &p.identifier, Vector3f::new(p.position.0, p.position.1, p.position.2))
+            });
+            AddItemEntityPacket => |p| self.add_entity(name, p.runtime_entity_id, SeenEntity {
+                hand: p.item_in_hand.clone(),
+                ..plain(p.unique_entity_id, "minecraft:item", Vector3f::new(p.position.0, p.position.1, p.position.2))
+            });
+            AddPaintingPacket => |p| {
+                self.add_entity(name, p.runtime_entity_id, plain(p.unique_entity_id, "minecraft:painting", p.position));
+            };
+            RemoveEntityPacket => |p| self.entities.retain(|_, entity| entity.unique_id != p.unique_entity_id);
+            MoveEntityAbsolutePacket => |p| if p.runtime_entity_id != self.runtime_id {
+                if let Some(entity) = self.entity(name, p.runtime_entity_id) {
+                    entity.position = p.position;
+                    entity.yaw = p.rotation.y;
+                }
+            };
+            MoveEntityDeltaPacket => |p| if let Some(entity) = self.entity(name, p.runtime_entity_id) {
+                use MoveEntityDeltaFlag as Flag;
+                let has = |flag: Flag| p.flags & flag.bit() != 0;
+                for (flag, value, new) in [
+                    (Flag::HasX, &mut entity.position.x, p.x),
+                    (Flag::HasY, &mut entity.position.y, p.y),
+                    (Flag::HasZ, &mut entity.position.z, p.z),
+                    (Flag::HasYaw, &mut entity.yaw, p.yaw),
+                ] {
+                    if has(flag) {
+                        *value = new;
+                    }
+                }
+            };
+            SetEntityMotionPacket => |p| self.check_entity(name, p.runtime_entity_id);
+            EntityEventPacket => |p| self.check_entity(name, p.runtime_entity_id);
+            MobEffectPacket => |p| self.check_entity(name, p.runtime_entity_id);
+            DisconnectPacket => |p| self.ended = Some(format!("the server said: {}", p.kick_message));
+        }
+    }
+
+    fn on_chunk(&mut self, packet: &LevelChunkPacket) {
+        let place = format!("the chunk {} {} of dimension {}", packet.chunk_x, packet.chunk_z, packet.dimension_id);
+        if packet.dimension_id != self.dimension {
+            self.problem(format!("{place} came while the player was in {}", self.dimension));
+            return;
+        }
+        let height = match packet.dimension_id {
+            0 => Height { lowest: -4, count: 24 },
+            1 => Height { lowest: 0, count: 8 },
+            _ => Height { lowest: 0, count: 16 },
+        };
+        match Chunk::read(packet, height) {
+            Ok(chunk) => {
+                self.chunks.insert((packet.chunk_x, packet.chunk_z), chunk);
+            }
+            Err(error) => self.problem(format!("{place} is broken: {error:#}")),
+        }
+    }
+
+    fn set_block(&mut self, (x, y, z): (i32, i32, i32), block: u32) {
+        if let Some(chunk) = self.chunks.get_mut(&(x >> 4, z >> 4)) {
+            chunk.set_block(x, y, z, block);
+        }
+    }
+
+    fn add_entity(&mut self, name: &str, runtime_id: u64, entity: SeenEntity) {
+        if runtime_id == self.runtime_id {
+            self.problem(format!("{name} has the id of the player itself"));
+        }
+        let unique_id = entity.unique_id;
+        if self.entities.values().any(|other| other.unique_id == unique_id) {
+            self.problem(format!("{name} adds {}, but its id already belongs to another entity", entity.identifier));
+        }
+        self.entities.insert(runtime_id, entity);
+    }
+
+    /// The entity a packet is about. That it exists finds packets with an id that means something else.
+    fn entity(&mut self, packet: &str, runtime_id: u64) -> Option<&mut SeenEntity> {
+        if !self.entities.contains_key(&runtime_id) {
+            self.problem(format!("{packet} is for the entity {runtime_id}, which the client does not know"));
+        }
+        self.entities.get_mut(&runtime_id)
+    }
+
+    fn check_entity(&mut self, packet: &str, runtime_id: u64) {
+        if runtime_id != self.runtime_id {
+            self.entity(packet, runtime_id);
+        }
+    }
+
+    pub fn feet(&self) -> Vector3f {
+        Vector3f::new(self.position.x, self.position.y - EYES, self.position.z)
+    }
+
+    /// The name of a block, or nothing where no chunk is loaded
+    pub fn block(&self, x: i32, y: i32, z: i32) -> Option<&'static str> {
+        self.chunks.get(&(x >> 4, z >> 4))?.block(x, y, z).map(block_name)
+    }
+
+    pub fn block_id(&self, x: i32, y: i32, z: i32) -> Option<u32> {
+        self.chunks.get(&(x >> 4, z >> 4))?.block(x, y, z)
+    }
+
+    pub fn item_name(&self, item: &ItemData) -> &str {
+        if item.is_air() {
+            return "minecraft:air";
+        }
+        self.item_names.get(&item.runtime_id).map_or("an unknown item", String::as_str)
+    }
+
+    /// What is in a slot, as its name and count
+    pub fn slot(&self, container: u32, slot: usize) -> (&str, u16) {
+        let item = self.containers.get(&container).and_then(|items| items.get(slot));
+        item.map_or(("minecraft:air", 0), |item| (self.item_name(item), item.count))
+    }
+
+    pub fn player(&self, name: &str) -> Option<&SeenEntity> {
+        self.entities.values().find(|entity| entity.player.as_ref().is_some_and(|(_, other)| other == name))
+    }
+
+    /// Entities of a type, such as `minecraft:horse`
+    pub fn entities_of<'a>(&'a self, identifier: &'a str) -> impl Iterator<Item = &'a SeenEntity> {
+        self.entities.values().filter(move |entity| entity.identifier == identifier)
+    }
+
+    pub fn has_ability(&self, ability: Ability) -> bool {
+        let layers = self.abilities.iter().flat_map(|it| &it.ability_layers);
+        let bit = 1 << ability as u32;
+        layers.fold(false, |has, layer| if layer.abilities_set & bit != 0 { layer.ability_values & bit != 0 } else { has })
+    }
+}
+
+fn plain(unique_id: i64, identifier: &str, position: Vector3f) -> SeenEntity {
+    SeenEntity {
+        unique_id,
+        identifier: identifier.to_owned(),
+        player: None,
+        position,
+        yaw: 0.0,
+        metadata: EntityDataMap::default(),
+        hand: ItemData::AIR,
+        armor: Vec::new(),
+    }
+}
+
+/// An update only has what changed
+fn merge(known: &mut EntityDataMap, update: &EntityDataMap) {
+    known.entries.extend(update.entries.iter().map(|(id, value)| (*id, value.clone())));
+    if update.flags != 0 {
+        known.flags = update.flags;
+    }
+    if update.flags_extended != 0 {
+        known.flags_extended = update.flags_extended;
+    }
+}
+
+impl SeenEntity {
+    pub fn name_tag(&self) -> &str {
+        match self.metadata.get(bedrock_protocol_rs::types::entity_data_id::NAME) {
+            Some(EntityDataValue::String(name)) => name,
+            _ => "",
+        }
+    }
+}

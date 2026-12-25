@@ -3,6 +3,7 @@
 //! Signals over HTTP as retail clients do. The connection itself runs in the same [`Peer`] as on
 //! the server, which only cares about who opened the data channels when it closes them.
 
+use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -33,7 +34,9 @@ pub(in crate::network) async fn connect(
     claims: &Claims,
 ) -> Result<Connection, ConnectionError> {
     let mux = UdpMux::bind((Ipv4Addr::UNSPECIFIED, 0).into(), IpRangeSet::default())?;
-    let hosts = mux.hosts();
+    // On one machine the loopback address always works. The others can be up to a firewall or a VPN.
+    let same_machine = server.ip().is_loopback();
+    let hosts = if same_machine { vec![SocketAddr::new(server.ip(), mux.port())] } else { mux.hosts() };
     let local = local_side(&hosts, mux.port());
     let credentials = IceCreds::new();
     let mut rtc = Rtc::builder()
@@ -62,10 +65,17 @@ pub(in crate::network) async fn connect(
     let answer = signal(server, &identity.with_assertion(&offer).map_err(refused)?).await?;
 
     let theirs = Offer::parse(&answer).map_err(refused)?;
-    for candidate in &theirs.candidates {
-        rtc.add_remote_candidate(Candidate::from_sdp_string(candidate).map_err(refused)?);
+    let mut candidates: HashMap<_, _> = theirs.candidates.iter().filter_map(|candidate| endpoint_of(candidate)).collect();
+    if same_machine {
+        candidates = candidates.into_iter().map(|(at, kind)| (SocketAddr::new(server.ip(), at.port()), kind)).collect();
+        for at in candidates.keys() {
+            rtc.add_remote_candidate(Candidate::host(*at, "udp").map_err(refused)?);
+        }
+    } else {
+        for candidate in &theirs.candidates {
+            rtc.add_remote_candidate(Candidate::from_sdp_string(candidate).map_err(refused)?);
+        }
     }
-    let candidates = theirs.candidates.iter().filter_map(|candidate| endpoint_of(candidate)).collect();
     let mut api = rtc.direct_api();
     api.set_ice_controlling(true);
     api.set_remote_ice_credentials(IceCreds { ufrag: theirs.ice_ufrag, pass: theirs.ice_pwd });

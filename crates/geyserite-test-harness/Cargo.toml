@@ -25,6 +25,15 @@ bytes = { workspace = true }
 futures = { workspace = true }
 parking_lot = { workspace = true }
 
+uuid = { workspace = true }
+nbtx = { workspace = true }
+valence_nbt = { workspace = true }
+
+# Login of the clients
+p384 = { workspace = true, features = ["ecdsa"] }
+rand = { workspace = true }
+sha2 = { workspace = true }
+
 # Compression (for Bedrock packet compression)
 flate2 = { workspace = true }
 snap = "1.1"
@@ -34,10 +43,17 @@ rak-rs = { path = "../rak-rs" }
 
 # Internal crates - reuse geyserite-debug types
 geyserite-debug = { workspace = true }
-bedrock-protocol-rs = { workspace = true }
+bedrock-protocol-rs = { workspace = true, features = ["test-utils"] }
 geyserite-protocol-java = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 tracing-subscriber = { workspace = true }
 geyserite-core = { workspace = true }
+
+# Needs Docker, so only who asks for it gets it
+[[test]]
+name = "live"
+path = "tests/live/main.rs"
+harness = false
+test = false
