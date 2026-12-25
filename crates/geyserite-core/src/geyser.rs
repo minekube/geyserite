@@ -335,7 +335,7 @@ impl Geyser {
                 return Err(error);
             }
         };
-        let news = NewsHandler::start(build_data::BRANCH, build_data::build_number());
+        let news = NewsHandler::start(build_data::branch(), build_data::build_number());
         news.handle_news(NewsItemAction::OnServerStarted);
         *self.running.lock() = Some(Running {
             server,

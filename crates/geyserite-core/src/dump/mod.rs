@@ -35,7 +35,7 @@ const LOG_HOST: &str = "https://api.mclo.gs/1/log";
 /// Collects a dump. With `full`, it has addresses too. `add_log` uploads the log and links to it.
 pub async fn collect(geyser: &Geyser, full: bool, add_log: bool) -> Value {
     let config = geyser.config();
-    let commit = build_data::COMMIT;
+    let commit = build_data::commit();
     let logs = if add_log { Some(upload_log(geyser).await) } else { None };
 
     let mut platforms: BTreeMap<&str, usize> = BTreeMap::new();
@@ -97,10 +97,10 @@ pub async fn collect(geyser: &Geyser, full: bool, add_log: bool) -> Value {
         "systemTime": Local::now().to_rfc3339_opts(SecondsFormat::Secs, true),
         "systemTimeZone": iana_time_zone::get_timezone().unwrap_or_else(|_| Local::now().offset().to_string()),
         "gitInfo": {
-            "buildNumber": build_data::BUILD_NUMBER,
+            "buildNumber": build_data::build_number().to_string(),
             "git.commit.id.abbrev": commit.get(..7).unwrap_or(commit),
             "git.commit.id": commit,
-            "git.branch": build_data::BRANCH,
+            "git.branch": build_data::branch(),
         },
         "config": censored_config(&config, full),
         "userPlatforms": platforms,
