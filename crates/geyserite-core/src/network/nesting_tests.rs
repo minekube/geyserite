@@ -96,7 +96,7 @@ fn items_end_before_the_stack_does() {
                 let inventory = server.session.player_inventory().read();
                 let held = inventory.get_item(36);
                 assert!(!held.is_empty());
-                assert!(hash_stack(&server.session.registry_cache().read(), held).is_some());
+                assert!(hash_stack(&server.session.java_registries(), held).is_some());
             }
             // The same again compares both
             assert!(slot(MAX_NESTING));

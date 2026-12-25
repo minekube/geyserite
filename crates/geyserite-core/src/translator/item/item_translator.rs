@@ -748,7 +748,7 @@ fn apply_book_components_to_bedrock_nbt(
         let Some(book) = data_components.get_writable_book() else { return };
         // These have no components, but there can be format codes in the text
         let pages = book.pages.iter().take(MAXIMUM_BEDROCK_PAGE_COUNT);
-        pages.map(|it| page(convert_legacy_message(&it.raw, locale))).collect()
+        pages.map(|it| page(convert_legacy_message(&it.raw))).collect()
     } else if java_identifier == "minecraft:written_book" {
         let Some(book) = data_components.get_written_book() else { return };
         let bounded = |text: &str| nbtx::Value::String(bounded_text(text, MAXIMUM_BEDROCK_BOOK_FIELD_LENGTH));

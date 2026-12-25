@@ -79,7 +79,7 @@ pub fn convert_message_after_client_style(
 /// Converts a text in Java's legacy format.
 ///
 /// Ported from: `MessageTranslator.convertLegacyMessage(String, String)`
-pub fn convert_legacy_message(message: &str, locale: &str) -> String {
+pub fn convert_legacy_message(message: &str) -> String {
     component::legacy_to_bedrock(message, true)
 }
 
@@ -997,10 +997,10 @@ mod tests {
 
     #[test]
     fn messages_in_the_legacy_format() {
-        assert_eq!(convert_legacy_message("§m§nBold Underline", "en_US"), "§rBold Underline");
-        assert_eq!(convert_legacy_message("§r§r§d[Test]§r", "en_US"), "§r§d[Test]");
+        assert_eq!(convert_legacy_message("§m§nBold Underline"), "§rBold Underline");
+        assert_eq!(convert_legacy_message("§r§r§d[Test]§r"), "§r§d[Test]");
         // This isn't parsed
-        assert_eq!(convert_legacy_message(r#"{"text":"a"}"#, "en_US"), r#"§r{"text":"a"}"#);
+        assert_eq!(convert_legacy_message(r#"{"text":"a"}"#), r#"§r{"text":"a"}"#);
     }
 
     #[test]
