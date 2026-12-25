@@ -301,7 +301,7 @@ async fn play(players: &[Player], peers: &Peers, options: &Options) {
     let traffic: Arc<Vec<_>> = Arc::new((0..options.seconds as i32 * 20).map(|tick| traffic::tick(tick, options.mobs)).collect());
     if options.profile {
         let duration = Duration::from_secs(options.seconds.saturating_sub(1).max(1));
-        std::thread::spawn(move || profiling::print_cpu_profile(duration));
+        std::thread::spawn(move || println!("{}", profiling::functions(duration).expect("a profile")));
     }
 
     heap::WATCHED.store(options.allocations, Ordering::Relaxed);
