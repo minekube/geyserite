@@ -3,9 +3,11 @@
 //! In every scenario each packet of the proxy has to survive our codec without a changed byte, the
 //! log has to stay free of errors, and nobody may stay on the server afterwards.
 
+mod entities;
 mod join;
 mod live;
 mod players;
+mod talk;
 mod world;
 
 use std::path::{Path, PathBuf};
@@ -47,6 +49,16 @@ async fn main() -> Result<ExitCode> {
         world::death,
         world::dimensions,
         world::long_teleports,
+        entities::mob,
+        entities::dropped_item,
+        entities::item_frame,
+        entities::armor_stand,
+        entities::horse,
+        entities::villager,
+        talk::chat,
+        talk::commands,
+        talk::dialogs,
+        talk::transfer,
     ];
     let (options, names): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|it| it.starts_with('-'));
     if let Some(option) = options.iter().find(|it| *it != "--list") {

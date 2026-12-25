@@ -225,6 +225,8 @@ advanced:
             .env("NO_COLOR", "1")
             // Nobody outside has to know about the tests
             .env("GEYSER_STUN_SERVERS", "")
+            // All players come from the same address, and only three may do so within four seconds
+            .env("GEYSER_RAK_RATE_LIMITING_DISABLED", "true")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
