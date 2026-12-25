@@ -82,6 +82,9 @@ pub struct Options {
     pub version: Version,
     /// Whether to remember every packet, which costs memory in long runs
     pub keeps_history: bool,
+    /// Whether to remember the blocks, 108 MiB for a view distance of 8. Without it the chunks are read, counted
+    /// and forgotten.
+    pub keeps_blocks: bool,
     /// Whether the client has to download the resource packs, as on the first visit
     pub downloads_packs: bool,
 }
@@ -138,7 +141,7 @@ impl Client {
         let protocol_version = options.version.protocol;
         connection.set_protocol_version(protocol_version);
         connection.send(&RequestNetworkSettingsPacket { protocol_version }).await?;
-        let mut state = ClientState::new(options.version, options.keeps_history);
+        let mut state = ClientState::new(options.version, options.keeps_history, options.keeps_blocks);
         // Only what follows this packet is compressed
         let settings = connection.recv().await?;
         let [(id, payload)] = &settings[..] else {

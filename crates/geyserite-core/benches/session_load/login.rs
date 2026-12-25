@@ -63,7 +63,7 @@ static REGISTRIES: LazyLock<Vec<(&str, Vec<String>)>> = LazyLock::new(|| {
 });
 
 /// Everything up to the end of the configuration
-static CONFIGURATION: LazyLock<Vec<RawPacket>> = LazyLock::new(|| {
+pub static CONFIGURATION: LazyLock<Vec<RawPacket>> = LazyLock::new(|| {
     let state = ProtocolState::Configuration;
     let mut packets = vec![raw(state, ClientboundUpdateEnabledFeaturesPacket { features: vec!["minecraft:vanilla".into()] })];
     for (registry, names) in REGISTRIES.iter() {
