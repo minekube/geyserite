@@ -8,7 +8,6 @@ use bedrock_protocol_rs::packet::{
     sound_events, ContainerOpenPacket, ContainerType, InventorySourceFlag, InventorySourceType,
     InventoryTransactionPacket, InventoryTransactionType, LevelSoundEventPacket,
 };
-use bedrock_protocol_rs::types::Vector3f;
 use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 use geyserite_protocol_java::packets::serverbound::{
     Direction, GameMode, Hand, PlayerActionStatus, ServerboundUseItemOnPacket,
@@ -651,7 +650,7 @@ mod tests {
     use super::*;
     use crate::inventory::holder::block::block_state_id;
     use bedrock_protocol_rs::packet::{InventoryActionData, InventorySource, ItemData};
-    use bedrock_protocol_rs::types::Vector3i;
+    use bedrock_protocol_rs::types::{Vector3f, Vector3i};
     use bytes::{Bytes, BytesMut};
     use geyserite_protocol_java::packets::serverbound::{
         ServerboundContainerClickPacket, ServerboundPlayerActionPacket,
