@@ -22,8 +22,9 @@ use bedrock_protocol_rs::network::nethernet::{
     ResponseHeaders, ServerStatus, StunServers, TokenTrust,
 };
 use geyserite_api::SignalingMode;
-use tracing::{debug, error, info, warn};
+use tracing::{debug, info, warn};
 
+use super::server::own_port;
 use super::{bedrock_ping_handler, secret_value, trusted_proxies};
 use crate::auth::{prefetch_full_token_keys, validate_full_token};
 use crate::config::GeyserConfig;
@@ -62,19 +63,21 @@ impl NetherNetInfo {
     }
 }
 
-/// Starts listening as the config says.
+/// Starts listening as the config says. RakNet has `raknet_port`, if it is on.
 pub(super) async fn bind(
     geyser: &'static Geyser,
     config: &GeyserConfig,
     address: SocketAddr,
+    raknet_port: u16,
 ) -> anyhow::Result<(NetherNetListener, NetherNetInfo)> {
     let status = Box::new(move |client| bedrock_ping_handler::on_query(geyser, client));
-    listen(config, address, geyser.config_folder(), geyser.privacy_policy().clone(), status).await
+    listen(config, address, raknet_port, geyser.config_folder(), geyser.privacy_policy().clone(), status).await
 }
 
 async fn listen(
     config: &GeyserConfig,
     address: SocketAddr,
+    raknet_port: u16,
     config_folder: &Path,
     privacy_policy: Arc<PrivacyPolicy>,
     status: Box<dyn Fn(SocketAddr) -> ServerStatus + Send + Sync>,
@@ -82,7 +85,7 @@ async fn listen(
     let bedrock = &config.bedrock;
     let advanced = &config.advanced.bedrock;
     let webrtc_port = if bedrock.webrtc_port == 0 { address.port() } else { bedrock.webrtc_port };
-    if bedrock.transport.raknet() && webrtc_port == address.port() {
+    if bedrock.transport.raknet() && webrtc_port == raknet_port {
         bail!(
             "NetherNet will not start! With the \"both\" transport, RakNet and NetherNet each need their own UDP \
              port, but both are set to {webrtc_port}. Set \"webrtc-port\" in the \"bedrock\" section to a different \
@@ -139,7 +142,7 @@ async fn listen(
 
     let stun = !stun_servers.is_empty();
     let listener = NetherNetListener::bind(NetherNetConfig {
-        signaling_address: signaling_address(address, property),
+        signaling_address: own_port(address, SIGNALING_PORT, property),
         webrtc_port,
         advertised_addresses,
         stun_servers,
@@ -176,20 +179,6 @@ async fn listen(
     }
     let info = NetherNetInfo { advertised: listener.advertised().to_vec(), stun, discovered: listener.discovered() };
     Ok((listener, info))
-}
-
-/// Where signaling listens: on the Bedrock port, unless the environment names one.
-fn signaling_address(bedrock: SocketAddr, property: impl Fn(&str) -> Option<String>) -> SocketAddr {
-    let Some(value) = property(SIGNALING_PORT).filter(|value| !value.is_empty()) else {
-        return bedrock;
-    };
-    match value.parse() {
-        Ok(port @ 1..) => SocketAddr::new(bedrock.ip(), port),
-        _ => {
-            error!("Invalid port in {SIGNALING_PORT}: {value}. It must be between 1 and 65535. Using the Bedrock port.");
-            bedrock
-        }
-    }
 }
 
 /// Where clients are told to connect to.
@@ -367,7 +356,7 @@ mod tests {
     /// On a free port of this machine
     async fn listen_in(folder: &Path, config: &GeyserConfig) -> anyhow::Result<(NetherNetListener, NetherNetInfo)> {
         let status = Box::new(|_| unreachable!("nobody asks"));
-        listen(config, SocketAddr::from(([127, 0, 0, 1], 0)), folder, Arc::new(PrivacyPolicy::new(false)), status).await
+        listen(config, SocketAddr::from(([127, 0, 0, 1], 0)), 0, folder, Arc::new(PrivacyPolicy::new(false)), status).await
     }
 
     #[test]
@@ -377,15 +366,6 @@ mod tests {
             assert!(refusal.unwrap_err().to_string().starts_with("\"bedrock.signaling.mode\""));
         }
         refuse_unsupported(&GeyserConfig::default()).unwrap();
-    }
-
-    #[test]
-    fn signaling_can_have_a_port_of_its_own() {
-        let bedrock: SocketAddr = "192.0.2.1:19132".parse().unwrap();
-        for (given, port) in [(None, 19132), (Some(""), 19132), (Some("8080"), 8080), (Some("0"), 19132), (Some("65536"), 19132)] {
-            let address = signaling_address(bedrock, |_| given.map(str::to_owned));
-            assert_eq!(address, SocketAddr::new(bedrock.ip(), port), "{given:?}");
-        }
     }
 
     #[test]
@@ -487,7 +467,7 @@ mod tests {
             let status = Box::new(|_| unreachable!("nobody asks"));
             let policy = Arc::new(PrivacyPolicy::new(false));
             let address = SocketAddr::from(([127, 0, 0, 1], 19132));
-            let error = listen(&config, address, folder.path(), policy, status).await.err().expect("both on one port");
+            let error = listen(&config, address, 19132, folder.path(), policy, status).await.err().expect("both on one port");
             assert!(error.to_string().contains("both are set to 19132"), "{error}");
         }
     }

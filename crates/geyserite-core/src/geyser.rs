@@ -540,24 +540,43 @@ impl Geyser {
 
 /// Warns about options that users might have turned on without needing them.
 fn warn_about(config: &GeyserConfig) {
-    let bedrock = &config.advanced.bedrock;
-    if bedrock.use_haproxy_protocol() {
-        warn!("Geyser is configured to expect HAProxy protocol for incoming Bedrock connections.");
-        warn!("If you do not know what this is, open the Geyser config, and empty \"haproxy-protocol-whitelisted-ips\" under the \"advanced/bedrock\" section.");
+    for line in proxy_warnings(config, |name| std::env::var(name).ok()) {
+        warn!("{line}");
     }
-    if !bedrock.webrtc_proxy_protocol_relays.is_empty() {
-        warn!("Geyser is configured to expect PROXY protocol on the WebRTC port, so players can only reach NetherNet through the relays in \"webrtc-proxy-protocol-relays\".");
-        warn!("If you do not know what this is, open the Geyser config, and empty \"webrtc-proxy-protocol-relays\" under the \"advanced/bedrock\" section.");
-    }
-    if config.advanced.java.use_haproxy_protocol {
-        warn!("Geyser is configured to use proxy protocol when connecting to the Java server.");
-        warn!("If you do not know what this is, open the Geyser config, and set \"use-haproxy-protocol\" under the \"advanced/java\" section to \"false\".");
-    }
-    if !bedrock.validate_bedrock_login {
+    if !config.advanced.bedrock.validate_bedrock_login {
         error!("XBOX AUTHENTICATION IS DISABLED ON THIS GEYSER INSTANCE!");
         error!("While this allows using Bedrock edition proxies, it also opens up the ability for hackers to connect with any username they choose.");
         error!("To change this, set \"validate-bedrock-login\" to \"true\" in Geyser's config file.");
     }
+}
+
+/// What to say about PROXY protocol being on, unless `property` says that this is known.
+fn proxy_warnings(config: &GeyserConfig, property: impl Fn(&str) -> Option<String>) -> Vec<&'static str> {
+    let mut warnings = Vec::new();
+    // The system property `Geyser.HideProxyProtocolWarnings` in Java
+    if property("GEYSER_HIDE_PROXY_PROTOCOL_WARNINGS").is_some_and(|value| value.eq_ignore_ascii_case("true")) {
+        return warnings;
+    }
+    let bedrock = &config.advanced.bedrock;
+    if bedrock.use_haproxy_protocol() {
+        warnings.extend([
+            "Geyser is configured to expect HAProxy protocol for incoming Bedrock connections.",
+            "If you do not know what this is, open the Geyser config, and empty \"haproxy-protocol-whitelisted-ips\" under the \"advanced/bedrock\" section.",
+        ]);
+    }
+    if !bedrock.webrtc_proxy_protocol_relays.is_empty() {
+        warnings.extend([
+            "Geyser is configured to expect PROXY protocol on the WebRTC port, so players can only reach NetherNet through the relays in \"webrtc-proxy-protocol-relays\".",
+            "If you do not know what this is, open the Geyser config, and empty \"webrtc-proxy-protocol-relays\" under the \"advanced/bedrock\" section.",
+        ]);
+    }
+    if config.advanced.java.use_haproxy_protocol {
+        warnings.extend([
+            "Geyser is configured to use proxy protocol when connecting to the Java server.",
+            "If you do not know what this is, open the Geyser config, and set \"use-haproxy-protocol\" under the \"advanced/java\" section to \"false\".",
+        ]);
+    }
+    warnings
 }
 
 /// Follows the SRV record of the Java server's host name, if it has one.
@@ -582,6 +601,25 @@ mod tests {
         fn config_folder(&self) -> PathBuf {
             self.0.clone()
         }
+    }
+
+    #[test]
+    fn warns_about_proxies_until_told_not_to() {
+        let warned = |config: &GeyserConfig, hidden: Option<&str>| {
+            let warnings = proxy_warnings(config, |name| {
+                assert_eq!(name, "GEYSER_HIDE_PROXY_PROTOCOL_WARNINGS");
+                hidden.map(str::to_owned)
+            });
+            warnings.len() / 2
+        };
+        let mut config = GeyserConfig::default();
+        assert_eq!(warned(&config, None), 0);
+        config.advanced.bedrock.haproxy_protocol_whitelisted_ips = vec!["10.0.0.1".to_owned()];
+        config.advanced.bedrock.webrtc_proxy_protocol_relays = vec!["10.0.0.2".to_owned()];
+        config.advanced.java.use_haproxy_protocol = true;
+        assert_eq!(warned(&config, None), 3);
+        assert_eq!(warned(&config, Some("no")), 3);
+        assert_eq!(warned(&config, Some("True")), 0);
     }
 
     #[test]

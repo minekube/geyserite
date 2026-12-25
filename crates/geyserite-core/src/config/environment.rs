@@ -12,11 +12,13 @@ use tracing::{info, warn};
 const PREFIX: &str = "GEYSER";
 const CONFIG_VERSION_KEY: &str = "GEYSER_CONFIG_VERSION";
 /// Environment variables Geyser reads directly rather than as config overrides.
-const NON_CONFIG_KEYS: [&str; 11] = [
+const NON_CONFIG_KEYS: [&str; 13] = [
     "GEYSER_ADDITIONAL_HEADERS",
     "GEYSER_ADVERTISE_ADDRESSES",
+    "GEYSER_HIDE_PROXY_PROTOCOL_WARNINGS",
     "GEYSER_MAX_CONNECTIONS_PER_ADDRESS",
     "GEYSER_NO_PLAYER_LIST_PS",
+    "GEYSER_RAKNET_PORT",
     "GEYSER_RAK_GLOBAL_PACKET_LIMIT",
     "GEYSER_RAK_PACKET_LIMIT",
     "GEYSER_RAK_RATE_LIMITING_DISABLED",

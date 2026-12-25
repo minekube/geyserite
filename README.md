@@ -70,6 +70,9 @@ Older clients speak RakNet. `transport: both` accepts them as well, and then Net
 its own, such as `webrtc-port: 19133`. The key players come to trust is kept in `nethernet/identity.pem` next
 to the config. Keep that file when you move the server.
 
+A host that routes RakNet or signaling to this machine on another port sets `GEYSER_RAKNET_PORT` or
+`GEYSER_SIGNALING_PORT`. Players still use `port`.
+
 ### Test-only downstream lifecycle diagnostic
 
 For a one-run, PII-free view of downstream progress, pass an explicit new filename. The artifact
