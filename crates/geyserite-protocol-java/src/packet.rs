@@ -1,42 +1,13 @@
-//! Packet types and traits for the Java protocol
+//! Written packets, and how to read and write what they are made of
 //!
-//! Ported from: org/geysermc/mcprotocollib/network/packet/Packet.java
-//! Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/network/packet/Packet.java
+//! Ported from: org/geysermc/mcprotocollib/protocol/codec/MinecraftTypes.java
+//! Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/codec/MinecraftTypes.java
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use uuid::Uuid;
 
 use crate::crypt::ConnectionSettings;
 use crate::error::{JavaProtocolError, Result};
-use crate::state::ProtocolState;
-
-/// Trait for Java protocol packets
-///
-/// Based on MCProtocolLib's Packet interface.
-pub trait Packet: Send + Sync {
-    /// Get the packet ID for this packet type
-    fn packet_id(&self) -> i32;
-
-    /// Get the protocol state this packet belongs to
-    fn state(&self) -> ProtocolState;
-
-    /// Encode the packet to bytes
-    fn encode(&self, buf: &mut BytesMut) -> Result<()>;
-
-    /// Decode the packet from bytes
-    fn decode(buf: &mut Bytes) -> Result<Self>
-    where
-        Self: Sized;
-}
-
-/// Direction of packet flow
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PacketDirection {
-    /// Packet sent from client to server (serverbound)
-    Serverbound,
-    /// Packet sent from server to client (clientbound)
-    Clientbound,
-}
 
 /// A fixed, local-only diagnostic tag carried through the outbound sender queue.
 ///

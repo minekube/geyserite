@@ -6,9 +6,6 @@ license.workspace = true
 description = "Java Edition protocol implementation for Geyserite"
 
 [dependencies]
-# Async
-tokio.workspace = true
-
 # Serialization
 serde_json.workspace = true
 bytes.workspace = true
