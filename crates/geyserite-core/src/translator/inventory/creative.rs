@@ -197,3 +197,252 @@ pub fn plan_creative_item(
     }
     Ok(plan)
 }
+
+#[cfg(test)]
+mod tests {
+    use bedrock_protocol_rs::packet::{
+        ItemStackRequest, ItemStackResponsePacket, ItemStackResponseStatus,
+    };
+    use geyserite_protocol_java::packets::serverbound::ServerboundSetCreativeModeSlotPacket;
+    use geyserite_protocol_java::MinecraftPacket;
+
+    use super::*;
+    use crate::inventory::InventoryHolderRef;
+    use crate::session::GeyserSession;
+    use crate::translator::inventory::request::RequestInfo;
+    use ContainerSlotType as C;
+    use ItemStackRequestAction as A;
+
+    const HOTBAR: usize = 36;
+
+    struct Player {
+        session: GeyserSession,
+    }
+
+    impl Player {
+        async fn new() -> Self {
+            crate::registry::Registries::load();
+            let session = GeyserSession::for_test().await;
+            session.set_game_mode(1);
+            Self { session }
+        }
+
+        fn id(&self, item: &str) -> i32 {
+            self.session.item_mappings().get_by_identifier(item).unwrap().java_id
+        }
+
+        fn give(&self, slot: usize, item: &str, amount: i32) {
+            self.session.set_player_inventory_item(slot, GeyserItemStack::new(self.id(item), amount));
+        }
+
+        /// The actions that take an item out of the creative inventory begin with these
+        fn picks(&self, item: &str) -> Vec<A> {
+            let id = self.id(item);
+            let index = (0..)
+                .map_while(|index| self.session.creative_item(index))
+                .position(|item| item.java_id() == id)
+                .unwrap();
+            vec![
+                A::CraftCreative {
+                    creative_item_network_id: index as u32 + 1,
+                    number_of_requested_crafts: 1,
+                },
+                A::CraftResultsDeprecated { result_items: vec![], times_crafted: 1 },
+            ]
+        }
+
+        /// Whether the request is fine, and what Java hears of it: slots with item and amount
+        fn send(&self, actions: Vec<A>) -> (bool, Vec<(i16, i32, i32)>) {
+            let request = ItemStackRequest::new(1, actions);
+            self.session.translate_requests(&InventoryHolderRef::Player, &[request]);
+            let response = self.session.take_sent::<ItemStackResponsePacket>().remove(0);
+            let sent = std::mem::take(&mut *self.session.sent_java_packets.lock())
+                .into_iter()
+                .map(|(id, mut bytes)| {
+                    assert_eq!(id, ServerboundSetCreativeModeSlotPacket::PACKET_ID);
+                    let packet =
+                        ServerboundSetCreativeModeSlotPacket::deserialize(&mut bytes).unwrap();
+                    let item = packet.clicked_item;
+                    (packet.slot, if item.count == 0 { 0 } else { item.item_id }, item.count)
+                })
+                .collect();
+            (response.entries[0].result == ItemStackResponseStatus::Ok, sent)
+        }
+
+        /// The item and amount in a slot, or in the cursor
+        fn has(&self, place: Place) -> (i32, i32) {
+            let inventory = self.session.player_inventory();
+            let inventory = inventory.read();
+            let item = match place {
+                Some(slot) => inventory.get_item(slot as usize),
+                None => inventory.cursor(),
+            };
+            if item.is_empty() { (0, 0) } else { (item.java_id(), item.amount()) }
+        }
+    }
+
+    /// A slot whose content the client doesn't claim to know
+    fn slot(container: C, slot: u8) -> ItemStackRequestSlotData {
+        ItemStackRequestSlotData::new(container, slot, 1)
+    }
+
+    fn created() -> ItemStackRequestSlotData {
+        slot(C::CreatedOutput, CREATED_ITEM_SLOT)
+    }
+
+    fn take(count: u8, source: ItemStackRequestSlotData, destination: ItemStackRequestSlotData) -> A {
+        A::Take { count, source, destination }
+    }
+
+    fn drop(count: u8, source: ItemStackRequestSlotData) -> A {
+        A::Drop { count, source, randomly: false }
+    }
+
+    const REJECTED: (bool, Vec<(i16, i32, i32)>) = (false, vec![]);
+
+    #[tokio::test]
+    async fn items_come_out_of_the_creative_menu() {
+        let player = Player::new().await;
+        let stone = player.id("minecraft:stone");
+        let pick = |count, to| {
+            let mut actions = player.picks("minecraft:stone");
+            actions.push(take(count, created(), to));
+            player.send(actions)
+        };
+        assert_eq!(pick(64, slot(C::Cursor, 0)), (true, vec![]), "Java doesn't know the cursor");
+        assert_eq!(player.has(None), (stone, 64));
+
+        assert_eq!(pick(2, slot(C::Hotbar, 2)), (true, vec![(38, stone, 2)]));
+        assert_eq!(pick(3, slot(C::Hotbar, 2)), (true, vec![(38, stone, 5)]), "on top of them");
+        assert_eq!(player.has(Some(38)), (stone, 5));
+    }
+
+    #[tokio::test]
+    async fn an_item_of_the_menu_replaces_another() {
+        let player = Player::new().await;
+        player.give(HOTBAR, "minecraft:dirt", 30);
+        let mut actions = player.picks("minecraft:stone");
+        // However many it says
+        actions.push(A::Destroy { count: 1, source: slot(C::Hotbar, 0) });
+        actions.push(take(1, created(), slot(C::Hotbar, 0)));
+        assert_eq!(player.send(actions), (true, vec![(36, player.id("minecraft:stone"), 1)]));
+    }
+
+    #[tokio::test]
+    async fn an_item_of_the_menu_can_be_dropped() {
+        let player = Player::new().await;
+        let mut actions = player.picks("minecraft:stone");
+        actions.push(drop(5, created()));
+        assert_eq!(player.send(actions), (true, vec![(-1, player.id("minecraft:stone"), 5)]));
+    }
+
+    #[tokio::test]
+    async fn the_steps_out_of_the_menu_have_an_order() {
+        let player = Player::new().await;
+        player.give(HOTBAR, "minecraft:dirt", 30);
+        let [pick, results] = <[A; 2]>::try_from(player.picks("minecraft:stone")).unwrap();
+        let place = || take(1, created(), slot(C::Hotbar, 1));
+        let destroy = || A::Destroy { count: 1, source: slot(C::Hotbar, 0) };
+        let unknown = |creative_item_network_id| A::CraftCreative {
+            creative_item_network_id,
+            number_of_requested_crafts: 1,
+        };
+        for (why, actions) in [
+            ("no results", vec![pick.clone(), place()]),
+            ("two items", vec![pick.clone(), pick.clone()]),
+            ("two results", vec![pick.clone(), results.clone(), results.clone()]),
+            ("destroyed too early", vec![pick.clone(), destroy()]),
+            ("destroyed too late", vec![pick.clone(), results.clone(), place(), destroy()]),
+            ("dropped too early", vec![pick.clone(), drop(1, created())]),
+            ("dropped too late", vec![pick.clone(), results.clone(), place(), drop(1, created())]),
+            ("no item 0", vec![unknown(0), results.clone(), place()]),
+            ("not so many items", vec![unknown(u32::MAX), results.clone(), place()]),
+            (
+                "of a slot",
+                vec![pick.clone(), results.clone(), take(1, slot(C::Hotbar, 0), slot(C::Hotbar, 1))],
+            ),
+            ("dropped of a slot", vec![pick.clone(), results.clone(), drop(1, slot(C::Hotbar, 0))]),
+            (
+                "another action",
+                vec![
+                    pick,
+                    results,
+                    A::Swap { source: slot(C::Hotbar, 0), destination: slot(C::Hotbar, 1) },
+                ],
+            ),
+        ] {
+            assert_eq!(player.send(actions), REJECTED, "{why}");
+            assert_eq!(player.has(Some(36)), (player.id("minecraft:dirt"), 30), "{why}");
+            assert_eq!(player.has(Some(37)), (0, 0), "{why}");
+        }
+    }
+
+    /// Only the refresh tells the client which id its new bundle has
+    #[tokio::test]
+    async fn a_new_bundle_is_sent_again() {
+        let player = Player::new().await;
+        let mut actions = player.picks("minecraft:bundle");
+        actions.push(take(1, created(), slot(C::Hotbar, 0)));
+        let bundle = player.id("minecraft:bundle");
+        assert_eq!(player.send(actions), (false, vec![(36, bundle, 1)]));
+        assert_eq!(player.has(Some(36)), (bundle, 1));
+    }
+
+    #[tokio::test]
+    async fn java_hears_what_slots_contain_afterwards() {
+        let player = Player::new().await;
+        let (stone, dirt) = (player.id("minecraft:stone"), player.id("minecraft:dirt"));
+        player.give(HOTBAR, "minecraft:stone", 10);
+        let hotbar = |number| slot(C::Hotbar, number);
+
+        let place = |count, source, destination| A::Place { count, source, destination };
+        assert_eq!(
+            player.send(vec![place(4, hotbar(0), hotbar(1))]),
+            (true, vec![(36, stone, 6), (37, stone, 4)])
+        );
+        assert_eq!(
+            player.send(vec![place(6, hotbar(0), hotbar(1))]),
+            (true, vec![(36, 0, 0), (37, stone, 10)])
+        );
+        assert_eq!(player.send(vec![place(3, hotbar(1), hotbar(1))]), (true, vec![(37, stone, 10)]));
+        assert_eq!(
+            player.send(vec![take(3, hotbar(1), slot(C::Cursor, 0))]),
+            (true, vec![(37, stone, 7)])
+        );
+        assert_eq!(player.has(None), (stone, 3));
+
+        player.give(HOTBAR, "minecraft:dirt", 5);
+        assert_eq!(
+            player.send(vec![A::Swap { source: hotbar(0), destination: slot(C::Cursor, 0) }]),
+            (true, vec![(36, stone, 3)])
+        );
+        assert_eq!(player.has(None), (dirt, 5));
+
+        assert_eq!(player.send(vec![drop(2, hotbar(1))]), (true, vec![(-1, stone, 2), (37, stone, 5)]));
+        assert_eq!(
+            player.send(vec![A::Destroy { count: 5, source: hotbar(1) }]),
+            (true, vec![(37, 0, 0)])
+        );
+    }
+
+    #[tokio::test]
+    async fn requests_that_do_not_fit_change_nothing() {
+        let player = Player::new().await;
+        player.give(HOTBAR, "minecraft:stone", 10);
+        player.give(HOTBAR + 1, "minecraft:dirt", 10);
+        let hotbar = |number| slot(C::Hotbar, number);
+        let unknown = ItemStackRequestSlotData::new(C::Hotbar, 0, 9999);
+        for (why, action) in [
+            ("they don't stack", take(1, hotbar(0), hotbar(1))),
+            ("nothing to drop", drop(1, hotbar(2))),
+            ("another item than the client thinks", take(1, unknown.clone(), hotbar(2))),
+            ("also for these", A::Destroy { count: 1, source: unknown }),
+            ("the grid doesn't work", take(1, hotbar(0), slot(C::CraftingInput, 28))),
+            ("not in creative mode", A::Consume { count: 1, source: hotbar(0) }),
+        ] {
+            assert_eq!(player.send(vec![action]), REJECTED, "{why}");
+            assert_eq!(player.has(Some(36)), (player.id("minecraft:stone"), 10), "{why}");
+            assert_eq!(player.has(Some(37)), (player.id("minecraft:dirt"), 10), "{why}");
+        }
+    }
+}

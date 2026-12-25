@@ -197,3 +197,207 @@ pub fn update_own_seat(session: &GeyserSession, passenger: &dyn Entity) {
         cx.update_bedrock_metadata();
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::entity::Pose;
+    use crate::translator::protocol::bedrock::player_auth_input::tests::{spawn, standing_player};
+
+    struct Vehicles {
+        session: Arc<GeyserSession>,
+        next_id: std::cell::Cell<i32>,
+    }
+
+    impl Vehicles {
+        async fn new() -> Self {
+            Self { session: standing_player().await, next_id: std::cell::Cell::new(100) }
+        }
+
+        fn spawn(&self, entity_type: T) -> Arc<dyn Entity> {
+            let id = self.next_id.replace(self.next_id.get() + 1);
+            spawn(&self.session, id, entity_type, (8.5, 64.0, 8.5))
+        }
+
+        fn baby(&self, entity_type: T) -> Arc<dyn Entity> {
+            let entity = self.spawn(entity_type);
+            entity.base().set_flag(EntityFlag::Baby, true);
+            entity
+        }
+
+        #[track_caller]
+        fn check(
+            &self,
+            passenger: &dyn Entity,
+            mount: &dyn Entity,
+            (index, passengers): (usize, usize),
+            (x, y, z): (f32, f32, f32),
+        ) {
+            sit_down(&self.session, passenger, mount, index, passengers);
+            let seat = passenger.base().build_entity_data().entries[&entity_data_id::SEAT_OFFSET]
+                .clone();
+            let EntityDataValue::Vector3f(seat_x, seat_y, seat_z) = seat else {
+                panic!("{seat:?}");
+            };
+            let is_near = |a: f32, b: f32| (a - b).abs() < 1e-4;
+            assert!(
+                is_near(seat_x, x) && is_near(seat_y, y) && is_near(seat_z, z),
+                "{:?} on {:?}: {:?} instead of {:?}",
+                passenger.java_type(),
+                mount.java_type(),
+                (seat_x, seat_y, seat_z),
+                (x, y, z),
+            );
+        }
+    }
+
+    const ALONE: (usize, usize) = (0, 1);
+
+    /// `EntityUtils.getMountedHeightOffset` and the offsets of the mounts in `updateMountOffset`.
+    /// A creeper has no offset of its own.
+    #[tokio::test]
+    async fn every_vehicle_has_its_seat() {
+        let vehicles = Vehicles::new().await;
+        let creeper = vehicles.spawn(T::Creeper);
+        for (mount, seat) in [
+            (T::Pig, (0.0, 0.675, 0.0)),
+            (T::OakBoat, (0.0, -0.4, 0.0)),
+            (T::OakChestBoat, (0.15, -0.4, 0.0)),
+            (T::BambooRaft, (0.0, -0.05, 0.0)),
+            (T::BambooChestRaft, (0.15, -0.05, 0.0)),
+            (T::Minecart, (0.0, -0.35, 0.0)),
+            (T::ChestMinecart, (0.0, -0.35, 0.0)),
+            (T::Camel, (0.0, 1.775, 0.5)),
+            (T::CaveSpider, (0.0, 0.25, 0.0)),
+            (T::Spider, (0.0, 0.45, 0.0)),
+            (T::Chicken, (0.0, 0.35, -0.1)),
+            (T::Donkey, (0.0, 0.95, 0.0)),
+            (T::Mule, (0.0, 0.95, 0.0)),
+            (T::Horse, (0.0, 1.2, 0.0)),
+            (T::SkeletonHorse, (0.0, 1.0125, 0.0)),
+            (T::Llama, (0.0, 1.122, -0.3)),
+            (T::TraderLlama, (0.0, 1.122, -0.3)),
+            (T::Hoglin, (0.0, 1.25, 0.0)),
+            (T::Zoglin, (0.0, 1.25, 0.0)),
+            (T::Piglin, (0.0, 1.794, 0.0)),
+            (T::Phantom, (0.0, 0.175, 0.0)),
+            (T::Mannequin, (0.0, 1.8, 0.0)),
+            (T::Ravager, (0.0, 2.1, 0.0)),
+            (T::Sniffer, (0.0, 1.8, 0.0)),
+            (T::Strider, (0.0, 1.51, 0.0)),
+            (T::HappyGhast, (0.0, 3.4, 1.7)),
+            (T::ArmorStand, (0.0, 1.48125, 0.0)),
+        ] {
+            let mount = vehicles.spawn(mount);
+            vehicles.check(&*creeper, &*mount, ALONE, seat);
+        }
+        let player = vehicles.session.player_entity();
+        vehicles.check(&*creeper, &*player, ALONE, (0.0, 1.8 - PLAYER_OFFSET, 0.0));
+        for (mount, height) in [(T::Hoglin, 1.2), (T::Zoglin, 0.57)] {
+            vehicles.check(&*creeper, &*vehicles.baby(mount), ALONE, (0.0, height, 0.0));
+        }
+    }
+
+    /// `EntityUtils.getHeightOffset` and the offsets of the passengers in `updateMountOffset`
+    #[tokio::test]
+    async fn every_passenger_has_its_height() {
+        const PIG: f32 = 0.675;
+        let vehicles = Vehicles::new().await;
+        let pig = vehicles.spawn(T::Pig);
+        let check = |passenger: &dyn Entity, height: f32| {
+            vehicles.check(passenger, &*pig, ALONE, (0.0, PIG + height, 0.0));
+        };
+        for (types, height) in [
+            (&[T::Allay, T::Vex][..], 0.4),
+            (&[T::Skeleton, T::Stray, T::WitherSkeleton], -0.6),
+            (&[T::ArmorStand, T::Endermite, T::Silverfish], 0.1),
+            (&[T::Piglin, T::PiglinBrute, T::ZombifiedPiglin], -0.45),
+            (&[T::Drowned, T::Husk, T::ZombieVillager, T::Zombie], -0.45),
+            (&[T::Evoker, T::Illusioner, T::Pillager], -0.45),
+            (&[T::Ravager, T::Vindicator, T::Witch], -0.45),
+            (&[T::Cow, T::Wolf, T::Chicken], 0.14),
+            (&[T::Shulker], 0.5),
+            (&[T::Minecart], 0.35),
+            (&[T::OakBoat], 0.3),
+            (&[T::FallingBlock], 0.995),
+        ] {
+            for passenger in types {
+                check(&*vehicles.spawn(*passenger), height);
+            }
+        }
+        for (passenger, height) in [(T::Piglin, -0.05), (T::Zombie, 0.0)] {
+            check(&*vehicles.baby(passenger), height);
+        }
+        check(&*vehicles.session.player_entity(), PLAYER_OFFSET - 0.35);
+    }
+
+    /// They are as high as the vehicle is on Java, whatever its seat
+    #[tokio::test]
+    async fn shulkers_fit_into_boats_and_minecarts() {
+        let vehicles = Vehicles::new().await;
+        let shulker = vehicles.spawn(T::Shulker);
+        for (mount, height) in
+            [(T::OakBoat, 0.3875), (T::BambooRaft, 0.3875), (T::Minecart, 0.3375), (T::ChestMinecart, 0.15)]
+        {
+            vehicles.check(&*shulker, &*vehicles.spawn(mount), ALONE, (0.0, height, 0.0));
+        }
+    }
+
+    #[tokio::test]
+    async fn passengers_sit_next_to_each_other() {
+        let vehicles = Vehicles::new().await;
+        let (creeper, cow) = (vehicles.spawn(T::Creeper), vehicles.spawn(T::Cow));
+
+        let boat = vehicles.spawn(T::OakBoat);
+        vehicles.check(&*creeper, &*boat, (0, 2), (0.2, -0.4, 0.0));
+        vehicles.check(&*creeper, &*boat, (1, 2), (-0.6, -0.4, 0.0));
+        vehicles.check(&*cow, &*boat, (0, 2), (0.4, -0.26, 0.0));
+        vehicles.check(&*cow, &*boat, (1, 2), (-0.4, -0.26, 0.0));
+
+        let camel = vehicles.spawn(T::Camel);
+        vehicles.check(&*creeper, &*camel, (0, 2), (0.0, 1.775, 0.5));
+        vehicles.check(&*creeper, &*camel, (1, 2), (0.0, 1.775, -0.7));
+        vehicles.check(&*cow, &*camel, ALONE, (0.0, 1.915, 0.5));
+        vehicles.check(&*cow, &*camel, (1, 2), (0.0, 1.915, -0.5));
+
+        // Bedrock lowers the seats of a sitting camel by itself
+        let cx = Cx::new(&vehicles.session, &*camel);
+        cx.class().set_pose(cx, Pose::Sitting);
+        vehicles.check(&*creeper, &*camel, ALONE, (0.0, 1.775, 0.5));
+
+        let ghast = vehicles.spawn(T::HappyGhast);
+        for (index, (x, z)) in [(0.0, 1.7), (-1.7, 0.0), (0.0, -1.7), (1.7, 0.0)].into_iter().enumerate() {
+            vehicles.check(&*cow, &*ghast, (index, 4), (x, 3.4, z));
+        }
+    }
+
+    #[tokio::test]
+    async fn only_boats_lock_the_rotation() {
+        let vehicles = Vehicles::new().await;
+        let creeper = vehicles.spawn(T::Creeper);
+        let (boat, pig) = (vehicles.spawn(T::OakBoat), vehicles.spawn(T::Pig));
+        let locked = (1, 90.0, 1, -90.0);
+        let free = (0, 0.0, 0, 0.0);
+        let check = |(lock, degrees, has_rotation, offset), is_riding| {
+            let data = creeper.base().build_entity_data().entries;
+            for (id, value) in [
+                (entity_data_id::SEAT_LOCK_RIDER_ROTATION, EntityDataValue::Byte(lock)),
+                (entity_data_id::SEAT_LOCK_RIDER_ROTATION_DEGREES, EntityDataValue::Float(degrees)),
+                (entity_data_id::SEAT_HAS_ROTATION, EntityDataValue::Byte(has_rotation)),
+                (entity_data_id::SEAT_ROTATION_OFFSET_DEGREES, EntityDataValue::Float(offset)),
+            ] {
+                assert_eq!(data[&id], value, "{id}");
+            }
+            assert_eq!(creeper.base().get_flag(EntityFlag::Riding), is_riding);
+        };
+        sit_down(&vehicles.session, &*creeper, &*boat, 0, 1);
+        check(locked, true);
+        sit_down(&vehicles.session, &*creeper, &*pig, 0, 1);
+        check(free, true);
+        sit_down(&vehicles.session, &*creeper, &*boat, 0, 1);
+        stand_up(&vehicles.session, &*creeper);
+        check(free, false);
+    }
+}

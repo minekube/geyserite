@@ -178,3 +178,90 @@ fn lands_on_entity(session: &GeyserSession, velocity: Vec3f) -> bool {
             .intersects(&path)
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::translator::protocol::bedrock::player_auth_input::tests::{
+        encoded, place, spawn, standing, standing_player, tick,
+    };
+    use bytes::Bytes;
+    use geyserite_protocol_java::data::EntityType;
+
+    /// The packets about where the player is, looks or stands
+    fn moves(session: &GeyserSession, packet: PlayerAuthInputPacket) -> Vec<(i32, Bytes)> {
+        let mut sent = tick(session, packet);
+        sent.retain(|(id, _)| {
+            [
+                ServerboundMovePlayerPosPacket::PACKET_ID,
+                ServerboundMovePlayerPosRotPacket::PACKET_ID,
+                ServerboundMovePlayerRotPacket::PACKET_ID,
+                ServerboundMovePlayerStatusOnlyPacket::PACKET_ID,
+            ]
+            .contains(id)
+        });
+        sent
+    }
+
+    #[tokio::test]
+    async fn sleepers_do_not_move() {
+        let session = standing_player().await;
+        let player = session.player_entity();
+        player.set_bed_position(&session, Some((8, 64, 8)));
+        let before = player.position();
+        let mut packet = standing(&session, &[]);
+        packet.position.0 += 0.2;
+        packet.rotation.1 += 10.0;
+        assert!(moves(&session, packet).is_empty());
+        assert_eq!(player.position(), before);
+
+        player.set_bed_position(&session, None);
+        let mut packet = standing(&session, &[]);
+        packet.position.0 += 0.2;
+        assert_eq!(moves(&session, packet).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_look_in_no_direction_is_ignored() {
+        let session = standing_player().await;
+        for rotation in [(f32::NAN, 0.0, 0.0), (0.0, f32::INFINITY, 0.0)] {
+            let mut packet = standing(&session, &[]);
+            packet.position.0 += 0.2;
+            packet.rotation = rotation;
+            assert!(moves(&session, packet).is_empty());
+            assert_eq!(session.player_entity().position().x, 8.5);
+        }
+    }
+
+    /// Bedrock only tells the velocity of a climb if there is a wall
+    #[tokio::test]
+    async fn who_climbs_does_not_stand() {
+        let session = standing_player().await;
+        assert!(moves(&session, standing(&session, &[PlayerAuthInputData::Jumping])).is_empty());
+        place(&session, (8, 64, 8), "minecraft:ladder");
+        let in_the_air =
+            encoded(|buf| ServerboundMovePlayerStatusOnlyPacket::new(false, false).encode(buf));
+        assert_eq!(
+            moves(&session, standing(&session, &[PlayerAuthInputData::Jumping])),
+            [(ServerboundMovePlayerStatusOnlyPacket::PACKET_ID, in_the_air)]
+        );
+    }
+
+    #[tokio::test]
+    async fn below_the_world_only_entities_stop_a_fall() {
+        let session = standing_player().await;
+        let player = session.player_entity();
+        let bottom = (session.bedrock_dimension_type().min_y - VOID_DEPTH) as f32;
+        let fall_to = |y: f32| {
+            player.set_position(&session, Vec3f::new(8.5, bottom + 0.5, 8.5));
+            let mut packet = standing(&session, &[]);
+            packet.position.1 = y + PLAYER_OFFSET;
+            moves(&session, packet);
+            session.no_clip()
+        };
+        assert!(!fall_to(bottom + 0.1));
+        assert!(fall_to(bottom - 0.1));
+        spawn(&session, 5, EntityType::OakBoat, (8.5, f64::from(bottom) - 1.0, 8.5));
+        assert!(!fall_to(bottom - 0.1));
+    }
+}
