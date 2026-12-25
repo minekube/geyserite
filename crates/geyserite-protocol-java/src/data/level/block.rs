@@ -35,31 +35,30 @@ pub enum BlockEntityType {
     EndGateway = 22,
     CommandBlock = 23,
     ShulkerBox = 24,
-    Bed = 25,
-    Conduit = 26,
-    Barrel = 27,
-    Smoker = 28,
-    BlastFurnace = 29,
-    Lectern = 30,
-    Bell = 31,
-    Jigsaw = 32,
-    Campfire = 33,
-    Beehive = 34,
-    SculkSensor = 35,
-    CalibratedSculkSensor = 36,
-    SculkCatalyst = 37,
-    SculkShrieker = 38,
-    ChiseledBookshelf = 39,
-    Shelf = 40,
-    BrushableBlock = 41,
-    DecoratedPot = 42,
-    Crafter = 43,
-    TrialSpawner = 44,
-    Vault = 45,
-    TestBlock = 46,
-    TestInstanceBlock = 47,
-    CopperGolemStatue = 48,
-    PotentSulfur = 49,
+    Conduit = 25,
+    Barrel = 26,
+    Smoker = 27,
+    BlastFurnace = 28,
+    Lectern = 29,
+    Bell = 30,
+    Jigsaw = 31,
+    Campfire = 32,
+    Beehive = 33,
+    SculkSensor = 34,
+    CalibratedSculkSensor = 35,
+    SculkCatalyst = 36,
+    SculkShrieker = 37,
+    ChiseledBookshelf = 38,
+    Shelf = 39,
+    BrushableBlock = 40,
+    DecoratedPot = 41,
+    Crafter = 42,
+    TrialSpawner = 43,
+    Vault = 44,
+    TestBlock = 45,
+    TestInstanceBlock = 46,
+    CopperGolemStatue = 47,
+    PotentSulfur = 48,
 }
 
 impl BlockEntityType {
@@ -91,31 +90,30 @@ impl BlockEntityType {
             22 => Some(Self::EndGateway),
             23 => Some(Self::CommandBlock),
             24 => Some(Self::ShulkerBox),
-            25 => Some(Self::Bed),
-            26 => Some(Self::Conduit),
-            27 => Some(Self::Barrel),
-            28 => Some(Self::Smoker),
-            29 => Some(Self::BlastFurnace),
-            30 => Some(Self::Lectern),
-            31 => Some(Self::Bell),
-            32 => Some(Self::Jigsaw),
-            33 => Some(Self::Campfire),
-            34 => Some(Self::Beehive),
-            35 => Some(Self::SculkSensor),
-            36 => Some(Self::CalibratedSculkSensor),
-            37 => Some(Self::SculkCatalyst),
-            38 => Some(Self::SculkShrieker),
-            39 => Some(Self::ChiseledBookshelf),
-            40 => Some(Self::Shelf),
-            41 => Some(Self::BrushableBlock),
-            42 => Some(Self::DecoratedPot),
-            43 => Some(Self::Crafter),
-            44 => Some(Self::TrialSpawner),
-            45 => Some(Self::Vault),
-            46 => Some(Self::TestBlock),
-            47 => Some(Self::TestInstanceBlock),
-            48 => Some(Self::CopperGolemStatue),
-            49 => Some(Self::PotentSulfur),
+            25 => Some(Self::Conduit),
+            26 => Some(Self::Barrel),
+            27 => Some(Self::Smoker),
+            28 => Some(Self::BlastFurnace),
+            29 => Some(Self::Lectern),
+            30 => Some(Self::Bell),
+            31 => Some(Self::Jigsaw),
+            32 => Some(Self::Campfire),
+            33 => Some(Self::Beehive),
+            34 => Some(Self::SculkSensor),
+            35 => Some(Self::CalibratedSculkSensor),
+            36 => Some(Self::SculkCatalyst),
+            37 => Some(Self::SculkShrieker),
+            38 => Some(Self::ChiseledBookshelf),
+            39 => Some(Self::Shelf),
+            40 => Some(Self::BrushableBlock),
+            41 => Some(Self::DecoratedPot),
+            42 => Some(Self::Crafter),
+            43 => Some(Self::TrialSpawner),
+            44 => Some(Self::Vault),
+            45 => Some(Self::TestBlock),
+            46 => Some(Self::TestInstanceBlock),
+            47 => Some(Self::CopperGolemStatue),
+            48 => Some(Self::PotentSulfur),
             _ => None,
         }
     }
@@ -160,6 +158,24 @@ impl BlockEntityInfo {
             z,
             block_entity_type,
             nbt,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_are_the_ones_of_java_26_2() {
+        // Beds are no block entity anymore, which moved everything after them
+        assert_eq!(BlockEntityType::from_id(24), Some(BlockEntityType::ShulkerBox));
+        assert_eq!(BlockEntityType::from_id(25), Some(BlockEntityType::Conduit));
+        assert_eq!(BlockEntityType::from_id(39), Some(BlockEntityType::Shelf));
+        assert_eq!(BlockEntityType::from_id(48), Some(BlockEntityType::PotentSulfur));
+        assert_eq!(BlockEntityType::from_id(49), None);
+        for id in 0..49 {
+            assert_eq!(BlockEntityType::from_id(id).unwrap() as i32, id);
         }
     }
 }

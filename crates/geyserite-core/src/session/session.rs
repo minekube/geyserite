@@ -1307,6 +1307,8 @@ impl GeyserSession {
 
     #[cfg(test)]
     pub(crate) async fn for_test() -> Self {
+        static ITEMS: std::sync::Once = std::sync::Once::new();
+        ITEMS.call_once(crate::registry::ItemRegistries::load);
         Self::new(
             Connection::for_test().await,
             crate::network::DEFAULT_BEDROCK_PROTOCOL,
@@ -5291,22 +5293,12 @@ impl GeyserSession {
         self.send_player_command(PlayerState::StopSprinting);
     }
 
-    /// Send start sneaking command
-    pub fn send_player_command_start_sneaking(&self) {
-        use geyserite_protocol_java::packets::serverbound::PlayerState;
-        self.send_player_command(PlayerState::StartSneaking);
-    }
 
-    /// Send stop sneaking command
-    pub fn send_player_command_stop_sneaking(&self) {
-        use geyserite_protocol_java::packets::serverbound::PlayerState;
-        self.send_player_command(PlayerState::StopSneaking);
-    }
 
     /// Send start elytra flying command
     pub fn send_player_command_start_elytra(&self) {
         use geyserite_protocol_java::packets::serverbound::PlayerState;
-        self.send_player_command(PlayerState::StartFlyingWithElytra);
+        self.send_player_command(PlayerState::StartElytraFlying);
     }
 
     /// Send player abilities packet with flying state

@@ -130,12 +130,10 @@ impl PacketTranslator<ServerboundPlayerActionPacket> for BedrockPlayerActionTran
                 // double-fire lectern/item-frame interactions; removed to match upstream.
             }
             PlayerActionType::StartSneak => {
-                session.send_player_command(PlayerState::StartSneaking);
                 session.start_sneaking(true);
                 tracing::trace!("Player started sneaking");
             }
             PlayerActionType::StopSneak => {
-                session.send_player_command(PlayerState::StopSneaking);
                 session.stop_sneaking(true);
                 tracing::trace!("Player stopped sneaking");
             }
@@ -150,7 +148,7 @@ impl PacketTranslator<ServerboundPlayerActionPacket> for BedrockPlayerActionTran
                 tracing::trace!("Player stopped sprinting");
             }
             PlayerActionType::StartGlide => {
-                session.send_player_command(PlayerState::StartFlyingWithElytra);
+                session.send_player_command(PlayerState::StartElytraFlying);
                 tracing::trace!("Player started gliding");
             }
             PlayerActionType::StopGlide => {

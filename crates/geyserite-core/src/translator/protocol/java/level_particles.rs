@@ -476,11 +476,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_particle_types() {
-        // Test that ParticleType enum values are accessible
+    fn particle_ids_are_the_ones_of_java_26_2() {
         assert_eq!(ParticleType::Block as i32, 1);
-        assert_eq!(ParticleType::Flame as i32, 32);
-        assert_eq!(ParticleType::Explosion as i32, 23);
+        assert_eq!(ParticleType::Flame as i32, 39);
+        assert_eq!(ParticleType::Explosion as i32, 30);
     }
 
     #[test]

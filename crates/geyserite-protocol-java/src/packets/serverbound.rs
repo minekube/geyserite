@@ -625,30 +625,19 @@ impl ServerboundPlayerLoadedPacket {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(i32)]
 pub enum PlayerState {
-    /// Start sneaking
-    StartSneaking = 0,
-    /// Stop sneaking
-    StopSneaking = 1,
-    /// Leave bed
-    LeaveBed = 2,
-    /// Start sprinting
-    StartSprinting = 3,
-    /// Stop sprinting
-    StopSprinting = 4,
-    /// Start horse jump
-    StartHorseJump = 5,
-    /// Stop horse jump
-    StopHorseJump = 6,
-    /// Open vehicle inventory
-    OpenVehicleInventory = 7,
-    /// Start flying with elytra
-    StartFlyingWithElytra = 8,
+    LeaveBed = 0,
+    StartSprinting = 1,
+    StopSprinting = 2,
+    StartHorseJump = 3,
+    StopHorseJump = 4,
+    OpenVehicleInventory = 5,
+    StartElytraFlying = 6,
 }
 
 /// Player command packet - sends player state changes
 ///
 /// Reference: https://wiki.vg/Protocol#Player_Command
-/// Used for sneaking, sprinting, leaving bed, horse jumping, opening vehicle inventory, elytra flying
+/// Used for sprinting, leaving bed, horse jumping, opening vehicle inventory, elytra flying
 #[derive(Debug, Clone)]
 pub struct ServerboundPlayerCommandPacket {
     /// Entity ID of the player
@@ -3737,16 +3726,14 @@ impl MinecraftPacket for ServerboundPlayerCommandPacket {
         let entity_id = read_varint(buf)?;
         let action_id = read_varint(buf)?;
         let action = match action_id {
-            0 => PlayerState::StartSneaking,
-            1 => PlayerState::StopSneaking,
-            2 => PlayerState::LeaveBed,
-            3 => PlayerState::StartSprinting,
-            4 => PlayerState::StopSprinting,
-            5 => PlayerState::StartHorseJump,
-            6 => PlayerState::StopHorseJump,
-            7 => PlayerState::OpenVehicleInventory,
-            8 => PlayerState::StartFlyingWithElytra,
-            _ => PlayerState::StartSneaking,
+            0 => PlayerState::LeaveBed,
+            1 => PlayerState::StartSprinting,
+            2 => PlayerState::StopSprinting,
+            3 => PlayerState::StartHorseJump,
+            4 => PlayerState::StopHorseJump,
+            5 => PlayerState::OpenVehicleInventory,
+            6 => PlayerState::StartElytraFlying,
+            other => return Err(crate::JavaProtocolError::Decoding(format!("unknown player state {other}"))),
         };
         let data = read_varint(buf)?;
         Ok(Self {
