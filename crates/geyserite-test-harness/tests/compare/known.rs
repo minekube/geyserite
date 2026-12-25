@@ -16,7 +16,6 @@ const KNOWN: [(&str, &str, &str, &str); 9] = [
     ("PlaySound", "block.barrel.", ".pitch", LID),
     ("PlaySound", "random.shulkerbox", ".pitch", LID),
 ];
-const COLOR: &str = "has one of two colors at random";
 const LID: &str = "the server gives lids a random pitch";
 const HASH_MAP: &str = "the Java Geyser takes it out of a hash map";
 
