@@ -16,7 +16,6 @@ use super::provider::{self, Loader};
 use super::textures::Textures;
 use super::types::{GameProfileData, SkinData, SkinGeometry};
 use crate::auth::{offline_uuid, ClientData};
-use crate::session::cache::waypoint_cache::uses_26_10_waypoint_packet;
 use crate::session::GeyserSession;
 use crate::util::player_list_utils::{self, SharedEntry};
 
@@ -48,24 +47,6 @@ pub(super) fn clean_profiles() {
 ///
 /// Ported from: `SkinManager.buildEntryFromCachedSkin`
 pub fn build_entry_from_cached_skin(session: &GeyserSession, avatar: &Avatar) -> SharedEntry {
-    build_colored_entry(session, avatar, entry_color(session, &avatar.uuid))
-}
-
-/// Clients before 26.10 take the color of a player's waypoint from the player list. The others get
-/// it with the waypoint.
-fn entry_color(session: &GeyserSession, player: &Uuid) -> u32 {
-    if uses_26_10_waypoint_packet(session) {
-        player_list_utils::LIGHT_GRAY_ARGB
-    } else {
-        session.waypoint_color(player).unwrap_or_default().to_argb()
-    }
-}
-
-pub(crate) fn build_colored_entry(
-    session: &GeyserSession,
-    avatar: &Avatar,
-    color: u32,
-) -> SharedEntry {
     let data = GameProfileData::from_textures(avatar.textures.as_deref());
     let mut skin = None;
     let mut cape = None;
@@ -89,17 +70,16 @@ pub(crate) fn build_colored_entry(
             fallback
         }
     };
-    build_entry(session, avatar, shown, color)
+    build_entry(session, avatar, shown)
 }
 
-fn build_entry(session: &GeyserSession, avatar: &Avatar, shown: SkinData, color: u32) -> SharedEntry {
+fn build_entry(session: &GeyserSession, avatar: &Avatar, shown: SkinData) -> SharedEntry {
     player_list_utils::build_entry_manually(
         session,
         avatar.uuid,
         &avatar.username,
         avatar.geyser_id,
         SharedSkin::new(session, shown),
-        color,
     )
 }
 
@@ -107,7 +87,7 @@ fn build_entry(session: &GeyserSession, avatar: &Avatar, shown: SkinData, color:
 pub fn send_skin_packet(session: &GeyserSession, avatar: &Avatar, shown: &SkinData) {
     // Since 1.21.130 the client takes the skin from the player list, and no longer cares for the
     // skin packet. This works for everyone, whether they are listed or not.
-    let entry = build_entry(session, avatar, shown.clone(), entry_color(session, &avatar.uuid));
+    let entry = build_entry(session, avatar, shown.clone());
     let avatar = avatar.clone();
     // Slight delay ensures skins are actually shown
     session.schedule_in_event_loop(Duration::from_millis(100), move |session| {

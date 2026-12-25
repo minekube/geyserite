@@ -79,42 +79,20 @@ pub fn check(id: u32, version: i32) -> ClientPacket {
 /// The slot of the hotbar that the player holds now, and the container it is in.
 ///
 /// Items can have a lot of data that nobody needs here, so it's skipped.
-pub fn read_held_slot(buf: &mut Bytes, version: i32) -> ProtocolResult<(u8, i8)> {
+pub fn read_held_slot(buf: &mut Bytes) -> ProtocolResult<(u8, i8)> {
     buf.read_unsigned_var_long()?;
-    if version < 975 {
-        skip_item(buf)?;
-    } else {
-        skip_item_descriptor(buf, version)?;
-    }
+    skip_item_descriptor(buf)?;
     let [_inventory_slot, hotbar_slot, container_id] = *take(buf, 3)? else {
         return Err(ProtocolError::BufferUnderflow);
     };
     Ok((hotbar_slot, container_id as i8))
 }
 
-fn skip_item(buf: &mut Bytes) -> ProtocolResult<()> {
-    if buf.read_var_int()? == 0 {
-        return Ok(());
-    }
-    take(buf, 2)?;
-    buf.read_unsigned_var_int()?;
-    if take(buf, 1)?[0] != 0 {
-        buf.read_var_int()?;
-    }
-    buf.read_var_int()?;
-    skip_user_data(buf)
-}
-
-fn skip_item_descriptor(buf: &mut Bytes, version: i32) -> ProtocolResult<()> {
+fn skip_item_descriptor(buf: &mut Bytes) -> ProtocolResult<()> {
     take(buf, 4)?;
     buf.read_unsigned_var_int()?;
     if take(buf, 1)?[0] != 0 {
-        if version < 2168 {
-            let kind = buf.read_unsigned_var_int()?;
-            if kind > 2 {
-                return Err(ProtocolError::InvalidEnumValue(kind as i32));
-            }
-        }
+        // Geyser still skips the kind of the number too, which is gone since 26.40
         buf.read_var_int()?;
     }
     buf.read_unsigned_var_int()?;
@@ -187,9 +165,9 @@ mod tests {
                 packet.serialize(&mut buf, version).unwrap();
                 let bytes = buf.freeze();
                 let mut rest = bytes.clone();
-                assert_eq!(read_held_slot(&mut rest, version).unwrap(), (3, 119), "{version}");
+                assert_eq!(read_held_slot(&mut rest).unwrap(), (3, 119), "{version}");
                 assert!(rest.is_empty(), "{version}");
-                assert!(read_held_slot(&mut bytes.slice(..bytes.len() - 1), version).is_err());
+                assert!(read_held_slot(&mut bytes.slice(..bytes.len() - 1)).is_err());
             }
         }
     }

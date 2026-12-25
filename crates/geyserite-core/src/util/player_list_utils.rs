@@ -28,7 +28,6 @@ pub struct SharedEntry {
     entity_id: i64,
     name: String,
     xuid: String,
-    color: u32,
     skin: SharedSkin,
 }
 
@@ -45,7 +44,7 @@ impl SharedEntry {
             teacher: false,
             host: false,
             sub_client: false,
-            color: self.color,
+            color: LIGHT_GRAY_ARGB,
             trusted_skin: true,
         }
     }
@@ -107,8 +106,9 @@ pub fn batch_send_player_list_remove(
     }
 }
 
-/// `java.awt.Color.LIGHT_GRAY` as an opaque ARGB value
-pub(crate) const LIGHT_GRAY_ARGB: u32 = 0xFFC0_C0C0;
+/// `java.awt.Color.LIGHT_GRAY` as an opaque ARGB value. The client gets the color of a player with
+/// their waypoint, so all entries have this one, like in Java.
+const LIGHT_GRAY_ARGB: u32 = 0xFFC0_C0C0;
 
 /// Build a player list entry for a skull player entity
 ///
@@ -126,22 +126,17 @@ pub fn for_skull_player_entity(
         entity_id: geyser_id as i64,
         name: username.to_string(),
         xuid: String::new(),
-        color: LIGHT_GRAY_ARGB,
         skin,
     }
 }
 
 /// Build a player list entry manually with full control over all fields
-///
-/// `color` is an opaque ARGB value. Java always has `Color.LIGHT_GRAY` here, because it's only used
-/// by clients that upstream has dropped and we have not, see `skin::manager`.
 pub fn build_entry_manually(
     session: &GeyserSession,
     uuid: Uuid,
     username: &str,
     geyser_id: u64,
     skin: SharedSkin,
-    color: u32,
 ) -> SharedEntry {
     // This attempts to find the XUID of the player so profile images show up for Xbox accounts
     let xuid = get_player_xuid(session, uuid);
@@ -154,7 +149,7 @@ pub fn build_entry_manually(
         uuid
     };
 
-    SharedEntry { uuid: entry_uuid, entity_id: geyser_id as i64, name: username.to_string(), xuid, color, skin }
+    SharedEntry { uuid: entry_uuid, entity_id: geyser_id as i64, name: username.to_string(), xuid, skin }
 }
 
 /// Send skin using player list add/remove sequence

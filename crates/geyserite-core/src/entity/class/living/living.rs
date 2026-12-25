@@ -314,7 +314,7 @@ impl EntityClass for LivingEntity {
                 cx.update_bedrock_metadata();
             }
             _ => {
-                let bedrock_type = java_type.to_geyser_type_for_protocol(cx.session.protocol_version());
+                let bedrock_type = java_type.to_geyser_type();
                 bedrock.extend(bedrock_type.and_then(|bedrock_type| {
                     cx.class().calculate_attribute(cx, bedrock_type, value as f32)
                 }));
