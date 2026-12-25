@@ -25,6 +25,7 @@ async_tokio = [ "tokio" ]
 rand = "0.8.3"
 binary-util = "0.3.4"
 tokio = { version = "1.28.2", features = ["full"], optional = true }
+bytes = "1"
 byteorder = "1.4.3"
 futures = "0.3.19"
 futures-executor = "0.3.19"

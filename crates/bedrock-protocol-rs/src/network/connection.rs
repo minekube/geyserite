@@ -67,14 +67,14 @@ impl Transport {
     /// The next message, or `None` once the transport is closed.
     async fn recv(&self) -> Option<Bytes> {
         match self {
-            Self::RakNet { recv_channel, .. } => recv_channel.lock().await.recv().await.map(Bytes::from),
+            Self::RakNet { recv_channel, .. } => recv_channel.lock().await.recv().await,
             Self::NetherNet(channel) => channel.recv().await,
         }
     }
 
     async fn is_closed(&self) -> bool {
         match self {
-            Self::RakNet { inner, .. } => inner.lock().await.is_closed().await,
+            Self::RakNet { inner, .. } => inner.lock().await.is_closed(),
             // What a client sent right before it left can still be received
             Self::NetherNet(channel) => channel.is_exhausted(),
         }
@@ -214,7 +214,7 @@ impl OutboundFrameSink for Transport {
             match self {
                 Self::RakNet { inner, .. } => {
                     let conn = inner.lock().await;
-                    conn.send(&frame, true)
+                    conn.send_bytes(frame, false)
                         .await
                         .map_err(|e| ConnectionError::RakNet(format!("{e:?}")))
                 }
@@ -261,8 +261,10 @@ impl Connection {
         let peer: SocketAddr = "127.0.0.1:9"
             .parse()
             .expect("test peer socket address must parse");
-        let (_network_tx, network_rx) = mpsc::channel(1);
+        let (network_tx, network_rx) = mpsc::channel(1);
         let (close_tx, _close_rx) = mpsc::channel(1);
+        // The connection is over once the listener is gone
+        tokio::spawn(async move { network_tx.closed().await });
         let rak = RakConnection::new(peer, &socket, network_rx, Arc::new(close_tx), 576).await;
         let address = rak.address;
         let recv_channel = rak.recv_channel();
@@ -734,8 +736,9 @@ mod tests {
     async fn test_connection(sink: Arc<dyn OutboundFrameSink>) -> Connection {
         let socket = Arc::new(tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap());
         let peer: SocketAddr = "127.0.0.1:9".parse().unwrap();
-        let (_network_tx, network_rx) = mpsc::channel(1);
+        let (network_tx, network_rx) = mpsc::channel(1);
         let (close_tx, _close_rx) = mpsc::channel(1);
+        tokio::spawn(async move { network_tx.closed().await });
         let rak = RakConnection::new(peer, &socket, network_rx, Arc::new(close_tx), 576).await;
         let address = rak.address;
         let recv_channel = rak.recv_channel();

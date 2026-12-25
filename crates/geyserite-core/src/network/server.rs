@@ -140,6 +140,7 @@ impl GeyserServer {
             0, // Initial player count
             self.address,
             false, // nintendo_limited
+            self.config.advanced.bedrock.mtu,
         )
         .await?;
 

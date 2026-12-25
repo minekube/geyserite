@@ -59,6 +59,7 @@ impl Listener {
         player_count: u32,
         address: SocketAddr,
         nintendo_limited: bool,
+        max_mtu: u16,
     ) -> Result<Self, ConnectionError> {
         info!("Creating Bedrock listener on {} with MOTD: {}", address, motd1);
 
@@ -82,6 +83,7 @@ impl Listener {
         };
 
         listener.motd = motd;
+        listener.max_mtu = max_mtu;
 
         Ok(Self {
             inner: listener,

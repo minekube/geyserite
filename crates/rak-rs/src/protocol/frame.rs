@@ -1,267 +1,160 @@
-use binary_util::{
-    interfaces::{Reader, Writer},
-    BinaryIo,
-};
+//! One message, or one part of a split message, inside a RakNet datagram.
+//!
+//! Ported from: org/cloudburstmc/netty/channel/raknet/packet/EncapsulatedPacket.java
+//! Link: https://github.com/CloudburstMC/Network/blob/develop/transport-raknet/src/main/java/org/cloudburstmc/netty/channel/raknet/packet/EncapsulatedPacket.java
 
-/// The information for the given fragment.
-/// This is used to determine how to reassemble the frame.
-#[derive(Debug, Clone, BinaryIo)]
-pub struct FragmentMeta {
-    pub(crate) size: u32,
-    pub(crate) id: u16,
-    pub(crate) index: u32,
-}
-
-impl FragmentMeta {
-    /// Creates a new fragment meta with the given size, id, and index.
-    pub fn new(size: u32, id: u16, index: u32) -> Self {
-        Self { size, id, index }
-    }
-}
-
-use crate::rakrs_debug;
+use bytes::{Buf, BufMut, Bytes};
 
 use super::reliability::Reliability;
 
-/// Frames are a encapsulation of a packet or packets.
-/// They are used to send packets to the connection in a reliable way.
-#[derive(Debug, Clone)]
-pub struct FramePacket {
-    pub sequence: u32,
-    pub frames: Vec<Frame>,
-    pub reliability: Reliability,
+const FLAG_SPLIT: u8 = 0x10;
+const FLAG_NEEDS_B_AND_AS: u8 = 0x04;
+
+/// Which part of which split message a frame carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Part {
+    pub count: u32,
+    pub id: u16,
+    pub index: u32,
 }
 
-impl FramePacket {
-    /// Creates an empty frame packet.
-    pub fn new() -> Self {
-        Self {
-            sequence: 0,
-            frames: Vec::new(),
-            reliability: Reliability::ReliableOrd,
-        }
-    }
-}
-
-impl Reader<FramePacket> for FramePacket {
-    fn read(buf: &mut binary_util::ByteReader) -> Result<FramePacket, std::io::Error> {
-        // FRAME PACKET HEADER
-        let id = buf.read_u8()?;
-        match id {
-            0x80..=0x8d => {}
-            _ => {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    "Invalid Frame Packet ID",
-                ))
-            }
-        }
-        let mut frames: Vec<Frame> = Vec::new();
-
-        let sequence = buf.read_u24_le()?;
-
-        loop {
-            let frame_pos = buf.read_type::<Frame>();
-            if let Ok(frame) = frame_pos {
-                frames.push(frame);
-            } else {
-                break;
-            }
-        }
-
-        Ok(FramePacket {
-            sequence,
-            frames,
-            reliability: Reliability::ReliableOrd,
-        })
-    }
-}
-
-impl Writer for FramePacket {
-    fn write(&self, buf: &mut binary_util::ByteWriter) -> Result<(), std::io::Error> {
-        buf.write_u8(0x84)?;
-        buf.write_u24_le(self.sequence)?;
-
-        for frame in &self.frames {
-            buf.write(frame.write_to_bytes()?.as_slice())?;
-        }
-
-        Ok(())
-    }
-}
-
-/// An individual data frame, these are constructed from a payload.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Frame {
-    /// The flags for this frame, the first 3 bits are reserved for the reliability while the 4th
-    /// bit is used to represent if this is a fragment.
-    pub flags: u8,
-    /// The length of the body of the frame.
-    /// This is sized to 24 bits internally, so any number here must be within that range.
-    pub size: u16,
-    /// The Reliable index of the frame (if reliable)
-    pub reliable_index: Option<u32>,
-    /// The sequenced index of the frame (if sequenced)
-    /// This is used to determine the position in frame list.
-    pub sequence_index: Option<u32>,
-    /// The order index of the frame (if ordered)
-    /// This is used to determine the position in frame list,
-    /// This is different from the sequence index in that it is
-    /// used more to sequence packets in a specific manner.
-    pub order_index: Option<u32>,
-    /// The order channel of the frame (if ordered)
-    /// This is used to store order information for the frame.
-    pub order_channel: Option<u8>,
-    /// The information for fragmentation (if the frame is split into parts)
-    /// This is used to determine how to reassemble the frame.
-    pub fragment_meta: Option<FragmentMeta>,
-    /// The reliability of this frame, this is essentially used to save frames and send them back if
-    /// they are lost. Otherwise, the frame is sent unreliably.
     pub reliability: Reliability,
-    /// The body of the frame, this is the payload of the frame.
-    pub body: Vec<u8>,
+    pub reliable_index: u32,
+    pub sequence_index: u32,
+    pub order_index: u32,
+    pub order_channel: u8,
+    pub part: Option<Part>,
+    pub body: Bytes,
 }
 
 impl Frame {
-    /// Initializes a new empty frame that is Unreliable.
-    /// This is usually used to inject data into.
-    pub fn init() -> Self {
+    pub fn new(reliability: Reliability, body: Bytes) -> Self {
         Self {
-            flags: 0,
-            size: 0,
-            reliable_index: None,
-            sequence_index: None,
-            order_index: None,
-            order_channel: None,
-            fragment_meta: None,
-            reliability: Reliability::Unreliable,
-            body: Vec::new(),
-        }
-    }
-
-    /// Initializes a new frame with the given reliability.
-    pub fn new(reliability: Reliability, body: Option<&[u8]>) -> Self {
-        Self {
-            flags: 0,
-            size: if let Some(b) = body {
-                b.len() as u16
-            } else {
-                0
-            },
-            reliable_index: None,
-            sequence_index: None,
-            order_index: None,
-            order_channel: None,
-            fragment_meta: None,
             reliability,
-            body: body.unwrap_or(&[]).to_vec(),
+            reliable_index: 0,
+            sequence_index: 0,
+            order_index: 0,
+            order_channel: 0,
+            part: None,
+            body,
         }
     }
 
-    /// Whether or not the frame is fragmented.
-    pub fn is_fragmented(&self) -> bool {
-        self.fragment_meta.is_some()
+    /// The bytes this frame takes in a datagram.
+    pub fn size(&self) -> usize {
+        Self::header_size(self.reliability, self.part.is_some()) + self.body.len()
     }
 
-    /// Whether or not the frame is sequenced and reliable.
-    pub fn is_sequenced(&self) -> bool {
-        self.reliability.is_sequenced()
+    fn header_size(reliability: Reliability, split: bool) -> usize {
+        let mut size = 3;
+        if reliability.is_reliable() {
+            size += 3;
+        }
+        if reliability.is_sequenced() {
+            size += 3;
+        }
+        if reliability.is_sequenced_or_ordered() {
+            size += 4;
+        }
+        if split {
+            size += 10;
+        }
+        size
     }
 
-    pub fn with_meta(mut self, meta: FragmentMeta) -> Self {
-        self.fragment_meta = Some(meta);
-        self
-    }
-}
-
-impl Reader<Frame> for Frame {
-    fn read(buf: &mut binary_util::ByteReader) -> Result<Frame, std::io::Error> {
-        let mut frame = Frame::init();
-
-        frame.flags = buf.read_u8()?;
-        frame.reliability = Reliability::from_flags(frame.flags);
-
-        let size = buf.read_u16();
-
-        if let Ok(size) = size {
-            frame.size = size / 8;
+    pub fn write(&self, buf: &mut Vec<u8>) {
+        let mut flags = self.reliability.to_flags() | FLAG_NEEDS_B_AND_AS;
+        if self.part.is_some() {
+            flags |= FLAG_SPLIT;
         }
-
-        if frame.reliability.is_reliable() {
-            frame.reliable_index = Some(buf.read_u24_le()?);
-        }
-
-        if frame.reliability.is_sequenced() {
-            frame.sequence_index = Some(buf.read_u24_le()?);
-        }
-
-        if frame.reliability.is_ordered() {
-            frame.order_index = Some(buf.read_u24_le()?);
-            frame.order_channel = Some(buf.read_u8()?);
-        }
-
-        if (frame.flags & 0x10) > 0 {
-            frame.fragment_meta = Some(FragmentMeta::read(buf)?);
-        }
-
-        let mut body = vec![0; frame.size as usize];
-
-        // if let Ok(_) = buf.read(&mut body) {
-        //     frame.body = body.to_vec();
-        //     println!("Frame body is: {:?}", frame.body);
-        // }
-
-        match buf.read(&mut body) {
-            Ok(_) => {
-                frame.body = body.to_vec();
-                // println!("Frame body is: {:?}", frame.body);
-            }
-            Err(e) => {
-                rakrs_debug!(true, "[DECODE_ERR] Error reading frame body: {:?}", e);
-            }
-        }
-
-        Ok(frame)
-    }
-}
-
-impl Writer for Frame {
-    fn write(&self, buf: &mut binary_util::ByteWriter) -> Result<(), std::io::Error> {
-        let mut flags = self.reliability.to_flags();
-
-        // check whether or not this frame is fragmented, if it is, set the fragment flag
-        if self.fragment_meta.is_some() {
-            flags |= 0x10;
-        }
-
-        buf.write_u8(flags)?;
-        buf.write_u16(self.size * 8)?;
-
+        buf.put_u8(flags);
+        buf.put_u16((self.body.len() as u16) << 3);
         if self.reliability.is_reliable() {
-            buf.write_u24_le(self.reliable_index.unwrap_or(0))?;
+            buf.put_uint_le(u64::from(self.reliable_index & 0xff_ffff), 3);
         }
-
         if self.reliability.is_sequenced() {
-            buf.write_u24_le(self.sequence_index.unwrap_or(0))?;
+            buf.put_uint_le(u64::from(self.sequence_index & 0xff_ffff), 3);
         }
-
-        if self.reliability.is_ordered() {
-            buf.write_u24_le(self.order_index.unwrap_or(0))?;
-            buf.write_u8(self.order_channel.unwrap_or(0))?;
+        if self.reliability.is_sequenced_or_ordered() {
+            buf.put_uint_le(u64::from(self.order_index & 0xff_ffff), 3);
+            buf.put_u8(self.order_channel);
         }
-
-        if self.fragment_meta.is_some() {
-            buf.write(
-                self.fragment_meta
-                    .as_ref()
-                    .unwrap()
-                    .write_to_bytes()?
-                    .as_slice(),
-            )?;
+        if let Some(part) = &self.part {
+            buf.put_u32(part.count);
+            buf.put_u16(part.id);
+            buf.put_u32(part.index);
         }
+        buf.put_slice(&self.body);
+    }
 
-        buf.write(&self.body)?;
+    /// Reads the next frame, `None` if it is cut off. The body shares the memory of `buf`.
+    pub fn read(buf: &mut Bytes) -> Option<Self> {
+        let flags = *buf.first()?;
+        let reliability = Reliability::from_flags(flags);
+        let split = flags & FLAG_SPLIT != 0;
+        if buf.len() < Self::header_size(reliability, split) {
+            return None;
+        }
+        buf.advance(1);
+        let length = (usize::from(buf.get_u16()) + 7) >> 3;
 
-        Ok(())
+        let mut frame = Self::new(reliability, Bytes::new());
+        if reliability.is_reliable() {
+            frame.reliable_index = buf.get_uint_le(3) as u32;
+        }
+        if reliability.is_sequenced() {
+            frame.sequence_index = buf.get_uint_le(3) as u32;
+        }
+        if reliability.is_sequenced_or_ordered() {
+            frame.order_index = buf.get_uint_le(3) as u32;
+            frame.order_channel = buf.get_u8();
+        }
+        if split {
+            frame.part = Some(Part { count: buf.get_u32(), id: buf.get_u16(), index: buf.get_u32() });
+        }
+        if buf.len() < length {
+            return None;
+        }
+        frame.body = buf.split_to(length);
+        Some(frame)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writes_the_fields_in_the_order_of_java() {
+        let frame = Frame {
+            reliable_index: 0x010203,
+            order_index: 0x040506,
+            order_channel: 7,
+            part: Some(Part { count: 2, id: 9, index: 1 }),
+            ..Frame::new(Reliability::ReliableOrd, Bytes::from_static(b"ab"))
+        };
+        let mut bytes = Vec::new();
+        frame.write(&mut bytes);
+        let expected = [
+            0x74, 0, 16, // flags, length in bits
+            3, 2, 1, // reliable index
+            6, 5, 4, 7, // order index and channel
+            0, 0, 0, 2, 0, 9, 0, 0, 0, 1, // part
+            b'a', b'b',
+        ];
+        assert_eq!(bytes, expected);
+        assert_eq!(frame.size(), expected.len());
+        assert_eq!(Frame::read(&mut Bytes::from(bytes)), Some(frame));
+    }
+
+    #[test]
+    fn refuses_a_frame_that_is_cut_off() {
+        let mut bytes = Vec::new();
+        Frame::new(Reliability::ReliableOrd, Bytes::from_static(b"body")).write(&mut bytes);
+        for length in 0..bytes.len() {
+            assert_eq!(Frame::read(&mut Bytes::copy_from_slice(&bytes[..length])), None, "{length} bytes");
+        }
     }
 }

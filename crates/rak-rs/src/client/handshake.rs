@@ -2,38 +2,17 @@ use crate::client::discovery;
 use crate::client::discovery::DiscoveryStatus;
 use crate::client::discovery::MtuDiscovery;
 use crate::client::util::send_packet;
-use crate::connection::queue::send::SendQueue;
-use crate::connection::queue::RecvQueue;
-use crate::protocol::frame::FramePacket;
 use crate::protocol::packet::offline::{SessionInfoReply, SessionInfoRequest};
-use crate::protocol::packet::online::ConnectedPong;
-use crate::protocol::packet::online::{ConnectionRequest, NewConnection, OnlinePacket};
-use crate::protocol::reliability::Reliability;
 use crate::protocol::Magic;
 use crate::rakrs_debug;
-use crate::server::current_epoch;
 #[cfg(feature = "async_std")]
-use async_std::{
-    future::timeout,
-    future::Future,
-    net::UdpSocket,
-    task::{self, Context, Poll, Waker},
-};
+use async_std::{future::timeout, net::UdpSocket};
 use binary_util::interfaces::Reader;
 use binary_util::io::ByteReader;
-#[cfg(feature = "async_tokio")]
-use std::future::Future;
 use std::sync::Arc;
-use std::sync::Mutex;
-#[cfg(feature = "async_tokio")]
-use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 #[cfg(feature = "async_tokio")]
-use tokio::{
-    net::UdpSocket,
-    task::{self},
-    time::timeout,
-};
+use tokio::{net::UdpSocket, time::timeout};
 
 #[macro_export]
 macro_rules! match_ids {
@@ -131,39 +110,6 @@ macro_rules! expect_reply {
     }};
 }
 
-macro_rules! update_state {
-    ($done: expr, $shared_state: expr, $state: expr) => {{
-        let mut state = $shared_state.lock().unwrap();
-        state.status = $state;
-        state.done = true;
-        if let Some(waker) = state.waker.take() {
-            waker.wake();
-        }
-        return;
-    }};
-    ($done: expr, $shared_state: expr, $state: expr, $send_q: expr, $recv_seq: expr) => {{
-        let mut state = $shared_state.lock().unwrap();
-        state.status = $state;
-        state.send_seq = $send_q.get_send_seq();
-        state.reliable_seq = $send_q.get_reliable_seq();
-        // Set the next expected receive sequence (highest seen + 1)
-        state.recv_seq = $recv_seq;
-        state.done = true;
-        if let Some(waker) = state.waker.take() {
-            waker.wake();
-        }
-        return;
-    }};
-    ($shared_state: expr, $state: expr) => {{
-        let mut state = $shared_state.lock().unwrap();
-        state.status = $state;
-        state.done = false;
-        if let Some(waker) = state.waker.take() {
-            waker.wake();
-        }
-    }};
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum HandshakeStatus {
     Created,
@@ -195,334 +141,34 @@ impl std::fmt::Display for HandshakeStatus {
     }
 }
 
-/// The result of a successful handshake, including sequence numbers
-/// needed to continue the connection
-#[derive(Debug, Clone, Copy)]
-pub struct HandshakeResult {
-    pub status: HandshakeStatus,
-    pub send_seq: u32,
-    pub reliable_seq: u32,
-    /// The highest received frame sequence + 1 (next expected sequence)
-    /// Used to initialize recv_queue window to avoid reprocessing handshake packets
-    pub recv_seq: u32,
-}
+/// Finds the MTU and opens a session on the server. Returns the MTU.
+pub(crate) async fn open_session(
+    socket: &Arc<UdpSocket>,
+    id: i64,
+    version: u8,
+    mtu: u16,
+    seconds: u16,
+) -> Result<u16, HandshakeStatus> {
+    let meta = discovery::MtuDiscoveryMeta { id, version, mtu, timeout: seconds };
+    let mtu = match MtuDiscovery::new(socket.clone(), meta).await {
+        DiscoveryStatus::Discovered(mtu) => mtu,
+        DiscoveryStatus::IncompatibleVersion => return Err(HandshakeStatus::IncompatibleVersion),
+        _ => return Err(HandshakeStatus::FailedMtuDiscovery),
+    };
 
-pub(crate) struct HandshakeState {
-    status: HandshakeStatus,
-    done: bool,
-    waker: Option<Waker>,
-    /// Final sequence numbers from the handshake
-    send_seq: u32,
-    reliable_seq: u32,
-    /// The highest received frame sequence + 1 (next expected)
-    recv_seq: u32,
-}
-
-pub struct ClientHandshake {
-    status: Arc<Mutex<HandshakeState>>,
-}
-
-impl ClientHandshake {
-    pub fn new(
-        socket: Arc<UdpSocket>,
-        id: i64,
-        version: u8,
-        mut mtu: u16,
-        attempts: u8,
-        timeout: u16,
-    ) -> Self {
-        let state = Arc::new(Mutex::new(HandshakeState {
-            done: false,
-            status: HandshakeStatus::Created,
-            waker: None,
-            send_seq: 0,
-            reliable_seq: 0,
-            recv_seq: 0,
-        }));
-
-        let shared_state = state.clone();
-
-        task::spawn(async move {
-            update_state!(shared_state, HandshakeStatus::Opening);
-
-            rakrs_debug!(true, "[CLIENT] Sending OpenConnectRequest to server...");
-
-            match MtuDiscovery::new(
-                socket.clone(),
-                discovery::MtuDiscoveryMeta {
-                    id,
-                    version,
-                    mtu,
-                    timeout,
-                },
-            )
-            .await
-            {
-                DiscoveryStatus::Discovered(m) => {
-                    rakrs_debug!(true, "[CLIENT] Discovered MTU size: {}", m);
-                    mtu = m;
-                }
-                DiscoveryStatus::IncompatibleVersion => {
-                    rakrs_debug!(
-                        true,
-                        "[CLIENT] Client is using incompatible protocol version."
-                    );
-                    update_state!(true, shared_state, HandshakeStatus::IncompatibleVersion);
-                }
-                _ => {
-                    update_state!(true, shared_state, HandshakeStatus::FailedMtuDiscovery);
-                }
-            }
-
-            let session_info = SessionInfoRequest {
-                magic: Magic::new(),
-                address: socket.peer_addr().unwrap(),
-                mtu_size: mtu,
-                client_id: id,
-            };
-
-            rakrs_debug!(true, "[CLIENT] Sending SessionInfoRequest to server...");
-
-            update_state!(shared_state, HandshakeStatus::SessionOpen);
-
-            if !send_packet(&socket, session_info.into()).await {
-                rakrs_debug!(
-                    true,
-                    "[CLIENT] Failed to send SessionInfoRequest to server."
-                );
-                update_state!(true, shared_state, HandshakeStatus::Failed);
-            }
-
-            let session_reply = expect_reply!(socket, SessionInfoReply, timeout.into());
-
-            if session_reply.is_none() {
-                rakrs_debug!(true, "[CLIENT] Server did not reply with SessionInfoReply!");
-                update_state!(true, shared_state, HandshakeStatus::FailedNoSessionReply);
-            }
-
-            let session_reply = session_reply.unwrap();
-
-            if session_reply.mtu_size != mtu {
-                rakrs_debug!(
-                    true,
-                    "[CLIENT] Server replied with incompatible MTU size! ({} != {})",
-                    session_reply.mtu_size,
-                    mtu
-                );
-                update_state!(true, shared_state, HandshakeStatus::Failed);
-            }
-
-            rakrs_debug!(true, "[CLIENT] Received SessionInfoReply from server!");
-
-            // create a temporary sendq
-            let mut send_q = SendQueue::new(
-                mtu,
-                timeout,
-                attempts.clone().into(),
-                socket.clone(),
-                socket.peer_addr().unwrap(),
-            );
-            let mut recv_q = RecvQueue::new();
-            // Track the highest received frame sequence + 1 for proper window initialization
-            let mut highest_recv_seq: u32 = 0;
-
-            if let Err(_) = Self::send_connection_request(&mut send_q, id).await {
-                update_state!(true, shared_state, HandshakeStatus::Failed);
-            }
-
-            rakrs_debug!(true, "[CLIENT] Sent ConnectionRequest to server!");
-
-            let mut send_time = current_epoch() as i64;
-            let mut tries = 0_u8;
-
-            let mut buf: [u8; 2048] = [0; 2048];
-
-            loop {
-                let len: usize;
-                let rec = socket.recv_from(&mut buf).await;
-
-                if (send_time + 2000) <= current_epoch() as i64 {
-                    send_time = current_epoch() as i64;
-
-                    rakrs_debug!(
-                        true,
-                        "[CLIENT] Server did not reply with ConnectAccept, sending another..."
-                    );
-
-                    if let Err(_) = Self::send_connection_request(&mut send_q, id).await {
-                        update_state!(true, shared_state, HandshakeStatus::Failed);
-                    }
-
-                    tries += 1;
-                    if tries >= 5 {
-                        update_state!(true, shared_state, HandshakeStatus::Failed);
-                    }
-                }
-
-                match rec {
-                    Err(_) => {
-                        continue;
-                    }
-                    Ok((l, _)) => len = l,
-                };
-
-                let mut reader = ByteReader::from(&buf[..len]);
-
-                // proccess frame packet
-                match buf[0] {
-                    0x80..=0x8d => {
-                        if let Ok(pk) = FramePacket::read(&mut reader) {
-                            // Track highest received sequence for proper recv_queue initialization
-                            if pk.sequence >= highest_recv_seq {
-                                highest_recv_seq = pk.sequence.wrapping_add(1);
-                            }
-                            if let Err(_) = recv_q.insert(pk) {
-                                continue;
-                            }
-
-                            let raw_packets = recv_q.flush();
-
-                            for raw_pk in raw_packets {
-                                let mut pk = ByteReader::from(&raw_pk[..]);
-
-                                match OnlinePacket::read(&mut pk) {
-                                    Ok(pk) => match pk {
-                                        OnlinePacket::ConnectedPing(pk) => {
-                                            rakrs_debug!(
-                                                true,
-                                                "[CLIENT] Received ConnectedPing from server!"
-                                            );
-                                            let response = ConnectedPong {
-                                                ping_time: pk.time,
-                                                pong_time: current_epoch() as i64,
-                                            };
-
-                                            if let Err(_) = send_q
-                                                .send_packet(
-                                                    response.into(),
-                                                    Reliability::Reliable,
-                                                    true,
-                                                )
-                                                .await
-                                            {
-                                                rakrs_debug!(
-                                                    true,
-                                                    "[CLIENT] Failed to send pong packet!"
-                                                );
-                                            }
-
-                                            continue;
-                                        }
-                                        OnlinePacket::ConnectionAccept(pk) => {
-                                            // send new incoming connection
-                                            let new_incoming = NewConnection {
-                                                server_address: socket.peer_addr().unwrap(),
-                                                system_address: vec![
-                                                    socket.peer_addr().unwrap(),
-                                                    socket.peer_addr().unwrap(),
-                                                    socket.peer_addr().unwrap(),
-                                                    socket.peer_addr().unwrap(),
-                                                    socket.peer_addr().unwrap(),
-                                                    socket.peer_addr().unwrap(),
-                                                    socket.peer_addr().unwrap(),
-                                                    socket.peer_addr().unwrap(),
-                                                    socket.peer_addr().unwrap(),
-                                                    socket.peer_addr().unwrap(),
-                                                ],
-                                                request_time: pk.request_time,
-                                                timestamp: pk.timestamp,
-                                            };
-                                            if let Err(_) = send_q
-                                                .send_packet(
-                                                    new_incoming.into(),
-                                                    Reliability::Reliable,
-                                                    true,
-                                                )
-                                                .await
-                                            {
-                                                update_state!(
-                                                    true,
-                                                    shared_state,
-                                                    HandshakeStatus::Failed
-                                                );
-                                            } else {
-                                                update_state!(
-                                                    true,
-                                                    shared_state,
-                                                    HandshakeStatus::Completed,
-                                                    send_q,
-                                                    highest_recv_seq
-                                                );
-                                            }
-                                        }
-                                        other => {
-                                            rakrs_debug!(
-                                                true,
-                                                "[CLIENT] Received unknown packet from server: {:?}",
-                                                other
-                                            );
-                                        }
-                                    },
-                                    Err(e) => {
-                                        rakrs_debug!(
-                                            true,
-                                            "[CLIENT] Failed to parse OnlinePacket: {:?}, raw bytes: {:?}",
-                                            e,
-                                            &raw_pk[..std::cmp::min(32, raw_pk.len())]
-                                        );
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        });
-
-        Self { status: state }
+    let request = SessionInfoRequest {
+        magic: Magic::new(),
+        address: socket.peer_addr().map_err(|_| HandshakeStatus::Failed)?,
+        mtu_size: mtu,
+        client_id: id,
+    };
+    if !send_packet(socket, request.into()).await {
+        return Err(HandshakeStatus::Failed);
     }
-
-    pub(crate) async fn send_connection_request(
-        send_q: &mut SendQueue,
-        id: i64,
-    ) -> std::io::Result<()> {
-        let connect_request = ConnectionRequest {
-            time: current_epoch() as i64,
-            client_id: id,
-            security: false,
-        };
-
-        if let Err(_) = send_q
-            .send_packet(connect_request.into(), Reliability::Reliable, true)
-            .await
-        {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                "Failed to send ConnectionRequest!",
-            ));
-        }
-        return Ok(());
-    }
-}
-
-impl Future for ClientHandshake {
-    type Output = HandshakeResult;
-
-    fn poll(self: std::pin::Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        // see if we can finish
-        let mut state = self.status.lock().unwrap();
-
-        if state.done {
-            return Poll::Ready(HandshakeResult {
-                status: state.status,
-                send_seq: state.send_seq,
-                reliable_seq: state.reliable_seq,
-                recv_seq: state.recv_seq,
-            });
-        } else {
-            state.waker = Some(cx.waker().clone());
-            return Poll::Pending;
-        }
+    let reply = expect_reply!(socket, SessionInfoReply, seconds.into());
+    match reply {
+        None => Err(HandshakeStatus::FailedNoSessionReply),
+        Some(reply) if reply.mtu_size != mtu => Err(HandshakeStatus::Failed),
+        Some(_) => Ok(mtu),
     }
 }

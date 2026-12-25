@@ -12,9 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rak_rs::client::Client;
-use rak_rs::connection::queue::RecvQueue;
 use rak_rs::mcpe::motd::{Gamemode, Motd};
-use rak_rs::protocol::frame::{Frame, FramePacket};
 use rak_rs::protocol::reliability::Reliability;
 use rak_rs::server::Listener;
 
@@ -294,80 +292,6 @@ async fn test_connection_survives_large_packet_exchange() {
     assert!(
         response_received || is_connected,
         "Client should either receive response or still be connected"
-    );
-}
-
-/// Test RecvQueue handling of duplicate sequence numbers
-#[test]
-fn test_recv_queue_rejects_duplicates() {
-    let mut recv_queue = RecvQueue::new();
-
-    // Create a frame packet with sequence 1
-    let mut packet1 = FramePacket::new();
-    packet1.sequence = 1;
-    packet1.frames.push(Frame::new(Reliability::Reliable, Some(&[1, 2, 3])));
-
-    // Insert first time should succeed
-    assert!(
-        recv_queue.insert(packet1.clone()).is_ok(),
-        "First insert should succeed"
-    );
-
-    // Insert same sequence again should fail with OldSeq
-    let result = recv_queue.insert(packet1);
-    assert!(result.is_err(), "Duplicate sequence should be rejected");
-}
-
-/// Test RecvQueue handling of out-of-order sequences
-#[test]
-fn test_recv_queue_handles_out_of_order() {
-    let mut recv_queue = RecvQueue::new();
-
-    // Insert sequence 5 first (out of order)
-    let mut packet5 = FramePacket::new();
-    packet5.sequence = 5;
-    packet5.frames.push(Frame::new(Reliability::Reliable, Some(&[5, 5, 5])));
-    recv_queue.insert(packet5).expect("Should accept seq 5");
-
-    // Insert sequence 3 (earlier than 5, but within window)
-    let mut packet3 = FramePacket::new();
-    packet3.sequence = 3;
-    packet3.frames.push(Frame::new(Reliability::Reliable, Some(&[3, 3, 3])));
-    recv_queue.insert(packet3).expect("Should accept seq 3");
-
-    // Insert sequence 4 (fills the gap)
-    let mut packet4 = FramePacket::new();
-    packet4.sequence = 4;
-    packet4.frames.push(Frame::new(Reliability::Reliable, Some(&[4, 4, 4])));
-    recv_queue.insert(packet4).expect("Should accept seq 4");
-
-    // Flush and verify we got all packets
-    let flushed = recv_queue.flush();
-    assert_eq!(flushed.len(), 3, "Should have flushed 3 packets");
-}
-
-/// Test that very old sequence numbers are rejected
-#[test]
-fn test_recv_queue_rejects_old_sequences() {
-    let mut recv_queue = RecvQueue::new();
-
-    // Insert several packets to advance the window
-    for seq in 0..100 {
-        let mut packet = FramePacket::new();
-        packet.sequence = seq;
-        packet.frames.push(Frame::new(Reliability::Reliable, Some(&[seq as u8])));
-        let _ = recv_queue.insert(packet);
-    }
-
-    // Try to insert a very old sequence
-    let mut old_packet = FramePacket::new();
-    old_packet.sequence = 0; // Way behind current window
-    old_packet.frames.push(Frame::new(Reliability::Reliable, Some(&[0])));
-
-    let result = recv_queue.insert(old_packet);
-    assert!(
-        result.is_err(),
-        "Very old sequence should be rejected as OldSeq"
     );
 }
 

@@ -11,13 +11,15 @@ pub mod event;
 
 use std::collections::HashMap;
 use std::net::ToSocketAddrs;
-use std::{net::SocketAddr, sync::Arc};
+use std::{
+    net::SocketAddr,
+    sync::{Arc, Mutex},
+};
 
 #[cfg(feature = "async_std")]
 use async_std::{
     channel::{bounded, Receiver, Sender},
     net::UdpSocket,
-    sync::{Mutex, RwLock},
     task::{self},
 };
 #[cfg(feature = "async_std")]
@@ -25,6 +27,7 @@ use futures::{select, FutureExt};
 
 use binary_util::interfaces::{Reader, Writer};
 use binary_util::ByteReader;
+use bytes::Bytes;
 
 #[cfg(feature = "async_tokio")]
 use tokio::{
@@ -32,29 +35,25 @@ use tokio::{
     select,
     sync::mpsc::channel as bounded,
     sync::mpsc::{Receiver, Sender},
-    sync::Mutex,
-    sync::RwLock,
     task::{self},
 };
 
-use crate::connection::queue::SendQueue;
-use crate::connection::{ConnMeta, Connection};
+use crate::connection::{peer::Peer, state::ConnectionState, Connection, DATAGRAM_CAPACITY};
 use crate::error::server::ServerError;
 use crate::notify::Notify;
 use crate::protocol::mcpe::motd::Motd;
 use crate::protocol::packet::offline::{
-    IncompatibleProtocolVersion, OfflinePacket, OpenConnectReply, SessionInfoReply, UnconnectedPong,
+    AlreadyConnected, IncompatibleProtocolVersion, OfflinePacket, OpenConnectReply, SessionInfoReply, UnconnectedPong,
 };
 use crate::protocol::packet::RakPacket;
-use crate::protocol::Magic;
+use crate::protocol::{Magic, MTU_MAX, MTU_MIN};
 use crate::rakrs_debug;
 use crate::util::to_address_token;
 
-pub(crate) type Session = (ConnMeta, Sender<Vec<u8>>, Arc<RwLock<SendQueue>>);
-
-/// The largest MTU size this listener will accept from a client's
-/// `OpenConnectRequest`. Requests above this are clamped down to it.
-const MAX_ACCEPTED_MTU_SIZE: u16 = 2048;
+/// Where the datagrams of a client go, and its connection.
+pub(crate) type Session = (Sender<Bytes>, Arc<Peer>);
+/// Clients that wait to be accepted.
+const ACCEPT_CAPACITY: usize = 1024;
 
 /// This is a helper enum that allows you to pass in a `SocketAddr` or a `&str` to the `Listener::bind` function.
 /// This is useful for when you want to bind to a specific address, but you don't want to parse it yourself.
@@ -252,6 +251,8 @@ pub struct Listener {
     // behaves with `Geyser.RakSendCookie=false`. There is nothing to port.
     /// Supported versions
     pub versions: &'static [u8],
+    /// The largest datagrams to agree on with a client, with the headers of IP and UDP.
+    pub max_mtu: u16,
     /// Whether or not the server is being served.
     serving: bool,
     /// The current socket.
@@ -340,7 +341,7 @@ impl Listener {
         let motd = Motd::new(server_id, format!("{}", address.port()));
 
         // This channel is a Communication channel for when `Connection` structs are initialized.
-        let (send_comm, recv_comm) = bounded::<Connection>(10);
+        let (send_comm, recv_comm) = bounded::<Connection>(ACCEPT_CAPACITY);
         // Event-dispatch channel construction is deferred alongside the `send_evnt`/
         // `recv_evnt` fields above - see the doc comment on the `Listener` struct.
         // let (send_evnt, recv_evnt) =
@@ -350,6 +351,7 @@ impl Listener {
             sock: Some(Arc::new(sock)),
             id: server_id,
             versions: &[10, 11],
+            max_mtu: MTU_MAX,
             motd,
             send_comm,
             recv_comm,
@@ -398,6 +400,7 @@ impl Listener {
         let connections2 = self.connections.clone();
         let closer2 = self.closed.clone();
         let versions = self.versions;
+        let max_mtu = self.max_mtu.max(MTU_MIN);
 
         self.serving = true;
 
@@ -510,16 +513,8 @@ impl Listener {
                                         pk.mtu_size
                                     );
 
-                                    if pk.mtu_size > MAX_ACCEPTED_MTU_SIZE {
-                                        rakrs_debug!(
-                                            true,
-                                            "[{}] Client requested Mtu Size: {} which is larger than the maximum allowed size of {}",
-                                            to_address_token(*&origin),
-                                            pk.mtu_size,
-                                            MAX_ACCEPTED_MTU_SIZE
-                                        );
-                                        pk.mtu_size = MAX_ACCEPTED_MTU_SIZE;
-                                    }
+                                    // The header of IPv6 is 20 bytes longer
+                                    pk.mtu_size += if origin.is_ipv6() { 20 } else { 0 };
 
                                     let resp = OpenConnectReply {
                                         server_id,
@@ -530,12 +525,7 @@ impl Listener {
                                         // protocol layer above RakNet, not through this flag.
                                         security: false,
                                         magic: Magic::new(),
-                                        // Echoes the client's requested (and clamped) MTU size rather
-                                        // than a server-configured preference. Deferred: no driving use
-                                        // case yet for a server that wants a different MTU than what the
-                                        // client asks for, and `Listener` has no builder/config surface
-                                        // to hang a new option off without a concrete requirement.
-                                        mtu_size: pk.mtu_size,
+                                        mtu_size: pk.mtu_size.clamp(MTU_MIN, max_mtu),
                                     };
                                     send_packet_to_socket(&socket, resp.into(), origin).await;
                                     continue;
@@ -549,71 +539,30 @@ impl Listener {
                                         security: false,
                                     };
 
-                                    // This is a valid packet, let's check if a session exists, if not, we should create it.
-                                    // Event if the connection is only in offline mode.
-                                    let mut sessions = connections.lock().await;
-
-                                    if !sessions.contains_key(&origin) {
-                                        rakrs_debug!(true, "Creating new session for {}", origin);
-                                        let meta = ConnMeta::new(0);
-                                        let (net_send, net_recv) = bounded::<Vec<u8>>(100000);
+                                    // A client asks again with a smaller MTU if it got no answer. Datagrams of
+                                    // the size it asked for first would be cut off on their way.
+                                    let known = connections.lock().unwrap().get(&origin).map(|session| session.1.clone());
+                                    let connected = known.as_ref().is_some_and(|peer| peer.state() != ConnectionState::Unidentified);
+                                    if connected || !(MTU_MIN..=max_mtu).contains(&pk.mtu_size) {
+                                        let resp = AlreadyConnected { magic: Magic::new(), server_id };
+                                        send_packet_to_socket(&socket, resp.into(), origin).await;
+                                        continue;
+                                    }
+                                    if let Some(peer) = known {
+                                        peer.set_mtu(pk.mtu_size);
+                                    } else {
+                                        let (net_send, net_recv) = bounded::<Bytes>(DATAGRAM_CAPACITY);
                                         let connection =
                                             Connection::new(origin, &socket, net_recv, client_close_send.clone(), pk.mtu_size).await;
-                                        rakrs_debug!(true, "Created Session for {}", origin);
-
-                                        // Grab a handle to the connection's live send queue before it's
-                                        // moved into the connection communicator below, so later
-                                        // `SessionInfoRequest` retries (MTU discovery) can update it.
-                                        let send_queue = connection.send_queue_handle();
-
-                                        // Add the connection to the available connections list.
-                                        // we're using the name "sessions" here to differeniate
-                                        // for some reason the reciever likes to be dropped, so we're saving it here.
-                                        sessions.insert(origin, (meta, net_send, send_queue));
-
-                                        // notify the connection communicator
-                                        if let Err(err) = send_comm.send(connection).await {
-                                            let connection = err.0;
-                                            // there was an error, and we should terminate this connection immediately.
-                                            rakrs_debug!("[{}] Error while communicating with internal connection channel! Connection withdrawn.", to_address_token(connection.address));
-                                            sessions.remove(&origin);
+                                        let session = (net_send, connection.peer());
+                                        connections.lock().unwrap().insert(origin, session);
+                                        // Waiting here would stop everyone else. A client that is refused tries again.
+                                        if send_comm.try_send(connection).is_err() {
+                                            rakrs_debug!(true, "[{}] Too many clients wait to be accepted", to_address_token(origin));
+                                            connections.lock().unwrap().remove(&origin);
                                             continue;
                                         }
                                     }
-
-                                    // Update the session's tracked mtuSize, and propagate it into the
-                                    // connection's live send queue. A client may retry `SessionInfoRequest`
-                                    // during MTU discovery with a smaller, final value than the one used to
-                                    // create the connection; if the send queue keeps using the stale, larger
-                                    // MTU, outgoing fragments get sized too large for the client's own receive
-                                    // buffer and are silently truncated by the OS, corrupting reassembly.
-                                    let session = sessions.get_mut(&origin).unwrap();
-                                    session.0.mtu_size = pk.mtu_size;
-                                    session.2.write().await.set_mtu_size(pk.mtu_size);
-                                    rakrs_debug!(
-                                        true,
-                                        "[{}] Updated mtu size to {}",
-                                        to_address_token(origin),
-                                        pk.mtu_size
-                                    );
-
-                                    // let (resp_tx, resp_rx) = oneshot::channel::<ServerEventResponse>();
-
-                                    // if let Err(_) = timeout(Duration::from_millis(5), resp_rx).await {
-                                    //     rakrs_debug!(
-                                    //         "[{}] Failed to update mtu size with the client!",
-                                    //         to_address_token(origin)
-                                    //     );
-                                    // }
-
-                                    // if let Err(_) = send_evt.send((ServerEvent::SetMtuSize(pk.mtu_size), resp_tx))
-                                    //     .await
-                                    // {
-                                    //     rakrs_debug!(
-                                    //         "[{}] Failed to update mtu size with the client!",
-                                    //         to_address_token(origin)
-                                    //     );
-                                    // }
 
                                     send_packet_to_socket(&socket, resp.into(), origin).await;
                                     continue;
@@ -627,15 +576,11 @@ impl Listener {
                             }
                         }
 
-                        // Packet may be valid, but we'll let the connection decide this
-                        let mut sessions = connections.lock().await;
-                        if sessions.contains_key(&origin) {
-                            if let Err(_) = sessions[&origin].1.send(buf[..length].to_vec()).await {
-                                rakrs_debug!(true, "[{}] Failed when handling recieved packet! Could not pass over to internal connection, the channel might be closed! (Removed the connection)", to_address_token(*&origin));
-                                sessions.remove(&origin);
-                            }
+                        // Packet may be valid, but we'll let the connection decide this. If it does not keep
+                        // up, the datagram is lost like any other and the client sends it again.
+                        if let Some(session) = connections.lock().unwrap().get(&origin) {
+                            let _ = session.0.try_send(Bytes::copy_from_slice(&buf[..length]));
                         }
-                        drop(sessions);
                     };
                 }
 
@@ -676,9 +621,7 @@ impl Listener {
                     addr = client_close_recv.recv().fuse() => {
                         if let Ok(addr) = addr {
                             rakrs_debug!(true, "[SERVER] [Cleanup] Removing connection for {}", to_address_token(addr));
-                            let mut c = connections2.lock().await;
-                            c.remove(&addr);
-                            drop(c);
+                            connections2.lock().unwrap().remove(&addr);
                         }
                     }
                 }
@@ -692,9 +635,7 @@ impl Listener {
                     addr = client_close_recv.recv() => {
                         if let Some(addr) = addr {
                             rakrs_debug!(true, "[SERVER] [Cleanup] Removing connection for {}", to_address_token(addr));
-                            let mut c = connections2.lock().await;
-                            c.remove(&addr);
-                            drop(c);
+                            connections2.lock().unwrap().remove(&addr);
                         }
                     }
                 }

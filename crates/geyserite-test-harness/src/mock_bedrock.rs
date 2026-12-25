@@ -158,19 +158,10 @@ impl MockBedrockClient {
         // Send with immediate delivery on channel 0 (default game channel)
         // Use ReliableOrdered to ensure delivery
         use rak_rs::protocol::reliability::Reliability;
-        match self.client
+        self.client
             .send_immediate(&packet, Reliability::ReliableOrd, 0)
             .await
-        {
-            Ok(()) => {
-                // Flush acknowledgements to ensure packet is delivered
-                self.client.flush_ack().await;
-                Ok(())
-            }
-            Err(e) => {
-                Err(HarnessError::ConnectionFailed(format!("Failed to send packet: {:?}", e)))
-            }
-        }
+            .map_err(|e| HarnessError::ConnectionFailed(format!("Failed to send packet: {e:?}")))
     }
 
     /// Enable compression (call after receiving NetworkSettings)

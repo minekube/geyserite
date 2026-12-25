@@ -6,6 +6,7 @@
 //! - [`OpenConnectReply`]
 //! - [`SessionInfoRequest`]
 //! - [`SessionInfoReply`]
+//! - [`AlreadyConnected`]
 //! - [`IncompatibleProtocolVersion`]
 //!
 //! During this stage, the client and server are exchanging information about each other, such as
@@ -16,7 +17,7 @@ use super::RakPacket;
 #[cfg(feature = "mcpe")]
 pub use crate::protocol::mcpe::UnconnectedPong;
 use crate::protocol::Magic;
-use crate::protocol::RAKNET_HEADER_FRAME_OVERHEAD;
+use crate::protocol::UDP_IP_HEADER_SIZE;
 use crate::register_packets;
 
 use binary_util::interfaces::{Reader, Writer};
@@ -36,6 +37,7 @@ pub enum OfflinePacket {
     OpenConnectReply(OpenConnectReply) = 0x06,
     SessionInfoRequest(SessionInfoRequest) = 0x07,
     SessionInfoReply(SessionInfoReply) = 0x08,
+    AlreadyConnected(AlreadyConnected) = 0x12,
     IncompatibleProtocolVersion(IncompatibleProtocolVersion) = 0x19,
 }
 
@@ -47,6 +49,7 @@ register_packets! {
     OpenConnectReply,
     SessionInfoRequest,
     SessionInfoReply,
+    AlreadyConnected,
     IncompatibleProtocolVersion
 }
 
@@ -165,7 +168,8 @@ impl Reader<OpenConnectRequest> for OpenConnectRequest {
         buf.read_type::<Magic>()?;
         Ok(OpenConnectRequest {
             protocol: buf.read_u8()?,
-            mtu_size: (len + RAKNET_HEADER_FRAME_OVERHEAD as usize) as u16,
+            // The ID was read before
+            mtu_size: (1 + len) as u16 + UDP_IP_HEADER_SIZE,
         })
     }
 }
@@ -174,10 +178,9 @@ impl Writer for OpenConnectRequest {
     fn write(&self, buf: &mut ByteWriter) -> Result<(), std::io::Error> {
         buf.write_type::<Magic>(&Magic::new())?;
         buf.write_u8(self.protocol)?;
-        // padding
-        // remove 28 bytes from the mtu size
-        let mtu_size = self.mtu_size - RAKNET_HEADER_FRAME_OVERHEAD as u16;
-        for _ in 0..mtu_size {
+        // The ID, the magic and the protocol take 18 bytes
+        let padding = self.mtu_size.saturating_sub(18 + UDP_IP_HEADER_SIZE);
+        for _ in 0..padding {
             buf.write_u8(0)?;
         }
         Ok(())
@@ -230,6 +233,14 @@ pub struct SessionInfoReply {
     pub client_address: SocketAddr,
     pub mtu_size: u16,
     pub security: bool,
+}
+
+/// This packet is sent by the server to refuse a [`SessionInfoRequest`], as there is a connection
+/// with this address already or the mtu size was not negotiated before.
+#[derive(Debug, Clone, BinaryIo)]
+pub struct AlreadyConnected {
+    pub magic: Magic,
+    pub server_id: u64,
 }
 
 /// This packet is sent by the server to indicate that the server does not support the

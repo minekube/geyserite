@@ -1,5 +1,5 @@
 //! Client errors are errors that can occur when using the [`Client`](crate::client::Client) api.
-use crate::{client::handshake::HandshakeStatus, connection::queue::SendQueueError};
+use crate::{client::handshake::HandshakeStatus, connection::SendError};
 
 /// These are errors that can occur when using the [`Client`](crate::client::Client) api.
 /// These are returned for a variety of reasons, but is commonly used to indicate
@@ -23,7 +23,7 @@ pub enum ClientError {
     /// The client is unable to connect to the peer because the peer is offline.
     ServerOffline,
     /// The client failed to process a packet you sent.
-    SendQueueError(SendQueueError),
+    SendError(SendError),
     /// The client errored during handshake.
     HandshakeError(HandshakeStatus),
 }
@@ -42,7 +42,7 @@ impl std::fmt::Display for ClientError {
                 ClientError::Killed => "Killed",
                 ClientError::Reset => "Reset",
                 ClientError::ServerOffline => "Server offline",
-                ClientError::SendQueueError(e) => return e.fmt(f),
+                ClientError::SendError(e) => return e.fmt(f),
                 ClientError::HandshakeError(e) => return e.fmt(f),
             }
         )

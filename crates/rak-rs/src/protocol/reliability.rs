@@ -53,7 +53,7 @@
 /// [`Reliable`]: crate::protocol::reliability::Reliability::Reliable
 /// [`ReliableOrd`]: crate::protocol::reliability::Reliability::ReliableOrd
 /// [`ReliableSeq`]: crate::protocol::reliability::Reliability::ReliableSeq
-#[derive(Clone, Debug, Copy)]
+#[derive(Clone, Debug, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Reliability {
     /// Unreliable (with no ack)
@@ -140,7 +140,11 @@ impl Reliability {
     /// [`ReliableAck`]: crate::protocol::reliability::Reliability::ReliableAck
     pub fn is_reliable(&self) -> bool {
         match self {
-            Self::Reliable | Self::ReliableOrd | Self::ReliableSeq | Self::ReliableOrdAck => true,
+            Self::Reliable
+            | Self::ReliableOrd
+            | Self::ReliableSeq
+            | Self::ReliableAck
+            | Self::ReliableOrdAck => true,
             _ => false,
         }
     }

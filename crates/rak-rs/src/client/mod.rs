@@ -38,37 +38,26 @@ pub mod discovery;
 pub mod handshake;
 pub(crate) mod util;
 
-use std::{
-    net::SocketAddr,
-    sync::{atomic::AtomicU64, Arc},
-    time::Duration,
-};
+use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 #[cfg(feature = "async_std")]
 use async_std::{
-    channel::{bounded, Receiver, RecvError, Sender},
+    channel::{bounded, Receiver, RecvError},
     future::timeout,
     net::UdpSocket,
-    sync::{Mutex, RwLock},
-    task::{self, sleep, JoinHandle},
+    task::{self, JoinHandle},
 };
-
-#[cfg(feature = "async_std")]
-use futures::{select, FutureExt};
 
 use binary_util::interfaces::{Reader, Writer};
 use binary_util::io::ByteReader;
+use bytes::Bytes;
 
 #[cfg(feature = "async_tokio")]
 use tokio::{
     net::UdpSocket,
-    select,
-    sync::{
-        mpsc::{channel as bounded, Receiver, Sender},
-        Mutex, RwLock,
-    },
+    sync::mpsc::{channel as bounded, Receiver},
     task::{self, JoinHandle},
-    time::{sleep, timeout},
+    time::timeout,
 };
 
 #[cfg(feature = "async_tokio")]
@@ -76,17 +65,14 @@ use crate::connection::RecvError;
 
 use crate::{
     connection::{
-        queue::{RecvQueue, SendQueue},
+        peer::{Peer, Role},
         state::ConnectionState,
+        DATAGRAM_CAPACITY, MESSAGE_CAPACITY,
     },
     error::client::ClientError,
-    notify::Notify,
     protocol::{
-        ack::{Ack, Ackable, ACK, NACK},
-        frame::FramePacket,
         packet::{
             offline::{OfflinePacket, UnconnectedPing},
-            online::{ConnectedPing, ConnectedPong, Disconnect, OnlinePacket},
             RakPacket,
         },
         reliability::Reliability,
@@ -103,7 +89,7 @@ use crate::protocol::packet::offline::UnconnectedPong;
 
 pub const DEFAULT_MTU: u16 = 1400;
 
-use self::handshake::{ClientHandshake, HandshakeResult, HandshakeStatus};
+use self::handshake::HandshakeStatus;
 
 /// This is the client implementation of RakNet.
 /// This struct includes a few designated methods for sending and receiving packets.
@@ -163,32 +149,14 @@ use self::handshake::{ClientHandshake, HandshakeResult, HandshakeStatus};
 /// [`Client::send_seq()`]: crate::client::Client::send_seq
 /// [`Client::send()`]: crate::client::Client::send
 pub struct Client {
-    /// The connection state of the client.
-    pub(crate) state: Arc<Mutex<ConnectionState>>,
-    /// The send queue is used internally to send packets to the server.
-    send_queue: Option<Arc<RwLock<SendQueue>>>,
-    /// The receive queue is used internally to receive packets from the server.
-    /// This is read from before sending
-    recv_queue: Arc<Mutex<RecvQueue>>,
-    /// The internal channel that is used to dispatch packets to a higher level.
-    internal_recv: Receiver<Vec<u8>>,
-    internal_send: Sender<Vec<u8>>,
-    /// A list of tasks that are killed when the connection drops.
-    tasks: Arc<Mutex<Vec<JoinHandle<()>>>>,
-    /// A notifier for when the client should kill threads.
-    close_notifier: Arc<Notify>,
-    /// A int for the last time a packet was received.
-    recv_time: Arc<AtomicU64>,
-    /// The most recently measured round trip time (in milliseconds), updated whenever
-    /// a `ConnectedPong` is received in response to one of our periodic `ConnectedPing`s.
-    rtt: Arc<AtomicU64>,
-    /// The time it takes to timeout a client.
-    /// This is used to determine if a client is still connected.
-    timeout: u64,
+    /// The connection, once there is one.
+    peer: Option<Arc<Peer>>,
+    /// The messages of the server.
+    messages: Option<Receiver<Bytes>>,
+    /// The tasks that read the socket and run the connection.
+    tasks: Vec<JoinHandle<()>>,
     /// This is the time it takes to timeout during handshaking.
     handshake_timeout: u16,
-    /// The amount of handshake attempts to make before giving up.
-    handshake_attempts: u8,
     /// The maximum packet size that can be sent to the server.
     mtu: u16,
     /// The RakNet version of the client.
@@ -210,44 +178,21 @@ impl Client {
     ///
     /// [Client::connect()]: crate::client::Client::connect
     pub fn new(version: u8, mtu: u16) -> Self {
-        let (internal_send, internal_recv) = bounded::<Vec<u8>>(100000);
         Self {
-            state: Arc::new(Mutex::new(ConnectionState::Offline)),
-            send_queue: None,
-            recv_queue: Arc::new(Mutex::new(RecvQueue::new())),
+            peer: None,
+            messages: None,
+            tasks: Vec::new(),
+            handshake_timeout: 5,
             mtu,
             version,
-            tasks: Arc::new(Mutex::new(Vec::new())),
-            close_notifier: Arc::new(Notify::new()),
-            recv_time: Arc::new(AtomicU64::new(0)),
-            rtt: Arc::new(AtomicU64::new(0)),
-            internal_recv,
-            internal_send,
             id: rand::random::<u64>(),
-            timeout: 5000,
-            handshake_timeout: 5000,
-            handshake_attempts: 5,
         }
-    }
-
-    /// Changes the amount of time it takes to timeout a client. (in seconds)
-    /// This is set to 20s by default.
-    pub fn with_timeout(mut self, timeout: u64) -> Self {
-        self.timeout = timeout;
-        self
     }
 
     /// Changes the amount of time it takes to timeout during handshaking. (in seconds)
     /// This is set to 5s by default.
     pub fn with_handshake_timeout(mut self, timeout: u16) -> Self {
         self.handshake_timeout = timeout;
-        self
-    }
-
-    /// Changes the amount of handshake attempts to make before giving up.
-    /// This is set to 5 by default.
-    pub fn with_handshake_attempts(mut self, attempts: u8) -> Self {
-        self.handshake_attempts = attempts;
         self
     }
 
@@ -273,7 +218,7 @@ impl Client {
         &mut self,
         addr: Addr,
     ) -> Result<(), ClientError> {
-        if self.state.lock().await.is_available() {
+        if self.get_state().await.is_available() {
             return Err(ClientError::AlreadyOnline);
         }
 
@@ -282,7 +227,6 @@ impl Client {
             Some(a) => a,
             None => {
                 rakrs_debug!("Invalid address provided");
-                self.update_state(ConnectionState::Offline).await;
                 return Err(ClientError::AddrBindErr);
             }
         };
@@ -291,7 +235,6 @@ impl Client {
             Ok(s) => s,
             Err(e) => {
                 rakrs_debug!("Failed to bind to address: {}", e);
-                self.update_state(ConnectionState::Offline).await;
                 return Err(ClientError::Killed);
             }
         };
@@ -330,365 +273,104 @@ impl Client {
 
         if res.is_err() {
             rakrs_debug!("[CLIENT] Failed to connect to address");
-            self.close_notifier.notify().await;
-            self.update_state(ConnectionState::Offline).await;
             return Err(ClientError::Killed);
         }
 
         let socket = Arc::new(sock);
-        let (net_send, net_recv) = bounded::<Vec<u8>>(100000);
-
-        let closer = self.close_notifier.clone();
-
         Self::internal_ping(socket.clone()).await?;
+        let handshake = handshake::open_session(&socket, self.id as i64, self.version, self.mtu, self.handshake_timeout);
+        let mtu = handshake.await.map_err(ClientError::HandshakeError)?;
 
-        self.update_state(ConnectionState::Unidentified).await;
-        rakrs_debug!(true, "[CLIENT] Starting connection handshake");
-        // before we even start the connection, we need to complete the handshake
-        let handshake_result = ClientHandshake::new(
-            socket.clone(),
-            self.id as i64,
-            self.version,
-            self.mtu,
-            self.handshake_attempts,
-            self.handshake_timeout,
-        )
-        .await;
-
-        if handshake_result.status != HandshakeStatus::Completed {
-            rakrs_debug!("Failed to complete handshake: {:?}", handshake_result.status);
-            self.update_state(ConnectionState::Offline).await;
-            return Err(ClientError::HandshakeError(handshake_result.status));
-        }
-        self.update_state(ConnectionState::Identified).await;
-
-        rakrs_debug!(
-            true,
-            "[CLIENT] Handshake completed! send_seq={}, reliable_seq={}, recv_seq={}",
-            handshake_result.send_seq,
-            handshake_result.reliable_seq,
-            handshake_result.recv_seq
-        );
-
-        // Create the send queue with sequence numbers from the handshake
-        // This ensures we don't reuse sequence numbers that were used during handshake
-        let send_queue = Arc::new(RwLock::new(SendQueue::with_sequences(
-            self.mtu,
-            12000,
-            5,
-            socket.clone(),
-            address,
-            handshake_result.send_seq,
-            handshake_result.reliable_seq,
-        )));
-
-        self.send_queue = Some(send_queue.clone());
-
-        // Reinitialize recv_queue with the handshake's receive sequence
-        // This ensures we don't reprocess packets that were already handled during handshake
-        *self.recv_queue.lock().await = RecvQueue::with_start_seq(handshake_result.recv_seq);
-
-        let socket_task = task::spawn(async move {
-            let mut buf: [u8; 2048] = [0; 2048];
-            let notifier = closer.clone();
-
+        let peer = Peer::new(address, socket.clone(), mtu, Role::Client);
+        let (datagram_sender, datagrams) = bounded(DATAGRAM_CAPACITY);
+        let (message_sender, messages) = bounded(MESSAGE_CAPACITY);
+        self.tasks.push(task::spawn(async move {
+            let mut buf = [0; 2048];
             loop {
-                let length: usize;
-
-                #[cfg(feature = "async_std")]
-                select! {
-                    killed = notifier.wait().fuse() => {
-                        if killed {
-                            rakrs_debug!(true, "[CLIENT] Socket task closed");
-                            break;
-                        }
-                    }
-
-                    recv = socket.recv(&mut buf).fuse() => {
-                        match recv {
-                            Ok(l) => length = l,
-                            Err(e) => {
-                                rakrs_debug!(true, "[CLIENT] Failed to receive packet: {}", e);
-                                continue;
-                            }
-                        }
-                        // no assertions because this is a client
-                        // this allows the user to customize their own packet handling
-                        // Deliberately just forwards raw bytes to the recv channel here rather than
-                        // processing them inline - keeps socket I/O decoupled from packet handling
-                        // (which lives in the recv task) so the two can be tested/swapped independently.
-                        if let Err(_) = net_send.send(buf[..length].to_vec()).await {
-                            rakrs_debug!(true, "[CLIENT] Failed to send packet to network recv channel. Is the client closed?");
-                        }
-                    }
-                };
-
-                #[cfg(feature = "async_tokio")]
-                select! {
-                    killed = notifier.wait() => {
-                        if killed {
-                            rakrs_debug!(true, "[CLIENT] Socket task closed");
-                            break;
-                        }
-                    }
-
-                    recv = socket.recv(&mut buf) => {
-                        match recv {
-                            Ok(l) => length = l,
-                            Err(e) => {
-                                rakrs_debug!(true, "[CLIENT] Failed to receive packet: {}", e);
-                                continue;
-                            }
-                        }
-                        // no assertions because this is a client
-                        // this allows the user to customize their own packet handling
-                        if let Err(_) = net_send.send(buf[..length].to_vec()).await {
-                            rakrs_debug!(true, "[CLIENT] Failed to send packet to network recv channel. Is the client closed?");
-                        }
-                    }
-                };
+                let Ok(length) = socket.recv(&mut buf).await else { continue };
+                if datagram_sender.send(Bytes::copy_from_slice(&buf[..length])).await.is_err() {
+                    break; // The connection is over
+                }
             }
-        });
+        }));
+        task::spawn(peer.clone().run(datagrams, message_sender));
 
-        let recv_task = self.init_recv_task(net_recv);
-        let tisk_task = self.init_connect_tick(send_queue.clone());
-
-        if let Err(e) = recv_task {
-            rakrs_debug!(true, "[CLIENT] Failed to start recv task: {:?}", e);
-            return Err(ClientError::Killed);
+        let failed = ClientError::HandshakeError(HandshakeStatus::Failed);
+        peer.request_connection(self.id as i64).await.map_err(|_| failed)?;
+        let connected = async {
+            while peer.state() == ConnectionState::Unidentified {
+                pause(Duration::from_millis(5)).await;
+            }
+            peer.state()
+        };
+        let connected = timeout(Duration::from_secs(self.handshake_timeout.into()), connected).await;
+        if connected != Ok(ConnectionState::Connected) {
+            peer.close();
+            return Err(failed);
         }
-
-        if let Err(e) = tisk_task {
-            rakrs_debug!(true, "[CLIENT] Failed to start connect tick task: {:?}", e);
-            return Err(ClientError::Killed);
-        }
-
-        let recv_task = recv_task.unwrap();
-        let tisk_task = tisk_task.unwrap();
-
-        if *self.state.lock().await != ConnectionState::Identified {
-            return Err(ClientError::AlreadyOnline);
-        }
-
-        self.update_state(ConnectionState::Connected).await;
-
-        let mut tasks = self.tasks.lock().await;
-
-        // Responsible for the raw socket
-        tasks.push(socket_task);
-        // Responsible for digesting messages from the network
-        tasks.push(recv_task);
-        // Responsible for sending packets to the server and keeping the connection alive
-        tasks.push(tisk_task);
-
-        rakrs_debug!("[CLIENT] Client is now connected!");
+        self.peer = Some(peer);
+        self.messages = Some(messages);
         Ok(())
-    }
-
-    /// Updates the client state
-    pub async fn update_state(&self, new_state: ConnectionState) {
-        let mut state = self.state.lock().await;
-        *state = new_state;
     }
 
     /// The most recently measured round trip time to the server, in milliseconds.
     /// This is `0` until the first `ConnectedPong` has been received.
     pub fn rtt(&self) -> u64 {
-        self.rtt.load(std::sync::atomic::Ordering::Relaxed)
+        self.peer.as_ref().map_or(0, |peer| peer.rtt())
     }
 
-    /// Closes the connection, notifying the server with a `Disconnect` packet first
-    /// (if the handshake ever completed far enough to have a send queue) so it can
-    /// clean up immediately instead of waiting for this client to time out.
+    /// Closes the connection and tells the server, so that it need not wait for the timeout.
     pub async fn close(&self) {
-        self.update_state(ConnectionState::Disconnecting).await;
-
-        if self.send_queue.is_some() {
-            if let Ok(buf) = OnlinePacket::Disconnect(Disconnect {}).write_to_bytes() {
-                if let Err(_) = self
-                    .send_immediate(buf.as_slice(), Reliability::Reliable, 0)
-                    .await
-                {
-                    rakrs_debug!(true, "[CLIENT] Failed to send disconnect packet when closing!");
-                }
-            }
-        }
-
-        let notifier = self.close_notifier.clone();
-        notifier.notify().await;
-        let mut tasks = self.tasks.lock().await;
-        for task in tasks.drain(..) {
-            #[cfg(feature = "async_std")]
-            task.cancel().await;
-            #[cfg(feature = "async_tokio")]
-            task.abort();
+        if let Some(peer) = &self.peer {
+            peer.close();
         }
     }
 
     pub async fn send_ord(&self, buffer: &[u8], channel: u8) -> Result<(), ClientError> {
-        if self.state.lock().await.is_available() {
-            let mut send_q = self.send_queue.as_ref().unwrap().write().await;
-            if let Err(send) = send_q
-                .insert(buffer, Reliability::ReliableOrd, false, Some(channel))
-                .await
-            {
-                rakrs_debug!(true, "[CLIENT] Failed to insert packet into send queue!");
-                return Err(ClientError::SendQueueError(send));
-            }
-            Ok(())
-        } else {
-            rakrs_debug!(
-                true,
-                "[CLIENT] Client is not connected! State: {:?}",
-                self.state.lock().await
-            );
-            Err(ClientError::NotListening)
-        }
+        self.send(buffer, Reliability::ReliableOrd, channel).await
     }
 
     pub async fn send_seq(&self, buffer: &[u8], channel: u8) -> Result<(), ClientError> {
-        if self.state.lock().await.is_available() {
-            let mut send_q = self.send_queue.as_ref().unwrap().write().await;
-            if let Err(send) = send_q
-                .insert(buffer, Reliability::ReliableSeq, false, Some(channel))
-                .await
-            {
-                rakrs_debug!(true, "[CLIENT] Failed to insert packet into send queue!");
-                return Err(ClientError::SendQueueError(send));
-            }
-            Ok(())
-        } else {
-            Err(ClientError::Unavailable)
-        }
+        self.send(buffer, Reliability::ReliableSeq, channel).await
     }
 
-    pub async fn send(
-        &self,
-        buffer: &[u8],
-        reliability: Reliability,
-        channel: u8,
-    ) -> Result<(), ClientError> {
-        if self.state.lock().await.is_available() {
-            let mut send_q = self.send_queue.as_ref().unwrap().write().await;
-            if let Err(send) = send_q
-                .insert(buffer, reliability, false, Some(channel))
-                .await
-            {
-                rakrs_debug!(true, "[CLIENT] Failed to insert packet into send queue!");
-                return Err(ClientError::SendQueueError(send));
-            }
-            Ok(())
-        } else {
-            Err(ClientError::Unavailable)
-        }
-    }
-
-    /// ONLY USE IF YOU KNOW WHAT YOU ARE DOING
-    /// THIS WILL BREAK CONGESTION CONTROL
-    pub async fn send_raw(&self, buffer: &[u8]) -> Result<(), ClientError> {
-        if self.state.lock().await.is_available() {
-            let mut send_q = self.send_queue.as_ref().unwrap().write().await;
-            if let Err(send) = send_q
-                .insert(buffer, Reliability::Reliable, true, None)
-                .await
-            {
-                rakrs_debug!(true, "[CLIENT] Failed to insert packet into send queue!");
-                return Err(ClientError::SendQueueError(send));
-            }
-            Ok(())
-        } else {
-            Err(ClientError::Unavailable)
-        }
+    pub async fn send(&self, buffer: &[u8], reliability: Reliability, channel: u8) -> Result<(), ClientError> {
+        self.send_message(buffer, reliability, channel, false).await
     }
 
     /// Sends a packet immediately, bypassing the send queue.
     /// This is useful for things like player login and responses, however is discouraged
     /// for general use, due to congestion control.
-    ///
-    /// # Example
-    /// ```rust ignore
-    /// use rak_rs::client::Client;
-    ///
-    /// #[async_std::main]
-    /// async fn main() {
-    ///    let mut client = Client::new(10, 1400);
-    ///    if let Err(e) = client.connect("my_server.net:19132").await {
-    ///        println!("Failed to connect! {}", e);
-    ///        return;
-    ///    }
-    ///    // Sent immediately.
-    ///    client.send_immediate(&[0, 1, 2, 3], Reliability::Reliable, 0).await.unwrap();
-    /// }
-    /// ```
     pub async fn send_immediate(
         &self,
         buffer: &[u8],
         reliability: Reliability,
         channel: u8,
     ) -> Result<(), ClientError> {
-        if self.state.lock().await.is_available() {
-            let mut send_q = self.send_queue.as_ref().unwrap().write().await;
-            if let Err(send) = send_q
-                .insert(buffer, reliability, true, Some(channel))
-                .await
-            {
-                rakrs_debug!(true, "[CLIENT] Failed to insert packet into send queue!");
-                return Err(ClientError::SendQueueError(send));
-            }
-            Ok(())
-        } else {
-            Err(ClientError::Unavailable)
-        }
+        self.send_message(buffer, reliability, channel, true).await
     }
 
-    /// Attempts to flush the acknowledgement queue, this can be useful if you notice that
-    /// the client stops responding to packets, or you are handling large chunks of data
-    /// that is time sensitive.
-    pub async fn flush_ack(&self) {
-        let mut send_q = self.send_queue.as_ref().unwrap().write().await;
-        let mut recv_q = self.recv_queue.lock().await;
-        // Flush the queue of acks and nacks, and respond to them
-        let ack = Ack::from_records(recv_q.ack_flush(), false);
-        if ack.records.len() > 0 {
-            if let Ok(p) = ack.write_to_bytes() {
-                send_q.send_stream(p.as_slice()).await;
-            }
-        }
-
-        // flush nacks from recv queue
-        let nack = Ack::from_records(recv_q.nack_queue(), true);
-        if nack.records.len() > 0 {
-            if let Ok(p) = nack.write_to_bytes() {
-                send_q.send_stream(p.as_slice()).await;
-            }
-        }
+    async fn send_message(
+        &self,
+        buffer: &[u8],
+        reliability: Reliability,
+        channel: u8,
+        immediate: bool,
+    ) -> Result<(), ClientError> {
+        let peer = self.peer.as_ref().ok_or(ClientError::NotListening)?;
+        let message = Bytes::copy_from_slice(buffer);
+        peer.send(message, reliability, channel, immediate).await.map_err(ClientError::SendError)
     }
 
-    #[cfg(feature = "async_std")]
-    pub async fn recv(&self) -> Result<Vec<u8>, RecvError> {
-        select! {
-            packet = self.internal_recv.recv().fuse() => {
-                packet
-            }
-            _ = self.close_notifier.wait().fuse() => {
-                Err(RecvError)
-            }
-        }
-    }
-
-    #[cfg(feature = "async_tokio")]
     pub async fn recv(&mut self) -> Result<Vec<u8>, RecvError> {
-        tokio::select! {
-            packet = self.internal_recv.recv() => {
-                match packet {
-                    Some(packet) => Ok(packet),
-                    None => Err(RecvError::Closed),
-                }
-            },
-            _ = self.close_notifier.wait() => {
-                Err(RecvError::Closed)
-            }
-        }
+        #[cfg(feature = "async_std")]
+        let message = self.messages.as_mut().ok_or(RecvError)?.recv().await?;
+        #[cfg(feature = "async_tokio")]
+        let message = match &mut self.messages {
+            Some(messages) => messages.recv().await.ok_or(RecvError::Closed)?,
+            None => return Err(RecvError::Closed),
+        };
+        Ok(message.to_vec())
     }
 
     /// Pings a server and returns the latency via [`UnconnectedPong`].
@@ -831,7 +513,7 @@ impl Client {
     /// This should only be used when you need to verify that the client is still connected.
     /// Do not use this for anything else.
     pub async fn is_connected(&self) -> bool {
-        self.state.lock().await.is_connected()
+        self.get_state().await.is_connected()
     }
 
     /// Returns the current state of the client.
@@ -839,389 +521,27 @@ impl Client {
     ///
     /// [`Client::is_connected()`]: crate::client::Client::is_connected
     pub async fn get_state(&self) -> ConnectionState {
-        *self.state.lock().await
-    }
-
-    /// Internal, this is the task that is responsible for receiving packets and dispatching
-    /// them to the user.
-    ///
-    /// This is responsible for the user api on [`Client::recv()`].
-    ///
-    /// [`Client::recv()`]: crate::client::Client::recv
-    fn init_recv_task(
-        &self,
-        #[allow(unused_mut)] mut net_recv: Receiver<Vec<u8>>,
-    ) -> Result<JoinHandle<()>, ClientError> {
-        let send_queue = match self.send_queue {
-            Some(ref s) => s.clone(),
-            None => {
-                rakrs_debug!("[CLIENT] (recv_task) Send queue is not initialized");
-                return Err(ClientError::Killed);
-            }
-        };
-
-        let recv_queue = self.recv_queue.clone();
-        let internal_sender = self.internal_send.clone();
-        let closed = self.close_notifier.clone();
-        let state = self.state.clone();
-        let recv_time = self.recv_time.clone();
-        let rtt = self.rtt.clone();
-
-        return Ok(task::spawn(async move {
-            'task_loop: loop {
-                // #[cfg(feature = "async_tokio")]
-                let closed_dispatch = closed.clone();
-
-                macro_rules! recv_body {
-                    ($pk_recv: expr) => {
-                        #[cfg(feature = "async_std")]
-                        if let Err(_) = $pk_recv {
-                            rakrs_debug!(true, "[CLIENT] (recv_task) Failed to receive anything on network channel, is there a sender?");
-                            continue;
-                        }
-
-                        #[cfg(feature = "async_tokio")]
-                        if let None = $pk_recv {
-                            rakrs_debug!(true, "[CLIENT] (recv_task) Failed to receive anything on network channel, is there a sender?");
-                            continue;
-                        }
-
-                        recv_time.store(current_epoch(), std::sync::atomic::Ordering::Relaxed);
-
-                        let mut client_state = state.lock().await;
-
-                        if *client_state == ConnectionState::TimingOut {
-                            rakrs_debug!(true, "[CLIENT] (recv_task) Client is no longer timing out!");
-                            *client_state = ConnectionState::Connected;
-                        }
-
-                        if *client_state == ConnectionState::Disconnecting {
-                            rakrs_debug!(true, "[CLIENT] (recv_task) Client is disconnecting!");
-                            break;
-                        }
-
-                        // drop here so the lock isn't held for too long
-                        drop(client_state);
-
-                        let mut buffer = ByteReader::from($pk_recv.unwrap());
-
-                        match buffer.as_slice()[0] {
-                            0x80..=0x8d => {
-                                if let Ok(frame_packet) = FramePacket::read(&mut buffer) {
-                                    let mut recv_q = recv_queue.lock().await;
-                                    if let Err(_) = recv_q.insert(frame_packet) {
-                                        rakrs_debug!(
-                                            true,
-                                            "[CLIENT] Failed to push frame packet into send queue."
-                                        );
-                                    }
-
-                                    let buffers = recv_q.flush();
-                                    drop(recv_q); // Release lock quickly - ACKs sent by tick task
-
-                                    'buf_loop: for pk_buf_raw in buffers {
-                                        let mut pk_buf = ByteReader::from(&pk_buf_raw[..]);
-                                        if let Ok(rak_packet) = RakPacket::read(&mut pk_buf) {
-                                            match rak_packet {
-                                                RakPacket::Online(pk) => {
-                                                    match pk {
-                                                        OnlinePacket::ConnectedPing(pk) => {
-                                                            let response = ConnectedPong {
-                                                                ping_time: pk.time,
-                                                                pong_time: current_epoch() as i64,
-                                                            };
-                                                            let mut q = send_queue.write().await;
-                                                            if let Err(_) = q
-                                                                .send_packet(
-                                                                    response.into(),
-                                                                    Reliability::Unreliable,
-                                                                    true,
-                                                                )
-                                                                .await
-                                                            {
-                                                                rakrs_debug!(
-                                                                    true,
-                                                                    "[CLIENT] Failed to send pong packet!"
-                                                                );
-                                                            }
-                                                            continue 'buf_loop;
-                                                        }
-                                                        OnlinePacket::ConnectedPong(pk) => {
-                                                            // `pk.ping_time` is the timestamp we stamped our
-                                                            // `ConnectedPing` with, echoed back by the server,
-                                                            // so `now - ping_time` is the round trip time.
-                                                            let round_trip = (current_epoch() as i64
-                                                                - pk.ping_time)
-                                                                .max(0)
-                                                                as u64;
-                                                            rtt.store(
-                                                                round_trip,
-                                                                std::sync::atomic::Ordering::Relaxed,
-                                                            );
-                                                            rakrs_debug!(
-                                                                true,
-                                                                "[CLIENT] Received pong packet!"
-                                                            );
-                                                        }
-                                                        OnlinePacket::Disconnect(_) => {
-                                                            rakrs_debug!(
-                                                                true,
-                                                                "[CLIENT] Received disconnect packet!"
-                                                            );
-                                                            break 'task_loop;
-                                                        }
-                                                        _ => {
-                                                            rakrs_debug!(
-                                                                true,
-                                                                "[CLIENT] Processing fault packet... {:#?}",
-                                                                pk
-                                                            );
-
-                                                            if let Err(_) = internal_sender.send(pk_buf_raw).await {
-                                                                rakrs_debug!(true, "[CLIENT] Failed to send packet to internal recv channel. Is the client closed?");
-                                                            }
-                                                        }
-                                                    }
-                                                },
-                                                RakPacket::Offline(_) => {
-                                                    rakrs_debug!("[CLIENT] Received offline packet after handshake! In future versions this will kill the client.");
-                                                }
-                                            }
-                                        } else {
-                                            // we send this packet
-                                            if let Err(_) = internal_sender.send(pk_buf_raw).await {
-                                                rakrs_debug!(true, "[CLIENT] Failed to send packet to internal recv channel. Is the client closed?");
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            NACK => {
-                                if let Ok(nack) = Ack::read(&mut buffer) {
-                                    let mut send_q = send_queue.write().await;
-                                    let to_resend = send_q.nack(nack);
-
-                                    if to_resend.len() > 0 {
-                                        for ack_packet in to_resend {
-                                            if let Ok(buffer) = ack_packet.write_to_bytes() {
-                                                if let Err(_) = send_q
-                                                    .insert(buffer.as_slice(), Reliability::Unreliable, true, Some(0))
-                                                    .await
-                                                {
-                                                    rakrs_debug!(
-                                                        true,
-                                                        "[CLIENT] Failed to insert ack packet into send queue!"
-                                                    );
-                                                }
-                                            } else {
-                                                rakrs_debug!(
-                                                    true,
-                                                    "[CLIENT] Failed to send packet to client (parsing failed)!",
-                                                );
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            ACK => {
-                                if let Ok(ack) = Ack::read(&mut buffer) {
-                                    let mut send_q = send_queue.write().await;
-                                    send_q.ack(ack.clone());
-
-                                    drop(send_q);
-
-                                    recv_queue.lock().await.ack(ack);
-                                }
-                            }
-                            _ => {
-                                // we don't know what this is, so we're going to send it to the user, maybe
-                                // this is a custom packet
-                                if let Err(_) = internal_sender.send(buffer.as_slice().to_vec()).await {
-                                    rakrs_debug!(true, "[CLIENT] Failed to send packet to internal recv channel. Is the client closed?");
-                                }
-                            }
-                        }
-                    };
-                }
-
-                #[cfg(feature = "async_std")]
-                select! {
-                    killed = closed_dispatch.wait().fuse() => {
-                        if killed {
-                            rakrs_debug!(true, "[CLIENT] Recv task closed");
-                            break 'task_loop;
-                        }
-                    }
-                    pk_recv = net_recv.recv().fuse() => {
-                        recv_body!(pk_recv);
-                    }
-                }
-
-                #[cfg(feature = "async_tokio")]
-                select! {
-                    killed = closed_dispatch.wait() => {
-                        if killed {
-                            rakrs_debug!(true, "[CLIENT] Recv task closed");
-                            break 'task_loop;
-                        }
-                    }
-                    pk_recv = net_recv.recv() => {
-                        recv_body!(pk_recv);
-                    }
-                }
-            }
-        }));
-    }
-
-    /// This is an internal function that initializes the client connection.
-    /// This is called by [`Client::connect()`].
-    ///
-    /// [`Client::connect()`]: crate::client::Client::connect
-    fn init_connect_tick(
-        &self,
-        send_queue: Arc<RwLock<SendQueue>>,
-    ) -> Result<task::JoinHandle<()>, ClientError> {
-        // verify that the client is offline
-        let closer = self.close_notifier.clone();
-        let recv_queue = self.recv_queue.clone();
-        let state = self.state.clone();
-        let last_recv = self.recv_time.clone();
-        let timeout_time = self.timeout;
-        let mut last_ping: u16 = 0;
-
-        return Ok(task::spawn(async move {
-            loop {
-                macro_rules! tick_body {
-                    () => {
-                        let recv = last_recv.load(std::sync::atomic::Ordering::Relaxed);
-                        let mut state = state.lock().await;
-
-                        if *state == ConnectionState::Disconnected {
-                            rakrs_debug!(
-                                true,
-                                "[CLIENT] Client is disconnected. Closing connect tick task"
-                            );
-                            closer.notify().await;
-                            break;
-                        }
-
-                        if *state == ConnectionState::Connecting {
-                            rakrs_debug!(
-                                true,
-                                "[CLIENT] Client is not fully connected to the server yet."
-                            );
-                            continue;
-                        }
-
-                        if ((recv + timeout_time) <= current_epoch()) && recv != 0 {
-                            *state = ConnectionState::Disconnected;
-                            rakrs_debug!(true, "[CLIENT] Client timed out. Closing connection... last={}, current={}", recv, current_epoch());
-                            closer.notify().await;
-                            break;
-                        }
-
-                        // Collect ACK/NACK data from recv queue first, then release lock
-                        // to minimize contention with the recv task
-                        let (ack_records, nack_records) = {
-                            let mut recv_q = recv_queue.lock().await;
-                            let acks = recv_q.ack_flush();
-                            let nacks = recv_q.nack_queue();
-                            (acks, nacks)
-                        };
-                        // recv_queue lock is now released
-
-                        let mut send_q = send_queue.write().await;
-
-                        if (recv + (timeout_time / 2)) <= current_epoch() && state.is_reliable() {
-                            *state = ConnectionState::TimingOut;
-                            rakrs_debug!(
-                                true,
-                                "[CLIENT] Connection is timing out, sending a ping!",
-                            );
-                            let ping = ConnectedPing {
-                                time: current_epoch() as i64,
-                            };
-                            if let Ok(_) = send_q
-                                .send_packet(ping.into(), Reliability::Reliable, true)
-                                .await
-                            {}
-                        }
-
-                        if last_ping >= 500 {
-                            let ping = ConnectedPing {
-                                time: current_epoch() as i64,
-                            };
-                            if let Ok(_) = send_q
-                                .send_packet(ping.into(), Reliability::Reliable, true)
-                                .await
-                            {}
-                            last_ping = 0;
-                        } else {
-                            last_ping += 10;
-                        }
-
-                        send_q.update().await;
-
-                        // Send ACKs and NACKs
-                        let ack = Ack::from_records(ack_records, false);
-                        if ack.records.len() > 0 {
-                            if let Ok(p) = ack.write_to_bytes() {
-                                send_q.send_stream(p.as_slice()).await;
-                            }
-                        }
-
-                        let nack = Ack::from_records(nack_records, true);
-                        if nack.records.len() > 0 {
-                            if let Ok(p) = nack.write_to_bytes() {
-                                send_q.send_stream(p.as_slice()).await;
-                            }
-                        }
-                    };
-                }
-
-                #[cfg(feature = "async_std")]
-                select! {
-                    _ = sleep(Duration::from_millis(10)).fuse() => {
-                        tick_body!();
-                    },
-                    killed = closer.wait().fuse() => {
-                        if killed {
-                            rakrs_debug!(true, "[CLIENT] Connect tick task closed");
-                            break;
-                        }
-                    }
-                }
-
-                #[cfg(feature = "async_tokio")]
-                select! {
-                    _ = sleep(Duration::from_millis(10)) => {
-                        tick_body!();
-                    },
-                    killed = closer.wait() => {
-                        if killed {
-                            rakrs_debug!(true, "[CLIENT] Connect tick task closed");
-                            break;
-                        }
-                    }
-                }
-            }
-        }));
+        self.peer.as_ref().map_or(ConnectionState::Offline, |peer| peer.state())
     }
 }
 
 impl Drop for Client {
     fn drop(&mut self) {
-        // Blocking inside Drop is generally an anti-pattern, but in practice both
-        // `Notify::notify()` implementations (see `notify/async_std.rs`,
-        // `notify/tokio.rs`) do trivial, non-yielding work - closing a channel sender
-        // or taking an uncontended lock - so this doesn't wait on progress from other
-        // tasks and `futures_executor::block_on` (runtime-agnostic, unlike
-        // `tokio::runtime::Handle::block_on`) resolves immediately rather than
-        // blocking the caller. A cleaner fix would give `Notify` a synchronous
-        // best-effort notify path so Drop never needs an executor at all, but that
-        // changes a type used across every connection's shutdown path (`connection/
-        // mod.rs`, `server/mod.rs`, `client/mod.rs`) - deferred rather than risking
-        // that ripple for a call site that already behaves safely.
-        futures_executor::block_on(async move { self.close_notifier.notify().await });
+        if let Some(peer) = &self.peer {
+            peer.close();
+        }
+        for task in self.tasks.drain(..) {
+            #[cfg(feature = "async_std")]
+            drop(task.cancel());
+            #[cfg(feature = "async_tokio")]
+            task.abort();
+        }
     }
+}
+
+async fn pause(duration: Duration) {
+    #[cfg(feature = "async_std")]
+    task::sleep(duration).await;
+    #[cfg(feature = "async_tokio")]
+    tokio::time::sleep(duration).await;
 }

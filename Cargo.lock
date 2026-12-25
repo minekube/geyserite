@@ -3428,6 +3428,7 @@ dependencies = [
  "async-std",
  "binary-util",
  "byteorder",
+ "bytes",
  "futures",
  "futures-executor",
  "libc",
