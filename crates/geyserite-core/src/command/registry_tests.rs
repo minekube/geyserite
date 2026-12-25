@@ -1,8 +1,10 @@
+use bedrock_protocol_rs::packet::TextPacket;
 use geyserite_api::{EventRegistrar, GeyserConnection};
 use parking_lot::Mutex;
 use uuid::Uuid;
 
 use super::*;
+use crate::session::GeyserSession;
 use crate::extension::command::extension_command;
 use crate::extension::ExtensionDescription;
 
@@ -131,6 +133,30 @@ fn players_get_only_what_they_may_use() {
         assert!(registry.has_permission(&Source::default(), permission), "the console may do everything");
     }
     assert_eq!(answers(&registry, player, "geyser reload"), ["You do not have permission to execute that command!"]);
+}
+
+/// The way of `/geyser statistics` and the others that players enter.
+#[tokio::test]
+async fn players_run_commands_on_their_own_session() {
+    let folder = tempfile::tempdir().unwrap();
+    let registry = registry(&[], &GeyserEventBus::new(), folder.path());
+    let session = Arc::new(GeyserSession::for_test().await);
+    session.set_self_ref(&session);
+    let run = |input| registry.run_command(&(session.clone() as Arc<dyn GeyserCommandSource>), input);
+
+    assert!(!session.is_waiting_for_statistics());
+    run("geyser statistics");
+    assert!(session.is_waiting_for_statistics(), "the form opens with the answer of the Java server");
+
+    let tooltips = session.advanced_tooltips();
+    run("geyser tooltips");
+    assert_ne!(session.advanced_tooltips(), tooltips);
+
+    run("geyser settings");
+    assert!(session.has_form_open());
+    let messages: Vec<String> =
+        session.take_sent::<TextPacket>().into_iter().map(|packet| packet.message).collect();
+    assert_eq!(messages.len(), 1, "only the tooltips tell something: {messages:?}");
 }
 
 #[test]

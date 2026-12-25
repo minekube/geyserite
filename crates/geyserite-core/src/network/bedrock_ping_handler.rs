@@ -155,11 +155,11 @@ mod tests {
         assert_eq!((status.players, status.max_players), (7, 50));
 
         // Without a second line, the own one stays
-        assert_eq!(lines(&query(&config, java(r#""§aOnly§r one""#), 1)), ("Only one", "own sub"));
+        assert_eq!(lines(&query(&config, java("§aOnly§r one"), 1)), ("Only one", "own sub"));
 
         config.motd.passthrough_motd = false;
         config.motd.passthrough_player_counts = false;
-        let status = query(&config, java(r#""Java""#), 1);
+        let status = query(&config, java("Java"), 1);
         assert_eq!(lines(&status), ("own", "own sub"));
         assert_eq!((status.players, status.max_players), (1, 2));
     }
