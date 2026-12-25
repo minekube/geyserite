@@ -67,9 +67,9 @@ pub(crate) fn install_panic_hook(policy: Arc<PrivacyPolicy>) {
             if policy.allows_player_details() {
                 previous(panic_info);
             } else {
-                // Panic payloads and locations can contain untrusted packet data, including
-                // player addresses and identities. Keep this deliberately bounded.
-                eprintln!("Geyserite task panicked; player details withheld");
+                // The message can have data of players in it, the place in the source never does
+                let place = panic_info.location().map(|place| format!(" at {place}")).unwrap_or_default();
+                eprintln!("Geyserite task panicked{place}; player details withheld");
             }
         }));
     }
@@ -717,6 +717,7 @@ mod tests {
     fn panic_hook_redacts_child_stderr() {
         let stderr = panic_child_stderr("disabled");
 
+        assert!(stderr.contains("Geyserite task panicked at crates/geyserite-core/src/privacy.rs:"), "{stderr}");
         assert!(stderr.contains("player details withheld"));
         assert!(!stderr.contains("203.0.113.42"));
         assert!(!stderr.contains("2533274791234567"));
