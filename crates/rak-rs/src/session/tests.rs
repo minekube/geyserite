@@ -274,6 +274,41 @@ fn holds_only_so_much_out_of_order() {
 }
 
 #[test]
+fn counts_every_message_of_a_repeated_ordering_index() {
+    let mut session = session();
+    let mut next = 0;
+    let mut receive = |session: &mut Session, index: u32, payload: Vec<u8>| {
+        session.receive(0, datagram(next, vec![ordered(next, index, payload)])).unwrap();
+        next += 1;
+    };
+    for payload in [vec![0x42], vec![0x43; 1200]] {
+        for index in 1..=3000 {
+            receive(&mut session, index, payload.clone());
+        }
+    }
+    assert_eq!(session.ordering_queued_bytes, 3000 * (1 + 1200 + 2 * ORDERING_ENTRY_OVERHEAD));
+
+    // The first of an index is delivered. The other one stays, and what is behind it waits for good.
+    receive(&mut session, 0, vec![0x41]);
+    let delivered: Vec<Bytes> = std::iter::from_fn(|| session.poll_message()).collect();
+    assert_eq!(delivered, [vec![0x41], vec![0x42]]);
+    let left = 2999 * (1 + 1200 + 2 * ORDERING_ENTRY_OVERHEAD) + 1200 + ORDERING_ENTRY_OVERHEAD;
+    assert_eq!(session.ordering_queued_bytes, left);
+    session.tick(10);
+    assert_eq!(session.closed(), Some(DisconnectReason::OrderingQueueTooLong));
+}
+
+#[test]
+fn a_count_below_zero_ends_the_session() {
+    let mut session = session();
+    session.receive(0, datagram(0, vec![ordered(0, 1, vec![0x42])])).unwrap();
+    session.ordering_queued_bytes = 0;
+    session.receive(0, datagram(1, vec![ordered(1, 0, vec![0x41])])).unwrap();
+    session.tick(10);
+    assert_eq!(session.closed(), Some(DisconnectReason::OrderingQueueTooLong));
+}
+
+#[test]
 fn holds_only_so_many_parts_and_drops_old_ones() {
     fn fill(session: &mut Session, now: i64) {
         // Each message lacks its last part

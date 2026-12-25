@@ -26,7 +26,6 @@ Geyserite is a **faithful Rust port** of [GeyserMC](https://geysermc.org/), the 
 | ----------------- | ------------- | ----------------------- |
 | **Memory Safety** | GC-managed    | Compile-time guarantees |
 | **Performance**   | JVM overhead  | Native speed            |
-| **Test Coverage** | ~40 tests     | **1,500+ tests**        |
 | **Deployment**    | Requires JVM  | Single binary           |
 
 ## Project Status
@@ -151,7 +150,10 @@ geyserite/
 │   ├── geyserite-api/           # Public API traits
 │   ├── geyserite-standalone/    # CLI entry point
 │   ├── geyserite-protocol-java/ # Java Edition protocol
-│   └── bedrock-protocol-rs/     # Bedrock protocol
+│   ├── bedrock-protocol-rs/     # Bedrock protocol, RakNet and NetherNet sessions
+│   ├── rak-rs/                  # RakNet
+│   └── geyserite-test-harness/  # Players in Rust for the end-to-end tests
+├── e2e/                         # What the end-to-end tests need, and how to run them
 ├── upstream/                    # Java source (submodules)
 └── tools/
     └── port-analyzer/           # Porting progress tracker
@@ -164,7 +166,8 @@ We welcome contributions! The easiest way to help:
 1. Run `cd tools/port-analyzer && bun run extract`
 2. Check `output/dependencies.json` for files ready to port
 3. Pick a file, read the Java source in `upstream/`, port it to Rust
-4. Submit a PR
+4. Run `cargo test --workspace` and `cargo clippy --workspace --all-targets`
+5. Submit a PR
 
 See [CLAUDE.md](./CLAUDE.md) for detailed porting guidelines.
 
