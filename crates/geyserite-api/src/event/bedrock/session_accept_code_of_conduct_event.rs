@@ -109,6 +109,9 @@ mod tests {
         fn camera(&self) -> &dyn crate::CameraData {
             unreachable!("no test needs the camera")
         }
+        fn entities(&self) -> &dyn crate::EntityData {
+            unreachable!("no test needs entities")
+        }
 
         fn network(&self) -> &dyn crate::network::Network {
             unimplemented!("these events send nothing")

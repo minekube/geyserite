@@ -350,6 +350,8 @@ pub struct GeyserSession {
     /// Form cache for managing forms and their response handlers
     form_cache: FormCache,
     pub(super) camera: Mutex<super::camera::GeyserCameraData>,
+    /// Who keeps the player from moving, see [`geyserite_api::EntityData::lock_movement`]
+    pub(super) movement_lock_owners: Mutex<HashSet<Uuid>>,
     /// Recipe cache for storing Java→Bedrock recipe mappings
     /// Based on Java's recipe management across GeyserSession
     recipe_cache: RecipeCache,
@@ -649,6 +651,7 @@ impl GeyserSession {
             block_entity_cache: RwLock::new(BlockEntityCache::new()),
             form_cache: FormCache::default(),
             camera: Mutex::default(),
+            movement_lock_owners: Mutex::default(),
             recipe_cache: RecipeCache::new(),
             known_commands: RwLock::new(Vec::new()),
             levels: RwLock::new(Vec::new()),

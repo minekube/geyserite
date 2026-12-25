@@ -6,16 +6,18 @@
 pub mod custom;
 pub mod data;
 pub mod definition;
+pub mod lookup;
 pub mod property;
 pub mod r#type;
 
 pub use custom::{CustomEntityDefinition, CustomEntityDefinitionError};
-pub use data::types::{Hitbox, HitboxBuilder, Vector3f};
+pub use data::types::{Hitbox, HitboxBuilder, Vector2f, Vector3f};
 pub use data::{geyser_entity_data_types, GeyserEntityDataType, GeyserListEntityDataType};
 pub use definition::{
     entity_definition_of, install_entity_definition_provider, EntityDefinitionProvider,
     GeyserEntityDefinition, JavaEntityType,
 };
+pub use lookup::EntityData;
 pub use property::{
     EntityPropertyDescriptor, EntityPropertyValue, GeyserBooleanEntityProperty,
     GeyserEntityProperty, GeyserEnumEntityProperty, GeyserFloatEntityProperty,

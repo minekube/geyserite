@@ -23,6 +23,19 @@ impl Vector3f {
     }
 }
 
+/// A two-dimensional vector. A rotation has its pitch in `x` and its yaw in `y`.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Vector2f {
+    pub x: f32,
+    pub y: f32,
+}
+
+impl Vector2f {
+    pub const fn new(x: f32, y: f32) -> Self {
+        Self { x, y }
+    }
+}
+
 /// An absolute custom entity hitbox.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Hitbox {
