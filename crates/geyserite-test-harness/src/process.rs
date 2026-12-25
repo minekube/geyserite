@@ -3,13 +3,14 @@
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use anyhow::{bail, ensure, Context, Result};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::process::Command;
+use tokio::sync::Mutex;
 use tokio::time::{sleep, timeout, Instant};
 use tracing::info;
 
@@ -118,6 +119,7 @@ impl PaperServer {
         console: ("GEYSERITE_COMPARE_RCON_PORT", 25583),
     };
 
+    /// With another name and other ports, several checkouts can test at the same time.
     fn container(&self) -> String {
         let (variable, default) = self.container;
         std::env::var(variable).unwrap_or_else(|_| default.to_owned())
@@ -131,7 +133,8 @@ const PROXY_PATIENCE: Duration = Duration::from_secs(60);
 /// The Paper server of `e2e/docker-compose.yml` with its console
 pub struct Paper {
     pub port: u16,
-    console: tokio::sync::Mutex<TcpStream>,
+    container: String,
+    console: Mutex<TcpStream>,
 }
 
 impl Paper {
@@ -148,7 +151,7 @@ impl Paper {
         loop {
             // The console opens after the world is loaded
             match Self::log_in(console).await {
-                Ok(console) => return Ok(Self { port, console: tokio::sync::Mutex::new(console) }),
+                Ok(console) => return Ok(Self { port, container: server.container(), console: Mutex::new(console) }),
                 Err(error) if Instant::now() > deadline => {
                     return Err(error.context(format!("Paper is not ready after {PAPER_PATIENCE:?}")));
                 }
@@ -159,6 +162,39 @@ impl Paper {
 
     pub async fn remove(server: PaperServer) -> Result<()> {
         docker(&["rm", "-f", &server.container()]).await
+    }
+
+    /// Adds functions to the server, which run thousands of commands in one tick.
+    pub async fn add_functions(&self, functions: &[(String, String)]) -> Result<()> {
+        const DATAPACK: &str = "/data/world/datapacks/live";
+        const ABOUT: &str = r#"{"pack":{"description":"Functions of the tests","min_format":94,"max_format":1000}}"#;
+        // Tells when the server has read them
+        let ready = format!("ready_{}", uuid::Uuid::new_v4().simple());
+        self.write(&format!("{DATAPACK}/pack.mcmeta"), ABOUT).await?;
+        for (name, commands) in
+            functions.iter().map(|(name, commands)| (name, commands.as_str())).chain([(&ready, "return 1")])
+        {
+            self.write(&format!("{DATAPACK}/data/live/function/{name}.mcfunction"), commands).await?;
+        }
+        self.run("minecraft:reload").await?;
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !self.run(&format!("function live:{ready}")).await?.contains("returned 1") {
+            ensure!(Instant::now() < deadline, "the server does not load the functions");
+            sleep(Duration::from_millis(100)).await;
+        }
+        Ok(())
+    }
+
+    async fn write(&self, file: &str, content: &str) -> Result<()> {
+        let script = r#"mkdir -p "$(dirname "$1")" && cat > "$1""#;
+        let mut docker = Command::new("docker")
+            .args(["exec", "-i", "-u", "1000", &self.container, "sh", "-c", script, "sh", file])
+            .stdin(Stdio::piped())
+            .spawn()
+            .context("docker can not be started")?;
+        docker.stdin.take().context("no input")?.write_all(content.as_bytes()).await?;
+        ensure!(docker.wait().await?.success(), "{file} can not be written in {}", self.container);
+        Ok(())
     }
 
     /// Runs a command in the console and returns what it says.
@@ -185,6 +221,9 @@ impl Paper {
     }
 }
 
+/// The server splits longer ones, by their characters
+const LONGEST_ANSWER: usize = 4096;
+
 /// Sends a packet of the RCON protocol and reads the answer.
 async fn exchange(console: &mut TcpStream, kind: i32, body: &str) -> Result<(i32, String)> {
     let mut packet = Vec::new();
@@ -194,12 +233,33 @@ async fn exchange(console: &mut TcpStream, kind: i32, body: &str) -> Result<(i32
     packet.extend(body.as_bytes());
     packet.extend([0, 0]);
     console.write_all(&packet).await?;
+    let (id, mut answer) = read_answer(console).await?;
+    if answer.len() < LONGEST_ANSWER {
+        return Ok((id, String::from_utf8_lossy(&answer).into_owned()));
+    }
+    // There may be more of it. The server answers in order, so what comes next says when it is over.
+    const END: i32 = 2;
+    let mut end = Vec::new();
+    for number in [10, END, 0] {
+        end.extend(number.to_le_bytes());
+    }
+    end.extend([0, 0]);
+    console.write_all(&end).await?;
+    loop {
+        match read_answer(console).await? {
+            (END, _) => return Ok((id, String::from_utf8_lossy(&answer).into_owned())),
+            (_, more) => answer.extend(more),
+        }
+    }
+}
+
+async fn read_answer(console: &mut TcpStream) -> Result<(i32, Vec<u8>)> {
     let length = usize::try_from(console.read_i32_le().await?)?;
-    ensure!((10..=8192).contains(&length), "the console sends an answer of {length} bytes");
+    ensure!((10..=4 * LONGEST_ANSWER).contains(&length), "the console sends an answer of {length} bytes");
     let mut answer = vec![0; length];
     console.read_exact(&mut answer).await?;
     let id = i32::from_le_bytes([answer[0], answer[1], answer[2], answer[3]]);
-    Ok((id, String::from_utf8_lossy(&answer[8..length - 2]).into_owned()))
+    Ok((id, answer[8..length - 2].to_vec()))
 }
 
 async fn docker(arguments: &[&str]) -> Result<()> {
@@ -238,7 +298,7 @@ pub fn proxy_binary() -> Result<PathBuf> {
 pub struct Geyserite {
     pub address: SocketAddr,
     process: Child,
-    log: Arc<Mutex<Vec<String>>>,
+    log: Arc<std::sync::Mutex<Vec<String>>>,
 }
 
 impl Geyserite {
@@ -278,7 +338,7 @@ advanced:
             .stderr(Stdio::piped())
             .spawn()
             .with_context(|| format!("{} can not be started", binary.display()))?;
-        let log = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::new(std::sync::Mutex::new(Vec::new()));
         let output = tokio::process::ChildStdout::from_std(process.stdout.take().context("no output")?)?;
         let errors = tokio::process::ChildStderr::from_std(process.stderr.take().context("no errors")?)?;
         tokio::spawn(keep_lines(output, log.clone()));
@@ -468,7 +528,7 @@ config-version: {config_version}
     }
 }
 
-async fn keep_lines(output: impl tokio::io::AsyncRead + Unpin, log: Arc<Mutex<Vec<String>>>) {
+async fn keep_lines(output: impl tokio::io::AsyncRead + Unpin, log: Arc<std::sync::Mutex<Vec<String>>>) {
     let mut lines = BufReader::new(output).lines();
     while let Ok(Some(line)) = lines.next_line().await {
         log.lock().unwrap_or_else(PoisonError::into_inner).push(line);
