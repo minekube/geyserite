@@ -469,13 +469,6 @@ pub(crate) fn is_named_color(color: &str) -> bool {
     }
 }
 
-/// Converts a Java message like [`convert_message`] for item tooltips, where it's gray.
-///
-/// Ported from: `MessageTranslator.convertMessageForTooltip(Component, String)`
-pub fn convert_message_for_tooltip(message: &str, locale: &str) -> String {
-    format!("{RESET}{}{}", chat_color::GRAY, convert_message_raw(message, locale))
-}
-
 /// The text of a message that is either a component in JSON or a text in the legacy format.
 ///
 /// Ported from: `MessageTranslator.convertToPlainTextLenient(String, String)`
