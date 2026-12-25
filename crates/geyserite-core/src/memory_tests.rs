@@ -3,8 +3,6 @@
 //! The numbers are what was asked of the allocator. Every test has a limit a bit above what it
 //! takes now, so that something that is copied into every entity or item is noticed.
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell;
 use std::sync::Arc;
 
 use bytes::BytesMut;
@@ -20,49 +18,12 @@ use nbtx::Value;
 
 use crate::inventory::Inventory;
 use crate::session::GeyserSession;
+use crate::test_allocator::kept;
 use crate::translator::protocol::bedrock::player_auth_input::tests::spawn;
 use crate::translator::protocol::java::inventory::container_set_content::JavaContainerSetContentTranslator;
 use crate::translator::protocol::java::set_entity_data::JavaSetEntityDataTranslator;
 use crate::translator::protocol::java::set_equipment::JavaSetEquipmentTranslator;
 use crate::translator::PacketTranslator;
-
-struct CountingAllocator;
-
-thread_local! {
-    static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
-    static BYTES: Cell<isize> = const { Cell::new(0) };
-}
-
-// SAFETY: everything is left to the allocator of the system
-unsafe impl GlobalAlloc for CountingAllocator {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let _ = ALLOCATIONS.try_with(|allocations| allocations.set(allocations.get() + 1));
-        let _ = BYTES.try_with(|bytes| bytes.set(bytes.get() + layout.size() as isize));
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        let _ = BYTES.try_with(|bytes| bytes.set(bytes.get() - layout.size() as isize));
-        unsafe { System.dealloc(pointer, layout) }
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: CountingAllocator = CountingAllocator;
-
-/// How often this thread asked for memory
-pub(crate) fn allocations(code: impl FnOnce()) -> usize {
-    let before = ALLOCATIONS.get();
-    code();
-    ALLOCATIONS.get() - before
-}
-
-/// How many bytes are still in use after this
-fn kept(code: impl FnOnce()) -> usize {
-    let before = BYTES.get();
-    code();
-    usize::try_from(BYTES.get() - before).expect("nothing from before is freed")
-}
 
 #[track_caller]
 fn assert_at_most(what: &str, bytes: usize, limit: usize) {
@@ -155,7 +116,7 @@ fn plugin_item(number: usize, with_data: bool) -> ItemStackJava {
             ])),
             ("items:gems", Value::List(vec![Value::String("ruby".into()), Value::String("opal".into())])),
         ]);
-        components.put(DataComponentType::CustomData, DataComponentValue::Nbt(Box::new(compound([("PublicBukkitValues", values)]))));
+        components.put(DataComponentType::CustomData, DataComponentValue::Nbt((&compound([("PublicBukkitValues", values)])).into()));
     }
     ItemStackJava { item_id: 1, count: 1, data_components: components }
 }
@@ -218,7 +179,7 @@ async fn an_inventory_is_small() {
     fill(empty.clone());
     assert_at_most("41 items with a name and lore", bytes, 55_000);
     let bytes = kept(|| fill(full(true)));
-    assert_at_most("41 items with a name, lore, enchantments and custom data", bytes, 148_000);
+    assert_at_most("41 items with a name, lore, enchantments and custom data", bytes, 66_000);
 
     let mut chest = None;
     let bytes = kept(|| chest = Some(Inventory::new(1, 54, None)));

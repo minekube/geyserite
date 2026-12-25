@@ -11,8 +11,6 @@
 //! The helper of a version starts with what the helper of the next newer version, its parent,
 //! returns.
 
-mod bedrock_26_0;
-mod bedrock_26_20;
 mod bedrock_26_40;
 mod bedrock_26_50;
 mod bedrock_26_60;
@@ -63,19 +61,12 @@ impl ConversionHelper {
             LazyLock::new(|| bedrock_26_50::helper(&TWENTY_SIX_SIXTY));
         static TWENTY_SIX_FORTY: LazyLock<ConversionHelper> =
             LazyLock::new(|| bedrock_26_40::helper(&TWENTY_SIX_FIFTY));
-        // Geyser no longer supports the versions below. 26.30 needs the same as 26.40.
-        static TWENTY_SIX_TWENTY: LazyLock<ConversionHelper> =
-            LazyLock::new(|| bedrock_26_20::helper(&TWENTY_SIX_FORTY));
-        static TWENTY_SIX_ZERO: LazyLock<ConversionHelper> =
-            LazyLock::new(|| bedrock_26_0::helper(&TWENTY_SIX_TWENTY));
 
         Some(match version {
             2259.. => return None,
             2225.. => &TWENTY_SIX_SIXTY,
             2193.. => &TWENTY_SIX_FIFTY,
-            1001.. => &TWENTY_SIX_FORTY,
-            944.. => &TWENTY_SIX_TWENTY,
-            _ => &TWENTY_SIX_ZERO,
+            _ => &TWENTY_SIX_FORTY,
         })
     }
 
@@ -212,7 +203,7 @@ mod tests {
         let remap = |version, entity| {
             ConversionHelper::for_protocol_version(version).map_or(entity, |it| it.remap_entity(entity))
         };
-        for version in [924, 944, 1001, 2168, 2169, 2193, 2225] {
+        for version in [2168, 2169, 2193, 2225] {
             assert_eq!(remap(version, JavaEntityType::Frostbite), JavaEntityType::Zombie);
             assert_eq!(remap(version, JavaEntityType::IceBall), JavaEntityType::Snowball);
             assert_eq!(remap(version, JavaEntityType::Zombie), JavaEntityType::Zombie);
@@ -224,7 +215,6 @@ mod tests {
     fn items_without_a_bedrock_version_have_a_fallback() {
         let v2193 = ConversionHelper::for_protocol_version(2193).unwrap();
         let v2168 = ConversionHelper::for_protocol_version(2168).unwrap();
-        let v924 = ConversionHelper::for_protocol_version(924).unwrap();
         assert_eq!(v2193.remap_item("minecraft:ice_ball"), "minecraft:snowball");
         assert!(v2193.is_java_only("minecraft:icicle"));
         assert!(!v2193.is_java_only("minecraft:red_cushion"));
@@ -232,11 +222,8 @@ mod tests {
         assert_eq!(v2168.remap_item("minecraft:lime_wool_stairs"), "minecraft:prismarine_brick_stairs");
         assert_eq!(v2168.remap_item("minecraft:poplar_wall_sign"), "minecraft:poplar_wall_sign");
         assert_eq!(v2168.remap_item("minecraft:poplar_sign"), "minecraft:pale_oak_sign");
-        assert_eq!(v924.remap_item("minecraft:golden_dandelion"), "minecraft:dandelion");
-        // Brown wool stairs are cinnabar stairs for 26.40, which 26.0 doesn't have either
         assert_eq!(v2168.remap_item("minecraft:brown_wool_stairs"), "minecraft:cinnabar_stairs");
-        assert_eq!(v924.remap_item("minecraft:brown_wool_stairs"), "minecraft:mangrove_stairs");
-        assert_eq!(v924.remap_item("minecraft:stone"), "minecraft:stone");
+        assert_eq!(v2168.remap_item("minecraft:stone"), "minecraft:stone");
     }
 
     #[test]

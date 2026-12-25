@@ -159,7 +159,7 @@ pub fn send_spectate_invisible(cx: Cx, hidden: bool) {
         return;
     }
     let mut metadata = EntityDataMap::new();
-    metadata.flags = if hidden { cx.entity.spectate_hidden_flags() } else { cx.base().combined_flags() };
+    metadata.flags = if hidden { cx.entity.spectate_hidden_flags() } else { cx.base().flags() };
     cx.session.send_packet(&SetEntityDataPacket::new(cx.entity.geyser_id()).with_metadata(metadata));
 }
 

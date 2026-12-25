@@ -385,7 +385,7 @@ mod tests {
 
         // A nest with bees fills it
         let mut bees = DataComponents::new();
-        let entity_data = TypedEntityData { type_id: 0, tag: nbtx::Value::Compound(HashMap::new()) };
+        let entity_data = TypedEntityData { type_id: 0, tag: (&nbtx::Value::Compound(HashMap::new())).into() };
         let bee = BeehiveOccupant { entity_data, ticks_in_hive: 0, min_ticks_in_hive: 0 };
         bees.put(DataComponentType::Bees, DataComponentValue::Bees(vec![bee]));
         assert_eq!(bundle("minecraft:bee_nest", 1, none()), "minecraft:bundle");

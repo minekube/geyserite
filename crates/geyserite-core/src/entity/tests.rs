@@ -190,6 +190,18 @@ async fn only_the_own_glider_is_an_elytra() {
     assert_eq!(worn(5, &glider), chestplate);
 }
 
+fn move_to(session: &GeyserSession, id: i32, (x, y, z): (f64, f64, f64)) {
+    let packet = ClientboundEntityPositionSyncPacket {
+        id,
+        position: SyncedPosition::End([x, y, z]),
+        yaw: 0.0,
+        pitch: 0.0,
+        head_yaw: 0.0,
+        on_ground: false,
+    };
+    JavaEntityPositionSyncTranslator.translate(session, packet);
+}
+
 #[tokio::test]
 async fn every_type_is_spawned_as_what_the_client_knows() {
     // These are not entities for the client, or need more than their type
@@ -255,7 +267,7 @@ async fn a_horse_is_steered_as_long_as_it_has_a_saddle() {
 async fn a_horse_that_is_fed_opens_its_mouth() {
     const FLAGS: u8 = 18;
     const TAMED_EATING_AND_MOUTH_OPEN: i8 = 0x02 | 0x10 | 0x40;
-    for (version, mouth_open) in [(1001, EntityDataValue::Int(0x80)), (2169, EntityDataValue::Long(0x80))] {
+    for version in [2168, 2259] {
         let session = session().await;
         session.upstream().write().set_protocol_version(version);
         spawn(&session, 5, EntityType::Horse as i32);
@@ -263,7 +275,7 @@ async fn a_horse_that_is_fed_opens_its_mouth() {
 
         set_data(&session, 5, FLAGS, EntityMetadataValue::Byte(TAMED_EATING_AND_MOUTH_OPEN));
         let sent = session.take_sent::<SetEntityDataPacket>().pop().unwrap().metadata;
-        assert_eq!(sent.get(entity_data_id::HORSE_FLAGS), Some(&mouth_open), "{version}");
+        assert_eq!(sent.get(entity_data_id::HORSE_FLAGS), Some(&EntityDataValue::Long(0x80)), "{version}");
         assert_eq!(sent.get(entity_data_id::CONTAINER_TYPE), Some(&EntityDataValue::Byte(12)));
         let particles = session.take_sent::<EntityEventPacket>().pop().unwrap();
         assert_eq!(particles.event_type, EntityEventType::EatingItem);
@@ -314,8 +326,14 @@ async fn an_item_frame_is_a_block_with_the_item_in_it() {
     assert!(!tag().unwrap().contains_key("Item"));
     blocks();
 
+    // Another place on Java, but the block is still where it was
+    move_to(&session, 5, (9.0, 70.0, 9.0));
     remove(&session, 5);
-    assert_eq!(blocks(), [session.bedrock_block_id(0)]);
+    let packets = session.take_sent::<UpdateBlockPacket>();
+    let [air] = &packets[..] else { panic!("{packets:?}") };
+    let place = (air.block_position_x, air.block_position_y, air.block_position_z);
+    assert_eq!((place, air.definition_runtime_id), ((1, 64, 1), session.bedrock_block_id(0)));
+    assert!(session.item_frame_cache().read().is_empty());
 }
 
 #[tokio::test]
@@ -353,6 +371,41 @@ async fn a_rocket_knows_how_it_explodes() {
     JavaEntityEventTranslator.translate(&session, packet);
     let event = session.take_sent::<EntityEventPacket>().pop().unwrap();
     assert_eq!((event.runtime_entity_id, event.event_type), (rocket.geyser_id(), EntityEventType::FireworkExplode));
+}
+
+/// The server only tells the item of an egg if it isn't the usual one.
+#[tokio::test]
+async fn an_egg_breaks_into_pieces_of_an_egg() {
+    use bedrock_protocol_rs::packet::LevelEventPacket;
+
+    const BREAK: i8 = 3;
+    let session = session().await;
+    spawn(&session, 5, EntityType::Egg as i32);
+    session.take_sent::<LevelEventPacket>();
+    JavaEntityEventTranslator.translate(&session, ClientboundEntityEventPacket { entity_id: 5, event_id: BREAK });
+    let egg = session.item_mappings().get_by_identifier("minecraft:egg").unwrap().bedrock_runtime_id;
+    let pieces: Vec<_> = session.take_sent::<LevelEventPacket>().iter().map(|packet| packet.data).collect();
+    assert_eq!(pieces, [egg << 16; 6]);
+}
+
+/// A hook that let go doesn't pull again after the client used the rod.
+#[tokio::test]
+async fn a_hook_that_comes_back_only_pulls_what_it_still_holds() {
+    const HOOKED: u8 = 8;
+    let session = session().await;
+    let pig = spawn(&session, 4, EntityType::Pig as i32);
+    let owner_id = session.player_entity().entity_id();
+    let hook = spawn_with(&session, 5, EntityType::FishingBobber as i32, ObjectData::Projectile { owner_id });
+    let pulled = |hooked: i32, y: f64| {
+        set_data(&session, 5, HOOKED, EntityMetadataValue::Int(hooked));
+        hook.class().find::<class::projectile::FishingHookEntity>().unwrap().mark_retrieved_by_client();
+        session.take_sent::<AddEntityPacket>();
+        move_to(&session, 5, (1.0, y, 1.0));
+        let metadata = session.take_sent::<AddEntityPacket>().pop().unwrap().metadata;
+        metadata.get(entity_data_id::TARGET_EID).cloned()
+    };
+    assert_eq!(pulled(5, 70.0), Some(EntityDataValue::Long(pig.geyser_id() as i64)));
+    assert_eq!(pulled(0, 71.0), None);
 }
 
 #[tokio::test]
@@ -568,7 +621,7 @@ async fn older_clients_get_an_entity_they_know() {
     }
     let shown = |entity, version| ENTITY_DEFINITIONS.get(entity).unwrap().identifier_for(version);
     assert_eq!(shown(EntityType::IceBall, 2168), "minecraft:snowball");
-    assert_eq!(shown(EntityType::Zombie, 924), "minecraft:zombie");
+    assert_eq!(shown(EntityType::Zombie, 2168), "minecraft:zombie");
 }
 
 #[tokio::test]

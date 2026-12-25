@@ -558,132 +558,15 @@ async function findJavaTranslators(): Promise<Map<string, string>> {
   return translators;
 }
 
-async function findRustTranslators(): Promise<Map<string, string>> {
-  const translators = new Map<string, string>();
-
-  // Rust geyserite translator paths - track which type (bedrock/java) each file is in
-  const rustDirs = [
-    { path: join(GEYSERITE_PATH, "crates/geyserite-core/src/translator/protocol/bedrock"), type: "bedrock" },
-    { path: join(GEYSERITE_PATH, "crates/geyserite-core/src/translator/protocol/java"), type: "java" },
-  ];
-
-  for (const { path: dir, type } of rustDirs) {
-    for await (const filePath of walkDir(dir, ".rs")) {
-      const name = basename(filePath, ".rs");
-      // Skip mod.rs
-      if (name === "mod") continue;
-
-      // Convert snake_case to PascalCase
-      const pascalName = snakeToPascal(name);
-      
-      // Store with the full Java-style name for matching
-      // Java names are like: JavaAnimateTranslator, BedrockAnimateTranslator
-      const prefix = type === "java" ? "Java" : "Bedrock";
-      const fullName = `${prefix}${pascalName}Translator`;
-      
-      translators.set(fullName, filePath);
-      // Also store variations for matching
-      translators.set(`${pascalName}Translator`, filePath);
-      translators.set(pascalName, filePath);
-      translators.set(name, filePath);
-    }
-  }
-
-  return translators;
-}
-
-// Common acronyms that should stay uppercase when converting snake_case to PascalCase
-const ACRONYMS = new Set(['db', 'id', 'uuid', 'http', 'https', 'url', 'api', 'nbt', 'pos', 'xp']);
-
-function snakeToPascal(str: string): string {
-  return str
-    .split("_")
-    .map((word) => {
-      const lower = word.toLowerCase();
-      // Handle known acronyms - keep them uppercase
-      if (ACRONYMS.has(lower)) {
-        return word.toUpperCase();
-      }
-      return word.charAt(0).toUpperCase() + word.slice(1);
-    })
-    .join("");
-}
-
-function pascalToSnake(str: string): string {
-  return str
-    .replace(/([A-Z])/g, "_$1")
-    .toLowerCase()
-    .replace(/^_/, "");
-}
-
+/** A translator is ported if a header names it, a file with the right name alone proves nothing */
 async function compareTranslators(portedRefs: Map<string, string>): Promise<TranslatorStatus[]> {
-  const javaTranslators = await findJavaTranslators();
-  const rustTranslators = await findRustTranslators();
-  // Fallback for translators consolidated inline into a shared dispatcher (e.g. a login-state
-  // handler or the main packet-handler match) instead of getting their own dedicated
-  // `struct FooTranslator` file - the exact-name/fuzzy-name matching above can't see those, but
-  // they still carry a real "Ported from: <path>.java" citation wherever they were wired in.
-  // Reuses the same content-based reference map Java File Coverage already builds.
-
-  const statuses: TranslatorStatus[] = [];
-
-  for (const [javaName, javaPath] of javaTranslators) {
-    // Try to find matching Rust file
-    let rustPath: string | null = null;
-    let rustName: string | null = null;
-
-    // Try exact match first (JavaAnimateTranslator -> JavaAnimateTranslator)
-    if (rustTranslators.has(javaName)) {
-      rustPath = rustTranslators.get(javaName)!;
-      rustName = basename(rustPath, ".rs");
-    } else {
-      // Extract the core name by removing Java/Bedrock prefix and Translator suffix
-      // e.g., "JavaAnimateTranslator" -> "Animate"
-      // e.g., "BedrockCommandRequestTranslator" -> "CommandRequest"
-      const coreName = javaName
-        .replace(/^(Java|Bedrock)/, "")
-        .replace(/Translator$/, "");
-
-      // Try snake_case version of core name
-      const snakeName = pascalToSnake(coreName);
-      if (rustTranslators.has(snakeName)) {
-        rustPath = rustTranslators.get(snakeName)!;
-        rustName = snakeName;
-      } else if (rustTranslators.has(coreName)) {
-        rustPath = rustTranslators.get(coreName)!;
-        rustName = coreName;
-      }
-    }
-
-    // Fall back to a content-based "Ported from: <...>/<JavaName>.java" citation anywhere in
-    // the Rust tree, for translators consolidated into a shared dispatcher rather than given
-    // their own file.
-    if (rustPath === null) {
-      for (const [ref, rPath] of portedRefs) {
-        if (ref.endsWith(`/${javaName}.java`) || ref === `${javaName}.java`) {
-          rustPath = rPath;
-          rustName = basename(rPath, ".rs");
-          break;
-        }
-      }
-    }
-
-    statuses.push({
-      javaName,
-      javaPath,
-      rustName,
-      rustPath,
-      ported: rustPath !== null,
-    });
-  }
-
-  // Sort: unported first, then alphabetically
-  statuses.sort((a, b) => {
-    if (a.ported !== b.ported) return a.ported ? 1 : -1;
-    return a.javaName.localeCompare(b.javaName);
+  const rustPaths = new Map([...portedRefs].map(([ref, rustPath]) => [basename(ref, ".java"), rustPath]));
+  const statuses = [...await findJavaTranslators()].map(([javaName, javaPath]): TranslatorStatus => {
+    const rustPath = rustPaths.get(javaName) ?? null;
+    return { javaName, javaPath, rustName: rustPath && basename(rustPath, ".rs"), rustPath, ported: rustPath !== null };
   });
-
-  return statuses;
+  // The missing ones first
+  return statuses.sort((a, b) => Number(a.ported) - Number(b.ported) || a.javaName.localeCompare(b.javaName));
 }
 
 // =============================================================================
@@ -1939,14 +1822,10 @@ async function main() {
       issues.push(`❌ ${highSeverityStubs.length} HIGH severity stub functions (silent None/Default returns)`);
     }
     
-    // Check for unimplemented/todo macros WITHOUT messages (only those block CI)
-    // Macros WITH messages are informational (like HIGH→LOW severity for stubs)
-    const blockingMacros = macroCalls.filter(m =>
-      (m.macro === "todo" || m.macro === "unimplemented") &&
-      m.message === "(no message)"
-    );
+    // A message only says what is missing, it doesn't make the function complete
+    const blockingMacros = macroCalls.filter((it) => it.macro === "todo" || it.macro === "unimplemented");
     if (blockingMacros.length > 0) {
-      issues.push(`❌ ${blockingMacros.length} todo!/unimplemented! macros without explanatory messages`);
+      issues.push(`❌ ${blockingMacros.length} todo!/unimplemented! macros`);
     }
     
     // Check for files ready to port (work remaining)
@@ -1980,4 +1859,7 @@ async function main() {
   }
 }
 
-main().catch(console.error);
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

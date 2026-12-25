@@ -418,7 +418,8 @@ mod tests {
     use crate::item::custom_v2::GeyserNonVanillaCustomItemDefinitionBuilder;
     use crate::level::block::{GeyserCustomBlockData, GeyserCustomBlockDataBuilder};
     use crate::registry::custom_types::CustomSkull;
-    use crate::registry::{BlockMappings, DEFAULT_BEDROCK_PROTOCOL};
+    use crate::registry::populator::block::mappings_with_blocks;
+    use crate::registry::DEFAULT_BEDROCK_PROTOCOL;
     use crate::session::GeyserSession;
     use crate::translator::item::{BedrockItemData, ItemTranslator};
     use crate::util::nbt_map::NbtMapExt;
@@ -643,12 +644,7 @@ mod tests {
             block(GeyserCustomBlockData::builder()),
         ];
         const PROTOCOL: i32 = 912_346;
-        let custom_states = HashMap::from([
-            (("mymod:crate".to_string(), String::new()), 700),
-            (("geyser_custom:crate".to_string(), String::new()), 701),
-        ]);
-        BlockRegistries::blocks()
-            .register(PROTOCOL, Arc::new(BlockMappings { custom_states, ..Default::default() }));
+        BlockRegistries::blocks().register(PROTOCOL, Arc::new(mappings_with_blocks(&blocks)));
         let mappings = ItemRegistries::get_mappings(DEFAULT_BEDROCK_PROTOCOL).unwrap();
         let mut mappings = Arc::unwrap_or_clone(mappings);
         let mut creative = CreativeMenu {
@@ -676,10 +672,11 @@ mod tests {
         let skull = Arc::new(CustomSkull::new(HASH).unwrap());
         BlockRegistries::custom_skulls().insert(HASH.to_string(), skull.clone());
         let (lamp, stone) = (block("lamp", BlockCategory::Items), block("stone", BlockCategory::Nature));
-        let state = |block: &str, id| ((format!("geyser_custom:{block}"), String::new()), id);
-        let custom_states = HashMap::from([state("lamp", 700), state("stone", 701)]);
-        BlockRegistries::blocks()
-            .register(PROTOCOL, Arc::new(BlockMappings { custom_states, ..Default::default() }));
+        let blocks = [skull.block.clone() as Arc<dyn CustomBlockData>, lamp, stone.clone()];
+        let block_mappings = mappings_with_blocks(&blocks);
+        let block_id = |block| block_mappings.custom_state_id(block, "").unwrap() as i32;
+        let (lamp_id, stone_id) = (block_id("geyser_custom:lamp"), block_id("geyser_custom:stone"));
+        BlockRegistries::blocks().register(PROTOCOL, Arc::new(block_mappings));
 
         let mut mappings = Arc::unwrap_or_clone(ItemRegistries::get_mappings(DEFAULT_BEDROCK_PROTOCOL).unwrap());
         let vanilla_stone = mappings.get_by_identifier("minecraft:stone").unwrap().clone();
@@ -688,7 +685,6 @@ mod tests {
             items: mappings.creative_items().to_vec(),
         };
         let (groups, count) = (creative.groups.clone(), creative.items.len());
-        let blocks = [skull.block.clone() as Arc<dyn CustomBlockData>, lamp, stone.clone()];
         let overrides = BTreeMap::from([("minecraft:stone".to_string(), stone)]);
         let items = add_blocks(PROTOCOL, 20_000, &blocks, overrides, &mut mappings, &mut creative);
         mappings.set_custom_block_items(items);
@@ -711,14 +707,14 @@ mod tests {
         };
         assert_eq!(creative.items.len(), count + 1);
         let replaced = &creative.items[stone_entry(20_000).unwrap()];
-        assert_eq!(replaced.item.block_runtime_id, 701);
+        assert_eq!(replaced.item.block_runtime_id, stone_id);
         assert_eq!(groups[replaced.group_id as usize].category, CreativeItemCategory::Nature);
         assert!(creative.items.iter().all(|entry| {
             entry.item.runtime_id != vanilla_stone.bedrock_runtime_id
                 || Some(entry.item.block_runtime_id) != vanilla_stone.bedrock_block_runtime_id
         }));
         let last = creative.items.last().unwrap();
-        assert_eq!((last.item.runtime_id, last.item.block_runtime_id), (20_002, 700));
+        assert_eq!((last.item.runtime_id, last.item.block_runtime_id), (20_002, lamp_id));
         assert_eq!((last.net_id, last.item.net_id), (count as u32 + 1, count as i32 + 1));
         assert_eq!(groups[last.group_id as usize].category, CreativeItemCategory::Items);
 
@@ -758,6 +754,6 @@ mod tests {
 
         assert_eq!(shown(&item(PLAYER_HEAD, head("c0ffee02"))).identifier, PLAYER_HEAD);
         let shown_stone = shown(&item("minecraft:stone", DataComponents::new()));
-        assert_eq!((shown_stone.runtime_id, shown_stone.block_runtime_id), (20_000, 701));
+        assert_eq!((shown_stone.runtime_id, shown_stone.block_runtime_id), (20_000, stone_id));
     }
 }

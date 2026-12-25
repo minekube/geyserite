@@ -331,7 +331,6 @@ pub(crate) mod tests {
     use crate::entity::player::PLAYER_OFFSET;
     use crate::entity::Pose;
     use crate::level::block::java_block::JavaBlock;
-    use crate::registry::populator::DataComponentRegistryPopulator;
     use crate::session::cache::teleport_cache::{TeleportCache, TeleportType};
     use crate::translator::protocol::java::add_entity::JavaAddEntityTranslator;
 
@@ -587,7 +586,6 @@ pub(crate) mod tests {
     }
 
     fn wear_elytra(session: &GeyserSession) {
-        DataComponentRegistryPopulator::populate();
         let elytra = session.item_mappings().get_by_identifier("minecraft:elytra").unwrap().java_id;
         let item = crate::inventory::GeyserItemStack::new(elytra, 1);
         session.player_inventory().write().set_item(6, item);
@@ -664,12 +662,18 @@ pub(crate) mod tests {
                 "{chest} {chest_glides} {damage} {helmet_glides}"
             );
         }
+
+        let mut unbreakable = item(elytra, true, 431);
+        unbreakable.components_mut().put(DataComponentType::Unbreakable, DataComponentValue::Unit);
+        assert!(glides(item(helmet, false, 0), unbreakable));
+
+        // Commands can put a helmet there
+        assert!(!glides(item(helmet, false, 0), item(helmet, true, 0)));
     }
 
     #[tokio::test]
     async fn a_chestplate_only_glides_with_the_component() {
         let session = standing_player().await;
-        DataComponentRegistryPopulator::populate();
         let chestplate = session.item_mappings().get_by_identifier("minecraft:diamond_chestplate").unwrap().java_id;
         let mut item = crate::inventory::GeyserItemStack::new(chestplate, 1);
         for (has_glider, glides) in [(false, false), (true, true)] {

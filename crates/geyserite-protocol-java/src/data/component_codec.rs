@@ -149,11 +149,21 @@ mod ints {
 /// Java refuses to read no tag at all in most places
 ///
 /// Ported from: `MinecraftTypes.readAnyTagOrThrow`
-fn read_any_tag(buf: &mut Bytes) -> Result<nbtx::Value> {
+fn read_any_tag<T>(buf: &mut Bytes, read: impl FnOnce(&mut Bytes) -> Result<T>) -> Result<T> {
     if buf.first() == Some(&0) {
         return Err(invalid("expected a tag, but got an end tag"));
     }
-    read_nbt(buf)
+    read(buf)
+}
+
+/// NBT whose tag has to have this type
+fn read_tag_of(tag_type: u8, buf: &mut Bytes) -> Result<RawNbt> {
+    match buf.first() {
+        Some(found) if *found != tag_type => {
+            Err(invalid(format!("expected a tag of the type {tag_type}, but got {found}")))
+        }
+        _ => RawNbt::read_from(buf),
+    }
 }
 
 /// NBT that has to be a compound
@@ -162,26 +172,23 @@ fn read_any_tag(buf: &mut Bytes) -> Result<nbtx::Value> {
 mod compound {
     use super::*;
 
-    pub fn read(buf: &mut Bytes) -> Result<nbtx::Value> {
-        match read_any_tag(buf)? {
-            tag @ nbtx::Value::Compound(_) => Ok(tag),
-            tag => Err(invalid(format!("expected a compound, but got {tag:?}"))),
-        }
+    pub fn read(buf: &mut Bytes) -> Result<RawNbt> {
+        read_tag_of(10, buf)
     }
 
-    pub fn write(tag: &nbtx::Value, buf: &mut BytesMut) {
-        write_nbt(buf, tag);
+    pub fn write(tag: &RawNbt, buf: &mut BytesMut) {
+        tag.write_to(buf);
     }
 }
 
 mod optional_compound {
     use super::*;
 
-    pub fn read(buf: &mut Bytes) -> Result<Option<nbtx::Value>> {
+    pub fn read(buf: &mut Bytes) -> Result<Option<RawNbt>> {
         read_nullable(buf, compound::read)
     }
 
-    pub fn write(tag: &Option<nbtx::Value>, buf: &mut BytesMut) {
+    pub fn write(tag: &Option<RawNbt>, buf: &mut BytesMut) {
         write_nullable(tag, buf, compound::write);
     }
 }
@@ -233,7 +240,7 @@ mod text {
     use super::*;
 
     pub fn read(buf: &mut Bytes) -> Result<String> {
-        let mut json = NbtComponentSerializer::tag_component_to_json(&read_any_tag(buf)?).map_err(invalid)?;
+        let mut json = NbtComponentSerializer::tag_component_to_json(&read_any_tag(buf, read_nbt)?).map_err(invalid)?;
         json.shrink_to_fit();
         Ok(json)
     }
@@ -434,13 +441,13 @@ impl Wire for Uuid {
     }
 }
 
-impl Wire for nbtx::Value {
+impl Wire for RawNbt {
     fn read(buf: &mut Bytes) -> Result<Self> {
-        read_nbt(buf)
+        Self::read_from(buf)
     }
 
     fn write(&self, buf: &mut BytesMut) {
-        write_nbt(buf, self);
+        self.write_to(buf);
     }
 }
 
@@ -869,14 +876,12 @@ fn read_flat_value(buf: &mut Bytes, component: DataComponentType) -> Result<Data
     use DataComponentValue as Value;
     Ok(match component {
         CustomData | MapDecorations | DebugStickState | BucketEntityData | Lock | ContainerLoot => {
-            Value::Nbt(Box::new(compound::read(buf)?))
+            Value::Nbt(compound::read(buf)?)
         }
-        Recipes => match read_any_tag(buf)? {
-            tag @ nbtx::Value::List(_) => Value::Nbt(Box::new(tag)),
-            tag => return Err(invalid(format!("expected a list, but got {tag:?}"))),
-        },
+        // A list
+        Recipes => Value::Nbt(read_tag_of(9, buf)?),
         // A key, or data that only the server knows
-        DispenseBehavior => Value::Nbt(Box::new(read_any_tag(buf)?)),
+        DispenseBehavior => Value::Nbt(read_any_tag(buf, RawNbt::read_from)?),
         MaxStackSize | MaxDamage | Damage | DamageType | Rarity | RepairCost | Enchantable
         | AdditionalTradeCost | BlockTransformer | VillagerFood | ProvidesPotteryPattern
         | CushionColor | Dye | MapId | MapPostProcessing | OminousBottleAmplifier
@@ -1029,7 +1034,7 @@ fn write_value(buf: &mut BytesMut, component: DataComponentType, value: &DataCom
 }
 
 impl DataComponents {
-    /// The same for all components that are equal, but not the one that Java has
+    /// The same for components that are equal, but not the one that Java has.
     pub fn content_hash(&self) -> u64 {
         let mut buf = BytesMut::new();
         write_data_component_patch(&mut buf, self, false);

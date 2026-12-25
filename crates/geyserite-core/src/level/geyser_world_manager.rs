@@ -3,7 +3,8 @@
 //! They come from the chunk cache, or from the Java server if it has the Erosion plugin. Then the
 //! chunk cache is empty, so [`crate::session::cache::ChunkCache`] must not be asked directly.
 //! A lookup may have to wait for the server, so no lock may be held that the packets of the server
-//! need. If the lookup is cancelled, it unwinds the stack until [`erosion::run`].
+//! need, or the handlers of extensions, which get the request before it is sent. If the lookup is
+//! cancelled, it unwinds the stack until [`erosion::run`].
 //!
 //! Ported from: org/geysermc/geyser/level/GeyserWorldManager.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/GeyserWorldManager.java

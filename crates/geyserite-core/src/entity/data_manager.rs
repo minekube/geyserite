@@ -188,6 +188,11 @@ impl GeyserEntityDataManager {
         self.data.write().values.put(id, value);
     }
 
+    /// Lets a value be as if the server never sent it.
+    pub fn forget(&self, id: u32) {
+        self.data.write().values.remove(id);
+    }
+
     /// Forgets everything the server sent. The overrides of extensions stay.
     pub fn reset_values(&self) {
         let mut data = self.data.write();

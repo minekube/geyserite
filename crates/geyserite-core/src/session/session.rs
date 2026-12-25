@@ -31,6 +31,7 @@ use geyserite_api::RemoteServer;
 use geyserite_protocol_java::packets::clientbound::ServerLinkEntry;
 use geyserite_protocol_java::packets::serverbound::{Hand, ServerboundChatCommandSignedPacket, ServerboundClientInformationPacket};
 
+use super::command_names::{CommandNames, SharedCommandNames};
 use super::dialog::{BuiltInDialog, Dialog, DialogManager};
 use super::inventory::InventoryState;
 use super::movement::MovementState;
@@ -43,8 +44,8 @@ use super::cache::{
 };
 use crate::entity::spectate::SpectateMode;
 use crate::entity::class::Cx;
-use crate::entity::{Entity, EntityBase, EntityFlag, SessionPlayerEntity, Vec3f};
-use crate::entity::vehicle::{should_simulate, VehicleController, VehicleKind};
+use crate::entity::{Entity, EntityBase, EntityFlag, JavaEntityType, SessionPlayerEntity, Vec3f};
+use crate::entity::vehicle::{VehicleController, VehicleKind};
 use crate::erosion::{self, Erosion};
 use crate::geyser::Geyser;
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
@@ -189,7 +190,7 @@ pub struct GeyserSession {
     /// Based on Java's `private DownstreamSession downstream;`
     /// Set to Some after connecting to the Java server
     pub(super) downstream: RwLock<Option<DownstreamSession>>,
-    pub(super) remote_server: RwLock<RemoteServer>,
+    pub(crate) remote_server: RwLock<RemoteServer>,
     pub(super) java_profile: RwLock<Option<Arc<super::lifecycle::JavaProfile>>>,
     /// Calls [`Self::tick`] while the session is on a server, or on its way there
     tick_task: Mutex<Option<AbortHandle>>,
@@ -329,6 +330,9 @@ pub struct GeyserSession {
     /// Objectives and teams. The entity cache can be locked while this is, but not the other way.
     scoreboard: Mutex<Scoreboard>,
 
+    /// What `has_permission` allows without the commands, which tests don't load
+    #[cfg(test)]
+    pub(crate) permissions_for_test: Mutex<std::collections::HashSet<&'static str>>,
     /// Everything that was sent to the Bedrock client
     #[cfg(test)]
     pub(crate) sent_packets: Mutex<Vec<bytes::Bytes>>,
@@ -364,16 +368,12 @@ pub struct GeyserSession {
     /// Recipe cache for storing Java→Bedrock recipe mappings
     /// Based on Java's recipe management across GeyserSession
     recipe_cache: RecipeCache,
-    /// Known command names from the server (lowercase)
-    /// Stored for command autocomplete, validation, etc.
-    known_commands: RwLock<Vec<String>>,
+    /// The commands of the server, and those that need permissions
+    command_names: RwLock<[SharedCommandNames; 2]>,
     /// Worlds of the Java server.
     ///
     /// Ported from: `GeyserSession.levels`.
     levels: RwLock<Vec<String>>,
-    /// Restricted command names from the server (require permission)
-    /// Based on Java's `private List<String> restrictedCommands;`
-    restricted_commands: RwLock<Vec<String>>,
 
     // ==================== Inventory System ====================
     /// Player inventory (always present)
@@ -673,9 +673,8 @@ impl GeyserSession {
             camera: Mutex::default(),
             movement_lock_owners: Mutex::default(),
             recipe_cache: RecipeCache::new(),
-            known_commands: RwLock::new(Vec::new()),
+            command_names: RwLock::default(),
             levels: RwLock::new(Vec::new()),
-            restricted_commands: RwLock::new(Vec::new()),
             player_inventory: RwLock::new(PlayerInventory::new()),
             current_inventory: RwLock::new(None),
             inventory_state: InventoryState::default(),
@@ -752,6 +751,8 @@ impl GeyserSession {
             #[cfg(test)]
             sent_java_packets: Default::default(),
             _forget_items: ForgetItems,
+            #[cfg(test)]
+            permissions_for_test: Default::default(),
         }
     }
 
@@ -797,7 +798,7 @@ impl GeyserSession {
         let (taken, others): (Vec<_>, Vec<_>) =
             std::mem::take(&mut *sent).into_iter().partition(|packet| packet.starts_with(&id));
         *sent = others;
-        let version = self.protocol_version();
+        let version = self.upstream.read().codec_version();
         taken
             .iter()
             .map(|packet| P::deserialize(&mut packet.slice(id.len()..), version).expect("it was just sent"))
@@ -1321,6 +1322,10 @@ impl GeyserSession {
 
     /// Whether the config, `permissions.yml` or an extension allows this player something of Geyser.
     pub fn has_permission(&self, permission: &str) -> bool {
+        #[cfg(test)]
+        if self.permissions_for_test.lock().contains(permission) {
+            return true;
+        }
         Geyser::try_instance()
             .and_then(Geyser::command_registry)
             .is_some_and(|registry| registry.has_permission(self, permission))
@@ -1457,20 +1462,19 @@ impl GeyserSession {
         }
     }
 
-    /// Remove the mounted component after Java confirms the dismount.
+    /// The player got off. They may be on another vehicle already.
     pub fn dismount_client_vehicle(&self, vehicle: &dyn Entity) {
-        if self.mounted_vehicle_id() != Some(vehicle.geyser_id()) {
-            return;
+        if self.mounted_vehicle_id() == Some(vehicle.geyser_id()) {
+            let controller = self.mounted_vehicle.write().take();
+            *vehicle.base().parked_vehicle().lock() = controller;
         }
-        let kind = self.mounted_vehicle_kind();
-        let camera_distance = self.with_mounted_vehicle(VehicleController::camera_distance).flatten();
-        let controller = self.mounted_vehicle.write().take();
-        *vehicle.base().parked_vehicle().lock() = controller;
+        let camera_distance = vehicle.base().parked_vehicle().lock().as_ref().and_then(|it| it.camera_distance());
         if let Some(distance) = camera_distance {
             // What Java has for everything else
             set_camera_distance(self.player_entity().base(), 4.0, distance);
         }
         // Otherwise it stays in its dash animation
+        let kind = VehicleKind::from_java_type(vehicle.java_entity_type());
         if matches!(kind, Some(VehicleKind::Camel | VehicleKind::Nautilus)) {
             vehicle.base().set_flag(EntityFlag::HasDashCooldown, false);
             crate::entity::send_dirty_entity_data(self, vehicle);
@@ -1507,10 +1511,20 @@ impl GeyserSession {
         }
     }
 
-    /// Counts how long the vehicle is still faster, if the player steers it.
-    pub fn tick_vehicle_boost(&self, vehicle: &dyn Entity) {
-        if self.mounted_vehicle_id() == Some(vehicle.geyser_id()) && should_simulate(self, vehicle) {
-            self.change_mounted_vehicle(vehicle.geyser_id(), VehicleController::tick_boost);
+    /// Counts how long an animal is still faster, if a player steers it with the stick. That can also
+    /// be somebody else.
+    pub fn tick_vehicle_boost(&self, vehicle: &dyn Entity, stick: &str) {
+        let cx = Cx::new(self, vehicle);
+        let is_steered = if cx.is_ridden_by_player() {
+            cx.is_player_holding(stick)
+        } else {
+            let rider = vehicle.base().passengers().first().and_then(|id| cx.entity_by_geyser_id(*id));
+            rider.is_some_and(|rider| {
+                rider.java_entity_type() == JavaEntityType::Player && Cx::new(self, rider.as_ref()).is_holding(stick)
+            })
+        };
+        if is_steered && vehicle.base().get_flag(EntityFlag::Saddled) {
+            self.change_vehicle(vehicle, VehicleController::tick_boost);
         }
     }
 
@@ -2040,12 +2054,11 @@ impl GeyserSession {
                 .block_mappings()
                 .map(|mappings| {
                     mappings
-                        .custom_block_properties
-                        .iter()
+                        .block_properties()
                         .map(
                             |(name, nbt)| bedrock_protocol_rs::packet::BlockPropertyData {
-                                name: name.clone(),
-                                nbt: nbt.clone(),
+                                name: name.to_string(),
+                                nbt: nbt.to_vec(),
                             },
                         )
                         .collect()
@@ -2598,7 +2611,7 @@ impl GeyserSession {
     /// Convenience method for `block_mappings().get_bedrock_block(java_id)`.
     pub fn get_bedrock_block(&self, java_block_state: i32) -> crate::registry::BedrockBlock {
         self.block_mappings()
-            .map(|m| m.get_bedrock_block(java_block_state).clone())
+            .map(|m| m.get_bedrock_block(java_block_state))
             .unwrap_or_default()
     }
 
@@ -2840,6 +2853,7 @@ impl GeyserSession {
         }
         let game_should_update = stepping || !self.is_ticking_frozen();
 
+        // It looks up blocks, which may run handlers of extensions. Nothing they can call needs this lock.
         if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
             vehicle.tick(self);
         }
@@ -3589,34 +3603,7 @@ impl GeyserSession {
             data_len
         );
 
-        let Some(data) = self.bedrock_packet_to_send(buf.freeze()) else { return false };
-        #[cfg(test)]
-        self.sent_packets.lock().push(data.clone());
-
-        // Capture packet if recording enabled
-        #[cfg(feature = "packet-capture")]
-        {
-            if packet_id == 119 {
-                tracing::debug!(
-                    "Attempting to capture AvailableEntityIdentifiers packet, recorder present: {}",
-                    self.packet_recorder().is_some()
-                );
-            }
-            if let Some(recorder) = self.packet_recorder() {
-                let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
-                recorder.record_bedrock_egress(
-                    packet_id,
-                    packet_name,
-                    self.debug_session_state_label(),
-                    &data,
-                );
-                if packet_id == 119 {
-                    tracing::debug!("Captured AvailableEntityIdentifiers packet to recorder");
-                }
-            }
-        }
-
-        let sent = send(&self.upstream.read(), data);
+        let sent = self.send_packet_bytes(buf.freeze(), send);
         if !sent {
             tracing::debug!("Not sending packet {packet_id}: the connection is closed");
         }
@@ -3837,19 +3824,18 @@ impl GeyserSession {
 
     // ==================== Commands System ====================
 
-    /// Get the known commands list
-    ///
-    /// Returns a clone of the known command names (lowercase).
-    /// Used for autocomplete and validation.
-    pub fn known_commands(&self) -> Vec<String> {
-        self.known_commands.read().clone()
+    pub fn set_command_names(&self, known: CommandNames, restricted: CommandNames) {
+        *self.command_names.write() = [known, restricted].map(CommandNames::share);
     }
 
-    /// Set the known commands list
-    ///
-    /// Stores the command names from the server's Brigadier tree.
-    pub fn set_known_commands(&self, commands: Vec<String>) {
-        *self.known_commands.write() = commands;
+    /// Whether the Java server has this command
+    pub fn is_known_command(&self, name: &str) -> bool {
+        self.command_names.read()[0].contains(name)
+    }
+
+    /// Whether this command needs permissions, so that the player has to confirm it
+    pub fn is_restricted_command(&self, name: &str) -> bool {
+        self.command_names.read()[1].contains(name)
     }
 
     /// The worlds of the Java server
@@ -3859,21 +3845,6 @@ impl GeyserSession {
 
     pub fn set_levels(&self, levels: Vec<String>) {
         *self.levels.write() = levels;
-    }
-
-    /// Get the restricted commands list
-    ///
-    /// Returns a clone of the restricted command names (lowercase).
-    /// These commands require elevated permissions.
-    pub fn restricted_commands(&self) -> Vec<String> {
-        self.restricted_commands.read().clone()
-    }
-
-    /// Set the restricted commands list
-    ///
-    /// Stores the restricted command names from the server.
-    pub fn set_restricted_commands(&self, commands: Vec<String>) {
-        *self.restricted_commands.write() = commands;
     }
 
     // ==================== Cookie System ====================
@@ -4069,48 +4040,14 @@ impl GeyserSession {
         self.waypoint_cache.write().clear();
     }
 
-    /// Get the locator-bar tint color tracked for a player's waypoint, if any.
-    ///
-    /// Based on Java's `WaypointCache.getWaypointColor(UUID)` method.
-    pub fn waypoint_color(&self, player_uuid: &uuid::Uuid) -> Option<super::cache::WaypointColor> {
-        self.waypoint_cache.read().get_color(player_uuid)
-    }
-
-    /// Handle a player becoming listed (visible in tab list)
-    ///
-    /// Based on Java's WaypointCache.listPlayer() method.
-    /// When a player doesn't have a waypoint, sends a HIDE packet to prevent
-    /// Bedrock from auto-showing them on the locator bar. When a player *does*
-    /// have a waypoint, switches it from a fake player-list-backed entity over
-    /// to this real one.
-    pub fn waypoint_list_player(&self, player: &crate::entity::PlayerEntity) {
-        self.waypoint_cache.write().list_player(self, player);
-    }
-
-    /// Handle a player becoming unlisted (removed from tab list)
-    ///
-    /// Based on Java's WaypointCache.unlistPlayer() method.
-    ///
-    /// When a player is unlisted from the tab list but still has a waypoint,
-    /// the waypoint switches from using the player's real entity to a fake
-    /// player-list-backed one, so it remains visible even though the player
-    /// entity is no longer listed.
-    pub fn waypoint_unlist_player(&self, player: &crate::entity::PlayerEntity) {
-        self.waypoint_cache.write().unlist_player(self, player);
-    }
-
     /// Attach an already-tracked native waypoint to a newly spawned entity.
     pub fn waypoint_add_entity(&self, entity: &dyn crate::entity::Entity) {
-        if super::cache::waypoint_cache::uses_26_10_waypoint_packet(self) {
-            self.waypoint_cache.write().add_entity(self, entity);
-        }
+        self.waypoint_cache.write().add_entity(self, entity);
     }
 
     /// Detach a native waypoint before its target entity is discarded.
     pub fn waypoint_remove_entity(&self, entity: &dyn crate::entity::Entity) {
-        if super::cache::waypoint_cache::uses_26_10_waypoint_packet(self) {
-            self.waypoint_cache.write().remove_entity(self, entity);
-        }
+        self.waypoint_cache.write().remove_entity(self, entity);
     }
 
     // ==================== Firework Rocket Elytra Boosting ====================
@@ -4385,12 +4322,13 @@ impl GeyserSession {
     /// This is a workaround for a Bedrock bug where form images don't load properly.
     /// Based on BedrockNetworkStackLatencyTranslator from Java Geyser.
     pub fn schedule_url_image_fix(&self) {
-        use bedrock_protocol_rs::packet::{AttributeData, UpdateAttributesPacket};
+        use crate::entity::{BedrockAttribute, GeyserAttributeType};
 
         self.schedule_in_event_loop(Duration::from_millis(500), |session| {
-            let level = session.player_entity().experience_level() as f32;
-            let attribute = AttributeData::new("minecraft:player.level", 0.0, 24791.0, level, 0.0);
-            session.send_packet(&UpdateAttributesPacket::new(session.player_entity().geyser_id()).add_attribute(attribute));
+            let player = session.player_entity();
+            let level = GeyserAttributeType::ExperienceLevel;
+            let attribute = BedrockAttribute::from_type(level, player.attribute_value(level));
+            player.send_attributes(&session, attribute.as_slice());
         });
     }
 
@@ -4768,8 +4706,7 @@ mod connect_tests {
         let commands = session.take_sent::<SetCommandsEnabledPacket>();
         assert_eq!(commands[0].commands_enabled, start.commands_enabled);
 
-        let expected = if session.protocol_version() >= 975 { 1 } else { 0 };
-        assert_eq!(session.take_sent::<VoxelShapesPacket>().len(), expected);
+        assert_eq!(session.take_sent::<VoxelShapesPacket>().len(), 1);
 
         let speed = &session.take_sent::<UpdateAttributesPacket>()[0].attributes[0];
         assert_eq!((speed.name.as_str(), speed.value, speed.maximum), ("minecraft:movement", 0.1, 1024.0));
@@ -4784,7 +4721,7 @@ mod connect_tests {
     #[tokio::test]
     async fn the_time_goes_on_when_a_tick_fails() {
         use crate::entity::class::EntityClass;
-        use crate::entity::{EntityBase, EntityDefinition, ENTITY_DEFINITIONS, JavaEntityType};
+        use crate::entity::{EntityBase, EntityDefinition, ENTITY_DEFINITIONS};
 
         static TICKED: AtomicU64 = AtomicU64::new(0);
 

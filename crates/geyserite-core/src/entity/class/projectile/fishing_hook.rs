@@ -213,6 +213,10 @@ impl FishingHookEntity {
         if self.retrieved_by_client.replace(false) {
             if let Some(entity) = cx.entity_by_geyser_id(cx.entity.geyser_id()) {
                 cx.session.entity_cache().write().reassign_geyser_id(&entity);
+                if !self.is_hooked.get() {
+                    // The new one never pulled anybody
+                    cx.base().forget_entity_data(entity_data_id::TARGET_EID);
+                }
                 cx.class().spawn(cx);
                 cx.session.camera_view().on_entity_respawned(cx.entity);
             }

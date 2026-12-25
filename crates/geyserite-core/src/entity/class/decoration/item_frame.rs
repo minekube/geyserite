@@ -23,6 +23,8 @@ use crate::util::InteractionResult;
 
 pub struct ItemFrameEntity {
     parent: HangingEntity,
+    /// The block it is on Bedrock. That one stays, even if the server moves the entity.
+    block: Field<(i32, i32, i32)>,
     direction: Field<Direction>,
     /// It is only translated when it is sent. There can be hundreds of frames, like for a picture of maps.
     held_item: Field<Option<ItemStackJava>>,
@@ -35,6 +37,7 @@ impl Default for ItemFrameEntity {
     fn default() -> Self {
         Self {
             parent: HangingEntity::default(),
+            block: Field::default(),
             // The server only sends another direction
             direction: Field::new(Direction::South),
             held_item: Field::default(),
@@ -47,18 +50,19 @@ impl Default for ItemFrameEntity {
 impl EntityClass for ItemFrameEntity {
     inherit!();
 
-    fn initialize_metadata(&self, _cx: Cx) {
-        // Empty in Java too, as it isn't an entity for Bedrock
+    fn initialize_metadata(&self, cx: Cx) {
+        // It has none, as it isn't an entity for Bedrock
+        self.block.set(cx.base().position().block());
     }
 
     fn spawn(&self, cx: Cx) {
-        cx.session.item_frame_cache().write().insert(cx.base().position().block(), cx.entity.geyser_id());
+        cx.session.item_frame_cache().write().insert(self.block.get(), cx.entity.geyser_id());
         cx.base().set_valid(true);
         self.update_block(cx, true);
     }
 
     fn despawn(&self, cx: Cx) {
-        let position = cx.base().position().block();
+        let position = self.block.get();
         send_block(cx, position, cx.session.bedrock_block_id(0));
         let mut item_frames = cx.session.item_frame_cache().write();
         if item_frames.get(&position) == Some(&cx.entity.geyser_id()) {
@@ -120,7 +124,7 @@ impl ItemFrameEntity {
         if !self.changed.replace(false) && !force {
             return;
         }
-        let (x, y, z) = cx.base().position().block();
+        let (x, y, z) = self.block.get();
         let is_glowing = cx.java_type() == EntityType::GlowItemFrame;
         let facing = self.direction.get();
         let block = cx.session.block_mappings().and_then(|mappings| mappings.item_frame(is_glowing, facing));

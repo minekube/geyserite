@@ -150,7 +150,7 @@ pub struct PacketHandler {
     /// The session this handler is for
     pub(super) session: Arc<GeyserSession>,
     /// The resource packs for the player
-    packs: PackTransfer,
+    pub(super) packs: PackTransfer,
     /// Protocol version being used
     protocol_version: i32,
 }
@@ -295,7 +295,7 @@ impl PacketHandler {
                 self.translate(BedrockInventoryTransactionTranslator, pkt);
             }
             packet_ids::MOB_EQUIPMENT => {
-                let (hotbar_slot, container_id) = read_held_slot(&mut data, self.protocol_version)?;
+                let (hotbar_slot, container_id) = read_held_slot(&mut data)?;
                 self.translate(BedrockMobEquipmentTranslator, HeldSlot { hotbar_slot, container_id });
             }
             packet_ids::ITEM_STACK_REQUEST => {

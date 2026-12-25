@@ -1,7 +1,7 @@
 //! The versions this crate speaks
 //!
-//! Protocol 2168 is Cloudburst's `Bedrock_v2168_hotfix4`, the codec that Geyser registers for all
-//! of 26.40 to 26.44. 26.45 (2169) builds on the plain 2168 again.
+//! Protocol 2168 is Cloudburst's `Bedrock_v2168_hotfix4`, which 26.44 uses. 26.40 to 26.43 have the
+//! same number and use the plain 2168, which has the same packets as 26.45 (2169).
 //!
 //! Ported from:
 //!   org/cloudburstmc/protocol/bedrock/codec/v924/Bedrock_v924.java
