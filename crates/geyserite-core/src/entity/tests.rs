@@ -355,6 +355,21 @@ async fn a_rocket_knows_how_it_explodes() {
     assert_eq!((event.runtime_entity_id, event.event_type), (rocket.geyser_id(), EntityEventType::FireworkExplode));
 }
 
+/// The server only tells the item of an egg if it isn't the usual one.
+#[tokio::test]
+async fn an_egg_breaks_into_pieces_of_an_egg() {
+    use bedrock_protocol_rs::packet::LevelEventPacket;
+
+    const BREAK: i8 = 3;
+    let session = session().await;
+    spawn(&session, 5, EntityType::Egg as i32);
+    session.take_sent::<LevelEventPacket>();
+    JavaEntityEventTranslator.translate(&session, ClientboundEntityEventPacket { entity_id: 5, event_id: BREAK });
+    let egg = session.item_mappings().get_by_identifier("minecraft:egg").unwrap().bedrock_runtime_id;
+    let pieces: Vec<_> = session.take_sent::<LevelEventPacket>().iter().map(|packet| packet.data).collect();
+    assert_eq!(pieces, [egg << 16; 6]);
+}
+
 #[tokio::test]
 async fn camels_and_ghasts_tell_what_they_do() {
     const DASHING: u8 = 19;
