@@ -355,6 +355,18 @@ pub struct SessionPlayerClass {
 impl EntityClass for SessionPlayerClass {
     inherit!();
 
+    fn initialize_metadata(&self, cx: Cx) {
+        self.parent.initialize_metadata(cx);
+        // Players in a block are slowly pushed out of it, and not moved at once
+        cx.set_flag(EntityFlag::PushTowardsClosestSpace, true);
+        // They hear their own steps
+        cx.set_flag(EntityFlag::Silent, false);
+    }
+
+    fn set_dimensions_from_pose(&self, cx: Cx, pose: Pose) {
+        cx.session.player_entity().set_dimensions_from_pose(cx.session, pose);
+    }
+
     /// Empty in Java too, as the client already has its own player
     fn spawn(&self, _cx: Cx) {}
 
