@@ -19,6 +19,7 @@ use geyserite_protocol_java::packets::clientbound::{
 use crate::entity::{Entity, Vec3f, PLAYER_OFFSET};
 use crate::session::{GeyserSession, TeleportCache, TeleportType};
 use crate::translator::PacketTranslator;
+use crate::util::chunk::update_chunk_position;
 use crate::util::math::x_y_rot;
 
 /// Translates Java player position/teleport packets to Bedrock
@@ -91,6 +92,7 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
 
         if !session.is_spawned() {
             // First spawn - initialize player position
+            let (new_pitch, new_yaw) = (packet.x_rot, packet.y_rot);
             let entity_pos = Vec3f::new(x as f32, y as f32 + PLAYER_OFFSET, z as f32);
             entity.base().set_position(entity_pos);
             entity.base().set_yaw(new_yaw);
@@ -168,45 +170,17 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
                 TeleportType::Normal,
             )));
 
-            // Update chunk radius if needed
             let server_render_distance = session.server_render_distance();
-            if server_render_distance > 32 {
-                let chunk_radius_packet = ChunkRadiusUpdatedPacket::new(server_render_distance);
-                session.send_packet(&chunk_radius_packet);
+            if server_render_distance > 32 && !session.tag_cache().emulate_post_1_13_logic() {
+                // See `util::dimension` for an explanation
+                session.send_packet(&ChunkRadiusUpdatedPacket::new(server_render_distance));
+                session.set_last_chunk_position(None);
             }
 
-            // Send NetworkChunkPublisherUpdatePacket to tell client where chunks will come from
-            // This is critical for the client to receive and display chunks
-            // Ported from: ChunkUtils.updateChunkPosition()
-            use bedrock_protocol_rs::packet::NetworkChunkPublisherUpdatePacket;
+            let floor = |value: f64| value.floor() as i32;
+            update_chunk_position(session, floor(x), floor(y), floor(z));
 
-            let render_radius =
-                ((server_render_distance + 1) as f32 * std::f32::consts::SQRT_2).ceil() as u32;
-            let chunk_publisher_packet = NetworkChunkPublisherUpdatePacket::at(
-                x as i32,
-                y as i32,
-                z as i32,
-                render_radius << 4, // Convert to block distance
-            );
-            session.send_packet(&chunk_publisher_packet);
-
-            // Send empty chunks at player's actual position
-            // Ported from: ChunkUtils.sendEmptyChunks() - radius 0 = just one chunk
-            // This is critical - client needs at least one chunk at spawn position
-            let chunk_x = (x as i32) >> 4;
-            let chunk_z = (z as i32) >> 4;
-            session.send_empty_chunk(chunk_x, chunk_z, false);
-
-            tracing::info!(
-                "Player spawned at position: x={:.2}, y={:.2}, z={:.2} (chunk {}, {})",
-                x, y, z, chunk_x, chunk_z
-            );
-
-            // Send PlayerLoaded to Java server to signal we're ready for more chunks
-            // Note: Java Geyser normally waits for SetLocalPlayerAsInitialized from Bedrock,
-            // but we send it early to unblock chunk loading while Bedrock is still loading.
-            session.send_player_loaded();
-
+            tracing::debug!("Spawned player at {:?}", packet.position);
             return;
         }
 

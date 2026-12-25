@@ -7,6 +7,7 @@
 //! them to Bedrock format. Entity metadata includes things like entity flags (on fire,
 //! invisible, etc.), health, custom names, and entity-specific data.
 
+use crate::entity::player::{show_skin_layers, SKIN_LAYERS_METADATA};
 use crate::entity::Entity;
 use crate::session::GeyserSession;
 use crate::translator::text::convert_message_raw;
@@ -191,6 +192,7 @@ impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTrans
 
         // Get the Java entity type for entity-specific metadata translation
         let entity_type = entity.java_entity_type();
+        let is_player = entity.clone().as_player().is_some();
 
         // Track whether health metadata (ID 9) was received
         let mut has_health_metadata = false;
@@ -200,6 +202,12 @@ impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTrans
             let metadata = EntityMetadata::from_protocol(entry);
             if metadata.id == 9 {
                 has_health_metadata = true;
+            }
+            if let (SKIN_LAYERS_METADATA, MetadataType::Byte(layers), true) =
+                (metadata.id, &metadata.metadata_type, is_player)
+            {
+                show_skin_layers(entity.base(), *layers);
+                continue;
             }
             if let Some(java_type) = entity_type {
                 translate_metadata(session, &entity, java_type, &metadata);
@@ -302,7 +310,7 @@ fn translate_metadata(
         1 => {
             // Air supply (short)
             if let MetadataType::Int(air) = metadata.metadata_type {
-                entity.base().set_air_supply(air as i16);
+                entity.set_air_supply(air);
             }
         }
         2 => {
@@ -424,7 +432,7 @@ fn translate_metadata_common(
         }
         1 => {
             if let MetadataType::Int(air) = metadata.metadata_type {
-                entity.base().set_air_supply(air as i16);
+                entity.set_air_supply(air);
             }
         }
         2 => {
@@ -546,7 +554,7 @@ fn translate_metadata_for_player(
         }
         1 => {
             if let MetadataType::Int(air) = metadata.metadata_type {
-                player.base().set_air_supply(air as i16);
+                player.set_air_supply(air);
             }
         }
         // 2 (CustomName) / 3 (CustomNameVisible): no-op. Ported from Java's
@@ -613,6 +621,11 @@ fn translate_metadata_for_player(
         // Player metadata follows Entity(0-7), LivingEntity(8-14),
         // AvatarEntity(15-16), then PlayerEntity absorption/score (17-18).
         // The two optional unsigned ints at 19/20 are Java's shoulder parrots.
+        SKIN_LAYERS_METADATA => {
+            if let MetadataType::Byte(layers) = metadata.metadata_type {
+                show_skin_layers(player.base(), layers);
+            }
+        }
         19 | 20 => {
             if let MetadataType::OptionalUnsignedInt(variant) = metadata.metadata_type {
                 update_shoulder_parrot(session, player, variant.map(|value| value as i32), metadata.id == 20);

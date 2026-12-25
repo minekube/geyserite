@@ -51,6 +51,7 @@ base64 = "0.22"
 md-5.workspace = true
 sha2.workspace = true
 sha1.workspace = true
+ring = "0.17"
 aes-gcm.workspace = true
 aes.workspace = true
 p384.workspace = true

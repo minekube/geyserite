@@ -6,12 +6,14 @@
 //! This translator handles block entity data updates from the Java server.
 //! Block entities store extra data for blocks like signs, chests, command blocks, etc.
 
+use bedrock_protocol_rs::packet::UpdateBlockPacket;
 use nbtx::Value;
 
 use crate::level::block::types::BlockState;
 use crate::session::GeyserSession;
 use crate::translator::level::block::entity::{
-    bedrock_mirror, bedrock_rotation, block_entity_tag, calculate_offset, BlockEntityType,
+    bedrock_mirror, bedrock_rotation, block_entity_tag, calculate_offset, translate_skull,
+    BlockEntityType,
 };
 use crate::translator::PacketTranslator;
 use crate::util::block_entity_utils::update_block_entity;
@@ -47,7 +49,11 @@ impl PacketTranslator<ClientboundBlockEntityDataPacket> for JavaBlockEntityDataT
             BlockEntityType::DecoratedPot => handle_decorated_pot(session, (x, y, z), nbt),
             BlockEntityType::CommandBlock => handle_command_block(session, (x, y, z), nbt),
             BlockEntityType::StructureBlock => handle_structure_block(session, (x, y, z), nbt),
-            BlockEntityType::Skull => handle_custom_skull(session, x, y, z, nbt, state),
+            BlockEntityType::Skull => {
+                if let Some(block) = translate_skull(session, nbt, (x, y, z), state) {
+                    session.send_packet(&UpdateBlockPacket::new(x, y, z, block));
+                }
+            }
             _ => {}
         }
     }
@@ -169,163 +175,6 @@ fn send_structure_data(session: &GeyserSession, size: (i32, i32, i32), name: &st
     };
 
     session.send_packet(&response);
-}
-
-/// Handle custom skull special case
-///
-/// When the Java server sends a skull with a custom profile, we need to:
-/// 1. Check if custom skulls are enabled in preferences
-/// 2. Extract the profile data from NBT
-/// 3. Add skull to cache and spawn entity if within distance
-/// 4. Send PlayerListPacket and AddPlayerPacket to render the skull
-///
-/// Based on Java's SkullBlockEntityTranslator.translateSkull()
-fn handle_custom_skull(
-    session: &GeyserSession,
-    x: i32,
-    y: i32,
-    z: i32,
-    map: &Compound,
-    state: BlockState,
-) {
-    // Check if custom skulls are enabled in preferences
-    {
-        let preferences = session.preferences_cache().read();
-        if !preferences.show_custom_skulls() {
-            return;
-        }
-    }
-
-    // Check for profile compound
-    let profile = match map.get("profile") {
-        Some(nbtx::Value::Compound(p)) => p,
-        _ => return,
-    };
-
-    // Extract profile data for skin resolution
-    // Profile can contain: id (UUID), name, and properties (with textures)
-    let skull_uuid = profile.get("id").and_then(|v| {
-        if let nbtx::Value::IntArray(arr) = v {
-            // UUID is stored as int array [msb-hi, msb-lo, lsb-hi, lsb-lo]
-            if arr.len() == 4 {
-                let msb = ((arr[0] as i64) << 32) | ((arr[1] as i64) & 0xFFFFFFFF);
-                let lsb = ((arr[2] as i64) << 32) | ((arr[3] as i64) & 0xFFFFFFFF);
-                Some(uuid::Uuid::from_u64_pair(msb as u64, lsb as u64))
-            } else {
-                None
-            }
-        } else {
-            None
-        }
-    });
-
-    let profile_name_len = profile.get("name").and_then(|v| {
-        if let nbtx::Value::String(s) = v {
-            Some(s.len())
-        } else {
-            None
-        }
-    }).unwrap_or(0);
-
-    // Extract texture properties if available
-    let textures = profile.get("properties").and_then(|v| {
-        if let nbtx::Value::List(list) = v {
-            for item in list {
-                if let nbtx::Value::Compound(prop) = item {
-                    if let Some(nbtx::Value::String(name)) = prop.get("name") {
-                        if name == "textures" {
-                            if let Some(nbtx::Value::String(value)) = prop.get("value") {
-                                return Some(value.clone());
-                            }
-                        }
-                    }
-                }
-            }
-            None
-        } else {
-            None
-        }
-    });
-
-    // Add skull to the cache and get entity ID
-    use crate::session::cache::BlockPos;
-    use crate::entity::skull::SkullPlayerEntity;
-
-    let pos = BlockPos::new(x, y, z);
-
-    // Check if we can spawn more skull entities
-    let (entity_id, should_spawn) = {
-        let mut skull_cache = session.skull_cache().write();
-
-        // Add skull to cache
-        skull_cache.put_skull(pos, skull_uuid, textures.clone(), state.java_id());
-
-        // Check if we can spawn an entity
-        if skull_cache.can_spawn_entity() {
-            let entity_id = skull_cache.get_next_entity_id();
-            skull_cache.assign_entity(&pos, entity_id);
-            (entity_id, true)
-        } else {
-            (0, false)
-        }
-    };
-
-    let skull_uuid_detail = skull_uuid
-        .as_ref()
-        .map(ToString::to_string)
-        .unwrap_or_else(|| "<none>".to_owned());
-    log_custom_skull(
-        crate::privacy::runtime_detail(&skull_uuid_detail),
-        profile_name_len,
-        textures.is_some(),
-        should_spawn,
-    );
-
-    if !should_spawn {
-        return;
-    }
-
-    let placement = skull_placement(state);
-
-    // Create and spawn the skull entity
-    let mut skull_entity = SkullPlayerEntity::new(entity_id, (x, y, z));
-    skull_entity.update_skull(skull_uuid, textures, placement);
-
-    // Make visible immediately (simplified - full impl would wait for skin load)
-    skull_entity.visible = true;
-
-    // Spawn the entity
-    skull_entity.spawn_entity(session);
-}
-
-/// Skull profile names are player identities. The UUID is deferred to the runtime policy;
-/// all other profile content remains metadata-only.
-pub(crate) fn log_custom_skull(
-    uuid: impl std::fmt::Display,
-    profile_name_len: usize,
-    has_textures: bool,
-    should_spawn: bool,
-) {
-    tracing::debug!(
-        "Custom skull uuid={uuid} profile_name_len={profile_name_len} has_textures={has_textures} spawn={should_spawn}"
-    );
-}
-
-fn skull_placement(state: BlockState) -> crate::entity::skull::SkullPlacement {
-    use crate::entity::skull::{SkullPlacement, WallDirection};
-    use crate::level::physics::Direction;
-
-    match state.facing() {
-        Some(facing) => SkullPlacement::Wall {
-            direction: match facing {
-                Direction::North => WallDirection::North,
-                Direction::West => WallDirection::West,
-                Direction::East => WallDirection::East,
-                _ => WallDirection::South,
-            },
-        },
-        None => SkullPlacement::Floor { rotation: state.number("rotation").unwrap_or(0) as u8 },
-    }
 }
 
 impl JavaBlockEntityDataTranslator {

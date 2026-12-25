@@ -5,8 +5,10 @@
 
 use crate::registry::mappings::versions::block::BlockMappingsReaderV1;
 use crate::registry::mappings::versions::item::{ItemMappingsReaderV1, ItemMappingsReaderV2};
+use crate::registry::mappings::versions::skull::SkullMappingsReaderV1;
 use crate::registry::mappings::versions::waypoint::WaypointStyleMappingsReaderV1;
 use crate::registry::mappings::{CustomBlockMapping, MappingsReader};
+use geyserite_api::event::lifecycle::SkullTextureType;
 use geyserite_api::{CustomWaypointStyle, Identifier};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -43,6 +45,15 @@ impl MappingsType<String, CustomBlockMapping> {
             HashMap::new();
         readers.insert(1, Box::new(BlockMappingsReaderV1));
         Self::new("blocks", readers)
+    }
+}
+
+impl MappingsType<SkullTextureType, Vec<String>> {
+    /// The player heads that are custom blocks for Bedrock
+    pub fn skulls() -> Self {
+        let reader: Box<dyn MappingsReader<SkullTextureType, Vec<String>>> =
+            Box::new(SkullMappingsReaderV1);
+        Self::new("skulls", HashMap::from([(1, reader)]))
     }
 }
 

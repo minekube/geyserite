@@ -111,7 +111,7 @@ impl AddPlayerPacket {
         Self {
             uuid,
             username: username.into(),
-            unique_entity_id: 0,
+            unique_entity_id: runtime_entity_id as i64,
             runtime_entity_id,
             platform_chat_id: String::new(),
             position: (0.0, 0.0, 0.0),

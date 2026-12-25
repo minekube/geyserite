@@ -6,157 +6,118 @@
 //! Handles the Login (Join Game) packet from the Java server.
 //! This is the initial packet that tells the client they've joined the game.
 
-use bedrock_protocol_rs::packet::{
-    GameRuleData, GameRulesChangedPacket, GameRuleValue, SetPlayerGameTypePacket,
+use bedrock_protocol_rs::packet::{GameRuleData, GameRulesChangedPacket};
+use geyserite_api::AuthType;
+use geyserite_protocol_java::packets::clientbound::ClientboundLoginPacket;
+
+use crate::downstream_lifecycle_diagnostic::{
+    record_downstream_lifecycle, DownstreamLifecycleEvent,
+};
+use crate::geyser::Geyser;
+use crate::level::bedrock_dimension::is_custom_bedrock_nether_id;
+use crate::session::GeyserSession;
+use crate::translator::protocol::java::custom_payload::channels;
+use crate::translator::PacketTranslator;
+use crate::util::chunk::load_dimension;
+use crate::util::dimension::{
+    fast_switch_dimension, get_temporary_dimension, switch_dimension, BEDROCK_FOG_HELL,
 };
 
-use geyserite_protocol_java::packets::clientbound::{ClientboundLoginPacket, GameMode};
-
-use crate::session::GeyserSession;
-use crate::translator::PacketTranslator;
-use crate::util::dimension::{get_temporary_dimension, java_to_bedrock};
-
-/// Translates Java Login (Join Game) packets to Bedrock
-///
-/// This translator handles the initial login to a Java server,
-/// setting up the player's state and sending the StartGamePacket to Bedrock.
+/// Brings the player into the world of a Java server, the first one or another one
 pub struct JavaLoginTranslator;
 
 impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundLoginPacket) {
-        crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
-            crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::GameLoginSeen,
-        );
-        tracing::debug!(
-            "Received login packet: entity_id={}, hardcore={}, game_mode={:?}",
-            packet.entity_id,
-            packet.is_hardcore,
-            packet.spawn_info.game_mode
-        );
+        record_downstream_lifecycle(DownstreamLifecycleEvent::GameLoginSeen);
 
-        // Set player entity ID on the player entity (via base())
-        session.player_entity().base().set_entity_id(packet.entity_id);
+        let player = session.player_entity();
+        player.base().set_entity_id(packet.entity_id);
 
-        // Calculate new Bedrock dimension from Java dimension
-        let new_bedrock_dimension = java_to_bedrock(&packet.spawn_info.world_name);
-
-        // Convert Java GameMode to our game mode value
-        let game_mode = match packet.spawn_info.game_mode {
-            GameMode::Survival => 0,
-            GameMode::Creative => 1,
-            GameMode::Adventure => 2,
-            GameMode::Spectator => 3,
+        let spawn_info = packet.spawn_info;
+        let new_dimension = session.registry_cache().read().dimension_by_id(spawn_info.dimension);
+        let Some(new_dimension) = new_dimension else {
+            tracing::error!("The server uses the unknown dimension type {}", spawn_info.dimension);
+            return;
         };
-        session.set_game_mode(game_mode);
 
-        // Store dimension info
-        session.set_dimension(packet.spawn_info.world_name.clone());
-        session.set_levels(packet.world_names.clone());
-
-        // Check if we need to send the spawn packet (first login vs server switch)
-        let needs_spawn_packet = !session.sent_spawn_packet();
-
-        if needs_spawn_packet {
-            // The player has yet to spawn, so send the StartGame packet
-            tracing::debug!("Sending StartGame packet (first login)");
-
-            // Set the Bedrock dimension before connecting
-            session.set_bedrock_dimension(new_bedrock_dimension);
-
-            // Call connect() which will send StartGamePacket and other init packets
-            // IMPORTANT: connect() must be called BEFORE set_server_render_distance()
-            // because ChunkRadiusUpdated must come AFTER StartGame
-            session.connect();
-
-            // Now it's safe to send queued packets that had to wait until after StartGame
-            // This sends packets like CraftingDataPacket that were queued during configuration
-            session.send_post_start_game_packets();
-
-            // Send initial entity metadata to client
-            // Ported from: JavaLoginTranslator.java line 112 - entity.updateBedrockMetadata()
-            // This sends SetEntityDataPacket with the player's flags and metadata
-            session.player_entity().update_bedrock_metadata(session);
-        } else {
-            // Player is already spawned - this is a server switch
-            tracing::debug!("Server switch - player already spawned");
-
-            let current_bedrock_dimension = session.bedrock_dimension();
-
-            // Check if we need an intermediate dimension switch to clear chunks
-            let fake_dim = get_temporary_dimension(current_bedrock_dimension, new_bedrock_dimension);
-            if fake_dim != new_bedrock_dimension {
+        // If the player is already initialized and a join game packet is sent, they
+        // are swapping servers
+        if session.is_spawned() {
+            let current = session.bedrock_dimension();
+            if current == new_dimension.bedrock_id {
                 // The player's current dimension and new dimension are the same
-                // We want a dimension switch to clear old chunks out, so switch to a
-                // dimension that isn't the one we're currently in.
-                // Another dimension switch will be required to switch back
-                session.fast_switch_dimension(fake_dim);
+                // We want a dimension switch to clear old chunks out, so switch to a dimension that
+                // isn't the one we're currently in. Another one will be required to switch back
+                let fake_dimension = get_temporary_dimension(current, new_dimension.bedrock_id);
+                fast_switch_dimension(session, fake_dimension);
             }
 
-            // Nothing of the old server is here anymore
-            session.remove_all_entities();
+            session.boss_bar_cache().read().remove_all(session);
+            // Remove extra hearts, hunger, etc.
+            player.reset_attributes(session);
+            player.reset_metadata(session);
 
-            // Remove all boss bars and re-add after dimension change
-            // Boss bars need to be re-created after respawn/dimension change
-            {
-                let cache = session.boss_bar_cache();
-                let uuids: Vec<uuid::Uuid> = cache.read().uuids();
-                for uuid in &uuids {
-                    if let Some(bar) = cache.read().get(uuid) {
-                        bar.remove(session);
-                    }
-                }
-            }
-            // Boss bars will be re-added by update_all after respawn completes
-
-            // Reset player entity attributes and metadata
-            session.player_entity().reset_attributes();
-            session.player_entity().base().reset_flags();
-
-            // Clear open inventory
+            // Reset inventories; just in case
             session.set_current_inventory(None);
+            session.set_pending_or_current_bedrock_inventory_id(-1);
+            session.set_closing_inventory(false);
 
-            // Send SetPlayerGameTypePacket
-            // Convert to Bedrock game type: 0=Survival, 1=Creative, 2=Adventure, 6=Spectator
-            let bedrock_game_type = match game_mode {
-                0 => 0, // Survival
-                1 => 1, // Creative
-                2 => 2, // Adventure
-                3 => 6, // Spectator (Bedrock uses 6 for spectator)
-                _ => 0, // Default to Survival
-            };
-            let game_type_packet = SetPlayerGameTypePacket {
-                game_type: bedrock_game_type,
-            };
-            session.send_packet(&game_type_packet);
+            session.clear_waypoints();
         }
 
-        // Send game rule for immediate respawn
-        // Based on Java: packet.isEnableRespawnScreen()
-        let game_rules_packet = GameRulesChangedPacket {
-            game_rules: vec![GameRuleData {
-                name: "doimmediaterespawn".to_string(),
-                editable: false,
-                value: GameRuleValue::Bool(!packet.enable_respawn_screen),
-            }],
-        };
-        session.send_packet(&game_rules_packet);
+        session.set_dimension_type(new_dimension.clone());
+        session.set_world_name(spawn_info.world_name);
+        session.set_levels(packet.world_names);
 
-        // Set reduced debug info
+        let needs_spawn_packet = !session.sent_spawn_packet();
+        if needs_spawn_packet {
+            // The player has yet to spawn so let's do that using some of the information in this
+            // Java packet
+            session.set_game_mode(spawn_info.game_mode.id() as u32);
+            session.set_bedrock_dimension(new_dimension.bedrock_id);
+            session.connect();
+            // It is now safe to send these packets
+            session.send_post_start_game_packets();
+        } else {
+            session.change_game_mode(spawn_info.game_mode);
+        }
+
+        player.set_last_death_position(spawn_info.last_death_pos.as_ref());
+        player.update_bedrock_metadata(session);
+
+        // Send if client should show respawn screen
+        session.send_packet(&GameRulesChangedPacket {
+            game_rules: vec![GameRuleData::bool_rule(
+                "doimmediaterespawn",
+                !packet.enable_respawn_screen,
+            )],
+        });
+
         session.set_reduced_debug_info(packet.reduced_debug_info);
 
-        // Set server render distance AFTER connect() has sent StartGame
-        // This sends ChunkRadiusUpdatedPacket which must come after StartGame
         session.set_server_render_distance(packet.view_distance);
-
-        // Send Java client settings now that we know the server render distance
+        // Send this again now that we know the server render distance
+        // as the bedrock client isn't required to send a render distance
         session.send_java_client_settings();
 
-        tracing::info!(
-            "Player logged in: entity_id={}, game_mode={:?}, view_distance={}, dimension={}",
-            packet.entity_id,
-            packet.spawn_info.game_mode,
-            packet.view_distance,
-            packet.spawn_info.world_name
-        );
+        // Java also registers the channel of Erosion, which isn't supported here
+        let is_floodgate = Geyser::try_instance()
+            .is_some_and(|geyser| geyser.config().remote.auth_type == AuthType::Floodgate);
+        if is_floodgate {
+            let data = channels::FLOODGATE.join("\0");
+            session.send_downstream_plugin_message("minecraft:register", data.as_bytes());
+        }
+
+        if session.bedrock_dimension() != new_dimension.bedrock_id {
+            switch_dimension(session, new_dimension);
+        } else if is_custom_bedrock_nether_id() && new_dimension.is_nether_like {
+            // If the player is spawning into the "fake" nether, send them some fog
+            session.send_fog(BEDROCK_FOG_HELL);
+        }
+        load_dimension(session);
+
+        if !needs_spawn_packet {
+            session.send_player_loaded();
+        }
     }
 }
