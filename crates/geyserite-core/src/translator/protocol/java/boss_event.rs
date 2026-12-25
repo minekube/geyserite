@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/translator/protocol/java/JavaBossEventTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaBossEventTranslator.java
 
-use geyserite_protocol_java::packets::clientbound::{BossEventAction, ClientboundBossEventPacket};
+use geyserite_protocol_java::packets::clientbound::{BossBarColor, BossEventAction, ClientboundBossEventPacket};
 
 use crate::session::cache::BossBar;
 use crate::session::GeyserSession;
@@ -16,7 +16,7 @@ impl PacketTranslator<ClientboundBossEventPacket> for JavaBossEventTranslator {
         let boss_bars = session.boss_bar_cache();
         let title = packet.title.unwrap_or_default();
         let health = packet.health.unwrap_or_default();
-        let color = packet.color.unwrap_or_default() as u32;
+        let color = packet.color.and_then(BossBarColor::from_ordinal).map_or(0, bedrock_color);
         match packet.action {
             BossEventAction::Add => {
                 let entity_id = session.entity_cache().read().next_entity_id();
@@ -38,6 +38,19 @@ impl PacketTranslator<ClientboundBossEventPacket> for JavaBossEventTranslator {
     }
 }
 
+/// The ID 6 of Bedrock is a purple that Java doesn't have
+fn bedrock_color(color: BossBarColor) -> u32 {
+    match color {
+        BossBarColor::Pink => 0,
+        BossBarColor::Cyan => 1,
+        BossBarColor::Red => 2,
+        BossBarColor::Lime => 3,
+        BossBarColor::Yellow => 4,
+        BossBarColor::Purple => 5,
+        BossBarColor::White => 7,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -55,6 +68,18 @@ mod tests {
             overlay: Some(2),
             flags: Some(1),
         }
+    }
+
+    #[tokio::test]
+    async fn colors_are_the_ones_of_bedrock() {
+        let session = GeyserSession::for_test().await;
+        let translate = |action, color| {
+            JavaBossEventTranslator.translate(&session, ClientboundBossEventPacket { color: Some(color), ..event(action) });
+            session.take_sent::<BossEventPacket>()[0].color
+        };
+        assert_eq!(translate(BossEventAction::Add, 6), 7);
+        let colors: Vec<_> = (0..7).map(|color| translate(BossEventAction::UpdateStyle, color)).collect();
+        assert_eq!(colors, [0, 1, 2, 3, 4, 5, 7]);
     }
 
     #[tokio::test]
