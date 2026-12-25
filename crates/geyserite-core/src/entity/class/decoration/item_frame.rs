@@ -50,7 +50,7 @@ impl EntityClass for ItemFrameEntity {
     inherit!();
 
     fn initialize_metadata(&self, _cx: Cx) {
-        // It isn't an entity for Bedrock
+        // Empty in Java too, as it isn't an entity for Bedrock
     }
 
     fn spawn(&self, cx: Cx) {

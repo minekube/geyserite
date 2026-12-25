@@ -9,50 +9,66 @@ pub mod bedrock;
 pub mod connection;
 pub mod java;
 pub mod lifecycle;
+mod subscriber;
 
 pub use bedrock::*;
 pub use connection::*;
 pub use java::*;
 pub use lifecycle::*;
+pub use subscriber::{EventSubscriber, FireResult, HandlerError, HandlerResult, PostOrder, Subscribe};
 
-/// Marker trait for events that can be fired on the event bus
+/// An event of the bus
 ///
-/// All events must be Any (for downcasting), Send + Sync (for thread safety),
-/// and have a 'static lifetime.
-///
-/// Ported from: org/geysermc/event/Event.java (external library)
-/// Link: https://github.com/GeyserMC/Events (conceptually)
-pub trait Event: Any + Send + Sync + 'static {}
-
-/// Event registrar for subscribing to events
-///
-/// Ported from: org/geysermc/geyser/api/event/EventRegistrar.java
-/// Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/event/EventRegistrar.java
-pub trait EventRegistrar {
-    /// Subscribe to an event type with a handler function
-    ///
-    /// # Type Parameters
-    /// - `E`: The event type to listen for
-    /// - `F`: The handler function type
-    ///
-    /// # Parameters
-    /// - `handler`: Function called when the event is fired
-    fn subscribe<E: Event, F>(&self, handler: F)
-    where
-        F: Fn(&mut E) + Send + Sync + 'static;
+/// Event and Cancellable are from <https://github.com/GeyserMC/Events>.
+pub trait Event: Any + Send + Sync {
+    /// Whether the handlers that come next don't get the event any more, unless they
+    /// [ask for it](Subscribe::ignore_cancelled). Only for events that can be cancelled.
+    fn is_cancelled(&self) -> bool {
+        false
+    }
 }
 
-/// Event bus for firing events to registered subscribers
+/// Subscribes to events for somebody, like an extension
+///
+/// Ported from: org/geysermc/geyser/api/event/EventRegistrar.java
+/// Ported from: org/geysermc/geyser/api/event/ExtensionEventBus.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/event/EventRegistrar.java
+pub trait EventRegistrar {
+    /// Calls the handler for every event of its type. Java's base classes, like that of all events
+    /// with a connection, have no counterpart: each event needs a handler of its own.
+    fn subscribe<E, F, R>(&self, handler: F) -> EventSubscriber
+    where
+        E: Event,
+        F: Fn(&mut E) -> R + Send + Sync + 'static,
+        R: HandlerResult,
+    {
+        self.subscribe_with(Subscribe::default(), handler)
+    }
+
+    /// [`subscribe`](Self::subscribe) with an order, or also for cancelled events
+    fn subscribe_with<E, F, R>(&self, subscribe: Subscribe, handler: F) -> EventSubscriber
+    where
+        E: Event,
+        F: Fn(&mut E) -> R + Send + Sync + 'static,
+        R: HandlerResult;
+
+    /// Removes every handler that was subscribed through this
+    fn unregister_all(&self);
+}
+
+/// Gives events to the handlers that are subscribed to them
 ///
 /// Ported from: org/geysermc/geyser/api/event/EventBus.java
 /// Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/event/EventBus.java
 pub trait EventBus {
-    /// Fire an event to all registered subscribers
-    ///
-    /// # Type Parameters
-    /// - `E`: The event type being fired
-    ///
-    /// # Parameters
-    /// - `event`: The event instance to fire
-    fn fire<E: Event>(&self, event: &mut E);
+    /// Calls the handlers and logs their errors
+    fn fire<E: Event>(&self, event: &mut E) -> FireResult;
+
+    /// Calls the handlers without logging their errors
+    fn fire_silently<E: Event>(&self, event: &mut E) -> FireResult;
+
+    fn unsubscribe(&self, subscriber: &EventSubscriber);
+
+    /// The handlers of an event in the order they are called
+    fn subscribers<E: Event>(&self) -> Vec<EventSubscriber>;
 }

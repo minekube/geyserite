@@ -11,6 +11,7 @@ use geyserite_api::{
 };
 use serde_json::{Map, Value};
 
+use crate::item::geyser_custom_item_data::to_definition;
 use crate::item::{GeyserCustomItemData, GeyserCustomItemOptions};
 use crate::registry::mappings::util::node_reader::{
     float, is_primitive, string, ReadResult,
@@ -93,7 +94,7 @@ fn read_item(
         data.tags(Some(tags.iter().map(string).collect::<Result<_, _>>()?));
     }
 
-    let definition = data.build()?.to_definition(vanilla_item.clone())?;
+    let definition = to_definition(&data.build()?, vanilla_item.clone())?;
     Box::new(definition).build().map_err(|error| error.to_string())
 }
 

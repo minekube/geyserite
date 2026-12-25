@@ -1057,11 +1057,7 @@ impl GeyserSession {
 
     /// Get the Bedrock player's username (display name from auth chain)
     ///
-    /// Based on Java's GeyserSession.bedrockUsername(). Falls back to a descriptive placeholder
-    /// (rather than an empty string) when called before login completes (`authData == null` in
-    /// Java) - matches commit 009098b92 ("Handle pre-login packet errors (#6317)"), which added
-    /// this fallback after a pre-login packet handling error tried to log the username before
-    /// authentication had set it.
+    /// Ported from: `GeyserSession.bedrockUsername`, which also has a text for logs from before the login
     pub fn bedrock_username(&self) -> String {
         self.auth_chain_data
             .read()
@@ -4984,30 +4980,38 @@ mod entity_identifiers_tests {
     }
 }
 
+/// Lets clients connect over RakNet
+#[cfg(test)]
+pub(crate) async fn listener_for_test() -> bedrock_protocol_rs::network::Listener {
+    use bedrock_protocol_rs::network::nethernet::ServerStatus;
+    use bedrock_protocol_rs::network::{Listener, ListenerConfig, RakNetConfig};
+
+    let config = RakNetConfig {
+        transport: ListenerConfig::default(),
+        broadcast_port: 0,
+        status: Box::new(|_| ServerStatus {
+            motd: String::new(),
+            sub_motd: String::new(),
+            protocol: 0,
+            version: String::new(),
+            players: 0,
+            max_players: 0,
+            self_signed_auth: false,
+        }),
+        accepts: Box::new(|_, _| true),
+    };
+    Listener::bind("127.0.0.1:0".parse().unwrap(), config).await.unwrap()
+}
+
 #[cfg(test)]
 mod ping_tests {
-    use bedrock_protocol_rs::network::nethernet::ServerStatus;
-    use bedrock_protocol_rs::network::{testing::slow_path, Listener, ListenerConfig, RakNetConfig};
+    use bedrock_protocol_rs::network::testing::slow_path;
 
     use super::*;
 
     #[tokio::test]
     async fn the_ping_is_the_one_of_the_connection_while_the_player_is_in_the_world() {
-        let config = RakNetConfig {
-            transport: ListenerConfig::default(),
-            broadcast_port: 0,
-            status: Box::new(|_| ServerStatus {
-                motd: String::new(),
-                sub_motd: String::new(),
-                protocol: 0,
-                version: String::new(),
-                players: 0,
-                max_players: 0,
-                self_signed_auth: false,
-            }),
-            accepts: Box::new(|_, _| true),
-        };
-        let mut listener = Listener::bind("127.0.0.1:0".parse().unwrap(), config).await.unwrap();
+        let mut listener = listener_for_test().await;
         let path = slow_path(listener.address(), Duration::from_millis(30)).await;
         let client = rak_rs::Client::default();
         let (client, connection) = tokio::join!(client.connect(path), listener.accept());

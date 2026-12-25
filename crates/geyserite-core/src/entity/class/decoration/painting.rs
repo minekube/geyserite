@@ -41,7 +41,7 @@ impl EntityClass for PaintingEntity {
     inherit!();
 
     fn spawn(&self, _cx: Cx) {
-        // The metadata tells which painting it is
+        // Java waits as well, as the metadata tells which painting it is
     }
 
     fn set_direction(&self, cx: Cx, direction: Direction) {
@@ -50,7 +50,7 @@ impl EntityClass for PaintingEntity {
     }
 
     fn update_head_look_rotation(&self, _cx: Cx, _head_yaw: f32) {
-        // It would turn the painting
+        // Java ignores it too, as it would turn the painting
     }
 }
 

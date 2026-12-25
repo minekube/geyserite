@@ -1,4 +1,7 @@
 //! An armor stand without a size that shows a name next to another entity
+//!
+//! Ported from: org/geysermc/geyser/entity/type/InteractionEntity.java
+//! Ported from: org/geysermc/geyser/entity/type/living/ArmorStandEntity.java
 
 use std::sync::Arc;
 

@@ -1,8 +1,9 @@
 //! What extensions see and send in a session
 
+use bedrock_protocol_rs::network::Connection;
 use bedrock_protocol_rs::packet::{SetTimePacket, VersionedPacket};
 use bytes::Bytes;
-use geyserite_api::{GeyserConnection, MessageDirection, ProtocolState};
+use geyserite_api::{GeyserConnection, MessageDirection, PacketFlag, ProtocolState};
 use geyserite_protocol_java::packets::clientbound::ClientboundKeepAlivePacket;
 use geyserite_protocol_java::packets::serverbound::{ServerboundCustomPayloadPacket, ServerboundKeepAlivePacket};
 use geyserite_protocol_java::MinecraftPacket;
@@ -10,6 +11,7 @@ use geyserite_protocol_java::MinecraftPacket;
 use super::*;
 use crate::network::api::{bedrock_channel, java_channel};
 use crate::session::lifecycle::SessionConnection;
+use crate::session::listener_for_test;
 
 /// The plugin messages that were sent to the server
 fn plugin_messages(session: &GeyserSession) -> Vec<(String, Vec<u8>)> {
@@ -74,6 +76,29 @@ async fn sent_packets_pass_the_handlers() {
     // The server has no such packet
     let error = network.send_packet(&keep_alive, &packet, MessageDirection::Clientbound, &[]).unwrap_err();
     assert!(error.to_string().contains("there is no clientbound"), "{error}");
+}
+
+#[tokio::test]
+async fn an_immediate_packet_gets_a_batch_of_its_own() {
+    let mut listener = listener_for_test().await;
+    let (client, connection) = tokio::join!(Connection::connect_raknet(listener.address()), listener.accept());
+    let client = client.unwrap();
+    let connection = SessionConnection::new(GeyserSession::on_connection_for_test(connection.unwrap()).into());
+    let time = bedrock_channel::<SetTimePacket>("test");
+    let send = |time_of_day, flags: &[PacketFlag]| {
+        let packet = SetTimePacket { time: time_of_day };
+        connection.network().send_packet(&time, &packet, MessageDirection::Clientbound, flags).unwrap();
+    };
+    // Nothing is sent before the test waits, so these could all share one batch
+    send(1, &[]);
+    send(2, &[]);
+    send(3, &[PacketFlag::Immediate]);
+    send(4, &[]);
+    let mut batches = Vec::new();
+    while batches.iter().sum::<usize>() < 4 {
+        batches.push(client.recv_raw().await.unwrap().len());
+    }
+    assert_eq!(batches, [2, 1, 1]);
 }
 
 #[tokio::test]

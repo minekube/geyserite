@@ -649,7 +649,7 @@ impl ServerboundPlayerLoadedPacket {
     }
 
     pub fn encode(&self, _: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 }
 
@@ -1967,7 +1967,7 @@ impl ServerboundClientTickEndPacket {
     }
 
     pub fn encode(&self, _: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 }
 
@@ -2762,12 +2762,12 @@ impl ServerboundAcceptCodeOfConductPacket {
 
     /// Encode the packet (no payload - marker packet)
     pub fn encode(&self, _: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 
     /// Decode the packet (no payload - marker packet)
     pub fn decode(_: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }
@@ -2910,7 +2910,7 @@ impl MinecraftPacket for ServerboundClientTickEndPacket {
         self.encode(buf);
     }
     fn deserialize(_: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }
@@ -2956,7 +2956,7 @@ impl ServerboundConfigurationAcknowledgedPacket {
     }
 
     pub fn encode(&self, _: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 }
 
@@ -2965,7 +2965,7 @@ impl MinecraftPacket for ServerboundConfigurationAcknowledgedPacket {
         self.encode(buf);
     }
     fn deserialize(_: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }
@@ -3617,7 +3617,7 @@ impl MinecraftPacket for ServerboundPlayerLoadedPacket {
         self.encode(buf);
     }
     fn deserialize(_: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }
@@ -3943,7 +3943,7 @@ impl ServerboundFinishConfigurationPacket {
     }
 
     pub fn encode(&self, _: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 }
 
@@ -3952,7 +3952,7 @@ impl MinecraftPacket for ServerboundFinishConfigurationPacket {
         self.encode(buf);
     }
     fn deserialize(_: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }

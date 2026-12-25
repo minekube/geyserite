@@ -81,7 +81,7 @@ impl InventoryTranslator for LecternTranslator {
         }
     }
 
-    // Lecterns don't require a delay before opening.
+    // As in Java, lecterns don't require a delay before opening
     fn requires_opening_delay(&self, _: &crate::inventory::Inventory) -> bool {
         false
     }

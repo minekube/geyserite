@@ -19,6 +19,7 @@
 //! Ported from: org/geysermc/geyser/item/type/ShulkerBoxItem.java
 //! Ported from: org/geysermc/geyser/item/type/TippedArrowItem.java
 //! Ported from: org/geysermc/geyser/item/type/TropicalFishBucketItem.java
+//! Ported from: org/geysermc/geyser/translator/item/BedrockItemBuilder.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/item/type
 
 use std::collections::HashMap;
@@ -330,7 +331,8 @@ fn shulker_box_item(
         item_nbt(&mapping.bedrock_identifier, template.count, data)
     };
     nbt.insert("Slot".into(), Value::Byte(slot as i8));
-    nbt.insert("WasPickedUp".into(), Value::Byte(0)); // ??? TODO might not be needed
+    // Java isn't sure whether the client needs it
+    nbt.insert("WasPickedUp".into(), Value::Byte(0));
 
     // Only the display name is what we have interest in, so just translate that if relevant
     let name = is_changed

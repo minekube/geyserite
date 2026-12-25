@@ -1,4 +1,6 @@
 //! Java entity position translator
+//!
+//! Ported from: org/geysermc/geyser/translator/protocol/java/entity/JavaMoveEntityPosTranslator.java
 
 use geyserite_protocol_java::packets::clientbound::ClientboundMoveEntityPosPacket;
 

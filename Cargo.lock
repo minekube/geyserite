@@ -446,13 +446,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bedrockrs_shared"
-version = "0.1.0"
-dependencies = [
- "log",
-]
-
-[[package]]
 name = "bimap"
 version = "0.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1790,7 +1783,6 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "bedrock-protocol-rs",
- "bedrockrs_shared",
  "bitflags 2.13.2",
  "bytes",
  "chrono",
@@ -1886,9 +1878,12 @@ dependencies = [
  "anyhow",
  "backtrace",
  "chrono",
+ "errno",
+ "findshlibs",
  "flate2",
  "geyserite-api",
  "geyserite-core",
+ "libc",
  "parking_lot",
  "pprof",
  "rustix",

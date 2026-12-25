@@ -1,6 +1,12 @@
 //! Geyser-only custom-item v2 components.
 //!
-//! Ported from: org/geysermc/geyser/api/item/custom/v2/component/geyser/
+//! Ported from: org/geysermc/geyser/api/item/custom/v2/component/geyser/GeyserBlockPlacer.java
+//! Ported from: org/geysermc/geyser/api/item/custom/v2/component/geyser/GeyserChargeable.java
+//! Ported from: org/geysermc/geyser/api/item/custom/v2/component/geyser/GeyserItemDataComponents.java
+//! Ported from: org/geysermc/geyser/api/item/custom/v2/component/geyser/GeyserThrowableComponent.java
+//! Ported from: org/geysermc/geyser/item/custom/impl/GeyserBlockPlacerImpl.java
+//! Ported from: org/geysermc/geyser/item/custom/impl/GeyserChargeableImpl.java
+//! Ported from: org/geysermc/geyser/item/custom/impl/GeyserThrowableComponentImpl.java
 
 use crate::{item::custom::v2::component::{ItemDataComponent, Unit}, util::Identifier};
 

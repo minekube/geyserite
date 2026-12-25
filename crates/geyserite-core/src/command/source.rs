@@ -46,10 +46,12 @@ impl CommandSource for Console {
         true
     }
 
+    /// The console is no player, as in Java
     fn player_uuid(&self) -> Option<Uuid> {
         None
     }
 
+    /// See `player_uuid`, as in Java
     fn connection(&self) -> Option<Arc<dyn GeyserConnection>> {
         None
     }
@@ -74,6 +76,7 @@ impl CommandSource for GeyserSession {
         GeyserSession::send_message(self, message);
     }
 
+    /// As in Java
     fn is_console(&self) -> bool {
         false
     }

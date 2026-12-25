@@ -322,7 +322,10 @@ impl LostClient {
         self.client.watch()
     }
 
-    pub fn vanish(self) {}
+    pub fn vanish(self) {
+        // Dropping it is enough, see below
+        drop(self);
+    }
 }
 
 impl Drop for LostClient {

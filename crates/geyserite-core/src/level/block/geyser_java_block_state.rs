@@ -145,7 +145,7 @@ impl Builder {
         self
     }
 
-    /// Set pick item (deprecated)
+    /// Without an effect in Java too, the item is picked by the Java server
     #[deprecated]
     pub fn pick_item(&mut self, _pick_item: Option<String>) -> &mut Self {
         self

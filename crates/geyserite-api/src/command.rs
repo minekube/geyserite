@@ -1,6 +1,8 @@
 //! Command system traits
 //!
 //! Ported from: org/geysermc/geyser/api/command/CommandSource.java
+//! Ported from: org/geysermc/geyser/api/command/Command.java
+//! Ported from: org/geysermc/geyser/api/command/CommandExecutor.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/command/CommandSource.java
 
 use std::sync::Arc;

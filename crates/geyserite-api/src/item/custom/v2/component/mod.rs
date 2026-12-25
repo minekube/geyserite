@@ -3,6 +3,8 @@
 //! Ported from:
 //! - org/geysermc/geyser/api/item/custom/v2/component/ItemDataComponent.java
 //! - org/geysermc/geyser/api/item/custom/v2/component/ItemDataComponentMap.java
+//! - org/geysermc/geyser/item/custom/impl/ItemDataComponentImpl.java
+//! - org/geysermc/geyser/api/util/Unit.java
 
 use std::{any::Any, collections::HashMap, sync::Arc};
 

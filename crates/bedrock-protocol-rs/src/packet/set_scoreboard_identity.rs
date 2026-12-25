@@ -1,7 +1,7 @@
 //! Set scoreboard identity packet.
 //!
 //! Associates (or removes the association of) a scoreboard entry with a real player/entity, so
-//! the client can render the correct name in place of a fake-player placeholder.
+//! the client can show the name of the player it belongs to.
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/SetScoreboardIdentityPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/SetScoreboardIdentityPacket.java

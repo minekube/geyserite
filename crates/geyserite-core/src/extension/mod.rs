@@ -22,7 +22,8 @@ pub trait Extension: Send + Sync {
         self.description().id()
     }
 
-    /// Subscribes to events. Called once, before the first of them is fired.
+    /// Subscribes to events. Called once, before the first of them is fired. The handlers belong to
+    /// the extension, and leave with it.
     fn enable(&self, events: &GeyserEventBus) -> anyhow::Result<()>;
 
     /// Called when Geyser stops for good.
