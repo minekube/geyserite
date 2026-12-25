@@ -7,16 +7,15 @@
 //!
 //! Serializers: v340, v354 (added totalPages), v662 (removed droppingBook)
 //!
-//! Packet ID: 104
+//! Packet ID: 125
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::Vector3i;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
-/// Packet ID: 104
+/// Packet ID: 125
 ///
 /// Sent by the client when interacting with a lectern.
 ///
@@ -40,7 +39,7 @@ pub struct LecternUpdatePacket {
 
 impl LecternUpdatePacket {
     /// Packet ID constant
-    pub const PACKET_ID: u32 = 104;
+    pub const PACKET_ID: u32 = 125;
 
     /// Create a new LecternUpdatePacket
     pub fn new(page: u8, block_position: Vector3i) -> Self {
@@ -55,20 +54,6 @@ impl LecternUpdatePacket {
     /// Create with total pages
     pub fn with_total_pages(mut self, total_pages: u8) -> Self {
         self.total_pages = total_pages;
-        self
-    }
-}
-
-impl BedrockPacket for LecternUpdatePacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
         self
     }
 }
@@ -197,7 +182,7 @@ mod tests {
 
     #[test]
     fn test_packet_id() {
-        assert_eq!(LecternUpdatePacket::PACKET_ID, 104);
-        assert_eq!(LecternUpdatePacket::packet_id(), 104);
+        assert_eq!(LecternUpdatePacket::PACKET_ID, 125);
+        assert_eq!(LecternUpdatePacket::packet_id(), 125);
     }
 }

@@ -9,7 +9,7 @@
 
 use bytes::{Bytes, BytesMut};
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Packet ID: 105
@@ -28,20 +28,6 @@ impl SetDefaultGameTypePacket {
     /// Create a new packet
     pub fn new(game_type: i32) -> Self {
         Self { game_type }
-    }
-}
-
-impl BedrockPacket for SetDefaultGameTypePacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown // No specific type defined yet
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 

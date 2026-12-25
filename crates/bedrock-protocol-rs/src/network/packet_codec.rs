@@ -11,6 +11,15 @@ use std::io::{Read, Write};
 
 use crate::types::{VarIntRead, VarIntWrite};
 
+/// `BedrockBatchDecoder.DEFAULT_MAX_PACKETS`: the most packets a client may put into one batch
+const MAX_PACKETS_PER_BATCH: usize = 1024;
+/// `bedrock.maxDecompressedBytes`
+const MAX_DECOMPRESSED_BYTES: usize = 10 * 1024 * 1024;
+
+fn invalid_data(message: impl Into<String>) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidData, message.into())
+}
+
 /// Compression algorithm used for packet batches
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CompressionAlgorithm {
@@ -177,12 +186,18 @@ impl PacketCodec {
             match compression {
                 CompressionAlgorithm::None => data,
                 CompressionAlgorithm::Zlib => {
-                    let mut decoder = DeflateDecoder::new(data.as_ref());
+                    let decoder = DeflateDecoder::new(data.as_ref());
                     let mut decompressed = Vec::new();
-                    decoder.read_to_end(&mut decompressed)?;
+                    decoder.take(MAX_DECOMPRESSED_BYTES as u64 + 1).read_to_end(&mut decompressed)?;
+                    if decompressed.len() > MAX_DECOMPRESSED_BYTES {
+                        return Err(invalid_data("Inflated data exceeds maximum size"));
+                    }
                     Bytes::from(decompressed)
                 }
                 CompressionAlgorithm::Snappy => {
+                    if snap::raw::decompress_len(&data)? > MAX_DECOMPRESSED_BYTES {
+                        return Err(invalid_data("Inflated data exceeds maximum size"));
+                    }
                     let decompressed = snap::raw::Decoder::new()
                         .decompress_vec(data.as_ref())
                         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
@@ -201,15 +216,11 @@ impl PacketCodec {
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()))?
                 as usize;
 
-            if remaining.remaining() < length {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    format!(
-                        "Packet length {} exceeds remaining data {}",
-                        length,
-                        remaining.remaining()
-                    ),
-                ));
+            if length == 0 || length > remaining.remaining() {
+                return Err(invalid_data(format!("Invalid packet length {length}")));
+            }
+            if packets.len() == MAX_PACKETS_PER_BATCH {
+                return Err(invalid_data(format!("Batch holds more than {MAX_PACKETS_PER_BATCH} packets")));
             }
 
             let packet = remaining.copy_to_bytes(length);
@@ -223,6 +234,27 @@ impl PacketCodec {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn too_big_and_broken_batches_are_refused() {
+        let refused = |codec: &PacketCodec, batch: Bytes, message| {
+            let error = codec.decode_batch(batch).unwrap_err().to_string();
+            assert!(error.contains(message), "{error}");
+        };
+        let plain = PacketCodec::uncompressed();
+        assert_eq!(plain.decode_batch([1, 5].repeat(1024).into()).unwrap().len(), 1024);
+        refused(&plain, [1, 5].repeat(1025).into(), "more than 1024 packets");
+        refused(&plain, Bytes::from_static(&[1, 5, 0]), "Invalid packet length 0");
+        refused(&plain, Bytes::from_static(&[3, 5]), "Invalid packet length 3");
+
+        for algorithm in [CompressionAlgorithm::Zlib, CompressionAlgorithm::Snappy] {
+            let mut codec = PacketCodec::new();
+            codec.enable_compression(algorithm, 0, 1);
+            let bomb = codec.encode_batch(&[vec![0; MAX_DECOMPRESSED_BYTES].into()]).unwrap();
+            assert!(bomb.len() < MAX_DECOMPRESSED_BYTES / 10);
+            refused(&codec, bomb, "exceeds maximum size");
+        }
+    }
 
     #[test]
     fn test_encode_decode_uncompressed() {

@@ -10,9 +10,8 @@
 //! Packet ID: 326
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::Vector3f;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
@@ -82,20 +81,6 @@ impl PlayerLocationPacket {
             target_entity_id,
             position: Vector3f::default(),
         }
-    }
-}
-
-impl BedrockPacket for PlayerLocationPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::PlayerLocation
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

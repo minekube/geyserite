@@ -82,7 +82,7 @@ fn apply_actions(session: &GeyserSession, packet: &PlayerAuthInputPacket) -> Opt
     let has = |input| packet.input_data.contains(&input);
     let mut sprint = None;
 
-    for input in D::all_variants().iter().filter(|input| has(**input)) {
+    for input in &packet.input_data {
         match input {
             D::PerformItemInteraction => {
                 if let Some(transaction) = &packet.item_use_transaction {
@@ -130,11 +130,11 @@ fn apply_actions(session: &GeyserSession, packet: &PlayerAuthInputPacket) -> Opt
 
 fn use_item(session: &GeyserSession, transaction: &ItemUseTransaction) {
     const DESTROY: u32 = 2;
-    if transaction.action_type == DESTROY {
+    if transaction.item_use.action_type == DESTROY {
         session.set_last_block_placed_item_id(None);
         session.set_last_block_place_position(None);
     } else {
-        tracing::error!(action = transaction.action_type, "Unhandled item use transaction type");
+        tracing::error!(action = transaction.item_use.action_type, "Unhandled item use transaction type");
     }
 }
 

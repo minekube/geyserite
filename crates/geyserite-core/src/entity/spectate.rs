@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{CameraEase, CameraEaseData, CameraInstructionPacket, CameraSetInstruction};
-use bedrock_protocol_rs::types::trig_math;
+use bedrock_protocol_rs::types::{trig_math, Vector2f, Vector3f};
 
 use crate::entity::{Entity, EntityFlag};
 use crate::session::GeyserSession;
@@ -223,8 +223,8 @@ fn send_camera(session: &GeyserSession, entity: &Arc<dyn Entity>, mode: Spectate
     let packet = CameraInstructionPacket {
         set_instruction: Some(CameraSetInstruction {
             preset_id: preset_runtime_id(FREE_PRESET),
-            pos: Some([cx, cy, cz]),
-            rot: Some([rot_pitch, rot_yaw]),
+            pos: Some(Vector3f::new(cx, cy, cz)),
+            rot: Some(Vector2f::new(rot_pitch, rot_yaw)),
             ease: Some(CameraEaseData {
                 ease_type: CameraEase::Linear,
                 time: 0.15,

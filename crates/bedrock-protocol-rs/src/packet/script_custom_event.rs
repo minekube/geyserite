@@ -10,9 +10,8 @@
 //! @deprecated since v594
 
 use bytes::{Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Packet ID: 117
@@ -30,20 +29,6 @@ pub struct ScriptCustomEventPacket {
 
     /// JSON data payload
     pub data: String,
-}
-
-impl BedrockPacket for ScriptCustomEventPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for ScriptCustomEventPacket {

@@ -6,6 +6,7 @@
 use bytes::{Buf, BufMut};
 
 use super::{ProtocolError, ProtocolResult};
+use crate::wire::{check_len, limits};
 
 /// Extension trait for reading VarInts from a buffer
 pub trait VarIntRead: Buf {
@@ -86,18 +87,15 @@ pub trait VarIntRead: Buf {
         Ok(((unsigned >> 1) as i64) ^ (-((unsigned & 1) as i64)))
     }
 
-    /// Read a length-prefixed string
+    /// Read a length-prefixed string of at most `EncodingSettings.maxStringLength` bytes
     fn read_string(&mut self) -> ProtocolResult<String> {
-        let len = self.read_unsigned_var_int()? as usize;
+        self.read_string_max(limits::STRING)
+    }
 
-        if self.remaining() < len {
-            return Err(ProtocolError::BufferUnderflow);
-        }
-
-        let mut bytes = vec![0u8; len];
-        self.copy_to_slice(&mut bytes);
-
-        String::from_utf8(bytes).map_err(|e| ProtocolError::DeserializeError(e.to_string()))
+    /// `BaseBedrockCodecHelper.readStringMaxLen`. Like Java's decoder it replaces broken UTF-8.
+    fn read_string_max(&mut self, max: usize) -> ProtocolResult<String> {
+        let bytes = self.read_byte_array_max(max)?;
+        Ok(String::from_utf8(bytes).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()))
     }
 
     /// Read a little-endian f32
@@ -106,6 +104,18 @@ pub trait VarIntRead: Buf {
             return Err(ProtocolError::BufferUnderflow);
         }
         Ok(self.get_f32_le())
+    }
+
+    fn read_u16_le(&mut self) -> ProtocolResult<u16> {
+        if self.remaining() < 2 { Err(ProtocolError::BufferUnderflow) } else { Ok(self.get_u16_le()) }
+    }
+
+    fn read_i16_le(&mut self) -> ProtocolResult<i16> {
+        if self.remaining() < 2 { Err(ProtocolError::BufferUnderflow) } else { Ok(self.get_i16_le()) }
+    }
+
+    fn read_i32_le(&mut self) -> ProtocolResult<i32> {
+        if self.remaining() < 4 { Err(ProtocolError::BufferUnderflow) } else { Ok(self.get_i32_le()) }
     }
 
     /// Read a boolean (single byte, 0 = false, non-zero = true)
@@ -147,10 +157,14 @@ pub trait VarIntRead: Buf {
         Ok(uuid::Uuid::from_u64_pair(most_sig_bits, least_sig_bits))
     }
 
-    /// Read a length-prefixed byte array
+    /// Read a length-prefixed byte array of at most `EncodingSettings.maxByteArraySize` bytes
     fn read_byte_array(&mut self) -> ProtocolResult<Vec<u8>> {
-        let len = self.read_unsigned_var_int()? as usize;
+        self.read_byte_array_max(limits::BYTE_ARRAY)
+    }
 
+    /// `BaseBedrockCodecHelper.readByteArray(buffer, maxLength)`
+    fn read_byte_array_max(&mut self, max: usize) -> ProtocolResult<Vec<u8>> {
+        let len = check_len(self.read_unsigned_var_int()? as usize, max)?;
         if self.remaining() < len {
             return Err(ProtocolError::BufferUnderflow);
         }

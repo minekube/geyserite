@@ -65,7 +65,7 @@ impl TryFrom<i32> for TitleType {
 #[packet(id = 88, internal = true)]
 pub struct SetTitlePacket {
     /// The type of title operation (serialized as VarInt)
-    #[wire(varint)]
+    #[wire(VarInt)]
     pub title_type: TitleType,
 
     /// The text to display
@@ -156,6 +156,8 @@ impl SetTitlePacket {
         self
     }
 }
+
+crate::wire::wire_id!(TitleType: i32);
 
 #[cfg(test)]
 mod tests {

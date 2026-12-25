@@ -13,8 +13,9 @@
 use bytes::{Bytes, BytesMut};
 use uuid::Uuid;
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use crate::wire::read_len;
 
 /// Packet ID: 152
 ///
@@ -52,20 +53,6 @@ impl EmoteListPacket {
     }
 }
 
-impl BedrockPacket for EmoteListPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::EmoteList
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
-    }
-}
-
 impl VersionedPacket for EmoteListPacket {
     fn packet_id() -> u32 {
         Self::PACKET_ID
@@ -91,8 +78,8 @@ impl VersionedPacket for EmoteListPacket {
         let runtime_entity_id = buf.read_unsigned_var_long()?;
 
         // Array of UUIDs: length as unsigned VarInt, then each UUID
-        let count = buf.read_unsigned_var_int()? as usize;
-        let mut piece_ids = Vec::with_capacity(count);
+        let count = read_len(buf, 6)?;
+        let mut piece_ids = Vec::new();
         for _ in 0..count {
             piece_ids.push(buf.read_uuid()?);
         }

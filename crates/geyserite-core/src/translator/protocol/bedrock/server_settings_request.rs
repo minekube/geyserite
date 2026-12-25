@@ -12,7 +12,7 @@ use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::settings_utils;
 use bedrock_protocol_rs::packet::{
-    Difficulty, ServerSettingsRequestPacket, ServerSettingsResponsePacket, SetDifficultyPacket,
+    ServerSettingsRequestPacket, ServerSettingsResponsePacket, SetDifficultyPacket,
 };
 
 /// Fixes https://bugs.mojang.com/browse/MCPE-94012 because of the delay.
@@ -38,7 +38,7 @@ impl PacketTranslator<ServerSettingsRequestPacket> for BedrockServerSettingsRequ
         // However, in order for server settings to show it properly, let's revert while in the menu!
         let world_difficulty = session.world_cache().difficulty();
         if matches!(world_difficulty, crate::session::cache::world_cache::Difficulty::Peaceful) {
-            let set_difficulty_packet = SetDifficultyPacket::new(Difficulty::Peaceful);
+            let set_difficulty_packet = SetDifficultyPacket { difficulty: world_difficulty.to_id() };
             session.send_packet(&set_difficulty_packet);
         }
 

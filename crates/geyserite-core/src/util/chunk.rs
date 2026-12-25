@@ -173,13 +173,7 @@ pub fn send_empty_chunk(session: &GeyserSession, chunk_x: i32, chunk_z: i32, for
             .clone()
     };
 
-    let packet = LevelChunkPacket::new(
-        chunk_x,
-        chunk_z,
-        dimension_id,
-        0, // sub_chunk_count = 0 for empty chunks
-        data,
-    );
+    let packet = LevelChunkPacket { chunk_x, chunk_z, dimension_id, data, ..Default::default() };
 
     session.send_packet(&packet);
 

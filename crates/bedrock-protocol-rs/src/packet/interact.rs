@@ -13,9 +13,8 @@
 //! Packet ID: 33
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite, Vector3f};
 
 /// Interact action types
@@ -69,20 +68,6 @@ pub struct InteractPacket {
 
     /// Mouse position for MOUSEOVER actions (v291) or optional position (v898+)
     pub mouse_position: Option<Vector3f>,
-}
-
-impl BedrockPacket for InteractPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Interact
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for InteractPacket {

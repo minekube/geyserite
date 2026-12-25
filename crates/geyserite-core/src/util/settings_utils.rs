@@ -245,12 +245,9 @@ pub fn handle_settings_response(session: &GeyserSession, values: &[FormValue]) {
 /// let's restore it to our workaround here.
 fn apply_difficulty_fix(session: &GeyserSession) {
     use crate::session::cache::Difficulty;
-    use bedrock_protocol_rs::packet::Difficulty as BedrockDifficulty;
 
     if session.world_cache().difficulty() == Difficulty::Peaceful {
-        let packet = SetDifficultyPacket {
-            difficulty: BedrockDifficulty::Easy,
-        };
+        let packet = SetDifficultyPacket { difficulty: Difficulty::Easy.to_id() };
         session.send_packet(&packet);
     }
 }
