@@ -8,6 +8,7 @@ use std::sync::{Arc, OnceLock};
 
 use parking_lot::RwLock;
 
+use crate::level::block::types::BlockState;
 use crate::registry::mappings::mappings_config_reader::MappingsConfigReader;
 use crate::registry::mappings::MappingsType;
 use crate::registry::BlockRegistries;
@@ -168,11 +169,7 @@ impl CustomBlockRegistryPopulator {
     /// `populateVanilla()`: the event's queue resolves (and warns on same-ID collisions) first,
     /// then mapping files add further blocks/overrides, silently winning any conflict.
     fn populate_vanilla() {
-        let Some(state_ids) = BlockRegistries::java_block_state_identifier_to_id().get() else {
-            tracing::error!("Java block-state registry was not initialized before custom mappings");
-            return;
-        };
-
+        let state_id = |state: &str| BlockState::by_identifier(state).map(|state| state.java_id());
         let queued_state_overrides: Vec<(String, Arc<dyn CustomBlockState>)> = {
             let registry = registry().read();
             registry
@@ -184,7 +181,7 @@ impl CustomBlockRegistryPopulator {
 
         let mut resolved_overrides: HashMap<i32, Arc<dyn CustomBlockState>> = HashMap::new();
         for (java_identifier, state) in queued_state_overrides {
-            let Some(java_id) = state_ids.get(&java_identifier).copied() else {
+            let Some(java_id) = state_id(&java_identifier) else {
                 tracing::warn!(%java_identifier, "Custom block state override could not be registered as it is not a valid block state");
                 continue;
             };
@@ -221,7 +218,7 @@ impl CustomBlockRegistryPopulator {
                     .insert(mapping.java_identifier.clone(), Arc::clone(&mapping.data) as Arc<dyn CustomBlockData>);
             }
             for (java_state, state_mapping) in mapping.states {
-                let Some(java_id) = state_ids.get(&java_state).copied() else {
+                let Some(java_id) = state_id(&java_state) else {
                     // The reader normally validates this; retain Java's defensive behavior for
                     // mappings supplied by a future reader implementation.
                     tracing::warn!(%java_state, "Skipping custom mapping for unknown Java block state");

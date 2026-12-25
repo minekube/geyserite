@@ -48,8 +48,7 @@ use super::SoundInteractionTranslator;
 pub struct InteractionBlockState {
     /// The Java block state ID that was right-clicked.
     pub java_block_state: i32,
-    /// The block's base Java identifier (e.g. `"minecraft:oak_door"`), from
-    /// [`crate::registry::BlockRegistries::java_blocks`].
+    /// The block's base Java identifier (e.g. `"minecraft:oak_door"`)
     pub identifier: String,
 }
 

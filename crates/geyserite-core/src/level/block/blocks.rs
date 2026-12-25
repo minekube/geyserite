@@ -4,7 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/block/Blocks.java
 //!
 //! This module provides the block registry infrastructure. The full block list (1166+ blocks)
-//! is populated during registry initialization via BlockRegistries::java_blocks().
+//! is populated during registry initialization via `register_block`.
 //!
 //! Individual block constants (e.g., AIR, STONE) can be added as lazy statics that
 //! reference the registry once the initialization order is properly established.

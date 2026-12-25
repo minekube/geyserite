@@ -92,7 +92,7 @@ impl BlockCollision {
     /// can walk through it
     ///
     /// Ported from: `CollisionRegistryLoader.instantiateCollision`
-    pub fn for_state(state: BlockState, default_boxes: &[BoundingBox]) -> Option<Self> {
+    pub fn for_state(state: BlockState, default_boxes: &Arc<[BoundingBox]>) -> Option<Self> {
         // The mappings have no boxes for these because it depends on the block entity
         if state.block().is_some_and(|block| block.id().ends_with("shulker_box")) {
             return Some(Self::new(vec![BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0)]));
@@ -101,7 +101,7 @@ impl BlockCollision {
         if fix.is_none() && default_boxes.is_empty() {
             return None;
         }
-        Some(Self { boxes: default_boxes.into(), fix })
+        Some(Self { boxes: default_boxes.clone(), fix })
     }
 
     pub fn bounding_boxes(&self) -> &[BoundingBox] {
@@ -237,7 +237,7 @@ pub(super) mod tests {
             .find(|state| properties.iter().all(|(key, value)| state.value(key) == Some(value)))
             .unwrap_or_else(|| panic!("{name} has no {properties:?}"));
         let boxes = [BoundingBox::from_min_max(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)];
-        BlockCollision::for_state(state, &boxes).unwrap()
+        BlockCollision::for_state(state, &boxes.into()).unwrap()
     }
 
     /// Where a player ends up next to the block at 0, 0, 0
@@ -275,8 +275,8 @@ pub(super) mod tests {
     #[test]
     fn only_blocks_with_boxes_have_a_collision() {
         let state = |name: &str| JavaBlock::by_identifier(name).unwrap().states().next().unwrap();
-        assert!(BlockCollision::for_state(state("air"), &[]).is_none());
-        let shulker_box = BlockCollision::for_state(state("red_shulker_box"), &[]).unwrap();
+        assert!(BlockCollision::for_state(state("air"), &Arc::new([])).is_none());
+        let shulker_box = BlockCollision::for_state(state("red_shulker_box"), &Arc::new([])).unwrap();
         assert_eq!(shulker_box.bounding_boxes().len(), 1);
     }
 

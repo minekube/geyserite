@@ -849,7 +849,7 @@ pub struct GeyserSession {
     // ==================== Item Mappings ====================
     /// Item mappings for translating between Java and Bedrock items, keyed by
     /// the negotiated Bedrock protocol.
-    item_mappings: HashMap<i32, crate::translator::item::ItemMappings>,
+    item_mappings: HashMap<i32, Arc<crate::translator::item::ItemMappings>>,
 
     // ==================== Player State ====================
     pub(super) movement: MovementState,
@@ -1067,7 +1067,7 @@ impl GeyserSession {
                     tracing::warn!("Item mappings not yet populated, using empty mappings");
                     mappings.insert(
                         crate::registry::DEFAULT_BEDROCK_PROTOCOL,
-                        crate::translator::item::ItemMappings::new(),
+                        Arc::default(),
                     );
                 }
                 mappings
@@ -2355,10 +2355,8 @@ impl GeyserSession {
             server_authoritative_block_breaking: true,
             current_tick: -1, // Match Java Geyser
             enchantment_seed: 0,
-            block_palette_nbt: self
-                .block_mappings()
-                .map(|m| m.block_palette_nbt.clone())
-                .unwrap_or_default(),
+            // Only versions before 1.16.100 want it
+            block_palette_nbt: Vec::new(),
             block_properties: self
                 .block_mappings()
                 .map(|mappings| {
@@ -2976,7 +2974,7 @@ impl GeyserSession {
 
     #[cfg(test)]
     pub(crate) fn set_item_mappings(&mut self, mappings: crate::translator::item::ItemMappings) {
-        self.item_mappings.insert(self.protocol_version(), mappings);
+        self.item_mappings.insert(self.protocol_version(), Arc::new(mappings));
     }
 
     /// Get the item mappings for translating between Java and Bedrock items

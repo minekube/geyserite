@@ -6,6 +6,8 @@
 //! Provides methods to extract specific values from block states like
 //! water level, piston properties, skull rotation, etc.
 
+use super::types::BlockState;
+
 /// Water level constants
 pub const WATER_LEVEL_NONE: i32 = -1;
 pub const WATER_LEVEL_FULL: i32 = 0;
@@ -134,9 +136,8 @@ pub fn contains_lava(block_state: i32) -> bool {
 ///
 /// Returns true for both normal and sticky pistons.
 pub fn is_piston(block_state: i32) -> bool {
-    use crate::registry::BlockRegistries;
     matches!(
-        BlockRegistries::java_state_identifiers().get(&block_state).as_deref(),
+        java_block_identifier(block_state),
         Some("minecraft:piston" | "minecraft:sticky_piston")
     )
 }
@@ -146,9 +147,7 @@ pub fn is_piston(block_state: i32) -> bool {
 /// Returns true only for sticky pistons (not normal pistons).
 /// Used to determine piston behavior when pushing/pulling blocks.
 pub fn is_sticky_piston(block_state: i32) -> bool {
-    use crate::registry::BlockRegistries;
-    BlockRegistries::java_state_identifiers().get(&block_state).as_deref()
-        == Some("minecraft:sticky_piston")
+    java_block_identifier(block_state) == Some("minecraft:sticky_piston")
 }
 
 /// Whether the given Java block state is a slime or honey block.
@@ -206,9 +205,8 @@ pub fn can_piston_move_block(block_state: i32, is_pushing: bool) -> bool {
     }
 }
 
-fn java_block_identifier(block_state: i32) -> Option<String> {
-    use crate::registry::BlockRegistries;
-    BlockRegistries::java_state_identifiers().get(&block_state)
+fn java_block_identifier(block_state: i32) -> Option<&'static str> {
+    BlockState::from_java_id(block_state).identifier()
 }
 
 /// Default block slipperiness

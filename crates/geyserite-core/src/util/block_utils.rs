@@ -314,8 +314,8 @@ pub const JAVA_AIR_STATE_ID: i32 = 0;
 /// Resolves a Java block state ID to its registered `Block` (hardness/tool-rule data), via the
 /// state's clean Java identifier. Ported from: `BlockState.block()`.
 pub fn resolve_block(java_state_id: i32) -> Option<crate::level::block::Block> {
-    let identifier = crate::registry::BlockRegistryPopulator::java_identifier_for_state(java_state_id)?;
-    crate::level::block::blocks::get_block(&identifier)
+    let identifier = BlockState::from_java_id(java_state_id).identifier()?;
+    crate::level::block::blocks::get_block(identifier)
 }
 
 /// Whether the block state at `java_state_id` matches a single `CanBreak`/`CanPlaceOn`
@@ -517,4 +517,5 @@ mod tests {
         assert!((get_mining_fatigue_slowdown(0) - 1.0).abs() < f32::EPSILON);
         assert!((get_mining_fatigue_slowdown(1) - 0.3).abs() < f32::EPSILON);
     }
-}
+}use crate::level::block::types::BlockState;
+

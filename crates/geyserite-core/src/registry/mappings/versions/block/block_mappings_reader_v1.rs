@@ -3,10 +3,11 @@
 //! Ported from: org/geysermc/geyser/registry/mappings/versions/block/BlockMappingsReader_v1.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/mappings/versions/block/BlockMappingsReader_v1.java
 
+use crate::level::block::java_block::JavaBlock;
+use crate::level::block::types::BlockState;
 use crate::item::exception::InvalidCustomMappingsFileException;
 use crate::level::block::{GeyserCustomBlockComponents, GeyserCustomBlockData, GeyserMaterialInstance};
 use crate::level::block::geyser_custom_block_data::CreativeCategory;
-use crate::registry::block::BlockRegistries;
 use crate::registry::mappings::{CustomBlockMapping, CustomBlockStateMapping, MappingsReader};
 use crate::util::block_utils::BlockUtils;
 use crate::util::math::MathUtils;
@@ -90,11 +91,8 @@ impl BlockMappingsReaderV1 {
             .included_in_creative_inventory(included_in_creative_inventory)
             .creative_category(creative_category)
             .creative_group(creative_group);
-        let registry = BlockRegistries::java_block_state_identifier_to_id()
-            .get()
-            .ok_or_else(|| InvalidCustomMappingsFileException::new("Java block state registry has not been populated"))?;
 
-        if registry.contains_key(identifier) {
+        if BlockState::by_identifier(identifier).is_some() {
             let components = self.create_custom_block_components_mapping(element, identifier, name)?;
             let data = block_data_builder
                 .components(components)
@@ -112,7 +110,7 @@ impl BlockMappingsReaderV1 {
         if let Some(JsonValue::Object(overrides)) = object.get("state_overrides") {
             for (state_suffix, override_value) in overrides {
                 let state = format!("{identifier}[{state_suffix}]");
-                if !registry.contains_key(&state) {
+                if BlockState::by_identifier(&state).is_none() {
                     return Err(InvalidCustomMappingsFileException::new(format!(
                         "Unknown Java block state: {state} for state_overrides."
                     )));
@@ -129,12 +127,14 @@ impl BlockMappingsReaderV1 {
             )));
         }
         if !only_override_states {
-            for state in registry.keys().filter(|state| state.starts_with(&format!("{identifier}["))) {
-                if !components_by_state.contains_key(state) {
-                    components_by_state.insert(
-                        state.clone(),
-                        self.create_custom_block_components_mapping(element, state, name)?,
-                    );
+            let block = JavaBlock::by_identifier(identifier)
+                .filter(|block| block.identifier() == identifier);
+            for state in block.into_iter().flat_map(JavaBlock::states) {
+                let state = state.to_string();
+                if !components_by_state.contains_key(&state) {
+                    let components =
+                        self.create_custom_block_components_mapping(element, &state, name)?;
+                    components_by_state.insert(state, components);
                 }
             }
         }
@@ -199,11 +199,7 @@ impl BlockMappingsReaderV1 {
         state_key: &str,
         name: &str,
     ) -> Result<GeyserCustomBlockComponents, InvalidCustomMappingsFileException> {
-        let id = BlockRegistries::java_block_state_identifier_to_id()
-            .get()
-            .and_then(|registry| registry.get(state_key))
-            .copied()
-            .unwrap_or(-1);
+        let id = BlockState::by_identifier(state_key).map_or(-1, |state| state.java_id());
         let baseline = self.create_box_component_from_id(id);
         let mut builder = GeyserCustomBlockComponents::builder()
             .collision_boxes_unchecked(vec![baseline.clone()])

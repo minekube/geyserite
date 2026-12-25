@@ -9,11 +9,11 @@
 //! - Waterlogged block handling
 
 use once_cell::sync::Lazy;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::{Arc, OnceLock};
 
 use super::custom_types::CustomSkull;
-use super::types::{BedrockBlock, BlockMapping, BlockMappings};
+use super::types::{BedrockBlock, BlockMappings};
 use super::{MappedRegistry, VersionedRegistry};
 use crate::level::block::property::ChestType;
 use crate::level::physics::Direction;
@@ -27,45 +27,11 @@ pub use crate::network::DEFAULT_BEDROCK_PROTOCOL;
 pub struct BlockRegistries;
 
 impl BlockRegistries {
-    /// Java block state ID to block mapping
-    ///
-    /// Based on JAVA_BLOCKS in Java
-    pub fn java_blocks() -> &'static MappedRegistry<i32, BlockMapping> {
-        static REGISTRY: Lazy<MappedRegistry<i32, BlockMapping>> = Lazy::new(MappedRegistry::new);
-        &REGISTRY
-    }
-
-    /// Block identifier to Java block state ID
-    ///
-    /// Based on JAVA_IDENTIFIER_TO_ID in Java
-    pub fn java_identifier_to_id() -> &'static MappedRegistry<String, i32> {
-        static REGISTRY: Lazy<MappedRegistry<String, i32>> = Lazy::new(MappedRegistry::new);
-        &REGISTRY
-    }
-
-    /// Canonical Java block identifier for every Java *state* ID. This is
-    /// intentionally separate from the Java-to-Bedrock mapping identifier:
-    /// piston behavior and generated piston-head states must classify the Java
-    /// block even when it maps to a differently named Bedrock palette entry.
-    pub fn java_state_identifiers() -> &'static MappedRegistry<i32, String> {
-        static REGISTRY: Lazy<MappedRegistry<i32, String>> = Lazy::new(MappedRegistry::new);
-        &REGISTRY
-    }
-
     /// Versioned block mappings (protocol version specific)
     ///
     /// Based on BLOCKS in Java
     pub fn blocks() -> &'static VersionedRegistry<Arc<BlockMappings>> {
         static REGISTRY: Lazy<VersionedRegistry<Arc<BlockMappings>>> = Lazy::new(VersionedRegistry::new);
-        &REGISTRY
-    }
-
-    /// Bedrock runtime ID to Java block state ID
-    ///
-    /// Based on BEDROCK_TO_JAVA_BLOCKS in Java
-    pub fn bedrock_to_java() -> &'static VersionedRegistry<MappedRegistry<i32, i32>> {
-        static REGISTRY: Lazy<VersionedRegistry<MappedRegistry<i32, i32>>> =
-            Lazy::new(VersionedRegistry::new);
         &REGISTRY
     }
 
@@ -228,15 +194,6 @@ impl BlockRegistries {
         &REGISTRY
     }
 
-    /// Java block state identifier to ID mapping
-    ///
-    /// Maps block state strings like "minecraft:stone[variant=granite]" to Java IDs.
-    /// Based on JAVA_BLOCK_STATE_IDENTIFIER_TO_ID in Java
-    pub fn java_block_state_identifier_to_id() -> &'static OnceLock<HashMap<String, i32>> {
-        static REGISTRY: OnceLock<HashMap<String, i32>> = OnceLock::new();
-        &REGISTRY
-    }
-
     /// The Java block states a click always does something with, so the item in the hand isn't used
     ///
     /// Ported from: `BlockRegistries.INTERACTIVE`
@@ -293,22 +250,7 @@ impl BlockRegistries {
     /// Data is loaded from the block palette NBT files.
     pub fn load() {
         // Initialize default block mappings with air
-        let default_mappings = BlockMappings {
-            bedrock_air: BedrockBlock::default(),
-            bedrock_water_id: 0,
-            bedrock_moving_block: BedrockBlock::default(),
-            bedrock_block_count: 0,
-            bedrock_blocks: Vec::new(),
-            java_to_bedrock: Vec::new(),
-            blocks: Default::default(),
-            bedrock_to_java: Default::default(),
-            block_palette_nbt: Vec::new(),
-            custom_block_properties: Vec::new(),
-            custom_states: HashMap::new(),
-            item_frames: HashMap::new(),
-        };
-
-        Self::blocks().register(DEFAULT_BEDROCK_PROTOCOL, Arc::new(default_mappings));
+        Self::blocks().register(DEFAULT_BEDROCK_PROTOCOL, Arc::default());
 
         tracing::info!("Block registries initialized (skeleton - awaiting full data load)");
 
@@ -317,7 +259,6 @@ impl BlockRegistries {
         // 1. Reading NBT data from Geyser's resource files (block_palette.nbt)
         // 2. Parsing block state definitions from blocks.json
         // 3. Building Java->Bedrock mappings (java_to_bedrock Vec)
-        // 4. Building Bedrock->Java mappings (bedrock_to_java HashMap)
         // See: BlockRegistryPopulator.java in Java Geyser for full loading logic.
     }
 }

@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/registry/type
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use geyserite_protocol_java::packets::clientbound::Direction;
 
@@ -12,28 +13,13 @@ use geyserite_protocol_java::packets::clientbound::Direction;
 /// Retaining the typed palette values is required for moving-piston block
 /// entities: Bedrock's `MovingBlock.movingBlock` field is the *full* palette
 /// state, not merely its runtime ID.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum BedrockBlockStateValue {
     Byte(i8),
     Short(i16),
     Int(i32),
     Long(i64),
     String(String),
-}
-
-/// Block mapping between Java and Bedrock
-///
-/// Based on Java's BlockMapping
-#[derive(Debug, Clone)]
-pub struct BlockMapping {
-    /// Java block state ID
-    pub java_id: i32,
-    /// Bedrock runtime ID
-    pub bedrock_runtime_id: i32,
-    /// Block identifier (e.g., "minecraft:stone")
-    pub identifier: String,
-    /// Whether the block is a waterlogged variant
-    pub waterlogged: bool,
 }
 
 /// Item mapping between Java and Bedrock
@@ -213,27 +199,29 @@ impl ItemMappings {
     }
 }
 
-/// A Bedrock block definition with runtime ID
+/// The properties of a Bedrock block state with their values
+pub type BedrockBlockStates = [(String, BedrockBlockStateValue)];
+
+/// A Bedrock block definition with runtime ID. The palettes of all versions share the texts.
 #[derive(Debug, Clone)]
 pub struct BedrockBlock {
     /// Bedrock runtime ID
     pub runtime_id: i32,
     /// Block identifier (e.g., "minecraft:stone")
-    pub identifier: String,
-    /// Whether this block can be waterlogged
-    pub waterlogged: bool,
+    pub identifier: Arc<str>,
     /// Exact Bedrock palette state properties used by moving block NBT.
-    pub states: HashMap<String, BedrockBlockStateValue>,
+    pub states: Arc<BedrockBlockStates>,
+}
+
+impl BedrockBlock {
+    pub fn state(&self, name: &str) -> Option<&BedrockBlockStateValue> {
+        self.states.iter().find(|(it, _)| it == name).map(|(_, value)| value)
+    }
 }
 
 impl Default for BedrockBlock {
     fn default() -> Self {
-        Self {
-            runtime_id: 0,
-            identifier: "minecraft:air".to_string(),
-            waterlogged: false,
-            states: HashMap::new(),
-        }
+        Self { runtime_id: 0, identifier: "minecraft:air".into(), states: Arc::new([]) }
     }
 }
 
@@ -243,13 +231,8 @@ impl Default for BedrockBlock {
 /// Contains mappings between Java block states and Bedrock runtime IDs
 #[derive(Debug, Clone, Default)]
 pub struct BlockMappings {
-    /// Java state ID to mapping
-    pub blocks: HashMap<i32, BlockMapping>,
-    /// Bedrock runtime ID to Java state ID
-    pub bedrock_to_java: HashMap<i32, i32>,
-    /// Java block state ID -> Bedrock block definition
-    /// Index is Java block state ID
-    pub java_to_bedrock: Vec<BedrockBlock>,
+    /// The runtime ID of every Java block state, the index is the Java block state ID
+    pub java_to_bedrock: Vec<i32>,
     /// Bedrock air block
     pub bedrock_air: BedrockBlock,
     /// The whole Bedrock palette, the index is the runtime ID
@@ -260,12 +243,6 @@ pub struct BlockMappings {
     pub bedrock_moving_block: BedrockBlock,
     /// The runtime IDs of item frames without a map, by whether they glow and their direction
     pub item_frames: HashMap<(bool, i32), u32>,
-    /// Total number of Bedrock blocks
-    pub bedrock_block_count: usize,
-    /// Pre-serialized block palette in LE network NBT format.
-    /// Written directly into StartGamePacket as a TAG (list of compounds).
-    /// This is the `blockPalette` field from CloudburstMC's StartGamePacket.
-    pub block_palette_nbt: Vec<u8>,
     /// Custom block definitions encoded as network-NBT compounds for StartGame's
     /// `block_properties` field.
     pub custom_block_properties: Vec<(String, Vec<u8>)>,
@@ -288,32 +265,18 @@ impl BlockMappings {
         Self::default()
     }
 
-    /// Get block mapping by Java state ID
-    pub fn get_by_java_id(&self, id: i32) -> Option<&BlockMapping> {
-        self.blocks.get(&id)
-    }
-
-    /// Get Java state ID by Bedrock runtime ID
-    pub fn get_java_id_by_bedrock(&self, bedrock_id: i32) -> Option<i32> {
-        self.bedrock_to_java.get(&bedrock_id).copied()
-    }
-
     /// Get Bedrock runtime ID for a Java block state ID
     pub fn get_bedrock_block_id(&self, java_id: i32) -> i32 {
-        if java_id >= 0 && (java_id as usize) < self.java_to_bedrock.len() {
-            self.java_to_bedrock[java_id as usize].runtime_id
-        } else {
-            self.bedrock_air.runtime_id
-        }
+        usize::try_from(java_id)
+            .ok()
+            .and_then(|id| self.java_to_bedrock.get(id).copied())
+            .unwrap_or(self.bedrock_air.runtime_id)
     }
 
     /// Get Bedrock block for a Java block state ID
     pub fn get_bedrock_block(&self, java_id: i32) -> &BedrockBlock {
-        if java_id >= 0 && (java_id as usize) < self.java_to_bedrock.len() {
-            &self.java_to_bedrock[java_id as usize]
-        } else {
-            &self.bedrock_air
-        }
+        let runtime_id = self.get_bedrock_block_id(java_id) as usize;
+        self.bedrock_blocks.get(runtime_id).unwrap_or(&self.bedrock_air)
     }
 
     /// Definition used by Java `PistonBlockEntity#createMovingBlocks`.

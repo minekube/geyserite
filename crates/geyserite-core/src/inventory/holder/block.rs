@@ -12,6 +12,7 @@ use bedrock_protocol_rs::packet::{
     ContainerClosePacket, ContainerOpenPacket, ContainerType, UpdateBlockPacket,
 };
 
+use crate::level::block::types::BlockState;
 use crate::inventory::{Inventory, InventoryHolder};
 use crate::registry::populator::CustomBlockRegistryPopulator;
 use crate::registry::BlockRegistries;
@@ -35,20 +36,19 @@ pub struct BlockInventoryHolder {
 }
 
 /// The Java identifier of a block state, without its properties
-pub fn block_identifier(state: i32) -> Option<String> {
-    let identifier = BlockRegistries::java_state_identifiers().get(&state)?;
-    Some(identifier.split('[').next().unwrap_or(&identifier).to_string())
+pub fn block_identifier(state: i32) -> Option<&'static str> {
+    BlockState::from_java_id(state).identifier()
 }
 
 /// The state id of a full state identifier such as `minecraft:hopper[enabled=true,facing=down]`
 pub fn block_state_id(identifier: &str) -> i32 {
-    BlockRegistries::java_block_state_identifier_to_id()
-        .get()
-        .and_then(|states| states.get(identifier).copied())
-        .unwrap_or_else(|| {
+    BlockState::by_identifier(identifier).map_or_else(
+        || {
             tracing::error!("Unknown block state {identifier}");
             0
-        })
+        },
+        |state| state.java_id(),
+    )
 }
 
 pub fn block_at(session: &GeyserSession, (x, y, z): BlockPos) -> i32 {
@@ -99,7 +99,7 @@ pub fn find_available_world_space(session: &GeyserSession) -> Option<BlockPos> {
     let player = player_block_position(session);
     choose_world_space(player, min_y, max_y, |position| {
         // Block entities require more data to be restored, so avoid these positions
-        !block_identifier(block_at(session, position)).is_some_and(|block| has_block_entity(&block))
+        !block_identifier(block_at(session, position)).is_some_and(has_block_entity)
     })
 }
 

@@ -14,13 +14,14 @@
 //!    - Build an NBT tag with {name, states}
 //!    - Look up this tag in the Bedrock palette to get the runtime ID
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
 use std::io::Read;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use flate2::read::GzDecoder;
 use nbtx::{from_be_bytes, Value};
-use parking_lot::RwLock;
+use parking_lot::Mutex;
 use valence_nbt as vnbt;
 
 use crate::level::block::java_block::JavaBlock;
@@ -32,10 +33,12 @@ use crate::registry::populator::custom_block_registry_populator::{
     CustomBlockRegistryPopulator, START_OFFSET, Stage as CustomBlockStage,
 };
 use crate::translator::collision::BlockCollision;
-use crate::registry::types::{BedrockBlock, BedrockBlockStateValue, BlockMapping, BlockMappings};
+use crate::registry::types::{
+    BedrockBlock, BedrockBlockStateValue, BedrockBlockStates, BlockMappings,
+};
 
-/// Global storage for blocks.nbt data (used during Bedrock registration)
-static BLOCKS_NBT: OnceLock<RwLock<Vec<vnbt::Compound>>> = OnceLock::new();
+/// What blocks.nbt says about the Java block states, until the Bedrock blocks are registered
+static BLOCKS_NBT: Mutex<Vec<vnbt::Compound>> = Mutex::new(Vec::new());
 
 /// `HORIZONTAL_FACING` value order used by every `ChestBlock`'s `.enumState(HORIZONTAL_FACING,
 /// NORTH, SOUTH, WEST, EAST)` call in `Blocks.java` - see the chest derivation comment in
@@ -163,12 +166,6 @@ const CHAOS_CUBED_BLOCK_MAPPINGS: &[(&str, &str)] = &[
     ("minecraft:chiseled_cinnabar", "minecraft:red_concrete"),
 ];
 
-/// Global storage for Java runtime ID -> identifier mapping (from items.json)
-/// The name of every Java block state, by state ID.
-static JAVA_STATES: OnceLock<Vec<String>> = OnceLock::new();
-
-static JAVA_ID_TO_IDENTIFIER: OnceLock<RwLock<HashMap<i32, String>>> = OnceLock::new();
-
 /// Population stages
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
@@ -261,7 +258,7 @@ impl BlockRegistryPopulator {
 
     fn parse_collision_data(
         collision_data: &vnbt::Compound,
-    ) -> Result<(Vec<i32>, Vec<Vec<BoundingBox>>), String> {
+    ) -> Result<(Vec<i32>, Vec<Arc<[BoundingBox]>>), String> {
         let indices = match collision_data.get("indices") {
             Some(vnbt::Value::IntArray(indices)) => indices.clone(),
             _ => return Err("missing indices int array".to_string()),
@@ -280,7 +277,7 @@ impl BlockRegistryPopulator {
             let box_nodes = match collision_node {
                 vnbt::List::List(nodes) => nodes,
                 vnbt::List::End if collision_index == 0 => {
-                    collision_shapes.push(Vec::new());
+                    collision_shapes.push(Arc::default());
                     continue;
                 }
                 _ => {
@@ -305,7 +302,7 @@ impl BlockRegistryPopulator {
             }
             // Java sorts by the lowest middle Y to keep correction deterministic.
             boxes.sort_by(|left, right| left.middle_y().total_cmp(&right.middle_y()));
-            collision_shapes.push(boxes);
+            collision_shapes.push(boxes.into());
         }
 
         Ok((indices, collision_shapes))
@@ -339,34 +336,16 @@ impl BlockRegistryPopulator {
 
         let count = bedrock_mappings.len();
 
-        // Store globally for use during Bedrock registration
-        let _ = BLOCKS_NBT.set(RwLock::new(bedrock_mappings));
+        *BLOCKS_NBT.lock() = bedrock_mappings;
 
-        let java_states = Self::load_java_block_states();
-        if java_states.len() != count {
+        if JavaBlock::total_states() != count {
             tracing::error!(
                 "blocks.nbt has {} block states, but block_states.json has {}",
                 count,
-                java_states.len()
+                JavaBlock::total_states()
             );
         }
-        let java_id_map: HashMap<i32, String> = java_states
-            .iter()
-            .enumerate()
-            .map(|(id, state)| {
-                let identifier = state.split('[').next().unwrap_or(state);
-                (id as i32, identifier.to_string())
-            })
-            .collect();
-        let state_identifier_to_id: HashMap<String, i32> = java_states
-            .iter()
-            .enumerate()
-            .map(|(id, state)| (state.clone(), id as i32))
-            .collect();
-        Self::register_interactions(&state_identifier_to_id);
-        let _ = JAVA_STATES.set(java_states);
-        let _ = BlockRegistries::java_block_state_identifier_to_id().set(state_identifier_to_id);
-        let _ = JAVA_ID_TO_IDENTIFIER.set(RwLock::new(java_id_map));
+        Self::register_interactions();
 
         tracing::info!(
             "Loaded {} Java block state mappings from blocks.nbt",
@@ -379,7 +358,7 @@ impl BlockRegistryPopulator {
     /// Loads which blocks do something when they are clicked
     ///
     /// Ported from: the end of `BlockRegistryPopulator.registerJavaBlocks`
-    fn register_interactions(state_ids: &HashMap<String, i32>) {
+    fn register_interactions() {
         #[derive(serde::Deserialize)]
         struct Interactions {
             always_consumes: Vec<String>,
@@ -402,11 +381,11 @@ impl BlockRegistryPopulator {
             states
                 .iter()
                 .filter_map(|state| {
-                    let id = state_ids.get(state);
+                    let id = BlockState::by_identifier(state).map(|state| state.java_id());
                     if id.is_none() {
                         tracing::warn!("Unknown block state {state} in {}", path.display());
                     }
-                    id.copied()
+                    id
                 })
                 .collect()
         };
@@ -492,60 +471,20 @@ impl BlockRegistryPopulator {
         tracing::info!("Loaded {} block hardness entries from block_hardness.json", count);
     }
 
-    /// Resolve a Java block state ID to its clean Java identifier (no state properties), using
-    /// the `items.json`-derived `firstBlockRuntimeId..lastBlockRuntimeId` ranges.
-    ///
-    /// Used to look up the registered `Block` (hardness/tool data) for a given block state, e.g.
-    /// from `BlockBreakHandler`.
-    pub(crate) fn java_identifier_for_state(java_id: i32) -> Option<String> {
-        JAVA_ID_TO_IDENTIFIER.get()?.read().get(&java_id).cloned()
-    }
-
-    /// The Java identifiers of all blocks, in the order of their ids. A block id is not the id of
-    /// one of its states, which is what `BlockRegistries::java_blocks` is indexed by.
-    pub fn java_block_identifiers() -> &'static [String] {
-        static IDENTIFIERS: OnceLock<Vec<String>> = OnceLock::new();
-        let Some(states) = JAVA_STATES.get() else {
-            return &[];
-        };
-        IDENTIFIERS.get_or_init(|| {
-            let mut identifiers: Vec<String> = Vec::new();
-            for state in states {
-                let identifier = state.split('[').next().unwrap_or(state);
-                if identifiers.last().map(String::as_str) != Some(identifier) {
-                    identifiers.push(identifier.to_string());
-                }
-            }
-            identifiers
-        })
-    }
-
-    /// Loads the name of every Java block state in state ID order, e.g.
-    /// `minecraft:oak_log[axis=y]`.
-    pub(crate) fn load_java_block_states() -> Vec<String> {
-        JavaBlock::all()
-            .iter()
-            .flat_map(JavaBlock::states)
-            .map(|state| state.to_string())
-            .collect()
-    }
-
     /// Whether Bedrock needs water in the second layer of this Java block state.
     ///
     /// Ported from: `BlockRegistryPopulator.registerBedrockBlocks()`'s `waterlogged`.
-    fn is_waterlogged(java_state: &str) -> bool {
-        let (identifier, properties) = java_state.split_once('[').unwrap_or((java_state, ""));
-        properties
-            .trim_end_matches(']')
-            .split(',')
-            .any(|property| property == "waterlogged=true")
+    fn is_waterlogged(state: BlockState) -> bool {
+        state.is_true("waterlogged")
             || matches!(
-                identifier,
-                "minecraft:bubble_column"
-                    | "minecraft:kelp"
-                    | "minecraft:kelp_plant"
-                    | "minecraft:seagrass"
-                    | "minecraft:tall_seagrass"
+                state.identifier(),
+                Some(
+                    "minecraft:bubble_column"
+                        | "minecraft:kelp"
+                        | "minecraft:kelp_plant"
+                        | "minecraft:seagrass"
+                        | "minecraft:tall_seagrass"
+                )
             )
     }
 
@@ -556,17 +495,14 @@ impl BlockRegistryPopulator {
     /// 2. Builds a lookup map from (name + states) -> runtime ID
     /// 3. For each Java block state, builds the corresponding Bedrock tag and finds its runtime ID
     fn register_bedrock_blocks() {
-        // Get the blocks.nbt data. Borrow the read guard instead of `.clone()`-ing the
-        // whole ~29k-entry Vec<Compound> (each entry is IndexMap-backed with real
-        // per-node overhead, so a full clone here duplicates tens of MB for no reason -
-        // this function only ever iterates it by reference).
-        let blocks_nbt_data = match BLOCKS_NBT.get() {
-            Some(data) => data.read(),
-            None => {
-                tracing::error!("blocks.nbt data not loaded - call register_java_blocks first");
-                return;
-            }
-        };
+        // Nothing needs them after this, and they are tens of megabytes
+        let blocks_nbt_data = std::mem::take(&mut *BLOCKS_NBT.lock());
+        if blocks_nbt_data.is_empty() {
+            tracing::error!("blocks.nbt data not loaded - call register_java_blocks first");
+            return;
+        }
+        let mut shared_identifiers = HashSet::new();
+        let mut shared_states = HashSet::new();
 
         // Strict ascending protocol order, matching Java's 26.2 palette table. This does not
         // negotiate these protocols; it makes their registries available to the protocol
@@ -610,14 +546,24 @@ impl BlockRegistryPopulator {
             },
         ];
 
+        let mut last: Option<(&str, Arc<BlockMappings>)> = None;
         for palette_version in palette_versions {
+            // A version without a palette of its own shares everything with the one before it
+            if let Some((_, mappings)) =
+                last.as_ref().filter(|(resource, _)| *resource == palette_version.resource_version)
+            {
+                BlockRegistries::blocks()
+                    .register(palette_version.protocol_version, mappings.clone());
+                continue;
+            }
+
             let palette_path = format!(
                 "resources/bedrock/block_palette.{}.nbt",
                 palette_version.resource_version
             );
 
             // Load palette using valence_nbt for proper state handling
-            let palette_nbt = match Self::load_gzip_nbt_valence(&palette_path) {
+            let mut palette_nbt = match Self::load_gzip_nbt_valence(&palette_path) {
                 Ok(nbt) => nbt,
                 Err(e) => {
                     tracing::error!("Failed to load {}: {}", palette_path, e);
@@ -626,7 +572,7 @@ impl BlockRegistryPopulator {
             };
 
             // Extract blocks list from palette
-            let blocks_list = match palette_nbt.get("blocks") {
+            let blocks_list = match palette_nbt.remove("blocks") {
                 Some(vnbt::Value::List(vnbt::List::Compound(list))) => list,
                 _ => {
                     tracing::error!("{} missing blocks compound list", palette_path);
@@ -638,7 +584,7 @@ impl BlockRegistryPopulator {
             // calculating runtime IDs. Applying substitutions after this point would leave the
             // StartGame palette and chunk/block-update runtime IDs inconsistent.
             let custom_overrides = CustomBlockRegistryPopulator::vanilla_state_overrides();
-            let mut palette_blocks = blocks_list.clone();
+            let mut palette_blocks = blocks_list;
             let custom_blocks = CustomBlockRegistryPopulator::registered_blocks();
             for custom_block in &custom_blocks {
                 palette_blocks.extend(CustomBlockRegistryPopulator::custom_block_states(custom_block.as_ref()));
@@ -697,9 +643,8 @@ impl BlockRegistryPopulator {
                     .unwrap_or_default();
                 bedrock_blocks.push(BedrockBlock {
                     runtime_id: runtime_id as i32,
-                    identifier: name,
-                    waterlogged: false,
-                    states,
+                    identifier: share(&mut shared_identifiers, name.as_str().into()),
+                    states: share(&mut shared_states, states),
                 });
             }
 
@@ -724,10 +669,7 @@ impl BlockRegistryPopulator {
 
             // Now map each Java block state to Bedrock
             let java_block_count = blocks_nbt_data.len();
-            let mut java_to_bedrock: Vec<BedrockBlock> = Vec::with_capacity(java_block_count);
-            let mut blocks_map: HashMap<i32, BlockMapping> = HashMap::new();
-            let mut bedrock_to_java: HashMap<i32, i32> = HashMap::new();
-            let mut java_id_to_identifier: HashMap<String, i32> = HashMap::new();
+            let mut java_to_bedrock: Vec<i32> = Vec::with_capacity(java_block_count);
             // First `minecraft:lectern` Java block state ID seen, used to derive `has_book` below.
             let mut lectern_base_id: Option<i32> = None;
             // First Java block state ID seen per `ChestBlock`-family identifier (there are ten -
@@ -765,26 +707,16 @@ impl BlockRegistryPopulator {
                     })
                     .unwrap_or_default();
 
-                // Get the Java block identifier from items.json if no bedrock_identifier override
-                let java_id_map = JAVA_ID_TO_IDENTIFIER.get().map(|m| m.read());
-
-                let raw_java_identifier = java_id_map
-                    .as_ref()
-                    .and_then(|map| map.get(&(java_runtime_id as i32)).cloned());
-                if let Some(identifier) = raw_java_identifier.as_deref() {
-                    BlockRegistries::java_state_identifiers()
-                        .insert(java_runtime_id as i32, identifier.to_string());
+                let java_state = BlockState::from_java_id(java_runtime_id as i32);
+                let java_identifier = java_state.identifier();
+                if let Some(identifier) = java_identifier {
                     BlockRegistries::piston_behavior().insert(
                         java_runtime_id as i32,
                         Self::vanilla_piston_behavior(identifier),
                     );
                 }
-                let effective_identifier = bedrock_identifier.clone().or_else(|| {
-                    // No bedrock_identifier override - use Java identifier from items.json
-                    java_id_map
-                        .as_ref()
-                        .and_then(|map| map.get(&(java_runtime_id as i32)).cloned())
-                });
+                let effective_identifier =
+                    bedrock_identifier.or_else(|| java_identifier.map(str::to_string));
 
                 let (effective_identifier, state_str) = match effective_identifier {
                     Some(identifier) => {
@@ -823,35 +755,17 @@ impl BlockRegistryPopulator {
                         });
                 }
 
-                let bedrock_block = bedrock_blocks
-                    .get(bedrock_runtime_id as usize)
-                    .cloned()
-                    .unwrap_or_else(|| air_block.clone());
+                java_to_bedrock.push(bedrock_runtime_id);
 
-                java_to_bedrock.push(bedrock_block.clone());
-
-                let waterlogged = JAVA_STATES
-                    .get()
-                    .and_then(|states| states.get(java_runtime_id))
-                    .is_some_and(|state| Self::is_waterlogged(state));
-
-                // Create block mapping - use effective_identifier (from NBT override or items.json)
+                // Use effective_identifier (from NBT override or items.json)
                 let identifier = custom_overrides
                     .get(&(java_runtime_id as i32))
                     .map(|state| state.block().identifier().to_string())
                     .or(effective_identifier.clone())
-                    .unwrap_or_else(|| bedrock_block.identifier.clone());
-                let mapping = BlockMapping {
-                    java_id: java_runtime_id as i32,
-                    bedrock_runtime_id,
-                    identifier: identifier.clone(),
-                    waterlogged,
-                };
-
-                blocks_map.insert(java_runtime_id as i32, mapping);
+                    .unwrap_or_else(|| air_block.identifier.to_string());
 
                 // Register waterlogged state if detected
-                if waterlogged {
+                if Self::is_waterlogged(java_state) {
                     BlockRegistries::waterlogged_states().insert(java_runtime_id as i32, true);
                 }
 
@@ -1079,31 +993,9 @@ impl BlockRegistryPopulator {
                         }
                     }
                 }
-
-                // Build reverse mapping (first Java ID wins)
-                bedrock_to_java
-                    .entry(bedrock_runtime_id)
-                    .or_insert(java_runtime_id as i32);
-
-                // Track identifier to Java ID
-                java_id_to_identifier
-                    .entry(identifier)
-                    .or_insert(java_runtime_id as i32);
             }
 
-            // Update registries
-            BlockRegistries::java_identifier_to_id().set_data(java_id_to_identifier);
-            BlockRegistries::java_blocks().set_data(blocks_map.clone());
-
-            // Serialize block palette to LE network NBT for StartGamePacket
-            let mut palette_nbt = palette_nbt;
-            palette_nbt.insert(
-                "blocks".to_string(),
-                vnbt::Value::List(vnbt::List::Compound(palette_blocks)),
-            );
-            let block_palette_nbt = Self::serialize_block_palette_to_le_nbt(&palette_nbt);
-
-            let custom_identifiers: std::collections::HashSet<_> =
+            let custom_identifiers: HashSet<_> =
                 custom_blocks.iter().map(|block| block.identifier()).collect();
             let custom_states = state_to_runtime_id
                 .iter()
@@ -1111,7 +1003,7 @@ impl BlockRegistryPopulator {
                 .map(|(key, id)| (key.clone(), *id))
                 .collect();
 
-            // Create BlockMappings
+            let bedrock_block_count = bedrock_blocks.len();
             let block_mappings = BlockMappings {
                 item_frames: item_frames(&bedrock_blocks),
                 custom_states,
@@ -1122,11 +1014,7 @@ impl BlockRegistryPopulator {
                     .get(moving_block_runtime_id as usize)
                     .cloned()
                     .unwrap_or_default(),
-                bedrock_block_count: bedrock_blocks.len(),
-                bedrock_blocks: bedrock_blocks.clone(),
-                blocks: blocks_map,
-                bedrock_to_java,
-                block_palette_nbt,
+                bedrock_blocks,
                 custom_block_properties: CustomBlockRegistryPopulator::registered_blocks()
                     .iter()
                     .enumerate()
@@ -1141,11 +1029,14 @@ impl BlockRegistryPopulator {
                     .collect(),
             };
 
-            BlockRegistries::blocks().register(palette_version.protocol_version, Arc::new(block_mappings));
+            let block_mappings = Arc::new(block_mappings);
+            BlockRegistries::blocks()
+                .register(palette_version.protocol_version, block_mappings.clone());
+            last = Some((palette_version.resource_version, block_mappings));
 
             tracing::info!(
                 "Loaded {} Bedrock block states, mapped {} Java block states for protocol {}",
-                bedrock_blocks.len(),
+                bedrock_block_count,
                 java_block_count,
                 palette_version.protocol_version
             );
@@ -1280,8 +1171,8 @@ impl BlockRegistryPopulator {
     /// not sufficient.
     fn bedrock_palette_states(
         compound: &vnbt::Compound,
-    ) -> HashMap<String, BedrockBlockStateValue> {
-        compound
+    ) -> Arc<BedrockBlockStates> {
+        let mut states: Vec<_> = compound
             .iter()
             .filter_map(|(name, value)| {
                 let value = match value {
@@ -1298,7 +1189,9 @@ impl BlockRegistryPopulator {
                 };
                 Some((name.clone(), value))
             })
-            .collect()
+            .collect();
+        states.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
+        states.into()
     }
 
     /// Decodes the `pushReaction` assigned by `Blocks.java` before its block
@@ -1473,51 +1366,6 @@ impl BlockRegistryPopulator {
             .map_err(|e| format!("Failed to parse NBT from {}: {:?}", full_path.display(), e))?;
 
         Ok(value)
-    }
-
-    /// Convert a valence_nbt Compound (the block_palette root) into LE network NBT bytes
-    /// for the StartGamePacket's blockPalette field.
-    ///
-    /// CloudburstMC v388+ writes `helper.writeTag(buffer, packet.getBlockPalette())`
-    /// where blockPalette is NbtList<NbtMap>. writeTag writes in **network** NBT format:
-    /// - Tag type byte (9 = List)
-    /// - Name: VarInt length (0) + empty string
-    /// - List element type (10 = Compound)
-    /// - Element count (i32 LE)
-    /// - Each compound entry (string lengths as VarInt)
-    ///
-    /// The palette root compound has key "blocks" → List of Compounds.
-    fn serialize_block_palette_to_le_nbt(palette: &vnbt::Compound) -> Vec<u8> {
-        let blocks = match palette.get("blocks") {
-            Some(vnbt::Value::List(vnbt::List::Compound(list))) => list,
-            _ => {
-                tracing::error!("Block palette missing 'blocks' compound list");
-                return Vec::new();
-            }
-        };
-
-        let mut buf = Vec::with_capacity(512 * 1024); // ~500KB typical
-
-        // Write root tag header: TAG_List (9), empty name (VarInt length = 0)
-        buf.push(9); // TAG_List
-        write_unsigned_varint_vec(&mut buf, 0); // Empty name (network NBT: VarInt)
-
-        // List header: element type (10 = Compound), count (zigzag32 VarInt)
-        buf.push(10); // TAG_Compound elements
-        write_zigzag32_varint_vec(&mut buf, blocks.len() as i32);
-
-        // Write each block entry compound
-        for block in blocks {
-            Self::write_le_compound(&mut buf, block);
-            buf.push(0); // End tag for this compound
-        }
-
-        tracing::info!(
-            "Serialized block palette: {} entries, {} bytes",
-            blocks.len(),
-            buf.len()
-        );
-        buf
     }
 
     /// Serializes one named compound in Bedrock's network-NBT form. StartGame block properties
@@ -1764,14 +1612,23 @@ fn write_zigzag64_varint_vec(buf: &mut Vec<u8>, value: i64) {
     }
 }
 
+/// The value of the set that is equal, so that all versions keep the same one
+fn share<T: Hash + Eq + ?Sized>(shared: &mut HashSet<Arc<T>>, value: Arc<T>) -> Arc<T> {
+    if let Some(known) = shared.get(&value) {
+        return known.clone();
+    }
+    shared.insert(value.clone());
+    value
+}
+
 /// The frames that hold neither a map nor a photo
 fn item_frames(blocks: &[BedrockBlock]) -> HashMap<(bool, i32), u32> {
     let off = |block: &BedrockBlock, state: &str| {
-        matches!(block.states.get(state), Some(BedrockBlockStateValue::Byte(0)))
+        matches!(block.state(state), Some(BedrockBlockStateValue::Byte(0)))
     };
     let mut frames = HashMap::new();
     for block in blocks {
-        let glow = match block.identifier.as_str() {
+        let glow = match &*block.identifier {
             "minecraft:frame" => false,
             "minecraft:glow_frame" => true,
             _ => continue,
@@ -1779,7 +1636,7 @@ fn item_frames(blocks: &[BedrockBlock]) -> HashMap<(bool, i32), u32> {
         if !off(block, "item_frame_map_bit") || !off(block, "item_frame_photo_bit") {
             continue;
         }
-        if let Some(BedrockBlockStateValue::Int(facing)) = block.states.get("facing_direction") {
+        if let Some(BedrockBlockStateValue::Int(facing)) = block.state("facing_direction") {
             frames.insert((glow, *facing), block.runtime_id as u32);
         }
     }
@@ -1876,18 +1733,9 @@ mod tests {
         assert!(shapes.len() > 100, "expected shared collision shapes");
 
         crate::registry::Registries::load();
-        let identifiers = JAVA_ID_TO_IDENTIFIER
-            .get()
-            .expect("Java block identifiers should be loaded")
-            .read();
-        let chest_state = identifiers
-            .iter()
-            .find_map(|(id, identifier)| (identifier == "minecraft:chest").then_some(*id))
-            .expect("chest state should exist");
-        let trapped_chest_state = identifiers
-            .iter()
-            .find_map(|(id, identifier)| (identifier == "minecraft:trapped_chest").then_some(*id))
-            .expect("trapped chest state should exist");
+        let first_state = |block| JavaBlock::by_identifier(block).unwrap().states().next().unwrap();
+        let chest_state = first_state("minecraft:chest").java_id();
+        let trapped_chest_state = first_state("minecraft:trapped_chest").java_id();
 
         assert_eq!(
             BlockRegistries::get_collision(chest_state)
@@ -1940,7 +1788,7 @@ mod tests {
             for facing in (0..6).filter_map(Direction::from_id) {
                 let id = blocks.item_frame(glow, facing).unwrap();
                 let block = &blocks.bedrock_blocks[id as usize];
-                assert_eq!(block.identifier == "minecraft:glow_frame", glow);
+                assert_eq!(&*block.identifier == "minecraft:glow_frame", glow);
                 assert!(found.insert(id));
             }
         }
@@ -1951,15 +1799,11 @@ mod tests {
         // Initialize the registries
         crate::registry::Registries::load();
 
-        // Check Java blocks were loaded
-        let java_blocks_count = BlockRegistries::java_blocks().len();
-        println!("Loaded {} Java block mappings", java_blocks_count);
-
         // Check Bedrock blocks were loaded
         if let Some(mappings) = BlockRegistries::get_default_mappings() {
             println!(
                 "Loaded {} Bedrock block states",
-                mappings.bedrock_block_count
+                mappings.bedrock_blocks.len()
             );
             println!("Air runtime ID: {}", mappings.bedrock_air.runtime_id);
             println!("Water runtime ID: {}", mappings.bedrock_water_id);
@@ -2139,21 +1983,11 @@ mod tests {
         // Initialize the registries (idempotent - other tests in this module do the same).
         crate::registry::Registries::load();
 
-        let mappings = BlockRegistries::get_default_mappings()
-            .expect("block mappings must be loaded for this test");
-
-        // Discover each shulker box color's base ID dynamically (the minimum Java state ID for
-        // that identifier) rather than hardcoding global IDs that shift across mappings pin
-        // bumps - see the chest derivation test above for why those need re-deriving each bump.
-        let mut bases_by_identifier: std::collections::HashMap<&str, i32> = std::collections::HashMap::new();
-        for mapping in mappings.blocks.values() {
-            if mapping.identifier.ends_with("shulker_box") {
-                bases_by_identifier
-                    .entry(mapping.identifier.as_str())
-                    .and_modify(|base| *base = (*base).min(mapping.java_id))
-                    .or_insert(mapping.java_id);
-            }
-        }
+        let bases_by_identifier: HashMap<_, _> = JavaBlock::all()
+            .iter()
+            .filter(|block| block.identifier().ends_with("shulker_box"))
+            .map(|block| (block.identifier(), block.states().next().unwrap().java_id()))
+            .collect();
 
         // All 17 identifiers (plain + 16 dyed colors) must be present.
         assert_eq!(
@@ -2419,33 +2253,27 @@ mod tests {
     #[test]
     fn test_26_2_block_palette_remaps_are_versioned_and_non_air() {
         crate::registry::Registries::load();
-        let java_identifiers = JAVA_ID_TO_IDENTIFIER
-            .get()
-            .expect("Java block identifiers should be loaded")
-            .read();
 
         for (java_identifier, fallback_identifier) in [
             ("minecraft:sulfur", "minecraft:yellow_concrete"),
             ("minecraft:cinnabar", "minecraft:red_concrete"),
         ] {
-            let java_state = java_identifiers
-                .iter()
-                .find_map(|(id, identifier)| (identifier == java_identifier).then_some(*id))
-                .expect("26.2 Java block state should be present");
+            let java_state =
+                JavaBlock::by_identifier(java_identifier).unwrap().states().next().unwrap().java_id();
 
             for protocol in [BEDROCK_V924, BEDROCK_V944, BEDROCK_V975] {
                 let mappings = BlockRegistries::get_mappings(protocol)
                     .expect("fallback block palette should be registered");
                 let mapped = mappings.get_bedrock_block(java_state);
-                assert_eq!(mapped.identifier, fallback_identifier, "v{protocol}");
-                assert_ne!(mapped.identifier, "minecraft:air", "v{protocol}");
+                assert_eq!(&*mapped.identifier, fallback_identifier, "v{protocol}");
+                assert_ne!(&*mapped.identifier, "minecraft:air", "v{protocol}");
             }
 
             for protocol in [BEDROCK_V1001, BEDROCK_V2168, BEDROCK_V2169] {
                 let native_mappings = BlockRegistries::get_mappings(protocol)
                     .expect("native block palette should be registered");
                 let native = native_mappings.get_bedrock_block(java_state);
-                assert_eq!(native.identifier, java_identifier, "v{protocol} should be native");
+                assert_eq!(&*native.identifier, java_identifier, "v{protocol} should be native");
             }
         }
     }

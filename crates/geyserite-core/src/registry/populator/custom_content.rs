@@ -40,7 +40,8 @@ pub struct CustomBlockItem {
 
 /// Has to be called after the vanilla items and all blocks were loaded.
 pub fn populate(custom_items: &CustomItemRegistry, protocol: i32) {
-    let Some(mut mappings) = ItemRegistries::get_mappings(protocol) else { return };
+    let Some(mappings) = ItemRegistries::get_mappings(protocol) else { return };
+    let mut mappings = ItemMappings::clone(&mappings);
     let vanilla = get_bedrock_item_definitions(protocol);
     let mut next_id = vanilla.iter().map(|item| item.id).max().unwrap_or(0) + 1;
     let mut creative = CreativeMenu {
@@ -64,7 +65,7 @@ pub fn populate(custom_items: &CustomItemRegistry, protocol: i32) {
     mappings.set_custom_block_items(block_items);
 
     mappings.set_creative_content(creative.groups, creative.items);
-    ItemRegistries::items().register(protocol, mappings);
+    ItemRegistries::items().register(protocol, Arc::new(mappings));
 }
 
 fn add_blocks(
@@ -295,7 +296,8 @@ mod tests {
         BlockRegistries::blocks()
             .register(PROTOCOL, Arc::new(BlockMappings { custom_states, ..Default::default() }));
 
-        let mut mappings = ItemRegistries::get_mappings(DEFAULT_BEDROCK_PROTOCOL).unwrap();
+        let mappings = ItemRegistries::get_mappings(DEFAULT_BEDROCK_PROTOCOL).unwrap();
+        let mut mappings = ItemMappings::clone(&mappings);
         let vanilla_stone = mappings.get_by_identifier("minecraft:stone").unwrap().clone();
         let mut creative = CreativeMenu {
             groups: mappings.creative_item_groups().to_vec(),

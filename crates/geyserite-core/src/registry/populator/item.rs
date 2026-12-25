@@ -380,7 +380,7 @@ impl ItemMappingsBuilder {
                         .map_err(|e| format!("Bad block state of {}: {e}", item_json.id))?;
                     states_by_name
                         .get(name.as_str())
-                        .and_then(|blocks| blocks.iter().find(|block| block.states == states))
+                        .and_then(|blocks| blocks.iter().find(|block| *block.states == *states))
                         .map(|block| block.runtime_id)
                 }
                 None => None,
@@ -515,23 +515,23 @@ impl ItemMappingsBuilder {
         // palette is the one some visuals and crafting want.
         let name = &blocks.bedrock_blocks[sample as usize].identifier;
         let last = mapped.last_block_runtime_id.max(first);
-        let mut required: Option<HashMap<String, BedrockBlockStateValue>> = None;
+        let mut required: Option<Vec<(String, BedrockBlockStateValue)>> = None;
         for id in first..=last {
             let block = blocks.get_bedrock_block(id);
             if block.identifier != *name {
                 continue;
             }
             match &mut required {
-                None => required = Some(block.states.clone()),
-                Some(required) => required.retain(|key, value| {
-                    block.states.get(key).is_none_or(|other| other == value)
+                None => required = Some(block.states.to_vec()),
+                Some(required) => required.retain(|(key, value)| {
+                    block.state(key).is_none_or(|other| other == value)
                 }),
             }
         }
         let required = required.unwrap_or_default();
         let fits = |block: &BedrockBlock| {
             block.identifier == *name
-                && required.iter().all(|(key, value)| block.states.get(key) == Some(value))
+                && required.iter().all(|(key, value)| block.state(key) == Some(value))
         };
         let block = blocks.bedrock_blocks.iter().find(|block| fits(block));
         if block.is_none() {
@@ -1211,7 +1211,7 @@ fn data_driven_components(
 /// Name and states of a `block_state_b64` entry, a little-endian NBT compound
 fn decode_block_state(
     b64: &str,
-) -> Result<(String, HashMap<String, BedrockBlockStateValue>), String> {
+) -> Result<(String, Vec<(String, BedrockBlockStateValue)>), String> {
     let bytes = STANDARD.decode(b64).map_err(|e| e.to_string())?;
     let nbtx::Value::Compound(mut tag) =
         nbtx::from_le_bytes(&mut bytes.as_slice()).map_err(|e| e.to_string())?
@@ -1223,7 +1223,7 @@ fn decode_block_state(
     else {
         return Err("no name or states".to_string());
     };
-    let states = states
+    let mut states = states
         .into_iter()
         .map(|(key, value)| {
             let value = match value {
@@ -1236,7 +1236,9 @@ fn decode_block_state(
             };
             Ok((key, value))
         })
-        .collect::<Result<_, _>>()?;
+        .collect::<Result<Vec<_>, _>>()?;
+    // The palette has them in this order
+    states.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
     Ok((name, states))
 }
 

@@ -105,7 +105,7 @@ fn is_single_chest(session: &GeyserSession, (x, y, z): BlockPos, identifier: &st
     !directions_beside(facing).into_iter().any(|direction| {
         let offset = direction.unit_vector();
         let neighbor = block_at(session, (x + offset.x, y + offset.y, z + offset.z));
-        block_identifier(neighbor).as_deref() == Some(identifier)
+        block_identifier(neighbor) == Some(identifier)
             && BlockRegistries::chest_horizontal_facing().get(&neighbor) == Some(facing)
     })
 }

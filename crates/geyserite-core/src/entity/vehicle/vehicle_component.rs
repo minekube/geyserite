@@ -5,6 +5,7 @@
 
 use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
 
+use crate::level::block::types::BlockState;
 use crate::inventory::GeyserItemStack;
 use crate::entity::{send_dirty_entity_data, Entity, EntityFlag, EquipmentSlot, Vec3f};
 use crate::level::block::{get_lava_height, get_slipperiness, get_water_height};
@@ -228,7 +229,7 @@ impl VehicleComponent {
     /// Java `isFlowBlocked`: ice and the same fluid deliberately do not block
     /// a falling current; all other collidable mapped states do.
     fn is_flow_blocked(water: bool, state: i32) -> bool {
-        let Some(identifier) = BlockRegistries::java_state_identifiers().get(&state) else {
+        let Some(identifier) = BlockState::from_java_id(state).identifier() else {
             return false;
         };
         if identifier == "minecraft:ice" {
@@ -645,8 +646,8 @@ impl VehicleController {
         )
     }
 
-    fn identifier(state: i32) -> Option<String> {
-        BlockRegistries::java_state_identifiers().get(&state)
+    fn identifier(state: i32) -> Option<&'static str> {
+        BlockState::from_java_id(state).identifier()
     }
 
     fn center_is_lava(&self, session: &GeyserSession) -> bool {
@@ -690,7 +691,7 @@ impl VehicleController {
                 | "minecraft:cave_vines" | "minecraft:cave_vines_plant") => true,
             Some(identifier) if identifier.ends_with("_trapdoor") => {
                 let open = BlockRegistries::get_default_mappings()
-                    .and_then(|mappings| mappings.get_bedrock_block(state).states.get("open_bit").cloned())
+                    .and_then(|mappings| mappings.get_bedrock_block(state).state("open_bit").cloned())
                     .is_some_and(|value| matches!(value, BedrockBlockStateValue::Byte(1) | BedrockBlockStateValue::Int(1)));
                 let below = self.block_at(session, (center.0, center.1 - 1.0, center.2));
                 open && Self::identifier(below).as_deref() == Some("minecraft:ladder")
@@ -761,7 +762,7 @@ impl VehicleController {
                         }
                         Some("minecraft:bubble_column") => {
                             let drag = BlockRegistries::get_default_mappings()
-                                .and_then(|mappings| mappings.get_bedrock_block(state).states.get("drag_down").cloned())
+                                .and_then(|mappings| mappings.get_bedrock_block(state).state("drag_down").cloned())
                                 .is_some_and(|value| matches!(value, BedrockBlockStateValue::Byte(1) | BedrockBlockStateValue::Int(1)));
                             motion.y = if drag { (motion.y - 0.03).max(-0.3) } else { (motion.y + 0.06).min(0.7) };
                         }

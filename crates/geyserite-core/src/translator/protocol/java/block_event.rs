@@ -280,10 +280,7 @@ fn create_moving_blocks(session: &GeyserSession, piston: &PistonState) {
         {
             let mut cache = session.piston_cache().write();
             cache.set_player_collided(true);
-            if crate::registry::BlockRegistries::java_state_identifiers()
-                .get(&state)
-                .as_deref()
-                == Some("minecraft:slime_block")
+            if BlockState::from_java_id(state).identifier() == Some("minecraft:slime_block")
             {
                 cache.set_player_slime_collision(true);
             }
@@ -634,13 +631,16 @@ mod tests {
         use crate::registry::{BedrockBlock, BedrockBlockStateValue};
 
         let log = state("oak_log", &[("axis", "x")]);
-        let mut blocks = vec![BedrockBlock::default(); log.java_id() as usize + 1];
-        blocks[log.java_id() as usize] = BedrockBlock {
+        let bedrock_log = BedrockBlock {
+            runtime_id: 0,
             identifier: "minecraft:oak_log".into(),
             states: [("pillar_axis".into(), BedrockBlockStateValue::String("x".into()))].into(),
+        };
+        let mappings = BlockMappings {
+            java_to_bedrock: vec![0; log.java_id() as usize + 1],
+            bedrock_blocks: vec![bedrock_log],
             ..Default::default()
         };
-        let mappings = BlockMappings { java_to_bedrock: blocks, ..Default::default() };
         let mut piston = PistonState::new((4, 65, -2), PistonDirection::East, false, false);
         piston.action = PistonAction::Pushing;
 

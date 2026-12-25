@@ -2,6 +2,8 @@
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/bedrock/BedrockInventoryTransactionTranslator.java
 
+use std::sync::Arc;
+
 use bedrock_protocol_rs::packet::{
     sound_events, ContainerOpenPacket, ContainerType, InventorySourceFlag, InventorySourceType,
     InventoryTransactionPacket, InventoryTransactionType, LevelSoundEventPacket, PlaySoundPacket,
@@ -168,7 +170,7 @@ fn use_item_on_block(session: &GeyserSession, packet: &InventoryTransactionPacke
     }
 
     let bedrock_block = clicked_bedrock_block(session, packet.block_runtime_id);
-    if matches!(bedrock_block.as_str(), "minecraft:frame" | "minecraft:glow_frame") {
+    if matches!(&*bedrock_block, "minecraft:frame" | "minecraft:glow_frame") {
         // Item frames are entities on Java
         let frame = session.item_frame_cache().read().get(&ItemFrameBlockPos::new(x, y, z)).cloned();
         if let Some(frame) = frame {
@@ -227,7 +229,7 @@ fn use_item_on_block(session: &GeyserSession, packet: &InventoryTransactionPacke
         && session.op_permission_level() >= 2
         && session.game_mode() == GameMode::Creative.id() as u32
     {
-        let editor = match bedrock_block.as_str() {
+        let editor = match &*bedrock_block {
             "minecraft:jigsaw" => Some(ContainerType::JigsawEditor),
             "minecraft:structure_block" => Some(ContainerType::StructureEditor),
             _ => None,
@@ -486,11 +488,11 @@ fn hotbar_and_storage() -> impl Iterator<Item = usize> {
         .chain(9..PlayerInventory::HOTBAR_START)
 }
 
-fn clicked_bedrock_block(session: &GeyserSession, runtime_id: u32) -> String {
+fn clicked_bedrock_block(session: &GeyserSession, runtime_id: u32) -> Arc<str> {
     session
         .block_mappings()
         .and_then(|mappings| Some(mappings.bedrock_blocks.get(runtime_id as usize)?.identifier.clone()))
-        .unwrap_or_default()
+        .unwrap_or_else(|| "".into())
 }
 
 /// Ported from: `ItemMappings.getBuckets`

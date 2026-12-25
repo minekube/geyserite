@@ -20,7 +20,7 @@ use geyserite_protocol_java::packets::ClientboundCommandsPacket;
 
 use crate::command::CommandRegistry;
 use crate::entity::JavaEntityType;
-use crate::registry::populator::BlockRegistryPopulator;
+use crate::level::block::java_block::JavaBlock;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::entity_utils::{pascal_to_snake_case, EntityUtils};
@@ -278,7 +278,7 @@ impl<'a> CommandBuilderContext<'a> {
             CommandParser::Operation => ParamKind::Type(param::OPERATOR),
             CommandParser::BlockState => ParamKind::Values(
                 self.cached(&self.block_names, |_| {
-                    BlockRegistryPopulator::java_block_identifiers().to_vec()
+                    JavaBlock::all().iter().map(|block| block.identifier().to_string()).collect()
                 }),
             ),
             CommandParser::ItemStack => ParamKind::Values(
