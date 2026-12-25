@@ -38,9 +38,9 @@ pub async fn collect(geyser: &Geyser, full: bool, add_log: bool) -> Value {
     let commit = build_data::COMMIT;
     let logs = if add_log { Some(upload_log(geyser).await) } else { None };
 
-    let mut platforms: BTreeMap<String, usize> = BTreeMap::new();
+    let mut platforms: BTreeMap<&str, usize> = BTreeMap::new();
     for session in geyser.session_manager().all_sessions() {
-        *platforms.entry(format!("{:?}", session.device_os()).to_uppercase()).or_default() += 1;
+        *platforms.entry(session.device_os().display_name()).or_default() += 1;
     }
     let packs: Vec<Value> = Registries::resource_packs()
         .get()

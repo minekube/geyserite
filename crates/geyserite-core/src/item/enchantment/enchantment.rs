@@ -5,7 +5,7 @@
 
 use crate::inventory::BedrockEnchantment;
 use crate::item::enchantment_component::EnchantmentComponent;
-use crate::item::Item;
+use crate::registry::ItemMapping;
 use crate::session::cache::registry::{JavaRegistryKey, RegistryEntryContext};
 use crate::session::cache::tags::GeyserHolderSet;
 use nbtx::Value as NbtValue;
@@ -24,7 +24,7 @@ pub struct Enchantment {
     pub effects: HashSet<EnchantmentComponent>,
 
     /// Items this enchantment can be applied to
-    pub supported_items: GeyserHolderSet<Item>,
+    pub supported_items: GeyserHolderSet<ItemMapping>,
 
     /// Maximum level for this enchantment
     pub max_level: i32,
@@ -54,7 +54,7 @@ impl Enchantment {
     /// The parsed enchantment
     pub fn read(
         context: &RegistryEntryContext,
-        item_registry: JavaRegistryKey<Item>,
+        item_registry: JavaRegistryKey<ItemMapping>,
         enchantment_registry: JavaRegistryKey<Enchantment>,
     ) -> Self {
         let data = context.data();
@@ -190,7 +190,7 @@ impl Enchantment {
     }
 
     /// Gets the supported items holder set
-    pub fn supported_items(&self) -> &GeyserHolderSet<Item> {
+    pub fn supported_items(&self) -> &GeyserHolderSet<ItemMapping> {
         &self.supported_items
     }
 

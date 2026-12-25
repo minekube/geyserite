@@ -10,14 +10,14 @@ use std::path::Path;
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{CommandData, CommandEnumData, CommandOverloadData, CommandParamData};
-use geyserite_api::{CommandSource, EventBus, TriState};
+use geyserite_api::{
+    CommandSource, EventBus, GeyserRegisterPermissionCheckersEvent, GeyserRegisterPermissionsEvent, TriState,
+};
 
 use super::permission::PermissionManager;
 use super::{defaults, Argument, ArgumentKind, Arguments, CommandContext, GeyserCommand, GeyserCommandSource};
 use super::DEFAULT_ROOT_COMMAND;
-use crate::event::{
-    GeyserDefineCommandsEvent, GeyserEventBus, GeyserRegisterPermissionCheckersEvent, GeyserRegisterPermissionsEvent,
-};
+use crate::event::{GeyserDefineCommandsEvent, GeyserEventBus};
 use crate::extension::Extension;
 use crate::permissions::Permissions;
 use crate::text::{GeyserLocale, MinecraftLocale, RED};

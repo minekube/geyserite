@@ -15,7 +15,7 @@ use geyserite_api::util::Identifier;
 use crate::inventory::instrument::GeyserInstrument;
 use crate::inventory::trim_recipe::read_trim_material;
 use crate::item::enchantment::Enchantment;
-use crate::item::Item;
+use crate::registry::ItemMapping;
 use crate::session::cache::registry::{
     registry_defaults, JavaRegistries, JavaRegistryKey, RegistryCacheLookup, RegistryEntryContext,
 };
@@ -405,7 +405,7 @@ fn read_enchantment_registry(
 
     // `item_registry`/`enchantment_registry` let `Enchantment::read` tag the
     // `supported_items`/`exclusive_set` GeyserHolderSets with Java's typed registry keys.
-    let item_registry = JavaRegistryKey::<Item>::new(
+    let item_registry = JavaRegistryKey::<ItemMapping>::new(
         Identifier::parse(JavaRegistries::ITEM).expect("valid identifier"),
         Arc::new(RegistryCacheLookup),
     );

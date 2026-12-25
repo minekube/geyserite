@@ -14,9 +14,8 @@ members = [
     "crates/bedrock-protocol-macros",
     # RakNet - our maintained fork of rak-rs
     "crates/rak-rs",
-    # Bedrock utility crates (from bedrock-rs - only what's actually used)
+    # NBT, forked from bedrock-rs
     "crates/bedrock/nbtx",
-    "crates/bedrock/shared",
 ]
 
 [workspace.package]
@@ -29,9 +28,6 @@ rust-version = "1.75"
 [workspace.dependencies]
 # Async runtime
 tokio = { version = "1.35", features = ["full"] }
-
-# Networking - bedrock-rs uses rak-rs internally
-# We'll add bedrock-rs crates as git dependencies below
 
 # Serialization
 serde = { version = "1.0", features = ["derive"] }
@@ -93,8 +89,7 @@ geyserite-api = { path = "crates/geyserite-api" }
 geyserite-core = { path = "crates/geyserite-core" }
 geyserite-protocol-java = { path = "crates/geyserite-protocol-java" }
 
-# Bedrock utility crates (forked from bedrock-rs into monorepo)
-bedrockrs_shared = { path = "crates/bedrock/shared" }
+# NBT, forked from bedrock-rs
 nbtx = { path = "crates/bedrock/nbtx" }
 
 # CloudburstMC/Protocol port (version-aware serialization) - primary packet crate

@@ -14,8 +14,8 @@ use geyserite_api::event::lifecycle::{GeyserDefineCustomBlocksEvent, GeyserDefin
 use geyserite_api::{
     set_api,
     install_custom_item_definition_provider, install_entity_definition_provider, AuthType, EventBus, EventRegistrar,
-    GeyserDefineEntitiesEvent, GeyserDefineEntityPropertiesEvent, GeyserPostInitializeEvent, GeyserShutdownEvent,
-    Identifier,
+    GeyserDefineEntitiesEvent, GeyserDefineEntityPropertiesEvent, GeyserPostInitializeEvent, GeyserPostReloadEvent,
+    GeyserPreInitializeEvent, GeyserPreReloadEvent, GeyserShutdownEvent, Identifier,
 };
 use once_cell::sync::OnceCell;
 use parking_lot::{Mutex, RwLock};
@@ -29,7 +29,7 @@ use crate::config::GeyserConfig;
 use crate::constants::NAME;
 use crate::entity::class::projectile::DANGEROUS_SKULL;
 use crate::entity::{BedrockEntityDefinition, BedrockEntityDefinitionRegistry, ENTITY_DEFINITIONS};
-use crate::event::{GeyserEventBus, GeyserPostReloadEvent, GeyserPreInitializeEvent, GeyserPreReloadEvent};
+use crate::event::GeyserEventBus;
 use crate::extension::GeyserExtensionManager;
 use crate::item::GeyserCustomItemDefinitionProvider;
 use crate::level::bedrock_dimension::change_bedrock_nether_id;
@@ -401,7 +401,7 @@ impl Geyser {
             self.disable().await;
         }
         self.event_bus.fire(&mut GeyserShutdownEvent);
-        self.extension_manager.disable_extensions();
+        self.extension_manager.disable_extensions(&self.event_bus);
         info!("{}", GeyserLocale::get_locale_string_log("geyser.core.shutdown.done"));
     }
 

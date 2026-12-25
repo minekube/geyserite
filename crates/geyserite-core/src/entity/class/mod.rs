@@ -4,6 +4,13 @@
 //! parent class. A method that a class doesn't have is looked up in its parent, which is the
 //! inheritance of Java: `self.parent.x(..)` is `super.x(..)`, and `cx.class().x(..)` calls the
 //! method of the actual class of the entity.
+//!
+//! Ported from: org/geysermc/geyser/entity/type/Leashable.java
+//! Ported from: org/geysermc/geyser/entity/type/Tickable.java
+//! Ported from: org/geysermc/geyser/entity/type/living/CreatureEntity.java
+//! Ported from: org/geysermc/geyser/entity/type/living/FlyingEntity.java
+//! Ported from: org/geysermc/geyser/entity/type/living/GolemEntity.java
+//! Ported from: org/geysermc/geyser/entity/type/living/animal/VariantIntHolder.java
 
 use std::any::Any;
 use std::sync::Arc;

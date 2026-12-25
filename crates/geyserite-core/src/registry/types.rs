@@ -1,6 +1,9 @@
 //! Common types used by registries
 //!
-//! Ported from: org/geysermc/geyser/registry/type/
+//! Ported from: org/geysermc/geyser/registry/type/BlockMappings.java
+//! Ported from: org/geysermc/geyser/registry/type/ItemMapping.java
+//! Ported from: org/geysermc/geyser/registry/type/ParticleMapping.java
+//! Ported from: org/geysermc/geyser/registry/type/SoundMapping.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/registry/type
 
 use std::collections::HashMap;
@@ -35,8 +38,10 @@ pub struct ItemMapping {
     pub bedrock_identifier: String,
     /// Java item identifier
     pub java_identifier: String,
-    /// Stack size
-    pub stack_size: i32,
+    /// Bedrock has nothing like it, so its name has to be sent
+    ///
+    /// Ported from: `ItemMappings.getJavaOnlyItems()`
+    pub java_only: bool,
     /// Whether this is a block item
     pub is_block: bool,
     /// Whether this mapping represents a Bedrock entity placer (principally spawn eggs).
@@ -157,47 +162,6 @@ impl ParticleMapping {
     /// Check if this mapping has any Bedrock equivalent
     pub fn has_bedrock_mapping(&self) -> bool {
         self.event_type.is_some() || self.bedrock_identifier.is_some()
-    }
-}
-
-/// Biome mapping between Java and Bedrock
-///
-/// Based on biome identifier mappings
-#[derive(Debug, Clone)]
-pub struct BiomeMapping {
-    /// Java biome identifier
-    pub java_identifier: String,
-    /// Bedrock biome ID
-    pub bedrock_id: i32,
-}
-
-/// Item mappings for a specific protocol version
-///
-/// Based on Java's ItemMappings
-#[derive(Debug, Clone, Default)]
-pub struct ItemMappings {
-    /// Java ID to mapping
-    pub items: HashMap<i32, ItemMapping>,
-    /// Identifier to Java ID
-    pub identifier_to_java: HashMap<String, i32>,
-}
-
-impl ItemMappings {
-    /// Create new empty item mappings
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Get item mapping by Java ID
-    pub fn get_by_java_id(&self, id: i32) -> Option<&ItemMapping> {
-        self.items.get(&id)
-    }
-
-    /// Get item mapping by identifier
-    pub fn get_by_identifier(&self, identifier: &str) -> Option<&ItemMapping> {
-        self.identifier_to_java
-            .get(identifier)
-            .and_then(|id| self.items.get(id))
     }
 }
 

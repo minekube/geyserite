@@ -6,8 +6,6 @@
 use bedrock_protocol_rs::packet::PotionMixData;
 
 use crate::inventory::Potion;
-use crate::item::items;
-use crate::item::types::Item;
 use crate::registry::{ItemMapping, ItemRegistries};
 use crate::translator::item::ItemMappings;
 
@@ -38,40 +36,40 @@ impl PotionMixRegistryLoader {
 
     fn build(mappings: &ItemMappings) -> Vec<PotionMixData> {
         let ingredients: Vec<&ItemMapping> = [
-            &*items::NETHER_WART,
-            &*items::REDSTONE,
-            &*items::GLOWSTONE_DUST,
-            &*items::FERMENTED_SPIDER_EYE,
-            &*items::GUNPOWDER,
-            &*items::DRAGON_BREATH,
-            &*items::SUGAR,
-            &*items::RABBIT_FOOT,
-            &*items::GLISTERING_MELON_SLICE,
-            &*items::SPIDER_EYE,
-            &*items::PUFFERFISH,
-            &*items::MAGMA_CREAM,
-            &*items::GOLDEN_CARROT,
-            &*items::BLAZE_POWDER,
-            &*items::GHAST_TEAR,
-            &*items::TURTLE_HELMET,
-            &*items::PHANTOM_MEMBRANE,
+            "minecraft:nether_wart",
+            "minecraft:redstone",
+            "minecraft:glowstone_dust",
+            "minecraft:fermented_spider_eye",
+            "minecraft:gunpowder",
+            "minecraft:dragon_breath",
+            "minecraft:sugar",
+            "minecraft:rabbit_foot",
+            "minecraft:glistering_melon_slice",
+            "minecraft:spider_eye",
+            "minecraft:pufferfish",
+            "minecraft:magma_cream",
+            "minecraft:golden_carrot",
+            "minecraft:blaze_powder",
+            "minecraft:ghast_tear",
+            "minecraft:turtle_helmet",
+            "minecraft:phantom_membrane",
             // 1.21
-            &*items::STONE,
-            &*items::SLIME_BLOCK,
-            &*items::COBWEB,
-            &*items::BREEZE_ROD,
+            "minecraft:stone",
+            "minecraft:slime_block",
+            "minecraft:cobweb",
+            "minecraft:breeze_rod",
         ]
         .into_iter()
         .map(|item| Self::get_non_null(mappings, item))
         .collect();
 
         let inputs: [&ItemMapping; 3] = [
-            Self::get_non_null(mappings, &items::POTION),
-            Self::get_non_null(mappings, &items::SPLASH_POTION),
-            Self::get_non_null(mappings, &items::LINGERING_POTION),
+            Self::get_non_null(mappings, "minecraft:potion"),
+            Self::get_non_null(mappings, "minecraft:splash_potion"),
+            Self::get_non_null(mappings, "minecraft:lingering_potion"),
         ];
 
-        let glass_bottle = Self::get_non_null(mappings, &items::GLASS_BOTTLE);
+        let glass_bottle = Self::get_non_null(mappings, "minecraft:glass_bottle");
 
         let mut potion_mixes = Vec::new();
 
@@ -111,15 +109,10 @@ impl PotionMixRegistryLoader {
     /// Matches Java's `getNonNull()`, which throws an uncaught `NullPointerException` for the
     /// same condition - this is a "must never happen" invariant (every item referenced above is
     /// a vanilla item that must exist in `items.json`), not a recoverable runtime error.
-    fn get_non_null<'a>(mappings: &'a ItemMappings, java_item: &Item) -> &'a ItemMapping {
+    fn get_non_null<'a>(mappings: &'a ItemMappings, java_identifier: &str) -> &'a ItemMapping {
         mappings
-            .get_by_identifier(&java_item.java_identifier)
-            .unwrap_or_else(|| {
-                panic!(
-                    "No item entry exists for java identifier: {}",
-                    java_item.java_identifier
-                )
-            })
+            .get_by_identifier(java_identifier)
+            .unwrap_or_else(|| panic!("No item entry exists for java identifier: {java_identifier}"))
     }
 }
 
@@ -170,7 +163,7 @@ mod tests {
                 bedrock_runtime_id: 1000 + i as i32,
                 bedrock_identifier: identifier.to_string(),
                 java_identifier: identifier.to_string(),
-                stack_size: 64,
+                java_only: false,
                 is_block: false,
                 is_entity_placer: false,
                 bedrock_block_runtime_id: None,

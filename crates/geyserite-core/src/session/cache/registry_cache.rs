@@ -1,6 +1,7 @@
 //! Registry cache for storing server registry data
 //!
 //! Ported from: org/geysermc/geyser/session/cache/RegistryCache.java
+//! Ported from: org/geysermc/geyser/text/ChatDecoration.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/RegistryCache.java
 //!
 //! Stores registry data received from the Java server during configuration phase.

@@ -1,306 +1,257 @@
-//! Block tags
+//! The names of the tags of blocks
 //!
 //! Ported from: org/geysermc/geyser/session/cache/tags/BlockTag.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/tags/BlockTag.java
-//!
-//! Lists vanilla block tags used for block categorization.
-//!
-//! Scope note: this catalog is a curated subset of Java's full `BlockTag.java` (which lists
-//! ~230+ constants), not a 1:1 port of every entry - that predates this file's most recent
-//! sync and is a pre-existing gap unrelated to any specific commit. This sync (from
-//! GeyserMC/Geyser@7ccf9d3a0..ee8e3d5c0, the 26.1 diamond merge) adds exactly the tag
-//! identifiers that diff introduced, and confirms the tags that diff *removed* from Java were
-//! never present here to begin with (see `test_removed_tags_were_never_present`). It does not
-//! attempt to backfill the rest of the pre-existing gap - that's a separate, larger task.
 
-/// Block tag reference
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct BlockTag {
-    /// Tag name (e.g., "wool", "planks")
-    pub name: String,
-}
+pub struct BlockTag;
 
 impl BlockTag {
-    /// Create a new block tag
-    pub const fn new_static(_name: &'static str) -> Self {
-        Self {
-            name: String::new(), // Will be replaced at runtime
-        }
-    }
-
-    /// Create a new block tag
-    pub fn new(name: impl Into<String>) -> Self {
-        Self { name: name.into() }
-    }
-
-    /// Get the full identifier (minecraft:name)
-    pub fn identifier(&self) -> String {
-        format!("minecraft:{}", self.name)
-    }
-}
-
-// Common block tags
-impl BlockTag {
-    pub fn wool() -> Self { Self::new("wool") }
-    pub fn planks() -> Self { Self::new("planks") }
-    pub fn stone_bricks() -> Self { Self::new("stone_bricks") }
-    pub fn wooden_buttons() -> Self { Self::new("wooden_buttons") }
-    pub fn stone_buttons() -> Self { Self::new("stone_buttons") }
-    pub fn buttons() -> Self { Self::new("buttons") }
-    pub fn wool_carpets() -> Self { Self::new("wool_carpets") }
-    pub fn wooden_doors() -> Self { Self::new("wooden_doors") }
-    pub fn wooden_stairs() -> Self { Self::new("wooden_stairs") }
-    pub fn wooden_slabs() -> Self { Self::new("wooden_slabs") }
-    pub fn wooden_fences() -> Self { Self::new("wooden_fences") }
-    pub fn fence_gates() -> Self { Self::new("fence_gates") }
-    pub fn doors() -> Self { Self::new("doors") }
-    pub fn saplings() -> Self { Self::new("saplings") }
-    pub fn logs() -> Self { Self::new("logs") }
-    pub fn logs_that_burn() -> Self { Self::new("logs_that_burn") }
-    pub fn sand() -> Self { Self::new("sand") }
-    pub fn slabs() -> Self { Self::new("slabs") }
-    pub fn walls() -> Self { Self::new("walls") }
-    pub fn stairs() -> Self { Self::new("stairs") }
-    pub fn anvil() -> Self { Self::new("anvil") }
-    pub fn rails() -> Self { Self::new("rails") }
-    pub fn leaves() -> Self { Self::new("leaves") }
-    pub fn prevents_nearby_leaf_decay() -> Self { Self::new("prevents_nearby_leaf_decay") }
-    pub fn trapdoors() -> Self { Self::new("trapdoors") }
-    pub fn small_flowers() -> Self { Self::new("small_flowers") }
-    pub fn flowers() -> Self { Self::new("flowers") }
-    pub fn beds() -> Self { Self::new("beds") }
-    pub fn fences() -> Self { Self::new("fences") }
-    pub fn candles() -> Self { Self::new("candles") }
-    pub fn gold_ores() -> Self { Self::new("gold_ores") }
-    pub fn iron_ores() -> Self { Self::new("iron_ores") }
-    pub fn diamond_ores() -> Self { Self::new("diamond_ores") }
-    pub fn coal_ores() -> Self { Self::new("coal_ores") }
-    pub fn copper_ores() -> Self { Self::new("copper_ores") }
-    pub fn dirt() -> Self { Self::new("dirt") }
-    pub fn mud() -> Self { Self::new("mud") }
-    pub fn moss_blocks() -> Self { Self::new("moss_blocks") }
-    pub fn grass_blocks() -> Self { Self::new("grass_blocks") }
-    pub fn terracotta() -> Self { Self::new("terracotta") }
-    pub fn shulker_boxes() -> Self { Self::new("shulker_boxes") }
-    pub fn signs() -> Self { Self::new("signs") }
-    pub fn all_signs() -> Self { Self::new("all_signs") }
-    pub fn banners() -> Self { Self::new("banners") }
-    pub fn flower_pots() -> Self { Self::new("flower_pots") }
-    pub fn ice() -> Self { Self::new("ice") }
-    pub fn valid_spawn() -> Self { Self::new("valid_spawn") }
-    pub fn coral_blocks() -> Self { Self::new("coral_blocks") }
-    pub fn dragon_immune() -> Self { Self::new("dragon_immune") }
-    pub fn wither_immune() -> Self { Self::new("wither_immune") }
-    pub fn beehives() -> Self { Self::new("beehives") }
-    pub fn crops() -> Self { Self::new("crops") }
-    pub fn fire() -> Self { Self::new("fire") }
-    pub fn beacon_base_blocks() -> Self { Self::new("beacon_base_blocks") }
-    pub fn climbable() -> Self { Self::new("climbable") }
-    pub fn campfires() -> Self { Self::new("campfires") }
-    pub fn snow() -> Self { Self::new("snow") }
-    
-    // Mineable tags
-    pub fn mineable_axe() -> Self { Self::new("mineable/axe") }
-    pub fn mineable_hoe() -> Self { Self::new("mineable/hoe") }
-    pub fn mineable_pickaxe() -> Self { Self::new("mineable/pickaxe") }
-    pub fn mineable_shovel() -> Self { Self::new("mineable/shovel") }
-    
-    // Tool requirement tags
-    pub fn needs_diamond_tool() -> Self { Self::new("needs_diamond_tool") }
-    pub fn needs_iron_tool() -> Self { Self::new("needs_iron_tool") }
-    pub fn needs_stone_tool() -> Self { Self::new("needs_stone_tool") }
-    
-    // Spawnable on tags
-    pub fn animals_spawnable_on() -> Self { Self::new("animals_spawnable_on") }
-    pub fn foxes_spawnable_on() -> Self { Self::new("foxes_spawnable_on") }
-    pub fn wolves_spawnable_on() -> Self { Self::new("wolves_spawnable_on") }
-    
-    // Misc
-    pub fn replaceable() -> Self { Self::new("replaceable") }
-    pub fn air() -> Self { Self::new("air") }
-    pub fn dampens_vibrations() -> Self { Self::new("dampens_vibrations") }
-    pub fn soul_fire_base_blocks() -> Self { Self::new("soul_fire_base_blocks") }
-    pub fn piglin_repellents() -> Self { Self::new("piglin_repellents") }
-    pub fn hoglin_repellents() -> Self { Self::new("hoglin_repellents") }
-    pub fn strider_warm_blocks() -> Self { Self::new("strider_warm_blocks") }
-    pub fn fall_damage_resetting() -> Self { Self::new("fall_damage_resetting") }
-    pub fn enchantment_power_provider() -> Self { Self::new("enchantment_power_provider") }
-
-    // Substrate / placement-support tags
-    // Added in GeyserMC/Geyser@7ccf9d3a0..ee8e3d5c0 (26.1 diamond merge). Java's diff also
-    // removed a handful of older tags this port never had (`bamboo_plantable_on`,
-    // `mushroom_grow_block`, `small_dripleaf_placeable`, `big_dripleaf_placeable`,
-    // `dry_vegetation_may_place_on`, `snow_layer_cannot_survive_on`,
-    // `snow_layer_can_survive_on`) - those are no-ops here since this catalog never listed them.
-    pub fn substrate_overworld() -> Self { Self::new("substrate_overworld") }
-    pub fn beneath_tree_podzol_replaceable() -> Self { Self::new("beneath_tree_podzol_replaceable") }
-    pub fn beneath_bamboo_podzol_replaceable() -> Self { Self::new("beneath_bamboo_podzol_replaceable") }
-    pub fn cannot_replace_below_tree_trunk() -> Self { Self::new("cannot_replace_below_tree_trunk") }
-    /// Blocks that a Java sulfur spike may replace while growing.
-    ///
-    /// Matches `BlockTag.SULFUR_SPIKE_REPLACEABLE_BLOCKS` added for Minecraft Java 26.2.
-    pub fn sulfur_spike_replaceable_blocks() -> Self { Self::new("sulfur_spike_replaceable_blocks") }
-    pub fn ice_spike_replaceable() -> Self { Self::new("ice_spike_replaceable") }
-    pub fn forest_rock_can_place_on() -> Self { Self::new("forest_rock_can_place_on") }
-    pub fn huge_brown_mushroom_can_place_on() -> Self { Self::new("huge_brown_mushroom_can_place_on") }
-    pub fn huge_red_mushroom_can_place_on() -> Self { Self::new("huge_red_mushroom_can_place_on") }
-    pub fn enables_bubble_column_drag_down() -> Self { Self::new("enables_bubble_column_drag_down") }
-    pub fn enables_bubble_column_push_up() -> Self { Self::new("enables_bubble_column_push_up") }
-    pub fn supports_vegetation() -> Self { Self::new("supports_vegetation") }
-    pub fn supports_dry_vegetation() -> Self { Self::new("supports_dry_vegetation") }
-    pub fn supports_crops() -> Self { Self::new("supports_crops") }
-    pub fn supports_stem_crops() -> Self { Self::new("supports_stem_crops") }
-    pub fn supports_stem_fruit() -> Self { Self::new("supports_stem_fruit") }
-    pub fn supports_pumpkin_stem() -> Self { Self::new("supports_pumpkin_stem") }
-    pub fn supports_melon_stem() -> Self { Self::new("supports_melon_stem") }
-    pub fn supports_pumpkin_stem_fruit() -> Self { Self::new("supports_pumpkin_stem_fruit") }
-    pub fn supports_melon_stem_fruit() -> Self { Self::new("supports_melon_stem_fruit") }
-    pub fn supports_sugar_cane() -> Self { Self::new("supports_sugar_cane") }
-    pub fn supports_sugar_cane_adjacently() -> Self { Self::new("supports_sugar_cane_adjacently") }
-    pub fn supports_bamboo() -> Self { Self::new("supports_bamboo") }
-    pub fn supports_small_dripleaf() -> Self { Self::new("supports_small_dripleaf") }
-    pub fn supports_big_dripleaf() -> Self { Self::new("supports_big_dripleaf") }
-    pub fn supports_cactus() -> Self { Self::new("supports_cactus") }
-    pub fn supports_chorus_plant() -> Self { Self::new("supports_chorus_plant") }
-    pub fn supports_chorus_flower() -> Self { Self::new("supports_chorus_flower") }
-    pub fn supports_nether_sprouts() -> Self { Self::new("supports_nether_sprouts") }
-    pub fn supports_azalea() -> Self { Self::new("supports_azalea") }
-    pub fn supports_warped_fungus() -> Self { Self::new("supports_warped_fungus") }
-    pub fn supports_crimson_fungus() -> Self { Self::new("supports_crimson_fungus") }
-    pub fn supports_mangrove_propagule() -> Self { Self::new("supports_mangrove_propagule") }
-    pub fn supports_hanging_mangrove_propagule() -> Self { Self::new("supports_hanging_mangrove_propagule") }
-    pub fn supports_nether_wart() -> Self { Self::new("supports_nether_wart") }
-    pub fn supports_crimson_roots() -> Self { Self::new("supports_crimson_roots") }
-    pub fn supports_warped_roots() -> Self { Self::new("supports_warped_roots") }
-    pub fn supports_wither_rose() -> Self { Self::new("supports_wither_rose") }
-    pub fn supports_cocoa() -> Self { Self::new("supports_cocoa") }
-    pub fn supports_lily_pad() -> Self { Self::new("supports_lily_pad") }
-    pub fn supports_frogspawn() -> Self { Self::new("supports_frogspawn") }
-    pub fn support_override_cactus_flower() -> Self { Self::new("support_override_cactus_flower") }
-    pub fn support_override_snow_layer() -> Self { Self::new("support_override_snow_layer") }
-    pub fn cannot_support_snow_layer() -> Self { Self::new("cannot_support_snow_layer") }
-    pub fn cannot_support_seagrass() -> Self { Self::new("cannot_support_seagrass") }
-    pub fn cannot_support_kelp() -> Self { Self::new("cannot_support_kelp") }
-    pub fn overrides_mushroom_light_requirement() -> Self { Self::new("overrides_mushroom_light_requirement") }
-    pub fn grows_crops() -> Self { Self::new("grows_crops") }
-}
-
-/// List of all standard block tag names
-pub const ALL_BLOCK_TAGS: &[&str] = &[
-    "wool", "planks", "stone_bricks", "wooden_buttons", "stone_buttons",
-    "buttons", "wool_carpets", "wooden_doors", "wooden_stairs", "wooden_slabs",
-    "wooden_fences", "fence_gates", "doors", "saplings", "logs", "logs_that_burn",
-    "sand", "slabs", "walls", "stairs", "anvil", "rails", "leaves", "prevents_nearby_leaf_decay",
-    "trapdoors",
-    "small_flowers", "flowers", "beds", "fences", "candles", "gold_ores",
-    "iron_ores", "diamond_ores", "coal_ores", "copper_ores", "dirt", "mud", "moss_blocks",
-    "grass_blocks", "terracotta",
-    "shulker_boxes", "signs", "all_signs", "banners", "flower_pots", "ice",
-    "valid_spawn", "coral_blocks", "dragon_immune", "wither_immune", "beehives",
-    "crops", "fire", "beacon_base_blocks", "climbable", "campfires", "snow",
-    "mineable/axe", "mineable/hoe", "mineable/pickaxe", "mineable/shovel",
-    "needs_diamond_tool", "needs_iron_tool", "needs_stone_tool",
-    "animals_spawnable_on", "foxes_spawnable_on", "wolves_spawnable_on",
-    "replaceable", "air", "dampens_vibrations", "soul_fire_base_blocks",
-    "piglin_repellents", "hoglin_repellents", "strider_warm_blocks",
-    "fall_damage_resetting", "enchantment_power_provider",
-    // Substrate / placement-support tags added in the 26.1 diamond merge
-    "substrate_overworld", "beneath_tree_podzol_replaceable", "beneath_bamboo_podzol_replaceable",
-    "cannot_replace_below_tree_trunk", "sulfur_spike_replaceable_blocks", "ice_spike_replaceable", "forest_rock_can_place_on",
-    "huge_brown_mushroom_can_place_on", "huge_red_mushroom_can_place_on",
-    "enables_bubble_column_drag_down", "enables_bubble_column_push_up", "supports_vegetation",
-    "supports_dry_vegetation", "supports_crops", "supports_stem_crops", "supports_stem_fruit",
-    "supports_pumpkin_stem", "supports_melon_stem", "supports_pumpkin_stem_fruit",
-    "supports_melon_stem_fruit", "supports_sugar_cane", "supports_sugar_cane_adjacently",
-    "supports_bamboo", "supports_small_dripleaf", "supports_big_dripleaf", "supports_cactus",
-    "supports_chorus_plant", "supports_chorus_flower", "supports_nether_sprouts",
-    "supports_azalea", "supports_warped_fungus", "supports_crimson_fungus",
-    "supports_mangrove_propagule", "supports_hanging_mangrove_propagule", "supports_nether_wart",
-    "supports_crimson_roots", "supports_warped_roots", "supports_wither_rose", "supports_cocoa",
-    "supports_lily_pad", "supports_frogspawn", "support_override_cactus_flower",
-    "support_override_snow_layer", "cannot_support_snow_layer", "cannot_support_seagrass",
-    "cannot_support_kelp", "overrides_mushroom_light_requirement", "grows_crops",
-];
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_block_tag() {
-        let tag = BlockTag::wool();
-        assert_eq!(tag.name, "wool");
-        assert_eq!(tag.identifier(), "minecraft:wool");
-    }
-
-    #[test]
-    fn test_mineable_tag() {
-        let tag = BlockTag::mineable_pickaxe();
-        assert_eq!(tag.name, "mineable/pickaxe");
-    }
-
-    #[test]
-    fn test_all_tags_list() {
-        assert!(ALL_BLOCK_TAGS.contains(&"wool"));
-        assert!(ALL_BLOCK_TAGS.contains(&"mineable/axe"));
-    }
-
-    /// New tag identifiers introduced by GeyserMC/Geyser@7ccf9d3a0..ee8e3d5c0's `BlockTag.java`
-    /// diff (the 26.1 diamond merge).
-    #[test]
-    fn test_26_1_diamond_merge_tags() {
-        assert_eq!(BlockTag::prevents_nearby_leaf_decay().identifier(), "minecraft:prevents_nearby_leaf_decay");
-        assert_eq!(BlockTag::mud().identifier(), "minecraft:mud");
-        assert_eq!(BlockTag::moss_blocks().identifier(), "minecraft:moss_blocks");
-        assert_eq!(BlockTag::grass_blocks().identifier(), "minecraft:grass_blocks");
-        assert_eq!(BlockTag::substrate_overworld().identifier(), "minecraft:substrate_overworld");
-        assert_eq!(BlockTag::grows_crops().identifier(), "minecraft:grows_crops");
-        assert_eq!(BlockTag::supports_lily_pad().identifier(), "minecraft:supports_lily_pad");
-
-        for name in [
-            "prevents_nearby_leaf_decay", "mud", "moss_blocks", "grass_blocks",
-            "substrate_overworld", "beneath_tree_podzol_replaceable",
-            "beneath_bamboo_podzol_replaceable", "cannot_replace_below_tree_trunk",
-            "ice_spike_replaceable", "forest_rock_can_place_on",
-            "huge_brown_mushroom_can_place_on", "huge_red_mushroom_can_place_on",
-            "enables_bubble_column_drag_down", "enables_bubble_column_push_up",
-            "supports_vegetation", "supports_dry_vegetation", "supports_crops",
-            "supports_stem_crops", "supports_stem_fruit", "supports_pumpkin_stem",
-            "supports_melon_stem", "supports_pumpkin_stem_fruit", "supports_melon_stem_fruit",
-            "supports_sugar_cane", "supports_sugar_cane_adjacently", "supports_bamboo",
-            "supports_small_dripleaf", "supports_big_dripleaf", "supports_cactus",
-            "supports_chorus_plant", "supports_chorus_flower", "supports_nether_sprouts",
-            "supports_azalea", "supports_warped_fungus", "supports_crimson_fungus",
-            "supports_mangrove_propagule", "supports_hanging_mangrove_propagule",
-            "supports_nether_wart", "supports_crimson_roots", "supports_warped_roots",
-            "supports_wither_rose", "supports_cocoa", "supports_lily_pad", "supports_frogspawn",
-            "support_override_cactus_flower", "support_override_snow_layer",
-            "cannot_support_snow_layer", "cannot_support_seagrass", "cannot_support_kelp",
-            "overrides_mushroom_light_requirement", "grows_crops",
-        ] {
-            assert!(ALL_BLOCK_TAGS.contains(&name), "missing tag: {name}");
-        }
-    }
-
-    /// `BlockTag.SULFUR_SPIKE_REPLACEABLE_BLOCKS`, introduced by the 26.2 Chaos Cubed merge,
-    /// must be addressable by the tag cache when the Java server supplies its entries.
-    #[test]
-    fn test_26_2_sulfur_spike_replaceable_blocks_tag() {
-        let tag = BlockTag::sulfur_spike_replaceable_blocks();
-        assert_eq!(tag.identifier(), "minecraft:sulfur_spike_replaceable_blocks");
-        assert!(ALL_BLOCK_TAGS.contains(&"sulfur_spike_replaceable_blocks"));
-    }
-
-    /// Tags removed by the same Java diff that this port never had in its (pre-existing, partial)
-    /// catalog - confirms removing them from Java is a no-op here, not a regression.
-    #[test]
-    fn test_removed_tags_were_never_present() {
-        for name in [
-            "bamboo_plantable_on", "mushroom_grow_block", "small_dripleaf_placeable",
-            "big_dripleaf_placeable", "dry_vegetation_may_place_on",
-            "snow_layer_cannot_survive_on", "snow_layer_can_survive_on",
-        ] {
-            assert!(!ALL_BLOCK_TAGS.contains(&name), "unexpectedly present: {name}");
-        }
-    }
+    pub const WOOL: &'static str = "minecraft:wool";
+    pub const PLANKS: &'static str = "minecraft:planks";
+    pub const STONE_BRICKS: &'static str = "minecraft:stone_bricks";
+    pub const WOODEN_BUTTONS: &'static str = "minecraft:wooden_buttons";
+    pub const STONE_BUTTONS: &'static str = "minecraft:stone_buttons";
+    pub const BUTTONS: &'static str = "minecraft:buttons";
+    pub const WOOL_CARPETS: &'static str = "minecraft:wool_carpets";
+    pub const WOODEN_DOORS: &'static str = "minecraft:wooden_doors";
+    pub const WOODEN_STAIRS: &'static str = "minecraft:wooden_stairs";
+    pub const WOODEN_SLABS: &'static str = "minecraft:wooden_slabs";
+    pub const WOODEN_FENCES: &'static str = "minecraft:wooden_fences";
+    pub const FENCE_GATES: &'static str = "minecraft:fence_gates";
+    pub const WOODEN_PRESSURE_PLATES: &'static str = "minecraft:wooden_pressure_plates";
+    pub const WOODEN_SHELVES: &'static str = "minecraft:wooden_shelves";
+    pub const DOORS: &'static str = "minecraft:doors";
+    pub const BAMBOO_BLOCKS: &'static str = "minecraft:bamboo_blocks";
+    pub const PALE_OAK_LOGS: &'static str = "minecraft:pale_oak_logs";
+    pub const JUNGLE_LOGS: &'static str = "minecraft:jungle_logs";
+    pub const WART_BLOCKS: &'static str = "minecraft:wart_blocks";
+    pub const LOGS: &'static str = "minecraft:logs";
+    pub const SAND: &'static str = "minecraft:sand";
+    pub const SLABS: &'static str = "minecraft:slabs";
+    pub const WALLS: &'static str = "minecraft:walls";
+    pub const STAIRS: &'static str = "minecraft:stairs";
+    pub const ANVIL: &'static str = "minecraft:anvil";
+    pub const RAILS: &'static str = "minecraft:rails";
+    pub const LEAVES: &'static str = "minecraft:leaves";
+    pub const WOODEN_TRAPDOORS: &'static str = "minecraft:wooden_trapdoors";
+    pub const TRAPDOORS: &'static str = "minecraft:trapdoors";
+    pub const SMALL_FLOWERS: &'static str = "minecraft:small_flowers";
+    pub const FLOWERS: &'static str = "minecraft:flowers";
+    pub const BEDS: &'static str = "minecraft:beds";
+    pub const FENCES: &'static str = "minecraft:fences";
+    pub const SOUL_FIRE_BASE_BLOCKS: &'static str = "minecraft:soul_fire_base_blocks";
+    pub const CANDLES: &'static str = "minecraft:candles";
+    pub const DAMPENS_VIBRATIONS: &'static str = "minecraft:dampens_vibrations";
+    pub const GOLD_ORES: &'static str = "minecraft:gold_ores";
+    pub const IRON_ORES: &'static str = "minecraft:iron_ores";
+    pub const COPPER_ORES: &'static str = "minecraft:copper_ores";
+    pub const DIRT: &'static str = "minecraft:dirt";
+    pub const MUD: &'static str = "minecraft:mud";
+    pub const MOSS_BLOCKS: &'static str = "minecraft:moss_blocks";
+    pub const GRASS_BLOCKS: &'static str = "minecraft:grass_blocks";
+    pub const TERRACOTTA: &'static str = "minecraft:terracotta";
+    pub const GLAZED_TERRACOTTA: &'static str = "minecraft:glazed_terracotta";
+    pub const CONCRETE: &'static str = "minecraft:concrete";
+    pub const CONCRETE_POWDERS: &'static str = "minecraft:concrete_powders";
+    pub const COMPLETES_FIND_TREE_TUTORIAL: &'static str = "minecraft:completes_find_tree_tutorial";
+    pub const SHULKER_BOXES: &'static str = "minecraft:shulker_boxes";
+    pub const COPPER_CHESTS: &'static str = "minecraft:copper_chests";
+    pub const LIGHTNING_RODS: &'static str = "minecraft:lightning_rods";
+    pub const COPPER: &'static str = "minecraft:copper";
+    pub const CHAINS: &'static str = "minecraft:chains";
+    pub const COPPER_GOLEM_STATUES: &'static str = "minecraft:copper_golem_statues";
+    pub const LANTERNS: &'static str = "minecraft:lanterns";
+    pub const BARS: &'static str = "minecraft:bars";
+    pub const CEILING_HANGING_SIGNS: &'static str = "minecraft:ceiling_hanging_signs";
+    pub const STANDING_SIGNS: &'static str = "minecraft:standing_signs";
+    pub const BEE_ATTRACTIVE: &'static str = "minecraft:bee_attractive";
+    pub const MOB_INTERACTABLE_DOORS: &'static str = "minecraft:mob_interactable_doors";
+    pub const PRESSURE_PLATES: &'static str = "minecraft:pressure_plates";
+    pub const STONE_PRESSURE_PLATES: &'static str = "minecraft:stone_pressure_plates";
+    pub const OVERWORLD_NATURAL_LOGS: &'static str = "minecraft:overworld_natural_logs";
+    pub const BANNERS: &'static str = "minecraft:banners";
+    pub const PIGLIN_REPELLENTS: &'static str = "minecraft:piglin_repellents";
+    pub const BADLANDS_TERRACOTTA: &'static str = "minecraft:badlands_terracotta";
+    pub const FLOWER_POTS: &'static str = "minecraft:flower_pots";
+    pub const ENDERMAN_HOLDABLE: &'static str = "minecraft:enderman_holdable";
+    pub const ICE: &'static str = "minecraft:ice";
+    pub const VALID_SPAWN: &'static str = "minecraft:valid_spawn";
+    pub const IMPERMEABLE: &'static str = "minecraft:impermeable";
+    pub const UNDERWATER_BONEMEALS: &'static str = "minecraft:underwater_bonemeals";
+    pub const CORAL_BLOCKS: &'static str = "minecraft:coral_blocks";
+    pub const WALL_CORALS: &'static str = "minecraft:wall_corals";
+    pub const CORAL_PLANTS: &'static str = "minecraft:coral_plants";
+    pub const CORALS: &'static str = "minecraft:corals";
+    pub const WALL_SIGNS: &'static str = "minecraft:wall_signs";
+    pub const SIGNS: &'static str = "minecraft:signs";
+    pub const WALL_HANGING_SIGNS: &'static str = "minecraft:wall_hanging_signs";
+    pub const ALL_HANGING_SIGNS: &'static str = "minecraft:all_hanging_signs";
+    pub const ALL_SIGNS: &'static str = "minecraft:all_signs";
+    pub const DRAGON_IMMUNE: &'static str = "minecraft:dragon_immune";
+    pub const DRAGON_TRANSPARENT: &'static str = "minecraft:dragon_transparent";
+    pub const WITHER_IMMUNE: &'static str = "minecraft:wither_immune";
+    pub const WITHER_SUMMON_BASE_BLOCKS: &'static str = "minecraft:wither_summon_base_blocks";
+    pub const BEEHIVES: &'static str = "minecraft:beehives";
+    pub const CROPS: &'static str = "minecraft:crops";
+    pub const BEE_GROWABLES: &'static str = "minecraft:bee_growables";
+    pub const PORTALS: &'static str = "minecraft:portals";
+    pub const FIRE: &'static str = "minecraft:fire";
+    pub const NYLIUM: &'static str = "minecraft:nylium";
+    pub const BEACON_BASE_BLOCKS: &'static str = "minecraft:beacon_base_blocks";
+    pub const SOUL_SPEED_BLOCKS: &'static str = "minecraft:soul_speed_blocks";
+    pub const WALL_POST_OVERRIDE: &'static str = "minecraft:wall_post_override";
+    pub const CLIMBABLE: &'static str = "minecraft:climbable";
+    pub const FALL_DAMAGE_RESETTING: &'static str = "minecraft:fall_damage_resetting";
+    pub const HOGLIN_REPELLENTS: &'static str = "minecraft:hoglin_repellents";
+    pub const STRIDER_WARM_BLOCKS: &'static str = "minecraft:strider_warm_blocks";
+    pub const CAMPFIRES: &'static str = "minecraft:campfires";
+    pub const GUARDED_BY_PIGLINS: &'static str = "minecraft:guarded_by_piglins";
+    pub const PREVENT_MOB_SPAWNING_INSIDE: &'static str = "minecraft:prevent_mob_spawning_inside";
+    pub const UNSTABLE_BOTTOM_CENTER: &'static str = "minecraft:unstable_bottom_center";
+    pub const EDIBLE_FOR_SHEEP: &'static str = "minecraft:edible_for_sheep";
+    pub const CAN_GLIDE_THROUGH: &'static str = "minecraft:can_glide_through";
+    pub const CAUSES_PERIODIC_GEYSER_ERUPTIONS: &'static str = "minecraft:causes_periodic_geyser_eruptions";
+    pub const CAUSES_CONTINUOUS_GEYSER_ERUPTIONS: &'static str = "minecraft:causes_continuous_geyser_eruptions";
+    pub const INFINIBURN_OVERWORLD: &'static str = "minecraft:infiniburn_overworld";
+    pub const INFINIBURN_NETHER: &'static str = "minecraft:infiniburn_nether";
+    pub const INFINIBURN_END: &'static str = "minecraft:infiniburn_end";
+    pub const SUBSTRATE_OVERWORLD: &'static str = "minecraft:substrate_overworld";
+    pub const BASE_STONE_OVERWORLD: &'static str = "minecraft:base_stone_overworld";
+    pub const STONE_ORE_REPLACEABLES: &'static str = "minecraft:stone_ore_replaceables";
+    pub const DEEPSLATE_ORE_REPLACEABLES: &'static str = "minecraft:deepslate_ore_replaceables";
+    pub const BASE_STONE_NETHER: &'static str = "minecraft:base_stone_nether";
+    pub const OVERWORLD_CARVER_REPLACEABLES: &'static str = "minecraft:overworld_carver_replaceables";
+    pub const NETHER_CARVER_REPLACEABLES: &'static str = "minecraft:nether_carver_replaceables";
+    pub const BENEATH_TREE_PODZOL_REPLACEABLE: &'static str = "minecraft:beneath_tree_podzol_replaceable";
+    pub const BENEATH_BAMBOO_PODZOL_REPLACEABLE: &'static str = "minecraft:beneath_bamboo_podzol_replaceable";
+    pub const CANNOT_REPLACE_BELOW_TREE_TRUNK: &'static str = "minecraft:cannot_replace_below_tree_trunk";
+    pub const CANDLE_CAKES: &'static str = "minecraft:candle_cakes";
+    pub const CAULDRONS: &'static str = "minecraft:cauldrons";
+    pub const CRYSTAL_SOUND_BLOCKS: &'static str = "minecraft:crystal_sound_blocks";
+    pub const INSIDE_STEP_SOUND_BLOCKS: &'static str = "minecraft:inside_step_sound_blocks";
+    pub const COMBINATION_STEP_SOUND_BLOCKS: &'static str = "minecraft:combination_step_sound_blocks";
+    pub const CAMEL_SAND_STEP_SOUND_BLOCKS: &'static str = "minecraft:camel_sand_step_sound_blocks";
+    pub const HAPPY_GHAST_AVOIDS: &'static str = "minecraft:happy_ghast_avoids";
+    pub const OCCLUDES_VIBRATION_SIGNALS: &'static str = "minecraft:occludes_vibration_signals";
+    pub const DRIPSTONE_REPLACEABLE_BLOCKS: &'static str = "minecraft:dripstone_replaceable_blocks";
+    pub const SULFUR_SPIKE_REPLACEABLE_BLOCKS: &'static str = "minecraft:sulfur_spike_replaceable_blocks";
+    pub const CAVE_VINES: &'static str = "minecraft:cave_vines";
+    pub const MOSS_REPLACEABLE: &'static str = "minecraft:moss_replaceable";
+    pub const LUSH_GROUND_REPLACEABLE: &'static str = "minecraft:lush_ground_replaceable";
+    pub const AZALEA_ROOT_REPLACEABLE: &'static str = "minecraft:azalea_root_replaceable";
+    pub const ICE_SPIKE_REPLACEABLE: &'static str = "minecraft:ice_spike_replaceable";
+    pub const FOREST_ROCK_CAN_PLACE_ON: &'static str = "minecraft:forest_rock_can_place_on";
+    pub const HUGE_BROWN_MUSHROOM_CAN_PLACE_ON: &'static str = "minecraft:huge_brown_mushroom_can_place_on";
+    pub const HUGE_RED_MUSHROOM_CAN_PLACE_ON: &'static str = "minecraft:huge_red_mushroom_can_place_on";
+    pub const SNOW: &'static str = "minecraft:snow";
+    pub const MINEABLE_AXE: &'static str = "minecraft:mineable/axe";
+    pub const MINEABLE_HOE: &'static str = "minecraft:mineable/hoe";
+    pub const MINEABLE_PICKAXE: &'static str = "minecraft:mineable/pickaxe";
+    pub const MINEABLE_SHOVEL: &'static str = "minecraft:mineable/shovel";
+    pub const SWORD_EFFICIENT: &'static str = "minecraft:sword_efficient";
+    pub const SWORD_INSTANTLY_MINES: &'static str = "minecraft:sword_instantly_mines";
+    pub const SHEARS_EXTREME_BREAKING_SPEED: &'static str = "minecraft:shears_extreme_breaking_speed";
+    pub const SHEARS_MAJOR_BREAKING_SPEED: &'static str = "minecraft:shears_major_breaking_speed";
+    pub const SHEARS_MINOR_BREAKING_SPEED: &'static str = "minecraft:shears_minor_breaking_speed";
+    pub const NEEDS_DIAMOND_TOOL: &'static str = "minecraft:needs_diamond_tool";
+    pub const NEEDS_IRON_TOOL: &'static str = "minecraft:needs_iron_tool";
+    pub const NEEDS_STONE_TOOL: &'static str = "minecraft:needs_stone_tool";
+    pub const INCORRECT_FOR_NETHERITE_TOOL: &'static str = "minecraft:incorrect_for_netherite_tool";
+    pub const INCORRECT_FOR_DIAMOND_TOOL: &'static str = "minecraft:incorrect_for_diamond_tool";
+    pub const INCORRECT_FOR_IRON_TOOL: &'static str = "minecraft:incorrect_for_iron_tool";
+    pub const INCORRECT_FOR_COPPER_TOOL: &'static str = "minecraft:incorrect_for_copper_tool";
+    pub const INCORRECT_FOR_STONE_TOOL: &'static str = "minecraft:incorrect_for_stone_tool";
+    pub const INCORRECT_FOR_GOLD_TOOL: &'static str = "minecraft:incorrect_for_gold_tool";
+    pub const INCORRECT_FOR_WOODEN_TOOL: &'static str = "minecraft:incorrect_for_wooden_tool";
+    pub const FEATURES_CANNOT_REPLACE: &'static str = "minecraft:features_cannot_replace";
+    pub const LAVA_POOL_STONE_CANNOT_REPLACE: &'static str = "minecraft:lava_pool_stone_cannot_replace";
+    pub const GEODE_INVALID_BLOCKS: &'static str = "minecraft:geode_invalid_blocks";
+    pub const FROG_PREFER_JUMP_TO: &'static str = "minecraft:frog_prefer_jump_to";
+    pub const SCULK_REPLACEABLE: &'static str = "minecraft:sculk_replaceable";
+    pub const SCULK_REPLACEABLE_WORLD_GEN: &'static str = "minecraft:sculk_replaceable_world_gen";
+    pub const ANCIENT_CITY_REPLACEABLE: &'static str = "minecraft:ancient_city_replaceable";
+    pub const VIBRATION_RESONATORS: &'static str = "minecraft:vibration_resonators";
+    pub const ANIMALS_SPAWNABLE_ON: &'static str = "minecraft:animals_spawnable_on";
+    pub const ARMADILLO_SPAWNABLE_ON: &'static str = "minecraft:armadillo_spawnable_on";
+    pub const AXOLOTLS_SPAWNABLE_ON: &'static str = "minecraft:axolotls_spawnable_on";
+    pub const GOATS_SPAWNABLE_ON: &'static str = "minecraft:goats_spawnable_on";
+    pub const MOOSHROOMS_SPAWNABLE_ON: &'static str = "minecraft:mooshrooms_spawnable_on";
+    pub const PARROTS_SPAWNABLE_ON: &'static str = "minecraft:parrots_spawnable_on";
+    pub const POLAR_BEARS_SPAWNABLE_ON_ALTERNATE: &'static str = "minecraft:polar_bears_spawnable_on_alternate";
+    pub const RABBITS_SPAWNABLE_ON: &'static str = "minecraft:rabbits_spawnable_on";
+    pub const FOXES_SPAWNABLE_ON: &'static str = "minecraft:foxes_spawnable_on";
+    pub const WOLVES_SPAWNABLE_ON: &'static str = "minecraft:wolves_spawnable_on";
+    pub const FROGS_SPAWNABLE_ON: &'static str = "minecraft:frogs_spawnable_on";
+    pub const BATS_SPAWNABLE_ON: &'static str = "minecraft:bats_spawnable_on";
+    pub const CAMELS_SPAWNABLE_ON: &'static str = "minecraft:camels_spawnable_on";
+    pub const AZALEA_GROWS_ON: &'static str = "minecraft:azalea_grows_on";
+    pub const CONVERTABLE_TO_MUD: &'static str = "minecraft:convertable_to_mud";
+    pub const MANGROVE_LOGS_CAN_GROW_THROUGH: &'static str = "minecraft:mangrove_logs_can_grow_through";
+    pub const MANGROVE_ROOTS_CAN_GROW_THROUGH: &'static str = "minecraft:mangrove_roots_can_grow_through";
+    pub const SNAPS_GOAT_HORN: &'static str = "minecraft:snaps_goat_horn";
+    pub const REPLACEABLE_BY_TREES: &'static str = "minecraft:replaceable_by_trees";
+    pub const REPLACEABLE_BY_MUSHROOMS: &'static str = "minecraft:replaceable_by_mushrooms";
+    pub const ENABLES_BUBBLE_COLUMN_DRAG_DOWN: &'static str = "minecraft:enables_bubble_column_drag_down";
+    pub const ENABLES_BUBBLE_COLUMN_PUSH_UP: &'static str = "minecraft:enables_bubble_column_push_up";
+    pub const SUPPORTS_VEGETATION: &'static str = "minecraft:supports_vegetation";
+    pub const SUPPORTS_DRY_VEGETATION: &'static str = "minecraft:supports_dry_vegetation";
+    pub const SUPPORTS_CROPS: &'static str = "minecraft:supports_crops";
+    pub const SUPPORTS_STEM_CROPS: &'static str = "minecraft:supports_stem_crops";
+    pub const SUPPORTS_STEM_FRUIT: &'static str = "minecraft:supports_stem_fruit";
+    pub const SUPPORTS_PUMPKIN_STEM: &'static str = "minecraft:supports_pumpkin_stem";
+    pub const SUPPORTS_MELON_STEM: &'static str = "minecraft:supports_melon_stem";
+    pub const SUPPORTS_PUMPKIN_STEM_FRUIT: &'static str = "minecraft:supports_pumpkin_stem_fruit";
+    pub const SUPPORTS_MELON_STEM_FRUIT: &'static str = "minecraft:supports_melon_stem_fruit";
+    pub const SUPPORTS_SUGAR_CANE: &'static str = "minecraft:supports_sugar_cane";
+    pub const SUPPORTS_SUGAR_CANE_ADJACENTLY: &'static str = "minecraft:supports_sugar_cane_adjacently";
+    pub const SUPPORTS_BAMBOO: &'static str = "minecraft:supports_bamboo";
+    pub const SUPPORTS_SMALL_DRIPLEAF: &'static str = "minecraft:supports_small_dripleaf";
+    pub const SUPPORTS_BIG_DRIPLEAF: &'static str = "minecraft:supports_big_dripleaf";
+    pub const SUPPORTS_CACTUS: &'static str = "minecraft:supports_cactus";
+    pub const SUPPORTS_CHORUS_PLANT: &'static str = "minecraft:supports_chorus_plant";
+    pub const SUPPORTS_CHORUS_FLOWER: &'static str = "minecraft:supports_chorus_flower";
+    pub const SUPPORTS_NETHER_SPROUTS: &'static str = "minecraft:supports_nether_sprouts";
+    pub const SUPPORTS_AZALEA: &'static str = "minecraft:supports_azalea";
+    pub const SUPPORTS_WARPED_FUNGUS: &'static str = "minecraft:supports_warped_fungus";
+    pub const SUPPORTS_CRIMSON_FUNGUS: &'static str = "minecraft:supports_crimson_fungus";
+    pub const SUPPORTS_MANGROVE_PROPAGULE: &'static str = "minecraft:supports_mangrove_propagule";
+    pub const SUPPORTS_HANGING_MANGROVE_PROPAGULE: &'static str = "minecraft:supports_hanging_mangrove_propagule";
+    pub const SUPPORTS_NETHER_WART: &'static str = "minecraft:supports_nether_wart";
+    pub const SUPPORTS_CRIMSON_ROOTS: &'static str = "minecraft:supports_crimson_roots";
+    pub const SUPPORTS_WARPED_ROOTS: &'static str = "minecraft:supports_warped_roots";
+    pub const SUPPORTS_WITHER_ROSE: &'static str = "minecraft:supports_wither_rose";
+    pub const SUPPORTS_COCOA: &'static str = "minecraft:supports_cocoa";
+    pub const SUPPORTS_LILY_PAD: &'static str = "minecraft:supports_lily_pad";
+    pub const SUPPORTS_FROGSPAWN: &'static str = "minecraft:supports_frogspawn";
+    pub const PREVENTS_NEARBY_LEAF_DECAY: &'static str = "minecraft:prevents_nearby_leaf_decay";
+    pub const SUPPORT_OVERRIDE_CACTUS_FLOWER: &'static str = "minecraft:support_override_cactus_flower";
+    pub const SUPPORT_OVERRIDE_SNOW_LAYER: &'static str = "minecraft:support_override_snow_layer";
+    pub const CANNOT_SUPPORT_SNOW_LAYER: &'static str = "minecraft:cannot_support_snow_layer";
+    pub const CANNOT_SUPPORT_SEAGRASS: &'static str = "minecraft:cannot_support_seagrass";
+    pub const CANNOT_SUPPORT_KELP: &'static str = "minecraft:cannot_support_kelp";
+    pub const OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT: &'static str = "minecraft:overrides_mushroom_light_requirement";
+    pub const GROWS_CROPS: &'static str = "minecraft:grows_crops";
+    pub const INVALID_SPAWN_INSIDE: &'static str = "minecraft:invalid_spawn_inside";
+    pub const SNIFFER_DIGGABLE_BLOCK: &'static str = "minecraft:sniffer_diggable_block";
+    pub const SNIFFER_EGG_HATCH_BOOST: &'static str = "minecraft:sniffer_egg_hatch_boost";
+    pub const TRAIL_RUINS_REPLACEABLE: &'static str = "minecraft:trail_ruins_replaceable";
+    pub const REPLACEABLE: &'static str = "minecraft:replaceable";
+    pub const ENCHANTMENT_POWER_PROVIDER: &'static str = "minecraft:enchantment_power_provider";
+    pub const ENCHANTMENT_POWER_TRANSMITTER: &'static str = "minecraft:enchantment_power_transmitter";
+    pub const MAINTAINS_FARMLAND: &'static str = "minecraft:maintains_farmland";
+    pub const BLOCKS_WIND_CHARGE_EXPLOSIONS: &'static str = "minecraft:blocks_wind_charge_explosions";
+    pub const DOES_NOT_BLOCK_HOPPERS: &'static str = "minecraft:does_not_block_hoppers";
+    pub const SUPPRESSES_BOUNCE: &'static str = "minecraft:suppresses_bounce";
+    pub const TRIGGERS_AMBIENT_DESERT_SAND_BLOCK_SOUNDS: &'static str = "minecraft:triggers_ambient_desert_sand_block_sounds";
+    pub const TRIGGERS_AMBIENT_DESERT_DRY_VEGETATION_BLOCK_SOUNDS: &'static str = "minecraft:triggers_ambient_desert_dry_vegetation_block_sounds";
+    pub const TRIGGERS_AMBIENT_DRIED_GHAST_BLOCK_SOUNDS: &'static str = "minecraft:triggers_ambient_dried_ghast_block_sounds";
+    pub const SPELEOTHEMS: &'static str = "minecraft:speleothems";
+    pub const FOX_IMMUNE_TO: &'static str = "minecraft:fox_immune_to";
+    pub const POLAR_BEAR_IMMUNE_TO: &'static str = "minecraft:polar_bear_immune_to";
+    pub const SNOW_GOLEM_IMMUNE_TO: &'static str = "minecraft:snow_golem_immune_to";
+    pub const STRAY_IMMUNE_TO: &'static str = "minecraft:stray_immune_to";
+    pub const WITHER_IMMUNE_TO: &'static str = "minecraft:wither_immune_to";
+    pub const WITHER_SKELETON_IMMUNE_TO: &'static str = "minecraft:wither_skeleton_immune_to";
+    pub const DEFAULT_IMMUNE_TO: &'static str = "minecraft:default_immune_to";
+    pub const AIR: &'static str = "minecraft:air";
 }

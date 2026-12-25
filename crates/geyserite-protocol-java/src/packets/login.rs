@@ -106,7 +106,7 @@ impl ServerboundLoginAcknowledgedPacket {
     }
 
     pub fn encode(&self, _: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 }
 
@@ -116,7 +116,7 @@ impl MinecraftPacket for ServerboundLoginAcknowledgedPacket {
     }
 
     fn deserialize(_: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }

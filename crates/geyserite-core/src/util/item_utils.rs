@@ -54,10 +54,7 @@ impl ItemUtils {
 
     /// Check whether an item stack has an enchantment providing the given effect component.
     ///
-    /// This is the proper replacement for [`Self::get_enchantment_level`]'s "match by Bedrock
-    /// enchantment type" hack: it checks the enchantment's actual
-    /// [`EnchantmentComponent`]s (e.g. `PreventArmorChange`) via the registry-populated
-    /// `Enchantment::effects()`, matching Java's `ItemUtils.hasEffect`.
+    /// Ported from: `ItemUtils.hasEffect`
     pub fn has_effect(
         session: &GeyserSession,
         item_stack: Option<&GeyserItemStack>,

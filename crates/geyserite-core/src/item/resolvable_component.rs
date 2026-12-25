@@ -9,33 +9,8 @@
 //! - org/geysermc/geyser/item/components/resolvable/ResolvableToolProperties.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/item/components/resolvable
 //!
-//! Custom items that vanilla doesn't have use these, and since Java 26.2 also vanilla items: some of
-//! an item's *default* data components (loaded once at startup from `mappings/item_data_components.json`, per-item, not sent over the
-//! wire) reference another Java registry - e.g. `minecraft:redstone` intrinsically
-//! `provides_trim_material` = the `minecraft:redstone` entry of the `minecraft:trim_material`
-//! registry. That registry is data-driven (sent by the backend server during the configuration
-//! phase, see `RegistryCache`), so the reference can't be resolved into a concrete network ID
-//! until a session actually has that data - hence "resolvable".
-//!
-//! This module ports the three concrete `ResolvableComponent<T>` shapes Java uses
-//! (`resolvable_item_data_components.json`'s `"type"` field), each name-checked against
-//! `DataComponentRegistryPopulator.parseComponent`:
-//! - `"holder"` + `allows_direct_over_network: true` -> [`ResolvableHolderComponent`]:
-//!   resolves to `Holder.ofId(numericId)`, i.e. just the registry network ID (or is dropped
-//!   entirely if unresolved - `numericId == -1`).
-//! - `"holder"` + `allows_direct_over_network: false` -> [`ResolvableHolderReferenceComponent`]:
-//!   resolves to a plain `Integer`, which is *always* stored even when unresolved (Java's
-//!   `Integer` autoboxing means `-1` is a non-null value, unlike the `Holder` case above).
-//! - `"holder_set"` -> [`ResolvableHolderSetComponent`]: resolves to a `HolderSet` (a list of
-//!   network IDs), or an empty set if no `registry` is present at all.
-//!
-//! The Minecraft data component key (e.g. `"minecraft:provides_trim_material"`) is kept as a
-//! plain `String` rather than `geyserite_protocol_java::data::component::DataComponentType`:
-//! that enum is numeric-id-lookup-only (`DataComponentType::from_id`), has no
-//! key-string-to-variant lookup, and (per its own doc comment) some of its IDs have already
-//! drifted from upstream Java - extending it is a separate, out-of-scope concern from resolving
-//! these registry references. See [`crate::session::cache::component_cache::ComponentCache`]'s
-//! doc comment for exactly what is (and isn't) wired up to consume these resolved values.
+//! They refer to an entry of a registry that the server sends while a player joins, e.g. redstone
+//! dust to the trim material of the same name. Custom items that vanilla doesn't have use them, too.
 
 use geyserite_api::item::custom::v2::component::java::JavaTool;
 use geyserite_api::util::Holders;

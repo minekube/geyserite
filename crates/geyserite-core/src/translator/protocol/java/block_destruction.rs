@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn test_estimate_break_event_no_prior_update_starts_slow() {
-        // No cached prior stage: Java sends a very long placeholder time, expecting an update
+        // No cached prior stage: Java sends a very long time, expecting an update
         // soon (65535 / 6000).
         let (event_type, data) = estimate_break_event(None, 100, 0);
         assert_eq!(event_type, level_event::BLOCK_START_BREAK);

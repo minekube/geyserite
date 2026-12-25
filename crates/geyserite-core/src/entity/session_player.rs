@@ -377,7 +377,7 @@ impl SessionPlayerEntity {
         let (x, y, z) = self.position().block();
         let state = session.block_at((x, y, z));
         let Some(block) = state.block() else { return false };
-        let climbable = ResourceKey::parse(&BlockTag::climbable().identifier());
+        let climbable = ResourceKey::parse(BlockTag::CLIMBABLE);
         if session.tag_cache().is_block_in_tag(&climbable, block.registry_id()) {
             return true;
         }

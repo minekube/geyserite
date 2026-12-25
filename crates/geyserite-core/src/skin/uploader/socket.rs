@@ -1,6 +1,8 @@
 //! A websocket connection to the Global API that notices when it's lost
 //!
 //! Does what Geyser gets from the `WebSocketClient` of Java-WebSocket.
+//!
+//! No Java counterpart: Geyser gets this from the library Java-WebSocket.
 
 use std::time::Duration;
 

@@ -1,4 +1,6 @@
 //! What entities have to know about items
+//!
+//! Ported from: org/geysermc/geyser/item/type/DyeItem.java
 
 use bedrock_protocol_rs::packet::{ItemData, LevelSoundEventPacket};
 use bedrock_protocol_rs::types::EntityDataValue;

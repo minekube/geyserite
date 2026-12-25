@@ -168,10 +168,7 @@ impl GeyserInstrument {
         Self::resolve_component(&session.registry_cache().read(), &session.locale(), holder)
     }
 
-    /// Testable core of [`Self::from_component`], taking the registry cache and locale directly
-    /// rather than a full [`GeyserSession`] - same "narrow the dependency for testability"
-    /// pattern `ArmorItem::apply_trim_to_bedrock_nbt` (`crate::item::types`) uses for
-    /// [`RegistryCache`], since building a full `GeyserSession` in a unit test isn't practical.
+    /// [`Self::from_component`] without a session
     pub fn resolve_component(
         registries: &RegistryCache,
         locale: &str,

@@ -1,5 +1,7 @@
 //! What custom items and custom blocks add to the items of a Bedrock version: the custom content
 //! of `ItemRegistryPopulator.populate`
+//!
+//! Ported from: org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -158,7 +160,7 @@ fn add_non_vanilla_items(
             bedrock_runtime_id: runtime_id,
             bedrock_identifier: definition.bedrock_identifier().to_string(),
             java_identifier: identifier.clone(),
-            stack_size: context.number(DataComponentType::MaxStackSize).unwrap_or(1),
+            java_only: false,
             is_block: false,
             is_entity_placer: false,
             bedrock_block_runtime_id: None,

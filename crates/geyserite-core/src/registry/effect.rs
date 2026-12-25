@@ -50,6 +50,7 @@ enum Effect {
     Unmapped,
 }
 
+/// What Java uses if there is none
 fn no_extra_data() -> i32 {
     -1
 }

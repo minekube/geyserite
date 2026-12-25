@@ -3,6 +3,8 @@
 //! This intentionally records no packet metadata, connection metadata, identity, payload, error
 //! text, or clock data. The artifact is a newline-delimited JSON stream so every completed line
 //! remains consumable when the process is terminated unexpectedly.
+//!
+//! No Java counterpart: it only serves the join tests of this repository.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};

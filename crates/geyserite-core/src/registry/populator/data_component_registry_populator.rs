@@ -3,9 +3,8 @@
 //! Ported from: org/geysermc/geyser/registry/populator/DataComponentRegistryPopulator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/populator/DataComponentRegistryPopulator.java
 //!
-//! Java's `DataComponentRegistryPopulator.load()` loads static per-item defaults and the smaller
-//! set of session-resolvable defaults. Both are identifier-keyed here so the deliberately
-//! preserved historic Java-item ordering cannot attach one item's mapping data to another item.
+//! What an item has without the server saying so. Some of it depends on registries of the server and
+//! is resolved when a player joins.
 
 use std::{collections::HashMap, sync::OnceLock};
 
@@ -16,30 +15,12 @@ use geyserite_protocol_java::data::{read_data_component_patch, DataComponents};
 use crate::item::ResolvableComponent;
 use crate::registry::r#type::{java_item_identifier, NonVanillaItem};
 
-/// `Registries.RESOLVABLE_DEFAULT_DATA_COMPONENTS` equivalent: every vanilla item's resolvable
-/// default components, keyed by Java identifier (e.g. `"minecraft:redstone"`) rather than
-/// positional Java item ID.
-///
-/// Java indexes this list positionally by `Item.javaId()`, matching
-/// `Registries.JAVA_ITEM_IDENTIFIERS`' (i.e. the real upstream Minecraft item registry) order.
-/// This port's own `java_id()` (`crate::item::items`) does *not* match that order for
-/// pre-existing items - `resources/mappings/items.json` deliberately preserves this port's older
-/// item ordering across the `upstream/GeyserMC/mappings` pin bump that introduced this file (see
-/// `upstream: bump GeyserMC/mappings 366baa68..efe0f2c (Java 26.1/26.2 data) (#122)`'s commit
-/// message), to avoid silently reassigning every existing item's `java_id`. Concretely: the raw
-/// `upstream/GeyserMC/mappings/resolvable_item_data_components.json` array's index 745 is
-/// `minecraft:redstone` (verified against `upstream/GeyserMC/mappings/items.json` at the same
-/// pin), but this port's `resources/mappings/items.json` has `minecraft:trapped_chest` at index
-/// 745 - a raw positional copy would have silently attached the wrong item's resolvable
-/// components. `resources/mappings/resolvable_item_data_components.json` is therefore *not* a
-/// straight copy of the upstream file: it's re-keyed by Java identifier (joined against
-/// `upstream/GeyserMC/mappings/items.json` at the same pin) so this loader can look entries up by
-/// identifier - stable regardless of either side's positional ordering - instead of by index.
+/// Ported from: `Registries.RESOLVABLE_DEFAULT_DATA_COMPONENTS`. The resource has the identifiers
+/// of the items, not their positions as the one of Java.
 static RESOLVABLE_COMPONENTS: OnceLock<std::collections::HashMap<String, Vec<ResolvableComponent>>> =
     OnceLock::new();
 
-/// Java's `Registries.DEFAULT_DATA_COMPONENTS`, re-keyed by Java item identifier. This avoids
-/// incorrectly joining to this port's deliberately preserved historic numeric item ordering.
+/// Ported from: `Registries.DEFAULT_DATA_COMPONENTS`
 static DEFAULT_COMPONENTS: OnceLock<HashMap<String, DataComponents>> = OnceLock::new();
 
 /// Populates the data component registry with default item components
@@ -237,17 +218,7 @@ pub fn default_components(java_id: i32) -> Option<&'static DataComponents> {
 /// Every loaded `(item identifier, resolvable components)` entry - i.e. every item that actually
 /// has resolvable default components at all.
 ///
-/// Used by [`crate::session::cache::component_cache::ComponentCache::resolve_components`] instead
-/// of iterating `Registries.JAVA_ITEMS` the way Java's `ComponentCache.resolveComponents()` does
-/// (`for (Item item : Registries.JAVA_ITEMS.get())`, skipping items with
-/// `resolvableComponents().isEmpty()`): this port's `crate::item::items` registry only holds
-/// `Item` instances for a small subset of items that need custom Rust translation behavior (e.g.
-/// `ArmorItem`, `PotionItem`) - not one per real Minecraft item the way Java's `Item` class does -
-/// so most items with resolvable components (e.g. `minecraft:diamond`, `minecraft:wooden_spear`,
-/// every music disc) have no corresponding `crate::item::items` entry to iterate at all. Iterating
-/// this loader's own loaded map directly is equivalent to Java's loop *after* its
-/// `resolvableComponents().isEmpty()` skip - the only items Java's loop does anything for - and
-/// doesn't depend on this port separately having registered every vanilla item as an `Item`.
+/// Items without any are not in here, which Java's loop over all items skips
 pub fn resolvable_component_entries()
 -> impl Iterator<Item = (&'static str, &'static [ResolvableComponent])> {
     let vanilla = RESOLVABLE_COMPONENTS

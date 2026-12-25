@@ -33,7 +33,7 @@ impl PacketWriter {
     /// Create a new packet writer
     ///
     /// Spawns a background task that writes packets to the file asynchronously
-    pub fn new(file_path: PathBuf, _buffer_size: usize) -> CaptureResult<Self> {
+    pub fn new(file_path: PathBuf) -> CaptureResult<Self> {
         let (sender, receiver) = unbounded_channel();
 
         tracing::info!("[WRITER] Creating metadata-only packet writer");

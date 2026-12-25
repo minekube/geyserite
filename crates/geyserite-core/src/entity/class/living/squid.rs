@@ -55,8 +55,10 @@ impl EntityClass for SquidEntity {
         }
     }
 
+    // Java ignores these two as well
     fn set_pitch(&self, _cx: Cx, _pitch: f32) {}
 
+    // As in Java
     fn set_head_yaw(&self, _cx: Cx, _head_yaw: f32) {}
 
     fn set_motion(&self, cx: Cx, motion: Vec3f) {

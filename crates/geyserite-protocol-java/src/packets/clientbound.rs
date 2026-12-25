@@ -313,11 +313,11 @@ pub struct ClientboundLowDiskSpaceWarningPacket;
 
 impl MinecraftPacket for ClientboundLowDiskSpaceWarningPacket {
     fn serialize(&self, _buf: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 
     fn deserialize(_buf: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }
@@ -1877,11 +1877,11 @@ pub struct ClientboundChunkBatchStartPacket;
 
 impl MinecraftPacket for ClientboundChunkBatchStartPacket {
     fn serialize(&self, _: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 
     fn deserialize(_: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }
@@ -7049,7 +7049,7 @@ pub struct MapData {
 /// Map item data packet
 ///
 /// Reference: https://wiki.vg/Protocol#Map_Data
-/// Ported from: ClientboundMapItemDataPacket.java
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundMapItemDataPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundMapItemDataPacket {
     /// Map ID
@@ -7561,11 +7561,11 @@ pub struct ClientboundStartConfigurationPacket;
 
 impl MinecraftPacket for ClientboundStartConfigurationPacket {
     fn serialize(&self, _: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 
     fn deserialize(_: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }
@@ -8004,11 +8004,11 @@ pub struct ClientboundClearDialogPacket;
 
 impl MinecraftPacket for ClientboundClearDialogPacket {
     fn serialize(&self, _: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 
     fn deserialize(_: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }
@@ -8092,11 +8092,11 @@ pub struct ClientboundFinishConfigurationPacket;
 
 impl MinecraftPacket for ClientboundFinishConfigurationPacket {
     fn serialize(&self, _: &mut BytesMut) {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
     }
 
     fn deserialize(_: &mut Bytes) -> Result<Self> {
-        // No payload - marker packet per protocol spec
+        // The packet has no fields in Java
         Ok(Self)
     }
 }

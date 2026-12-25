@@ -8,6 +8,7 @@
 //! Ported from: org/geysermc/geyser/item/type/WolfArmorItem.java
 //! Ported from: org/geysermc/geyser/item/type/WritableBookItem.java
 //! Ported from: org/geysermc/geyser/item/type/WrittenBookItem.java
+//! Ported from: org/geysermc/geyser/registry/type/ItemMappings.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/item/ItemTranslator.java
 //!
 //! This module handles the translation of items between Java Edition and Bedrock Edition.
@@ -18,6 +19,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use crate::inventory::GeyserItemStack;
+use crate::item::r#type::armor_item::translate_trim;
 use crate::item::tooltip_options::{self, TooltipOptions};
 use crate::item::Rarity;
 use crate::level::block::java_block::JavaBlock;
@@ -381,33 +383,9 @@ fn can_modify(
         .collect()
 }
 
-/// The set of Java item identifiers that are registered as `ArmorItem` (or a subclass of it) in
-/// upstream `Items.java` - i.e. the items whose `translateComponentsToBedrock` reads
-/// `DataComponentTypes.TRIM` (see `ArmorItem.java`).
+/// Whether Java registers it as `ArmorItem` or `DyeableArmorItem`
 ///
-/// This is a **literal, exhaustive port** of every `register(new ArmorItem(...))` /
-/// `register(new DyeableArmorItem(...))` call in
-/// `upstream/GeyserMC/Geyser/core/src/main/java/org/geysermc/geyser/item/Items.java` - not a
-/// name/suffix heuristic. Verified against that file directly (`grep -nE
-/// "helmet|chestplate|leggings|boots|horse_armor"`) to make sure nothing was missed or wrongly
-/// included:
-/// - `turtle_helmet` and all metal-tier helmet/chestplate/leggings/boots (copper, chainmail,
-///   iron, diamond, golden, netherite) are `ArmorItem`.
-/// - `leather_{helmet,chestplate,leggings,boots}` and `leather_horse_armor` are
-///   `DyeableArmorItem`, which `extends ArmorItem` without overriding
-///   `translateComponentsToBedrock` beyond calling `super` first - so they inherit the trim
-///   behavior too.
-/// - `wolf_armor` is deliberately excluded: `WolfArmorItem extends Item` directly (not
-///   `ArmorItem`), so Java never reads a trim component for it.
-/// - `copper_horse_armor`/`iron_horse_armor`/`golden_horse_armor`/`diamond_horse_armor`/
-///   `netherite_horse_armor` are deliberately excluded: they're plain `Item`, not
-///   `DyeableArmorItem` (only the leather variant is).
-///
-/// This is a scoped-down substitute for real polymorphic `Item` dispatch (which does not exist
-/// in this codebase for any item type yet - see `ArmorItem`'s doc comment in
-/// `crate::item::types` for the full story of why). If that dispatch is ever built, this
-/// function (and its one call site here) can be deleted in favor of a real virtual
-/// `translate_components_to_bedrock` call.
+/// Ported from: `Items`. The armor of wolves and horses, except of leather, is a plain `Item` there.
 fn is_armor_trim_capable(java_identifier: &str) -> bool {
     const ARMOR_TRIM_CAPABLE_ITEMS: &[&str] = &[
         "minecraft:turtle_helmet",
@@ -582,11 +560,9 @@ fn build_bedrock_nbt(
         tag.insert("customColor".to_string(), nbtx::Value::Int(color));
     }
 
-    // Armor trim (smithing template result) - only for items Java registers as `ArmorItem`
-    // (or a subclass); see `is_armor_trim_capable`'s doc comment for the exact set.
     if is_armor_trim_capable(java_identifier) {
         let registries = session.registry_cache().read();
-        crate::item::types::ArmorItem::apply_trim_to_bedrock_nbt(data_components, &registries, &mut tag);
+        translate_trim(data_components, &registries, &mut tag);
     }
 
     apply_book_components_to_bedrock_nbt(
@@ -941,19 +917,6 @@ const VARYING_DAMAGE: [&str; 8] = [
     "minecraft:suspicious_stew",
 ];
 
-/// No item of Bedrock is one of these
-///
-/// Ported from: `javaOnlyItems` in `ItemRegistryPopulator`
-pub(crate) const JAVA_ONLY: [&str; 7] = [
-    "minecraft:spectral_arrow",
-    "minecraft:tipped_arrow",
-    "minecraft:knowledge_book",
-    "minecraft:debug_stick",
-    "minecraft:furnace_minecart",
-    "minecraft:test_block",
-    "minecraft:test_instance_block",
-];
-
 /// Item mappings for a session
 ///
 /// Contains version-specific mappings between Java and Bedrock item IDs
@@ -1131,7 +1094,10 @@ impl ItemMappings {
                         || VARYING_DAMAGE.contains(&mapping.java_identifier.as_str())
                 }
             })
-            .filter(|mapping| !JAVA_ONLY.contains(&mapping.java_identifier.as_str()))
+            .filter(|mapping| !mapping.java_only)
+            // Java gives players the furnace instead of the hopper minecart they took, unless custom
+            // content is turned off
+            .filter(|mapping| mapping.java_identifier != "minecraft:furnace_minecart")
             .min_by_key(|mapping| mapping.java_id)
     }
 

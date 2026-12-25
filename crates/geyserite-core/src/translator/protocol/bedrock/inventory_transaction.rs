@@ -1,6 +1,7 @@
 //! What the client did with an item: dropped it, used it on a block, an entity or in the air
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/bedrock/BedrockInventoryTransactionTranslator.java
+//! Ported from: org/geysermc/geyser/item/type/SpawnEggItem.java
 
 use std::sync::Arc;
 

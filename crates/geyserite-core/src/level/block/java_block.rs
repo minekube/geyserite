@@ -5,8 +5,21 @@
 //! Ported from: org/geysermc/geyser/level/block/type/BannerBlock.java
 //! Ported from: org/geysermc/geyser/level/block/type/ChestBlock.java
 //! Ported from: org/geysermc/geyser/level/block/type/WallSkullBlock.java
+//! Ported from: org/geysermc/geyser/level/block/property/Property.java
+//! Ported from: org/geysermc/geyser/level/block/property/BasicEnumProperty.java
+//! Ported from: org/geysermc/geyser/level/block/property/BooleanProperty.java
+//! Ported from: org/geysermc/geyser/level/block/property/EnumProperty.java
+//! Ported from: org/geysermc/geyser/level/block/property/IntegerProperty.java
+//! Ported from: org/geysermc/geyser/level/block/property/Properties.java
+//! Ported from: org/geysermc/geyser/level/block/property/ChestType.java
+//! Ported from: org/geysermc/geyser/level/block/property/FrontAndTop.java
+//! Ported from: org/geysermc/geyser/level/block/type/ButtonBlock.java
+//! Ported from: org/geysermc/geyser/level/block/type/FurnaceBlock.java
+//! Ported from: org/geysermc/geyser/level/block/type/TrapDoorBlock.java
+//! Ported from: org/geysermc/geyser/item/type/BlockItem.java
 //!
-//! `block_states.json` is extracted from Blocks.java by `tools/extract_block_states.ts`.
+//! `block_states.json` has the blocks of Blocks.java with the values of their properties. It is
+//! extracted by `tools/extract_block_states.ts`.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -682,6 +695,25 @@ mod tests {
         assert!(!block("minecraft:zombie_head").is_player_head());
         assert_eq!(block("oak_shelf").block_entity_type(), Some(BlockEntityType::Shelf));
         assert_eq!(block("stone").block_entity_type(), None);
+    }
+
+    /// The values that aren't in the order of the alphabet decide the ids of the states
+    #[test]
+    fn values_have_the_order_of_java() {
+        let values = |id: &str, property: &str| {
+            let block = JavaBlock::by_identifier(id).unwrap();
+            let (_, values) = block.states.iter().find(|(name, _)| name == property).unwrap();
+            values.clone()
+        };
+        assert_eq!(values("chest", "type"), ["single", "left", "right"]);
+        let orientations = values("crafter", "orientation");
+        assert_eq!(orientations.len(), 12);
+        assert_eq!(orientations[0], "down_east");
+        let instruments = values("note_block", "instrument");
+        assert_eq!(instruments.len(), 27);
+        let pling = instruments.iter().position(|it| it == "pling").unwrap();
+        let trumpets = ["trumpet", "trumpet_exposed", "trumpet_oxidized", "trumpet_weathered"];
+        assert_eq!(instruments[pling + 1..pling + 5], trumpets);
     }
 
     #[test]

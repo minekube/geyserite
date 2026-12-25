@@ -1,6 +1,8 @@
 //! Base inventory implementation
 //!
 //! Ported from: org/geysermc/geyser/inventory/Inventory.java
+//! Ported from: org/geysermc/geyser/inventory/CartographyContainer.java
+//! Ported from: org/geysermc/geyser/inventory/Generic9X3Container.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/Inventory.java
 
 use std::collections::HashMap;
