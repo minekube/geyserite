@@ -21,6 +21,8 @@ use crate::level::block::java_block::{BlockClass, JavaBlock};
 use crate::level::block::BlockState;
 use crate::registry::BlockRegistries;
 use crate::session::GeyserSession;
+use crate::skin::fake_head_provider::{is_player_head, restore_original_skin, HELMET_SLOT};
+use crate::skin::Avatar;
 use crate::translator::PacketTranslator;
 use crate::util::block_utils::{self, get_block_position_on_face, restore_correct_block_and_item};
 
@@ -352,6 +354,7 @@ fn use_item_in_air(session: &GeyserSession, packet: &InventoryTransactionPacket,
     }
 
     session.use_item(Hand::MainHand);
+    restore_skin_below_swapped_head(session, packet);
 
     if session.tag_cache().is_bundle(stack.java_id()) {
         session.bundle_cache().write().await_release(session.ticks() as i64);
@@ -359,6 +362,27 @@ fn use_item_in_air(session: &GeyserSession, packet: &InventoryTransactionPacket,
 }
 
 /// The server only tells the other players about the sound
+/// The player swaps an armor piece with the one in the hand. The inventory follows only once the
+/// server has answered, but by then the skin has to be back.
+fn restore_skin_below_swapped_head(session: &GeyserSession, packet: &InventoryTransactionPacket) {
+    const ARMOR: i8 = 6;
+    let ([action], [slots, ..]) = (packet.actions.as_slice(), packet.legacy_slots.as_slice()) else {
+        return;
+    };
+    let swaps_helmet = slots.container_id == ARMOR
+        && action.from_item.runtime_id != 0
+        && action.from_item.count > 0
+        && (0..=8).contains(&packet.hotbar_slot)
+        && slots.slots.first() == Some(&0);
+    if !swaps_helmet {
+        return;
+    }
+    let helmet = session.player_inventory().read().get_item(HELMET_SLOT as usize).clone();
+    if is_player_head(session, &helmet) {
+        restore_original_skin(session, Avatar::own(session));
+    }
+}
+
 fn play_goat_horn(session: &GeyserSession, packet: &InventoryTransactionPacket, horn: &GeyserItemStack) {
     let component = horn.get_component(
         "minecraft:goat_horn",
@@ -631,11 +655,10 @@ fn relative_entity_click(
 mod tests {
     use super::*;
     use crate::inventory::holder::block::block_state_id;
-    use crate::session::cache::{CachedChunk, ChunkPosition};
     use bedrock_protocol_rs::packet::{BlockPosition, InventoryActionData, InventorySource, ItemData};
     use bytes::{Bytes, BytesMut};
     use geyserite_protocol_java::packets::serverbound::{
-        ServerboundAttackPacket, ServerboundContainerClickPacket, ServerboundPlayerActionPacket,
+        ServerboundContainerClickPacket, ServerboundPlayerActionPacket,
         ServerboundSpectatorActionPacket, ServerboundSwingPacket, ServerboundUseItemPacket,
     };
 
@@ -679,7 +702,7 @@ mod tests {
         crate::registry::Registries::load();
         let session = GeyserSession::for_test().await;
         session.set_spawned(true);
-        session.chunk_cache().write().add_chunk(CachedChunk::new(ChunkPosition::new(0, 0), 24));
+        session.chunk_cache().write().add_empty_chunk(0, 0);
         for (slot, item, amount) in items {
             let id = session.item_mappings().get_by_identifier(item).unwrap().java_id;
             session.player_inventory_mut().set_item(*slot, GeyserItemStack::new(id, *amount));
@@ -705,7 +728,7 @@ mod tests {
 
     /// Clicks on the top of the block at 1, 0, 1, which is the state
     fn click_block(session: &GeyserSession, state: &str) {
-        session.chunk_cache().write().set_block_at(1, 0, 1, block_state_id(state));
+        session.chunk_cache().write().update_block(1, 0, 1, block_state_id(state));
         session.set_last_interaction_time(0);
         let packet = InventoryTransactionPacket {
             block_position: BlockPosition { x: 1, y: 0, z: 1 },

@@ -39,8 +39,8 @@ impl PacketTranslator<ClientboundStartConfigurationPacket> for JavaStartConfigur
         let render_distance = session.server_render_distance();
         chunk::send_empty_chunks(
             session,
-            player_pos.x as i32,
-            player_pos.z as i32,
+            player_pos.x.floor() as i32,
+            player_pos.z.floor() as i32,
             render_distance,
             false, // not extended
         );

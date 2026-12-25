@@ -49,7 +49,7 @@ pub fn change_bedrock_nether_id(is_above_nether_bedrock_building: bool) {
 }
 
 /// Represents a Bedrock dimension with its properties
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BedrockDimension {
     /// Minimum Y coordinate
     pub min_y: i32,

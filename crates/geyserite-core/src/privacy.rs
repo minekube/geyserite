@@ -347,9 +347,7 @@ mod tests {
         let output = capture_log(&policy, |_| {
             ready.wait();
             release.wait();
-            crate::translator::protocol::java::block_entity_data::log_custom_skull(
-                deferred, 0, false, false,
-            );
+            crate::translator::level::block::entity::log_invalid_skull((1, 2, 3), deferred);
         });
         updater.join().expect("policy update worker");
         assert!(output.contains(WITHHELD));
@@ -370,7 +368,7 @@ mod tests {
             );
             crate::skin::uploader::log_skin_uploader_remote_error(policy.detail(remote_text));
             crate::skin::uploader::log_skin_uploader_remote_message(1, policy.detail(remote_text));
-            crate::skin::uploader::log_skin_upload_result(false, policy.detail("2533274791234567"));
+            crate::skin::uploader::log_failed_skin_upload(policy.detail("2533274791234567"));
             crate::translator::protocol::java::inventory::container_set_content::log_container_content_overflow(
                 policy.detail("Eve"),
                 9,
@@ -431,8 +429,8 @@ mod tests {
             crate::translator::protocol::java::inventory::mount_screen_open::log_mount_inventory_opened(
                 7, text_sentinel.len(), 8,
             );
-            crate::translator::protocol::java::block_entity_data::log_custom_skull(
-                policy.detail("Eve"), text_sentinel.len(), true, true,
+            crate::translator::level::block::entity::log_invalid_skull(
+                (1, 2, 3), policy.detail("Eve"),
             );
             crate::translator::protocol::java::tracked_waypoint::log_tracked_waypoint(
                 crate::session::cache::WaypointOperation::Track,
@@ -474,7 +472,7 @@ mod tests {
             );
             crate::skin::uploader::log_skin_uploader_remote_error(policy.detail(remote_text));
             crate::skin::uploader::log_skin_uploader_remote_message(1, policy.detail(remote_text));
-            crate::skin::uploader::log_skin_upload_result(true, policy.detail("2533274791234567"));
+            crate::skin::uploader::log_failed_skin_upload(policy.detail("2533274791234567"));
             crate::translator::protocol::java::inventory::container_set_content::log_container_content_overflow(
                 policy.detail("Eve"),
                 9,
@@ -535,8 +533,8 @@ mod tests {
             crate::translator::protocol::java::inventory::mount_screen_open::log_mount_inventory_opened(
                 7, text_sentinel.len(), 8,
             );
-            crate::translator::protocol::java::block_entity_data::log_custom_skull(
-                policy.detail("Eve"), text_sentinel.len(), true, true,
+            crate::translator::level::block::entity::log_invalid_skull(
+                (1, 2, 3), policy.detail("Eve"),
             );
             crate::translator::protocol::java::tracked_waypoint::log_tracked_waypoint(
                 crate::session::cache::WaypointOperation::Track,
@@ -608,8 +606,7 @@ mod tests {
         assert!(java_login.contains("privacy_policy.detail(&pkt.username)"));
         assert!(geyser.contains("self.privacy_policy.detail(bedrock_username)"));
         assert!(pending_auth.contains("self.privacy_policy.detail(user_key)"));
-        assert!(uploader.contains("runtime_detail(&response.xuid)"));
-        assert!(!uploader.contains("detail(&response.xuid).to_string()"));
+        assert!(uploader.contains("runtime_detail(&session.bedrock_username())"));
         assert!(skin_manager.contains("runtime_detail(&skin.skin_id)"));
         assert!(downstream.contains("Payload=redacted"));
         assert!(!downstream.contains("runtime_debug"));

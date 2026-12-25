@@ -85,11 +85,8 @@ impl PacketTranslator<ServerboundPlayerActionPacket> for BedrockPlayerActionTran
                 session.send_packet(&event_packet);
 
                 // Resend attributes to fix rare cases where player thinks they're not dead
-                let attrs_packet = UpdateAttributesPacket::new(expected_id)
-                    .with_tick(0);
-                // Note: attributes need to be added from player.attributes_list()
-                // This is a simplified version - the actual implementation should
-                // iterate over player.attributes_list() and add each attribute
+                let mut attrs_packet = UpdateAttributesPacket::new(expected_id);
+                attrs_packet.attributes = player.attributes_list();
                 session.send_packet(&attrs_packet);
 
                 // Update bounding box (required since 1.19.40)
@@ -112,8 +109,8 @@ impl PacketTranslator<ServerboundPlayerActionPacket> for BedrockPlayerActionTran
                 session.send_packet(&status_packet);
 
                 // Resend attributes
-                let attrs_packet = UpdateAttributesPacket::new(expected_id)
-                    .with_tick(0);
+                let mut attrs_packet = UpdateAttributesPacket::new(expected_id);
+                attrs_packet.attributes = player.attributes_list();
                 session.send_packet(&attrs_packet);
 
                 tracing::debug!("Dimension change acknowledged");
@@ -130,12 +127,10 @@ impl PacketTranslator<ServerboundPlayerActionPacket> for BedrockPlayerActionTran
                 // double-fire lectern/item-frame interactions; removed to match upstream.
             }
             PlayerActionType::StartSneak => {
-                session.send_player_command(PlayerState::StartSneaking);
                 session.start_sneaking(true);
                 tracing::trace!("Player started sneaking");
             }
             PlayerActionType::StopSneak => {
-                session.send_player_command(PlayerState::StopSneaking);
                 session.stop_sneaking(true);
                 tracing::trace!("Player stopped sneaking");
             }
@@ -150,7 +145,7 @@ impl PacketTranslator<ServerboundPlayerActionPacket> for BedrockPlayerActionTran
                 tracing::trace!("Player stopped sprinting");
             }
             PlayerActionType::StartGlide => {
-                session.send_player_command(PlayerState::StartFlyingWithElytra);
+                session.send_player_command(PlayerState::StartElytraFlying);
                 tracing::trace!("Player started gliding");
             }
             PlayerActionType::StopGlide => {

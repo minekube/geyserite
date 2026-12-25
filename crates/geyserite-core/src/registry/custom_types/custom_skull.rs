@@ -1,214 +1,149 @@
-//! Custom skull block type
+//! A player head that is a custom block for Bedrock instead of an entity
 //!
 //! Ported from: org/geysermc/geyser/registry/type/CustomSkull.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/type/CustomSkull.java
 
-use crate::block::custom::{
-    BoxComponent, CustomBlockComponents, CustomBlockData,
-    CustomBlockPermutation, CustomBlockState, Transformation,
+use std::sync::Arc;
+
+use geyserite_api::block::custom::component::{
+    BoxComponent, GeometryComponent, TransformationComponent,
+};
+use geyserite_api::block::custom::CustomBlockPermutation;
+
+use crate::level::block::{
+    GeyserCustomBlockComponents, GeyserCustomBlockComponentsBuilder, GeyserCustomBlockData,
+    GeyserMaterialInstance,
 };
 
-/// Custom skull block data
-///
-/// Ported from: org/geysermc/geyser/registry/type/CustomSkull.java
-/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/type/CustomSkull.java
-#[derive(Debug, Clone)]
+const BITS_A: &str = "geyser_skull:bits_a";
+const BITS_B: &str = "geyser_skull:bits_b";
+
+/// Where a head looks to, for the walls and for each quarter of the 16 directions on the floor
+const ROTATIONS: [i32; 4] = [0, -90, 180, 90];
+
+#[derive(Debug)]
 pub struct CustomSkull {
-    /// Skin hash for this skull
     pub skin_hash: String,
-    /// Custom block data for rendering
-    pub custom_block_data: CustomBlockData,
+    pub block: Arc<GeyserCustomBlockData>,
 }
 
 impl CustomSkull {
-    /// Property name for bits A (0-6)
-    pub const BITS_A_PROPERTY: &'static str = "geyser_skull:bits_a";
-    /// Property name for bits B (0-2)
-    pub const BITS_B_PROPERTY: &'static str = "geyser_skull:bits_b";
+    pub fn new(skin_hash: &str) -> Result<Self, String> {
+        let material = GeyserMaterialInstance::builder()
+            .texture(Some(format!("geyser.{skin_hash}_player_skin")))
+            .render_method(Some("alpha_test".to_string()))
+            .face_dimming(true)
+            .ambient_occlusion(true)
+            .build();
+        let components = GeyserCustomBlockComponents::builder()
+            .destructible_by_mining(1.5)?
+            .material_instance("*".to_string(), material)
+            .light_dampening(0)?
+            .place_air(true)
+            .build();
 
-    /// Rotation values for skull orientations
-    const ROTATIONS: [i32; 4] = [0, -90, 180, 90];
-
-    /// Create a new custom skull
-    pub fn new(skin_hash: impl Into<String>) -> Self {
-        let skin_hash = skin_hash.into();
-
-        // Build permutations
-        let mut permutations = Vec::new();
-        Self::add_default_permutation(&mut permutations);
-        Self::add_floor_permutations(&mut permutations);
-        Self::add_wall_permutations(&mut permutations);
-
-        // Build custom block data
-        let custom_block_data = CustomBlockData::builder()
-            .name(format!("player_skull_{}", skin_hash))
-            .int_property(Self::BITS_A_PROPERTY, (0..=6).collect())
-            .int_property(Self::BITS_B_PROPERTY, (0..=2).collect())
-            .permutations(permutations)
-            .build()
-            .expect("Failed to build custom skull block data");
-
-        Self {
-            skin_hash,
-            custom_block_data,
+        let mut permutations = vec![permutation(0, 0, components_of("hand", 180)?)];
+        for rotation in 0..16 {
+            let quarter = ["a", "b", "c", "d"][rotation as usize % 4];
+            let floor = components_of(&format!("floor_{quarter}"), ROTATIONS[rotation as usize / 4])?;
+            let floor = with_box(floor, BoxComponent::new(-4.0, 0.0, -4.0, 8.0, 8.0, 8.0))?;
+            let (a, b) = floor_bits(rotation);
+            permutations.push(permutation(a, b, floor));
         }
+        for (wall, rotation) in (1..).zip(ROTATIONS) {
+            let wall_box = BoxComponent::new(-4.0, 4.0, 0.0, 8.0, 8.0, 8.0);
+            let components = with_box(components_of("wall", rotation)?, wall_box)?;
+            permutations.push(permutation(wall, 0, components));
+        }
+
+        let block = GeyserCustomBlockData::builder()
+            .name(format!("player_skull_{skin_hash}"))
+            .components(components)
+            // Exactly 21 states
+            .int_property(BITS_A.to_string(), (0..=6).collect())
+            .int_property(BITS_B.to_string(), (0..=2).collect())
+            .permutations(permutations)
+            .build()?;
+        Ok(Self { skin_hash: skin_hash.to_string(), block })
     }
 
-    /// Get the block state for a wall-mounted skull
-    ///
-    /// # Arguments
-    /// * `wall_direction` - Wall direction in degrees (0=South, 90=West, 180=North, 270=East)
-    pub fn get_wall_block_state(&self, wall_direction: i32) -> CustomBlockState {
-        let direction = match wall_direction {
-            0 => 2,   // South
+    pub fn identifier(&self) -> &str {
+        self.block.identifier()
+    }
+
+    /// Ported from: `CustomSkull.getWallBlockState`
+    pub fn wall_state(&self, degrees: i32) -> String {
+        let direction = match degrees {
             90 => 3,  // West
             180 => 0, // North
             270 => 1, // East
-            _ => panic!("Unknown skull wall direction: {}", wall_direction),
+            _ => 2,   // South
         };
-
-        CustomBlockState::new(&self.custom_block_data.name)
-            .with_int(Self::BITS_A_PROPERTY, direction + 1)
-            .with_int(Self::BITS_B_PROPERTY, 0)
+        state(direction + 1, 0)
     }
 
-    /// Get the block state for a floor skull
-    ///
-    /// # Arguments
-    /// * `floor_rotation` - Floor rotation (0-15)
-    pub fn get_floor_block_state(&self, floor_rotation: i32) -> CustomBlockState {
-        CustomBlockState::new(&self.custom_block_data.name)
-            .with_int(Self::BITS_A_PROPERTY, (5 + floor_rotation) % 7)
-            .with_int(Self::BITS_B_PROPERTY, (5 + floor_rotation) / 7)
+    /// Ported from: `CustomSkull.getFloorBlockState`
+    pub fn floor_state(&self, rotation: i32) -> String {
+        let (a, b) = floor_bits(rotation);
+        state(a, b)
     }
+}
 
-    /// Add the default permutation (hand-held skull)
-    fn add_default_permutation(permutations: &mut Vec<CustomBlockPermutation>) {
-        let mut components = CustomBlockComponents::default();
-        components.geometry = Some("geometry.geyser.player_skull_hand".to_string());
-        components.transformation = Some(Transformation {
-            rotation: (0, 180, 0),
-            scale: (1.0, 1.0, 1.0),
-            translation: (0.0, 0.0, 0.0),
-        });
+fn floor_bits(rotation: i32) -> (i32, i32) {
+    ((5 + rotation) % 7, (5 + rotation) / 7)
+}
 
-        let condition = format!(
-            "query.block_property('{}') == 0 && query.block_property('{}') == 0",
-            Self::BITS_A_PROPERTY,
-            Self::BITS_B_PROPERTY
-        );
-        permutations.push(CustomBlockPermutation::new(components, condition));
-    }
+/// The properties as they are written in the keys of `BlockMappings.custom_states`
+fn state(a: i32, b: i32) -> String {
+    format!("{BITS_A}={a},{BITS_B}={b}")
+}
 
-    /// Add floor permutations (16 rotations split across properties)
-    fn add_floor_permutations(permutations: &mut Vec<CustomBlockPermutation>) {
-        let quadrant_names = ["a", "b", "c", "d"];
+fn components_of(model: &str, rotation: i32) -> Result<GeyserCustomBlockComponentsBuilder, String> {
+    let geometry = GeometryComponent::new(format!("geometry.geyser.player_skull_{model}"), None);
+    let transformation =
+        TransformationComponent::new(0, rotation, 0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0);
+    GeyserCustomBlockComponents::builder().geometry(geometry).transformation(transformation)
+}
 
-        for quadrant in 0..4 {
-            for i in 0..4 {
-                let floor_rotation = 4 * quadrant + i;
+fn with_box(
+    components: GeyserCustomBlockComponentsBuilder,
+    shape: BoxComponent,
+) -> Result<GeyserCustomBlockComponentsBuilder, String> {
+    components.selection_box(shape.clone())?.collision_box(shape)
+}
 
-                let mut components = CustomBlockComponents::default();
-                components.selection_box = Some(Self::floor_box());
-                components.collision_box = Some(Self::floor_box());
-                components.geometry = Some(format!(
-                    "geometry.geyser.player_skull_floor_{}",
-                    quadrant_names[i]
-                ));
-                components.transformation = Some(Transformation {
-                    rotation: (0, Self::ROTATIONS[quadrant], 0),
-                    scale: (1.0, 1.0, 1.0),
-                    translation: (0.0, 0.0, 0.0),
-                });
-
-                let bits_a = (5 + floor_rotation as i32) % 7;
-                let bits_b = (5 + floor_rotation as i32) / 7;
-                let condition = format!(
-                    "query.block_property('{}') == {} && query.block_property('{}') == {}",
-                    Self::BITS_A_PROPERTY,
-                    bits_a,
-                    Self::BITS_B_PROPERTY,
-                    bits_b
-                );
-                permutations.push(CustomBlockPermutation::new(components, condition));
-            }
-        }
-    }
-
-    /// Add wall permutations (4 directions)
-    fn add_wall_permutations(permutations: &mut Vec<CustomBlockPermutation>) {
-        for i in 0..4 {
-            let mut components = CustomBlockComponents::default();
-            components.selection_box = Some(Self::wall_box());
-            components.collision_box = Some(Self::wall_box());
-            components.geometry = Some("geometry.geyser.player_skull_wall".to_string());
-            components.transformation = Some(Transformation {
-                rotation: (0, Self::ROTATIONS[i], 0),
-                scale: (1.0, 1.0, 1.0),
-                translation: (0.0, 0.0, 0.0),
-            });
-
-            let condition = format!(
-                "query.block_property('{}') == {} && query.block_property('{}') == {}",
-                Self::BITS_A_PROPERTY,
-                i + 1,
-                Self::BITS_B_PROPERTY,
-                0
-            );
-            permutations.push(CustomBlockPermutation::new(components, condition));
-        }
-    }
-
-    /// Floor skull bounding box
-    fn floor_box() -> BoxComponent {
-        BoxComponent::new(-4.0, 0.0, -4.0, 8.0, 8.0, 8.0)
-    }
-
-    /// Wall skull bounding box
-    fn wall_box() -> BoxComponent {
-        BoxComponent::new(-4.0, 4.0, 0.0, 8.0, 8.0, 8.0)
-    }
+fn permutation(
+    a: i32,
+    b: i32,
+    components: GeyserCustomBlockComponentsBuilder,
+) -> CustomBlockPermutation {
+    let condition =
+        format!("query.block_property('{BITS_A}') == {a} && query.block_property('{BITS_B}') == {b}");
+    CustomBlockPermutation::new(Box::new(components.build()), condition)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::block::custom::PropertyValue;
 
     #[test]
-    fn test_custom_skull_creation() {
-        let skull = CustomSkull::new("abc123");
-        assert_eq!(skull.skin_hash, "abc123");
-        assert_eq!(skull.custom_block_data.name, "player_skull_abc123");
+    fn every_way_to_place_a_head_is_a_state_of_its_own() {
+        let skull = CustomSkull::new("abc").unwrap();
+        assert_eq!(skull.identifier(), "geyser_custom:player_skull_abc");
+
+        let floor = (0..16).map(|rotation| skull.floor_state(rotation));
+        let walls = [0, 90, 180, 270].map(|degrees| skull.wall_state(degrees));
+        let states: std::collections::HashSet<_> = floor.chain(walls).collect();
+        assert_eq!(states.len(), 20);
+        // The last one is for the head in a hand
+        assert_eq!(skull.block.permutations().len(), 21);
+        assert!(!states.contains(&state(0, 0)));
     }
 
     #[test]
-    fn test_wall_block_state() {
-        let skull = CustomSkull::new("test");
-
-        // South wall
-        let state = skull.get_wall_block_state(0);
-        assert_eq!(
-            state.property(CustomSkull::BITS_A_PROPERTY),
-            Some(&PropertyValue::Integer(3))
-        );
-
-        // North wall
-        let state = skull.get_wall_block_state(180);
-        assert_eq!(
-            state.property(CustomSkull::BITS_A_PROPERTY),
-            Some(&PropertyValue::Integer(1))
-        );
-    }
-
-    #[test]
-    fn test_floor_block_state() {
-        let skull = CustomSkull::new("test");
-
-        let state = skull.get_floor_block_state(0);
-        assert_eq!(
-            state.property(CustomSkull::BITS_A_PROPERTY),
-            Some(&PropertyValue::Integer(5))
-        );
+    fn a_head_at_a_wall_looks_away_from_it() {
+        let skull = CustomSkull::new("abc").unwrap();
+        assert_eq!(skull.wall_state(180), "geyser_skull:bits_a=1,geyser_skull:bits_b=0");
+        assert_eq!(skull.wall_state(0), "geyser_skull:bits_a=3,geyser_skull:bits_b=0");
+        assert_eq!(skull.floor_state(2), "geyser_skull:bits_a=0,geyser_skull:bits_b=1");
     }
 }

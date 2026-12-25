@@ -9,6 +9,8 @@
 //! - BiomeIdentifiers: Maps Java biome identifiers to Bedrock biome IDs (from mappings/biomes.json)
 //! - BiomeDefinitions: Bedrock biome definitions for BiomeDefinitionListPacket (from stripped_biome_definitions.json)
 
+use crate::level::bedrock_dimension::END_ID;
+use crate::level::JavaDimension;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 use bytes::{BufMut, BytesMut};
@@ -58,24 +60,16 @@ impl BiomeIdentifiers {
         });
     }
 
-    /// Resolves a dimension-appropriate vanilla biome for a Java biome that couldn't be
-    /// mapped to a Bedrock biome ID (unknown identifier, or an out-of-range network ID).
+    /// A vanilla biome that fits to the dimension
     ///
-    /// Ported from: `BiomeTranslator.fallbackBiomeId(JavaDimension)` (upstream commit
-    /// 001b7ce3b, "Fix: Map unknown Java biomes to a dimension-appropriate vanilla biome").
-    /// Checks nether-likeness before the End ID, matching Java's ordering exactly: the
-    /// above-bedrock-Nether-building workaround (`level::bedrock_dimension::bedrock_nether_id`)
-    /// remaps the Nether's Bedrock dimension ID to the End's ID, so an End-ID dimension is only
-    /// really the End if it *isn't* also the (possibly-remapped) Nether ID.
-    pub fn fallback_biome_id(current_bedrock_dimension: i32) -> i32 {
-        use crate::level::bedrock_dimension::{bedrock_nether_id, END_ID};
-
-        let identifier = if current_bedrock_dimension == bedrock_nether_id() {
-            "minecraft:nether_wastes"
-        } else if current_bedrock_dimension == END_ID {
-            "minecraft:the_end"
-        } else {
-            "minecraft:ocean"
+    /// Ported from: `BiomeTranslator.fallbackBiomeId`
+    pub fn fallback_biome_id(dimension: Option<&JavaDimension>) -> i32 {
+        let identifier = match dimension {
+            // Checked before the Bedrock dimension ID, as the Nether-roof workaround maps
+            // Nether-like dimensions to the End's dimension ID
+            Some(dimension) if dimension.is_nether_like => "minecraft:nether_wastes",
+            Some(dimension) if dimension.bedrock_id == END_ID => "minecraft:the_end",
+            _ => "minecraft:ocean",
         };
         Self::get_bedrock_id(identifier)
     }
@@ -163,42 +157,28 @@ mod tests {
         );
     }
 
-    /// Regression test for upstream commit 001b7ce3b ("Fix: Map unknown Java biomes to a
-    /// dimension-appropriate vanilla biome"): the fallback must match the current dimension
-    /// instead of always defaulting to ocean, and must check nether-likeness before the End ID
-    /// (the above-bedrock-Nether-building workaround remaps the Nether's ID to the End's).
     #[test]
-    #[serial_test::serial]
-    fn test_fallback_biome_id_matches_dimension() {
-        use crate::level::bedrock_dimension::{self, DEFAULT_NETHER_ID, END_ID, OVERWORLD_ID};
-
+    fn unknown_biomes_fit_to_the_dimension() {
         BiomeIdentifiers::load();
-
-        assert_eq!(
-            BiomeIdentifiers::fallback_biome_id(OVERWORLD_ID),
-            BiomeIdentifiers::get_bedrock_id("minecraft:ocean")
-        );
-        assert_eq!(
-            BiomeIdentifiers::fallback_biome_id(DEFAULT_NETHER_ID),
-            BiomeIdentifiers::get_bedrock_id("minecraft:nether_wastes")
-        );
-        assert_eq!(
-            BiomeIdentifiers::fallback_biome_id(END_ID),
-            BiomeIdentifiers::get_bedrock_id("minecraft:the_end")
-        );
-
-        // With the above-bedrock-Nether-building workaround active, the Nether's Bedrock ID is
-        // remapped to END_ID - the fallback must still resolve to nether_wastes, not the_end,
-        // because nether-likeness is checked first.
-        bedrock_dimension::change_bedrock_nether_id(true);
-        assert_eq!(bedrock_dimension::bedrock_nether_id(), END_ID);
-        assert_eq!(
-            BiomeIdentifiers::fallback_biome_id(END_ID),
-            BiomeIdentifiers::get_bedrock_id("minecraft:nether_wastes"),
-            "with the workaround active, an END_ID dimension is really the (remapped) Nether"
-        );
-        // Reset the global workaround flag so other tests aren't affected by this one running.
-        bedrock_dimension::change_bedrock_nether_id(false);
+        let fallback = |dimension: Option<(i32, bool)>| {
+            let dimension = dimension.map(|(bedrock_id, is_nether_like)| JavaDimension {
+                min_y: 0,
+                height: 256,
+                piglin_safe: false,
+                ultrawarm: false,
+                bedrock_id,
+                is_nether_like,
+                default_clock: None,
+            });
+            BiomeIdentifiers::fallback_biome_id(dimension.as_ref())
+        };
+        let id = BiomeIdentifiers::get_bedrock_id;
+        assert_eq!(fallback(None), id("minecraft:ocean"));
+        assert_eq!(fallback(Some((0, false))), id("minecraft:ocean"));
+        assert_eq!(fallback(Some((1, true))), id("minecraft:nether_wastes"));
+        assert_eq!(fallback(Some((END_ID, false))), id("minecraft:the_end"));
+        // With the workaround for building above the bedrock of the nether
+        assert_eq!(fallback(Some((END_ID, true))), id("minecraft:nether_wastes"));
     }
 }
 

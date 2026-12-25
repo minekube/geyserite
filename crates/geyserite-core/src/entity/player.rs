@@ -8,20 +8,44 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::Arc;
 
+use bedrock_protocol_rs::packet::{AttributeData as BedrockAttribute, UpdateAttributesPacket};
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+use geyserite_protocol_java::packets::clientbound::{BlockPos, GlobalPos};
 use parking_lot::RwLock;
 
 use super::base::{Entity, EntityBase, NametagContext, Vec3f};
+use super::living::{
+    item_to_item_data_with_session, send_armor, send_mob_equipment_main_hand,
+    send_mob_equipment_off_hand, EquipmentSlot,
+};
+use crate::inventory::GeyserItemStack;
+use crate::session::GeyserSession;
+use crate::skin::manager::request_and_handle_skin_and_cape;
+use crate::skin::{Avatar, Textures};
+use crate::util::dimension::java_to_bedrock;
 
 /// Exact player offset sent by Bedrock, verified against Bedrock 26.23.
 ///
 /// Ported from: `EntityDefinitions.PLAYER.offset()`.
 pub const PLAYER_OFFSET: f32 = 1.62001;
 
-/// `EntityDataTypes.SCORE` (below-name text) - see `bedrock-codec`'s `Bedrock_v291`
-/// serializer table, which is the source of truth `bedrock-protocol-rs`'s
-/// `entity_data_id` module was ported from (SCORE has no constant there yet).
-const SCORE_ENTITY_DATA_ID: u32 = 83;
+/// The Java metadata with the layers of the skin that are shown
+pub(crate) const SKIN_LAYERS_METADATA: i32 = 16;
+
+/// What Java assumes until the server tells more
+const NO_SKIN_LAYERS: i8 = 0;
+
+/// Shows only some layers of a skin, like the hat or the jacket. A set bit means that Java shows
+/// the layer. The optional pack of Geyser reads the inverted bits, so that players on other
+/// servers, where nothing is set, have all of them.
+///
+/// Ported from: `AvatarEntity.setSkinVisibility`
+pub(crate) fn show_skin_layers(base: &EntityBase, layers: i8) {
+    let hidden = i32::from(!layers as u8);
+    base.set_entity_data(entity_data_id::MARK_VARIANT, EntityDataValue::Int(hidden));
+}
 
 /// Attribute types that can be synced to Bedrock
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -60,6 +84,19 @@ impl AttributeType {
             AttributeType::ExperienceLevel => "minecraft:player.level",
             // These don't have Bedrock equivalents
             _ => "",
+        }
+    }
+
+    fn to_bedrock(self, data: AttributeData) -> BedrockAttribute {
+        BedrockAttribute {
+            name: self.bedrock_name().to_string(),
+            minimum: data.min,
+            maximum: data.max,
+            value: data.current,
+            default_minimum: 0.0,
+            default_maximum: data.max,
+            default_value: self.default_value(),
+            modifiers: vec![],
         }
     }
 
@@ -120,8 +157,8 @@ pub struct SessionPlayerEntity {
     /// Player attributes (health, hunger, etc.)
     attributes: RwLock<HashMap<AttributeType, AttributeData>>,
 
-    /// Last death position (for compass)
-    last_death_position: RwLock<Option<Vec3f>>,
+    /// The air of the player before the last change
+    last_air_supply: AtomicI32,
 
     /// Current experience level
     experience_level: AtomicI32,
@@ -158,8 +195,8 @@ pub struct SessionPlayerEntity {
 
     /// Skin and cape the server gave this player.
     ///
-    /// Ported from: AvatarEntity.texturesProperty
-    textures_property: RwLock<Option<String>>,
+    /// Ported from: AvatarEntity.textures
+    textures: RwLock<Option<Arc<Textures>>>,
 
     /// Whether the server lists this player in the tab list.
     ///
@@ -176,12 +213,19 @@ impl SessionPlayerEntity {
         *self.interact_rotation.write() = rotation;
     }
 
-    pub fn textures_property(&self) -> Option<String> {
-        self.textures_property.read().clone()
+    pub fn textures(&self) -> Option<Arc<Textures>> {
+        self.textures.read().clone()
     }
 
-    pub fn set_textures_property(&self, textures: Option<String>) {
-        *self.textures_property.write() = textures;
+    /// Shows this player the skin the server gave it.
+    ///
+    /// Ported from: `AvatarEntity.setSkin`
+    pub fn set_skin(&self, session: &GeyserSession, textures: Option<Textures>) {
+        if self.textures().as_deref() == textures.as_ref() {
+            return;
+        }
+        *self.textures.write() = textures.map(Arc::new);
+        request_and_handle_skin_and_cape(session, Avatar::own(session));
     }
 
     pub fn is_listed(&self) -> bool {
@@ -219,6 +263,7 @@ impl SessionPlayerEntity {
         );
 
         let base = EntityBase::new(geyser_id);
+        show_skin_layers(&base, NO_SKIN_LAYERS);
 
         // Session player is always valid from creation
         // Ported from: SessionPlayerEntity constructor line 137: valid = true
@@ -229,6 +274,7 @@ impl SessionPlayerEntity {
         // This allows player to be slowly pushed towards the closest space when stuck
         // inside a block instead of instantly moved out.
         base.set_flag(crate::entity::EntityFlag::PushTowardsClosestSpace, true);
+        base.set_flag(crate::entity::EntityFlag::Breathing, true);
 
         // Session player should hear their own sounds (don't set SILENT)
         // Ported from: SessionPlayerEntity.setClientSideSilent() which does nothing
@@ -241,9 +287,9 @@ impl SessionPlayerEntity {
         base.set_nametag_always_show(true);
 
         Self {
+            last_air_supply: AtomicI32::new(base.air_supply_max().into()),
             base,
             attributes: RwLock::new(attributes),
-            last_death_position: RwLock::new(None),
             experience_level: AtomicI32::new(0),
             experience_progress: RwLock::new(0.0),
             total_experience: AtomicI32::new(0),
@@ -254,7 +300,7 @@ impl SessionPlayerEntity {
             interact_rotation: RwLock::new((0.0, 0.0)),
             left_shoulder_parrot: RwLock::new(None),
             right_shoulder_parrot: RwLock::new(None),
-            textures_property: RwLock::new(None),
+            textures: RwLock::new(None),
             listed: AtomicBool::new(false),
         }
     }
@@ -417,14 +463,19 @@ impl SessionPlayerEntity {
 
     // Death position
 
-    /// Get last death position
-    pub fn last_death_position(&self) -> Option<Vec3f> {
-        *self.last_death_position.read()
-    }
-
-    /// Set last death position
-    pub fn set_last_death_position(&self, position: Option<Vec3f>) {
-        *self.last_death_position.write() = position;
+    /// Where the recovery compass points to
+    pub fn set_last_death_position(&self, position: Option<&GlobalPos>) {
+        let data = |id, value| self.base.set_entity_data(id, value);
+        if let Some(GlobalPos { dimension, position }) = position {
+            let BlockPos { x, y, z } = *position;
+            data(entity_data_id::PLAYER_LAST_DEATH_POS, EntityDataValue::Vector3i(x, y, z));
+            data(
+                entity_data_id::PLAYER_LAST_DEATH_DIMENSION,
+                EntityDataValue::Int(java_to_bedrock(dimension)),
+            );
+        }
+        let has_died = EntityDataValue::Byte(position.is_some().into());
+        data(entity_data_id::PLAYER_HAS_DIED, has_died);
     }
 
     // Vehicle
@@ -526,7 +577,7 @@ impl SessionPlayerEntity {
     }
 
     /// Reset all attributes to defaults
-    pub fn reset_attributes(&self) {
+    pub fn reset_attributes(&self, session: &GeyserSession) {
         let mut attrs = self.attributes.write();
         attrs.clear();
         attrs.insert(
@@ -545,14 +596,21 @@ impl SessionPlayerEntity {
             AttributeType::MovementSpeed,
             AttributeData::default_for(AttributeType::MovementSpeed),
         );
+        drop(attrs);
+        let movement_speed = AttributeData::default_for(AttributeType::MovementSpeed);
+        self.send_attribute(session, AttributeType::MovementSpeed, movement_speed);
+    }
+
+    fn send_attribute(&self, session: &GeyserSession, it: AttributeType, data: AttributeData) {
+        let mut packet = UpdateAttributesPacket::new(self.geyser_id());
+        packet.attributes.push(it.to_bedrock(data));
+        session.send_packet(&packet);
     }
 
     /// Reset entity metadata
     ///
     /// Called on server switching / respawn to clear effects and visual state.
-    pub fn reset_metadata(&self) {
-        use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
-
+    pub fn reset_metadata(&self, session: &GeyserSession) {
         // Reset base entity fields. Note: this is the local session player - their own nametag
         // is never rendered back to them by Bedrock, so (unlike `PlayerEntity::reset_metadata`
         // below, for *other* players) there's no `username` to fall back to here.
@@ -560,7 +618,18 @@ impl SessionPlayerEntity {
         self.base.set_silent(false);
         // Reset entity flags to defaults
         self.base.reset_flags();
+        self.set_air_supply(self.base.air_supply_max().into());
+
+        // Absorption is metadata in java edition
+        self.attributes.write().remove(&AttributeType::Absorption);
+        let no_absorption = AttributeData { current: 0.0, ..AttributeData::default_for(AttributeType::Absorption) };
+        self.send_attribute(session, AttributeType::Absorption, no_absorption);
+
         // Reset effect display data
+        self.base.set_entity_data(
+            entity_data_id::FREEZING_EFFECT_STRENGTH,
+            EntityDataValue::Float(0.0),
+        );
         self.base
             .set_entity_data(entity_data_id::EFFECT_AMBIENT, EntityDataValue::Byte(0));
         self.base.set_entity_data(
@@ -581,23 +650,10 @@ impl SessionPlayerEntity {
     ///
     /// Sends entity metadata update to Bedrock client
     pub fn update_bedrock_metadata(&self, session: &crate::session::GeyserSession) {
-        if !self.base.is_valid() {
-            return;
+        if self.base.is_valid() && (self.base.is_metadata_dirty() || self.base.flags_dirty()) {
+            self.base.clear_metadata_dirty();
+            crate::entity::send_dirty_entity_data(session, self);
         }
-
-        // Check if we have any dirty metadata to send
-        if !self.base.flags_dirty() {
-            return;
-        }
-
-        use bedrock_protocol_rs::packet::SetEntityDataPacket;
-
-        // Build dirty metadata
-        let metadata = self.base.build_dirty_entity_data();
-
-        let packet = SetEntityDataPacket::new(self.geyser_id()).with_metadata(metadata);
-
-        session.send_packet(&packet);
     }
 
     /// Get the vehicle Geyser ID (alias for vehicle())
@@ -615,21 +671,9 @@ impl SessionPlayerEntity {
         let mut result = Vec::new();
 
         for (attr_type, data) in attrs.iter() {
-            let name = attr_type.bedrock_name();
-            if name.is_empty() {
-                continue;
+            if !attr_type.bedrock_name().is_empty() {
+                result.push(attr_type.to_bedrock(*data));
             }
-
-            result.push(ProtoAttr {
-                name: name.to_string(),
-                minimum: data.min,
-                maximum: data.max,
-                value: data.current,
-                default_minimum: 0.0,
-                default_maximum: data.max,
-                default_value: attr_type.default_value(),
-                modifiers: vec![],
-            });
         }
 
         // Add experience attributes
@@ -661,18 +705,16 @@ impl SessionPlayerEntity {
     /// Set the interactive tag text displayed when another entity is targeted
     ///
     /// This is sent via entity metadata to the Bedrock client.
-    /// Bedrock entity data ID 37 = INTERACT_TEXT
     pub fn set_interact_text(&self, text: &str) {
         use bedrock_protocol_rs::types::EntityDataValue;
-        // INTERACT_TEXT is entity data ID 37
         self.base
-            .set_entity_data(37, EntityDataValue::String(text.to_string()));
+            .set_entity_data(entity_data_id::INTERACT_TEXT, EntityDataValue::String(text.to_string()));
     }
 
     /// Update bounding box for Bedrock
     ///
     /// Sends bounding box update - required since Bedrock 1.19.40 after respawn
-    pub fn update_bounding_box(&self, session: &crate::session::GeyserSession) {
+    pub fn update_bounding_box(&self, session: &GeyserSession) {
         // Player bounding box dimensions
         const PLAYER_WIDTH: f32 = 0.6;
         const PLAYER_HEIGHT: f32 = 1.8;
@@ -698,6 +740,15 @@ impl Entity for SessionPlayerEntity {
 
     fn bedrock_entity_type(&self) -> &str {
         "minecraft:player"
+    }
+
+    fn set_air_supply(&self, amount: i32) {
+        // Seemingly required to be sent as of Bedrock 1.21. Otherwise, bubbles will appear as empty
+        // Also, this changes how the air bubble graphics/sounds are presented. Breathing on means
+        // sound effects and the bubbles visually pop
+        let last = self.last_air_supply.swap(amount, Ordering::AcqRel);
+        self.base.set_flag(crate::entity::EntityFlag::Breathing, amount >= last);
+        self.base.set_air_supply(amount);
     }
 
     fn is_living_entity(&self) -> bool {
@@ -734,8 +785,8 @@ pub struct PlayerEntity {
     /// Player username
     username: RwLock<Option<String>>,
 
-    /// Textures property value (base64 encoded skin data)
-    textures_property: RwLock<Option<String>>,
+    /// Skin and cape, `None` if the server gave none that could be used
+    textures: RwLock<Option<Arc<Textures>>>,
 
     /// Whether this player is listed in the tab list
     listed: RwLock<bool>,
@@ -764,6 +815,9 @@ pub struct PlayerEntity {
     ///
     /// Ported from: Java's `LivingEntity.maxHealth`.
     max_health: RwLock<f32>,
+
+    /// What this player wears and holds
+    equipment: RwLock<HashMap<EquipmentSlot, GeyserItemStack>>,
 }
 
 impl PlayerEntity {
@@ -772,7 +826,7 @@ impl PlayerEntity {
         geyser_id: u64,
         uuid: uuid::Uuid,
         username: Option<String>,
-        textures_property: Option<String>,
+        textures: Option<Arc<Textures>>,
     ) -> Self {
         let base = EntityBase::new(geyser_id);
         base.set_uuid(uuid);
@@ -788,17 +842,19 @@ impl PlayerEntity {
         // writing straight to `dirtyMetadata`/`setNametagAlwaysShow` rather than going through
         // `setCustomNameVisible`.
         base.set_nametag_always_show(true);
+        show_skin_layers(&base, NO_SKIN_LAYERS);
         Self {
             base,
             uuid,
             username: RwLock::new(username),
-            textures_property: RwLock::new(textures_property),
+            textures: RwLock::new(textures),
             listed: RwLock::new(false),
             tab_list_uuid: uuid, // Default to same as entity UUID
             cached_score: RwLock::new(String::new()),
             score_visible: RwLock::new(true), // Default to visible like Java
             health: RwLock::new(1.0), // Matches Java: default before any entity metadata is sent
             max_health: RwLock::new(20.0), // Matches Java: default if no attribute is given
+            equipment: RwLock::default(),
         }
     }
 
@@ -808,7 +864,7 @@ impl PlayerEntity {
         uuid: uuid::Uuid,
         position: Vec3f,
         username: Option<String>,
-        textures_property: Option<String>,
+        textures: Option<Arc<Textures>>,
     ) -> Self {
         let base = EntityBase::with_position(geyser_id, position);
         base.set_uuid(uuid);
@@ -816,17 +872,19 @@ impl PlayerEntity {
         base.set_custom_name_visible_raw(true);
         // See `PlayerEntity::new()` above - matches Java's `PlayerEntity.initializeMetadata()`.
         base.set_nametag_always_show(true);
+        show_skin_layers(&base, NO_SKIN_LAYERS);
         Self {
             base,
             uuid,
             username: RwLock::new(username),
-            textures_property: RwLock::new(textures_property),
+            textures: RwLock::new(textures),
             listed: RwLock::new(false),
             tab_list_uuid: uuid,
             cached_score: RwLock::new(String::new()),
             score_visible: RwLock::new(true),
             health: RwLock::new(1.0), // Matches Java: default before any entity metadata is sent
             max_health: RwLock::new(20.0), // Matches Java: default if no attribute is given
+            equipment: RwLock::default(),
         }
     }
 
@@ -845,14 +903,8 @@ impl PlayerEntity {
         *self.username.write() = username;
     }
 
-    /// Get the textures property
-    pub fn textures_property(&self) -> Option<String> {
-        self.textures_property.read().clone()
-    }
-
-    /// Set the textures property
-    pub fn set_textures_property(&self, textures: Option<String>) {
-        *self.textures_property.write() = textures;
+    pub fn textures(&self) -> Option<Arc<Textures>> {
+        self.textures.read().clone()
     }
 
     /// Check if this player is listed in the tab list
@@ -876,58 +928,72 @@ impl PlayerEntity {
     ///
     /// This spawns the player entity in the world if they exist in the entity cache.
     /// The player must have been added to the cache first via player list update.
-    pub fn send_player(&self, session: &crate::session::GeyserSession) {
-        use bedrock_protocol_rs::packet::{AddPlayerPacket, ItemData};
-        use bedrock_protocol_rs::types::EntityDataMap;
+    pub fn send_player(self: &Arc<Self>, session: &GeyserSession) {
+        use bedrock_protocol_rs::packet::{
+            Ability, AbilityCommandPermission, AbilityLayer, AbilityLayerType,
+            AbilityPlayerPermission, AddPlayerPacket, BUILD_PLATFORM_UNKNOWN,
+        };
 
-        // Check if player is in the entity cache
-        if session
-            .entity_cache()
-            .read()
-            .get_player_entity(&self.uuid)
-            .is_none()
-        {
+        // A second body of the session's own player isn't in the cache of the other players
+        let known = self.uuid == session.player_entity().base().uuid()
+            || session.entity_cache().read().get_player_entity(&self.uuid).is_some();
+        if !known {
+            tracing::warn!("Attempted to spawn player, but player could not be found in entity cache!");
             return;
         }
 
-        // Spawn the entity in the cache
-        {
-            let entity = std::sync::Arc::new(PlayerEntity::with_position(
-                self.geyser_id(),
-                self.uuid,
-                self.base.position(),
-                self.username(),
-                self.textures_property(),
-            ));
-            if session.entity_cache().write().spawn_entity(entity.clone()) {
-                session.waypoint_add_entity(entity.as_ref());
-            }
+        let entity: Arc<dyn Entity> = self.clone();
+        if !session.spawn_entity(&entity) {
+            return;
         }
 
-        // Create AddPlayerPacket for Bedrock
+        // The client shows no other player as a visitor if it knows the abilities
+        let mut abilities = AbilityLayer { layer_type: AbilityLayerType::Base, ..Default::default() };
+        for &ability in Ability::ALL {
+            abilities.set_ability(ability, true, true);
+        }
+
         // No offset applied here, matching Java's AvatarEntity#addPlayerPacket comment.
         let position = super::base::spawn_position(session, self.base.position());
-        let packet = AddPlayerPacket {
+        let motion = self.base.motion();
+        session.send_packet(&AddPlayerPacket {
             uuid: self.uuid,
             username: self.username().unwrap_or_else(|| "Player".to_string()),
             unique_entity_id: self.geyser_id() as i64,
             runtime_entity_id: self.geyser_id(),
             platform_chat_id: String::new(),
             position: (position.x, position.y, position.z),
-            motion: (0.0, 0.0, 0.0),
+            motion: (motion.x, motion.y, motion.z),
             rotation: (self.base.pitch(), self.base.yaw(), self.base.head_yaw()),
-            hand: ItemData::air(),
+            hand: item_to_item_data_with_session(session, &self.item_in(EquipmentSlot::MainHand)),
             game_type: Default::default(),
-            metadata: EntityDataMap::default(),
+            metadata: self.base.build_dirty_entity_data(),
             properties: Default::default(),
-            adventure_settings_raw: Vec::new(),
-            ability_layers: Vec::new(),
+            player_permission: AbilityPlayerPermission::Member,
+            command_permission: AbilityCommandPermission::Any,
+            ability_layers: vec![abilities],
             entity_links: Vec::new(),
             device_id: String::new(),
-            build_platform: bedrock_protocol_rs::packet::BUILD_PLATFORM_UNKNOWN,
-        };
+            build_platform: BUILD_PLATFORM_UNKNOWN,
+        });
+    }
 
-        session.send_packet(&packet);
+    /// Bedrock has the position of players at the height of their eyes, except when they spawn.
+    fn send_position(&self, session: &GeyserSession, teleported: bool) {
+        let position = self.base.position();
+        session.send_packet(&build_move_player_packet(
+            self.geyser_id(),
+            Vec3f::new(position.x, position.y + PLAYER_OFFSET, position.z),
+            self.base.pitch(),
+            self.base.yaw(),
+            self.base.head_yaw(),
+            self.base.is_on_ground(),
+            teleported,
+        ));
+    }
+
+    fn item_in(&self, slot: EquipmentSlot) -> GeyserItemStack {
+        self.equipment.read().get(&slot).cloned().unwrap_or(GeyserItemStack::EMPTY)
     }
 
     /// Set position
@@ -969,13 +1035,19 @@ impl PlayerEntity {
         *self.cached_score.write() = text.clone();
         if *self.score_visible.read() && changed {
             self.base
-                .set_entity_data(SCORE_ENTITY_DATA_ID, EntityDataValue::String(text));
+                .set_entity_data(entity_data_id::SCORE, EntityDataValue::String(text));
         }
     }
 
     /// Get the cached score text
     pub fn cached_score(&self) -> String {
         self.cached_score.read().clone()
+    }
+
+    /// The next text is sent even if it's the same
+    #[cfg(test)]
+    pub(crate) fn forget_below_name_text(&self) {
+        *self.cached_score.write() = "forgotten".to_string();
     }
 
     /// Check if the score below the name is visible
@@ -1013,19 +1085,7 @@ impl PlayerEntity {
         }
         let value = if show { cached } else { String::new() };
         self.base
-            .set_entity_data(SCORE_ENTITY_DATA_ID, EntityDataValue::String(value));
-    }
-
-    /// Update the Bedrock client with the current entity metadata
-    ///
-    /// Ported from: Java's Entity.updateBedrockMetadata()
-    /// Sends dirty metadata to the Bedrock client via SetEntityDataPacket.
-    ///
-    /// Note: This is a simplified version that would need to be called with
-    /// a session reference to actually send the packet.
-    pub fn update_bedrock_metadata(&self) {
-        // Metadata update is handled by the entity system
-        // The actual packet sending is done when the session has access to send
+            .set_entity_data(entity_data_id::SCORE, EntityDataValue::String(value));
     }
 
     /// Get current health
@@ -1070,12 +1130,67 @@ impl Entity for PlayerEntity {
         &self.base
     }
 
+    fn as_player(self: Arc<Self>) -> Option<Arc<PlayerEntity>> {
+        Some(self)
+    }
+
+
+    fn set_equipment_slot(&self, slot: EquipmentSlot, item: GeyserItemStack) -> bool {
+        self.equipment.write().insert(slot, item);
+        true
+    }
+
+    fn equipment_item(&self, slot: EquipmentSlot) -> GeyserItemStack {
+        self.item_in(slot)
+    }
+
+    fn update_armor(&self, session: &GeyserSession) {
+        if self.base.is_valid() {
+            send_armor(session, self.geyser_id(), |slot| self.item_in(slot));
+        }
+    }
+
+    fn update_main_hand(&self, session: &GeyserSession) {
+        if self.base.is_valid() {
+            let item = self.item_in(EquipmentSlot::MainHand);
+            send_mob_equipment_main_hand(session, self.geyser_id(), &item);
+        }
+    }
+
+    fn update_off_hand(&self, session: &GeyserSession) {
+        if self.base.is_valid() {
+            let item = self.item_in(EquipmentSlot::OffHand);
+            send_mob_equipment_off_hand(session, self.geyser_id(), &item);
+        }
+    }
+
     fn bedrock_entity_type(&self) -> &str {
         "minecraft:player"
     }
 
     fn is_living_entity(&self) -> bool {
         true
+    }
+
+    /// The same entity is used again when the player comes back, so nothing may stay behind.
+    /// The text below the name stays: the scoreboard sends it only when it changes.
+    ///
+    /// Ported from: `PlayerEntity.despawnEntity`
+    fn despawn(&self) {
+        use bedrock_protocol_rs::types::EntityDataValue;
+
+        self.base.set_valid(false);
+        self.base.reset_entity_data();
+        self.equipment.write().clear();
+        self.base.set_nametag(self.username().unwrap_or_default());
+        self.base.set_nametag_always_show(true);
+        show_skin_layers(&self.base, NO_SKIN_LAYERS);
+
+        self.set_score_visible(true);
+        let score = self.cached_score();
+        if !score.is_empty() {
+            self.base.set_entity_data(entity_data_id::SCORE, EntityDataValue::String(score));
+        }
     }
 
     /// Override team_identifier for players to return the username
@@ -1146,27 +1261,7 @@ impl Entity for PlayerEntity {
         false
     }
 
-    /// Sends `MovePlayerPacket` for another player's absolute position/rotation update,
-    /// instead of falling back to the base `Entity::move_absolute` default (which only
-    /// updates internal state and sends nothing to the Bedrock client).
-    ///
-    /// This is a real, live dispatch bug fix: `PlayerEntity` (this type) is what
-    /// `JavaAddEntityTranslator::handle_player_spawn` / `JavaPlayerInfoUpdateTranslator`
-    /// insert into `EntityCache` as `Arc<dyn Entity>` for other players, and the
-    /// `JavaMoveEntityPos(Rot)?`/`JavaEntityPositionSyncTranslator` etc. translators
-    /// (`crate::translator::protocol::java::{move_entity_pos, move_entity_pos_rot,
-    /// entity_position_sync}`) look entities up from that cache and call
-    /// `entity.move_absolute(...)`/`move_relative(...)` through `&dyn Entity` generically,
-    /// the same as for any mob. Without this override, every other player's position
-    /// update after their initial spawn packet silently updated only this struct's stored
-    /// position with no packet ever reaching the client, so other players appeared frozen
-    /// in place.
-    ///
-    /// Ported from: Java's `AvatarEntity.moveAbsoluteRaw(Vector3f, float, float, float,
-    /// boolean, boolean)`. Java's `this instanceof SessionPlayerEntity` checks are always
-    /// `false` here - `SessionPlayerEntity` is a separate Rust type with its own `Entity`
-    /// impl (the session's own player's movement is driven client-side, see
-    /// `EntityRef::SessionPlayer` in `session.rs`, which never reaches this method).
+    /// Ported from: `AvatarEntity.moveAbsoluteRaw`
     fn move_absolute(
         &self,
         position: Vec3f,
@@ -1175,37 +1270,17 @@ impl Entity for PlayerEntity {
         head_yaw: f32,
         on_ground: bool,
         teleported: bool,
-        session: &crate::session::GeyserSession,
+        session: &GeyserSession,
     ) {
-        self.base.set_position(position);
-        self.base.set_yaw(yaw);
-        self.base.set_pitch(pitch);
-        self.base.set_head_yaw(head_yaw);
-        self.base.set_on_ground(on_ground);
-
-        let packet = build_move_player_packet(
-            self.geyser_id(),
-            position,
-            pitch,
-            yaw,
-            head_yaw,
-            on_ground,
-            teleported,
-        );
-        session.send_packet(&packet);
-
+        self.base.move_absolute_raw(position, yaw, pitch, head_yaw, on_ground, teleported);
+        self.send_position(session, teleported);
         if teleported {
-            // As of 1.19.0, head yaw seems to be ignored during teleports.
-            self.base.update_head_look_rotation(head_yaw);
+            // As of 1.19.0, head yaw seems to be ignored during teleports
+            self.send_position(session, false);
         }
     }
 
-    /// Sends `MovePlayerPacket` for another player's relative position/rotation update.
-    /// See `move_absolute` above for why this override is necessary - same dead-dispatch
-    /// gap, same fix.
-    ///
-    /// Ported from: Java's `AvatarEntity.moveRelativeRaw(double, double, double, float,
-    /// float, float, boolean)`.
+    /// Ported from: `AvatarEntity.moveRelativeRaw`
     fn move_relative(
         &self,
         delta_x: f64,
@@ -1215,39 +1290,27 @@ impl Entity for PlayerEntity {
         pitch: f32,
         head_yaw: f32,
         on_ground: bool,
-        session: &crate::session::GeyserSession,
+        session: &GeyserSession,
     ) {
-        // Matches the /4096 short-delta convention used by `EntityBase::move_relative_raw`
-        // and `CachedEntityWithType::move_relative` elsewhere in this port.
-        let pos = self.base.position();
-        let new_pos = Vec3f::new(
-            pos.x + (delta_x / 4096.0) as f32,
-            pos.y + (delta_y / 4096.0) as f32,
-            pos.z + (delta_z / 4096.0) as f32,
-        );
-        self.base.set_position(new_pos);
-        self.base.set_yaw(yaw);
-        self.base.set_pitch(pitch);
-        self.base.set_head_yaw(head_yaw);
-        self.base.set_on_ground(on_ground);
+        self.base.move_relative_raw(delta_x, delta_y, delta_z, yaw, pitch, head_yaw, on_ground);
+        self.send_position(session, false);
+    }
 
-        // Relative moves are never teleports (matches Java's `moveRelativeRaw`, which
-        // always uses `MovePlayerPacket.Mode.NORMAL` for `PlayerEntity`).
-        let packet = build_move_player_packet(
-            self.geyser_id(),
-            new_pos,
-            pitch,
-            yaw,
-            head_yaw,
-            on_ground,
-            false,
-        );
-        session.send_packet(&packet);
+    /// Ported from: `Entity.teleport`
+    fn teleport(
+        &self,
+        session: &GeyserSession,
+        position: vek::Vec3<f32>,
+        yaw: f32,
+        pitch: f32,
+        on_ground: bool,
+    ) {
+        let position = Vec3f::new(position.x, position.y, position.z);
+        self.move_absolute(position, yaw, pitch, yaw, on_ground, false, session);
     }
 }
 
-/// Builds the `MovePlayerPacket` sent by `PlayerEntity`'s `move_absolute`/`move_relative`
-/// overrides above. Split out as a pure function (no `&GeyserSession` dependency) so the
+/// Builds the `MovePlayerPacket` for another player or a placed head. Split out as a pure function (no `&GeyserSession` dependency) so the
 /// mode/teleportation-cause selection logic - the part most likely to regress - is directly
 /// unit-testable; see `move_player_packet_tests` below.
 ///
@@ -1255,7 +1318,7 @@ impl Entity for PlayerEntity {
 /// `AvatarEntity.moveAbsoluteRaw`/`moveRelativeRaw`. `this instanceof SessionPlayerEntity`
 /// is always `false` for callers of this function (only `PlayerEntity` calls it), so the
 /// mode simplifies to `teleported ? TELEPORT : NORMAL`.
-fn build_move_player_packet(
+pub(crate) fn build_move_player_packet(
     geyser_id: u64,
     position: Vec3f,
     pitch: f32,
@@ -1436,7 +1499,7 @@ mod player_nametag_tests {
 
     use super::*;
     use crate::entity::base::{Entity, NametagContext};
-    use crate::session::cache::scoreboard::Scoreboard;
+    use crate::scoreboard::Scoreboard;
 
     fn ctx(scoreboard: &Scoreboard) -> NametagContext<'_> {
         NametagContext {
@@ -1483,7 +1546,7 @@ mod player_nametag_tests {
     #[test]
     fn set_custom_name_is_a_no_op_for_players() {
         let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
-        let scoreboard = Scoreboard::new();
+        let scoreboard = Scoreboard::default();
 
         let as_dyn: &dyn Entity = &player;
         as_dyn.set_custom_name(Some("Fake Name".to_string()), &ctx(&scoreboard));
@@ -1495,7 +1558,7 @@ mod player_nametag_tests {
     #[test]
     fn set_custom_name_visible_is_a_no_op_for_players() {
         let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
-        let scoreboard = Scoreboard::new();
+        let scoreboard = Scoreboard::default();
 
         let as_dyn: &dyn Entity = &player;
         as_dyn.set_custom_name_visible(false, &ctx(&scoreboard));
@@ -1521,7 +1584,7 @@ mod player_nametag_tests {
         // Matches Java's PlayerEntity.setNametag(): "nametag = null means reset, so reset it
         // back to username" - unlike a generic entity, whose nametag falls back to "".
         let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
-        let scoreboard = Scoreboard::new();
+        let scoreboard = Scoreboard::default();
         let as_dyn: &dyn Entity = &player;
 
         as_dyn.update_nametag(None, &ctx(&scoreboard));
@@ -1547,8 +1610,6 @@ mod player_nametag_tests {
     fn below_name_text_pushes_empty_string_while_hidden() {
         use bedrock_protocol_rs::types::EntityDataValue;
 
-        const SCORE_ID: u32 = 83;
-
         let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
         player.set_below_name_text(Some("10"));
         assert_eq!(player.cached_score(), "10");
@@ -1557,7 +1618,7 @@ mod player_nametag_tests {
                 .base()
                 .build_dirty_entity_data()
                 .entries
-                .get(&SCORE_ID)
+                .get(&entity_data_id::SCORE)
                 .cloned(),
             Some(EntityDataValue::String("10".to_string()))
         );
@@ -1576,7 +1637,7 @@ mod player_nametag_tests {
                 .base()
                 .build_dirty_entity_data()
                 .entries
-                .get(&SCORE_ID)
+                .get(&entity_data_id::SCORE)
                 .cloned(),
             Some(EntityDataValue::String(String::new()))
         );
@@ -1588,7 +1649,7 @@ mod player_nametag_tests {
                 .base()
                 .build_dirty_entity_data()
                 .entries
-                .get(&SCORE_ID)
+                .get(&entity_data_id::SCORE)
                 .cloned(),
             Some(EntityDataValue::String("10".to_string()))
         );

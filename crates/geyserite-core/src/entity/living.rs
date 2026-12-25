@@ -512,36 +512,7 @@ impl LivingEntity {
             return;
         }
 
-        let mut helmet = self.get_item_in_slot(EquipmentSlot::Helmet);
-        let mut chestplate = self.get_item_in_slot(EquipmentSlot::Chestplate);
-        let leggings = self.get_item_in_slot(EquipmentSlot::Leggings);
-        let boots = self.get_item_in_slot(EquipmentSlot::Boots);
-        let body = self.get_item_in_slot(EquipmentSlot::Body);
-
-        // Handle banner helmet swap for Java->Bedrock
-        // If an entity has a banner on them, it will be in the helmet slot in Java
-        // but the chestplate spot in Bedrock
-        let helmet_is_banner = session.tag_cache().is_banner(helmet.java_id());
-        let chestplate_is_banner = session.tag_cache().is_banner(chestplate.java_id());
-
-        if chestplate.is_empty() && helmet_is_banner {
-            // Move banner from helmet to chestplate
-            chestplate = helmet;
-            helmet = GeyserItemStack::EMPTY;
-        } else if chestplate_is_banner {
-            // Prevent chestplate banners from showing erroneously
-            chestplate = GeyserItemStack::EMPTY;
-        }
-
-        send_mob_armor_equipment(
-            session,
-            self.base.geyser_id(),
-            &helmet,
-            &chestplate,
-            &leggings,
-            &boots,
-            &body,
-        );
+        send_armor(session, self.base.geyser_id(), |slot| self.get_item_in_slot(slot));
     }
 
     /// Update main hand on Bedrock client
@@ -884,6 +855,46 @@ impl Entity for LivingEntity {
     }
 }
 
+/// Shows what an entity wears.
+///
+/// Ported from: `LivingEntity.updateArmor`
+pub(crate) fn send_armor(
+    session: &GeyserSession,
+    runtime_id: u64,
+    item_in: impl Fn(EquipmentSlot) -> GeyserItemStack,
+) {
+    let mut helmet = item_in(EquipmentSlot::Helmet);
+    let mut chestplate = item_in(EquipmentSlot::Chestplate);
+    let leggings = item_in(EquipmentSlot::Leggings);
+    let boots = item_in(EquipmentSlot::Boots);
+    let body = item_in(EquipmentSlot::Body);
+
+    // Handle banner helmet swap for Java->Bedrock
+    // If an entity has a banner on them, it will be in the helmet slot in Java
+    // but the chestplate spot in Bedrock
+    let helmet_is_banner = session.tag_cache().is_banner(helmet.java_id());
+    let chestplate_is_banner = session.tag_cache().is_banner(chestplate.java_id());
+
+    if chestplate.is_empty() && helmet_is_banner {
+        // Move banner from helmet to chestplate
+        chestplate = helmet;
+        helmet = GeyserItemStack::EMPTY;
+    } else if chestplate_is_banner {
+        // Prevent chestplate banners from showing erroneously
+        chestplate = GeyserItemStack::EMPTY;
+    }
+
+    send_mob_armor_equipment(
+        session,
+        runtime_id,
+        &helmet,
+        &chestplate,
+        &leggings,
+        &boots,
+        &body,
+    );
+}
+
 /// Send MobArmorEquipmentPacket to Bedrock client with full item translation
 pub(crate) fn send_mob_armor_equipment(
     session: &GeyserSession,
@@ -907,7 +918,7 @@ pub(crate) fn send_mob_armor_equipment(
 }
 
 /// Send MobEquipmentPacket for main hand with full item translation
-fn send_mob_equipment_main_hand(session: &GeyserSession, runtime_id: u64, item: &GeyserItemStack) {
+pub(crate) fn send_mob_equipment_main_hand(session: &GeyserSession, runtime_id: u64, item: &GeyserItemStack) {
     use bedrock_protocol_rs::packet::MobEquipmentPacket;
 
     // ContainerId::Inventory = 0
@@ -920,7 +931,7 @@ fn send_mob_equipment_main_hand(session: &GeyserSession, runtime_id: u64, item: 
 }
 
 /// Send MobEquipmentPacket for off hand with full item translation
-fn send_mob_equipment_off_hand(session: &GeyserSession, runtime_id: u64, item: &GeyserItemStack) {
+pub(crate) fn send_mob_equipment_off_hand(session: &GeyserSession, runtime_id: u64, item: &GeyserItemStack) {
     use bedrock_protocol_rs::packet::MobEquipmentPacket;
 
     // ContainerId::Offhand = 119

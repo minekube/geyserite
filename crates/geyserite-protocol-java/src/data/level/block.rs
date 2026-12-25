@@ -161,3 +161,21 @@ impl BlockEntityInfo {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_are_the_ones_of_java_26_2() {
+        // Beds are no block entity anymore, which moved everything after them
+        assert_eq!(BlockEntityType::from_id(24), Some(BlockEntityType::ShulkerBox));
+        assert_eq!(BlockEntityType::from_id(25), Some(BlockEntityType::Conduit));
+        assert_eq!(BlockEntityType::from_id(39), Some(BlockEntityType::Shelf));
+        assert_eq!(BlockEntityType::from_id(48), Some(BlockEntityType::PotentSulfur));
+        assert_eq!(BlockEntityType::from_id(49), None);
+        for id in 0..49 {
+            assert_eq!(BlockEntityType::from_id(id).unwrap() as i32, id);
+        }
+    }
+}

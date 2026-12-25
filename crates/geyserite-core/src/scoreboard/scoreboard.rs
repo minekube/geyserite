@@ -1,207 +1,356 @@
-//! Main scoreboard implementation
+//! Everything the Java server told us about objectives and teams, and what Bedrock shows of it.
+//!
+//! An objective is inactive until it's displayed in a slot. Its scores can change before that,
+//! but Bedrock only hears of the scores that a slot shows: the lines that fit in the sidebar, and
+//! the players that are online for the player list and below the names.
 //!
 //! Ported from: org/geysermc/geyser/scoreboard/Scoreboard.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/scoreboard/Scoreboard.java
 
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
-use parking_lot::RwLock;
+use bedrock_protocol_rs::packet::{RemoveObjectivePacket, ScoreInfo, SetScorePacket};
+use geyserite_protocol_java::packets::clientbound::{
+    NameTagVisibility, NumberFormat, ScoreType, ScoreboardPosition, TeamColor,
+};
 
-use super::objective::Objective;
-use super::team::Team;
-use super::display::slot::ScoreboardPosition;
+use super::display::slot::{DisplaySlot, SlotContext, SlotHandle};
+use super::{Objective, Team};
+use crate::entity::{Entity, PlayerEntity};
+use crate::geyser::Geyser;
+use crate::session::GeyserSession;
 
-/// Main scoreboard container
-///
-/// Ported from: org/geysermc/geyser/scoreboard/Scoreboard.java
-/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/scoreboard/Scoreboard.java
+/// The Bedrock enum with the names of all teams, for command suggestions.
+pub const TEAMS_ENUM: &str = "Geyser_Teams";
+
+#[derive(Default)]
+pub struct Ids {
+    next_display: i64,
+    next_update: i64,
+}
+
+impl Ids {
+    /// The id of a slot or of a score in it
+    pub fn next_display(&mut self) -> i64 {
+        self.next_display += 1;
+        self.next_display - 1
+    }
+
+    pub fn next_update(&mut self) -> i64 {
+        self.next_update += 1;
+        self.next_update - 1
+    }
+}
+
+#[derive(Default)]
 pub struct Scoreboard {
-    /// Next unique ID for scores
-    next_id: AtomicU64,
-    /// All objectives by name
-    objectives: RwLock<HashMap<String, Objective>>,
-    /// Objectives assigned to display slots
-    objective_slots: RwLock<HashMap<ScoreboardPosition, String>>,
-    /// All teams by ID
-    teams: RwLock<HashMap<String, Team>>,
-    /// Player to team mapping
-    player_to_team: RwLock<HashMap<String, String>>,
-    /// Session locale for translations
-    locale: String,
+    pub(super) ids: Ids,
+    objectives: HashMap<String, Objective>,
+    objective_slots: BTreeMap<ScoreboardPosition, DisplaySlot>,
+    /// Slots that Bedrock still displays, but that have to go with the next update
+    removed_slots: Vec<SlotHandle>,
+    teams: BTreeMap<String, Arc<Team>>,
+    /// A name is in one team at a time, whatever the teams themselves were told last
+    pub(super) player_to_team: HashMap<String, Arc<Team>>,
+    last_sidebar_color: Option<TeamColor>,
+    last_sidebar_id: Option<String>,
 }
 
 impl Scoreboard {
-    /// Create a new scoreboard
-    pub fn new(locale: impl Into<String>) -> Self {
-        Self {
-            next_id: AtomicU64::new(0),
-            objectives: RwLock::new(HashMap::new()),
-            objective_slots: RwLock::new(HashMap::new()),
-            teams: RwLock::new(HashMap::new()),
-            player_to_team: RwLock::new(HashMap::new()),
-            locale: locale.into(),
+    /// Clears everything that is displayed and forgets all objectives and teams.
+    pub fn reset(&mut self, session: &GeyserSession) {
+        for slot in std::mem::take(self).objective_slots.into_values() {
+            slot.handle().remove(session);
         }
     }
 
-    /// Get the session locale
-    pub fn locale(&self) -> &str {
-        &self.locale
-    }
-
-    /// Get the next unique score ID
-    pub fn next_id(&self) -> u64 {
-        self.next_id.fetch_add(1, Ordering::Relaxed)
-    }
-
-    /// Register a new objective
-    pub fn register_objective(&self, name: impl Into<String>) -> bool {
-        let name = name.into();
-        let mut objectives = self.objectives.write();
-        if objectives.contains_key(&name) {
-            false
-        } else {
-            objectives.insert(name.clone(), Objective::new(name));
-            true
+    /// Returns whether the objective is new. Java ignores objectives that already exist.
+    pub fn register_new_objective(&mut self, name: &str) -> bool {
+        if self.objectives.contains_key(name) {
+            return false;
         }
+        self.objectives.insert(name.to_string(), Objective::default());
+        true
     }
 
-    /// Get an objective by name
-    pub fn get_objective(&self, name: &str) -> Option<Objective> {
-        self.objectives.read().get(name).cloned()
+    pub fn objective(&self, name: &str) -> Option<&Objective> {
+        self.objectives.get(name)
     }
 
-    /// Remove an objective
-    pub fn remove_objective(&self, name: &str) -> Option<Objective> {
-        // Remove from display slots first
-        self.objective_slots.write().retain(|_, v| v != name);
-        self.objectives.write().remove(name)
-    }
-
-    /// Set an objective to a display slot
-    pub fn set_display_slot(&self, position: ScoreboardPosition, objective_name: Option<String>) {
-        let mut slots = self.objective_slots.write();
-        if let Some(name) = objective_name {
-            slots.insert(position, name);
-        } else {
-            slots.remove(&position);
+    pub fn update_objective(
+        &mut self,
+        session: &GeyserSession,
+        name: &str,
+        display_name: &str,
+        score_type: ScoreType,
+        number_format: Option<NumberFormat>,
+    ) {
+        let Some(objective) = self.objectives.get_mut(name) else { return };
+        if !objective.update_properties(display_name, score_type, number_format, &session.locale(), &mut self.ids) {
+            return;
         }
-    }
-
-    /// Get the objective in a display slot
-    pub fn get_display_objective(&self, position: ScoreboardPosition) -> Option<String> {
-        self.objective_slots.read().get(&position).cloned()
-    }
-
-    /// Register a new team
-    pub fn register_team(&self, team: Team) -> bool {
-        let id = team.id().to_string();
-        
-        // Update player to team mappings
-        {
-            let mut player_to_team = self.player_to_team.write();
-            for player in team.entities() {
-                player_to_team.insert(player.clone(), id.clone());
+        for handle in objective.active_slots() {
+            if let Some(slot) = displayed(&mut self.objective_slots, handle) {
+                slot.mark_needs_update();
             }
         }
-        
-        let mut teams = self.teams.write();
-        if teams.contains_key(&id) {
-            false
-        } else {
-            teams.insert(id, team);
-            true
+    }
+
+    /// Returns whether Bedrock displays the objective, so it has to be told.
+    pub fn remove_objective(&mut self, name: &str) -> bool {
+        let Some(objective) = self.objectives.remove(name) else { return false };
+        for handle in objective.active_slots() {
+            if displayed(&mut self.objective_slots, handle).is_some() {
+                self.objective_slots.remove(&handle.position());
+            }
+            self.removed_slots.push(handle.clone());
+        }
+        objective.has_display_slot()
+    }
+
+    /// Displays an objective in a slot. Without a name the slot is cleared.
+    pub fn display_objective(&mut self, session: &GeyserSession, name: &str, position: ScoreboardPosition) {
+        if name.is_empty() {
+            let Some(slot) = self.objective_slots.remove(&position) else { return };
+            if let Some(objective) = self.objectives.get_mut(slot.objective()) {
+                objective.remove_display_slot(slot.handle());
+            }
+            self.removed_slots.push(slot.handle().clone());
+            return;
+        }
+
+        let Some(objective) = self.objectives.get_mut(name) else { return };
+        if let Some(slot) = self.objective_slots.get(&position) {
+            if slot.objective() != name {
+                self.removed_slots.push(slot.handle().clone());
+            }
+        }
+        let handle = SlotHandle::new(self.ids.next_display(), position);
+        objective.add_display_slot(handle.clone());
+        let mut context = SlotContext {
+            session,
+            objective,
+            ids: &mut self.ids,
+            player_to_team: &self.player_to_team,
+        };
+        let slot = DisplaySlot::new(handle, name, &mut context);
+        self.objective_slots.insert(position, slot);
+    }
+
+    pub fn set_score(
+        &mut self,
+        session: &GeyserSession,
+        objective: &str,
+        owner: &str,
+        score: i32,
+        display_name: Option<&str>,
+        number_format: Option<NumberFormat>,
+    ) {
+        let Some(objective) = self.objectives.get_mut(objective) else { return };
+        let locale = session.locale();
+        let added = objective.set_score(owner, score, display_name, number_format, &locale, &mut self.ids);
+        let Some(reference) = added else { return };
+        for handle in objective.active_slots() {
+            if let Some(slot) = displayed(&mut self.objective_slots, handle) {
+                slot.add_score(session, &reference, &mut self.ids);
+            }
         }
     }
 
-    /// Get a team by ID
-    pub fn get_team(&self, id: &str) -> Option<Team> {
-        self.teams.read().get(id).cloned()
-    }
-
-    /// Get the team a player belongs to
-    pub fn get_player_team(&self, player: &str) -> Option<String> {
-        self.player_to_team.read().get(player).cloned()
-    }
-
-    /// Remove a team
-    pub fn remove_team(&self, id: &str) -> Option<Team> {
-        let team = self.teams.write().remove(id)?;
-        
-        // Remove player mappings
-        let mut player_to_team = self.player_to_team.write();
-        for player in team.entities() {
-            player_to_team.remove(player);
+    pub fn remove_score(&mut self, objective: &str, owner: &str) {
+        if let Some(objective) = self.objectives.get_mut(objective) {
+            objective.remove_score(owner);
         }
-        
-        Some(team)
     }
 
-    /// Get number of objectives
-    pub fn objective_count(&self) -> usize {
-        self.objectives.read().len()
+    pub fn reset_player_scores(&mut self, owner: &str) {
+        for objective in self.objectives.values_mut() {
+            objective.remove_score(owner);
+        }
     }
 
-    /// Get number of teams
-    pub fn team_count(&self) -> usize {
-        self.teams.read().len()
+    /// Returns whether the team is new. Java ignores teams that already exist.
+    #[allow(clippy::too_many_arguments)]
+    pub fn register_new_team(
+        &mut self,
+        session: &GeyserSession,
+        name: &str,
+        players: &[String],
+        prefix: &str,
+        suffix: &str,
+        visibility: Option<NameTagVisibility>,
+        color: Option<TeamColor>,
+    ) -> bool {
+        if self.teams.contains_key(name) {
+            return false;
+        }
+        let team = Team::register(self, session, players, prefix, suffix, visibility, color);
+        self.teams.insert(name.to_string(), team);
+
+        // The client accepts this even if it doesn't know the enum
+        if Geyser::try_instance().is_none_or(|geyser| geyser.config().advanced.add_team_suggestions) {
+            session.add_command_enum(TEAMS_ENUM, name);
+        }
+        true
     }
 
-    /// Called when the scoreboard should push updates to the client
-    ///
-    /// This is triggered by the ScoreboardUpdater when the packet rate
-    /// drops below threshold, ensuring all pending updates are sent.
-    pub fn on_update(&self) {
-        // This method is called by ScoreboardUpdater to trigger
-        // sending scoreboard packets to the Bedrock client.
-        //
-        // The actual packet sending requires access to the GeyserSession,
-        // which would be passed in or the Scoreboard would hold a reference.
-        // For now, this method exists as the integration point.
-        //
-        // In the Java implementation, this iterates over all objectives
-        // and sends SetScorePacket/SetDisplayObjectivePacket as needed.
-        tracing::trace!("Scoreboard on_update called - sending pending updates");
+    pub fn team(&self, name: &str) -> Option<Arc<Team>> {
+        self.teams.get(name).cloned()
+    }
+
+    /// The team of a player by username, or of any other entity by its uuid
+    pub fn team_for(&self, name: &str) -> Option<&Arc<Team>> {
+        self.player_to_team.get(name)
+    }
+
+    fn team_of(&self, entity: &dyn Entity) -> Option<Arc<Team>> {
+        self.team_for(&entity.team_identifier()?).cloned()
+    }
+
+    pub fn remove_team(&mut self, session: &GeyserSession, name: &str) {
+        if let Some(team) = self.teams.remove(name) {
+            team.remove(self, session);
+            session.remove_command_enum(TEAMS_ENUM, name);
+        }
+    }
+
+    pub fn team_names(&self) -> Vec<String> {
+        self.teams.keys().cloned().collect()
+    }
+
+    /// Tells the sidebars that these names moved to another team.
+    pub(super) fn set_team_for(&mut self, team: &Arc<Team>, names: &HashSet<String>) {
+        for slot in self.objective_slots.values_mut() {
+            slot.set_team_for(team, names);
+        }
+    }
+
+    /// Sends everything that changed since the last update.
+    pub fn on_update(&mut self, session: &GeyserSession) {
+        let sidebar = self.select_sidebar(session);
+
+        // The client can crash if a slot gets a new objective before the old one is removed
+        for slot in std::mem::take(&mut self.removed_slots) {
+            slot.remove(session);
+        }
+
+        let mut added = Vec::new();
+        let mut removed = Vec::new();
+        self.render(session, ScoreboardPosition::PlayerList, &mut added, &mut removed);
+        self.render(session, sidebar, &mut added, &mut removed);
+        self.render(session, ScoreboardPosition::BelowName, &mut added, &mut removed);
+
+        if !removed.is_empty() {
+            session.send_packet(&SetScorePacket::remove(removed));
+        }
+        if !added.is_empty() {
+            session.send_packet(&SetScorePacket::set(added));
+        }
+    }
+
+    /// Finds the sidebar to display, which can be one that is only for the color of our team.
+    fn select_sidebar(&mut self, session: &GeyserSession) -> ScoreboardPosition {
+        let team_color = self.team_for(&session.username()).and_then(|team| team.color());
+        let position = team_color
+            .and_then(|color| self.objective_slots.keys().find(|slot| sidebar_color(**slot) == Some(color)))
+            .copied()
+            .unwrap_or(ScoreboardPosition::Sidebar);
+
+        let slot = self.objective_slots.get_mut(&position);
+        let color = slot.as_ref().and_then(|slot| sidebar_color(slot.handle().position()));
+        let id = slot.as_ref().map(|slot| slot.handle().objective_id().to_string());
+        if self.last_sidebar_color != color {
+            if let Some(last_id) = self.last_sidebar_id.take().filter(|last_id| Some(last_id) != id.as_ref()) {
+                session.send_packet(&RemoveObjectivePacket::new(&last_id));
+            }
+            if let Some(slot) = slot {
+                slot.mark_needs_add();
+            }
+        }
+        self.last_sidebar_color = color;
+        self.last_sidebar_id = id;
+        position
+    }
+
+    fn render(
+        &mut self,
+        session: &GeyserSession,
+        position: ScoreboardPosition,
+        added: &mut Vec<ScoreInfo>,
+        removed: &mut Vec<ScoreInfo>,
+    ) {
+        let Some(slot) = self.objective_slots.get_mut(&position) else { return };
+        let Some(objective) = self.objectives.get(slot.objective()) else { return };
+        let mut context = SlotContext {
+            session,
+            objective,
+            ids: &mut self.ids,
+            player_to_team: &self.player_to_team,
+        };
+        slot.render(&mut context, added, removed);
+    }
+
+    /// A player was added to the player list. They don't have to be spawned.
+    pub fn player_registered(&mut self, session: &GeyserSession, player: &Arc<PlayerEntity>) {
+        for slot in self.objective_slots.values_mut() {
+            let Some(objective) = self.objectives.get(slot.objective()) else { continue };
+            let mut context = SlotContext {
+                session,
+                objective,
+                ids: &mut self.ids,
+                player_to_team: &self.player_to_team,
+            };
+            slot.player_registered(&mut context, player);
+        }
+    }
+
+    pub fn player_removed(&mut self, player: &PlayerEntity) {
+        for slot in self.objective_slots.values_mut() {
+            slot.player_removed(player);
+        }
+    }
+
+    /// An entity is about to be spawned. Its team styles its name before Bedrock sees it.
+    pub fn entity_registered(&mut self, session: &GeyserSession, entity: &Arc<dyn Entity>) {
+        if let Some(team) = self.team_of(entity.as_ref()) {
+            team.on_entity_spawn(self, session, entity);
+        }
+    }
+
+    pub fn entity_removed(&mut self, entity: &Arc<dyn Entity>) {
+        if let Some(team) = self.team_of(entity.as_ref()) {
+            team.on_entity_remove(entity);
+        }
     }
 }
 
-impl Default for Scoreboard {
-    fn default() -> Self {
-        Self::new("en_US")
-    }
+/// The slot, unless something else was displayed at its position since then
+fn displayed<'a>(
+    slots: &'a mut BTreeMap<ScoreboardPosition, DisplaySlot>,
+    handle: &SlotHandle,
+) -> Option<&'a mut DisplaySlot> {
+    slots.get_mut(&handle.position()).filter(|slot| slot.handle() == handle)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use super::super::team::NameTagVisibility;
-
-    #[test]
-    fn test_scoreboard() {
-        let scoreboard = Scoreboard::new("en_US");
-        
-        assert!(scoreboard.register_objective("kills"));
-        assert!(!scoreboard.register_objective("kills")); // Already exists
-        
-        assert!(scoreboard.get_objective("kills").is_some());
-        assert!(scoreboard.get_objective("unknown").is_none());
-    }
-
-    #[test]
-    fn test_teams() {
-        let scoreboard = Scoreboard::new("en_US");
-        
-        let team = Team::new(
-            "red",
-            &["player1".to_string()],
-            "Red Team",
-            "",
-            "",
-            NameTagVisibility::Always,
-            None,
-        );
-        
-        assert!(scoreboard.register_team(team));
-        assert_eq!(scoreboard.get_player_team("player1"), Some("red".to_string()));
+/// The team color that a sidebar is for
+fn sidebar_color(position: ScoreboardPosition) -> Option<TeamColor> {
+    match position {
+        ScoreboardPosition::PlayerList | ScoreboardPosition::Sidebar | ScoreboardPosition::BelowName => None,
+        ScoreboardPosition::SidebarTeamBlack => Some(TeamColor::Black),
+        ScoreboardPosition::SidebarTeamDarkBlue => Some(TeamColor::DarkBlue),
+        ScoreboardPosition::SidebarTeamDarkGreen => Some(TeamColor::DarkGreen),
+        ScoreboardPosition::SidebarTeamDarkAqua => Some(TeamColor::DarkAqua),
+        ScoreboardPosition::SidebarTeamDarkRed => Some(TeamColor::DarkRed),
+        ScoreboardPosition::SidebarTeamDarkPurple => Some(TeamColor::DarkPurple),
+        ScoreboardPosition::SidebarTeamGold => Some(TeamColor::Gold),
+        ScoreboardPosition::SidebarTeamGray => Some(TeamColor::Gray),
+        ScoreboardPosition::SidebarTeamDarkGray => Some(TeamColor::DarkGray),
+        ScoreboardPosition::SidebarTeamBlue => Some(TeamColor::Blue),
+        ScoreboardPosition::SidebarTeamGreen => Some(TeamColor::Green),
+        ScoreboardPosition::SidebarTeamAqua => Some(TeamColor::Aqua),
+        ScoreboardPosition::SidebarTeamRed => Some(TeamColor::Red),
+        ScoreboardPosition::SidebarTeamLightPurple => Some(TeamColor::LightPurple),
+        ScoreboardPosition::SidebarTeamYellow => Some(TeamColor::Yellow),
+        ScoreboardPosition::SidebarTeamWhite => Some(TeamColor::White),
     }
 }

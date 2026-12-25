@@ -12,8 +12,9 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use std::sync::Arc;
 use std::time::Duration;
 
+use bedrock_protocol_rs::packet::{CommandEnumData, UpdateSoftEnumPacket};
 use bedrock_protocol_rs::Connection;
-use parking_lot::{Mutex, RwLock};
+use parking_lot::{Mutex, MutexGuard, RwLock};
 use std::sync::Weak;
 use tokio::task::AbortHandle;
 use uuid::Uuid;
@@ -24,13 +25,14 @@ use super::cache::{
     AdvancementsCache, BlockBreakHandler, BlockEntityCache, BookEditCache, BossBarCache,
     BundleCache, ChunkCache, ComponentCache, DialogManager, EntityCache, EntityEffectCache,
     FormCache, ItemFrameCache, LodestoneCache, PistonCache, PreferencesCache, RegistryCache,
-    Scoreboard, SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
+    SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
 };
 use crate::entity::spectate::SpectateMode;
 use crate::entity::{Entity, EntityFlag, SessionPlayerEntity};
 use crate::entity::vehicle::{ClientVehicle, VehicleAttribute, VehicleController, VehicleEffect, VehicleKind};
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
 use crate::network::{DownstreamSession, UpstreamSession};
+use crate::scoreboard::Scoreboard;
 use crate::translator::inventory::InventoryTranslatorRegistry;
 use crate::translator::protocol::java::ServerLink;
 use crate::util::statistics::StatisticCategory;
@@ -649,58 +651,6 @@ fn escape_json(s: &str) -> String {
     result
 }
 
-/// Fallback default clock for a dimension that doesn't declare its own `default_clock`.
-///
-/// Ported from: `JavaDimension.COMMON_CLOCKS` (GeyserMC/Geyser@44550dadc's range). Only the
-/// overworld and the end have a sensible implicit clock this way - a dimension with no explicit
-/// `default_clock` and no match here (including the nether) simply has no clock, matching Java.
-///
-/// Java's current version also resolves this for custom (non-`minecraft`-namespace) dimensions
-/// via their `skybox` field's resemblance (e.g. a custom end-like dimension falls back to the
-/// end's clock). This port's live dimension-registry parser (`registry_data.rs`'s
-/// `DimensionType`) doesn't carry a skybox/resemblance field to key that resolution on - a
-/// separate, deeper gap (see `crate::level::java_dimension` for the newer, currently-unwired
-/// Java dimension model that does have it) - so only the unambiguous vanilla-identifier case is
-/// handled here for now.
-fn common_clock_fallback(dimension_id: &str) -> Option<String> {
-    match dimension_id {
-        "minecraft:overworld" | "minecraft:the_end" => Some(dimension_id.to_string()),
-        _ => None,
-    }
-}
-
-#[cfg(test)]
-mod common_clock_fallback_tests {
-    use super::common_clock_fallback;
-
-    #[test]
-    fn test_overworld_falls_back_to_itself() {
-        assert_eq!(
-            common_clock_fallback("minecraft:overworld"),
-            Some("minecraft:overworld".to_string())
-        );
-    }
-
-    #[test]
-    fn test_the_end_falls_back_to_itself() {
-        assert_eq!(
-            common_clock_fallback("minecraft:the_end"),
-            Some("minecraft:the_end".to_string())
-        );
-    }
-
-    #[test]
-    fn test_the_nether_has_no_fallback() {
-        // Matches Java: COMMON_CLOCKS only contains overworld and the_end.
-        assert_eq!(common_clock_fallback("minecraft:the_nether"), None);
-    }
-
-    #[test]
-    fn test_custom_dimension_has_no_fallback() {
-        assert_eq!(common_clock_fallback("custom:mydim"), None);
-    }
-}
-
 /// Represents a connected Bedrock client
 ///
 /// This is the main bridge between the Bedrock client and Java server.
@@ -884,8 +834,12 @@ pub struct GeyserSession {
     tag_cache: TagCache,
     /// Boss bar cache
     boss_bar_cache: RwLock<BossBarCache>,
-    /// Scoreboard cache
-    scoreboard: Scoreboard,
+    /// Objectives and teams. The entity cache can be locked while this is, but not the other way.
+    scoreboard: Mutex<Scoreboard>,
+
+    /// Everything that was sent to the Bedrock client
+    #[cfg(test)]
+    pub(crate) sent_packets: Mutex<Vec<bytes::Bytes>>,
     /// Advancements cache
     advancements_cache: AdvancementsCache,
     /// Gamerule settings-menu request/response state. Ported from: `GameRuleHandler.state`.
@@ -1033,14 +987,8 @@ pub struct GeyserSession {
     waypoint_cache: RwLock<WaypointCache>,
 
     // ==================== Dimension/World State ====================
-    /// Current Java dimension name (e.g., "minecraft:overworld")
-    /// Based on Java's `private JavaDimension dimensionType;`
-    dimension: RwLock<String>,
-    /// Current world name (unique identifier for the world)
-    /// Based on Java's `private String worldName;`
-    world_name: RwLock<String>,
-    /// Current Bedrock dimension ID (0=overworld, 1=nether, 2=end)
-    bedrock_dimension: AtomicI32,
+    /// See `world.rs`
+    pub(super) world: RwLock<super::world::WorldState>,
 
     // ==================== Item Mappings ====================
     /// Item mappings for translating between Java and Bedrock items, keyed by
@@ -1154,6 +1102,9 @@ impl GeyserSession {
         protocol_version: i32,
         inventory_translator_registry: Arc<InventoryTranslatorRegistry>,
     ) -> Self {
+        let gameplay = crate::geyser::Geyser::try_instance()
+            .map(|geyser| geyser.config().gameplay)
+            .unwrap_or_default();
         Self {
             geyser_id: GEYSER_ID_COUNTER.fetch_add(1, Ordering::Relaxed),
             self_ref: RwLock::new(None),
@@ -1210,15 +1161,20 @@ impl GeyserSession {
             world_border: WorldBorder::new(),
             tag_cache: TagCache::new(),
             boss_bar_cache: RwLock::new(BossBarCache::new()),
-            scoreboard: Scoreboard::new(),
+            scoreboard: Mutex::new(Scoreboard::default()),
+            #[cfg(test)]
+            sent_packets: Mutex::default(),
             advancements_cache: AdvancementsCache::new(),
             game_rule_state: RwLock::new(crate::level::game_rule::GameRuleRequestState::default()),
             structure_block_cache: RwLock::new(StructureBlockCache::new()),
             book_edit_cache: RwLock::new(BookEditCache::new()),
-            preferences_cache: RwLock::new(PreferencesCache::new()),
+            preferences_cache: RwLock::new(PreferencesCache::with_config(
+                gameplay.max_visible_custom_skulls,
+                gameplay.cooldown_type,
+            )),
             registry_cache: RwLock::new(RegistryCache::new()),
             component_cache: RwLock::new(ComponentCache::new()),
-            skull_cache: RwLock::new(SkullCache::default()),
+            skull_cache: RwLock::new(SkullCache::new(&gameplay)),
             bundle_cache: RwLock::new(BundleCache::new()),
             piston_cache: RwLock::new(PistonCache::new()),
             item_frame_cache: RwLock::new(ItemFrameCache::new()),
@@ -1257,9 +1213,7 @@ impl GeyserSession {
             latency_ping_cache: RwLock::new(std::collections::VecDeque::new()),
             queued_immediately_packets: RwLock::new(Vec::new()),
             waypoint_cache: RwLock::new(WaypointCache::new()),
-            dimension: RwLock::new("minecraft:overworld".to_string()),
-            world_name: RwLock::new(String::new()),
-            bedrock_dimension: AtomicI32::new(0),
+            world: RwLock::default(),
             item_mappings: {
                 let mut mappings: HashMap<_, _> = crate::network::protocol::SUPPORTED_PROTOCOLS
                     .iter()
@@ -1312,11 +1266,31 @@ impl GeyserSession {
 
     #[cfg(test)]
     pub(crate) async fn for_test() -> Self {
+        static ITEMS: std::sync::Once = std::sync::Once::new();
+        ITEMS.call_once(crate::registry::ItemRegistries::load);
         Self::new(
             Connection::for_test().await,
             crate::network::DEFAULT_BEDROCK_PROTOCOL,
             Arc::new(crate::translator::inventory::InventoryTranslatorRegistry::new()),
         )
+    }
+
+    /// The packets of one type that were sent to the client since the last call
+    #[cfg(test)]
+    pub(crate) fn take_sent<P: bedrock_protocol_rs::packet::VersionedPacket>(&self) -> Vec<P> {
+        use bedrock_protocol_rs::types::VarIntWrite;
+
+        let mut id = bytes::BytesMut::new();
+        id.write_unsigned_var_int(P::packet_id());
+        let mut sent = self.sent_packets.lock();
+        let (taken, others): (Vec<_>, Vec<_>) =
+            std::mem::take(&mut *sent).into_iter().partition(|packet| packet.starts_with(&id));
+        *sent = others;
+        let version = self.protocol_version();
+        taken
+            .iter()
+            .map(|packet| P::deserialize(&mut packet.slice(id.len()..), version).expect("it was just sent"))
+            .collect()
     }
 
     /// Get the Geyser session ID
@@ -1434,6 +1408,18 @@ impl GeyserSession {
             .as_ref()
             .map(|d| d.device_os)
             .unwrap_or_default()
+    }
+
+    /// The ids of the skin and the cape the player has brought from Bedrock
+    pub fn bedrock_skin_ids(&self) -> Option<(String, String)> {
+        let client_data = self.client_data.read();
+        let skin = &client_data.as_ref()?.skin;
+        Some((skin.skin_id.clone(), skin.cape_id.clone()))
+    }
+
+    /// The version of the Bedrock client, as it calls itself
+    pub fn bedrock_game_version(&self) -> String {
+        self.client_data.read().as_ref().map(|data| data.game_version.clone()).unwrap_or_default()
     }
 
     /// Get the input mode from client data
@@ -2632,8 +2618,7 @@ impl GeyserSession {
     /// to the Bedrock client after receiving the Java Login packet.
     pub fn connect(&self) {
         use bedrock_protocol_rs::packet::{
-            AttributeData, AuthoritativeMovementMode, ChatRestrictionLevel, DimensionDataPacket,
-            DimensionDefinition, ExperimentData, GamePublishSetting, GameRuleData, GameRuleValue,
+            AttributeData, AuthoritativeMovementMode, ChatRestrictionLevel, ExperimentData, GamePublishSetting, GameRuleData, GameRuleValue,
             GameRulesChangedPacket, GameType, PlayStatusPacket, SetCommandsEnabledPacket,
             SpawnBiomeType, StartGamePacket, StartGamePlayerPermission, UpdateAttributesPacket,
         };
@@ -2642,28 +2627,17 @@ impl GeyserSession {
         let geyser_id = self.player_entity().geyser_id();
         let game_mode = self.game_mode();
 
-        // Convert our game mode to Bedrock GameType
+        // Newer clients can't start as a spectator, they become one below
+        let is_spectator = game_mode == 3;
+        let start_as_spectator = is_spectator && self.protocol_version() < 2168;
         let game_type = match game_mode {
-            0 => GameType::Survival,
             1 => GameType::Creative,
             2 => GameType::Adventure,
-            3 => GameType::Spectator,
+            3 if start_as_spectator => GameType::SurvivalViewer,
             _ => GameType::Survival,
         };
 
-        // Send DimensionDataPacket BEFORE StartGame (required for v503+)
-        // Ported from: GeyserSession.connect() - sends dimension definitions to client
-        // The client needs to know world bounds (minY, maxY) before loading
-        let dimension_data = DimensionDataPacket {
-            definitions: vec![DimensionDefinition {
-                // 5 = Void generator; 3 = Overworld dimension type. The latter is serialized
-                // from v975 and prevents 26.20 clients crashing on extended-height worlds.
-                dimension_type: 3,
-                ..DimensionDefinition::new("minecraft:overworld", 320, -64, 5)
-            }],
-        };
-        self.send_packet(&dimension_data);
-        tracing::info!("Sent DimensionDataPacket with overworld definition (minY=-64, maxY=320)");
+        self.extend_overworld();
 
         // Build StartGamePacket using the new bedrock-protocol-rs structure
         let start_game = StartGamePacket {
@@ -2675,7 +2649,7 @@ impl GeyserSession {
             seed: -1,                          // Match Java Geyser: setSeed(-1L)
             spawn_biome_type: SpawnBiomeType::Default,
             custom_biome_name: String::new(),
-            dimension_id: 0, // Overworld
+            dimension_id: self.bedrock_dimension(),
             generator_id: 1, // Infinite
             level_game_type: GameType::Survival,
             difficulty: 1, // Match Java Geyser: setDifficulty(1)
@@ -2869,6 +2843,10 @@ impl GeyserSession {
         // the first ClientboundSetTimePacket for the current dimension's default clock arrives.
         self.world_cache().reset_time_parameters(self);
 
+        if is_spectator && !start_as_spectator {
+            self.change_game_mode(geyserite_protocol_java::packets::common::GameMode::Spectator);
+        }
+
         tracing::info!("Sent StartGame and initialization packets");
     }
 
@@ -3004,7 +2982,7 @@ impl GeyserSession {
         // A second empty chunk at the real position is sent by JavaPlayerPositionTranslator
         // when we receive the actual spawn position from the Java server.
         // Ported from: GeyserSession.connect() line 864 - ChunkUtils.sendEmptyChunks()
-        self.send_empty_chunk(0, 0, false);
+        crate::util::chunk::send_empty_chunk(self, 0, 0, false);
 
         // BiomeDefinitionListPacket - biome definitions for the client
         // v800+ uses binary format serialized from stripped_biome_definitions.json
@@ -3100,100 +3078,6 @@ impl GeyserSession {
         self.send_packet(&creative_content);
 
         tracing::debug!("Sent init packets: ItemComponent, BiomeDefinitionList, AvailableEntityIdentifiers, CameraPresets, CreativeContent");
-    }
-
-    /// Send an empty chunk to the Bedrock client
-    ///
-    /// Ported from: org/geysermc/geyser/util/ChunkUtils.sendEmptyChunk()
-    ///
-    /// Empty chunks contain only biome data (no block sections). The client needs
-    /// at least one chunk to be present before the player can spawn.
-    ///
-    /// # Arguments
-    /// * `chunk_x` - Chunk X coordinate
-    /// * `chunk_z` - Chunk Z coordinate
-    /// * `force_update` - When true, also sends a single-block `UpdateBlockPacket` at
-    ///   `(chunk_x << 4, 80, chunk_z << 4)` after the chunk. Matches Java's
-    ///   `ChunkUtils.sendEmptyChunk`'s `if (forceUpdate)` branch, which works around the
-    ///   Bedrock client not always redrawing a chunk that was previously loaded - currently
-    ///   only `DimensionUtils.finalizeDimensionSwitch` passes `true` in Java (not yet ported
-    ///   to this session; every call site in this port currently passes `false`).
-    pub fn send_empty_chunk(&self, chunk_x: i32, chunk_z: i32, force_update: bool) {
-        use bedrock_protocol_rs::packet::LevelChunkPacket;
-
-        // For empty chunks, we need to send biome data for each vertical section.
-        // Bedrock dimension height is typically 384 blocks (-64 to 320), which is 24 sub-chunks.
-        // The biome data format for an empty chunk section is:
-        // - First section: version byte (0 bits per block, runtime flag) + palette entry (biome ID 0)
-        // - Subsequent sections: copy-from-previous marker (255 = (127 << 1) | 1)
-
-        let sub_chunk_count = 24; // Overworld: 384 / 16 = 24 sections
-
-        // Build the chunk data payload
-        // Format: biome data for each section + border blocks byte
-        let mut data = Vec::with_capacity(sub_chunk_count + 2);
-
-        // First section biome data: version byte (1 = 0 bits per block + runtime flag) + VarInt palette
-        // Version byte: (bits_per_block << 1) | runtime_flag = (0 << 1) | 1 = 1
-        // Palette: single entry, biome ID 0 (plains) as VarInt = 0
-        data.push(1); // Version byte
-        data.push(0); // VarInt 0 for palette entry
-
-        // Remaining sections: copy from previous
-        // Marker byte: (127 << 1) | 1 = 255
-        for _ in 1..sub_chunk_count {
-            data.push(255); // Copy from previous section marker
-        }
-
-        // Border blocks - Edu edition only, write 0
-        data.push(0);
-
-        let data_len = data.len();
-        let chunk_packet = LevelChunkPacket::new(
-            chunk_x, chunk_z, 0, // Overworld dimension ID
-            0, // sub_chunk_count of 0 means only biome data, no block sections
-            data,
-        );
-
-        self.send_packet(&chunk_packet);
-        tracing::info!(
-            "Sent empty chunk at ({}, {}) with {} bytes of data",
-            chunk_x,
-            chunk_z,
-            data_len
-        );
-
-        if force_update {
-            use bedrock_protocol_rs::packet::UpdateBlockPacket;
-            use std::collections::HashSet;
-
-            let (x, y, z) = force_update_block_position(chunk_x, chunk_z);
-            // Java block state ID 1, converted through the block mappings - matches
-            // `session.getBlockMappings().getBedrockBlock(1)` exactly (an opaque Java block
-            // state ID, not specifically "stone"; see ChunkUtils.sendEmptyChunk).
-            let bedrock_runtime_id = self
-                .block_mappings()
-                .and_then(|m| {
-                    m.get_by_java_id(1)
-                        .map(|mapping| mapping.bedrock_runtime_id as u32)
-                })
-                .unwrap_or(0);
-
-            // No `.getFlags().addAll(...)` call in Java here - flags are left at their default
-            // (empty) `EnumSet.noneOf(Flag.class)`, unlike the `FLAG_ALL_PRIORITY` used
-            // elsewhere in this port's chest/fake-block placement code. Built directly rather
-            // than via `UpdateBlockPacket::new`/`with_flag_all_priority`, both of which
-            // pre-populate flags that Java does not set here.
-            let block_packet = UpdateBlockPacket {
-                block_position_x: x,
-                block_position_y: y,
-                block_position_z: z,
-                definition_runtime_id: bedrock_runtime_id,
-                flags: HashSet::new(),
-                data_layer: 0,
-            };
-            self.send_packet(&block_packet);
-        }
     }
 
     /// Send adventure settings to the Bedrock client
@@ -3452,11 +3336,27 @@ impl GeyserSession {
         self.boss_bar_cache.read().update_all(self);
     }
 
-    /// Get access to the scoreboard cache
+    /// The objectives and teams of the Java server. Updates of a session wait for each other here.
+    pub fn scoreboard(&self) -> MutexGuard<'_, Scoreboard> {
+        self.scoreboard.lock()
+    }
+
+    /// Adds a value to an enum of the commands.
     ///
-    /// Based on Java's `getWorldCache().getScoreboard()` method.
-    pub fn scoreboard(&self) -> &Scoreboard {
-        &self.scoreboard
+    /// Ported from: `GeyserSession.addCommandEnum(String, String)`
+    pub fn add_command_enum(&self, name: &str, value: &str) {
+        if self.command_suggestions_enabled() {
+            let values = CommandEnumData::soft_enum(name, vec![value.to_string()]);
+            self.send_packet(&UpdateSoftEnumPacket::add(values));
+        }
+    }
+
+    /// Ported from: `GeyserSession.removeCommandEnum(String, String)`
+    pub fn remove_command_enum(&self, name: &str, value: &str) {
+        if self.command_suggestions_enabled() {
+            let values = CommandEnumData::soft_enum(name, vec![value.to_string()]);
+            self.send_packet(&UpdateSoftEnumPacket::remove(values));
+        }
     }
 
     /// Get access to the advancements cache
@@ -3858,9 +3758,15 @@ impl GeyserSession {
         self.world_border.tick();
 
         // Tick all tickable entities (draw_tick always, tick only if game_should_update)
-        self.entity_cache()
-            .read()
-            .tick_entities(self, game_should_update);
+        // The entities may lock the cache themselves, for example to remove themselves
+        let tickable_entities = self.entity_cache().read().tickable_entities();
+        for entity in tickable_entities {
+            // draw_tick() is called every tick regardless of frozen state
+            entity.draw_tick(self);
+            if game_should_update {
+                entity.tick(self);
+            }
+        }
 
         // Java's concrete client-vehicle entity ticks run once every session
         // game tick. The generic Rust spawn path stores the same component here.
@@ -5063,22 +4969,12 @@ impl GeyserSession {
         self.send_player_command(PlayerState::StopSprinting);
     }
 
-    /// Send start sneaking command
-    pub fn send_player_command_start_sneaking(&self) {
-        use geyserite_protocol_java::packets::serverbound::PlayerState;
-        self.send_player_command(PlayerState::StartSneaking);
-    }
 
-    /// Send stop sneaking command
-    pub fn send_player_command_stop_sneaking(&self) {
-        use geyserite_protocol_java::packets::serverbound::PlayerState;
-        self.send_player_command(PlayerState::StopSneaking);
-    }
 
     /// Send start elytra flying command
     pub fn send_player_command_start_elytra(&self) {
         use geyserite_protocol_java::packets::serverbound::PlayerState;
-        self.send_player_command(PlayerState::StartFlyingWithElytra);
+        self.send_player_command(PlayerState::StartElytraFlying);
     }
 
     /// Send player abilities packet with flying state
@@ -5645,7 +5541,6 @@ impl GeyserSession {
             tracing::error!("Failed to serialize packet {}: {}", packet_id, e);
             return false;
         }
-
         let data_len = buf.len();
         let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
         tracing::debug!(
@@ -5657,6 +5552,8 @@ impl GeyserSession {
         );
 
         let data = buf.freeze();
+        #[cfg(test)]
+        self.sent_packets.lock().push(data.clone());
 
         // Capture packet if recording enabled
         #[cfg(feature = "packet-capture")]
@@ -6496,114 +6393,6 @@ impl GeyserSession {
 
     // ==================== Dimension/World State ====================
 
-    /// Get the current Java dimension name
-    ///
-    /// Returns the dimension identifier (e.g., "minecraft:overworld")
-    pub fn dimension(&self) -> Option<String> {
-        let dim = self.dimension.read();
-        if dim.is_empty() {
-            None
-        } else {
-            Some(dim.clone())
-        }
-    }
-
-    /// Set the current dimension
-    ///
-    /// Based on Java's `setDimensionType()` method
-    pub fn set_dimension(&self, dimension: String) {
-        *self.dimension.write() = dimension;
-    }
-
-    /// Get the current dimension's default clock, if any.
-    ///
-    /// Based on Java's `session.getDimensionType().defaultClock()`
-    /// (`JavaDimension.defaultClock()`), as read by `JavaSetTimeTranslator`. `None` if there is
-    /// no current dimension, or the current dimension's registry entry didn't declare one and it
-    /// has no `COMMON_CLOCKS` fallback (see `common_clock_fallback`).
-    pub fn dimension_default_clock(&self) -> Option<String> {
-        let dimension = self.dimension()?;
-        let declared = self
-            .registry_cache
-            .read()
-            .dimension(&dimension)?
-            .default_clock
-            .clone();
-        declared.or_else(|| common_clock_fallback(&dimension))
-    }
-
-    /// Get the current world name
-    pub fn world_name(&self) -> Option<String> {
-        let name = self.world_name.read();
-        if name.is_empty() {
-            None
-        } else {
-            Some(name.clone())
-        }
-    }
-
-    /// Set the current world name
-    pub fn set_world_name(&self, name: String) {
-        *self.world_name.write() = name;
-    }
-
-    /// Get the current Bedrock dimension ID
-    ///
-    /// Returns: 0=overworld, 1=nether, 2=end
-    pub fn bedrock_dimension(&self) -> i32 {
-        self.bedrock_dimension.load(Ordering::Acquire)
-    }
-
-    /// Set the Bedrock dimension ID
-    pub fn set_bedrock_dimension(&self, dimension: i32) {
-        self.bedrock_dimension.store(dimension, Ordering::Release);
-    }
-
-    /// Get the current dimension's minimum Y coordinate
-    ///
-    /// Returns the minimum Y level for the current dimension.
-    /// Default is -64 for overworld-like dimensions.
-    pub fn dimension_min_y(&self) -> i32 {
-        self.chunk_cache.read().min_y()
-    }
-
-    /// Perform a fast dimension switch
-    ///
-    /// Ported from: DimensionUtils.fastSwitchDimension()
-    ///
-    /// This is used to force a dimension change to clear chunks when
-    /// switching between servers or when the player is already in the target dimension.
-    /// The client will briefly see the dimension switch loading screen.
-    pub fn fast_switch_dimension(&self, bedrock_dimension: i32) {
-        use bedrock_protocol_rs::packet::{ChangeDimensionPacket, ChunkRadiusUpdatedPacket};
-        use bedrock_protocol_rs::types::Vector3f;
-
-        // Apply render distance workaround if needed
-        // Prevents client lockup when switching dimensions with high view distance
-        if self.server_render_distance() > 32 {
-            tracing::debug!(
-                "Applying dimension switching workaround for render distance of {}",
-                self.server_render_distance()
-            );
-            let chunk_radius_packet = ChunkRadiusUpdatedPacket { radius: 32 };
-            self.send_packet(&chunk_radius_packet);
-        }
-
-        // Send dimension change with spawn position at max Y
-        // Using high Y position prevents player from falling into unloaded chunks
-        let pos = Vector3f::new(0.0, i16::MAX as f32, 0.0);
-        let change_dim_packet = ChangeDimensionPacket::new(bedrock_dimension, pos, true);
-        self.send_packet(&change_dim_packet);
-
-        // Update the stored dimension
-        self.set_bedrock_dimension(bedrock_dimension);
-
-        // Clear the chunk cache since chunks are unloaded on dimension switch
-        self.chunk_cache().write().clear();
-
-        tracing::debug!("Fast switched to dimension {}", bedrock_dimension);
-    }
-
     // ==================== Resource Pack Response ====================
 
     /// Send a resource pack response to the Java server
@@ -7203,11 +6992,7 @@ impl GeyserSession {
         );
 
         // Remove from session manager
-        let uuid = self.player_uuid();
-        if !uuid.is_nil() {
-            let session_manager = crate::geyser::Geyser::instance().session_manager();
-            session_manager.remove_session(&uuid);
-        }
+        crate::geyser::Geyser::instance().session_manager().remove_session(self);
 
         // Fire disconnect event - only if Bedrock auth actually completed (matches Java's
         // `authData != null && clientData != null` guard in `disconnect()`, which can occur if
@@ -7252,8 +7037,8 @@ impl GeyserSession {
     ///
     /// Based on Java's GeyserConfig.getGameplay().getCommandSuggestions().
     pub fn command_suggestions_enabled(&self) -> bool {
-        crate::geyser::Geyser::instance()
-            .config()
+        crate::geyser::Geyser::try_instance()
+            .map_or_else(crate::config::GeyserConfig::default, crate::geyser::Geyser::config)
             .gameplay
             .command_suggestions
     }
@@ -7656,15 +7441,6 @@ impl GeyserSession {
     }
 }
 
-/// Position of the single forced `UpdateBlockPacket` in [`GeyserSession::send_empty_chunk`]'s
-/// `force_update` branch, split out so it's testable without a full session.
-///
-/// Matches Java: `DimensionUtils.finalizeDimensionSwitch`'s
-/// `Vector3i.from(chunkX << 4, 80, chunkZ << 4)`.
-fn force_update_block_position(chunk_x: i32, chunk_z: i32) -> (i32, i32, i32) {
-    (chunk_x << 4, 80, chunk_z << 4)
-}
-
 /// Pure logic backing [`GeyserSession::debug_session_state_label`], split out so it's testable
 /// without constructing a full session.
 #[cfg(feature = "packet-capture")]
@@ -7691,24 +7467,6 @@ mod atomic_handshake_capture_tests {
     #[test]
     fn atomic_handshake_uses_the_normalized_egress_capture_identity() {
         assert_eq!(atomic_handshake_capture_metadata(), (ServerToClientHandshakePacket::packet_id(), "ServerToClientHandshake"));
-    }
-}
-
-#[cfg(test)]
-mod force_update_block_position_tests {
-    use super::force_update_block_position;
-
-    /// Regression test: before this fix, `send_empty_chunk`'s `force_update` parameter was
-    /// entirely discarded (`_force_update: bool`), so the `UpdateBlockPacket` Java sends in
-    /// `ChunkUtils.sendEmptyChunk`'s `if (forceUpdate)` branch was never sent at all. This
-    /// pins the position math for that packet.
-    #[test]
-    fn matches_java_chunk_shift_and_fixed_y() {
-        assert_eq!(force_update_block_position(0, 0), (0, 80, 0));
-        assert_eq!(force_update_block_position(1, 0), (16, 80, 0));
-        assert_eq!(force_update_block_position(0, 1), (0, 80, 16));
-        assert_eq!(force_update_block_position(-1, -1), (-16, 80, -16));
-        assert_eq!(force_update_block_position(3, -2), (48, 80, -32));
     }
 }
 

@@ -19,9 +19,10 @@ use crate::session::cache::registry::{
     JavaRegistries, JavaRegistryKey, RegistryCacheLookup, RegistryEntryContext,
 };
 use crate::session::cache::{
-    chat_style, BiomeData, ChatDecoration, ChatDecorationParameter, ChatType, DamageType, DimensionType,
+    chat_style, BiomeData, ChatDecoration, ChatDecorationParameter, ChatType, DamageType,
     JukeboxSong, TrimMaterial, TrimPattern,
 };
+use crate::level::JavaDimension;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -59,18 +60,10 @@ impl PacketTranslator<ClientboundRegistryDataPacket> for JavaRegistryDataTransla
         // Different registries require different handling:
         match packet.registry_id.as_str() {
             "minecraft:dimension_type" => {
-                let dimensions: Vec<_> = packet
-                    .entries
-                    .iter()
-                    .enumerate()
-                    .map(|(idx, entry)| {
-                        let dim = parse_dimension_type(&entry.data);
-                        (entry.id.clone(), idx as i32, dim)
-                    })
-                    .collect();
-
-                let mut cache = session.registry_cache().write();
-                cache.load_dimensions(dimensions);
+                match read_dimension_type_registry(&packet.entries, Some(session)) {
+                    Ok(it) => session.registry_cache().write().load_dimensions(it),
+                    Err(error) => tracing::error!("Failed to read the dimension types: {error}"),
+                }
             }
             "minecraft:worldgen/biome" => {
                 let biomes: Vec<_> = packet
@@ -304,29 +297,16 @@ fn get_list<'a>(data: &'a Option<NbtValue>, key: &str) -> Option<&'a Vec<NbtValu
         .and_then(|v| v.as_list())
 }
 
-/// Parse dimension type from registry data
-fn parse_dimension_type(data: &Option<NbtValue>) -> DimensionType {
-    DimensionType {
-        id: String::new(), // Set by caller
-        registry_id: 0,    // Set by caller
-        piglin_safe: get_bool(data, "piglin_safe"),
-        natural: get_bool(data, "natural"),
-        ambient_light: get_float_or(data, "ambient_light", 0.0),
-        fixed_time: get_long(data, "fixed_time"),
-        infiniburn: get_string(data, "infiniburn"),
-        ultrawarm: get_bool(data, "ultrawarm"),
-        has_ceiling: get_bool(data, "has_ceiling"),
-        has_skylight: get_bool(data, "has_skylight"),
-        min_y: get_int_or(data, "min_y", -64),
-        height: get_int_or(data, "height", 384),
-        logical_height: get_int_or(data, "logical_height", 384),
-        coordinate_scale: get_double(data, "coordinate_scale"),
-        bed_works: get_bool(data, "bed_works"),
-        respawn_anchor_works: get_bool(data, "respawn_anchor_works"),
-        monster_spawn_light_level: get_int(data, "monster_spawn_light_level"),
-        monster_spawn_block_light_limit: get_int(data, "monster_spawn_block_light_limit"),
-        default_clock: get_string_opt(data, "default_clock"),
-    }
+fn read_dimension_type_registry(
+    entries: &[RegistryEntry],
+    session: Option<&GeyserSession>,
+) -> Result<Vec<(String, JavaDimension)>, String> {
+    let key_id_map = HashMap::new();
+    let read = |entry: &RegistryEntry| {
+        let context = RegistryEntryContext::new(entry, &key_id_map, session);
+        Ok((entry.id.clone(), JavaDimension::read(&context)?))
+    };
+    entries.iter().map(read).collect()
 }
 
 /// Parse biome data from registry data
@@ -645,35 +625,6 @@ mod tests {
             }],
         };
         assert_eq!(packet.entries.len(), 1);
-    }
-
-    #[test]
-    fn test_parse_dimension_type_default_clock_present() {
-        let mut compound = HashMap::new();
-        compound.insert(
-            "default_clock".to_string(),
-            NbtValue::String("minecraft:overworld".to_string()),
-        );
-        let data = Some(NbtValue::Compound(compound));
-
-        let dim = parse_dimension_type(&data);
-        assert_eq!(dim.default_clock, Some("minecraft:overworld".to_string()));
-    }
-
-    #[test]
-    fn test_parse_dimension_type_default_clock_absent() {
-        // No "default_clock" key in the NBT compound at all.
-        let data = Some(NbtValue::Compound(HashMap::new()));
-
-        let dim = parse_dimension_type(&data);
-        assert_eq!(dim.default_clock, None);
-    }
-
-    #[test]
-    fn test_parse_dimension_type_no_data_at_all() {
-        // A `null` entry (server telling the client to use its built-in default).
-        let dim = parse_dimension_type(&None);
-        assert_eq!(dim.default_clock, None);
     }
 
     #[tokio::test]

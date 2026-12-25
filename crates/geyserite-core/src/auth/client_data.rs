@@ -390,7 +390,7 @@ pub fn parse_client_data(jwt: &str) -> Result<ClientData, ClientDataError> {
     let skin = SkinData {
         skin_id: payload.skin_id.unwrap_or_default(),
         play_fab_id: payload.play_fab_id.unwrap_or_default(),
-        skin_resource_patch: payload.skin_resource_patch.unwrap_or_default(),
+        skin_resource_patch: decode_text(payload.skin_resource_patch.as_deref()),
         skin_data: decode_skin_data(payload.skin_data.as_deref()),
         skin_image_width: payload.skin_image_width,
         skin_image_height: payload.skin_image_height,
@@ -398,7 +398,7 @@ pub fn parse_client_data(jwt: &str) -> Result<ClientData, ClientDataError> {
         cape_image_width: payload.cape_image_width,
         cape_image_height: payload.cape_image_height,
         cape_id: payload.cape_id.unwrap_or_default(),
-        geometry_data: payload.skin_geometry_data.unwrap_or_default(),
+        geometry_data: decode_text(payload.skin_geometry_data.as_deref()),
         geometry_data_engine_version: payload.skin_geometry_data_engine_version.unwrap_or_default(),
         animation_data: payload.skin_animation_data.unwrap_or_default(),
         animations: payload.animation_image_data
@@ -464,6 +464,11 @@ fn decode_skin_data(data: Option<&str>) -> Vec<u8> {
         .unwrap_or_default()
 }
 
+/// The geometry is base64 as well, but text
+fn decode_text(data: Option<&str>) -> String {
+    String::from_utf8_lossy(&decode_skin_data(data)).into_owned()
+}
+
 /// Client data parsing errors
 #[derive(Debug, thiserror::Error)]
 pub enum ClientDataError {
@@ -484,6 +489,18 @@ mod tests {
         let token = jwt(r#"{"DeviceModel":"~~~???ÿÿÿ"}"#);
         assert!(token.contains('-') && token.contains('_'), "{token}");
         assert_eq!(parse_client_data(&token).unwrap().device_model, "~~~???ÿÿÿ");
+    }
+
+    #[test]
+    fn reads_the_geometry_of_a_skin() {
+        let encode = |text| base64::engine::general_purpose::STANDARD.encode(text);
+        let token = jwt(&format!(
+            r#"{{"SkinResourcePatch":"{}","SkinGeometryData":"{}"}}"#,
+            encode("patch"),
+            encode("geometry")
+        ));
+        let skin = parse_client_data(&token).unwrap().skin;
+        assert_eq!((skin.skin_resource_patch.as_str(), skin.geometry_data.as_str()), ("patch", "geometry"));
     }
 
     #[test]

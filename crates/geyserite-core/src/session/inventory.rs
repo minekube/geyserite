@@ -37,6 +37,8 @@ use crate::inventory::{
 };
 use crate::item::hashing::hash_stack;
 use crate::translator::item::item_details::{bedrock_identifier, track_lodestone};
+use crate::skin::fake_head_provider::HELMET_SLOT;
+use crate::translator::inventory::player::update_worn_head;
 use crate::translator::inventory::{
     plan_auto_crafting, plan_crafting, plan_creative_item, plan_creative_request, plan_request,
     CreativePlan, CreativeRequest, Outcome, PlanResult, Rejected, RequestInfo, RequestPlan,
@@ -562,10 +564,15 @@ impl GeyserSession {
         let mut entries = Vec::with_capacity(requests.len());
         for request in requests {
             entries.push(match self.translate_request(holder, request) {
-                Ok(affected) => ItemStackResponse::success(
-                    request.request_id,
-                    self.response_containers(holder, &affected),
-                ),
+                Ok(affected) => {
+                    if matches!(holder, InventoryHolderRef::Player) && affected.contains(&HELMET_SLOT) {
+                        update_worn_head(self);
+                    }
+                    ItemStackResponse::success(
+                        request.request_id,
+                        self.response_containers(holder, &affected),
+                    )
+                }
                 Err(reason) => {
                     if reason == Rejected::Invalid {
                         tracing::debug!("Rejected inventory request: {:?}", request.actions);

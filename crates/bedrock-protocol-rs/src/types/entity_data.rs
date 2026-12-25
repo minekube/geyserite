@@ -437,9 +437,11 @@ pub mod entity_data_id {
     /// Carry block state (Int) - for enderman
     pub const CARRY_BLOCK_STATE: u32 = 23;
     /// Scale (Float)
-    pub const SCALE: u32 = 39;
+    pub const SCALE: u32 = 38;
     /// Leash holder entity ID (Long)
-    pub const LEASH_HOLDER_EID: u32 = 41;
+    pub const LEASH_HOLDER_EID: u32 = 37;
+    /// The air an entity has when it is not under water (Short)
+    pub const AIR_SUPPLY_MAX: u32 = 42;
     /// Mark variant (Int) - secondary variant, e.g. cat/horse patterns
     pub const MARK_VARIANT: u32 = 43;
     /// Entity width (Float). Matches CloudburstMC/Protocol's `EntityDataTypes.WIDTH`.
@@ -462,59 +464,60 @@ pub mod entity_data_id {
     pub const SEAT_LOCK_RIDER_ROTATION: u32 = 57;
     /// Seat lock rider rotation degrees (Float)
     pub const SEAT_LOCK_RIDER_ROTATION_DEGREES: u32 = 58;
-    /// Fuse length (Int) - for TNT (note: same ID as SEAT_LOCK_RIDER_ROTATION_DEGREES, context-dependent)
-    pub const FUSE_LENGTH: u32 = 58;
-    /// Fuse time (Int) - remaining fuse ticks for Sulfur Cube (`EntityDataTypes.FUSE_TIME`,
-    /// distinct from TNT's `FUSE_LENGTH` above despite the similar name).
-    /// Registered at id 55 in `Bedrock_v291.java`
-    /// (`.insert(EntityDataTypes.FUSE_TIME, 55, EntityDataFormat.INT)`); no later CloudburstMC
-    /// codec version re-registers or shifts it.
+    /// Fuse time (Int) - remaining fuse ticks for TNT and Sulfur Cube
     pub const FUSE_TIME: u32 = 55;
     /// Max strength (Int) - for llama spit
-    pub const MAX_STRENGTH: u32 = 60;
+    pub const MAX_STRENGTH: u32 = 76;
     /// Strength (Int) - for llama spit, trading villager
-    pub const STRENGTH: u32 = 61;
-    /// Ticking area radius (Int)
-    pub const TICKING_AREA_RADIUS: u32 = 62;
+    pub const STRENGTH: u32 = 75;
     /// Trade tier (Int) - for villagers
-    pub const TRADE_TIER: u32 = 68;
+    pub const TRADE_TIER: u32 = 101;
     /// Max trade tier (Int) - for villagers
-    pub const MAX_TRADE_TIER: u32 = 69;
+    pub const MAX_TRADE_TIER: u32 = 102;
     /// Controlling rider seat index (Byte)
-    pub const CONTROLLING_RIDER_SEAT_INDEX: u32 = 73;
+    pub const CONTROLLING_RIDER_SEAT_INDEX: u32 = 74;
     /// Evoker spell color (Int)
-    pub const EVOKER_SPELL_COLOR: u32 = 76;
+    pub const EVOKER_SPELL_COLOR: u32 = 77;
     /// Nametag always show (Byte - boolean)
-    pub const NAMETAG_ALWAYS_SHOW: u32 = 80;
+    pub const NAMETAG_ALWAYS_SHOW: u32 = 81;
     /// Secondary color (Byte) - used for shulker bullets, tropical fish
-    pub const COLOR_2: u32 = 81;
+    pub const COLOR_2: u32 = 82;
+    /// Text below the name of a player (String)
+    pub const SCORE: u32 = 84;
     /// Sitting animation amount, 0.0-1.0 (Float) - e.g. Panda
-    pub const SITTING_AMOUNT: u32 = 88;
+    pub const SITTING_AMOUNT: u32 = 89;
     /// Previous tick's sitting animation amount (Float)
-    pub const SITTING_AMOUNT_PREVIOUS: u32 = 89;
+    pub const SITTING_AMOUNT_PREVIOUS: u32 = 90;
     /// Eating animation counter (Int)
-    pub const EATING_COUNTER: u32 = 90;
+    pub const EATING_COUNTER: u32 = 91;
     /// Trade experience (Int) - for villagers
-    pub const TRADE_EXPERIENCE: u32 = 102;
+    pub const TRADE_EXPERIENCE: u32 = 103;
+    /// What the button to interact with an entity says (String)
+    pub const INTERACT_TEXT: u32 = 100;
     /// Skin ID (Int) - for player skins
     pub const SKIN_ID: u32 = 104;
     /// Low tier cured discount (Int) - villager trading discount
-    pub const LOW_TIER_CURED_TRADE_DISCOUNT: u32 = 110;
+    pub const LOW_TIER_CURED_TRADE_DISCOUNT: u32 = 114;
     /// High tier cured discount (Int) - villager trading discount
-    pub const HIGH_TIER_CURED_TRADE_DISCOUNT: u32 = 111;
+    pub const HIGH_TIER_CURED_TRADE_DISCOUNT: u32 = 115;
     /// Nearby cured discount (Int) - villager trading discount
-    pub const NEARBY_CURED_TRADE_DISCOUNT: u32 = 112;
+    pub const NEARBY_CURED_TRADE_DISCOUNT: u32 = 116;
     /// Nearby cured discount time stamp (Int)
-    pub const NEARBY_CURED_TRADE_DISCOUNT_TIME_STAMP: u32 = 113;
+    pub const NEARBY_CURED_TRADE_DISCOUNT_TIME_STAMP: u32 = 117;
     /// Custom hitbox override (NBT compound) - overrides the collision box implied by
     /// WIDTH/HEIGHT for entities that need a differently-shaped or offset collision volume.
-    /// Registered at id 117 in `Bedrock_v407.java`
-    /// (`.insert(EntityDataTypes.HITBOX, 117, EntityDataFormat.NBT)`); no later CloudburstMC
-    /// codec version re-registers or shifts it, so this id is assumed stable through the
-    /// current target protocol. Used by `WorldBorder`'s invisible collision placeholder
+    /// Used by `WorldBorder`'s invisible collision placeholder
     /// entities (an empty compound just opts an entity into hitbox-based collision without
     /// overriding its dimensions).
-    pub const HITBOX: u32 = 117;
+    pub const HITBOX: u32 = 118;
+    /// How frozen an entity looks, 0.0-1.0 (Float)
+    pub const FREEZING_EFFECT_STRENGTH: u32 = 120;
+    /// Where the player died last (Vector3i)
+    pub const PLAYER_LAST_DEATH_POS: u32 = 128;
+    /// The dimension that the player died in last (Int)
+    pub const PLAYER_LAST_DEATH_DIMENSION: u32 = 129;
+    /// Whether the player died before (Byte)
+    pub const PLAYER_HAS_DIED: u32 = 130;
     /// Seat third person camera radius (Float) - added in v800
     pub const SEAT_THIRD_PERSON_CAMERA_RADIUS: u32 = 134;
     /// Seat camera relax distance smoothing (Float) - added in v800
@@ -552,9 +555,9 @@ impl EntityDataMap {
 
     /// Set the leash holder entity ID
     ///
-    /// Bedrock EntityDataTypes.LEASH_HOLDER_EID = 41
+    /// Ported from: `EntityDataTypes.LEASH_HOLDER`
     pub fn set_leash_holder_eid(&mut self, eid: i64) {
-        self.entries.insert(41, EntityDataValue::Long(eid));
+        self.entries.insert(entity_data_id::LEASH_HOLDER_EID, EntityDataValue::Long(eid));
     }
 
     /// Check if a flag is set
@@ -683,6 +686,15 @@ impl EntityDataMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `Bedrock_v428` inserted an id at 60 that moved all after it by one.
+    #[test]
+    fn ids_after_60_are_the_ones_of_current_versions() {
+        use entity_data_id::*;
+        assert_eq!([STRENGTH, MAX_STRENGTH, CONTROLLING_RIDER_SEAT_INDEX, EVOKER_SPELL_COLOR], [75, 76, 74, 77]);
+        assert_eq!([NAMETAG_ALWAYS_SHOW, COLOR_2, SCORE, FLAGS_2], [81, 82, 84, 92]);
+        assert_eq!([TRADE_TIER, MAX_TRADE_TIER, TRADE_EXPERIENCE, SKIN_ID, HITBOX], [101, 102, 103, 104, 118]);
+    }
 
     #[test]
     fn test_entity_data_format() {

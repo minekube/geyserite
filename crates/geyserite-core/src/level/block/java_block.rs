@@ -94,6 +94,11 @@ impl JavaBlock {
         })
     }
 
+    /// How many states all blocks have together
+    pub fn total_states() -> usize {
+        Self::all().last().map_or(0, |block| (block.first_state + block.state_count()) as usize)
+    }
+
     pub fn by_identifier(identifier: &str) -> Option<&'static JavaBlock> {
         let id = identifier.strip_prefix("minecraft:").unwrap_or(identifier);
         Self::all().iter().find(|block| block.id == id)

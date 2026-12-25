@@ -50,4 +50,32 @@ mod tests {
         ]);
         assert_eq!(tag, map([("Items", Value::List(vec![empty; 3]))]));
     }
+
+    #[tokio::test]
+    async fn items_are_where_they_were() {
+        let sword = compound([
+            ("Slot", Value::Byte(1)),
+            ("id", string("minecraft:diamond_sword")),
+            ("count", Value::Int(1)),
+        ]);
+        let java = map([("Items", Value::List(vec![sword]))]);
+        let tag = translate("oak_shelf", &[], Some(java)).await;
+        let names: Vec<_> = tag.compounds("Items").map(|item| item.string("Name")).collect();
+        assert_eq!(names, ["", "minecraft:diamond_sword", ""]);
+    }
+
+    #[tokio::test]
+    async fn potions_keep_their_kind() {
+        let healing = compound([("potion", string("minecraft:healing"))]);
+        let potion = compound([
+            ("Slot", Value::Byte(0)),
+            ("id", string("minecraft:potion")),
+            ("count", Value::Int(1)),
+            ("components", compound([("minecraft:potion_contents", healing)])),
+        ]);
+        let java = map([("Items", Value::List(vec![potion]))]);
+        let tag = translate("oak_shelf", &[], Some(java)).await;
+        let healing = i32::from(crate::inventory::Potion::Healing.bedrock_id());
+        assert_eq!(tag.compounds("Items").next().unwrap().int("Damage"), healing);
+    }
 }
