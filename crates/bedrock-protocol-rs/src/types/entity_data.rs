@@ -357,6 +357,28 @@ pub mod entity_data_id {
     pub const FLAGS_2: u32 = 92;
     /// Entity flags from 128 on (Long) - added in v975
     pub const FLAGS_3: u32 = 139;
+    /// Health of a boat or minecart (Int)
+    pub const STRUCTURAL_INTEGRITY: u32 = 1;
+    /// Which way a hit boat or minecart rocks (Int)
+    pub const HURT_DIRECTION: u32 = 12;
+    /// How long the left paddle of a boat moves (Float)
+    pub const ROW_TIME_LEFT: u32 = 13;
+    /// How long the right paddle of a boat moves (Float)
+    pub const ROW_TIME_RIGHT: u32 = 14;
+    /// State of a player, 2 while they sleep (Byte)
+    pub const PLAYER_FLAGS: u32 = 26;
+    /// The bed a player sleeps in (Vector3i)
+    pub const BED_POSITION: u32 = 28;
+    /// Whether the seat turns its rider (Byte)
+    pub const SEAT_HAS_ROTATION: u32 = 59;
+    /// How much the seat turns its rider (Float) - added in v428
+    pub const SEAT_ROTATION_OFFSET_DEGREES: u32 = 60;
+    /// How long a boat is over a bubble column (Int)
+    pub const BOAT_BUBBLE_TIME: u32 = 87;
+    /// Whether the entity swims by itself (Byte) - added in v407
+    pub const IS_BUOYANT: u32 = 119;
+    /// How the entity swims, as JSON (String) - added in v407
+    pub const BUOYANCY_DATA: u32 = 121;
     /// Entity variant (Int) - used for mobs with visual variations
     pub const VARIANT: u32 = 2;
     /// Entity color (Byte) - used for dyed entities like sheep, shulker
@@ -479,12 +501,8 @@ pub mod entity_data_id {
     /// entities (an empty compound just opts an entity into hitbox-based collision without
     /// overriding its dimensions).
     pub const HITBOX: u32 = 118;
-    /// Whether the entity floats on water (Byte)
-    pub const IS_BUOYANT: u32 = 119;
     /// How frozen an entity looks, 0.0-1.0 (Float)
     pub const FREEZING_EFFECT_STRENGTH: u32 = 120;
-    /// How the entity floats, as JSON (String)
-    pub const BUOYANCY_DATA: u32 = 121;
     /// Where the player died last (Vector3i)
     pub const PLAYER_LAST_DEATH_POS: u32 = 127;
     /// The dimension that the player died in last (Int)
@@ -495,16 +513,8 @@ pub mod entity_data_id {
     pub const SEAT_THIRD_PERSON_CAMERA_RADIUS: u32 = 134;
     /// Seat camera relax distance smoothing (Float) - added in v800
     pub const SEAT_CAMERA_RELAX_DISTANCE_SMOOTHING: u32 = 135;
-    /// Int
-    pub const STRUCTURAL_INTEGRITY: u32 = 1;
     /// Byte
     pub const JUMP_DURATION: u32 = 10;
-    /// Int
-    pub const HURT_DIRECTION: u32 = 12;
-    /// Float
-    pub const ROW_TIME_LEFT: u32 = 13;
-    /// Float
-    pub const ROW_TIME_RIGHT: u32 = 14;
     /// Int
     pub const VALUE: u32 = 15;
     /// Int, of the block in a minecart
@@ -523,10 +533,6 @@ pub mod entity_data_id {
     pub const CHARGE_AMOUNT: u32 = 22;
     /// Byte
     pub const CLIENT_EVENT: u32 = 24;
-    /// 2 while the player sleeps (Byte)
-    pub const PLAYER_FLAGS: u32 = 26;
-    /// Vector3i
-    pub const BED_POSITION: u32 = 28;
     /// Float
     pub const FIREBALL_POWER_X: u32 = 29;
     /// Float
@@ -545,10 +551,6 @@ pub mod entity_data_id {
     pub const CONTAINER_STRENGTH_MODIFIER: u32 = 46;
     /// Vector3i
     pub const BLOCK_TARGET_POS: u32 = 47;
-    /// Byte
-    pub const SEAT_HAS_ROTATION: u32 = 59;
-    /// Float
-    pub const SEAT_ROTATION_OFFSET_DEGREES: u32 = 60;
     /// Float
     pub const AREA_EFFECT_CLOUD_RADIUS: u32 = 61;
     /// Int
@@ -577,8 +579,6 @@ pub mod entity_data_id {
     pub const ARMOR_STAND_POSE_INDEX: u32 = 79;
     /// Byte
     pub const PUFFED_STATE: u32 = 86;
-    /// Int
-    pub const BOAT_BUBBLE_TIME: u32 = 87;
     /// Float
     pub const LAYING_AMOUNT: u32 = 93;
     /// Float

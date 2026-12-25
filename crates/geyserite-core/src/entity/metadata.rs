@@ -11,7 +11,10 @@ use std::collections::HashMap;
 use once_cell::sync::Lazy;
 use parking_lot::RwLock;
 
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+
 use super::base::{Entity, EntityFlag};
+use super::boat::Paddle;
 use super::definitions::JavaEntityType;
 use crate::translator::protocol::java::set_entity_data::MetadataType;
 
@@ -110,6 +113,7 @@ fn register_all_translators(registry: &EntityMetadataRegistry) {
     register_spider_translators(registry);
     register_arrow_translators(registry);
     register_panda_translators(registry);
+    register_boat_translators(registry);
 
     tracing::info!("Registered entity metadata translators");
 }
@@ -857,6 +861,37 @@ fn translate_villager_data(entity: &dyn Entity, metadata: &MetadataType) {
         (entity_data_id::TRADE_TIER, level - 1),
     ] {
         entity.base().set_entity_data(id, EntityDataValue::Int(value));
+    }
+}
+
+/// Ported from: `VanillaEntities.boatBase`
+fn register_boat_translators(registry: &EntityMetadataRegistry) {
+    use entity_data_id as id;
+    for boat in [JavaEntityType::Boat, JavaEntityType::ChestBoat] {
+        registry.register(boat, 8, |boat, value| put_int(boat, id::HURT_TICKS, value));
+        registry.register(boat, 9, |boat, value| put_int(boat, id::HURT_DIRECTION, value));
+        registry.register(boat, 10, |boat, value| {
+            // Java sends the damage, Bedrock wants the health that is left
+            if let MetadataType::Float(damage) = value {
+                let health = EntityDataValue::Int(40 - *damage as i32);
+                boat.base().set_entity_data(id::STRUCTURAL_INTEGRITY, health);
+            }
+        });
+        registry.register(boat, 11, |boat, value| set_paddling(boat, Paddle::Left, value));
+        registry.register(boat, 12, |boat, value| set_paddling(boat, Paddle::Right, value));
+        registry.register(boat, 13, |boat, value| put_int(boat, id::BOAT_BUBBLE_TIME, value));
+    }
+}
+
+fn put_int(entity: &dyn Entity, id: u32, value: &MetadataType) {
+    if let MetadataType::Int(value) = value {
+        entity.base().set_entity_data(id, EntityDataValue::Int(*value));
+    }
+}
+
+fn set_paddling(entity: &dyn Entity, paddle: Paddle, value: &MetadataType) {
+    if let (Some(boat), MetadataType::Boolean(paddles)) = (entity.boat(), value) {
+        boat.set_paddling(entity, paddle, *paddles);
     }
 }
 

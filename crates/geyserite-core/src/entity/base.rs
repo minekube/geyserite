@@ -22,6 +22,18 @@ pub struct Vec3f {
     pub z: f32,
 }
 
+impl From<(f32, f32, f32)> for Vec3f {
+    fn from((x, y, z): (f32, f32, f32)) -> Self {
+        Self { x, y, z }
+    }
+}
+
+impl From<Vec3f> for bedrock_protocol_rs::types::Vector3f {
+    fn from(value: Vec3f) -> Self {
+        Self::new(value.x, value.y, value.z)
+    }
+}
+
 impl Vec3f {
     pub fn new(x: f32, y: f32, z: f32) -> Self {
         Self { x, y, z }
@@ -51,7 +63,15 @@ impl Vec3f {
         Self::new(self.x - other.x, self.y - other.y, self.z - other.z)
     }
 
-    /// Move down by offset
+    pub fn up(&self, offset: f32) -> Self {
+        Self::new(self.x, self.y + offset, self.z)
+    }
+
+    /// The block this position is in
+    pub fn block(&self) -> (i32, i32, i32) {
+        (self.x.floor() as i32, self.y.floor() as i32, self.z.floor() as i32)
+    }
+
     pub fn down(&self, offset: f32) -> Self {
         Self::new(self.x, self.y - offset, self.z)
     }
@@ -201,6 +221,7 @@ pub struct EntityBase {
 
     /// Entity scale (EntityDataTypes.SCALE = 38)
     scale: RwLock<f32>,
+    attribute_scale: RwLock<f32>,
 
     /// Entity bounding box width (EntityDataTypes.WIDTH = 53)
     bounding_box_width: RwLock<f32>,
@@ -227,6 +248,9 @@ pub struct EntityBase {
     /// Vehicle this entity is riding (Geyser entity ID)
     /// Set when entity mounts another entity.
     vehicle: RwLock<Option<u64>>,
+
+    /// Attributes and effects the server sent for this vehicle, before the player gets on it
+    vehicle_traits: RwLock<Vec<super::vehicle::VehicleTrait>>,
 
     /// Bedrock runtime ID of this mob's current leash holder, or `-1` when
     /// un-leashed. Java's `MobEntity.leashHolderBedrockId` is updated by the
@@ -300,6 +324,7 @@ impl EntityBase {
             // Mark flags as dirty since we just set initial values
             flags_dirty: AtomicBool::new(true),
             scale: RwLock::new(DEFAULT_SCALE),
+            attribute_scale: RwLock::new(DEFAULT_SCALE),
             bounding_box_width: RwLock::new(DEFAULT_WIDTH),
             bounding_box_height: RwLock::new(DEFAULT_HEIGHT),
             air_supply: RwLock::new(DEFAULT_AIR_SUPPLY),
@@ -319,6 +344,7 @@ impl EntityBase {
                 entity_data_id::HITBOX,
             ]),
             vehicle: RwLock::new(None),
+            vehicle_traits: RwLock::default(),
             leash_holder_bedrock_id: AtomicI64::new(-1),
             passengers: RwLock::new(Vec::new()),
             property_manager: RwLock::new(None),
@@ -415,6 +441,16 @@ impl EntityBase {
         *self.vehicle.write() = vehicle_id;
     }
 
+    pub fn vehicle_traits(&self) -> Vec<super::vehicle::VehicleTrait> {
+        self.vehicle_traits.read().clone()
+    }
+
+    pub fn remember_vehicle_trait(&self, new: super::vehicle::VehicleTrait) {
+        let mut traits = self.vehicle_traits.write();
+        traits.retain(|old| !old.is_same_kind(new));
+        traits.push(new);
+    }
+
     /// Get this mob's Bedrock leash-holder runtime ID (`-1` when absent).
     pub fn leash_holder_bedrock_id(&self) -> i64 {
         self.leash_holder_bedrock_id.load(Ordering::Acquire)
@@ -507,10 +543,24 @@ impl EntityBase {
         *self.scale.read()
     }
 
-    /// Set entity scale
+    /// The size of this kind of entity, like that of a small armor stand
     pub fn set_scale(&self, scale: f32) {
         *self.scale.write() = scale;
-        self.set_entity_data(entity_data_id::SCALE, EntityDataValue::Float(scale));
+        self.apply_scale();
+    }
+
+    /// The size the server gave this entity, on top of [`Self::set_scale`]
+    pub fn set_attribute_scale(&self, scale: f32) {
+        *self.attribute_scale.write() = scale;
+        self.apply_scale();
+    }
+
+    pub fn total_scale(&self) -> f32 {
+        self.scale() * *self.attribute_scale.read()
+    }
+
+    fn apply_scale(&self) {
+        self.set_entity_data(entity_data_id::SCALE, EntityDataValue::Float(self.total_scale()));
     }
 
     /// Get bounding box width
@@ -845,7 +895,7 @@ impl EntityBase {
 
     // ==================== Entity Flags ====================
 
-    /// Set an entity flag
+    /// Set an entity flag. The flags are only sent to the client again if this changes something.
     ///
     /// Ported from: `Entity.setFlag()`
     pub fn set_flag(&self, flag: EntityFlag, value: bool) {
@@ -871,6 +921,12 @@ impl EntityBase {
     /// Check if flags are dirty (need to be sent to client)
     pub fn flags_dirty(&self) -> bool {
         self.flags_dirty.load(Ordering::Acquire)
+    }
+
+    /// Sends the flags again with the next metadata, even if nothing changes them. For when the
+    /// client can have a different idea of them.
+    pub fn force_flag_update(&self) {
+        self.flags_dirty.store(true, Ordering::Release);
     }
 
     /// Clear the flags dirty flag
@@ -916,7 +972,7 @@ impl EntityBase {
         for (id, value) in [
             (entity_data_id::NAME, EntityDataValue::String(self.nametag())),
             (entity_data_id::AIR_SUPPLY, EntityDataValue::Short(self.air_supply())),
-            (entity_data_id::SCALE, EntityDataValue::Float(self.scale())),
+            (entity_data_id::SCALE, EntityDataValue::Float(self.total_scale())),
             (entity_data_id::AIR_SUPPLY_MAX, EntityDataValue::Short(self.air_supply_max())),
             (entity_data_id::WIDTH, EntityDataValue::Float(self.bounding_box_width())),
             (entity_data_id::HEIGHT, EntityDataValue::Float(self.bounding_box_height())),
@@ -955,6 +1011,7 @@ impl EntityBase {
         *self.flags.write() = DEFAULT_FLAGS;
         self.flags_dirty.store(true, Ordering::Release);
         self.extra_entity_data.reset_values();
+        self.set_attribute_scale(DEFAULT_SCALE);
         self.set_scale(DEFAULT_SCALE);
         self.set_bounding_box_width(DEFAULT_WIDTH);
         self.set_bounding_box_height(DEFAULT_HEIGHT);
@@ -1068,12 +1125,14 @@ pub trait Entity: Send + Sync {
         self.base().position()
     }
 
+    /// How much higher the position of this entity is on Bedrock, `Entity.getOffset()` in Java
+    fn bedrock_offset(&self) -> f32 {
+        0.0
+    }
+
     /// Get the position used on the Bedrock side.
-    ///
-    /// Most entities use their Java position unchanged. Entity definitions with a
-    /// render offset override this (matching Java's `Entity.bedrockPosition()`).
     fn bedrock_position(&self) -> Vec3f {
-        self.position()
+        self.position().up(self.bedrock_offset())
     }
 
     /// Get motion
@@ -1686,6 +1745,10 @@ pub trait Entity: Send + Sync {
     /// Ported from: the assignment in `SulfurCubeEntity.setMaxFuse()`.
     fn set_fuse_tick_time(&self, _fuse_tick_time: i32) {
         // Default: no-op for entities without a fuse timer
+    }
+
+    fn boat(&self) -> Option<&super::boat::Boat> {
+        None
     }
 
     /// Set whether this firework rocket was shot at an angle from a crossbow or dispenser, in

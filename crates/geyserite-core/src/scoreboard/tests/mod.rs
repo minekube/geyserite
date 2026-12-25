@@ -405,6 +405,11 @@ impl Test {
         self.expect(Sent::Other(P::packet_id()));
     }
 
+    /// Whatever changed of an entity, for example where it sits
+    fn expect_data(&self, id: i32) {
+        assert!(matches!(self.next_packet(), Some(Sent::Data(changed, _)) if changed == id));
+    }
+
     fn expect_none(&self) {
         assert_eq!(self.next_packet(), None);
     }
