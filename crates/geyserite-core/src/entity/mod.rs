@@ -8,6 +8,7 @@ pub mod base;
 pub mod api_view;
 pub mod bedrock_definition;
 pub mod class;
+pub mod data_behavior;
 pub mod data_manager;
 pub mod definitions;
 pub mod living;

@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use geyserite_protocol_java::data::component::ResolvableProfile;
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use uuid::Uuid;
 
 use crate::entity::spectate::EntitySpectateHelper;
@@ -45,6 +45,9 @@ pub struct EntityCache {
     /// anything.
     tickable_entity_ids: RwLock<HashSet<u64>>,
 
+    /// What extensions changed since the last tick, which is sent with the next one
+    dirty_entities: Mutex<HashMap<u64, Arc<dyn Entity>>>,
+
     /// Next Geyser entity ID (atomic for thread safety)
     next_geyser_id: AtomicU64,
 
@@ -69,6 +72,7 @@ impl EntityCache {
             uuid_to_geyser_id: RwLock::new(HashMap::new()),
             player_entities: RwLock::new(HashMap::new()),
             tickable_entity_ids: RwLock::new(HashSet::new()),
+            dirty_entities: Mutex::default(),
             // Start at 2 - 1 is reserved for the session player
             next_geyser_id: AtomicU64::new(2),
             player_vehicle_geyser_id: RwLock::new(None),
@@ -176,6 +180,7 @@ impl EntityCache {
             self.custom_heads.write().remove(&entity.uuid());
         }
         self.tickable_entity_ids.write().remove(&geyser_id);
+        self.dirty_entities.lock().remove(&geyser_id);
 
         Some(entity)
     }
@@ -277,6 +282,7 @@ impl EntityCache {
         self.uuid_to_geyser_id.write().clear();
         self.player_entities.write().clear();
         self.tickable_entity_ids.write().clear();
+        self.dirty_entities.lock().clear();
         self.custom_heads.write().clear();
     }
 
@@ -285,6 +291,20 @@ impl EntityCache {
     /// Ported from: `EntityCache.removeAllPlayerEntities()`
     pub fn clear_player_entities(&self) {
         self.player_entities.write().clear();
+    }
+
+    /// Sends the metadata of the entity with the next tick.
+    ///
+    /// Ported from: `EntityCache.markDirty(Entity)`
+    pub fn mark_dirty(&self, entity: Arc<dyn Entity>) {
+        self.dirty_entities.lock().insert(entity.geyser_id(), entity);
+    }
+
+    /// Everything that was marked since the last time
+    ///
+    /// Ported from: `EntityCache.getDirtyEntities()`
+    pub fn take_dirty_entities(&self) -> Vec<Arc<dyn Entity>> {
+        std::mem::take(&mut *self.dirty_entities.lock()).into_values().collect()
     }
 
     /// Get the entities that are ticked

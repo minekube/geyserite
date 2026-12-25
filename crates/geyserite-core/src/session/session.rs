@@ -268,7 +268,8 @@ pub struct GeyserSession {
     // Player entity
     /// The player entity for this session (Geyser ID 1)
     /// Based on Java's `private final SessionPlayerEntity playerEntity;`
-    player_entity: SessionPlayerEntity,
+    /// Shared with what extensions know of the player
+    player_entity: Arc<SessionPlayerEntity>,
 
     /// The entity currently being spectated via a server-sent `ClientboundSetCameraPacket`
     /// (`None` when not spectating). Based on Java's `GeyserSession.spectatedEntity`
@@ -620,7 +621,7 @@ impl GeyserSession {
             local_fishing_hook_ids: RwLock::new(HashSet::new()),
             block_break_sequence: AtomicI32::new(0),
             held_item_slot: AtomicI32::new(0),
-            player_entity: SessionPlayerEntity::new_default(),
+            player_entity: Arc::new(SessionPlayerEntity::new_default()),
             spectated_entity: RwLock::new(None),
             spectate_mode: RwLock::new(SpectateMode::FirstPerson),
             last_chunk_position: RwLock::new(None),
@@ -806,6 +807,10 @@ impl GeyserSession {
             .and_then(|weak| weak.upgrade())
     }
 
+    pub(crate) fn weak(&self) -> Weak<GeyserSession> {
+        self.self_ref.read().clone().unwrap_or_default()
+    }
+
     /// Get the protocol version
     pub fn protocol_version(&self) -> i32 {
         self.upstream.read().protocol_version()
@@ -819,6 +824,12 @@ impl GeyserSession {
     /// Set the Xbox UID
     pub fn set_xuid(&self, xuid: String) {
         *self.xuid.write() = Some(xuid);
+    }
+
+    /// The name on the Java server, `None` before the player is logged in there
+    pub fn java_username(&self) -> Option<String> {
+        // Until then the session has the name of the Bedrock account
+        (!self.player_entity().base().uuid().is_nil()).then(|| self.username())
     }
 
     /// Set the username
@@ -2355,7 +2366,7 @@ impl GeyserSession {
     /// Runs something with the entity that Bedrock knows by this id, which can be the player.
     pub fn with_entity(&self, geyser_id: u64, run: impl FnOnce(&dyn Entity)) {
         if geyser_id == self.player_entity.geyser_id() {
-            return run(&self.player_entity);
+            return run(self.player_entity());
         }
         let entity = self.entity_cache.read().get_entity_by_geyser_id(geyser_id);
         if let Some(entity) = entity {
@@ -2585,6 +2596,10 @@ impl GeyserSession {
         &self.player_entity
     }
 
+    pub(crate) fn shared_player_entity(&self) -> Arc<SessionPlayerEntity> {
+        self.player_entity.clone()
+    }
+
     /// Returns whether the session player's fishing bobber is currently cast.
     ///
     /// Ported from Java `GeyserSession.hasFishingRodCast()`; this is predicate state, not
@@ -2806,6 +2821,11 @@ impl GeyserSession {
 
         if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
             vehicle.tick(self);
+        }
+
+        let dirty_entities = self.entity_cache().read().take_dirty_entities();
+        for entity in dirty_entities {
+            Cx::new(self, entity.as_ref()).update_bedrock_metadata();
         }
 
         // Tick all tickable entities (draw_tick always, tick only if game_should_update)

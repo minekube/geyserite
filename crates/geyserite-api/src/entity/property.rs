@@ -174,30 +174,28 @@ pub trait GeyserStringEnumProperty: GeyserEntityProperty<String> {
 
 /// Collects property changes to be applied as a single, batched update to an entity.
 ///
-/// **Notes:**
-/// - Passing `None` as a value resets the property to its default.
-/// - Numeric properties must be within declared ranges; enum properties must use an allowed value.
-/// - Multiple updates to the same property within a single batch will result in the last value being applied.
-/// - The updater is short-lived and should not be retained outside the batching callback.
+/// - `None` resets a property to its default.
+/// - Numbers must be in the declared range, and enums must have one of the declared values.
+/// - Of several updates of the same property, the last one counts.
 ///
-/// **Example:**
-/// ```rust,ignore
-/// entity.update_properties_batched(|updater| {
-///     updater.update(SOME_FLOAT_PROPERTY, Some(0.15));
-///     updater.update(SOME_BOOLEAN_PROPERTY, Some(true));
-///     updater.update(SOME_INT_PROPERTY, None); // reset to default
-/// });
-/// ```
+/// See [`GeyserEntityExt::update_properties_batched`](super::GeyserEntityExt::update_properties_batched).
 ///
 /// Ported from: org/geysermc/geyser/api/entity/property/BatchPropertyUpdater.java
-pub trait BatchPropertyUpdater {
-    /// Queues an update for the given property within the current batch.
-    ///
-    /// If `value` is `None`, the property will be reset to its default value
-    /// as declared when the property was registered during the GeyserDefineEntityPropertiesEvent.
-    ///
-    /// # Arguments
-    /// * `property` - A GeyserEntityProperty registered for the target entity type
-    /// * `value` - The new value, or `None` to reset to the default
-    fn update<T>(&mut self, property: &dyn GeyserEntityProperty<T>, value: Option<T>);
+#[derive(Debug, Default)]
+pub struct BatchPropertyUpdater {
+    updates: Vec<EntityPropertyUpdate>,
+}
+
+/// The new value of a property, `None` for its default
+pub type EntityPropertyUpdate = (Identifier, Option<EntityPropertyValue>);
+
+impl BatchPropertyUpdater {
+    pub fn update(&mut self, property: &Identifier, value: Option<EntityPropertyValue>) -> &mut Self {
+        self.updates.push((property.clone(), value));
+        self
+    }
+
+    pub(super) fn into_updates(self) -> Vec<EntityPropertyUpdate> {
+        self.updates
+    }
 }
