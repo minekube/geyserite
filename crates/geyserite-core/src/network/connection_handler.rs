@@ -14,6 +14,7 @@ use futures::FutureExt;
 use geyserite_api::DefineNetworkChannelsState;
 
 use super::api::define_network_channels;
+use super::game_outcome_reporter::GameOutcomeReporter;
 use super::handler::{PacketHandler, PacketResult};
 use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
 use crate::geyser::Geyser;
@@ -29,11 +30,15 @@ const CLOSED_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 /// Creates the session of a new connection and starts to read its packets
 ///
 /// Ported from: `GeyserServerInitializer.initSession`
-pub(super) fn init_session(geyser: &Geyser, connection: Connection) {
+pub(super) fn init_session(geyser: &Geyser, connection: Connection, outcomes: &Arc<GameOutcomeReporter>) {
+    let ticket = connection.nethernet_ticket().cloned();
     let inventory_translators = geyser.inventory_translator_registry().clone();
     // The version of the client is only known after its first packet
     let session = Arc::new(GeyserSession::new(connection, DEFAULT_BEDROCK_PROTOCOL, inventory_translators));
     session.set_self_ref(&session);
+    if let Some(ticket) = ticket {
+        session.upstream().write().set_outcome(outcomes.player(ticket));
+    }
     session.start_event_loop();
     WaypointCache::define_styles(&session, geyser.event_bus());
     define_network_channels(&session, DefineNetworkChannelsState::Created);
@@ -183,7 +188,8 @@ mod tests {
             let network = event.connection().network();
             network.send_packet(&channel, &SetTimePacket { time: 1 }, MessageDirection::Serverbound, &[]).unwrap();
         });
-        init_session(Geyser::instance(), Connection::for_test().await);
+        let outcomes = Arc::new(GameOutcomeReporter::new(Box::new(|_, _, _| unreachable!("nobody sent this player"))));
+        init_session(Geyser::instance(), Connection::for_test().await, &outcomes);
         tokio::time::timeout(Duration::from_secs(5), handled.notified()).await.expect("nobody got the packet");
     }
 

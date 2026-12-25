@@ -145,7 +145,7 @@ impl Geyser {
         geyser
     }
 
-    fn new(bootstrap: Box<dyn GeyserBootstrap>, config: GeyserConfig) -> Self {
+    pub(crate) fn new(bootstrap: Box<dyn GeyserBootstrap>, config: GeyserConfig) -> Self {
         let pending_logins = PendingMicrosoftAuthentication::new(config.pending_authentication_timeout);
         Self {
             event_bus: Arc::new(GeyserEventBus::new()),
@@ -513,7 +513,14 @@ impl Geyser {
 
     /// How NetherNet runs, if it does.
     pub fn nethernet(&self) -> Option<NetherNetInfo> {
-        self.running.lock().as_ref()?.server.nethernet().cloned()
+        self.running.lock().as_ref().map(|running| running.server.nethernet().clone())
+    }
+
+    /// Someone joined or left, which server lists show.
+    pub(crate) fn players_changed(&self) {
+        if let Some(nethernet) = self.nethernet() {
+            nethernet.external.players_changed();
+        }
     }
 
     /// The commands, once Geyser is started.

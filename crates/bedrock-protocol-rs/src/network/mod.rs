@@ -16,6 +16,9 @@ mod error;
 mod ip_range_set;
 mod packet_codec;
 mod encryption;
+#[cfg(any(test, feature = "test-utils"))]
+pub mod testing;
+pub mod external_signaling;
 pub mod nethernet;
 
 pub use connection::Connection;
