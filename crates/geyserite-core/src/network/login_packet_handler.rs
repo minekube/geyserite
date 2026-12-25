@@ -330,6 +330,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn who_leaves_during_the_login_is_not_kept() {
+        for leaves in [false, true] {
+            let mut client = Client::new(false).await;
+            client.request_network_settings().await;
+            if leaves {
+                // The task that reads from the client noticed it while the login was checked
+                client.session.disconnect("Bye");
+            }
+            client.log_in().await;
+            let xuid = client.session.xuid().unwrap();
+            assert_eq!(Geyser::instance().session_manager().is_xuid_already_pending(&xuid), !leaves);
+            client.session.disconnect("Bye");
+        }
+    }
+
+    #[tokio::test]
     async fn only_the_request_for_network_settings_comes_first() {
         for id in [LoginPacket::packet_id(), ClientToServerHandshakePacket::packet_id(), COMMAND_REQUEST, LOADING_SCREEN] {
             Client::new(true).await.assert_disconnected_by(id).await;
