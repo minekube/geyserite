@@ -35,6 +35,7 @@
 use bytes::{BufMut, Bytes, BytesMut};
 use indexmap::IndexSet;
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use crate::packet::update_soft_enum::{CommandEnumConstraint, CommandEnumData};
 use crate::packet::VersionedPacket;
@@ -161,8 +162,9 @@ pub struct CommandParamData {
     pub name: String,
     /// Whether this parameter is optional
     pub optional: bool,
-    /// Enum data if this parameter uses an enum
-    pub enum_data: Option<CommandEnumData>,
+    /// Enum data if this parameter uses an enum. Many parameters have the same one, for example with
+    /// the names of all blocks.
+    pub enum_data: Option<Arc<CommandEnumData>>,
     /// Parameter type ID
     pub param_type: i32,
     /// Postfix string for validation
@@ -272,7 +274,7 @@ impl VersionedPacket for AvailableCommandsPacket {
 
             for overload in &command.overloads {
                 for param in &overload.parameters {
-                    if let Some(ref enum_data) = param.enum_data {
+                    if let Some(enum_data) = param.enum_data.as_deref() {
                         let known = if enum_data.is_soft {
                             &mut soft_enums
                         } else {
@@ -451,20 +453,24 @@ impl VersionedPacket for AvailableCommandsPacket {
         }
 
         // The enums are only complete now
-        let places = commands.iter_mut().flat_map(|command| {
-            let parameters = command.overloads.iter_mut().flat_map(|overload| &mut overload.parameters);
-            std::iter::once(&mut command.aliases).chain(parameters.map(|parameter| &mut parameter.enum_data))
-        });
-        for (place, enum_use) in places.zip(enum_uses) {
-            let (known, index) = match enum_use {
-                EnumUse::None => continue,
-                EnumUse::Hard(index) => (&enums, index),
-                EnumUse::Soft(index) => (&soft_enums, index),
+        let [enums, soft_enums] =
+            [enums, soft_enums].map(|enums| enums.into_iter().map(Arc::new).collect::<Vec<_>>());
+        let mut enum_uses = enum_uses.into_iter();
+        let mut next_enum = || {
+            let (known, index) = match enum_uses.next() {
+                None | Some(EnumUse::None) => return Ok(None),
+                Some(EnumUse::Hard(index)) => (&enums, index),
+                Some(EnumUse::Soft(index)) => (&soft_enums, index),
             };
-            let used = known.get(index).ok_or_else(|| {
-                ProtocolError::DeserializeError(format!("A command uses the enum {enum_use:?} of {}", known.len()))
-            })?;
-            *place = Some(used.clone());
+            known.get(index).cloned().map(Some).ok_or_else(|| {
+                ProtocolError::DeserializeError(format!("A command uses the enum {index} of {}", known.len()))
+            })
+        };
+        for command in &mut commands {
+            command.aliases = next_enum()?.map(|aliases| aliases.as_ref().clone());
+            for parameter in command.overloads.iter_mut().flat_map(|overload| &mut overload.parameters) {
+                parameter.enum_data = next_enum()?;
+            }
         }
 
         Ok(Self { commands })
@@ -693,7 +699,7 @@ fn write_parameter(
     let symbol: i32 = if let Some(ref postfix) = param.postfix {
         let index = postfixes.get_index_of(postfix.as_str()).unwrap_or(0) as i32;
         index | ARG_FLAG_POSTFIX
-    } else if let Some(ref enum_data) = param.enum_data {
+    } else if let Some(enum_data) = param.enum_data.as_deref() {
         if enum_data.is_soft {
             let index = soft_enums
                 .iter()
@@ -1027,7 +1033,7 @@ mod tests {
         let teams = CommandEnumData::soft_enum("Teams", vec!["red".to_owned()]);
         let parameter = |name: &str, enum_data: &CommandEnumData| CommandParamData {
             name: name.to_owned(),
-            enum_data: Some(enum_data.clone()),
+            enum_data: Some(Arc::new(enum_data.clone())),
             ..Default::default()
         };
         let packet = AvailableCommandsPacket::with_commands(vec![CommandData {

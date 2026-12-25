@@ -5,8 +5,9 @@
 //!
 //! Converts Java's Brigadier command tree to Bedrock's AvailableCommandsPacket.
 
-use std::cell::OnceCell;
-use std::collections::HashSet;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
     AvailableCommandsPacket, CommandData, CommandEnumConstraint, CommandEnumData, CommandFlag,
@@ -106,7 +107,7 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
             }
 
             let Ok(overloads) = overloads(&context, node, nodes) else {
-                tracing::error!("The commands of the server are nested too deeply, or contain themselves");
+                tracing::error!("The commands of the server are nested too deeply, contain themselves or have too many ways to use them");
                 return;
             };
             add_command(
@@ -243,12 +244,22 @@ fn add_help_first(commands: &mut Vec<CommandData>) {
 /// then, either.
 const MAX_DEPTH: usize = 200;
 
+/// Arguments can be shared, so a few of them can make billions of ways to use a command, for example
+/// 40 times two arguments that both go on with the next two. Java has no limit for this, but there it
+/// ends with an `OutOfMemoryError` that only loses the packet, and here with the whole process.
+/// This is enough for over 100,000 parameters.
+const MAX_BYTES: usize = 32 << 20;
+/// A parameter with its place in the lists and the value of a literal
+const BYTES_PER_PARAMETER: usize = 256;
+/// Comparing takes no memory, but has to end, too
+const BYTES_PER_COMPARISON: usize = 16;
+
 #[derive(Debug, PartialEq, Eq)]
-struct TooDeep;
+struct TooComplex;
 
 /// The depth of what a parameter contains
-fn deeper(depth: usize) -> Result<usize, TooDeep> {
-    if depth < MAX_DEPTH { Ok(depth + 1) } else { Err(TooDeep) }
+fn deeper(depth: usize) -> Result<usize, TooComplex> {
+    if depth < MAX_DEPTH { Ok(depth + 1) } else { Err(TooComplex) }
 }
 
 /// Every way to use a command.
@@ -258,14 +269,14 @@ fn overloads(
     context: &CommandBuilderContext,
     node: &CommandNode,
     nodes: &[CommandNode],
-) -> Result<Vec<CommandOverloadData>, TooDeep> {
+) -> Result<Vec<CommandOverloadData>, TooComplex> {
     // Check if the command is an alias and redirect it
     let node = node.redirect_index.and_then(|index| node_at(nodes, index)).unwrap_or(node);
-    let overloads = ParamInfo::children_of(context, node, None, nodes, 0)?
-        .iter()
-        .flat_map(ParamInfo::tree)
-        .map(|parameters| CommandOverloadData { chaining: false, parameters })
-        .collect();
+    let mut overloads = Vec::new();
+    for parameter in ParamInfo::children_of(context, node, None, nodes, 0)? {
+        let ways = parameter.tree(context)?;
+        overloads.extend(ways.into_iter().map(|parameters| CommandOverloadData { chaining: false, parameters }));
+    }
     Ok(overloads)
 }
 
@@ -273,44 +284,47 @@ fn overloads(
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum ParamKind {
     Type(i32),
-    /// Values of an enum named after the argument type
-    Values(Vec<String>),
-    Enum(CommandEnumData),
+    Enum(Arc<CommandEnumData>),
 }
 
-/// Stores command completions so we don't have to rebuild the same values multiple times.
+/// What building the commands of one packet has found out and used up.
 ///
 /// Ported from: `JavaCommandsTranslator.CommandBuilderContext`.
 struct CommandBuilderContext<'a> {
     session: Option<&'a GeyserSession>,
-    item_names: OnceCell<Vec<String>>,
-    block_names: OnceCell<Vec<String>>,
-    enchantments: OnceCell<Vec<String>>,
-    teams: OnceCell<Vec<String>>,
+    /// What an argument type is shown as, with the registry of those that name one
+    kinds: RefCell<HashMap<(CommandParser, String), ParamKind>>,
+    bytes_left: Cell<usize>,
 }
 
 impl<'a> CommandBuilderContext<'a> {
     fn new(session: impl Into<Option<&'a GeyserSession>>) -> Self {
-        Self {
-            session: session.into(),
-            item_names: OnceCell::new(),
-            block_names: OnceCell::new(),
-            enchantments: OnceCell::new(),
-            teams: OnceCell::new(),
-        }
+        Self { session: session.into(), kinds: RefCell::default(), bytes_left: Cell::new(MAX_BYTES) }
     }
 
-    fn cached(
-        &self,
-        cell: &OnceCell<Vec<String>>,
-        load: impl FnOnce(&GeyserSession) -> Vec<String>,
-    ) -> Vec<String> {
-        cell.get_or_init(|| self.session.map(load).unwrap_or_default()).clone()
+    /// Fails when the packet has used up what it may
+    fn spend(&self, bytes: usize) -> Result<(), TooComplex> {
+        let left = self.bytes_left.get().checked_sub(bytes).ok_or(TooComplex)?;
+        self.bytes_left.set(left);
+        Ok(())
+    }
+
+    /// All parameters of a type share their values
+    fn kind(&self, parser: CommandParser, properties: &CommandProperties) -> ParamKind {
+        let registry = match properties {
+            CommandProperties::Resource { registry_key } => registry_key.as_str(),
+            _ => "",
+        };
+        let key = (parser, registry.to_string());
+        let mut kinds = self.kinds.borrow_mut();
+        kinds.entry(key).or_insert_with(|| self.load_kind(parser, registry)).clone()
     }
 
     /// Ported from: `JavaCommandsTranslator.mapCommandType(CommandBuilderContext, CommandNode)`.
-    fn kind(&self, parser: CommandParser, properties: &CommandProperties) -> ParamKind {
-        let strings = |values: &[&str]| ParamKind::Values(values.iter().map(ToString::to_string).collect());
+    fn load_kind(&self, parser: CommandParser, registry: &str) -> ParamKind {
+        let hard_enum = |name: &str, values| ParamKind::Enum(Arc::new(CommandEnumData::hard_enum(name, values)));
+        let strings = |name, values: &[&str]| hard_enum(name, values.iter().map(ToString::to_string).collect());
+        let of_session = |load: fn(&GeyserSession) -> Vec<String>| self.session.map(load).unwrap_or_default();
         match parser {
             CommandParser::Float | CommandParser::Rotation | CommandParser::Double => {
                 ParamKind::Type(param::FLOAT)
@@ -326,56 +340,45 @@ impl<'a> CommandBuilderContext<'a> {
             CommandParser::ResourceLocation | CommandParser::Function => {
                 ParamKind::Type(param::FILE_PATH)
             }
-            CommandParser::Bool => strings(&["true", "false"]),
+            CommandParser::Bool => strings("bool", &["true", "false"]),
             CommandParser::Operation => ParamKind::Type(param::OPERATOR),
-            CommandParser::BlockState => ParamKind::Values(
-                self.cached(&self.block_names, |_| {
-                    JavaBlock::identifiers().map(str::to_string).collect()
-                }),
+            CommandParser::BlockState => hard_enum(
+                "block_state",
+                of_session(|_| JavaBlock::identifiers().map(str::to_string).collect()),
             ),
-            CommandParser::ItemStack => ParamKind::Values(
-                self.cached(&self.item_names, |session| session.item_mappings().java_identifiers()),
-            ),
-            CommandParser::Color => strings(&VALID_COLORS),
-            CommandParser::ScoreboardSlot => ParamKind::Values(
-                ["list", "sidebar", "belowName"]
-                    .iter()
-                    .map(ToString::to_string)
-                    .chain(VALID_COLORS.iter().map(|color| format!("sidebar.team.{color}")))
-                    .collect(),
-            ),
-            CommandParser::Resource | CommandParser::ResourceOrTag => match properties {
-                CommandProperties::Resource { registry_key } => self.resource(registry_key),
+            CommandParser::ItemStack => {
+                hard_enum("item_stack", of_session(|session| session.item_mappings().java_identifiers()))
+            }
+            CommandParser::Color => strings("team_color", &VALID_COLORS),
+            CommandParser::ScoreboardSlot => {
+                let teams = VALID_COLORS.iter().map(|color| format!("sidebar.team.{color}"));
+                let slots = ["list", "sidebar", "belowName"].iter().map(ToString::to_string);
+                hard_enum("scoreboard_slot", slots.chain(teams).collect())
+            }
+            // The names mitigate <https://github.com/GeyserMC/Geyser/issues/3411>, but not perfectly
+            CommandParser::Resource | CommandParser::ResourceOrTag => match registry {
+                "minecraft:attribute" => hard_enum(
+                    "attribute",
+                    (0..)
+                        .map_while(AttributeType::from_id)
+                        .map(|attribute| attribute.identifier().to_string())
+                        .collect(),
+                ),
+                "minecraft:enchantment" => hard_enum(
+                    "enchantment",
+                    of_session(|session| session.registry_cache().read().enchantment_identifiers()),
+                ),
+                "minecraft:entity_type" => hard_enum("entity_type", java_entity_identifiers()),
+                "minecraft:mob_effect" => hard_enum("mob_effect", EntityUtils::get_all_effect_identifiers()),
+                // Biomes stay a string: `WorldManager.getBiomeIdentifiers` knows none in standalone
                 _ => ParamKind::Type(param::STRING),
             },
-            CommandParser::Dimension => {
-                ParamKind::Values(self.session.map(GeyserSession::levels).unwrap_or_default())
-            }
+            CommandParser::Dimension => hard_enum("dimension", of_session(GeyserSession::levels)),
             // Note: as of Java 1.19.3, objectives are currently parsed from the server
-            CommandParser::Team => ParamKind::Enum(CommandEnumData::soft_enum(
+            CommandParser::Team => ParamKind::Enum(Arc::new(CommandEnumData::soft_enum(
                 "Geyser_Teams",
-                self.cached(&self.teams, |session| session.scoreboard().team_names()),
-            )),
-            _ => ParamKind::Type(param::STRING),
-        }
-    }
-
-    /// Ported from: `JavaCommandsTranslator.handleResource(CommandBuilderContext, Key, boolean)`.
-    ///
-    /// Biomes stay a string: `WorldManager.getBiomeIdentifiers` knows none in standalone.
-    fn resource(&self, registry: &str) -> ParamKind {
-        match registry {
-            "minecraft:attribute" => ParamKind::Values(
-                (0..)
-                    .map_while(AttributeType::from_id)
-                    .map(|attribute| attribute.identifier().to_string())
-                    .collect(),
-            ),
-            "minecraft:enchantment" => ParamKind::Values(self.cached(&self.enchantments, |session| {
-                session.registry_cache().read().enchantment_identifiers()
-            })),
-            "minecraft:entity_type" => ParamKind::Values(java_entity_identifiers()),
-            "minecraft:mob_effect" => ParamKind::Values(EntityUtils::get_all_effect_identifiers()),
+                of_session(|session| session.scoreboard().team_names()),
+            ))),
             _ => ParamKind::Type(param::STRING),
         }
     }
@@ -386,27 +389,6 @@ fn java_entity_identifiers() -> Vec<String> {
     let mut types: Vec<_> = ENTITY_DEFINITIONS.values().map(|definition| definition.entity_type).collect();
     types.sort_by_key(|entity_type| *entity_type as u32);
     types.into_iter().map(|entity_type| format!("minecraft:{}", entity_type.name())).collect()
-}
-
-/// The name of the enum an argument is shown with.
-///
-/// Mitigates <https://github.com/GeyserMC/Geyser/issues/3411>. Not a perfect solution.
-///
-/// Ported from: `ParamInfo.getEnumDataName(CommandNode)`, lower-cased as its only caller does.
-fn enum_name(parser: CommandParser, properties: &CommandProperties) -> String {
-    if let CommandProperties::Resource { registry_key } = properties {
-        return registry_key.split_once(':').map_or(registry_key.as_str(), |(_, value)| value).to_lowercase();
-    }
-    match parser {
-        CommandParser::Bool => "bool",
-        CommandParser::BlockState => "block_state",
-        CommandParser::ItemStack => "item_stack",
-        CommandParser::Color => "team_color",
-        CommandParser::ScoreboardSlot => "scoreboard_slot",
-        CommandParser::Dimension => "dimension",
-        _ => unreachable!("{parser:?} is not shown as an enum"),
-    }
-    .to_string()
 }
 
 /// A parameter and everything that may follow it.
@@ -426,7 +408,7 @@ impl<'a> ParamInfo<'a> {
         parent_data: Option<&CommandParamData>,
         nodes: &'a [CommandNode],
         depth: usize,
-    ) -> Result<Vec<Self>, TooDeep> {
+    ) -> Result<Vec<Self>, TooComplex> {
         let mut children: Vec<Self> = Vec::new();
         // `executable` means a node "constitutes a valid command."
         // Therefore, any children of the parameter must simply be optional.
@@ -438,13 +420,14 @@ impl<'a> ParamInfo<'a> {
                 continue;
             }
             let name = node.get_name().to_string();
+            context.spend(BYTES_PER_PARAMETER + name.len())?;
 
             let Some(parser) = node.parser else {
                 // Literals that go on the same way are values of one enum, others get an overload
                 // of their own
                 let mut known = None;
                 for child in &mut children {
-                    if is_compatible(nodes, child.node, node, depth)? {
+                    if is_compatible(context, nodes, child.node, node, depth)? {
                         known = Some(child);
                         break;
                     }
@@ -452,13 +435,13 @@ impl<'a> ParamInfo<'a> {
                 if let Some(known) = known {
                     known.data.optional = optional;
                     if let Some(values) = &mut known.data.enum_data {
-                        values.values.insert(name, HashSet::new());
+                        Arc::make_mut(values).values.insert(name, HashSet::new());
                     }
                 } else {
                     children.push(Self {
                         node,
                         data: CommandParamData {
-                            enum_data: Some(CommandEnumData::hard_enum(name.clone(), vec![name.clone()])),
+                            enum_data: Some(Arc::new(CommandEnumData::hard_enum(name.clone(), vec![name.clone()]))),
                             name,
                             optional,
                             ..Default::default()
@@ -472,12 +455,6 @@ impl<'a> ParamInfo<'a> {
             let mut data = CommandParamData { name, optional, ..Default::default() };
             match context.kind(parser, &node.properties) {
                 ParamKind::Enum(values) => data.enum_data = Some(values),
-                ParamKind::Values(values) => {
-                    data.enum_data = Some(CommandEnumData::hard_enum(
-                        enum_name(parser, &node.properties),
-                        values,
-                    ));
-                }
                 ParamKind::Type(param_type) => {
                     data.param_type = param_type;
                     // Bedrock throws a fit if an optional message comes after a string or target
@@ -504,15 +481,20 @@ impl<'a> ParamInfo<'a> {
     /// The parameters of every way through this node.
     ///
     /// Ported from: `ParamInfo.getTree()`.
-    fn tree(&self) -> Vec<Vec<CommandParamData>> {
-        if self.children.is_empty() {
-            return vec![vec![self.data.clone()]];
+    fn tree(&self, context: &CommandBuilderContext) -> Result<Vec<Vec<CommandParamData>>, TooComplex> {
+        let mut rests = Vec::new();
+        for child in &self.children {
+            rests.extend(child.tree(context)?);
         }
-        self.children
-            .iter()
-            .flat_map(Self::tree)
-            .map(|rest| std::iter::once(self.data.clone()).chain(rest).collect())
-            .collect()
+        if rests.is_empty() {
+            rests.push(Vec::new());
+        }
+        let mut ways = Vec::with_capacity(rests.len());
+        for rest in rests {
+            context.spend(BYTES_PER_PARAMETER + self.data.name.len())?;
+            ways.push(std::iter::once(self.data.clone()).chain(rest).collect());
+        }
+        Ok(ways)
     }
 }
 
@@ -523,11 +505,13 @@ impl<'a> ParamInfo<'a> {
 ///
 /// Ported from: `ParamInfo.isCompatible(CommandNode[], CommandNode, CommandNode)`.
 fn is_compatible(
+    context: &CommandBuilderContext,
     nodes: &[CommandNode],
     a: &CommandNode,
     b: &CommandNode,
     depth: usize,
-) -> Result<bool, TooDeep> {
+) -> Result<bool, TooComplex> {
+    context.spend(BYTES_PER_COMPARISON)?;
     if std::ptr::eq(a, b) {
         return Ok(true);
     }
@@ -542,7 +526,7 @@ fn is_compatible(
     for a in children(a) {
         let mut has_compatible = false;
         for b in &of_b {
-            if is_compatible(nodes, a, b, depth)? {
+            if is_compatible(context, nodes, a, b, depth)? {
                 has_compatible = true;
                 break;
             }
@@ -695,16 +679,59 @@ mod tests {
                 argument("b", CommandParser::Integer, &[2]),
                 argument("c", CommandParser::Integer, &[1]),
             ]),
-            Some(TooDeep)
+            Some(TooComplex)
         );
         // Both have to be compared forever to know whether they are the same
         assert_eq!(
             check(&[literal("a", &[1, 2]), literal("b", &[3]), literal("c", &[4]), literal("d", &[1]), literal("e", &[2])]),
-            Some(TooDeep)
+            Some(TooComplex)
         );
         let mut long: Vec<_> = (1..100_000).map(|next| literal("a", &[next])).collect();
         long.push(literal("a", &[]));
-        assert_eq!(check(&long), Some(TooDeep));
+        assert_eq!(check(&long), Some(TooComplex));
+    }
+
+    #[test]
+    fn a_small_tree_with_billions_of_ways_is_given_up() {
+        let check = |nodes: &[CommandNode]| overloads(&CommandBuilderContext::new(None), &nodes[0], nodes).err();
+        // Two arguments of different types on every level, both go on with the two of the next one
+        let levels = |count: i32| {
+            let mut nodes = vec![literal("a", &[1, 2])];
+            for next in (1..=count).map(|level| level * 2 + 1) {
+                let children: &[i32] = if next < count * 2 { &[next, next + 1] } else { &[] };
+                nodes.push(argument("b", CommandParser::Integer, children));
+                nodes.push(argument("c", CommandParser::Entity, children));
+            }
+            nodes
+        };
+        assert_eq!(overloads_of(&levels(10)).len(), 1024);
+        assert_eq!(check(&levels(40)), Some(TooComplex));
+
+        // Two literals that only differ at the end, after 40 levels with two ways each
+        let mut nodes = Vec::new();
+        for next in (1..=40).map(|level| level * 4) {
+            for children in [[next, next + 1], [next + 2, next + 3]] {
+                nodes.extend([literal("b", &children), literal("b", &children)]);
+            }
+        }
+        for parser in [CommandParser::Integer, CommandParser::Entity] {
+            nodes.extend([argument("c", parser, &[]), argument("c", parser, &[])]);
+        }
+        let context = CommandBuilderContext::new(None);
+        assert_eq!(is_compatible(&context, &nodes, &nodes[0], &nodes[2], 0), Err(TooComplex));
+    }
+
+    #[test]
+    fn parameters_of_one_type_share_their_values() {
+        let nodes = [
+            literal("give", &[1, 2]),
+            argument("item", CommandParser::ItemStack, &[]),
+            argument("other", CommandParser::ItemStack, &[]),
+        ];
+        let overloads = overloads_of(&nodes);
+        let [a, b] = [0, 1].map(|way: usize| overloads[way].parameters[0].enum_data.as_ref().unwrap());
+        assert_eq!(a.name, "item_stack");
+        assert!(Arc::ptr_eq(a, b));
     }
 
     #[test]

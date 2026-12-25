@@ -29,7 +29,7 @@ impl CommandType {
 /// Command argument parser type
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/data/game/command/CommandParser.java
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum CommandParser {
     Bool = 0,
