@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::hash::Hash;
+use std::panic::{resume_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, SystemTime};
@@ -82,14 +83,19 @@ where
         let task = tokio::spawn(super::web::for_session(super::web::session_id(), {
             let key = key.clone();
             async move {
-                let value = load.await;
+                let value = AssertUnwindSafe(load).catch_unwind().await;
                 let mut loading = self.loading.lock();
-                self.loaded.insert(key.clone(), value.clone());
+                if let Ok(value) = &value {
+                    self.loaded.insert(key.clone(), value.clone());
+                }
                 loading.remove(&key);
-                value
+                drop(loading);
+                // Who waits for it fails as well, but the next one who asks starts again
+                value.unwrap_or_else(|panic| resume_unwind(panic))
             }
         }));
-        let running = async move { task.await.expect("nothing cancels it") }.boxed().shared();
+        let running = async move { task.await.unwrap_or_else(|error| resume_unwind(error.into_panic())) };
+        let running = running.boxed().shared();
         loading.insert(key, running.clone());
         running
     }
@@ -538,6 +544,14 @@ mod tests {
         assert_eq!(tokio::join!(get(), get()), (0, 0));
         assert_eq!(get().await, 0);
         assert_eq!(LOADER.loaded(&"key"), Some(0));
+    }
+
+    #[tokio::test]
+    async fn what_failed_can_be_loaded_again() {
+        static LOADER: LazyLock<Loader<&str, usize>> = LazyLock::new(Loader::new);
+        let failed = tokio::spawn(LOADER.get("key", async { panic!("this is meant to happen") }));
+        assert!(failed.await.is_err());
+        assert_eq!(LOADER.get("key", async { 1 }).await, 1);
     }
 
     #[tokio::test]
