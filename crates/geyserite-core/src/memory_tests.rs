@@ -64,10 +64,10 @@ fn bytes_of_entity(session: &GeyserSession, entity_type: EntityType, first_id: i
 #[tokio::test]
 async fn an_entity_is_small() {
     let session = session().await;
-    assert_at_most("a zombie", bytes_of_entity(&session, EntityType::Zombie, 1_000), 580);
-    assert_at_most("a cow", bytes_of_entity(&session, EntityType::Cow, 10_000), 620);
-    assert_at_most("an armor stand", bytes_of_entity(&session, EntityType::ArmorStand, 20_000), 520);
-    assert_at_most("an item", bytes_of_entity(&session, EntityType::Item, 30_000), 670);
+    assert_at_most("a zombie", bytes_of_entity(&session, EntityType::Zombie, 1_000), 500);
+    assert_at_most("a cow", bytes_of_entity(&session, EntityType::Cow, 10_000), 540);
+    assert_at_most("an armor stand", bytes_of_entity(&session, EntityType::ArmorStand, 20_000), 440);
+    assert_at_most("an item", bytes_of_entity(&session, EntityType::Item, 30_000), 600);
 }
 
 /// Pictures are made of hundreds of these.
@@ -93,7 +93,7 @@ async fn a_frame_with_a_map_is_small() {
     }
     set_map(101);
     let bytes = usually_kept(|| (1..=100).for_each(set_map), clear);
-    assert_at_most("a map in a frame", bytes / 100, 130);
+    assert_at_most("a map in a frame", bytes / 100, 110);
 }
 
 fn compound<const N: usize>(entries: [(&str, Value); N]) -> Value {
