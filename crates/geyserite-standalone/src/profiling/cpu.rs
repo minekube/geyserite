@@ -3,8 +3,9 @@
 //! pprof can do this as well, but on macOS it showed the time of every function as the one of its
 //! caller, see `stack`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{c_int, c_void};
+use std::fmt::Write;
 use std::ops::Range;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -44,7 +45,36 @@ pub fn record(duration: Duration) -> anyhow::Result<CpuProfile> {
     Ok(CpuProfile { flamegraph, pprof: report.pprof()?.encode_to_vec() })
 }
 
-pub fn sample(duration: Duration) -> anyhow::Result<Report> {
+/// A text about the functions that run the most, on their own and with all they call. Blocks.
+pub fn functions(duration: Duration) -> anyhow::Result<String> {
+    const SHOWN: usize = 60;
+    const LONGEST_NAME: usize = 160;
+
+    let report = sample(duration)?;
+    let (mut own, mut with_calls) = (HashMap::<String, isize>::new(), HashMap::<String, isize>::new());
+    for (stack, count) in &report.data {
+        let names: Vec<_> = stack.frames.iter().flatten().map(pprof::Symbol::name).collect();
+        *own.entry(names.first().cloned().unwrap_or_default()).or_default() += count;
+        for name in names.into_iter().collect::<HashSet<_>>() {
+            *with_calls.entry(name).or_default() += count;
+        }
+    }
+    let samples: isize = report.data.values().sum();
+    let mut text = format!("{samples} samples
+");
+    for (title, functions) in [("On their own", own), ("With all they call", with_calls)] {
+        writeln!(text, "{title}:")?;
+        let mut functions: Vec<_> = functions.into_iter().collect();
+        functions.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+        for (function, count) in functions.iter().take(SHOWN) {
+            let name: String = function.chars().take(LONGEST_NAME).collect();
+            writeln!(text, "{:>5.1} % {name}", *count as f64 * 100.0 / samples as f64)?;
+        }
+    }
+    Ok(text)
+}
+
+fn sample(duration: Duration) -> anyhow::Result<Report> {
     let _recording = RECORDING.try_lock().ok_or_else(|| anyhow::anyhow!("Another one is still recorded"))?;
     let (start_time, start) = (SystemTime::now(), Instant::now());
     let mut buffer = Vec::with_capacity(BUFFER_SIZE);
