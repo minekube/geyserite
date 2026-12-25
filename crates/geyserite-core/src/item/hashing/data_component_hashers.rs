@@ -95,9 +95,11 @@ impl RegistryHasher<'_> {
                     .nullable("front", face(&pot.front)?)
                     .build()
             }
-            // The key of a behavior, or one that isn't in the registry
-            Value::Nbt(nbtx::Value::String(value)) if component == Type::DispenseBehavior => key(value),
-            Value::Nbt(value) => value.hash_code(),
+            Value::Nbt(value) => match value.values().ok()? {
+                // The key of a behavior, or one that isn't in the registry
+                nbtx::Value::String(value) if component == Type::DispenseBehavior => key(&value),
+                value => value.hash_code(),
+            },
             Value::Sound(value) => sound(value)?,
             Value::HolderSet(holders) => match component {
                 Type::DamageResistant => {
@@ -507,7 +509,7 @@ mod tests {
             ("geyser", compound([("is", string("very cool"))])),
             ("a list", nbtx::Value::List(vec![nbtx::Value::List(vec![string("in a list")])])),
         ]);
-        assert_eq!(hash(Type::CustomData, Value::Nbt(data)), -385053299);
+        assert_eq!(hash(Type::CustomData, Value::Nbt((&data).into())), -385053299);
 
         let decoration = compound([
             ("type", string("minecraft:player")),
@@ -516,7 +518,7 @@ mod tests {
             ("rotation", nbtx::Value::Float(39.5)),
         ]);
         let decorations = compound([("test_decoration", decoration)]);
-        assert_eq!(hash(Type::MapDecorations, Value::Nbt(decorations)), -625782954);
+        assert_eq!(hash(Type::MapDecorations, Value::Nbt((&decorations).into())), -625782954);
     }
 
     #[test]
@@ -912,7 +914,7 @@ mod tests {
         for component in [Type::AttackAnimation, Type::InteractAnimation] {
             assert_eq!(hash(component, Value::SwingAnimation(animation)), expected.0);
         }
-        let behavior = |tag| hash(Type::DispenseBehavior, Value::Nbt(tag));
+        let behavior = |tag: nbtx::Value| hash(Type::DispenseBehavior, Value::Nbt((&tag).into()));
         assert_eq!(behavior(nbtx::Value::String("boat".into())), "minecraft:boat".hash_code().0);
     }
 
@@ -941,7 +943,7 @@ mod tests {
         };
         let flowers = MapHasher::new().accept("blocks", "#minecraft:flowers").build();
         let air = MapHasher::new().accept("blocks", "#minecraft:air").accept("nbt", "{a:1b}").build();
-        let nbt = compound([("a", nbtx::Value::Byte(1))]);
+        let nbt = (&compound([("a", nbtx::Value::Byte(1))])).into();
         assert_eq!(hash(vec![predicate("flowers", None)]), flowers.0);
         assert_eq!(
             hash(vec![predicate("flowers", None), predicate("air", Some(nbt))]),
@@ -951,7 +953,7 @@ mod tests {
 
     #[test]
     fn block_entities_keep_their_data_next_to_the_id() {
-        let data = TypedEntityData { type_id: 3, tag: compound([("Lock", nbtx::Value::Short(4))]) };
+        let data = TypedEntityData { type_id: 3, tag: (&compound([("Lock", nbtx::Value::Short(4))])).into() };
         let expected = MapHasher::new().accept("id", "minecraft:ender_chest").accept("Lock", 4i16).build();
         assert_eq!(hash(Type::BlockEntityData, Value::TypedEntityData(data)), expected.0);
     }

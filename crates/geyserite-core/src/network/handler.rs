@@ -150,7 +150,7 @@ pub struct PacketHandler {
     /// The session this handler is for
     pub(super) session: Arc<GeyserSession>,
     /// The resource packs for the player
-    packs: PackTransfer,
+    pub(super) packs: PackTransfer,
     /// Protocol version being used
     protocol_version: i32,
     /// The bytes of the packet that is read

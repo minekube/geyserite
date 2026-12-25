@@ -13,6 +13,7 @@ use std::time::Duration;
 use bedrock_protocol_rs::packet::{sound_events, LevelSoundEventPacket};
 use bedrock_protocol_rs::types::Vector3f;
 use bytes::Bytes;
+use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
 use nbtx::Value;
 use parking_lot::Mutex;
 use tokio::sync::mpsc::UnboundedSender;
@@ -87,15 +88,12 @@ impl ActiveHandler {
     }
 
     pub fn send(&self, session: &GeyserSession, packet: &BackendboundPacket) {
-        let data = packet.encode();
         match &self.transport {
-            Transport::PluginMessages => {
-                session.send_downstream_plugin_message(PLUGIN_MESSAGE, &data);
-            }
+            Transport::PluginMessages => session.send_java_packet(&plugin_message(packet)),
             Transport::UnixSocket(socket) => {
                 if let Some(socket) = &*socket.lock() {
                     // If the connection just ended, it cancels what waits for an answer
-                    let _ = socket.send(data);
+                    let _ = socket.send(packet.encode());
                 }
             }
         }
@@ -159,6 +157,16 @@ impl ActiveHandler {
         set_pending: impl FnOnce(&mut Pending, Sender<T>),
     ) -> T {
         off_workers(|| {
+            // The handlers of extensions get other packets when the task ends, but this task waits
+            // here. They may look up blocks themselves, so they come before this lookup starts.
+            let plugin_message = match self.transport {
+                Transport::PluginMessages => {
+                    let packet = session.hand_over_at_once(&plugin_message(request));
+                    // Java would wait for the answer to a request that an extension keeps
+                    Some(packet.unwrap_or_else(|| cancel()))
+                }
+                Transport::UnixSocket(_) => None,
+            };
             let _one_at_a_time = self.lookup.lock();
             let (answer, receiver) = channel();
             {
@@ -168,9 +176,12 @@ impl ActiveHandler {
                 }
                 set_pending(&mut pending, answer);
             }
-            self.send(session, request);
+            match plugin_message {
+                Some(packet) => _ = session.send_to_server(&packet),
+                None => self.send(session, request),
+            }
             match self.transport {
-                // The answer comes with the other packets of the server
+                // The answer comes with the other packets of the server, which have to be read until then
                 Transport::PluginMessages => session.event_loop().while_looking_up(|| wait(session, &receiver)),
                 Transport::UnixSocket(_) => wait(session, &receiver),
             }
@@ -238,6 +249,10 @@ impl ActiveHandler {
         session.execute_in_event_loop(move |session| then(session, block_id));
         true
     }
+}
+
+fn plugin_message(packet: &BackendboundPacket) -> ServerboundCustomPayloadPacket {
+    ServerboundCustomPayloadPacket::new(PLUGIN_MESSAGE.to_owned(), packet.encode().to_vec())
 }
 
 fn wait<T>(session: &GeyserSession, answer: &Receiver<T>) -> T {
