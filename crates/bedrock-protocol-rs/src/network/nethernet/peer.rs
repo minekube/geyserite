@@ -415,7 +415,7 @@ impl Peer {
         local: Vec<SocketAddr>,
         joining: Joining,
         accepted: mpsc::Sender<Connection>,
-    ) -> Self {
+    ) -> Box<Self> {
         let (command_sender, commands) = mpsc::unbounded_channel();
         let (messages, message_receiver) = mpsc::unbounded_channel();
         let (done, done_receiver) = watch::channel(false);
@@ -431,7 +431,8 @@ impl Peer {
             binding: binding.clone(),
             ticket: joining.ticket.as_ref().map(|ticket| ticket.id.clone()),
         };
-        Self {
+        // The state of WebRTC is so big that a task would hold several copies of it
+        Box::new(Self {
             wire: Wire::new(link, route, datagrams, local),
             commands,
             waiting: Waiting::default(),
@@ -454,11 +455,11 @@ impl Peer {
             media: None,
             progress: JoinProgress::None,
             done,
-        }
+        })
     }
 
     /// Runs the connection to its end. Returns how far it got if the client never got connected.
-    pub async fn run(mut self, port: u16) -> Option<JoinFailure> {
+    pub async fn run(mut self: Box<Self>, port: u16) -> Option<JoinFailure> {
         let mut failed = "the peer connection failed";
         let Ended(reason) = match self.drive(&mut failed).await {
             Ok(()) => Ended(None),
