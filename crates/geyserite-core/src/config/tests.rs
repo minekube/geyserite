@@ -333,7 +333,7 @@ fn takes_overrides_from_the_environment() {
 fn every_option_has_its_own_variable() {
     fn collect(node: &serde_yaml::Value, name: String, names: &mut Vec<String>) {
         match node {
-            serde_yaml::Value::Mapping(section) if !section.is_empty() => {
+            serde_yaml::Value::Mapping(section) => {
                 for (option, value) in section {
                     collect(value, format!("{name}_{}", option.as_str().unwrap().replace('-', "_").to_uppercase()), names);
                 }
@@ -360,6 +360,8 @@ fn names_variables_that_are_no_option() {
         environment(&[
             ("GEYSER_DOES_NOT_EXIST", "1"),
             ("GEYSER_BEDROCK", "section"),
+            // Empty, but still a section
+            ("GEYSER_ADVANCED_NXS_LOCATION", "DE"),
             ("GEYSER_CONFIG_VERSION", "1"),
             ("NOT_GEYSER_BEDROCK_PORT", "1"),
             ("GEYSER_ADDITIONAL_HEADERS", "X-Example: yes"),
@@ -369,8 +371,30 @@ fn names_variables_that_are_no_option() {
         ])
         .into_iter(),
     );
-    assert_eq!(unknown, ["GEYSER_BEDROCK", "GEYSER_BEDROCK_SIGNALING_NXS_ADVERTISE_ADDRESSES", "GEYSER_DOES_NOT_EXIST"]);
+    assert_eq!(
+        unknown,
+        [
+            "GEYSER_ADVANCED_NXS_LOCATION",
+            "GEYSER_BEDROCK",
+            "GEYSER_BEDROCK_SIGNALING_NXS_ADVERTISE_ADDRESSES",
+            "GEYSER_DOES_NOT_EXIST"
+        ]
+    );
     assert_eq!(root, before);
+}
+
+#[test]
+fn a_variable_for_a_section_changes_nothing() {
+    let files = Files::new();
+    let load = |file: PathBuf| {
+        let variables = [("GEYSER_ADVANCED_NXS_LOCATION", "DE"), ("GEYSER_ADVANCED_NXS_LOCATION_COUNTRY", "FR")];
+        ConfigLoader::new(file).environment(environment(&variables)).load().unwrap().advanced.nxs.location
+    };
+    assert!(load(files.new_file()).is_empty());
+    // The names in it are options only if the file has them
+    let file = files.write("config.yml", "advanced: { nxs: { location: { country: DE, city: Berlin } } }");
+    let location = load(file);
+    assert_eq!((location["country"].as_str(), location["city"].as_str()), ("FR", "Berlin"));
 }
 
 #[test]
