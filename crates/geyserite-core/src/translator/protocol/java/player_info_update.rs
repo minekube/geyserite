@@ -2,6 +2,7 @@
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/entity/player/JavaPlayerInfoUpdateTranslator.java
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use geyserite_protocol_java::packets::clientbound::{
@@ -57,6 +58,10 @@ fn add_player(session: &GeyserSession, entry: &PlayerListEntry) {
         player.set_skin(session, textures(entry, |value, _| Textures::parse(value)));
         return;
     }
+    if session.entity_cache().read().get_player_entity(&uuid).is_some() {
+        // Who is there already stays as they are
+        return;
+    }
     let textures = textures(entry, Textures::parse_signed).map(Arc::new);
     let geyser_id = session.entity_cache().read().next_entity_id();
     let player = Arc::new(PlayerEntity::new(geyser_id, uuid, entry.name.clone(), textures));
@@ -66,17 +71,23 @@ fn add_player(session: &GeyserSession, entry: &PlayerListEntry) {
     }
 }
 
+/// A server can name a player any number of times in one packet. Java adds them each time and then
+/// removes them each time, and the client ends up the same with the first of each. An entry has 17
+/// bytes and becomes a skin of up to 40 KB, so the repeated ones must not be sent.
 fn update_listed(session: &GeyserSession, entries: &[PlayerListEntry]) {
     let mut to_add = Vec::new();
     let mut to_remove = Vec::new();
+    let (mut added, mut removed) = (HashSet::new(), HashSet::new());
     let limited = should_limit_player_list_entries(session);
     for entry in entries {
         let uuid = entry.profile_id;
         if uuid == session.player_entity().base().uuid() {
             let player = session.player_entity();
             if entry.listed && !limited {
-                to_add.push(build_entry_from_cached_skin(session, &Avatar::own(session)));
-            } else if !entry.listed && player.is_listed() {
+                if added.insert(uuid) {
+                    to_add.push(build_entry_from_cached_skin(session, &Avatar::own(session)));
+                }
+            } else if !entry.listed && player.is_listed() && removed.insert(uuid) {
                 to_remove.push(session.tab_list_uuid());
             }
             player.set_listed(entry.listed);
@@ -92,10 +103,17 @@ fn update_listed(session: &GeyserSession, entries: &[PlayerListEntry]) {
             continue;
         };
         if entry.listed && !limited {
-            to_add.push(build_entry_from_cached_skin(session, &Avatar::player(&player)));
-            session.waypoint_list_player(&player);
+            let is_first = added.insert(uuid);
+            if is_first {
+                to_add.push(build_entry_from_cached_skin(session, &Avatar::player(&player)));
+            }
+            if is_first || !player.is_listed() {
+                session.waypoint_list_player(&player);
+            }
         } else if !entry.listed && player.is_listed() {
-            to_remove.push(player.tab_list_uuid());
+            if removed.insert(uuid) {
+                to_remove.push(player.tab_list_uuid());
+            }
             session.waypoint_unlist_player(&player);
         }
         player.set_listed(entry.listed);
@@ -147,6 +165,35 @@ mod tests {
         assert!(matches!(sent.as_slice(), [PlayerListAction::Remove(removed)] if removed == &[uuid]));
         assert!(!player.is_listed());
         assert!(update(&session, PlayerListEntryAction::UPDATE_LISTED, entry(uuid, false)).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_player_who_is_named_many_times_is_sent_once() {
+        let session = GeyserSession::for_test().await;
+        let own = session.player_entity().base().uuid();
+        let other = Uuid::from_u128(4);
+        update(&session, PlayerListEntryAction::ADD_PLAYER, entry(other, false));
+        let list = |entries: Vec<(Uuid, bool)>| {
+            let packet = ClientboundPlayerInfoUpdatePacket {
+                actions: PlayerListEntryAction::new(PlayerListEntryAction::UPDATE_LISTED),
+                entries: entries.into_iter().map(|(uuid, listed)| entry(uuid, listed)).collect(),
+            };
+            JavaPlayerInfoUpdateTranslator.translate(&session, packet);
+            let count = |packet: PlayerListPacket| match packet.action {
+                PlayerListAction::Add(entries) => ("add", entries.len()),
+                PlayerListAction::Remove(uuids) => ("remove", uuids.len()),
+            };
+            session.take_sent::<PlayerListPacket>().into_iter().map(count).collect::<Vec<_>>()
+        };
+        assert_eq!(list([(own, true), (other, true)].repeat(1000)), [("add", 2)]);
+        assert_eq!(list([(own, false), (other, false)].repeat(1000)), [("remove", 2)]);
+        // What Java sends last wins on the client, which is always that they are gone
+        for order in [[true, false], [false, true]] {
+            list(vec![(other, true)]);
+            assert_eq!(list(order.map(|listed| (other, listed)).repeat(1000)), [("add", 1), ("remove", 1)]);
+            let player = session.entity_cache().read().get_player_entity(&other).unwrap();
+            assert_eq!(player.is_listed(), order[1]);
+        }
     }
 
     #[tokio::test]
