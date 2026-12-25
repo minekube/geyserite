@@ -21,7 +21,6 @@ use geyserite_protocol_java::packets::clientbound::WaypointData as JavaWireWaypo
 use geyserite_protocol_java::packets::clientbound::WaypointOperation as JavaWireWaypointOperation;
 use geyserite_protocol_java::state::ProtocolState;
 use geyserite_protocol_java::MINECRAFT_CODEC;
-use tracing::warn;
 
 use super::java_packet::read;
 use super::unhandled_packets::{log_failure, log_unhandled_java};
