@@ -167,8 +167,10 @@ async fn eventually(provider: &FakeProvider, condition: impl Fn(&State) -> bool)
     timeout(SOON, met).await.expect("it never happened");
 }
 
-/// Lets time pass that nobody has to wait for. Everything else has to be idle.
+/// Lets time pass that nobody has to wait for.
 async fn skip(time: Duration) {
+    // An answer that is still on its way would time out
+    sleep(Duration::from_millis(300)).await;
     tokio::time::pause();
     tokio::time::advance(time).await;
     tokio::time::resume();
