@@ -289,6 +289,10 @@ impl KnownChunks {
     fn forget_unused(&mut self) {
         self.by_source.retain(|_, chunk| chunk.strong_count() > 0);
         self.by_data.retain(|_, chunk| chunk.strong_count() > 0);
+        // A server can send the same blocks as other bytes again and again
+        if self.by_source.len() > 2 * self.by_data.len() + FEW_CHUNKS {
+            self.by_source.clear();
+        }
         self.by_source.shrink_to(FEW_CHUNKS);
         self.by_data.shrink_to(FEW_CHUNKS);
         self.clean_up_at = (self.by_source.len().max(self.by_data.len()) * 2).max(FEW_CHUNKS);

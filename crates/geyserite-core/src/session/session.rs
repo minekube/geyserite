@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bedrock_protocol_rs::packet::{CommandEnumData, InputMode, UpdateSoftEnumPacket};
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
@@ -567,6 +567,11 @@ pub struct GeyserSession {
     #[cfg(test)]
     pub(crate) sent_java_packets: parking_lot::Mutex<Vec<(i32, bytes::Bytes)>>,
 }
+
+/// How often the chunk cache gives memory back, which is every 5 seconds normally
+const TICKS_UNTIL_CLEANUP: u64 = 100;
+/// A time that is the same for all sessions
+static START: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
 
 impl GeyserSession {
     /// Create a new session for a connecting Bedrock client
@@ -2826,6 +2831,9 @@ impl GeyserSession {
 
     fn tick_game(&self) {
         self.inventory_state.refill_clicks();
+        if self.ticks() % TICKS_UNTIL_CLEANUP == 0 {
+            self.chunk_cache().write().clean_up(START.elapsed());
+        }
         crate::translator::level::block::entity::piston::tick_pistons(self);
         self.world_border.tick();
         self.world_border.show(self);
