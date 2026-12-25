@@ -3,6 +3,17 @@
 //! Ported from: org/geysermc/geyser/api/network/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/network
 
+mod channel;
+mod connection;
+mod error;
+pub mod message;
+mod state;
+
+pub use channel::*;
+pub use connection::*;
+pub use error::*;
+pub use state::*;
+
 use std::net::SocketAddr;
 use serde::{Deserialize, Serialize};
 

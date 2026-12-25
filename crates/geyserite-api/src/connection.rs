@@ -5,6 +5,8 @@
 
 use uuid::Uuid;
 
+use crate::network::Network;
+
 /// Represents a connection to Geyser (a Bedrock client connected through the proxy)
 pub trait GeyserConnection: Send + Sync {
     /// Returns the unique identifier of this connection
@@ -27,4 +29,7 @@ pub trait GeyserConnection: Send + Sync {
 
     /// Sends a message to this connection
     fn send_message(&self, message: &str);
+
+    /// The network of this connection, to send packets and plugin messages
+    fn network(&self) -> &dyn Network;
 }

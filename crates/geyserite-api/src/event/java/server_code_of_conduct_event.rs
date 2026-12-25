@@ -106,6 +106,9 @@ mod tests {
         }
         fn disconnect(&self, _reason: &str) {}
         fn send_message(&self, _message: &str) {}
+        fn network(&self) -> &dyn crate::network::Network {
+            unimplemented!("these events send nothing")
+        }
     }
 
     #[test]
