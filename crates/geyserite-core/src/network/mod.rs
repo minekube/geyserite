@@ -38,6 +38,7 @@ pub mod downstream;
 mod external_signaling;
 mod game_outcome_reporter;
 pub mod handler;
+pub mod health;
 pub mod java_config_handler;
 pub mod java_handler;
 #[cfg(test)]

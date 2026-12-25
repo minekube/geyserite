@@ -221,8 +221,9 @@ impl BlockRegistryPopulator {
 
         let mut bedrock_blocks = Vec::with_capacity(entries.len());
         let mut runtime_ids = HashMap::with_capacity(entries.len());
-        for (entry, runtime_id) in entries.iter().zip(0..) {
-            let name = block_name(entry).ok_or_else(|| format!("{path} has a block without a name"))?;
+        // Each entry is freed when it is read, as all of them are tens of megabytes
+        for (entry, runtime_id) in entries.into_iter().zip(0..) {
+            let name = block_name(&entry).ok_or_else(|| format!("{path} has a block without a name"))?;
             let state = bedrock_state(name.to_string(), entry.get("states"))?;
             bedrock_blocks.push(shared.block(runtime_id, &state));
             if let Some(first) = runtime_ids.insert(state, runtime_id) {
