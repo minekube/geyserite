@@ -45,7 +45,7 @@ impl EntityClass for MobEntity {
             return InteractiveTag::None;
         }
         if cx.is_leashed_to_player() {
-            return InteractiveTag::RemoveLeash;
+            return InteractiveTag::Unleash;
         }
         let item = cx.item_in_hand(hand);
         if cx.is(&item, "name_tag") && cx.interact_with_name_tag(&item).consumes_action() {

@@ -192,7 +192,7 @@ pub fn set_freezing(cx: Cx, ticks: i32) -> f32 {
 pub fn test_interaction(cx: Cx, hand: Hand) -> InteractiveTag {
     if cx.class().is_alive(cx) && cx.is_leashable() {
         if cx.is_leashed_to_player() {
-            return InteractiveTag::RemoveLeash;
+            return InteractiveTag::Unleash;
         }
         if cx.is(&cx.item_in_hand(hand), "lead") && cx.class().can_be_leashed(cx) {
             return InteractiveTag::Leash;

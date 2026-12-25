@@ -90,7 +90,7 @@ impl EntityClass for BoatEntity {
     fn test_interaction(&self, cx: Cx, hand: Hand) -> InteractiveTag {
         match self.parent.test_interaction(cx, hand) {
             InteractiveTag::None if !cx.session.sneaking() && cx.base().passengers().len() < 2 => {
-                InteractiveTag::BoardBoat
+                InteractiveTag::RideBoat
             }
             tag => tag,
         }
