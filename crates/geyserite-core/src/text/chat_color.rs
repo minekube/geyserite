@@ -96,7 +96,6 @@ pub fn color_display_order(index: usize) -> &'static str {
 }
 
 /// Get chat color for a team color
-/// Note: strikethrough and underlined do not exist on Bedrock
 pub fn chat_color_for(team_color: TeamColor) -> &'static str {
     match team_color {
         TeamColor::Black => BLACK,
@@ -115,11 +114,6 @@ pub fn chat_color_for(team_color: TeamColor) -> &'static str {
         TeamColor::LightPurple => LIGHT_PURPLE,
         TeamColor::Yellow => YELLOW,
         TeamColor::White => WHITE,
-        TeamColor::Obfuscated => OBFUSCATED,
-        TeamColor::Bold => BOLD,
-        TeamColor::Strikethrough | TeamColor::Underlined => "",
-        TeamColor::Italic => ITALIC,
-        TeamColor::Reset => RESET,
     }
 }
 
@@ -168,7 +162,6 @@ mod tests {
     #[test]
     fn test_chat_color_for_team() {
         assert_eq!(chat_color_for(TeamColor::Red), RED);
-        assert_eq!(chat_color_for(TeamColor::Strikethrough), "");
     }
 
     #[test]

@@ -65,5 +65,12 @@ pub enum JavaProtocolError {
     InvalidPacket(String),
 }
 
+/// A packet that ends too early
+impl From<bytes::TryGetError> for JavaProtocolError {
+    fn from(error: bytes::TryGetError) -> Self {
+        Self::Decoding(error.to_string())
+    }
+}
+
 /// Result type for Java protocol operations
 pub type Result<T> = std::result::Result<T, JavaProtocolError>;

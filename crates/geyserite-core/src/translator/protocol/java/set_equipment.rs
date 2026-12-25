@@ -204,6 +204,7 @@ mod tests {
                 signature: None,
             }],
             dynamic: false,
+            ..Default::default()
         });
         let head = session.item_mappings().get_by_identifier("minecraft:player_head").unwrap();
         let head = ItemStackJava { item_id: head.java_id, count: 1, data_components };
