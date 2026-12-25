@@ -1,6 +1,70 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended"
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests", "docker:pinDigests"],
+  "description": "Only what is built and shipped. Everything in upstream/, e2e/ and tools/ belongs to the version of Geyser that is ported, and moves with it by hand",
+  "enabledManagers": ["cargo", "custom.regex", "dockerfile", "github-actions", "rust-toolchain"],
+  "git-submodules": { "enabled": false },
+  "ignorePaths": ["upstream/**", "e2e/**", "tools/**", "crates/sctp-proto/**"],
+  "timezone": "Europe/Berlin",
+  "schedule": ["before 6am on monday"],
+  "minimumReleaseAge": "7 days",
+  "prConcurrentLimit": 5,
+  "labels": ["dependencies"],
+  "platformAutomerge": false,
+  "osvVulnerabilityAlerts": true,
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The container of the Linux builds. Renovate does not look into a matrix",
+      "managerFilePatterns": ["/^\\.github/workflows/release\\.yml$/"],
+      "matchStrings": ["container: (?<depName>rust):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "One pull request a week for the crates",
+      "matchManagers": ["cargo"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "Rust crates"
+    },
+    {
+      "description": "What breaks an API, also 0.x to 0.y: one at a time, and only after a click in the Dependency Dashboard",
+      "matchManagers": ["cargo"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "matchManagers": ["cargo"],
+      "matchUpdateTypes": ["minor"],
+      "matchCurrentVersion": "/^0\\./",
+      "groupName": null,
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "WebRTC to the players. Pinned to exact versions, and sctp-proto is a copy with changes of ours: read the changes and test with a real client",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["str0m", "str0m-**", "sctp-proto", "if-addrs"],
+      "groupName": "WebRTC",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "The Rust version, everywhere at once",
+      "matchPackageNames": ["rust", "rust-lang/rust"],
+      "groupName": "Rust",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "description": "CI runs these itself, so a green CI says that they work. The others only run in a release",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["actions/checkout", "dorny/paths-filter", "oven-sh/setup-bun", "Swatinem/rust-cache"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pin", "pinDigest"],
+      "groupName": "GitHub Actions of CI",
+      "automerge": true
+    }
   ]
 }
