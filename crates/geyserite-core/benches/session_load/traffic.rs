@@ -1,0 +1,247 @@
+//! What a Java server sends
+
+use bytes::{BufMut, BytesMut};
+use geyserite_core::level::block::java_block::JavaBlock;
+use geyserite_core::entity::JavaEntityType;
+use geyserite_protocol_java::data::chunk::BitStorage;
+use geyserite_protocol_java::packet::{write_varint, RawPacket};
+use geyserite_protocol_java::packets::clientbound::{
+    BlockChangeEntry, BlockPos, ClientboundAddEntityPacket, ClientboundBlockUpdatePacket,
+    ClientboundLevelChunkWithLightPacket, ClientboundMoveEntityPosRotPacket, ClientboundRemoveEntitiesPacket,
+    ClientboundRotateHeadPacket, ClientboundSectionBlocksUpdatePacket, ClientboundSetDisplayObjectivePacket,
+    ClientboundSetEntityDataPacket, ClientboundSetEntityMotionPacket, ClientboundSetObjectivePacket,
+    ClientboundSetScorePacket, EntityMetadataEntry, EntityMetadataValue, ObjectiveAction, ScoreType,
+    ScoreboardPosition,
+};
+use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
+
+const SECTIONS: i32 = 24;
+const BLOCKS: usize = 4096;
+/// The entities have the ids after this one
+const FIRST_ENTITY: i32 = 1000;
+const SCORES: i32 = 15;
+
+#[derive(Clone, Copy)]
+pub enum Terrain {
+    /// Stone with ores, a surface and then air
+    Surface,
+    /// Many different blocks everywhere, as in a city
+    Mixed,
+}
+
+pub fn packet<P: MinecraftPacket>(packet: P) -> RawPacket {
+    let codec = MINECRAFT_CODEC.get_registry(ProtocolState::Game).expect("the packets of the game");
+    let id = codec.get_clientbound_id::<P>().expect("a packet of the server");
+    let mut data = BytesMut::new();
+    packet.serialize(&mut data);
+    RawPacket::new(id, data.freeze())
+}
+
+/// The world, its mobs and a sidebar
+pub fn join(view_distance: i32, mobs: i32) -> Vec<RawPacket> {
+    let mut packets = Vec::new();
+    for x in -view_distance..=view_distance {
+        for z in -view_distance..=view_distance {
+            let terrain = if (x + z) % 4 == 0 { Terrain::Mixed } else { Terrain::Surface };
+            packets.push(chunk(x, z, terrain));
+        }
+    }
+    packets.push(packet(ClientboundRemoveEntitiesPacket { entity_ids: entities(mobs).collect() }));
+    packets.extend(entities(mobs).map(spawn));
+    packets.extend(metadata(0, mobs));
+    packets.push(packet(ClientboundSetObjectivePacket {
+        name: "sidebar".into(),
+        action: ObjectiveAction::Add,
+        display_name: Some(r#"{"text":"Sidebar"}"#.into()),
+        score_type: Some(ScoreType::Integer),
+        number_format: None,
+    }));
+    packets.push(packet(ClientboundSetDisplayObjectivePacket {
+        position: ScoreboardPosition::Sidebar,
+        name: "sidebar".into(),
+    }));
+    packets.extend(scores(0));
+    packets
+}
+
+/// A tick in which all the mobs move
+pub fn tick(tick: i32, mobs: i32) -> Vec<RawPacket> {
+    let mut packets = moves(tick, mobs);
+    packets.extend(entities(mobs).map(|entity_id| {
+        packet(ClientboundRotateHeadPacket { entity_id, head_yaw: (tick * 3) as i8 })
+    }));
+    packets.extend(metadata(tick, mobs / 6));
+    packets.extend(block_updates(tick));
+    if tick % 5 == 0 {
+        packets.extend(scores(tick));
+        // Mobs come and go
+        let entity_id = FIRST_ENTITY + tick / 5 % mobs;
+        packets.push(packet(ClientboundRemoveEntitiesPacket { entity_ids: vec![entity_id] }));
+        packets.push(spawn(entity_id));
+    }
+    if tick % 20 == 0 {
+        packets.push(section_update(tick));
+        packets.push(chunk(tick / 20 % 8, 4, Terrain::Surface));
+    }
+    packets
+}
+
+fn entities(mobs: i32) -> std::ops::Range<i32> {
+    FIRST_ENTITY..FIRST_ENTITY + mobs
+}
+
+fn spawn(entity_id: i32) -> RawPacket {
+    let types = [JavaEntityType::Zombie, JavaEntityType::Cow, JavaEntityType::Skeleton, JavaEntityType::Villager];
+    packet(ClientboundAddEntityPacket {
+        entity_id,
+        uuid: uuid::Uuid::from_u128(entity_id as u128),
+        entity_type: types[entity_id as usize % types.len()] as i32,
+        x: f64::from(entity_id % 16),
+        y: 65.0,
+        z: f64::from(entity_id / 16 % 16),
+        velocity_x: 0.0,
+        velocity_y: 0.0,
+        velocity_z: 0.0,
+        pitch: 0.0,
+        yaw: 0.0,
+        head_yaw: 0.0,
+        data: geyserite_protocol_java::packets::clientbound::ObjectData::None,
+    })
+}
+
+pub fn moves(tick: i32, mobs: i32) -> Vec<RawPacket> {
+    let mut packets = Vec::new();
+    for entity_id in entities(mobs) {
+        let angle = f64::from(tick + entity_id) / 10.0;
+        packets.push(packet(ClientboundMoveEntityPosRotPacket {
+            entity_id,
+            delta_x: angle.cos() * 0.2,
+            delta_y: 0.0,
+            delta_z: angle.sin() * 0.2,
+            yaw: angle.to_degrees() as f32 % 180.0,
+            pitch: 0.0,
+            on_ground: true,
+        }));
+        if (tick + entity_id) % 10 == 0 {
+            packets.push(packet(ClientboundSetEntityMotionPacket {
+                entity_id,
+                velocity_x: 0.1,
+                velocity_y: 0.0,
+                velocity_z: 0.1,
+            }));
+        }
+    }
+    packets
+}
+
+pub fn metadata(tick: i32, mobs: i32) -> Vec<RawPacket> {
+    entities(mobs)
+        .map(|entity_id| {
+            let entry = |id, value| EntityMetadataEntry { id, value };
+            packet(ClientboundSetEntityDataPacket {
+                entity_id,
+                metadata: vec![
+                    entry(0, EntityMetadataValue::Byte((tick % 2) as i8)),
+                    entry(2, EntityMetadataValue::OptionalComponent(Some(r#"{"text":"A mob"}"#.into()))),
+                    entry(9, EntityMetadataValue::Float(20.0 - (tick % 20) as f32)),
+                ],
+            })
+        })
+        .collect()
+}
+
+pub fn block_updates(tick: i32) -> Vec<RawPacket> {
+    (0..5)
+        .map(|index| {
+            let position = BlockPos::new((tick + index) % 16, 64, tick / 16 % 16);
+            packet(ClientboundBlockUpdatePacket { entry: BlockChangeEntry { position, block: 1 + tick % 2 } })
+        })
+        .collect()
+}
+
+pub fn section_update(tick: i32) -> RawPacket {
+    let entries = (0..64)
+        .map(|index| BlockChangeEntry {
+            position: BlockPos::new(index % 16, 64 + index / 16, 3),
+            block: 1 + (tick + index) % 5,
+        })
+        .collect();
+    packet(ClientboundSectionBlocksUpdatePacket { section_x: 0, section_y: 4, section_z: 0, entries })
+}
+
+pub fn scores(tick: i32) -> Vec<RawPacket> {
+    (0..SCORES)
+        .map(|line| {
+            packet(ClientboundSetScorePacket {
+                owner: format!("line {line}"),
+                objective: "sidebar".into(),
+                value: tick + line,
+                display: Some(format!(r#"{{"text":"Line {line} of the sidebar"}}"#)),
+                number_format: None,
+            })
+        })
+        .collect()
+}
+
+pub fn chunk(x: i32, z: i32, terrain: Terrain) -> RawPacket {
+    let mut data = BytesMut::new();
+    for section in 0..SECTIONS {
+        let palette_size = match terrain {
+            Terrain::Surface => [12, 12, 10, 8, 6, 8, 14, 24, 40].get(section as usize).copied().unwrap_or(1),
+            // Up to the global palette
+            Terrain::Mixed => [1, 16, 60, 200, 500, 200, 60, 16][section as usize % 8],
+        };
+        write_section(&mut data, x * 31 + z * 17 + section, palette_size);
+    }
+    packet(ClientboundLevelChunkWithLightPacket {
+        x,
+        z,
+        chunk_data: data.to_vec(),
+        heightmaps: Default::default(),
+        block_entities: Vec::new(),
+        light_data: Default::default(),
+    })
+}
+
+fn write_section(data: &mut BytesMut, seed: i32, palette_size: usize) {
+    if palette_size == 1 {
+        // Air in one biome
+        data.put_slice(&[0, 0, 0, 0, 0, 0, 0, 0]);
+        return;
+    }
+    // Always the same, but not regular
+    let random = |index: usize| (index as u32 ^ seed as u32).wrapping_mul(0x9E37_79B9) as usize >> 8;
+    let states: Vec<i32> = (0..palette_size).map(|index| 1 + (random(index) % 8000) as i32).collect();
+    // Most of the blocks are the same few ones
+    let block = |index: usize| {
+        let random = random(index / 4 + palette_size);
+        if random % 4 == 0 { random / 4 % palette_size } else { random % 3 }
+    };
+
+    data.put_i16(BLOCKS as i16);
+    data.put_i16(0);
+    let global = palette_size > 256;
+    let bits = if global {
+        (u32::BITS - (JavaBlock::total_states() as u32 - 1).leading_zeros()) as usize
+    } else {
+        ((usize::BITS - (palette_size - 1).leading_zeros()) as usize).max(4)
+    };
+    data.put_u8(bits as u8);
+    if !global {
+        write_varint(data, palette_size as i32);
+        states.iter().for_each(|state| write_varint(data, *state));
+    }
+    let mut storage = BitStorage::new(bits as u8, BLOCKS);
+    for index in 0..BLOCKS {
+        let id = block(index);
+        storage.set(index, if global { states[id] } else { id as i32 });
+    }
+    storage.data().iter().for_each(|word| data.put_i64(*word));
+
+    // Two biomes
+    data.put_u8(1);
+    write_varint(data, 2);
+    write_varint(data, 0);
+    write_varint(data, 1);
+    data.put_i64(0x0F0F_0F0F_00FF_00FF);
+}
