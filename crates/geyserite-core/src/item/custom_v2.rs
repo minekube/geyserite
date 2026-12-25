@@ -118,24 +118,34 @@ impl CustomItemDefinitionBuilder for GeyserCustomItemDefinitionBuilder {
 }
 
 pub struct GeyserNonVanillaCustomItemDefinition { base: GeyserCustomItemDefinition, identifier: Identifier, java_id: i32, translation_string: Option<String> }
+/// The methods that panic throw an exception in Java
 impl CustomItemDefinition for GeyserNonVanillaCustomItemDefinition {
     fn bedrock_identifier(&self) -> &Identifier { self.base.bedrock_identifier() } fn display_name(&self) -> &str { self.base.display_name() }
     fn model(&self) -> &Identifier { self.base.model() } fn icon(&self) -> String { self.base.icon() }
+    /// As in Java
     fn predicates(&self) -> &[ItemPredicateRef] { panic!("predicates are not supported for non-vanilla custom item definitions") }
+    /// As in Java
     fn predicate_strategy(&self) -> PredicateStrategy { panic!("predicates are not supported for non-vanilla custom item definitions") }
+    /// As in Java
     fn priority(&self) -> i32 { panic!("predicates are not supported for non-vanilla custom item definitions") }
     fn bedrock_options(&self) -> &dyn CustomItemBedrockOptions { self.base.bedrock_options() }
-    fn components(&self) -> &ItemDataComponentMap { self.base.components() } fn removed_components(&self) -> &[Identifier] { panic!("removed components are not supported for non-vanilla custom item definitions") }
+    fn components(&self) -> &ItemDataComponentMap { self.base.components() }
+    /// As in Java
+    fn removed_components(&self) -> &[Identifier] { panic!("removed components are not supported for non-vanilla custom item definitions") }
 }
 impl NonVanillaCustomItemDefinition for GeyserNonVanillaCustomItemDefinition { fn identifier(&self) -> &Identifier { &self.identifier } fn java_id(&self) -> i32 { self.java_id } fn translation_string(&self) -> Option<&str> { self.translation_string.as_deref() } }
 
 pub struct GeyserNonVanillaCustomItemDefinitionBuilder { base: GeyserCustomItemDefinitionBuilder, identifier: Identifier, java_id: i32, translation_string: Option<String> }
 impl GeyserNonVanillaCustomItemDefinitionBuilder { pub fn new(identifier: Identifier, bedrock_identifier: Identifier, java_id: i32) -> Self { Self { base: GeyserCustomItemDefinitionBuilder::new(bedrock_identifier, identifier.clone()), identifier, java_id, translation_string: None } } }
+/// The methods that panic throw an exception in Java
 impl CustomItemDefinitionBuilder for GeyserNonVanillaCustomItemDefinitionBuilder {
     fn display_name(&mut self, value: String) -> &mut dyn CustomItemDefinitionBuilder { self.base.display_name(value); self }
+    /// As in Java
     fn priority(&mut self, _: i32) -> &mut dyn CustomItemDefinitionBuilder { panic!("predicates are not supported for non-vanilla custom item definitions") }
     fn bedrock_options(&mut self, options: Box<dyn CustomItemBedrockOptionsBuilder>) -> &mut dyn CustomItemDefinitionBuilder { self.base.bedrock_options(options); self }
+    /// As in Java
     fn predicate(&mut self, _: ItemPredicateRef) -> &mut dyn CustomItemDefinitionBuilder { panic!("predicates are not supported for non-vanilla custom item definitions") }
+    /// As in Java
     fn predicate_strategy(&mut self, _: PredicateStrategy) -> &mut dyn CustomItemDefinitionBuilder { panic!("predicates are not supported for non-vanilla custom item definitions") }
     fn component_raw(&mut self, identifier: Identifier, value: ComponentValue, _: bool) -> Result<(), String> { self.base.components.insert_raw(identifier, value); Ok(()) }
     fn remove_component(&mut self, _: Identifier) -> Result<(), String> { Err("removing default components is not supported for non-vanilla custom items".into()) }

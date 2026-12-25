@@ -40,7 +40,9 @@ pub trait HandlerResult {
     fn into_result(self) -> Result<(), HandlerError>;
 }
 
+/// Like the handlers of Java, which are all `void`
 impl HandlerResult for () {
+    /// See above, such a handler of Java can't fail without an exception
     fn into_result(self) -> Result<(), HandlerError> {
         Ok(())
     }

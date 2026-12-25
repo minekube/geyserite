@@ -34,7 +34,6 @@ advanced:
       include_packets: []  # Empty = all packets
       exclude_packets:
         - NetworkStackLatency  # High-frequency packets to reduce noise
-    buffer_size: 1000
 ```
 
 ### Output Format
