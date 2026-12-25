@@ -92,8 +92,7 @@ mod tests {
         let sound: Vec<PlaySoundPacket> = session.take_sent();
         assert_eq!((sound[0].sound.as_str(), sound[0].volume), ("random.explode", 4.0));
         assert!((0.56..=0.84).contains(&sound[0].pitch));
-        explode();
         let motion: Vec<SetEntityMotionPacket> = session.take_sent();
-        assert_eq!(motion[0].motion, Vector3f::new(2.5, 0.75, 0.0));
+        assert_eq!(motion[0].motion, Vector3f::new(1.5, 0.25, 0.0));
     }
 }

@@ -738,6 +738,7 @@ pub struct GeyserSession {
     // Ticking state (from Java's tick-related fields)
     /// Tick rate (default 20.0 ticks per second)
     tick_rate: RwLock<f32>,
+    tick_rate_changed: tokio::sync::Notify,
     /// Whether the world tick is frozen
     ticking_frozen: AtomicBool,
     /// Step ticks - number of ticks to proceed when frozen
@@ -1142,6 +1143,7 @@ impl GeyserSession {
             sent_spawn_packet: AtomicBool::new(false),
             reduced_debug_info: AtomicBool::new(false),
             tick_rate: RwLock::new(20.0),
+            tick_rate_changed: tokio::sync::Notify::new(),
             ticking_frozen: AtomicBool::new(false),
             step_ticks: AtomicI32::new(0),
             ticks: AtomicU64::new(0),
@@ -3725,18 +3727,11 @@ impl GeyserSession {
     /// Called every Minecraft tick (default 20 TPS, 50ms per tick).
     pub fn tick(&self) {
         // Determine if game should update (not frozen, or has step ticks)
-        let game_should_update = if self.ticking_frozen.load(Ordering::Acquire) {
-            let step_ticks = self.step_ticks.load(Ordering::Acquire);
-            if step_ticks <= 0 {
-                false
-            } else {
-                // Decrement step ticks
-                self.step_ticks.fetch_sub(1, Ordering::AcqRel);
-                true
-            }
-        } else {
-            true
-        };
+        let stepping = self.step_ticks.load(Ordering::Acquire) > 0;
+        if stepping {
+            self.step_ticks.fetch_sub(1, Ordering::AcqRel);
+        }
+        let game_should_update = stepping || !self.ticking_frozen.load(Ordering::Acquire);
 
         // Tick piston arms (always, regardless of frozen state). Java's
         // PistonCache updates the PistonArm block entity each movement tick;
@@ -3756,6 +3751,7 @@ impl GeyserSession {
 
         // Tick world border resize animation (always)
         self.world_border.tick();
+        self.world_border.show(self);
 
         // Tick all tickable entities (draw_tick always, tick only if game_should_update)
         // The entities may lock the cache themselves, for example to remove themselves
@@ -3833,11 +3829,21 @@ impl GeyserSession {
         let tick_rate = tick_rate.clamp(1.0, 10000.0);
         *self.tick_rate.write() = tick_rate;
         self.ticking_frozen.store(frozen, Ordering::Release);
-        tracing::debug!(
-            "Updated ticking state: tick_rate={}, frozen={}",
-            tick_rate,
-            frozen
-        );
+        self.tick_rate_changed.notify_one();
+    }
+
+    /// Ticks the session as often as the server ticks, until the session is closed
+    pub async fn run_ticks(&self) {
+        let mut next = tokio::time::Instant::now();
+        while !self.is_closed() {
+            tokio::select! {
+                _ = tokio::time::sleep_until(next) => self.tick(),
+                // A new rate counts at once, not after the tick of the old one
+                _ = self.tick_rate_changed.notified() => next = tokio::time::Instant::now(),
+            }
+            let period = Duration::from_secs_f32(1.0 / self.tick_rate());
+            next = (next + period).max(tokio::time::Instant::now());
+        }
     }
 
     /// Set the number of step ticks
@@ -5730,10 +5736,6 @@ impl GeyserSession {
             .sent_spawn_packet
             .load(std::sync::atomic::Ordering::SeqCst)
         {
-            tracing::info!(
-                "[QUEUE] StartGame already sent, sending packet {} immediately",
-                P::packet_id()
-            );
             self.send_packet(packet);
         } else {
             // Serialize the packet WITH packet ID header (same as send_packet)
@@ -5756,12 +5758,6 @@ impl GeyserSession {
                 tracing::error!("[QUEUE] Failed to serialize post-start-game packet: {}", e);
                 return;
             }
-
-            tracing::info!(
-                "[QUEUE] Queuing post-start-game packet: packet_id={} ({} bytes)",
-                packet_id,
-                buf.len()
-            );
 
             // Queue in UpstreamSession
             let mut upstream = self.upstream.write();

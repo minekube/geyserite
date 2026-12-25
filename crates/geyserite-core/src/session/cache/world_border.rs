@@ -57,10 +57,12 @@
 use std::sync::Arc;
 
 use parking_lot::RwLock;
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 
-use bedrock_protocol_rs::packet::{AddEntityPacket, EntityProperties, RemoveEntityPacket};
-use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+use bedrock_protocol_rs::packet::{
+    AddEntityPacket, EntityProperties, LevelEventPacket, RemoveEntityPacket,
+};
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue, LevelEvent, Vector3f};
 
 use crate::entity::{send_dirty_entity_data, Entity, EntityFlag, Vec3f};
 use crate::session::cache::entity_cache::CachedEntity;
@@ -81,6 +83,11 @@ const WORLD_BORDER_COLLISION_RANGE: f64 = 30.0;
 ///
 /// Ported from: `WorldBorder.BORDER_COLLISION_Y_DISTANCE` (upstream commit b84ab9cb4).
 const BORDER_COLLISION_Y_DISTANCE: f32 = 10.0;
+
+/// From this distance on the wall is always shown, even without warning blocks
+const CLOSE_TO_BORDER: f64 = 5.0;
+
+const WARNING_FOG: &str = "minecraft:fog_crimson_forest";
 
 /// Bedrock identifier used for the invisible collision placeholder entities. Armor stand is
 /// just a placeholder - any entity type would work here, matching Java's comment.
@@ -140,6 +147,11 @@ pub struct WorldBorder {
     warning_max_x: RwLock<f64>,
     warning_max_z: RwLock<f64>,
 
+    /// Counts the ticks until the wall is drawn again
+    wall_tick: AtomicU32,
+    /// Whether the player sees the red fog of the warning area
+    fog_shown: AtomicBool,
+
     /// Invisible, `COLLIDABLE`-flagged placeholder entity simulating the border wall on the X
     /// axis (west/east), spawned near the player when close enough to that edge.
     ///
@@ -180,6 +192,8 @@ impl WorldBorder {
             warning_min_z: RwLock::new(0.0),
             warning_max_x: RwLock::new(0.0),
             warning_max_z: RwLock::new(0.0),
+            wall_tick: AtomicU32::new(0),
+            fog_shown: AtomicBool::new(false),
             x_collision_entity: RwLock::new(None),
             z_collision_entity: RwLock::new(None),
         };
@@ -295,6 +309,67 @@ impl WorldBorder {
             && x < *self.warning_max_x.read()
             && z > *self.warning_min_z.read()
             && z < *self.warning_max_z.read()
+    }
+
+    /// Whether the player is so close to the border that the wall is shown
+    fn is_close_to_border(&self, x: f32, z: f32) -> bool {
+        let (min_x, min_z, max_x, max_z) = self.boundaries();
+        let (x, z) = (x as f64, z as f64);
+        !(x > min_x + CLOSE_TO_BORDER
+            && x < max_x - CLOSE_TO_BORDER
+            && z > min_z + CLOSE_TO_BORDER
+            && z < max_z - CLOSE_TO_BORDER)
+    }
+
+    /// Draws the wall and sets the mood near the border, every tick
+    pub fn show(&self, session: &GeyserSession) {
+        let player = session.player_entity().position();
+        let warn = !self.is_within_warning(player.x, player.z);
+        if warn || self.is_close_to_border(player.x, player.z) {
+            self.draw_wall(session);
+        }
+        if self.fog_shown.swap(warn, Ordering::Relaxed) != warn {
+            if warn {
+                session.send_fog(WARNING_FOG);
+            } else {
+                session.remove_fog(WARNING_FOG);
+            }
+        }
+    }
+
+    /// Shows the border as a wall of particles around the player. Bedrock has no
+    /// border of its own. Once a second is enough.
+    fn draw_wall(&self, session: &GeyserSession) {
+        if self.wall_tick.fetch_add(1, Ordering::Relaxed) != 20 {
+            return;
+        }
+        self.wall_tick.store(0, Ordering::Relaxed);
+
+        let player = session.player_entity().position();
+        let (x, z) = (player.x as f64, player.z as f64);
+        let (min_x, min_z, max_x, max_z) = self.boundaries();
+        if x > self.warning_max_x.read().min(max_x - CLOSE_TO_BORDER) {
+            self.draw_wall_x(session, (max_x + 0.5) as f32, player);
+        }
+        if x < self.warning_min_x.read().max(min_x + CLOSE_TO_BORDER) {
+            self.draw_wall_x(session, (min_x - 0.5) as f32, player);
+        }
+        if z > self.warning_max_z.read().min(max_z - CLOSE_TO_BORDER) {
+            self.draw_wall_z(session, (max_z + 0.5) as f32, player);
+        }
+        if z < self.warning_min_z.read().max(min_z + CLOSE_TO_BORDER) {
+            self.draw_wall_z(session, (min_z - 0.5) as f32, player);
+        }
+    }
+
+    fn draw_wall_x(&self, session: &GeyserSession, x: f32, player: Vec3f) {
+        let (min, max) = (*self.min_z.read(), *self.max_z.read());
+        draw_wall(player.y, player.z, min, max, |y, z| Vector3f::new(x, y, z), session);
+    }
+
+    fn draw_wall_z(&self, session: &GeyserSession, z: f32, player: Vec3f) {
+        let (min, max) = (*self.min_x.read(), *self.max_x.read());
+        draw_wall(player.y, player.x, min, max, |y, x| Vector3f::new(x, y, z), session);
     }
 
     /// Get the current boundaries (min_x, min_z, max_x, max_z)
@@ -748,6 +823,28 @@ impl WorldBorder {
     }
 }
 
+/// Five blocks high and six blocks wide, but not further than the border itself
+fn draw_wall(
+    y: f32,
+    along: f32,
+    min: f64,
+    max: f64,
+    position: impl Fn(f32, f32) -> Vector3f,
+    session: &GeyserSession,
+) {
+    let y = (y - 1.0) as i32;
+    let along = along as i32;
+    for y in y..y + 5 {
+        for along in (along - 3..along + 3).filter(|at| (min..=max).contains(&(*at as f64))) {
+            session.send_packet(&LevelEventPacket {
+                event_type: LevelEvent::ParticleDenyBlock.id(),
+                position: position(y as f32, along as f32),
+                data: 0,
+            });
+        }
+    }
+}
+
 /// Straight-line distance between two positions (`Vector3f.distance()` in Java).
 fn distance(a: Vec3f, b: Vec3f) -> f32 {
     ((a.x - b.x).powi(2) + (a.y - b.y).powi(2) + (a.z - b.z).powi(2)).sqrt()
@@ -815,6 +912,36 @@ mod collision_tests {
         border.set_center(0.0, 0.0);
         border.create_static(size);
         border
+    }
+
+    #[tokio::test]
+    async fn near_the_border_there_is_a_wall_and_fog() {
+        use bedrock_protocol_rs::packet::PlayerFogPacket;
+        let session = GeyserSession::for_test().await;
+        let border = session.world_border();
+        border.create_static(20.0);
+        let show_for_a_second = |x: f32| {
+            session.player_entity().base().set_position(Vec3f::new(x, 64.0, 9.0));
+            (0..21).for_each(|_| border.show(&session));
+            let wall = session.take_sent::<LevelEventPacket>();
+            (wall, session.take_sent::<PlayerFogPacket>())
+        };
+
+        // Five blocks high in both directions, but not further than the border
+        let (wall, fog) = show_for_a_second(4.0);
+        assert!(wall.iter().all(|it| it.event_type == 2008 && it.position.z == 10.5));
+        assert_eq!(wall.len(), 5 * 6);
+        assert_eq!(wall[0].position, Vector3f::new(1.0, 63.0, 10.5));
+        assert_eq!(fog.len(), 1);
+        assert_eq!(fog[0].fog_stack, [WARNING_FOG]);
+        let (wall, fog) = show_for_a_second(9.0);
+        assert_eq!(wall.iter().filter(|it| it.position.x == 10.5).count(), 5 * 5);
+        assert!(fog.is_empty());
+
+        border.create_static(1000.0);
+        let (wall, fog) = show_for_a_second(4.0);
+        assert!(wall.is_empty());
+        assert!(fog[0].fog_stack.is_empty());
     }
 
     #[test]

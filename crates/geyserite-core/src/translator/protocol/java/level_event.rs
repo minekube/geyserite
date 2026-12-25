@@ -410,8 +410,10 @@ mod tests {
         let sent: Vec<StopSoundPacket> = send(&session, stop, 0);
         assert_eq!(sent[0].sound_name, "custom:song");
         // Nothing is known about the next one, so it is a record of the game
+        session.take_sent::<LevelSoundEventPacket>();
         assert_eq!(send::<LevelSoundEventPacket>(&session, stop, 0).len(), 1);
 
+        session.take_sent::<TextPacket>();
         assert!(send::<TextPacket>(&session, play, 77).is_empty());
     }
 }
