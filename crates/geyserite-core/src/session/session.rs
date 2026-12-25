@@ -1445,20 +1445,19 @@ impl GeyserSession {
         }
     }
 
-    /// Remove the mounted component after Java confirms the dismount.
+    /// The player got off. They may be on another vehicle already.
     pub fn dismount_client_vehicle(&self, vehicle: &dyn Entity) {
-        if self.mounted_vehicle_id() != Some(vehicle.geyser_id()) {
-            return;
+        if self.mounted_vehicle_id() == Some(vehicle.geyser_id()) {
+            let controller = self.mounted_vehicle.write().take();
+            *vehicle.base().parked_vehicle().lock() = controller;
         }
-        let kind = self.mounted_vehicle_kind();
-        let camera_distance = self.with_mounted_vehicle(VehicleController::camera_distance).flatten();
-        let controller = self.mounted_vehicle.write().take();
-        *vehicle.base().parked_vehicle().lock() = controller;
+        let camera_distance = vehicle.base().parked_vehicle().lock().as_ref().and_then(|it| it.camera_distance());
         if let Some(distance) = camera_distance {
             // What Java has for everything else
             set_camera_distance(self.player_entity().base(), 4.0, distance);
         }
         // Otherwise it stays in its dash animation
+        let kind = VehicleKind::from_java_type(vehicle.java_entity_type());
         if matches!(kind, Some(VehicleKind::Camel | VehicleKind::Nautilus)) {
             vehicle.base().set_flag(EntityFlag::HasDashCooldown, false);
             crate::entity::send_dirty_entity_data(self, vehicle);
