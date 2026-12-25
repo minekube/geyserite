@@ -32,9 +32,7 @@ pub mod minecraft_version;
 pub mod nbt_map;
 pub mod news_handler;
 pub mod news_item;
-pub mod platform_type;
 pub mod player_list_utils;
-pub mod processor;
 pub mod plugin_message_utils;
 pub mod settings_utils;
 pub mod sign;
@@ -61,7 +59,6 @@ pub use json_utils::{from_bytes as json_from_bytes, from_stream as json_from_str
 pub use loopback_util::{needs_loopback, check_and_apply_loopback};
 pub use math::{MathUtils, wrap_degrees, wrap_degrees_f32, clamp, clamp_f32, clamp_f64, constrain, floor, ceil, floor_div};
 pub use metrics::Metrics;
-pub use platform_type::PlatformType;
 pub use player_list_utils::{batch_send_player_list_add, batch_send_player_list_remove};
 pub use plugin_message_utils::{get_geyser_brand_data, send_message as send_plugin_message};
 pub use sign::{get_character_width, get_sign_width_max, wrap_sign_text, SIGN_WIDTH_MAX, HANGING_SIGN_WIDTH_MAX};
