@@ -15,14 +15,16 @@ mod framing;
 mod identity;
 mod listener;
 mod mux;
+mod names;
 mod peer;
 mod sdp;
 mod signaling;
 mod status;
 mod stun;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 mod tls;
+mod transport;
 
 pub use address::{AddressSource, SourcedAddress};
 pub use identity::{AnyToken, Claims, IdentityPublicKey, OperatorIdentity, TokenTrust};
@@ -33,9 +35,15 @@ pub use status::ServerStatus;
 pub use stun::{Discovered, StunServers};
 pub use tls::Https;
 
-pub(super) use endpoint::parse_ip;
-pub(super) use peer::NetherNetChannel;
+pub(super) use endpoint::{parse_ip, scope, HostPort, Scope};
+pub(super) use identity::TransportIdentityBinding;
+pub(super) use mux::{local_side, Datagram, UdpMux};
+#[cfg(test)]
+pub(super) use names::check;
+pub(super) use names::hmac_sha1;
+pub(super) use peer::{Joining, NetherNetChannel, Peer, Ticket};
 pub(super) use sdp::expanded;
+pub(super) use transport::{answering, Link, Parties};
 
 const RELIABLE_CHANNEL_LABEL: &str = "ReliableDataChannel";
 const UNRELIABLE_CHANNEL_LABEL: &str = "UnreliableDataChannel";

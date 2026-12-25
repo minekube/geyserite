@@ -370,6 +370,14 @@ impl Connection {
         }
     }
 
+    /// What an external signaling provider calls this join, if one sent the player.
+    pub fn nethernet_ticket(&self) -> Option<&Arc<str>> {
+        match &*self.transport {
+            Transport::RakNet(_) => None,
+            Transport::NetherNet(channel) => channel.ticket(),
+        }
+    }
+
     /// How a NetherNet connection is doing.
     pub fn nethernet_stats(&self) -> Option<NetherNetStats> {
         match &*self.transport {

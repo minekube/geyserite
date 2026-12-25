@@ -5,10 +5,10 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use str0m::config::{DtlsVersion, Fingerprint};
-use str0m::{Candidate, IceCreds, Rtc};
+use str0m::config::Fingerprint;
+use str0m::{Candidate, IceCreds};
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -16,7 +16,7 @@ use tracing::{debug, warn};
 
 use super::address::SourcedAddress;
 use super::endpoint::resolve_advertised;
-use super::identity::{OperatorIdentity, PlayerIdentity, TokenTrust};
+use super::identity::{OperatorIdentity, PlayerIdentity, TokenTrust, TransportIdentityBinding};
 use super::mux::{local_side, UdpMux};
 use super::peer::{JoinFailure, Joining, Peer};
 use super::sdp::{self, Answer, Offer};
@@ -24,11 +24,13 @@ use super::signaling::{self, ResponseHeaders, Signaling};
 use super::status::ServerStatus;
 use super::stun::{self, Discovered, StunServers};
 use super::tls::Https;
-use super::{MAX_ADVERTISED_MESSAGE_SIZE, MAX_QUEUED_BYTES};
+use super::transport::{answering, Parties};
 use crate::network::{Connection, ConnectionError, IpRangeSet};
 
 /// Connected clients nobody has accepted yet.
 const ACCEPT_QUEUE: usize = 128;
+/// How long a client has from its offer until both data channels are open.
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// How a NetherNet server is reached and what it says about itself.
 pub struct NetherNetConfig {
@@ -233,31 +235,16 @@ impl Answerer {
         let local = local_side(&hosts, self.mux.port());
         let credentials = IceCreds::new();
 
-        let mut rtc = Rtc::builder()
-            .clear_codecs()
-            // What libdatachannel and retail clients speak
-            .set_dtls_version(DtlsVersion::Dtls12)
-            .set_local_ice_credentials(credentials.clone())
-            .set_sctp_max_message_size(MAX_ADVERTISED_MESSAGE_SIZE as u32)
-            // The channel gives up at the limit itself, and the countdown bytes come on top
-            .set_sctp_max_buffered_amount(MAX_QUEUED_BYTES * 2)
-            .set_stats_interval(Some(Duration::from_secs(1)))
-            .build(Instant::now());
-        for side in &local {
-            rtc.add_local_candidate(Candidate::host(*side, "udp").map_err(|error| error.to_string())?);
-        }
         let (hash_func, bytes) = offer.fingerprint;
-        let mut api = rtc.direct_api();
-        api.set_ice_controlling(false);
-        api.set_remote_ice_credentials(IceCreds {
-            ufrag: offer.ice_ufrag,
-            pass: offer.ice_pwd,
-        });
-        api.set_remote_fingerprint(Fingerprint { hash_func, bytes });
-        api.start_dtls(offer.dtls_active).map_err(|error| error.to_string())?;
-        // Clients open the association whichever side opened DTLS
-        api.start_sctp(false);
-        let fingerprint = api.local_dtls_fingerprint().bytes.clone();
+        let parties = Parties {
+            local: credentials.clone(),
+            certificate: None,
+            remote: IceCreds { ufrag: offer.ice_ufrag, pass: offer.ice_pwd },
+            fingerprint: Fingerprint { hash_func, bytes },
+            dtls_active: offer.dtls_active,
+        };
+        let mut link = answering(&local, parties)?;
+        let fingerprint = link.rtc.direct_api().local_dtls_fingerprint().bytes.clone();
 
         let gathered = Answer {
             session_id: rand::random(),
@@ -276,7 +263,7 @@ impl Answerer {
         }
         for candidate in &remote {
             match Candidate::from_sdp_string(candidate) {
-                Ok(candidate) => rtc.add_remote_candidate(candidate),
+                Ok(candidate) => link.rtc.add_remote_candidate(candidate),
                 Err(error) => debug!("Ignoring a candidate of the client: {error}"),
             }
         }
@@ -293,13 +280,16 @@ impl Answerer {
 
         let (route, datagrams) = self.mux.register(&credentials.ufrag);
         let joining = Joining {
-            player,
+            player: player.name,
+            binding: TransportIdentityBinding::to_player(player.public_key),
             signaled: client,
             prefer_proxied: self.prefer_proxied,
             candidates: remote.iter().filter_map(|candidate| sdp::endpoint_of(candidate)).collect(),
             turn_relays: offer.relays,
+            handshake_timeout: HANDSHAKE_TIMEOUT,
+            ticket: None,
         };
-        let peer = Peer::new(rtc, route, datagrams, local, joining, self.accepted.clone());
+        let peer = Peer::new(link, route, datagrams, local, joining, self.accepted.clone());
         let port = self.mux.port();
         let on_join_failed = self.on_join_failed.clone();
         tokio::spawn(async move {

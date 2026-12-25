@@ -22,7 +22,7 @@ const MAX_ENDPOINTS: usize = 32;
 
 /// Where an address sits, per the IANA special-purpose registries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Scope {
+pub(in crate::network) enum Scope {
     /// Globally reachable unicast.
     Public,
     /// Reachable from the same network or overlay: RFC 1918, carrier grade NAT, unique local.
@@ -33,7 +33,7 @@ pub(super) enum Scope {
     Unusable,
 }
 
-pub(super) fn scope(address: IpAddr) -> Scope {
+pub(in crate::network) fn scope(address: IpAddr) -> Scope {
     match address {
         IpAddr::V4(address) => match address.octets() {
             [10, ..] | [172, 16..=31, ..] | [192, 168, ..] | [100, 64..=127, ..] => Scope::Private,
@@ -99,7 +99,7 @@ fn parse_port(value: &str) -> Option<u16> {
 
 /// A host as written, by name or as an address, with its port.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct HostPort {
+pub(in crate::network) struct HostPort {
     host: String,
     port: u16,
 }

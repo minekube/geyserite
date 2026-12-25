@@ -9,7 +9,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV6};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -40,7 +40,7 @@ const STUN_WAITS: [Duration; 5] = [
     Duration::from_secs(4),
 ];
 
-pub(super) struct Datagram {
+pub(in crate::network) struct Datagram {
     /// The client, also if a relay brought this.
     pub source: SocketAddr,
     /// The PROXY protocol relay that brought this.
@@ -48,7 +48,11 @@ pub(super) struct Datagram {
     pub contents: Bytes,
 }
 
-pub(super) struct UdpMux {
+/// Takes the first checks of connections nobody registered. Runs where every datagram is received, so
+/// whatever it registers gets all that follows.
+pub(in crate::network) type Unclaimed = Box<dyn Fn(Datagram) + Send + Sync>;
+
+pub(in crate::network) struct UdpMux {
     socket: UdpSocket,
     port: u16,
     /// The bound address, or `None` for every interface.
@@ -58,6 +62,7 @@ pub(super) struct UdpMux {
     /// The PROXY protocol relays every client comes through. None if clients connect directly.
     relays: IpRangeSet,
     routes: Mutex<Routes>,
+    unclaimed: OnceLock<Unclaimed>,
 }
 
 #[derive(Default)]
@@ -72,6 +77,16 @@ struct Routes {
     asked: HashMap<message::Transaction, (SocketAddr, oneshot::Sender<Option<SocketAddr>>)>,
 }
 
+impl Routes {
+    fn deliver(&self, ufrag: &str, datagram: Datagram) {
+        if let Some(peer) = self.peers.get(ufrag) {
+            if peer.try_send(datagram).is_err() {
+                trace!("Dropped a datagram for a connection that is behind or gone");
+            }
+        }
+    }
+}
+
 impl UdpMux {
     /// Binds the port. A wildcard address takes IPv4 and IPv6.
     pub fn bind(address: SocketAddr, relays: IpRangeSet) -> io::Result<Arc<Self>> {
@@ -84,7 +99,13 @@ impl UdpMux {
             relays,
             socket,
             routes: Mutex::default(),
+            unclaimed: OnceLock::new(),
         }))
+    }
+
+    /// Hands checks that name no registered connection to this from now on. Only once.
+    pub fn on_unclaimed(&self, unclaimed: Unclaimed) {
+        let _ = self.unclaimed.set(unclaimed);
     }
 
     pub fn port(&self) -> u16 {
@@ -179,18 +200,17 @@ impl UdpMux {
             Some(_) => None,
         };
         let routes = self.routes();
-        let deliver = |ufrag: &str| {
-            if let Some(peer) = routes.peers.get(ufrag) {
-                let contents = Bytes::copy_from_slice(contents);
-                if peer.try_send(Datagram { source, relay, contents }).is_err() {
-                    trace!("Dropped a datagram for a connection that is behind or gone");
-                }
-            }
-        };
+        let datagram = || Datagram { source, relay, contents: Bytes::copy_from_slice(contents) };
+        let deliver = |ufrag: &str| routes.deliver(ufrag, datagram());
         match stun {
             Some(request) if request.is_binding_request() => {
                 if let Some((local, _)) = request.split_username() {
-                    deliver(local);
+                    if routes.peers.contains_key(local) {
+                        deliver(local);
+                    } else if let Some(unclaimed) = self.unclaimed.get() {
+                        drop(routes);
+                        unclaimed(datagram());
+                    }
                 }
             }
             Some(_) => {
@@ -274,6 +294,11 @@ impl UdpMux {
         (route, receiver)
     }
 
+    /// Hands a datagram to a connection that was not registered when it arrived.
+    pub fn deliver(&self, ufrag: &str, datagram: Datagram) {
+        self.routes().deliver(ufrag, datagram);
+    }
+
     fn routes(&self) -> MutexGuard<'_, Routes> {
         self.routes.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -304,7 +329,7 @@ impl Drop for Asking<'_> {
 }
 
 /// One connection's place on the shared port.
-pub(super) struct Route {
+pub(in crate::network) struct Route {
     mux: Arc<UdpMux>,
     ufrag: Arc<str>,
     /// Where the client sent from, and the relay that brought it.
@@ -370,7 +395,7 @@ impl Drop for Route {
 ///
 /// Clients reach the port at any address of this host, or at one a NAT forwards, and the socket
 /// does not say which. ICE only needs one that stays the same.
-pub(super) fn local_side(hosts: &[SocketAddr], port: u16) -> Vec<SocketAddr> {
+pub(in crate::network) fn local_side(hosts: &[SocketAddr], port: u16) -> Vec<SocketAddr> {
     let first = |ipv4: bool| hosts.iter().find(|host| host.is_ipv4() == ipv4).copied();
     let sides: Vec<SocketAddr> = [first(true), first(false)].into_iter().flatten().collect();
     if sides.is_empty() {

@@ -28,14 +28,16 @@ use tokio::sync::mpsc;
 use tokio::time::timeout;
 
 use super::identity::tests::{claims_of, player_offer};
+use super::names::LongNames;
 use super::sdp::{endpoint_of, Offer};
+use super::transport::Link;
 use super::{
     AddressSource, AnyToken, NetherNetConfig, NetherNetListener, OperatorIdentity, ResponseHeaders, ServerStatus,
     StunServers, RELIABLE_CHANNEL_LABEL, UNRELIABLE_CHANNEL_LABEL,
 };
 use crate::network::{Connection, DisconnectReason, IpRangeSet};
 
-pub(super) const SOON: Duration = Duration::from_secs(10);
+pub(in crate::network) const SOON: Duration = Duration::from_secs(10);
 
 /// A server on free ports of localhost.
 pub(super) fn config() -> NetherNetConfig {
@@ -114,53 +116,63 @@ pub(super) fn proxy_header(client: &str, protocol: u8) -> Vec<u8> {
 
 /// What a client sends to open a connection, signed by a player.
 pub(super) fn offer(rtc: &mut Rtc, candidate: &str) -> String {
+    let key = SigningKey::random(&mut rand::rngs::OsRng);
+    player_offer(&description(rtc, candidate), &key, claims_of(&key))
+}
+
+fn description(rtc: &mut Rtc, candidate: &str) -> String {
     let api = rtc.direct_api();
     let IceCreds { ufrag, pass } = api.local_ice_credentials();
     let digest: Vec<String> = api.local_dtls_fingerprint().bytes.iter().map(|byte| format!("{byte:02X}")).collect();
-    let sdp = format!(
+    format!(
         "v=0\r\no=rtc 1 0 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n\
-         c=IN IP4 0.0.0.0\r\na=mid:0\r\na=setup:actpass\r\na=sctp-port:5000\r\na=ice-ufrag:{ufrag}\r\na=ice-pwd:{pass}\r\n\
+         c=IN IP4 0.0.0.0\r\na=mid:0\r\na=setup:actpass\r\na=sctp-port:5000\r\na=max-message-size:262144\r\na=ice-ufrag:{ufrag}\r\na=ice-pwd:{pass}\r\n\
          a=fingerprint:sha-256 {}\r\na={candidate}\r\n",
         digest.join(":")
-    );
-    let key = SigningKey::random(&mut rand::rngs::OsRng);
-    player_offer(&sdp, &key, claims_of(&key))
+    )
 }
 
-/// A Bedrock client, as far as the transport can tell.
-struct Player {
-    address: SocketAddr,
-    answer: String,
-    /// The messages on the reliable channel, with their countdown byte.
-    received: mpsc::UnboundedReceiver<Vec<u8>>,
-    /// Goes out on the reliable channel. Dropping it leaves the game.
-    sender: mpsc::UnboundedSender<Vec<u8>>,
+/// A Bedrock client that signaled nowhere yet.
+pub(in crate::network) struct Dialer {
+    rtc: Rtc,
+    pub socket: UdpSocket,
+    pub address: SocketAddr,
 }
 
-impl Player {
-    /// Signals with these headers, ahead of which a proxy may put something, and then connects.
-    /// `kind` is the end of its one candidate, such as `typ host`.
-    async fn join(server: &NetherNetListener, proxied: &[u8], headers: &str, kind: &str) -> Self {
-        let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+impl Dialer {
+    pub async fn new(bind: &str) -> Self {
+        let socket = UdpSocket::bind(bind).await.unwrap();
         let address = socket.local_addr().unwrap();
         let mut rtc = Rtc::builder().clear_codecs().build(Instant::now());
         rtc.add_local_candidate(Candidate::host(address, "udp").unwrap());
-        let offer = offer(&mut rtc, &format!("candidate:1 1 UDP 2130706431 127.0.0.1 {} {kind}", address.port()));
+        Self { rtc, socket, address }
+    }
 
-        let mut signaling = TcpStream::connect(server.signaling_address()).await.unwrap();
-        signaling.write_all(proxied).await.unwrap();
-        let (status, answer) = exchange(&mut signaling, &post("/v1/join/1", headers, &offer)).await;
-        assert!(status.starts_with("HTTP/1.1 200 "), "{status}");
+    fn candidate(&self, kind: &str) -> String {
+        format!("candidate:1 1 UDP 2130706431 {} {} {kind}", self.address.ip(), self.address.port())
+    }
 
-        let theirs = Offer::parse(&answer).unwrap();
+    /// Its offer without a signature. `kind` is the end of its one candidate, such as `typ host`.
+    pub fn offer(&mut self, kind: &str) -> String {
+        let candidate = self.candidate(kind);
+        description(&mut self.rtc, &candidate)
+    }
+
+    /// Connects the way an answer says.
+    pub fn connect(self, answer: &str) -> Player {
+        let Self { mut rtc, socket, address } = self;
+        let theirs = Offer::parse(answer).unwrap();
         for candidate in answer.lines().filter_map(|line| line.strip_prefix("a=")) {
             if endpoint_of(candidate).is_some() {
                 rtc.add_remote_candidate(Candidate::from_sdp_string(candidate).unwrap());
             }
         }
         let mut api = rtc.direct_api();
+        let remote = IceCreds { ufrag: theirs.ice_ufrag, pass: theirs.ice_pwd };
+        let (local, remote, names) = LongNames::shorten(api.local_ice_credentials(), remote);
+        api.set_local_ice_credentials(local);
         api.set_ice_controlling(true);
-        api.set_remote_ice_credentials(IceCreds { ufrag: theirs.ice_ufrag, pass: theirs.ice_pwd });
+        api.set_remote_ice_credentials(remote);
         let (hash_func, bytes) = theirs.fingerprint;
         api.set_remote_fingerprint(Fingerprint { hash_func, bytes });
         api.start_dtls(theirs.dtls_active).unwrap();
@@ -178,13 +190,48 @@ impl Player {
 
         let (messages, received) = mpsc::unbounded_channel();
         let (sender, to_send) = mpsc::unbounded_channel();
-        tokio::spawn(play(rtc, socket, reliable, messages, to_send));
-        Self { address, answer, received, sender }
+        tokio::spawn(play(Link { rtc, names }, socket, reliable, messages, to_send));
+        Player { address, answer: answer.to_owned(), received, sender }
+    }
+}
+
+/// A Bedrock client, as far as the transport can tell.
+pub(in crate::network) struct Player {
+    pub address: SocketAddr,
+    answer: String,
+    /// The messages on the reliable channel, with their countdown byte.
+    pub received: mpsc::UnboundedReceiver<Vec<u8>>,
+    /// Goes out on the reliable channel. Dropping it leaves the game.
+    pub sender: mpsc::UnboundedSender<Vec<u8>>,
+}
+
+impl Player {
+    /// Signals with these headers, ahead of which a proxy may put something, and then connects.
+    /// `kind` is the end of its one candidate, such as `typ host`.
+    async fn join(server: &NetherNetListener, proxied: &[u8], headers: &str, kind: &str) -> Self {
+        Self::signal(server, Dialer::new("127.0.0.1:0").await, proxied, headers, kind).await
+    }
+
+    async fn signal(
+        server: &NetherNetListener,
+        mut dialer: Dialer,
+        proxied: &[u8],
+        headers: &str,
+        kind: &str,
+    ) -> Self {
+        let candidate = dialer.candidate(kind);
+        let offer = offer(&mut dialer.rtc, &candidate);
+
+        let mut signaling = TcpStream::connect(server.signaling_address()).await.unwrap();
+        signaling.write_all(proxied).await.unwrap();
+        let (status, answer) = exchange(&mut signaling, &post("/v1/join/1", headers, &offer)).await;
+        assert!(status.starts_with("HTTP/1.1 200 "), "{status}");
+        dialer.connect(&answer)
     }
 }
 
 async fn play(
-    mut rtc: Rtc,
+    Link { mut rtc, names }: Link,
     socket: UdpSocket,
     reliable: ChannelId,
     messages: mpsc::UnboundedSender<Vec<u8>>,
@@ -197,7 +244,9 @@ async fn play(
         let wake = match rtc.poll_output().unwrap() {
             Output::Timeout(wake) => wake,
             Output::Transmit(datagram) => {
-                let _ = socket.send_to(&datagram.contents, datagram.destination).await;
+                let translated = names.as_ref().and_then(|names| names.leaving(&datagram.contents));
+                let contents = translated.as_deref().unwrap_or(&datagram.contents);
+                let _ = socket.send_to(contents, datagram.destination).await;
                 continue;
             }
             Output::Event(Event::ChannelData(data)) => {
@@ -213,7 +262,9 @@ async fn play(
         tokio::select! {
             received = socket.recv_from(&mut buffer) => {
                 let (length, source) = received.unwrap();
-                let received = Receive::new(Protocol::Udp, source, address, &buffer[..length]).unwrap();
+                let stun = names.as_ref().filter(|_| buffer[0] < 4);
+                let contents = stun.map_or(buffer[..length].to_vec(), |names| names.arriving(&buffer[..length]).unwrap());
+                let received = Receive::new(Protocol::Udp, source, address, &contents).unwrap();
                 rtc.handle_input(Input::Receive(Instant::now(), received)).unwrap();
             }
             message = to_send.recv(), if open && !to_send.is_closed() => match message {
@@ -230,7 +281,7 @@ async fn accept(server: &mut NetherNetListener) -> Connection {
 }
 
 /// Waits for what the once-a-second statistics or another task bring about.
-async fn eventually(what: &str, mut check: impl FnMut() -> bool) {
+pub(in crate::network) async fn eventually(what: &str, mut check: impl FnMut() -> bool) {
     let started = Instant::now();
     while !check() {
         assert!(started.elapsed() < SOON, "{what}");
@@ -294,6 +345,18 @@ async fn a_declared_address_stands_only_when_told() {
             assert_eq!((reported.address, reported.source), (player.address, AddressSource::Ice));
         }
     }
+}
+
+#[tokio::test]
+async fn a_client_may_have_the_longest_name_there_is() {
+    let mut server = NetherNetListener::bind(config()).await.unwrap();
+    let mut dialer = Dialer::new("127.0.0.1:0").await;
+    let credentials = IceCreds { ufrag: "u".repeat(256), pass: "p".repeat(256) };
+    dialer.rtc.direct_api().set_local_ice_credentials(credentials);
+    let player = Player::signal(&server, dialer, b"", "", "typ host").await;
+    let connection = accept(&mut server).await;
+    connection.send_raw(Bytes::from_static(b"welcome")).await.unwrap();
+    assert_eq!(connection.address(), player.address);
 }
 
 /// Puts a PROXY protocol header ahead of what clients send, each through a socket of its own, as HAProxy

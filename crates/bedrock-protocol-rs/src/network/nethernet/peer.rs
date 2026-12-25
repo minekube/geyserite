@@ -21,13 +21,13 @@ use tracing::debug;
 
 use super::address::{AddressSource, SourcedAddress};
 use super::framing::{segment_count, segments, MessageAssembler};
-use super::identity::{PlayerIdentity, TransportIdentityBinding};
+use super::identity::TransportIdentityBinding;
 use super::mux::{Datagram, Route};
+use super::names::LongNames;
+use super::transport::Link;
 use super::{MAX_QUEUED_BYTES, RELIABLE_CHANNEL_LABEL, UNRELIABLE_CHANNEL_LABEL};
 use crate::network::{Connection, ConnectionError, DisconnectReason};
 
-/// How long a client has from its offer until both data channels are open.
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long a closing connection waits until the client has everything, such as the reason it is
 /// disconnected for.
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
@@ -35,6 +35,8 @@ const DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
 const GOODBYE_TIMEOUT: Duration = Duration::from_secs(1);
 /// How long closing holds its caller up. The connection keeps draining on its own.
 const CLOSE_WAIT: Duration = Duration::from_millis(500);
+
+const TIMED_OUT: &str = "timed out";
 
 /// How far a join got before it failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,6 +64,11 @@ pub struct JoinFailure {
 }
 
 impl JoinFailure {
+    /// Whether the client simply took too long.
+    pub(in crate::network) fn timed_out(&self) -> bool {
+        self.reason == TIMED_OUT
+    }
+
     /// How far the client got and what ended it, for whoever debugs it.
     pub fn detail(&self) -> String {
         let after = match self.progress {
@@ -163,10 +170,16 @@ pub(in crate::network) struct NetherNetChannel {
     shared: Arc<Shared>,
     /// Becomes true once the task is done.
     done: watch::Receiver<bool>,
-    binding: TransportIdentityBinding,
+    binding: Arc<TransportIdentityBinding>,
+    ticket: Option<Arc<str>>,
 }
 
 impl NetherNetChannel {
+    /// What an external provider calls this join.
+    pub fn ticket(&self) -> Option<&Arc<str>> {
+        self.ticket.as_ref()
+    }
+
     /// Where signaling met the client.
     pub fn signaled(&self) -> SourcedAddress {
         self.signaled
@@ -259,9 +272,21 @@ struct DataChannel {
 /// Why the task stops, without a reason when this side wanted it to.
 struct Ended(Option<DisconnectReason>);
 
+/// What comes with a client an external provider sent.
+pub(in crate::network) struct Ticket {
+    pub id: Arc<str>,
+    /// The player has to have logged in by then.
+    pub expires: Instant,
+    /// Called with the client's address once both data channels are open.
+    pub on_open: Box<dyn FnOnce(SocketAddr) + Send>,
+}
+
 /// Who joins, and what signaling knows about them.
-pub(super) struct Joining {
-    pub player: PlayerIdentity,
+pub(in crate::network) struct Joining {
+    /// The name in the client's token, if there is one.
+    pub player: Option<String>,
+    /// Decides whose login this connection may carry.
+    pub binding: TransportIdentityBinding,
     pub signaled: SourcedAddress,
     /// Report the address a signaling proxy declared rather than where the traffic comes from.
     pub prefer_proxied: bool,
@@ -269,11 +294,15 @@ pub(super) struct Joining {
     pub candidates: HashMap<SocketAddr, String>,
     /// What the client says are its TURN relays.
     pub turn_relays: Vec<SocketAddr>,
+    /// How long the client has until both data channels are open.
+    pub handshake_timeout: Duration,
+    pub ticket: Option<Ticket>,
 }
 
 /// The task that runs one client's connection.
-pub(super) struct Peer {
+pub(in crate::network) struct Peer {
     rtc: Rtc,
+    names: Option<LongNames>,
     route: Route,
     datagrams: mpsc::Receiver<Datagram>,
     /// This side of each address family, see [`super::mux::local_side`].
@@ -288,7 +317,14 @@ pub(super) struct Peer {
     unreliable: Option<DataChannel>,
     /// Where the transport last sent to, which is the pair ICE selected.
     selected: Option<SocketAddr>,
-    joining: Joining,
+    signaled: SourcedAddress,
+    prefer_proxied: bool,
+    candidates: HashMap<SocketAddr, String>,
+    turn_relays: Vec<SocketAddr>,
+    player: Option<String>,
+    handshake_timeout: Duration,
+    binding: Arc<TransportIdentityBinding>,
+    ticket: Option<Ticket>,
     /// Where the client's traffic came from when it connected, or since it moved off its TURN relay.
     media: Option<SourcedAddress>,
     progress: JoinProgress,
@@ -297,7 +333,7 @@ pub(super) struct Peer {
 
 impl Peer {
     pub fn new(
-        rtc: Rtc,
+        link: Link,
         route: Route,
         datagrams: mpsc::Receiver<Datagram>,
         local: Vec<SocketAddr>,
@@ -308,6 +344,7 @@ impl Peer {
         let (messages, message_receiver) = mpsc::unbounded_channel();
         let (done, done_receiver) = watch::channel(false);
         let shared = Arc::<Shared>::default();
+        let binding = Arc::new(joining.binding);
         let channel = NetherNetChannel {
             signaled: joining.signaled,
             reported: joining.signaled, // replaced with the selected pair before anyone sees it
@@ -315,10 +352,12 @@ impl Peer {
             messages: Mutex::new(message_receiver),
             shared: shared.clone(),
             done: done_receiver,
-            binding: TransportIdentityBinding::new(joining.player.public_key),
+            binding: binding.clone(),
+            ticket: joining.ticket.as_ref().map(|ticket| ticket.id.clone()),
         };
         Self {
-            rtc,
+            rtc: link.rtc,
+            names: link.names,
             route,
             datagrams,
             local,
@@ -330,7 +369,14 @@ impl Peer {
             reliable: None,
             unreliable: None,
             selected: None,
-            joining,
+            signaled: joining.signaled,
+            prefer_proxied: joining.prefer_proxied,
+            candidates: joining.candidates,
+            turn_relays: joining.turn_relays,
+            player: joining.player,
+            handshake_timeout: joining.handshake_timeout,
+            binding,
+            ticket: joining.ticket,
             media: None,
             progress: JoinProgress::None,
             done,
@@ -353,8 +399,8 @@ impl Peer {
         self.done.send_replace(true);
         let stopped = self.accepted.is_closed();
         (self.channel.is_some() && !stopped).then_some(JoinFailure {
-            player: self.joining.player.name,
-            client: self.joining.signaled.address,
+            player: self.player,
+            client: self.signaled.address,
             reason: failed,
             progress: self.progress,
             port,
@@ -363,7 +409,9 @@ impl Peer {
     }
 
     async fn drive(&mut self, failed: &mut &'static str) -> Result<(), Ended> {
-        let started = Instant::now();
+        let handshake_over = Instant::now() + self.handshake_timeout;
+        // A ticket not only has to be used in time, the player also has to log in with it
+        let mut ticket_over = self.ticket.as_ref().map(|ticket| ticket.expires);
         let mut closing: Option<Instant> = None;
         loop {
             let mut wake = self.drain().await?;
@@ -375,12 +423,20 @@ impl Peer {
                 }
                 wake = wake.min(deadline);
             } else if self.channel.is_some() {
-                let deadline = started + HANDSHAKE_TIMEOUT;
+                let deadline = ticket_over.map_or(handshake_over, |expires| expires.min(handshake_over));
                 if Instant::now() >= deadline {
-                    *failed = "timed out";
+                    *failed = TIMED_OUT;
                     return Ok(());
                 }
                 wake = wake.min(deadline);
+            } else if let Some(expires) = ticket_over {
+                if !self.binding.is_pending() {
+                    ticket_over = None;
+                } else if Instant::now() >= expires {
+                    return Err(Ended(Some(DisconnectReason::TimedOut)));
+                } else {
+                    wake = wake.min(expires);
+                }
             }
 
             tokio::select! {
@@ -413,7 +469,7 @@ impl Peer {
                     {
                         self.on_path(datagram.destination);
                     }
-                    self.route.send(&datagram.contents, datagram.destination).await;
+                    self.transmit(&datagram.contents, datagram.destination).await;
                 }
                 Ok(Output::Event(event)) => self.on_event(event)?,
                 Err(error) => return Err(failed(&error)),
@@ -421,12 +477,23 @@ impl Peer {
         }
     }
 
+    async fn transmit(&mut self, contents: &[u8], destination: SocketAddr) {
+        let translated = self.names.as_ref().and_then(|names| names.leaving(contents));
+        self.route.send(translated.as_deref().unwrap_or(contents), destination).await;
+    }
+
     fn input(&mut self, input: Input) -> Result<(), Ended> {
         self.rtc.handle_input(input).map_err(|error| failed(&error))
     }
 
     fn receive(&mut self, datagram: Datagram) -> Result<(), Ended> {
-        let Datagram { source, relay, contents } = datagram;
+        let Datagram { source, relay, mut contents } = datagram;
+        if let Some(names) = self.names.as_ref().filter(|_| contents[0] < 4) {
+            let Some(translated) = names.arriving(&contents) else {
+                return Ok(());
+            };
+            contents = translated.into();
+        }
         let Some(&destination) = self.local.iter().find(|local| local.is_ipv4() == source.is_ipv4()) else {
             return Ok(());
         };
@@ -507,12 +574,15 @@ impl Peer {
             let media = self.media_at(remote);
             self.media = Some(media);
             let connection = Connection::from_nethernet(NetherNetChannel {
-                reported: SourcedAddress::reported(self.joining.signaled, media, self.joining.prefer_proxied),
+                reported: SourcedAddress::reported(self.signaled, media, self.prefer_proxied),
                 ..channel
             });
             if self.accepted.try_send(connection).is_err() {
                 debug!("Closing a client nobody accepts");
                 return Err(Ended(None));
+            }
+            if let Some(ticket) = self.ticket.take() {
+                (ticket.on_open)(remote);
             }
         }
         Ok(())
@@ -521,7 +591,7 @@ impl Peer {
     /// What the other end of a path is. A TURN relay counts as one only by the client's word.
     fn media_at(&self, remote: SocketAddr) -> SourcedAddress {
         let via = self.route.relay_of(remote);
-        let source = if self.joining.turn_relays.contains(&remote) {
+        let source = if self.turn_relays.contains(&remote) {
             AddressSource::Turn
         } else if via.is_some() {
             AddressSource::IceProxyProtocol
@@ -534,7 +604,7 @@ impl Peer {
     /// Takes note of the path ICE selected. Once connected, the client's own address is reported as
     /// soon as a path to it takes the place of its TURN relay.
     fn on_path(&mut self, remote: SocketAddr) {
-        let kind = self.joining.candidates.get(&remote).map_or("prflx", String::as_str);
+        let kind = self.candidates.get(&remote).map_or("prflx", String::as_str);
         self.shared.measured.lock().unwrap_or_else(PoisonError::into_inner).path = format!("host -> {kind}");
         let Some(taken) = self.media else {
             return; // Not connected yet
@@ -543,7 +613,7 @@ impl Peer {
         if taken.gives_way_to(media, self.route.is_relayed()) {
             debug!("A NetherNet connection moved off its TURN relay");
             self.media = Some(media);
-            let reported = SourcedAddress::reported(self.joining.signaled, media, self.joining.prefer_proxied);
+            let reported = SourcedAddress::reported(self.signaled, media, self.prefer_proxied);
             let _ = self.shared.moved.set(reported);
         }
     }
@@ -603,7 +673,7 @@ impl Peer {
                 match self.rtc.poll_output() {
                     Ok(Output::Timeout(wake)) => break wake.min(deadline),
                     Ok(Output::Transmit(datagram)) => {
-                        self.route.send(&datagram.contents, datagram.destination).await;
+                        self.transmit(&datagram.contents, datagram.destination).await;
                     }
                     Ok(Output::Event(_)) => {}
                     Err(_) => return,
