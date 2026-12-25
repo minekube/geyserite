@@ -3164,27 +3164,6 @@ impl GeyserSession {
         self.upstream.write().set_initialized(initialized);
     }
 
-    /// Send a raw packet to the Bedrock client
-    ///
-    /// Based on Java's `upstream.sendPacket(packet)`
-    pub async fn send_upstream_packet_raw(&self, data: &[u8]) -> anyhow::Result<()> {
-        self.upstream.read().send_packet_raw(data).await
-    }
-
-    /// Send a raw packet immediately to the Bedrock client
-    ///
-    /// Based on Java's `upstream.sendPacketImmediately(packet)`
-    pub async fn send_upstream_packet_immediately_raw(&self, data: &[u8]) -> anyhow::Result<()> {
-        self.upstream.read().send_packet_immediately_raw(data).await
-    }
-
-    /// Forcibly close the upstream connection
-    ///
-    /// Based on Java's `forciblyCloseUpstream()` method
-    pub async fn forcibly_close_upstream(&self) {
-        self.upstream.read().forcibly_close().await;
-    }
-
     /// Get the downstream (Java server) session
     ///
     /// Based on Java's `getDownstream()` method
@@ -4737,43 +4716,15 @@ impl GeyserSession {
     /// Based on Java's UpstreamSession.sendPostStartGamePackets() method.
     /// Called after StartGame packet is sent to flush the queue.
     pub fn send_post_start_game_packets(&self) {
-        tracing::info!("[QUEUE] send_post_start_game_packets called");
+        let packets = self.upstream.write().take_post_start_game_queue().unwrap_or_default();
+        tracing::debug!("Sending {} post-start-game packets", packets.len());
 
-        let upstream_conn = {
-            let upstream = self.upstream.read();
-            upstream.connection().clone()
-        };
-
-        // Take the queue and send packets
-        let queue = {
-            let mut upstream = self.upstream.write();
-            upstream.take_post_start_game_queue()
-        };
-
-        if let Some(packets) = queue {
-            if packets.is_empty() {
-                tracing::info!("[QUEUE] No post-start-game packets to send (queue empty)");
+        // Through the same queue as StartGame, which they must not overtake
+        let upstream = self.upstream.read();
+        for packet in packets {
+            if upstream.queue_send(packet.into()).is_err() {
                 return;
             }
-
-            tracing::info!("[QUEUE] Sending {} post-start-game packets", packets.len());
-
-            // Send packets asynchronously
-            // NOTE: No outer lock needed - Connection handles concurrency internally
-            tokio::spawn(async move {
-                if upstream_conn.is_closed() {
-                    return;
-                }
-
-                for packet_data in packets {
-                    if let Err(e) = upstream_conn
-                        .send_raw(bytes::Bytes::from(packet_data))
-                        .await
-                    {
-                        tracing::error!("Failed to send post-start-game packet: {}", e);
-                    }
-                }
-            });
         }
     }
 
@@ -5114,30 +5065,13 @@ impl GeyserSession {
     /// Called at the end of each tick to send all queued packets at once.
     /// Based on Java's `upstream.getSession().getPeer().sendPacketsImmediately(...)` call.
     fn flush_queued_immediately_packets(&self) {
-        let packets: Vec<bytes::Bytes> = {
-            let mut queue = self.queued_immediately_packets.write();
-            if queue.is_empty() {
-                return;
-            }
-            std::mem::take(&mut *queue)
-        };
-
-        // Get the connection once for all packets
-        // NOTE: No outer lock needed - Connection handles concurrency internally
+        let packets = std::mem::take(&mut *self.queued_immediately_packets.write());
         let upstream = self.upstream.read();
-        let conn = upstream.connection();
-
-        tokio::spawn(async move {
-            if conn.is_closed() {
+        for packet in packets {
+            if upstream.queue_send(packet).is_err() {
                 return;
             }
-            // Send all packets in sequence
-            for packet_bytes in packets {
-                if let Err(e) = conn.send_raw(packet_bytes).await {
-                    tracing::error!("Failed to send queued packet: {}", e);
-                }
-            }
-        });
+        }
     }
 
     /// Close the current dialog
