@@ -163,9 +163,6 @@ pub fn close_inventory(session: &GeyserSession, holder: Option<&InventoryHolderR
         }
         holder.close(session, confirm);
         session.forget_bundles_of(holder);
-        if let Some(container) = holder.container() {
-            session.forget_lodestones_of(container);
-        }
         tracing::debug!(
             "Closed inventory: java_id={}, bedrock_id={}, waiting_on_confirm={}",
             holder.java_id(),
