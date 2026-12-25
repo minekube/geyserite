@@ -51,6 +51,8 @@ mod join_address;
 mod login_identity;
 mod login_packet_handler;
 pub mod nethernet_connection_stats;
+#[cfg(test)]
+mod nesting_tests;
 mod nethernet_server;
 pub mod protocol;
 mod raknet_server;

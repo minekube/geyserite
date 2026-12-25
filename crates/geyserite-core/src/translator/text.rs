@@ -80,7 +80,7 @@ pub fn convert_message_after_client_style(
 ///
 /// Ported from: `MessageTranslator.convertLegacyMessage(String, String)`
 pub fn convert_legacy_message(message: &str, locale: &str) -> String {
-    component::to_bedrock(&component::from_legacy(message), locale, true)
+    component::legacy_to_bedrock(message, true)
 }
 
 /// The JSON of a component in NBT, which is empty if there is no tag.
@@ -457,7 +457,10 @@ pub fn convert_message_for_tooltip(message: &str, locale: &str) -> String {
 pub fn convert_to_plain_text_lenient(message: &str, locale: &str) -> String {
     let is_object = message.starts_with('{') && message.ends_with('}');
     let component = if is_object { serde_json::from_str(message).ok() } else { None };
-    component::to_plain_text(&component.unwrap_or_else(|| component::from_legacy(message)), locale)
+    match component {
+        Some(component) => component::to_plain_text(&component, locale),
+        None => component::legacy_to_plain_text(message),
+    }
 }
 
 /// Whether a component is equal to `Component.empty()`: a text without content, style and children

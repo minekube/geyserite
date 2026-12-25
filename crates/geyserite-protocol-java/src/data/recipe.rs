@@ -12,12 +12,10 @@ use super::component_codec::{
 };
 use super::{HolderSet, ItemStackTemplate};
 use crate::error::{JavaProtocolError, Result};
+use crate::nesting;
 use crate::packet::{
     read_list, read_varint, write_list, write_varint,
 };
-
-/// How often displays may contain each other. A display that a server sends has very few.
-const MAX_DEPTH: usize = 64;
 
 /// What the recipe book shows for a recipe
 #[derive(Debug, Clone, PartialEq)]
@@ -200,16 +198,8 @@ pub enum SlotDisplayData {
 impl SlotDisplayData {
     /// Ported from: `MinecraftTypes.readSlotDisplay`
     pub(crate) fn read(buf: &mut Bytes) -> Result<Self> {
-        Self::read_nested(buf, 0)
-    }
-
-    fn read_nested(buf: &mut Bytes, depth: usize) -> Result<Self> {
-        if depth > MAX_DEPTH {
-            return Err(JavaProtocolError::Decoding(
-                "Slot displays are nested too deep".to_string(),
-            ));
-        }
-        let slot = |buf: &mut Bytes| Self::read_nested(buf, depth + 1).map(Box::new);
+        let _level = nesting::enter()?;
+        let slot = |buf: &mut Bytes| Self::read(buf).map(Box::new);
         Ok(match read_varint(buf)? {
             0 => Self::Empty,
             1 => Self::AnyFuel,
@@ -236,7 +226,7 @@ impl SlotDisplayData {
                 input: slot(buf)?,
                 remainder: slot(buf)?,
             },
-            10 => Self::Composite(read_list(buf, |buf| Self::read_nested(buf, depth + 1))?),
+            10 => Self::Composite(read_list(buf, Self::read)?),
             id => {
                 return Err(JavaProtocolError::Decoding(format!(
                     "Unknown slot display {id}"
