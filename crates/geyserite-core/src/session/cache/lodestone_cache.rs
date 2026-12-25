@@ -7,7 +7,7 @@
 //! Bedrock requests the lodestone position information separately from the item,
 //! so we need to store the mapping between tracking IDs and positions.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicI32, Ordering};
 
 /// Lodestone position data
@@ -219,6 +219,16 @@ impl LodestoneCache {
     /// This should be called when an item is removed from the inventory.
     pub fn remove_item(&mut self, item_net_id: i32) {
         self.active_lodestones.remove(&item_net_id);
+    }
+
+    /// Whether an item in an inventory has a position here
+    pub fn has_items(&self) -> bool {
+        !self.active_lodestones.is_empty()
+    }
+
+    /// Keeps only the positions of these items
+    pub fn retain_items(&mut self, net_ids: &HashSet<i32>) {
+        self.active_lodestones.retain(|net_id, _| net_ids.contains(net_id));
     }
 
     /// Get the number of cached lodestones
