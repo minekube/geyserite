@@ -211,7 +211,6 @@ async fn the_rain_events_do_the_opposite_of_their_names() {
 
 #[tokio::test]
 async fn the_air_bubbles_only_show_if_the_player_does_not_breathe() {
-    use crate::entity::Entity as _;
     let session = session().await;
     let player = session.player_entity();
     let is_breathing = || player.base().get_flag(EntityFlag::Breathing);

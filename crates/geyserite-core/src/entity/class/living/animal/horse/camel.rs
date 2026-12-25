@@ -9,8 +9,6 @@ use super::AbstractHorseEntity;
 use crate::entity::vehicle::{should_simulate, VehicleTrait};
 use crate::entity::{EntityFlag, Pose};
 
-pub const SITTING_HEIGHT_DIFFERENCE: f32 = 1.43;
-
 #[derive(Default)]
 pub struct CamelEntity {
     parent: AbstractHorseEntity,
@@ -41,7 +39,7 @@ impl EntityClass for CamelEntity {
 
     fn set_dimensions_from_pose(&self, cx: Cx, pose: Pose) {
         if pose == Pose::Sitting {
-            cx.set_dimensions(cx.definition().width, cx.definition().height - SITTING_HEIGHT_DIFFERENCE);
+            cx.set_dimensions(cx.definition().width, cx.definition().height - Self::SITTING_HEIGHT_DIFFERENCE);
         } else {
             self.parent.set_dimensions_from_pose(cx, pose);
         }
@@ -49,6 +47,9 @@ impl EntityClass for CamelEntity {
 }
 
 impl CamelEntity {
+    /// How much lower a camel is that sits
+    pub const SITTING_HEIGHT_DIFFERENCE: f32 = 1.43;
+
     pub fn set_dashing(&self, cx: Cx, is_dashing: bool) {
         // Bedrock shows the animation while there is a cooldown and the camel is in the air. On
         // Java, only the start of a dash also starts the cooldown.

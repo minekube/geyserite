@@ -4,15 +4,13 @@
 
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 
-use super::class::living::{AnimalEntity, ArmorStandEntity};
+use super::class::living::{AnimalEntity, ArmorStandEntity, CamelEntity};
 use super::class::vehicle::{BoatEntity, ChestBoatEntity, MinecartEntity};
 use super::class::{Cx, TextDisplayEntity};
 use super::player::PLAYER_OFFSET;
 use super::{Entity, EntityFlag, JavaEntityType as T, Vec3f};
 use crate::session::GeyserSession;
 
-/// How much lower a camel is that sits
-pub const CAMEL_SITTING_HEIGHT_DIFFERENCE: f32 = 1.43;
 /// The seats of a happy ghast: in front, right, behind and left
 const GHAST_SEATS: [(f32, f32); 4] = [(0.0, 1.7), (-1.7, 0.0), (0.0, -1.7), (1.7, 0.0)];
 /// How high a line of a text display is
@@ -81,7 +79,7 @@ fn seat_offset(passenger: Cx, mount: Cx, index: usize, passengers: usize) -> Vec
             }
             if mount.flag(EntityFlag::Sitting) {
                 let is_baby = mount.flag(EntityFlag::Baby);
-                y += CAMEL_SITTING_HEIGHT_DIFFERENCE * if is_baby { 0.5 } else { 1.0 };
+                y += CamelEntity::SITTING_HEIGHT_DIFFERENCE * if is_baby { 0.5 } else { 1.0 };
             }
         }
         T::Chicken => z = -0.1,
