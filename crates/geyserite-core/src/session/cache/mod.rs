@@ -27,7 +27,6 @@ pub mod tag_cache;
 pub mod tags;
 pub mod teleport_cache;
 pub mod waypoint_cache;
-pub mod vanilla_waypoint;
 pub mod world_border;
 pub mod world_cache;
 
@@ -39,13 +38,10 @@ pub use chunk_cache::{ChunkCache, AIR_BLOCK_STATE};
 pub use component_cache::ComponentCache;
 pub use effect_cache::EntityEffectCache;
 
-// Re-export dialog types from the new dialog module for backward compatibility
-pub use super::dialog::{Dialog, DialogManager};
 pub use entity_cache::EntityCache;
 pub use structure_block::StructureBlockCache;
 pub use tag_cache::{registry as tag_registry, TagCache};
 pub use teleport_cache::{TeleportCache, TeleportType};
-pub use vanilla_waypoint::VanillaWaypointStyle;
 pub use waypoint_cache::{WaypointCache, WaypointColor, WaypointOperation};
 pub use preferences::{CooldownType, PreferencesCache};
 pub use registry::{
@@ -62,7 +58,7 @@ pub use skull_cache::SkullCache;
 pub use bundle_cache::{BundleCache, BundleData, BUNDLE_CONTAINER_ID};
 pub use piston_cache::{Direction as PistonDirection, PistonAction, PistonCache, PistonState};
 pub use lodestone_cache::{LodestoneCache, LodestonePos};
-pub use form_cache::{FormCache, FormResponse, FormResponseHandler, FormType, FormValue};
+pub use form_cache::FormCache;
 pub use item_frame_cache::ItemFrameCache;
 pub use block_entity_cache::BlockEntityCache;
 pub use input_cache::InputCache;

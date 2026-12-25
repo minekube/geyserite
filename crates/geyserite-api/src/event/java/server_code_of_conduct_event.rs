@@ -5,7 +5,7 @@
 
 use crate::connection::GeyserConnection;
 use crate::event::connection::ConnectionEvent;
-use crate::event::Event;
+use crate::Event;
 
 /// Fired when the Java server sends a code of conduct during the configuration phase
 ///
@@ -26,8 +26,6 @@ pub struct ServerCodeOfConductEvent {
     /// Whether the player has already accepted this code of conduct
     has_accepted: bool,
 }
-
-impl Event for ServerCodeOfConductEvent {}
 
 impl ServerCodeOfConductEvent {
     /// Creates a new server code of conduct event
@@ -78,6 +76,8 @@ impl ServerCodeOfConductEvent {
         self.connection_event.connection()
     }
 }
+
+impl Event for ServerCodeOfConductEvent {}
 
 #[cfg(test)]
 mod tests {

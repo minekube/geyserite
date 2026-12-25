@@ -1,9 +1,13 @@
-use bedrock_protocol_rs::packet::TextPacket;
+use bedrock_protocol_rs::packet::{ModalFormRequestPacket, ModalFormResponsePacket, TextPacket};
 use geyserite_api::{EventRegistrar, GeyserConnection};
 use parking_lot::Mutex;
 use uuid::Uuid;
 
 use super::*;
+use geyserite_protocol_java::packets::ClientboundAwardStatsPacket;
+use std::collections::HashMap;
+use crate::translator::protocol::java::JavaAwardStatsTranslator;
+use crate::translator::PacketTranslator;
 use crate::session::GeyserSession;
 use crate::extension::command::extension_command;
 use crate::extension::ExtensionDescription;
@@ -152,8 +156,38 @@ async fn players_run_commands_on_their_own_session() {
     run("geyser tooltips");
     assert_ne!(session.advanced_tooltips(), tooltips);
 
-    run("geyser settings");
+    // Each command shows its form, closing the one before
+    session.set_upstream_initialized(true);
+    let shown = |command| {
+        run(command);
+        let mut forms = session.take_sent::<ModalFormRequestPacket>();
+        assert_eq!(forms.len(), 1, "{command}");
+        forms.remove(0)
+    };
+    let settings = shown("geyser settings");
+    assert!(settings.form_data.contains("custom_form"), "{}", settings.form_data);
+    let advancements = shown("geyser advancements");
+    assert!(advancements.form_data.contains("\"form\""), "{}", advancements.form_data);
+
+    JavaAwardStatsTranslator.translate(&session, ClientboundAwardStatsPacket { statistics: HashMap::new() });
+    assert!(!session.is_waiting_for_statistics());
+    let statistics = session.take_sent::<ModalFormRequestPacket>().remove(0);
     assert!(session.has_form_open());
+    let answer = |form_id, data: &str| ModalFormResponsePacket { form_id, form_data: Some(data.to_owned()), ..Default::default() };
+    session.form_cache().handle_response(&session, &answer(statistics.form_id, "0"));
+    let general = session.take_sent::<ModalFormRequestPacket>();
+    assert_eq!(general.len(), 1, "the first button opens the general statistics");
+
+    // Nobody changes game rules unless the server's owner allows it
+    run("geyser gamerules");
+    assert!(!session.game_rule_handler().is_open());
+    session.take_sent::<TextPacket>();
+    std::fs::write(folder.path().join("permissions.yml"), "default-permissions:\n  - geyser.command.gamerules\n").unwrap();
+    let registry = super::tests::registry(&[], &GeyserEventBus::new(), folder.path());
+    registry.run_command(&(session.clone() as Arc<dyn GeyserCommandSource>), "geyser gamerules");
+    assert!(session.game_rule_handler().is_open());
+
+    run("geyser tooltips");
     let messages: Vec<String> =
         session.take_sent::<TextPacket>().into_iter().map(|packet| packet.message).collect();
     assert_eq!(messages.len(), 1, "only the tooltips tell something: {messages:?}");

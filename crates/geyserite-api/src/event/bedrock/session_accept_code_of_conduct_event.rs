@@ -5,7 +5,7 @@
 
 use crate::connection::GeyserConnection;
 use crate::event::connection::ConnectionEvent;
-use crate::event::Event;
+use crate::Event;
 
 /// Fired when a player accepts a code of conduct sent by the Java server
 ///
@@ -26,8 +26,6 @@ pub struct SessionAcceptCodeOfConductEvent {
     /// Whether Geyser should skip saving acceptance to its cache
     skip_saving: bool,
 }
-
-impl Event for SessionAcceptCodeOfConductEvent {}
 
 impl SessionAcceptCodeOfConductEvent {
     /// Creates a new session accept code of conduct event
@@ -78,6 +76,8 @@ impl SessionAcceptCodeOfConductEvent {
         self.connection_event.connection()
     }
 }
+
+impl Event for SessionAcceptCodeOfConductEvent {}
 
 #[cfg(test)]
 mod tests {

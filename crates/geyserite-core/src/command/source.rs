@@ -9,6 +9,7 @@ use geyserite_api::{CommandSource, GeyserConnection};
 use uuid::Uuid;
 
 use crate::geyser::Geyser;
+use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
 
@@ -83,7 +84,7 @@ impl CommandSource for GeyserSession {
     }
 
     fn connection(&self) -> Option<Arc<dyn GeyserConnection>> {
-        self.get_arc().map(|session| session as Arc<dyn GeyserConnection>)
+        self.get_arc().map(|session| Arc::new(SessionConnection::new(session)) as Arc<dyn GeyserConnection>)
     }
 
     fn locale(&self) -> String {

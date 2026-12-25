@@ -1,8 +1,9 @@
 //! Keeps a cookie of a server for the server the player is sent to
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/entity/player/JavaStoreCookieTranslator.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/player/JavaStoreCookieTranslator.java
 
-pub use geyserite_protocol_java::packets::clientbound::ClientboundStoreCookiePacket;
+use geyserite_protocol_java::packets::clientbound::ClientboundStoreCookiePacket;
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;

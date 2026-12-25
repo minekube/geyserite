@@ -1,328 +1,174 @@
-//! Connection handler - spawns session tasks for new connections
+//! Starts a session for every client that connects, and hands it the packets of the client
 //!
 //! Ported from: org/geysermc/geyser/network/GeyserServerInitializer.java
+//! Ported from: org/geysermc/geyser/network/InvalidPacketHandler.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/GeyserServerInitializer.java
-//!
-//! Creates the sessions of connections and reads their packets.
 
-use std::fmt;
+use std::any::Any;
+use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
+use std::time::Duration;
 
 use bedrock_protocol_rs::network::{Connection, DisconnectReason};
-use tracing::{debug, info, trace, warn};
+use futures::FutureExt;
 
-use crate::geyser::Geyser;
-use crate::session::GeyserSession;
 use super::handler::{PacketHandler, PacketResult};
 use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
+use crate::geyser::Geyser;
 use crate::privacy::PrivacyPolicy;
+use crate::session::cache::WaypointCache;
+use crate::session::GeyserSession;
+use crate::text::GeyserLocale;
 
-/// Creates the session of a new connection and starts to read its packets.
+/// How often to look whether a client that says nothing is still there
+const CLOSED_CHECK_INTERVAL: Duration = Duration::from_secs(1);
+
+/// Creates the session of a new connection and starts to read its packets
 ///
 /// Ported from: `GeyserServerInitializer.initSession`
-pub(super) async fn init_session(geyser: &Geyser, connection: Connection) {
-    let addr = connection.address();
-    let privacy_policy = geyser.privacy_policy().clone();
-    debug!("Initializing session for connection from {}", privacy_policy.address(addr));
-
+pub(super) fn init_session(geyser: &Geyser, connection: Connection) {
+    let inventory_translators = geyser.inventory_translator_registry().clone();
     // The version of the client is only known after its first packet
-    let session = Arc::new(GeyserSession::new(
-        connection,
-        DEFAULT_BEDROCK_PROTOCOL,
-        geyser.inventory_translator_registry().clone(),
-    ));
+    let session = Arc::new(GeyserSession::new(connection, DEFAULT_BEDROCK_PROTOCOL, inventory_translators));
     session.set_self_ref(&session);
+    WaypointCache::define_styles(&session, geyser.event_bus());
     #[cfg(feature = "packet-capture")]
     session.init_packet_capture(&geyser.config().advanced.packet_capture);
 
-    let session_manager = geyser.session_manager();
-    if session_manager.reached_max_connections(&session) {
-        warn!("Too many connections from {}, rejecting", privacy_policy.address(addr));
-        session.close("Too many connections from your IP").await;
-        return;
-    }
-    session_manager.add_pending_session(session.clone());
-    tokio::spawn(run_session_task(session, privacy_policy));
+    let privacy_policy = geyser.privacy_policy().clone();
+    tokio::spawn(async move { handle_client(&session, &privacy_policy).await });
 }
 
-/// Run the packet receive loop for a session
-///
-/// Based on the packet handling loop that would be in CloudburstMC/Protocol's session.
-/// This function:
-/// 1. Creates a PacketHandler for the session
-/// 2. Continuously receives packets from the connection
-/// 3. Dispatches packets to the handler
-/// 4. Handles disconnection
-async fn run_session_task(session: Arc<GeyserSession>, privacy_policy: Arc<PrivacyPolicy>) {
-    let addr = session.address();
-    info!("Starting packet receive loop for {}", privacy_policy.address(addr));
-
-    let tick_session = session.clone();
-    let tick_handle = tokio::spawn(async move { tick_session.run_ticks().await });
-
-    // Create the packet handler
+/// Handles the packets of a client until its connection is closed. That ends the session, too.
+async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<PrivacyPolicy>) {
+    let connection = session.upstream().read().connection();
     let mut handler = PacketHandler::new(session.clone());
-
-    // Get access to the connection through upstream
-    // Note: We need mutable access to recv, so we'll handle this carefully
     loop {
-        if session.is_closed() {
-            break;
-        }
-
-        // Try to receive packets
-        // We receive (packet_id, raw_data) tuples
-        match recv_packets(&session, &privacy_policy).await {
+        let received = tokio::select! {
+            received = connection.recv() => received,
+            () = closed(&connection) => break,
+        };
+        match received {
             Ok(packets) => {
-                for (packet_id, packet_data) in packets {
-                    // Ported from: org/geysermc/geyser/network/InvalidPacketHandler.java (a Netty
-                    // `exceptionCaught` handler catching everything at the pipeline boundary).
-                    // This port has no single boundary that every translator call passes
-                    // through, so a translator panic here is caught explicitly instead of
-                    // silently killing this session's task - matching Java's "Exception caught
-                    // in session of {user}" / "An internal error occurred!" path, distinct from
-                    // a malformed/rejected packet (Java's `IllegalPacketException`-driven
-                    // "Illegal packet from {user}" / "Invalid packet received!" path, which is
-                    // what `PacketResult::Disconnect` below already represents; this port uses an
-                    // enum variant instead of a dedicated exception subtype for that distinction.
-                    // Ported from: org/geysermc/geyser/network/netty/IllegalPacketException.java).
-                    let dispatch = std::panic::AssertUnwindSafe(
-                        handler.handle_packet_raw(packet_id, packet_data),
-                    );
-                    match futures::FutureExt::catch_unwind(dispatch).await {
-                        Ok(PacketResult::Handled) => {
-                            // Packet handled successfully
-                        }
-                        Ok(PacketResult::Unhandled) => {
-                            // Unknown packet, log but continue
-                            debug!("Unhandled packet received from {}", privacy_policy.address(addr));
-                        }
-                        Ok(PacketResult::Disconnect) => {
-                            // Session should be disconnected. Idempotent - a no-op if a more
-                            // specific reason was already set before returning this.
-                            warn!("Illegal packet from {}", privacy_policy.address(addr));
-                            session.close("Invalid packet received!").await;
-                            break;
-                        }
-                        Err(payload) => {
-                            warn!(
-                                "Exception caught in session of {}: {}",
-                                privacy_policy.address(addr),
-                                privacy_policy.detail(panic_message(&payload))
-                            );
-                            session.close("An internal error occurred!").await;
-                            break;
-                        }
+                for (id, data) in packets {
+                    // A client that has to leave may still send something until it does
+                    if !session.is_closed() {
+                        handle_packet(session, &mut handler, id, data, privacy_policy).await;
                     }
                 }
             }
-            Err(PacketReceiveError::Ended(reason)) => {
-                // The transport says how it ended, as when a player leaves, so nobody is at fault
-                info!("Connection from {} ended: {reason:?}", privacy_policy.address(addr));
-                if !session.is_closed() {
-                    session.close(&format!("{reason:?}")).await;
-                }
-                break;
-            }
-            Err(e) => {
-                // Connection error, disconnect - always log, even if session closed
-                warn!(
-                    "Connection error from {}: {} ({})",
-                    privacy_policy.address(addr),
-                    privacy_policy.detail(&e),
-                    e.reason()
+            Err(_) if connection.is_closed_async().await => break,
+            Err(error) => {
+                tracing::error!(
+                    "Illegal packet from {}: {}",
+                    privacy_policy.detail(&session.bedrock_username()),
+                    privacy_policy.detail(&error)
                 );
-                if !session.is_closed() {
-                    session.close("Connection error").await;
-                }
-                break;
+                session.disconnect("Invalid packet received!");
             }
         }
     }
-
-    // Stop the tick loop
-    tick_handle.abort();
-
-    // Clean up session
-    cleanup_session(&session).await;
-    debug!("Session task ended for {}", privacy_policy.address(addr));
+    session.disconnect(&end_message(connection.disconnect_reason()));
 }
 
-/// Receive packets from the session's connection
-///
-/// This handles the complexity of getting access to the connection
-/// while the session is shared across tasks.
-/// Returns: Vec<(packet_id, raw_packet_data)>
-///
-/// NOTE: No outer Mutex is needed because the Connection handles concurrent
-/// send/recv internally. The recv path uses a separate channel that doesn't
-/// block the send path.
-async fn recv_packets(
+/// Waits until the connection is closed, which a client that is gone doesn't tell
+async fn closed(connection: &Connection) {
+    while !connection.is_closed_async().await {
+        tokio::time::sleep(CLOSED_CHECK_INTERVAL).await;
+    }
+}
+
+async fn handle_packet(
     session: &GeyserSession,
+    handler: &mut PacketHandler,
+    id: u32,
+    data: bytes::Bytes,
     privacy_policy: &Arc<PrivacyPolicy>,
-) -> Result<Vec<(u32, bytes::Bytes)>, PacketReceiveError> {
-    let addr = session.address();
-    trace!("recv_packets: called");
-    // Get the connection Arc while holding the upstream lock briefly
-    // We must release the parking_lot guard before any await
-    let conn = {
-        let upstream = session.upstream();
-        let upstream_guard = upstream.read();
-        upstream_guard.connection()
-        // upstream_guard is dropped here at end of block
+) {
+    let playing = handler.is_playing();
+    match AssertUnwindSafe(handler.handle_packet_raw(id, data)).catch_unwind().await {
+        Ok(PacketResult::Handled | PacketResult::Unhandled) => {}
+        Ok(PacketResult::Disconnect) => {
+            tracing::error!("Illegal packet from {}", privacy_policy.detail(&session.bedrock_username()));
+            session.disconnect("Invalid packet received!");
+        }
+        // A packet that can't be translated is lost, but the game goes on
+        Err(panic) if playing => tracing::error!(
+            "{} {}",
+            GeyserLocale::get_locale_string_log_args(
+                "geyser.network.translator.packet.failed",
+                &[bedrock_protocol_rs::codec::packet_name(id).unwrap_or("Unknown")]
+            ),
+            privacy_policy.detail(panic_message(&*panic))
+        ),
+        Err(panic) => {
+            tracing::error!(
+                "Exception caught in session of {}: {}",
+                privacy_policy.detail(&session.bedrock_username()),
+                privacy_policy.detail(panic_message(&*panic))
+            );
+            session.disconnect("An internal error occurred!");
+        }
+    }
+}
+
+/// Why the client is gone
+///
+/// Ported from: `UpstreamPacketHandler.onDisconnect`
+fn end_message(reason: Option<DisconnectReason>) -> String {
+    let key = match reason {
+        None | Some(DisconnectReason::ClosedByRemotePeer) => "geyser.network.disconnect.closed_by_remote_peer",
+        Some(DisconnectReason::ConnectionLost | DisconnectReason::TimedOut) => "geyser.network.disconnect.timed_out",
+        Some(reason) => return format!("{reason:?}"),
     };
-
-    // Check if closed (synchronous check)
-    if conn.is_closed() {
-        debug!("Connection already closed before recv");
-        return Err(conn.disconnect_reason().map_or(PacketReceiveError::AlreadyClosed, PacketReceiveError::Ended));
-    }
-
-    // Check if closed async (checks underlying rak-rs state)
-    if conn.is_closed_async().await {
-        debug!("Connection closed (async check) before recv");
-        return Err(conn.disconnect_reason().map_or(PacketReceiveError::AlreadyClosedAsync, PacketReceiveError::Ended));
-    }
-
-    // Receive packets - returns (packet_id, raw_data) pairs
-    // NOTE: This does NOT block sends - Connection uses a separate recv channel
-    match conn.recv().await {
-        Ok(packets) => {
-            debug!("Received {} packet(s)", packets.len());
-            Ok(packets)
-        }
-        Err(e) => {
-            if let Some(reason) = conn.disconnect_reason() {
-                return Err(PacketReceiveError::Ended(reason));
-            }
-            // Preserve the existing debug-level transport detail when enabled. It is
-            // potentially address-bearing, so it must never leave this function without
-            // the redacting logging context.
-            let detail = format!("{e:?}");
-            warn!("recv() failed for {}: {}", privacy_policy.address(addr), privacy_policy.detail(&detail));
-            Err(PacketReceiveError::ReceiveFailed(detail))
-        }
-    }
+    GeyserLocale::get_locale_string_log(key)
 }
 
-/// A bounded receive failure class safe to log when player details are disabled.
-#[derive(Clone)]
-enum PacketReceiveError {
-    Ended(DisconnectReason),
-    AlreadyClosed,
-    AlreadyClosedAsync,
-    ReceiveFailed(String),
-}
-
-impl PacketReceiveError {
-    const fn reason(&self) -> &'static str {
-        match self {
-            Self::Ended(_) => "connection ended",
-            Self::AlreadyClosed => "connection already closed",
-            Self::AlreadyClosedAsync => "connection closed during receive",
-            Self::ReceiveFailed(_) => "packet receive failed",
-        }
-    }
-}
-
-impl fmt::Display for PacketReceiveError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Ended(reason) => write!(f, "Connection ended: {reason:?}"),
-            Self::AlreadyClosed => f.write_str("Connection already closed"),
-            Self::AlreadyClosedAsync => f.write_str("Connection closed (async)"),
-            Self::ReceiveFailed(detail) => write!(f, "Recv error: {detail}"),
-        }
-    }
-}
-
-/// Extracts a human-readable message from a caught panic payload, for logging only.
-fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
-    if let Some(s) = payload.downcast_ref::<&str>() {
-        s
-    } else if let Some(s) = payload.downcast_ref::<String>() {
-        s.as_str()
-    } else {
-        "<non-string panic payload>"
-    }
-}
-
-/// Clean up a session after disconnection
-async fn cleanup_session(session: &GeyserSession) {
-    let session_manager = Geyser::instance().session_manager();
-
-    // Remove from pending or active sessions
-    session_manager.remove_pending_session(session.geyser_id());
-    session_manager.remove_session(session);
-
-    // Close the session if not already closed
-    if !session.is_closed() {
-        session.close("Session cleanup").await;
-    }
+/// The text of a panic, for the log
+fn panic_message(panic: &(dyn Any + Send)) -> &str {
+    let text = panic.downcast_ref::<String>().map(String::as_str);
+    text.or_else(|| panic.downcast_ref::<&str>().copied()).unwrap_or_default()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::network::DownstreamSession;
 
-    #[test]
-    fn test_panic_message_extracts_str_and_string_payloads() {
-        let str_payload: Box<dyn std::any::Any + Send> = Box::new("boom");
-        assert_eq!(panic_message(str_payload.as_ref()), "boom");
-
-        let string_payload: Box<dyn std::any::Any + Send> = Box::new(String::from("kaboom"));
-        assert_eq!(panic_message(string_payload.as_ref()), "kaboom");
-
-        let other_payload: Box<dyn std::any::Any + Send> = Box::new(42_i32);
-        assert_eq!(panic_message(other_payload.as_ref()), "<non-string panic payload>");
-    }
-
-    #[test]
-    fn connection_handler_source_uses_the_redacting_context_for_every_address_log() {
-        let source = include_str!("connection_handler.rs");
-        let production_source = source
-            .split("#[cfg(test)]")
-            .next()
-            .expect("connection handler has production source");
-
-        // `session.address()` must never be formatted directly in this module. Every
-        // client address logging site goes through the shared atomic policy instead.
-        assert!(!production_source.contains("session.address())"));
-        assert!(!production_source.contains("{addr}"));
-        assert!(!production_source.contains(", addr,"));
-
-        // Transport errors and panic text can embed the peer address, so those must
-        // take the same safe formatting path rather than be logged directly.
-        assert!(production_source.contains("privacy_policy.detail(panic_message(&payload))"));
-        assert!(production_source.contains("privacy_policy.detail(&e)"));
-    }
-
-    /// Regression test for the exact mechanism `run_session_task`'s per-packet dispatch relies
-    /// on: a panic inside an awaited future must be caught as `Err`, not propagate and kill the
-    /// session task, matching Java's `InvalidPacketHandler` catching translator exceptions at
-    /// the pipeline boundary instead of crashing the connection.
     #[tokio::test]
-    async fn test_catch_unwind_catches_panic_in_awaited_future() {
-        async fn translate_and_panic() -> u8 {
-            panic!("simulated translator bug");
-        }
+    async fn a_client_that_is_gone_leaves_the_java_server() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (downstream, _reader) = DownstreamSession::connect(listener.local_addr().unwrap(), None).await.unwrap();
+        let session = Arc::new(GeyserSession::for_test().await);
+        session.set_self_ref(&session);
+        session.set_logged_in(true);
+        session.set_downstream(downstream.clone());
 
-        let dispatch = std::panic::AssertUnwindSafe(translate_and_panic());
-        let result = futures::FutureExt::catch_unwind(dispatch).await;
-        assert!(result.is_err());
-        if let Err(payload) = result {
-            assert_eq!(panic_message(payload.as_ref()), "simulated translator bug");
-        }
+        let connection = session.upstream().read().connection();
+        let handling = tokio::spawn({
+            let session = session.clone();
+            async move { handle_client(&session, &Arc::new(PrivacyPolicy::new(false))).await }
+        });
+        assert!(!downstream.is_closed());
+        connection.close().await;
+        handling.await.unwrap();
+        assert!(session.is_closed());
+        assert!(downstream.is_closed());
     }
 
     #[tokio::test]
-    async fn test_catch_unwind_passes_through_normal_result() {
-        async fn translate_ok() -> PacketResult {
-            PacketResult::Handled
-        }
+    async fn an_illegal_packet_leaves_the_java_server() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (downstream, _reader) = DownstreamSession::connect(listener.local_addr().unwrap(), None).await.unwrap();
+        let session = Arc::new(GeyserSession::for_test().await);
+        session.set_self_ref(&session);
+        session.set_downstream(downstream.clone());
 
-        let dispatch = std::panic::AssertUnwindSafe(translate_ok());
-        let result = futures::FutureExt::catch_unwind(dispatch).await;
-        assert!(matches!(result, Ok(PacketResult::Handled)));
+        let mut handler = PacketHandler::new(session.clone());
+        let login = super::super::handler::packet_ids::LOGIN;
+        let policy = Arc::new(PrivacyPolicy::new(false));
+        handle_packet(&session, &mut handler, login, bytes::Bytes::from_static(&[0]), &policy).await;
+        assert!(session.is_closed());
+        assert!(downstream.is_closed());
     }
 }

@@ -13,12 +13,15 @@
 //! - `upstream`: UpstreamSession - wrapper around Bedrock client connections
 //! - `downstream`: DownstreamSession - wrapper around Java server connections
 //! - `protocol`: Protocol version handling and constants
-//! - `handler`: PacketHandler - handles login flow and packet routing (Bedrock)
+//! - `handler`: PacketHandler - routes the packets of a Bedrock client to their translators
+//! - `bedrock_login`: how a Bedrock client agrees on a compression and logs in
+//! - `resource_packs`: how a client gets the resource packs of the server
 //! - `java_handler`: JavaPacketHandler - handles packets from Java server (GAME state)
 //! - `java_config_handler`: JavaConfigHandler - handles Configuration state packets from Java server
 //! - `java_login_handler`: JavaLoginHandler - handles Login state packets from Java server
 //! - `connection_handler`: creates the sessions of new connections and reads their packets
 
+mod bedrock_login;
 mod bedrock_ping_handler;
 mod connection_handler;
 mod connection_requests;
@@ -29,9 +32,11 @@ pub mod java_handler;
 #[cfg(test)]
 mod java_handler_tests;
 pub mod java_login_handler;
+mod java_packet;
 mod nethernet_server;
 pub mod protocol;
 mod raknet_server;
+mod resource_packs;
 mod server;
 mod trusted_proxies;
 pub mod upstream;

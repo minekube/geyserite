@@ -1,130 +1,111 @@
-//! Utility for managing the Geyser integrated resource pack
+//! The resource pack that comes with Geyser
 //!
 //! Ported from: org/geysermc/geyser/util/GeyserIntegratedPackUtil.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/GeyserIntegratedPackUtil.java
 
+use std::fs;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use geyserite_api::pack::{
-    PackCodec, ResourcePackException, ResourcePackExceptionCause, ResourcePackHeader,
-    ResourcePackManifestVersion,
-};
-use parking_lot::RwLock;
+use geyserite_api::pack::{PackCodec, ResourcePackException, ResourcePackExceptionCause};
+use parking_lot::Mutex;
 use uuid::Uuid;
 
+use crate::geyser::Geyser;
+use crate::pack::geyser_resource_pack_manifest::Version;
 use crate::pack::GeyserResourcePack;
 use crate::registry::loader::ResourcePackLoader;
-use crate::GeyserImpl;
 
-/// UUID for the optional pack (deprecated)
+/// The older pack that players or servers had to add on their own
 pub const OPTIONAL_PACK_UUID: Uuid = Uuid::from_u128(0xe5f5c938_a701_11eb_b2a3_047d7bb283ba);
 
-/// UUID for the integrated pack
 pub const INTEGRATED_PACK_UUID: Uuid = Uuid::from_u128(0x2254393d_8430_45b0_838a_bd397828c765);
 
-/// Shared integrated pack version
-static INTEGRATED_PACK_VERSION: RwLock<Option<ResourcePackManifestVersion>> = RwLock::new(None);
+const FILE_NAME: &str = "GeyserIntegratedPack.mcpack";
 
-/// Whether the pack is enabled
-static PACK_ENABLED: AtomicBool = AtomicBool::new(false);
+static VERSION: Mutex<Option<Version>> = Mutex::new(None);
 
-/// Registers the pack that comes with Geyser, and steps back for one from elsewhere.
-pub trait GeyserIntegratedPackUtil {
-    fn register_geyser_pack(&mut self) {
-        PACK_ENABLED.store(false, Ordering::Relaxed);
-        if !GeyserImpl::instance().config().gameplay.enable_integrated_pack {
-            return;
+/// Whether our pack is used at all
+static ENABLED: AtomicBool = AtomicBool::new(true);
+
+/// Reads our pack, unless the config turned it off
+///
+/// Ported from: `GeyserIntegratedPackUtil.registerGeyserPack`
+pub fn load(config_folder: &Path) -> Option<GeyserResourcePack> {
+    let enabled = Geyser::current_config().gameplay.enable_integrated_pack;
+    ENABLED.store(enabled, Ordering::Relaxed);
+    if !enabled {
+        return None;
+    }
+    let cache = config_folder.join("cache");
+    let path = cache.join(FILE_NAME);
+    let pack = crate::resources::read(FILE_NAME)
+        .ok_or_else(|| "It is not in this build".to_owned())
+        .and_then(|pack| {
+            fs::create_dir_all(&cache).and_then(|()| fs::write(&path, pack)).map_err(|error| error.to_string())
+        })
+        .and_then(|()| ResourcePackLoader::read_pack(&path));
+    match pack {
+        Ok(pack) => {
+            *VERSION.lock() = Some(pack.manifest().header.version);
+            Some(pack)
         }
-        let integrated = match copy_and_read() {
-            Ok(integrated) => integrated,
-            Err(error) => {
-                tracing::error!("Could not copy over Geyser integrated resource pack! {error}");
-                return;
-            }
-        };
-        *INTEGRATED_PACK_VERSION.write() = Some(ResourcePackHeader::version(&integrated.manifest().header).clone());
-        match self.put_integrated_pack(&integrated) {
-            Ok(()) => PACK_ENABLED.store(true, Ordering::Relaxed),
-            Err(error) => tracing::error!("Could not register GeyserIntegratedPack! {error:?}"),
+        Err(error) => {
+            tracing::error!("Could not copy over Geyser integrated resource pack! {error}");
+            ENABLED.store(false, Ordering::Relaxed);
+            None
         }
     }
+}
 
-    /// Looks at a pack that is about to be registered. Fails for a second integrated one.
-    fn pre_process_pack(&mut self, pack: &GeyserResourcePack) -> Result<(), ResourcePackException> {
-        if !PACK_ENABLED.load(Ordering::Relaxed) {
-            return Ok(());
-        }
-        match pack.uuid() {
-            INTEGRATED_PACK_UUID => self.handle_duplicate_integrated_pack(pack),
-            OPTIONAL_PACK_UUID => {
-                self.handle_optional_pack(pack);
-                Ok(())
-            }
-            _ => Ok(()),
-        }
+/// Whether our pack has to go because of a pack that is about to be added
+///
+/// Ported from: `GeyserIntegratedPackUtil.preProcessPack`
+pub fn is_replaced_by(pack: &GeyserResourcePack) -> Result<bool, ResourcePackException> {
+    if !ENABLED.load(Ordering::Relaxed) {
+        return Ok(false);
     }
-
-    fn handle_duplicate_integrated_pack(&mut self, duplicate: &GeyserResourcePack) -> Result<(), ResourcePackException> {
-        if !duplicate.codec().is_url_codec() {
+    let from_url = pack.codec().is_url_codec();
+    if pack.uuid() == INTEGRATED_PACK_UUID {
+        if !from_url {
             return Err(ResourcePackException::from_cause(ResourcePackExceptionCause::Duplicate));
         }
-        let version = ResourcePackHeader::version(&duplicate.manifest().header);
-        match &*INTEGRATED_PACK_VERSION.read() {
-            Some(expected) if expected != version => tracing::warn!(
-                "Found GeyserIntegratedPack sent via UrlPackCodec, but the version differs! (found: {version}, expected: \
-                 {expected}). Skipping our own, but things may not work as expected!"
-            ),
-            _ => tracing::debug!("Found GeyserIntegratedPack sent via UrlPackCodec (version: {version})!"),
-        }
-        self.unregister_integrated_pack();
-        Ok(())
-    }
-
-    fn handle_optional_pack(&mut self, pack: &GeyserResourcePack) {
-        if pack.codec().is_url_codec() {
+        let (version, ours) = (pack.manifest().header.version, *VERSION.lock());
+        if Some(version) == ours {
+            tracing::debug!("Found GeyserIntegratedPack sent via UrlPackCodec (version: {version})!");
+        } else {
             tracing::warn!(
-                "Detected GeyserOptionalPack sent via the UrlPackCodec! Please migrate to sending the GeyserIntegratedPack \
-                 instead - it will be required in the future for advanced features to work correctly!"
+                "Found GeyserIntegratedPack sent via UrlPackCodec, but the version differs! (found: {version}, \
+                 expected: {}). Skipping our own, but things may not work as expected!",
+                ours.unwrap_or_default()
+            );
+        }
+        return Ok(true);
+    }
+    if pack.uuid() == OPTIONAL_PACK_UUID {
+        // Both at once would cause trouble
+        if from_url {
+            tracing::warn!(
+                "Detected GeyserOptionalPack sent via the UrlPackCodec! Please migrate to sending the \
+                 GeyserIntegratedPack instead - it will be required in the future for advanced features to work correctly!"
             );
         } else {
             tracing::warn!(
-                "Detected GeyserOptionalPack! It should be removed {}, as Geyser now includes an improved version of this \
-                 resource pack by default!",
-                location(&**pack.codec())
+                "Detected GeyserOptionalPack! It should be removed {}, as Geyser now includes an improved version of \
+                 this resource pack by default!",
+                location(pack.codec().as_ref())
             );
         }
         tracing::warn!("Disabling the integrated pack...");
-        self.unregister_integrated_pack();
-        PACK_ENABLED.store(false, Ordering::Relaxed);
+        ENABLED.store(false, Ordering::Relaxed);
+        return Ok(true);
     }
-
-    /// Registers the integrated pack without looking for another one.
-    fn put_integrated_pack(&mut self, pack: &GeyserResourcePack) -> Result<(), ResourcePackException>;
-
-    fn unregister_integrated_pack(&mut self);
-
-    fn integrated_pack_registered(&self) -> bool;
-
-    fn is_integrated_pack_active(&self) -> bool {
-        GeyserImpl::instance().config().gameplay.enable_integrated_pack && self.integrated_pack_registered()
-    }
-}
-
-/// Clients download the pack from a file.
-fn copy_and_read() -> Result<GeyserResourcePack, String> {
-    let folder = GeyserImpl::instance().config_folder().join("cache");
-    let file = folder.join("GeyserIntegratedPack.mcpack");
-    let pack = crate::resources::read("GeyserIntegratedPack.mcpack").ok_or("It is not in this build")?;
-    std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&file, pack)).map_err(|error| error.to_string())?;
-    ResourcePackLoader::read_pack(&file)
+    Ok(false)
 }
 
 fn location(codec: &dyn PackCodec) -> String {
-    match codec.as_path_codec() {
-        Some(codec) => {
-            let folder = GeyserImpl::instance().config_folder();
-            format!("(found in: {})", codec.path().strip_prefix(folder).unwrap_or(codec.path()).display())
-        }
-        None => "(registered with unknown codec)".to_owned(),
-    }
+    let Some(codec) = codec.as_path_codec() else { return "(registered by an extension)".to_owned() };
+    let config_folder = Geyser::instance().config_folder();
+    let path = codec.path();
+    format!("(found in: {})", path.strip_prefix(config_folder).unwrap_or(path).display())
 }

@@ -25,7 +25,7 @@ pub fn reload() -> GeyserCommand {
         context.source.send_locale_string("geyser.commands.reload.message", &[]);
         tokio::spawn(async {
             let geyser = Geyser::instance();
-            geyser.session_manager().disconnect_all("geyser.commands.reload.kick").await;
+            geyser.session_manager().disconnect_all("geyser.commands.reload.kick");
             if let Err(error) = geyser.reload().await {
                 tracing::error!("Could not reload: {error:#}");
             }

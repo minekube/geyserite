@@ -60,11 +60,11 @@ impl ResourcePackRegistry {
         self.packs.write().unwrap().remove(uuid);
     }
 
-    pub fn get(&self) -> std::sync::RwLockReadGuard<HashMap<Uuid, ResourcePackHolder>> {
+    pub fn get(&self) -> std::sync::RwLockReadGuard<'_, HashMap<Uuid, ResourcePackHolder>> {
         self.packs.read().unwrap()
     }
 
-    pub fn get_mut(&self) -> std::sync::RwLockWriteGuard<HashMap<Uuid, ResourcePackHolder>> {
+    pub fn get_mut(&self) -> std::sync::RwLockWriteGuard<'_, HashMap<Uuid, ResourcePackHolder>> {
         self.packs.write().unwrap()
     }
 

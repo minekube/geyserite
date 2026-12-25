@@ -22,6 +22,7 @@ use geyserite_protocol_java::packets::ClientboundCommandsPacket;
 
 use crate::entity::JavaEntityType;
 use crate::registry::populator::BlockRegistryPopulator;
+use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::Geyser;
@@ -119,7 +120,7 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
 
         if let Some(connection) = session.get_arc() {
             let infos = commands.iter().map(BedrockCommandInfo::info).collect();
-            let mut event = ServerDefineCommandsEvent::new(Box::new(connection), infos);
+            let mut event = ServerDefineCommandsEvent::new(Box::new(SessionConnection::new(connection)), infos);
             if let Some(geyser) = Geyser::try_instance() {
                 geyser.event_bus().fire(&mut event);
             }

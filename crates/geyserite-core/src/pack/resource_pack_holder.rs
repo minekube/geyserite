@@ -6,7 +6,6 @@
 use crate::pack::option::OptionHolder;
 use crate::pack::GeyserResourcePack;
 use geyserite_api::pack::option::PriorityOption;
-use geyserite_api::pack::ResourcePackOptionType;
 use uuid::Uuid;
 
 /// Holds a resource pack along with its options
@@ -35,14 +34,12 @@ impl ResourcePackHolder {
     pub fn of(pack: GeyserResourcePack) -> Self {
         let priority =
             PriorityOption::new(PriorityOption::NORMAL).expect("NORMAL priority is always valid");
-        let option_holder = OptionHolder::with_priority(priority, ResourcePackOptionType::Priority);
-        Self::new(pack, option_holder)
+        Self::new(pack, OptionHolder::with_priority(priority))
     }
 
     /// Creates a new ResourcePackHolder with a different pack, keeping the same option holder.
     ///
     /// This is equivalent to Java's Lombok `@With` generated `withPack` method.
-    /// Note: Consumes self since OptionHolder cannot be cloned.
     pub fn with_pack(self, pack: GeyserResourcePack) -> Self {
         Self {
             pack,
@@ -53,7 +50,6 @@ impl ResourcePackHolder {
     /// Creates a new ResourcePackHolder with a different option holder, keeping the same pack.
     ///
     /// This is equivalent to Java's Lombok `@With` generated `withOptionHolder` method.
-    /// Note: Consumes self since OptionHolder cannot be cloned.
     pub fn with_option_holder(self, option_holder: OptionHolder) -> Self {
         Self {
             pack: self.pack,

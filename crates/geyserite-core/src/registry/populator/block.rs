@@ -19,6 +19,7 @@ use std::io::Read;
 use std::sync::{Arc, OnceLock};
 
 use flate2::read::GzDecoder;
+#[cfg(test)]
 use nbtx::{from_be_bytes, Value};
 use parking_lot::RwLock;
 use valence_nbt as vnbt;

@@ -1,147 +1,144 @@
-//! Remembers which code of conduct each player has accepted.
+//! Remembers which players accepted the code of conduct of a server
 //!
 //! Ported from: org/geysermc/geyser/util/CodeOfConductManager.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/CodeOfConductManager.java
 
-use std::collections::BTreeMap;
-use std::fs;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
 
-use geyserite_api::{EventBus, ServerCodeOfConductEvent, SessionAcceptCodeOfConductEvent};
+use geyserite_api::event::bedrock::SessionAcceptCodeOfConductEvent;
+use geyserite_api::event::java::ServerCodeOfConductEvent;
+use geyserite_api::EventBus;
 use parking_lot::Mutex;
-use tracing::{debug, error};
 
 use crate::event::GeyserEventBus;
+use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
 
-const FILE: &str = "cache/codeofconducts.json";
+const SAVE_INTERVAL: Duration = Duration::from_secs(5 * 60);
 
 pub struct CodeOfConductManager {
-    file: PathBuf,
+    path: PathBuf,
     accepted: Mutex<Accepted>,
 }
 
 #[derive(Default)]
 struct Accepted {
-    /// The hash of the text, by XUID
-    players: BTreeMap<String, i32>,
-    dirty: bool,
+    /// The hash of the code of conduct that each player accepted last, by XUID
+    hashes: HashMap<String, i32>,
+    changed: bool,
 }
 
 impl CodeOfConductManager {
-    pub fn load(config_folder: &Path) -> Self {
-        let file = config_folder.join(FILE);
+    /// Reads what was saved, and saves it from now on
+    pub fn load(config_folder: &Path) -> Arc<Self> {
+        let manager = Arc::new(Self::read(config_folder));
+        let saver = manager.clone();
+        tokio::spawn(async move {
+            loop {
+                saver.save();
+                tokio::time::sleep(SAVE_INTERVAL).await;
+            }
+        });
+        manager
+    }
+
+    fn read(config_folder: &Path) -> Self {
+        let path = config_folder.join("cache").join("codeofconducts.json");
         let mut accepted = Accepted::default();
-        if file.is_file() {
-            debug!("Loading codeofconducts.json");
-            let read = fs::read(&file).map_err(anyhow::Error::from).and_then(|json| Ok(serde_json::from_slice(&json)?));
-            match read {
-                Ok(players) => accepted.players = players,
-                Err(problem) => error!("Failed to read code of conduct cache! {problem}"),
+        if path.is_file() {
+            let read = std::fs::read(&path).map_err(|error| error.to_string());
+            match read.and_then(|data| serde_json::from_slice(&data).map_err(|error| error.to_string())) {
+                Ok(hashes) => accepted.hashes = hashes,
+                Err(error) => tracing::error!("Failed to read code of conduct cache! {error}"),
             }
-        } else {
-            debug!("codeofconducts.json not found, not loading");
         }
-        Self { file, accepted: Mutex::new(accepted) }
+        Self { path, accepted: Mutex::new(accepted) }
     }
 
-    /// Whether the player accepted this text before, or an extension says so.
-    pub fn has_accepted(&self, events: &GeyserEventBus, session: &GeyserSession, code_of_conduct: &str) -> bool {
-        if let Some(connection) = session.get_arc() {
-            let mut event = ServerCodeOfConductEvent::new(Box::new(connection), code_of_conduct.to_owned());
-            events.fire(&mut event);
-            if event.accepted() {
-                return true;
-            }
-        }
-        let accepted = self.accepted.lock();
-        session.xuid().is_some_and(|xuid| accepted.players.get(&xuid) == Some(&java_hash(code_of_conduct)))
+    pub fn has_accepted(&self, events: &GeyserEventBus, session: &Arc<GeyserSession>, code_of_conduct: &str) -> bool {
+        let connection = Box::new(SessionConnection::new(session.clone()));
+        let mut event = ServerCodeOfConductEvent::new(connection, code_of_conduct.to_string());
+        events.fire(&mut event);
+        let hash = self.accepted.lock().hashes.get(&session.xuid().unwrap_or_default()).copied();
+        event.accepted() || hash.unwrap_or_default() == hash_code(code_of_conduct)
     }
 
-    /// Remembers that the player accepted this text, unless an extension does.
-    pub fn save_accepted(&self, events: &GeyserEventBus, session: &GeyserSession, code_of_conduct: &str) {
-        if let Some(connection) = session.get_arc() {
-            let mut event = SessionAcceptCodeOfConductEvent::new(Box::new(connection), code_of_conduct.to_owned());
-            events.fire(&mut event);
-            if event.should_skip_saving() {
-                return;
-            }
-        }
-        if let Some(xuid) = session.xuid() {
+    pub fn save_accepted(&self, events: &GeyserEventBus, session: &Arc<GeyserSession>, code_of_conduct: &str) {
+        let connection = Box::new(SessionConnection::new(session.clone()));
+        let mut event = SessionAcceptCodeOfConductEvent::new(connection, code_of_conduct.to_string());
+        events.fire(&mut event);
+        if !event.should_skip_saving() {
             let mut accepted = self.accepted.lock();
-            accepted.players.insert(xuid, java_hash(code_of_conduct));
-            accepted.dirty = true;
+            accepted.hashes.insert(session.xuid().unwrap_or_default(), hash_code(code_of_conduct));
+            accepted.changed = true;
         }
     }
 
-    /// Writes the file if something has changed.
     pub fn save(&self) {
         let mut accepted = self.accepted.lock();
-        if !accepted.dirty {
+        if !accepted.changed {
             return;
         }
-        debug!("Saving codeofconducts.json");
-        let json = serde_json::to_vec(&accepted.players).expect("text and numbers serialize");
-        let folder = self.file.parent().expect("the file is in a folder");
-        match fs::create_dir_all(folder).and_then(|()| fs::write(&self.file, json)) {
-            Ok(()) => accepted.dirty = false,
-            Err(problem) => error!("Failed to write code of conduct cache! {problem}"),
+        let write = || {
+            std::fs::create_dir_all(self.path.parent().unwrap_or(Path::new("")))?;
+            std::fs::write(&self.path, serde_json::to_string(&accepted.hashes)?)
+        };
+        match write() {
+            Ok(()) => accepted.changed = false,
+            Err(error) => tracing::error!("Failed to write code of conduct cache! {error}"),
         }
     }
 }
 
-/// `String.hashCode()`, as the file is the one of Java.
-fn java_hash(text: &str) -> i32 {
-    text.encode_utf16().fold(0, |hash: i32, unit| hash.wrapping_mul(31).wrapping_add(unit.into()))
+/// Ported from: `String.hashCode`
+fn hash_code(text: &str) -> i32 {
+    text.encode_utf16().fold(0i32, |hash, unit| hash.wrapping_mul(31).wrapping_add(i32::from(unit)))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use geyserite_api::EventRegistrar;
-    use std::sync::Arc;
+    use geyserite_api::event::EventRegistrar;
 
-    async fn player() -> Arc<GeyserSession> {
-        let session = Arc::new(GeyserSession::for_test().await);
-        session.set_self_ref(&session);
-        session.set_xuid("2535".to_owned());
-        session
-    }
+    use super::*;
 
     #[test]
-    fn hashes_like_java() {
-        assert_eq!(java_hash(""), 0);
-        assert_eq!(java_hash("hello"), 99_162_322);
-        assert_eq!(java_hash("😀"), 1_772_899);
+    fn the_hash_is_the_one_of_java() {
+        assert_eq!(hash_code(""), 0);
+        assert_eq!(hash_code("hello"), 99162322);
+        // Two UTF-16 units
+        assert_eq!(hash_code("\u{1F600}"), 0xD83D * 31 + 0xDE00);
     }
 
     #[tokio::test]
-    async fn remembers_over_a_restart() {
+    async fn an_accepted_code_of_conduct_is_still_known_after_a_restart() {
         let folder = tempfile::tempdir().unwrap();
-        let (events, session) = (GeyserEventBus::new(), player().await);
-        let manager = CodeOfConductManager::load(folder.path());
-        assert!(!manager.has_accepted(&events, &session, "Be nice"));
-        manager.save_accepted(&events, &session, "Be nice");
+        let session = GeyserSession::shared_for_test().await;
+        let events = GeyserEventBus::new();
+        let manager = CodeOfConductManager::read(folder.path());
+        assert!(!manager.has_accepted(&events, &session, "Be nice!"));
+        manager.save_accepted(&events, &session, "Be nice!");
+        assert!(manager.has_accepted(&events, &session, "Be nice!"));
+        assert!(!manager.has_accepted(&events, &session, "Be very nice!"));
         manager.save();
-
-        let manager = CodeOfConductManager::load(folder.path());
-        assert!(manager.has_accepted(&events, &session, "Be nice"));
-        assert!(!manager.has_accepted(&events, &session, "Be nicer"));
+        assert!(CodeOfConductManager::read(folder.path()).has_accepted(&events, &session, "Be nice!"));
     }
 
     #[tokio::test]
-    async fn extensions_can_do_it_instead() {
-        let folder = tempfile::tempdir().unwrap();
-        let (events, session) = (GeyserEventBus::new(), player().await);
-        events.subscribe(|event: &mut SessionAcceptCodeOfConductEvent| event.skip_saving());
+    async fn extensions_decide_what_is_accepted_and_saved() {
+        let session = GeyserSession::shared_for_test().await;
+        let events = GeyserEventBus::new();
         events.subscribe(|event: &mut ServerCodeOfConductEvent| {
-            if event.code_of_conduct() == "Known" {
+            if event.code_of_conduct() == "known" {
                 event.accept();
             }
         });
-        let manager = CodeOfConductManager::load(folder.path());
-        manager.save_accepted(&events, &session, "Be nice");
-        assert!(!manager.has_accepted(&events, &session, "Be nice"));
-        assert!(manager.has_accepted(&events, &session, "Known"));
+        events.subscribe(|event: &mut SessionAcceptCodeOfConductEvent| event.skip_saving());
+        let manager = CodeOfConductManager::read(Path::new("/nonexistent"));
+        assert!(manager.has_accepted(&events, &session, "known"));
+        manager.save_accepted(&events, &session, "other");
+        assert!(!manager.has_accepted(&events, &session, "other"));
     }
 }

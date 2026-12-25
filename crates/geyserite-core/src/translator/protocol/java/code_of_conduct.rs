@@ -1,20 +1,15 @@
+//! Java code of conduct translator
+//!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/JavaCodeOfConductTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaCodeOfConductTranslator.java
 
-use geyserite_api::GeyserConnection;
+use geyserite_protocol_java::packets::clientbound::ClientboundCodeOfConductPacket;
 
 use crate::geyser::Geyser;
-use crate::session::cache::{FormResponse, FormValue};
-use crate::session::{CustomFormElement, GeyserSession};
+use crate::session::form::Form;
+use crate::session::GeyserSession;
 use crate::text::MinecraftLocale;
 use crate::translator::PacketTranslator;
-
-/// Java code of conduct packet
-#[derive(Debug, Clone)]
-pub struct ClientboundCodeOfConductPacket {
-    /// The code of conduct text
-    pub code_of_conduct: String,
-}
 
 pub struct JavaCodeOfConductTranslator;
 
@@ -23,46 +18,63 @@ impl PacketTranslator<ClientboundCodeOfConductPacket> for JavaCodeOfConductTrans
         if session.has_accepted_code_of_conduct() {
             return;
         }
-        let geyser = Geyser::instance();
-        let known = geyser
-            .code_of_conduct()
-            .is_some_and(|manager| manager.has_accepted(geyser.event_bus(), session, &packet.code_of_conduct));
-        if known {
-            session.accept_code_of_conduct();
-        } else {
-            show_code_of_conduct_form(session, packet.code_of_conduct);
+        if let (Some(geyser), Some(session)) = (Geyser::try_instance(), session.get_arc()) {
+            if geyser.code_of_conduct().has_accepted(geyser.event_bus(), &session, &packet.content) {
+                session.accept_code_of_conduct();
+                return;
+            }
         }
+        show_form(session, packet.content);
     }
 }
 
-fn show_code_of_conduct_form(session: &GeyserSession, code_of_conduct: String) {
-    let locale = session.locale();
-    let elements = [
-        CustomFormElement::label(&code_of_conduct),
-        CustomFormElement::toggle(&MinecraftLocale::get_locale_string("multiplayer.codeOfConduct.check", &locale), false),
-    ];
-    let title = MinecraftLocale::get_locale_string("multiplayer.codeOfConduct.title", &locale);
-
-    let Some(session) = session.get_arc() else { return };
-    let player = session.clone();
-    session.send_custom_form_with_handler(
-        &title,
-        &elements,
-        Some(Box::new(move |response| match response {
-            FormResponse::CustomData(values) => {
-                // The toggle only says whether to ask again next time
-                if let Some(FormValue::Bool(true)) = values.get(1) {
-                    let geyser = Geyser::instance();
-                    if let Some(manager) = geyser.code_of_conduct() {
-                        manager.save_accepted(geyser.event_bus(), &player, &code_of_conduct);
-                    }
-                }
-                player.accept_code_of_conduct();
+fn show_form(session: &GeyserSession, code_of_conduct: String) {
+    session.prepare_for_configuration_form();
+    let form = Form::custom("multiplayer.codeOfConduct.title")
+        .translated(MinecraftLocale::get_locale_string, &session.locale())
+        .label(&code_of_conduct)
+        .toggle("multiplayer.codeOfConduct.check", false);
+    session.send_form(form.on_values(move |session, values| {
+        let Some(mut values) = values else {
+            let reason = MinecraftLocale::get_locale_string("multiplayer.disconnect.code_of_conduct", &session.locale());
+            session.disconnect(&reason);
+            return;
+        };
+        // The box is about not showing it again. The player accepts it by sending the form.
+        if values.next_toggle() {
+            if let Some(geyser) = Geyser::try_instance() {
+                geyser.code_of_conduct().save_accepted(geyser.event_bus(), session, &code_of_conduct);
             }
-            _ => player.disconnect(&MinecraftLocale::get_locale_string(
-                "multiplayer.disconnect.code_of_conduct",
-                &player.locale(),
-            )),
-        })),
-    );
+        }
+        session.accept_code_of_conduct();
+    }));
+}
+
+#[cfg(test)]
+mod tests {
+    use bedrock_protocol_rs::packet::{ModalFormRequestPacket, ModalFormResponsePacket};
+
+    use super::*;
+
+    async fn answer(response: Option<&str>) -> std::sync::Arc<GeyserSession> {
+        let session = GeyserSession::shared_for_test().await;
+        session.set_upstream_initialized(true);
+        let packet = ClientboundCodeOfConductPacket { content: "Be nice!".to_string() };
+        JavaCodeOfConductTranslator.translate(&session, packet);
+        let form = session.take_sent::<ModalFormRequestPacket>().pop().unwrap();
+        assert!(form.form_data.contains("Be nice!"));
+        assert!(session.sent_spawn_packet());
+        let form_data = response.map(str::to_string);
+        let packet = ModalFormResponsePacket { form_id: form.form_id, form_data, cancel_reason: None };
+        session.form_cache().handle_response(&session, &packet);
+        session
+    }
+
+    #[tokio::test]
+    async fn sending_the_form_accepts_it_and_closing_it_does_not() {
+        assert!(answer(Some("[null,false]")).await.has_accepted_code_of_conduct());
+        let session = answer(None).await;
+        assert!(!session.has_accepted_code_of_conduct());
+        assert!(session.is_closed());
+    }
 }

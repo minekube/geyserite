@@ -163,7 +163,7 @@ impl Accepting {
             match accepted {
                 Ok(connection) => {
                     if listener.admits(self.geyser, &self.attempts, connection.address()) {
-                        init_session(self.geyser, connection).await;
+                        init_session(self.geyser, connection);
                     } else {
                         connection.close().await;
                     }

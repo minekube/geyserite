@@ -1,21 +1,24 @@
+//! Fired when a player is on the Java server and ready to play
+//!
 //! Ported from: org/geysermc/geyser/api/event/bedrock/SessionJoinEvent.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/event/bedrock/SessionJoinEvent.java
 
 use crate::connection::GeyserConnection;
-use crate::event::connection::ConnectionEvent;
-use crate::event::Event;
+use crate::Event;
 
-/// Called when a player is in the world of the Java server, and sees it.
-pub struct SessionJoinEvent(ConnectionEvent);
-
-impl Event for SessionJoinEvent {}
+/// Fired when a player is on the Java server and ready to play
+pub struct SessionJoinEvent {
+    connection: Box<dyn GeyserConnection>,
+}
 
 impl SessionJoinEvent {
     pub fn new(connection: Box<dyn GeyserConnection>) -> Self {
-        Self(ConnectionEvent::new(connection))
+        Self { connection }
     }
 
     pub fn connection(&self) -> &dyn GeyserConnection {
-        self.0.connection()
+        &*self.connection
     }
 }
+
+impl Event for SessionJoinEvent {}

@@ -8,7 +8,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use geyserite_api::GeyserConnection;
 use parking_lot::Mutex;
 use tokio::task::JoinHandle;
 use tracing::{debug, info};

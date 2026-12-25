@@ -24,7 +24,7 @@ pub fn offhand() -> GeyserCommand {
 }
 
 pub fn settings() -> GeyserCommand {
-    command("settings", settings_utils::send_form)
+    command("settings", |session| session.send_form(settings_utils::build_form(session)))
 }
 
 pub fn statistics() -> GeyserCommand {
@@ -82,7 +82,7 @@ pub fn quick_actions() -> GeyserCommand {
 }
 
 pub fn gamerules() -> GeyserCommand {
-    let mut command = command("gamerules", GeyserSession::request_gamerules);
+    let mut command = command("gamerules", |session| session.game_rule_handler().request_gamerules(session));
     command.permission_default = Some(TriState::NotSet);
     command
 }

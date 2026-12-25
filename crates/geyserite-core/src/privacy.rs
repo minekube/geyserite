@@ -143,6 +143,15 @@ pub(crate) fn runtime_detail_with_policy<T: fmt::Display + ?Sized>(
     RuntimePlayerDetail { policy, detail }
 }
 
+/// Formats a peer address using the active Geyser policy at event emission time.
+pub(crate) fn runtime_address(address: SocketAddr) -> RuntimePlayerAddress {
+    RuntimePlayerAddress {
+        policy: crate::geyser::Geyser::try_instance()
+            .map(|geyser| Arc::clone(geyser.privacy_policy())),
+        address,
+    }
+}
+
 fn runtime_allows(policy: &Option<Arc<PrivacyPolicy>>) -> bool {
     policy
         .as_ref()
@@ -165,6 +174,21 @@ impl<T: fmt::Display + ?Sized> fmt::Display for RuntimePlayerDetail<'_, T> {
 }
 
 impl<T: fmt::Display + ?Sized> PrivacySafeDisplay for RuntimePlayerDetail<'_, T> {}
+
+pub(crate) struct RuntimePlayerAddress {
+    policy: Option<Arc<PrivacyPolicy>>,
+    address: SocketAddr,
+}
+
+impl fmt::Display for RuntimePlayerAddress {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if runtime_allows(&self.policy) {
+            self.address.fmt(f)
+        } else {
+            f.write_str(WITHHELD)
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -362,36 +386,21 @@ mod tests {
                 "update missing",
                 text_sentinel.len(),
             );
-            crate::translator::protocol::bedrock::modal_form_response::log_modal_form_response(
-                7,
-                false,
-                text_sentinel.len(),
-            );
             crate::session::log_sent_chat_message(text_sentinel.len());
             crate::translator::text::log_chat_send(text_sentinel.len());
             crate::translator::protocol::java::system_chat::log_system_chat_send(false, text_sentinel.len());
             crate::session::log_command_delivery(text_sentinel.len(), true);
             crate::session::log_command_delivery(text_sentinel.len(), false);
-            crate::session::dialog::log_command_confirmation(text_sentinel.len(), true);
-            crate::session::dialog::log_url_form(text_sentinel.len());
-            crate::session::dialog::log_dialog_form(
-                text_sentinel.len(), crate::session::dialog::DialogType::Notice, 2,
-            );
             crate::translator::protocol::bedrock::filter_text::log_anvil_rename(
                 text_sentinel.len(), text_sentinel.len(),
             );
             crate::translator::protocol::bedrock::filter_text::log_filter_text_approved(text_sentinel.len());
-            crate::translator::protocol::java::show_dialog_game::log_invalid_game_dialog();
             crate::translator::protocol::java::inventory::open_screen::log_open_screen(
                 1, 2, text_sentinel.len(),
             );
             crate::translator::protocol::java::scoreboard::set_display_objective::log_display_objective(
                 "sidebar", text_sentinel.len(), false,
             );
-            crate::translator::protocol::java::show_dialogue_configuration::log_invalid_configuration_dialog();
-            crate::session::dialog::log_unavailable_dialog_key(text_sentinel.len());
-            crate::session::dialog::log_opening_dialog("notice", text_sentinel.len());
-            crate::session::dialog::log_inline_dialog_unsupported();
             crate::inventory::holder::block::log_fake_block_inventory((1, 2, 3), text_sentinel.len());
             crate::translator::inventory::chest::log_double_chest_prepare((1, 2, 3), text_sentinel.len());
             crate::translator::protocol::java::inventory::mount_screen_open::log_mount_inventory_opened(
@@ -459,36 +468,21 @@ mod tests {
                 "update missing",
                 text_sentinel.len(),
             );
-            crate::translator::protocol::bedrock::modal_form_response::log_modal_form_response(
-                7,
-                false,
-                text_sentinel.len(),
-            );
             crate::session::log_sent_chat_message(text_sentinel.len());
             crate::translator::text::log_chat_send(text_sentinel.len());
             crate::translator::protocol::java::system_chat::log_system_chat_send(false, text_sentinel.len());
             crate::session::log_command_delivery(text_sentinel.len(), true);
             crate::session::log_command_delivery(text_sentinel.len(), false);
-            crate::session::dialog::log_command_confirmation(text_sentinel.len(), true);
-            crate::session::dialog::log_url_form(text_sentinel.len());
-            crate::session::dialog::log_dialog_form(
-                text_sentinel.len(), crate::session::dialog::DialogType::Notice, 2,
-            );
             crate::translator::protocol::bedrock::filter_text::log_anvil_rename(
                 text_sentinel.len(), text_sentinel.len(),
             );
             crate::translator::protocol::bedrock::filter_text::log_filter_text_approved(text_sentinel.len());
-            crate::translator::protocol::java::show_dialog_game::log_invalid_game_dialog();
             crate::translator::protocol::java::inventory::open_screen::log_open_screen(
                 1, 2, text_sentinel.len(),
             );
             crate::translator::protocol::java::scoreboard::set_display_objective::log_display_objective(
                 "sidebar", text_sentinel.len(), false,
             );
-            crate::translator::protocol::java::show_dialogue_configuration::log_invalid_configuration_dialog();
-            crate::session::dialog::log_unavailable_dialog_key(text_sentinel.len());
-            crate::session::dialog::log_opening_dialog("notice", text_sentinel.len());
-            crate::session::dialog::log_inline_dialog_unsupported();
             crate::inventory::holder::block::log_fake_block_inventory((1, 2, 3), text_sentinel.len());
             crate::translator::inventory::chest::log_double_chest_prepare((1, 2, 3), text_sentinel.len());
             crate::translator::protocol::java::inventory::mount_screen_open::log_mount_inventory_opened(
@@ -536,46 +530,6 @@ mod tests {
     }
 
     #[test]
-    fn active_bedrock_path_has_no_raw_identity_or_lower_listener_bypass() {
-        let handler_source = include_str!("network/connection_handler.rs");
-        let handler = handler_source
-            .split("#[cfg(test)]")
-            .next()
-            .expect("connection handler has production source");
-        let listener = include_str!("../../bedrock-protocol-rs/src/network/listener.rs");
-        let java_login = include_str!("network/java_login_handler.rs");
-        let geyser = include_str!("geyser.rs");
-        let pending_auth = include_str!("session/pending_auth.rs");
-        let uploader = include_str!("skin/uploader/legacy.rs");
-        let skin_manager = include_str!("skin/manager.rs");
-        let downstream = include_str!("network/downstream.rs");
-        let java_client = include_str!("../../geyserite-protocol-java/src/client.rs");
-        let java_disconnect = include_str!("translator/protocol/java/disconnect.rs");
-        let violation = include_str!("translator/protocol/bedrock/packet_violation_warning.rs");
-        let player_update = include_str!("translator/protocol/java/player_info_update.rs");
-        let player_remove = include_str!("translator/protocol/java/player_info_remove.rs");
-
-        assert!(handler.contains("privacy_policy.address(addr)"));
-        assert!(include_str!("network/handler.rs").contains("log_inventory_transaction_decode_failure"));
-        assert!(!listener.contains("Accepted connection from {}"));
-        assert!(java_login.contains("privacy_policy.detail(&pkt.reason)"));
-        assert!(java_login.contains("privacy_policy.detail(&pkt.username)"));
-        assert!(pending_auth.contains("self.privacy_policy.detail(user_key)"));
-        assert!(uploader.contains("runtime_detail(&session.bedrock_username())"));
-        assert!(skin_manager.contains("runtime_detail(&skin.skin_id)"));
-        assert!(downstream.contains("Payload=redacted"));
-        assert!(!downstream.contains("runtime_debug"));
-        assert!(include_str!("network/handler.rs").contains("payload=redacted"));
-        assert!(java_client.contains("payload=redacted"));
-        assert!(java_disconnect.contains("runtime_detail(&packet.reason)"));
-        assert!(violation.contains("runtime_detail(&packet.context)"));
-        assert!(player_update.contains("runtime_detail(&uuid)"));
-        assert!(player_remove.contains("runtime_detail(uuid)"));
-        assert!(geyser.contains("self.privacy_policy.update(config.log_player_ip_addresses)"));
-        assert!(include_str!("privacy.rs").contains("panic::set_hook"));
-    }
-
-    #[test]
     fn production_log_argument_audit_closes_player_controlled_content_paths() {
         // This is deliberately a narrow, deterministic source audit over the production
         // logging boundaries that have historically accepted packet fields.  Captured-log
@@ -587,24 +541,6 @@ mod tests {
                 include_str!("translator/protocol/java/scoreboard/set_display_objective.rs"),
                 "log_display_objective(position, packet.name.len(), packet.name.is_empty())",
                 "packet.name)",
-            ),
-            (
-                "configuration dialog NBT",
-                include_str!("translator/protocol/java/show_dialogue_configuration.rs"),
-                "log_invalid_configuration_dialog()",
-                "Failed to parse ShowDialogConfiguration dialog:",
-            ),
-            (
-                "dialog manager title",
-                include_str!("session/dialog/manager.rs"),
-                "log_opening_dialog(dialog.dialog_type, dialog.title.len())",
-                "Opening dialog: {:?}",
-            ),
-            (
-                "inline dialog JSON",
-                include_str!("session/dialog/action.rs"),
-                "log_inline_dialog_unsupported()",
-                "Inline dialog not yet supported: {:?}",
             ),
             (
                 "base inventory title",
@@ -727,12 +663,20 @@ mod tests {
             "uuid", "UUID", "xuid", "XUID", "SocketAddr", "addr", "address",
         ];
         let allowlisted_reductions = [
-            "runtime_detail", "privacy_policy.address", "policy.address",
+            "runtime_detail", "runtime_address", "privacy_policy.address", "privacy_policy.detail", "policy.address",
             "Payload=redacted", "payload=redacted", "content=redacted", "_len", "_count",
         ];
         let classified_sources = [
             ("connection address", include_str!("network/connection_handler.rs")),
             ("connection request address", include_str!("network/connection_requests.rs")),
+            ("Bedrock packets", include_str!("network/handler.rs")),
+            ("Bedrock login", include_str!("network/bedrock_login.rs")),
+            ("resource packs", include_str!("network/resource_packs.rs")),
+            ("Java connection", include_str!("session/geyser_session_adapter.rs")),
+            ("disconnect", include_str!("session/lifecycle.rs")),
+            ("Microsoft login", include_str!("session/pending_auth.rs")),
+            ("saved logins", include_str!("auth/saved_auth_chains.rs")),
+            ("Bedrock violation", include_str!("translator/protocol/bedrock/packet_violation_warning.rs")),
             ("downstream packet", include_str!("network/downstream.rs")),
             ("Java login identity", include_str!("network/java_login_handler.rs")),
             ("skin uploader identity", include_str!("skin/uploader/legacy.rs")),

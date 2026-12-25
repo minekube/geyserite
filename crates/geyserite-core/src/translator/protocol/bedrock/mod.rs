@@ -101,9 +101,7 @@ pub use emote::BedrockEmoteTranslator;
 pub use level_sound_event::BedrockLevelSoundEventTranslator;
 
 // Settings/game mode translators
-pub use server_settings_request::{
-    BedrockServerSettingsRequestTranslator,
-};
+pub use server_settings_request::BedrockServerSettingsRequestTranslator;
 pub use set_default_game_type::BedrockSetDefaultGameTypeTranslator;
 pub use set_difficulty::BedrockSetDifficultyTranslator;
 pub use set_player_game_type::BedrockSetPlayerGameTypeTranslator;

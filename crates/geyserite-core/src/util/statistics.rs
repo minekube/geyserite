@@ -10,7 +10,8 @@ use geyserite_protocol_java::packets::StatisticCategory::{self, *};
 use crate::entity::definitions::JavaEntityType;
 use crate::registry::populator::block::BlockRegistryPopulator;
 use crate::registry::ItemRegistries;
-use crate::session::{FormButton, GeyserSession};
+use crate::session::form::Form;
+use crate::session::GeyserSession;
 use crate::text::{GeyserLocale, MinecraftLocale};
 use crate::util::entity_utils::translated_entity_name;
 
@@ -129,15 +130,13 @@ pub fn untouched_statistics() -> impl Iterator<Item = (Statistic, i32)> {
 }
 
 pub fn build_and_send_statistics_menu(session: &GeyserSession) {
-    let locale = session.locale();
-    let title = translate("gui.stats", &locale);
-    let buttons = CATEGORIES
-        .map(|(_, name, image)| FormButton::with_path_image(translate(name, &locale), image));
-    session.send_button_form(&title, "", &buttons, |session, button| {
+    let form = Form::simple("gui.stats").translated(translate, &session.locale());
+    let form = CATEGORIES.iter().fold(form, |form, (_, name, image)| form.image_button(name, image));
+    session.send_form(form.on_button(|session, button| {
         if let Some(button) = button {
             send_category(session, button);
         }
-    });
+    }));
 }
 
 fn send_category(session: &GeyserSession, index: usize) {
@@ -163,12 +162,14 @@ fn send_category(session: &GeyserSession, index: usize) {
         lines.into_iter().zip(colors).map(|(line, color)| line + color).collect()
     };
 
-    let back = FormButton::with_path_image(translate("gui.back", &locale), "textures/gui/newgui/undo");
-    session.send_button_form(&translate(title, &locale), &content, &[back], |session, button| {
+    let form = Form::simple(&translate(title, &locale))
+        .content(&content)
+        .image_button(&translate("gui.back", &locale), "textures/gui/newgui/undo");
+    session.send_form(form.on_button(|session, button| {
         if button.is_some() {
             build_and_send_statistics_menu(session);
         }
-    });
+    }));
 }
 
 /// Nothing for ids that this version doesn't have
