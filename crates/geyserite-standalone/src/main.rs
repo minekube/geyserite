@@ -134,7 +134,9 @@ async fn run(arguments: &Arguments, logger: GeyserStandaloneLogger) -> anyhow::R
         stop.notified().await;
     }
     geyser.shutdown().await;
-    started
+    started?;
+    anyhow::ensure!(!geyser.has_lost_a_listener(), "Geyserite ended, as nobody could join anymore. Please start it again.");
+    Ok(())
 }
 
 /// Waits until somebody asks the program to stop.
