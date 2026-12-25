@@ -20,6 +20,9 @@ use uuid::Uuid;
 use crate::entity::spectate::EntitySpectateHelper;
 use crate::entity::{Entity, EntityBase, JavaEntityType, PlayerEntity, Vec3f};
 use crate::session::GeyserSession;
+use crate::util::player_list_utils::{
+    batch_send_player_list_remove, should_limit_player_list_entries,
+};
 use crate::util::InteractiveTag;
 
 /// A generic cached entity that can represent any entity type
@@ -502,6 +505,13 @@ impl GeyserSession {
             _ => {}
         }
 
+        // Players are only in a limited list because they have been sent together with their skin
+        if let Some(player) = entity.clone().as_player() {
+            if should_limit_player_list_entries(self) {
+                batch_send_player_list_remove(self, vec![player.tab_list_uuid()]);
+                self.waypoint_unlist_player(&player);
+            }
+        }
         if entity.is_spawned() {
             self.send_packet(&RemoveEntityPacket::new(entity.geyser_id() as i64));
         }

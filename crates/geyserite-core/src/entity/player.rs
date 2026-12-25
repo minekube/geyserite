@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::Arc;
 
-use bedrock_protocol_rs::types::entity_data_id;
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use parking_lot::RwLock;
 
 use super::base::{Entity, EntityBase, NametagContext, Vec3f};
@@ -27,6 +27,22 @@ use crate::skin::{Avatar, Textures};
 ///
 /// Ported from: `EntityDefinitions.PLAYER.offset()`.
 pub const PLAYER_OFFSET: f32 = 1.62001;
+
+/// The Java metadata with the layers of the skin that are shown
+pub(crate) const SKIN_LAYERS_METADATA: i32 = 16;
+
+/// What Java assumes until the server tells more
+const NO_SKIN_LAYERS: i8 = 0;
+
+/// Shows only some layers of a skin, like the hat or the jacket. A set bit means that Java shows
+/// the layer. The optional pack of Geyser reads the inverted bits, so that players on other
+/// servers, where nothing is set, have all of them.
+///
+/// Ported from: `AvatarEntity.setSkinVisibility`
+pub(crate) fn show_skin_layers(base: &EntityBase, layers: i8) {
+    let hidden = i32::from(!layers as u8);
+    base.set_entity_data(entity_data_id::MARK_VARIANT, EntityDataValue::Int(hidden));
+}
 
 /// Attribute types that can be synced to Bedrock
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -218,6 +234,7 @@ impl SessionPlayerEntity {
         );
 
         let base = EntityBase::new(geyser_id);
+        show_skin_layers(&base, NO_SKIN_LAYERS);
 
         // Session player is always valid from creation
         // Ported from: SessionPlayerEntity constructor line 137: valid = true
@@ -787,6 +804,7 @@ impl PlayerEntity {
         // writing straight to `dirtyMetadata`/`setNametagAlwaysShow` rather than going through
         // `setCustomNameVisible`.
         base.set_nametag_always_show(true);
+        show_skin_layers(&base, NO_SKIN_LAYERS);
         Self {
             base,
             uuid,
@@ -816,6 +834,7 @@ impl PlayerEntity {
         base.set_custom_name_visible_raw(true);
         // See `PlayerEntity::new()` above - matches Java's `PlayerEntity.initializeMetadata()`.
         base.set_nametag_always_show(true);
+        show_skin_layers(&base, NO_SKIN_LAYERS);
         Self {
             base,
             uuid,
@@ -919,6 +938,20 @@ impl PlayerEntity {
             device_id: String::new(),
             build_platform: BUILD_PLATFORM_UNKNOWN,
         });
+    }
+
+    /// Bedrock has the position of players at the height of their eyes, except when they spawn.
+    fn send_position(&self, session: &GeyserSession, teleported: bool) {
+        let position = self.base.position();
+        session.send_packet(&build_move_player_packet(
+            self.geyser_id(),
+            Vec3f::new(position.x, position.y + PLAYER_OFFSET, position.z),
+            self.base.pitch(),
+            self.base.yaw(),
+            self.base.head_yaw(),
+            self.base.is_on_ground(),
+            teleported,
+        ));
     }
 
     fn item_in(&self, slot: EquipmentSlot) -> GeyserItemStack {
@@ -1113,6 +1146,7 @@ impl Entity for PlayerEntity {
         self.equipment.write().clear();
         self.base.set_nametag(self.username().unwrap_or_default());
         self.base.set_nametag_always_show(true);
+        show_skin_layers(&self.base, NO_SKIN_LAYERS);
 
         self.set_score_visible(true);
         let score = self.cached_score();
@@ -1189,27 +1223,7 @@ impl Entity for PlayerEntity {
         false
     }
 
-    /// Sends `MovePlayerPacket` for another player's absolute position/rotation update,
-    /// instead of falling back to the base `Entity::move_absolute` default (which only
-    /// updates internal state and sends nothing to the Bedrock client).
-    ///
-    /// This is a real, live dispatch bug fix: `PlayerEntity` (this type) is what
-    /// `JavaAddEntityTranslator::handle_player_spawn` / `JavaPlayerInfoUpdateTranslator`
-    /// insert into `EntityCache` as `Arc<dyn Entity>` for other players, and the
-    /// `JavaMoveEntityPos(Rot)?`/`JavaEntityPositionSyncTranslator` etc. translators
-    /// (`crate::translator::protocol::java::{move_entity_pos, move_entity_pos_rot,
-    /// entity_position_sync}`) look entities up from that cache and call
-    /// `entity.move_absolute(...)`/`move_relative(...)` through `&dyn Entity` generically,
-    /// the same as for any mob. Without this override, every other player's position
-    /// update after their initial spawn packet silently updated only this struct's stored
-    /// position with no packet ever reaching the client, so other players appeared frozen
-    /// in place.
-    ///
-    /// Ported from: Java's `AvatarEntity.moveAbsoluteRaw(Vector3f, float, float, float,
-    /// boolean, boolean)`. Java's `this instanceof SessionPlayerEntity` checks are always
-    /// `false` here - `SessionPlayerEntity` is a separate Rust type with its own `Entity`
-    /// impl (the session's own player's movement is driven client-side, see
-    /// `EntityRef::SessionPlayer` in `session.rs`, which never reaches this method).
+    /// Ported from: `AvatarEntity.moveAbsoluteRaw`
     fn move_absolute(
         &self,
         position: Vec3f,
@@ -1220,35 +1234,15 @@ impl Entity for PlayerEntity {
         teleported: bool,
         session: &GeyserSession,
     ) {
-        self.base.set_position(position);
-        self.base.set_yaw(yaw);
-        self.base.set_pitch(pitch);
-        self.base.set_head_yaw(head_yaw);
-        self.base.set_on_ground(on_ground);
-
-        let packet = build_move_player_packet(
-            self.geyser_id(),
-            position,
-            pitch,
-            yaw,
-            head_yaw,
-            on_ground,
-            teleported,
-        );
-        session.send_packet(&packet);
-
+        self.base.move_absolute_raw(position, yaw, pitch, head_yaw, on_ground, teleported);
+        self.send_position(session, teleported);
         if teleported {
-            // As of 1.19.0, head yaw seems to be ignored during teleports.
-            self.base.update_head_look_rotation(head_yaw);
+            // As of 1.19.0, head yaw seems to be ignored during teleports
+            self.send_position(session, false);
         }
     }
 
-    /// Sends `MovePlayerPacket` for another player's relative position/rotation update.
-    /// See `move_absolute` above for why this override is necessary - same dead-dispatch
-    /// gap, same fix.
-    ///
-    /// Ported from: Java's `AvatarEntity.moveRelativeRaw(double, double, double, float,
-    /// float, float, boolean)`.
+    /// Ported from: `AvatarEntity.moveRelativeRaw`
     fn move_relative(
         &self,
         delta_x: f64,
@@ -1260,37 +1254,25 @@ impl Entity for PlayerEntity {
         on_ground: bool,
         session: &GeyserSession,
     ) {
-        // Matches the /4096 short-delta convention used by `EntityBase::move_relative_raw`
-        // and `CachedEntityWithType::move_relative` elsewhere in this port.
-        let pos = self.base.position();
-        let new_pos = Vec3f::new(
-            pos.x + (delta_x / 4096.0) as f32,
-            pos.y + (delta_y / 4096.0) as f32,
-            pos.z + (delta_z / 4096.0) as f32,
-        );
-        self.base.set_position(new_pos);
-        self.base.set_yaw(yaw);
-        self.base.set_pitch(pitch);
-        self.base.set_head_yaw(head_yaw);
-        self.base.set_on_ground(on_ground);
+        self.base.move_relative_raw(delta_x, delta_y, delta_z, yaw, pitch, head_yaw, on_ground);
+        self.send_position(session, false);
+    }
 
-        // Relative moves are never teleports (matches Java's `moveRelativeRaw`, which
-        // always uses `MovePlayerPacket.Mode.NORMAL` for `PlayerEntity`).
-        let packet = build_move_player_packet(
-            self.geyser_id(),
-            new_pos,
-            pitch,
-            yaw,
-            head_yaw,
-            on_ground,
-            false,
-        );
-        session.send_packet(&packet);
+    /// Ported from: `Entity.teleport`
+    fn teleport(
+        &self,
+        session: &GeyserSession,
+        position: vek::Vec3<f32>,
+        yaw: f32,
+        pitch: f32,
+        on_ground: bool,
+    ) {
+        let position = Vec3f::new(position.x, position.y, position.z);
+        self.move_absolute(position, yaw, pitch, yaw, on_ground, false, session);
     }
 }
 
-/// Builds the `MovePlayerPacket` sent by `PlayerEntity`'s `move_absolute`/`move_relative`
-/// overrides above. Split out as a pure function (no `&GeyserSession` dependency) so the
+/// Builds the `MovePlayerPacket` for another player or a placed head. Split out as a pure function (no `&GeyserSession` dependency) so the
 /// mode/teleportation-cause selection logic - the part most likely to regress - is directly
 /// unit-testable; see `move_player_packet_tests` below.
 ///

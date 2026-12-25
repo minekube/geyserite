@@ -16,7 +16,6 @@ use bedrock_protocol_rs::network::Connection;
 use tokio::sync::mpsc;
 use tracing::{debug, info, trace, warn};
 
-use geyserite_api::GeyserConnection;
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
 use super::handler::{PacketHandler, PacketResult};
