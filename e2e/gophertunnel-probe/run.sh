@@ -83,14 +83,19 @@ case "$AUTH_TYPE" in
 esac
 cat > "$RUN_DIR/config.yml" <<EOF
 bedrock:
-  address: 0.0.0.0:$PORT
+  address: 0.0.0.0
+  port: $PORT
   # gophertunnel dials RakNet, which needs a UDP port besides NetherNet's
   transport: both
   webrtc-port: $((PORT + 100))
-  motd1: "Geyserite"
-  motd2: "Probe"
-  server_name: "Geyserite"
-remote:
+motd:
+  primary-motd: "Geyserite"
+  secondary-motd: "Probe"
+  passthrough-motd: false
+  passthrough-player-counts: false
+gameplay:
+  server-name: "Geyserite"
+java:
   address: $JAVA_HOST
   port: $JAVA_PORT
   auth-type: $AUTH_TYPE
@@ -98,8 +103,9 @@ advanced:
   bedrock:
     validate-bedrock-login: $VALIDATE
   floodgate-key-file: $FLOODGATE_KEY_FILE
-  packet-capture:
-    enabled: false
+# This script waits for an English message
+default-locale: en_us
+config-version: 12
 EOF
 
 echo "==> starting Geyserite on udp/$PORT (java $JAVA_HOST:$JAVA_PORT)"
@@ -112,7 +118,7 @@ GEYSERITE_PID=$!
 
 STARTED=0
 for _ in $(seq 1 60); do
-  if grep -q "started successfully" "$RUN_DIR/geyserite.log" 2>/dev/null; then
+  if grep -q "Done (" "$RUN_DIR/geyserite.log" 2>/dev/null; then
     STARTED=1
     break
   fi

@@ -40,8 +40,14 @@ This is an **active port** of [GeyserMC/Geyser](https://github.com/GeyserMC/Geys
 cargo build --release
 
 # Run
-./target/release/geyserite-standalone --config config.yml
+./target/release/geyserite --config config.yml
 ```
+
+The binary needs no other files. The first start writes `config.yml`, in the format of Geyser Standalone, and
+keeps everything else in the same folder: the cache, locales, logs, packs, custom mappings and skulls. A config
+of an older Geyser or Geyserite is updated. Set an option for one run with `--bedrock.port=19133` or, in a
+container, `BEDROCK_PORT=19133`; `--help` lists the arguments. Commands such as `geyser help` and `stop` work
+in the console, and Ctrl+C or SIGTERM stop Geyserite as well.
 
 ### How players connect
 
@@ -54,7 +60,7 @@ Docker, or from an Android emulator (`10.0.2.2`), list that address:
 
 ```yaml
 bedrock:
-  address: 0.0.0.0:19132
+  port: 19132
   signaling:
     advertise-addresses: ["203.0.113.7"]
 ```
@@ -70,7 +76,7 @@ is created in Geyserite's current directory; directories, absolute paths, `.`/`.
 other parent component are rejected so CLI input cannot traverse a symlinked parent.
 
 ```bash
-./target/release/geyserite-standalone --config config.yml \
+./target/release/geyserite --config config.yml \
   --downstream-lifecycle-diagnostic downstream-lifecycle.jsonl
 ```
 
