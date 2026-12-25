@@ -9,7 +9,6 @@ use crate::entity::class::living::{HappyGhastEntity, StriderEntity};
 use crate::entity::class::{Cx, Rotation};
 use crate::entity::spectate::calculate_view_vector;
 use crate::entity::{send_dirty_entity_data, Entity, EntityFlag, JavaEntityType, Vec3f};
-use crate::inventory::GeyserItemStack;
 use crate::level::block::{
     get_fluid, get_lava_height, get_slipperiness, get_water_height, BlockClass, BlockState, Fluid,
 };
@@ -1109,22 +1108,14 @@ fn can_simulate(session: &GeyserSession, vehicle: &dyn Entity) -> bool {
         return false;
     }
     let is_saddled = base.get_flag(EntityFlag::Saddled);
-    let holds = |item: &str| {
-        let inventory = session.player_inventory().read();
-        let is_item = |stack: &GeyserItemStack| {
-            let mapping = session.item_mappings().get_mapping(stack.java_id());
-            mapping.is_some_and(|mapping| mapping.java_identifier == item)
-        };
-        is_item(inventory.item_in_hand()) || is_item(inventory.offhand())
-    };
+    let cx = Cx::new(session, vehicle);
     match kind {
         VehicleKind::Boat => !session.in_client_predicted_vehicle(),
         VehicleKind::Horse => is_saddled && !session.in_client_predicted_vehicle(),
         VehicleKind::Camel | VehicleKind::Nautilus => is_saddled,
-        VehicleKind::Pig => is_saddled && holds("minecraft:carrot_on_a_stick"),
-        VehicleKind::Strider => is_saddled && holds("minecraft:warped_fungus_on_a_stick"),
+        VehicleKind::Pig => is_saddled && cx.is_player_holding("carrot_on_a_stick"),
+        VehicleKind::Strider => is_saddled && cx.is_player_holding("warped_fungus_on_a_stick"),
         VehicleKind::HappyGhast => {
-            let cx = Cx::new(session, vehicle);
             cx.class().find::<HappyGhastEntity>().is_some_and(|ghast| ghast.can_be_steered(cx))
         }
     }

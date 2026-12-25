@@ -54,7 +54,8 @@ impl fmt::Display for MessageType {
 pub struct PacketContext {
     pub direction: MessageDirection,
     pub java_state: ProtocolState,
-    /// The version of the Bedrock client
+    /// The version whose format packets of Bedrock have. The protocol version of the client, but 2169 for
+    /// 26.40 to 26.43, which share 2168 with 26.44 and not its format of removed scores.
     pub bedrock_protocol: i32,
 }
 

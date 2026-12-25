@@ -7,14 +7,14 @@
 //! that don't change the wire protocol). Java's `SUPPORTED_BEDROCK_VERSIONS` is a flat
 //! list of `MinecraftVersion` entries (one per alias string), and `DEFAULT_BEDROCK_VERSION`
 //! is the *last* alias registered overall - not just the last codec's first alias.
-//! The versions are those of Geyser `c1372cfba`, and the ones before 26.40 that it dropped.
+//! The versions are those of Geyser `c1372cfba`.
 
 /// Protocol version info for a Bedrock version
 #[derive(Debug, Clone)]
 pub struct BedrockProtocol {
-    /// Protocol version number (e.g., 686)
+    /// Protocol version number (e.g., 2259)
     pub protocol: i32,
-    /// Minecraft version strings accepted for this protocol (e.g., `["26.0", "26.1"]`),
+    /// Minecraft version strings accepted for this protocol (e.g., `["26.70", "26.71"]`),
     /// in ascending order. The last entry is this codec's "canonical" version.
     pub minecraft_versions: &'static [&'static str],
 }
@@ -22,22 +22,6 @@ pub struct BedrockProtocol {
 /// All supported Bedrock protocol versions
 /// Strict ascending order
 pub static SUPPORTED_PROTOCOLS: &[BedrockProtocol] = &[
-    BedrockProtocol {
-        protocol: 924,
-        minecraft_versions: &["26.0", "26.1", "26.2", "26.3"],
-    },
-    BedrockProtocol {
-        protocol: 944,
-        minecraft_versions: &["26.10"],
-    },
-    BedrockProtocol {
-        protocol: 975,
-        minecraft_versions: &["26.20", "26.21", "26.22", "26.23"],
-    },
-    BedrockProtocol {
-        protocol: 1001,
-        minecraft_versions: &["26.30", "26.31", "26.32", "26.33", "26.34"],
-    },
     BedrockProtocol {
         protocol: 2168,
         minecraft_versions: &["26.40", "26.41", "26.42", "26.43", "26.44"],
@@ -69,7 +53,7 @@ pub const DEFAULT_BEDROCK_PROTOCOL: i32 = 2259;
 pub const DEFAULT_BEDROCK_VERSION: &str = "26.71";
 
 /// Minimum supported protocol version
-pub const MIN_BEDROCK_PROTOCOL: i32 = 924;
+pub const MIN_BEDROCK_PROTOCOL: i32 = 2168;
 
 /// Get protocol info for a given version number
 pub fn get_protocol(version: i32) -> Option<&'static BedrockProtocol> {
@@ -143,17 +127,19 @@ mod tests {
 
     #[test]
     fn test_protocol_lookup() {
-        assert!(is_supported(924));
-        assert!(is_supported(1001));
         assert!(is_supported(2168));
         assert!(is_supported(2169));
         assert!(is_supported(2259));
-        assert!(!is_supported(999));
+        // Geyser dropped 26.34 and older
+        for version in [924, 944, 975, 1001] {
+            assert!(!is_supported(version));
+        }
+        assert!(!is_supported(2260));
     }
 
     #[test]
     fn test_version_string() {
-        assert_eq!(version_string(975), Some("26.23"));
+        assert_eq!(version_string(2193), Some("26.52"));
         assert_eq!(version_string(999), None);
     }
 
@@ -167,15 +153,15 @@ mod tests {
     }
 
     #[test]
-    fn test_protocol_924_accepts_all_aliases() {
+    fn test_protocol_2168_accepts_all_aliases() {
         // Client-reported protocol negotiation is purely numeric (see
         // handle_request_network_settings), so all these aliases resolve to
         // the same supported protocol.
-        assert!(is_supported(924));
-        let protocol = get_protocol(924).unwrap();
+        assert!(is_supported(2168));
+        let protocol = get_protocol(2168).unwrap();
         assert_eq!(
             protocol.minecraft_versions,
-            &["26.0", "26.1", "26.2", "26.3"]
+            &["26.40", "26.41", "26.42", "26.43", "26.44"]
         );
     }
 
@@ -193,11 +179,7 @@ mod tests {
         assert_eq!(
             rows,
             vec![
-                (924, &["26.0", "26.1", "26.2", "26.3"] as &[_]),
-                (944, &["26.10"]),
-                (975, &["26.20", "26.21", "26.22", "26.23"]),
-                (1001, &["26.30", "26.31", "26.32", "26.33", "26.34"]),
-                (2168, &["26.40", "26.41", "26.42", "26.43", "26.44"]),
+                (2168, &["26.40", "26.41", "26.42", "26.43", "26.44"] as &[_]),
                 (2169, &["26.45"]),
                 (2193, &["26.50", "26.51", "26.52"]),
                 (2225, &["26.60", "26.61", "26.62", "26.63", "26.64", "26.65", "26.66"]),
@@ -208,17 +190,12 @@ mod tests {
 
     #[test]
     fn test_all_versions() {
-        let versions = all_supported_versions();
-        assert!(versions.contains("26.1"));
-        assert!(versions.contains("26.2"));
-        assert!(versions.contains("26.3"));
-        assert!(versions.contains("26.10"));
-        assert!(versions.contains("26.23"));
-        assert!(versions.contains("26.33"));
-        assert!(versions.contains("26.40"));
-        assert!(versions.contains("26.44"));
-        assert!(versions.contains("26.45"));
-        assert!(versions.ends_with("26.70, 26.71"));
+        // Clients that can't join read this
+        assert_eq!(
+            all_supported_versions(),
+            "26.40, 26.41, 26.42, 26.43, 26.44, 26.45, 26.50, 26.51, 26.52, \
+             26.60, 26.61, 26.62, 26.63, 26.64, 26.65, 26.66, 26.70, 26.71"
+        );
     }
 
     #[test]

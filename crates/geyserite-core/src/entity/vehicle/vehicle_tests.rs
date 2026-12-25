@@ -8,6 +8,7 @@ use geyserite_protocol_java::packets::serverbound::ServerboundMoveVehiclePacket;
 
 use super::*;
 use crate::entity::vehicle::VehicleAttribute;
+use crate::inventory::GeyserItemStack;
 use crate::level::java_dimension::JavaDimension;
 use crate::translator::protocol::bedrock::player_auth_input::tests::{spawn, standing_player};
 
@@ -445,4 +446,100 @@ async fn a_boost_and_a_moved_vehicle_are_known_when_the_player_gets_on_again() {
         .with_mounted_vehicle(|it| (it.component().move_speed, it.component().bounding_box.bottom_center(), it.is_boosting()))
         .unwrap();
     assert_eq!((speed, center, boost), (0.4, (4.5, 64.0, 4.5), true));
+}
+
+/// Otherwise the animal would be too fast once more for the player who gets on afterwards
+#[tokio::test]
+async fn a_boost_runs_out_while_somebody_else_rides() {
+    use crate::entity::PlayerEntity;
+    use crate::translator::protocol::java::set_equipment::JavaSetEquipmentTranslator;
+    use crate::translator::PacketTranslator;
+    use geyserite_protocol_java::packets::{
+        ClientboundSetEquipmentPacket, EquipmentEntryJava, EquipmentSlotJava, ItemStackJava,
+    };
+    use uuid::Uuid;
+
+    const OTHER: i32 = 9;
+    for (kind, stick) in [(EntityType::Pig, "minecraft:carrot_on_a_stick"), (EntityType::Strider, "minecraft:warped_fungus_on_a_stick")] {
+        for (rider, has_stick, saddled, runs_out) in [
+            (EntityType::Player, true, true, true),
+            (EntityType::Player, false, true, false),
+            (EntityType::Player, true, false, false),
+            (EntityType::Zombie, true, true, false),
+        ] {
+            let (session, animal) = riding(kind, (8.5, 64.0, 8.5)).await;
+            session.dismount_client_vehicle(animal.as_ref());
+            session.player_entity().base().set_vehicle(None);
+
+            let rider_id = if rider == EntityType::Player {
+                let alex = Arc::new(PlayerEntity::new(OTHER as u64, Uuid::from_u128(1), Some("Alex".to_owned()), None));
+                alex.base().set_entity_id(OTHER);
+                assert!(session.entity_cache().read().cache_entity(alex.clone()));
+                alex.geyser_id()
+            } else {
+                spawn(&session, OTHER, rider, (8.5, 65.0, 8.5)).geyser_id()
+            };
+            if has_stick {
+                let item = ItemStackJava {
+                    item_id: session.item_mappings().get_by_identifier(stick).unwrap().java_id,
+                    count: 1,
+                    data_components: geyserite_protocol_java::data::DataComponents::new(),
+                };
+                let equipment = vec![EquipmentEntryJava { slot: EquipmentSlotJava::OffHand, item }];
+                JavaSetEquipmentTranslator.translate(&session, ClientboundSetEquipmentPacket { entity_id: OTHER, equipment });
+            }
+            animal.base().set_flag(EntityFlag::Saddled, saddled);
+            animal.base().set_passengers(vec![rider_id]);
+            session.change_vehicle(animal.as_ref(), |it| it.start_boost(5));
+            for _ in 0..5 {
+                session.tick();
+            }
+            let mut is_boosting = true;
+            session.change_vehicle(animal.as_ref(), |it| is_boosting = it.is_boosting());
+            assert_eq!(!is_boosting, runs_out, "{kind:?} {rider:?} {has_stick} {saddled}");
+        }
+    }
+}
+
+/// The server may tell about the new vehicle before it tells that the player left the old one
+#[tokio::test]
+async fn a_direct_change_to_another_vehicle_leaves_the_old_one() {
+    use crate::translator::protocol::java::set_passengers::{ClientboundSetPassengersPacket, JavaSetPassengersTranslator};
+    use crate::translator::PacketTranslator;
+    use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+
+    const OLD: i32 = 7;
+    const NEW: i32 = 9;
+    for (kind, new_one_first) in [
+        (EntityType::Camel, true),
+        (EntityType::Camel, false),
+        (EntityType::Nautilus, true),
+        (EntityType::HappyGhast, true),
+        (EntityType::HappyGhast, false),
+    ] {
+        let (session, old) = riding(kind, (8.5, 64.0, 8.5)).await;
+        let camera = || session.player_entity().base().get_entity_data(entity_data_id::SEAT_THIRD_PERSON_CAMERA_RADIUS);
+        if kind == EntityType::HappyGhast {
+            assert_eq!(camera(), Some(EntityDataValue::Float(8.0)));
+        } else {
+            session.change_vehicle(old.as_ref(), |it| it.start_dash(session.ticks()));
+            session.tick();
+            assert!(old.base().get_flag(EntityFlag::HasDashCooldown));
+        }
+
+        let pig = spawn(&session, NEW, EntityType::Pig, (8.5, 64.0, 8.5));
+        let player = session.player_entity().entity_id();
+        let mut packets = [(NEW, vec![player]), (OLD, vec![])];
+        if !new_one_first {
+            packets.reverse();
+        }
+        for (entity_id, passenger_ids) in packets {
+            JavaSetPassengersTranslator.translate(&session, ClientboundSetPassengersPacket { entity_id, passenger_ids });
+        }
+        assert_eq!(session.mounted_vehicle_id(), Some(pig.geyser_id()));
+        assert!(!old.base().get_flag(EntityFlag::HasDashCooldown), "{kind:?} {new_one_first}");
+        if kind == EntityType::HappyGhast {
+            assert_eq!(camera(), Some(EntityDataValue::Float(4.0)), "{new_one_first}");
+        }
+    }
 }

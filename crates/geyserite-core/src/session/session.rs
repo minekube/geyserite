@@ -43,8 +43,8 @@ use super::cache::{
 };
 use crate::entity::spectate::SpectateMode;
 use crate::entity::class::Cx;
-use crate::entity::{Entity, EntityBase, EntityFlag, SessionPlayerEntity, Vec3f};
-use crate::entity::vehicle::{should_simulate, VehicleController, VehicleKind};
+use crate::entity::{Entity, EntityBase, EntityFlag, JavaEntityType, SessionPlayerEntity, Vec3f};
+use crate::entity::vehicle::{VehicleController, VehicleKind};
 use crate::erosion::{self, Erosion};
 use crate::geyser::Geyser;
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
@@ -785,7 +785,7 @@ impl GeyserSession {
         let (taken, others): (Vec<_>, Vec<_>) =
             std::mem::take(&mut *sent).into_iter().partition(|packet| packet.starts_with(&id));
         *sent = others;
-        let version = self.protocol_version();
+        let version = self.upstream.read().codec_version();
         taken
             .iter()
             .map(|packet| P::deserialize(&mut packet.slice(id.len()..), version).expect("it was just sent"))
@@ -1445,20 +1445,19 @@ impl GeyserSession {
         }
     }
 
-    /// Remove the mounted component after Java confirms the dismount.
+    /// The player got off. They may be on another vehicle already.
     pub fn dismount_client_vehicle(&self, vehicle: &dyn Entity) {
-        if self.mounted_vehicle_id() != Some(vehicle.geyser_id()) {
-            return;
+        if self.mounted_vehicle_id() == Some(vehicle.geyser_id()) {
+            let controller = self.mounted_vehicle.write().take();
+            *vehicle.base().parked_vehicle().lock() = controller;
         }
-        let kind = self.mounted_vehicle_kind();
-        let camera_distance = self.with_mounted_vehicle(VehicleController::camera_distance).flatten();
-        let controller = self.mounted_vehicle.write().take();
-        *vehicle.base().parked_vehicle().lock() = controller;
+        let camera_distance = vehicle.base().parked_vehicle().lock().as_ref().and_then(|it| it.camera_distance());
         if let Some(distance) = camera_distance {
             // What Java has for everything else
             set_camera_distance(self.player_entity().base(), 4.0, distance);
         }
         // Otherwise it stays in its dash animation
+        let kind = VehicleKind::from_java_type(vehicle.java_entity_type());
         if matches!(kind, Some(VehicleKind::Camel | VehicleKind::Nautilus)) {
             vehicle.base().set_flag(EntityFlag::HasDashCooldown, false);
             crate::entity::send_dirty_entity_data(self, vehicle);
@@ -1495,10 +1494,20 @@ impl GeyserSession {
         }
     }
 
-    /// Counts how long the vehicle is still faster, if the player steers it.
-    pub fn tick_vehicle_boost(&self, vehicle: &dyn Entity) {
-        if self.mounted_vehicle_id() == Some(vehicle.geyser_id()) && should_simulate(self, vehicle) {
-            self.change_mounted_vehicle(vehicle.geyser_id(), VehicleController::tick_boost);
+    /// Counts how long an animal is still faster, if a player steers it with the stick. That can also
+    /// be somebody else.
+    pub fn tick_vehicle_boost(&self, vehicle: &dyn Entity, stick: &str) {
+        let cx = Cx::new(self, vehicle);
+        let is_steered = if cx.is_ridden_by_player() {
+            cx.is_player_holding(stick)
+        } else {
+            let rider = vehicle.base().passengers().first().and_then(|id| cx.entity_by_geyser_id(*id));
+            rider.is_some_and(|rider| {
+                rider.java_entity_type() == JavaEntityType::Player && Cx::new(self, rider.as_ref()).is_holding(stick)
+            })
+        };
+        if is_steered && vehicle.base().get_flag(EntityFlag::Saddled) {
+            self.change_vehicle(vehicle, VehicleController::tick_boost);
         }
     }
 
@@ -4057,48 +4066,14 @@ impl GeyserSession {
         self.waypoint_cache.write().clear();
     }
 
-    /// Get the locator-bar tint color tracked for a player's waypoint, if any.
-    ///
-    /// Based on Java's `WaypointCache.getWaypointColor(UUID)` method.
-    pub fn waypoint_color(&self, player_uuid: &uuid::Uuid) -> Option<super::cache::WaypointColor> {
-        self.waypoint_cache.read().get_color(player_uuid)
-    }
-
-    /// Handle a player becoming listed (visible in tab list)
-    ///
-    /// Based on Java's WaypointCache.listPlayer() method.
-    /// When a player doesn't have a waypoint, sends a HIDE packet to prevent
-    /// Bedrock from auto-showing them on the locator bar. When a player *does*
-    /// have a waypoint, switches it from a fake player-list-backed entity over
-    /// to this real one.
-    pub fn waypoint_list_player(&self, player: &crate::entity::PlayerEntity) {
-        self.waypoint_cache.write().list_player(self, player);
-    }
-
-    /// Handle a player becoming unlisted (removed from tab list)
-    ///
-    /// Based on Java's WaypointCache.unlistPlayer() method.
-    ///
-    /// When a player is unlisted from the tab list but still has a waypoint,
-    /// the waypoint switches from using the player's real entity to a fake
-    /// player-list-backed one, so it remains visible even though the player
-    /// entity is no longer listed.
-    pub fn waypoint_unlist_player(&self, player: &crate::entity::PlayerEntity) {
-        self.waypoint_cache.write().unlist_player(self, player);
-    }
-
     /// Attach an already-tracked native waypoint to a newly spawned entity.
     pub fn waypoint_add_entity(&self, entity: &dyn crate::entity::Entity) {
-        if super::cache::waypoint_cache::uses_26_10_waypoint_packet(self) {
-            self.waypoint_cache.write().add_entity(self, entity);
-        }
+        self.waypoint_cache.write().add_entity(self, entity);
     }
 
     /// Detach a native waypoint before its target entity is discarded.
     pub fn waypoint_remove_entity(&self, entity: &dyn crate::entity::Entity) {
-        if super::cache::waypoint_cache::uses_26_10_waypoint_packet(self) {
-            self.waypoint_cache.write().remove_entity(self, entity);
-        }
+        self.waypoint_cache.write().remove_entity(self, entity);
     }
 
     // ==================== Firework Rocket Elytra Boosting ====================
@@ -4756,8 +4731,7 @@ mod connect_tests {
         let commands = session.take_sent::<SetCommandsEnabledPacket>();
         assert_eq!(commands[0].commands_enabled, start.commands_enabled);
 
-        let expected = if session.protocol_version() >= 975 { 1 } else { 0 };
-        assert_eq!(session.take_sent::<VoxelShapesPacket>().len(), expected);
+        assert_eq!(session.take_sent::<VoxelShapesPacket>().len(), 1);
 
         let speed = &session.take_sent::<UpdateAttributesPacket>()[0].attributes[0];
         assert_eq!((speed.name.as_str(), speed.value, speed.maximum), ("minecraft:movement", 0.1, 1024.0));
@@ -4772,7 +4746,7 @@ mod connect_tests {
     #[tokio::test]
     async fn the_time_goes_on_when_a_tick_fails() {
         use crate::entity::class::EntityClass;
-        use crate::entity::{EntityBase, EntityDefinition, ENTITY_DEFINITIONS, JavaEntityType};
+        use crate::entity::{EntityBase, EntityDefinition, ENTITY_DEFINITIONS};
 
         static TICKED: AtomicU64 = AtomicU64::new(0);
 
