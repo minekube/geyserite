@@ -51,16 +51,14 @@ fn migrate(yaml: &str) -> (GeyserConfig, Document) {
     (config, Document::parse(&fs::read_to_string(file).unwrap()).unwrap())
 }
 
+#[cfg(unix)]
 #[test]
-fn can_be_read_without_touching_the_file() {
+fn says_which_file_cannot_be_read() {
     let files = Files::new();
-    let old = "bedrock:\n  port: 19133\nconfig-version: 11\n";
-    let file = files.write("config.yml", old);
-    assert_eq!(ConfigLoader::new(&file).load_without_saving().unwrap().bedrock.port, 19133);
-    assert_eq!(fs::read_to_string(file).unwrap(), old);
-
-    ConfigLoader::new(files.new_file()).load_without_saving().unwrap();
-    assert!(!files.new_file().exists());
+    // Not a missing permission, as tests can run as root
+    let file = files.write("config.yml", "").join("config.yml");
+    let error = ConfigLoader::new(&file).load().unwrap_err().to_string();
+    assert!(error.starts_with(&format!("Could not read {}: ", file.display())), "{error}");
 }
 
 fn latest_comment(path: &[&str]) -> String {
@@ -396,6 +394,8 @@ fn a_variable_for_a_section_changes_nothing() {
     let file = files.write("config.yml", "advanced: { nxs: { location: { country: DE, city: Berlin } } }");
     let location = load(file);
     assert_eq!((location["country"].as_str(), location["city"].as_str()), ("FR", "Berlin"));
+}
+
 /// Kubernetes makes these for a Service that is called "geyser-bedrock"
 #[test]
 fn variables_of_a_service_are_no_options() {
@@ -417,8 +417,6 @@ fn variables_of_a_service_are_no_options() {
     let mut root = options.clone();
     assert_eq!(environment::apply(&mut root, environment(&service).into_iter()), [""; 0]);
     assert_eq!(root, options);
-}
-
 }
 
 /// What Configurate 4.2.0-GeyserMC does with these

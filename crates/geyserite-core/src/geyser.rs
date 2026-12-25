@@ -34,7 +34,7 @@ use crate::event::GeyserEventBus;
 use crate::extension::GeyserExtensionManager;
 use crate::item::GeyserCustomItemDefinitionProvider;
 use crate::level::bedrock_dimension::change_bedrock_nether_id;
-use crate::network::{server_status, NetherNetInfo, RunningServer};
+use crate::network::{health, server_status, NetherNetInfo, RunningServer};
 use crate::ping::{GeyserLegacyPingPassthrough, GeyserPingInfo};
 use crate::privacy::{install_panic_hook, PrivacyPolicy};
 use crate::registry::loader::ResourcePackLoader;
@@ -344,6 +344,7 @@ impl Geyser {
         if validates_logins {
             tokio::spawn(prefetch_full_token_keys());
         }
+        let probe = server.probe();
         let news = NewsHandler::start(build_data::branch(), build_data::build_number());
         news.handle_news(NewsItemAction::OnServerStarted);
         *self.running.lock() = Some(Running {
@@ -355,6 +356,7 @@ impl Geyser {
             housekeeping: tokio::spawn(clean_image_cache(self.config_folder(), cache_images)),
             skin_uploader: (has_floodgate_key && validates_logins).then(FloodgateSkinUploader::start),
         });
+        health::announce(self.config_folder(), probe);
         self.started.store(true, Ordering::Release);
         self.shutting_down.store(false, Ordering::Release);
 
@@ -374,7 +376,7 @@ impl Geyser {
             Arc::new(PendingMicrosoftAuthentication::new(config.pending_authentication_timeout));
         // Without online mode nobody needs the file
         *self.saved_auth_chains.write() = (config.remote.auth_type == AuthType::Online)
-            .then(|| SavedAuthChains::load(&self.config_folder, &config.saved_user_logins));
+            .then(|| SavedAuthChains::load(&self.bootstrap.saved_user_logins_folder(), &config.saved_user_logins));
     }
 
     /// Disconnects everyone and frees the ports.
@@ -388,6 +390,7 @@ impl Geyser {
             info!("{}", GeyserLocale::get_locale_string_log("geyser.core.shutdown.kick.done"));
         }
 
+        health::announce(self.config_folder(), None);
         let running = self.running.lock().take();
         if let Some(running) = running {
             running.housekeeping.abort();
@@ -490,7 +493,7 @@ impl Geyser {
         *self.config.write() = Arc::new(config);
     }
 
-    /// The folder of the config, which also has the packs, the extensions and the caches.
+    /// The folder with the packs, the extensions, the caches and everything else that is no config.
     pub fn config_folder(&self) -> &Path {
         &self.config_folder
     }
