@@ -285,8 +285,10 @@ impl SessionPlayerEntity {
         // below, for *other* players) there's no `username` to fall back to here.
         self.base().set_nametag(String::new());
         self.base().set_silent(false);
-        // Reset entity flags to defaults
-        self.base().reset_flags();
+        self.base().reset_entity_data();
+        self.base().set_flag(EntityFlag::PushTowardsClosestSpace, true);
+        // The player hears their own steps
+        self.base().set_flag(EntityFlag::Silent, false);
         self.set_used_item_hand(Hand::MainHand);
         self.set_air_supply(self.base().air_supply_max().into());
 

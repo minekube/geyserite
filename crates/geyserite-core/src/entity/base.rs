@@ -842,15 +842,6 @@ impl EntityBase {
         self.set_flag(EntityFlag::Gliding, (java_flags & 0x80u8 as i8) != 0); // Elytra flying
     }
 
-    /// Reset all entity flags to defaults
-    ///
-    /// Called during respawn when not keeping metadata
-    pub fn reset_flags(&self) {
-        *self.flags.write() =
-            EntityFlags::from([EntityFlag::HasCollision, EntityFlag::HasGravity, EntityFlag::CanClimb]);
-        self.flags_dirty.store(true, Ordering::Release);
-    }
-
     /// Everything there is to know about the entity, for the packet that spawns it.
     pub fn build_entity_data(&self) -> EntityDataMap {
         let mut data = EntityDataMap::new();

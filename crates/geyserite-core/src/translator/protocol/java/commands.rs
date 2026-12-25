@@ -605,7 +605,7 @@ mod tests {
         for (parser, properties, names) in [
             (CommandParser::BlockState, CommandProperties::None, ["poplar_log", "stone"]),
             (CommandParser::ItemStack, CommandProperties::None, ["diamond_sword", "poplar_boat"]),
-            (CommandParser::Resource, resource("minecraft:entity_type"), ["text_display", "poplar_boat"]),
+            (CommandParser::Resource, resource("minecraft:entity_type"), ["marker", "poplar_boat"]),
         ] {
             let ParamKind::Values(values) = context.kind(parser, &properties) else { panic!("{parser:?} has no names") };
             assert!(values.len() > 150, "{}", values.len());
