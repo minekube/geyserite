@@ -275,8 +275,8 @@ pub(super) mod tests {
     #[test]
     fn only_blocks_with_boxes_have_a_collision() {
         let state = |name: &str| JavaBlock::by_identifier(name).unwrap().states().next().unwrap();
-        assert!(BlockCollision::for_state(state("air"), &Arc::new([])).is_none());
-        let shulker_box = BlockCollision::for_state(state("red_shulker_box"), &Arc::new([])).unwrap();
+        assert!(BlockCollision::for_state(state("air"), &Arc::default()).is_none());
+        let shulker_box = BlockCollision::for_state(state("red_shulker_box"), &Arc::default()).unwrap();
         assert_eq!(shulker_box.bounding_boxes().len(), 1);
     }
 
