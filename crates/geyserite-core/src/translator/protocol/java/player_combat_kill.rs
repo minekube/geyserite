@@ -50,7 +50,7 @@ mod tests {
     fn death_cause_converts_components_and_escapes_percent_signs() {
         assert_eq!(
             death_cause(r#"{"text":"100% fatal"}"#, "en_us"),
-            "100%% fatal"
+            "§r100%% fatal"
         );
     }
 }

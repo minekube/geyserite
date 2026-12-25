@@ -219,10 +219,7 @@ pub use section_blocks_update::{
 pub use sound_entity::{ClientboundSoundEntityPacket, JavaSoundEntityTranslator};
 // Re-export Sound types for convenience
 pub use geyserite_protocol_java::data::{Sound, SoundCategory};
-pub use player_chat::{
-    ChatFilterType, ChatTypeHolder, ClientboundPlayerChatPacket, JavaPlayerChatTranslator,
-    MessageSignature,
-};
+pub use player_chat::{ClientboundPlayerChatPacket, JavaPlayerChatTranslator};
 pub use entity_position_sync::{
     ClientboundEntityPositionSyncPacket, JavaEntityPositionSyncTranslator,
 };

@@ -6,11 +6,21 @@
 //! This translator handles setting score values for players/entities.
 
 use crate::session::GeyserSession;
+use crate::translator::text::convert_message_raw;
 use crate::translator::PacketTranslator;
 use std::fmt::Display;
 
 // Re-export protocol packet for java_handler
 pub use geyserite_protocol_java::packets::ClientboundSetScorePacket;
+use geyserite_protocol_java::packets::clientbound::NumberFormat;
+
+/// The text that is shown instead of the score, if any
+pub(super) fn fixed_format(format: Option<&NumberFormat>, locale: &str) -> Option<String> {
+    match format {
+        Some(NumberFormat::Fixed(text)) => Some(convert_message_raw(text, locale)),
+        _ => None,
+    }
+}
 
 /// Translator for Java set score packets
 pub struct JavaSetScoreTranslator;
@@ -18,6 +28,7 @@ pub struct JavaSetScoreTranslator;
 impl PacketTranslator<ClientboundSetScorePacket> for JavaSetScoreTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetScorePacket) {
         let scoreboard = session.scoreboard();
+        let locale = session.locale();
 
         // Check if objective exists
         if scoreboard.get_objective(&packet.objective).is_none() {
@@ -34,7 +45,8 @@ impl PacketTranslator<ClientboundSetScorePacket> for JavaSetScoreTranslator {
             &packet.objective,
             &packet.owner,
             packet.value,
-            packet.display.clone(),
+            packet.display.as_deref().map(|display| convert_message_raw(display, &locale)),
+            fixed_format(packet.number_format.as_ref(), &locale),
         );
 
         // Check if objective has a display slot and trigger update

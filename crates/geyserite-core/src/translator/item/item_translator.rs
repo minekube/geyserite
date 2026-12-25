@@ -1,6 +1,12 @@
 //! Item translator - converts between Java and Bedrock item formats
 //!
 //! Ported from: org/geysermc/geyser/translator/item/ItemTranslator.java
+//! Ported from: org/geysermc/geyser/item/type/Item.java
+//! Ported from: org/geysermc/geyser/item/type/DyeableArmorItem.java
+//! Ported from: org/geysermc/geyser/item/type/EnchantedBookItem.java
+//! Ported from: org/geysermc/geyser/item/type/WolfArmorItem.java
+//! Ported from: org/geysermc/geyser/item/type/WritableBookItem.java
+//! Ported from: org/geysermc/geyser/item/type/WrittenBookItem.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/item/ItemTranslator.java
 //!
 //! This module handles the translation of items between Java Edition and Bedrock Edition.
@@ -8,16 +14,19 @@
 //! to the appropriate format for each platform.
 
 use std::collections::{BTreeMap, HashMap};
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 use crate::inventory::{GeyserItemStack, ItemComponents};
 use crate::item::tooltip_options::{self, TooltipOptions};
-use crate::item::types::PotionItem;
 use crate::item::Rarity;
+use crate::registry::populator::data_component_registry_populator::default_components_for_item;
 use crate::registry::ItemMapping;
 use crate::session::GeyserSession;
 use crate::text::MinecraftLocale;
+use crate::translator::item::item_details;
 use crate::translator::text::convert_message;
 use crate::translator::item::custom_item_translator::GeyserItemPredicateContext;
+use crate::util::item_utils::ItemUtils;
 use bedrock_protocol_rs::packet::BLOCKING_ITEM_IDENTIFIER;
 use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, DataComponents};
 
@@ -52,7 +61,7 @@ impl ItemTranslator {
             // Java's base `Item.translateToBedrock` universally caps a stack to Bedrock's
             // maximum network count, even when the Java item declares a larger max stack size.
             count: item.amount().min(crate::item::BEDROCK_MAX_STACK_SIZE) as u16,
-            damage: 0,
+            damage: mapping.bedrock_data as i16,
             net_id: item.net_id(),
             nbt: None,
             block_runtime_id: 0,
@@ -93,9 +102,28 @@ impl ItemTranslator {
         }
         let components = ItemComponents::from_data_components(&gathered);
         let tooltip = tooltip_options::from_components(&gathered);
+        if let Some(identifier) =
+            item_details::bedrock_identifier(&mapping.java_identifier, &gathered)
+        {
+            let mappings = session.item_mappings();
+            if let Some(runtime_id) = mappings.get_bedrock_definition(&identifier) {
+                if result.runtime_id == mapping.bedrock_runtime_id {
+                    result.runtime_id = runtime_id;
+                }
+                result.identifier = identifier;
+            }
+        }
+        if let Some(damage) = item_details::data_value(
+            &session.registry_cache().read(),
+            &session.locale(),
+            &mapping.java_identifier,
+            &gathered,
+        ) {
+            result.damage = damage;
+        }
         translate_components_to_bedrock(
             session,
-            &mapping.java_identifier,
+            mapping,
             &components,
             &gathered,
             tooltip.as_ref(),
@@ -229,7 +257,7 @@ impl BedrockItemData {
 /// Translate Java item components to Bedrock NBT format
 fn translate_components_to_bedrock(
     session: &GeyserSession,
-    java_identifier: &str,
+    mapping: &ItemMapping,
     components: &ItemComponents,
     data_components: &DataComponents,
     tooltip: &dyn TooltipOptions,
@@ -238,12 +266,6 @@ fn translate_components_to_bedrock(
 ) {
     // Build NBT tag from components
     // Bedrock uses NBT for item metadata
-
-    // Handle damage value (potion items resolve it from PotionContents instead - see
-    // resolve_item_damage's doc comment).
-    if let Some(damage) = resolve_item_damage(java_identifier, components) {
-        result.damage = damage;
-    }
 
     // Handle can_break blocks (adventure mode)
     if let Some(ref blocks) = components.can_break {
@@ -257,7 +279,7 @@ fn translate_components_to_bedrock(
 
     let nbt = build_bedrock_nbt(
         session,
-        java_identifier,
+        mapping,
         components,
         data_components,
         tooltip,
@@ -266,32 +288,6 @@ fn translate_components_to_bedrock(
     if !nbt.is_empty() {
         result.nbt = Some(nbt);
     }
-}
-
-/// Resolve the Bedrock `damage` (aux) value for an item's components.
-///
-/// For `PotionItem`s (`minecraft:potion`/`minecraft:splash_potion`/`minecraft:lingering_potion`)
-/// this resolves from the item's `PotionContents` component instead of the generic
-/// `DataComponentTypes.DAMAGE` component - matching Java's `PotionItem.ignoreDamage()` returning
-/// `true` (see [`PotionItem`]'s doc comment: the Bedrock damage value is a potion-type selector
-/// for these three items, not real durability, and Java's `PotionItem.translateToBedrock`
-/// overrides the base `Item.translateToBedrock` entirely rather than reading `DAMAGE`). Every
-/// other item falls back to the generic `Damage` component, matching the base `Item`'s default
-/// (`ignoreDamage() == false`).
-///
-/// Returns `None` when neither a resolvable potion type nor a `Damage` component is present, in
-/// which case the caller leaves `result.damage` at its prior value.
-fn resolve_item_damage(java_identifier: &str, components: &ItemComponents) -> Option<i16> {
-    if PotionItem::is_potion_item(java_identifier) {
-        if let Some(damage) = components
-            .potion_contents
-            .as_ref()
-            .and_then(PotionItem::resolve_bedrock_damage)
-        {
-            return Some(damage);
-        }
-    }
-    components.damage.map(|d| d as i16)
 }
 
 /// The set of Java item identifiers that are registered as `ArmorItem` (or a subclass of it) in
@@ -368,18 +364,20 @@ fn is_armor_trim_capable(java_identifier: &str) -> bool {
 ///   - List "ench"
 ///     - Compound entries with "id" (short) and "lvl" (short)
 ///   - Byte "Unbreakable" (1 if unbreakable)
+///   - Int "Damage" (how much of the durability is used up)
 ///   - Int "RepairCost" (anvil repair cost)
+///   - Int "GeyserHash" (keeps items apart that only differ in what Bedrock can't show)
 ///   - Int "customColor" (dyed leather armor color)
 ///   - Compound "Trim" (armor trim material/pattern, `ArmorItem`-capable items only)
 fn build_bedrock_nbt(
     session: &GeyserSession,
-    java_identifier: &str,
+    mapping: &ItemMapping,
     components: &ItemComponents,
     data_components: &DataComponents,
     tooltip: &dyn TooltipOptions,
     patch: Option<&DataComponents>,
 ) -> Vec<u8> {
-    use std::collections::HashMap;
+    let java_identifier = mapping.java_identifier.as_str();
 
     let mut tag: HashMap<String, nbtx::Value> = HashMap::new();
 
@@ -425,16 +423,34 @@ fn build_bedrock_nbt(
         }
     }
 
+    item_details::apply(
+        session,
+        java_identifier,
+        data_components,
+        tooltip,
+        &mut tag,
+        &mut lore,
+    );
+
     if tooltip.show_in_tooltip(DataComponentType::AttributeModifiers) {
         if let Some(modifiers) = patch.and_then(DataComponents::get_attribute_modifiers) {
             lore.extend(attribute_lore(session, modifiers, &locale));
         }
     }
     lore.extend(unbreakable_lore(components, tooltip, &locale));
+    if session.advanced_tooltips() && !tooltip_options::hide_tooltip(data_components) {
+        lore.extend(advanced_tooltip(java_identifier, data_components, &locale));
+    }
 
     let rarity = Rarity::from_id(data_components.get_int(DataComponentType::Rarity).unwrap_or(0));
     let mut display: HashMap<String, nbtx::Value> = HashMap::new();
-    if let Some(name) = custom_name(patch, rarity.color(), &locale) {
+    let head_name = || {
+        (java_identifier == "minecraft:player_head")
+            .then(|| item_details::head_name(data_components, &locale))
+            .flatten()
+    };
+    let name = custom_name(patch, mapping, rarity.color(), false, &locale).or_else(head_name);
+    if let Some(name) = name {
         display.insert("Name".to_string(), nbtx::Value::String(name));
     }
     if !lore.is_empty() {
@@ -461,10 +477,7 @@ fn build_bedrock_nbt(
         tag.insert("Unbreakable".to_string(), nbtx::Value::Byte(1));
     }
 
-    // Repair cost
-    if let Some(cost) = components.repair_cost {
-        tag.insert("RepairCost".to_string(), nbtx::Value::Int(cost));
-    }
+    insert_item_state(java_identifier, data_components, &mut tag);
 
     // Dyed color (for leather armor)
     if let Some(color) = components.dyed_color {
@@ -502,22 +515,112 @@ const GLINT_PRESENT: &[&str] = &[
     "minecraft:end_crystal",
 ];
 
+/// Ported from: `Item.translateComponentsToBedrock`, `FishingRodItem.translateComponentsToBedrock`
+fn insert_item_state(
+    java_identifier: &str,
+    components: &DataComponents,
+    tag: &mut HashMap<String, nbtx::Value>,
+) {
+    if let Some(damage) = components.get_int(DataComponentType::Damage) {
+        let damage = ItemUtils::get_correct_bedrock_durability(java_identifier, damage);
+        tag.insert("Damage".to_string(), nbtx::Value::Int(damage));
+    }
+
+    // Java sets repair cost to 0 on all items via default components, that trips up Bedrock
+    // crafting. See https://github.com/GeyserMC/Geyser/issues/5220 for more details
+    if let Some(cost) = components.get_int(DataComponentType::RepairCost).filter(|cost| *cost != 0) {
+        tag.insert("RepairCost".to_string(), nbtx::Value::Int(cost));
+    }
+
+    // Prevents the client from trying to stack items with untranslated components
+    // However, we should only set a hash when the components differ from the default ones,
+    // otherwise Bedrock can't stack these when crafting items since it's predicted recipe output
+    // does not contain the GeyserHash.
+    let is_default = match default_components_for_item(java_identifier) {
+        Some(defaults) => defaults == components,
+        None => components.is_empty(),
+    };
+    if !is_default {
+        tag.insert("GeyserHash".to_string(), nbtx::Value::Int(components_hash(components)));
+    }
+}
+
+fn components_hash(components: &DataComponents) -> i32 {
+    let mut types: Vec<_> = components.component_types().collect();
+    types.sort_unstable_by_key(|component| *component as i32);
+    let mut hasher = DefaultHasher::new();
+    for component in types {
+        (component as i32).hash(&mut hasher);
+        format!("{:?}", components.get(component)).hash(&mut hasher);
+    }
+    hasher.finish() as i32
+}
+
+/// Ported from: `ItemTranslator.addAdvancedTooltips`
+fn advanced_tooltip(
+    java_identifier: &str,
+    components: &DataComponents,
+    locale: &str,
+) -> Vec<String> {
+    let mut lore = Vec::new();
+    let max = default_components_for_item(java_identifier)
+        .and_then(|defaults| defaults.get_int(DataComponentType::MaxDamage))
+        .unwrap_or(0);
+    let damage = components.get_int(DataComponentType::Damage).unwrap_or(0);
+    if max != 0 && damage != 0 {
+        lore.push(convert_message(
+            &format!(
+                r#"{{"translate":"item.durability","color":"white","with":["{}","{max}"]}}"#,
+                max - damage
+            ),
+            locale,
+        ));
+    }
+    lore.push(format!("§r§8{java_identifier}"));
+    lore.push(convert_message(
+        &format!(
+            r#"{{"translate":"item.components","color":"dark_gray","with":["{}"]}}"#,
+            components.component_types().count()
+        ),
+        locale,
+    ));
+    lore
+}
+
 /// The name to show, or `None` if the client's own is right.
+///
+/// `include_all` adds the titles of books, which the client doesn't know inside of shulker boxes.
 ///
 /// Ported from: `ItemTranslator.getCustomName`, without the names of potions with custom effects:
 /// `PotionContents` doesn't keep those effects.
-fn custom_name(patch: Option<&DataComponents>, color: char, locale: &str) -> Option<String> {
-    let patch = patch?;
-    if tooltip_options::hide_tooltip(patch) {
-        return Some(String::new());
+pub(super) fn custom_name(
+    components: Option<&DataComponents>,
+    mapping: &ItemMapping,
+    color: char,
+    include_all: bool,
+    locale: &str,
+) -> Option<String> {
+    if let Some(components) = components {
+        if tooltip_options::hide_tooltip(components) {
+            return Some(String::new());
+        }
+        if let Some(name) = components.get_text_component(DataComponentType::CustomName) {
+            return Some(convert_message(name, locale));
+        }
+        if let Some(book) = components.get_written_book().filter(|_| include_all) {
+            return Some(format!("§r§{color}{}", book.title.raw));
+        }
+        // The reset keeps Bedrock from showing it in italics
+        if let Some(name) = components.get_text_component(DataComponentType::ItemName) {
+            return Some(format!("§r§{color}{}", convert_message(name, locale)));
+        }
     }
-    if let Some(name) = patch.get_text_component(DataComponentType::CustomName) {
-        return Some(convert_message(name, locale));
-    }
-    // The reset keeps Bedrock from showing it in italics
-    patch
-        .get_text_component(DataComponentType::ItemName)
-        .map(|name| format!("§r§{color}{}", convert_message(name, locale)))
+    // Bedrock doesn't have a name for these
+    JAVA_ONLY.contains(&mapping.java_identifier.as_str()).then(|| {
+        let kind = if mapping.is_block { "block" } else { "item" };
+        let key = format!("{kind}.{}", mapping.java_identifier.replace(':', "."));
+        format!("§r§{color}{}", MinecraftLocale::get_locale_string(&key, locale))
+    })
 }
 
 /// The user data of a Bedrock item
@@ -950,53 +1053,44 @@ mod tests {
         assert!(!is_armor_trim_capable("minecraft:carved_pumpkin"));
     }
 
-    #[test]
-    fn test_resolve_item_damage_potion_uses_potion_contents_not_damage_component() {
-        use crate::inventory::Potion;
-        use geyserite_protocol_java::data::PotionContents;
-
-        let mut components = ItemComponents::default();
-        // Healing potion (Java ordinal 24). Also set a bogus `Damage` component to prove it's
-        // ignored for potion items (matches PotionItem.ignoreDamage() == true).
-        components.potion_contents = Some(PotionContents::new(24));
-        components.damage = Some(999);
-
-        let damage = resolve_item_damage("minecraft:splash_potion", &components);
-        assert_eq!(damage, Some(Potion::Healing.bedrock_id()));
+    fn state_of(java_identifier: &str, patch: DataComponents) -> HashMap<String, nbtx::Value> {
+        crate::registry::populator::DataComponentRegistryPopulator::populate();
+        let mut components =
+            default_components_for_item(java_identifier).cloned().unwrap_or_default();
+        patch.apply_patch_to(&mut components);
+        let mut tag = HashMap::new();
+        insert_item_state(java_identifier, &components, &mut tag);
+        tag
     }
 
     #[test]
-    fn test_resolve_item_damage_potion_falls_back_when_unresolvable() {
-        use geyserite_protocol_java::data::PotionContents;
-
-        let mut components = ItemComponents::default();
-        components.potion_contents = Some(PotionContents::new(9999)); // out of range
-        components.damage = Some(5);
-
-        // Unknown potion id: falls back to the generic Damage component, matching Java falling
-        // through to `super.translateToBedrock`'s default handling.
-        let damage = resolve_item_damage("minecraft:lingering_potion", &components);
-        assert_eq!(damage, Some(5));
+    fn items_that_are_as_java_makes_them_stack_with_crafted_ones() {
+        assert!(state_of("minecraft:cobblestone", DataComponents::new()).is_empty());
+        let sword = state_of("minecraft:diamond_sword", DataComponents::new());
+        assert_eq!(sword, HashMap::from([("Damage".to_string(), nbtx::Value::Int(0))]));
     }
 
     #[test]
-    fn test_resolve_item_damage_non_potion_uses_damage_component() {
-        let mut components = ItemComponents::default();
-        components.damage = Some(42);
-        components.potion_contents = None;
-
-        let damage = resolve_item_damage("minecraft:diamond_sword", &components);
-        assert_eq!(damage, Some(42));
+    fn durability_goes_into_the_user_data() {
+        let mut patch = DataComponents::new();
+        patch.set_damage(30);
+        let sword = state_of("minecraft:diamond_sword", patch.clone());
+        assert_eq!(sword["Damage"], nbtx::Value::Int(30));
+        assert!(sword.contains_key("GeyserHash"));
+        // Those of Bedrock last six times as long
+        let rod = state_of("minecraft:fishing_rod", patch);
+        assert_eq!(rod["Damage"], nbtx::Value::Int(180));
     }
 
     #[test]
-    fn test_resolve_item_damage_none_when_nothing_set() {
-        let components = ItemComponents::default();
-        assert_eq!(resolve_item_damage("minecraft:potion", &components), None);
-        assert_eq!(
-            resolve_item_damage("minecraft:diamond_sword", &components),
-            None
-        );
+    fn different_components_have_different_hashes() {
+        let with_model = |model: &str| {
+            let mut patch = DataComponents::new();
+            patch.put(DataComponentType::ItemModel, DataComponentValue::String(model.to_string()));
+            state_of("minecraft:stick", patch)["GeyserHash"].clone()
+        };
+        assert_eq!(with_model("a:b"), with_model("a:b"));
+        assert_ne!(with_model("a:b"), with_model("a:c"));
     }
 
     #[test]
@@ -1012,7 +1106,7 @@ mod tests {
         let visible_data = DataComponents::new();
         let visible = tooltip_options::from_components(&visible_data);
         let lore = translated_lore(&components, visible.as_ref(), "en_us");
-        assert_eq!(lore, ["Existing lore"]);
+        assert_eq!(lore, ["§rExisting lore"]);
         let line = unbreakable_lore(&components, visible.as_ref(), "en_us").unwrap();
         assert!(line.starts_with("§r§9") && line.ends_with("item.unbreakable"), "{line}");
 
@@ -1054,7 +1148,7 @@ mod tests {
         };
         assert_eq!(
             page.get("text"),
-            Some(&nbtx::Value::String("First page".to_string()))
+            Some(&nbtx::Value::String("§rFirst page".to_string()))
         );
         assert_eq!(
             page.get("photoname"),
@@ -1100,7 +1194,7 @@ mod tests {
         };
         assert_eq!(
             page.get("text"),
-            Some(&nbtx::Value::String("Hello".to_string()))
+            Some(&nbtx::Value::String("§rHello".to_string()))
         );
     }
 }

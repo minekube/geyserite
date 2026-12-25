@@ -194,6 +194,36 @@ pub struct ChatDecoration {
     pub translation_key: String,
     /// Parameters used as arguments for the translation
     pub parameters: Vec<ChatDecorationParameter>,
+    /// The style of the whole message, as the JSON object of a text component
+    pub style: serde_json::Map<String, serde_json::Value>,
+}
+
+impl ChatDecoration {
+    /// The message as a text component
+    ///
+    /// Ported from: `MessageTranslator.handleChatPacket`
+    pub fn decorate(&self, message: &str, sender: &str, target: Option<&str>) -> String {
+        use ChatDecorationParameter::{Content, Sender, Target};
+        let json = |component: &str| {
+            serde_json::from_str(component).unwrap_or_else(|_| component.to_string().into())
+        };
+        let arguments: Vec<serde_json::Value> =
+            [(Target, target.unwrap_or(r#""""#)), (Sender, sender), (Content, message)]
+                .into_iter()
+                .filter(|(parameter, _)| self.parameters.contains(parameter))
+                .map(|(_, component)| json(component))
+                .collect();
+        let mut component = self.style.clone();
+        component.insert("translate".to_string(), self.translation_key.clone().into());
+        component.insert("with".to_string(), arguments.into());
+        serde_json::Value::Object(component).to_string()
+    }
+}
+
+/// Ported from: `ChatDecoration.getStyle`
+pub fn chat_style(style: &nbtx::Value) -> serde_json::Map<String, serde_json::Value> {
+    let json = geyserite_protocol_java::data::NbtComponentSerializer::tag_component_to_json(style);
+    serde_json::from_str(&json).unwrap_or_default()
 }
 
 /// A chat type definition

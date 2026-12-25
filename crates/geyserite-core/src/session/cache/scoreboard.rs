@@ -68,6 +68,8 @@ pub struct Objective {
     pub display_name: String,
     /// Render type
     pub render_type: ObjectiveRenderType,
+    /// The text that is shown instead of the scores, if any
+    pub fixed_format: Option<String>,
     /// Display slot (if any)
     pub display_slot: Option<ScoreboardPosition>,
     /// Scores for this objective: owner -> score
@@ -80,17 +82,19 @@ impl Objective {
             name,
             display_name: String::new(),
             render_type: ObjectiveRenderType::Integer,
+            fixed_format: None,
             display_slot: None,
             scores: HashMap::new(),
         }
     }
 
-    pub fn update_properties(&mut self, display_name: String, render_type: ObjectiveRenderType) {
+    pub fn update_properties(&mut self, display_name: String, render_type: ObjectiveRenderType, fixed_format: Option<String>) {
         self.display_name = display_name;
         self.render_type = render_type;
+        self.fixed_format = fixed_format;
     }
 
-    pub fn set_score(&mut self, id: i64, owner: String, value: i32, display: Option<String>) {
+    pub fn set_score(&mut self, id: i64, owner: String, value: i32, display: Option<String>, fixed_format: Option<String>) {
         self.scores.insert(
             owner.clone(),
             Score {
@@ -98,6 +102,7 @@ impl Objective {
                 owner,
                 value,
                 display,
+                fixed_format,
             },
         );
     }
@@ -125,6 +130,8 @@ pub struct Score {
     pub value: i32,
     /// Custom display text
     pub display: Option<String>,
+    /// The text that is shown instead of the value, if any
+    pub fixed_format: Option<String>,
 }
 
 /// A team
@@ -363,11 +370,11 @@ impl Scoreboard {
 
     /// Set a score. Reuses the entry's existing stable ID if it was already present, so
     /// resending it to Bedrock upserts the same row rather than creating a duplicate.
-    pub fn set_score(&self, objective: &str, owner: &str, value: i32, display: Option<String>) {
+    pub fn set_score(&self, objective: &str, owner: &str, value: i32, display: Option<String>, fixed_format: Option<String>) {
         let mut objectives = self.objectives.write();
         if let Some(obj) = objectives.get_mut(objective) {
             let id = obj.scores.get(owner).map(|s| s.id).unwrap_or_else(|| self.next_id());
-            obj.set_score(id, owner.to_string(), value, display);
+            obj.set_score(id, owner.to_string(), value, display, fixed_format);
         }
     }
 
@@ -569,18 +576,33 @@ impl Scoreboard {
                 session,
                 position,
                 objective,
-                objective.scores.iter().map(|(owner, score)| {
+                objective.scores.values().map(|score| {
                     ScoreInfo::for_fake(
                         score.id,
                         objective.name.clone(),
                         score.value,
-                        score.display.as_ref().unwrap_or(owner).clone(),
+                        self.score_name(objective, score),
                     )
                 }),
             );
 
             tracing::trace!("Sent scoreboard update for {:?}: {}", position, obj_name);
         }
+    }
+
+    /// What the sidebar shows for a score
+    ///
+    /// Ported from: `SidebarDisplayScore.update`
+    fn score_name(&self, objective: &Objective, score: &Score) -> String {
+        let mut name = score.display.as_ref().unwrap_or(&score.owner).clone();
+        if let Some(team) = self.get_team_for(&score.owner) {
+            name = team.format_display_name(&name);
+        }
+        if let Some(text) = score.fixed_format.as_ref().or(objective.fixed_format.as_ref()) {
+            name.push_str(" §r");
+            name.push_str(text);
+        }
+        name
     }
 
     /// Removes a display slot's previous objective from Bedrock when it changed or was cleared,
@@ -785,7 +807,7 @@ mod tests {
         let scoreboard = Scoreboard::new();
         scoreboard.register_objective("test");
         scoreboard.update_objective("test", |obj| {
-            obj.update_properties("Test Objective".to_string(), ObjectiveRenderType::Hearts);
+            obj.update_properties("Test Objective".to_string(), ObjectiveRenderType::Hearts, None);
         });
 
         let obj = scoreboard.get_objective("test").unwrap();
@@ -808,7 +830,7 @@ mod tests {
     fn test_set_score() {
         let scoreboard = Scoreboard::new();
         scoreboard.register_objective("kills");
-        scoreboard.set_score("kills", "Player1", 10, None);
+        scoreboard.set_score("kills", "Player1", 10, None, None);
 
         let obj = scoreboard.get_objective("kills").unwrap();
         assert_eq!(obj.scores.get("Player1").unwrap().value, 10);
@@ -818,7 +840,7 @@ mod tests {
     fn test_set_score_with_display() {
         let scoreboard = Scoreboard::new();
         scoreboard.register_objective("money");
-        scoreboard.set_score("money", "Player1", 100, Some("$100".to_string()));
+        scoreboard.set_score("money", "Player1", 100, Some("$100".to_string()), None);
 
         let obj = scoreboard.get_objective("money").unwrap();
         let score = obj.scores.get("Player1").unwrap();
@@ -830,8 +852,8 @@ mod tests {
     fn test_score_update() {
         let scoreboard = Scoreboard::new();
         scoreboard.register_objective("kills");
-        scoreboard.set_score("kills", "Player1", 5, None);
-        scoreboard.set_score("kills", "Player1", 10, None);
+        scoreboard.set_score("kills", "Player1", 5, None, None);
+        scoreboard.set_score("kills", "Player1", 10, None, None);
 
         let obj = scoreboard.get_objective("kills").unwrap();
         assert_eq!(obj.scores.get("Player1").unwrap().value, 10);
@@ -842,8 +864,8 @@ mod tests {
         let scoreboard = Scoreboard::new();
         scoreboard.register_objective("kills");
         scoreboard.register_objective("deaths");
-        scoreboard.set_score("kills", "Player1", 10, None);
-        scoreboard.set_score("deaths", "Player1", 5, None);
+        scoreboard.set_score("kills", "Player1", 10, None, None);
+        scoreboard.set_score("deaths", "Player1", 5, None, None);
 
         scoreboard.reset_score("Player1", Some("kills"));
 
@@ -858,8 +880,8 @@ mod tests {
         let scoreboard = Scoreboard::new();
         scoreboard.register_objective("kills");
         scoreboard.register_objective("deaths");
-        scoreboard.set_score("kills", "Player1", 10, None);
-        scoreboard.set_score("deaths", "Player1", 5, None);
+        scoreboard.set_score("kills", "Player1", 10, None, None);
+        scoreboard.set_score("deaths", "Player1", 5, None, None);
 
         scoreboard.reset_score("Player1", None);
 
@@ -873,9 +895,9 @@ mod tests {
     fn test_multiple_scores_same_objective() {
         let scoreboard = Scoreboard::new();
         scoreboard.register_objective("kills");
-        scoreboard.set_score("kills", "Player1", 10, None);
-        scoreboard.set_score("kills", "Player2", 7, None);
-        scoreboard.set_score("kills", "Player3", 15, None);
+        scoreboard.set_score("kills", "Player1", 10, None, None);
+        scoreboard.set_score("kills", "Player2", 7, None, None);
+        scoreboard.set_score("kills", "Player3", 15, None, None);
 
         let obj = scoreboard.get_objective("kills").unwrap();
         assert_eq!(obj.scores.len(), 3);
@@ -1098,7 +1120,7 @@ mod tests {
         let scoreboard = Scoreboard::new();
         scoreboard.register_objective("test");
         scoreboard.register_team("red");
-        scoreboard.set_score("test", "Player1", 10, None);
+        scoreboard.set_score("test", "Player1", 10, None, None);
         scoreboard.add_players_to_team("red", &["Player1".to_string()]);
 
         scoreboard.clear();
@@ -1150,9 +1172,9 @@ mod tests {
         scoreboard.add_players_to_team("blue", &["Player3".to_string(), "Player4".to_string()]);
 
         // Set scores
-        scoreboard.set_score("kills", "Player1", 10, None);
-        scoreboard.set_score("kills", "Player3", 15, None);
-        scoreboard.set_score("money", "Player1", 500, Some("$500".to_string()));
+        scoreboard.set_score("kills", "Player1", 10, None, None);
+        scoreboard.set_score("kills", "Player3", 15, None, None);
+        scoreboard.set_score("money", "Player1", 500, Some("$500".to_string()), None);
 
         // Display objectives
         scoreboard.display_objective("kills", ScoreboardPosition::Sidebar);
@@ -1341,10 +1363,10 @@ mod tests {
     fn test_score_id_stable_across_value_updates() {
         let scoreboard = Scoreboard::new();
         scoreboard.register_objective("kills");
-        scoreboard.set_score("kills", "Player1", 5, None);
+        scoreboard.set_score("kills", "Player1", 5, None, None);
         let id1 = scoreboard.get_objective("kills").unwrap().scores["Player1"].id;
 
-        scoreboard.set_score("kills", "Player1", 10, None);
+        scoreboard.set_score("kills", "Player1", 10, None, None);
         let id2 = scoreboard.get_objective("kills").unwrap().scores["Player1"].id;
 
         assert_eq!(id1, id2, "updating a score's value must not change its stable ID");
@@ -1354,8 +1376,8 @@ mod tests {
     fn test_score_ids_unique_per_owner() {
         let scoreboard = Scoreboard::new();
         scoreboard.register_objective("kills");
-        scoreboard.set_score("kills", "Player1", 5, None);
-        scoreboard.set_score("kills", "Player2", 7, None);
+        scoreboard.set_score("kills", "Player1", 5, None, None);
+        scoreboard.set_score("kills", "Player2", 7, None, None);
 
         let obj = scoreboard.get_objective("kills").unwrap();
         assert_ne!(obj.scores["Player1"].id, obj.scores["Player2"].id);
@@ -1384,5 +1406,27 @@ mod tests {
     fn test_diff_removed_ids_all_removed() {
         let removed = diff_removed_ids(Some(vec![1, 2, 3]), &[]);
         assert_eq!(removed, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn a_score_is_shown_with_its_team_and_format() {
+        let scoreboard = Scoreboard::new();
+        scoreboard.register_objective("kills");
+        scoreboard.register_team("red");
+        scoreboard.update_team("red", |team| {
+            team.prefix = "[R] ".to_string();
+            team.color = 12;
+        });
+        scoreboard.add_players_to_team("red", &["Steve".to_string()]);
+        let name = |display: Option<&str>, format: Option<&str>| {
+            let [display, format] = [display, format].map(|text| text.map(str::to_string));
+            scoreboard.set_score("kills", "Steve", 1, display, format);
+            let objective = scoreboard.get_objective("kills").unwrap();
+            scoreboard.score_name(&objective, &objective.scores["Steve"])
+        };
+        assert_eq!(name(None, None), "§c[R] §r§cSteve§r§c");
+        scoreboard.update_objective("kills", |objective| objective.fixed_format = Some("all".to_string()));
+        assert_eq!(name(Some("Boss"), None), "§c[R] §r§cBoss§r§c §rall");
+        assert_eq!(name(Some("Boss"), Some("one")), "§c[R] §r§cBoss§r§c §rone");
     }
 }

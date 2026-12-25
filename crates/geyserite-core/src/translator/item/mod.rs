@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/translator/item
 
 pub mod custom_item_translator;
+pub(crate) mod item_details;
 pub mod item_translator;
 mod java_item;
 

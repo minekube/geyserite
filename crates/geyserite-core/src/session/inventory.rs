@@ -36,6 +36,7 @@ use crate::inventory::{
     InventoryHolderRef,
 };
 use crate::item::hashing::hash_stack;
+use crate::translator::item::item_details::{bedrock_identifier, track_lodestone};
 use crate::translator::inventory::{
     plan_auto_crafting, plan_crafting, plan_creative_item, plan_creative_request, plan_request,
     CreativePlan, CreativeRequest, Outcome, PlanResult, Rejected, RequestInfo, RequestPlan,
@@ -204,13 +205,16 @@ impl GeyserSession {
     pub fn track_item(&self, old: &GeyserItemStack, new: &mut GeyserItemStack) {
         if new.is_empty() {
             self.forget_bundle(old);
+            self.remove_lodestone_item(old.net_id());
             return;
         }
         let definition = |item: &GeyserItemStack| {
-            (!item.is_empty())
-                .then(|| self.item_mappings().get_mapping(item.java_id()))
-                .flatten()
-                .map(|mapping| mapping.bedrock_runtime_id)
+            let mapping = self.item_mappings().get_mapping(item.java_id())?;
+            let other = item
+                .component_patch()
+                .and_then(|components| bedrock_identifier(&mapping.java_identifier, components))
+                .and_then(|identifier| self.item_mappings().get_bedrock_definition(&identifier));
+            Some(other.unwrap_or(mapping.bedrock_runtime_id))
         };
         if !old.is_empty() && definition(old) == definition(new) {
             new.set_net_id(old.net_id());
@@ -223,7 +227,9 @@ impl GeyserSession {
             new.set_net_id(self.next_item_net_id());
             self.mark_new_bundle(new.bundle_data_mut());
             self.forget_bundle(old);
+            self.remove_lodestone_item(old.net_id());
         }
+        track_lodestone(self, new);
     }
 
     fn mark_new_bundle(&self, bundle: Option<&mut BundleData>) {

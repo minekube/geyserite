@@ -3779,9 +3779,7 @@ impl MinecraftPacket for ClientboundLevelChunkWithLightPacket {
             let type_id = read_varint(buf)?;
             let block_entity_type = BlockEntityType::from_id(type_id);
 
-            // Read NBT compound tag - bytes consumed, returns None. Block entity NBT
-            // is parsed by the translation layer which uses Bedrock NBT format.
-            let nbt = Self::read_nbt_tag(buf)?;
+            let nbt = read_nullable_nbt(buf)?;
 
             block_entities.push(BlockEntityInfo::new(
                 block_entity_x,
@@ -3807,197 +3805,6 @@ impl MinecraftPacket for ClientboundLevelChunkWithLightPacket {
 }
 
 impl ClientboundLevelChunkWithLightPacket {
-    /// Read NBT tag data from block entities in chunks
-    ///
-    /// This method properly consumes NBT bytes from the buffer but returns None.
-    /// Block entity NBT is handled by the translation layer which converts to
-    /// Bedrock NBT format. Java NBT bytes are read and consumed here to maintain
-    /// correct buffer position; the translation layer re-parses raw chunk data.
-    fn read_nbt_tag(buf: &mut Bytes) -> Result<Option<NbtValue>> {
-        if buf.remaining() < 1 {
-            return Ok(None);
-        }
-
-        // Check tag type - 0 means empty/end tag
-        let tag_type = buf.get_u8();
-        if tag_type == 0 {
-            return Ok(None);
-        }
-
-        // Skip the NBT data properly
-        // This ensures we consume the correct number of bytes
-        Self::skip_nbt_payload(buf, tag_type)?;
-        Ok(None)
-    }
-
-    /// Skip NBT payload based on tag type (Java Edition format)
-    ///
-    /// This properly consumes all bytes for the given NBT tag type.
-    fn skip_nbt_payload(buf: &mut Bytes, tag_type: u8) -> Result<()> {
-        match tag_type {
-        0 => Ok(()), // TAG_End
-        1 => { // TAG_Byte
-            if !buf.has_remaining() {
-                return Err(crate::error::JavaProtocolError::Decoding(
-                    "NBT: buffer too short for byte".to_string(),
-                ));
-            }
-            buf.advance(1);
-            Ok(())
-        }
-        2 => { // TAG_Short
-            if buf.remaining() < 2 {
-                return Err(crate::error::JavaProtocolError::Decoding(
-                    "NBT: buffer too short for short".to_string(),
-                ));
-            }
-            buf.advance(2);
-            Ok(())
-        }
-        3 => { // TAG_Int
-            if buf.remaining() < 4 {
-                return Err(crate::error::JavaProtocolError::Decoding(
-                    "NBT: buffer too short for int".to_string(),
-                ));
-            }
-            buf.advance(4);
-            Ok(())
-        }
-        4 => { // TAG_Long
-            if buf.remaining() < 8 {
-                return Err(crate::error::JavaProtocolError::Decoding(
-                    "NBT: buffer too short for long".to_string(),
-                ));
-            }
-            buf.advance(8);
-            Ok(())
-        }
-        5 => { // TAG_Float
-            if buf.remaining() < 4 {
-                return Err(crate::error::JavaProtocolError::Decoding(
-                    "NBT: buffer too short for float".to_string(),
-                ));
-            }
-            buf.advance(4);
-            Ok(())
-        }
-        6 => { // TAG_Double
-            if buf.remaining() < 8 {
-                return Err(crate::error::JavaProtocolError::Decoding(
-                    "NBT: buffer too short for double".to_string(),
-                ));
-            }
-            buf.advance(8);
-            Ok(())
-        }
-        7 => { // TAG_Byte_Array
-            if buf.remaining() < 4 {
-                return Err(crate::error::JavaProtocolError::Decoding(
-                    "NBT: buffer too short for byte array length".to_string(),
-                ));
-            }
-            let length = buf.get_i32() as usize;
-            if buf.remaining() < length {
-                return Err(crate::error::JavaProtocolError::Decoding(
-                    "NBT: buffer too short for byte array data".to_string(),
-                ));
-            }
-            buf.advance(length);
-            Ok(())
-        }
-        8 => { // TAG_String
-            if buf.remaining() < 2 {
-                return Err(crate::error::JavaProtocolError::Decoding(
-                    "NBT: buffer too short for string length".to_string(),
-                ));
-            }
-            let length = buf.get_u16() as usize;
-            if buf.remaining() < length {
-                return Err(crate::error::JavaProtocolError::Decoding(
-                    "NBT: buffer too short for string data".to_string(),
-                ));
-            }
-            buf.advance(length);
-            Ok(())
-        }
-        9 => { // TAG_List
-            if buf.remaining() < 5 {
-                return Err(crate::error::JavaProtocolError::Decoding(
-                    "NBT: buffer too short for list header".to_string(),
-                ));
-            }
-            let element_type = buf.get_u8();
-            let length = buf.get_i32() as usize;
-            for _ in 0..length {
-                Self::skip_nbt_payload(buf, element_type)?;
-            }
-            Ok(())
-        }
-        10 => { // TAG_Compound
-            loop {
-                if !buf.has_remaining() {
-                    return Err(crate::error::JavaProtocolError::Decoding(
-                        "NBT: buffer too short for compound tag type".to_string(),
-                    ));
-                }
-                let child_type = buf.get_u8();
-                if child_type == 0 {
-                    break; // TAG_End
-                }
-                // Skip name
-                if buf.remaining() < 2 {
-                    return Err(crate::error::JavaProtocolError::Decoding(
-                        "NBT: buffer too short for tag name length".to_string(),
-                    ));
-                }
-                let name_length = buf.get_u16() as usize;
-                if buf.remaining() < name_length {
-                    return Err(crate::error::JavaProtocolError::Decoding(
-                        "NBT: buffer too short for tag name".to_string(),
-                    ));
-                }
-                buf.advance(name_length);
-                // Skip value
-                Self::skip_nbt_payload(buf, child_type)?;
-            }
-            Ok(())
-        }
-        11 => { // TAG_Int_Array
-            if buf.remaining() < 4 {
-                return Err(crate::error::JavaProtocolError::Decoding(
-                    "NBT: buffer too short for int array length".to_string(),
-                ));
-            }
-            let length = buf.get_i32() as usize;
-            if buf.remaining() < length * 4 {
-                return Err(crate::error::JavaProtocolError::Decoding(
-                    "NBT: buffer too short for int array data".to_string(),
-                ));
-            }
-            buf.advance(length * 4);
-            Ok(())
-        }
-        12 => { // TAG_Long_Array
-            if buf.remaining() < 4 {
-                return Err(crate::error::JavaProtocolError::Decoding(
-                    "NBT: buffer too short for long array length".to_string(),
-                ));
-            }
-            let length = buf.get_i32() as usize;
-            if buf.remaining() < length * 8 {
-                return Err(crate::error::JavaProtocolError::Decoding(
-                    "NBT: buffer too short for long array data".to_string(),
-                ));
-            }
-            buf.advance(length * 8);
-            Ok(())
-        }
-        _ => Err(crate::error::JavaProtocolError::Decoding(
-            format!("NBT: unknown tag type: {tag_type}"),
-        )),
-        }
-    }
-
     fn read_light_data(buf: &mut Bytes) -> Result<LightUpdateData> {
         // Sky light mask (BitSet)
         let sky_light_mask = Self::read_bitset(buf)?;
@@ -5142,7 +4949,8 @@ pub enum ChatTypeHolder {
 pub struct ChatTypeDecoration {
     pub translation_key: String,
     pub parameters: Vec<String>,
-    pub style_nbt: Vec<u8>,
+    /// The compound of the style
+    pub style: NbtValue,
 }
 
 /// Custom chat type data
@@ -5358,105 +5166,36 @@ fn write_chat_type_holder(buf: &mut BytesMut, holder: &ChatTypeHolder) {
     }
 }
 
-/// Read a chat type decoration from a buffer
+/// The names of `ChatTypeDecoration.Parameter`, in its order
+const CHAT_TYPE_PARAMETERS: [&str; 3] = ["content", "sender", "target"];
+
+/// Ported from: `MinecraftTypes.readChatTypeDecoration`
 fn read_chat_type_decoration(buf: &mut Bytes) -> Result<ChatTypeDecoration> {
-    let translation_key = read_string(buf)?;
-
-    // Parameters array
-    let param_count = read_varint(buf)? as usize;
-    let mut parameters = Vec::with_capacity(param_count);
-    for _ in 0..param_count {
-        // Each parameter is a VarInt enum value
-        let param_id = read_varint(buf)?;
-        let param_name = match param_id {
-            0 => "sender",
-            1 => "target",
-            2 => "content",
-            _ => "unknown",
-        };
-        parameters.push(param_name.to_string());
-    }
-
-    // Style NBT (optional)
-    if buf.remaining() < 1 {
-        return Err(crate::error::JavaProtocolError::Decoding(
-            "ChatTypeDecoration: not enough bytes for style flag".to_string(),
-        ));
-    }
-    let has_style = buf.get_u8() != 0;
-    let style_nbt = if has_style {
-        // Read NBT compound - for simplicity, just read until we can parse it
-        read_nbt_compound_raw(buf)?
-    } else {
-        Vec::new()
+    let invalid = |error: String| {
+        crate::error::JavaProtocolError::Decoding(format!("ChatTypeDecoration: {error}"))
     };
-
-    Ok(ChatTypeDecoration {
-        translation_key,
-        parameters,
-        style_nbt,
-    })
+    let translation_key = read_string(buf)?;
+    let parameters = (0..read_varint(buf)?)
+        .map(|_| {
+            let id = read_varint(buf)?;
+            let name = usize::try_from(id).ok().and_then(|id| CHAT_TYPE_PARAMETERS.get(id));
+            name.map(|name| name.to_string())
+                .ok_or_else(|| invalid(format!("there is no parameter {id}")))
+        })
+        .collect::<Result<_>>()?;
+    let style = crate::data::read_nbt(buf).map_err(|error| invalid(error.to_string()))?;
+    Ok(ChatTypeDecoration { translation_key, parameters, style })
 }
 
-/// Write a chat type decoration to a buffer
+/// Ported from: `MinecraftTypes.writeChatTypeDecoration`
 fn write_chat_type_decoration(buf: &mut BytesMut, decoration: &ChatTypeDecoration) {
     write_string(buf, &decoration.translation_key);
-
     write_varint(buf, decoration.parameters.len() as i32);
-    for param in &decoration.parameters {
-        let param_id = match param.as_str() {
-            "sender" => 0,
-            "target" => 1,
-            "content" => 2,
-            _ => 0,
-        };
-        write_varint(buf, param_id);
+    for name in &decoration.parameters {
+        let id = CHAT_TYPE_PARAMETERS.iter().position(|parameter| parameter == name);
+        write_varint(buf, id.unwrap_or(0) as i32);
     }
-
-    if decoration.style_nbt.is_empty() {
-        buf.put_u8(0);
-    } else {
-        buf.put_u8(1);
-        buf.put_slice(&decoration.style_nbt);
-    }
-}
-
-/// Read raw NBT compound data (simplified - just reads the bytes)
-fn read_nbt_compound_raw(buf: &mut Bytes) -> Result<Vec<u8>> {
-    // NBT compounds start with TAG_Compound (0x0A) and end with TAG_End (0x00)
-    // For simplicity, we'll just capture the raw bytes
-    let start_pos = buf.remaining();
-    let mut depth = 1;
-    let mut result = Vec::new();
-
-    while buf.remaining() > 0 && depth > 0 {
-        let tag_type = buf.get_u8();
-        result.push(tag_type);
-
-        if tag_type == 0 {
-            // TAG_End
-            depth -= 1;
-        } else if tag_type == 10 {
-            // TAG_Compound
-            // Read name length and name
-            if buf.remaining() >= 2 {
-                let name_len = buf.get_u16() as usize;
-                result.extend_from_slice(&(name_len as u16).to_be_bytes());
-                if buf.remaining() >= name_len {
-                    let name_bytes: Vec<u8> = (0..name_len).map(|_| buf.get_u8()).collect();
-                    result.extend_from_slice(&name_bytes);
-                }
-            }
-            depth += 1;
-        }
-
-        // Safety limit
-        if result.len() > 10000 || (start_pos - buf.remaining()) > 10000 {
-            break;
-        }
-    }
-
-    Ok(result)
+    crate::data::write_nbt(buf, &decoration.style);
 }
 
 /// Read a string with a maximum length
@@ -6064,15 +5803,18 @@ pub struct ClientboundBlockEntityDataPacket {
     pub position: BlockPos,
     /// Block entity type registry ID
     pub block_entity_type: i32,
-    /// NBT data as raw bytes (can be parsed using nbtx)
-    pub nbt: Vec<u8>,
+    /// The data of the block entity, if it has any
+    pub nbt: Option<NbtValue>,
 }
 
 impl MinecraftPacket for ClientboundBlockEntityDataPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         buf.put_i64(self.position.to_packed());
         write_varint(buf, self.block_entity_type);
-        buf.put_slice(&self.nbt);
+        match &self.nbt {
+            Some(nbt) => crate::data::write_nbt(buf, nbt),
+            None => buf.put_u8(0),
+        }
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
@@ -6084,8 +5826,7 @@ impl MinecraftPacket for ClientboundBlockEntityDataPacket {
         let position = BlockPos::from_packed(buf.get_i64());
         let block_entity_type = read_varint(buf)?;
 
-        // Read remaining bytes as raw NBT data
-        let nbt = buf.to_vec();
+        let nbt = read_nullable_nbt(buf)?;
 
         Ok(Self {
             position,
@@ -8837,6 +8578,19 @@ pub struct RegistryEntry {
     pub data: Option<NbtValue>,
 }
 
+/// Reads a tag that may be missing
+///
+/// Ported from: `MinecraftTypes.readCompoundTag`
+fn read_nullable_nbt(buf: &mut Bytes) -> Result<Option<NbtValue>> {
+    if buf.first() == Some(&0) {
+        buf.advance(1);
+        return Ok(None);
+    }
+    crate::data::read_nbt(buf)
+        .map(Some)
+        .map_err(|e| crate::error::JavaProtocolError::Decoding(format!("Failed to read NBT: {e}")))
+}
+
 /// Registry data packet (Configuration state)
 ///
 /// Contains registry entries for biomes, dimensions, etc.
@@ -8860,28 +8614,9 @@ impl MinecraftPacket for ClientboundRegistryDataPacket {
         let mut entries = Vec::with_capacity(entry_count);
         for _ in 0..entry_count {
             let id = read_string(buf)?;
-            // Format: boolean hasData, then if true: NBT tag type + NBT payload (nameless)
             // Based on MCProtocolLib: readNullable(buf, MinecraftTypes::readCompoundTag)
             let has_data = buf.get_u8() != 0;
-            let data = if !has_data {
-                // No data for this entry
-                None
-            } else {
-                // Read NBT: tag type byte followed by nameless NBT payload
-                let tag_type = buf.get_u8();
-                if tag_type == 0 {
-                    // TAG_End means null/empty
-                    None
-                } else {
-                    // Consume NBT payload bytes; registry NBT handled by translation layer
-                    crate::data::skip_nbt_payload(buf, tag_type)
-                        .map_err(|e| crate::error::JavaProtocolError::Decoding(format!(
-                            "Failed to skip registry NBT (type {tag_type}): {e}"
-                        )))?;
-                    // Return empty compound marker - signals data presence
-                    Some(NbtValue::Compound(Default::default()))
-                }
-            };
+            let data = if has_data { read_nullable_nbt(buf)? } else { None };
             entries.push(RegistryEntry { id, data });
         }
 
@@ -9521,6 +9256,13 @@ fn read_recipe_display(buf: &mut Bytes) -> Result<RecipeDisplayData> {
             let fuel = read_slot_display(buf)?;
             let result = read_slot_display(buf)?;
             let crafting_station = read_slot_display(buf)?;
+            let _duration = read_varint(buf)?;
+            if buf.remaining() < 4 {
+                return Err(crate::error::JavaProtocolError::Decoding(
+                    "Furnace recipe ends early".to_string(),
+                ));
+            }
+            let _experience = buf.get_f32();
             Ok(RecipeDisplayData::Furnace { ingredient, fuel, result, crafting_station })
         }
         3 => {
@@ -10254,6 +9996,55 @@ mod recipe_book_add_tests {
     }
 
     #[test]
+    fn a_chat_type_may_come_along_with_the_message() {
+        use crate::packets::clientbound::*;
+
+        let decoration = |key: &str| ChatTypeDecoration {
+            translation_key: key.to_string(),
+            parameters: vec!["target".to_string(), "content".to_string()],
+            style: NbtValue::Compound(HashMap::from([(
+                "color".to_string(),
+                NbtValue::String("gray".to_string()),
+            )])),
+        };
+        let packet = ClientboundDisguisedChatPacket {
+            message: r#""hi""#.to_string(),
+            chat_type: ChatTypeHolder::Custom(ChatTypeData {
+                chat: decoration("a"),
+                narration: decoration("b"),
+            }),
+            sender_name: r#""Steve""#.to_string(),
+            target_name: Some(r#""Alex""#.to_string()),
+        };
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf);
+        let mut buf = buf.freeze();
+        let read = ClientboundDisguisedChatPacket::deserialize(&mut buf).unwrap();
+        assert!(buf.is_empty());
+        assert_eq!(read.target_name, packet.target_name);
+        let ChatTypeHolder::Custom(chat_type) = read.chat_type else { panic!() };
+        assert_eq!(chat_type.chat.parameters, ["target", "content"]);
+        assert_eq!(chat_type.chat.style, decoration("a").style);
+        assert_eq!(chat_type.narration.translation_key, "b");
+    }
+
+    #[test]
+    fn a_furnace_recipe_ends_with_its_duration_and_experience() {
+        let mut buf = BytesMut::new();
+        write_varint(&mut buf, 2); // FURNACE
+        for _ in 0..4 {
+            empty_slot_display(&mut buf);
+        }
+        write_varint(&mut buf, 200); // duration
+        buf.extend_from_slice(&0.7f32.to_be_bytes());
+
+        let mut frozen: Bytes = buf.freeze();
+        let recipe = read_recipe_display(&mut frozen).unwrap();
+        assert!(matches!(recipe, RecipeDisplayData::Furnace { .. }));
+        assert!(frozen.is_empty());
+    }
+
+    #[test]
     fn crafting_requirements_present_is_read_as_holder_set_list() {
         let mut buf = BytesMut::new();
         write_varint(&mut buf, 1); // 1 entry
@@ -10283,5 +10074,70 @@ mod recipe_book_add_tests {
             super::HolderSet::Tag(tag) => assert_eq!(tag, "minecraft:planks"),
             other => panic!("expected HolderSet::Tag, got {other:?}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod nbt_tests {
+    use super::*;
+
+    fn sign() -> NbtValue {
+        let text = [("is_waxed".to_string(), NbtValue::Byte(1))];
+        NbtValue::Compound(text.into())
+    }
+
+    #[test]
+    fn registry_entries_keep_their_data() {
+        let mut buf = BytesMut::new();
+        write_string(&mut buf, "minecraft:chat_type");
+        write_varint(&mut buf, 2);
+        write_string(&mut buf, "minecraft:chat");
+        buf.put_u8(1);
+        crate::data::write_nbt(&mut buf, &sign());
+        write_string(&mut buf, "minecraft:known");
+        buf.put_u8(0);
+        let mut buf = buf.freeze();
+        let packet = ClientboundRegistryDataPacket::deserialize(&mut buf).unwrap();
+        assert!(buf.is_empty());
+        assert_eq!(packet.entries[0].data, Some(sign()));
+        assert_eq!(packet.entries[1].data, None);
+    }
+
+    #[test]
+    fn block_entities_keep_their_data() {
+        for nbt in [Some(sign()), None] {
+            let packet = ClientboundBlockEntityDataPacket {
+                position: BlockPos::new(1, 2, 3),
+                block_entity_type: 7,
+                nbt: nbt.clone(),
+            };
+            let mut buf = BytesMut::new();
+            packet.serialize(&mut buf);
+            let mut buf = buf.freeze();
+            let packet = ClientboundBlockEntityDataPacket::deserialize(&mut buf).unwrap();
+            assert!(buf.is_empty());
+            assert_eq!(packet.nbt, nbt);
+        }
+    }
+
+    #[test]
+    fn block_entities_of_a_chunk_keep_their_data() {
+        let mut buf = BytesMut::new();
+        buf.put_i32(1);
+        buf.put_i32(2);
+        write_varint(&mut buf, 0); // heightmaps
+        write_varint(&mut buf, 0); // chunk data
+        write_varint(&mut buf, 1);
+        buf.put_u8(0x53);
+        buf.put_i16(64);
+        write_varint(&mut buf, 7);
+        crate::data::write_nbt(&mut buf, &sign());
+        for _ in 0..6 {
+            write_varint(&mut buf, 0); // light
+        }
+        let mut buf = buf.freeze();
+        let packet = ClientboundLevelChunkWithLightPacket::deserialize(&mut buf).unwrap();
+        assert!(buf.is_empty());
+        assert_eq!(packet.block_entities[0].nbt, Some(sign()));
     }
 }

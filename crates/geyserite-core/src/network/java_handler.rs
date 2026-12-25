@@ -831,6 +831,7 @@ impl JavaPacketHandler {
                     &waterlogged_blocks,
                     biome_lookup,
                     &pkt.block_entities,
+                    &self.session.locale(),
                 ) {
                     // Send chunk to Bedrock client
                     let level_chunk = bedrock_protocol_rs::packet::LevelChunkPacket::new(

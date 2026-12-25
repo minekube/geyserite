@@ -6,8 +6,9 @@
 //! This translator handles objective creation, updates, and removal.
 
 use crate::session::cache::ObjectiveRenderType;
+use super::set_score::fixed_format;
 use crate::session::GeyserSession;
-use crate::translator::text::convert_message;
+use crate::translator::text::convert_message_raw;
 use crate::translator::PacketTranslator;
 use std::fmt::Debug;
 
@@ -29,7 +30,7 @@ fn convert_score_type(score_type: ScoreType) -> ObjectiveRenderType {
 /// Bedrock treats percent signs as format placeholders in scoreboard objective text, so each
 /// literal percent must be escaped once. Matches Java's `Objective.updateProperties`.
 fn objective_display_name(display_name: &str, locale: &str) -> String {
-    convert_message(display_name, locale).replace('%', "%%")
+    convert_message_raw(display_name, locale).replace('%', "%%")
 }
 
 /// Translator for Java set objective packets
@@ -53,8 +54,9 @@ impl PacketTranslator<ClientboundSetObjectivePacket> for JavaSetObjectiveTransla
                 {
                     let render_type = convert_score_type(score_type);
                     let display_name = objective_display_name(display_name, &session.locale());
+                    let format = fixed_format(packet.number_format.as_ref(), &session.locale());
                     scoreboard.update_objective(&packet.name, |obj| {
-                        obj.update_properties(display_name, render_type);
+                        obj.update_properties(display_name, render_type, format);
                     });
                 }
             }
@@ -65,8 +67,9 @@ impl PacketTranslator<ClientboundSetObjectivePacket> for JavaSetObjectiveTransla
                 {
                     let render_type = convert_score_type(score_type);
                     let display_name = objective_display_name(display_name, &session.locale());
+                    let format = fixed_format(packet.number_format.as_ref(), &session.locale());
                     scoreboard.update_objective(&packet.name, |obj| {
-                        obj.update_properties(display_name, render_type);
+                        obj.update_properties(display_name, render_type, format);
                     });
                 }
 

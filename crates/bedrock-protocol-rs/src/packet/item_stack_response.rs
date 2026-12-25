@@ -318,7 +318,7 @@ impl ItemStackResponsePacket {
                 FullContainerName::new(container.container).serialize(buf);
             }
         } else {
-            buf.put_u8(container.container as u8);
+            buf.put_u8(container.container.legacy_id(version));
         }
 
         // Items
@@ -335,7 +335,7 @@ impl ItemStackResponsePacket {
             let name = FullContainerName::deserialize(buf)?;
             (name.container, Some(name))
         } else {
-            let slot_type = ContainerSlotType::from_id(buf.get_u8()).unwrap_or(ContainerSlotType::Unknown);
+            let slot_type = ContainerSlotType::from_legacy_id(buf.get_u8(), version).unwrap_or(ContainerSlotType::Unknown);
             (slot_type, None)
         };
 
@@ -357,7 +357,14 @@ impl ItemStackResponsePacket {
         buf.put_u8(slot.slot);
         buf.put_u8(slot.hotbar_slot);
         buf.put_u8(slot.count);
-        buf.write_var_int(slot.stack_network_id);
+        if version >= 2168 {
+            // Ported from: `BedrockCodecHelper_v2168.writeItemEntry`
+            buf.write_bool(true);
+            buf.write_bool(slot.stack_network_id > 0);
+        }
+        if version < 2168 || slot.stack_network_id > 0 {
+            buf.write_var_int(slot.stack_network_id);
+        }
 
         // v422+: custom name
         if version >= 422 {
@@ -366,6 +373,9 @@ impl ItemStackResponsePacket {
 
         // v766+: filtered custom name (before durability in v766)
         if version >= 766 {
+            if version >= 2168 {
+                buf.write_bool(true);
+            }
             buf.write_string(&slot.filtered_custom_name);
         }
 
@@ -381,7 +391,8 @@ impl ItemStackResponsePacket {
         let slot = buf.get_u8();
         let hotbar_slot = buf.get_u8();
         let count = buf.get_u8();
-        let stack_network_id = buf.read_var_int()?;
+        let has_network_id = version < 2168 || (buf.read_bool()? && buf.read_bool()?);
+        let stack_network_id = if has_network_id { buf.read_var_int()? } else { 0 };
 
         let custom_name = if version >= 422 {
             buf.read_string()?
@@ -389,7 +400,7 @@ impl ItemStackResponsePacket {
             String::new()
         };
 
-        let filtered_custom_name = if version >= 766 {
+        let filtered_custom_name = if version >= 766 && (version < 2168 || buf.read_bool()?) {
             buf.read_string()?
         } else {
             String::new()
@@ -505,6 +516,25 @@ mod tests {
 
         assert_eq!(decoded.entries[0].result, ItemStackResponseStatus::Error);
         assert_eq!(decoded.entries[0].containers.len(), 1);
+    }
+
+    #[test]
+    fn slots_have_optional_values_since_v2168() {
+        let mut slot = ItemStackResponseSlot::new(3, 3, 10, 7);
+        slot.durability_correction = 1;
+        for (slot, expected) in [
+            (slot, vec![3, 3, 10, 1, 1, 14, 0, 1, 0, 2]),
+            (ItemStackResponseSlot::new(4, 4, 0, 0), vec![4, 4, 0, 1, 0, 0, 1, 0, 0]),
+        ] {
+            let mut buf = BytesMut::new();
+            ItemStackResponsePacket::write_slot(&mut buf, &slot, 2168).unwrap();
+            assert_eq!(buf.to_vec(), expected);
+            let mut buf = buf.freeze();
+            let read = ItemStackResponsePacket::read_slot(&mut buf, 2168).unwrap();
+            assert!(buf.is_empty());
+            assert_eq!(read.stack_network_id, slot.stack_network_id);
+            assert_eq!(read.durability_correction, slot.durability_correction);
+        }
     }
 
     #[test]

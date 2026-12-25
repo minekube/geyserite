@@ -9,6 +9,7 @@
 
 use crate::entity::Entity;
 use crate::session::GeyserSession;
+use crate::translator::text::convert_message_raw;
 use crate::translator::PacketTranslator;
 
 // Re-export protocol packet for java_handler
@@ -347,9 +348,10 @@ fn translate_metadata(
             match &metadata.metadata_type {
                 MetadataType::OptionalTextComponent(Some(ref name)) => {
                     let owned_ctx = crate::entity::OwnedNametagContext::for_session(session);
-                    entity.set_custom_name(Some(name.clone()), &owned_ctx.as_context(session.scoreboard()));
+                    let name = convert_message_raw(name, &session.locale());
+                    entity.set_custom_name(Some(name), &owned_ctx.as_context(session.scoreboard()));
                     suppress_spectated_living_nametag(session, entity.as_ref());
-                    tracing::trace!("Entity {} custom name: {}", entity.entity_id(), name);
+                    tracing::trace!("Entity {} custom name: {}", entity.entity_id(), entity.base().custom_name().unwrap_or_default());
                 }
                 MetadataType::OptionalTextComponent(None) => {
                     let owned_ctx = crate::entity::OwnedNametagContext::for_session(session);
@@ -465,7 +467,8 @@ fn translate_metadata_common(
             match &metadata.metadata_type {
                 MetadataType::OptionalTextComponent(Some(ref name)) => {
                     let owned_ctx = crate::entity::OwnedNametagContext::for_session(session);
-                    entity.set_custom_name(Some(name.clone()), &owned_ctx.as_context(session.scoreboard()));
+                    let name = convert_message_raw(name, &session.locale());
+                    entity.set_custom_name(Some(name), &owned_ctx.as_context(session.scoreboard()));
                     suppress_spectated_living_nametag(session, entity.as_ref());
                 }
                 MetadataType::OptionalTextComponent(None) => {

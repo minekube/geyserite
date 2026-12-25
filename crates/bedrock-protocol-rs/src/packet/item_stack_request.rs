@@ -317,7 +317,7 @@ impl ItemStackRequestSlotData {
                 FullContainerName::new(self.container).serialize(buf);
             }
         } else {
-            buf.put_u8(self.container as u8);
+            buf.put_u8(self.container.legacy_id(version));
         }
         buf.put_u8(self.slot);
         write_stack_network_id(buf, self.stack_network_id, version);
@@ -328,7 +328,7 @@ impl ItemStackRequestSlotData {
             let name = FullContainerName::deserialize(buf)?;
             (name.container, Some(name))
         } else {
-            let slot_type = ContainerSlotType::from_id(buf.get_u8())
+            let slot_type = ContainerSlotType::from_legacy_id(buf.get_u8(), version)
                 .unwrap_or(ContainerSlotType::Unknown);
             (slot_type, None)
         };

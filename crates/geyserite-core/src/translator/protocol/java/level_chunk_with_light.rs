@@ -62,7 +62,7 @@ impl JavaLevelChunkWithLightTranslator {
     /// * `waterlogged_blocks` - Set of waterlogged block state IDs
     /// * `biome_lookup` - Function to convert Java biome registry ID to Bedrock biome ID
     /// * `block_entities` - Block entities in this chunk
-    /// * `java_chunks` - Reference to parsed chunk sections for block state lookups
+    /// * `locale` - The language of the player, for the texts of block entities
     ///
     /// # Returns
     /// Tuple of (section_count, encoded_chunk_data)
@@ -77,6 +77,7 @@ impl JavaLevelChunkWithLightTranslator {
         waterlogged_blocks: &HashSet<i32>,
         biome_lookup: F,
         block_entities: &[BlockEntityInfo],
+        locale: &str,
     ) -> Option<(u32, Vec<u8>)>
     where
         F: Fn(i32) -> i32,
@@ -293,7 +294,7 @@ impl JavaLevelChunkWithLightTranslator {
             };
 
             // Create the builder with base fields
-            let mut builder = BlockEntityNbtBuilder::new(core_type, x, y, z);
+            let mut builder = BlockEntityNbtBuilder::new(core_type, x, y, z).with_locale(locale.to_string());
 
             // Get the translator for this type and translate
             let translator = get_block_entity_translator(core_type);

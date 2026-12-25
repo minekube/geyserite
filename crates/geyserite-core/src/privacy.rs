@@ -402,7 +402,7 @@ mod tests {
                 text_sentinel.len(),
                 text_sentinel.len(),
             );
-            crate::translator::protocol::java::disguised_chat::log_disguised_chat_send(text_sentinel.len());
+            crate::translator::text::log_chat_send(text_sentinel.len());
             crate::translator::protocol::java::system_chat::log_system_chat_send(false, text_sentinel.len());
             crate::session::log_command_delivery(text_sentinel.len(), true);
             crate::session::log_command_delivery(text_sentinel.len(), false);
@@ -507,7 +507,7 @@ mod tests {
                 text_sentinel.len(),
                 text_sentinel.len(),
             );
-            crate::translator::protocol::java::disguised_chat::log_disguised_chat_send(text_sentinel.len());
+            crate::translator::text::log_chat_send(text_sentinel.len());
             crate::translator::protocol::java::system_chat::log_system_chat_send(false, text_sentinel.len());
             crate::session::log_command_delivery(text_sentinel.len(), true);
             crate::session::log_command_delivery(text_sentinel.len(), false);

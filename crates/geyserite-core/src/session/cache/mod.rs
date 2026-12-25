@@ -62,7 +62,7 @@ pub use registry::{
     RegistryCacheLookup, SimpleJavaRegistry, Tag,
 };
 pub use registry_cache::{
-    BiomeData, ChatDecoration, ChatDecorationParameter, ChatType, DamageType, DimensionType,
+    chat_style, BiomeData, ChatDecoration, ChatDecorationParameter, ChatType, DamageType, DimensionType,
     JukeboxSong, RegistryCache, RegistryEntryData, RegistryUnit, TrimMaterial, TrimPattern,
 };
 pub use world_border::WorldBorder;

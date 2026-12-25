@@ -317,7 +317,7 @@ mod tests {
     fn title_converts_components_and_quadruples_percent_signs() {
         assert_eq!(
             boss_bar_title(r#"{"text":"Boss 50%"}"#, "en_us"),
-            "Boss 50%%%%"
+            "§rBoss 50%%%%"
         );
     }
 
@@ -325,16 +325,16 @@ mod tests {
     fn title_is_limited_to_256_utf16_units() {
         let title = "a".repeat(257);
         let result = boss_bar_title(&title, "en_us");
-        assert_eq!(result, format!("{}...", "a".repeat(253)));
+        assert_eq!(result, format!("§r{}...", "a".repeat(251)));
         assert_eq!(result.encode_utf16().count(), 256);
     }
 
     #[test]
     fn title_limit_counts_astral_characters_as_two_utf16_units() {
-        let title = format!("{}😀😀😀", "a".repeat(252));
+        let title = format!("{}😀😀😀", "a".repeat(250));
         let result = boss_bar_title(&title, "en_us");
 
-        assert_eq!(result, format!("{}...", "a".repeat(252)));
+        assert_eq!(result, format!("§r{}...", "a".repeat(250)));
         assert_eq!(result.encode_utf16().count(), 255);
     }
 

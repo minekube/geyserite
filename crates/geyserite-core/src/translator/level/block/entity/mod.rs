@@ -33,6 +33,9 @@ mod vault;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+use crate::text::geyser_locale::GeyserLocale;
+use crate::util::{HANGING_SIGN_WIDTH_MAX, SIGN_WIDTH_MAX};
+
 pub use banner::BannerBlockEntityTranslator;
 pub use beacon::BeaconBlockEntityTranslator;
 pub use bed::{bed_color_from_java_identifier, get_bed_tag, BedBlockEntityTranslator};
@@ -330,7 +333,7 @@ impl dyn BlockEntityTranslator {
     /// The complete Bedrock block entity NBT
     pub fn get_block_entity_tag(
         &self,
-        _session: &crate::session::GeyserSession,
+        session: &crate::session::GeyserSession,
         entity_type: BlockEntityType,
         x: i32,
         y: i32,
@@ -338,7 +341,7 @@ impl dyn BlockEntityTranslator {
         java_nbt: Option<&nbtx::Value>,
         block_state: i32,
     ) -> BlockEntityNbtBuilder {
-        let mut tag_builder = get_constant_bedrock_tag_from_type(entity_type, x, y, z);
+        let mut tag_builder = get_constant_bedrock_tag_from_type(entity_type, x, y, z).with_locale(session.locale());
 
         // Always process tags if the block state is part of the tag
         // (see: banner base colors) or if Java NBT exists
@@ -404,6 +407,7 @@ pub fn get_constant_bedrock_tag(bedrock_id: &str, x: i32, y: i32, z: i32) -> Blo
         y,
         z,
         fields: Vec::new(),
+        locale: GeyserLocale::get_default_locale(),
     }
 }
 
@@ -447,6 +451,8 @@ pub struct BlockEntityNbtBuilder {
     pub z: i32,
     /// Additional fields
     pub fields: Vec<(String, NbtValue)>,
+    /// The language of the player, for the texts of the block entity
+    pub locale: String,
 }
 
 /// Simple NBT value representation for block entity data
@@ -475,7 +481,14 @@ impl BlockEntityNbtBuilder {
             y,
             z,
             fields: Vec::new(),
+            locale: GeyserLocale::get_default_locale(),
         }
+    }
+
+    /// Sets the language of the player
+    pub fn with_locale(mut self, locale: String) -> Self {
+        self.locale = locale;
+        self
     }
 
     /// Add a byte field
@@ -611,7 +624,10 @@ pub fn get_block_entity_translator(
     static PISTON: PistonBlockEntityTranslator = PistonBlockEntityTranslator;
     static SHELF: ShelfBlockEntityTranslator = ShelfBlockEntityTranslator;
     static SHULKER_BOX: ShulkerBoxBlockEntityTranslator = ShulkerBoxBlockEntityTranslator;
-    static SIGN: SignBlockEntityTranslator = SignBlockEntityTranslator;
+    static SIGN: SignBlockEntityTranslator =
+        SignBlockEntityTranslator { width_max: SIGN_WIDTH_MAX };
+    static HANGING_SIGN: SignBlockEntityTranslator =
+        SignBlockEntityTranslator { width_max: HANGING_SIGN_WIDTH_MAX };
     static SKULL: SkullBlockEntityTranslator = SkullBlockEntityTranslator;
     static SPAWNER: SpawnerBlockEntityTranslator = SpawnerBlockEntityTranslator;
     static STRUCTURE_BLOCK: StructureBlockBlockEntityTranslator =
@@ -633,7 +649,8 @@ pub fn get_block_entity_translator(
         BlockEntityType::MobSpawner => &SPAWNER,
         BlockEntityType::Piston => &PISTON,
         BlockEntityType::ShulkerBox => &SHULKER_BOX,
-        BlockEntityType::Sign | BlockEntityType::HangingSign => &SIGN,
+        BlockEntityType::Sign => &SIGN,
+        BlockEntityType::HangingSign => &HANGING_SIGN,
         BlockEntityType::Skull => &SKULL,
         BlockEntityType::StructureBlock => &STRUCTURE_BLOCK,
         BlockEntityType::SuspiciousSand | BlockEntityType::SuspiciousGravel => &BRUSHABLE,

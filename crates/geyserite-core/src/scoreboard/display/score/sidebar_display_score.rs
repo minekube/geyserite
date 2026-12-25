@@ -8,7 +8,7 @@ use bedrock_protocol_rs::types::ScoreInfo;
 use super::display_score::DisplayScoreBase;
 use crate::scoreboard::{Objective, Team};
 use crate::text::RESET as ChatColorReset;
-use crate::translator::text::convert_message;
+use crate::translator::text::convert_message_raw;
 use geyserite_protocol_java::packets::clientbound::NumberFormat;
 
 /// Display score for sidebar slot
@@ -81,7 +81,7 @@ impl SidebarDisplayScore {
         if let Some(NumberFormat::Fixed(content)) = number_format {
             final_name.push(' ');
             final_name.push_str(ChatColorReset);
-            final_name.push_str(&convert_message(&content, locale));
+            final_name.push_str(&convert_message_raw(&content, locale));
         }
 
         // Apply order prefix

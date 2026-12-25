@@ -19,7 +19,7 @@ use crate::session::cache::registry::{
     JavaRegistries, JavaRegistryKey, RegistryCacheLookup, RegistryEntryContext,
 };
 use crate::session::cache::{
-    BiomeData, ChatDecoration, ChatDecorationParameter, ChatType, DamageType, DimensionType,
+    chat_style, BiomeData, ChatDecoration, ChatDecorationParameter, ChatType, DamageType, DimensionType,
     JukeboxSong, TrimMaterial, TrimPattern,
 };
 use crate::session::GeyserSession;
@@ -481,9 +481,16 @@ fn parse_decoration(compound: &NbtValue) -> ChatDecoration {
         })
         .unwrap_or_default();
 
+    let style = compound
+        .as_compound()
+        .and_then(|c| c.get("style"))
+        .map(chat_style)
+        .unwrap_or_default();
+
     ChatDecoration {
         translation_key,
         parameters,
+        style,
     }
 }
 

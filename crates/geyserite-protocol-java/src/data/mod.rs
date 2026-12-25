@@ -38,6 +38,7 @@ pub use component::{
     skip_nbt,
     skip_nbt_payload,
     // Item stack skipping
+    read_container,
     skip_optional_item_stack,
     ArmorTrim,
     AttackRange,

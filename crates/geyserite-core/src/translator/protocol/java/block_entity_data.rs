@@ -47,19 +47,7 @@ impl PacketTranslator<ClientboundBlockEntityDataPacket> for JavaBlockEntityDataT
             block_entity_type
         );
 
-        // Parse NBT from raw bytes (Java uses big-endian NBT)
-        let nbt = if packet.nbt.is_empty() {
-            None
-        } else {
-            let mut cursor = std::io::Cursor::new(&packet.nbt);
-            match nbtx::from_be_bytes::<nbtx::Value, _>(&mut cursor) {
-                Ok(value) => Some(value),
-                Err(e) => {
-                    tracing::debug!("Failed to parse block entity NBT: {}", e);
-                    None
-                }
-            }
-        };
+        let nbt = packet.nbt;
 
         // Get the translator for this block entity type
         let translator = get_block_entity_translator(block_entity_type);
@@ -76,7 +64,8 @@ impl PacketTranslator<ClientboundBlockEntityDataPacket> for JavaBlockEntityDataT
             x,
             y,
             z,
-        );
+        )
+        .with_locale(session.locale());
 
         // Let the translator add type-specific fields
         translator.translate_tag(nbt.as_ref(), block_state, &mut builder);
@@ -771,7 +760,7 @@ mod tests {
         let packet = ClientboundBlockEntityDataPacket {
             position: BlockPos::new(100, 64, -50),
             block_entity_type: 1, // Chest
-            nbt: vec![],
+            nbt: None,
         };
 
         assert_eq!(packet.position.x, 100);

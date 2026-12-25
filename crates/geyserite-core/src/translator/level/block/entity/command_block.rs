@@ -6,6 +6,7 @@
 //! Translates command block entity data from Java to Bedrock format.
 
 use super::{BlockEntityNbtBuilder, BlockEntityTranslator};
+use crate::translator::text::convert_message_lenient;
 
 /// Translator for command block entities
 pub struct CommandBlockBlockEntityTranslator;
@@ -41,9 +42,9 @@ impl BlockEntityTranslator for CommandBlockBlockEntityTranslator {
                 builder.put_byte("auto", *v);
             }
 
-            // CustomName needs message translation (simplified - just copy as-is)
             if let Some(nbtx::Value::String(v)) = compound.get("CustomName") {
-                builder.put_string("CustomName", v.clone());
+                let name = convert_message_lenient(v, &builder.locale);
+                builder.put_string("CustomName", name);
             }
 
             if let Some(nbtx::Value::Byte(v)) = compound.get("powered") {

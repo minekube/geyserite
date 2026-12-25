@@ -6,8 +6,14 @@
 //! Provides utilities for translating and processing chat messages
 //! between Bedrock and Java Edition formats.
 
+use bedrock_protocol_rs::packet::{TextPacket, TextType};
+use geyserite_protocol_java::packets::ChatTypeHolder;
+use uuid::Uuid;
+
+use crate::session::cache::{chat_style, ChatDecoration, ChatDecorationParameter};
 use crate::session::GeyserSession;
 use crate::text::MinecraftLocale;
+use crate::translator::component;
 
 /// Minecraft color code escape character (section sign)
 pub const COLOR_ESCAPE: char = '\u{00A7}';
@@ -18,305 +24,46 @@ pub const MAX_MESSAGE_LENGTH: usize = 256;
 /// Reset format code
 pub const RESET: &str = "\u{00A7}r";
 
-/// Convert a message Component to a Bedrock-compatible string
+/// Converts a Java message to Bedrock's legacy format, with a leading reset: in some places
+/// Bedrock has built-in colors.
 ///
-/// Based on Java's `MessageTranslator.convertMessage(Component, String locale)`.
+/// The message is a component in JSON, anything else is plain text.
 ///
-/// Handles:
-/// - Plain text strings
-/// - JSON text components with "text" field
-/// - JSON text components with "translate" key
-/// - Nested "extra" components
-/// - Basic color formatting
-///
-/// Handles:
-/// - Text components with formatting
-/// - Translatable components with arguments
-/// - Nested components (extra array)
-/// - Score, selector, keybind, and nbt components (basic handling)
+/// Ported from: `MessageTranslator.convertMessage(Component, String)`
 pub fn convert_message(message: &str, locale: &str) -> String {
     if message.is_empty() {
         return " ".to_string();
     }
-
-    // If it looks like JSON, try to parse it. A leading `"` is included alongside
-    // `{`/`[` because `NbtComponentSerializer.tagComponentToJson` (MCProtocolLib) can
-    // legitimately produce a bare JSON string literal for a component whose NBT root
-    // is a raw TAG_String rather than a compound (e.g. some legacy-format text
-    // components) - without this, that quoted literal would fall through to the
-    // "plain text" branch below and display with its surrounding quote characters
-    // still attached.
-    if message.starts_with('{') || message.starts_with('[') || message.starts_with('"') {
-        if let Some(parsed) = parse_json_component(message, locale) {
-            return parsed;
-        }
-    }
-
-    // Otherwise treat as plain text or legacy format
-    message.to_string()
+    component::to_bedrock(&parse_component(message), locale, true)
 }
 
-/// Parse a JSON text component and convert to Bedrock legacy format
+/// Converts a Java message like [`convert_message`], but without the leading reset.
 ///
-/// Handles the common component formats:
-/// - {"text": "Hello"}
-/// - {"translate": "key", "with": [...]}
-/// - {"text": "Hello", "extra": [...]}
-/// - {"color": "red", "text": "Hello"}
-fn parse_json_component(json: &str, locale: &str) -> Option<String> {
-    let value: serde_json::Value = serde_json::from_str(json).ok()?;
-    Some(restore_formatting_after_newlines(&component_to_string(&value, locale)))
+/// Ported from: `MessageTranslator.convertMessageRaw(Component, String)`
+pub fn convert_message_raw(message: &str, locale: &str) -> String {
+    component::to_bedrock(&parse_component(message), locale, false)
 }
 
-/// Bedrock legacy color codes, indexed 0-15 (matches `TextColor`'s 16 named colors).
-const BEDROCK_COLORS: &str = "0123456789abcdef";
-
-/// Bedrock legacy decoration codes: obfuscated, bold, strikethrough, underline, italic.
-/// Unlike colors, more than one can be active at once.
-const BEDROCK_DECORATIONS: &str = "klmno";
-
-/// Re-applies active color/decoration formatting after every embedded newline, and strips a
-/// dangling trailing paragraph sign or reset.
+/// Converts a component in NBT like [`convert_message_raw`].
 ///
-/// Ported from: `MessageTranslator`'s `appliedFormatting`/`setFormattingFlag`/
-/// `applyFormattingFlags` (GeyserMC/Geyser@91c8aa7e3, "Optimized message translation", #6562).
+/// Ported from: `MessageTranslator.signTextFromNbtTag`
+pub fn convert_nbt_tag_raw(tag: &nbtx::Value, locale: &str) -> String {
+    let component = MessageTranslator::nbt_to_json(tag).unwrap_or_default();
+    component::to_bedrock(&component, locale, false)
+}
+
+/// Converts a Java message to its text, without any formats.
 ///
-/// Java builds this incrementally while serializing an Adventure `Component` through a
-/// `LegacyComponentSerializer`; this port instead builds the legacy string directly from JSON
-/// component fields (see `component_to_string`), so the equivalent fix is applied here as a
-/// single post-processing pass over the finished string instead of being threaded through the
-/// recursive builder - same end result (Bedrock resets ALL formatting on `\n`, unlike Java, so
-/// whatever was active must be re-emitted right after each one), adapted to this port's
-/// architecture rather than a literal line-for-line port.
-fn restore_formatting_after_newlines(legacy: &str) -> String {
-    let mut output = String::with_capacity(legacy.len());
-    let mut applied: u32 = 0;
-
-    let mut chars = legacy.chars();
-    while let Some(c) = chars.next() {
-        if c == COLOR_ESCAPE {
-            match chars.next() {
-                Some(next) => {
-                    output.push(c);
-                    output.push(next);
-                    applied = apply_formatting_flag(applied, next);
-                }
-                // Dangling escape at the very end of the string - drop it, matching Java's
-                // explicit trailing-BASE removal.
-                None => {}
-            }
-            continue;
-        }
-
-        output.push(c);
-        if c == '\n' && applied != 0 {
-            apply_formatting_flags(applied, &mut output);
-        }
-    }
-
-    if output.ends_with(RESET) {
-        output.truncate(output.len() - RESET.len());
-    }
-
-    output
+/// Ported from: `MessageTranslator.convertToPlainText(Component, String)`
+pub fn convert_component_to_plain_text(message: &str, locale: &str) -> String {
+    component::to_plain_text(&parse_component(message), locale)
 }
 
-/// Updates the active-formatting bitset for one legacy format character. Colors (bits
-/// `0..BEDROCK_COLORS.len()`) replace the whole bitset, since setting a color resets all prior
-/// formatting on Java Edition too; decorations (higher bits) accumulate, since several can be
-/// active at once; `r` (reset) clears everything; an unrecognized code is ignored.
-fn apply_formatting_flag(flags: u32, format: char) -> u32 {
-    if format == 'r' {
-        return 0;
-    }
-    if let Some(index) = BEDROCK_COLORS.find(format) {
-        return 1 << index;
-    }
-    if let Some(index) = BEDROCK_DECORATIONS.find(format) {
-        return flags | (1 << (BEDROCK_COLORS.len() + index));
-    }
-    flags
-}
-
-/// Emits the legacy format codes for every bit set in `flags`, in color-then-decoration order.
-fn apply_formatting_flags(flags: u32, output: &mut String) {
-    for (i, code) in BEDROCK_COLORS.chars().enumerate() {
-        if flags & (1 << i) != 0 {
-            output.push(COLOR_ESCAPE);
-            output.push(code);
-        }
-    }
-    for (i, code) in BEDROCK_DECORATIONS.chars().enumerate() {
-        if flags & (1 << (BEDROCK_COLORS.len() + i)) != 0 {
-            output.push(COLOR_ESCAPE);
-            output.push(code);
-        }
-    }
-}
-
-/// Convert a JSON value representing a text component to a string
-fn component_to_string(value: &serde_json::Value, locale: &str) -> String {
-    match value {
-        // Plain string literal
-        serde_json::Value::String(s) => s.clone(),
-
-        // Array of components - join them
-        serde_json::Value::Array(arr) => {
-            let mut result = String::new();
-            for item in arr {
-                result.push_str(&component_to_string(item, locale));
-            }
-            result
-        }
-
-        // Object with text/translate fields
-        serde_json::Value::Object(obj) => {
-            let mut result = String::new();
-
-            // Apply color formatting if present
-            if let Some(serde_json::Value::String(color)) = obj.get("color") {
-                if let Some(code) = color_to_code(color) {
-                    result.push_str(RESET);
-                    result.push(COLOR_ESCAPE);
-                    result.push(code);
-                }
-            }
-
-            // Apply other formatting
-            if obj.get("bold") == Some(&serde_json::Value::Bool(true)) {
-                result.push(COLOR_ESCAPE);
-                result.push('l');
-            }
-            if obj.get("italic") == Some(&serde_json::Value::Bool(true)) {
-                result.push(COLOR_ESCAPE);
-                result.push('o');
-            }
-            if obj.get("obfuscated") == Some(&serde_json::Value::Bool(true)) {
-                result.push(COLOR_ESCAPE);
-                result.push('k');
-            }
-            if obj.get("strikethrough") == Some(&serde_json::Value::Bool(true)) {
-                result.push(COLOR_ESCAPE);
-                result.push('m');
-            }
-            if obj.get("underlined") == Some(&serde_json::Value::Bool(true)) {
-                result.push(COLOR_ESCAPE);
-                result.push('n');
-            }
-
-            // Extract text content
-            if let Some(serde_json::Value::String(text)) = obj.get("text") {
-                result.push_str(text);
-            } else if let Some(serde_json::Value::String(key)) = obj.get("translate") {
-                // Handle translatable components - look up from MinecraftLocale
-                // and substitute "with" arguments, falling back to explicit "fallback" if provided
-                if let Some(serde_json::Value::String(fallback)) = obj.get("fallback") {
-                    // Explicit fallback takes priority (used when server knows translation may be missing)
-                    result.push_str(fallback);
-                } else {
-                    // Look up translation from MinecraftLocale with argument substitution
-                    let formatted = format_translate_key(key, obj.get("with"), locale);
-                    result.push_str(&formatted);
-                }
-            }
-
-            // Handle "extra" array (additional components)
-            if let Some(serde_json::Value::Array(extra)) = obj.get("extra") {
-                for item in extra {
-                    result.push_str(&component_to_string(item, locale));
-                }
-            }
-
-            result
-        }
-
-        // Other types - convert to string
-        serde_json::Value::Number(n) => n.to_string(),
-        serde_json::Value::Bool(b) => b.to_string(),
-        serde_json::Value::Null => String::new(),
-    }
-}
-
-/// Format a translation key with arguments
-///
-/// Handles patterns like "disconnect.timeout" -> "Connection timed out"
-/// or "commands.message.display.incoming" with %s format specifiers
-fn format_translate_key(key: &str, with: Option<&serde_json::Value>, locale: &str) -> String {
-    // First try to get from the loaded Minecraft locale
-    let base_text = if let Some(translated) = MinecraftLocale::get_locale_string_if_present(key, locale) {
-        translated
-    } else {
-        // Fall back to common hardcoded keys for critical messages
-        // (useful when locale files haven't been loaded yet)
-        match key {
-            // Disconnect messages
-            "disconnect.timeout" => "Connection timed out".to_string(),
-            "disconnect.endOfStream" => "End of stream".to_string(),
-            "disconnect.overflow" => "Buffer overflow".to_string(),
-            "disconnect.genericReason" => "Disconnected".to_string(),
-            "disconnect.loginFailed" => "Login failed".to_string(),
-            "disconnect.kicked" => "Kicked by an operator".to_string(),
-            "disconnect.disconnected" => "Disconnected".to_string(),
-            "multiplayer.disconnect.banned" => "You are banned from this server".to_string(),
-            "multiplayer.disconnect.kicked" => "Kicked by an operator".to_string(),
-            "multiplayer.disconnect.flying" => "Flying is not enabled on this server".to_string(),
-            "multiplayer.disconnect.invalid_entity_attacked" => "Attacking an invalid entity".to_string(),
-            "multiplayer.disconnect.server_shutdown" => "Server closed".to_string(),
-            "multiplayer.disconnect.not_whitelisted" => "You are not whitelisted on this server".to_string(),
-            "multiplayer.disconnect.server_full" => "The server is full!".to_string(),
-            "multiplayer.disconnect.outdated_client" => "Outdated client!".to_string(),
-            "multiplayer.disconnect.outdated_server" => "Outdated server!".to_string(),
-            "multiplayer.disconnect.incompatible" => "Incompatible client!".to_string(),
-            "multiplayer.disconnect.duplicate_login" => "You logged in from another location".to_string(),
-
-            // Death messages
-            "death.attack.player" => "%s was slain by %s".to_string(),
-            "death.attack.mob" => "%s was slain by %s".to_string(),
-            "death.attack.arrow" => "%s was shot by %s".to_string(),
-            "death.attack.explosion" => "%s was blown up by %s".to_string(),
-            "death.attack.explosion.player" => "%s was blown up by %s".to_string(),
-            "death.attack.fall" => "%s hit the ground too hard".to_string(),
-            "death.attack.outOfWorld" => "%s fell out of the world".to_string(),
-            "death.attack.drown" => "%s drowned".to_string(),
-            "death.attack.lava" => "%s tried to swim in lava".to_string(),
-            "death.attack.onFire" => "%s burned to death".to_string(),
-            "death.attack.inFire" => "%s went up in flames".to_string(),
-            "death.attack.starve" => "%s starved to death".to_string(),
-            "death.attack.cactus" => "%s was pricked to death".to_string(),
-            "death.attack.generic" => "%s died".to_string(),
-            "death.fell.accident.generic" => "%s fell from a high place".to_string(),
-
-            // Chat messages
-            "chat.type.text" => "<%s> %s".to_string(),
-            "chat.type.announcement" => "[%s] %s".to_string(),
-            "chat.type.emote" => "* %s %s".to_string(),
-            "commands.message.display.incoming" => "%s whispers to you: %s".to_string(),
-            "commands.message.display.outgoing" => "You whisper to %s: %s".to_string(),
-            "sleep.skipping_night" => "Sleeping through the night".to_string(),
-
-            // Game events
-            "multiplayer.player.joined" => "%s joined the game".to_string(),
-            "multiplayer.player.left" => "%s left the game".to_string(),
-
-            // If not found, use the key itself
-            _ => key.to_string(),
-        }
-    };
-
-    // If we have "with" arguments, substitute them
-    if let Some(serde_json::Value::Array(args)) = with {
-        let mut result = base_text;
-        for (i, arg) in args.iter().enumerate() {
-            let arg_str = component_to_string(arg, locale);
-            // Replace %s or %1$s style format specifiers
-            result = result.replacen("%s", &arg_str, 1);
-            let indexed = format!("%{}$s", i + 1);
-            result = result.replace(&indexed, &arg_str);
-        }
-        result
-    } else {
-        base_text
-    }
+/// Parses a component. A text that isn't JSON is the text of the component: components that are
+/// just a string in NBT arrive here without quotes.
+fn parse_component(message: &str) -> serde_json::Value {
+    let parsed = if message.starts_with(['{', '[', '"']) { serde_json::from_str(message).ok() } else { None };
+    parsed.unwrap_or_else(|| message.into())
 }
 
 /// The full set of legacy formatting characters and their RGB values that Java's
@@ -487,49 +234,24 @@ pub(crate) fn color_to_code(color: &str) -> Option<char> {
     }
 }
 
-/// Convert a Java message to the legacy format ready for bedrock, for use in item tooltips (a
-/// gray color is applied).
+/// Converts a Java message like [`convert_message`] for item tooltips, where it's gray.
 ///
-/// Ported from: `MessageTranslator.convertMessageForTooltip(Component, String)`:
-/// `RESET + ChatColor.GRAY + convertMessageRaw(message, locale)`. `convertMessageRaw` is
-/// `convertMessage(message, locale, false)` - the same legacy-serialization pipeline as
-/// [`convert_message`], just without a leading reset (since one is prepended here instead).
-/// Approximated here via [`convert_message`] (this crate's existing, tested `Component`-JSON ->
-/// Bedrock-legacy conversion), which does not implement Java's full reset-collapsing/duplicate-
-/// reset-removal pipeline - for the flat (non-nested, no embedded resets) components this is
-/// used for (instrument descriptions), the two are equivalent.
+/// Ported from: `MessageTranslator.convertMessageForTooltip(Component, String)`
 pub fn convert_message_for_tooltip(message: &str, locale: &str) -> String {
-    format!(
-        "{}{}{}",
-        RESET,
-        crate::text::chat_color::GRAY,
-        convert_message(message, locale)
-    )
+    format!("{RESET}{}{}", crate::text::chat_color::GRAY, convert_message_raw(message, locale))
 }
 
-/// Convert a JSON message leniently - handles both JSON and plain text
+/// Converts a Java message that is either a component in JSON or a text in the legacy format.
 ///
-/// This is more forgiving than `convert_message` - if JSON parsing fails,
-/// it treats the input as legacy formatted text.
+/// Ported from: `MessageTranslator.convertMessageLenient(String, String)`
 pub fn convert_message_lenient(message: &str, locale: &str) -> String {
-    if message.is_empty() {
-        return String::new();
+    if message.trim().is_empty() {
+        return message.to_string();
     }
-
-    // Try JSON parsing first
-    if message.starts_with('{') || message.starts_with('[') {
-        if let Some(parsed) = parse_json_component(message, locale) {
-            return parsed;
-        }
+    if let Ok(component) = serde_json::from_str(message) {
+        return component::to_bedrock(&component, locale, true);
     }
-
-    // Fall back to treating as legacy text
-    // If it starts with reset code that got lost, re-add it
-    if message.starts_with(RESET) {
-        message.to_string()
-    } else {
-        message.to_string()
-    }
+    component::to_bedrock(&component::from_legacy(message), locale, true)
 }
 
 /// Convert a message with optional Component handling
@@ -541,6 +263,77 @@ pub fn convert_message_or_default(message: Option<&str>, locale: &str) -> String
         Some(msg) if !msg.is_empty() => convert_message(msg, locale),
         _ => " ".to_string(), // Empty space for truly empty titles
     }
+}
+
+/// Shows a chat message with the decoration of its chat type.
+///
+/// All of the texts are components in JSON.
+///
+/// Ported from: `MessageTranslator.handleChatPacket`
+pub fn handle_chat_packet(
+    session: &GeyserSession,
+    message: &str,
+    chat_type: &ChatTypeHolder,
+    target_name: Option<&str>,
+    sender_name: &str,
+    sender: Option<Uuid>,
+) {
+    let xuid = match sender {
+        None => session.xuid().unwrap_or_default(),
+        Some(sender) => {
+            // Prefer looking up xuid using the session to catch linked players
+            let player = crate::geyser::Geyser::try_instance()
+                .and_then(|geyser| geyser.session_manager().get_session(&sender));
+            match player {
+                Some(player) => player.xuid().unwrap_or_default(),
+                None if sender.get_version_num() == 0 => (sender.as_u128() as i64).to_string(),
+                None => String::new(),
+            }
+        }
+    };
+    let component = match chat_type {
+        ChatTypeHolder::Id(id) => {
+            let registries = session.registry_cache().read();
+            registries
+                .chat_type_by_id(*id)
+                .map(|chat_type| chat_type.chat.decorate(message, sender_name, target_name))
+        }
+        ChatTypeHolder::Custom(chat_type) => {
+            let chat = &chat_type.chat;
+            let parameters = chat.parameters.iter();
+            let decoration = ChatDecoration {
+                translation_key: chat.translation_key.clone(),
+                parameters: parameters
+                    .filter_map(|name| ChatDecorationParameter::from_str(name))
+                    .collect(),
+                style: chat_style(&chat.style),
+            };
+            Some(decoration.decorate(message, sender_name, target_name))
+        }
+    };
+    if component.is_none() {
+        tracing::debug!("Likely illegal chat type detection found.");
+    }
+    // As of 1.19 - do this to apply all the styling for signed messages
+    // Though, Bedrock cannot care about the signed stuff.
+    let message = convert_message(component.as_deref().unwrap_or(message), &session.locale());
+    log_chat_send(message.len());
+
+    session.send_packet(&TextPacket {
+        text_type: TextType::Chat,
+        needs_translation: false,
+        source_name: String::new(),
+        message,
+        parameters: vec![],
+        xuid,
+        platform_chat_id: String::new(),
+        filtered_message: String::new(),
+    });
+}
+
+/// Chat content may include names, addresses, or arbitrary player text; never preview it.
+pub(crate) fn log_chat_send(message_len: usize) {
+    tracing::debug!("Sending chat to Bedrock (message_len={message_len}, content=redacted)");
 }
 
 /// Get a translation for a translation key
@@ -798,59 +591,6 @@ impl MessageTranslator {
         }
     }
 
-    /// Convert an NBT value (JSON component) to Bedrock string format
-    ///
-    /// Used for sign text and other places where messages are stored in NBT.
-    pub fn convert_message_to_bedrock(value: &nbtx::Value) -> String {
-        match value {
-            nbtx::Value::String(s) => {
-                // Try to parse as JSON, fallback to plain string
-                if s.starts_with('{') || s.starts_with('[') || s.starts_with('"') {
-                    Self::convert_json_to_bedrock(s)
-                } else {
-                    s.clone()
-                }
-            }
-            nbtx::Value::Compound(map) => {
-                // Extract text from compound
-                if let Some(nbtx::Value::String(text)) = map.get("text") {
-                    let mut result = text.clone();
-                    // Handle extra if present
-                    if let Some(nbtx::Value::List(extra)) = map.get("extra") {
-                        for item in extra {
-                            result.push_str(&Self::convert_message_to_bedrock(item));
-                        }
-                    }
-                    result
-                } else {
-                    String::new()
-                }
-            }
-            nbtx::Value::List(list) => {
-                let mut result = String::new();
-                for item in list {
-                    result.push_str(&Self::convert_message_to_bedrock(item));
-                }
-                result
-            }
-            _ => String::new(),
-        }
-    }
-
-    /// Convert a JSON string to Bedrock format
-    pub fn convert_json_to_bedrock(json: &str) -> String {
-        // Handle quoted strings like "\"text\""
-        if json.starts_with('"') && json.ends_with('"') && json.len() >= 2 {
-            // Try to unescape the JSON string
-            if let Ok(serde_json::Value::String(s)) = serde_json::from_str::<serde_json::Value>(json) {
-                return s;
-            }
-        }
-
-        // Use the existing convert_message function
-        convert_message(json, "en_US")
-    }
-
     /// Convert a message to plain text by stripping formatting codes
     ///
     /// Delegates to the standalone `convert_to_plain_text` function.
@@ -869,6 +609,26 @@ impl MessageTranslator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chat_types_decorate_the_message() {
+        use ChatDecorationParameter::{Content, Sender, Target};
+        let decorate = |key: &str, parameters: &[ChatDecorationParameter], style: &str| {
+            let decoration = ChatDecoration {
+                translation_key: key.to_string(),
+                parameters: parameters.to_vec(),
+                style: serde_json::from_str(style).unwrap(),
+            };
+            let name = r#"{"text":"Steve","color":"red"}"#;
+            convert_message(&decoration.decorate(r#""waves""#, name, Some(r#""Red""#)), "en_us")
+        };
+        assert_eq!(decorate("* %s %s", &[Sender, Content], "{}"), "§r* §cSteve§r waves");
+        let whisper = decorate("%s: %s", &[Sender, Content], r#"{"color":"gray","italic":true}"#);
+        assert!(whisper.contains("§7§o"), "{whisper}");
+        // The target always comes first
+        let team = decorate("%s %s %s", &[Sender, Target, Content], "{}");
+        assert!(team.starts_with("§rRed"), "{team}");
+    }
 
     #[test]
     fn test_convert_to_plain_text() {
@@ -905,7 +665,7 @@ mod tests {
     #[test]
     fn test_convert_message_plain_text() {
         // Plain text should pass through unchanged
-        assert_eq!(convert_message("Hello World", "en_US"), "Hello World");
+        assert_eq!(convert_message("Hello World", "en_US"), "§rHello World");
         assert_eq!(convert_message("", "en_US"), " "); // Empty becomes space
     }
 
@@ -914,7 +674,7 @@ mod tests {
         // Simple text component
         assert_eq!(
             convert_message(r#"{"text":"Hello World"}"#, "en_US"),
-            "Hello World"
+            "§rHello World"
         );
 
         // Text component with color
@@ -929,17 +689,6 @@ mod tests {
     }
 
     #[test]
-    fn test_convert_message_json_underlined_and_strikethrough() {
-        let result = convert_message(r#"{"text":"Underlined","underlined":true}"#, "en_US");
-        assert!(result.contains("Underlined"));
-        assert!(result.contains("§n"));
-
-        let result = convert_message(r#"{"text":"Struck","strikethrough":true}"#, "en_US");
-        assert!(result.contains("Struck"));
-        assert!(result.contains("§m"));
-    }
-
-    #[test]
     fn test_convert_message_bare_json_string_literal() {
         // Regression: `NbtComponentSerializer.tagComponentToJson` (MCProtocolLib) can
         // legitimately produce a bare JSON string (not wrapped in `{"text": ...}`) for a
@@ -948,7 +697,7 @@ mod tests {
         // in geyserite-protocol-java. Before this fix, `convert_message` only attempted JSON
         // parsing when the message started with `{`/`[`, so a bare `"Hello"` literal fell
         // through to the plain-text branch and displayed with its quote characters intact.
-        assert_eq!(convert_message(r#""Hello""#, "en_US"), "Hello");
+        assert_eq!(convert_message(r#""Hello""#, "en_US"), "§rHello");
     }
 
     #[test]
@@ -956,19 +705,19 @@ mod tests {
         // Translatable component with known key
         assert_eq!(
             convert_message(r#"{"translate":"disconnect.timeout"}"#, "en_US"),
-            "Connection timed out"
+            "§rConnection timed out"
         );
 
         // Translatable with fallback
         assert_eq!(
             convert_message(r#"{"translate":"unknown.key","fallback":"Fallback text"}"#, "en_US"),
-            "Fallback text"
+            "§rFallback text"
         );
 
         // Unknown key without fallback returns key
         assert_eq!(
             convert_message(r#"{"translate":"some.unknown.key"}"#, "en_US"),
-            "some.unknown.key"
+            "§rsome.unknown.key"
         );
     }
 
@@ -977,13 +726,13 @@ mod tests {
         // Component with extra array
         assert_eq!(
             convert_message(r#"{"text":"Hello ","extra":[{"text":"World"}]}"#, "en_US"),
-            "Hello World"
+            "§rHello World"
         );
 
         // Nested extras
         assert_eq!(
             convert_message(r#"{"text":"A","extra":[{"text":"B","extra":[{"text":"C"}]}]}"#, "en_US"),
-            "ABC"
+            "§rABC"
         );
     }
 
@@ -992,13 +741,13 @@ mod tests {
         // Array of components
         assert_eq!(
             convert_message(r#"[{"text":"Hello "},{"text":"World"}]"#, "en_US"),
-            "Hello World"
+            "§rHello World"
         );
 
         // Array with plain strings
         assert_eq!(
             convert_message(r#"["Hello"," ","World"]"#, "en_US"),
-            "Hello World"
+            "§rHello World"
         );
     }
 
@@ -1007,19 +756,19 @@ mod tests {
         // JSON should be parsed
         assert_eq!(
             convert_message_lenient(r#"{"text":"Hello"}"#, "en_US"),
-            "Hello"
+            "§rHello"
         );
 
         // Plain text should pass through
         assert_eq!(
             convert_message_lenient("Plain text", "en_US"),
-            "Plain text"
+            "§rPlain text"
         );
 
         // Invalid JSON falls back to plain text
         assert_eq!(
             convert_message_lenient("{invalid json", "en_US"),
-            "{invalid json"
+            "§r{invalid json"
         );
 
         // Empty string
@@ -1080,76 +829,5 @@ mod tests {
         let result = convert_message(r##"{"text":"Diamond text","color":"#2CBAA8"}"##, "en_US");
         assert!(result.contains("Diamond text"));
         assert!(result.contains("\u{00A7}s"));
-    }
-
-    // ==================== restore_formatting_after_newlines Tests ====================
-    // Covers GeyserMC/Geyser@91c8aa7e3 ("Optimized message translation", #6562): Bedrock resets
-    // ALL active formatting on a literal newline, unlike Java, so it must be re-applied after.
-
-    #[test]
-    fn test_restore_formatting_reapplies_color_after_newline() {
-        let input = format!("{}cRed\nStill red", COLOR_ESCAPE);
-        let result = restore_formatting_after_newlines(&input);
-        assert_eq!(result, format!("{}cRed\n{}cStill red", COLOR_ESCAPE, COLOR_ESCAPE));
-    }
-
-    #[test]
-    fn test_restore_formatting_reapplies_color_and_decoration_after_newline() {
-        // The bug this fix targets: the old approach only tracked the last COLOR, so a
-        // decoration (bold) active alongside a color would be silently dropped after a newline.
-        let input = format!("{}c{}lBold red\nStill both", COLOR_ESCAPE, COLOR_ESCAPE);
-        let result = restore_formatting_after_newlines(&input);
-        assert_eq!(
-            result,
-            format!("{}c{}lBold red\n{}c{}lStill both", COLOR_ESCAPE, COLOR_ESCAPE, COLOR_ESCAPE, COLOR_ESCAPE)
-        );
-    }
-
-    #[test]
-    fn test_restore_formatting_multiple_decorations_all_reapplied() {
-        let input = format!("{}l{}oBoth\nkept", COLOR_ESCAPE, COLOR_ESCAPE);
-        let result = restore_formatting_after_newlines(&input);
-        assert_eq!(
-            result,
-            format!("{}l{}oBoth\n{}l{}okept", COLOR_ESCAPE, COLOR_ESCAPE, COLOR_ESCAPE, COLOR_ESCAPE)
-        );
-    }
-
-    #[test]
-    fn test_restore_formatting_reset_clears_state_before_newline() {
-        let input = format!("{}cRed{}rPlain\nStays plain", COLOR_ESCAPE, COLOR_ESCAPE);
-        let result = restore_formatting_after_newlines(&input);
-        // No formatting re-applied after the newline, since §r cleared everything first.
-        assert_eq!(result, format!("{}cRed{}rPlain\nStays plain", COLOR_ESCAPE, COLOR_ESCAPE));
-    }
-
-    #[test]
-    fn test_restore_formatting_no_active_formatting_no_op_on_newline() {
-        let input = "Plain\ntext";
-        assert_eq!(restore_formatting_after_newlines(input), "Plain\ntext");
-    }
-
-    #[test]
-    fn test_restore_formatting_strips_dangling_trailing_escape() {
-        let input = format!("Hello{}", COLOR_ESCAPE);
-        assert_eq!(restore_formatting_after_newlines(&input), "Hello");
-    }
-
-    #[test]
-    fn test_restore_formatting_strips_trailing_reset() {
-        let input = format!("Hello{}r", COLOR_ESCAPE);
-        assert_eq!(restore_formatting_after_newlines(&input), "Hello");
-    }
-
-    #[test]
-    fn test_restore_formatting_new_color_replaces_prior_decoration_state() {
-        // Matches Java: setting a new color resets prior decorations too (`1 << index` replaces
-        // the whole bitset, rather than OR-ing in).
-        let input = format!("{}lBold{}cRed only\nkept", COLOR_ESCAPE, COLOR_ESCAPE);
-        let result = restore_formatting_after_newlines(&input);
-        assert_eq!(
-            result,
-            format!("{}lBold{}cRed only\n{}ckept", COLOR_ESCAPE, COLOR_ESCAPE, COLOR_ESCAPE)
-        );
     }
 }

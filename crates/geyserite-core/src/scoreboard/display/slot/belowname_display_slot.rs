@@ -15,7 +15,7 @@ use crate::scoreboard::display::score::BelownameDisplayScore;
 use crate::scoreboard::{Objective, ScoreReference, UpdateType};
 use crate::session::GeyserSession;
 use crate::text::chat_color;
-use crate::translator::text::convert_message;
+use crate::translator::text::{convert_message, convert_message_raw};
 use geyserite_protocol_java::data::NbtComponentSerializer;
 use geyserite_protocol_java::packets::clientbound::NumberFormat;
 
@@ -184,7 +184,7 @@ impl BelownameDisplaySlot {
         let number_string = match number_format {
             Some(NumberFormat::Blank) => String::new(),
             Some(NumberFormat::Fixed(value)) => {
-                convert_message(value, &locale)
+                convert_message_raw(value, &locale)
             }
             Some(NumberFormat::Styled(style)) => {
                 // Build a compound with the style and the score text

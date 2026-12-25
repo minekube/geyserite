@@ -48,28 +48,28 @@ pub const BLOCKING_ITEM_IDENTIFIER: &str = "minecraft:shield";
 #[repr(u8)]
 pub enum ContainerSlotType {
     #[default]
-    Unknown = 0,
-    AnvilInput = 1,
-    AnvilMaterial = 2,
-    AnvilResult = 3,
-    SmithingTableInput = 4,
-    SmithingTableMaterial = 5,
-    SmithingTableResult = 6,
-    Armor = 7,
-    LevelEntity = 8,
-    BeaconPayment = 9,
-    BrewingInput = 10,
-    BrewingResult = 11,
-    BrewingFuel = 12,
-    HotbarAndInventory = 13,
-    CraftingInput = 14,
-    CraftingOutput = 15,
-    RecipeConstruction = 16,
-    RecipeNature = 17,
-    RecipeItems = 18,
-    RecipeSearch = 19,
-    RecipeSearchBar = 20,
-    RecipeEquipment = 21,
+    AnvilInput = 0,
+    AnvilMaterial = 1,
+    AnvilResult = 2,
+    SmithingTableInput = 3,
+    SmithingTableMaterial = 4,
+    SmithingTableResult = 5,
+    Armor = 6,
+    LevelEntity = 7,
+    BeaconPayment = 8,
+    BrewingInput = 9,
+    BrewingResult = 10,
+    BrewingFuel = 11,
+    HotbarAndInventory = 12,
+    CraftingInput = 13,
+    CraftingOutput = 14,
+    RecipeConstruction = 15,
+    RecipeNature = 16,
+    RecipeItems = 17,
+    RecipeSearch = 18,
+    RecipeSearchBar = 19,
+    RecipeEquipment = 20,
+    RecipeBook = 21,
     EnchantingInput = 22,
     EnchantingMaterial = 23,
     FurnaceFuel = 24,
@@ -112,33 +112,40 @@ pub enum ContainerSlotType {
     SmithingTableTemplate = 61,
     Crafter = 62,
     DynamicContainer = 63,
+    RecipeFood = 64,
+    RecipeBlocks = 65,
+    RecipeFurnaceItems = 66,
+    /// Used internally only
+    Unknown = 255,
 }
 
 impl ContainerSlotType {
+    /// Ported from: `CONTAINER_SLOT_TYPES` in `Bedrock_v407`, `Bedrock_v560`, `Bedrock_v582`,
+    /// `Bedrock_v630`, `Bedrock_v712` and `Bedrock_v944`
     pub fn from_id(id: u8) -> Option<Self> {
         match id {
-            0 => Some(Self::Unknown),
-            1 => Some(Self::AnvilInput),
-            2 => Some(Self::AnvilMaterial),
-            3 => Some(Self::AnvilResult),
-            4 => Some(Self::SmithingTableInput),
-            5 => Some(Self::SmithingTableMaterial),
-            6 => Some(Self::SmithingTableResult),
-            7 => Some(Self::Armor),
-            8 => Some(Self::LevelEntity),
-            9 => Some(Self::BeaconPayment),
-            10 => Some(Self::BrewingInput),
-            11 => Some(Self::BrewingResult),
-            12 => Some(Self::BrewingFuel),
-            13 => Some(Self::HotbarAndInventory),
-            14 => Some(Self::CraftingInput),
-            15 => Some(Self::CraftingOutput),
-            16 => Some(Self::RecipeConstruction),
-            17 => Some(Self::RecipeNature),
-            18 => Some(Self::RecipeItems),
-            19 => Some(Self::RecipeSearch),
-            20 => Some(Self::RecipeSearchBar),
-            21 => Some(Self::RecipeEquipment),
+            0 => Some(Self::AnvilInput),
+            1 => Some(Self::AnvilMaterial),
+            2 => Some(Self::AnvilResult),
+            3 => Some(Self::SmithingTableInput),
+            4 => Some(Self::SmithingTableMaterial),
+            5 => Some(Self::SmithingTableResult),
+            6 => Some(Self::Armor),
+            7 => Some(Self::LevelEntity),
+            8 => Some(Self::BeaconPayment),
+            9 => Some(Self::BrewingInput),
+            10 => Some(Self::BrewingResult),
+            11 => Some(Self::BrewingFuel),
+            12 => Some(Self::HotbarAndInventory),
+            13 => Some(Self::CraftingInput),
+            14 => Some(Self::CraftingOutput),
+            15 => Some(Self::RecipeConstruction),
+            16 => Some(Self::RecipeNature),
+            17 => Some(Self::RecipeItems),
+            18 => Some(Self::RecipeSearch),
+            19 => Some(Self::RecipeSearchBar),
+            20 => Some(Self::RecipeEquipment),
+            21 => Some(Self::RecipeBook),
             22 => Some(Self::EnchantingInput),
             23 => Some(Self::EnchantingMaterial),
             24 => Some(Self::FurnaceFuel),
@@ -181,12 +188,27 @@ impl ContainerSlotType {
             61 => Some(Self::SmithingTableTemplate),
             62 => Some(Self::Crafter),
             63 => Some(Self::DynamicContainer),
+            64 => Some(Self::RecipeFood),
+            65 => Some(Self::RecipeBlocks),
+            66 => Some(Self::RecipeFurnaceItems),
             _ => None,
         }
     }
 
+    /// The number on the wire since v560
     pub fn id(&self) -> u8 {
         *self as u8
+    }
+
+    /// The number on the wire before containers had a [`FullContainerName`]
+    pub fn legacy_id(&self, version: i32) -> u8 {
+        let id = self.id();
+        id - u8::from(version < 560 && id > Self::RecipeBook.id())
+    }
+
+    /// The opposite of [`Self::legacy_id`]
+    pub fn from_legacy_id(id: u8, version: i32) -> Option<Self> {
+        Self::from_id(id + u8::from(version < 560 && (Self::RecipeBook.id()..255).contains(&id)))
     }
 }
 
@@ -222,7 +244,7 @@ impl FullContainerName {
         match self.dynamic_id {
             Some(id) => {
                 buf.write_bool(true);
-                buf.write_unsigned_var_int(id);
+                buf.put_u32_le(id);
             }
             None => {
                 buf.write_bool(false);
@@ -233,10 +255,13 @@ impl FullContainerName {
     /// Deserialize the full container name (v729+ format)
     pub fn deserialize(buf: &mut Bytes) -> Result<Self, ProtocolError> {
         let container_id = buf.read_u8()?;
-        let container = ContainerSlotType::from_id(container_id).unwrap_or_default();
+        let container = ContainerSlotType::from_id(container_id).unwrap_or(ContainerSlotType::Unknown);
         let has_dynamic_id = buf.read_bool()?;
         let dynamic_id = if has_dynamic_id {
-            Some(buf.read_unsigned_var_int()?)
+            if buf.remaining() < 4 {
+                return Err(ProtocolError::DeserializeError("Container name ends early".to_string()));
+            }
+            Some(buf.get_u32_le())
         } else {
             None
         };
@@ -1921,7 +1946,16 @@ mod tests {
 
     #[test]
     fn test_container_slot_type() {
+        assert_eq!(ContainerSlotType::LevelEntity.id(), 7);
+        assert_eq!(ContainerSlotType::HotbarAndInventory.id(), 12);
         assert_eq!(ContainerSlotType::Inventory.id(), 29);
+        assert_eq!(ContainerSlotType::Inventory.legacy_id(419), 28);
+        assert_eq!(
+            ContainerSlotType::from_legacy_id(28, 419),
+            Some(ContainerSlotType::Inventory)
+        );
+        assert_eq!(ContainerSlotType::CreatedOutput.legacy_id(407), 59);
+        assert_eq!(ContainerSlotType::Cursor.id(), 59);
         assert_eq!(ContainerSlotType::from_id(29), Some(ContainerSlotType::Inventory));
         assert_eq!(ContainerSlotType::from_id(255), None);
     }

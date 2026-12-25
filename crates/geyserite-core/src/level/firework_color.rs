@@ -120,6 +120,28 @@ impl FireworkColor {
         best_match
     }
 
+    /// The name in the translation keys of Bedrock
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Black => "black",
+            Self::Red => "red",
+            Self::Green => "green",
+            Self::Brown => "brown",
+            Self::Blue => "blue",
+            Self::Purple => "purple",
+            Self::Cyan => "cyan",
+            Self::LightGray => "silver",
+            Self::Gray => "gray",
+            Self::Pink => "pink",
+            Self::Lime => "lime",
+            Self::Yellow => "yellow",
+            Self::LightBlue => "lightBlue",
+            Self::Magenta => "magenta",
+            Self::Orange => "orange",
+            Self::White => "white",
+        }
+    }
+
     /// Get RGB value from Bedrock color ID
     pub fn bedrock_id_to_rgb(id: i32) -> i32 {
         Self::from_bedrock_id(id).rgb_value()

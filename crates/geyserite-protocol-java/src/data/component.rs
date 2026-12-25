@@ -536,6 +536,8 @@ pub struct ResolvableProfile {
     pub name: Option<String>,
     pub uuid: Option<uuid::Uuid>,
     pub properties: Vec<ProfileProperty>,
+    /// Whether the client has to find out the rest on its own
+    pub dynamic: bool,
 }
 
 /// Equipment slot for equippable items
@@ -1310,8 +1312,9 @@ fn nbt_type(value: &nbtx::Value) -> u8 {
 
 fn write_nbt_payload(buf: &mut BytesMut, value: &nbtx::Value) {
     let write_string = |buf: &mut BytesMut, string: &str| {
-        buf.put_u16(string.len() as u16);
-        buf.put_slice(string.as_bytes());
+        let bytes = to_modified_utf8(string);
+        buf.put_u16(bytes.len() as u16);
+        buf.put_slice(&bytes);
     };
     match value {
         nbtx::Value::Byte(value) => buf.put_i8(*value),
@@ -1347,6 +1350,51 @@ fn write_nbt_payload(buf: &mut BytesMut, value: &nbtx::Value) {
             array.iter().for_each(|value| buf.put_i64(*value));
         }
     }
+}
+
+/// Reads a string of NBT, whose length was already checked to exist
+///
+/// Ported from: `DataInput.readUTF`
+fn read_nbt_string(buf: &mut Bytes) -> Result<String, ComponentReadError> {
+    let length = buf.get_u16() as usize;
+    if buf.remaining() < length {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    from_modified_utf8(&buf.copy_to_bytes(length))
+        .ok_or_else(|| ComponentReadError::InvalidData("Invalid modified UTF-8".to_string()))
+}
+
+/// Java writes the UTF-16 code units of a string one by one, so that characters like emojis are two
+/// surrogates with three bytes each, and zero has two bytes.
+fn from_modified_utf8(bytes: &[u8]) -> Option<String> {
+    let mut units = Vec::with_capacity(bytes.len());
+    let mut bytes = bytes.iter().map(|byte| u16::from(*byte));
+    let continuation = |byte: Option<u16>| byte.filter(|byte| byte & 0xC0 == 0x80).map(|byte| byte & 0x3F);
+    while let Some(byte) = bytes.next() {
+        units.push(match byte {
+            0x00..=0x7F => byte,
+            0xC0..=0xDF => (byte & 0x1F) << 6 | continuation(bytes.next())?,
+            0xE0..=0xEF => {
+                (byte & 0x0F) << 12 | continuation(bytes.next())? << 6 | continuation(bytes.next())?
+            }
+            _ => return None,
+        });
+    }
+    Some(String::from_utf16_lossy(&units))
+}
+
+/// Writes what [`from_modified_utf8`] reads
+fn to_modified_utf8(string: &str) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(string.len());
+    for unit in string.encode_utf16() {
+        let continuation = |shift: u16| (unit >> shift & 0x3F) as u8 | 0x80;
+        match unit {
+            0x01..=0x7F => bytes.push(unit as u8),
+            0x00 | 0x80..=0x7FF => bytes.extend([(unit >> 6) as u8 | 0xC0, continuation(0)]),
+            _ => bytes.extend([(unit >> 12) as u8 | 0xE0, continuation(6), continuation(0)]),
+        }
+    }
+    bytes
 }
 
 /// Read an NBT payload based on tag type (does not read the tag type byte itself)
@@ -1412,14 +1460,7 @@ fn read_nbt_payload(buf: &mut Bytes, tag_type: u8) -> Result<nbtx::Value, Compon
             if buf.remaining() < 2 {
                 return Err(ComponentReadError::BufferTooShort);
             }
-            let length = buf.get_u16() as usize;
-            if buf.remaining() < length {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let bytes = buf.copy_to_bytes(length);
-            let s = String::from_utf8(bytes.to_vec())
-                .map_err(|e| ComponentReadError::InvalidData(format!("Invalid UTF-8: {e}")))?;
-            Ok(nbtx::Value::String(s))
+            Ok(nbtx::Value::String(read_nbt_string(buf)?))
         }
         9 => {
             // TAG_List
@@ -1448,13 +1489,7 @@ fn read_nbt_payload(buf: &mut Bytes, tag_type: u8) -> Result<nbtx::Value, Compon
                 if buf.remaining() < 2 {
                     return Err(ComponentReadError::BufferTooShort);
                 }
-                let name_length = buf.get_u16() as usize;
-                if buf.remaining() < name_length {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let name_bytes = buf.copy_to_bytes(name_length);
-                let name = String::from_utf8(name_bytes.to_vec())
-                    .map_err(|e| ComponentReadError::InvalidData(format!("Invalid UTF-8: {e}")))?;
+                let name = read_nbt_string(buf)?;
                 let value = read_nbt_payload(buf, child_type)?;
                 map.insert(name, value);
             }
@@ -1727,6 +1762,58 @@ fn read_item_stack_template(buf: &mut Bytes) -> Result<ItemStackTemplate, Compon
     let count = read_varint(buf)?;
     let data_components = read_data_component_patch(buf)?;
     Ok(ItemStackTemplate { item_id, count, data_components })
+}
+
+/// The items in the slots of a `minecraft:container` component
+///
+/// Ported from: `DataComponentTypes.CONTAINER`
+pub fn read_container(mut value: Bytes) -> Result<Vec<Option<ItemStackTemplate>>, ComponentReadError> {
+    let count = read_varint(&mut value)?;
+    (0..count)
+        .map(|_| {
+            read_bool(&mut value)?.then(|| read_item_stack_template(&mut value)).transpose()
+        })
+        .collect()
+}
+
+/// Ported from: `MinecraftTypes.readResolvableProfile`
+fn read_resolvable_profile(buf: &mut Bytes) -> Result<ResolvableProfile, ComponentReadError> {
+    let dynamic = !read_bool(buf)?;
+    let read_uuid = |buf: &mut Bytes| {
+        let id = buf.try_get_u128().map_err(|_| ComponentReadError::BufferTooShort)?;
+        Ok(uuid::Uuid::from_u128(id))
+    };
+    let (uuid, name) = if dynamic {
+        let name = read_nullable(buf, read_string)?;
+        (read_nullable(buf, read_uuid)?, name)
+    } else {
+        (Some(read_uuid(buf)?), Some(read_string(buf)?))
+    };
+    let properties = (0..read_varint(buf)?)
+        .map(|_| {
+            Ok(ProfileProperty {
+                name: read_string(buf)?,
+                value: read_string(buf)?,
+                signature: read_nullable(buf, read_string)?,
+            })
+        })
+        .collect::<Result<_, _>>()?;
+    for _texture in ["body", "cape", "elytra"] {
+        read_nullable(buf, read_string)?;
+    }
+    read_nullable(buf, read_bool)?; // whether the model is slim
+    Ok(ResolvableProfile { name, uuid, properties, dynamic })
+}
+
+fn read_nullable<T>(
+    buf: &mut Bytes,
+    read: impl FnOnce(&mut Bytes) -> Result<T, ComponentReadError>,
+) -> Result<Option<T>, ComponentReadError> {
+    read_bool(buf)?.then(|| read(buf)).transpose()
+}
+
+fn read_bool(buf: &mut Bytes) -> Result<bool, ComponentReadError> {
+    buf.try_get_u8().map(|value| value != 0).map_err(|_| ComponentReadError::BufferTooShort)
 }
 
 /// Skip a data component patch (list of components)
@@ -2252,6 +2339,17 @@ fn read_component_patch(
                     DataComponentValue::ItemStackList(stacks),
                 );
             }
+            70 => {
+                let profile = read_resolvable_profile(buf)?;
+                components.set_profile(profile);
+            }
+            // The other components that are a single number
+            19 | 43 | 46 | 63 | 73 | 81..=93 | 95 | 97 | 100 | 101 | 103..=105 | 107..=109 => {
+                let value = DataComponentValue::Int(read_varint(buf)?);
+                if let Some(component_type) = DataComponentType::from_id(component_id) {
+                    components.put(component_type, value);
+                }
+            }
             other => {
                 // No logic reads this component yet, but its presence and content still matter:
                 // two stacks only merge if all of their components are the same.
@@ -2650,7 +2748,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // UseRemainder
-        25 => skip_optional_item_stack(buf),
+        25 => skip_item_stack_template(buf),
 
         // UseCooldown
         26 => {
@@ -2881,11 +2979,22 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
             Ok(())
         }
 
-        // ChargedProjectiles, BundleContents, Container - list of ItemStack
-        49 | 50 | 75 => {
+        // ChargedProjectiles, BundleContents
+        49 | 50 => {
             let count = read_varint(buf)? as usize;
             for _ in 0..count {
-                skip_optional_item_stack(buf)?;
+                skip_item_stack_template(buf)?;
+            }
+            Ok(())
+        }
+
+        // Container - its slots may be empty
+        75 => {
+            let count = read_varint(buf)? as usize;
+            for _ in 0..count {
+                if read_bool(buf)? {
+                    skip_item_stack_template(buf)?;
+                }
             }
             Ok(())
         }
@@ -3120,42 +3229,7 @@ pub fn skip_component_value(buf: &mut Bytes, component_id: i32) -> Result<(), Co
         }
 
         // Profile
-        70 => {
-            // Optional name
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let has_name = buf.get_u8() != 0;
-            if has_name {
-                let _ = read_string(buf)?;
-            }
-            // Optional UUID
-            if !buf.has_remaining() {
-                return Err(ComponentReadError::BufferTooShort);
-            }
-            let has_uuid = buf.get_u8() != 0;
-            if has_uuid {
-                if buf.remaining() < 16 {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                buf.advance(16);
-            }
-            // Properties list
-            let prop_count = read_varint(buf)? as usize;
-            for _ in 0..prop_count {
-                let _ = read_string(buf)?; // name
-                let _ = read_string(buf)?; // value
-                                           // Optional signature
-                if !buf.has_remaining() {
-                    return Err(ComponentReadError::BufferTooShort);
-                }
-                let has_sig = buf.get_u8() != 0;
-                if has_sig {
-                    let _ = read_string(buf)?;
-                }
-            }
-            Ok(())
-        }
+        70 => read_resolvable_profile(buf).map(|_| ()),
 
         // BannerPatterns
         72 => {
@@ -3471,6 +3545,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn nbt_strings_are_modified_utf8() {
+        for text in ["plain", "ä§€", "emoji 😀!", "a\0b"] {
+            let mut buf = BytesMut::new();
+            write_nbt(&mut buf, &nbtx::Value::String(text.to_string()));
+            assert_eq!(read_nbt(&mut buf.freeze()).unwrap(), nbtx::Value::String(text.to_string()));
+        }
+        // What `DataOutputStream.writeUTF` writes for an emoji
+        assert_eq!(to_modified_utf8("😀"), [0xED, 0xA0, 0xBD, 0xED, 0xB8, 0x80]);
+        assert_eq!(from_modified_utf8(&[0xC3]), None);
+        assert_eq!(from_modified_utf8(&[0xF0, 0x9F, 0x98, 0x80]), None);
+    }
+
+    #[test]
     fn test_data_components_basic() {
         let mut components = DataComponents::new();
 
@@ -3749,12 +3836,62 @@ mod tests {
         out
     }
 
+    /// The head of a player that the server knows by name only, then of one it knows all about
+    #[test]
+    fn heads_have_a_profile() {
+        let profile = |value: &[u8]| {
+            let mut bytes = vec![2, 0, DataComponentType::Profile as u8];
+            bytes.extend(value);
+            bytes.extend([DataComponentType::MapId as u8, 9]);
+            let mut buf = Bytes::from(bytes);
+            let components = read_data_component_patch(&mut buf).unwrap();
+            assert!(buf.is_empty());
+            assert_eq!(components.get_int(DataComponentType::MapId), Some(9));
+            components.get_profile().unwrap().clone()
+        };
+        let by_name = profile(b"\0\x01\x05Notch\0\0\0\0\0\0");
+        assert_eq!((by_name.name.as_deref(), by_name.dynamic), (Some("Notch"), true));
+        assert_eq!(by_name.uuid, None);
+
+        let mut known = vec![1];
+        known.extend([7; 16]);
+        known.extend(b"\x05Notch\x01\x08textures\x02ab\x01\x01c\0\0\0\x01\x01");
+        let known = profile(&known);
+        assert!(!known.dynamic);
+        assert_eq!(known.uuid, Some(uuid::Uuid::from_bytes([7; 16])));
+        assert_eq!(known.properties[0].value, "ab");
+    }
+
+    /// A shulker box with a slot in use, an empty one and another item, followed by a map id.
+    #[test]
+    fn a_container_has_optional_slots() {
+        let mut bytes = Vec::new();
+        bytes.extend([2, 0]);
+        bytes.extend([DataComponentType::Container as u8, 3]);
+        bytes.extend([1, 20, 5, 0, 0]); // item id 20, five of it, no components
+        bytes.push(0);
+        bytes.extend([1, 21, 1, 1, 0, DataComponentType::Damage as u8, 7]);
+        bytes.extend([DataComponentType::MapId as u8, 9]);
+
+        let mut buf = Bytes::from(bytes);
+        let components = read_data_component_patch(&mut buf).unwrap();
+        assert!(buf.is_empty());
+        assert_eq!(components.get_int(DataComponentType::MapId), Some(9));
+        let Some(DataComponentValue::Raw(value)) = components.get(DataComponentType::Container)
+        else {
+            panic!("the container is missing");
+        };
+        let slots = read_container(Bytes::from(value.clone())).unwrap();
+        let slots: Vec<_> =
+            slots.iter().map(|slot| slot.as_ref().map(|item| (item.item_id, item.count))).collect();
+        assert_eq!(slots, [Some((20, 5)), None, Some((21, 1))]);
+    }
+
     /// End-to-end test of [`read_data_component_patch`] itself (the actual wire-format entry
     /// point every clientbound item-carrying packet reads through via
     /// `read_optional_item_stack` in `packets/clientbound.rs`): a patch mixing a component this
     /// function decodes into a real value (`Damage`), a component it does *not* decode
-    /// (`MapId` - an ordinary VarInt type per `skip_component_value`'s match arm, chosen
-    /// because it's simple to hand-encode) sitting in between, and another decoded component
+    /// (`PotionDurationScale` - a float, chosen because it's simple to hand-encode) sitting in between, and another decoded component
     /// (`Trim`) afterward, proving that skipping an undecoded component correctly realigns the
     /// buffer for whatever comes after it - i.e. this function can mix decoded and skipped
     /// components in one patch without desyncing.
@@ -3768,9 +3905,9 @@ mod tests {
         bytes.extend(wire_varint(DataComponentType::Damage as i32));
         bytes.extend(wire_varint(7));
 
-        // Component 2: MapId (NOT decoded - falls through to skip_component_value) = 2
-        bytes.extend(wire_varint(DataComponentType::MapId as i32));
-        bytes.extend(wire_varint(2));
+        // Component 2: PotionDurationScale (NOT decoded - falls through to skip_component_value)
+        bytes.extend(wire_varint(DataComponentType::PotionDurationScale as i32));
+        bytes.extend(0.25f32.to_be_bytes());
 
         // Component 3: Trim (decoded) - two registry-id holders, matches
         // test_read_armor_trim_both_registry_ids's encoding (material id 5, pattern id 3).
@@ -3780,17 +3917,17 @@ mod tests {
         let mut buf = Bytes::from(bytes);
         let components = read_data_component_patch(&mut buf).expect("parse data component patch");
 
-        // All bytes consumed - proves the MapId skip didn't over/under-consume and desync the
+        // All bytes consumed - proves the skip didn't over/under-consume and desync the
         // Trim component that follows it.
         assert_eq!(buf.remaining(), 0, "patch should be fully consumed");
 
         assert_eq!(components.get_int(DataComponentType::Damage), Some(7));
 
-        // MapId was skipped, not decoded: it must be *present* (so `is_empty()`/`contains()`
+        // The second one was skipped, not decoded: it must be *present* (so `is_empty()`/`contains()`
         // correctly reflect that the wire patch had a non-null component here, matching Java's
         // `DataComponentsPatch != null` semantics) but not readable through any typed getter.
-        assert!(components.contains(DataComponentType::MapId));
-        assert_eq!(components.get_int(DataComponentType::MapId), None);
+        assert!(components.contains(DataComponentType::PotionDurationScale));
+        assert_eq!(components.get_int(DataComponentType::PotionDurationScale), None);
 
         let trim = components
             .get_trim()

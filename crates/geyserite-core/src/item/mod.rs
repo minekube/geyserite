@@ -8,7 +8,6 @@
 //!
 //! Contains item type definitions and translation utilities.
 
-pub mod builder;
 pub mod components;
 pub mod custom;
 pub mod custom_mapping_data;
@@ -28,7 +27,6 @@ pub mod tooltip_options;
 pub mod r#type;
 pub mod types;
 
-pub use builder::{BedrockItemBuilder, NbtBuilderValue};
 pub use custom::{
     CustomItemData, CustomItemDataBuilder, CustomItemOptions, CustomItemOptionsBuilder,
     CustomRenderOffsets, HandOffsets, RenderOffset,
@@ -51,7 +49,6 @@ pub use items::{
     POTION, POWDER_SNOW_BUCKET, PUFFERFISH, RABBIT_FOOT, REDSTONE, SLIME_BLOCK, SPIDER_EYE,
     SPLASH_POTION, STONE, SUGAR, TOTEM_OF_UNDYING, TURTLE_HELMET, WHEAT, WRITABLE_BOOK, WRITTEN_BOOK,
 };
-pub use r#type::BedrockRequiresTagItem;
 pub use rarity::Rarity;
 pub use resolvable_component::{ResolvableComponent, ResolvedComponentValue};
 pub use types::{

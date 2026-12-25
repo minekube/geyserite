@@ -10,6 +10,7 @@ use crate::session::cache::{
     CollisionRule as CacheCollisionRule, NameTagVisibility as CacheNameTagVisibility,
 };
 use crate::session::GeyserSession;
+use crate::translator::text::convert_message_raw;
 use crate::translator::PacketTranslator;
 use std::fmt::Debug;
 
@@ -53,6 +54,7 @@ impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTrans
         }
 
         let scoreboard = session.scoreboard();
+        let locale = session.locale();
 
         // Scoreboard identifiers (player usernames, or entity UUID strings) whose nametag
         // needs recomputing as a result of this action. Ported from the union of Java's
@@ -75,10 +77,10 @@ impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTrans
                     // packet.display_name is intentionally unused: matches GeyserMC/Geyser@67106f0a6,
                     // which dropped Team's display-name field entirely since nothing ever read it.
                     if let Some(ref prefix) = packet.player_prefix {
-                        team.prefix = prefix.clone();
+                        team.prefix = convert_message_raw(prefix, &locale);
                     }
                     if let Some(ref suffix) = packet.player_suffix {
-                        team.suffix = suffix.clone();
+                        team.suffix = convert_message_raw(suffix, &locale);
                     }
                     if let Some(visibility) = packet.name_tag_visibility {
                         team.name_tag_visibility = convert_name_tag_visibility(visibility);
@@ -107,10 +109,10 @@ impl PacketTranslator<ClientboundSetPlayerTeamPacket> for JavaSetPlayerTeamTrans
                     // packet.display_name is intentionally unused: matches GeyserMC/Geyser@67106f0a6,
                     // which dropped Team's display-name field entirely since nothing ever read it.
                     if let Some(ref prefix) = packet.player_prefix {
-                        team.prefix = prefix.clone();
+                        team.prefix = convert_message_raw(prefix, &locale);
                     }
                     if let Some(ref suffix) = packet.player_suffix {
-                        team.suffix = suffix.clone();
+                        team.suffix = convert_message_raw(suffix, &locale);
                     }
                     if let Some(visibility) = packet.name_tag_visibility {
                         team.name_tag_visibility = convert_name_tag_visibility(visibility);
