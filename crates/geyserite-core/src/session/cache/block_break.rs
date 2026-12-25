@@ -36,6 +36,7 @@ use crate::entity::item_frame::BlockPos as ItemFrameBlockPos;
 use crate::inventory::GeyserItemStack;
 use crate::registry::populator::CustomBlockRegistryPopulator;
 use crate::session::GeyserSession;
+use crate::translator::item::ItemTranslator;
 use crate::util::block_utils;
 
 /// Block position type
@@ -658,11 +659,7 @@ impl BlockBreakHandler {
         } else {
             // If the block is custom or the breaking item is custom, we must keep track of
             // break time ourselves.
-            //
-            // `CustomItemTranslator` isn't wired to the live `ItemMapping` type anywhere in this
-            // port yet (see `crate::item::types::PotionItem`'s doc comment for the crate-wide
-            // reason) - `customItem` never matches.
-            let custom_item_matches = false;
+            let custom_item_matches = ItemTranslator::has_custom_tool(session, &item);
             let is_non_vanilla_block =
                 CustomBlockRegistryPopulator::is_non_vanilla_block_id(state);
             let block_state_override =

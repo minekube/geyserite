@@ -114,19 +114,15 @@ impl ResolvableComponent {
                 registry,
                 reference,
             } => {
-                let id = registries.resolvable_network_id(registry, reference);
-                if id == -1 {
-                    None
-                } else {
-                    Some((component, ResolvedComponentValue::Holder(id)))
-                }
+                let id = registries.network_id(registry, reference)?;
+                Some((component, ResolvedComponentValue::Holder(id)))
             }
             Self::HolderReference {
                 component,
                 registry,
                 reference,
             } => {
-                let id = registries.resolvable_network_id(registry, reference);
+                let id = registries.network_id(registry, reference).unwrap_or(-1);
                 Some((component, ResolvedComponentValue::HolderReference(id)))
             }
             Self::HolderSet {
@@ -137,7 +133,7 @@ impl ResolvableComponent {
                 let ids = match registry {
                     Some(registry) => references
                         .iter()
-                        .map(|reference| registries.resolvable_network_id(registry, reference))
+                        .map(|reference| registries.network_id(registry, reference).unwrap_or(-1))
                         .collect(),
                     None => Vec::new(),
                 };
@@ -150,32 +146,12 @@ impl ResolvableComponent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::session::cache::registry_cache::{DamageType, JukeboxSong, TrimMaterial};
-
-    /// `key` is the full Java key (e.g. `"minecraft:redstone"`) - stored stripped of its
-    /// `minecraft:` namespace, matching how `RegistryCache::trim_materials` is really populated
-    /// (`Key.asMinimalString()`, see `RegistryCache`'s `TrimMaterial` doc comment and
-    /// `resolvable_network_id`'s use of `as_minimal_string`).
-    fn registries_with_trim_material(key: &str, network_id: i32) -> RegistryCache {
-        let mut cache = RegistryCache::new();
-        cache.load_trim_materials(vec![(
-            key.strip_prefix("minecraft:").unwrap_or(key).to_string(),
-            network_id,
-            TrimMaterial {
-                id: String::new(),
-                registry_id: 0,
-                color: String::new(),
-                trim_item: String::new(),
-            },
-        )]);
-        cache
-    }
 
     /// `provides_trim_material` on `minecraft:redstone` (`allows_direct_over_network: true`) -
     /// a real entry from `resources/mappings/resolvable_item_data_components.json`.
     #[test]
     fn test_holder_resolves_to_network_id() {
-        let registries = registries_with_trim_material("minecraft:redstone", 7);
+        let registries = RegistryCache::with_key("minecraft:trim_material", "minecraft:redstone", 7);
         let component = ResolvableComponent::Holder {
             component: "minecraft:provides_trim_material".to_string(),
             registry: "minecraft:trim_material".to_string(),
@@ -191,7 +167,7 @@ mod tests {
     /// unresolvable holder component is dropped, not stored as `Holder(-1)`.
     #[test]
     fn test_holder_returns_none_when_unresolvable() {
-        let registries = registries_with_trim_material("minecraft:redstone", 7);
+        let registries = RegistryCache::with_key("minecraft:trim_material", "minecraft:redstone", 7);
         let component = ResolvableComponent::Holder {
             component: "minecraft:provides_trim_material".to_string(),
             registry: "minecraft:trim_material".to_string(),
@@ -221,28 +197,7 @@ mod tests {
     #[test]
     fn test_holder_set_resolves_each_reference() {
         let mut cache = RegistryCache::new();
-        cache.load_jukebox_songs(vec![
-            (
-                "minecraft:cat".to_string(),
-                0,
-                JukeboxSong {
-                    id: String::new(),
-                    registry_id: 0,
-                    sound_event: String::new(),
-                    description: String::new(),
-                },
-            ),
-            (
-                "minecraft:13".to_string(),
-                1,
-                JukeboxSong {
-                    id: String::new(),
-                    registry_id: 0,
-                    sound_event: String::new(),
-                    description: String::new(),
-                },
-            ),
-        ]);
+        cache.load_keys("minecraft:jukebox_song", vec!["minecraft:cat".into(), "minecraft:13".into()]);
 
         let component = ResolvableComponent::HolderSet {
             component: "minecraft:jukebox_playable".to_string(),
@@ -270,19 +225,7 @@ mod tests {
 
     #[test]
     fn test_damage_type_holder_reference_resolves() {
-        let mut cache = RegistryCache::new();
-        cache.load_damage_types(vec![(
-            "minecraft:spear".to_string(),
-            3,
-            DamageType {
-                id: String::new(),
-                registry_id: 0,
-                message_id: String::new(),
-                scaling: String::new(),
-                exhaustion: 0.0,
-                effects: String::new(),
-            },
-        )]);
+        let cache = RegistryCache::with_key("minecraft:damage_type", "minecraft:spear", 3);
 
         let component = ResolvableComponent::HolderReference {
             component: "minecraft:damage_type".to_string(),

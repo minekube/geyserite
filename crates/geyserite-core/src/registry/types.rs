@@ -5,6 +5,8 @@
 
 use std::collections::HashMap;
 
+use geyserite_protocol_java::packets::clientbound::Direction;
+
 /// One primitive value from a Bedrock block-palette `states` compound.
 ///
 /// Retaining the typed palette values is required for moving-piston block
@@ -256,6 +258,8 @@ pub struct BlockMappings {
     pub bedrock_water_id: i32,
     /// Bedrock's `minecraft:moving_block` palette definition.
     pub bedrock_moving_block: BedrockBlock,
+    /// The runtime IDs of item frames without a map, by whether they glow and their direction
+    pub item_frames: HashMap<(bool, i32), u32>,
     /// Total number of Bedrock blocks
     pub bedrock_block_count: usize,
     /// Pre-serialized block palette in LE network NBT format.
@@ -317,37 +321,10 @@ impl BlockMappings {
         &self.bedrock_moving_block
     }
 
-    /// Get runtime ID for an item frame block with given facing direction
+    /// The empty item frame that looks into a direction, as Java numbers them
     ///
-    /// Item frames are entities in Java but block entities in Bedrock.
-    /// The runtime ID depends on the block state:
-    /// - name: "minecraft:frame" or "minecraft:glow_frame"
-    /// - facing_direction: 0=down, 1=up, 2=north, 3=south, 4=west, 5=east
-    /// - item_frame_map_bit: 0/1 (whether holding a map)
-    /// - item_frame_photo_bit: 0/1 (whether holding a photo)
-    pub fn get_item_frame_runtime_id(&self, is_glow: bool, facing_direction: u32) -> Option<u32> {
-        // This would look up the runtime ID from a pre-computed map of item frame block states.
-        // Java Geyser calls: session.getBlockMappings().getItemFrame(blockStateNbt)
-        // where blockStateNbt contains the name and states compound.
-        // For now, return None to use fallback - actual mappings loaded from block_palette.*.nbt
-        let _ = (is_glow, facing_direction);
-        None
-    }
-
-    /// Get the Bedrock runtime ID for a single chest block
-    ///
-    /// Returns the runtime ID for a default chest block state (facing north, type=single).
-    /// Used when creating virtual chest inventories.
-    pub fn get_chest_bedrock_runtime_id(&self) -> Option<u32> {
-        // Search for the chest block in the mappings
-        // The default chest has: chest_type=SINGLE, facing=NORTH
-        for (java_id, mapping) in &self.blocks {
-            if mapping.identifier.contains("chest") && !mapping.identifier.contains("ender") {
-                return Some(mapping.bedrock_runtime_id as u32);
-            }
-        }
-        // If not found, try to get from java_to_bedrock array using known Java chest ID
-        // Java chest ID is typically around 2000-3000 range depending on version
-        None
+    /// Ported from: `BlockMappings.getItemFrame` and `ItemFrameEntity.buildBlockDefinition`
+    pub fn item_frame(&self, glow: bool, facing: Direction) -> Option<u32> {
+        self.item_frames.get(&(glow, facing as i32)).copied()
     }
 }

@@ -244,7 +244,7 @@ pub use start_configuration::{
     ClientboundStartConfigurationPacket, JavaStartConfigurationTranslator,
 };
 pub use recipe_book_add::{
-    ClientboundRecipeBookAddPacket, JavaRecipeBookAddTranslator, RecipeDisplay, RecipeEntry,
+    ClientboundRecipeBookAddPacket, JavaRecipeBookAddTranslator,
 };
 pub use recipe_book_remove::{ClientboundRecipeBookRemovePacket, JavaRecipeBookRemoveTranslator};
 pub use select_known_packs::JavaSelectKnownPacksTranslator;
@@ -255,10 +255,7 @@ pub use geyserite_protocol_java::packets::ClientboundCommandsPacket;
 pub use registry_data::{
     ClientboundRegistryDataPacket, JavaRegistryDataTranslator, RegistryEntry,
 };
-pub use update_recipes::{
-    ClientboundUpdateRecipesPacket, ItemCost, JavaUpdateRecipesTranslator, RecipeInput,
-    RecipeSlotDisplay, SelectableRecipe,
-};
+pub use update_recipes::{ClientboundUpdateRecipesPacket, JavaUpdateRecipesTranslator};
 pub use resource_pack_push::{
     ClientboundResourcePackPushPacket, JavaResourcePackPushTranslator, ResourcePackStatus,
 };

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{ContainerType, ItemStackRequest, ItemStackRequestAction};
 use geyserite_protocol_java::data::component::{DataComponentType, DataComponentValue};
-use geyserite_protocol_java::packet::{read_varint, write_varint};
+use geyserite_protocol_java::data::component::{BannerPatternLayer, Holder};
 
 use super::base::Outcome;
 use super::block::{named_slots, BlockTranslator};
@@ -19,9 +19,9 @@ use crate::inventory::{
     BannerPattern, DyeColor, GeyserItemStack, InventoryHolder, InventoryHolderRef, SlotType,
 };
 use geyserite_protocol_java::data::ResourceKey;
+use crate::session::cache::registry::JavaRegistries;
 use crate::session::GeyserSession;
 
-const BANNER_PATTERN_REGISTRY: &str = "minecraft:banner_pattern";
 
 pub fn translator() -> BlockTranslator {
     let block = BlockInventoryHolder::new(
@@ -103,7 +103,7 @@ fn press_button(
 
 fn java_pattern_id(session: &GeyserSession, pattern: BannerPattern) -> Option<i32> {
     let registries = session.registry_cache().read();
-    registries.variant_registry_id(BANNER_PATTERN_REGISTRY, pattern.java_identifier())
+    registries.network_id(JavaRegistries::BANNER_PATTERN, pattern.java_identifier())
 }
 
 /// The pattern and the color that the client added to the banner
@@ -128,26 +128,13 @@ fn last_pattern(nbt: &[u8]) -> Option<(BannerPattern, i32)> {
 
 fn with_pattern(banner: &GeyserItemStack, pattern: i32, color: i32) -> GeyserItemStack {
     let mut components = banner.component_patch().cloned().unwrap_or_default();
-    let layers = match components.get(DataComponentType::BannerPatterns) {
-        Some(DataComponentValue::Raw(layers)) => append_layer(layers, pattern, color),
-        _ => append_layer(&[0], pattern, color),
+    let mut layers = match components.remove(DataComponentType::BannerPatterns) {
+        Some(DataComponentValue::BannerPatterns(layers)) => layers,
+        _ => Vec::new(),
     };
-    components.put(DataComponentType::BannerPatterns, DataComponentValue::Raw(layers));
+    layers.push(BannerPatternLayer { pattern: Holder::RegistryId(pattern), color_id: color });
+    components.put(DataComponentType::BannerPatterns, DataComponentValue::BannerPatterns(layers));
     GeyserItemStack::with_data_components(banner.java_id(), banner.amount(), components)
-}
-
-/// Adds to the layers as Java writes them: their amount, then the pattern and the color of each.
-fn append_layer(layers: &[u8], pattern: i32, color: i32) -> Vec<u8> {
-    let mut rest = bytes::Bytes::copy_from_slice(layers);
-    let count = read_varint(&mut rest).unwrap_or(0);
-
-    let mut buf = bytes::BytesMut::new();
-    write_varint(&mut buf, count + 1);
-    buf.extend_from_slice(&rest);
-    // 0 stands for a pattern that isn't in the registry
-    write_varint(&mut buf, pattern + 1);
-    write_varint(&mut buf, color);
-    buf.to_vec()
 }
 
 #[cfg(test)]
@@ -156,9 +143,17 @@ mod tests {
 
     #[test]
     fn a_new_layer_comes_after_the_others() {
-        let one = append_layer(&[0], 4, 14);
-        assert_eq!(one, [1, 5, 14]);
-        assert_eq!(append_layer(&one, 200, 0), [2, 5, 14, 201, 1, 0]);
+        let banner = with_pattern(&GeyserItemStack::from_item_stack(1, 2), 4, 14);
+        let banner = with_pattern(&banner, 200, 0);
+        assert_eq!((banner.java_id(), banner.amount()), (1, 2));
+        let layer = |pattern, color_id| BannerPatternLayer {
+            pattern: Holder::RegistryId(pattern),
+            color_id,
+        };
+        assert_eq!(
+            banner.component_patch().unwrap().get(DataComponentType::BannerPatterns),
+            Some(&DataComponentValue::BannerPatterns(vec![layer(4, 14), layer(200, 0)]))
+        );
     }
 
     #[test]

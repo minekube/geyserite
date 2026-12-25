@@ -415,6 +415,10 @@ pub mod entity_data_id {
     /// Whether a wither skull projectile is the "dangerous" (blue) variant (Byte as bool) -
     /// index 16, see [`DISPLAY_FIREWORK`] docs above.
     pub const WITHER_SKULL_DANGEROUS: u32 = 16;
+    /// The effect of a tipped arrow (Byte)
+    pub const CUSTOM_DISPLAY: u32 = 18;
+    /// Which potion a thrown one is (Short)
+    pub const AUX_VALUE_DATA: u32 = 36;
     /// Unknown horse-related int field (Int) - registered at v2168+
     /// (`Bedrock_v2168.ENTITY_DATA.insert(EntityDataTypes.UNKNOWN_HORSE_INT_25, 25, ...)`),
     /// a genuinely new index not reused from any prior field. Not currently constructed by
