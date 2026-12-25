@@ -2,143 +2,92 @@
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/JavaBossEventTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaBossEventTranslator.java
-//!
-//! This translator handles boss bar events (add, remove, update).
+
+use geyserite_protocol_java::packets::clientbound::{BossEventAction, ClientboundBossEventPacket};
 
 use crate::session::cache::BossBar;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-// Re-export protocol packet and types for java_handler
-pub use geyserite_protocol_java::packets::clientbound::{
-    BossBarColor, BossBarDivision, BossEventAction, ClientboundBossEventPacket,
-};
-
-/// Translator for Java boss event packets
 pub struct JavaBossEventTranslator;
 
 impl PacketTranslator<ClientboundBossEventPacket> for JavaBossEventTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundBossEventPacket) {
+        let boss_bars = session.boss_bar_cache();
+        let title = packet.title.unwrap_or_default();
+        let health = packet.health.unwrap_or_default();
+        let color = packet.color.unwrap_or_default() as u32;
         match packet.action {
             BossEventAction::Add => {
-                // Generate a new entity ID for this boss bar
                 let entity_id = session.entity_cache().read().next_entity_id();
-
-                let title = packet.title.unwrap_or_default();
-                let health = packet.health.unwrap_or(1.0);
-                let color = packet.color.unwrap_or(0);
-                let overlay = packet.overlay.unwrap_or(1);
-                let flags = packet.flags.unwrap_or(0);
-                let darken_sky = if flags & 0x1 != 0 { 1 } else { 0 };
-
-                let boss_bar = BossBar::new(
-                    entity_id,
-                    title,
-                    health,
-                    color,
-                    overlay,
-                    darken_sky,
-                );
-
-                // Add the boss bar to the cache
-                boss_bar.add(session);
-
-                // Store in the boss bar cache (need to add this to entity cache or session)
-                // For now, store in a separate cache
-                session.boss_bar_cache().write().add(packet.uuid, boss_bar);
-            }
-            BossEventAction::Remove => {
-                // Get and remove the boss bar
-                if let Some(boss_bar) = session.boss_bar_cache().write().remove(&packet.uuid) {
-                    boss_bar.remove(session);
-                }
-            }
-            BossEventAction::UpdateHealth => {
-                let health = packet.health.unwrap_or(1.0);
-                let cache = session.boss_bar_cache();
-                if let Some(mut boss_bar) = cache.read().get(&packet.uuid) {
-                    boss_bar.update_health(health, session);
-                    cache.write().add(packet.uuid, boss_bar);
-                }
+                boss_bars.add(session, packet.uuid, BossBar::new(entity_id, title, health, color));
             }
             BossEventAction::UpdateTitle => {
-                let title = packet.title.unwrap_or_default();
-                let cache = session.boss_bar_cache();
-                if let Some(mut boss_bar) = cache.read().get(&packet.uuid) {
-                    boss_bar.update_title(title, session);
-                    cache.write().add(packet.uuid, boss_bar);
-                }
+                boss_bars.update(packet.uuid, |boss_bar| boss_bar.update_title(session, title));
             }
+            BossEventAction::UpdateHealth => {
+                boss_bars.update(packet.uuid, |boss_bar| boss_bar.update_health(session, health));
+            }
+            BossEventAction::Remove => boss_bars.remove(session, packet.uuid),
             BossEventAction::UpdateStyle => {
-                let color = packet.color.unwrap_or(0);
-                let cache = session.boss_bar_cache();
-                if let Some(mut boss_bar) = cache.read().get(&packet.uuid) {
-                    boss_bar.update_color(color, session);
-                    cache.write().add(packet.uuid, boss_bar);
-                }
+                boss_bars.update(packet.uuid, |boss_bar| boss_bar.update_color(session, color));
             }
-            BossEventAction::UpdateFlags => {
-                let flags = packet.flags.unwrap_or(0);
-                let cache = session.boss_bar_cache();
-                if let Some(mut boss_bar) = cache.read().get(&packet.uuid) {
-                    boss_bar.update_flags(flags, session);
-                    cache.write().add(packet.uuid, boss_bar);
-                }
-                tracing::trace!(
-                    "Boss bar flag update for {}: flags={}",
-                    crate::privacy::runtime_detail(&packet.uuid),
-                    flags
-                );
-            }
+            // Java Geyser doesn't translate the flags either
+            BossEventAction::UpdateFlags => {}
         }
-    }
-}
-
-impl JavaBossEventTranslator {
-    pub fn new() -> Self {
-        Self
-    }
-}
-
-impl Default for JavaBossEventTranslator {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bedrock_protocol_rs::packet::{self, AddEntityPacket, BossEventPacket, RemoveEntityPacket};
+    use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
     use uuid::Uuid;
 
-    #[test]
-    fn test_action_from_ordinal() {
-        assert_eq!(BossEventAction::from_ordinal(0), Some(BossEventAction::Add));
-        assert_eq!(BossEventAction::from_ordinal(1), Some(BossEventAction::Remove));
-        assert_eq!(BossEventAction::from_ordinal(2), Some(BossEventAction::UpdateHealth));
-        assert_eq!(BossEventAction::from_ordinal(10), None);
+    fn event(action: BossEventAction) -> ClientboundBossEventPacket {
+        ClientboundBossEventPacket {
+            uuid: Uuid::from_u128(1),
+            action,
+            title: Some(r#"{"text":"Dragon","color":"red"}"#.to_string()),
+            health: Some(0.5),
+            color: Some(5),
+            overlay: Some(2),
+            flags: Some(1),
+        }
     }
 
-    #[test]
-    fn test_color_from_ordinal() {
-        assert_eq!(BossBarColor::from_ordinal(0), Some(BossBarColor::Pink));
-        assert_eq!(BossBarColor::from_ordinal(6), Some(BossBarColor::White));
-        assert_eq!(BossBarColor::from_ordinal(100), None);
-    }
+    #[tokio::test]
+    async fn a_boss_bar_is_shown_on_an_invisible_entity() {
+        let session = GeyserSession::for_test().await;
+        let translate = |action| JavaBossEventTranslator.translate(&session, event(action));
+        translate(BossEventAction::UpdateHealth);
+        assert!(session.take_sent::<BossEventPacket>().is_empty());
 
-    #[test]
-    fn test_packet_creation() {
-        let packet = ClientboundBossEventPacket {
-            uuid: Uuid::new_v4(),
-            action: BossEventAction::Add,
-            title: Some("Ender Dragon".to_string()),
-            health: Some(1.0),
-            color: Some(5), // Purple
-            overlay: Some(1),
-            flags: Some(0x1), // Darken sky
-        };
+        translate(BossEventAction::Add);
+        let entity = &session.take_sent::<AddEntityPacket>()[0];
+        assert_eq!(entity.identifier, "minecraft:creeper");
+        assert_eq!(entity.metadata.get(entity_data_id::SCALE), Some(&EntityDataValue::Float(0.0)));
+        let shown = &session.take_sent::<BossEventPacket>()[0];
+        assert_eq!(shown.boss_unique_entity_id, entity.unique_entity_id);
+        assert_eq!(shown.action, packet::BossEventAction::Create);
+        assert_eq!((shown.title.as_str(), shown.health_percentage), ("§r§cDragon", 0.5));
+        assert_eq!((shown.color, shown.overlay), (5, 1));
 
-        assert_eq!(packet.action, BossEventAction::Add);
-        assert_eq!(packet.health, Some(1.0));
+        // Shows it again, with the entity that's already there
+        session.boss_bar_cache().update_all(&session);
+        assert_eq!(session.take_sent::<BossEventPacket>().len(), 1);
+        assert!(session.take_sent::<AddEntityPacket>().is_empty());
+
+        translate(BossEventAction::UpdateStyle);
+        assert_eq!(session.take_sent::<BossEventPacket>()[0].action, packet::BossEventAction::UpdateStyle);
+        translate(BossEventAction::UpdateFlags);
+        assert!(session.take_sent::<BossEventPacket>().is_empty());
+
+        translate(BossEventAction::Remove);
+        assert_eq!(session.take_sent::<BossEventPacket>()[0].action, packet::BossEventAction::Remove);
+        assert_eq!(session.take_sent::<RemoveEntityPacket>().len(), 1);
+        translate(BossEventAction::UpdateTitle);
+        assert!(session.take_sent::<BossEventPacket>().is_empty());
     }
 }
