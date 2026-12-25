@@ -1,197 +1,182 @@
-//! Bedrock move player translator
+//! Tells the Java server where the player goes and looks
 //!
-//! Ported from: org/geysermc/geyser/translator/protocol/bedrock/BedrockMovePlayer.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/BedrockMovePlayer.java
-//!
-//! Handles player movement packets from Bedrock clients.
-//! This is the legacy movement handler - newer clients use PlayerAuthInput.
+//! Ported from: org/geysermc/geyser/translator/protocol/bedrock/entity/player/input/BedrockMovePlayer.java
 
+use bedrock_protocol_rs::packet::{PlayerAuthInputData, PlayerAuthInputPacket};
+use geyserite_protocol_java::packets::serverbound::{
+    ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
+    ServerboundMovePlayerRotPacket, ServerboundMovePlayerStatusOnlyPacket,
+};
+
+use crate::entity::player::PLAYER_OFFSET;
+use crate::entity::{EntityFlag, Vec3f};
+use crate::level::physics::BoundingBox;
 use crate::session::GeyserSession;
-use crate::translator::PacketTranslator;
+use crate::util::math::wrap_degrees_f32;
 
-/// Movement mode
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MoveMode {
-    /// Normal movement
-    Normal,
-    /// Reset position
-    Reset,
-    /// Teleport
-    Teleport,
-    /// Pitch rotation only
-    Pitch,
-}
+/// The square of the shortest movement a Java client sends
+const MIN_MOVEMENT: f32 = 4e-8;
+/// The square of the longest movement we believe
+const MAX_MOVEMENT: f32 = 300.0;
+/// How far below the world Java players only fall, while Bedrock has a floor there
+const VOID_DEPTH: i32 = 5;
 
-/// Teleport cause
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TeleportCause {
-    Unknown,
-    Projectile,
-    ChorusFruit,
-    Command,
-    Behavior,
-}
+pub(super) fn move_player(session: &GeyserSession, packet: &PlayerAuthInputPacket) {
+    if !session.is_spawned() {
+        return;
+    }
+    let player = session.player_entity();
+    let base = player.base();
+    let has = |input| packet.input_data.contains(&input);
+    let new_position = Vec3f::from(packet.position);
+    let velocity = Vec3f::from(packet.delta);
 
-/// Bedrock move player packet
-#[derive(Debug, Clone)]
-pub struct ServerboundMovePlayerPacket {
-    /// Runtime entity ID
-    pub runtime_entity_id: u64,
-    /// Position X
-    pub x: f32,
-    /// Position Y
-    pub y: f32,
-    /// Position Z
-    pub z: f32,
-    /// Pitch rotation
-    pub pitch: f32,
-    /// Yaw rotation
-    pub yaw: f32,
-    /// Head yaw
-    pub head_yaw: f32,
-    /// Movement mode
-    pub mode: MoveMode,
-    /// Whether on ground
-    pub on_ground: bool,
-    /// Riding runtime entity ID (0 if not riding)
-    pub riding_runtime_entity_id: u64,
-    /// Teleport cause (for teleport mode)
-    pub teleport_cause: TeleportCause,
-    /// Teleport source entity type
-    pub teleport_source_entity_type: i32,
-    /// Tick (for position synchronization)
-    pub tick: u64,
-}
+    player.set_interact_rotation(packet.interact_rotation);
 
-/// Translator for Bedrock move player packets
-pub struct BedrockMovePlayerTranslator;
+    if session.unconfirmed_teleport().is_some() {
+        session.confirm_teleport(new_position.down(PLAYER_OFFSET));
+        return;
+    }
 
-impl PacketTranslator<ServerboundMovePlayerPacket> for BedrockMovePlayerTranslator {
-    fn translate(&self, session: &GeyserSession, packet: ServerboundMovePlayerPacket) {
-        // Verify this is for our player entity
-        let player = session.player_entity();
-        let expected_id = player.geyser_id();
+    let moved = player.bedrock_position(session).distance_squared(new_position) > MIN_MOVEMENT;
+    if moved {
+        // The Java server should still know which book the player holds
+        session.check_book_edit_for_send();
+    }
 
-        if packet.runtime_entity_id != expected_id {
-            tracing::warn!(
-                "Received MovePlayer for wrong entity: expected {}, got {}",
-                expected_id,
-                packet.runtime_entity_id
-            );
-            return;
-        }
+    if player.bed_position().is_some() {
+        // Clients still move while they get into a bed, which Fabric servers don't like
+        return;
+    }
 
-        // Check if player is spawned and can move
-        if !session.is_spawned() {
-            tracing::trace!("Ignoring movement - player not spawned yet");
-            return;
-        }
+    let (pitch, yaw, _) = packet.rotation;
+    // Java clients don't wrap the yaw, and some anticheats check for that
+    let java_yaw = player.java_yaw() + wrap_degrees_f32(yaw - player.java_yaw());
+    let has_vehicle = player.is_in_vehicle();
+    // This has to count every tick the player isn't in a vehicle
+    let is_reminder_due = !has_vehicle && session.input_cache().should_send_position_reminder();
+    let send_position = !has_vehicle && (moved || is_reminder_due);
+    let turned = has_vehicle || player.java_yaw() != java_yaw || base.pitch() != pitch;
+    if !yaw.is_finite() || !pitch.is_finite() {
+        return;
+    }
 
-        // Handle different move modes
-        match packet.mode {
-            MoveMode::Reset => {
-                // Client is acknowledging a position correction from the server
-                // Don't send back to Java server
-                tracing::trace!("Client acknowledged position reset");
-                return;
+    // Both happen in this tick already, but the client only tells the velocity after it
+    let mut last_velocity = player.last_tick_end_velocity();
+    if base.is_on_ground() && has(PlayerAuthInputData::StartJumping) {
+        last_velocity.y = last_velocity.y.max(player.jump_velocity(session));
+    }
+    if player.is_on_climbable_block(session) && has(PlayerAuthInputData::Jumping) {
+        last_velocity.y = 0.2;
+    }
+    player.set_last_tick_end_velocity(last_velocity);
+
+    player.set_colliding_vertically(has(PlayerAuthInputData::VerticalCollision));
+    // Something stops the client from going down. The collision is not right in a vehicle.
+    let on_ground = !has_vehicle
+        && !session.no_clip()
+        && player.is_colliding_vertically()
+        && last_velocity.y < 0.0;
+
+    if new_position.y - PLAYER_OFFSET < (session.bedrock_dimension_type().min_y - VOID_DEPTH) as f32 {
+        // Lets the player fall through the floor. They still can land on something like a boat.
+        session.set_no_clip(!lands_on_entity(session, velocity));
+    }
+
+    session.world_border().spawn_or_move_border_collision(session, new_position.down(PLAYER_OFFSET));
+
+    // Java clients say if something blocks the player, even if they don't move because of it
+    let horizontal_collision = has(PlayerAuthInputData::HorizontalCollision);
+    let turn = || {
+        base.set_rotation(yaw, pitch, yaw);
+        player.set_java_yaw(java_yaw);
+    };
+
+    if send_position {
+        let teleported = has(PlayerAuthInputData::HandleTeleport);
+        let position = is_valid_move(player.bedrock_position(session), new_position)
+            .then(|| {
+                session
+                    .collision_manager()
+                    .adjust_bedrock_position(session, new_position, on_ground, teleported)
+            })
+            .flatten();
+        if let Some(result) = position {
+            let (x, y, z) = (result.corrected_x, result.corrected_y, result.corrected_z);
+            if turned {
+                turn();
             }
-            MoveMode::Teleport => {
-                // Teleport completion - already handled by teleport acknowledgement
-                tracing::trace!("Teleport movement (cause: {:?})", packet.teleport_cause);
-                return;
+            player.set_position_from_bedrock(session, new_position);
+            if turned {
+                session.send_java(ServerboundMovePlayerPosRotPacket::PACKET_ID, |buf| {
+                    ServerboundMovePlayerPosRotPacket::new(
+                        x, y, z, java_yaw, pitch, on_ground, horizontal_collision,
+                    )
+                    .encode(buf);
+                });
+            } else {
+                session.send_java(ServerboundMovePlayerPosPacket::PACKET_ID, |buf| {
+                    ServerboundMovePlayerPosPacket::new(x, y, z, on_ground, horizontal_collision)
+                        .encode(buf);
+                });
             }
-            MoveMode::Normal | MoveMode::Pitch => {
-                // Regular movement - send to Java server
-            }
+            session.input_cache().mark_position_packet_sent();
+            session.skull_cache().write().update_visible_skulls(session);
+        } else {
+            tracing::debug!(?new_position, "Sending the client back, it can't have moved there");
+            session.collision_manager().recalculate_position(session);
         }
-
-        // Handle vehicle movement separately
-        if packet.riding_runtime_entity_id != 0 {
-            // Player is riding - send vehicle movement packet
-            let x = packet.x as f64;
-            let y = packet.y as f64;
-            let z = packet.z as f64;
-
-            session.send_vehicle_move(x, y, z, packet.yaw, packet.pitch, packet.on_ground);
-
-            tracing::trace!(
-                "Vehicle movement: riding entity {}, pos=({:.2}, {:.2}, {:.2})",
-                packet.riding_runtime_entity_id,
-                x, y, z
-            );
-            return;
-        }
-
-        // Convert Bedrock coordinates to Java
-        // Bedrock Y is at feet, Java Y is at feet too (no conversion needed)
-        let x = packet.x as f64;
-        let y = packet.y as f64;
-        let z = packet.z as f64;
-
-        // Convert Bedrock rotation to Java
-        // Bedrock: yaw 0 = east, increases counter-clockwise
-        // Java: yaw 0 = south, increases counter-clockwise
-        // The conversion is: java_yaw = bedrock_head_yaw
-        let yaw = packet.head_yaw;
-        let pitch = packet.pitch;
-
-        // Update the session's cached player position
-        player.base().set_position(crate::entity::Vec3f {
-            x: packet.x,
-            y: packet.y,
-            z: packet.z,
+    } else if turned {
+        turn();
+        session.send_java(ServerboundMovePlayerRotPacket::PACKET_ID, |buf| {
+            ServerboundMovePlayerRotPacket::new(java_yaw, pitch, on_ground, horizontal_collision)
+                .encode(buf);
         });
-        // set_rotation takes (yaw, pitch, head_yaw)
-        player.base().set_rotation(yaw, pitch, packet.head_yaw);
-
-        // Send the position update to the Java server
-        session.send_position_rotation(x, y, z, yaw, pitch, packet.on_ground);
-
-        tracing::trace!(
-            "Player move: ({:.2}, {:.2}, {:.2}) pitch={:.1} yaw={:.1} on_ground={}",
-            x,
-            y,
-            z,
-            pitch,
-            yaw,
-            packet.on_ground
-        );
+        if has_vehicle {
+            // Chunks load around the player
+            player.set_position_from_bedrock(session, new_position);
+            session.skull_cache().write().update_visible_skulls(session);
+        }
+    } else if horizontal_collision != session.input_cache().last_horizontal_collision()
+        || on_ground != base.is_on_ground()
+    {
+        session.send_java(ServerboundMovePlayerStatusOnlyPacket::PACKET_ID, |buf| {
+            ServerboundMovePlayerStatusOnlyPacket::new(on_ground, horizontal_collision).encode(buf);
+        });
     }
+
+    session.input_cache().set_last_horizontal_collision(horizontal_collision);
+    base.set_on_ground(on_ground);
+    player.set_last_tick_end_velocity(velocity);
+    base.set_motion(velocity);
+    player.move_shoulder_parrots(session, false);
 }
 
-impl BedrockMovePlayerTranslator {
-    pub fn new() -> Self {
-        Self
-    }
+fn is_valid_move(old: Vec3f, new: Vec3f) -> bool {
+    new.x.is_finite()
+        && new.y.is_finite()
+        && new.z.is_finite()
+        && old.distance_squared(new) <= MAX_MOVEMENT
 }
 
-impl Default for BedrockMovePlayerTranslator {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_packet_creation() {
-        let packet = ServerboundMovePlayerPacket {
-            runtime_entity_id: 1,
-            x: 0.0,
-            y: 64.0,
-            z: 0.0,
-            pitch: 0.0,
-            yaw: 0.0,
-            head_yaw: 0.0,
-            mode: MoveMode::Normal,
-            on_ground: true,
-            riding_runtime_entity_id: 0,
-            teleport_cause: TeleportCause::Unknown,
-            teleport_source_entity_type: 0,
-            tick: 0,
-        };
-        assert!(packet.on_ground);
-    }
+/// Whether there is an entity below the player they collide with. Looks a bit ahead, so that the
+/// client knows it in time.
+fn lands_on_entity(session: &GeyserSession, velocity: Vec3f) -> bool {
+    let mut path = session.collision_manager().player_bounding_box();
+    path.extend(0.0, velocity.y as f64 - 2.0, 0.0);
+    session.entity_cache().read().all_entities().iter().any(|entity| {
+        let base = entity.base();
+        let position = base.position();
+        let (width, height) = (base.bounding_box_width() as f64, base.bounding_box_height() as f64);
+        base.get_flag(EntityFlag::Collidable)
+            && BoundingBox::new(
+                position.x as f64,
+                position.y as f64 + height / 2.0,
+                position.z as f64,
+                width,
+                height,
+                width,
+            )
+            .intersects(&path)
+    })
 }

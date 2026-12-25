@@ -15,6 +15,7 @@ mod command_block;
 mod double_chest;
 mod end_gateway;
 mod jigsaw;
+pub mod piston;
 mod shelf;
 mod sign;
 mod simple;

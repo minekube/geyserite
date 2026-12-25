@@ -55,6 +55,8 @@ pub struct JavaBlock {
     item: Option<String>,
     #[serde(skip)]
     first_state: i32,
+    #[serde(skip)]
+    registry_id: i32,
 }
 
 fn block_entity_type<'de, D: serde::Deserializer<'de>>(
@@ -86,7 +88,8 @@ impl JavaBlock {
                 }
             };
             let mut next_state = 0;
-            for block in &mut blocks {
+            for (id, block) in (0..).zip(&mut blocks) {
+                block.registry_id = id;
                 block.first_state = next_state;
                 next_state += block.state_count();
             }
@@ -110,6 +113,11 @@ impl JavaBlock {
 
     pub fn id(&self) -> &str {
         &self.id
+    }
+
+    /// Tags use it
+    pub fn registry_id(&self) -> i32 {
+        self.registry_id
     }
 
     pub fn class(&self) -> BlockClass {

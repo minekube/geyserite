@@ -10,9 +10,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::Arc;
 
-use bedrock_protocol_rs::packet::{AttributeData as BedrockAttribute, UpdateAttributesPacket};
+use bedrock_protocol_rs::packet::AttributeData as BedrockAttribute;
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
-use geyserite_protocol_java::packets::clientbound::{BlockPos, GlobalPos};
 use parking_lot::RwLock;
 
 use super::base::{Entity, EntityBase, NametagContext, Vec3f};
@@ -24,7 +23,6 @@ use crate::inventory::GeyserItemStack;
 use crate::session::GeyserSession;
 use crate::skin::manager::request_and_handle_skin_and_cape;
 use crate::skin::{Avatar, Textures};
-use crate::util::dimension::java_to_bedrock;
 
 /// Exact player offset sent by Bedrock, verified against Bedrock 26.23.
 ///
@@ -87,7 +85,7 @@ impl AttributeType {
         }
     }
 
-    fn to_bedrock(self, data: AttributeData) -> BedrockAttribute {
+    pub(super) fn to_bedrock(self, data: AttributeData) -> BedrockAttribute {
         BedrockAttribute {
             name: self.bedrock_name().to_string(),
             minimum: data.min,
@@ -155,7 +153,7 @@ pub struct SessionPlayerEntity {
     base: EntityBase,
 
     /// Player attributes (health, hunger, etc.)
-    attributes: RwLock<HashMap<AttributeType, AttributeData>>,
+    pub(super) attributes: RwLock<HashMap<AttributeType, AttributeData>>,
 
     /// The air of the player before the last change
     last_air_supply: AtomicI32,
@@ -168,6 +166,9 @@ pub struct SessionPlayerEntity {
 
     /// Total experience points
     total_experience: AtomicI32,
+
+    /// The body of the player, see `session_player.rs`
+    pub(super) body: super::session_player::Body,
 
     /// The vehicle this player is riding (if any)
     vehicle_geyser_id: RwLock<Option<u64>>,
@@ -185,11 +186,6 @@ pub struct SessionPlayerEntity {
     ///
     /// Ported from: SessionPlayerEntity.lastTickEndVelocity
     last_tick_end_velocity: RwLock<Vec3f>,
-
-    /// Where the player tapped on the screen, as pitch and yaw
-    ///
-    /// Ported from: SessionPlayerEntity.bedrockInteractRotation
-    interact_rotation: RwLock<(f32, f32)>,
     left_shoulder_parrot: RwLock<Option<u64>>,
     right_shoulder_parrot: RwLock<Option<u64>>,
 
@@ -205,14 +201,6 @@ pub struct SessionPlayerEntity {
 }
 
 impl SessionPlayerEntity {
-    pub fn interact_rotation(&self) -> (f32, f32) {
-        *self.interact_rotation.read()
-    }
-
-    pub fn set_interact_rotation(&self, rotation: (f32, f32)) {
-        *self.interact_rotation.write() = rotation;
-    }
-
     pub fn textures(&self) -> Option<Arc<Textures>> {
         self.textures.read().clone()
     }
@@ -293,11 +281,11 @@ impl SessionPlayerEntity {
             experience_level: AtomicI32::new(0),
             experience_progress: RwLock::new(0.0),
             total_experience: AtomicI32::new(0),
+            body: Default::default(),
             vehicle_geyser_id: RwLock::new(None),
             removed_player_vehicle_id: RwLock::new(None),
             colliding_vertically: AtomicBool::new(false),
             last_tick_end_velocity: RwLock::new(Vec3f::zero()),
-            interact_rotation: RwLock::new((0.0, 0.0)),
             left_shoulder_parrot: RwLock::new(None),
             right_shoulder_parrot: RwLock::new(None),
             textures: RwLock::new(None),
@@ -461,23 +449,6 @@ impl SessionPlayerEntity {
         self.total_experience.store(total, Ordering::Release);
     }
 
-    // Death position
-
-    /// Where the recovery compass points to
-    pub fn set_last_death_position(&self, position: Option<&GlobalPos>) {
-        let data = |id, value| self.base.set_entity_data(id, value);
-        if let Some(GlobalPos { dimension, position }) = position {
-            let BlockPos { x, y, z } = *position;
-            data(entity_data_id::PLAYER_LAST_DEATH_POS, EntityDataValue::Vector3i(x, y, z));
-            data(
-                entity_data_id::PLAYER_LAST_DEATH_DIMENSION,
-                EntityDataValue::Int(java_to_bedrock(dimension)),
-            );
-        }
-        let has_died = EntityDataValue::Byte(position.is_some().into());
-        data(entity_data_id::PLAYER_HAS_DIED, has_died);
-    }
-
     // Vehicle
 
     /// Get the Geyser ID of the vehicle this player is riding
@@ -534,23 +505,6 @@ impl SessionPlayerEntity {
         *self.last_tick_end_velocity.write() = velocity;
     }
 
-    // Position convenience methods
-
-    /// Get the player's X position
-    pub fn position_x(&self) -> f64 {
-        self.base.position().x as f64
-    }
-
-    /// Get the player's Y position
-    pub fn position_y(&self) -> f64 {
-        self.base.position().y as f64
-    }
-
-    /// Get the player's Z position
-    pub fn position_z(&self) -> f64 {
-        self.base.position().z as f64
-    }
-
     // Attribute management
 
     /// Get all attributes
@@ -574,86 +528,6 @@ impl SessionPlayerEntity {
             .get(&attr_type)
             .map(|data| data.current)
             .unwrap_or_else(|| attr_type.default_value())
-    }
-
-    /// Reset all attributes to defaults
-    pub fn reset_attributes(&self, session: &GeyserSession) {
-        let mut attrs = self.attributes.write();
-        attrs.clear();
-        attrs.insert(
-            AttributeType::Health,
-            AttributeData::default_for(AttributeType::Health),
-        );
-        attrs.insert(
-            AttributeType::Hunger,
-            AttributeData::default_for(AttributeType::Hunger),
-        );
-        attrs.insert(
-            AttributeType::Saturation,
-            AttributeData::default_for(AttributeType::Saturation),
-        );
-        attrs.insert(
-            AttributeType::MovementSpeed,
-            AttributeData::default_for(AttributeType::MovementSpeed),
-        );
-        drop(attrs);
-        let movement_speed = AttributeData::default_for(AttributeType::MovementSpeed);
-        self.send_attribute(session, AttributeType::MovementSpeed, movement_speed);
-    }
-
-    fn send_attribute(&self, session: &GeyserSession, it: AttributeType, data: AttributeData) {
-        let mut packet = UpdateAttributesPacket::new(self.geyser_id());
-        packet.attributes.push(it.to_bedrock(data));
-        session.send_packet(&packet);
-    }
-
-    /// Reset entity metadata
-    ///
-    /// Called on server switching / respawn to clear effects and visual state.
-    pub fn reset_metadata(&self, session: &GeyserSession) {
-        // Reset base entity fields. Note: this is the local session player - their own nametag
-        // is never rendered back to them by Bedrock, so (unlike `PlayerEntity::reset_metadata`
-        // below, for *other* players) there's no `username` to fall back to here.
-        self.base.set_nametag(String::new());
-        self.base.set_silent(false);
-        // Reset entity flags to defaults
-        self.base.reset_flags();
-        self.set_air_supply(self.base.air_supply_max().into());
-
-        // Absorption is metadata in java edition
-        self.attributes.write().remove(&AttributeType::Absorption);
-        let no_absorption = AttributeData { current: 0.0, ..AttributeData::default_for(AttributeType::Absorption) };
-        self.send_attribute(session, AttributeType::Absorption, no_absorption);
-
-        // Reset effect display data
-        self.base.set_entity_data(
-            entity_data_id::FREEZING_EFFECT_STRENGTH,
-            EntityDataValue::Float(0.0),
-        );
-        self.base
-            .set_entity_data(entity_data_id::EFFECT_AMBIENT, EntityDataValue::Byte(0));
-        self.base.set_entity_data(
-            entity_data_id::VISIBLE_MOB_EFFECTS,
-            EntityDataValue::Long(0),
-        );
-    }
-
-    /// Update own rotation
-    ///
-    /// Updates the internal rotation state. Does NOT send packets -
-    /// callers are responsible for sending MovePlayerPacket as needed.
-    pub fn update_own_rotation(&self, yaw: f32, pitch: f32, head_yaw: f32) {
-        self.base.set_rotation(yaw, pitch, head_yaw);
-    }
-
-    /// Update Bedrock metadata
-    ///
-    /// Sends entity metadata update to Bedrock client
-    pub fn update_bedrock_metadata(&self, session: &crate::session::GeyserSession) {
-        if self.base.is_valid() && (self.base.is_metadata_dirty() || self.base.flags_dirty()) {
-            self.base.clear_metadata_dirty();
-            crate::entity::send_dirty_entity_data(session, self);
-        }
     }
 
     /// Get the vehicle Geyser ID (alias for vehicle())
@@ -711,31 +585,20 @@ impl SessionPlayerEntity {
             .set_entity_data(entity_data_id::INTERACT_TEXT, EntityDataValue::String(text.to_string()));
     }
 
-    /// Update bounding box for Bedrock
-    ///
-    /// Sends bounding box update - required since Bedrock 1.19.40 after respawn
-    pub fn update_bounding_box(&self, session: &GeyserSession) {
-        // Player bounding box dimensions
-        const PLAYER_WIDTH: f32 = 0.6;
-        const PLAYER_HEIGHT: f32 = 1.8;
-
-        // WIDTH is entity data id 53, HEIGHT is id 54 (CloudburstMC/Protocol
-        // EntityDataTypes.WIDTH/HEIGHT) - EntityBase::set_bounding_box_width/height already
-        // write to those exact IDs.
-        self.base.set_bounding_box_width(PLAYER_WIDTH);
-        self.base.set_bounding_box_height(PLAYER_HEIGHT);
-        crate::entity::send_dirty_entity_data(session, self);
-        tracing::trace!(
-            "Updated player bounding box: {}x{}",
-            PLAYER_WIDTH,
-            PLAYER_HEIGHT
-        );
+    /// Tells the client its size again, which it needs after a respawn since 1.19.40
+    pub fn update_bounding_box(&self, session: &crate::session::GeyserSession) {
+        self.base.mark_metadata_dirty();
+        self.update_bedrock_metadata(session);
     }
 }
 
 impl Entity for SessionPlayerEntity {
     fn base(&self) -> &EntityBase {
         &self.base
+    }
+
+    fn bedrock_offset(&self) -> f32 {
+        self.offset()
     }
 
     fn bedrock_entity_type(&self) -> &str {

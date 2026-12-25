@@ -1,0 +1,505 @@
+//! Where the player of a session is, and what their body does
+//!
+//! Ported from: org/geysermc/geyser/entity/type/player/SessionPlayerEntity.java
+//! Ported from: org/geysermc/geyser/entity/type/player/AvatarEntity.java
+
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use bedrock_protocol_rs::packet::{
+    MoveMode, MovePlayerPacket, SetEntityMotionPacket, TeleportationCause, UpdateAttributesPacket,
+};
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+use geyserite_protocol_java::data::{
+    DataComponentType, DataComponentValue, Effect, EquipmentSlot, ResourceKey,
+};
+use geyserite_protocol_java::packets::clientbound::{BlockPos, GlobalPos};
+use parking_lot::Mutex;
+
+use super::player::{AttributeData, AttributeType, SessionPlayerEntity, PLAYER_OFFSET};
+use super::{Entity, EntityFlag, JavaEntityType, Pose, Vec3f};
+use crate::input::InputLocksFlag;
+use crate::level::block::java_block::BlockClass;
+use crate::level::block::types::BlockState;
+use crate::level::physics::CollisionManager;
+use crate::session::cache::tags::block_tag::BlockTag;
+use crate::session::GeyserSession;
+use crate::util::dimension::java_to_bedrock;
+
+const WIDTH: f32 = 0.6;
+
+#[derive(Default)]
+pub(super) struct Body {
+    /// Java never wraps the yaw at 180 degrees, but Bedrock does
+    java_yaw: Mutex<f32>,
+    /// Where a touch player tapped on the screen, as pitch and yaw
+    interact_rotation: Mutex<(f32, f32)>,
+    bed_position: Mutex<Option<(i32, i32, i32)>>,
+    inside_scaffolding: AtomicBool,
+    riding_in_front: AtomicBool,
+}
+
+impl SessionPlayerEntity {
+    pub fn java_yaw(&self) -> f32 {
+        *self.body.java_yaw.lock()
+    }
+
+    pub fn set_java_yaw(&self, yaw: f32) {
+        *self.body.java_yaw.lock() = yaw;
+    }
+
+    pub fn set_rotation(&self, yaw: f32, pitch: f32, head_yaw: f32) {
+        self.base().set_rotation(yaw, pitch, head_yaw);
+        self.set_java_yaw(yaw);
+    }
+
+    pub fn interact_rotation(&self) -> (f32, f32) {
+        *self.body.interact_rotation.lock()
+    }
+
+    pub fn set_interact_rotation(&self, rotation: (f32, f32)) {
+        *self.body.interact_rotation.lock() = rotation;
+    }
+
+    pub fn is_inside_scaffolding(&self) -> bool {
+        self.body.inside_scaffolding.load(Ordering::Acquire)
+    }
+
+    pub fn set_inside_scaffolding(&self, inside: bool) {
+        self.body.inside_scaffolding.store(inside, Ordering::Release);
+    }
+
+    /// Whether the player sits in the front seat, and so controls a boat with two riders
+    pub fn is_riding_in_front(&self) -> bool {
+        self.body.riding_in_front.load(Ordering::Acquire)
+    }
+
+    pub fn set_riding_in_front(&self, in_front: bool) {
+        self.body.riding_in_front.store(in_front, Ordering::Release);
+    }
+
+    /// How much higher the position of the player is on Bedrock
+    pub fn offset(&self) -> f32 {
+        if self.bed_position().is_some() && self.base().get_flag(EntityFlag::Sleeping) {
+            0.2
+        } else {
+            PLAYER_OFFSET
+        }
+    }
+
+    /// Where Bedrock should have the player: at the target of a teleport until it is confirmed
+    pub fn bedrock_position(&self, session: &GeyserSession) -> Vec3f {
+        let position = session
+            .unconfirmed_teleport()
+            .map_or_else(|| self.position(), |teleport| teleport.adjusted_position);
+        position.up(self.offset())
+    }
+
+    pub fn set_position(&self, session: &GeyserSession, position: Vec3f) {
+        session.collision_manager().move_player_bounding_box(self, position);
+        self.base().set_position(position);
+        self.leave_void(session);
+    }
+
+    /// Takes over the position the client sent, which the collision already used
+    pub fn set_position_from_bedrock(&self, session: &GeyserSession, position: Vec3f) {
+        let offset = self.vehicle_entity(session).map_or_else(|| self.offset(), |it| it.bedrock_offset());
+        self.base().set_position(position.down(offset));
+        self.leave_void(session);
+    }
+
+    /// The player only goes through blocks while they are in the void
+    fn leave_void(&self, session: &GeyserSession) {
+        if session.no_clip() && self.position().y >= (session.bedrock_dimension_type().min_y - 5) as f32 {
+            session.set_no_clip(false);
+        }
+    }
+
+    /// Moves the player, on the client too
+    ///
+    /// Ported from: `PlayerEntity.moveAbsoluteRaw`
+    pub fn move_absolute(
+        &self,
+        session: &GeyserSession,
+        position: Vec3f,
+        yaw: f32,
+        pitch: f32,
+        head_yaw: f32,
+        on_ground: bool,
+        teleported: bool,
+    ) {
+        self.set_position(session, position);
+        self.set_rotation(yaw, pitch, head_yaw);
+        self.base().set_on_ground(on_ground);
+        self.send_teleport(session);
+        self.move_shoulder_parrots(session, teleported);
+    }
+
+    fn send_teleport(&self, session: &GeyserSession) {
+        session.send_packet(&MovePlayerPacket {
+            runtime_entity_id: self.geyser_id(),
+            position: self.bedrock_position(session).into(),
+            rotation: self.base().bedrock_rotation().into(),
+            on_ground: self.base().is_on_ground(),
+            mode: MoveMode::Teleport,
+            teleportation_cause: TeleportationCause::Behavior,
+            ..Default::default()
+        });
+    }
+
+    pub fn send_motion(&self, session: &GeyserSession) {
+        session.send_packet(&SetEntityMotionPacket::new(
+            self.geyser_id(),
+            self.base().motion().into(),
+        ));
+    }
+
+    /// Turns the player on the client. `MoveMode::Normal` would ignore the rotation.
+    pub fn update_own_rotation(&self, session: &GeyserSession, yaw: f32, pitch: f32, head_yaw: f32) {
+        self.set_rotation(yaw, pitch, head_yaw);
+        // It would dismount the player
+        if self.is_in_vehicle() {
+            return;
+        }
+        self.send_teleport(session);
+        // The player should only turn, not stop
+        self.send_motion(session);
+    }
+
+    pub fn send_attributes(&self, session: &GeyserSession) {
+        session.send_packet(&UpdateAttributesPacket {
+            runtime_entity_id: self.geyser_id(),
+            attributes: self.attributes_list(),
+            tick: 0,
+        });
+    }
+
+    /// Where the recovery compass points to
+    pub fn set_last_death_position(&self, position: Option<&GlobalPos>) {
+        let data = |id, value| self.base().set_entity_data(id, value);
+        if let Some(GlobalPos { dimension, position }) = position {
+            let BlockPos { x, y, z } = *position;
+            data(entity_data_id::PLAYER_LAST_DEATH_POS, EntityDataValue::Vector3i(x, y, z));
+            data(
+                entity_data_id::PLAYER_LAST_DEATH_DIMENSION,
+                EntityDataValue::Int(java_to_bedrock(dimension)),
+            );
+        }
+        let has_died = EntityDataValue::Byte(position.is_some().into());
+        data(entity_data_id::PLAYER_HAS_DIED, has_died);
+    }
+
+    /// Reset all attributes to defaults
+    pub fn reset_attributes(&self, session: &GeyserSession) {
+        let mut attrs = self.attributes.write();
+        attrs.clear();
+        attrs.insert(
+            AttributeType::Health,
+            AttributeData::default_for(AttributeType::Health),
+        );
+        attrs.insert(
+            AttributeType::Hunger,
+            AttributeData::default_for(AttributeType::Hunger),
+        );
+        attrs.insert(
+            AttributeType::Saturation,
+            AttributeData::default_for(AttributeType::Saturation),
+        );
+        attrs.insert(
+            AttributeType::MovementSpeed,
+            AttributeData::default_for(AttributeType::MovementSpeed),
+        );
+        drop(attrs);
+        let movement_speed = AttributeData::default_for(AttributeType::MovementSpeed);
+        self.send_attribute(session, AttributeType::MovementSpeed, movement_speed);
+    }
+
+    fn send_attribute(&self, session: &GeyserSession, it: AttributeType, data: AttributeData) {
+        let mut packet = UpdateAttributesPacket::new(self.geyser_id());
+        packet.attributes.push(it.to_bedrock(data));
+        session.send_packet(&packet);
+    }
+
+    /// Reset entity metadata
+    ///
+    /// Called on server switching / respawn to clear effects and visual state.
+    pub fn reset_metadata(&self, session: &GeyserSession) {
+        // Reset base entity fields. Note: this is the local session player - their own nametag
+        // is never rendered back to them by Bedrock, so (unlike `PlayerEntity::reset_metadata`
+        // below, for *other* players) there's no `username` to fall back to here.
+        self.base().set_nametag(String::new());
+        self.base().set_silent(false);
+        // Reset entity flags to defaults
+        self.base().reset_flags();
+        self.set_air_supply(self.base().air_supply_max().into());
+
+        // Absorption is metadata in java edition
+        self.attributes.write().remove(&AttributeType::Absorption);
+        let no_absorption = AttributeData { current: 0.0, ..AttributeData::default_for(AttributeType::Absorption) };
+        self.send_attribute(session, AttributeType::Absorption, no_absorption);
+
+        // Reset effect display data
+        self.base().set_entity_data(
+            entity_data_id::FREEZING_EFFECT_STRENGTH,
+            EntityDataValue::Float(0.0),
+        );
+        self.base()
+            .set_entity_data(entity_data_id::EFFECT_AMBIENT, EntityDataValue::Byte(0));
+        self.base().set_entity_data(
+            entity_data_id::VISIBLE_MOB_EFFECTS,
+            EntityDataValue::Long(0),
+        );
+    }
+
+    /// Sends everything that changed about the player to the client
+    pub fn update_bedrock_metadata(&self, session: &GeyserSession) {
+        if self.base().is_valid() && (self.base().is_metadata_dirty() || self.base().flags_dirty()) {
+            self.base().clear_metadata_dirty();
+            super::send_dirty_entity_data(session, self);
+        }
+    }
+
+    /// The parrots on the shoulders are entities of their own on Bedrock
+    pub fn move_shoulder_parrots(&self, session: &GeyserSession, teleported: bool) {
+        for right in [false, true] {
+            let Some(parrot) = self.shoulder_parrot(right) else { continue };
+            let base = self.base();
+            session.send_packet(&bedrock_protocol_rs::packet::MoveEntityAbsolutePacket {
+                runtime_entity_id: parrot,
+                position: self.position().into(),
+                rotation: base.bedrock_rotation().into(),
+                on_ground: true,
+                teleported,
+                ..Default::default()
+            });
+        }
+    }
+
+    pub fn set_java_flags(&self, session: &GeyserSession, flags: i8) {
+        // Spectators don't need them, and the client doesn't show everything right with them
+        if session.is_spectator() {
+            return;
+        }
+        let has = |bit: u8| flags as u8 & bit != 0;
+        self.base().set_flag(EntityFlag::OnFire, has(0x01));
+        if has(0x02) {
+            session.start_sneaking(false);
+        } else {
+            session.set_should_send_sneak(false);
+            session.stop_sneaking(false);
+        }
+        self.base().set_flag(EntityFlag::Sprinting, has(0x08));
+        // Swimming comes with the pose
+        self.base().set_flag(EntityFlag::Gliding, has(0x80));
+        self.base().set_flag(EntityFlag::Invisible, has(0x20));
+    }
+
+    pub fn bed_position(&self) -> Option<(i32, i32, i32)> {
+        *self.body.bed_position.lock()
+    }
+
+    pub fn set_bed_position(&self, session: &GeyserSession, position: Option<(i32, i32, i32)>) {
+        *self.body.bed_position.lock() = position;
+        if let Some((x, y, z)) = position {
+            self.base()
+                .set_entity_data(entity_data_id::BED_POSITION, EntityDataValue::Vector3i(x, y, z));
+            let on_bed = Vec3f::new(x as f32 + 0.5, y as f32 + 0.6875, z as f32 + 0.5);
+            self.set_position(session, on_bed);
+        }
+        // This starts the sleep, the pose is optional. It has to be a byte.
+        let sleeps = if position.is_some() { 2 } else { 0 };
+        self.base().set_entity_data(entity_data_id::PLAYER_FLAGS, EntityDataValue::Byte(sleeps));
+    }
+
+    /// The pose for what the player currently does. Java checks if there is space for it, but the
+    /// client already did that.
+    ///
+    /// Ported from: `PlayerEntity.getDesiredPose`
+    pub fn desired_pose(&self, session: &GeyserSession) -> Pose {
+        let has = |flag| self.base().get_flag(flag);
+        if self.bed_position().is_some() {
+            Pose::Sleeping
+        } else if has(EntityFlag::Swimming) || has(EntityFlag::Crawling) {
+            Pose::Swimming
+        } else if has(EntityFlag::Gliding) {
+            Pose::FallFlying
+        } else if has(EntityFlag::DamageNearbyMobs) {
+            Pose::SpinAttack
+        } else if has(EntityFlag::Sneaking) && !session.flying() {
+            Pose::Sneaking
+        } else {
+            Pose::Standing
+        }
+    }
+
+    /// The pose the Java server gave the player
+    pub fn set_pose(&self, session: &GeyserSession, pose: Pose) {
+        let base = self.base();
+        // Gliding comes with the flags of the entity instead
+        base.set_flag(EntityFlag::Sleeping, pose == Pose::Sleeping);
+        self.set_dimensions_from_pose(session, pose);
+
+        // Java has the same pose for both
+        let in_water = CollisionManager::is_player_touching_water(session);
+        base.set_flag(EntityFlag::Swimming, pose == Pose::Swimming && in_water);
+        base.set_flag(EntityFlag::Crawling, pose == Pose::Swimming && !in_water);
+
+        if session.pose() != pose {
+            session.set_pose(pose);
+            self.update_bedrock_metadata(session);
+        }
+    }
+
+    pub fn set_dimensions_from_pose(&self, session: &GeyserSession, pose: Pose) {
+        let (width, height) = match pose {
+            Pose::Sneaking => (WIDTH, 1.5),
+            Pose::FallFlying | Pose::SpinAttack | Pose::Swimming => (WIDTH, 0.6),
+            Pose::Dying | Pose::Sleeping => (0.2, 0.2),
+            _ => (WIDTH, 1.8),
+        };
+        let base = self.base();
+        if base.bounding_box_width() != width {
+            base.set_bounding_box_width(width);
+        }
+        if base.bounding_box_height() != height {
+            base.set_bounding_box_height(height);
+            session.collision_manager().resize_player_bounding_box(self);
+        }
+    }
+
+    pub fn block_at_feet(&self, session: &GeyserSession) -> BlockState {
+        block_at(session, self.position().block())
+    }
+
+    /// How fast the player goes up with a jump
+    pub fn jump_velocity(&self, session: &GeyserSession) -> f32 {
+        let below = block_at(session, self.position().down(0.1).block());
+        let is_honey = below.block().is_some_and(|block| block.id() == "honey_block");
+        let velocity = if is_honey { 0.42 * 0.6 } else { 0.42 };
+        velocity + 0.1 * session.effect_cache().read().jump_power() as f32
+    }
+
+    pub fn is_on_climbable_block(&self, session: &GeyserSession) -> bool {
+        if session.is_spectator() {
+            return false;
+        }
+        let (x, y, z) = self.position().block();
+        let state = block_at(session, (x, y, z));
+        let Some(block) = state.block() else { return false };
+        let climbable = ResourceKey::parse(&BlockTag::climbable().identifier());
+        if session.tag_cache().is_block_in_tag(&climbable, block.registry_id()) {
+            return true;
+        }
+        // An open trapdoor continues the ladder below it
+        block.class() == BlockClass::TrapDoorBlock && state.is_true("open") && {
+            let below = block_at(session, (x, y - 1, z));
+            below.block().is_some_and(|block| block.id() == "ladder")
+                && below.value("facing") == state.value("facing")
+        }
+    }
+
+    pub fn can_start_gliding(&self, session: &GeyserSession) -> bool {
+        if session.effect_cache().read().has_effect(Effect::Levitation)
+            || self.is_on_climbable_block(session)
+            || self.base().is_on_ground()
+            || CollisionManager::is_player_touching_water(session)
+        {
+            return false;
+        }
+
+        let inventory = session.player_inventory().read();
+        let components = session.component_cache().read();
+        let identifier = |item: &crate::inventory::GeyserItemStack| {
+            session
+                .item_mappings()
+                .get_mapping(item.java_id())
+                .map(|mapping| mapping.java_identifier.clone())
+        };
+        // The client can't be forced to glide, and it only does that with an elytra
+        let chest = inventory.get_item(6);
+        if identifier(chest).as_deref() != Some("minecraft:elytra") {
+            return false;
+        }
+
+        // But the elytra can lack the component to glide, or another item can have it
+        let slots = [
+            (EquipmentSlot::MainHand, inventory.item_in_hand()),
+            (EquipmentSlot::OffHand, inventory.offhand()),
+            (EquipmentSlot::Boots, inventory.get_item(8)),
+            (EquipmentSlot::Leggings, inventory.get_item(7)),
+            (EquipmentSlot::Chestplate, chest),
+            (EquipmentSlot::Helmet, inventory.get_item(5)),
+        ];
+        let glides = slots.into_iter().any(|(slot, item)| {
+            let Some(identifier) = identifier(item) else { return false };
+            let components = item.gather_components(&identifier, &components);
+            let int = |kind| match components.get(kind) {
+                Some(DataComponentValue::Int(value)) => Some(*value),
+                _ => None,
+            };
+            let breaks_next = !components.contains(DataComponentType::Unbreakable)
+                && match (int(DataComponentType::MaxDamage), int(DataComponentType::Damage)) {
+                    (Some(max), Some(damage)) => damage >= max - 1,
+                    _ => false,
+                };
+            components.contains(DataComponentType::Glider)
+                && components.get_equippable().is_some_and(|it| it.slot == slot)
+                && !breaks_next
+        });
+        glides
+    }
+
+    pub fn vehicle_entity(&self, session: &GeyserSession) -> Option<std::sync::Arc<dyn Entity>> {
+        session.entity_cache().read().get_entity_by_geyser_id(self.vehicle()?)
+    }
+
+    /// The player got on a vehicle or left it
+    pub fn change_vehicle(&self, session: &GeyserSession, vehicle: Option<&dyn Entity>) {
+        // A player in front of a boat would clip into it with the size it has on Java, so it's
+        // bigger. But the rider needs the real size, or the boat stops before it touches a block.
+        if let Some(boat) = vehicle.filter(|it| is_boat(*it)) {
+            resize(session, boat, 1.375, 0.5625);
+        } else if vehicle.is_none() {
+            let old = self.vehicle_entity(session).filter(|it| is_boat(it.as_ref()));
+            let definition = old.as_ref().and_then(|it| super::ENTITY_DEFINITIONS.get(it.java_entity_type()?));
+            if let (Some(boat), Some(definition)) = (old, definition) {
+                resize(session, boat.as_ref(), definition.width, definition.height);
+            }
+        }
+        self.set_vehicle(vehicle.map(|it| it.geyser_id()));
+        self.lock_jump_in_vehicle(session, vehicle);
+    }
+
+    /// Bedrock players leave a vehicle with a jump, Java players can't. So they may only press it
+    /// if it makes the vehicle jump.
+    pub fn lock_jump_in_vehicle(&self, session: &GeyserSession, vehicle: Option<&dyn Entity>) {
+        use JavaEntityType as T;
+        let is_locked = vehicle.is_some_and(|vehicle| match vehicle.java_entity_type() {
+            // A touch player has no other way to get out
+            Some(
+                T::Minecart | T::ChestMinecart | T::HopperMinecart | T::FurnaceMinecart
+                | T::TntMinecart | T::SpawnerMinecart | T::CommandBlockMinecart,
+            ) => false,
+            Some(
+                T::Horse | T::Donkey | T::Mule | T::SkeletonHorse | T::ZombieHorse | T::Camel
+                | T::Llama | T::TraderLlama | T::Nautilus | T::ZombieNautilus,
+            ) => !vehicle.base().get_flag(EntityFlag::Saddled),
+            _ => true,
+        });
+        session.set_input_lock(InputLocksFlag::Jump, is_locked);
+        session.update_input_locks();
+    }
+}
+
+fn is_boat(entity: &dyn Entity) -> bool {
+    matches!(entity.java_entity_type(), Some(JavaEntityType::Boat | JavaEntityType::ChestBoat))
+}
+
+fn resize(session: &GeyserSession, entity: &dyn Entity, width: f32, height: f32) {
+    entity.base().set_bounding_box_width(width);
+    entity.base().set_bounding_box_height(height);
+    super::send_dirty_entity_data(session, entity);
+}
+
+fn block_at(session: &GeyserSession, (x, y, z): (i32, i32, i32)) -> BlockState {
+    BlockState::from_java_id(session.chunk_cache().read().get_block_at(x, y, z))
+}

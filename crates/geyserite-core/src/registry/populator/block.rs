@@ -25,11 +25,13 @@ use valence_nbt as vnbt;
 
 use crate::level::block::java_block::JavaBlock;
 use crate::level::block::property::ChestType;
+use crate::level::block::types::BlockState;
 use crate::level::physics::{BoundingBox, Direction, PistonBehavior};
 use crate::registry::block::BlockRegistries;
 use crate::registry::populator::custom_block_registry_populator::{
     CustomBlockRegistryPopulator, START_OFFSET, Stage as CustomBlockStage,
 };
+use crate::translator::collision::BlockCollision;
 use crate::registry::types::{BedrockBlock, BedrockBlockStateValue, BlockMapping, BlockMappings};
 
 /// Global storage for blocks.nbt data (used during Bedrock registration)
@@ -237,35 +239,19 @@ impl BlockRegistryPopulator {
             }
         };
 
-        let Some(identifiers) = JAVA_ID_TO_IDENTIFIER.get() else {
-            tracing::error!("Cannot load collisions before Java block identifiers");
-            return;
-        };
-        let identifiers = identifiers.read();
         let mut collisions = HashMap::new();
-
         for (java_state_id, collision_index) in indices.into_iter().enumerate() {
-            // Java reserves collision index zero for blocks without collision.
-            if collision_index == 0 {
-                continue;
-            }
+            let java_state_id = java_state_id as i32;
             let Some(boxes) = collision_shapes.get(collision_index as usize) else {
                 tracing::error!(
                     "Collision index {collision_index} for Java block state {java_state_id} is out of range"
                 );
                 return;
             };
-
-            let mut collision = crate::translator::collision::BlockCollision::new(boxes.clone());
-            // `@CollisionRemapper(regex = "^chest$")` selects only the vanilla chest.
-            // Its Bedrock collision is 0.95 high versus Java's 0.875, a 0.075 difference.
-            if identifiers
-                .get(&(java_state_id as i32))
-                .is_some_and(|identifier| identifier == "minecraft:chest")
-            {
-                collision = collision.with_push_up_for_teleport(0.075);
+            let state = BlockState::from_java_id(java_state_id);
+            if let Some(collision) = BlockCollision::for_state(state, boxes) {
+                collisions.insert(java_state_id, collision);
             }
-            collisions.insert(java_state_id as i32, collision);
         }
 
         let loaded = collisions.len();

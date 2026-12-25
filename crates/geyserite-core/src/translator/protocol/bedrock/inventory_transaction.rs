@@ -361,7 +361,6 @@ fn use_item_in_air(session: &GeyserSession, packet: &InventoryTransactionPacket,
     }
 }
 
-/// The server only tells the other players about the sound
 /// The player swaps an armor piece with the one in the hand. The inventory follows only once the
 /// server has answered, but by then the skin has to be back.
 fn restore_skin_below_swapped_head(session: &GeyserSession, packet: &InventoryTransactionPacket) {
@@ -383,6 +382,7 @@ fn restore_skin_below_swapped_head(session: &GeyserSession, packet: &InventoryTr
     }
 }
 
+/// The server only tells the other players about the sound
 fn play_goat_horn(session: &GeyserSession, packet: &InventoryTransactionPacket, horn: &GeyserItemStack) {
     let component = horn.get_component(
         "minecraft:goat_horn",

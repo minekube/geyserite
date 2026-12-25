@@ -1,136 +1,88 @@
-//! Scaffolding collision handling
-//!
 //! Ported from: org/geysermc/geyser/translator/collision/fixes/ScaffoldingCollision.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/collision/fixes/ScaffoldingCollision.java
-//!
-//! In order for scaffolding to work on Bedrock, entity flags need to be sent to the player.
-//! Also handles bottom scaffolding step-up when stability_distance != 0.
 
-use crate::level::physics::{Axis, BoundingBox, CollisionManager};
+use super::super::block_collision::BlockCollision;
+use crate::level::block::types::BlockState;
+use crate::level::physics::{BoundingBox, COLLISION_TOLERANCE};
 use crate::session::GeyserSession;
-use crate::translator::collision::block_collision::COLLISION_TOLERANCE;
-use crate::translator::collision::{BlockCollision, CollisionRemapperConfig};
 
-/// Scaffolding collision handler
-///
-/// Handles scaffolding entity flags and bottom scaffolding step-up.
-/// This overrides the base `correctPosition` entirely rather than using
-/// `correctPosition(session, x, y, z, blockCollision, playerCollision)`.
-#[derive(Debug, Clone)]
-pub struct ScaffoldingCollision {
-    collision: BlockCollision,
-    /// Whether this is a bottom scaffolding with non-zero stability distance
+/// Bedrock only lets players climb in scaffolding if their entity flags say that they are in it
+#[derive(Debug, Clone, Copy)]
+pub(in crate::translator::collision) struct ScaffoldingCollision {
+    /// Whether it has a floor
     bottom: bool,
 }
 
 impl ScaffoldingCollision {
-    /// Create a new scaffolding collision
-    ///
-    /// `bottom` should be true if Properties.BOTTOM is true and stability_distance != 0
-    pub fn new(default_boxes: Vec<BoundingBox>, bottom: bool) -> Self {
-        Self {
-            collision: BlockCollision::new(default_boxes),
-            bottom,
-        }
+    pub fn new(state: BlockState) -> Self {
+        Self { bottom: state.is_true("bottom") && state.number("distance") != Some(0) }
     }
 
-    /// Correct player position for scaffolding
-    ///
-    /// This checks intersection with scaffolding blocks and sets the appropriate entity flags
-    /// on the collision manager. Also handles bottom scaffolding step-up.
     pub fn correct_position(
-        &self,
+        self,
+        scaffolding: &BlockCollision,
         session: &GeyserSession,
-        collision_manager: &mut CollisionManager,
-        x: i32,
-        y: i32,
-        z: i32,
-        player_collision: &mut BoundingBox,
+        (x, y, z): (i32, i32, i32),
+        player: &mut BoundingBox,
     ) {
-        let original_size_y = player_collision.size_y();
-        let original_middle_y = player_collision.middle_y();
+        let collisions = session.collision_manager();
 
-        // Hack to not check below the player - matches Java's ScaffoldingCollision.correctPosition
-        // verbatim (same comment, same 0.001/0.002 nudge); this is Java's own workaround, not an
-        // incomplete Rust port.
-        player_collision.set_size_y(original_size_y - 0.001);
-        player_collision.set_middle_y(original_middle_y + 0.002);
+        // Don't check below the player
+        let mut shifted = *player;
+        shifted.set_size_y(player.size_y() - 0.001);
+        shifted.set_middle_y(player.middle_y() + 0.002);
+        let intersected = scaffolding.check_intersection_i(x, y, z, &shifted);
 
-        let intersected = self
-            .collision
-            .check_intersection_i(x, y, z, player_collision);
-
-        player_collision.set_size_y(original_size_y);
-        player_collision.set_middle_y(original_middle_y);
-
-        let can_stand_on =
-            player_collision.get_min(Axis::Y) >= (y + 1) as f64 && !session.sneaking();
-
-        // If these conditions are met, the scaffolding will have a bottom collision that is
-        // 0.125 block high. However, this is not the case in Bedrock, so we push the player
-        // up by 0.125 blocks so the player won't get setback.
-        if !can_stand_on && self.bottom && player_collision.get_min(Axis::Y) >= y as f64 {
-            let distance = y as f64 + 0.125 - player_collision.get_min(Axis::Y);
+        let can_stand_on = player.min_y() >= (y + 1) as f64 && !session.sneaking();
+        // The floor is 0.125 blocks high on Java, on Bedrock there is none
+        if !can_stand_on && self.bottom && player.min_y() >= y as f64 {
+            let distance = y as f64 + 0.125 - player.min_y();
             if distance.abs() < 0.125 + COLLISION_TOLERANCE * 1.01 {
-                player_collision.translate(0.0, distance, 0.0);
+                player.translate(0.0, distance, 0.0);
             }
         }
 
         if intersected {
-            collision_manager.set_touching_scaffolding(true);
-            collision_manager.set_on_scaffolding(true);
-        } else {
-            // Hack to check slightly below the player - matches Java's ScaffoldingCollision
-            // verbatim; intentional, not an incomplete Rust port.
-            player_collision.set_size_y(original_size_y + 0.001);
-            player_collision.set_middle_y(original_middle_y - 0.002);
-
-            if self
-                .collision
-                .check_intersection_i(x, y, z, player_collision)
-            {
-                collision_manager.set_on_scaffolding(true);
-            }
-
-            player_collision.set_size_y(original_size_y);
-            player_collision.set_middle_y(original_middle_y);
+            collisions.set_touching_scaffolding(true);
+            collisions.set_on_scaffolding(true);
+            return;
         }
-    }
-
-    /// Get the underlying block collision
-    pub fn block_collision(&self) -> &BlockCollision {
-        &self.collision
-    }
-
-    /// Collision remapper metadata, mirroring Java's `@CollisionRemapper(regex =
-    /// "^scaffolding$", usesParams = true, passDefaultBoxes = true)` annotation on
-    /// `ScaffoldingCollision.java`. Not yet wired to a live registry loader - see
-    /// `lantern_collision.rs`'s module doc comment for what remains.
-    pub fn collision_remapper() -> CollisionRemapperConfig {
-        CollisionRemapperConfig::new("^scaffolding$")
-            .with_params(true)
-            .with_default_boxes(true)
+        // Check slightly below the player
+        let mut shifted = *player;
+        shifted.set_size_y(player.size_y() + 0.001);
+        shifted.set_middle_y(player.middle_y() - 0.002);
+        if scaffolding.check_intersection_i(x, y, z, &shifted) {
+            collisions.set_on_scaffolding(true);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::level::physics::BoundingBox;
+    use crate::session::GeyserSession;
+    use crate::translator::collision::block_collision::tests::{assert_near, full_block};
 
-    #[test]
-    fn test_scaffolding_collision_creation() {
-        let boxes = vec![BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0)];
-        let collision = ScaffoldingCollision::new(boxes, false);
-        assert_eq!(collision.block_collision().bounding_boxes().len(), 1);
+    #[tokio::test]
+    async fn a_player_knows_if_they_are_in_or_on_scaffolding() {
+        let session = GeyserSession::for_test().await;
+        let collisions = session.collision_manager();
+        let scaffolding = full_block("scaffolding", &[("bottom", "false")]);
+        for (feet_y, touching, on) in [(0.5, true, true), (1.0, false, true), (1.5, false, false)] {
+            collisions.set_touching_scaffolding(false);
+            collisions.set_on_scaffolding(false);
+            let mut player = BoundingBox::from_min_max(0.2, feet_y, 0.2, 0.8, feet_y + 1.8, 0.8);
+            scaffolding.correct_position(&session, 0, 0, 0, &mut player);
+            assert_eq!(collisions.is_touching_scaffolding(), touching, "in it at {feet_y}");
+            assert_eq!(collisions.is_on_scaffolding(), on, "on it at {feet_y}");
+        }
     }
 
-    #[test]
-    fn test_collision_remapper() {
-        let config = ScaffoldingCollision::collision_remapper();
-        let re = regex::Regex::new(&config.regex).unwrap();
-        assert!(config.uses_params);
-        assert!(config.pass_default_boxes);
-        assert!(re.is_match("scaffolding"));
-        assert!(!re.is_match("chest"));
+    #[tokio::test]
+    async fn the_floor_of_scaffolding_lifts_the_player() {
+        let session = GeyserSession::for_test().await;
+        let floor = full_block("scaffolding", &[("bottom", "true"), ("distance", "1")]);
+        let mut player = BoundingBox::from_min_max(0.2, 0.0, 0.2, 0.8, 1.8, 0.8);
+        floor.correct_position(&session, 0, 0, 0, &mut player);
+        assert_near(player.min_y(), 0.125);
     }
 }
