@@ -1,11 +1,12 @@
 //! Ported from: org/geysermc/geyser/entity/type/living/monster/EndermanEntity.java
 
 use bedrock_protocol_rs::packet::{sound_events, LevelSoundEventPacket};
-use bedrock_protocol_rs::types::entity_data_id;
 
 use super::super::super::{Cx, EntityClass};
 use super::MonsterEntity;
-use crate::entity::EntityFlag;
+use crate::entity::{EntityFlag, EquipmentSlot};
+use crate::inventory::GeyserItemStack;
+use crate::level::block::BlockState;
 
 #[derive(Default)]
 pub struct EndermanEntity {
@@ -17,8 +18,13 @@ impl EntityClass for EndermanEntity {
 }
 
 impl EndermanEntity {
+    /// Bedrock shows the item in its hand as the block it carries
     pub fn set_carried_block(&self, cx: Cx, java_state: i32) {
-        cx.put_int(entity_data_id::CARRY_BLOCK_STATE, cx.session.bedrock_block_id(java_state) as i32);
+        let item = BlockState::from_java_id(java_state).block().and_then(|block| block.item_identifier());
+        let mapping = item.and_then(|item| cx.session.item_mappings().get_by_identifier(&item));
+        let item = mapping.map_or(GeyserItemStack::EMPTY, |mapping| GeyserItemStack::new(mapping.java_id, 1));
+        cx.class().set_equipment(cx, EquipmentSlot::MainHand, item);
+        cx.class().update_main_hand(cx);
     }
 
     pub fn set_screaming(&self, cx: Cx, is_screaming: bool) {

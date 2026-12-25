@@ -11,7 +11,7 @@ use std::sync::Arc;
 use bedrock_protocol_rs::packet::{
     AddEntityPacket, EntityEventPacket, EntityEventType, LevelEventPacket, PlaySoundPacket,
 };
-use bedrock_protocol_rs::types::{EntityDataValue, ParticleType};
+use bedrock_protocol_rs::types::{EntityDataValue, ItemData, ParticleType};
 use geyserite_api::EntityPropertyValue;
 use geyserite_protocol_java::data::EntityType;
 use geyserite_protocol_java::packets::clientbound::Direction;
@@ -160,6 +160,8 @@ entity_methods! {
     fn update_main_hand(_cx) {}
     fn update_off_hand(_cx) {}
     fn can_use_slot(_cx, _slot: EquipmentSlot) -> bool { true }
+    /// How Bedrock should see an item in this slot
+    fn translate_equipment(cx, item: &GeyserItemStack, _slot: EquipmentSlot) -> ItemData { cx.item_data(item) }
     fn use_arm_swing_attack(_cx) -> bool { false }
     fn set_health(_cx, _health: f32) {}
     fn health(_cx) -> f32 { 0.0 }
