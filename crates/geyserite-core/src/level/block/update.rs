@@ -7,6 +7,7 @@
 //! Ported from: org/geysermc/geyser/level/block/type/LecternBlock.java
 //! Ported from: org/geysermc/geyser/level/block/type/MovingPistonBlock.java
 //! Ported from: org/geysermc/geyser/level/block/type/ShulkerBoxBlock.java
+//! Ported from: org/geysermc/geyser/level/block/type/SkullBlock.java
 //! Ported from: org/geysermc/geyser/util/ChunkUtils.java
 
 use bedrock_protocol_rs::packet::UpdateBlockPacket;
@@ -15,7 +16,6 @@ use geyserite_protocol_java::data::BlockEntityType;
 use super::java_block::BlockClass;
 use super::types::BlockState;
 use crate::registry::{BlockMappings, BlockRegistries};
-use crate::session::cache::skull_cache::BlockPos as SkullPosition;
 use crate::session::GeyserSession;
 use crate::translator::level::block::entity::{bedrock_only_tag, block_entity_tag, Position};
 use crate::util::block_entity_utils::update_block_entity;
@@ -28,7 +28,7 @@ const AIR: i32 = 0;
 pub fn update_block(session: &GeyserSession, java_state: i32, position: Position) {
     update_block_client_side(session, java_state, position);
     let (x, y, z) = position;
-    session.chunk_cache().write().set_block_at(x, y, z, java_state);
+    session.chunk_cache().write().update_block(x, y, z, java_state);
 }
 
 /// Updates a block, but only for the client
@@ -76,8 +76,7 @@ fn send_any_block(session: &GeyserSession, state: BlockState, position: Position
     let block = state.block();
     if !block.is_some_and(|block| block.is_skull()) {
         // Skull is gone
-        let (x, y, z) = position;
-        session.skull_cache().write().remove_skull(&SkullPosition::new(x, y, z));
+        session.skull_cache().write().remove_skull(session, position);
     }
 
     // Prevent moving_piston from being placed. It's used for extending piston heads, but it isn't
@@ -111,14 +110,20 @@ fn send_any_block(session: &GeyserSession, state: BlockState, position: Position
     }
 }
 
-/// Ported from: `Block.sendBlockUpdatePacket`
+/// Ported from: `Block.sendBlockUpdatePacket`, `SkullBlock.sendBlockUpdatePacket`
 fn send_block_packets(
     session: &GeyserSession,
     mappings: &BlockMappings,
     state: BlockState,
-    (x, y, z): Position,
+    position: Position,
 ) {
-    let id = mappings.get_bedrock_block_id(state.java_id()) as u32;
+    let (x, y, z) = position;
+    let is_player_head = state.block().is_some_and(|block| block.is_player_head());
+    // Its block entity isn't sent again if a head only turns
+    let defined_head = is_player_head
+        .then(|| session.skull_cache().write().update_skull(session, position, state))
+        .flatten();
+    let id = defined_head.unwrap_or_else(|| mappings.get_bedrock_block_id(state.java_id()) as u32);
     session.send_packet(&UpdateBlockPacket::new(x, y, z, id));
 
     let is_waterlogged = BlockRegistries::waterlogged_states().get(&state.java_id());
@@ -175,16 +180,36 @@ fn send_door(session: &GeyserSession, state: BlockState, position: Position) {
 mod tests {
     use super::*;
     use crate::level::block::java_block::state;
-    use crate::session::cache::chunk_cache::{CachedChunk, ChunkPosition};
+    use crate::session::cache::skull_cache::tests::session_with_defined_head;
+    use crate::skin::web::testing::textures_property;
+    use crate::translator::level::block::entity::translate_skull;
+
+    #[tokio::test]
+    async fn a_head_stays_a_custom_block_until_it_is_gone() {
+        let session = session_with_defined_head("d4d4cafe").await;
+        let head = |rotation| state("player_head", &[("rotation", rotation)]);
+        let position = (1, 64, 1);
+        let nbt = serde_json::json!({ "profile": { "properties": [
+            { "name": "textures", "value": textures_property("d4d4cafe") }
+        ] } });
+        let nbt: nbtx::Value = serde_json::from_value(nbt).unwrap();
+        let nbtx::Value::Compound(nbt) = nbt else { panic!() };
+        assert_eq!(translate_skull(&session, &nbt, position, head("0")), Some(5000));
+
+        let mut sent = |java_id| {
+            update_block_client_side(&session, java_id, position);
+            session.take_sent::<UpdateBlockPacket>()[0].definition_runtime_id
+        };
+        assert_eq!(sent(head("7").java_id()), 5007);
+        assert_eq!(sent(AIR), 0);
+        // This is another head now
+        assert_eq!(sent(head("7").java_id()), 0);
+    }
 
     #[tokio::test]
     async fn opening_the_upper_door_opens_the_lower_one() {
         let session = GeyserSession::for_test().await;
-        {
-            let mut cache = session.chunk_cache().write();
-            let chunk = CachedChunk::new(ChunkPosition::new(0, 0), cache.section_count());
-            cache.add_chunk(chunk);
-        }
+        session.chunk_cache().write().add_empty_chunk(0, 0);
         let door = |half, open| {
             state("oak_door", &[("facing", "east"), ("half", half), ("open", open)]).java_id()
         };

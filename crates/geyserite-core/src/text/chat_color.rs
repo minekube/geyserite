@@ -3,6 +3,8 @@
 //! Ported from: org/geysermc/geyser/text/ChatColor.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/text/ChatColor.java
 
+pub use geyserite_protocol_java::packets::clientbound::TeamColor;
+
 /// Section sign escape character for Minecraft formatting
 pub const ESCAPE: char = '§';
 
@@ -34,33 +36,6 @@ pub const RESET: &str = "§r";
 
 /// ANSI reset code
 pub const ANSI_RESET: &str = "\x1b[0m";
-
-/// Team color enumeration (matches Java TeamColor)
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum TeamColor {
-    Black,
-    DarkBlue,
-    DarkGreen,
-    DarkAqua,
-    DarkRed,
-    DarkPurple,
-    Gold,
-    Gray,
-    DarkGray,
-    Blue,
-    Green,
-    Aqua,
-    Red,
-    LightPurple,
-    Yellow,
-    White,
-    Obfuscated,
-    Bold,
-    Strikethrough,
-    Underlined,
-    Italic,
-    Reset,
-}
 
 /// Convert chat color codes to terminal ANSI colors
 pub fn to_ansi(input: &str) -> String {
@@ -121,7 +96,6 @@ pub fn color_display_order(index: usize) -> &'static str {
 }
 
 /// Get chat color for a team color
-/// Note: strikethrough and underlined do not exist on Bedrock
 pub fn chat_color_for(team_color: TeamColor) -> &'static str {
     match team_color {
         TeamColor::Black => BLACK,
@@ -140,11 +114,6 @@ pub fn chat_color_for(team_color: TeamColor) -> &'static str {
         TeamColor::LightPurple => LIGHT_PURPLE,
         TeamColor::Yellow => YELLOW,
         TeamColor::White => WHITE,
-        TeamColor::Obfuscated => OBFUSCATED,
-        TeamColor::Bold => BOLD,
-        TeamColor::Strikethrough | TeamColor::Underlined => "",
-        TeamColor::Italic => ITALIC,
-        TeamColor::Reset => RESET,
     }
 }
 
@@ -193,7 +162,6 @@ mod tests {
     #[test]
     fn test_chat_color_for_team() {
         assert_eq!(chat_color_for(TeamColor::Red), RED);
-        assert_eq!(chat_color_for(TeamColor::Strikethrough), "");
     }
 
     #[test]

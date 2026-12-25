@@ -1,11 +1,16 @@
 //! Ported from: org/geysermc/geyser/translator/level/block/entity/SkullBlockEntityTranslator.java
 
+use bedrock_protocol_rs::packet::UpdateBlockPacket;
+use futures::FutureExt;
+use geyserite_protocol_java::data::component::ResolvableProfile;
 use nbtx::Value;
 
-use super::BlockEntityTranslator;
+use super::{BlockEntityTranslator, Position};
+use crate::item::parser::parse_resolvable_profile;
 use crate::level::block::types::BlockState;
 use crate::session::GeyserSession;
-use crate::util::nbt_map::Compound;
+use crate::skin::manager::resolve_profile;
+use crate::util::nbt_map::{Compound, NbtMapExt};
 
 pub struct SkullBlockEntityTranslator;
 
@@ -31,10 +36,131 @@ impl BlockEntityTranslator for SkullBlockEntityTranslator {
     }
 }
 
+/// Shows the head of a player. Returns the block to show instead of the one that belongs to the
+/// state, if the server owner has defined one for this head.
+///
+/// Ported from: `SkullBlockEntityTranslator.translateSkull`
+pub fn translate_skull(
+    session: &GeyserSession,
+    java: &Compound,
+    position: Position,
+    state: BlockState,
+) -> Option<u32> {
+    if !java.contains_key("profile") || !session.preferences_cache().read().show_custom_skulls() {
+        return None;
+    }
+    let Some(profile) = java.compound("profile").filter(|profile| !profile.is_empty()) else {
+        session.skull_cache().write().remove_skull(session, position);
+        return None;
+    };
+    let mut resolving = Box::pin(resolve_profile(&parse_resolvable_profile(profile)));
+    if let Some(profile) = (&mut resolving).now_or_never() {
+        return put_skull(session, position, &profile, state);
+    }
+
+    // The profile is just a name, so its skin has to be asked for
+    let session = session.get_arc()?;
+    tokio::spawn(async move {
+        let profile = resolving.await;
+        let (x, y, z) = position;
+        let state = BlockState::from_java_id(session.chunk_cache().read().get_block_at(x, y, z));
+        // The head can be gone by now
+        if state.block().is_some_and(|block| block.is_player_head()) {
+            if let Some(block) = put_skull(&session, position, &profile, state) {
+                session.send_packet(&UpdateBlockPacket::new(x, y, z, block));
+            }
+        }
+    });
+    None
+}
+
+fn put_skull(
+    session: &GeyserSession,
+    position: Position,
+    profile: &ResolvableProfile,
+    state: BlockState,
+) -> Option<u32> {
+    let mut skulls = session.skull_cache().write();
+    if !skulls.put_skull(session, position, profile, state) {
+        let owner = profile.name.as_deref().unwrap_or_default();
+        log_invalid_skull(position, crate::privacy::runtime_detail(&owner));
+        return None;
+    }
+    skulls.defined_block(position)
+}
+
+pub(crate) fn log_invalid_skull(position: Position, owner: impl std::fmt::Display) {
+    tracing::debug!("The player head at {position:?} has no skin that can be shown, owner={owner}");
+}
+
 #[cfg(test)]
 mod tests {
+    use bedrock_protocol_rs::packet::AddPlayerPacket;
+
     use super::super::test_util::*;
+    use super::super::update_test_chunk;
     use super::*;
+    use crate::level::block::java_block::state;
+    use crate::session::cache::skull_cache::tests::session_with_defined_head;
+    use crate::skin::web::testing::{answer, textures_property};
+
+    fn head(profile: Value) -> Compound {
+        map([("profile", profile)])
+    }
+
+    fn textures(texture: &str) -> Value {
+        let property =
+            [("name", string("textures")), ("value", string(&textures_property(texture)))];
+        compound([("properties", Value::List(vec![compound(property)]))])
+    }
+
+    #[tokio::test]
+    async fn a_head_with_textures_is_shown_right_away() {
+        let session = session_with_defined_head("d1d1cafe").await;
+        let floor = state("player_head", &[("rotation", "2")]);
+        let shown = translate_skull(&session, &head(textures("d1d1cafe")), (1, 2, 3), floor);
+        assert_eq!(shown, Some(5002));
+
+        // It becomes a normal one
+        assert_eq!(translate_skull(&session, &head(compound([])), (1, 2, 3), floor), None);
+        assert_eq!(session.skull_cache().read().defined_block((1, 2, 3)), None);
+    }
+
+    #[tokio::test]
+    async fn heads_can_be_turned_off() {
+        let session = session_with_defined_head("d2d2cafe").await;
+        session.preferences_cache().write().set_prefers_custom_skulls(false);
+        let floor = state("player_head", &[]);
+        let shown = translate_skull(&session, &head(textures("d2d2cafe")), (1, 2, 3), floor);
+        assert_eq!(shown, None);
+        assert_eq!(session.skull_cache().read().defined_block((1, 2, 3)), None);
+    }
+
+    #[tokio::test]
+    async fn a_head_with_only_a_name_is_shown_once_its_skin_is_known() {
+        let id = "7125ba8b1c864508b92bb5c042ccfe2b";
+        answer(
+            "https://api.mojang.com/users/profiles/minecraft/HeadOwner",
+            format!(r#"{{"name":"HeadOwner","id":"{id}"}}"#),
+        );
+        answer(
+            &format!("https://sessionserver.mojang.com/session/minecraft/profile/{id}"),
+            format!(r#"{{"properties":[{{"value":"{}"}}]}}"#, textures_property("d3d3cafe")),
+        );
+        let session = session_with_defined_head("d3d3cafe").await;
+        let floor = state("player_head", &[("rotation", "1")]);
+        update_test_chunk(&session, floor, (1, 2, 3));
+
+        let nbt = head(compound([("name", string("HeadOwner"))]));
+        assert_eq!(translate_skull(&session, &nbt, (1, 2, 3), floor), None);
+        // There is no head here, it was broken in the meantime
+        assert_eq!(translate_skull(&session, &nbt, (1, 2, 4), floor), None);
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+        let [update] = &session.take_sent::<UpdateBlockPacket>()[..] else { panic!() };
+        assert_eq!((update.block_position_z, update.definition_runtime_id), (3, 5001));
+        assert!(session.take_sent::<AddPlayerPacket>().is_empty());
+    }
 
     #[tokio::test]
     async fn a_skull_on_the_ground_is_rotated() {

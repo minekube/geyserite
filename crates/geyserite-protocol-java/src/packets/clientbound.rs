@@ -699,7 +699,7 @@ impl MinecraftPacket for ClientboundPlayerAbilitiesPacket {
 pub struct ClientboundMoveEntityPosPacket {
     /// Entity ID
     pub entity_id: i32,
-    /// Relative X movement (already divided by 4096 for convenience)
+    /// Relative X movement, in steps of 1/4096 of a block like the other two
     pub delta_x: f64,
     /// Relative Y movement
     pub delta_y: f64,
@@ -712,9 +712,9 @@ pub struct ClientboundMoveEntityPosPacket {
 impl MinecraftPacket for ClientboundMoveEntityPosPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         write_varint(buf, self.entity_id);
-        buf.put_i16((self.delta_x * 4096.0) as i16);
-        buf.put_i16((self.delta_y * 4096.0) as i16);
-        buf.put_i16((self.delta_z * 4096.0) as i16);
+        buf.put_i16(self.delta_x as i16);
+        buf.put_i16(self.delta_y as i16);
+        buf.put_i16(self.delta_z as i16);
         buf.put_u8(if self.on_ground { 1 } else { 0 });
     }
 
@@ -725,9 +725,9 @@ impl MinecraftPacket for ClientboundMoveEntityPosPacket {
                 "MoveEntityPos packet too short".to_string(),
             ));
         }
-        let delta_x = buf.try_get_i16()? as f64 / 4096.0;
-        let delta_y = buf.try_get_i16()? as f64 / 4096.0;
-        let delta_z = buf.try_get_i16()? as f64 / 4096.0;
+        let delta_x = buf.try_get_i16()?.into();
+        let delta_y = buf.try_get_i16()?.into();
+        let delta_z = buf.try_get_i16()?.into();
         let on_ground = buf.try_get_u8()? != 0;
         Ok(Self {
             entity_id,
@@ -747,7 +747,7 @@ impl MinecraftPacket for ClientboundMoveEntityPosPacket {
 pub struct ClientboundMoveEntityPosRotPacket {
     /// Entity ID
     pub entity_id: i32,
-    /// Relative X movement (already divided by 4096)
+    /// Relative X movement, in steps of 1/4096 of a block like the other two
     pub delta_x: f64,
     /// Relative Y movement
     pub delta_y: f64,
@@ -764,9 +764,9 @@ pub struct ClientboundMoveEntityPosRotPacket {
 impl MinecraftPacket for ClientboundMoveEntityPosRotPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         write_varint(buf, self.entity_id);
-        buf.put_i16((self.delta_x * 4096.0) as i16);
-        buf.put_i16((self.delta_y * 4096.0) as i16);
-        buf.put_i16((self.delta_z * 4096.0) as i16);
+        buf.put_i16(self.delta_x as i16);
+        buf.put_i16(self.delta_y as i16);
+        buf.put_i16(self.delta_z as i16);
         buf.put_i8((self.yaw * 256.0 / 360.0) as i8);
         buf.put_i8((self.pitch * 256.0 / 360.0) as i8);
         buf.put_u8(if self.on_ground { 1 } else { 0 });
@@ -779,9 +779,9 @@ impl MinecraftPacket for ClientboundMoveEntityPosRotPacket {
                 "MoveEntityPosRot packet too short".to_string(),
             ));
         }
-        let delta_x = buf.try_get_i16()? as f64 / 4096.0;
-        let delta_y = buf.try_get_i16()? as f64 / 4096.0;
-        let delta_z = buf.try_get_i16()? as f64 / 4096.0;
+        let delta_x = buf.try_get_i16()?.into();
+        let delta_y = buf.try_get_i16()?.into();
+        let delta_z = buf.try_get_i16()?.into();
         let yaw = buf.try_get_i8()? as f32 * 360.0 / 256.0;
         let pitch = buf.try_get_i8()? as f32 * 360.0 / 256.0;
         let on_ground = buf.try_get_u8()? != 0;
@@ -6218,7 +6218,7 @@ mod update_attributes_tests {
 // ============================================================================
 
 /// Scoreboard position for display
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(i32)]
 pub enum ScoreboardPosition {
     PlayerList = 0,

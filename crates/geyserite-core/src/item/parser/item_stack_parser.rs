@@ -193,7 +193,7 @@ fn parse_data_component(
             let raw = as_compound(raw)?;
             let potion = Potion::from_java_identifier(&with_namespace(raw.string("potion")));
             Some(DataComponentValue::PotionContents(PotionContents {
-                potion_id: potion.map_or(-1, |potion| potion as i32),
+                potion_id: potion.map_or(-1, |potion| potion.to_component().potion_id()),
                 custom_color: raw.long_or_none("custom_color").map_or(-1, |color| color as i32),
             }))
         }

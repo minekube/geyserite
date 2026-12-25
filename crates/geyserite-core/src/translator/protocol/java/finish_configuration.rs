@@ -87,7 +87,7 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         }
 
         // Now clear the player entities from cache
-        session.entity_cache().write().clear_player_entities();
+        session.entity_cache().read().clear_player_entities();
 
         // Queue CraftingDataPacket to clear old recipes
         // Full recipe translation happens in update_recipes.rs when recipes are received
@@ -133,7 +133,7 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         session.set_clean_recipes_required(false);
 
         // Reset the scoreboard since configuration phase removes it
-        session.scoreboard().reset();
+        session.scoreboard().reset(session);
 
         // Resolve default item data components that reference other, session-dependent Java
         // registries (Java 26.2's generalized `ResolvableComponent` system - see

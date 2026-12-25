@@ -4,7 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/GeyserImpl.java
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::config::GeyserConfig;
@@ -16,8 +16,9 @@ use crate::item::GeyserCustomItemDefinitionProvider;
 use crate::network::{ConnectionHandler, GeyserServer};
 use crate::privacy::{install_panic_hook, PrivacyPolicy};
 use crate::registry::{populator::custom_item::CustomItemRegistry, ItemRegistries, Registries};
+use crate::scoreboard::ScoreboardUpdater;
 use crate::session::{PendingMicrosoftAuthentication, SessionManager};
-use crate::skin::SkinManager;
+use crate::skin::uploader::FloodgateSkinUploader;
 use crate::translator::inventory::{init_registry, InventoryTranslatorRegistry};
 use geyserite_api::{
     install_custom_item_definition_provider, install_entity_definition_provider, EventBus, EventRegistrar,
@@ -50,8 +51,8 @@ pub struct Geyser {
     session_manager: Arc<SessionManager>,
     /// Inventory translator registry (shared across all sessions)
     inventory_translator_registry: Arc<InventoryTranslatorRegistry>,
-    /// Skin manager with WebSocket uploader for skin operations
-    skin_manager: Arc<RwLock<SkinManager>>,
+    /// Only there with Floodgate
+    skin_uploader: OnceCell<Arc<FloodgateSkinUploader>>,
     /// Configuration
     config: RwLock<GeyserConfig>,
     /// Runtime source of truth for player-identifying diagnostics.
@@ -67,6 +68,8 @@ pub struct Geyser {
     accept_task: RwLock<Option<JoinHandle<()>>>,
     /// Handle to the connection handler task (set after start)
     connection_handler_task: RwLock<Option<JoinHandle<()>>>,
+    /// Updates the scoreboards that change too often to do it right away (set after start)
+    scoreboard_updater: RwLock<Option<ScoreboardUpdater>>,
     /// Saved authentication chains for users in saved_user_logins config.
     /// Maps Bedrock username -> JSON-serialized auth chain.
     ///
@@ -91,16 +94,16 @@ impl Geyser {
             let privacy_policy = Arc::new(PrivacyPolicy::new(config.log_player_ip_addresses));
             install_panic_hook(privacy_policy.clone());
 
-            // Create skin manager with WebSocket uploader enabled
-            let skin_manager = SkinManager::with_uploader();
-
             // Create pending auth cache with configured timeout
             let auth_timeout = config.pending_authentication_timeout;
             let pending_auth = PendingMicrosoftAuthentication::new_with_privacy_policy(auth_timeout, privacy_policy.clone());
 
             let extension_manager =
                 Arc::new(RwLock::new(GeyserExtensionManager::with_default_directory()));
-            extension_manager.write().init();
+            // Creates a folder where Geyser is started, which tests shouldn't do
+            if !cfg!(test) {
+                extension_manager.write().init();
+            }
             let entity_definitions = Arc::new(BedrockEntityDefinitionRegistry::new());
             for definition in ENTITY_DEFINITIONS.values() {
                 let identifier = Identifier::parse(definition.identifier)
@@ -122,7 +125,7 @@ impl Geyser {
                 custom_item_registry,
                 session_manager: Arc::new(SessionManager::new()),
                 inventory_translator_registry: Arc::new(init_registry()),
-                skin_manager: Arc::new(RwLock::new(skin_manager)),
+                skin_uploader: OnceCell::new(),
                 config: RwLock::new(config),
                 privacy_policy,
                 floodgate_cipher: floodgate_cipher.map(Arc::new),
@@ -130,6 +133,7 @@ impl Geyser {
                 started: RwLock::new(false),
                 accept_task: RwLock::new(None),
                 connection_handler_task: RwLock::new(None),
+                scoreboard_updater: RwLock::new(None),
                 saved_auth_chains: RwLock::new(HashMap::new()),
                 pending_microsoft_authentication: Arc::new(pending_auth),
             }
@@ -152,6 +156,10 @@ impl Geyser {
         if self.config_folder.set(config_folder).is_err() {
             warn!("The config folder is already set");
         }
+    }
+
+    pub fn config_folder(&self) -> &Path {
+        self.config_folder.get().map_or(Path::new(""), PathBuf::as_path)
     }
 
     /// Try to get the global Geyser instance
@@ -237,7 +245,7 @@ impl Geyser {
 
         // Create and bind the Bedrock server
         let mut server = GeyserServer::new_with_privacy_policy(Arc::new(config.clone()), self.privacy_policy.clone())
-            .with_config_folder(self.config_folder.get().cloned().unwrap_or_default());
+            .with_config_folder(self.config_folder().to_path_buf());
         server.bind().await?;
 
         let address = config.bedrock.address;
@@ -245,6 +253,15 @@ impl Geyser {
 
         // Start the server (enables accepting connections)
         server.start(connection_tx).await?;
+
+        crate::skin::provided::load(self.config_folder());
+        crate::skin::provider::register_cache_image_task(
+            self.config_folder(),
+            config.advanced.cache_images,
+        );
+        if self.floodgate_cipher.is_some() && config.advanced.bedrock.validate_bedrock_login {
+            self.skin_uploader.get_or_init(FloodgateSkinUploader::start);
+        }
 
         // Spawn the accept loop task
         let accept_task = tokio::spawn(async move {
@@ -260,6 +277,7 @@ impl Geyser {
         // Store task handles for shutdown
         *self.accept_task.write() = Some(accept_task);
         *self.connection_handler_task.write() = Some(handler_task);
+        *self.scoreboard_updater.write() = Some(ScoreboardUpdater::start(self.session_manager.clone())?);
 
         // Mark as started
         *self.started.write() = true;
@@ -288,8 +306,14 @@ impl Geyser {
             .disconnect_all("Server shutting down")
             .await;
 
+        if let Some(updater) = self.scoreboard_updater.write().take() {
+            updater.shutdown();
+        }
+
         // Close the skin uploader
-        self.skin_manager.read().close_uploader();
+        if let Some(uploader) = self.skin_uploader.get() {
+            uploader.close();
+        }
 
         // Abort the accept loop task
         if let Some(task) = self.accept_task.write().take() {
@@ -341,9 +365,9 @@ impl Geyser {
         &self.inventory_translator_registry
     }
 
-    /// Get the skin manager
-    pub fn skin_manager(&self) -> &Arc<RwLock<SkinManager>> {
-        &self.skin_manager
+    /// Uploads the skins of Bedrock players for Java players, if the server has Floodgate
+    pub fn skin_uploader(&self) -> Option<&Arc<FloodgateSkinUploader>> {
+        self.skin_uploader.get()
     }
 
     /// Get the current configuration

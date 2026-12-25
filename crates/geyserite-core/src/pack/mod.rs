@@ -25,5 +25,4 @@ pub use option::{GeyserPriorityOption, GeyserSubpackOption, GeyserUrlFallbackOpt
 pub use path::GeyserPathPackCodec;
 pub use resource_pack::{ResourcePack, ResourcePackBuilder};
 pub use resource_pack_holder::ResourcePackHolder;
-pub use skull_resource_pack_manager::SkullResourcePackManager;
 pub use url::GeyserUrlPackCodec;

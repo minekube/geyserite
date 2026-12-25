@@ -215,6 +215,7 @@ fn number(value: Option<&Value>) -> Option<i32> {
 mod tests {
     use super::*;
     use crate::registry::populator::item::populate_item_mappings;
+    use crate::registry::Registries;
 
     fn number_tag(name: &str, value: Value) -> Compound {
         Compound::from([(name.to_string(), value)])
@@ -239,6 +240,7 @@ mod tests {
 
     #[test]
     fn every_creative_item_is_one_of_java() {
+        Registries::load();
         let mappings = populate_item_mappings().unwrap();
         assert!(!mappings.creative_items().is_empty());
         let missing: Vec<_> = mappings

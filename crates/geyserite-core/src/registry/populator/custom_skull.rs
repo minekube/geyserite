@@ -1,169 +1,234 @@
-//! Custom skull registry populator
+//! Finds out which player heads are custom blocks for Bedrock
 //!
 //! Ported from: org/geysermc/geyser/registry/populator/CustomSkullRegistryPopulator.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/populator/CustomSkullRegistryPopulator.java
-//!
-//! # Implementation Status: declared, compiled, exported - but never called (audited, not fixed)
-//!
-//! Java's `CustomSkullRegistryPopulator.populate()` takes no arguments and does real
-//! orchestration: checks `config().gameplay().enableCustomContent()`, loads
-//! `custom-skulls.yml` (`GeyserCustomSkullConfiguration`), fires `GeyserDefineCustomSkullsEvent`
-//! so extensions can register more skulls, resolves usernames/UUIDs to skin hashes via
-//! `SkinProvider`'s async Mojang API calls, validates each hash, caches the skin into a resource
-//! pack via `SkullResourcePackManager.cacheSkullSkin()`, and registers into
-//! `BlockRegistries.CUSTOM_SKULLS`. None of that orchestration is ported here. This file only
-//! contains three leaf helpers (`is_valid_skin_hash`, `populate_from_hashes`,
-//! `extract_skin_hash_from_url`) and is never called from `registries.rs`, `registry::block`, or
-//! anywhere else in the workspace - real custom skulls are not sent to Bedrock clients today.
-//!
-//! ## Corrected dependency assessment
-//!
-//! Contrary to what a "needs the full API" framing might suggest, most of the supporting
-//! infrastructure the real `populate()` needs already exists and is wired elsewhere:
-//! `skin::provider` (`SkinProvider`), `config::custom_skulls`
-//! (`GeyserCustomSkullConfiguration`), `event::lifecycle::define_custom_skulls`
-//! (`GeyserDefineCustomSkullsEvent`, wired into the real event bus), and `geyser_impl.rs`
-//! already has config plumbing referencing custom-content gameplay settings.
-//!
-//! The real, still-missing blocker is `pack::skull_resource_pack_manager::SkullResourcePackManager`:
-//! its own module doc comment says the feature is "deferred until" an image-processing crate is
-//! available - but the `image` crate is *already* a workspace dependency (used by
-//! `skin::provider`/`skin::texture`), so that specific claim is also now stale. What's actually
-//! missing there is Java's `cacheSkullSkin(hash)` behavior itself: downloading/reprocessing the
-//! skin texture into the 48x16 skull-attachable format and generating the `.mcpack` resource
-//! pack (manifest.json, terrain_texture.json, attachables) - the current Rust
-//! `SkullResourcePackManager` has a different, incompatible instance-based API
-//! (`register_skull(id, hash, url)` / `generate_pack()`) that always returns
-//! `Err("... requires image processing support")`, i.e. it doesn't actually do this yet either.
-//!
-//! Wiring `CustomSkullRegistryPopulator::populate()` for real behavioral parity would mean
-//! porting `SkullResourcePackManager::cacheSkullSkin` (image processing + `.mcpack` generation +
-//! its resource-file templates) first, plus the config-load/event-fire/async-resolve
-//! orchestration above - a multi-subsystem task spanning `pack::`, `skin::`, `config::`, and
-//! `event::`, not just `registry::populator::`. Out of scope for a `registry/loader` +
-//! `registry/populator` audit pass; left declared and uncalled rather than forced.
-//!
-//! ## Geyser@5da8f379b: custom-skulls.yml deprecated in favor of JSON mappings (still blocked)
-//!
-//! Geyser@5da8f379b added a `MappingsType.SKULLS`/`SkullMappingsReader_v1` pair (a
-//! `custom_mappings/*.json` `"skulls"` section keyed by `username`/`uuid`/`profile`/`skin_hash`,
-//! read the same way `MappingsType.ITEMS` already is), plus one-time migration in `populate()`
-//! that converts a legacy `custom-skulls.yml` into `custom_mappings/migrated-custom-skulls.json`
-//! and deletes the old file. `GeyserCustomSkullConfiguration` (the config this port's
-//! `config::custom_skulls` already ports) is marked `@Deprecated` but otherwise unchanged - the
-//! new mappings-reader path is additive, feeding the same in-memory `usernames`/`uuids`/
-//! `profiles`/`skinHashes` lists `populate()` already built from the YAML config and the
-//! `GeyserDefineCustomSkullsEvent` fire.
-//!
-//! Not ported here: doing so would add a JSON reader and one-time migration step with no live
-//! caller, since `populate()` itself remains unwired pending `SkullResourcePackManager` above -
-//! this diff doesn't change that blocker, it only adds a second, still-unreachable input path
-//! alongside the first. Port `MappingsType.SKULLS`/`SkullMappingsReader_v1`/the migration helper
-//! together with the rest of `populate()`'s orchestration once `cacheSkullSkin` lands.
-//!
-//! ## Note: `extract_skin_hash_from_url` does not correspond to real Java logic
-//!
-//! Java's skin-hash resolution (`getSkinHash`/`loadHashFromJson`) always goes through a base64
-//! -encoded `GameProfile` texture payload and reads `skin.getHash()` from the decoded JSON - there
-//! is no URL-suffix-splitting step anywhere in the real implementation. This function appears to
-//! be invented rather than ported; do not treat it as a faithful port of any specific Java method
-//! if this file is picked up for real implementation later.
 
 use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Arc;
+
+use geyserite_api::event::lifecycle::{GeyserDefineCustomSkullsEvent, SkullTextureType};
+use geyserite_api::EventBus;
+use uuid::Uuid;
+
+use crate::config::GeyserCustomSkullConfiguration;
+use crate::geyser::Geyser;
+use crate::pack::skull_resource_pack_manager::cache_skull_skin;
+use crate::privacy::runtime_detail;
 use crate::registry::custom_types::CustomSkull;
+use crate::registry::mappings::mappings_config_reader::MappingsConfigReader;
+use crate::registry::mappings::MappingsType;
+use crate::registry::BlockRegistries;
+use crate::skin::provider::{request_textures_from_username, request_textures_from_uuid};
+use crate::skin::Textures;
 
-/// Custom skull registry populator
+const MIGRATED_FILE: &str = "migrated-custom-skulls.json";
+
+/// Has to be done before the blocks and the resource packs are loaded.
 ///
-/// Ported from: org/geysermc/geyser/registry/populator/CustomSkullRegistryPopulator.java
-/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/populator/CustomSkullRegistryPopulator.java
-pub struct CustomSkullRegistryPopulator;
-
-impl CustomSkullRegistryPopulator {
-    /// Validate a skin hash - must be hex characters only (a-f, A-F, 0-9)
-    pub fn is_valid_skin_hash(skin_hash: &str) -> bool {
-        !skin_hash.is_empty() && skin_hash.chars().all(|c| c.is_ascii_hexdigit())
+/// Ported from: `CustomSkullRegistryPopulator.populate`
+pub async fn populate(geyser: &Geyser) {
+    if !geyser.config().gameplay.enable_custom_content {
+        return;
     }
+    let folder = geyser.config_folder();
+    let mappings = folder.join("custom_mappings");
+    migrate_legacy_config(&folder.join("custom-skulls.yml"), &mappings);
 
-    /// Populate custom skulls from a list of skin hashes
-    ///
-    /// # Arguments
-    /// * `skin_hashes` - List of skin texture hashes
-    ///
-    /// # Returns
-    /// Map of skin hash to CustomSkull
-    pub fn populate_from_hashes(skin_hashes: Vec<String>) -> HashMap<String, CustomSkull> {
-        let mut skulls = HashMap::new();
+    let mut event = GeyserDefineCustomSkullsEvent::default();
+    register_mappings(&mut event, &mappings);
+    geyser.event_bus().fire(&mut event);
 
-        for skin_hash in skin_hashes {
-            if !Self::is_valid_skin_hash(&skin_hash) {
-                tracing::error!(
-                    "Skin hash {} does not match required format ^[a-fA-F0-9]+$ and will not be added as a custom block.",
-                    skin_hash
-                );
-                continue;
+    let mut skulls = HashMap::new();
+    for skin_hash in skin_hashes(&event).await {
+        match define_skull(&skin_hash, folder).await {
+            Ok(skull) => _ = skulls.insert(skin_hash, Arc::new(skull)),
+            Err(error) => tracing::error!(
+                "The skull texture {skin_hash} will not be added as a custom block: {error}"
+            ),
+        }
+    }
+    if !skulls.is_empty() {
+        tracing::info!("Registered {} custom skulls as custom blocks.", skulls.len());
+    }
+    BlockRegistries::custom_skulls().set_data(skulls);
+}
+
+fn register_mappings(event: &mut GeyserDefineCustomSkullsEvent, folder: &Path) {
+    MappingsConfigReader::load_custom_mappings_from_directory(
+        &MappingsType::skulls(),
+        folder,
+        &mut |texture_type, textures| {
+            for texture in textures {
+                if !event.register(texture.clone(), texture_type) {
+                    tracing::warn!(
+                        "Not adding the {texture_type:?} {} of a skull twice!",
+                        runtime_detail(&texture)
+                    );
+                }
             }
+        },
+    );
+}
 
-            let skull = CustomSkull::new(&skin_hash);
-            skulls.insert(skin_hash, skull);
-        }
-
-        if !skulls.is_empty() {
-            tracing::info!("Registered {} custom skulls as custom blocks.", skulls.len());
-        }
-
-        skulls
+/// The skins of everything that was registered. Names and UUIDs have to be looked up for it.
+async fn skin_hashes(event: &GeyserDefineCustomSkullsEvent) -> Vec<String> {
+    let mut hashes: Vec<_> =
+        event.textures(SkullTextureType::SkinHash).map(str::to_string).collect();
+    let mut profiles = Vec::new();
+    for username in event.textures(SkullTextureType::Username) {
+        profiles.push((username, request_textures_from_username(username).await));
     }
+    for text in event.textures(SkullTextureType::Uuid) {
+        let textures = match text.parse::<Uuid>() {
+            Ok(uuid) => request_textures_from_uuid(uuid).await,
+            Err(_) => None,
+        };
+        profiles.push((text, textures));
+    }
+    for profile in event.textures(SkullTextureType::Profile) {
+        profiles.push((profile, Some(profile.to_string())));
+    }
+    for (texture, profile) in profiles {
+        let hash = profile.ok_or("its textures can't be requested".to_string());
+        match hash.and_then(|profile| skin_hash(&profile)) {
+            Ok(hash) => hashes.push(hash),
+            Err(error) => tracing::warn!(
+                "The skull {} will not be added as a custom block: {error}",
+                runtime_detail(texture)
+            ),
+        }
+    }
+    hashes
+}
 
-    /// Extract skin hash from a skin URL
-    ///
-    /// The skin URL format is typically:
-    /// http://textures.minecraft.net/texture/<hash>
-    pub fn extract_skin_hash_from_url(url: &str) -> Option<&str> {
-        url.rsplit('/').next()
+/// Ported from: `CustomSkullRegistryPopulator.loadHashFromJson`
+fn skin_hash(profile: &str) -> Result<String, String> {
+    let textures = Textures::parse(profile)?.only_from_mojang()?;
+    Ok(textures.skin.ok_or("the profile contains no skin")?.hash().to_string())
+}
+
+async fn define_skull(skin_hash: &str, folder: &Path) -> Result<CustomSkull, String> {
+    if skin_hash.is_empty() || !skin_hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("the hash of a skin only consists of 0-9 and a-f".to_string());
+    }
+    cache_skull_skin(folder, skin_hash).await?;
+    CustomSkull::new(skin_hash)
+}
+
+/// Ported from: `CustomSkullRegistryPopulator.tryMigrateLegacyConfigToMappingsFile`
+fn migrate_legacy_config(file: &Path, mappings_folder: &Path) {
+    let Ok(content) = std::fs::read_to_string(file) else { return };
+    let config = match serde_yaml::from_str::<Option<GeyserCustomSkullConfiguration>>(&content) {
+        Ok(config) => config.unwrap_or_default(),
+        Err(error) => {
+            tracing::error!("Failed to read the legacy custom-skulls.yml file: {error}");
+            return;
+        }
+    };
+
+    if config.is_empty() {
+        tracing::info!("Not migrating legacy custom-skulls.yml file because it was empty");
+    } else {
+        let destination = mappings_folder.join(MIGRATED_FILE);
+        if destination.exists() {
+            tracing::warn!(
+                "Not migrating legacy custom-skulls.yml file because the destination \
+                 (\"custom_mappings/{MIGRATED_FILE}\") already exists!"
+            );
+            return;
+        }
+        tracing::info!(
+            "Migrating legacy custom-skulls.yml file to \"custom_mappings/{MIGRATED_FILE}\"..."
+        );
+        let mappings = serde_json::json!({
+            "format_version": 1,
+            "skulls": {
+                "username": config.player_usernames,
+                "uuid": config.player_uuids,
+                "profile": config.player_profiles,
+                "skin_hash": config.skin_hashes,
+            },
+        });
+        let written = std::fs::create_dir_all(mappings_folder)
+            .and_then(|()| std::fs::write(&destination, format!("{mappings:#}")));
+        if let Err(error) = written {
+            tracing::error!("Failed to migrate legacy custom-skulls.yml file: {error}");
+            return;
+        }
+    }
+    if let Err(error) = std::fs::remove_file(file) {
+        tracing::error!("Failed to delete legacy custom-skulls.yml file: {error}");
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::skin::web::testing::{answer, textures_property};
 
-    #[test]
-    fn test_valid_skin_hash() {
-        assert!(CustomSkullRegistryPopulator::is_valid_skin_hash("abc123"));
-        assert!(CustomSkullRegistryPopulator::is_valid_skin_hash("ABC123DEF456"));
-        assert!(CustomSkullRegistryPopulator::is_valid_skin_hash("0123456789abcdef"));
+    fn mappings_of(folder: &Path) -> GeyserDefineCustomSkullsEvent {
+        let mut event = GeyserDefineCustomSkullsEvent::default();
+        register_mappings(&mut event, folder);
+        event
     }
 
     #[test]
-    fn test_invalid_skin_hash() {
-        assert!(!CustomSkullRegistryPopulator::is_valid_skin_hash("abc-123"));
-        assert!(!CustomSkullRegistryPopulator::is_valid_skin_hash("abc 123"));
-        assert!(!CustomSkullRegistryPopulator::is_valid_skin_hash("ghijkl"));
-        assert!(!CustomSkullRegistryPopulator::is_valid_skin_hash(""));
+    fn the_legacy_config_becomes_mappings() {
+        let folder = tempfile::tempdir().unwrap();
+        let config = folder.path().join("custom-skulls.yml");
+        let mappings = folder.path().join("custom_mappings");
+        std::fs::write(&config, "player-usernames:\n  - Alex\nplayer-uuids:\nskin-hashes: [ab]\n")
+            .unwrap();
+
+        migrate_legacy_config(&config, &mappings);
+        assert!(!config.exists());
+        let event = mappings_of(&mappings);
+        assert_eq!(event.textures(SkullTextureType::Username).collect::<Vec<_>>(), ["Alex"]);
+        assert_eq!(event.textures(SkullTextureType::SkinHash).collect::<Vec<_>>(), ["ab"]);
+        assert_eq!(event.textures(SkullTextureType::Uuid).count(), 0);
+
+        // What is there already is kept
+        std::fs::write(&config, "skin-hashes: [cd]").unwrap();
+        migrate_legacy_config(&config, &mappings);
+        assert!(config.exists());
+        assert_eq!(mappings_of(&mappings).textures(SkullTextureType::SkinHash).count(), 1);
     }
 
     #[test]
-    fn test_extract_skin_hash() {
-        let url = "http://textures.minecraft.net/texture/abc123def456";
-        assert_eq!(
-            CustomSkullRegistryPopulator::extract_skin_hash_from_url(url),
-            Some("abc123def456")
+    fn an_empty_legacy_config_is_deleted() {
+        let folder = tempfile::tempdir().unwrap();
+        let config = folder.path().join("custom-skulls.yml");
+        std::fs::write(&config, "# player-usernames:\n#  - Alex\n").unwrap();
+        migrate_legacy_config(&config, &folder.path().join("custom_mappings"));
+        assert!(!config.exists());
+        assert!(!folder.path().join("custom_mappings").exists());
+    }
+
+    #[tokio::test]
+    async fn every_type_of_texture_becomes_the_hash_of_a_skin() {
+        let id = "8b8d8e8f275947c6acb55827de8a72b8";
+        answer(
+            "https://api.mojang.com/users/profiles/minecraft/SkullOwner",
+            format!(r#"{{"name":"SkullOwner","id":"{id}"}}"#),
         );
+        answer(
+            &format!("https://sessionserver.mojang.com/session/minecraft/profile/{id}"),
+            format!(r#"{{"properties":[{{"value":"{}"}}]}}"#, textures_property("ab12")),
+        );
+        let mut event = GeyserDefineCustomSkullsEvent::default();
+        event.register("SkullOwner".to_string(), SkullTextureType::Username);
+        event.register("not a uuid".to_string(), SkullTextureType::Uuid);
+        event.register(textures_property("cd34"), SkullTextureType::Profile);
+        event.register("not base64!".to_string(), SkullTextureType::Profile);
+        event.register("ef56".to_string(), SkullTextureType::SkinHash);
+        assert_eq!(skin_hashes(&event).await, ["ef56", "ab12", "cd34"]);
     }
 
-    #[test]
-    fn test_populate_from_hashes() {
-        let hashes = vec![
-            "abc123".to_string(),
-            "invalid-hash".to_string(),
-            "def456".to_string(),
-        ];
-
-        let skulls = CustomSkullRegistryPopulator::populate_from_hashes(hashes);
-
-        assert_eq!(skulls.len(), 2);
-        assert!(skulls.contains_key("abc123"));
-        assert!(skulls.contains_key("def456"));
-        assert!(!skulls.contains_key("invalid-hash"));
+    #[tokio::test]
+    async fn only_hashes_are_used_as_file_names() {
+        let folder = tempfile::tempdir().unwrap();
+        for hash in ["", "../ab", "xyz"] {
+            assert!(define_skull(hash, folder.path()).await.is_err());
+        }
     }
 }

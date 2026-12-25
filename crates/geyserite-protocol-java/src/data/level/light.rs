@@ -11,7 +11,7 @@ use crate::error::Result;
 use crate::packet::{read_byte_array, read_list, write_byte_array, write_list};
 
 /// Light update data sent with chunk data or as separate packet
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct LightUpdateData {
     /// Sections with sky light data
     pub sky_light_mask: HashSet<i64>,

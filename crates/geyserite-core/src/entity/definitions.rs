@@ -491,6 +491,12 @@ impl EntityDefinitions {
         // Define all entities
         // Based on Geyser's EntityDefinitions.java
 
+        // The offset is the one Bedrock has in the position of players
+        definitions.insert(
+            JavaEntityType::Player,
+            EntityDefinition::new(JavaEntityType::Player, "minecraft:player", 0.6, 1.8, 1.62001),
+        );
+
         // Items and objects
         definitions.insert(
             JavaEntityType::Item,
@@ -1588,6 +1594,14 @@ mod nautilus_tests {
         assert_eq!(def.identifier, "minecraft:zombie_nautilus");
         assert_eq!(def.width, 0.95);
         assert_eq!(def.height, 0.875);
+    }
+
+    /// Nothing without a definition is spawned
+    #[test]
+    fn every_known_entity_type_has_a_definition() {
+        for id in 0..=157 {
+            assert_eq!(JavaEntityType::from_id(id).is_some(), ENTITY_DEFINITIONS.get_by_id(id).is_some(), "{id}");
+        }
     }
 
     #[test]

@@ -193,8 +193,8 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
         // must recompute and re-send the nametag here - see commit 3e9112967 ("Fix: hide living
         // entity name when it is a vehicle (#6290)").
         {
-            let entity_cache = session.entity_cache().read();
-            if let Some(vehicle) = entity_cache.get_entity_by_java_id(packet.entity_id) {
+            let vehicle = session.entity_cache().read().get_entity_by_java_id(packet.entity_id);
+            if let Some(vehicle) = vehicle {
                 vehicle.base().set_passengers(new_passengers.clone());
                 crate::entity::refresh_nametag_after_passengers_change(session, vehicle.as_ref());
                 crate::entity::send_dirty_entity_data(session, vehicle.as_ref());

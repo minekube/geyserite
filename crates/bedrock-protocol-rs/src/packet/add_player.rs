@@ -3,13 +3,16 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/AddPlayerPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/AddPlayerPacket.java
 //!
-//! Serializers: v291, v388, v503, v534, v557
+//! Serializers: v291, v388, v503, v534, v557. The one of v2225 is not ported, no supported client
+//! uses it yet.
 //!
 //! Packet ID: 12
 //!
 //! ## Version History
 //! - v291: Uses uniqueEntityId and AdventureSettings
-//! - v534: Removed uniqueEntityId, replaced AdventureSettings with abilityLayers
+//! - v388: Added buildPlatform
+//! - v503: Added gameType
+//! - v534: Moved uniqueEntityId next to the permissions, replaced AdventureSettings with abilityLayers
 //! - v557: Added properties
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
@@ -17,8 +20,12 @@ use std::any::Any;
 use uuid::Uuid;
 
 use crate::packet::add_entity::EntityProperties;
+use crate::packet::adventure_settings::{AdventureSettingsPacket, CommandPermission, PlayerPermission};
 use crate::packet::inventory_content::ItemData;
 use crate::packet::set_entity_link::EntityLinkData;
+use crate::packet::update_abilities::{
+    AbilityCommandPermission, AbilityLayer, AbilityPlayerPermission, UpdateAbilitiesPacket,
+};
 use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
 use crate::types::{EntityDataMap, ProtocolError, VarIntRead, VarIntWrite};
 
@@ -52,61 +59,16 @@ impl GameType {
     }
 }
 
-/// Ability layer for v534+
-#[derive(Debug, Clone, Default)]
-pub struct AbilityLayer {
-    /// Layer type
-    pub layer_type: u16,
-    /// Abilities flags (which abilities are in this layer)
-    pub abilities_set: u32,
-    /// Ability values (which are enabled)
-    pub ability_values: u32,
-    /// Fly speed
-    pub fly_speed: f32,
-    /// Walk speed
-    pub walk_speed: f32,
-}
-
-impl AbilityLayer {
-    /// Serialize the ability layer
-    pub fn serialize(&self, buf: &mut BytesMut) {
-        buf.put_u16_le(self.layer_type);
-        buf.put_u32_le(self.abilities_set);
-        buf.put_u32_le(self.ability_values);
-        buf.put_f32_le(self.fly_speed);
-        buf.put_f32_le(self.walk_speed);
-    }
-
-    /// Deserialize the ability layer
-    pub fn deserialize(buf: &mut Bytes) -> Result<Self, ProtocolError> {
-        if buf.remaining() < 18 {
-            return Err(ProtocolError::BufferUnderflow);
-        }
-        Ok(Self {
-            layer_type: buf.get_u16_le(),
-            abilities_set: buf.get_u32_le(),
-            ability_values: buf.get_u32_le(),
-            fly_speed: buf.get_f32_le(),
-            walk_speed: buf.get_f32_le(),
-        })
-    }
-}
-
 /// Packet ID: 12
 ///
 /// Spawns a player in the world. Used when other players join.
-///
-/// ## Version History
-/// - v291: Uses uniqueEntityId and AdventureSettings
-/// - v534: Removed uniqueEntityId, replaced AdventureSettings with abilityLayers
-/// - v557: Added properties
 #[derive(Debug, Clone, Default)]
 pub struct AddPlayerPacket {
     /// Player UUID
     pub uuid: Uuid,
     /// Player username
     pub username: String,
-    /// Unique entity ID (v291-v533 only, removed in v534)
+    /// Unique entity ID
     pub unique_entity_id: i64,
     /// Runtime entity ID
     pub runtime_entity_id: u64,
@@ -120,21 +82,23 @@ pub struct AddPlayerPacket {
     pub rotation: (f32, f32, f32),
     /// Item in hand
     pub hand: ItemData,
-    /// Game type/mode (v534+)
+    /// Game type/mode (v503+)
     pub game_type: GameType,
     /// Entity metadata (EntityDataMap)
     pub metadata: EntityDataMap,
     /// Entity properties (v557+)
     pub properties: EntityProperties,
-    /// Adventure settings raw data (v291-v533)
-    pub adventure_settings_raw: Vec<u8>,
+    /// What the player may do in the world
+    pub player_permission: AbilityPlayerPermission,
+    /// Which commands the player may use
+    pub command_permission: AbilityCommandPermission,
     /// Ability layers (v534+)
     pub ability_layers: Vec<AbilityLayer>,
     /// Entity links
     pub entity_links: Vec<EntityLinkData>,
     /// Device ID
     pub device_id: String,
-    /// Build platform (v534+)
+    /// Build platform (v388+)
     pub build_platform: i32,
 }
 
@@ -147,7 +111,7 @@ impl AddPlayerPacket {
         Self {
             uuid,
             username: username.into(),
-            unique_entity_id: 0,
+            unique_entity_id: runtime_entity_id as i64,
             runtime_entity_id,
             platform_chat_id: String::new(),
             position: (0.0, 0.0, 0.0),
@@ -157,7 +121,8 @@ impl AddPlayerPacket {
             game_type: GameType::Survival,
             metadata: EntityDataMap::default(),
             properties: EntityProperties::default(),
-            adventure_settings_raw: Vec::new(),
+            player_permission: AbilityPlayerPermission::default(),
+            command_permission: AbilityCommandPermission::default(),
             ability_layers: Vec::new(),
             entity_links: Vec::new(),
             device_id: String::new(),
@@ -198,14 +163,12 @@ impl VersionedPacket for AddPlayerPacket {
     }
 
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
-        // UUID (as bytes, big-endian)
-        buf.extend_from_slice(self.uuid.as_bytes());
+        buf.write_uuid(&self.uuid);
 
         // Username
         buf.write_string(&self.username);
 
         if version < 534 {
-            // v291-v533: uniqueEntityId
             buf.write_var_long(self.unique_entity_id);
         }
 
@@ -231,10 +194,9 @@ impl VersionedPacket for AddPlayerPacket {
         buf.put_f32_le(self.rotation.2);
 
         // Item in hand
-        self.hand.serialize_v291(buf);
+        self.hand.serialize_item(buf, version)?;
 
-        if version >= 534 {
-            // Game type (v534+)
+        if version >= 503 {
             buf.write_var_int(self.game_type as i32);
         }
 
@@ -247,15 +209,22 @@ impl VersionedPacket for AddPlayerPacket {
         }
 
         if version < 534 {
-            // v291-v533: Adventure settings (raw bytes)
-            buf.write_unsigned_var_int(self.adventure_settings_raw.len() as u32);
-            buf.extend_from_slice(&self.adventure_settings_raw);
-        } else {
-            // v534+: Ability layers
-            buf.write_unsigned_var_int(self.ability_layers.len() as u32);
-            for layer in &self.ability_layers {
-                layer.serialize(buf);
+            AdventureSettingsPacket {
+                command_permission: CommandPermission::from_id(self.command_permission as u32),
+                player_permission: PlayerPermission::from_id(self.player_permission as u32),
+                unique_entity_id: self.unique_entity_id,
+                ..Default::default()
             }
+            .serialize(buf, version)?;
+        } else {
+            // The same fields in the same order as in the packet for later changes
+            UpdateAbilitiesPacket {
+                unique_entity_id: self.unique_entity_id,
+                player_permission: self.player_permission,
+                command_permission: self.command_permission,
+                ability_layers: self.ability_layers.clone(),
+            }
+            .serialize(buf, version)?;
         }
 
         // Entity links
@@ -267,8 +236,7 @@ impl VersionedPacket for AddPlayerPacket {
         // Device ID
         buf.write_string(&self.device_id);
 
-        if version >= 534 {
-            // Build platform (v534+)
+        if version >= 388 {
             buf.put_i32_le(self.build_platform);
         }
 
@@ -276,19 +244,13 @@ impl VersionedPacket for AddPlayerPacket {
     }
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
-        // UUID (16 bytes)
-        if buf.remaining() < 16 {
-            return Err(ProtocolError::BufferUnderflow);
-        }
-        let mut uuid_bytes = [0u8; 16];
-        uuid_bytes.copy_from_slice(&buf.copy_to_bytes(16));
-        let uuid = Uuid::from_bytes(uuid_bytes);
+        let uuid = buf.read_uuid()?;
 
         // Username
         let username = buf.read_string()?;
 
         // Unique entity ID (v291-v533 only)
-        let unique_entity_id = if version < 534 {
+        let mut unique_entity_id = if version < 534 {
             buf.read_var_long()?
         } else {
             0
@@ -319,10 +281,10 @@ impl VersionedPacket for AddPlayerPacket {
         let rotation = (buf.get_f32_le(), buf.get_f32_le(), buf.get_f32_le());
 
         // Item in hand
-        let hand = ItemData::deserialize_v291(buf)?;
+        let hand = ItemData::deserialize_item(buf, version)?;
 
-        // Game type (v534+)
-        let game_type = if version >= 534 {
+        // Game type (v503+)
+        let game_type = if version >= 503 {
             let game_type_id = buf.read_var_int()?;
             GameType::from_i32(game_type_id).unwrap_or(GameType::Survival)
         } else {
@@ -339,22 +301,17 @@ impl VersionedPacket for AddPlayerPacket {
             EntityProperties::default()
         };
 
-        // Adventure settings or ability layers
-        let (adventure_settings_raw, ability_layers) = if version < 534 {
-            // v291-v533: Adventure settings (raw bytes)
-            let settings_len = buf.read_unsigned_var_int()? as usize;
-            if buf.remaining() < settings_len {
-                return Err(ProtocolError::BufferUnderflow);
-            }
-            (buf.copy_to_bytes(settings_len).to_vec(), Vec::new())
+        let (player_permission, command_permission, ability_layers) = if version < 534 {
+            let settings = AdventureSettingsPacket::deserialize(buf, version)?;
+            (
+                AbilityPlayerPermission::from_u8(settings.player_permission as u8),
+                AbilityCommandPermission::from_u8(settings.command_permission as u8),
+                Vec::new(),
+            )
         } else {
-            // v534+: Ability layers
-            let layer_count = buf.read_unsigned_var_int()? as usize;
-            let mut layers = Vec::with_capacity(layer_count);
-            for _ in 0..layer_count {
-                layers.push(AbilityLayer::deserialize(buf)?);
-            }
-            (Vec::new(), layers)
+            let abilities = UpdateAbilitiesPacket::deserialize(buf, version)?;
+            unique_entity_id = abilities.unique_entity_id;
+            (abilities.player_permission, abilities.command_permission, abilities.ability_layers)
         };
 
         // Entity links
@@ -367,8 +324,8 @@ impl VersionedPacket for AddPlayerPacket {
         // Device ID
         let device_id = buf.read_string()?;
 
-        // Build platform (v534+)
-        let build_platform = if version >= 534 {
+        // Build platform (v388+)
+        let build_platform = if version >= 388 {
             if buf.remaining() < 4 {
                 return Err(ProtocolError::BufferUnderflow);
             }
@@ -390,7 +347,8 @@ impl VersionedPacket for AddPlayerPacket {
             game_type,
             metadata,
             properties,
-            adventure_settings_raw,
+            player_permission,
+            command_permission,
             ability_layers,
             entity_links,
             device_id,
@@ -402,7 +360,7 @@ impl VersionedPacket for AddPlayerPacket {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::EntityDataMap;
+    use crate::packet::update_abilities::AbilityLayerType;
 
     #[test]
     fn test_roundtrip_v291() {
@@ -419,7 +377,8 @@ mod tests {
             game_type: GameType::Survival,
             metadata: EntityDataMap::default(),
             properties: EntityProperties::default(),
-            adventure_settings_raw: vec![0x00],
+            player_permission: AbilityPlayerPermission::Operator,
+            command_permission: AbilityCommandPermission::Host,
             ability_layers: vec![],
             entity_links: vec![],
             device_id: "device123".to_string(),
@@ -443,15 +402,17 @@ mod tests {
     #[test]
     fn test_roundtrip_v534() {
         let mut packet = AddPlayerPacket::new(Uuid::new_v4(), "Player534", 100);
+        packet.unique_entity_id = 100;
         packet.position = (10.0, 20.0, 30.0);
         packet.game_type = GameType::Creative;
         packet.build_platform = 2; // Android
         packet.ability_layers.push(AbilityLayer {
-            layer_type: 1,
+            layer_type: AbilityLayerType::Base,
             abilities_set: 0xFFFF,
             ability_values: 0x00FF,
             fly_speed: 0.05,
             walk_speed: 0.1,
+            ..Default::default()
         });
 
         let mut buf = BytesMut::new();
@@ -462,11 +423,11 @@ mod tests {
 
         assert_eq!(decoded.username, "Player534");
         assert_eq!(decoded.runtime_entity_id, 100);
-        assert_eq!(decoded.unique_entity_id, 0); // Not serialized in v534
+        assert_eq!(decoded.unique_entity_id, 100);
         assert_eq!(decoded.game_type, GameType::Creative);
         assert_eq!(decoded.build_platform, 2);
         assert_eq!(decoded.ability_layers.len(), 1);
-        assert_eq!(decoded.ability_layers[0].layer_type, 1);
+        assert_eq!(decoded.ability_layers[0].layer_type, AbilityLayerType::Base);
     }
 
     #[test]
@@ -487,6 +448,34 @@ mod tests {
         assert_eq!(decoded.game_type, GameType::Adventure);
         assert_eq!(decoded.properties.int_properties.len(), 1);
         assert_eq!(decoded.properties.int_properties[0].value, 10);
+    }
+
+    #[test]
+    fn the_end_of_the_packet_has_the_id_the_permissions_and_the_abilities() {
+        let mut packet = AddPlayerPacket::new(Uuid::from_u64_pair(1, 2), "", 5);
+        packet.unique_entity_id = 5;
+        packet.ability_layers.push(AbilityLayer {
+            layer_type: AbilityLayerType::Base,
+            abilities_set: 3,
+            ability_values: 1,
+            ..Default::default()
+        });
+
+        let mut buf = BytesMut::new();
+        packet.serialize(&mut buf, 2169).unwrap();
+
+        assert_eq!(buf[..16], [1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]);
+        let mut end = vec![5, 0, 0, 0, 0, 0, 0, 0]; // unique id
+        end.extend([1, 0]); // member, any command
+        end.extend([1, 1, 0, 3, 0, 0, 0, 1, 0, 0, 0]); // one base layer
+        end.extend([0; 12]); // fly speed, vertical fly speed, walk speed
+        end.extend([0, 0]); // no links, no device id
+        end.extend((-1i32).to_le_bytes()); // unknown platform
+        assert!(buf.ends_with(&end), "{:?}", &buf[..]);
+
+        let decoded = AddPlayerPacket::deserialize(&mut buf.freeze(), 2169).unwrap();
+        assert_eq!(decoded.uuid, packet.uuid);
+        assert_eq!(decoded.ability_layers.len(), 1);
     }
 
     #[test]

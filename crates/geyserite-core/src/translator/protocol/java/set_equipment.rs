@@ -7,7 +7,8 @@
 
 use crate::entity::EquipmentSlot;
 use crate::inventory::GeyserItemStack;
-use crate::session::GeyserSession;
+use crate::session::{EntityRef, GeyserSession};
+use crate::skin::{fake_head_provider, Avatar};
 use crate::translator::PacketTranslator;
 
 // Re-export protocol packet for java_handler
@@ -37,6 +38,12 @@ impl PacketTranslator<ClientboundSetEquipmentPacket> for JavaSetEquipmentTransla
             return;
         }
 
+        let player = match &entity {
+            EntityRef::SessionPlayer(_) => Some(Avatar::own(session)),
+            EntityRef::Cached(entity) => {
+                entity.clone().as_player().map(|player| Avatar::player(&player))
+            }
+        };
         let mut armor_updated = false;
         let mut main_hand_updated = false;
         let mut off_hand_updated = false;
@@ -49,19 +56,18 @@ impl PacketTranslator<ClientboundSetEquipmentPacket> for JavaSetEquipmentTransla
             // Convert protocol ItemStack to GeyserItemStack
             let item = convert_item_stack(&entry.item);
 
+            if slot == EquipmentSlot::Helmet {
+                if let Some(player) = &player {
+                    fake_head_provider::update_head(session, player.clone(), &item);
+                }
+            }
+
             // Store the equipment in the entity
             entity.set_equipment_slot(slot, item);
 
             match slot {
-                EquipmentSlot::Helmet => {
-                    // Note: Java Geyser uses FakeHeadProvider to swap player skins when wearing
-                    // player heads with profiles. For PlayerEntity + Items.PLAYER_HEAD + non-null
-                    // profile: FakeHeadProvider.setHead() swaps the player's skin to the head's
-                    // texture. Otherwise: FakeHeadProvider.restoreOriginalSkin() reverts.
-                    // See: skin/provider/fake_head.rs for future implementation.
-                    armor_updated = true;
-                }
-                EquipmentSlot::Chestplate
+                EquipmentSlot::Helmet
+                | EquipmentSlot::Chestplate
                 | EquipmentSlot::Leggings
                 | EquipmentSlot::Boots
                 | EquipmentSlot::Body => {
@@ -157,7 +163,72 @@ impl Default for JavaSetEquipmentTranslator {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use bedrock_protocol_rs::packet::{PlayerSkinPacket, VersionedPacket};
+    use geyserite_protocol_java::data::component::{ProfileProperty, ResolvableProfile};
+    use uuid::Uuid;
+
     use super::*;
+    use crate::entity::PlayerEntity;
+    use crate::skin::web::testing::answer_skin;
+
+    async fn next<P: VersionedPacket>(session: &GeyserSession) -> P {
+        for _ in 0..200 {
+            if let Some(packet) = session.take_sent::<P>().pop() {
+                return packet;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("it was not sent");
+    }
+
+    #[tokio::test]
+    async fn a_worn_head_is_painted_on_the_skin_until_it_is_taken_off() {
+        let session = Arc::new(GeyserSession::for_test().await);
+        session.set_self_ref(&session);
+        let player = Arc::new(PlayerEntity::new(70, Uuid::from_u128(70), Some("Alex".into()), None));
+        player.set_listed(true);
+        player.set_entity_id(7);
+        session.entity_cache().write().add_player_entity(player.clone());
+        player.send_player(&session);
+
+        let mut data_components = geyserite_protocol_java::data::DataComponents::new();
+        data_components.set_profile(ResolvableProfile {
+            name: Some("Head".to_string()),
+            uuid: Some(Uuid::from_u128(71)),
+            properties: vec![ProfileProperty {
+                name: "textures".to_string(),
+                value: answer_skin("wornhead", [9, 8, 7, 255]),
+                signature: None,
+            }],
+            dynamic: false,
+            ..Default::default()
+        });
+        let head = session.item_mappings().get_by_identifier("minecraft:player_head").unwrap();
+        let head = ItemStackJava { item_id: head.java_id, count: 1, data_components };
+        let wear = |item: ItemStackJava| {
+            let equipment = vec![EquipmentEntryJava { slot: EquipmentSlotJava::Helmet, item }];
+            let packet = ClientboundSetEquipmentPacket { entity_id: 7, equipment };
+            JavaSetEquipmentTranslator.translate(&session, packet);
+        };
+
+        wear(head.clone());
+        let worn: PlayerSkinPacket = next(&session).await;
+        assert_eq!(worn.uuid, Uuid::from_u128(70));
+        assert_eq!(worn.skin.skin_data[..4], [9, 8, 7, 255]);
+        assert_ne!(worn.skin.skin_data[64 * 16 * 4..][..4], [9, 8, 7, 255]);
+
+        wear(head);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(session.take_sent::<PlayerSkinPacket>().is_empty(), "it is already there");
+
+        wear(ItemStackJava::empty());
+        let own: PlayerSkinPacket = next(&session).await;
+        assert_ne!(own.skin.skin_id, worn.skin.skin_id);
+        assert_ne!(own.skin.skin_data[..4], [9, 8, 7, 255]);
+    }
 
     #[test]
     fn test_equipment_slot_conversion() {

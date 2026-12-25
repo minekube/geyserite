@@ -37,6 +37,8 @@ use crate::inventory::{
 };
 use crate::item::hashing::hash_stack;
 use crate::translator::item::item_details::{bedrock_identifier, track_lodestone};
+use crate::skin::fake_head_provider::HELMET_SLOT;
+use crate::translator::inventory::player::update_worn_head;
 use crate::translator::inventory::{
     plan_auto_crafting, plan_crafting, plan_creative_item, plan_creative_request, plan_request,
     CreativePlan, CreativeRequest, Outcome, PlanResult, Rejected, RequestInfo, RequestPlan,
@@ -324,19 +326,44 @@ impl GeyserSession {
 
     // Clicks
 
-    /// Sends a packet to the Java server, in the order of the calls
+    /// Sends a packet of the game state to the Java server, in the order of the calls
+    ///
+    /// Ported from: `GeyserSession.sendDownstreamGamePacket`
     pub fn send_java(&self, packet_id: i32, encode: impl FnOnce(&mut BytesMut)) {
-        let downstream = self.downstream.read();
-        let Some(downstream) = downstream.as_ref() else { return };
-        if downstream.state_sync() != ProtocolState::Game {
-            tracing::debug!("Not sending game packet {packet_id:#x}: the server isn't ready for it");
-            return;
+        match self.java_state() {
+            Some(ProtocolState::Game) => self.send_java_in_any_state(packet_id, encode),
+            Some(_) => {
+                tracing::debug!("Not sending game packet {packet_id:#x}: the server isn't ready for it");
+            }
+            None => {}
         }
+    }
+
+    /// Ported from: `GeyserSession.sendDownstreamPacket`
+    pub fn send_java_in_any_state(&self, packet_id: i32, encode: impl FnOnce(&mut BytesMut)) {
+        let downstream = self.downstream.read();
+        let Some(downstream) = downstream.as_ref() else {
+            #[cfg(test)]
+            {
+                let mut buf = BytesMut::new();
+                encode(&mut buf);
+                self.sent_java_packets.lock().push((packet_id, buf.freeze()));
+            }
+            tracing::debug!("Not sending packet {packet_id:#x}: there is no connection to a server");
+            return;
+        };
         let mut buf = BytesMut::new();
         encode(&mut buf);
         if let Err(error) = downstream.send_packet(&RawPacket::new(packet_id, buf.freeze())) {
             tracing::warn!("Failed to send packet {packet_id:#x} to the Java server: {error}");
         }
+    }
+
+    /// The state of the connection to the Java server, `None` without one
+    pub fn java_state(&self) -> Option<ProtocolState> {
+        let state = self.downstream.read().as_ref().map(|downstream| downstream.state_sync());
+        // Tests have no connection, but are in the game
+        if cfg!(test) { state.or(Some(ProtocolState::Game)) } else { state }
     }
 
     fn window_view(&self, holder: &InventoryHolderRef) -> ViewSource {
@@ -535,10 +562,15 @@ impl GeyserSession {
         let mut entries = Vec::with_capacity(requests.len());
         for request in requests {
             entries.push(match self.translate_request(holder, request) {
-                Ok(affected) => ItemStackResponse::success(
-                    request.request_id,
-                    self.response_containers(holder, &affected),
-                ),
+                Ok(affected) => {
+                    if matches!(holder, InventoryHolderRef::Player) && affected.contains(&HELMET_SLOT) {
+                        update_worn_head(self);
+                    }
+                    ItemStackResponse::success(
+                        request.request_id,
+                        self.response_containers(holder, &affected),
+                    )
+                }
                 Err(reason) => {
                     if reason == Rejected::Invalid {
                         tracing::debug!("Rejected inventory request: {:?}", request.actions);

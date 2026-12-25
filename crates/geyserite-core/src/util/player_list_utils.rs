@@ -4,9 +4,9 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/PlayerListUtils.java
 
 use bedrock_protocol_rs::packet::{PlayerListAction, PlayerListEntry, PlayerListPacket, PlayerListSkin};
+use std::sync::LazyLock;
 use uuid::Uuid;
 
-use crate::GeyserImpl;
 use crate::session::GeyserSession;
 
 const MAX_PLAYER_LIST_PACKET_ENTRIES: usize = 1000;
@@ -93,8 +93,8 @@ pub fn batch_send_player_list_remove(
     }
 }
 
-/// java.awt.Color.LIGHT_GRAY, as a fully-opaque ARGB value (0xFFD3D3D3).
-const LIGHT_GRAY_ARGB: u32 = 0xFFD3_D3D3;
+/// `java.awt.Color.LIGHT_GRAY` as an opaque ARGB value
+const LIGHT_GRAY_ARGB: u32 = 0xFFC0_C0C0;
 
 /// Build a player list entry for a skull player entity
 ///
@@ -194,10 +194,22 @@ pub fn send_skin_using_player_list(
     }
 }
 
+/// Whether Bedrock should only see the players near it in the player list, because PlayStation
+/// clients can crash with a long one when the chat is opened. Java Geyser has the system property
+/// `Geyser.NoPlayerListPS` for it.
+///
+/// Ported from: `PlayerListUtils.shouldLimitPlayerListEntries`
+pub fn should_limit_player_list_entries(session: &GeyserSession) -> bool {
+    static HIDE_PLAYER_LIST_PS: LazyLock<bool> = LazyLock::new(|| {
+        std::env::var("GEYSER_NO_PLAYER_LIST_PS").is_ok_and(|value| value.eq_ignore_ascii_case("true"))
+    });
+    *HIDE_PLAYER_LIST_PS && session.device_os() == crate::auth::DeviceOS::PlayStation
+}
+
 /// Get XUID for a player (for Xbox profile pictures)
 fn get_player_xuid(session: &GeyserSession, player_uuid: Uuid) -> String {
     // Try to find the player's session to get their XUID
-    if let Some(player_session) = GeyserImpl::instance().session_manager().sessions().get(&player_uuid) {
+    if let Some(player_session) = crate::skin::provider::connection_by_uuid(&player_uuid) {
         if let Some(xuid) = player_session.xuid() {
             return xuid.to_string();
         }

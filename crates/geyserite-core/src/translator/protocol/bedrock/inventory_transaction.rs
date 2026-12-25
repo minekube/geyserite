@@ -34,9 +34,14 @@
 //! single-main-hand behavior until their own Java override hierarchy is ported;
 //! treating an unknown override as `PASS` would incorrectly send duplicate actions.
 
+use bedrock_protocol_rs::packet::LegacySetItemSlotData;
+
 use crate::inventory::InventoryHolderRef;
 use crate::session::GeyserSession;
+use crate::skin::fake_head_provider::{is_player_head, restore_original_skin, HELMET_SLOT};
+use crate::skin::Avatar;
 use crate::translator::PacketTranslator;
+use bedrock_protocol_rs::packet::{InventorySourceFlag, InventorySourceType};
 
 /// Transaction type
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,39 +87,15 @@ pub enum ItemReleaseAction {
     Consume,
 }
 
-/// Inventory source type constants
-pub mod inventory_source {
-    /// Container source (player inventory, chest, etc.)
-    pub const CONTAINER: i32 = 0;
-    /// Global source
-    pub const GLOBAL: i32 = 1;
-    /// World interaction (drop, pickup)
-    pub const WORLD_INTERACTION: i32 = 2;
-    /// Creative mode
-    pub const CREATIVE: i32 = 3;
-    /// Crafting grid/result
-    pub const CRAFTING_RESULT: i32 = 100;
-    /// Anvil output
-    pub const ANVIL_OUTPUT: i32 = 101;
-}
-
-/// Inventory source flags (for WORLD_INTERACTION)
-pub mod inventory_flag {
-    /// No flags
-    pub const NONE: u32 = 0;
-    /// Drop item flag
-    pub const DROP_ITEM: u32 = 1;
-}
-
 /// Transaction action
 #[derive(Debug, Clone)]
 pub struct TransactionAction {
     /// Source type
-    pub source_type: i32,
+    pub source_type: InventorySourceType,
     /// Window ID
     pub window_id: i32,
-    /// Source flags
-    pub source_flags: u32,
+    /// What happens to an item in the world, for `InventorySourceType::WorldInteraction`
+    pub source_flag: InventorySourceFlag,
     /// Slot
     pub slot: u32,
     /// Old item
@@ -155,6 +136,8 @@ pub struct ServerboundInventoryTransactionPacket {
     pub item_use_on_entity_data: Option<ItemUseOnEntityData>,
     /// Item release data
     pub item_release_data: Option<ItemReleaseData>,
+    /// Slots the client has already changed itself
+    pub legacy_slots: Vec<LegacySetItemSlotData>,
 }
 
 /// Item use data
@@ -219,11 +202,23 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
     fn translate(&self, session: &GeyserSession, packet: ServerboundInventoryTransactionPacket) {
         use geyserite_protocol_java::packets::serverbound::{Direction, Hand};
 
+        if is_book_edit(session, &packet) {
+            // BedrockBookEditTranslator handles these
+            return;
+        }
+        session.check_book_edit_for_send();
+
         // Bedrock can send this packet before MobEquipment when switching and immediately using
         // or dropping an item. Synchronize the slot first so Java receives the action for the
-        // correct item.
-        session.check_book_edit_for_send();
-        if packet.hotbar_slot != session.player_inventory().read().held_item_slot() as i32 {
+        // correct item. The other transactions don't contain the selected slot: Geyser reads it
+        // as 0 there, and selects the first slot on the server with every dropped item.
+        let has_hotbar_slot = !matches!(
+            packet.transaction_type,
+            TransactionType::Normal | TransactionType::Mismatch
+        );
+        if has_hotbar_slot
+            && packet.hotbar_slot != session.player_inventory().read().held_item_slot() as i32
+        {
             session.switch_held_slot(packet.hotbar_slot);
         }
 
@@ -248,8 +243,8 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
                             (&packet.actions[0], &packet.actions[1])
                         };
 
-                    if world_action.source_type == inventory_source::WORLD_INTERACTION
-                        && world_action.source_flags == inventory_flag::DROP_ITEM
+                    if world_action.source_type == InventorySourceType::WorldInteraction
+                        && world_action.source_flag == InventorySourceFlag::DropItem
                     {
                         // Determine if dropping full stack or single item
                         let drop_count =
@@ -389,6 +384,7 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
                             let held = session.player_inventory().read().item_in_hand().clone();
                             session.remember_current_book(&held);
                             session.use_item(Hand::MainHand);
+                            restore_skin_below_swapped_head(session, &packet);
                             if held.bundle_data().is_some() {
                                 let ticks = session.ticks() as i64;
                                 session.bundle_cache().write().await_release(ticks);
@@ -471,9 +467,42 @@ impl PacketTranslator<ServerboundInventoryTransactionPacket>
     }
 }
 
+/// Whether a transaction is about the pages of the book in the hand
+fn is_book_edit(session: &GeyserSession, packet: &ServerboundInventoryTransactionPacket) -> bool {
+    let [container_action, _, _] = packet.actions.as_slice() else { return false };
+    packet.transaction_type == TransactionType::Normal
+        && container_action.source_type == InventorySourceType::Container
+        && session.player_inventory().read().held_item_slot() == container_action.slot as usize
+        && container_action.old_item.as_ref().map(|item| item.network_id)
+            == session.item_mappings().get_bedrock_definition("minecraft:writable_book")
+}
+
 /// Bedrock 26.30 / protocol 1001 changed NORMAL transaction action ordering.
 fn normal_actions_are_reversed(protocol_version: i32) -> bool {
     protocol_version >= 1001
+}
+
+/// The player swaps an armor piece with the one in the hand. The inventory follows only once the
+/// server has answered, but by then the skin has to be back.
+fn restore_skin_below_swapped_head(
+    session: &GeyserSession,
+    packet: &ServerboundInventoryTransactionPacket,
+) {
+    const ARMOR: i8 = 6;
+    let ([action], [slots, ..]) = (packet.actions.as_slice(), packet.legacy_slots.as_slice()) else {
+        return;
+    };
+    let swaps_helmet = slots.container_id == ARMOR
+        && action.old_item.as_ref().is_some_and(|item| item.count > 0)
+        && (0..=8).contains(&packet.hotbar_slot)
+        && slots.slots.first() == Some(&0);
+    if !swaps_helmet {
+        return;
+    }
+    let helmet = session.player_inventory().read().get_item(HELMET_SLOT as usize).clone();
+    if is_player_head(session, &helmet) {
+        restore_original_skin(session, Avatar::own(session));
+    }
 }
 
 fn current_time_millis() -> u64 {
@@ -665,6 +694,97 @@ mod tests {
         assert!(!is_within_interaction_range(just_outside, (0, 0, 0), range));
     }
 
+    /// A session with two items in the hotbar, the first of them in the hand
+    async fn session_with_items() -> GeyserSession {
+        let session = GeyserSession::for_test().await;
+        session.set_spawned(true);
+        for (slot, count) in [(36, 32), (39, 1)] {
+            let item = geyserite_protocol_java::packets::ItemStackJava {
+                item_id: 1,
+                count,
+                ..geyserite_protocol_java::packets::ItemStackJava::empty()
+            };
+            session.player_inventory_mut().set_item(slot, session.item_from_java(&item));
+        }
+        session
+    }
+
+    /// What Bedrock 26.45 sends for a dropped item: the slot, then what falls into the world
+    fn drop_from_hotbar(slot: u32, count: u32) -> ServerboundInventoryTransactionPacket {
+        let item = |count| {
+            Some(TransactionItem { network_id: 1, count, aux: 0, block_runtime_id: 0 })
+        };
+        ServerboundInventoryTransactionPacket {
+            legacy_request_id: 0,
+            transaction_type: TransactionType::Normal,
+            has_network_ids: true,
+            hotbar_slot: 0,
+            actions: vec![
+                TransactionAction {
+                    source_type: InventorySourceType::Container,
+                    window_id: 0,
+                    source_flag: InventorySourceFlag::None,
+                    slot,
+                    old_item: item(count),
+                    new_item: item(0),
+                },
+                TransactionAction {
+                    source_type: InventorySourceType::WorldInteraction,
+                    window_id: 0,
+                    source_flag: InventorySourceFlag::DropItem,
+                    slot: 0,
+                    old_item: item(0),
+                    new_item: item(count),
+                },
+            ],
+            item_use_data: None,
+            item_use_on_entity_data: None,
+            item_release_data: None,
+            legacy_slots: Vec::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn the_held_stack_is_dropped() {
+        use geyserite_protocol_java::packets::serverbound::{
+            Direction, PlayerActionStatus, ServerboundPlayerActionPacket as Action,
+        };
+
+        let session = session_with_items().await;
+        BedrockInventoryTransactionTranslator.translate(&session, drop_from_hotbar(0, 32));
+
+        let mut expected = bytes::BytesMut::new();
+        Action::new(PlayerActionStatus::DropItemStack, 0, 0, 0, Direction::Down, 0)
+            .encode(&mut expected);
+        assert_eq!(*session.sent_java_packets.lock(), [(Action::PACKET_ID, expected.freeze())]);
+        assert!(session.player_inventory().read().item_in_hand().is_empty());
+    }
+
+    #[tokio::test]
+    async fn another_hotbar_slot_is_dropped_with_a_click_and_stays_unselected() {
+        use geyserite_protocol_java::packets::serverbound::ServerboundContainerClickPacket;
+
+        let session = session_with_items().await;
+        BedrockInventoryTransactionTranslator.translate(&session, drop_from_hotbar(3, 1));
+
+        let ids: Vec<_> = session.sent_java_packets.lock().iter().map(|(id, _)| *id).collect();
+        assert_eq!(ids, [ServerboundContainerClickPacket::PACKET_ID]);
+        let inventory = session.player_inventory().read();
+        assert!(inventory.get_item(39).is_empty());
+        assert_eq!((inventory.held_item_slot(), inventory.get_item(36).amount()), (0, 32));
+    }
+
+    #[tokio::test]
+    async fn dropping_the_held_item_keeps_the_selected_slot() {
+        let session = session_with_items().await;
+        session.switch_held_slot(3);
+        session.sent_java_packets.lock().clear();
+        BedrockInventoryTransactionTranslator.translate(&session, drop_from_hotbar(3, 1));
+
+        assert_eq!(session.sent_java_packets.lock().len(), 1);
+        assert_eq!(session.player_inventory().read().held_item_slot(), 3);
+    }
+
     #[test]
     fn normal_transaction_action_order_changes_at_protocol_1001() {
         assert!(!normal_actions_are_reversed(1000));
@@ -705,6 +825,7 @@ mod tests {
             item_use_data: None,
             item_use_on_entity_data: None,
             item_release_data: None,
+            legacy_slots: vec![],
         };
         assert_eq!(packet.transaction_type, TransactionType::Mismatch);
         assert_eq!(packet.hotbar_slot, 6);
