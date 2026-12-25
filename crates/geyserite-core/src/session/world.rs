@@ -21,7 +21,6 @@ use crate::util::entity_utils::EntityUtils;
 /// Bedrock doesn't support more in either direction
 const MAX_WORLD_HEIGHT: i32 = 512;
 
-
 pub(super) struct WorldState {
     /// None before the player has joined a Java server
     dimension_type: Option<Arc<JavaDimension>>,
@@ -107,6 +106,8 @@ impl GeyserSession {
             DEFAULT_NETHER_ID => BedrockDimension::THE_NETHER,
             _ => world.bedrock_overworld_dimension,
         };
+        drop(world);
+        self.player_entity().sync_death_world(self);
     }
 
     /// Tells the client if a dimension of the server is higher or deeper than the usual overworld.

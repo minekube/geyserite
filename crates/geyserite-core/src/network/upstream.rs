@@ -99,6 +99,8 @@ pub struct UpstreamSession {
     /// Packets the client only understands once it knows the game. `None` as soon as it does.
     post_start_game_packets: Option<VecDeque<Bytes>>,
     protocol_version: i32,
+    /// What packets are written with, if it isn't the version of the protocol
+    codec_version: Option<i32>,
     closed: Arc<AtomicBool>,
     /// What to tell the external signaling service about this player, if it sent them
     outcome: Option<PlayerOutcome>,
@@ -120,6 +122,7 @@ impl UpstreamSession {
             initialized: false,
             post_start_game_packets: Some(VecDeque::new()),
             protocol_version,
+            codec_version: None,
             closed,
             outcome: None,
         }
@@ -224,6 +227,21 @@ impl UpstreamSession {
         self.protocol_version = version;
     }
 
+    /// 26.40 to 26.43 have the same protocol number as 26.44, but read a score that is removed
+    /// like 26.45 does, which is the only difference between those two.
+    ///
+    /// Ported from: `CodecProcessor.updateCodec`
+    pub fn update_codec(&mut self, game_version: &str) {
+        if self.protocol_version == 2168 && matches!(game_version, "1.26.40" | "1.26.41" | "1.26.42" | "1.26.43") {
+            self.codec_version = Some(2169);
+        }
+    }
+
+    /// The version to write packets with
+    pub fn codec_version(&self) -> i32 {
+        self.codec_version.unwrap_or(self.protocol_version)
+    }
+
     pub fn is_initialized(&self) -> bool {
         self.initialized
     }
@@ -274,6 +292,29 @@ mod tests {
         assert!(upstream.is_closed());
         assert!(!upstream.close());
         assert!(!upstream.send(Bytes::from_static(b"\x05")));
+    }
+
+    #[tokio::test]
+    async fn versions_with_the_same_number_can_write_scores_differently() {
+        use bedrock_protocol_rs::packet::{ScoreInfo, SetScorePacket, VersionedPacket};
+
+        let removed_score = |protocol: i32, game_version: &str| {
+            let connection = Connection::for_test();
+            let game_version = game_version.to_owned();
+            async move {
+                let mut upstream = UpstreamSession::new(connection.await, protocol);
+                upstream.update_codec(&game_version);
+                assert_eq!(upstream.protocol_version(), protocol);
+                let mut data = bytes::BytesMut::new();
+                let packet = SetScorePacket::remove(vec![ScoreInfo::for_removal(1, "a".into(), 0)]);
+                packet.serialize(&mut data, upstream.codec_version()).unwrap();
+                data.len()
+            }
+        };
+        let older = removed_score(2168, "1.26.43").await;
+        assert_eq!(removed_score(2168, "1.26.44").await, older + 1);
+        assert_eq!(removed_score(2169, "1.26.45").await, older);
+        assert_eq!(removed_score(2259, "1.26.40").await, removed_score(2259, "1.26.70").await);
     }
 
     #[tokio::test]

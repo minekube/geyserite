@@ -892,14 +892,6 @@ pub struct ItemMappings {
 }
 
 impl ItemMappings {
-    /// The Java identifiers of all items, in the order of their ids
-    pub fn java_identifiers(&self) -> Vec<String> {
-        let mut entries: Vec<_> =
-            self.identifier_to_java.iter().map(|(identifier, id)| (*id, identifier)).collect();
-        entries.sort_unstable();
-        entries.into_iter().map(|(_, identifier)| identifier.clone()).collect()
-    }
-
     /// Create empty mappings
     pub fn new() -> Self {
         Self {

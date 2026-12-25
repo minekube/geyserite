@@ -25,7 +25,16 @@ pub trait ClickInventory {
     fn grid_size(&self) -> i32;
     fn offset_for_hotbar(&self, slot: i32) -> i32;
     fn max_stack_size(&self, item: &GeyserItemStack) -> i32;
+    /// Takes one click from what is left for this tick, `false` if nothing is
+    fn take_click(&self) -> bool;
 }
+
+/// How many clicks a session may send to the Java server per tick. Far above what a player does.
+pub const MAX_CLICKS_PER_TICK: i32 = 512;
+
+/// A request needs more clicks than the session has left in this tick
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClickLimitReached;
 
 /// The state ids of the open window.
 ///
@@ -112,7 +121,19 @@ impl<'a> ClickPlan<'a> {
 
     /// Adds a click and simulates it: the contents of the simulation are used in complex,
     /// multi-stage tasks such as autocrafting.
-    pub fn add(&mut self, click: Click, slot: i32) {
+    ///
+    /// Nothing is sent before a plan is executed, so a request can still be refused as a whole when
+    /// the limit is reached.
+    pub fn add(&mut self, click: Click, slot: i32) -> Result<(), ClickLimitReached> {
+        if !self.inventory.take_click() {
+            return Err(ClickLimitReached);
+        }
+        self.add_uncounted(click, slot);
+        Ok(())
+    }
+
+    /// Adds a click that stands for something Java doesn't limit
+    pub fn add_uncounted(&mut self, click: Click, slot: i32) {
         assert!(!self.execution_began, "ClickPlan already executed");
         let slot = if matches!(click, Click::LeftOutside | Click::RightOutside) {
             Click::OUTSIDE_SLOT
@@ -502,6 +523,8 @@ impl<'a> ClickPlan<'a> {
 /// An inventory made of plain items, for tests of whatever plans clicks.
 #[cfg(test)]
 pub(crate) mod test_inventory {
+    use std::cell::Cell;
+
     use super::*;
 
     pub struct TestInventory {
@@ -510,6 +533,7 @@ pub(crate) mod test_inventory {
         pub container_size: i32,
         pub grid_size: i32,
         pub output_slot: Option<i32>,
+        pub clicks_left: Cell<i32>,
     }
 
     impl TestInventory {
@@ -521,6 +545,7 @@ pub(crate) mod test_inventory {
                 container_size,
                 grid_size: -1,
                 output_slot: None,
+                clicks_left: Cell::new(MAX_CLICKS_PER_TICK),
             }
         }
 
@@ -572,6 +597,10 @@ pub(crate) mod test_inventory {
         fn max_stack_size(&self, _item: &GeyserItemStack) -> i32 {
             64
         }
+        fn take_click(&self) -> bool {
+            self.clicks_left.set(self.clicks_left.get() - 1);
+            self.clicks_left.get() >= 0
+        }
     }
 }
 
@@ -600,8 +629,8 @@ mod tests {
     fn a_left_click_picks_up_and_places_a_stack() {
         let inventory = TestInventory::container(27).with(0, STONE, 10);
         let mut plan = ClickPlan::new(&inventory);
-        plan.add(Click::Left, 0);
-        plan.add(Click::Left, 30);
+        plan.add(Click::Left, 0).unwrap();
+        plan.add(Click::Left, 30).unwrap();
 
         let clicks = execute(&mut plan);
         // Every packet has the state after its own click
@@ -613,18 +642,31 @@ mod tests {
     }
 
     #[test]
+    fn a_plan_ends_when_the_clicks_of_the_tick_are_used_up() {
+        let inventory = TestInventory::container(27).with(0, STONE, 10);
+        inventory.clicks_left.set(1);
+        let mut plan = ClickPlan::new(&inventory);
+        plan.add(Click::Left, 0).unwrap();
+        assert!(plan.add(Click::Left, 1).is_err());
+        assert_eq!(content(plan.cursor()), (STONE, 10), "the refused click changed nothing");
+        // Java drops items of the hotbar without a plan
+        plan.add_uncounted(Click::Left, 1);
+        assert_eq!(content(&plan.item(1)), (STONE, 10));
+    }
+
+    #[test]
     fn a_left_click_merges_equal_items_and_swaps_others() {
         let inventory = TestInventory::container(27)
             .with(0, STONE, 10)
             .with(1, DIRT, 3)
             .with_cursor(STONE, 5);
         let mut plan = ClickPlan::new(&inventory);
-        plan.add(Click::Left, 0);
+        plan.add(Click::Left, 0).unwrap();
         assert_eq!(content(&plan.item(0)), (STONE, 15));
         assert!(plan.cursor().is_empty());
 
         let mut plan = ClickPlan::new(&inventory);
-        plan.add(Click::Left, 1);
+        plan.add(Click::Left, 1).unwrap();
         assert_eq!(content(&plan.item(1)), (STONE, 5));
         assert_eq!(content(plan.cursor()), (DIRT, 3));
     }
@@ -633,14 +675,14 @@ mod tests {
     fn a_right_click_halves_and_places_single_items() {
         let inventory = TestInventory::container(27).with(0, STONE, 5);
         let mut plan = ClickPlan::new(&inventory);
-        plan.add(Click::Right, 0);
+        plan.add(Click::Right, 0).unwrap();
         assert_eq!(content(&plan.item(0)), (STONE, 2));
         assert_eq!(content(plan.cursor()), (STONE, 3));
-        plan.add(Click::Right, 1);
-        plan.add(Click::Right, 1);
+        plan.add(Click::Right, 1).unwrap();
+        plan.add(Click::Right, 1).unwrap();
         assert_eq!(content(&plan.item(1)), (STONE, 2));
         assert_eq!(content(plan.cursor()), (STONE, 1));
-        plan.add(Click::Right, 1);
+        plan.add(Click::Right, 1).unwrap();
         assert!(plan.cursor().is_empty());
     }
 
@@ -651,7 +693,7 @@ mod tests {
             .with(28, STONE, 60)
             .with(54, STONE, 63);
         let mut plan = ClickPlan::new(&inventory);
-        plan.add(Click::LeftShift, 0);
+        plan.add(Click::LeftShift, 0).unwrap();
         assert_eq!(content(&plan.item(28)), (STONE, 64));
         assert_eq!(content(&plan.item(54)), (STONE, 64));
         assert_eq!(content(&plan.item(27)), (STONE, 59));
@@ -659,7 +701,7 @@ mod tests {
 
         // From the player to the chest
         let mut plan = ClickPlan::new(&inventory);
-        plan.add(Click::LeftShift, 28);
+        plan.add(Click::LeftShift, 28).unwrap();
         assert_eq!(content(&plan.item(1)), (STONE, 60));
         assert!(plan.is_empty(28));
     }
@@ -668,7 +710,7 @@ mod tests {
     fn a_hotbar_key_swaps_with_the_player_slots_of_the_window() {
         let inventory = TestInventory::container(27).with(3, STONE, 1).with(56, DIRT, 2);
         let mut plan = ClickPlan::new(&inventory);
-        plan.add(Click::SwapToHotbar(2), 3);
+        plan.add(Click::SwapToHotbar(2), 3).unwrap();
         let clicks = execute(&mut plan);
         assert_eq!(changes(&clicks[0]), [(3, (DIRT, 2)), (56, (STONE, 1))]);
         assert_eq!(plan.affected_slots().into_iter().collect::<Vec<_>>(), [3, 56]);
@@ -678,14 +720,14 @@ mod tests {
     fn drops_leave_the_cursor_alone_unless_it_is_dropped() {
         let inventory = TestInventory::container(27).with(0, STONE, 2).with_cursor(DIRT, 2);
         let mut plan = ClickPlan::new(&inventory);
-        plan.add(Click::DropOne, 0);
+        plan.add(Click::DropOne, 0).unwrap();
         assert_eq!(content(&plan.item(0)), (STONE, 1));
-        plan.add(Click::DropAll, 0);
+        plan.add(Click::DropAll, 0).unwrap();
         assert!(plan.is_empty(0));
         assert_eq!(content(plan.cursor()), (DIRT, 2));
-        plan.add(Click::RightOutside, 7);
+        plan.add(Click::RightOutside, 7).unwrap();
         assert_eq!(content(plan.cursor()), (DIRT, 1));
-        plan.add(Click::LeftOutside, 7);
+        plan.add(Click::LeftOutside, 7).unwrap();
         assert!(plan.cursor().is_empty());
         assert_eq!(execute(&mut plan)[3].slot, Click::OUTSIDE_SLOT);
         // Outside is no slot whose contents could be reported
@@ -697,7 +739,7 @@ mod tests {
         let inventory =
             TestInventory::crafting_table().with(0, DIRT, 4).with(1, STONE, 3).with(5, STONE, 2);
         let mut plan = ClickPlan::new(&inventory);
-        plan.add(Click::Left, 0);
+        plan.add(Click::Left, 0).unwrap();
         assert_eq!(content(plan.cursor()), (DIRT, 4));
         assert_eq!(content(&plan.item(1)), (STONE, 2));
         assert_eq!(content(&plan.item(5)), (STONE, 1));
@@ -705,7 +747,7 @@ mod tests {
         assert!(plan.affected_slots().is_empty());
 
         let mut plan = ClickPlan::new(&inventory);
-        plan.add(Click::LeftShift, 0);
+        plan.add(Click::LeftShift, 0).unwrap();
         assert_eq!(content(&plan.item(1)), (STONE, 1));
         assert!(plan.is_empty(5));
     }
@@ -714,9 +756,9 @@ mod tests {
     fn clicks_in_the_crafting_grid_advance_the_state_id() {
         let inventory = TestInventory::crafting_table().with(1, STONE, 3).with(10, STONE, 5);
         let mut plan = ClickPlan::new(&inventory);
-        plan.add(Click::Left, 1);
-        plan.add(Click::Right, 2);
-        plan.add(Click::Left, 10);
+        plan.add(Click::Left, 1).unwrap();
+        plan.add(Click::Right, 2).unwrap();
+        plan.add(Click::Left, 10).unwrap();
         let mut state_ids = StateIds { current: 5, next: -1 };
         let clicks = plan.execute(&mut state_ids, true, true, false);
         // Removing an item counts twice, placing one once, the player's slots not at all
@@ -732,8 +774,8 @@ mod tests {
     fn servers_before_1_17_get_the_clicked_item() {
         let inventory = TestInventory::container(27).with(0, STONE, 10);
         let mut plan = ClickPlan::new(&inventory);
-        plan.add(Click::Left, 0);
-        plan.add(Click::Left, 1);
+        plan.add(Click::Left, 0).unwrap();
+        plan.add(Click::Left, 1).unwrap();
         let mut state_ids = StateIds { current: 0, next: -1 };
         let clicks = plan.execute(&mut state_ids, false, false, true);
         assert_eq!(content(&clicks[0].carried_item), (STONE, 10));
@@ -745,8 +787,8 @@ mod tests {
     fn creative_mode_reports_the_slots_that_changed() {
         let inventory = TestInventory::container(27).with(0, STONE, 10);
         let mut plan = ClickPlan::new(&inventory);
-        plan.add(Click::Left, 0);
-        plan.add(Click::Left, 1);
+        plan.add(Click::Left, 0).unwrap();
+        plan.add(Click::Left, 1).unwrap();
         let (changed, _) = plan.execute_for_creative_mode();
         let changed: Vec<_> = changed.iter().map(|(slot, item)| (*slot, content(item))).collect();
         assert_eq!(changed, [(0, (0, 0)), (1, (STONE, 10))]);
@@ -767,7 +809,7 @@ mod tests {
         let mut inventory = TestInventory::container(27).with_cursor(STONE, 40);
         inventory.items[0] = bundle(vec![GeyserItemStack::new(DIRT, 32)]);
         let mut plan = ClickPlan::new(&inventory);
-        plan.add(Click::LeftBundle, 0);
+        plan.add(Click::LeftBundle, 0).unwrap();
         let clicks = execute(&mut plan);
         assert_eq!(bundled(&clicks[0].changed_slots[&0]), [(STONE, 32), (DIRT, 32)]);
         assert_eq!(content(&clicks[0].carried_item), (STONE, 8));
@@ -781,8 +823,8 @@ mod tests {
             bundle(vec![GeyserItemStack::new(STONE, 1), GeyserItemStack::new(DIRT, 7)]);
         let mut plan = ClickPlan::new(&inventory);
         plan.set_desired_bundle_slot(1);
-        plan.add(Click::RightBundle, 0);
-        plan.add(Click::Left, 3);
+        plan.add(Click::RightBundle, 0).unwrap();
+        plan.add(Click::Left, 3).unwrap();
         let clicks = execute(&mut plan);
         assert_eq!(content(&clicks[0].carried_item), (DIRT, 7));
         assert_eq!(bundled(&clicks[0].changed_slots[&0]), [(STONE, 1)]);

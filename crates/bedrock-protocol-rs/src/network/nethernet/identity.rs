@@ -422,14 +422,20 @@ impl TransportIdentityBinding {
         self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).is_some()
     }
 
+    fn spend(&self) -> Result<IsPlayer, &'static str> {
+        let binding = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
+        binding.ok_or("the transport identity binding has already been consumed")
+    }
+
+    /// Spends the binding on a player that a trusted proxy vouches for. Returns why the login must
+    /// be refused.
+    pub fn accept_forwarded_identity(&self) -> Result<(), &'static str> {
+        self.spend().map(drop)
+    }
+
     /// Spends the binding on one login, whatever the outcome. Returns why it must be refused.
     pub fn mismatch(&self, identity_public_key: &str) -> Result<(), &'static str> {
-        let is_player = self
-            .0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .take()
-            .ok_or("the transport identity binding has already been consumed")?;
+        let is_player = self.spend()?;
         let key = IdentityPublicKey::from_base64(identity_public_key)
             .ok_or("the transport or login identity key is invalid")?;
         if is_player(&key) {
@@ -534,6 +540,11 @@ pub(super) mod tests {
         assert!(binding.mismatch(&other.to_base64()).unwrap_err().contains("does not match"));
         assert!(binding.mismatch(&key.to_base64()).is_err(), "a refused login spends it as well");
         assert!(TransportIdentityBinding::to_player(key).mismatch("bm90IGEga2V5").is_err());
+
+        let binding = TransportIdentityBinding::to_player(key);
+        assert_eq!(binding.accept_forwarded_identity(), Ok(()));
+        assert!(!binding.is_pending());
+        assert!(binding.accept_forwarded_identity().unwrap_err().contains("already been consumed"));
     }
 
     #[test]

@@ -29,9 +29,10 @@ use uuid::Uuid;
 
 use geyserite_api::RemoteServer;
 use geyserite_protocol_java::packets::clientbound::ServerLinkEntry;
-use geyserite_protocol_java::packets::serverbound::{ServerboundChatCommandSignedPacket, ServerboundClientInformationPacket};
+use geyserite_protocol_java::packets::serverbound::{Hand, ServerboundChatCommandSignedPacket, ServerboundClientInformationPacket};
 
 use super::dialog::{BuiltInDialog, Dialog, DialogManager};
+use super::inventory::InventoryState;
 use super::movement::MovementState;
 use super::cache::tags::{DialogTag, Tag};
 use super::cache::{
@@ -52,7 +53,9 @@ use crate::network::api::GeyserNetwork;
 use crate::network::{DownstreamSession, UpstreamSession};
 use crate::registry::java::JavaRegistryProvider;
 use crate::scoreboard::Scoreboard;
+use crate::text::GeyserLocale;
 use crate::translator::inventory::InventoryTranslatorRegistry;
+use crate::util::inventory_utils::LAST_RECIPE_NET_ID;
 
 /// The camera of the rider of a happy ghast
 ///
@@ -253,10 +256,6 @@ pub struct GeyserSession {
     /// packets. Set once during resource pack negotiation.
     /// Based on Java's `@Setter @Accessors(fluent = true) private boolean integratedPackActive`.
     integrated_pack_active: AtomicBool,
-    /// Last time a projectile finished charging in the held crossbow.
-    ///
-    /// Ported from Geyser's `lastChargedProjectilesTime` at `fac896ef3`.
-    last_charged_projectiles_time: AtomicI64,
     /// Whether the player's own fishing bobber is currently in the world.
     /// Ported from Java `GeyserSession.hasFishingRodCast`; custom item predicates query it.
     has_fishing_rod_cast: AtomicBool,
@@ -384,6 +383,7 @@ pub struct GeyserSession {
     ///
     /// Ported from: `GeyserSession.inventoryHolder`
     pub(super) current_inventory: RwLock<Option<InventoryHolderRef>>,
+    pub(super) inventory_state: InventoryState,
     /// Whether clicks of the client are answered by the server with a state id.
     ///
     /// Ported from: `GeyserSession.emulatePost1_16Logic`
@@ -624,7 +624,6 @@ impl GeyserSession {
             last_hit_time: AtomicI64::new(0),
             need_attack_cooldown_clear: AtomicBool::new(false),
             integrated_pack_active: AtomicBool::new(false),
-            last_charged_projectiles_time: AtomicI64::new(0),
             has_fishing_rod_cast: AtomicBool::new(false),
             local_fishing_hook_ids: RwLock::new(HashSet::new()),
             block_break_sequence: AtomicI32::new(0),
@@ -668,6 +667,7 @@ impl GeyserSession {
             restricted_commands: RwLock::new(Vec::new()),
             player_inventory: RwLock::new(PlayerInventory::new()),
             current_inventory: RwLock::new(None),
+            inventory_state: InventoryState::default(),
             emulate_post_1_13_logic: AtomicBool::new(true),
             emulate_post_1_16_logic: AtomicBool::new(true),
             emulate_post_1_18_logic: AtomicBool::new(true),
@@ -684,7 +684,7 @@ impl GeyserSession {
             // reserved for the fixed `CARTOGRAPHY_RECIPES` set (see
             // `translator/protocol/java/finish_configuration.rs`), so per-session dynamic
             // recipes start numbering from 5.
-            last_recipe_net_id: AtomicI32::new(5),
+            last_recipe_net_id: AtomicI32::new(LAST_RECIPE_NET_ID + 1),
             item_net_id: AtomicI32::new(2),
             old_smithing_table: AtomicBool::new(false),
             container_output_generation: AtomicU64::new(0),
@@ -764,7 +764,12 @@ impl GeyserSession {
     /// A session that can give out references to itself, which most handlers and timers need
     #[cfg(test)]
     pub(crate) async fn shared_for_test() -> Arc<Self> {
-        let session = Arc::new(Self::for_test().await);
+        Self::shared_for_test_on(Connection::for_test().await)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn shared_for_test_on(connection: Connection) -> Arc<Self> {
+        let session = Arc::new(Self::on_connection_for_test(connection));
         session.set_self_ref(&session);
         session
     }
@@ -1030,19 +1035,10 @@ impl GeyserSession {
             .store(accepted, Ordering::Release);
     }
 
-    /// Get the player's locale
-    ///
-    /// Based on Java's `getLocale()` method.
-    /// Returns the player's language/locale setting from the Bedrock client.
-    /// Falls back to "en_US" if client data is not available.
+    /// The language of the player, or the one of the console while nobody knows it
     pub fn locale(&self) -> String {
-        // Get locale from client data if available (set during login)
-        self.client_data
-            .read()
-            .as_ref()
-            .map(|data| data.language_code.clone())
-            .filter(|code| !code.is_empty())
-            .unwrap_or_else(|| "en_US".to_string())
+        let language = self.client_data.read().as_ref().map(|data| data.language_code.clone());
+        language.filter(|code| !code.is_empty()).unwrap_or_else(GeyserLocale::get_default_locale)
     }
 
     /// The language of the player, without downloading its translations
@@ -1767,7 +1763,9 @@ impl GeyserSession {
             (inventory.get_item(slot).clone(), inventory.held_item_slot())
         };
         self.track_item(&old, &mut item);
-        self.handle_player_inventory_item_update(slot, held_item_slot, &item);
+        if slot == PlayerInventory::HOTBAR_START + held_item_slot {
+            self.stop_charging_crossbow(&item);
+        }
         self.player_inventory.write().set_item(slot, item);
     }
 
@@ -1810,54 +1808,6 @@ impl GeyserSession {
         opened
     }
 
-    /// Apply the charged-crossbow transition performed by Java's `PlayerInventory.setItem`.
-    fn handle_player_inventory_item_update(
-        &self,
-        slot: usize,
-        held_item_slot: usize,
-        new_item: &crate::inventory::GeyserItemStack,
-    ) {
-        use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
-
-        if slot != PlayerInventory::HOTBAR_START + held_item_slot
-            || !self.player_entity.base().get_flag(EntityFlag::UsingItem)
-        {
-            return;
-        }
-
-        let Some(identifier) = self
-            .item_mappings()
-            .get_mapping(new_item.java_id())
-            .map(|mapping| mapping.java_identifier.as_str())
-        else {
-            return;
-        };
-        if identifier != "minecraft:crossbow" {
-            return;
-        }
-
-        let charged = new_item
-            .get_component(
-                identifier,
-                &self.component_cache.read(),
-                DataComponentType::ChargedProjectiles,
-            )
-            .is_some_and(|component| {
-                matches!(component, DataComponentValue::ItemStackList(stacks) if !stacks.is_empty())
-            });
-        if !charged {
-            return;
-        }
-
-        self.player_entity
-            .base()
-            .set_flag(EntityFlag::UsingItem, false);
-        self.player_entity.update_bedrock_metadata(self);
-        self.release_item();
-        self.last_charged_projectiles_time
-            .store(Self::current_time_millis(), Ordering::Release);
-    }
-
     /// Switch the player's selected hotbar slot and synchronize Java-side state.
     ///
     /// Ported from `GeyserSession.switchHeldSlot` at Geyser `fac896ef3`.
@@ -1873,6 +1823,13 @@ impl GeyserSession {
         }
 
         self.check_book_edit_for_send();
+
+        // Java stops the use of the main hand with this, but the client can already use the new
+        // item before we hear about it from the server
+        let base = self.player_entity.base();
+        if self.player_entity.used_item_hand() == Hand::MainHand && base.get_flag(EntityFlag::UsingItem) {
+            base.set_flag(EntityFlag::UsingItem, false);
+        }
 
         let (old_item, new_item) = {
             let mut inventory = self.player_inventory.write();
@@ -1890,7 +1847,7 @@ impl GeyserSession {
             .is_some_and(|mapping| mapping.java_identifier == "minecraft:shield");
         if self.sneaking() && switched_to_shield {
             self.schedule_in_event_loop_ticks(1, |session| {
-                session.use_item(geyserite_protocol_java::packets::serverbound::Hand::MainHand);
+                session.use_item(Hand::MainHand);
             });
         }
 
@@ -1967,13 +1924,11 @@ impl GeyserSession {
         let geyser_id = self.player_entity().geyser_id();
         let game_mode = self.game_mode();
 
-        // Newer clients can't start as a spectator, they become one below
+        // Clients can't start as a spectator, they become one below
         let is_spectator = game_mode == 3;
-        let start_as_spectator = is_spectator && self.protocol_version() < 2168;
         let game_type = match game_mode {
             1 => GameType::Creative,
             2 => GameType::Adventure,
-            3 if start_as_spectator => GameType::SurvivalViewer,
             _ => GameType::Survival,
         };
 
@@ -1982,9 +1937,7 @@ impl GeyserSession {
         if self.protocol_version() >= 2193 {
             self.send_packet(&JigsawStructureDataPacket { data: no_jigsaw_structures() });
         }
-        if self.protocol_version() >= 975 {
-            self.send_packet(&VoxelShapesPacket::default());
-        }
+        self.send_packet(&VoxelShapesPacket::default());
 
         let player_property_data = match Geyser::current_entity_definitions().player_property_data() {
             Some(Ok(data)) => data,
@@ -2146,12 +2099,8 @@ impl GeyserSession {
                 GameRuleData {
                     name: "locatorBar".to_string(),
                     editable: false,
-                    // Ported from upstream commit d6d491fbd: on Bedrock 26.10+ the client only
-                    // shows the locator bar once it actually has waypoints on it, so it's safe
-                    // to enable up front there. On older protocols we still disable it until
-                    // we're sure the server wants it (see waypoint_cache's uses_26_10_waypoint_packet
-                    // gate elsewhere, which flips it on/off as waypoints are tracked/cleared).
-                    value: GameRuleValue::Bool(super::cache::waypoint_cache::uses_26_10_waypoint_packet(self)),
+                    // The client only shows the bar when there are waypoints on it
+                    value: GameRuleValue::Bool(true),
                 },
             ],
         };
@@ -2162,7 +2111,7 @@ impl GeyserSession {
         // the first ClientboundSetTimePacket for the current dimension's default clock arrives.
         self.world_cache().reset_time_parameters(self);
 
-        if is_spectator && !start_as_spectator {
+        if is_spectator {
             self.change_game_mode(geyserite_protocol_java::packets::common::GameMode::Spectator);
         }
     }
@@ -2862,6 +2811,7 @@ impl GeyserSession {
     }
 
     fn tick_game(&self) {
+        self.inventory_state.refill_clicks();
         crate::translator::level::block::entity::piston::tick_pistons(self);
         self.world_border.tick();
         self.world_border.show(self);
@@ -3426,17 +3376,6 @@ impl GeyserSession {
         });
     }
 
-    /// Whether the player loaded a crossbow a moment ago. Only the first call returns `true`.
-    pub(super) fn take_just_charged_projectiles(&self) -> bool {
-        const GRACE_PERIOD_MILLIS: i64 = 450;
-        let charged = self.last_charged_projectiles_time.load(Ordering::Acquire);
-        let just_charged = Self::current_time_millis().saturating_sub(charged) < GRACE_PERIOD_MILLIS;
-        if just_charged {
-            self.last_charged_projectiles_time.store(0, Ordering::Release);
-        }
-        just_charged
-    }
-
     /// Release the currently using item (e.g., release bow, stop eating)
     ///
     /// Based on Java's GeyserSession.releaseItem() method.
@@ -3444,12 +3383,6 @@ impl GeyserSession {
     pub fn release_item(&self) {
         use geyserite_protocol_java::packets::serverbound::{Direction, PlayerActionStatus};
         self.send_player_action(PlayerActionStatus::ReleaseUseItem, 0, 0, 0, Direction::Down, 0);
-    }
-
-    fn current_time_millis() -> i64 {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |duration| duration.as_millis() as i64)
     }
 
     /// Use an item on a block (place block, interact with block)
@@ -3620,7 +3553,7 @@ impl GeyserSession {
         let packet_id = P::packet_id();
 
         // Get protocol version from upstream
-        let protocol_version = self.upstream.read().protocol_version() as i32;
+        let protocol_version = self.upstream.read().codec_version();
 
         // Serialize: VarInt packet ID + packet data
         let mut buf = BytesMut::new();
@@ -3742,12 +3675,6 @@ impl GeyserSession {
         self.upstream.read().connection().uses_bedrock_encryption()
     }
 
-    /// Checks that the login with this key comes from whoever opened the transport, or says why
-    /// not. A transport without identities of its own accepts every login.
-    pub fn verify_transport_identity(&self, identity_public_key: &str) -> Result<(), &'static str> {
-        self.upstream.read().connection().verify_transport_identity(identity_public_key)
-    }
-
     /// Send a filter text response to the Bedrock client
     ///
     /// Based on Java's Geyser filter text handling.
@@ -3779,7 +3706,7 @@ impl GeyserSession {
             use bytes::BytesMut;
 
             let packet_id = P::packet_id();
-            let protocol_version = self.protocol_version();
+            let protocol_version = self.upstream.read().codec_version();
 
             // Serialize: VarInt packet ID + packet data.
             //
@@ -3824,14 +3751,11 @@ impl GeyserSession {
         self.recipe_cache.set_clean_recipes_required(required);
     }
 
-    /// Atomically increment and return the next recipe network ID.
+    /// The net id for a recipe that is made from the contents of an inventory
     ///
-    /// Based on Java's `session.getLastRecipeNetId().incrementAndGet()`, used by
-    /// `JavaContainerSetSlotTranslator` when synthesizing a recipe from live inventory contents.
-    /// This is the *same* counter `last_recipe_net_id()`/`set_last_recipe_net_id()` expose
-    /// (shared with `JavaRecipeBookAddTranslator`/`JavaUpdateRecipesTranslator`).
+    /// Ported from: `getLastRecipeNetId().getAndIncrement()`
     pub fn next_recipe_net_id(&self) -> i32 {
-        self.last_recipe_net_id.fetch_add(1, Ordering::AcqRel) + 1
+        self.last_recipe_net_id.fetch_add(1, Ordering::AcqRel)
     }
 
     /// Return the next Bedrock item network ID, matching Java's `getAndIncrement()`.
@@ -4065,7 +3989,7 @@ impl GeyserSession {
         use bytes::BytesMut;
 
         // Get protocol version from upstream
-        let protocol_version = self.upstream.read().protocol_version() as i32;
+        let protocol_version = self.upstream.read().codec_version();
 
         // Serialize: VarInt packet ID + packet data (same as send_packet)
         let mut buf = BytesMut::new();
@@ -4113,36 +4037,19 @@ impl GeyserSession {
     /// Handle a waypoint packet (convenience method)
     ///
     /// Based on Java's `getWaypointCache().handlePacket()` method.
-    /// Sends the locatorBar game rule update after track/untrack operations.
     pub fn handle_waypoint(
         &self,
         operation: super::cache::WaypointOperation,
         waypoint: crate::translator::protocol::java::tracked_waypoint::WaypointData,
     ) {
-        use super::cache::WaypointOperation;
-
-        let mut cache = self.waypoint_cache.write();
-        cache.handle_packet(self, operation, waypoint);
-
-        // Only show locator bar when there are waypoints on it
-        // This is equivalent to Java, and the Java locatorBar game rule won't work otherwise
-        if (operation == WaypointOperation::Track || operation == WaypointOperation::Untrack)
-            && !super::cache::waypoint_cache::uses_26_10_waypoint_packet(self)
-        {
-            let has_waypoints = !cache.is_empty();
-            drop(cache); // Release lock before sending packet
-            self.send_bedrock_game_rule("locatorBar", has_waypoints);
-        }
+        self.waypoint_cache.write().handle_packet(self, operation, waypoint);
     }
 
-    /// Clear all waypoints and send locatorBar game rule update
+    /// Clear all waypoints
     ///
     /// Based on Java's `getWaypointCache().clear()` method.
     pub fn clear_waypoints(&self) {
         self.waypoint_cache.write().clear();
-        if !super::cache::waypoint_cache::uses_26_10_waypoint_packet(self) {
-            self.send_bedrock_game_rule("locatorBar", false);
-        }
     }
 
     /// Get the locator-bar tint color tracked for a player's waypoint, if any.
@@ -4916,6 +4823,38 @@ mod connect_tests {
             let start = session.take_sent::<StartGamePacket>().remove(0);
             let vanilla = start.block_properties.iter().filter(|block| block.name.starts_with("minecraft:"));
             assert_eq!(vanilla.count(), data_driven_blocks, "v{version}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_spectator_starts_the_game_as_a_survival_player() {
+        use bedrock_protocol_rs::packet::{GameRuleValue, GameRulesChangedPacket, GameType, SetPlayerGameTypePacket};
+
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        session.set_game_mode(3);
+        session.upstream().write().set_protocol_version(2168);
+        session.connect();
+        assert_eq!(session.take_sent::<StartGamePacket>().remove(0).player_game_type, GameType::Survival);
+        let game_types = session.take_sent::<SetPlayerGameTypePacket>();
+        assert_eq!(game_types.last().unwrap().game_type, GameType::SurvivalViewer as i32);
+        let rules = session.take_sent::<GameRulesChangedPacket>().remove(0).game_rules;
+        let locator_bar = rules.iter().find(|rule| rule.name.eq_ignore_ascii_case("locatorBar")).unwrap();
+        assert!(matches!(locator_bar.value, GameRuleValue::Bool(true)));
+    }
+
+    #[tokio::test]
+    async fn another_slot_ends_the_use_of_the_item_in_the_main_hand() {
+        use geyserite_protocol_java::packets::serverbound::Hand;
+
+        let session = GeyserSession::for_test().await;
+        session.set_spawned(true);
+        let player = session.player_entity();
+        for (slot, hand, still_used) in [(1, Hand::MainHand, false), (2, Hand::OffHand, true)] {
+            player.set_used_item_hand(hand);
+            player.base().set_flag(EntityFlag::UsingItem, true);
+            session.switch_held_slot(slot);
+            assert_eq!(player.base().get_flag(EntityFlag::UsingItem), still_used);
         }
     }
 
