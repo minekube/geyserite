@@ -11,7 +11,7 @@ use std::sync::{Arc, LazyLock};
 
 use geyserite_api::{AuthType, RemoteServer};
 use geyserite_protocol_java::minecraft_codec::{MINECRAFT_CODEC, PROTOCOL_VERSION};
-use geyserite_protocol_java::packet::{read_string, RawPacket};
+use geyserite_protocol_java::packet::{read_key, RawPacket};
 use geyserite_protocol_java::packets::clientbound::{
     ClientboundChunkBatchStartPacket, ClientboundCustomPayloadPacket,
     ClientboundDisconnectPacket, ClientboundKeepAlivePacket, ClientboundLowDiskSpaceWarningPacket,
@@ -440,7 +440,7 @@ fn runs_on_network_thread(state: ProtocolState, packet: &RawPacket) -> bool {
     let is_game = state == ProtocolState::Game;
     if CUSTOM_PAYLOAD[usize::from(is_game)] == Some(packet.id) {
         // Java puts the other channels into the event loop later
-        return read_string(&mut packet.data.clone()).is_ok_and(|channel| channel == PLUGIN_MESSAGE);
+        return read_key(&mut packet.data.clone()).is_ok_and(|channel| channel == PLUGIN_MESSAGE);
     }
     is_game && OF_THE_CONNECTION.contains(&Some(packet.id))
 }
