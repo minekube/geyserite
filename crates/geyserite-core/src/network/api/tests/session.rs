@@ -1,7 +1,7 @@
 //! What extensions see and send in a session
 
 use bedrock_protocol_rs::network::Connection;
-use bedrock_protocol_rs::packet::{SetTimePacket, VersionedPacket};
+use bedrock_protocol_rs::packet::{ScoreInfo, SetScorePacket, SetTimePacket, VersionedPacket};
 use bytes::Bytes;
 use geyserite_api::{GeyserConnection, MessageDirection, PacketFlag, ProtocolState};
 use geyserite_protocol_java::packets::clientbound::ClientboundKeepAlivePacket;
@@ -76,6 +76,25 @@ async fn sent_packets_pass_the_handlers() {
     // The server has no such packet
     let error = network.send_packet(&keep_alive, &packet, MessageDirection::Clientbound, &[]).unwrap_err();
     assert!(error.to_string().contains("there is no clientbound"), "{error}");
+}
+
+/// 26.40 to 26.43 share their protocol number with 26.44, but not the format of a removed score
+#[tokio::test]
+async fn removed_scores_pass_the_handlers_in_every_version() {
+    for (protocol, game_version) in [(2168, "1.26.40"), (2168, "1.26.43"), (2168, "1.26.44"), (2169, "1.26.45")] {
+        let session = GeyserSession::shared_for_test().await;
+        session.upstream().write().set_protocol_version(protocol);
+        session.upstream().write().update_codec(game_version);
+        let rename = event(&session).define_packet(&bedrock_channel::<SetScorePacket>("test")).clientbound(|message| {
+            message.packet_mut().infos[0].objective_id.push('2');
+            Ok(HandlerState::Modified)
+        });
+        rename.register().unwrap();
+        session.send_packet(&SetScorePacket::remove(vec![ScoreInfo::for_removal(7, "points".into(), 3)]));
+        let sent = session.take_sent::<SetScorePacket>();
+        assert_eq!(sent.len(), 1, "{game_version}");
+        assert_eq!((sent[0].infos[0].scoreboard_id, &sent[0].infos[0].objective_id[..]), (7, "points2"));
+    }
 }
 
 #[tokio::test]
