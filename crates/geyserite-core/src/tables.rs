@@ -1,9 +1,14 @@
 //! Tables that are read where they are in the binary. Nothing is parsed at the start, and the system
 //! only loads the pages that somebody looks at.
 //!
-//! The files in `tables/` are made from the mappings in `resources/`. For each of them a test reads the
-//! mappings, and compares the result with the file. After a change of the mappings this writes them:
-//! `GEYSERITE_WRITE_TABLES=1 cargo test -p geyserite-core --lib table_fits`
+//! The files in `tables/` are made from the mappings in `resources/`. For each of them a test called
+//! `..._table_fits` reads the mappings, and compares the result with the file. After a change of the
+//! mappings this writes them: `GEYSERITE_WRITE_TABLES=1 cargo test -p geyserite-core --lib table_fits`.
+//! For a new table, create an empty file first, as the program doesn't compile without it.
+//!
+//! The right bytes can still be read in a wrong way, for example with another size of the numbers. So
+//! every table needs a second test: it calls what the program uses, for every entry of every version,
+//! and compares that with the mappings.
 //!
 //! No Java counterpart: Java reads the mappings when it starts.
 
@@ -63,7 +68,7 @@ impl Parts {
         (0..self.len()).map(move |index| self.at(index))
     }
 
-    /// Where a part is in a list that is sorted
+    /// Where a part is in a list that was made with `making::sorted_parts`
     pub fn find(self, part: impl AsRef<[u8]>) -> Option<usize> {
         let (mut low, mut high) = (0, self.len());
         while low < high {
@@ -78,8 +83,9 @@ impl Parts {
     }
 }
 
-/// Little endian numbers without a sign, each with a size of 1 to 4 bytes
-#[derive(Debug, Clone, Copy)]
+/// Little endian numbers, each with a size of 1 to 4 bytes. They have no sign, so what can be negative is
+/// put in as `number as u16`, and has to be turned back.
+#[derive(Debug, Clone, Copy, Default)]
 pub struct Numbers<const SIZE: usize>(&'static [u8]);
 
 impl<const SIZE: usize> Numbers<SIZE> {
@@ -103,6 +109,20 @@ impl<const SIZE: usize> Numbers<SIZE> {
         u32::from_le_bytes(bytes) as usize
     }
 
+    /// Like the method of slices: how many numbers are in front of the first that is not `before`
+    pub fn partition_point(self, before: impl Fn(usize) -> bool) -> usize {
+        let (mut low, mut high) = (0, self.len());
+        while low < high {
+            let middle = (low + high) / 2;
+            if before(self.at(middle)) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        low
+    }
+
     pub fn iter(self) -> impl ExactSizeIterator<Item = usize> {
         (0..self.len()).map(move |index| self.at(index))
     }
@@ -121,6 +141,14 @@ pub(crate) mod making {
         }
         let count = ends.len();
         [numbers::<4>([count]), numbers::<4>(ends), content].concat()
+    }
+
+    /// For lists in which `Parts::find` looks for something
+    pub fn sorted_parts<P: AsRef<[u8]>>(sorted: impl IntoIterator<Item = P>) -> Vec<u8> {
+        let sorted: Vec<_> = sorted.into_iter().collect();
+        let in_order = sorted.windows(2).all(|pair| pair[0].as_ref() < pair[1].as_ref());
+        assert!(in_order, "the parts are not sorted, or some are equal");
+        parts(sorted)
     }
 
     pub fn numbers<const SIZE: usize>(numbers: impl IntoIterator<Item = usize>) -> Vec<u8> {
@@ -155,7 +183,7 @@ pub(crate) mod making {
 
     /// Compares a file in `tables/` with what the mappings give, or writes it if that was asked for
     pub fn check(name: &str, file: &[u8], made: &[u8]) {
-        if std::env::var_os("GEYSERITE_WRITE_TABLES").is_some() {
+        if std::env::var_os("GEYSERITE_WRITE_TABLES").is_some_and(|value| value == "1") {
             let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tables");
             std::fs::create_dir_all(&folder).unwrap();
             std::fs::write(folder.join(name), made).unwrap();
@@ -175,7 +203,7 @@ mod tests {
 
     #[test]
     fn parts_and_numbers_are_read_as_they_were_written() {
-        let texts = making::parts(["", "apple", "pear"]);
+        let texts = making::sorted_parts(["", "apple", "pear"]);
         let sizes = making::numbers::<3>([0, 1, 0xab_cd_ef]);
         // One byte in front, so nothing in it is aligned
         let table = leak(making::parts([vec![7], texts, sizes, making::parts::<&str>([])]));
@@ -191,6 +219,7 @@ mod tests {
         let sizes = table.numbers::<3>(2);
         assert_eq!(sizes.iter().collect::<Vec<_>>(), [0, 1, 0xab_cd_ef]);
         assert_eq!((sizes.get(2), sizes.get(3)), (Some(0xab_cd_ef), None));
+        assert_eq!([0, 1, 2, usize::MAX].map(|limit| sizes.partition_point(|size| size < limit)), [0, 1, 2, 3]);
     }
 
     #[test]
@@ -204,6 +233,12 @@ mod tests {
         let mut distinct = making::Distinct::default();
         assert_eq!(["a", "b", "a"].map(|part| distinct.number_of(part)), [0, 1, 0]);
         assert_eq!(distinct.parts, [b"a", b"b"]);
+    }
+
+    #[test]
+    #[should_panic(expected = "the parts are not sorted")]
+    fn a_list_to_search_in_has_to_be_sorted() {
+        making::sorted_parts(["b", "a"]);
     }
 
     #[test]

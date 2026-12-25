@@ -317,7 +317,7 @@ mod tests {
     use super::*;
     use crate::level::block::java_block::state;
     use crate::session::cache::custom_biome_cache::tests::custom_biomes;
-    use crate::session::cache::skull_cache::tests::session_with_defined_head;
+    use crate::session::cache::skull_cache::tests::{defined_head, session_with_defined_head};
     use crate::skin::web::testing::textures_property;
     use geyserite_protocol_java::data::chunk::BitStorage;
     use geyserite_protocol_java::packet::write_varint;
@@ -477,7 +477,8 @@ mod tests {
 
         let bedrock = translate_chunk(&session, &BlockMappings::default(), packet).unwrap();
 
-        assert_eq!(session.skull_cache().read().defined_block((35, 69, -43)), Some(5006));
+        let defined = defined_head(&session, "d5d5cafe", 6);
+        assert_eq!(session.skull_cache().read().defined_block((35, 69, -43)), Some(defined));
         // Eight empty sections are below the one with the heads
         assert_eq!(bedrock.sub_chunk_count, 9);
         let mut empty = BytesMut::new();
@@ -493,7 +494,9 @@ mod tests {
         assert_eq!([block(3), block(4), block(5)], [2, 1, 0]);
         // The size, air, the block of all heads and the one with the skin, as signed varints
         let palette = &section[4 + blocks.len()..];
-        assert_eq!(palette[..5], [3 << 1, 0, 0, (5006 << 1 & 0x7F | 0x80) as u8, (5006 >> 6) as u8]);
+        let mut expected = BytesMut::from(&[3 << 1, 0, 0][..]);
+        write_varint(&mut expected, (defined << 1) as i32);
+        assert_eq!(palette[..expected.len()], expected);
     }
 
     /// The tags of a section at y 80, in a chunk that starts at 160, 64
