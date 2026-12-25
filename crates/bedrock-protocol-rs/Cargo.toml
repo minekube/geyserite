@@ -41,7 +41,7 @@ bedrock-protocol-macros = { path = "../bedrock-protocol-macros" }
 nbtx = { path = "../bedrock/nbtx" }
 
 # RakNet networking - our maintained fork
-rak-rs = { path = "../rak-rs", default-features = false, features = ["async_tokio", "mcpe"] }
+rak-rs = { path = "../rak-rs" }
 
 # Async runtime
 tokio = { version = "1.35", features = ["net", "sync", "time", "macros", "rt", "io-util"] }

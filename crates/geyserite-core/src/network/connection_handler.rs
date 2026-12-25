@@ -5,16 +5,12 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/GeyserServerInitializer.java
 
 use std::any::Any;
-use std::collections::HashMap;
-use std::net::IpAddr;
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bedrock_protocol_rs::network::nethernet::DisconnectReason;
-use bedrock_protocol_rs::network::Connection;
+use bedrock_protocol_rs::network::{Connection, DisconnectReason};
 use futures::FutureExt;
-use parking_lot::Mutex;
 use tokio::sync::mpsc;
 
 use super::handler::{PacketHandler, PacketResult};
@@ -25,55 +21,17 @@ use crate::session::cache::WaypointCache;
 use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
 
-const MAX_CONNECTIONS_PER_ADDRESS: usize = 10;
-
 /// How often to look whether a client that says nothing is still there
 const CLOSED_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 
-/// Counts the open connections of every address
-#[derive(Clone, Default)]
-struct Throttle(Arc<Mutex<HashMap<IpAddr, usize>>>);
-
-/// Counts as a connection as long as it exists
-struct Permit {
-    throttle: Throttle,
-    address: IpAddr,
-}
-
-impl Throttle {
-    /// Returns nothing if the address has too many connections already
-    fn admit(&self, address: IpAddr) -> Option<Permit> {
-        let mut connections = self.0.lock();
-        let count = connections.entry(address).or_default();
-        if *count >= MAX_CONNECTIONS_PER_ADDRESS {
-            return None;
-        }
-        *count += 1;
-        Some(Permit { throttle: self.clone(), address })
-    }
-}
-
-impl Drop for Permit {
-    fn drop(&mut self) {
-        let mut connections = self.throttle.0.lock();
-        if let Some(count) = connections.get_mut(&self.address) {
-            *count -= 1;
-            if *count == 0 {
-                connections.remove(&self.address);
-            }
-        }
-    }
-}
-
 pub struct ConnectionHandler {
     connections: mpsc::Receiver<Connection>,
-    throttle: Throttle,
     privacy_policy: Arc<PrivacyPolicy>,
 }
 
 impl ConnectionHandler {
     pub(crate) fn new(connections: mpsc::Receiver<Connection>, privacy_policy: Arc<PrivacyPolicy>) -> Self {
-        Self { connections, throttle: Throttle::default(), privacy_policy }
+        Self { connections, privacy_policy }
     }
 
     /// Handles connections until the server stops
@@ -84,13 +42,6 @@ impl ConnectionHandler {
     }
 
     async fn start_session(&self, connection: Connection) {
-        let address = connection.address();
-        let Some(permit) = self.throttle.admit(address.ip()) else {
-            tracing::warn!("Too many connections from {}", self.privacy_policy.address(address));
-            connection.close().await;
-            return;
-        };
-
         let inventory_translators = Geyser::instance().inventory_translator_registry().clone();
         let session = Arc::new(GeyserSession::new(connection, DEFAULT_BEDROCK_PROTOCOL, inventory_translators));
         session.set_self_ref(&session);
@@ -101,7 +52,6 @@ impl ConnectionHandler {
         let privacy_policy = self.privacy_policy.clone();
         tokio::spawn(async move {
             handle_client(&session, &privacy_policy).await;
-            drop(permit);
         });
     }
 }
@@ -179,13 +129,13 @@ async fn handle_packet(
     }
 }
 
-/// Why the client is gone. RakNet doesn't know.
+/// Why the client is gone
 ///
 /// Ported from: `UpstreamPacketHandler.onDisconnect`
 fn end_message(reason: Option<DisconnectReason>) -> String {
     let key = match reason {
         None | Some(DisconnectReason::ClosedByRemotePeer) => "geyser.network.disconnect.closed_by_remote_peer",
-        Some(DisconnectReason::ConnectionLost) => "geyser.network.disconnect.timed_out",
+        Some(DisconnectReason::ConnectionLost | DisconnectReason::TimedOut) => "geyser.network.disconnect.timed_out",
         Some(reason) => return format!("{reason:?}"),
     };
     GeyserLocale::get_locale_string_log(key)
@@ -201,20 +151,6 @@ fn panic_message(panic: &(dyn Any + Send)) -> &str {
 mod tests {
     use super::*;
     use crate::network::DownstreamSession;
-
-    #[test]
-    fn an_address_has_only_so_many_connections() {
-        let throttle = Throttle::default();
-        let address = IpAddr::from([203, 0, 113, 1]);
-        let mut permits: Vec<_> = (0..MAX_CONNECTIONS_PER_ADDRESS).map(|_| throttle.admit(address).unwrap()).collect();
-        assert!(throttle.admit(address).is_none());
-        assert!(throttle.admit(IpAddr::from([203, 0, 113, 2])).is_some());
-
-        permits.pop();
-        assert!(throttle.admit(address).is_some());
-        drop(permits);
-        assert!(throttle.0.lock().is_empty());
-    }
 
     #[tokio::test]
     async fn a_client_that_is_gone_leaves_the_java_server() {
