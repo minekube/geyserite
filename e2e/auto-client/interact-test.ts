@@ -318,8 +318,8 @@ client.on("move_player" as any, (params: any) => {
   }
 });
 
-// The library does not answer these. Without an answer the server never hears that the player received
-// a teleport, and ignores every movement.
+// The library does not answer these. Geyserite waits for the answer with forms, for example, or with
+// forward-player-ping.
 client.on("network_stack_latency" as any, (params: any) => {
   if (params?.needs_response) {
     client.queue("network_stack_latency", { timestamp: params.timestamp, needs_response: 0 });

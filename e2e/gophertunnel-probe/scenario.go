@@ -337,12 +337,10 @@ func assertSpawnContract(rec *Recorder) error {
 }
 
 // answeringConn answers when the server measures the latency, as a real client
-// does. gophertunnel leaves that to its user. Geyserite only tells the Java
-// server that the player teleported after this answer, and the server ignores
-// every movement until then.
+// does. gophertunnel leaves that to its user. Geyserite waits for the answer
+// with forms, for example, or with forward-player-ping.
 type answeringConn struct {
 	*minecraft.Conn
-	answered int
 }
 
 func (conn *answeringConn) ReadPacket() (packet.Packet, error) {
@@ -354,7 +352,6 @@ func (conn *answeringConn) ReadPacket() (packet.Packet, error) {
 		if err := conn.WritePacket(answer); err != nil {
 			return nil, err
 		}
-		conn.answered++
 	}
 	return pk, nil
 }
@@ -366,18 +363,6 @@ func answerTo(pk packet.Packet) packet.Packet {
 		return nil
 	}
 	return &packet.NetworkStackLatency{Timestamp: ping.Timestamp}
-}
-
-// confirmSpawnTeleport reads until the first latency packet is answered. It
-// follows the teleport that puts the player into the world.
-func (conn *answeringConn) confirmSpawnTeleport(timeout time.Duration) error {
-	_ = conn.SetReadDeadline(time.Now().Add(timeout))
-	for conn.answered == 0 {
-		if _, err := conn.ReadPacket(); err != nil {
-			return errors.New("no latency packet followed the teleport into the world")
-		}
-	}
-	return nil
 }
 
 func drainSpawnPackets(conn *answeringConn, rec *Recorder, timeout time.Duration) error {
@@ -408,9 +393,6 @@ func drainSpawnPackets(conn *answeringConn, rec *Recorder, timeout time.Duration
 func runBasicActions(conn *answeringConn, nonce string) error {
 	command, markerNonce, err := markerCommandWithNonce(nonce)
 	if err != nil {
-		return err
-	}
-	if err := conn.confirmSpawnTeleport(5 * time.Second); err != nil {
 		return err
 	}
 	game := conn.GameData()
