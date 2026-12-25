@@ -32,9 +32,10 @@ impl PacketTranslator<ClientboundSetDefaultSpawnPositionPacket>
             block_position_y: position.y,
             block_position_z: position.z,
             dimension_id,
-            spawn_position_x: position.x,
-            spawn_position_y: position.y,
-            spawn_position_z: position.z,
+            // Says that this is no spawn of the player
+            spawn_position_x: i32::MIN,
+            spawn_position_y: i32::MIN,
+            spawn_position_z: i32::MIN,
         };
 
         session.send_packet(&spawn_position_packet);

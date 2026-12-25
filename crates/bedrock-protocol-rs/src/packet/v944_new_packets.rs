@@ -14,7 +14,7 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use uuid::Uuid;
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 // ============================================================================
@@ -32,20 +32,6 @@ pub struct ResourcePacksReadyForValidationPacket;
 
 impl ResourcePacksReadyForValidationPacket {
     pub const PACKET_ID: u32 = 340;
-}
-
-impl BedrockPacket for ResourcePacksReadyForValidationPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ResourcePacksReadyForValidation
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
-    }
 }
 
 impl VersionedPacket for ResourcePacksReadyForValidationPacket {
@@ -89,20 +75,6 @@ pub struct PartyChangedPacket {
 
 impl PartyChangedPacket {
     pub const PACKET_ID: u32 = 342;
-}
-
-impl BedrockPacket for PartyChangedPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::PartyChanged
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
-    }
 }
 
 impl VersionedPacket for PartyChangedPacket {
@@ -200,20 +172,6 @@ pub struct ServerboundDataDrivenScreenClosedPacket {
 
 impl ServerboundDataDrivenScreenClosedPacket {
     pub const PACKET_ID: u32 = 343;
-}
-
-impl BedrockPacket for ServerboundDataDrivenScreenClosedPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ServerboundDataDrivenScreenClosed
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
-    }
 }
 
 impl VersionedPacket for ServerboundDataDrivenScreenClosedPacket {
@@ -318,20 +276,6 @@ impl LocatorBarPacket {
     pub const PACKET_ID: u32 = 341;
     /// Matches `LocatorBarSerializer_v944.deserialize`'s max-count guard.
     const MAX_WAYPOINTS: usize = 40000;
-}
-
-impl BedrockPacket for LocatorBarPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::LocatorBar
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
-    }
 }
 
 fn write_waypoint(buf: &mut BytesMut, waypoint: &LocatorBarWaypoint, version: i32) {
@@ -525,7 +469,7 @@ impl VersionedPacket for LocatorBarPacket {
                 Self::MAX_WAYPOINTS
             )));
         }
-        let mut waypoints = Vec::with_capacity(len);
+        let mut waypoints = Vec::new();
         for _ in 0..len {
             let group_handle = buf.read_uuid()?;
             let waypoint = read_waypoint(buf, version)?;

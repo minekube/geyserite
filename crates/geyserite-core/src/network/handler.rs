@@ -101,10 +101,8 @@ use crate::translator::protocol::bedrock::{
     BedrockShowCreditsTranslator, BedrockStructureBlockUpdateTranslator,
     BedrockStructureTemplateDataRequestTranslator, BedrockTextTranslator,
     BedrockToggleCrafterSlotRequestTranslator, InteractAction as GeyseriteInteractAction,
-    ServerboundBlockEntityDataPacket, ServerboundBlockPickRequestPacket, ServerboundBookEditAction,
-    ServerboundBookEditPacket, ServerboundCommandBlockUpdatePacket, ServerboundEntityPickRequestPacket,
+    ServerboundBlockPickRequestPacket, ServerboundCommandBlockUpdatePacket, ServerboundEntityPickRequestPacket,
     ServerboundFilterTextPacket, ServerboundInteractPacket, ServerboundLecternUpdatePacket,
-    ServerboundStructureBlockUpdatePacket, ServerboundStructureTemplateDataRequestPacket,
     ServerboundToggleCrafterSlotRequestPacket,
 };
 
@@ -147,9 +145,6 @@ pub mod packet_ids {
     pub const PACKET_VIOLATION_WARNING: u32 = 156;
     pub const POSITION_TRACKING_DB_CLIENT_REQUEST: u32 = 154;
 
-    // Additional dispatch IDs, verified against each packet's own
-    // `VersionedPacket::packet_id()`/`PACKET_ID` const in bedrock-protocol-rs (NOT the
-    // `packet_name()` debug table below, which is known-unreliable - see its doc comment).
     pub const INTERACT: u32 = 33;
     pub const BLOCK_ENTITY_DATA: u32 = 56;
     pub const CONTAINER_CLOSE: u32 = 47;
@@ -157,7 +152,7 @@ pub mod packet_ids {
     pub const SET_DIFFICULTY: u32 = 60;
     pub const SET_PLAYER_GAME_TYPE: u32 = 62;
     pub const SET_DEFAULT_GAME_TYPE: u32 = 105;
-    pub const LECTERN_UPDATE: u32 = 104;
+    pub const LECTERN_UPDATE: u32 = 125;
     pub const MODAL_FORM_RESPONSE: u32 = 101;
     pub const SERVER_SETTINGS_REQUEST: u32 = 102;
     pub const LEVEL_SOUND_EVENT: u32 = 123;
@@ -166,228 +161,8 @@ pub mod packet_ids {
     pub const ITEM_STACK_REQUEST: u32 = 147;
     pub const EMOTE: u32 = 138;
     pub const TOGGLE_CRAFTER_SLOT_REQUEST: u32 = 306;
-    pub const SET_PLAYER_INVENTORY_OPTIONS: u32 = 227;
+    pub const SET_PLAYER_INVENTORY_OPTIONS: u32 = 307;
     pub const REQUEST_NETWORK_SETTINGS: u32 = 193;
-
-    /// Get human-readable packet name from ID for debugging
-    pub fn packet_name(id: u32) -> &'static str {
-        match id {
-            0 => "Login (legacy)",
-            1 => "Login",
-            2 => "PlayStatus",
-            3 => "ServerToClientHandshake",
-            4 => "ClientToServerHandshake",
-            5 => "Disconnect",
-            6 => "ResourcePacksInfo",
-            7 => "ResourcePackStack",
-            8 => "ResourcePackClientResponse",
-            9 => "Text",
-            10 => "SetTime",
-            11 => "StartGame",
-            12 => "AddPlayer",
-            13 => "AddEntity",
-            14 => "RemoveEntity",
-            15 => "AddItemEntity",
-            16 => "AddHangingEntity",
-            17 => "TakeItemEntity",
-            18 => "MoveEntityAbsolute",
-            19 => "MovePlayer",
-            20 => "RiderJump",
-            21 => "UpdateBlock",
-            22 => "AddPainting",
-            23 => "Explode",
-            24 => "LevelSoundEvent1",
-            25 => "LevelEvent",
-            26 => "BlockEvent",
-            27 => "EntityEvent",
-            28 => "MobEffect",
-            29 => "UpdateAttributes",
-            30 => "InventoryTransaction",
-            31 => "MobEquipment",
-            32 => "MobArmorEquipment",
-            33 => "Interact",
-            34 => "BlockPickRequest",
-            35 => "EntityPickRequest",
-            36 => "PlayerAction",
-            37 => "EntityFall",
-            38 => "HurtArmor",
-            39 => "SetEntityData",
-            40 => "SetEntityMotion",
-            41 => "SetEntityLink",
-            42 => "SetHealth",
-            43 => "SetSpawnPosition",
-            44 => "Animate",
-            45 => "Respawn",
-            46 => "ContainerOpen",
-            47 => "ContainerClose",
-            48 => "PlayerHotbar",
-            49 => "InventoryContent",
-            50 => "InventorySlot",
-            51 => "ContainerSetData",
-            52 => "CraftingData",
-            53 => "CraftingEvent",
-            54 => "GuiDataPickItem",
-            55 => "AdventureSettings",
-            56 => "BlockEntityData",
-            57 => "PlayerInput",
-            58 => "LevelChunk",
-            59 => "SetCommandsEnabled",
-            60 => "SetDifficulty",
-            61 => "ChangeDimension",
-            62 => "SetPlayerGameType",
-            63 => "PlayerList",
-            64 => "SimpleEvent",
-            65 => "Event",
-            66 => "SpawnExperienceOrb",
-            67 => "ClientboundMapItemData",
-            68 => "MapInfoRequest",
-            69 => "RequestChunkRadius",
-            70 => "ChunkRadiusUpdated",
-            71 => "ItemFrameDropItem",
-            72 => "GameRulesChanged",
-            73 => "Camera",
-            74 => "BossEvent",
-            75 => "ShowCredits",
-            76 => "AvailableCommands",
-            77 => "CommandRequest",
-            78 => "CommandBlockUpdate",
-            79 => "CommandOutput",
-            80 => "UpdateTrade",
-            81 => "UpdateEquip",
-            82 => "ResourcePackDataInfo",
-            83 => "ResourcePackChunkData",
-            84 => "ResourcePackChunkRequest",
-            85 => "Transfer",
-            86 => "PlaySound",
-            87 => "StopSound",
-            88 => "SetTitle",
-            89 => "AddBehaviorTree",
-            90 => "StructureBlockUpdate",
-            91 => "ShowStoreOffer",
-            92 => "PurchaseReceipt",
-            93 => "PlayerSkin",
-            94 => "SubClientLogin",
-            95 => "AutomationClientConnect",
-            96 => "SetLastHurtBy",
-            97 => "BookEdit",
-            98 => "NpcRequest",
-            99 => "PhotoTransfer",
-            100 => "ModalFormRequest",
-            101 => "ModalFormResponse",
-            102 => "ServerSettingsRequest",
-            103 => "ServerSettingsResponse",
-            104 => "ShowProfile",
-            105 => "SetDefaultGameType",
-            106 => "RemoveObjective",
-            107 => "SetDisplayObjective",
-            108 => "SetScore",
-            109 => "LabTable",
-            110 => "UpdateBlockSynced",
-            111 => "MoveEntityDelta",
-            112 => "SetScoreboardIdentity",
-            113 => "SetLocalPlayerAsInitialized",
-            114 => "UpdateSoftEnum",
-            115 => "NetworkStackLatency",
-            116 => "BlockPalette (deprecated)",
-            117 => "ScriptCustomEvent",
-            118 => "PhotoInfoRequest",
-            119 => "AvailableEntityIdentifiers",
-            120 => "SubChunk",
-            121 => "NetworkChunkPublisherUpdate",
-            122 => "BiomeDefinitionList",
-            123 => "LevelSoundEvent",
-            124 => "LecternUpdate",
-            125 => "VideoStreamConnect",
-            126 => "AddEntity (v388)",
-            127 => "RemoveEntity (v388)",
-            128 => "ClientCacheStatus",
-            129 => "ClientCacheStatus (v388)",
-            130 => "OnScreenTextureAnimation",
-            131 => "MapCreateLockedCopy",
-            132 => "StructureTemplateDataRequest",
-            133 => "StructureTemplateDataRequest",
-            134 => "StructureTemplateDataResponse",
-            135 => "UpdateBlockProperties",
-            136 => "ClientboundCloseForm",
-            137 => "ServerToClientHandshake (deprecated)",
-            138 => "NpcDialogue",
-            139 => "EduUriResource",
-            140 => "CreatePhoto (deprecated)",
-            141 => "AnvilDamage",
-            142 => "CodeBuilder",
-            143 => "CodeBuilderSource",
-            144 => "PlayerAuthInput",
-            145 => "CreativeContent",
-            146 => "PlayerEnchantOptions",
-            147 => "ItemStackRequest",
-            148 => "ItemStackResponse",
-            149 => "PlayerArmorDamage",
-            150 => "CodeBuilderContent",
-            151 => "UpdatePlayerGameType",
-            152 => "EmoteList",
-            153 => "PositionTrackingDBServerBroadcast",
-            154 => "PositionTrackingDBClientRequest",
-            155 => "DebugInfo",
-            156 => "PacketViolationWarning",
-            157 => "MotionPredictionHints",
-            158 => "AnimateEntity",
-            159 => "CameraShake",
-            160 => "PlayerFog",
-            161 => "CorrectPlayerMovePrediction",
-            162 => "ItemComponent",
-            163 => "FilterText",
-            164 => "ClientboundDebugRenderer",
-            165 => "SyncEntityProperty",
-            166 => "AddVolumeEntity",
-            167 => "RemoveVolumeEntity",
-            168 => "SimulationType",
-            169 => "NpcDialogue (deprecated)",
-            170 => "EduUriResource (deprecated)",
-            171 => "CreatePhoto (deprecated2)",
-            172 => "UpdateSubChunkBlocks (deprecated2)",
-            173 => "SubChunkRequest",
-            174 => "DimensionData",
-            175 => "AgentAction",
-            176 => "ChangeMobProperty",
-            177 => "LessonProgress",
-            178 => "RequestAbility",
-            179 => "RequestPermissions",
-            180 => "ToastRequest",
-            181 => "UpdateAbilities (deprecated)",
-            182 => "UpdateAdventureSettings (deprecated)",
-            183 => "DeathInfo",
-            184 => "EditorNetwork",
-            185 => "FeatureRegistry",
-            186 => "ServerStats",
-            187 => "UpdateAbilities",
-            188 => "UpdateAdventureSettings",
-            189 => "RequestNetworkSettings (deprecated)",
-            190 => "GameTestRequest",
-            191 => "GameTestResults",
-            192 => "UpdateClientInputLocks",
-            193 => "RequestNetworkSettings",
-            194 => "NetworkSettings",
-            195 => "PlayerStartItemCooldown",
-            196 => "ScriptMessage",
-            197 => "CodeBuilderSource (deprecated)",
-            198 => "CameraPresets",
-            199 => "UnlockedRecipes",
-            200 => "CameraInstruction",
-            201 => "CompressedBiomeDefinitionList",
-            202 => "Deprecated (old TrimData)",
-            203 => "OpenSign",
-            204 => "AgentAnimation",
-            205 => "RefreshEntitlements",
-            206 => "ToggleCrafterSlotRequest",
-            207 => "SetPlayerInventoryOptions",
-            208 => "SetHud",
-            209 => "AwardAchievement",
-            210 => "TrimData (old)", // Old wrong ID, should be 302
-            302 => "TrimData",
-            321 => "CameraAimAssistInstruction",
-            _ => "Unknown",
-        }
-    }
 }
 
 /// Result of handling a packet
@@ -462,7 +237,7 @@ impl PacketHandler {
     /// This deserializes packets by their ID and dispatches to the appropriate handler.
     pub async fn handle_packet_raw(&mut self, packet_id: u32, mut data: Bytes) -> PacketResult {
         // Log all incoming Bedrock packets for debugging
-        let packet_name = packet_ids::packet_name(packet_id);
+        let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
         info!(
             "[BEDROCK <- CLIENT] Packet ID={} (0x{:02X}) Name={} State={:?} DataLen={}",
             packet_id,
@@ -633,6 +408,7 @@ impl PacketHandler {
             client_throttle_enabled: false,
             client_throttle_threshold: 0,
             client_throttle_scalar: 0.0,
+            sctp_recovery_profile: Default::default(),
         };
 
         // Send the packet directly through upstream and wait for it
@@ -1451,8 +1227,7 @@ impl PacketHandler {
                 if let Ok(pkt) =
                     BlockEntityDataPacket::deserialize(&mut data, self.protocol_version)
                 {
-                    BedrockBlockEntityDataTranslator
-                        .translate(&self.session, convert_block_entity_data_packet(pkt));
+                    BedrockBlockEntityDataTranslator.translate(&self.session, pkt);
                 }
             }
             packet_ids::ENTITY_EVENT => {
@@ -1531,10 +1306,10 @@ impl PacketHandler {
             }
             packet_ids::BLOCK_PICK_REQUEST => if let Ok(packet) = BlockPickRequestPacket::deserialize(&mut data, self.protocol_version) { BedrockBlockPickRequestTranslator.translate(&self.session, convert_block_pick_request_packet(packet)); },
             packet_ids::ENTITY_PICK_REQUEST => if let Ok(packet) = EntityPickRequestPacket::deserialize(&mut data, self.protocol_version) { BedrockEntityPickRequestTranslator.translate(&self.session, convert_entity_pick_request_packet(packet)); },
-            packet_ids::BOOK_EDIT => if let Ok(packet) = BookEditPacket::deserialize(&mut data, self.protocol_version) { if let Some(packet) = convert_book_edit_packet(packet) { BedrockBookEditTranslator.translate(&self.session, packet); } },
+            packet_ids::BOOK_EDIT => if let Ok(packet) = BookEditPacket::deserialize(&mut data, self.protocol_version) { BedrockBookEditTranslator.translate(&self.session, packet); },
             packet_ids::COMMAND_BLOCK_UPDATE => if let Ok(packet) = CommandBlockUpdatePacket::deserialize(&mut data, self.protocol_version) { BedrockCommandBlockUpdateTranslator.translate(&self.session, convert_command_block_update_packet(packet)); },
-            packet_ids::STRUCTURE_BLOCK_UPDATE => if let Ok(packet) = StructureBlockUpdatePacket::deserialize(&mut data, self.protocol_version) { BedrockStructureBlockUpdateTranslator.translate(&self.session, convert_structure_block_update_packet(packet)); },
-            packet_ids::STRUCTURE_TEMPLATE_DATA_REQUEST => if let Ok(packet) = StructureTemplateDataRequestPacket::deserialize(&mut data, self.protocol_version) { if let Some(packet) = convert_structure_template_data_request_packet(packet) { BedrockStructureTemplateDataRequestTranslator.translate(&self.session, packet); } },
+            packet_ids::STRUCTURE_BLOCK_UPDATE => if let Ok(packet) = StructureBlockUpdatePacket::deserialize(&mut data, self.protocol_version) { BedrockStructureBlockUpdateTranslator.translate(&self.session, packet); },
+            packet_ids::STRUCTURE_TEMPLATE_DATA_REQUEST => if let Ok(packet) = StructureTemplateDataRequestPacket::deserialize(&mut data, self.protocol_version) { BedrockStructureTemplateDataRequestTranslator.translate(&self.session, packet); },
             _ => {
                 // Unhandled packet type
                 debug!("Unhandled Bedrock packet ID: {}", packet_id);
@@ -2199,22 +1974,6 @@ fn convert_interact_packet(pkt: InteractPacket) -> ServerboundInteractPacket {
     }
 }
 
-/// Converts a wire-format `BlockEntityDataPacket` into
-/// `BedrockBlockEntityDataTranslator`'s `ServerboundBlockEntityDataPacket`.
-///
-/// Extracted from `translate_packet_raw`'s `BLOCK_ENTITY_DATA` arm for unit testing (see
-/// `convert_interact_packet` doc comment for why).
-fn convert_block_entity_data_packet(
-    pkt: BlockEntityDataPacket,
-) -> ServerboundBlockEntityDataPacket {
-    ServerboundBlockEntityDataPacket {
-        x: pkt.block_position.x,
-        y: pkt.block_position.y as i32,
-        z: pkt.block_position.z,
-        nbt: pkt.data,
-    }
-}
-
 /// Converts a wire-format `FilterTextPacket` into `BedrockFilterTextTranslator`'s
 /// `ServerboundFilterTextPacket`.
 ///
@@ -2268,20 +2027,6 @@ fn convert_entity_pick_request_packet(pkt: EntityPickRequestPacket) -> Serverbou
     ServerboundEntityPickRequestPacket { runtime_entity_id: pkt.runtime_entity_id, hotbar_slot: pkt.hotbar_slot, with_data: pkt.with_data }
 }
 
-fn convert_book_edit_packet(pkt: BookEditPacket) -> Option<ServerboundBookEditPacket> {
-    let inventory_slot = u8::try_from(pkt.inventory_slot).ok()?;
-    let page_index = u8::try_from(pkt.page_number).ok()?;
-    let secondary_page_index = u8::try_from(pkt.secondary_page_number).ok()?;
-    let action = match pkt.action {
-        bedrock_protocol_rs::packet::BookEditAction::ReplacePage => ServerboundBookEditAction::ReplacePage,
-        bedrock_protocol_rs::packet::BookEditAction::AddPage => ServerboundBookEditAction::AddPage,
-        bedrock_protocol_rs::packet::BookEditAction::DeletePage => ServerboundBookEditAction::DeletePage,
-        bedrock_protocol_rs::packet::BookEditAction::SwapPages => ServerboundBookEditAction::SwapPages,
-        bedrock_protocol_rs::packet::BookEditAction::SignBook => ServerboundBookEditAction::Sign,
-    };
-    Some(ServerboundBookEditPacket { action, inventory_slot, page_index, secondary_page_index, text: pkt.text, photo_name: pkt.photo_name, title: pkt.title, author: pkt.author, xuid: pkt.xuid })
-}
-
 fn convert_command_block_update_packet(pkt: CommandBlockUpdatePacket) -> ServerboundCommandBlockUpdatePacket {
     let mode = match pkt.mode {
         bedrock_protocol_rs::packet::CommandBlockMode::Impulse => crate::translator::protocol::bedrock::BedrockCommandBlockMode::Impulse,
@@ -2289,22 +2034,6 @@ fn convert_command_block_update_packet(pkt: CommandBlockUpdatePacket) -> Serverb
         bedrock_protocol_rs::packet::CommandBlockMode::Chain => crate::translator::protocol::bedrock::BedrockCommandBlockMode::Chain,
     };
     ServerboundCommandBlockUpdatePacket { is_block: pkt.is_block, block_x: pkt.block_position.x, block_y: pkt.block_position.y, block_z: pkt.block_position.z, minecart_entity_id: pkt.minecart_runtime_entity_id, command: pkt.command, last_output: pkt.last_output, name: pkt.name, should_track_output: pkt.output_tracked, tick_delay: pkt.tick_delay as i32, execute_on_first_tick: pkt.executing_on_first_tick, mode, conditional: pkt.conditional, redstone_mode: pkt.redstone_mode }
-}
-
-fn convert_structure_block_update_packet(pkt: StructureBlockUpdatePacket) -> ServerboundStructureBlockUpdatePacket {
-    use crate::translator::protocol::bedrock::{StructureAnimationMode, StructureMirror, StructureMode, StructureRotation, StructureSettings};
-    let structure_mode = match pkt.structure_type { bedrock_protocol_rs::types::StructureBlockType::Data => StructureMode::Data, bedrock_protocol_rs::types::StructureBlockType::Save => StructureMode::Save, bedrock_protocol_rs::types::StructureBlockType::Load => StructureMode::Load, bedrock_protocol_rs::types::StructureBlockType::Corner => StructureMode::Corner, bedrock_protocol_rs::types::StructureBlockType::Invalid => StructureMode::Invalid, bedrock_protocol_rs::types::StructureBlockType::Export => StructureMode::Export };
-    let rotation = match pkt.settings.rotation { bedrock_protocol_rs::types::StructureRotation::None => StructureRotation::None, bedrock_protocol_rs::types::StructureRotation::Rotate90 => StructureRotation::Rotate90, bedrock_protocol_rs::types::StructureRotation::Rotate180 => StructureRotation::Rotate180, bedrock_protocol_rs::types::StructureRotation::Rotate270 => StructureRotation::Rotate270 };
-    let mirror = match pkt.settings.mirror { bedrock_protocol_rs::types::StructureMirror::None => StructureMirror::None, bedrock_protocol_rs::types::StructureMirror::X => StructureMirror::X, bedrock_protocol_rs::types::StructureMirror::Z => StructureMirror::Z, bedrock_protocol_rs::types::StructureMirror::Xz => StructureMirror::Xz };
-    let animation_mode = match pkt.settings.animation_mode { bedrock_protocol_rs::types::StructureAnimationMode::None => StructureAnimationMode::None, bedrock_protocol_rs::types::StructureAnimationMode::Layer => StructureAnimationMode::Layer, bedrock_protocol_rs::types::StructureAnimationMode::Blocks => StructureAnimationMode::Block };
-    let settings = StructureSettings { palette_name: pkt.settings.palette_name, ignore_entities: pkt.settings.ignoring_entities, ignore_blocks: pkt.settings.ignoring_blocks, non_ticking_players_and_ticking_areas: pkt.settings.non_ticking_players_and_ticking_areas_enabled, size_x: pkt.settings.size.x, size_y: pkt.settings.size.y, size_z: pkt.settings.size.z, offset_x: pkt.settings.offset.x, offset_y: pkt.settings.offset.y, offset_z: pkt.settings.offset.z, last_editing_player_entity_id: pkt.settings.last_edited_by_entity_id as u64, rotation, mirror, animation_mode, animation_seconds: pkt.settings.animation_seconds, integrity: pkt.settings.integrity_value, integrity_seed: pkt.settings.integrity_seed as u32, pivot_x: pkt.settings.pivot.x, pivot_y: pkt.settings.pivot.y, pivot_z: pkt.settings.pivot.z };
-    ServerboundStructureBlockUpdatePacket { block_x: pkt.block_position.x, block_y: pkt.block_position.y, block_z: pkt.block_position.z, structure_name: pkt.name, data_field: pkt.data_field, include_players: pkt.including_players, show_bounding_box: pkt.bounding_box_visible, structure_mode, settings, redstone_save_mode: pkt.redstone_save_mode as i32, should_trigger: pkt.powered, waterlogged: pkt.waterlogged }
-}
-
-fn convert_structure_template_data_request_packet(pkt: StructureTemplateDataRequestPacket) -> Option<ServerboundStructureTemplateDataRequestPacket> {
-    use crate::translator::protocol::bedrock::StructureTemplateRequestType;
-    let request_type = match pkt.operation { bedrock_protocol_rs::types::StructureTemplateRequestOperation::ExportFromSavedMode => StructureTemplateRequestType::ExportFromSaveMode, bedrock_protocol_rs::types::StructureTemplateRequestOperation::ExportFromLoadMode => StructureTemplateRequestType::ExportFromLoadMode, bedrock_protocol_rs::types::StructureTemplateRequestOperation::QuerySavedStructure => StructureTemplateRequestType::QuerySavedStructure, bedrock_protocol_rs::types::StructureTemplateRequestOperation::Import => StructureTemplateRequestType::ImportFromSaveMode, bedrock_protocol_rs::types::StructureTemplateRequestOperation::None => return None };
-    Some(ServerboundStructureTemplateDataRequestPacket { structure_name: pkt.name, block_x: pkt.position.x, block_y: pkt.position.y, block_z: pkt.position.z, request_type })
 }
 
 #[cfg(test)]
@@ -2317,12 +2046,7 @@ mod dispatch_wiring_tests {
     //!
     //! These tests cover the two things most likely to silently break in that kind of wiring
     //! fix without a compiler error:
-    //!   1. A `packet_ids::X` constant drifting from the real packet's `PACKET_ID` (this bit a
-    //!      prior version of this file for real - `packet_name()`'s debug table, which is
-    //!      *not* used for dispatch, has wrong IDs for `LecternUpdate` (124 vs the real 104),
-    //!      `SetPlayerInventoryOptions` (207 vs 227), and `ToggleCrafterSlotRequest` (206 vs
-    //!      306) - so this suite asserts each new dispatch ID against the packet's own
-    //!      `VersionedPacket::PACKET_ID`/`packet_id()`, not that unreliable table).
+    //!   1. A `packet_ids::X` constant drifting from the real packet's `PACKET_ID`.
     //!   2. The wire-packet -> translator-local `Serverbound*Packet` field-mapping glue
     //!      (`convert_*` functions above) transposing or dropping a field.
     //!
@@ -2336,7 +2060,6 @@ mod dispatch_wiring_tests {
     //! tests cover what's actually feasible without it: the two failure modes above.
 
     use super::*;
-    use bedrock_protocol_rs::packet::VersionedPacket as _;
     use bedrock_protocol_rs::types::Vector3f;
 
     #[test]
@@ -2417,7 +2140,6 @@ mod dispatch_wiring_tests {
 
     #[test]
     fn set_player_inventory_options_id_matches_real_packet_id() {
-        // Regression: the debug-only packet_name() table says 207 here; the real ID is 227.
         assert_eq!(
             packet_ids::SET_PLAYER_INVENTORY_OPTIONS,
             SetPlayerInventoryOptionsPacket::packet_id()
@@ -2426,7 +2148,6 @@ mod dispatch_wiring_tests {
 
     #[test]
     fn toggle_crafter_slot_request_id_matches_real_packet_id() {
-        // Regression: the debug-only packet_name() table says 206 here; the real ID is 306.
         assert_eq!(
             packet_ids::TOGGLE_CRAFTER_SLOT_REQUEST,
             ToggleCrafterSlotRequestPacket::packet_id()
@@ -2440,7 +2161,6 @@ mod dispatch_wiring_tests {
 
     #[test]
     fn lectern_update_id_matches_real_packet_id() {
-        // Regression: the debug-only packet_name() table says 124 here; the real ID is 104.
         assert_eq!(packet_ids::LECTERN_UPDATE, LecternUpdatePacket::PACKET_ID);
     }
 
@@ -2482,10 +2202,6 @@ mod dispatch_wiring_tests {
     fn inbound_editor_packet_converters_preserve_live_translator_fields() {
         let block = convert_block_pick_request_packet(BlockPickRequestPacket { block_position: bedrock_protocol_rs::types::Vector3i::new(1, 2, 3), add_user_data: true, hotbar_slot: 5 });
         assert_eq!((block.x, block.y, block.z, block.include_data, block.hotbar_slot), (1, 2, 3, true, 5));
-        let book = convert_book_edit_packet(BookEditPacket { action: bedrock_protocol_rs::packet::BookEditAction::SignBook, inventory_slot: 1, title: "Title".into(), author: "Author".into(), ..Default::default() }).unwrap();
-        assert_eq!(book.action, ServerboundBookEditAction::Sign);
-        assert_eq!((book.title, book.author), ("Title".to_string(), "Author".to_string()));
-        assert!(convert_book_edit_packet(BookEditPacket { inventory_slot: 256, ..Default::default() }).is_none());
     }
 
     #[test]
@@ -2555,23 +2271,6 @@ mod dispatch_wiring_tests {
             };
             assert_eq!(convert_interact_packet(pkt).action, expected);
         }
-    }
-
-    #[test]
-    fn convert_block_entity_data_packet_maps_position_and_nbt_without_transposing_axes() {
-        use bedrock_protocol_rs::packet::BlockPosition;
-
-        let pkt = BlockEntityDataPacket {
-            block_position: BlockPosition {
-                x: 10,
-                y: 20,
-                z: -30,
-            },
-            data: vec![1, 2, 3],
-        };
-        let serverbound = convert_block_entity_data_packet(pkt);
-        assert_eq!((serverbound.x, serverbound.y, serverbound.z), (10, 20, -30));
-        assert_eq!(serverbound.nbt, vec![1, 2, 3]);
     }
 
     #[test]

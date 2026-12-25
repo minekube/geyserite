@@ -485,11 +485,9 @@ fn legacy_waypoint_texture(distance_squared: f32) -> i32 {
     }
 }
 
-fn waypoint_group_uuid(waypoint: &WaypointData) -> Uuid {
-    waypoint.identity.uuid().unwrap_or_else(|| {
-        Uuid::parse_str(&waypoint.identity.cache_key())
-            .expect("Java string waypoint IDs must contain a UUID")
-    })
+/// Bedrock needs a UUID, but servers may use any text as the id
+fn waypoint_group_uuid(waypoint: &WaypointData) -> Option<Uuid> {
+    waypoint.identity.uuid().or_else(|| Uuid::parse_str(&waypoint.identity.cache_key()).ok())
 }
 
 /// Ported from: `AzimuthWaypoint.updatePosition()` - "Unintuitively, the
@@ -613,8 +611,11 @@ impl WaypointCache {
                 let Some(kind) = kind_for_payload(payload) else {
                     return;
                 };
+                let Some(group_uuid) = waypoint_group_uuid(&waypoint) else {
+                    tracing::warn!("The id of a waypoint isn't a UUID");
+                    return;
+                };
                 let color = resolve_waypoint_color(&waypoint);
-                let group_uuid = waypoint_group_uuid(&waypoint);
                 let style_identifier =
                     Identifier::parse(&waypoint.icon.style).unwrap_or_else(|error| {
                         let _ = error;
@@ -636,7 +637,8 @@ impl WaypointCache {
                     kind,
                 );
 
-                if let Some(uuid) = uuid {
+                // Newer clients get the color with the waypoint
+                if let Some(uuid) = uuid.filter(|_| !uses_native_packet) {
                     self.waypoint_colors.insert(uuid, color);
                 }
                 if let Some(ref player) = legacy_player {
@@ -683,7 +685,7 @@ impl WaypointCache {
         session.send_packet(&remove_packet);
 
         // Not through the session, because this cache is locked right now
-        let color = self.get_color(&player.uuid()).unwrap_or_default();
+        let color = self.get_color(&player.uuid()).unwrap_or_default().to_argb();
         let entry = build_colored_entry(session, &Avatar::player(player), color);
         session.send_packet(&PlayerListPacket::add(vec![entry]));
     }
@@ -749,7 +751,6 @@ impl WaypointCache {
     /// Note: Use `GeyserSession::clear_waypoints()` to also send the locatorBar game rule update
     pub fn clear(&mut self) {
         self.waypoints.clear();
-        self.waypoint_colors.clear();
     }
 
     /// Tick the waypoint cache (for animations, updates, etc.)
@@ -838,6 +839,20 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn an_id_that_is_no_uuid_shows_nothing() {
+        let session = GeyserSession::for_test().await;
+        let waypoint = WaypointData {
+            identity: WaypointIdentity::Id("home".to_string()),
+            icon: Default::default(),
+            payload: Some(WaypointPayload::Vec3i { x: 0, y: 0, z: 0 }),
+        };
+        let mut cache = WaypointCache::new();
+        cache.handle_packet(&session, WaypointOperation::Track, waypoint);
+        assert!(cache.is_empty());
+        assert!(session.take_sent::<LocatorBarPacket>().is_empty());
+    }
+
     #[test]
     fn test_distance_squared() {
         let a = Vector3f::new(0.0, 0.0, 0.0);
@@ -863,7 +878,28 @@ mod tests {
             icon: Default::default(),
             payload: Some(WaypointPayload::Vec3i { x: 0, y: 0, z: 0 }),
         };
-        assert_eq!(waypoint_group_uuid(&waypoint), uuid);
+        assert_eq!(waypoint_group_uuid(&waypoint), Some(uuid));
+    }
+
+    #[tokio::test]
+    async fn only_clients_before_26_10_need_the_player_list() {
+        let session = GeyserSession::for_test().await;
+        let uuid = Uuid::from_u128(5);
+        let waypoint = || WaypointData {
+            identity: WaypointIdentity::Uuid(uuid),
+            icon: Default::default(),
+            payload: Some(WaypointPayload::Vec3i { x: 1, y: 2, z: 3 }),
+        };
+        for (version, is_native) in [(924, false), (crate::network::DEFAULT_BEDROCK_PROTOCOL, true)] {
+            session.upstream().write().set_protocol_version(version);
+            session.handle_waypoint(WaypointOperation::Track, waypoint());
+            assert_eq!(session.take_sent::<LocatorBarPacket>().len(), usize::from(is_native));
+            assert_eq!(session.take_sent::<PlayerListPacket>().is_empty(), is_native);
+            assert_eq!(session.take_sent::<PlayerLocationPacket>().is_empty(), is_native);
+            assert_eq!(session.waypoint_color(&uuid).is_none(), is_native);
+            session.handle_waypoint(WaypointOperation::Untrack, waypoint());
+            session.sent_packets.lock().clear();
+        }
     }
 
     #[test]

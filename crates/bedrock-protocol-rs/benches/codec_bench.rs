@@ -109,7 +109,7 @@ fn packet_serialize_benchmark(c: &mut Criterion) {
         let mut buf = BytesMut::with_capacity(256);
         b.iter(|| {
             buf.clear();
-            black_box(set_title.serialize(&mut buf, 712).unwrap());
+            black_box(set_title.serialize(&mut buf, 2169).unwrap());
         });
     });
 
@@ -123,12 +123,13 @@ fn packet_serialize_benchmark(c: &mut Criterion) {
         xuid: "12345".to_string(),
         platform_chat_id: "".to_string(),
         filtered_message: "Hello everyone!".to_string(),
+        ..Default::default()
     };
     group.bench_function("text", |b| {
         let mut buf = BytesMut::with_capacity(512);
         b.iter(|| {
             buf.clear();
-            black_box(text.serialize(&mut buf, 712).unwrap());
+            black_box(text.serialize(&mut buf, 2169).unwrap());
         });
     });
 
@@ -155,7 +156,7 @@ fn packet_deserialize_benchmark(c: &mut Criterion) {
         filtered_title_text: "Hello World".to_string(),
     };
     let mut set_title_buf = BytesMut::new();
-    set_title.serialize(&mut set_title_buf, 712).unwrap();
+    set_title.serialize(&mut set_title_buf, 2169).unwrap();
     let set_title_bytes = set_title_buf.freeze();
 
     let text = TextPacket {
@@ -167,9 +168,10 @@ fn packet_deserialize_benchmark(c: &mut Criterion) {
         xuid: "12345".to_string(),
         platform_chat_id: "".to_string(),
         filtered_message: "Hello everyone!".to_string(),
+        ..Default::default()
     };
     let mut text_buf = BytesMut::new();
-    text.serialize(&mut text_buf, 712).unwrap();
+    text.serialize(&mut text_buf, 2169).unwrap();
     let text_bytes = text_buf.freeze();
 
     group.bench_function("set_time", |b| {
@@ -182,14 +184,14 @@ fn packet_deserialize_benchmark(c: &mut Criterion) {
     group.bench_function("set_title", |b| {
         b.iter(|| {
             let mut buf = set_title_bytes.clone();
-            black_box(SetTitlePacket::deserialize(&mut buf, 712).unwrap())
+            black_box(SetTitlePacket::deserialize(&mut buf, 2169).unwrap())
         });
     });
 
     group.bench_function("text", |b| {
         b.iter(|| {
             let mut buf = text_bytes.clone();
-            black_box(TextPacket::deserialize(&mut buf, 712).unwrap())
+            black_box(TextPacket::deserialize(&mut buf, 2169).unwrap())
         });
     });
 

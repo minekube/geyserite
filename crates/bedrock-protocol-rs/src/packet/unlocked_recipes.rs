@@ -8,9 +8,8 @@
 //! Packet ID: 199 (since v575)
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Action type for unlocked recipes
@@ -55,20 +54,6 @@ pub struct UnlockedRecipesPacket {
 
     /// List of unlocked recipe identifiers
     pub unlocked_recipes: Vec<String>,
-}
-
-impl BedrockPacket for UnlockedRecipesPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for UnlockedRecipesPacket {

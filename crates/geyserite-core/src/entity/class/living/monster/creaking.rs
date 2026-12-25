@@ -72,13 +72,7 @@ impl CreakingEntity {
         );
         tag.insert("CreakingAmount".to_string(), Value::Int(20));
         tag.insert("HeartAmount".to_string(), Value::Int(20));
-        match nbtx::to_net_bytes(&Value::Compound(tag)) {
-            Ok(bytes) => {
-                // This packet has the compound without the type and the empty name before it
-                let packet = LevelEventGenericPacket::new(PARTICLE_CREAKING_HEART_TRIAL);
-                cx.session.send_packet(&packet.with_tag(bytes[2..].to_vec()));
-            }
-            Err(error) => tracing::warn!("Can't write the trail of a creaking: {error}"),
-        }
+        let packet = LevelEventGenericPacket::new(PARTICLE_CREAKING_HEART_TRIAL);
+        cx.session.send_packet(&packet.with_tag(tag));
     }
 }

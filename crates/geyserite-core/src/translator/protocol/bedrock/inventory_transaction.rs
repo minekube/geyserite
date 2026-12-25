@@ -652,7 +652,8 @@ fn relative_entity_click(
 mod tests {
     use super::*;
     use crate::inventory::holder::block::block_state_id;
-    use bedrock_protocol_rs::packet::{BlockPosition, InventoryActionData, InventorySource, ItemData};
+    use bedrock_protocol_rs::packet::{InventoryActionData, InventorySource, ItemData};
+    use bedrock_protocol_rs::types::Vector3i;
     use bytes::{Bytes, BytesMut};
     use geyserite_protocol_java::packets::serverbound::{
         ServerboundContainerClickPacket, ServerboundPlayerActionPacket,
@@ -728,7 +729,7 @@ mod tests {
         session.chunk_cache().write().update_block(1, 0, 1, block_state_id(state));
         session.set_last_interaction_time(0);
         let packet = InventoryTransactionPacket {
-            block_position: BlockPosition { x: 1, y: 0, z: 1 },
+            block_position: Vector3i { x: 1, y: 0, z: 1 },
             block_face: 1,
             click_position: Vector3f::new(0.5, 1.0, 0.5),
             ..held(session, InventoryTransactionType::ItemUse)
@@ -838,7 +839,7 @@ mod tests {
         let bad_slot = |packet: &mut InventoryTransactionPacket| packet.hotbar_slot = -1;
         for change in [&far as &dyn Fn(&mut _), &beside, &other_item, &bad_slot] {
             let mut packet = InventoryTransactionPacket {
-                block_position: BlockPosition { x: 1, y: 0, z: 1 },
+                block_position: Vector3i { x: 1, y: 0, z: 1 },
                 block_face: 1,
                 ..held(&session, InventoryTransactionType::ItemUse)
             };
@@ -860,7 +861,7 @@ mod tests {
         assert_eq!(sent(&session), [USE_ON]);
 
         let again = InventoryTransactionPacket {
-            block_position: BlockPosition { x: 1, y: 0, z: 1 },
+            block_position: Vector3i { x: 1, y: 0, z: 1 },
             block_face: 1,
             ..held(&session, InventoryTransactionType::ItemUse)
         };

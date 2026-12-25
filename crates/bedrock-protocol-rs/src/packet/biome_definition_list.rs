@@ -25,7 +25,7 @@
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Packet ID: 122
@@ -93,20 +93,6 @@ impl BiomeDefinitionListPacket {
             biomes_data: Vec::new(),
             biomes: Some(biomes),
         }
-    }
-}
-
-impl BedrockPacket for BiomeDefinitionListPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::BiomeDefinitionList
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 
@@ -1429,7 +1415,7 @@ fn read_array<T>(
     mut reader: impl FnMut(&mut Bytes) -> Result<T, ProtocolError>,
 ) -> Result<Vec<T>, ProtocolError> {
     let count = buf.read_unsigned_var_int()? as usize;
-    let mut values = Vec::with_capacity(count);
+    let mut values = Vec::new();
     for _ in 0..count {
         values.push(reader(buf)?);
     }
@@ -1762,10 +1748,6 @@ mod tests {
     fn test_packet_id() {
         assert_eq!(BiomeDefinitionListPacket::PACKET_ID, 122);
         assert_eq!(BiomeDefinitionListPacket::packet_id(), 122);
-        assert_eq!(
-            BiomeDefinitionListPacket::default().packet_type(),
-            BedrockPacketType::BiomeDefinitionList
-        );
     }
 
     #[test]

@@ -6,7 +6,7 @@
 //! Handles hotbar slot selection from the Java server.
 //! Sends a PlayerHotbarPacket to the Bedrock client to sync the selected slot.
 
-use bedrock_protocol_rs::packet::{ContainerId, PlayerHotbarPacket};
+use bedrock_protocol_rs::packet::PlayerHotbarPacket;
 use geyserite_protocol_java::packets::clientbound::ClientboundSetHeldSlotPacket;
 
 use crate::session::GeyserSession;
@@ -21,8 +21,8 @@ pub struct JavaSetHeldSlotTranslator;
 impl PacketTranslator<ClientboundSetHeldSlotPacket> for JavaSetHeldSlotTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetHeldSlotPacket) {
         let hotbar_packet = PlayerHotbarPacket {
-            selected_hotbar_slot: packet.slot as u32,
-            container_id: ContainerId::Inventory,
+            selected_hotbar_slot: packet.slot as i32,
+            container_id: 0,
             select_hotbar_slot: true,
         };
 

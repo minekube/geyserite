@@ -19,7 +19,7 @@
 
 use bytes::{Bytes, BytesMut};
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite, Vector3i};
 
 /// `BlockChangeEntry.MessageType` - controls how the client reconciles this
@@ -159,25 +159,11 @@ impl UpdateSubChunkBlocksPacket {
 
     fn read_array(buf: &mut Bytes, version: i32) -> Result<Vec<SubChunkBlockChangeEntry>, ProtocolError> {
         let count = buf.read_unsigned_var_int()?;
-        let mut entries = Vec::with_capacity(count as usize);
+        let mut entries = Vec::new();
         for _ in 0..count {
             entries.push(Self::read_entry(buf, version)?);
         }
         Ok(entries)
-    }
-}
-
-impl BedrockPacket for UpdateSubChunkBlocksPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::UpdateSubChunkBlocks
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 

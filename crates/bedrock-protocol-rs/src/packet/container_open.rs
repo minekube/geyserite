@@ -12,7 +12,7 @@
 
 use bytes::{Bytes, BytesMut};
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Container types for inventory windows
@@ -63,6 +63,9 @@ pub enum ContainerType {
     DecoratedPot = 35,
     /// @since v630
     Crafter = 36,
+    DataDrivenContainer = 37,
+    DiscPress = 38,
+    VirtualContainer = 39,
 }
 
 impl ContainerType {
@@ -113,8 +116,20 @@ impl ContainerType {
             34 => Some(Self::ChestBoat),
             35 => Some(Self::DecoratedPot),
             36 => Some(Self::Crafter),
+            37 => Some(Self::DataDrivenContainer),
+            38 => Some(Self::DiscPress),
+            39 => Some(Self::VirtualContainer),
             _ => None,
         }
+    }
+}
+
+impl crate::wire::WireInt for ContainerType {
+    fn to_wire(self) -> i64 {
+        self as i64
+    }
+    fn from_wire(value: i64) -> crate::types::ProtocolResult<Self> {
+        Self::from_id(value as i8).ok_or(ProtocolError::InvalidEnumValue(value as i32))
     }
 }
 
@@ -172,20 +187,6 @@ impl ContainerOpenPacket {
             block_position_z: 0,
             unique_entity_id,
         }
-    }
-}
-
-impl BedrockPacket for ContainerOpenPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ContainerOpen
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 

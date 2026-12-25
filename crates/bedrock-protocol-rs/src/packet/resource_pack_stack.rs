@@ -13,10 +13,9 @@
 //!
 //! Sent by the server to specify the resource pack stack order.
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
+use bytes::{BufMut, Bytes, BytesMut};
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Information about a resource pack in the stack
@@ -64,7 +63,7 @@ impl ExperimentData {
     pub fn deserialize(buf: &mut Bytes) -> Result<Self, ProtocolError> {
         Ok(Self {
             name: buf.read_string()?,
-            enabled: buf.get_u8() != 0,
+            enabled: buf.read_u8()? != 0,
         })
     }
 }
@@ -90,20 +89,6 @@ pub struct ResourcePackStackPacket {
     pub experiments_previously_toggled: bool,
     /// Whether this world has editor packs (v671+)
     pub has_editor_packs: bool,
-}
-
-impl BedrockPacket for ResourcePackStackPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ResourcePackStack
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for ResourcePackStackPacket {
@@ -165,7 +150,7 @@ impl VersionedPacket for ResourcePackStackPacket {
     }
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
-        let forced_to_accept = buf.get_u8() != 0;
+        let forced_to_accept = buf.read_u8()? != 0;
 
         let (
             behavior_packs,
@@ -177,21 +162,21 @@ impl VersionedPacket for ResourcePackStackPacket {
         ) = if version >= 898 {
             // v898+: Only resource packs, no behavior packs
             let resource_count = buf.read_unsigned_var_int()? as usize;
-            let mut resource_packs = Vec::with_capacity(resource_count);
+            let mut resource_packs = Vec::new();
             for _ in 0..resource_count {
                 resource_packs.push(ResourcePackStackEntry::deserialize(buf, version)?);
             }
 
             let game_version = buf.read_string()?;
 
-            let exp_count = buf.get_i32_le() as usize;
-            let mut experiments = Vec::with_capacity(exp_count);
+            let exp_count = buf.read_i32_le()? as usize;
+            let mut experiments = Vec::new();
             for _ in 0..exp_count {
                 experiments.push(ExperimentData::deserialize(buf)?);
             }
-            let experiments_previously_toggled = buf.get_u8() != 0;
+            let experiments_previously_toggled = buf.read_u8()? != 0;
 
-            let has_editor_packs = buf.get_u8() != 0;
+            let has_editor_packs = buf.read_u8()? != 0;
 
             (
                 Vec::new(),
@@ -204,13 +189,13 @@ impl VersionedPacket for ResourcePackStackPacket {
         } else {
             // v291-v697: Both behavior packs and resource packs
             let behavior_count = buf.read_unsigned_var_int()? as usize;
-            let mut behavior_packs = Vec::with_capacity(behavior_count);
+            let mut behavior_packs = Vec::new();
             for _ in 0..behavior_count {
                 behavior_packs.push(ResourcePackStackEntry::deserialize(buf, version)?);
             }
 
             let resource_count = buf.read_unsigned_var_int()? as usize;
-            let mut resource_packs = Vec::with_capacity(resource_count);
+            let mut resource_packs = Vec::new();
             for _ in 0..resource_count {
                 resource_packs.push(ResourcePackStackEntry::deserialize(buf, version)?);
             }
@@ -219,12 +204,12 @@ impl VersionedPacket for ResourcePackStackPacket {
             let (game_version, experiments, experiments_previously_toggled) = if version >= 419 {
                 let game_version = buf.read_string()?;
 
-                let exp_count = buf.get_i32_le() as usize;
-                let mut experiments = Vec::with_capacity(exp_count);
+                let exp_count = buf.read_i32_le()? as usize;
+                let mut experiments = Vec::new();
                 for _ in 0..exp_count {
                     experiments.push(ExperimentData::deserialize(buf)?);
                 }
-                let experiments_previously_toggled = buf.get_u8() != 0;
+                let experiments_previously_toggled = buf.read_u8()? != 0;
 
                 (game_version, experiments, experiments_previously_toggled)
             } else {
@@ -233,7 +218,7 @@ impl VersionedPacket for ResourcePackStackPacket {
 
             // v671+: hasEditorPacks
             let has_editor_packs = if version >= 671 {
-                buf.get_u8() != 0
+                buf.read_u8()? != 0
             } else {
                 false
             };

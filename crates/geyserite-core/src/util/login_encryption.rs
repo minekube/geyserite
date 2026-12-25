@@ -9,18 +9,6 @@
 use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
 
-/// Sentinel timestamp value for the form image loading workaround.
-///
-/// This negative timestamp is used by `BedrockNetworkStackLatencyTranslator`
-/// to detect when a latency response is actually a signal that form images
-/// have finished loading. When the translator sees this specific timestamp,
-/// it knows to resume the login flow rather than treating it as a real
-/// network latency measurement.
-///
-/// See: BedrockNetworkStackLatencyTranslator for the handling logic.
-#[allow(dead_code)]
-const MAGIC_FORM_IMAGE_HACK_TIMESTAMP: i64 = -1234567890;
-
 /// Chat color codes for formatting
 mod chat_color {
     pub const AQUA: &str = "§b";

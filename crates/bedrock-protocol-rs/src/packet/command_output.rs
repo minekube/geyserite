@@ -112,7 +112,7 @@ impl CommandOutputMessage {
         let internal = buf.get_u8() != 0;
         let message_id = buf.read_string()?;
         let param_count = buf.read_unsigned_var_int()?;
-        let mut parameters = Vec::with_capacity(param_count as usize);
+        let mut parameters = Vec::new();
         for _ in 0..param_count {
             parameters.push(buf.read_string()?);
         }
@@ -139,7 +139,7 @@ impl CommandOutputMessage {
         }
         let internal = buf.get_u8() != 0;
         let param_count = buf.read_unsigned_var_int()?;
-        let mut parameters = Vec::with_capacity(param_count as usize);
+        let mut parameters = Vec::new();
         for _ in 0..param_count {
             parameters.push(buf.read_string()?);
         }
@@ -237,7 +237,7 @@ impl VersionedPacket for CommandOutputPacket {
 
             // Messages array
             let msg_count = buf.read_unsigned_var_int()?;
-            let mut messages = Vec::with_capacity(msg_count as usize);
+            let mut messages = Vec::new();
             for _ in 0..msg_count {
                 messages.push(CommandOutputMessage::deserialize_v898(buf)?);
             }
@@ -270,7 +270,7 @@ impl VersionedPacket for CommandOutputPacket {
 
             // Messages array
             let msg_count = buf.read_unsigned_var_int()?;
-            let mut messages = Vec::with_capacity(msg_count as usize);
+            let mut messages = Vec::new();
             for _ in 0..msg_count {
                 messages.push(CommandOutputMessage::deserialize_v291(buf)?);
             }

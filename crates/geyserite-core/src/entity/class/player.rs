@@ -8,9 +8,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{
-    Ability, AbilityCommandPermission, AbilityLayer, AbilityLayerType, AbilityPlayerPermission, AddPlayerPacket,
-    EntityLinkData, EntityLinkType, MoveMode, MovePlayerPacket, SetEntityLinkPacket, TeleportationCause,
-    BUILD_PLATFORM_UNKNOWN,
+    Ability, AbilityLayer, AbilityLayerType, AddPlayerPacket, EntityLinkData, EntityLinkType, MoveMode,
+    MovePlayerPacket, SetEntityLinkPacket, TeleportationCause, UpdateAbilitiesPacket, BUILD_PLATFORM_UNKNOWN,
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use geyserite_api::{EventBus, ServerAttachParrotsEvent};
@@ -56,23 +55,16 @@ impl EntityClass for AvatarEntity {
         let packet = AddPlayerPacket {
             uuid: base.uuid(),
             username: cx.username(),
-            unique_entity_id: geyser_id as i64,
             runtime_entity_id: geyser_id,
             // Only here, Bedrock has the position at the feet
             position: base::spawn_position(cx.session, base.position()).into(),
             motion: base.motion().into(),
             rotation: base.bedrock_rotation().into(),
             hand: cx.item_data(&cx.main_hand()),
-            game_type: Default::default(),
             metadata: base.take_entity_data(),
-            properties: Default::default(),
-            player_permission: AbilityPlayerPermission::Member,
-            command_permission: AbilityCommandPermission::Any,
-            ability_layers: vec![abilities],
-            entity_links: Vec::new(),
-            platform_chat_id: String::new(),
-            device_id: String::new(),
+            abilities: UpdateAbilitiesPacket::new(geyser_id as i64).add_layer(abilities),
             build_platform: BUILD_PLATFORM_UNKNOWN,
+            ..Default::default()
         };
         base.set_valid(true);
         cx.session.send_packet(&packet);

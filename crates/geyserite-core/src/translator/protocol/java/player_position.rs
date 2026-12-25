@@ -121,6 +121,7 @@ fn spawn(session: &GeyserSession, packet: &ClientboundPlayerPositionPacket, posi
     // The client ignores the rotation above
     player.update_own_rotation(session, yaw, pitch, yaw);
     session.set_spawned(true);
+    session.send_pending_floodgate_skin();
 
     // The player has to leave (0, 32767, 0) before their movement counts
     session.set_unconfirmed_teleport(Some(TeleportCache::new(
@@ -260,8 +261,15 @@ mod tests {
     async fn the_first_teleport_puts_the_player_into_the_world() {
         let session = standing_player().await;
         session.set_spawned(false);
+        session.send_floodgate_skin(crate::skin::ConvertedSkin {
+            value: "java".to_string(),
+            signature: "signed".to_string(),
+        });
+        assert!(session.sent_java_packets.lock().is_empty());
         session.sent_packets.lock().clear();
-        let sent = translate(&session, teleport(vector(-0.5, 70.0, 3.5), &[]));
+        let mut sent = translate(&session, teleport(vector(-0.5, 70.0, 3.5), &[]));
+        let skin = sent.iter().position(|(_, packet)| packet.ends_with(b"java\0signed"));
+        sent.remove(skin.expect("the skin has waited for the player to spawn"));
         assert_eq!(sent, accepted(-0.5, 70.0, 3.5, 90.0, 10.0));
         assert!(session.is_spawned());
 

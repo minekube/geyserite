@@ -56,13 +56,22 @@ pub enum FormValue {
 pub type FormResponseHandler = Box<dyn Fn(FormResponse) + Send + Sync>;
 
 /// Internal form data
-struct FormData {
+pub struct FormData {
     /// Form type
     form_type: FormType,
     /// JSON data for the form (used for resending)
     json_data: Option<String>,
     /// Response handler
     handler: Option<FormResponseHandler>,
+}
+
+impl FormData {
+    /// Tells the handler that the player closed the form.
+    pub fn close(self) {
+        if let Some(handler) = self.handler {
+            handler(FormResponse::Cancelled);
+        }
+    }
 }
 
 /// Cache for managing forms and their response handlers
@@ -116,14 +125,6 @@ impl FormCache {
         }
     }
 
-    /// Mark a form as sent
-    ///
-    /// Note: sent_form_ids tracking was removed in 15a7df7ea.
-    /// This method is kept for API compatibility but is now a no-op.
-    pub fn mark_sent(&self, _form_id: u32) {
-        // No-op: sent_form_ids tracking removed in 15a7df7ea
-    }
-
     /// Check if there's a form open
     ///
     /// Simplified in 15a7df7ea to just check if forms map is non-empty.
@@ -131,28 +132,15 @@ impl FormCache {
         !self.forms.read().is_empty()
     }
 
-    /// Get all forms that should be resent
-    ///
-    /// Returns a list of (form_id, json_data) for all forms that have stored JSON data.
-    /// Based on Java's FormCache.resendAllForms() which iterates through all forms.
-    pub fn get_forms_to_resend(&self) -> Vec<(u32, String)> {
+    /// The forms that have their JSON, in the order they were added
+    pub fn forms_to_send(&self) -> Vec<(u32, FormType, String)> {
         let forms = self.forms.read();
+        let forms = forms.iter().filter_map(|(&id, form)| {
+            form.json_data.clone().map(|json| (id, form.form_type, json))
+        });
+        let mut forms: Vec<_> = forms.collect();
+        forms.sort_unstable_by_key(|(id, ..)| *id);
         forms
-            .iter()
-            .filter_map(|(&id, data)| data.json_data.as_ref().map(|json| (id, json.clone())))
-            .collect()
-    }
-
-    /// Get all forms in the cache
-    ///
-    /// Returns a list of (form_id, json_data) for all forms that have stored JSON data.
-    /// Updated in 15a7df7ea — sent_form_ids tracking was removed.
-    pub fn get_all_forms(&self) -> Vec<(u32, String)> {
-        let forms = self.forms.read();
-        forms
-            .iter()
-            .filter_map(|(&id, data)| data.json_data.as_ref().map(|json| (id, json.clone())))
-            .collect()
     }
 
     /// Handle a form response
@@ -237,23 +225,9 @@ impl FormCache {
         }
     }
 
-    /// Close all forms by draining them and calling handlers with empty response
-    ///
-    /// Ported from: FormCache.closeForms() updated in 15a7df7ea.
-    /// Copies forms, clears the map, then calls each handler with cancelled response.
-    pub fn close_all_forms(&self) {
-        // Copy and clear atomically to avoid race conditions
-        let forms: HashMap<u32, FormData> = {
-            let mut lock = self.forms.write();
-            std::mem::take(&mut *lock)
-        };
-
-        // Call each handler with cancelled response
-        for (_id, form_data) in forms {
-            if let Some(handler) = form_data.handler {
-                handler(FormResponse::Cancelled);
-            }
-        }
+    /// Removes all forms. Handlers may add new ones, so close them after this.
+    pub fn take_forms(&self) -> Vec<FormData> {
+        std::mem::take(&mut *self.forms.write()).into_values().collect()
     }
 
     /// Clear all forms (e.g., on disconnect)
@@ -295,7 +269,6 @@ mod tests {
             })),
         );
 
-        cache.mark_sent(form_id);
         assert!(cache.has_form_open());
 
         let result = cache.handle_response(form_id, Some("1"));
@@ -320,7 +293,6 @@ mod tests {
             })),
         );
 
-        cache.mark_sent(form_id);
         let result = cache.handle_response(form_id, Some("[null, true, \"test\"]"));
         assert!(result);
         assert!(handled.load(Ordering::Acquire));
@@ -341,7 +313,6 @@ mod tests {
             })),
         );
 
-        cache.mark_sent(form_id);
         let result = cache.handle_response(form_id, None);
         assert!(result);
         assert!(cancelled.load(Ordering::Acquire));

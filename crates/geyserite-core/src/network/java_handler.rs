@@ -22,7 +22,7 @@ use geyserite_protocol_java::packets::clientbound::WaypointOperation as JavaWire
 use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::state::ProtocolState;
 use geyserite_protocol_java::MINECRAFT_CODEC;
-use tracing::{warn};
+use tracing::warn;
 
 use crate::session::cache::WaypointOperation;
 use crate::session::GeyserSession;
@@ -1314,64 +1314,14 @@ impl JavaPacketHandler {
 
     fn handle_recipe_book_remove(&self, data: &mut Bytes) {
         match ClientboundRecipeBookRemovePacket::deserialize(data) {
-            Ok(pkt) => {
-                let translator_pkt = crate::translator::protocol::java::recipe_book_remove::ClientboundRecipeBookRemovePacket {
-                    recipes: pkt.recipes,
-                };
-                JavaRecipeBookRemoveTranslator.translate(&self.session, translator_pkt);
-            }
+            Ok(pkt) => JavaRecipeBookRemoveTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode RecipeBookRemove packet: {}", e),
         }
     }
 
     fn handle_update_advancements(&self, data: &mut Bytes) {
-        use crate::translator::protocol::java::update_advancements::{
-            JavaAdvancement, JavaAdvancementDisplayData, JavaAdvancementType,
-        };
-        use std::collections::HashMap;
-
         match ClientboundUpdateAdvancementsPacket::deserialize(data) {
-            Ok(pkt) => {
-                // Convert protocol advancements to translator advancements
-                let advancements: Vec<JavaAdvancement> = pkt.advancements.into_iter().map(|a| {
-                    let display_data = a.display.map(|d| {
-                        let advancement_type = match d.frame_type {
-                            1 => JavaAdvancementType::Challenge,
-                            2 => JavaAdvancementType::Goal,
-                            _ => JavaAdvancementType::Task,
-                        };
-                        JavaAdvancementDisplayData {
-                            title: d.title,
-                            description: d.description,
-                            hidden: (d.flags & 0x4) != 0,
-                            show_toast: (d.flags & 0x2) != 0,
-                            advancement_type,
-                        }
-                    });
-                    JavaAdvancement {
-                        id: a.id,
-                        parent_id: a.parent,
-                        display_data,
-                        requirements: a.requirements,
-                    }
-                }).collect();
-
-                // Convert progress
-                let progress: HashMap<String, HashMap<String, i64>> = pkt.progress.into_iter().map(|(adv_id, criteria)| {
-                    let criteria_map: HashMap<String, i64> = criteria.into_iter()
-                        .filter_map(|c| c.achieved.map(|ts| (c.criterion, ts)))
-                        .collect();
-                    (adv_id, criteria_map)
-                }).collect();
-
-                let translator_pkt = crate::translator::protocol::java::update_advancements::ClientboundUpdateAdvancementsPacket {
-                    reset: pkt.reset,
-                    advancements,
-                    removed_advancements: pkt.removed,
-                    progress,
-                };
-                JavaUpdateAdvancementsTranslator.translate(&self.session, translator_pkt);
-            }
+            Ok(pkt) => JavaUpdateAdvancementsTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode UpdateAdvancements packet: {}", e),
         }
     }

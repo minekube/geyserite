@@ -8,9 +8,8 @@
 //! Packet ID: 121 (varies by version)
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// 3D position as integers (block coordinates)
@@ -64,20 +63,6 @@ pub struct NetworkChunkPublisherUpdatePacket {
     pub saved_chunks: Vec<ChunkPos>,
 }
 
-impl BedrockPacket for NetworkChunkPublisherUpdatePacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown // Not in enum yet
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
 impl VersionedPacket for NetworkChunkPublisherUpdatePacket {
     fn packet_id() -> u32 {
         121
@@ -120,7 +105,7 @@ impl VersionedPacket for NetworkChunkPublisherUpdatePacket {
         // v544+: savedChunks array
         let saved_chunks = if version >= 544 && buf.remaining() >= 4 {
             let count = buf.get_i32_le();
-            let mut chunks = Vec::with_capacity(count.max(0) as usize);
+            let mut chunks = Vec::new();
 
             for _ in 0..count {
                 let chunk_x = buf.read_var_int()?;

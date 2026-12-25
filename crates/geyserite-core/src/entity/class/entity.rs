@@ -58,16 +58,14 @@ pub fn spawn(cx: Cx) {
         unique_entity_id: geyser_id as i64,
         runtime_entity_id: geyser_id,
         identifier: cx.entity.bedrock_definition().identifier().to_string(),
-        entity_type: 0,
         position: (position.x, position.y, position.z),
         motion: (motion.x, motion.y, motion.z),
         rotation: (base.pitch(), base.yaw()),
         head_rotation: base.head_yaw(),
         body_rotation: base.yaw(),
-        attributes: Vec::new(),
         metadata: base.take_entity_data(),
         properties: EntityProperties { int_properties, float_properties },
-        entity_links: Vec::new(),
+        ..Default::default()
     };
     cx.class().add_spawn_data(cx, &mut packet);
     base.set_valid(true);

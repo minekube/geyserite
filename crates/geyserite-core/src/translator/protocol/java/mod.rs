@@ -120,9 +120,7 @@ pub mod update_enabled_features;
 pub mod update_recipes;
 
 pub use add_entity::JavaAddEntityTranslator;
-pub use award_stats::{
-    ClientboundAwardStatsPacket, JavaAwardStatsTranslator, Statistic, StatisticCategory,
-};
+pub use award_stats::JavaAwardStatsTranslator;
 pub use code_of_conduct::{ClientboundCodeOfConductPacket, JavaCodeOfConductTranslator};
 pub use block_destruction::{
     BlockBreakStage, ClientboundBlockDestructionPacket, JavaBlockDestructionTranslator,
@@ -145,7 +143,7 @@ pub use hurt_animation::JavaHurtAnimationTranslator;
 pub use initialize_border::JavaInitializeBorderTranslator;
 pub use keep_alive::JavaKeepAliveTranslator;
 pub use level_chunk_with_light::JavaLevelChunkWithLightTranslator;
-pub use level_event::{ClientboundLevelEventPacket, JavaLevelEventTranslator, LevelEvent};
+pub use level_event::{ClientboundLevelEventPacket, JavaLevelEventTranslator};
 pub use level_particles::{
     ClientboundLevelParticlesPacket, JavaLevelParticlesTranslator, ParticleType,
 };
@@ -207,9 +205,7 @@ pub use update_tags::JavaUpdateTagsTranslator;
 pub use set_passengers::{ClientboundSetPassengersPacket, JavaSetPassengersTranslator};
 pub use block_entity_data::{ClientboundBlockEntityDataPacket, JavaBlockEntityDataTranslator};
 pub use take_item_entity::{ClientboundTakeItemEntityPacket, JavaTakeItemEntityTranslator};
-pub use boss_event::{
-    BossBarColor, BossBarDivision, BossEventAction, ClientboundBossEventPacket, JavaBossEventTranslator,
-};
+pub use boss_event::JavaBossEventTranslator;
 pub use set_entity_data::{
     ClientboundSetEntityDataPacket, JavaSetEntityDataTranslator,
 };
@@ -226,13 +222,8 @@ pub use entity_position_sync::{
 };
 pub use open_sign_editor::{ClientboundOpenSignEditorPacket, JavaOpenSignEditorTranslator};
 pub use cooldown::{ClientboundCooldownPacket, JavaCooldownTranslator};
-pub use select_advancements_tab::{
-    ClientboundSelectAdvancementsTabPacket, JavaSelectAdvancementsTabTranslator,
-};
-pub use update_advancements::{
-    ClientboundUpdateAdvancementsPacket, JavaAdvancement, JavaAdvancementDisplayData,
-    JavaAdvancementType, JavaUpdateAdvancementsTranslator,
-};
+pub use select_advancements_tab::JavaSelectAdvancementsTabTranslator;
+pub use update_advancements::JavaUpdateAdvancementsTranslator;
 pub use server_links::{
     ClientboundServerLinksPacket, JavaServerLinksTranslator, ServerLink, ServerLinkType,
 };
@@ -249,7 +240,7 @@ pub use login_finished::{
 pub use recipe_book_add::{
     ClientboundRecipeBookAddPacket, JavaRecipeBookAddTranslator,
 };
-pub use recipe_book_remove::{ClientboundRecipeBookRemovePacket, JavaRecipeBookRemoveTranslator};
+pub use recipe_book_remove::JavaRecipeBookRemoveTranslator;
 pub use select_known_packs::{
     ClientboundSelectKnownPacksPacket, JavaSelectKnownPacksTranslator, KnownPack,
 };
@@ -268,9 +259,7 @@ pub use block_changed_ack::{ClientboundBlockChangedAckPacket, JavaBlockChangedAc
 pub use clear_dialog::{ClientboundClearDialogPacket, JavaClearDialogTranslator};
 pub use cookie_request::{ClientboundCookieRequestPacket, JavaCookieRequestTranslator};
 pub use store_cookie::{ClientboundStoreCookiePacket, JavaStoreCookieTranslator};
-pub use map_item_data::{
-    ClientboundMapItemDataPacket, JavaMapItemDataTranslator, MapData, MapIcon, MapIconType,
-};
+pub use map_item_data::JavaMapItemDataTranslator;
 pub use move_minecart::{ClientboundMoveMinecartPacket, JavaMoveMinecartTranslator, MinecartStep};
 pub use move_vehicle::{ClientboundMoveVehiclePacket, JavaMoveVehicleTranslator};
 pub use show_dialog_game::{ClientboundShowDialogGamePacket, JavaShowDialogGameTranslator};

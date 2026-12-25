@@ -519,16 +519,7 @@ impl SessionPlayerEntity {
         }
 
         // Add experience attributes
-        result.push(ProtoAttr {
-            name: "minecraft:player.level".to_string(),
-            minimum: 0.0,
-            maximum: 24791.0,
-            value: self.experience_level.load(Ordering::Acquire) as f32,
-            default_minimum: 0.0,
-            default_maximum: 24791.0,
-            default_value: 0.0,
-            modifiers: vec![],
-        });
+        result.push(self.experience_level_attribute());
 
         result.push(ProtoAttr {
             name: "minecraft:player.experience".to_string(),
@@ -542,6 +533,19 @@ impl SessionPlayerEntity {
         });
 
         result
+    }
+
+    pub fn experience_level_attribute(&self) -> bedrock_protocol_rs::packet::AttributeData {
+        bedrock_protocol_rs::packet::AttributeData {
+            name: "minecraft:player.level".to_string(),
+            minimum: 0.0,
+            maximum: 24791.0,
+            value: self.experience_level.load(Ordering::Acquire) as f32,
+            default_minimum: 0.0,
+            default_maximum: 24791.0,
+            default_value: 0.0,
+            modifiers: vec![],
+        }
     }
 
     /// Set the interactive tag text displayed when another entity is targeted

@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use bedrock_protocol_rs::packet::UpdateEquipPacket;
+use bedrock_protocol_rs::packet::{ContainerType, UpdateEquipPacket};
 pub use geyserite_protocol_java::packets::ClientboundMountScreenOpenPacket;
 use nbtx::Value;
 
@@ -16,9 +16,6 @@ use crate::translator::inventory::mount::{self, MountTranslator};
 use crate::translator::PacketTranslator;
 use crate::util::inventory_utils;
 use crate::util::nbt_map::Compound;
-
-/// `ContainerType.HORSE`
-const HORSE: u8 = 12;
 
 const SADDLE: &str = "minecraft:saddle";
 const CARPET: &str = "minecraft:carpet";
@@ -57,7 +54,7 @@ impl PacketTranslator<ClientboundMountScreenOpenPacket> for JavaMountScreenOpenT
         };
         session.send_packet(&UpdateEquipPacket {
             window_id: packet.container_id as u8,
-            window_type: HORSE,
+            window_type: ContainerType::Horse.id() as u8,
             size,
             unique_entity_id: entity.geyser_id() as i64,
             tag,

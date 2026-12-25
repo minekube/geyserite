@@ -128,7 +128,7 @@ impl GeyserSession {
         }
 
         let mut base = AbilityLayer::new(AbilityLayerType::Base);
-        for ability in Ability::ALL {
+        for &ability in Ability::ALL {
             let has_ability = match ability {
                 Ability::Build | Ability::Mine => true,
                 // Without it players can't drop items
@@ -144,7 +144,7 @@ impl GeyserSession {
                 Ability::Flying => self.flying(),
                 _ => false,
             };
-            base.set_ability(*ability, true, has_ability);
+            base.set_ability(ability, true, has_ability);
         }
         base.fly_speed = self.fly_speed();
         base.vertical_fly_speed = 1.0;

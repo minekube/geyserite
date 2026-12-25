@@ -42,6 +42,10 @@ impl<K: Eq + Hash + Clone, V: Clone> ExpiringCache<K, V> {
         Some(value.clone())
     }
 
+    pub fn remove(&self, key: &K) {
+        self.state.lock().entries.remove(key);
+    }
+
     pub fn insert(&self, key: K, value: V) {
         let mut state = self.state.lock();
         if state.cleaned.elapsed() >= self.keep / 10 {
@@ -72,6 +76,8 @@ mod tests {
             assert_eq!(cache.get("used"), Some(1));
         }
         assert_eq!(cache.get("unused"), None);
+        cache.remove(&"used");
+        assert_eq!(cache.get("used"), None);
     }
 
     #[test]
