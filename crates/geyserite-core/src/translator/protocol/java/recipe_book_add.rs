@@ -11,7 +11,7 @@ use geyserite_protocol_java::packets::clientbound::RecipeDisplayData;
 pub use geyserite_protocol_java::packets::ClientboundRecipeBookAddPacket;
 
 use crate::inventory::recipe::{
-    FurnaceRecipeType, GeyserShapedRecipe, GeyserShapelessRecipe, RecipeData,
+    FurnaceRecipeType, GeyserShapedRecipe, GeyserShapelessRecipe, RecipeData, RECIPE_BYTES,
 };
 use crate::inventory::trim_recipe::add_smithing_recipe;
 use crate::session::GeyserSession;
@@ -36,6 +36,9 @@ impl PacketTranslator<ClientboundRecipeBookAddPacket> for JavaRecipeBookAddTrans
             // The server sends the whole book again after a reconfiguration
             if cache.has_java_recipe(entry.id) {
                 continue;
+            }
+            if !cache.spend(RECIPE_BYTES) {
+                break;
             }
             let recipe = match entry.display {
                 RecipeDisplayData::Shaped { width, height, ingredients, result, .. } => {
@@ -375,6 +378,77 @@ mod tests {
         assert!(recipes.iter().all(|it| it.outputs.is_empty()));
         assert_eq!(session.last_recipe_net_id(), first + 2);
         assert_eq!(session.take_sent::<CraftingDataPacket>().len(), 1);
+    }
+
+    /// Adds each of the displays as a recipe. Returns how many recipes Bedrock got.
+    async fn add_all(displays: impl Fn(&GeyserSession) -> Vec<RecipeDisplayData>) -> (GeyserSession, usize) {
+        let session = session().await;
+        let entries = displays(&session).into_iter().zip(0..).map(|(display, id)| RecipeBookEntry {
+            id,
+            display,
+            group: None,
+            category: 0,
+            crafting_requirements: None,
+            notify: false,
+            highlight: false,
+        });
+        let packet = ClientboundRecipeBookAddPacket { entries: entries.collect(), replace: true };
+        let first = session.last_recipe_net_id();
+        JavaRecipeBookAddTranslator.translate(&session, packet);
+        let count = session.last_recipe_net_id() - first;
+        (session, count as usize)
+    }
+
+    fn any_of(items: std::ops::RangeInclusive<i32>) -> SlotDisplay {
+        SlotDisplay::Tag(HolderSet::Direct(items.collect()))
+    }
+
+    #[tokio::test]
+    async fn a_large_recipe_book_has_room() {
+        // Five times as many as in vanilla, each with four variants
+        let book = |session: &GeyserSession| {
+            let mut ingredients = vec![any_of(1..=4)];
+            ingredients.resize(9, item(session, "stick"));
+            vec![shapeless(ingredients, item(session, "stone")); 2000]
+        };
+        assert_eq!(add_all(book).await.1, 8000);
+    }
+
+    #[tokio::test]
+    async fn recipes_for_everything_need_too_much() {
+        let smithing = |session: &GeyserSession| {
+            let recipe = RecipeDisplayData::Smithing {
+                template: any_of(1..=300),
+                base: any_of(1..=300),
+                addition: item(session, "netherite_ingot"),
+                result: item(session, "netherite_sword"),
+                crafting_station: SlotDisplay::Empty,
+            };
+            vec![recipe]
+        };
+        assert_eq!(add_all(smithing).await.1, 0);
+
+        // 500 combinations of each
+        let crafting = |session: &GeyserSession| {
+            let recipe = shapeless(vec![any_of(1..=20), any_of(1..=25)], item(session, "stone"));
+            vec![recipe; 300]
+        };
+        let (session, count) = add_all(crafting).await;
+        assert!((500..100_000).contains(&count), "{count}");
+        // It ends there, and starts again with the next recipes of the server
+        assert!(session.recipe_cache().is_full());
+        session.recipe_cache().clear_recipe_book();
+        assert!(!add(&session, shapeless(vec![item(&session, "stick")], item(&session, "stone"))).is_empty());
+
+        // Many tags in one ingredient, and many ingredients
+        let many = |display: fn(Vec<SlotDisplay>) -> Vec<SlotDisplay>| {
+            move |session: &GeyserSession| {
+                let tags = vec![any_of(1..=1000); 400];
+                vec![shapeless(display(tags), item(session, "stone"))]
+            }
+        };
+        assert_eq!(add_all(many(|tags| vec![SlotDisplay::Composite(tags)])).await.1, 0);
+        assert_eq!(add_all(many(|tags| tags)).await.1, 0);
     }
 
     #[tokio::test]
