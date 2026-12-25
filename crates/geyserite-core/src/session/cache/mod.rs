@@ -43,7 +43,7 @@ pub use effect_cache::EntityEffectCache;
 pub use super::dialog::{Dialog, DialogManager};
 pub use entity_cache::EntityCache;
 pub use structure_block::StructureBlockCache;
-pub use tag_cache::{item_tags, registry as tag_registry, TagCache};
+pub use tag_cache::{registry as tag_registry, TagCache};
 pub use teleport_cache::{TeleportCache, TeleportType};
 pub use vanilla_waypoint::VanillaWaypointStyle;
 pub use waypoint_cache::{WaypointCache, WaypointColor, WaypointOperation};

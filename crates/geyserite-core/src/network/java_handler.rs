@@ -54,7 +54,6 @@ use crate::translator::protocol::java::{
     JavaExplodeTranslator,
     JavaForgetLevelChunkTranslator, JavaLevelChunkWithLightTranslator,
     JavaGameEventTranslator,
-    JavaHurtAnimationTranslator,
     JavaInitializeBorderTranslator,
     JavaKeepAliveTranslator,
     JavaLoginTranslator,
@@ -318,8 +317,6 @@ impl JavaPacketHandler {
             self.handle_disguised_chat(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundEntityEventPacket>() {
             self.handle_entity_event(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundHurtAnimationPacket>() {
-            self.handle_hurt_animation(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundDamageEventPacket>() {
             self.handle_damage_event(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundPlayerCombatKillPacket>() {
@@ -822,13 +819,6 @@ impl JavaPacketHandler {
         match ClientboundEntityEventPacket::deserialize(data) {
             Ok(pkt) => JavaEntityEventTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode EntityEvent packet: {}", e),
-        }
-    }
-
-    fn handle_hurt_animation(&self, data: &mut Bytes) {
-        match ClientboundHurtAnimationPacket::deserialize(data) {
-            Ok(pkt) => JavaHurtAnimationTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode HurtAnimation packet: {}", e),
         }
     }
 

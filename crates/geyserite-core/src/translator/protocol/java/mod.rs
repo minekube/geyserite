@@ -31,7 +31,6 @@ pub mod entity_event;
 pub mod explode;
 pub mod forget_level_chunk;
 pub mod game_event;
-pub mod hurt_animation;
 pub mod initialize_border;
 pub mod keep_alive;
 pub mod level_chunk_with_light;
@@ -139,7 +138,6 @@ pub use forget_level_chunk::JavaForgetLevelChunkTranslator;
 pub use game_event::JavaGameEventTranslator;
 #[cfg(test)]
 mod world_tests;
-pub use hurt_animation::JavaHurtAnimationTranslator;
 pub use initialize_border::JavaInitializeBorderTranslator;
 pub use keep_alive::JavaKeepAliveTranslator;
 pub use level_chunk_with_light::JavaLevelChunkWithLightTranslator;

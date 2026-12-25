@@ -38,10 +38,11 @@ impl PacketTranslator<PacketViolationWarningPacket> for BedrockPacketViolationWa
             return;
         }
 
-        let mut message = sanitize(&packet.context);
+        let mut message = packet.context;
         if message.chars().count() > 100 {
             message = message.chars().take(97).collect::<String>() + "...";
         }
+        let message = sanitize(&message);
 
         logger.warning(&format!(
             "Received packet violation warning (type: {:?}, severity: {:?}, packetCauseId: {}) from client ({}): {}! Enable debug mode for the full message.",
