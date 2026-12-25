@@ -1,21 +1,25 @@
-//! Scoreboard system
-//!
-//! Ported from: org/geysermc/geyser/scoreboard/
-//! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/scoreboard
+//! Scoreboards, teams and the names above entities that depend on them.
 
 pub mod display;
-pub mod objective;
-pub mod score_reference;
-pub mod scoreboard;
-pub mod scoreboard_updater;
-pub mod team;
-pub mod update_type;
+mod objective;
+mod score_reference;
+#[allow(clippy::module_inception)]
+mod scoreboard;
+mod scoreboard_updater;
+mod team;
+mod update_type;
 
-pub use display::score::{BelownameDisplayScore, DisplayScore, DisplayScoreBase};
-pub use display::slot::{BelownameDisplaySlot, DisplaySlot, PlayerlistDisplaySlot, SidebarDisplaySlot};
-pub use objective::{Objective, ScoreType};
+pub use objective::Objective;
 pub use score_reference::ScoreReference;
 pub use scoreboard::Scoreboard;
-pub use scoreboard_updater::{ScoreboardSession, ScoreboardUpdater, SECOND_SCORE_PACKETS_PER_SECOND_THRESHOLD};
-pub use team::{NameTagVisibility, Team, TeamColor};
+pub(crate) use scoreboard::Ids;
+pub use scoreboard_updater::{ScoreboardSession, ScoreboardUpdater};
+pub use team::Team;
 pub use update_type::UpdateType;
+
+/// Something that hasn't changed since it was created.
+const LAST_UPDATE_DEFAULT: i64 = -1;
+const LAST_UPDATE_REMOVE: i64 = -2;
+
+#[cfg(test)]
+mod tests;

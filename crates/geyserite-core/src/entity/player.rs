@@ -8,7 +8,9 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::Arc;
 
+use bedrock_protocol_rs::types::entity_data_id;
 use parking_lot::RwLock;
 
 use super::base::{Entity, EntityBase, NametagContext, Vec3f};
@@ -17,11 +19,6 @@ use super::base::{Entity, EntityBase, NametagContext, Vec3f};
 ///
 /// Ported from: `EntityDefinitions.PLAYER.offset()`.
 pub const PLAYER_OFFSET: f32 = 1.62001;
-
-/// `EntityDataTypes.SCORE` (below-name text) - see `bedrock-codec`'s `Bedrock_v291`
-/// serializer table, which is the source of truth `bedrock-protocol-rs`'s
-/// `entity_data_id` module was ported from (SCORE has no constant there yet).
-const SCORE_ENTITY_DATA_ID: u32 = 83;
 
 /// Attribute types that can be synced to Bedrock
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -647,12 +644,10 @@ impl SessionPlayerEntity {
     /// Set the interactive tag text displayed when another entity is targeted
     ///
     /// This is sent via entity metadata to the Bedrock client.
-    /// Bedrock entity data ID 37 = INTERACT_TEXT
     pub fn set_interact_text(&self, text: &str) {
         use bedrock_protocol_rs::types::EntityDataValue;
-        // INTERACT_TEXT is entity data ID 37
         self.base
-            .set_entity_data(37, EntityDataValue::String(text.to_string()));
+            .set_entity_data(entity_data_id::INTERACT_TEXT, EntityDataValue::String(text.to_string()));
     }
 
     /// Update bounding box for Bedrock
@@ -862,58 +857,54 @@ impl PlayerEntity {
     ///
     /// This spawns the player entity in the world if they exist in the entity cache.
     /// The player must have been added to the cache first via player list update.
-    pub fn send_player(&self, session: &crate::session::GeyserSession) {
-        use bedrock_protocol_rs::packet::{AddPlayerPacket, ItemData};
-        use bedrock_protocol_rs::types::EntityDataMap;
+    pub fn send_player(self: &Arc<Self>, session: &crate::session::GeyserSession) {
+        use bedrock_protocol_rs::packet::{
+            Ability, AbilityCommandPermission, AbilityLayer, AbilityLayerType,
+            AbilityPlayerPermission, AddPlayerPacket, ItemData, BUILD_PLATFORM_UNKNOWN,
+        };
 
-        // Check if player is in the entity cache
-        if session
-            .entity_cache()
-            .read()
-            .get_player_entity(&self.uuid)
-            .is_none()
-        {
+        // A second body of the session's own player isn't in the cache of the other players
+        let known = self.uuid == session.player_entity().base().uuid()
+            || session.entity_cache().read().get_player_entity(&self.uuid).is_some();
+        if !known {
+            tracing::warn!("Attempted to spawn player, but player could not be found in entity cache!");
             return;
         }
 
-        // Spawn the entity in the cache
-        {
-            let entity = std::sync::Arc::new(PlayerEntity::with_position(
-                self.geyser_id(),
-                self.uuid,
-                self.base.position(),
-                self.username(),
-                self.textures_property(),
-            ));
-            if session.entity_cache().write().spawn_entity(entity.clone()) {
-                session.waypoint_add_entity(entity.as_ref());
-            }
+        let entity: Arc<dyn Entity> = self.clone();
+        if !session.spawn_entity(&entity) {
+            return;
         }
 
-        // Create AddPlayerPacket for Bedrock
+        // The client shows no other player as a visitor if it knows the abilities
+        let mut abilities = AbilityLayer { layer_type: AbilityLayerType::Base, ..Default::default() };
+        for &ability in Ability::ALL {
+            abilities.set_ability(ability, true, true);
+        }
+
         // No offset applied here, matching Java's AvatarEntity#addPlayerPacket comment.
         let position = super::base::spawn_position(session, self.base.position());
-        let packet = AddPlayerPacket {
+        let motion = self.base.motion();
+        session.send_packet(&AddPlayerPacket {
             uuid: self.uuid,
             username: self.username().unwrap_or_else(|| "Player".to_string()),
             unique_entity_id: self.geyser_id() as i64,
             runtime_entity_id: self.geyser_id(),
             platform_chat_id: String::new(),
             position: (position.x, position.y, position.z),
-            motion: (0.0, 0.0, 0.0),
+            motion: (motion.x, motion.y, motion.z),
             rotation: (self.base.pitch(), self.base.yaw(), self.base.head_yaw()),
             hand: ItemData::air(),
             game_type: Default::default(),
-            metadata: EntityDataMap::default(),
+            metadata: self.base.build_dirty_entity_data(),
             properties: Default::default(),
-            adventure_settings_raw: Vec::new(),
-            ability_layers: Vec::new(),
+            player_permission: AbilityPlayerPermission::Member,
+            command_permission: AbilityCommandPermission::Any,
+            ability_layers: vec![abilities],
             entity_links: Vec::new(),
             device_id: String::new(),
-            build_platform: bedrock_protocol_rs::packet::BUILD_PLATFORM_UNKNOWN,
-        };
-
-        session.send_packet(&packet);
+            build_platform: BUILD_PLATFORM_UNKNOWN,
+        });
     }
 
     /// Set position
@@ -955,13 +946,19 @@ impl PlayerEntity {
         *self.cached_score.write() = text.clone();
         if *self.score_visible.read() && changed {
             self.base
-                .set_entity_data(SCORE_ENTITY_DATA_ID, EntityDataValue::String(text));
+                .set_entity_data(entity_data_id::SCORE, EntityDataValue::String(text));
         }
     }
 
     /// Get the cached score text
     pub fn cached_score(&self) -> String {
         self.cached_score.read().clone()
+    }
+
+    /// The next text is sent even if it's the same
+    #[cfg(test)]
+    pub(crate) fn forget_below_name_text(&self) {
+        *self.cached_score.write() = "forgotten".to_string();
     }
 
     /// Check if the score below the name is visible
@@ -999,19 +996,7 @@ impl PlayerEntity {
         }
         let value = if show { cached } else { String::new() };
         self.base
-            .set_entity_data(SCORE_ENTITY_DATA_ID, EntityDataValue::String(value));
-    }
-
-    /// Update the Bedrock client with the current entity metadata
-    ///
-    /// Ported from: Java's Entity.updateBedrockMetadata()
-    /// Sends dirty metadata to the Bedrock client via SetEntityDataPacket.
-    ///
-    /// Note: This is a simplified version that would need to be called with
-    /// a session reference to actually send the packet.
-    pub fn update_bedrock_metadata(&self) {
-        // Metadata update is handled by the entity system
-        // The actual packet sending is done when the session has access to send
+            .set_entity_data(entity_data_id::SCORE, EntityDataValue::String(value));
     }
 
     /// Get current health
@@ -1062,6 +1047,25 @@ impl Entity for PlayerEntity {
 
     fn is_living_entity(&self) -> bool {
         true
+    }
+
+    /// The same entity is used again when the player comes back, so nothing may stay behind.
+    /// The text below the name stays: the scoreboard sends it only when it changes.
+    ///
+    /// Ported from: `PlayerEntity.despawnEntity`
+    fn despawn(&self) {
+        use bedrock_protocol_rs::types::EntityDataValue;
+
+        self.base.set_valid(false);
+        self.base.reset_entity_data();
+        self.base.set_nametag(self.username().unwrap_or_default());
+        self.base.set_nametag_always_show(true);
+
+        self.set_score_visible(true);
+        let score = self.cached_score();
+        if !score.is_empty() {
+            self.base.set_entity_data(entity_data_id::SCORE, EntityDataValue::String(score));
+        }
     }
 
     /// Override team_identifier for players to return the username
@@ -1422,7 +1426,7 @@ mod player_nametag_tests {
 
     use super::*;
     use crate::entity::base::{Entity, NametagContext};
-    use crate::session::cache::scoreboard::Scoreboard;
+    use crate::scoreboard::Scoreboard;
 
     fn ctx(scoreboard: &Scoreboard) -> NametagContext<'_> {
         NametagContext {
@@ -1469,7 +1473,7 @@ mod player_nametag_tests {
     #[test]
     fn set_custom_name_is_a_no_op_for_players() {
         let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
-        let scoreboard = Scoreboard::new();
+        let scoreboard = Scoreboard::default();
 
         let as_dyn: &dyn Entity = &player;
         as_dyn.set_custom_name(Some("Fake Name".to_string()), &ctx(&scoreboard));
@@ -1481,7 +1485,7 @@ mod player_nametag_tests {
     #[test]
     fn set_custom_name_visible_is_a_no_op_for_players() {
         let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
-        let scoreboard = Scoreboard::new();
+        let scoreboard = Scoreboard::default();
 
         let as_dyn: &dyn Entity = &player;
         as_dyn.set_custom_name_visible(false, &ctx(&scoreboard));
@@ -1507,7 +1511,7 @@ mod player_nametag_tests {
         // Matches Java's PlayerEntity.setNametag(): "nametag = null means reset, so reset it
         // back to username" - unlike a generic entity, whose nametag falls back to "".
         let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
-        let scoreboard = Scoreboard::new();
+        let scoreboard = Scoreboard::default();
         let as_dyn: &dyn Entity = &player;
 
         as_dyn.update_nametag(None, &ctx(&scoreboard));
@@ -1533,8 +1537,6 @@ mod player_nametag_tests {
     fn below_name_text_pushes_empty_string_while_hidden() {
         use bedrock_protocol_rs::types::EntityDataValue;
 
-        const SCORE_ID: u32 = 83;
-
         let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
         player.set_below_name_text(Some("10"));
         assert_eq!(player.cached_score(), "10");
@@ -1543,7 +1545,7 @@ mod player_nametag_tests {
                 .base()
                 .build_dirty_entity_data()
                 .entries
-                .get(&SCORE_ID)
+                .get(&entity_data_id::SCORE)
                 .cloned(),
             Some(EntityDataValue::String("10".to_string()))
         );
@@ -1562,7 +1564,7 @@ mod player_nametag_tests {
                 .base()
                 .build_dirty_entity_data()
                 .entries
-                .get(&SCORE_ID)
+                .get(&entity_data_id::SCORE)
                 .cloned(),
             Some(EntityDataValue::String(String::new()))
         );
@@ -1574,7 +1576,7 @@ mod player_nametag_tests {
                 .base()
                 .build_dirty_entity_data()
                 .entries
-                .get(&SCORE_ID)
+                .get(&entity_data_id::SCORE)
                 .cloned(),
             Some(EntityDataValue::String("10".to_string()))
         );

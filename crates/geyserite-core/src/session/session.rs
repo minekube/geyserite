@@ -12,8 +12,9 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use std::sync::Arc;
 use std::time::Duration;
 
+use bedrock_protocol_rs::packet::{CommandEnumData, UpdateSoftEnumPacket};
 use bedrock_protocol_rs::Connection;
-use parking_lot::{Mutex, RwLock};
+use parking_lot::{Mutex, MutexGuard, RwLock};
 use std::sync::Weak;
 use tokio::task::AbortHandle;
 use uuid::Uuid;
@@ -24,13 +25,14 @@ use super::cache::{
     AdvancementsCache, BlockBreakHandler, BlockEntityCache, BookEditCache, BossBarCache,
     BundleCache, ChunkCache, ComponentCache, DialogManager, EntityCache, EntityEffectCache,
     FormCache, ItemFrameCache, LodestoneCache, PistonCache, PreferencesCache, RegistryCache,
-    Scoreboard, SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
+    SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
 };
 use crate::entity::spectate::SpectateMode;
 use crate::entity::{Entity, EntityFlag, SessionPlayerEntity};
 use crate::entity::vehicle::{ClientVehicle, VehicleAttribute, VehicleController, VehicleEffect, VehicleKind};
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
 use crate::network::{DownstreamSession, UpstreamSession};
+use crate::scoreboard::Scoreboard;
 use crate::translator::inventory::InventoryTranslatorRegistry;
 use crate::translator::protocol::java::ServerLink;
 use crate::util::statistics::StatisticCategory;
@@ -884,8 +886,12 @@ pub struct GeyserSession {
     tag_cache: TagCache,
     /// Boss bar cache
     boss_bar_cache: RwLock<BossBarCache>,
-    /// Scoreboard cache
-    scoreboard: Scoreboard,
+    /// Objectives and teams. The entity cache can be locked while this is, but not the other way.
+    scoreboard: Mutex<Scoreboard>,
+
+    /// Everything that was sent to the Bedrock client
+    #[cfg(test)]
+    pub(crate) sent_packets: Mutex<Vec<bytes::Bytes>>,
     /// Advancements cache
     advancements_cache: AdvancementsCache,
     /// Gamerule settings-menu request/response state. Ported from: `GameRuleHandler.state`.
@@ -1210,7 +1216,9 @@ impl GeyserSession {
             world_border: WorldBorder::new(),
             tag_cache: TagCache::new(),
             boss_bar_cache: RwLock::new(BossBarCache::new()),
-            scoreboard: Scoreboard::new(),
+            scoreboard: Mutex::new(Scoreboard::default()),
+            #[cfg(test)]
+            sent_packets: Mutex::default(),
             advancements_cache: AdvancementsCache::new(),
             game_rule_state: RwLock::new(crate::level::game_rule::GameRuleRequestState::default()),
             structure_block_cache: RwLock::new(StructureBlockCache::new()),
@@ -3454,11 +3462,27 @@ impl GeyserSession {
         self.boss_bar_cache.read().update_all(self);
     }
 
-    /// Get access to the scoreboard cache
+    /// The objectives and teams of the Java server. Updates of a session wait for each other here.
+    pub fn scoreboard(&self) -> MutexGuard<'_, Scoreboard> {
+        self.scoreboard.lock()
+    }
+
+    /// Adds a value to an enum of the commands.
     ///
-    /// Based on Java's `getWorldCache().getScoreboard()` method.
-    pub fn scoreboard(&self) -> &Scoreboard {
-        &self.scoreboard
+    /// Ported from: `GeyserSession.addCommandEnum(String, String)`
+    pub fn add_command_enum(&self, name: &str, value: &str) {
+        if self.command_suggestions_enabled() {
+            let values = CommandEnumData::soft_enum(name, vec![value.to_string()]);
+            self.send_packet(&UpdateSoftEnumPacket::add(values));
+        }
+    }
+
+    /// Ported from: `GeyserSession.removeCommandEnum(String, String)`
+    pub fn remove_command_enum(&self, name: &str, value: &str) {
+        if self.command_suggestions_enabled() {
+            let values = CommandEnumData::soft_enum(name, vec![value.to_string()]);
+            self.send_packet(&UpdateSoftEnumPacket::remove(values));
+        }
     }
 
     /// Get access to the advancements cache
@@ -3860,9 +3884,15 @@ impl GeyserSession {
         self.world_border.tick();
 
         // Tick all tickable entities (draw_tick always, tick only if game_should_update)
-        self.entity_cache()
-            .read()
-            .tick_entities(self, game_should_update);
+        // The entities may lock the cache themselves, for example to remove themselves
+        let tickable_entities = self.entity_cache().read().tickable_entities();
+        for entity in tickable_entities {
+            // draw_tick() is called every tick regardless of frozen state
+            entity.draw_tick(self);
+            if game_should_update {
+                entity.tick(self);
+            }
+        }
 
         // Java's concrete client-vehicle entity ticks run once every session
         // game tick. The generic Rust spawn path stores the same component here.
@@ -5638,6 +5668,8 @@ impl GeyserSession {
         );
 
         let data = buf.freeze();
+        #[cfg(test)]
+        self.sent_packets.lock().push(data.clone());
 
         // Capture packet if recording enabled
         #[cfg(feature = "packet-capture")]
@@ -7239,8 +7271,8 @@ impl GeyserSession {
     ///
     /// Based on Java's GeyserConfig.getGameplay().getCommandSuggestions().
     pub fn command_suggestions_enabled(&self) -> bool {
-        crate::geyser::Geyser::instance()
-            .config()
+        crate::geyser::Geyser::try_instance()
+            .map_or_else(crate::config::GeyserConfig::default, crate::geyser::Geyser::config)
             .gameplay
             .command_suggestions
     }

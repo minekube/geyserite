@@ -6539,7 +6539,7 @@ mod update_attributes_tests {
 // ============================================================================
 
 /// Scoreboard position for display
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(i32)]
 pub enum ScoreboardPosition {
     PlayerList = 0,

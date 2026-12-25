@@ -6,8 +6,10 @@
 //! Uses composition instead of Java's inheritance. Each entity type
 //! contains an EntityBase and implements the Entity trait.
 
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 
+use bedrock_protocol_rs::types::entity_data_id;
 use parking_lot::RwLock;
 use uuid::Uuid;
 
@@ -393,30 +395,30 @@ impl std::fmt::Debug for EntityBase {
     }
 }
 
+/// The flags of every new entity. Ported from: `Entity.initializeMetadata()`
+const DEFAULT_FLAGS: u64 = (1 << EntityFlag::HasCollision as u64)
+    | (1 << EntityFlag::HasGravity as u64)
+    | (1 << EntityFlag::CanShowName as u64)
+    | (1 << EntityFlag::CanClimb as u64)
+    // The server sends all sounds
+    | (1 << EntityFlag::Silent as u64);
+
+/// The flags from 64 on
+const DEFAULT_FLAGS_EXTENDED: u64 = 1 << (EntityFlag::HiddenWhenInvisible as u64 - 64);
+
+const DEFAULT_SCALE: f32 = 1.0;
+/// The bounding box of a player
+const DEFAULT_WIDTH: f32 = 0.6;
+const DEFAULT_HEIGHT: f32 = 1.8;
+/// 15 seconds
+const DEFAULT_AIR_SUPPLY: i16 = 300;
+
 impl EntityBase {
     /// Create a new entity base with the given Geyser ID
     ///
     /// Ported from: Entity.initializeMetadata() in Java Geyser
     /// Sets default flags that most entities have, marking them dirty for sending to client.
     pub fn new(geyser_id: u64) -> Self {
-        // Initialize with default flags that most entities have
-        // Based on Java Entity.initializeMetadata():
-        // - HAS_GRAVITY = true (49)
-        // - HAS_COLLISION = true (48)
-        // - CAN_SHOW_NAME = true (14)
-        // - CAN_CLIMB = true (19)
-        // - SILENT = true (17) - set via setClientSideSilent
-        // Note: Flags 0-63 go in flags, flags 64+ go in flags_extended
-        let default_flags = (1u64 << EntityFlag::HasCollision as u64)
-            | (1u64 << EntityFlag::HasGravity as u64)
-            | (1u64 << EntityFlag::CanShowName as u64)
-            | (1u64 << EntityFlag::CanClimb as u64)
-            | (1u64 << EntityFlag::Silent as u64);
-
-        // Extended flags (64+):
-        // - HIDDEN_WHEN_INVISIBLE = true (89, so bit 25 in extended)
-        let default_flags_extended = 1u64 << (EntityFlag::HiddenWhenInvisible as u64 - 64);
-
         Self {
             entity_id: AtomicI32::new(0),
             geyser_id: AtomicU64::new(geyser_id),
@@ -432,15 +434,15 @@ impl EntityBase {
             custom_name: RwLock::new(None),
             custom_name_visible: AtomicBool::new(false),
             silent: AtomicBool::new(false),
-            flags: RwLock::new(default_flags),
-            flags_extended: RwLock::new(default_flags_extended),
+            flags: RwLock::new(DEFAULT_FLAGS),
+            flags_extended: RwLock::new(DEFAULT_FLAGS_EXTENDED),
             // Mark flags as dirty since we just set initial values
             flags_dirty: AtomicBool::new(true),
-            scale: RwLock::new(1.0),
-            bounding_box_width: RwLock::new(0.6), // Default player width
-            bounding_box_height: RwLock::new(1.8), // Default player height
-            air_supply: RwLock::new(300),         // Default max air (15 seconds)
-            air_supply_max: RwLock::new(300),
+            scale: RwLock::new(DEFAULT_SCALE),
+            bounding_box_width: RwLock::new(DEFAULT_WIDTH),
+            bounding_box_height: RwLock::new(DEFAULT_HEIGHT),
+            air_supply: RwLock::new(DEFAULT_AIR_SUPPLY),
+            air_supply_max: RwLock::new(DEFAULT_AIR_SUPPLY),
             nametag_always_show: AtomicBool::new(false),
             freezing_effect_strength: RwLock::new(0.0),
             metadata_dirty: AtomicBool::new(false),
@@ -687,6 +689,7 @@ impl EntityBase {
     pub fn set_air_supply(&self, air: i16) {
         let max = *self.air_supply_max.read();
         *self.air_supply.write() = air.clamp(0, max);
+        self.extra_entity_data.mark_changed(entity_data_id::AIR_SUPPLY);
         self.metadata_dirty.store(true, Ordering::Release);
     }
 
@@ -698,6 +701,7 @@ impl EntityBase {
     /// Set maximum air supply
     pub fn set_air_supply_max(&self, max_air: i16) {
         *self.air_supply_max.write() = max_air;
+        self.extra_entity_data.mark_changed(entity_data_id::AIR_SUPPLY_MAX);
         self.metadata_dirty.store(true, Ordering::Release);
     }
 
@@ -710,6 +714,7 @@ impl EntityBase {
     pub fn set_nametag_always_show(&self, always_show: bool) {
         self.nametag_always_show
             .store(always_show, Ordering::Release);
+        self.extra_entity_data.mark_changed(entity_data_id::NAMETAG_ALWAYS_SHOW);
         self.metadata_dirty.store(true, Ordering::Release);
     }
 
@@ -721,6 +726,7 @@ impl EntityBase {
     /// Set freezing effect strength (0.0-1.0)
     pub fn set_freezing_effect_strength(&self, strength: f32) {
         *self.freezing_effect_strength.write() = strength.clamp(0.0, 1.0);
+        self.extra_entity_data.mark_changed(entity_data_id::FREEZING_EFFECT_STRENGTH);
         self.metadata_dirty.store(true, Ordering::Release);
     }
 
@@ -1114,6 +1120,11 @@ impl EntityBase {
     /// - FLAGS_2 = 92 (Long) - mirrors FLAGS, handled by EntityDataMap
     /// - FREEZING_EFFECT_STRENGTH = 120 (Float)
     pub fn build_entity_data(&self) -> bedrock_protocol_rs::types::EntityDataMap {
+        self.build_entity_data_with(&HashSet::new())
+    }
+
+    /// Nothing is frozen at first, so the client has to know about it only if it changed.
+    fn build_entity_data_with(&self, changed: &HashSet<u32>) -> bedrock_protocol_rs::types::EntityDataMap {
         use bedrock_protocol_rs::types::{EntityDataMap, EntityDataValue};
 
         let mut data = EntityDataMap::new();
@@ -1152,18 +1163,18 @@ impl EntityBase {
         let height = *self.bounding_box_height.read();
         data.entries.insert(54, EntityDataValue::Float(height));
 
-        // NAMETAG_ALWAYS_SHOW (id=80)
+        // NAMETAG_ALWAYS_SHOW
         let nametag_always_show = if self.nametag_always_show.load(Ordering::Acquire) {
             1i8
         } else {
             0i8
         };
         data.entries
-            .insert(80, EntityDataValue::Byte(nametag_always_show));
+            .insert(entity_data_id::NAMETAG_ALWAYS_SHOW, EntityDataValue::Byte(nametag_always_show));
 
         // FREEZING_EFFECT_STRENGTH (id=120) - 0.0 to 1.0
         let freezing = *self.freezing_effect_strength.read();
-        if freezing > 0.0 {
+        if freezing > 0.0 || changed.contains(&entity_data_id::FREEZING_EFFECT_STRENGTH) {
             data.entries.insert(120, EntityDataValue::Float(freezing));
         }
 
@@ -1175,14 +1186,39 @@ impl EntityBase {
         data
     }
 
-    /// Build only the dirty (changed) entity data
-    ///
-    /// This is more efficient as it only sends what changed.
-    /// Currently returns all data; proper implementation would track individual field changes.
+    /// Builds all entity data, for a packet after which the client knows all of it.
     pub fn build_dirty_entity_data(&self) -> bedrock_protocol_rs::types::EntityDataMap {
-        let data = self.build_entity_data();
         self.clear_flags_dirty();
+        self.build_entity_data_with(&self.extra_entity_data.take_changed())
+    }
+
+    /// Builds the entity data that changed since the last packet.
+    pub fn take_changed_entity_data(&self) -> bedrock_protocol_rs::types::EntityDataMap {
+        let flags_changed = self.flags_dirty.swap(false, Ordering::AcqRel);
+        let changed = self.extra_entity_data.take_changed();
+        let mut data = self.build_entity_data_with(&changed);
+        data.entries.retain(|id, _| changed.contains(id));
+        if !flags_changed {
+            data.flags = 0;
+        }
         data
+    }
+
+    /// Resets all entity data to that of a new entity. Players are spawned again after they were
+    /// removed, without anything of what they had before.
+    ///
+    /// Ported from: `PlayerEntity.resetMetadata()`
+    pub fn reset_entity_data(&self) {
+        *self.flags.write() = DEFAULT_FLAGS;
+        *self.flags_extended.write() = DEFAULT_FLAGS_EXTENDED;
+        self.flags_dirty.store(true, Ordering::Release);
+        self.extra_entity_data.reset_values();
+        self.set_scale(DEFAULT_SCALE);
+        self.set_bounding_box_width(DEFAULT_WIDTH);
+        self.set_bounding_box_height(DEFAULT_HEIGHT);
+        self.set_air_supply_max(DEFAULT_AIR_SUPPLY);
+        self.set_air_supply(DEFAULT_AIR_SUPPLY);
+        self.set_freezing_effect_strength(0.0);
     }
 }
 
@@ -1197,7 +1233,7 @@ impl EntityBase {
 /// logic unit-testable without constructing a session.
 pub struct NametagContext<'a> {
     pub locale: &'a str,
-    pub scoreboard: &'a crate::session::cache::scoreboard::Scoreboard,
+    pub scoreboard: &'a crate::scoreboard::Scoreboard,
     pub viewer_identifier: Option<&'a str>,
     /// `geyser_id` of the entity the local session is currently spectating (Bedrock
     /// `ClientboundSetCameraPacket`-driven ride-along), if any.
@@ -1235,7 +1271,7 @@ impl OwnedNametagContext {
     /// Borrow this snapshot (plus the session's scoreboard) as a `NametagContext`.
     pub fn as_context<'a>(
         &'a self,
-        scoreboard: &'a crate::session::cache::scoreboard::Scoreboard,
+        scoreboard: &'a crate::scoreboard::Scoreboard,
     ) -> NametagContext<'a> {
         NametagContext {
             locale: &self.locale,
@@ -1433,7 +1469,7 @@ pub trait Entity: Send + Sync {
     // Ported from: org/geysermc/geyser/entity/type/Entity.java's displayName/nametag/team
     // system, as it stands after GeyserMC/Geyser@ca842a226 ("Improve nametag / custom name
     // display translation"). `Team`/`Scoreboard` come from
-    // `crate::session::cache::scoreboard` - see `NametagContext` below, which bundles the
+    // `crate::scoreboard` - see `NametagContext` below, which bundles the
     // three pieces of session state (locale, scoreboard, viewer identifier) these methods
     // need, without requiring a full `&GeyserSession` (which would make this logic much
     // harder to unit test in isolation).
@@ -1591,8 +1627,8 @@ pub trait Entity: Send + Sync {
         // Ensure that the team format is used when the nametag changes.
         if nametag.is_some() && apply_team_styling {
             if let Some(identifier) = self.team_identifier() {
-                if let Some(team) = ctx.scoreboard.get_team_for(&identifier) {
-                    self.update_nametag(Some(&team), ctx);
+                if let Some(team) = ctx.scoreboard.team_for(&identifier) {
+                    self.update_nametag(Some(team), ctx);
                     return;
                 }
             }
@@ -1631,7 +1667,7 @@ pub trait Entity: Send + Sync {
     /// commit 3e9112967 ("Fix: hide living entity name when it is a vehicle (#6290)").
     fn update_nametag(
         &self,
-        team: Option<&crate::session::cache::scoreboard::Team>,
+        team: Option<&crate::scoreboard::Team>,
         ctx: &NametagContext,
     ) {
         let no_passengers = self.base().passengers().is_empty();
@@ -1644,9 +1680,7 @@ pub trait Entity: Send + Sync {
             no_passengers
                 && match team {
                     None => true,
-                    Some(t) => ctx
-                        .scoreboard
-                        .is_team_visible_for(t, ctx.viewer_identifier.unwrap_or("")),
+                    Some(t) => t.is_visible_for(ctx.viewer_identifier.unwrap_or(""), ctx.scoreboard),
                 }
         } else {
             // Base (non-living) Entity.updateNametag(Team) always passes visible=true.
@@ -1660,7 +1694,7 @@ pub trait Entity: Send + Sync {
     /// which meant a vehicle's name was never actually hidden absent a scoreboard team).
     fn update_nametag_with_visibility(
         &self,
-        team: Option<&crate::session::cache::scoreboard::Team>,
+        team: Option<&crate::scoreboard::Team>,
         visible: bool,
         ctx: &NametagContext,
     ) {
@@ -1673,7 +1707,7 @@ pub trait Entity: Send + Sync {
             // (Team) visibility is LivingEntity+, team display name is Entity+ - always
             // includes the standard-name fallback here, regardless of customNameVisible.
             let new_nametag =
-                team.format_display_name(&self.display_name(true, ctx.locale).unwrap_or_default());
+                team.display_name(&self.display_name(true, ctx.locale).unwrap_or_default());
             self.apply_nametag(Some(new_nametag), false, ctx);
             return;
         }
@@ -1932,6 +1966,11 @@ pub trait Entity: Send + Sync {
         false
     }
 
+    /// Whether the client knows the entity.
+    fn is_spawned(&self) -> bool {
+        self.base().is_valid() && !self.is_awaiting_spawn()
+    }
+
     /// Set whether this firework rocket currently has an elytra-boost target (any entity, not
     /// necessarily the local session player) - gates the self-propelling flight simulation in
     /// `tick()`. Default is a no-op - only firework rockets track this. The `attached_to_entity`
@@ -2034,7 +2073,7 @@ pub trait Entity: Send + Sync {
             }
         }
 
-        // Set the INTERACT_TEXT on the player entity (Bedrock entity data ID 37)
+        // Set the INTERACT_TEXT on the player entity 
         session.player_entity().set_interact_text(tag.value());
         session.update_player_metadata();
     }
@@ -2171,25 +2210,6 @@ pub trait Entity: Send + Sync {
     }
 }
 
-/// Applies team-based nametag styling to a just-spawned entity, if it's already a member of a
-/// scoreboard team (e.g. a team referencing a player's username, or a mob's UUID, that was set
-/// up before the entity existed). Mutates the entity's dirty/base entity data in place, so
-/// callers should call this before building the entity data included in the `AddEntityPacket`
-/// (or, if the packet was already sent, follow up with a `SetEntityDataPacket` built from
-/// `entity.base().build_dirty_entity_data()`).
-///
-/// Ported from: Java's `Team.onEntitySpawn(Entity)`, called from `EntityCache.spawnEntity()`.
-pub fn apply_initial_team_nametag(session: &crate::session::GeyserSession, entity: &dyn Entity) {
-    let Some(identifier) = entity.team_identifier() else {
-        return;
-    };
-    let Some(team) = session.scoreboard().get_team_for(&identifier) else {
-        return;
-    };
-    let owned_ctx = OwnedNametagContext::for_session(session);
-    entity.update_nametag(Some(&team), &owned_ctx.as_context(session.scoreboard()));
-}
-
 /// Refreshes `entity`'s nametag after its passenger list changes. The base `Entity.setPassengers`
 /// (a plain field setter) never touches the nametag; only `LivingEntity`'s override does, since
 /// `updateNametag` now factors in whether the entity currently has passengers (a living entity
@@ -2207,20 +2227,28 @@ pub fn refresh_nametag_after_passengers_change(
         return;
     }
     let owned_ctx = OwnedNametagContext::for_session(session);
-    let ctx = owned_ctx.as_context(session.scoreboard());
-    let team = entity
-        .team_identifier()
-        .and_then(|identifier| session.scoreboard().get_team_for(&identifier));
-    entity.update_nametag(team.as_ref(), &ctx);
+    let scoreboard = session.scoreboard();
+    let team = entity.team_identifier().and_then(|identifier| scoreboard.team_for(&identifier));
+    entity.update_nametag(team.map(|team| team.as_ref()), &owned_ctx.as_context(&scoreboard));
 }
 
-/// Sends any pending dirty entity data for `entity` to the Bedrock client.
+/// Sends the entity data that changed since the last packet, if the client knows the entity.
 ///
 /// Ported from: Java's `Entity.updateBedrockMetadata()`.
 pub fn send_dirty_entity_data(session: &crate::session::GeyserSession, entity: &dyn Entity) {
     use bedrock_protocol_rs::packet::{EntityProperties, SetEntityDataPacket};
 
-    let metadata = entity.base().build_dirty_entity_data();
+    if !entity.is_spawned() {
+        return;
+    }
+    let mut metadata = entity.base().take_changed_entity_data();
+    // The camera is inside of an entity that is spectated in first person, so it stays hidden
+    if metadata.flags != 0
+        && session.spectate_mode() == crate::entity::spectate::SpectateMode::FirstPerson
+        && session.spectated_entity().is_some_and(|spectated| spectated.geyser_id() == entity.geyser_id())
+    {
+        metadata.flags = entity.spectate_hidden_flags();
+    }
     let (int_properties, float_properties) = entity.base().drain_registered_entity_properties();
     if !metadata.entries.is_empty()
         || metadata.flags != 0
@@ -2252,7 +2280,9 @@ mod nametag_tests {
 
     use super::*;
     use crate::entity::JavaEntityType;
-    use crate::session::cache::scoreboard::{NameTagVisibility, Scoreboard};
+    use crate::scoreboard::Scoreboard;
+    use crate::session::GeyserSession;
+    use geyserite_protocol_java::packets::clientbound::NameTagVisibility;
 
     /// A minimal `Entity` implementation for exercising the nametag system in isolation,
     /// analogous to a generic mob entity (not a player, not an armor stand).
@@ -2320,6 +2350,19 @@ mod nametag_tests {
         }
     }
 
+    /// Teams with a prefix, a visibility and one or more members
+    async fn scoreboard_with(teams: &[(&str, NameTagVisibility, &[&str])]) -> Scoreboard {
+        let session = GeyserSession::for_test().await;
+        let mut scoreboard = Scoreboard::default();
+        for (name, (prefix, visibility, members)) in teams.iter().enumerate() {
+            let members: Vec<_> = members.iter().map(|member| member.to_string()).collect();
+            let prefix = format!("\"{prefix}\"");
+            let name = name.to_string();
+            scoreboard.register_new_team(&session, &name, &members, &prefix, "", Some(*visibility), None);
+        }
+        scoreboard
+    }
+
     fn ctx<'a>(scoreboard: &'a Scoreboard, viewer: Option<&'a str>) -> NametagContext<'a> {
         NametagContext {
             locale: "en_US",
@@ -2332,7 +2375,7 @@ mod nametag_tests {
     #[test]
     fn set_custom_name_with_no_team_sets_raw_nametag() {
         let entity = TestEntity::new(1);
-        let scoreboard = Scoreboard::new();
+        let scoreboard = Scoreboard::default();
 
         entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, None));
 
@@ -2346,7 +2389,7 @@ mod nametag_tests {
     #[test]
     fn set_custom_name_resets_nametag_when_entity_is_spectated() {
         let entity = TestEntity::new(1).living();
-        let scoreboard = Scoreboard::new();
+        let scoreboard = Scoreboard::default();
         let spectating_ctx = NametagContext {
             locale: "en_US",
             scoreboard: &scoreboard,
@@ -2364,7 +2407,7 @@ mod nametag_tests {
     #[test]
     fn set_custom_name_keeps_nametag_when_a_different_entity_is_spectated() {
         let entity = TestEntity::new(1).living();
-        let scoreboard = Scoreboard::new();
+        let scoreboard = Scoreboard::default();
         let spectating_ctx = NametagContext {
             locale: "en_US",
             scoreboard: &scoreboard,
@@ -2384,7 +2427,7 @@ mod nametag_tests {
         // name. This was the exact bug ca842a226 fixed (previously any entity without a
         // custom name always got the standard type name as its nametag).
         let entity = TestEntity::new(1);
-        let scoreboard = Scoreboard::new();
+        let scoreboard = Scoreboard::default();
 
         entity.set_custom_name(None, &ctx(&scoreboard, None));
 
@@ -2395,7 +2438,7 @@ mod nametag_tests {
     #[test]
     fn custom_name_visible_with_no_custom_name_shows_standard_type_name() {
         let entity = TestEntity::new(1);
-        let scoreboard = Scoreboard::new();
+        let scoreboard = Scoreboard::default();
 
         entity.set_custom_name_visible(true, &ctx(&scoreboard, None));
 
@@ -2408,7 +2451,7 @@ mod nametag_tests {
     #[test]
     fn custom_name_visible_false_hides_standard_type_name_fallback() {
         let entity = TestEntity::new(1);
-        let scoreboard = Scoreboard::new();
+        let scoreboard = Scoreboard::default();
 
         entity.set_custom_name_visible(true, &ctx(&scoreboard, None));
         assert_eq!(entity.base().nametag(), "entity.minecraft.bat");
@@ -2418,16 +2461,10 @@ mod nametag_tests {
         assert!(!entity.base().is_nametag_always_show());
     }
 
-    #[test]
-    fn set_custom_name_applies_team_styling_when_on_a_team() {
+    #[tokio::test]
+    async fn set_custom_name_applies_team_styling_when_on_a_team() {
         let entity = TestEntity::new(1);
-        let scoreboard = Scoreboard::new();
-        scoreboard.register_team("red");
-        scoreboard.update_team("red", |team| {
-            team.prefix = "[RED] ".to_string();
-            team.color = 21; // Reset, to keep the expected string simple
-        });
-        scoreboard.add_players_to_team("red", &["entity-1".to_string()]);
+        let scoreboard = scoreboard_with(&[("[RED] ", NameTagVisibility::Always, &["entity-1"])]).await;
 
         entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, None));
 
@@ -2435,36 +2472,23 @@ mod nametag_tests {
         assert_eq!(entity.base().nametag(), "[RED] §rBob§r");
     }
 
-    #[test]
-    fn living_entity_hides_nametag_when_team_visibility_says_hide_for_other_teams() {
+    #[tokio::test]
+    async fn living_entity_hides_nametag_when_team_visibility_says_hide_for_other_teams() {
         let entity = TestEntity::new(1).living();
-        let scoreboard = Scoreboard::new();
-        scoreboard.register_team("red");
-        scoreboard.update_team("red", |team| {
-            team.name_tag_visibility = NameTagVisibility::HideForOtherTeams;
-        });
-        scoreboard.add_players_to_team("red", &["entity-1".to_string()]);
+        let scoreboard = scoreboard_with(&[("", NameTagVisibility::HideForOtherTeams, &["entity-1"]), ("", NameTagVisibility::Always, &["Viewer"])]).await;
         // HideForOtherTeams only hides the name from viewers who are themselves on a
         // *different* team (Java: "Player must be in a team in order for
         // HIDE_FOR_OTHER_TEAMS to be triggered" - a viewer on no team at all still sees it).
-        scoreboard.register_team("blue");
-        scoreboard.add_players_to_team("blue", &["Viewer".to_string()]);
 
         entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, Some("Viewer")));
 
         assert_eq!(entity.base().nametag(), "");
     }
 
-    #[test]
-    fn living_entity_shows_nametag_to_viewer_with_no_team_at_all() {
+    #[tokio::test]
+    async fn living_entity_shows_nametag_to_viewer_with_no_team_at_all() {
         let entity = TestEntity::new(1).living();
-        let scoreboard = Scoreboard::new();
-        scoreboard.register_team("red");
-        scoreboard.update_team("red", |team| {
-            team.name_tag_visibility = NameTagVisibility::HideForOtherTeams;
-            team.color = 21;
-        });
-        scoreboard.add_players_to_team("red", &["entity-1".to_string()]);
+        let scoreboard = scoreboard_with(&[("", NameTagVisibility::HideForOtherTeams, &["entity-1"])]).await;
 
         // "Viewer" is not on any team - HideForOtherTeams does not apply to them.
         entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, Some("Viewer")));
@@ -2472,46 +2496,32 @@ mod nametag_tests {
         assert_eq!(entity.base().nametag(), "§rBob§r");
     }
 
-    #[test]
-    fn living_entity_shows_nametag_when_viewer_shares_the_team() {
+    #[tokio::test]
+    async fn living_entity_shows_nametag_when_viewer_shares_the_team() {
         let entity = TestEntity::new(1).living();
-        let scoreboard = Scoreboard::new();
-        scoreboard.register_team("red");
-        scoreboard.update_team("red", |team| {
-            team.name_tag_visibility = NameTagVisibility::HideForOtherTeams;
-            team.color = 21;
-        });
-        scoreboard.add_players_to_team("red", &["entity-1".to_string(), "Viewer".to_string()]);
+        let scoreboard = scoreboard_with(&[("", NameTagVisibility::HideForOtherTeams, &["entity-1", "Viewer"])]).await;
 
         entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, Some("Viewer")));
 
         assert_eq!(entity.base().nametag(), "§rBob§r");
     }
 
-    #[test]
-    fn armor_stand_style_entity_ignores_team_visibility() {
+    #[tokio::test]
+    async fn armor_stand_style_entity_ignores_team_visibility() {
         // Matches Java's ArmorStandEntity.updateNametag(Team): always visible regardless of
         // NameTagVisibility, unlike every other LivingEntity.
         let entity = TestEntity::new(1).living().ignoring_team_visibility();
-        let scoreboard = Scoreboard::new();
-        scoreboard.register_team("red");
-        scoreboard.update_team("red", |team| {
-            team.name_tag_visibility = NameTagVisibility::Never;
-            team.color = 21;
-        });
-        scoreboard.add_players_to_team("red", &["entity-1".to_string()]);
+        let scoreboard = scoreboard_with(&[("", NameTagVisibility::Never, &["entity-1"])]).await;
 
         entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, Some("Viewer")));
 
         assert_eq!(entity.base().nametag(), "§rBob§r");
     }
 
-    #[test]
-    fn update_nametag_resets_to_standard_fallback_after_team_removed() {
+    #[tokio::test]
+    async fn update_nametag_resets_to_standard_fallback_after_team_removed() {
         let entity = TestEntity::new(1);
-        let scoreboard = Scoreboard::new();
-        scoreboard.register_team("red");
-        scoreboard.add_players_to_team("red", &["entity-1".to_string()]);
+        let scoreboard = scoreboard_with(&[("", NameTagVisibility::Always, &["entity-1"])]).await;
         entity.set_custom_name_visible(true, &ctx(&scoreboard, None));
         entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, None));
         assert!(entity.base().nametag().contains("Bob"));
@@ -2527,7 +2537,7 @@ mod nametag_tests {
     #[test]
     fn apply_nametag_only_marks_dirty_when_value_changes() {
         let entity = TestEntity::new(1);
-        let scoreboard = Scoreboard::new();
+        let scoreboard = Scoreboard::default();
 
         entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, None));
         assert!(entity.base().is_metadata_dirty());
@@ -2546,7 +2556,7 @@ mod nametag_tests {
     #[test]
     fn living_entity_with_passengers_hides_nametag_even_with_no_team() {
         let entity = TestEntity::new(1).living();
-        let scoreboard = Scoreboard::new();
+        let scoreboard = Scoreboard::default();
         entity.base().set_passengers(vec![99]);
 
         entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, None));
@@ -2554,12 +2564,10 @@ mod nametag_tests {
         assert_eq!(entity.base().nametag(), "");
     }
 
-    #[test]
-    fn living_entity_with_passengers_hides_nametag_even_when_team_would_show_it() {
+    #[tokio::test]
+    async fn living_entity_with_passengers_hides_nametag_even_when_team_would_show_it() {
         let entity = TestEntity::new(1).living();
-        let scoreboard = Scoreboard::new();
-        scoreboard.register_team("red");
-        scoreboard.add_players_to_team("red", &["entity-1".to_string()]);
+        let scoreboard = scoreboard_with(&[("", NameTagVisibility::Always, &["entity-1"])]).await;
         entity.base().set_passengers(vec![99]);
 
         entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, Some("Viewer")));
@@ -2575,7 +2583,7 @@ mod nametag_tests {
             .living()
             .ignoring_team_visibility()
             .hides_for_passengers();
-        let scoreboard = Scoreboard::new();
+        let scoreboard = Scoreboard::default();
         entity.base().set_passengers(vec![99]);
 
         entity.set_custom_name(Some("apples are gud".to_string()), &ctx(&scoreboard, None));
@@ -2589,7 +2597,7 @@ mod nametag_tests {
             .living()
             .ignoring_team_visibility()
             .hides_for_passengers();
-        let scoreboard = Scoreboard::new();
+        let scoreboard = Scoreboard::default();
 
         entity.set_custom_name(Some("apples are gud".to_string()), &ctx(&scoreboard, None));
 
@@ -2599,7 +2607,7 @@ mod nametag_tests {
     #[test]
     fn update_nametag_after_dismount_shows_nametag_again() {
         let entity = TestEntity::new(1).living();
-        let scoreboard = Scoreboard::new();
+        let scoreboard = Scoreboard::default();
         entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, None));
         assert_eq!(entity.base().nametag(), "Bob");
 
@@ -2618,7 +2626,7 @@ mod nametag_tests {
         // visible=true, regardless of passengers - only LivingEntity subtypes hide their name
         // when acting as a vehicle.
         let entity = TestEntity::new(1);
-        let scoreboard = Scoreboard::new();
+        let scoreboard = Scoreboard::default();
         entity.base().set_passengers(vec![99]);
 
         entity.set_custom_name(Some("Bob".to_string()), &ctx(&scoreboard, None));

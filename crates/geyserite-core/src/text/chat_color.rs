@@ -3,6 +3,8 @@
 //! Ported from: org/geysermc/geyser/text/ChatColor.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/text/ChatColor.java
 
+pub use geyserite_protocol_java::packets::clientbound::TeamColor;
+
 /// Section sign escape character for Minecraft formatting
 pub const ESCAPE: char = '§';
 
@@ -34,33 +36,6 @@ pub const RESET: &str = "§r";
 
 /// ANSI reset code
 pub const ANSI_RESET: &str = "\x1b[0m";
-
-/// Team color enumeration (matches Java TeamColor)
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum TeamColor {
-    Black,
-    DarkBlue,
-    DarkGreen,
-    DarkAqua,
-    DarkRed,
-    DarkPurple,
-    Gold,
-    Gray,
-    DarkGray,
-    Blue,
-    Green,
-    Aqua,
-    Red,
-    LightPurple,
-    Yellow,
-    White,
-    Obfuscated,
-    Bold,
-    Strikethrough,
-    Underlined,
-    Italic,
-    Reset,
-}
 
 /// Convert chat color codes to terminal ANSI colors
 pub fn to_ansi(input: &str) -> String {
