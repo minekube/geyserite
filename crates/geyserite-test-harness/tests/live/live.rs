@@ -8,6 +8,9 @@ use tokio::time::{sleep, Instant};
 
 use crate::Scenario;
 
+/// The height of the feet of somebody who stands on the grass of the flat world
+pub const GROUND: i32 = -60;
+
 /// The server, the proxy and everybody who joined in a scenario
 pub struct Live {
     pub paper: Paper,
@@ -82,6 +85,30 @@ impl Live {
         let client = Client::join(Player::new(name), options).await?;
         self.joined.lock().unwrap().push(client.watch());
         Ok(client)
+    }
+
+    /// Joins as a survival player with nothing, who stands on the ground at a place.
+    pub async fn join_at(&self, name: &str, x: i32, z: i32) -> Result<Client> {
+        let client = self.join(name).await?;
+        self.command(&format!("gamemode survival {name}")).await?;
+        self.paper.run(&format!("deop {name}")).await?;
+        self.paper.run(&format!("clear {name}")).await?;
+        self.paper.run(&format!("effect clear {name}")).await?;
+        self.teleport(&client, x, GROUND, z).await?;
+        Ok(client)
+    }
+
+    /// Lets the server teleport somebody into the middle of a block, and waits until they are there.
+    pub async fn teleport(&self, client: &Client, x: i32, y: i32, z: i32) -> Result<()> {
+        let (to_x, to_z) = (x as f32 + 0.5, z as f32 + 0.5);
+        self.command(&format!("tp {} {to_x} {y} {to_z}", client.name())).await?;
+        client
+            .until(&format!("they are teleported to {x} {y} {z} and see the ground"), |state| {
+                let at = state.feet();
+                (at.x - to_x).abs() < 0.1 && (at.y - y as f32).abs() < 0.1 && (at.z - to_z).abs() < 0.1
+                    && state.block(x, y - 1, z).is_some()
+            })
+            .await
     }
 
     pub async fn join_to_vanish(&self, name: &str) -> Result<LostClient> {

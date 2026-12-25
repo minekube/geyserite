@@ -5,6 +5,7 @@
 
 mod join;
 mod live;
+mod players;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -35,6 +36,9 @@ async fn main() -> Result<ExitCode> {
         join::with_resource_packs,
         join::ten_in_a_row,
         join::lost_client,
+        players::keep_what_is_theirs,
+        players::see_each_other,
+        players::come_and_go,
     ];
     let (options, names): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|it| it.starts_with('-'));
     if let Some(option) = options.iter().find(|it| *it != "--list") {
