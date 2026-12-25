@@ -17,8 +17,7 @@ use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use bedrock_protocol_rs::Connection;
 use geyserite_protocol_java::packets::Statistic;
 use geyserite_protocol_java::packets::serverbound::{
-    PlayerState, ServerboundAcceptTeleportationPacket, ServerboundAttackPacket,
-    ServerboundClientTickEndPacket, ServerboundInteractPacket, ServerboundMovePlayerPosRotPacket,
+    PlayerState, ServerboundAttackPacket, ServerboundClientTickEndPacket, ServerboundInteractPacket,
     ServerboundMoveVehiclePacket, ServerboundPaddleBoatPacket, ServerboundPlayerAbilitiesPacket,
     ServerboundPlayerActionPacket, ServerboundPlayerCommandPacket, ServerboundPlayerLoadedPacket,
     ServerboundPunchPacket, ServerboundSpectatorActionPacket,
@@ -1555,7 +1554,7 @@ impl GeyserSession {
             };
             session.execute_in_event_loop(move |session| {
                 // Check if player is still on the vehicle
-                let current_vehicle_id = session.player_entity().vehicle_geyser_id();
+                let current_vehicle_id = session.player_entity().vehicle();
                 if current_vehicle_id != Some(vehicle_geyser_id) {
                     // Player successfully dismounted or changed vehicles
                     return;
@@ -2453,6 +2452,11 @@ impl GeyserSession {
         self.translator_failures.fetch_add(1, Ordering::AcqRel) + 1
     }
 
+    /// How often the player switched to another server so far
+    pub fn reconfig_count(&self) -> u32 {
+        self.reconfig_count.load(Ordering::Acquire)
+    }
+
     pub fn increase_reconfig_count(&self) {
         self.reconfig_count.fetch_add(1, Ordering::AcqRel);
     }
@@ -3300,18 +3304,6 @@ impl GeyserSession {
 
         let packet = ServerboundCookieResponsePacket::new(key, payload);
         self.send_java_packet(&packet);
-    }
-
-    /// Accepts a teleport of the Java server. It expects the position to be sent back as a movement.
-    ///
-    /// Ported from: `JavaPlayerPositionTranslator.acceptTeleport`
-    pub fn accept_teleport(&self, id: i32, (x, y, z): (f64, f64, f64), yaw: f32, pitch: f32) {
-        self.send_java(ServerboundAcceptTeleportationPacket::PACKET_ID, |buf| {
-            ServerboundAcceptTeleportationPacket { teleport_id: id, x, y, z, yaw, pitch }.encode(buf);
-        });
-        self.send_java(ServerboundMovePlayerPosRotPacket::PACKET_ID, |buf| {
-            ServerboundMovePlayerPosRotPacket::new(x, y, z, yaw, pitch, false, false).encode(buf);
-        });
     }
 
     /// Send chunk batch received acknowledgement to the Java server

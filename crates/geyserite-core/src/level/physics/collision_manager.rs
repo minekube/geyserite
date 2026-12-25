@@ -31,6 +31,9 @@ const INCORRECT_MOVEMENT_THRESHOLD: f64 = 0.08;
 /// How far below the top of a block a teleport still ends on the block
 const POSITION_ADJUSTMENT_MARGIN: f64 = 0.05;
 
+/// No real movement covers this many blocks on one axis in a tick
+const MAX_MOVEMENT_PER_TICK: f64 = 64.0;
+
 type Vec3d = (f64, f64, f64);
 
 /// The collision of lava for a strider, who walks on it
@@ -322,6 +325,12 @@ impl CollisionManager {
         check_world: bool,
         walk_on_lava: bool,
     ) -> Vec3d {
+        // We would look at every block on the way
+        let is_plausible = |movement: f64| movement.abs() <= MAX_MOVEMENT_PER_TICK;
+        if !is_plausible(x) || !is_plausible(y) || !is_plausible(z) {
+            return (0.0, 0.0, 0.0);
+        }
+
         let mut moving = *bounding_box;
         let mut path = moving;
         path.extend(x, y, z);
@@ -580,6 +589,21 @@ mod tests {
         let start = player_at(8.5, 64.0, 8.5);
         assert_near(walk(&session, start, (3.0, 0.0, 0.25)), (1.2, 0.0, 0.25));
         assert_near(walk(&session, start, (-3.0, 0.0, 0.0)), (-3.0, 0.0, 0.0));
+    }
+
+    #[tokio::test]
+    async fn a_movement_nobody_can_make_goes_nowhere() {
+        let session = standing_player().await;
+        let start = player_at(8.5, 80.0, 8.5);
+        let fly = |movement| {
+            CollisionManager::correct_movement_for_collisions(&session, movement, &start, true, false)
+        };
+        assert_eq!(fly((64.0, 0.0, 0.0)), (64.0, 0.0, 0.0));
+        for movement in [64.5, -64.5, 3.0e8, f64::NAN, f64::INFINITY] {
+            for axis in [(movement, 0.0, 0.1), (0.1, movement, 0.0), (0.0, 0.1, movement)] {
+                assert_eq!(fly(axis), (0.0, 0.0, 0.0), "{axis:?}");
+            }
+        }
     }
 
     #[tokio::test]

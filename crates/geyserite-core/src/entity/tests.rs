@@ -168,6 +168,28 @@ fn remove(session: &GeyserSession, id: i32) {
     JavaRemoveEntitiesTranslator.translate(session, ClientboundRemoveEntitiesPacket { entity_ids: vec![id] });
 }
 
+/// The client only glides itself with an elytra. Others are only shown gliding.
+#[tokio::test]
+async fn only_the_own_glider_is_an_elytra() {
+    use bedrock_protocol_rs::packet::MobArmorEquipmentPacket;
+
+    let session = session().await;
+    spawn(&session, 5, EntityType::Zombie as i32);
+    let mut glider = item(&session, "minecraft:diamond_chestplate");
+    let runtime_id = |identifier| session.item_mappings().get_bedrock_definition(identifier).unwrap();
+    let (chestplate, elytra) = (runtime_id("minecraft:diamond_chestplate"), runtime_id("minecraft:elytra"));
+    let own_id = session.player_entity().base().entity_id();
+    let worn = |id, item: &ItemStackJava| {
+        session.take_sent::<MobArmorEquipmentPacket>();
+        wear(&session, id, EquipmentSlotJava::Chestplate, item.clone());
+        session.take_sent::<MobArmorEquipmentPacket>().pop().unwrap().chestplate.runtime_id
+    };
+    assert_eq!(worn(own_id, &glider), chestplate);
+    glider.data_components.put(DataComponentType::Glider, DataComponentValue::Unit);
+    assert_eq!(worn(own_id, &glider), elytra);
+    assert_eq!(worn(5, &glider), chestplate);
+}
+
 #[tokio::test]
 async fn every_type_is_spawned_as_what_the_client_knows() {
     // These are not entities for the client, or need more than their type

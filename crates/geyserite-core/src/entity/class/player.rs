@@ -8,12 +8,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{
-    Ability, AbilityLayer, AbilityLayerType, AddPlayerPacket, EntityLinkData, EntityLinkType, MoveMode,
-    MovePlayerPacket, SetEntityLinkPacket, TeleportationCause, UpdateAbilitiesPacket, BUILD_PLATFORM_UNKNOWN,
+    Ability, AbilityLayer, AbilityLayerType, AddPlayerPacket, EntityLinkData, EntityLinkType, ItemData,
+    MoveMode, MovePlayerPacket, SetEntityLinkPacket, TeleportationCause, UpdateAbilitiesPacket, BUILD_PLATFORM_UNKNOWN,
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use geyserite_api::{EventBus, GeyserEntity, ServerAttachParrotsEvent};
 use geyserite_protocol_java::data::ResolvableProfile;
+use geyserite_protocol_java::packets::serverbound::Hand;
 
 use super::living::LivingEntity;
 use super::{Cx, EntityClass, Field, Rotation};
@@ -28,6 +29,7 @@ use crate::session::SessionConnection;
 use crate::skin::manager::{profile_textures, request_and_handle_skin_and_cape, resolve_profile};
 use crate::skin::{Avatar, Textures};
 use crate::translator::protocol::java::update_attributes::{JavaAttribute, JavaAttributeType};
+use crate::util::glider_utils::to_bedrock_chest;
 use crate::util::player_list_utils::{batch_send_player_list_remove, should_limit_player_list_entries};
 
 #[derive(Default)]
@@ -387,6 +389,10 @@ impl EntityClass for SessionPlayerClass {
         cx.session.player_entity().set_air_supply(amount);
     }
 
+    fn set_vehicle(&self, cx: Cx, vehicle: Option<u64>) {
+        cx.session.player_entity().set_vehicle(cx.session, vehicle);
+    }
+
     fn set_pose(&self, cx: Cx, pose: Pose) {
         cx.session.player_entity().set_pose(cx.session, pose);
     }
@@ -425,9 +431,23 @@ impl EntityClass for SessionPlayerClass {
         }
     }
 
+    fn translate_equipment(&self, cx: Cx, item: &GeyserItemStack, slot: EquipmentSlot) -> ItemData {
+        let data = self.parent.translate_equipment(cx, item, slot);
+        if slot == EquipmentSlot::Chestplate {
+            to_bedrock_chest(cx.session, item, data)
+        } else {
+            data
+        }
+    }
+
     fn set_living_entity_flags(&self, cx: Cx, flags: i8) {
         self.parent.set_living_entity_flags(cx, flags);
-        let slot = if flags & 0x02 != 0 { EquipmentSlot::OffHand } else { EquipmentSlot::MainHand };
+        let (hand, slot) = if flags & 0x02 != 0 {
+            (Hand::OffHand, EquipmentSlot::OffHand)
+        } else {
+            (Hand::MainHand, EquipmentSlot::MainHand)
+        };
+        cx.session.player_entity().set_used_item_hand(hand);
         if cx.session.world_cache().has_cooldown(cx.session, &cx.equipment(slot)) {
             cx.set_flag(EntityFlag::Blocking, false);
         }

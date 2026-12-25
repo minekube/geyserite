@@ -28,7 +28,7 @@ pub mod world_border;
 pub mod world_cache;
 
 pub use advancements::AdvancementsCache;
-pub use block_break::{BlockBreakHandler, BlockBreakStage, Direction as BlockBreakDirection};
+pub use block_break::{BlockBreakHandler, DestructionProgress, Direction as BlockBreakDirection};
 pub use book_edit::BookEditCache;
 pub use boss_bar::{BossBar, BossBarCache};
 pub use chunk_cache::{ChunkCache, AIR_BLOCK_STATE};

@@ -333,6 +333,11 @@ impl WorldCache {
         self.unverified_predictions.write().remove(&position);
     }
 
+    /// Whether the server has yet to answer a block change predicted at this position
+    pub fn has_unverified_prediction(&self, position: BlockPos) -> bool {
+        self.unverified_predictions.read().contains_key(&position)
+    }
+
     /// End block predictions up to the given sequence number
     ///
     /// Called when the server acknowledges block changes with BlockChangedAckPacket.
