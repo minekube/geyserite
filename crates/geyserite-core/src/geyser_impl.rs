@@ -132,6 +132,13 @@ impl GameplayConfigWrapper {
     }
 }
 
+static CONFIG_FOLDER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Sets the folder that the caches, packs and mappings are in.
+pub fn set_config_folder(folder: std::path::PathBuf) {
+    let _ = CONFIG_FOLDER.set(folder);
+}
+
 /// Stub bootstrap for when full bootstrap is not yet initialized
 static STUB_BOOTSTRAP: Lazy<StubBootstrap> = Lazy::new(|| StubBootstrap);
 
@@ -147,11 +154,16 @@ impl geyserite_api::GeyserBootstrap for StubBootstrap {
     }
 
     fn config_folder(&self) -> std::path::PathBuf {
-        std::path::PathBuf::from(".")
+        CONFIG_FOLDER.get().cloned().unwrap_or_else(|| std::path::PathBuf::from("."))
     }
 
-    fn get_resource(&self, _: &str) -> Result<Vec<u8>, String> {
-        Err("Stub bootstrap has no resources".to_string())
+    fn get_resource(&self, name: &str) -> Result<Vec<u8>, String> {
+        match name {
+            "GeyserIntegratedPack.mcpack" => {
+                Ok(include_bytes!("../../../resources/GeyserIntegratedPack.mcpack").to_vec())
+            }
+            _ => Err(format!("There is no resource {name}")),
+        }
     }
 }
 

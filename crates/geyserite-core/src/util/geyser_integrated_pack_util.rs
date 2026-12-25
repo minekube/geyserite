@@ -13,6 +13,7 @@ use geyserite_api::pack::{
     ResourcePackManifestVersion,
 };
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use uuid::Uuid;
 
@@ -26,7 +27,7 @@ pub const INTEGRATED_PACK_UUID: Uuid = Uuid::from_u128(0x2254393d_8430_45b0_838a
 static INTEGRATED_PACK_VERSION: OnceLock<Arc<ResourcePackManifestVersion>> = OnceLock::new();
 
 /// Whether the pack is enabled
-static PACK_ENABLED: OnceLock<bool> = OnceLock::new();
+static PACK_ENABLED: AtomicBool = AtomicBool::new(false);
 
 /// Trait for managing the Geyser integrated resource pack
 pub trait GeyserIntegratedPackUtil {
@@ -59,7 +60,7 @@ pub trait GeyserIntegratedPackUtil {
                 GeyserImpl::instance()
                     .logger()
                     .error(&format!("Could not create cache directory: {}", e));
-                PACK_ENABLED.get_or_init(|| false);
+                PACK_ENABLED.store(false, Ordering::Relaxed);
                 return;
             }
         }
@@ -74,7 +75,7 @@ pub trait GeyserIntegratedPackUtil {
                     GeyserImpl::instance()
                         .logger()
                         .error(&format!("Could not copy over Geyser integrated resource pack: {}", e));
-                    PACK_ENABLED.get_or_init(|| false);
+                    PACK_ENABLED.store(false, Ordering::Relaxed);
                     return;
                 }
             }
@@ -82,7 +83,7 @@ pub trait GeyserIntegratedPackUtil {
                 GeyserImpl::instance()
                     .logger()
                     .error(&format!("Could not find Geyser integrated resource pack: {}", e));
-                PACK_ENABLED.get_or_init(|| false);
+                PACK_ENABLED.store(false, Ordering::Relaxed);
                 return;
             }
         }
@@ -94,7 +95,7 @@ pub trait GeyserIntegratedPackUtil {
                 GeyserImpl::instance()
                     .logger()
                     .error(&format!("Could not load Geyser integrated resource pack: {}", e));
-                PACK_ENABLED.get_or_init(|| false);
+                PACK_ENABLED.store(false, Ordering::Relaxed);
                 return;
             }
         };
@@ -108,13 +109,13 @@ pub trait GeyserIntegratedPackUtil {
         let low_priority = PriorityOption::new(PriorityOption::LOW).unwrap();
         match event.register(&integrated, Some(&[&low_priority])) {
             Ok(_) => {
-                PACK_ENABLED.get_or_init(|| true);
+                PACK_ENABLED.store(true, Ordering::Relaxed);
             }
             Err(e) => {
                 GeyserImpl::instance()
                     .logger()
                     .error(&format!("Could not register GeyserIntegratedPack: {:?}", e));
-                PACK_ENABLED.get_or_init(|| false);
+                PACK_ENABLED.store(false, Ordering::Relaxed);
             }
         }
     }
@@ -127,7 +128,7 @@ pub trait GeyserIntegratedPackUtil {
     /// # Errors
     /// Returns an error if a duplicate was discovered
     fn pre_process_pack(pack: &GeyserResourcePack) -> Result<(), ResourcePackException> {
-        if !PACK_ENABLED.get().copied().unwrap_or(false) {
+        if !PACK_ENABLED.load(Ordering::Relaxed) {
             return Ok(());
         }
 
@@ -167,7 +168,7 @@ pub trait GeyserIntegratedPackUtil {
                 }
             }
             // unregister_integrated_pack will be called by the implementer
-            PACK_ENABLED.get_or_init(|| true);
+            PACK_ENABLED.store(true, Ordering::Relaxed);
             return Ok(());
         }
 
@@ -196,7 +197,7 @@ pub trait GeyserIntegratedPackUtil {
             .logger()
             .warning("Disabling the integrated pack...");
         // unregister_integrated_pack will be called by the implementer
-        PACK_ENABLED.get_or_init(|| false);
+        PACK_ENABLED.store(false, Ordering::Relaxed);
     }
 
     /// Generates warning message with pack location

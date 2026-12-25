@@ -35,6 +35,7 @@ impl StandaloneBootstrap {
 impl GeyserBootstrap for StandaloneBootstrap {
     async fn on_geyser_initialize(&mut self) -> anyhow::Result<()> {
         info!("Initializing standalone bootstrap...");
+        geyserite_core::geyser_impl::set_config_folder(self.config_folder());
 
         // Gate and Floodgate share a raw AES key (16, 24, or 32 bytes). Resolve a relative configured
         // path against the standalone config directory and fail before accepting any
